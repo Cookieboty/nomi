@@ -1,7 +1,7 @@
 {
   "repo": "Cookieboty/nomi-ai",
   "editionYear": 2026,
-  "generatedAt": "2026-12-05T12:01:22.585Z",
+  "generatedAt": "2026-12-05T12:30:01.415Z",
   "permissions": "resolved",
   "cards": [
     {
@@ -55,8 +55,8 @@
       "displayName": "X-TAN",
       "avatarUrl": "https://avatars.githubusercontent.com/u/41280229?u=ce19f4e8ee2f137b603c9de41af8c65161dfb214&v=4",
       "role": "Contributor",
-      "rarity": "starlight",
-      "rarityLabel": "星光 · Starlight",
+      "rarity": "board",
+      "rarityLabel": "看板 · Board",
       "mergedPrs": 6,
       "commits": 24,
       "prReviews": 0,
@@ -140,21 +140,6 @@
       "serial": "NOMI-2026-#0009"
     },
     {
-      "id": 199161495,
-      "login": "cursoragent",
-      "displayName": "Cursor Agent",
-      "avatarUrl": "https://avatars.githubusercontent.com/u/199161495?u=78542e6d0b901fe0aa5207ee195f992d2cc6cb3d&v=4",
-      "role": "Contributor",
-      "rarity": "board",
-      "rarityLabel": "看板 · Board",
-      "mergedPrs": 0,
-      "commits": 34,
-      "prReviews": 0,
-      "firstContribution": "2026-11-10T14:07:44Z",
-      "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0010"
-    },
-    {
       "id": 42193415,
       "login": "isboyjc",
       "displayName": "IsboyJC",
@@ -167,7 +152,7 @@
       "prReviews": 0,
       "firstContribution": "2026-11-14T11:50:34Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0011"
+      "serial": "NOMI-2026-#0010"
     },
     {
       "id": 44570254,
@@ -182,7 +167,7 @@
       "prReviews": 0,
       "firstContribution": "2026-11-16T15:53:30Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0012"
+      "serial": "NOMI-2026-#0011"
     },
     {
       "id": 12810666,
@@ -190,14 +175,14 @@
       "displayName": "L.A.",
       "avatarUrl": "https://avatars.githubusercontent.com/u/12810666?u=bb23dc5b29778826de556d04af9a0430a429db38&v=4",
       "role": "Contributor",
-      "rarity": "build",
-      "rarityLabel": "拼装 · Build",
+      "rarity": "board",
+      "rarityLabel": "看板 · Board",
       "mergedPrs": 2,
       "commits": 0,
       "prReviews": 0,
       "firstContribution": "2026-11-17T09:55:42Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0013"
+      "serial": "NOMI-2026-#0012"
     },
     {
       "id": 15787062,
@@ -212,7 +197,7 @@
       "prReviews": 0,
       "firstContribution": "2026-12-02T08:19:56Z",
       "sinceLabel": "Since Dec 2026",
-      "serial": "NOMI-2026-#0014"
+      "serial": "NOMI-2026-#0013"
     },
     {
       "id": 176922377,
@@ -227,7 +212,7 @@
       "prReviews": 0,
       "firstContribution": "2026-12-02T08:57:10Z",
       "sinceLabel": "Since Dec 2026",
-      "serial": "NOMI-2026-#0015"
+      "serial": "NOMI-2026-#0014"
     }
   ]
 }

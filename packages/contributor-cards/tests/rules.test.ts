@@ -4,7 +4,7 @@ import { repoPath } from '@nomi-ai/repo-paths';
 import { describe, expect, it } from 'vitest';
 
 import { aggregateContributions } from '../src/aggregate';
-import { isBot } from '../src/bots';
+import { isBot, isCodingAgent, isExcludedAccount } from '../src/bots';
 import { codeownersRootLogins, patternCoversRepository } from '../src/codeowners';
 import { eventsFromCollected, signalsFromMeta } from '../src/github/map';
 import { issueEdition, resolveRole } from '../src/issue';
@@ -68,6 +68,19 @@ describe('bots', () => {
     expect(isBot('Abbott', 'User')).toBe(false);
     expect(isBot('Cookieboty', 'User')).toBe(false);
     expect(isBot('ada', 'User')).toBe(false);
+  });
+
+  it('excludes identifiable Cursor and Claude agent accounts, not humans who use those tools', () => {
+    expect(isCodingAgent('cursoragent', 'Cursor Agent')).toBe(true);
+    expect(isCodingAgent('cursor-agent', null)).toBe(true);
+    expect(isCodingAgent('cursor[bot]', null)).toBe(true);
+    expect(isCodingAgent('claude', null)).toBe(true);
+    expect(isCodingAgent('claude[bot]', null)).toBe(true);
+    expect(isCodingAgent('claude-code', 'Claude Code')).toBe(true);
+    expect(isExcludedAccount('cursoragent', 'User', 'Cursor Agent')).toBe(true);
+    expect(isExcludedAccount('claude', 'User', 'Claude')).toBe(true);
+    expect(isExcludedAccount('Cookieboty', 'User', 'CookieBoty')).toBe(false);
+    expect(isExcludedAccount('ada', 'User', 'Ada Lovelace')).toBe(false);
   });
 });
 
@@ -319,6 +332,41 @@ describe('edition', () => {
     );
     expect(edition.cards.map((card) => card.login)).toEqual(['early', 'late']);
     expect(edition.cards[1]).toMatchObject({ commits: 250, serial: 'NOMI-2026-#0002' });
+  });
+
+  it('drops an AI agent account and does not give its events to anyone else', () => {
+    const edition = issueEdition(
+      aggregateContributions([
+        event({
+          key: 'commit:human',
+          kind: 'commit',
+          at: '2025-05-01T00:00:00.000Z',
+          user: { id: 1, login: 'Cookieboty', name: 'CookieBoty', type: 'User', avatarUrl: null },
+        }),
+        event({
+          key: 'commit:agent',
+          kind: 'commit',
+          at: '2026-11-01T00:00:00.000Z',
+          user: { id: 9, login: 'cursoragent', name: 'Cursor Agent', type: 'User', avatarUrl: null },
+        }),
+        event({
+          key: 'pr:9',
+          kind: 'merged_pr',
+          at: '2026-11-02T00:00:00.000Z',
+          user: { id: 9, login: 'cursoragent', name: 'Cursor Agent', type: 'User', avatarUrl: null },
+        }),
+        event({
+          key: 'issue:3',
+          kind: 'closed_issue',
+          at: '2026-11-03T00:00:00.000Z',
+          user: { id: 8, login: 'claude', name: 'Claude', type: 'User', avatarUrl: null },
+        }),
+      ]),
+      signals,
+      { editionYear: 2026, generatedAt: '2026-12-05T00:00:00.000Z', permissions: 'resolved' },
+    );
+    expect(edition.cards.map((card) => card.login)).toEqual(['Cookieboty']);
+    expect(edition.cards[0]).toMatchObject({ commits: 1, mergedPrs: 0, prReviews: 0 });
   });
 
   it('breaks serial ties by login ASCII', () => {

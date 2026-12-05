@@ -1,4 +1,4 @@
-import { isBot } from './bots';
+import { isExcludedAccount } from './bots';
 import { assignRarities } from './rarity';
 import { impactScore } from './score';
 import type {
@@ -62,7 +62,7 @@ function byFirstContribution(a: Scored, b: Scored): number {
 }
 
 /**
- * 过滤 bot、丢掉 S < 1 的人，再分档、编号。
+ * 过滤 bot 与 AI 编程代理、丢掉 S < 1 的人，再分档、编号。
  * 序号按首次贡献从早到晚，同日再按 login ASCII，与分数无关。
  */
 export function issueEdition(
@@ -72,7 +72,7 @@ export function issueEdition(
 ): CardEdition {
   const qualified: Scored[] = [];
   for (const person of people) {
-    if (isBot(person.login, person.type)) continue;
+    if (isExcludedAccount(person.login, person.type, person.name)) continue;
     const score = impactScore(person);
     if (score < 1) continue;
     if (!person.firstContribution) continue;

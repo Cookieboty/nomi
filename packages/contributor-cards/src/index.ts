@@ -1,5 +1,5 @@
 import { aggregateContributions } from './aggregate';
-import { isBot } from './bots';
+import { isBot, isCodingAgent, isExcludedAccount } from './bots';
 import { codeownersRootLogins } from './codeowners';
 import editionJson from './edition.json' with { type: 'json' };
 import { fetchContributions } from './github/client';
@@ -22,7 +22,7 @@ import {
   type Rarity,
 } from './types';
 
-export { aggregateContributions, isBot, codeownersRootLogins };
+export { aggregateContributions, isBot, isCodingAgent, isExcludedAccount, codeownersRootLogins };
 export { fetchContributions };
 export { issueEdition, formatSerial, resolveRole, sinceLabel };
 export { assignRarities, percentileOf, impactScore };

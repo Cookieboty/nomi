@@ -1,4 +1,4 @@
-import { isBot } from './bots';
+import { isExcludedAccount } from './bots';
 import { asCount } from './score';
 import type { ContributionEvent, RawContributor } from './types';
 
@@ -11,7 +11,7 @@ function earlier(a: string | null, b: string): string {
   return right < left ? b : a;
 }
 
-/** 按 GitHub 用户 id 聚合。bot 不计入，同一 key 不重复计。 */
+/** 按 GitHub 用户 id 聚合。bot 与 AI 编程代理不计入，同一 key 不重复计。 */
 export function aggregateContributions(events: readonly ContributionEvent[]): RawContributor[] {
   const seen = new Set<string>();
   const byId = new Map<number, RawContributor>();
@@ -19,7 +19,7 @@ export function aggregateContributions(events: readonly ContributionEvent[]): Ra
   for (const event of events) {
     const { user } = event;
     if (!user.login || !Number.isFinite(user.id)) continue;
-    if (isBot(user.login, user.type)) continue;
+    if (isExcludedAccount(user.login, user.type, user.name)) continue;
     if (seen.has(event.key)) continue;
     seen.add(event.key);
 
