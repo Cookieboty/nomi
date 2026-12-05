@@ -1,5 +1,11 @@
 # @nomi-ai/i18n
 
+## 0.3.14
+
+### Patch Changes
+
+- feat(i18n): 贡献者纪念卡设置文案
+
 ## 0.3.13
 
 ### Patch Changes
