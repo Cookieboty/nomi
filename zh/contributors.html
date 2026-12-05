@@ -93,7 +93,7 @@
   <link rel="icon" href="../assets/brand/nomi-mark.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="../assets/brand/apple-touch-icon.png" />
   <link rel="stylesheet" href="../css/site.css?v=20261201g" />
-  <link rel="stylesheet" href="../css/contributors.css?v=20261205b" />
+  <link rel="stylesheet" href="../css/contributors.css?v=20261205c" />
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="s.skip">跳到正文</a>
@@ -121,41 +121,91 @@
     </div>
   </header>
   <main id="main" data-contributor-cards data-cards="../assets/contributor-cards/edition.json">
-    <section class="page-head">
-      <div class="wrap">
-        <h1 data-i18n="page.contributors.title">贡献者卡</h1>
-        <p class="lead" data-i18n="page.contributors.lead">每一份提交与反馈，都在推动项目向前。为本仓库每位贡献者实时生成的专属开源纪念卡。</p>
-      </div>
-    </section>
-    <section class="section" style="padding-top:0">
-      <div class="wrap">
-        <form class="contrib-lookup" data-contrib-lookup>
-          <div>
-            <label for="contrib-login" data-i18n="contrib.login">GitHub 用户名</label>
-            <input id="contrib-login" data-contrib-login name="login" autocomplete="username" spellcheck="false" />
+    <section class="contrib-hero">
+      <div class="wrap contrib-hero-grid">
+        <div class="contrib-hero-copy">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="contrib.eyebrow">开源贡献 · 纪念通行证</span></span>
+          <h1 data-i18n="page.contributors.title">贡献者卡</h1>
+          <p class="lead" data-i18n="page.contributors.lead">每一份提交与反馈，都在推动项目向前。为本仓库每位贡献者实时生成的专属开源纪念卡。</p>
+          <div class="contrib-stats">
+            <div class="contrib-stat-card">
+              <strong data-contrib-stat="count">—</strong>
+              <span data-i18n="contrib.stat.contributors">位贡献者</span>
+            </div>
+            <div class="contrib-stat-card">
+              <strong data-contrib-stat="prs">—</strong>
+              <span data-i18n="contrib.stat.prs">合并 PR</span>
+            </div>
+            <div class="contrib-stat-card">
+              <strong data-contrib-stat="commits">—</strong>
+              <span data-i18n="contrib.stat.commits">提交</span>
+            </div>
+            <div class="contrib-stat-card">
+              <strong data-contrib-stat="issues">—</strong>
+              <span data-i18n="contrib.stat.issues">关闭 Issue</span>
+            </div>
           </div>
-          <button class="btn btn-primary" type="submit" data-i18n="contrib.view">查看我的卡</button>
-        </form>
-        <p class="contrib-meta" data-contrib-meta data-i18n="contrib.meta">{0} 年版 · {1} 位贡献者 · 快照 {2}</p>
-        <p class="contrib-status" data-contrib-status role="status"></p>
-        <div class="contrib-detail" data-contrib-detail hidden></div>
-        <h2 data-i18n="contrib.wall">同一版的贡献者</h2>
-        <div class="contrib-wall" data-contrib-wall></div>
-        <div hidden>
-          <span data-label="style" data-i18n="contrib.style">卡面风格</span>
-          <span data-label="theme-cyber" data-i18n="contrib.themeCyber">曜黑星轨</span>
-          <span data-label="theme-holo" data-i18n="contrib.themeHolo">棱镜全息</span>
-          <span data-label="theme-terminal" data-i18n="contrib.themeTerminal">极客终端</span>
-          <span data-label="theme-atelier" data-i18n="contrib.themeAtelier">暖墨箔金</span>
-          <span data-label="svg" data-i18n="contrib.downloadSvg">下载 SVG</span>
-          <span data-label="png" data-i18n="contrib.downloadPng">下载 PNG</span>
-          <span data-label="download" data-i18n="contrib.downloadFailed">下载失败，请稍后重试。</span>
-          <span data-label="missing" data-i18n="contrib.missing">这份快照里没有这个账号的卡。</span>
-          <span data-label="empty" data-i18n="contrib.empty">这份快照里还没有贡献者卡。</span>
-          <span data-label="load" data-i18n="contrib.load">这一版暂时没有载入。</span>
+          <form class="contrib-lookup" data-contrib-lookup>
+            <label class="contrib-sr-only" for="contrib-login" data-i18n="contrib.login">GitHub 用户名</label>
+            <div class="contrib-input-wrap">
+              <span class="contrib-input-at" aria-hidden="true">@</span>
+              <input id="contrib-login" data-contrib-login name="login" autocomplete="username" spellcheck="false" data-i18n-placeholder="contrib.placeholder" placeholder="输入 GitHub 用户名，如 Cookieboty" />
+            </div>
+            <button class="btn btn-primary" type="submit" data-i18n="contrib.view">查看我的卡</button>
+          </form>
+          <p class="contrib-meta" data-contrib-meta data-i18n="contrib.meta">{0} 年版 · {1} 位贡献者 · 快照 {2}</p>
+          <p class="contrib-status" data-contrib-status role="status"></p>
+        </div>
+        <div class="contrib-showcase" data-contrib-detail>
+          <div class="contrib-skeleton" aria-hidden="true"></div>
         </div>
       </div>
     </section>
+
+    <section class="section contrib-roster">
+      <div class="wrap">
+        <div class="contrib-roster-head">
+          <h2 class="h2" data-i18n="contrib.wall">同一版的贡献者</h2>
+          <div class="contrib-filters" data-contrib-filters></div>
+        </div>
+        <div class="contrib-wall" data-contrib-wall></div>
+      </div>
+    </section>
+
+    <section class="section contrib-join-section">
+      <div class="wrap">
+        <div class="contrib-join">
+          <div class="contrib-join-copy">
+            <h2 data-i18n="contrib.joinTitle">你的名字，也可以刻在这里</h2>
+            <p data-i18n="contrib.joinDesc">提交 PR、参与代码评审或反馈高质量 Issue，下一版快照将为你实时生成专属开源纪念卡。</p>
+          </div>
+          <div class="contrib-join-actions">
+            <a class="btn btn-primary" href="https://github.com/Cookieboty/nomi" target="_blank" rel="noopener noreferrer" data-i18n="contrib.joinRepo">前往 GitHub 仓库</a>
+            <a class="btn btn-ghost" href="https://github.com/Cookieboty/nomi/issues" target="_blank" rel="noopener noreferrer" data-i18n="contrib.joinIssue">反馈问题或建议</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div hidden>
+      <span data-label="style" data-i18n="contrib.style">卡面风格</span>
+      <span data-label="theme-cyber" data-i18n="contrib.themeCyber">曜黑星轨</span>
+      <span data-label="theme-holo" data-i18n="contrib.themeHolo">棱镜全息</span>
+      <span data-label="theme-terminal" data-i18n="contrib.themeTerminal">极客终端</span>
+      <span data-label="theme-atelier" data-i18n="contrib.themeAtelier">暖墨箔金</span>
+      <span data-label="svg" data-i18n="contrib.downloadSvg">下载 SVG</span>
+      <span data-label="png" data-i18n="contrib.downloadPng">下载 PNG</span>
+      <span data-label="copy-image" data-i18n="contrib.copyImage">复制分享图</span>
+      <span data-label="copied-image" data-i18n="contrib.copiedImage">已复制分享图。</span>
+      <span data-label="copy-image-failed" data-i18n="contrib.copyImageFailed">复制失败，请改用下载 PNG。</span>
+      <span data-label="copy-link" data-i18n="contrib.copyLink">复制专属链接</span>
+      <span data-label="copied-link" data-i18n="contrib.copiedLink">已复制专属链接。</span>
+      <span data-label="filter-all" data-i18n="contrib.filterAll">全部</span>
+      <span data-label="download" data-i18n="contrib.downloadFailed">下载失败，请稍后重试。</span>
+      <span data-label="missing" data-i18n="contrib.missing">这份快照里没有这个账号的卡。</span>
+      <span data-label="empty" data-i18n="contrib.empty">这份快照里还没有贡献者卡。</span>
+      <span data-label="load" data-i18n="contrib.load">这一版暂时没有载入。</span>
+    </div>
   </main>
   <footer class="site-footer">
     <div class="wrap">
@@ -202,6 +252,6 @@
     </div>
   </footer>
   <script src="../js/site.js?v=20261201g" defer></script>
-  <script type="module" src="../assets/contributor-cards/site.js?v=20261205b"></script>
+  <script type="module" src="../assets/contributor-cards/site.js?v=20261205c"></script>
 </body>
 </html>
