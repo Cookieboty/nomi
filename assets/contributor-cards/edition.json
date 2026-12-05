@@ -1,7 +1,7 @@
 {
   "repo": "Cookieboty/nomi-ai",
   "editionYear": 2026,
-  "generatedAt": "2026-12-05T12:01:22.585Z",
+  "generatedAt": "2026-12-05T12:30:01.415Z",
   "permissions": "resolved",
   "cards": [
     {
@@ -58,8 +58,8 @@
       "displayName": "X-TAN",
       "avatarUrl": "https://avatars.githubusercontent.com/u/41280229?u=ce19f4e8ee2f137b603c9de41af8c65161dfb214&v=4",
       "role": "Contributor",
-      "rarity": "starlight",
-      "rarityLabel": "星光 · Starlight",
+      "rarity": "board",
+      "rarityLabel": "看板 · Board",
       "mergedPrs": 6,
       "commits": 24,
       "prReviews": 0,
@@ -149,22 +149,6 @@
       "svg": "svg/0009-lxqddd.svg"
     },
     {
-      "id": 199161495,
-      "login": "cursoragent",
-      "displayName": "Cursor Agent",
-      "avatarUrl": "https://avatars.githubusercontent.com/u/199161495?u=78542e6d0b901fe0aa5207ee195f992d2cc6cb3d&v=4",
-      "role": "Contributor",
-      "rarity": "board",
-      "rarityLabel": "看板 · Board",
-      "mergedPrs": 0,
-      "commits": 34,
-      "prReviews": 0,
-      "firstContribution": "2026-11-10T14:07:44Z",
-      "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0010",
-      "svg": "svg/0010-cursoragent.svg"
-    },
-    {
       "id": 42193415,
       "login": "isboyjc",
       "displayName": "IsboyJC",
@@ -177,8 +161,8 @@
       "prReviews": 0,
       "firstContribution": "2026-11-14T11:50:34Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0011",
-      "svg": "svg/0011-isboyjc.svg"
+      "serial": "NOMI-2026-#0010",
+      "svg": "svg/0010-isboyjc.svg"
     },
     {
       "id": 44570254,
@@ -193,8 +177,8 @@
       "prReviews": 0,
       "firstContribution": "2026-11-16T15:53:30Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0012",
-      "svg": "svg/0012-Assassin-Q.svg"
+      "serial": "NOMI-2026-#0011",
+      "svg": "svg/0011-Assassin-Q.svg"
     },
     {
       "id": 12810666,
@@ -202,15 +186,15 @@
       "displayName": "L.A.",
       "avatarUrl": "https://avatars.githubusercontent.com/u/12810666?u=bb23dc5b29778826de556d04af9a0430a429db38&v=4",
       "role": "Contributor",
-      "rarity": "build",
-      "rarityLabel": "拼装 · Build",
+      "rarity": "board",
+      "rarityLabel": "看板 · Board",
       "mergedPrs": 2,
       "commits": 0,
       "prReviews": 0,
       "firstContribution": "2026-11-17T09:55:42Z",
       "sinceLabel": "Since Nov 2026",
-      "serial": "NOMI-2026-#0013",
-      "svg": "svg/0013-hu4er.svg"
+      "serial": "NOMI-2026-#0012",
+      "svg": "svg/0012-hu4er.svg"
     },
     {
       "id": 15787062,
@@ -225,8 +209,8 @@
       "prReviews": 0,
       "firstContribution": "2026-12-02T08:19:56Z",
       "sinceLabel": "Since Dec 2026",
-      "serial": "NOMI-2026-#0014",
-      "svg": "svg/0014-hanbenhao.svg"
+      "serial": "NOMI-2026-#0013",
+      "svg": "svg/0013-hanbenhao.svg"
     },
     {
       "id": 176922377,
@@ -241,8 +225,8 @@
       "prReviews": 0,
       "firstContribution": "2026-12-02T08:57:10Z",
       "sinceLabel": "Since Dec 2026",
-      "serial": "NOMI-2026-#0015",
-      "svg": "svg/0015-JunJieXu2611.svg"
+      "serial": "NOMI-2026-#0014",
+      "svg": "svg/0014-JunJieXu2611.svg"
     }
   ]
 }
