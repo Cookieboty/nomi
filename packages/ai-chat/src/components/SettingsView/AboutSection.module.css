@@ -115,6 +115,27 @@
   flex: none;
   gap: var(--cd-space-2);
 }
+.entryRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-4) var(--cd-space-5);
+}
+.entryIcon {
+  flex: none;
+  color: var(--cd-color-accent-strong);
+}
+.entryTitle {
+  margin: 0;
+  font-size: var(--cd-font-size-md);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+}
+.entrySub {
+  margin: var(--cd-space-0-5) 0 0;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
 @media (prefers-reduced-motion: reduce) {
   .barFill {
     transition: none;
@@ -124,7 +145,8 @@
   .head {
     flex-wrap: wrap;
   }
-  .star {
+  .star,
+  .entryRow {
     flex-wrap: wrap;
   }
 }

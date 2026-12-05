@@ -6,6 +6,7 @@
 import { brand } from '@nomi-ai/types';
 import { Button, Icon, IconButton, t } from '@nomi-ai/ui';
 import {
+  IconAward as Award,
   IconBug as Bug,
   IconExternalLink as ExternalLink,
   IconMessage as MessageSquare,
@@ -17,7 +18,7 @@ import {
   IconNews as Newspaper,
 } from '@tabler/icons-react';
 import type { TablerIcon as IconGlyph } from '@tabler/icons-react';
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 
 import { RELEASE_HISTORY_URL } from '../../releaseNotes';
 import { openReleaseNotes } from '../../services/releaseNotesPrefs';
@@ -32,6 +33,8 @@ import {
   useUpdateRunner,
   useUpdateState,
 } from './UpdateSettings';
+
+const ContributorCardsModal = lazy(() => import('./ContributorCardsModal'));
 
 export const REPO_URL = 'https://github.com/Cookieboty/nomi';
 const ISSUES_URL = `${REPO_URL}/issues`;
@@ -76,6 +79,7 @@ export const AboutSection: React.FC = () => {
   const [state, setState] = useUpdateState();
   const [busy, run] = useUpdateRunner(setState);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [cardsOpen, setCardsOpen] = useState(false);
   const [starHidden, setStarHidden] = useState(readStarDismissed);
   const u = updatesApi();
   const s = state;
@@ -241,6 +245,29 @@ export const AboutSection: React.FC = () => {
           </div>
         )}
       </section>
+      <section className={styles.card} data-testid="about-contributor-cards">
+        <div className={styles.entryRow}>
+          <Icon icon={Award} size={20} className={styles.entryIcon} />
+          <div className={styles.headText}>
+            <h3 className={styles.entryTitle}>{t('ui.chat-settings.contributor-cards-title')}</h3>
+            <p className={styles.entrySub}>{t('ui.chat-settings.contributor-cards-intro')}</p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-testid="about-open-contributor-cards"
+            onClick={() => setCardsOpen(true)}
+          >
+            {t('ui.chat-settings.contributor-cards-open')}
+          </Button>
+        </div>
+      </section>
+      {cardsOpen ? (
+        <Suspense fallback={null}>
+          <ContributorCardsModal open={cardsOpen} onClose={() => setCardsOpen(false)} />
+        </Suspense>
+      ) : null}
       <UpdatePrefsModal
         open={prefsOpen}
         onClose={() => setPrefsOpen(false)}

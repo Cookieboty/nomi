@@ -5,9 +5,14 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- add commemorative contributor cards for this repository (`@nomi-ai/contributor-cards` minor)
+
 ### Fixes
 
 - **ci:** stabilize races after merging #477 (Esc pane, message persist, CloseIdle, procbox)
+- exclude Cursor and Claude coding-agent accounts from contributor cards (`@nomi-ai/contributor-cards` patch)
 
 ### Maintenance
 
