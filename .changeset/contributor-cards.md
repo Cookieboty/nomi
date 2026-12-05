@@ -1,5 +1,5 @@
 ---
-'@nomi-ai/contributor-cards': minor
+"@nomi-ai/contributor-cards": minor
 ---
 
-Add commemorative contributor cards for this repository, with scoring, rarity, and one shared SVG card.
+feat: add commemorative contributor cards for this repository
