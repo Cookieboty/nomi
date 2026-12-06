@@ -21,7 +21,7 @@ type boardExtensions interface {
 
 	SwarmOverview(ctx context.Context) (SwarmOverviewView, error)
 	SwarmSession(ctx context.Context, sessionID string) (SwarmSessionView, error)
-	SwarmSetJoinable(ctx context.Context, sessionID string, joinable bool) (SwarmJoinableView, error)
+	SwarmSetJoinable(ctx context.Context, sessionID string, joinable bool, rolePrompt *string) (SwarmJoinableView, error)
 	SwarmControl(ctx context.Context, in SwarmControlReq) (SwarmControlResult, error)
 	SwarmPost(ctx context.Context, swarmID, content string) (SwarmBoardPostView, error)
 	SwarmLinkPeer(ctx context.Context, in SwarmLinkPeerReq) (*SwarmSessionSnapshotView, error)
@@ -151,6 +151,7 @@ type SwarmLinkedPeerView struct {
 	ProjectID      string `json:"projectId,omitempty"`
 	ProjectName    string `json:"projectName,omitempty"`
 	Joinable       bool   `json:"joinable,omitempty"`
+	RolePrompt     string `json:"rolePrompt,omitempty"`
 }
 
 type SwarmSessionSnapshotView struct {
@@ -225,6 +226,7 @@ type SwarmJoinableView struct {
 	ProjectName    string `json:"projectName,omitempty"`
 	Joinable       bool   `json:"joinable"`
 	Brief          string `json:"brief,omitempty"`
+	RolePrompt     string `json:"rolePrompt,omitempty"`
 	UpdatedAt      int64  `json:"updatedAt"`
 }
 
@@ -252,12 +254,13 @@ type SwarmOverviewView struct {
 }
 
 type SwarmSessionView struct {
-	SessionID      string                    `json:"sessionId"`
-	Swarm          *SwarmSessionSnapshotView `json:"swarm,omitempty"`
-	Cluster        *SwarmClusterView         `json:"cluster,omitempty"`
-	Joinable       bool                      `json:"joinable"`
-	Notifications  []SwarmNotificationView   `json:"notifications"`
-	AvailablePeers []SwarmLinkedPeerView     `json:"availablePeers"`
+	SessionID          string                    `json:"sessionId"`
+	Swarm              *SwarmSessionSnapshotView `json:"swarm,omitempty"`
+	Cluster            *SwarmClusterView         `json:"cluster,omitempty"`
+	Joinable           bool                      `json:"joinable"`
+	JoinableRolePrompt string                    `json:"joinableRolePrompt,omitempty"`
+	Notifications      []SwarmNotificationView   `json:"notifications"`
+	AvailablePeers     []SwarmLinkedPeerView     `json:"availablePeers"`
 }
 
 type SwarmControlReq struct {
@@ -469,8 +472,9 @@ func (s *Service) doSwarmSession(ctx context.Context, raw json.RawMessage) (any,
 
 func (s *Service) doSwarmSetJoinable(ctx context.Context, raw json.RawMessage) (any, error) {
 	var in struct {
-		SessionID string `json:"sessionId"`
-		Joinable  bool   `json:"joinable"`
+		SessionID  string  `json:"sessionId"`
+		Joinable   bool    `json:"joinable"`
+		RolePrompt *string `json:"rolePrompt,omitempty"`
 	}
 	if err := decodeParams(raw, &in); err != nil {
 		return nil, err
@@ -482,7 +486,7 @@ func (s *Service) doSwarmSetJoinable(ctx context.Context, raw json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
-	res, err := ext.SwarmSetJoinable(ctx, in.SessionID, in.Joinable)
+	res, err := ext.SwarmSetJoinable(ctx, in.SessionID, in.Joinable, in.RolePrompt)
 	if err != nil {
 		return nil, mapSourceErr(err)
 	}

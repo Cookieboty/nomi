@@ -317,6 +317,70 @@ class _SwarmDetailSheetState extends State<_SwarmDetailSheet> {
     }
   }
 
+  Future<void> _editRolePrompt() async {
+    final s = S.of(context);
+    final nextPrompt = await showJoinableRolePromptDialog(
+      context,
+      initialValue: _state.joinableRolePrompt,
+    );
+    if (nextPrompt == null || !mounted) return;
+    final trimmed = nextPrompt.trim();
+    setState(() => _busy = true);
+    try {
+      await widget.client.setSessionJoinable(
+        _state.sessionId,
+        true,
+        rolePrompt: trimmed,
+      );
+      if (mounted && trimmed.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.joinableRolePromptSaved)),
+        );
+      }
+      await _reload();
+    } on Object catch (e) {
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleJoinable(bool enable) async {
+    final s = S.of(context);
+    String? rolePrompt;
+    if (enable) {
+      final raw = await showJoinableRolePromptDialog(
+        context,
+        initialValue: _state.joinableRolePrompt,
+        confirmLabel: s.joinableEnableConfirm,
+      );
+      if (raw == null || !mounted) return;
+      rolePrompt = raw.trim();
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.client.setSessionJoinable(
+        _state.sessionId,
+        enable,
+        rolePrompt: rolePrompt,
+      );
+      if (mounted && enable && (rolePrompt?.isNotEmpty ?? false)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.joinableRolePromptSaved)),
+        );
+      }
+      await _reload();
+    } on Object catch (e) {
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
@@ -349,20 +413,33 @@ class _SwarmDetailSheetState extends State<_SwarmDetailSheet> {
                 key: const Key('mobile-sheet-joinable-toggle'),
                 selected: _state.joinable,
                 label: Text(s.joinableLabel),
-                onSelected: _busy
-                    ? null
-                    : (v) async {
-                        setState(() => _busy = true);
-                        try {
-                          await widget.client.setSessionJoinable(_state.sessionId, v);
-                          await _reload();
-                        } finally {
-                          if (mounted) setState(() => _busy = false);
-                        }
-                      },
+                onSelected: _busy ? null : (v) => unawaited(_toggleJoinable(v)),
               ),
             ],
           ),
+          if (_state.joinable && _state.joinableRolePrompt.isNotEmpty) ...[
+            const SizedBox(height: Space.x1_5),
+            InkWell(
+              key: const Key('mobile-sheet-role-prompt-card'),
+              onTap: _busy ? null : () => unawaited(_editRolePrompt()),
+              borderRadius: BorderRadius.circular(Radii.sm),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x1_5),
+                decoration: BoxDecoration(
+                  color: c.accentSoft.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(Radii.sm),
+                  border: Border.all(color: c.accent.withValues(alpha: 0.25), width: 0.75),
+                ),
+                child: Text(
+                  _state.joinableRolePrompt,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.caption.copyWith(color: c.textSecondary),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: Space.x2_5),
           SlidingSegmented(
             labels: [s.swarmTabTrace, s.swarmTabBoard],
@@ -716,6 +793,68 @@ class _NotifyPeerDialogState extends State<_NotifyPeerDialog> {
             if (t.isNotEmpty) Navigator.of(context).pop((t, _autoWake));
           },
           child: Text(s.send),
+        ),
+      ],
+    );
+  }
+}
+
+/// 弹出「可被蜂群」角色提示词多行输入框（开启时合二为一选用，或已开启后微调）。
+Future<String?> showJoinableRolePromptDialog(
+  BuildContext context, {
+  String initialValue = '',
+  String? confirmLabel,
+}) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _RolePromptDialog(initialValue: initialValue, confirmLabel: confirmLabel),
+    );
+
+class _RolePromptDialog extends StatefulWidget {
+  const _RolePromptDialog({required this.initialValue, this.confirmLabel});
+  final String initialValue;
+  final String? confirmLabel;
+
+  @override
+  State<_RolePromptDialog> createState() => _RolePromptDialogState();
+}
+
+class _RolePromptDialogState extends State<_RolePromptDialog> {
+  late final _ctrl = TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return AlertDialog(
+      title: Text(s.joinableRolePromptTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s.joinableRolePromptDesc, style: context.type.footnote),
+          const SizedBox(height: Space.x2),
+          TextField(
+            key: const Key('mobile-role-prompt-input'),
+            controller: _ctrl,
+            minLines: 3,
+            maxLines: 5,
+            autofocus: true,
+            decoration: InputDecoration(hintText: s.joinableRolePromptHint),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(s.cancel)),
+        FilledButton(
+          key: const Key('mobile-role-prompt-save'),
+          onPressed: () => Navigator.of(context).pop(_ctrl.text),
+          child: Text(widget.confirmLabel ?? s.save),
         ),
       ],
     );

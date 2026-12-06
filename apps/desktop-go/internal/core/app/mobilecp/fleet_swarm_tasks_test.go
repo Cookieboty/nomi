@@ -69,9 +69,13 @@ func (f *fakeBoardSessionSource) SwarmSession(_ context.Context, sessionID strin
 	return SwarmSessionView{SessionID: sessionID, Joinable: true}, nil
 }
 
-func (f *fakeBoardSessionSource) SwarmSetJoinable(_ context.Context, sessionID string, joinable bool) (SwarmJoinableView, error) {
+func (f *fakeBoardSessionSource) SwarmSetJoinable(_ context.Context, sessionID string, joinable bool, rolePrompt *string) (SwarmJoinableView, error) {
 	f.lastJoinable = joinable
-	return SwarmJoinableView{ConversationID: "c1", SessionID: sessionID, Joinable: joinable}, nil
+	rp := ""
+	if rolePrompt != nil {
+		rp = *rolePrompt
+	}
+	return SwarmJoinableView{ConversationID: "c1", SessionID: sessionID, Joinable: joinable, RolePrompt: rp}, nil
 }
 
 func (f *fakeBoardSessionSource) SwarmControl(context.Context, SwarmControlReq) (SwarmControlResult, error) {
@@ -154,11 +158,15 @@ func TestDispatchFleetSwarmTasksAndSwarmSend(t *testing.T) {
 	}
 
 	// swarm.setJoinable
-	if _, err := svc.dispatch(ctx, c, "swarm.setJoinable", json.RawMessage(`{"sessionId":"c:c1","joinable":true}`)); err != nil {
+	resJoin, err := svc.dispatch(ctx, c, "swarm.setJoinable", json.RawMessage(`{"sessionId":"c:c1","joinable":true,"rolePrompt":"专职端到端回归测试"}`))
+	if err != nil {
 		t.Fatalf("swarm.setJoinable: %v", err)
 	}
 	if !src.lastJoinable {
 		t.Fatal("expected joinable=true")
+	}
+	if view, ok := resJoin.(SwarmJoinableView); !ok || view.RolePrompt != "专职端到端回归测试" {
+		t.Fatalf("unexpected joinable view: %+v", resJoin)
 	}
 
 	// tasks.create & tasks.command

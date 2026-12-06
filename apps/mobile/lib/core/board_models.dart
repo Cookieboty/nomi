@@ -576,6 +576,7 @@ class MobileSwarmJoinable {
     this.projectName = '',
     this.joinable = true,
     this.brief = '',
+    this.rolePrompt = '',
     this.updatedAt = 0,
   });
 
@@ -586,6 +587,7 @@ class MobileSwarmJoinable {
   final String projectName;
   final bool joinable;
   final String brief;
+  final String rolePrompt;
   final int updatedAt;
 
   static MobileSwarmJoinable? fromJson(Object? j) {
@@ -600,6 +602,7 @@ class MobileSwarmJoinable {
       projectName: '${j['projectName'] ?? ''}',
       joinable: j['joinable'] == true,
       brief: '${j['brief'] ?? ''}',
+      rolePrompt: '${j['rolePrompt'] ?? ''}',
       updatedAt: _intVal(j['updatedAt']),
     );
   }
@@ -688,6 +691,7 @@ class MobileSwarmSessionState {
     this.swarm,
     this.cluster,
     this.joinable = false,
+    this.joinableRolePrompt = '',
     this.notifications = const [],
     this.availablePeers = const [],
   });
@@ -696,6 +700,7 @@ class MobileSwarmSessionState {
   final MobileSwarmSessionSnapshot? swarm;
   final MobileSwarmCluster? cluster;
   final bool joinable;
+  final String joinableRolePrompt;
   final List<MobileSwarmNotification> notifications;
   final List<MobileSwarmLinkedPeer> availablePeers;
 
@@ -706,6 +711,7 @@ class MobileSwarmSessionState {
       swarm: MobileSwarmSessionSnapshot.fromJson(j['swarm']),
       cluster: MobileSwarmCluster.fromJson(j['cluster']),
       joinable: j['joinable'] == true,
+      joinableRolePrompt: '${j['joinableRolePrompt'] ?? ''}',
       notifications: (j['notifications'] as List? ?? const [])
           .map(MobileSwarmNotification.fromJson)
           .whereType<MobileSwarmNotification>()

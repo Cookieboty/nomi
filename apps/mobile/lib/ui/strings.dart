@@ -31,6 +31,10 @@ class S {
   String retryIn(int s) => _t('$s 秒后重试', 'retry in ${s}s');
   String get retryNow => _t('重试', 'Retry');
   String get fromCache => _t('显示的是上次的缓存', 'Showing the last cached copy');
+  String get tryDirectLan => _t('尝试局域网直连', 'Try local direct');
+  String get tryingDirectLan => _t('正在探测局域网…', 'Checking local network…');
+  String get directLanSwitched => _t('已切换到局域网直连', 'Switched to local direct');
+  String get directLanUnavailable => _t('未在同一局域网，保持当前连接', 'Not on the same local network; keeping current connection');
 
   // ---- session list ----
   String get sessions => _t('会话', 'Sessions');
@@ -696,6 +700,19 @@ class S {
   String get joinableLabel => _t('可被蜂群', 'Joinable');
   String get joinableEnabledNotice => _t('已标记「可被蜂群」，同工作区蜂群可见并可问询/续接', 'Marked joinable by workspace swarms');
   String get joinableDisabledNotice => _t('已取消「可被蜂群」状态', 'Removed joinable status');
+  String get joinableEnableConfirm => _t('开启可被蜂群', 'Enable Joinable');
+  String get joinableRolePromptBtn => _t('角色提示词', 'Role prompt');
+  String get joinableRolePromptTitle => _t('开启「可被蜂群」并设置角色提示词', 'Enable Swarm Joinable & Role Prompt');
+  String get joinableRolePromptDesc => _t(
+    '选填本会话职责与被调用规则，将披露给同工作区蜂群并在被只读问询或自动交接唤醒时注入提示词；也可留空直接开启。',
+    'Optionally describe this chat\'s specialty and contract for workspace swarms and prompt injection, or leave empty to enable.',
+  );
+  String get joinableRolePromptHint => _t(
+    '例如：专职集成测试与回归：收到研发交接后执行端到端与契约验证，发现问题回传来源对话，不改业务源码。',
+    'e.g. Dedicated QA: run E2E & contract tests on handoff, report failures back without editing app code.',
+  );
+  String get joinableRolePromptSaved => _t('已保存蜂群角色提示词', 'Swarm role prompt saved');
+  String get save => _t('保存', 'Save');
   String swarmJoinablesTitle(int n) => _t('待命可被蜂群对话 ($n)', 'Standby joinable chats ($n)');
   String get swarmOverviewEmptyTitle => _t('还没有蜂群编组', 'No swarm clusters yet');
   String get swarmOverviewEmptyBody => _t('在对话内将「编排」切为「蜂群」，或用 @点名其他主对话，即可组成多主协作蜂群。', 'Switch Orchestra to Swarm or @mention another chat to collaborate.');

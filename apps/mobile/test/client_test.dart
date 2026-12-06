@@ -941,4 +941,141 @@ void main() {
     expect(c.pairedHosts.firstWhere((h) => hostId(h) == pin2).host, '192.168.1.50');
     await c.dispose();
   });
+
+  test('synced lanEndpoints provide multi-NIC LAN fallback before tunnel and relay', () async {
+    final server = _server();
+    server.handlers['hello'] = (_) => {
+          'protocol': 1,
+          'reachability': 'lan',
+          'tls': {'spkiSha256': _pin},
+          'advertisedHost': 'nomi.example.com',
+          'port': 47800,
+          'lanAddresses': ['10.0.0.2', '192.168.1.88'],
+          'lanPort': 47800,
+        };
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect((await _stored(c))!.lanEndpoints.map((e) => e.toString()), ['10.0.0.2:47800', '192.168.1.88:47800']);
+
+    dialer.directResults['10.0.0.2:47800'] = 'UNREACHABLE';
+    dialer.directResults['192.168.1.88:47800'] = 'ok';
+    final before = dialer.dials.length;
+    await c.pause();
+    c.resume();
+    await _online(c, route: 'direct');
+    expect(dialer.dials.skip(before), ['direct 10.0.0.2:47800', 'direct 192.168.1.88:47800']);
+    expect(c.conn!.host, '192.168.1.88');
+    await c.dispose();
+  });
+
+  test('pairing over tunnel still prefers known LAN endpoints when back on the LAN', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['192.168.1.30:47800'] = 'ok';
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': 'nomi.example.com',
+          'port': 47800,
+          'token': 'tok',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+          'tunnelHost': 'nomi.example.com',
+          'tunnelPort': 47800,
+          'lanEndpoints': [
+            {'host': '192.168.1.30', 'port': 47800},
+          ],
+          'relay': {'key': _relayKey, 'mailbox': _mailbox, 'url': 'wss://relay.example'},
+        }
+      ],
+    });
+    final c = NomiClient(secrets: secrets, cache: MemoryCache(), dialer: dialer, discover: () async => []);
+    await c.start();
+    await _online(c, route: 'direct');
+    expect(dialer.dials, ['direct 192.168.1.30:47800']);
+    expect(c.conn!.host, '192.168.1.30');
+    await c.dispose();
+  });
+
+  test('relay.updated updates stored relay endpoint live', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer);
+    server.push('relay.updated', {
+      'enabled': true,
+      'url': 'wss://new-relay.example',
+      'accessSecret': 'sec-99',
+      'mailbox': _mailbox,
+    });
+    await _untilStored(c, (info) => info?.relay?.url == 'wss://new-relay.example');
+    expect((await _stored(c))!.relay!.access, 'sec-99');
+
+    server.push('relay.updated', {'enabled': false, 'mailbox': _mailbox});
+    await _untilStored(c, (info) => info?.relay?.url == '');
+    await c.dispose();
+  });
+
+  test('make-before-break upgrade switches from relay to direct LAN without dropping when reachable', () async {
+    final server = _server();
+    final dialer = FakeDialer(server);
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect(c.route, 'relay');
+
+    // Still off-LAN: manual tryDirectUpgrade keeps the active relay link untouched.
+    final failed = await c.tryDirectUpgrade();
+    expect(failed, isFalse);
+    expect(c.phase, Phase.online);
+    expect(c.route, 'relay');
+
+    // Back on LAN: Wi-Fi transition / tryDirectUpgrade swaps onto direct seamlessly.
+    final phases = <Phase>[];
+    c.changed.listen(() => phases.add(c.phase));
+    dialer.directResults['10.0.0.2:47800'] = 'ok';
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await _online(c, route: 'direct');
+    expect(phases, isNot(contains(Phase.offline)), reason: 'make-before-break must not flash offline');
+    expect(server.links.first.isClosed, isTrue, reason: 'old relay link is closed after swap');
+    await c.dispose();
+  });
+
+  test('onNetworkChanged probes active direct link and wakes exhausted offline retries', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect(c.route, 'direct');
+
+    // Healthy direct link stays connected on network event.
+    final callsBefore = server.calls.length;
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(server.calls.skip(callsBefore), contains('hello'));
+    expect(c.phase, Phase.online);
+    expect(c.route, 'direct');
+
+    // Stale direct link fails hello probe -> immediately drops and falls back to relay.
+    server.handlers['hello'] = (_) => throw RpcError('TIMEOUT', 'stale');
+    dialer.directResults['10.0.0.2:47800'] = 'UNREACHABLE';
+    c.onNetworkChanged(hasNetwork: false);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    server.handlers['hello'] = (_) => {'protocol': 1, 'reachability': 'relay', 'tls': {'spkiSha256': _pin}};
+    await _online(c, route: 'relay');
+
+    // Offline with exhausted retries wakes immediately when network returns.
+    dialer.relayResult = 'UNREACHABLE';
+    await c.pause();
+    c.resume();
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    while ((c.phase != Phase.offline || c.nextRetry != null) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(c.phase, Phase.offline);
+    expect(c.nextRetry, isNull, reason: 'retries exhausted before network recovery');
+
+    dialer.directResults['10.0.0.2:47800'] = 'ok';
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await _online(c, route: 'direct');
+    await c.dispose();
+  });
 }

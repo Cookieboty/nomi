@@ -177,6 +177,7 @@ func (s *Service) SetRelay(enabled bool, rawURL string, accessSecret *string) er
 		s.stopRelay()
 	}
 	s.refreshRelay()
+	s.pushRelayUpdated()
 	s.changed()
 	return nil
 }

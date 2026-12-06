@@ -453,6 +453,7 @@ func (m *mobilecpSessionSource) SwarmOverview(ctx context.Context) (mobilecp.Swa
 			ProjectName:    pname,
 			Joinable:       j.Joinable,
 			Brief:          j.Brief,
+			RolePrompt:     j.RolePrompt,
 			UpdatedAt:      j.UpdatedAt,
 		})
 	}
@@ -506,6 +507,7 @@ func (m *mobilecpSessionSource) SwarmSession(ctx context.Context, sessionID stri
 			ProjectID:      c.ProjectID,
 			ProjectName:    c.ProjectName,
 			Joinable:       c.Joinable,
+			RolePrompt:     swSvc.JoinableRolePrompt(rawCID),
 		})
 	}
 	// 同目录与可被蜂群对话排在前
@@ -527,16 +529,17 @@ func (m *mobilecpSessionSource) SwarmSession(ctx context.Context, sessionID stri
 		}
 	}
 	return mobilecp.SwarmSessionView{
-		SessionID:      sessionID,
-		Swarm:          m.toSwarmSnapshotView(sess),
-		Cluster:        clusterView,
-		Joinable:       swSvc.IsJoinable(cid),
-		Notifications:  notes,
-		AvailablePeers: avail,
+		SessionID:          sessionID,
+		Swarm:              m.toSwarmSnapshotView(sess),
+		Cluster:            clusterView,
+		Joinable:           swSvc.IsJoinable(cid),
+		JoinableRolePrompt: swSvc.SavedJoinableRolePrompt(cid),
+		Notifications:      notes,
+		AvailablePeers:     avail,
 	}, nil
 }
 
-func (m *mobilecpSessionSource) SwarmSetJoinable(ctx context.Context, sessionID string, joinable bool) (mobilecp.SwarmJoinableView, error) {
+func (m *mobilecpSessionSource) SwarmSetJoinable(ctx context.Context, sessionID string, joinable bool, rolePrompt *string) (mobilecp.SwarmJoinableView, error) {
 	if err := ctx.Err(); err != nil {
 		return mobilecp.SwarmJoinableView{}, err
 	}
@@ -551,7 +554,7 @@ func (m *mobilecpSessionSource) SwarmSetJoinable(ctx context.Context, sessionID 
 	if swSvc == nil {
 		return mobilecp.SwarmJoinableView{}, mobilecp.NewError(mobilecp.CodeUnavailable, "桌面端蜂群协作服务未就绪")
 	}
-	res, err := swSvc.SetJoinable(cid, joinable)
+	res, err := swSvc.SetJoinableWithRole(cid, joinable, rolePrompt)
 	if err != nil {
 		return mobilecp.SwarmJoinableView{}, mobilecp.NewError(mobilecp.CodeBadInput, err.Error())
 	}
@@ -565,6 +568,7 @@ func (m *mobilecpSessionSource) SwarmSetJoinable(ctx context.Context, sessionID 
 		ProjectName:    pname,
 		Joinable:       res.Joinable,
 		Brief:          res.Brief,
+		RolePrompt:     res.RolePrompt,
 		UpdatedAt:      res.UpdatedAt,
 	}, nil
 }

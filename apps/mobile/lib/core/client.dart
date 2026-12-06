@@ -17,6 +17,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -35,6 +36,8 @@ enum Phase { loading, unpaired, connecting, online, offline }
 
 class NomiClient {
   static const int maxAutoRetries = 3;
+  static const Duration _fastFirstRetryDelay = Duration(milliseconds: 300);
+  static const Duration _upgradeCooldown = Duration(seconds: 10);
 
   NomiClient({
     required this.secrets,
@@ -91,6 +94,7 @@ class NomiClient {
   bool _pairingCancelled = false;
   StreamSubscription<RpcEvent>? _events;
   Timer? _retry;
+  Timer? _upgradeDebounce;
   int _attempt = 0;
   int _gen = 0;
   int _connectGen = 0;
@@ -98,6 +102,9 @@ class NomiClient {
   bool _disposed = false;
   bool _suspended = false;
   bool _revoking = false;
+  bool _upgrading = false;
+  bool _verifying = false;
+  DateTime? _lastUpgradeProbe;
   bool _pendingCacheClear = false;
   bool _loadingMore = false;
   final Map<String, Future<Uint8List?>> _imageInflight = {};
@@ -131,6 +138,7 @@ class NomiClient {
     _gen++;
     _suspended = true;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     nextRetry = null;
     await _drop();
     if (_disposed) return;
@@ -165,6 +173,7 @@ class NomiClient {
     _gen++;
     _suspended = false;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     await _drop();
     if (!reminders.isClosed) await reminders.close();
   }
@@ -287,6 +296,7 @@ class NomiClient {
     if (c == null) throw RpcError('INTERNAL', 'the computer did not return a device credential');
     _gen++;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     nextRetry = null;
     _attempt = 0;
     lastError = '';
@@ -314,6 +324,7 @@ class NomiClient {
     if (droppingCurrent) {
       _gen++;
       _retry?.cancel();
+      _upgradeDebounce?.cancel();
       nextRetry = null;
       _attempt = 0;
       lastError = '';
@@ -361,6 +372,7 @@ class NomiClient {
     final prevFromCache = sessionsFromCache;
     _gen++;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     nextRetry = null;
     _attempt = 0;
     lastError = '';
@@ -386,6 +398,7 @@ class NomiClient {
     if (prev == null) return;
     _gen++;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     nextRetry = null;
     _attempt = 0;
     lastError = '';
@@ -471,58 +484,164 @@ class NomiClient {
 
   bool _stale(int gen) => _disposed || _suspended || gen != _gen || conn == null;
 
+  Future<List<DiscoveryCandidate>> _discoverForConn(ConnInfo c) {
+    if (identical(discover, mdnsDiscover)) {
+      return mdnsDiscoverFast(targetPin: c.tlsPin);
+    }
+    return discover();
+  }
+
+  /// Dials a list of direct candidates. Single target keeps sequential behavior; multiple LAN
+  /// targets race in parallel and keep only the fastest valid connection.
+  Future<({Link? link, Object? err, Endpoint? endpoint})> _raceEndpoints(
+    ConnInfo h,
+    List<Endpoint> targets, {
+    bool Function()? isStale,
+  }) async {
+    if (targets.isEmpty) {
+      return (link: null, err: null, endpoint: null);
+    }
+    if (targets.length == 1) {
+      final ep = targets.first;
+      try {
+        final link = await dialer.direct(host: ep.host, port: ep.port, pin: h.tlsPin, token: h.token);
+        if (isStale?.call() ?? false) {
+          unawaited(link.close());
+          return (link: null, err: null, endpoint: null);
+        }
+        return (link: link, err: null, endpoint: ep);
+      } on Object catch (e) {
+        return (link: null, err: e, endpoint: null);
+      }
+    }
+
+    final batch = targets.take(4).toList();
+    final winner = Completer<({Link? link, Object? err, Endpoint? endpoint})>();
+    var remaining = batch.length;
+    Object? lastErr;
+    Object? authErr;
+
+    for (final ep in batch) {
+      unawaited(() async {
+        try {
+          final link = await dialer.direct(host: ep.host, port: ep.port, pin: h.tlsPin, token: h.token);
+          if ((isStale?.call() ?? false) || winner.isCompleted) {
+            unawaited(link.close());
+          } else {
+            winner.complete((link: link, err: null, endpoint: ep));
+          }
+        } on Object catch (e) {
+          if (_isAuth(e)) {
+            authErr ??= e;
+          } else {
+            lastErr = e;
+          }
+        } finally {
+          remaining--;
+          if (remaining == 0 && !winner.isCompleted) {
+            winner.complete((link: null, err: authErr ?? lastErr, endpoint: null));
+          }
+        }
+      }());
+    }
+    return winner.future;
+  }
+
   Future<({Link? link, Object? err, Endpoint? lanUpdate})> _dialDirect(
     ConnInfo h, {
     required Future<List<DiscoveryCandidate>> Function() getDiscovered,
     bool Function()? isStale,
+    bool allowTunnel = true,
   }) async {
     Object? err;
     Link? link;
-    final triedKeys = <String>{Endpoint(h.host, h.port).key};
+    final triedKeys = <String>{};
+    final savedEp = Endpoint(h.host, h.port);
+    final savedIsRemote = (h.tunnel != null && savedEp.key == h.tunnel!.key) ||
+        (h.lanEndpoints.isNotEmpty && !isPrivateLanHost(h.host) && InternetAddress.tryParse(h.host) == null);
 
-    // 1) saved address
-    try {
-      link = await dialer.direct(host: h.host, port: h.port, pin: h.tlsPin, token: h.token);
-    } on Object catch (e) {
-      err = e;
-    }
-    if (isStale?.call() ?? false) {
-      if (link != null) unawaited(link.close());
-      return (link: null, err: err, lanUpdate: null);
-    }
-    if (link != null) {
-      return (link: link, err: null, lanUpdate: null);
+    // 1) Saved LAN address first when the saved host is a local address (default case).
+    if (!savedIsRemote) {
+      triedKeys.add(savedEp.key);
+      try {
+        link = await dialer.direct(host: h.host, port: h.port, pin: h.tlsPin, token: h.token);
+      } on Object catch (e) {
+        err = e;
+      }
+      if (isStale?.call() ?? false) {
+        if (link != null) unawaited(link.close());
+        return (link: null, err: err, lanUpdate: null);
+      }
+      if (link != null) {
+        return (link: link, err: null, lanUpdate: null);
+      }
     }
 
-    // 2) same computer under a new LAN address (pin must match)
+    // 2) Additional LAN endpoints synced from the desktop (multi-NIC / IP change).
+    if (!_isAuth(err) && h.lanEndpoints.isNotEmpty) {
+      final extraLan = <Endpoint>[];
+      for (final ep in h.lanEndpoints) {
+        if (triedKeys.add(ep.key)) extraLan.add(ep);
+      }
+      if (extraLan.isNotEmpty) {
+        final raced = await _raceEndpoints(h, extraLan, isStale: isStale);
+        if (isStale?.call() ?? false) {
+          if (raced.link != null) unawaited(raced.link!.close());
+          return (link: null, err: raced.err ?? err, lanUpdate: null);
+        }
+        if (raced.link != null) {
+          return (link: raced.link, err: null, lanUpdate: raced.endpoint);
+        }
+        if (raced.err != null) err = raced.err;
+      }
+    }
+
+    // 3) Same computer under a new LAN address via mDNS (pin must match).
     if (!_isAuth(err)) {
       final found = await getDiscovered();
       if (isStale?.call() ?? false) {
         return (link: null, err: err, lanUpdate: null);
       }
+      final mdnsTargets = <Endpoint>[];
       for (final cand in matchCandidates(found, h)) {
-        final candKey = Endpoint(cand.host, cand.port).key;
-        if (!triedKeys.add(candKey)) continue;
-        try {
-          link = await dialer.direct(host: cand.host, port: cand.port, pin: h.tlsPin, token: h.token);
-          if (isStale?.call() ?? false) {
-            unawaited(link.close());
-            return (link: null, err: err, lanUpdate: null);
-          }
-          return (link: link, err: null, lanUpdate: Endpoint(cand.host, cand.port));
-        } on Object catch (e) {
-          err = e;
-        }
+        final ep = Endpoint(cand.host, cand.port);
+        if (triedKeys.add(ep.key)) mdnsTargets.add(ep);
+      }
+      if (mdnsTargets.isNotEmpty) {
+        final raced = await _raceEndpoints(h, mdnsTargets, isStale: isStale);
         if (isStale?.call() ?? false) {
-          return (link: null, err: err, lanUpdate: null);
+          if (raced.link != null) unawaited(raced.link!.close());
+          return (link: null, err: raced.err ?? err, lanUpdate: null);
         }
+        if (raced.link != null) {
+          return (link: raced.link, err: null, lanUpdate: raced.endpoint);
+        }
+        if (raced.err != null) err = raced.err;
       }
     }
 
-    // 3) the advertised tunnel address the computer reported on an authenticated link.
-    //    Same pin, same token; a wrong pin is refused (the LAN address stays saved).
+    if (!allowTunnel || _isAuth(err)) {
+      return (link: null, err: err, lanUpdate: null);
+    }
+
+    // 4) Remote pairing host (if skipped in step 1 because LAN candidates existed) & advertised tunnel.
+    if (savedIsRemote && triedKeys.add(savedEp.key)) {
+      try {
+        link = await dialer.direct(host: h.host, port: h.port, pin: h.tlsPin, token: h.token);
+      } on Object catch (e) {
+        err = e;
+      }
+      if (isStale?.call() ?? false) {
+        if (link != null) unawaited(link.close());
+        return (link: null, err: err, lanUpdate: null);
+      }
+      if (link != null) {
+        return (link: link, err: null, lanUpdate: null);
+      }
+    }
+
     final tunnel = h.tunnel;
-    if (!_isAuth(err) && tunnel != null && !triedKeys.contains(tunnel.key)) {
+    if (!_isAuth(err) && tunnel != null && triedKeys.add(tunnel.key)) {
       try {
         link = await dialer.direct(host: tunnel.host, port: tunnel.port, pin: h.tlsPin, token: h.token);
       } on Object catch (e) {
@@ -544,12 +663,13 @@ class NomiClient {
     final c = conn;
     if (_stale(gen) || c == null) return;
     _retry?.cancel();
+    _upgradeDebounce?.cancel();
     nextRetry = null;
     phase = Phase.connecting;
     changed.notify();
     final direct = await _dialDirect(
       c,
-      getDiscovered: discover,
+      getDiscovered: () => _discoverForConn(c),
       isStale: () => _stale(gen),
     );
     if (_stale(gen)) {
@@ -613,6 +733,67 @@ class NomiClient {
     if (!_disposed) changed.notify();
   }
 
+  /// Records the desktop's LAN IPv4 endpoints from an authenticated `hello` or `hello.lan` push
+  /// so the phone can fall back across NICs or upgrade back from relay without waiting on mDNS.
+  Future<void> _syncLan(Map<String, dynamic> data) async {
+    if (_disposed) return;
+    final c = conn;
+    if (c == null) return;
+    final hasField = data.containsKey('lanAddresses');
+    final rawAddrs = data['lanAddresses'];
+    final lanPort = data['lanPort'];
+    final nextEps = <Endpoint>[];
+    final seen = <String>{};
+    if (rawAddrs is List && lanPort is int && lanPort >= 1 && lanPort <= 65535) {
+      for (final a in rawAddrs) {
+        if (a is! String) continue;
+        final ep = Endpoint.normalize(a, lanPort);
+        if (ep != null && seen.add(ep.key)) nextEps.add(ep);
+      }
+    } else if (!hasField && data['type'] != 'hello.lan') {
+      // Legacy hello without lanAddresses: keep whatever LAN endpoints were already recorded.
+      return;
+    }
+    final sameLength = nextEps.length == c.lanEndpoints.length;
+    var same = sameLength;
+    if (sameLength) {
+      for (var i = 0; i < nextEps.length; i++) {
+        if (nextEps[i].key != c.lanEndpoints[i].key) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) return;
+    final next = c.copyWith(lanEndpoints: List.unmodifiable(nextEps));
+    conn = next;
+    if (_book.hosts.any((h) => hostId(h) == hostId(next))) _book.put(next);
+    await secrets.write(storageKey, _book.encode());
+    if (!_disposed) changed.notify();
+  }
+
+  Future<void> _syncRelayUpdated(Map<String, dynamic> data) async {
+    if (_disposed) return;
+    final c = conn;
+    if (c == null || c.relay == null) return;
+    final mailbox = '${data['mailbox'] ?? ''}';
+    if (mailbox.isNotEmpty && mailbox != c.relay!.mailbox) return;
+    final nextRelay = data['enabled'] == true
+        ? c.relay!.withEndpoint('${data['url'] ?? ''}', '${data['accessSecret'] ?? ''}')
+        : c.relay!.withEndpoint('', '');
+    if (nextRelay.url == c.relay!.url && nextRelay.access == c.relay!.access) return;
+    final next = c.copyWith(relay: nextRelay);
+    conn = next;
+    if (_book.hosts.any((h) => hostId(h) == hostId(next))) _book.put(next);
+    await secrets.write(storageKey, _book.encode());
+    if (!_disposed) changed.notify();
+  }
+
+  Future<void> _syncHelloEndpoints(Map<String, dynamic> hello) async {
+    await _syncTunnel(hello);
+    await _syncLan(hello);
+  }
+
   Future<void> _adopt(Link link, int gen) async {
     if (_stale(gen)) {
       unawaited(link.close());
@@ -657,7 +838,7 @@ class NomiClient {
       // Both links are authenticated here (hello is only served to a device with its token): record the
       // computer's advertised tunnel address, and on direct links the relay endpoint. Both run in the
       // background so that UI-observer rebuilds during the keychain write cannot start a second connect.
-      unawaited(_syncTunnel(hello));
+      unawaited(_syncHelloEndpoints(hello));
       if (link.route == 'direct') unawaited(_refreshRelayInfo());
       await Future.wait([refreshSessions(), refreshDevices()]);
       if (_stale(gen) || !identical(_rpc, rpc)) return;
@@ -691,10 +872,10 @@ class NomiClient {
       changed.notify();
       return;
     }
-    _offline(RpcError('DISCONNECTED'));
+    _offline(RpcError('DISCONNECTED'), fastFirstRetry: true);
   }
 
-  void _offline(Object? err) {
+  void _offline(Object? err, {bool fastFirstRetry = false}) {
     route = '';
     reachability = '';
     phase = Phase.offline;
@@ -706,10 +887,154 @@ class NomiClient {
       changed.notify();
       return;
     }
-    final wait = backoff(_attempt++);
+    final wait = (fastFirstRetry && _attempt == 0) ? _fastFirstRetryDelay : backoff(_attempt);
+    _attempt++;
     nextRetry = DateTime.now().add(wait);
     _retry = Timer(wait, connect);
     changed.notify();
+  }
+
+  /// Called by platform network monitors when OS network availability or active transport changes.
+  /// Keeps healthy direct connections alive, detects stale direct links early, wakes exhausted
+  /// offline retries, and triggers background LAN upgrade while on relay/tunnel.
+  void onNetworkChanged({required bool hasNetwork, bool isLocalTransport = false}) {
+    if (_disposed || _suspended || conn == null) return;
+    if (!hasNetwork) {
+      if (phase == Phase.online && route == 'direct') {
+        unawaited(_verifyCurrentLink());
+      }
+      return;
+    }
+    if (phase == Phase.offline) {
+      _retry?.cancel();
+      _retry = null;
+      nextRetry = null;
+      _attempt = 0;
+      unawaited(connect());
+      return;
+    }
+    if (phase == Phase.online && route == 'direct') {
+      unawaited(_verifyCurrentLink());
+      if (reachability == 'tunnel' && isLocalTransport) {
+        _scheduleLanUpgrade(force: true);
+      }
+      return;
+    }
+    if (phase == Phase.online && (route == 'relay' || reachability == 'tunnel')) {
+      if (isLocalTransport) {
+        _scheduleLanUpgrade(force: true);
+      } else {
+        unawaited(_verifyCurrentLink());
+      }
+    }
+  }
+
+  void _scheduleLanUpgrade({bool force = false}) {
+    _upgradeDebounce?.cancel();
+    _upgradeDebounce = Timer(const Duration(milliseconds: 500), () {
+      unawaited(_probeLanUpgrade(force: force));
+    });
+  }
+
+  Future<void> _verifyCurrentLink() async {
+    final rpc = _rpc;
+    if (_verifying || _disposed || _suspended || rpc == null || phase != Phase.online) return;
+    _verifying = true;
+    final gen = _gen;
+    try {
+      await rpc.call('hello').timeout(const Duration(seconds: 2));
+    } on Object {
+      if (!_stale(gen) && identical(_rpc, rpc) && phase == Phase.online) {
+        await _drop();
+        _onLinkLost();
+      }
+    } finally {
+      _verifying = false;
+    }
+  }
+
+  /// Probes the LAN in the background while staying online over relay/tunnel, and performs a
+  /// make-before-break hot swap onto direct LAN if reachable. Returns true when switched.
+  Future<bool> tryDirectUpgrade() => _probeLanUpgrade(force: true);
+
+  Future<bool> _probeLanUpgrade({bool force = false}) async {
+    if (_disposed || _suspended || _upgrading || conn == null || phase != Phase.online) return false;
+    if (route != 'relay' && reachability != 'tunnel') return false;
+    final now = DateTime.now();
+    if (!force && _lastUpgradeProbe != null && now.difference(_lastUpgradeProbe!) < _upgradeCooldown) {
+      return false;
+    }
+    _upgrading = true;
+    _lastUpgradeProbe = now;
+    final startGen = _gen;
+    final c = conn!;
+    try {
+      final res = await _dialDirect(
+        c,
+        getDiscovered: () => _discoverForConn(c),
+        isStale: () => _stale(startGen) || phase != Phase.online,
+        allowTunnel: false,
+      );
+      final newLink = res.link;
+      if (newLink == null) return false;
+      final newRpc = Rpc(newLink, timeout: timeout);
+      try {
+        final hello = await newRpc.call('hello');
+        if (_stale(startGen) || phase != Phase.online || (route != 'relay' && reachability != 'tunnel')) {
+          await newRpc.close();
+          return false;
+        }
+        final tls = hello['tls'];
+        final pin = cleanPin(tls is Map ? tls['spkiSha256'] : null);
+        if (pin.isNotEmpty && pin != c.tlsPin) {
+          await newRpc.close();
+          return false;
+        }
+        final newReach = '${hello['reachability'] ?? ''}';
+        if (newReach == 'relay' || (route == 'direct' && reachability == 'tunnel' && newReach == 'tunnel')) {
+          await newRpc.close();
+          return false;
+        }
+
+        if (res.lanUpdate != null) {
+          conn = c.copyWith(host: res.lanUpdate!.host, port: res.lanUpdate!.port);
+          await _save();
+          if (_stale(startGen) || phase != Phase.online) {
+            await newRpc.close();
+            return false;
+          }
+        }
+        unawaited(_syncHelloEndpoints(hello));
+
+        final oldRpc = _rpc;
+        final oldEvents = _events;
+        _rpc = newRpc;
+        _events = newRpc.events.listen(_onEvent);
+        newRpc.done.then((_) {
+          if (identical(_rpc, newRpc)) _onLinkLost();
+        });
+        reachability = newReach;
+        route = newLink.route;
+        _attempt = 0;
+        lastError = '';
+        changed.notify();
+
+        unawaited(oldEvents?.cancel());
+        if (oldRpc != null) unawaited(oldRpc.close());
+        unawaited(_refreshRelayInfo());
+        await Future.wait([refreshSessions(), refreshDevices()]);
+        if (!_stale(startGen) && identical(_rpc, newRpc)) {
+          final s = open;
+          if (s != null) await _resubscribe(s);
+        }
+        return true;
+      } on Object {
+        await newRpc.close();
+        return false;
+      }
+    } finally {
+      _upgrading = false;
+    }
   }
 
   Future<void> _drop() async {
@@ -853,6 +1178,17 @@ class NomiClient {
       }
     } else if (e.name == 'hello.advertised') {
       unawaited(_syncTunnel(e.data));
+    } else if (e.name == 'hello.lan') {
+      unawaited(_syncLan(e.data).then((_) {
+        if (!_disposed &&
+            !_suspended &&
+            phase == Phase.online &&
+            (route == 'relay' || reachability == 'tunnel')) {
+          _scheduleLanUpgrade();
+        }
+      }));
+    } else if (e.name == 'relay.updated') {
+      unawaited(_syncRelayUpdated(e.data));
     } else if (e.name == 'session.reminder') {
       final noticeId = '${sid ?? ''}';
       final kind = '${e.data['kind'] ?? ''}';
@@ -1226,8 +1562,16 @@ class NomiClient {
         fallbackSessionId: sessionId,
       );
 
-  Future<MobileSwarmJoinable?> setSessionJoinable(String sessionId, bool joinable) async {
-    final res = await _call('swarm.setJoinable', {'sessionId': sessionId, 'joinable': joinable});
+  Future<MobileSwarmJoinable?> setSessionJoinable(
+    String sessionId,
+    bool joinable, {
+    String? rolePrompt,
+  }) async {
+    final res = await _call('swarm.setJoinable', {
+      'sessionId': sessionId,
+      'joinable': joinable,
+      'rolePrompt': ?rolePrompt,
+    });
     final idx = sessions.indexWhere((x) => x.id == sessionId);
     if (idx >= 0) {
       sessions[idx] = sessions[idx].copyWith(joinable: joinable);

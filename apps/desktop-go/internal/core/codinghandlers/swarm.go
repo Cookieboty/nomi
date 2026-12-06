@@ -26,6 +26,7 @@ type Swarm interface {
 	Inbox(conversationID string, includeHandled bool) []swarm.Notification
 	AckNotification(notificationID, status string, autoTriggered bool) (*swarm.Notification, error)
 	SetJoinable(convID string, joinable bool) (swarm.JoinableSession, error)
+	SetJoinableWithRole(convID string, joinable bool, rolePrompt *string) (swarm.JoinableSession, error)
 	ListJoinables(projectID string) []swarm.JoinableSession
 }
 
@@ -248,7 +249,7 @@ func RegisterSwarm(r *contract.Router, get func() Swarm) {
 	}))
 
 	contract.CallTyped(r, gen.ProcSwarmSetJoinable, plainFn(func(in gen.SwarmSetJoinableInputT) (gen.SwarmSetJoinableOutputT, error) {
-		item, err := sw().SetJoinable(in.ConversationId, in.Joinable)
+		item, err := sw().SetJoinableWithRole(in.ConversationId, in.Joinable, in.RolePrompt)
 		if err != nil {
 			var zero gen.SwarmSetJoinableOutputT
 			return zero, mapSwarmError(err)

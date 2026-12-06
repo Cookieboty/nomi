@@ -8,7 +8,7 @@
  * 宿主在第一次调用时挂到 document.body 上（独立 React root），调用方不需要在树里放组件。
  * 从别的 Modal 里弹出也没问题：焦点陷阱 / Esc 按 useFocusTrap 的栈只作用于最上层。
  */
-import { Button, Input, Modal, t } from '@nomi-ai/ui';
+import { Button, Input, Modal, Textarea, t } from '@nomi-ai/ui';
 import React, { useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -27,6 +27,9 @@ export interface ConfirmOptions {
 export interface PromptOptions extends Omit<ConfirmOptions, 'danger'> {
   title: string;
   defaultValue?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  rows?: number;
   /** 输入框的无障碍名称（默认用标题） */
   label?: string;
 }
@@ -102,13 +105,26 @@ const ConfirmHost: React.FC = () => {
             ok();
           }}
         >
-          <Input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            aria-label={cur.label ?? cur.title}
-            data-testid="confirm-dialog-input"
-            data-autofocus=""
-          />
+          {cur.multiline ? (
+            <Textarea
+              rows={cur.rows ?? 4}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={cur.placeholder}
+              aria-label={cur.label ?? cur.title}
+              data-testid="confirm-dialog-input"
+              data-autofocus=""
+            />
+          ) : (
+            <Input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={cur.placeholder}
+              aria-label={cur.label ?? cur.title}
+              data-testid="confirm-dialog-input"
+              data-autofocus=""
+            />
+          )}
         </form>
       )}
     </Modal>

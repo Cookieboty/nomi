@@ -296,9 +296,19 @@ class _SessionScreenState extends State<SessionScreen> {
     final c = _client;
     if (c == null || _swarmBusy || c.phase != Phase.online || !widget.summary.id.startsWith('c:')) return;
     final nextVal = !(_swarmState?.joinable ?? widget.summary.joinable);
+    String? rolePrompt;
+    if (nextVal) {
+      final raw = await showJoinableRolePromptDialog(
+        context,
+        initialValue: _swarmState?.joinableRolePrompt ?? '',
+        confirmLabel: S.of(context).joinableEnableConfirm,
+      );
+      if (raw == null || !mounted) return;
+      rolePrompt = raw.trim();
+    }
     setState(() => _swarmBusy = true);
     try {
-      await c.setSessionJoinable(widget.summary.id, nextVal);
+      await c.setSessionJoinable(widget.summary.id, nextVal, rolePrompt: rolePrompt);
       await _refreshSwarmSession();
       if (mounted) {
         final s = S.of(context);

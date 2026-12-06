@@ -113,8 +113,10 @@ void main() {
     testWidgets('status line and needs-you sessions first', (t) async {
       final h = await boot(t);
       await openTasks(t);
-      expect(find.byKey(const Key('status-line')), findsOneWidget);
-      expect(find.text('直连 · 局域网'), findsOneWidget);
+      expect(find.byKey(const Key('device-capsule-route')), findsOneWidget);
+      expect(find.text('局域网'), findsOneWidget);
+      expect(find.byKey(const Key('status-line')), findsNothing);
+      expect(find.text('直连 · 局域网'), findsNothing);
       final waiting = t.getTopLeft(find.text('修复登录超时')).dy;
       final running = t.getTopLeft(find.text('跑一遍端到端测试')).dy;
       final idle = t.getTopLeft(find.text('整理发布说明')).dy;
@@ -456,7 +458,8 @@ void main() {
       await scrollTo(t, find.byKey(const Key('revoke')), find.byKey(const Key('settings')));
       expect(find.text('Revoke this phone'), findsOneWidget);
       await openSessions(t);
-      expect(find.text('Direct · local network'), findsOneWidget);
+      expect(find.text('Local network'), findsOneWidget);
+      expect(find.text('Direct · local network'), findsNothing);
       expect(find.text('Needs you'), findsOneWidget);
       await h.close(t);
     });

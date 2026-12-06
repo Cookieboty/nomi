@@ -194,7 +194,14 @@ export const AtPathPalette: React.FC<AtPathPaletteProps> = ({
                 </span>
                 {o.kind === 'nomi' ? (
                   <>
-                    <span className={styles.chatName}>{visiblePath(o)}</span>
+                    <span className={styles.chatMain}>
+                      <span className={styles.chatName}>{visiblePath(o)}</span>
+                      {o.rolePrompt && (
+                        <span className={styles.roleHint} data-testid="at-peer-role-hint">
+                          {o.rolePrompt}
+                        </span>
+                      )}
+                    </span>
                     <span className={styles.metaRight}>
                       {o.joinable && (
                         <span className={styles.joinableTag}>{t(AT_PEER_JOINABLE_KEY)}</span>

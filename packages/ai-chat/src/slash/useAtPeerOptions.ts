@@ -65,8 +65,10 @@ export function useAtPeerOptions(
         (currentProjectId && c.projectId === currentProjectId) ||
         (normCwd && proj && [proj.primary, ...proj.folders].some((d) => normPath(d) === normCwd)),
       );
-      const joinable = joinables.has(c.id);
-      return { c, folderName, folderPath, sameWorkspace, joinable };
+      const meta = joinables.get(c.id);
+      const joinable = Boolean(meta);
+      const rolePrompt = meta?.rolePrompt?.trim() || undefined;
+      return { c, folderName, folderPath, sameWorkspace, joinable, rolePrompt };
     });
 
     enriched.sort((a, b) => {
@@ -78,7 +80,7 @@ export function useAtPeerOptions(
       return (b.c.updatedAt ?? 0) - (a.c.updatedAt ?? 0);
     });
 
-    return enriched.map(({ c, folderName, folderPath, sameWorkspace, joinable }) => {
+    return enriched.map(({ c, folderName, folderPath, sameWorkspace, joinable, rolePrompt }) => {
       const title = c.name ? t(c.name) : t('ui.chat-settings.new-chat');
       return {
         path: `nomi:${c.id}`,
@@ -89,6 +91,7 @@ export function useAtPeerOptions(
         ...(folderPath ? { folderPath } : {}),
         sameWorkspace,
         joinable,
+        ...(rolePrompt ? { rolePrompt } : {}),
         conversationId: c.id,
       };
     });

@@ -29,18 +29,38 @@ func (s *Service) lookupConversationTitle(convID string) string {
 	return ""
 }
 
-// SetJoinable 设置或取消指定主 Nomi 会话的「可被蜂群」开关，并广播全量待命会话表。
+func trimRolePrompt(raw string) string {
+	s := strings.TrimSpace(raw)
+	runes := []rune(s)
+	if len(runes) > MaxJoinableRolePromptLen {
+		s = strings.TrimSpace(string(runes[:MaxJoinableRolePromptLen]))
+	}
+	return s
+}
+
+// SetJoinable 设置或取消指定主 Nomi 会话的「可被蜂群」开关，并保留已有角色提示词。
 func (s *Service) SetJoinable(convID string, joinable bool) (JoinableSession, error) {
+	return s.SetJoinableWithRole(convID, joinable, nil)
+}
+
+// SetJoinableWithRole 设置「可被蜂群」状态及可选的角色提示词（传 nil 时保留原提示词），并广播待命会话列表。
+func (s *Service) SetJoinableWithRole(convID string, joinable bool, rolePrompt *string) (JoinableSession, error) {
 	id := strings.TrimSpace(convID)
 	if id == "" {
 		return JoinableSession{}, fmt.Errorf("conversationId is required")
 	}
 	now := s.nowMs()
 	s.mu.Lock()
-	if joinable {
-		s.joinables[id] = now
-	} else {
+	meta := s.joinables[id]
+	if rolePrompt != nil {
+		meta.RolePrompt = trimRolePrompt(*rolePrompt)
+	}
+	meta.Enabled = joinable
+	meta.UpdatedAt = now
+	if !meta.Enabled && meta.RolePrompt == "" {
 		delete(s.joinables, id)
+	} else {
+		s.joinables[id] = meta
 	}
 	s.persistJoinablesLocked()
 	s.mu.Unlock()
@@ -54,25 +74,65 @@ func (s *Service) SetJoinable(convID string, joinable bool) (JoinableSession, er
 			return item, nil
 		}
 	}
-	title := s.lookupConversationTitle(id)
-	if title == "" {
-		title = id
+	c := s.lookupConversation(id)
+	title := id
+	projID := ""
+	brief := meta.RolePrompt
+	if c != nil {
+		if t := strings.TrimSpace(c.Title); t != "" {
+			title = t
+		}
+		projID = c.ProjectID
+		if brief == "" {
+			brief = strings.TrimSpace(c.Preview)
+		}
 	}
 	return JoinableSession{
 		ConversationID: id,
 		Title:          title,
-		Joinable:       joinable,
+		ProjectID:      projID,
+		Joinable:       meta.Enabled,
+		Brief:          brief,
+		RolePrompt:     meta.RolePrompt,
 		UpdatedAt:      now,
 	}, nil
+}
+
+// JoinableRolePrompt 返回会话在「可被蜂群」开启状态下的角色提示词；未开启则返回空字符串。
+func (s *Service) JoinableRolePrompt(convID string) string {
+	id := strings.TrimSpace(convID)
+	if id == "" {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	meta := s.joinables[id]
+	if !meta.Enabled {
+		return ""
+	}
+	return meta.RolePrompt
+}
+
+// SavedJoinableRolePrompt 返回会话已配置的角色提示词（即便当前暂关闭可被蜂群开关也保留）。
+func (s *Service) SavedJoinableRolePrompt(convID string) string {
+	id := strings.TrimSpace(convID)
+	if id == "" {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.joinables[id].RolePrompt
 }
 
 // ListJoinables 返回当前开启「可被蜂群」的会话名片列表；若传非空 projectID 则仅返回该工作区。
 func (s *Service) ListJoinables(projectID string) []JoinableSession {
 	wantProj := strings.TrimSpace(projectID)
 	s.mu.Lock()
-	jm := make(map[string]int64, len(s.joinables))
+	jm := make(map[string]joinableMeta, len(s.joinables))
 	for k, v := range s.joinables {
-		jm[k] = v
+		if v.Enabled {
+			jm[k] = v
+		}
 	}
 	s.mu.Unlock()
 
@@ -80,7 +140,7 @@ func (s *Service) ListJoinables(projectID string) []JoinableSession {
 	seen := map[string]bool{}
 	if s.d.ListConversations != nil {
 		for _, c := range s.d.ListConversations() {
-			ts, ok := jm[c.ConversationID]
+			meta, ok := jm[c.ConversationID]
 			if !ok {
 				continue
 			}
@@ -92,19 +152,24 @@ func (s *Service) ListJoinables(projectID string) []JoinableSession {
 			if title == "" {
 				title = c.ConversationID
 			}
+			brief := meta.RolePrompt
+			if brief == "" {
+				brief = strings.TrimSpace(c.Preview)
+			}
 			out = append(out, JoinableSession{
 				ConversationID: c.ConversationID,
 				Title:          title,
 				ProjectID:      c.ProjectID,
 				Joinable:       true,
-				Brief:          strings.TrimSpace(c.Preview),
-				UpdatedAt:      ts,
+				Brief:          brief,
+				RolePrompt:     meta.RolePrompt,
+				UpdatedAt:      meta.UpdatedAt,
 			})
 		}
 	}
 	// 无 ListConversations 注入（如纯单元测试）时兜底返回已知 ID
 	if wantProj == "" {
-		for id, ts := range jm {
+		for id, meta := range jm {
 			if seen[id] {
 				continue
 			}
@@ -112,7 +177,9 @@ func (s *Service) ListJoinables(projectID string) []JoinableSession {
 				ConversationID: id,
 				Title:          id,
 				Joinable:       true,
-				UpdatedAt:      ts,
+				Brief:          meta.RolePrompt,
+				RolePrompt:     meta.RolePrompt,
+				UpdatedAt:      meta.UpdatedAt,
 			})
 		}
 	}
@@ -133,8 +200,7 @@ func (s *Service) IsJoinable(convID string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.joinables[id]
-	return ok
+	return s.joinables[id].Enabled
 }
 
 // DiscoverablePeers 返回当前会话主 Nomi 在严格隔离前提下「允许看见并调用」的对端对话：
@@ -170,9 +236,11 @@ func (s *Service) DiscoverablePeers(fromConvID, projectID string) []PeerConversa
 			}
 		}
 	}
-	jm := make(map[string]bool, len(s.joinables))
-	for id := range s.joinables {
-		jm[id] = true
+	jm := make(map[string]joinableMeta, len(s.joinables))
+	for id, meta := range s.joinables {
+		if meta.Enabled {
+			jm[id] = meta
+		}
 	}
 	s.mu.Unlock()
 
@@ -183,8 +251,9 @@ func (s *Service) DiscoverablePeers(fromConvID, projectID string) []PeerConversa
 		if id == "" || id == cur {
 			continue
 		}
+		meta, joinableOn := jm[id]
 		isLinked := linked[id]
-		isSameProjJoinable := jm[id] && proj != "" && item.ProjectID == proj
+		isSameProjJoinable := joinableOn && proj != "" && item.ProjectID == proj
 		isInbound := inboundFrom[id]
 		if !isLinked && !isSameProjJoinable && !isInbound {
 			continue
@@ -192,7 +261,10 @@ func (s *Service) DiscoverablePeers(fromConvID, projectID string) []PeerConversa
 		seen[id] = true
 		item.ConversationID = id
 		item.Linked = isLinked
-		item.Joinable = jm[id]
+		item.Joinable = joinableOn
+		if joinableOn && meta.RolePrompt != "" {
+			item.RolePrompt = meta.RolePrompt
+		}
 		switch {
 		case isLinked:
 			item.Relation = "linked"
@@ -244,7 +316,7 @@ func (s *Service) canInvokePeerLocked(fromConvID, fromProjectID, toConvID string
 		}
 	}
 	// 对端开启了「可被蜂群」：要求属于同一工作区（或无 ListConversations 测试环境下已显式注入）
-	if _, ok := s.joinables[toConvID]; ok {
+	if meta, ok := s.joinables[toConvID]; ok && meta.Enabled {
 		if targetPeer == nil {
 			return s.d.ListConversations == nil
 		}

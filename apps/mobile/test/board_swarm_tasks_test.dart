@@ -109,6 +109,7 @@ void main() {
               'title': 'QA 验证',
               'joinable': true,
               'brief': '负责验收回归测试',
+              'rolePrompt': '负责发布前回归验证与缺陷汇报',
             },
           ],
         };
@@ -151,6 +152,7 @@ void main() {
 
     expect(find.byKey(const Key('mobile-swarm-joinables')), findsOneWidget);
     expect(find.byKey(const Key('mobile-joinable-b')), findsOneWidget);
+    expect(find.textContaining('负责发布前回归验证与缺陷汇报'), findsOneWidget);
     expect(find.byKey(const Key('mobile-swarm-cluster-cl-1')), findsOneWidget);
     expect(find.byKey(const Key('mobile-swarm-hop-hop-1')), findsOneWidget);
 
@@ -379,8 +381,14 @@ void main() {
 
     await t.tap(find.byKey(const Key('session-joinable-pill')));
     await settle(t);
+    expect(find.byKey(const Key('mobile-role-prompt-input')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('mobile-role-prompt-input')), '专职集成验收测试');
+    await t.tap(find.byKey(const Key('mobile-role-prompt-save')));
+    await settle(t);
     expect(
-      joinableCalls.any((c) => c['sessionId'] == 'c:a' && c['joinable'] == true),
+      joinableCalls.any(
+        (c) => c['sessionId'] == 'c:a' && c['joinable'] == true && c['rolePrompt'] == '专职集成验收测试',
+      ),
       isTrue,
     );
     // 等待 SnackBar 提示自动收起，避免遮挡底部输入栏
@@ -406,6 +414,7 @@ void main() {
     await t.tap(find.byKey(const Key('mobile-swarm-overview-bar')));
     await settle(t);
     expect(find.byKey(const Key('mobile-swarm-detail-sheet')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-sheet-role-prompt-btn')), findsNothing);
 
     await t.tap(find.byKey(const Key('mobile-swarm-tab-board')));
     await settle(t);

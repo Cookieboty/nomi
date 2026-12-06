@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
 import 'chrome.dart';
 import 'devices_screen.dart';
@@ -32,6 +35,7 @@ class _SessionsTabState extends State<SessionsTab> {
   final _search = TextEditingController();
   String _query = '';
   String _projectFilter = '';
+  bool _creatingSession = false;
 
   @override
   void dispose() {
@@ -69,6 +73,52 @@ class _SessionsTabState extends State<SessionsTab> {
     return title.contains(q) || backend.contains(q) || label.contains(q) || project.contains(q);
   }
 
+  String _activeProjectId(NomiClient client) {
+    if (_projectFilter.isEmpty) return '';
+    return client.sessions.any((x) => x.projectId == _projectFilter) ? _projectFilter : '';
+  }
+
+  Future<void> _handleNewSession(BuildContext context) async {
+    final client = AppScope.of(context).client;
+    final s = S.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (client.phase != Phase.online) {
+      messenger.showSnackBar(SnackBar(content: Text(s.newSessionOnlineRequired)));
+      return;
+    }
+    final projectId = _activeProjectId(client);
+    if (projectId.isEmpty) {
+      await showNewSessionSheet(context);
+      return;
+    }
+    if (_creatingSession) return;
+    _creatingSession = true;
+    try {
+      final created = await client.createSession(backend: 'api', projectId: projectId);
+      if (!context.mounted) return;
+      await push(context, SessionScreen(summary: created));
+    } on RpcError catch (e) {
+      if (!context.mounted) return;
+      if (e.code == 'NOT_FOUND') {
+        await push(
+          context,
+          ComingSoonScreen(
+            title: s.newSession,
+            icon: NomiIconData.messagePlus,
+            body: s.newSessionSoon,
+          ),
+        );
+        return;
+      }
+      messenger.showSnackBar(SnackBar(content: Text(s.sendError(e))));
+    } on Object catch (e) {
+      if (!context.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(s.sendError(e))));
+    } finally {
+      _creatingSession = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final client = AppScope.of(context).client;
@@ -91,18 +141,17 @@ class _SessionsTabState extends State<SessionsTab> {
               key: const Key('new-session'),
               icon: NomiIconData.plus,
               tooltip: s.newSession,
-              onTap: () {
-                if (client.phase != Phase.online) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.newSessionOnlineRequired)));
-                  return;
-                }
-                showNewSessionSheet(context);
-              },
+              onTap: () => unawaited(_handleNewSession(context)),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
-            child: Align(alignment: Alignment.centerLeft, child: StatusLine()),
+          SignalBuilder(
+            signal: client.changed,
+            builder: (context) => client.phase == Phase.offline
+                ? const Padding(
+                    padding: EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                    child: Align(alignment: Alignment.centerLeft, child: StatusLine()),
+                  )
+                : const SizedBox.shrink(),
           ),
           Expanded(
             child: SignalBuilder(
@@ -185,6 +234,7 @@ class _SessionsTabState extends State<SessionsTab> {
                         controller: _search,
                         textInputAction: TextInputAction.search,
                         onChanged: (v) => setState(() => _query = v),
+                        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                         style: context.type.subhead.copyWith(color: c.text),
                         decoration: InputDecoration(
                           hintText: s.searchSessionsHint,
@@ -206,6 +256,7 @@ class _SessionsTabState extends State<SessionsTab> {
                                   padding: EdgeInsets.zero,
                                   onPressed: () {
                                     _search.clear();
+                                    FocusManager.instance.primaryFocus?.unfocus();
                                     setState(() => _query = '');
                                   },
                                   icon: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.textSecondary),

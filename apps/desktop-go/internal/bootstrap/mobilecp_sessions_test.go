@@ -771,8 +771,13 @@ func TestMobilecpSessionSourceBoardSwarmAndTasks(t *testing.T) {
 	}
 
 	// 2) 可被蜂群与 sessions.send 激活蜂群
-	if _, err := src.SwarmSetJoinable(ctx, "c:c2", true); err != nil {
+	qaPrompt := "负责全链路端到端集成验收，执行回归并汇报缺陷。"
+	setOut, err := src.SwarmSetJoinable(ctx, "c:c2", true, &qaPrompt)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if setOut.RolePrompt != qaPrompt {
+		t.Fatalf("expected rolePrompt %q, got %q", qaPrompt, setOut.RolePrompt)
 	}
 	if err := src.ActivateSwarmForSend(ctx, "c:c1", "请检查支付并发", []string{"c:c2"}); err != nil {
 		t.Fatal(err)

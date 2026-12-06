@@ -5,6 +5,7 @@ import type { HistorySession } from '../../services/historyClient';
 import type { Project } from '../../services/projects';
 import { swarmClient, type SwarmJoinableSession } from '../../services/swarmClient';
 import { isInteractiveOnly } from '../../utils/cliCaps';
+import { toggleJoinableWithRolePrompt } from '../../utils/joinableRolePrompt';
 import { ConversationMenu } from '../ConversationMenu';
 import { ProjectDialog } from '../ProjectDialog';
 
@@ -236,12 +237,11 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
             onToggleJoinable={
               meta && !meta.tabId && swarmClient.available()
                 ? () =>
-                    void swarmClient
-                      .setJoinable({
-                        conversationId: ctx.id,
-                        joinable: !swarmJoinables?.has(ctx.id),
-                      })
-                      .catch(() => undefined)
+                    void toggleJoinableWithRolePrompt({
+                      conversationId: ctx.id,
+                      currentJoinable: Boolean(swarmJoinables?.has(ctx.id)),
+                      currentRolePrompt: swarmJoinables?.get(ctx.id)?.rolePrompt,
+                    }).catch(() => undefined)
                 : undefined
             }
             onFork={

@@ -654,6 +654,7 @@ export const SwarmJoinableSession = loose({
   projectId: z.string().optional(),
   joinable: z.boolean(),
   brief: z.string().optional(),
+  rolePrompt: z.string().optional(),
   updatedAt: z.number(),
 });
 

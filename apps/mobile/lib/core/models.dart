@@ -11,6 +11,28 @@ final _relayKeyRe = RegExp(r'^[A-Za-z0-9_-]{43}$');
 final _mailboxRe = RegExp(r'^[A-Za-z0-9_-]{22}$');
 final _accessRe = RegExp(r'^[A-Za-z0-9._~-]{1,256}$');
 
+/// Returns true when [host] is an RFC 1918 IPv4 or ULA/link-local IPv6 literal.
+bool isPrivateLanHost(String host) {
+  var h = host.trim();
+  if (h.startsWith('[') && h.endsWith(']')) {
+    h = h.substring(1, h.length - 1);
+  }
+  final ip = InternetAddress.tryParse(h);
+  if (ip == null) return false;
+  final raw = ip.rawAddress;
+  if (ip.type == InternetAddressType.IPv4 && raw.length == 4) {
+    return raw[0] == 10 ||
+        (raw[0] == 172 && raw[1] >= 16 && raw[1] <= 31) ||
+        (raw[0] == 192 && raw[1] == 168);
+  }
+  if (ip.type == InternetAddressType.IPv6 && raw.length == 16) {
+    final isUla = (raw[0] & 0xfe) == 0xfc;
+    final isLinkLocal = raw[0] == 0xfe && (raw[1] & 0xc0) == 0x80;
+    return isUla || isLinkLocal;
+  }
+  return false;
+}
+
 /// Normalises an SPKI SHA-256 pin to lowercase hex, or '' when it is not one.
 String cleanPin(Object? v) {
   if (v is! String) return '';
@@ -127,6 +149,7 @@ class ConnInfo {
     this.pairedAt = 0,
     this.relay,
     this.tunnel,
+    this.lanEndpoints = const [],
   });
   final String host;
   final int port;
@@ -143,6 +166,21 @@ class ConnInfo {
   /// LAN address used for pairing and mDNS): the phone tries it after the saved address and mDNS,
   /// before the relay.
   final Endpoint? tunnel;
+
+  /// Additional LAN endpoints reported by the desktop over authenticated `hello` / `hello.lan`.
+  final List<Endpoint> lanEndpoints;
+
+  static List<Endpoint> _parseEndpoints(Object? raw) {
+    if (raw is! List) return const [];
+    final seen = <String>{};
+    final out = <Endpoint>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final ep = Endpoint.parse(item['host'], item['port']);
+      if (ep != null && seen.add(ep.key)) out.add(ep);
+    }
+    return List.unmodifiable(out);
+  }
 
   static ConnInfo? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -163,6 +201,7 @@ class ConnInfo {
       pairedAt: j['pairedAt'] is int ? j['pairedAt'] as int : 0,
       relay: RelayCreds.fromJson(j['relay']),
       tunnel: Endpoint.parse(j['tunnelHost'], j['tunnelPort']),
+      lanEndpoints: _parseEndpoints(j['lanEndpoints']),
     );
   }
 
@@ -178,6 +217,8 @@ class ConnInfo {
         'relay': relay?.toJson(),
         if (tunnel != null) 'tunnelHost': tunnel!.host,
         if (tunnel != null) 'tunnelPort': tunnel!.port,
+        if (lanEndpoints.isNotEmpty)
+          'lanEndpoints': lanEndpoints.map((e) => {'host': e.host, 'port': e.port}).toList(),
       };
 
   ConnInfo copyWith({
@@ -187,6 +228,7 @@ class ConnInfo {
     bool clearRelay = false,
     Endpoint? tunnel,
     bool clearTunnel = false,
+    List<Endpoint>? lanEndpoints,
   }) =>
       ConnInfo(
         host: host ?? this.host,
@@ -199,6 +241,7 @@ class ConnInfo {
         pairedAt: pairedAt,
         relay: clearRelay ? null : (relay ?? this.relay),
         tunnel: clearTunnel ? null : (tunnel ?? this.tunnel),
+        lanEndpoints: lanEndpoints ?? this.lanEndpoints,
       );
 }
 

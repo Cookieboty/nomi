@@ -689,12 +689,14 @@ describe('蜂群 UI 触点', () => {
     // 概览栏显示并行文件重叠警告
     expect(r.getByTestId('swarm-overlap-warning').textContent).toContain('1');
 
-    // 抽屉顶栏快捷切换可被蜂群
+    // 抽屉顶栏点击「可被蜂群」合二为一弹窗并保存开启
+    mockPrompt.mockResolvedValueOnce('  专职回归验收  ');
     fireEvent.click(r.getByTestId('swarm-drawer-joinable-toggle'));
     await waitFor(() =>
       expect(mockSetJoinable).toHaveBeenCalledWith({
         conversationId: 'c1',
         joinable: true,
+        rolePrompt: '专职回归验收',
       }),
     );
 
@@ -936,5 +938,73 @@ describe('蜂群 UI 触点', () => {
     );
     fireEvent.click(document.body.querySelector('[data-testid="fleet-popover-open-swarms"]')!);
     expect(onOpenSwarms).toHaveBeenCalledTimes(1);
+  });
+
+  it('可被蜂群角色提示词：合二为一交互、移除独立入口、开启弹窗、一键关闭与 @候选展示', async () => {
+    const qaPrompt = '专职集成测试与回归：收口后跑 E2E 验证，只汇报缺陷';
+    mockJoinables.mockResolvedValue([
+      {
+        conversationId: 'c1',
+        title: '测试中心',
+        projectId: 'p1',
+        joinable: true,
+        rolePrompt: qaPrompt,
+        updatedAt: Date.now(),
+      },
+    ]);
+    mockPrompt.mockResolvedValueOnce('  专职安全与依赖审计  ');
+
+    const r = render(
+      <>
+        <ConversationMenu x={10} y={10} isTab={false} onDismiss={vi.fn()} joinable />
+        <SwarmBoardDrawer swarm={sampleSwarm} open onClose={vi.fn()} />
+        <AtPathPalette
+          options={[
+            {
+              path: 'nomi:c-qa',
+              kind: 'nomi',
+              label: '专职测试会话',
+              folderName: 'nomi-ai',
+              sameWorkspace: true,
+              joinable: true,
+              rolePrompt: qaPrompt,
+            },
+          ]}
+          active={0}
+          onPick={vi.fn()}
+          onHover={vi.fn()}
+        />
+      </>,
+    );
+
+    // 独立入口均已合并移除
+    expect(r.queryByTestId('conversation-edit-joinable-role')).toBeNull();
+    expect(r.queryByTestId('swarm-drawer-role-prompt-btn')).toBeNull();
+
+    // 已开启时抽屉内横幅与 @ 候选提示均展示角色提示词
+    await waitFor(() => expect(r.getByTestId('swarm-drawer-role-prompt-banner')).toBeTruthy());
+    expect(r.getByTestId('swarm-drawer-role-prompt-banner').textContent).toContain(qaPrompt);
+    expect(r.getByTestId('at-peer-role-hint').textContent).toBe(qaPrompt);
+
+    // 点击横幅可微调角色提示词
+    fireEvent.click(r.getByTestId('swarm-drawer-role-prompt-banner'));
+    await waitFor(() =>
+      expect(mockSetJoinable).toHaveBeenCalledWith({
+        conversationId: 'c1',
+        joinable: true,
+        rolePrompt: '专职安全与依赖审计',
+      }),
+    );
+
+    // 已开启状态下点击开关直接一键关闭，不再弹窗
+    const promptCallsBeforeClose = mockPrompt.mock.calls.length;
+    fireEvent.click(r.getByTestId('swarm-drawer-joinable-toggle'));
+    await waitFor(() =>
+      expect(mockSetJoinable).toHaveBeenCalledWith({
+        conversationId: 'c1',
+        joinable: false,
+      }),
+    );
+    expect(mockPrompt.mock.calls.length).toBe(promptCallsBeforeClose);
   });
 });

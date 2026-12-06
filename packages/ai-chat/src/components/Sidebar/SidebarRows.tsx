@@ -160,6 +160,7 @@ const ThreadItemImpl: React.FC<{
   backend?: ConversationBackend;
   swarm?: SwarmSummary;
   joinable?: boolean;
+  joinableRolePrompt?: string;
   unreadSwarmNotifyCount?: number;
   style?: React.CSSProperties;
 }> = ({
@@ -180,6 +181,7 @@ const ThreadItemImpl: React.FC<{
   backend,
   swarm,
   joinable = false,
+  joinableRolePrompt,
   unreadSwarmNotifyCount = 0,
   style,
 }) => {
@@ -305,7 +307,13 @@ const ThreadItemImpl: React.FC<{
               </span>
             )}
             {!swarm && joinable && (
-              <Tooltip content={t('ui.session-workspace.swarm-joinable-badge-tip')}>
+              <Tooltip
+                content={
+                  joinableRolePrompt
+                    ? `${t('ui.session-workspace.swarm-joinable-badge-tip')}：${joinableRolePrompt}`
+                    : t('ui.session-workspace.swarm-joinable-badge-tip')
+                }
+              >
                 <span
                   className={styles.threadSwarmJoinable}
                   aria-label={t('ui.session-workspace.swarm-joinable-tag')}
@@ -421,6 +429,7 @@ export const VirtualRow = ({
         backend={backends?.get(c.id)}
         swarm={c.tabId ? undefined : swarms?.get(c.id)}
         joinable={c.tabId ? false : Boolean(swarmJoinables?.has(c.id))}
+        joinableRolePrompt={c.tabId ? undefined : swarmJoinables?.get(c.id)?.rolePrompt}
         unreadSwarmNotifyCount={c.tabId ? 0 : (swarmInboxCounts?.get(c.id) ?? 0)}
       />
     </div>

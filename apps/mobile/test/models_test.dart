@@ -105,4 +105,31 @@ void main() {
     expect(matchCandidates([DiscoveryCandidate(host: 'x', port: 1, pin: '')],
         ConnInfo(host: 'h', port: 1, token: 't', tlsPin: '')), isEmpty);
   });
+
+  test('isPrivateLanHost and ConnInfo.lanEndpoints round-trip', () {
+    expect(isPrivateLanHost('192.168.1.10'), isTrue);
+    expect(isPrivateLanHost('10.0.0.2'), isTrue);
+    expect(isPrivateLanHost('172.16.5.4'), isTrue);
+    expect(isPrivateLanHost('fd7a:115c:a1e0::1'), isTrue);
+    expect(isPrivateLanHost('fe80::1'), isTrue);
+    expect(isPrivateLanHost('100.64.0.1'), isFalse);
+    expect(isPrivateLanHost('8.8.8.8'), isFalse);
+    expect(isPrivateLanHost('nomi.example.com'), isFalse);
+
+    final c = ConnInfo.fromJson({
+      'host': 'nomi.example.com',
+      'port': 47800,
+      'token': 'tok',
+      'tlsPin': _pin,
+      'lanEndpoints': [
+        {'host': '192.168.1.20', 'port': 47800},
+        {'host': '192.168.1.20', 'port': 47800},
+        {'host': '10.0.0.5', 'port': 47800},
+        {'host': '127.0.0.1', 'port': 47800},
+      ],
+    })!;
+    expect(c.lanEndpoints.map((e) => e.toString()), ['192.168.1.20:47800', '10.0.0.5:47800']);
+    final back = ConnInfo.fromJson(jsonDecode(jsonEncode(c.toJson())))!;
+    expect(back.lanEndpoints.map((e) => e.toString()), ['192.168.1.20:47800', '10.0.0.5:47800']);
+  });
 }

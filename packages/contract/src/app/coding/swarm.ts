@@ -164,13 +164,14 @@ export const swarmProcedures = {
     }),
     output: SwarmNotification,
   },
-  /** 设置或取消指定主 Nomi 会话的「可被蜂群」开关 */
+  /** 设置或取消指定主 Nomi 会话的「可被蜂群」开关与角色提示词 */
   'swarm.setJoinable': {
     kind: 'mutation',
     surfaces: ['chat'],
     input: z.object({
       conversationId: z.string().min(1),
       joinable: z.boolean(),
+      rolePrompt: z.string().max(2000).optional(),
     }),
     output: SwarmJoinableSession,
   },

@@ -117,6 +117,7 @@ describe('multi-folder projects', () => {
         folderPath: '/work/nomi-ai',
         sameWorkspace: true,
         joinable: true,
+        rolePrompt: '专职端到端回归与契约审计',
       },
       {
         path: 'src/index.ts',
@@ -130,6 +131,8 @@ describe('multi-folder projects', () => {
     // 多词组合按目录名 + 标题匹配
     const multi = filterAtPathOptions(peers, 'nomi-ai 新对话');
     expect(multi.map((o) => o.path)).toEqual(['nomi:c2']);
+    // 支持按 rolePrompt 角色提示词关键词命中
+    expect(filterAtPathOptions(peers, '回归 审计').map((o) => o.path)).toEqual(['nomi:c2']);
     // scope: same_dir 只看同目录对话
     expect(filterAtPathOptions(peers, '', 50, 'same_dir').map((o) => o.path)).toEqual(['nomi:c2']);
     // scope: chats 过滤掉文件

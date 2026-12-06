@@ -40,16 +40,23 @@ abstract class Dialer {
 }
 
 class IoDialer implements Dialer {
-  const IoDialer({this.timeout = const Duration(seconds: 8)});
+  const IoDialer({
+    this.timeout = const Duration(seconds: 8),
+    this.lanTimeout = const Duration(milliseconds: 2500),
+    this.relayTimeout = const Duration(seconds: 10),
+  });
   final Duration timeout;
+  final Duration lanTimeout;
+  final Duration relayTimeout;
 
   @override
   Future<Link> direct({required String host, required int port, required String pin, String? token}) async {
     if (cleanPin(pin).isEmpty) {
       throw RpcError('PIN_MISMATCH', 'no certificate pin for this computer; pair again');
     }
+    final dialTimeout = isPrivateLanHost(host) && lanTimeout < timeout ? lanTimeout : timeout;
     final client = HttpClient(context: SecurityContext(withTrustedRoots: false))
-      ..connectionTimeout = timeout
+      ..connectionTimeout = dialTimeout
       ..badCertificateCallback = (X509Certificate cert, String h, int p) =>
           pinEquals(spkiSha256Hex(Uint8List.fromList(cert.der)), pin);
     final protos = [protocolName, if (token != null && token.isNotEmpty) '$tokenPrefix$token'];
@@ -57,7 +64,7 @@ class IoDialer implements Dialer {
     WebSocket ws;
     try {
       ws = await WebSocket.connect('wss://$hostPart:$port/', protocols: protos, customClient: client)
-          .timeout(timeout);
+          .timeout(dialTimeout);
     } on HandshakeException {
       client.close(force: true);
       throw RpcError('PIN_MISMATCH', 'the certificate does not match the paired computer');
@@ -86,13 +93,13 @@ class IoDialer implements Dialer {
       client.close(force: true);
       throw RpcError('UNAUTHORIZED', 'the computer refused the connection');
     }
-    ws.pingInterval = const Duration(seconds: 25);
+    ws.pingInterval = const Duration(seconds: 10);
     return _SocketLink('direct', ws, client);
   }
 
   @override
   Future<Link> relay({required RelayCreds relay, required String token}) =>
-      RelayLink.open(relay: relay, token: token, timeout: timeout);
+      RelayLink.open(relay: relay, token: token, timeout: relayTimeout);
 }
 
 class _SocketLink implements Link {
@@ -174,7 +181,9 @@ class RelayLink implements Link {
     RelaySession? session;
     var recv = Future<void>.value();
     late final StreamSubscription<dynamic> sub;
+    Timer? resend;
     final timer = Timer(timeout, () {
+      resend?.cancel();
       if (!ready.isCompleted) ready.completeError(RpcError('UNREACHABLE', 'relay handshake timed out'));
       ws.close();
     });
@@ -188,6 +197,7 @@ class RelayLink implements Link {
         }
         final peer = parseHandshake(bytes);
         if (peer.role != roleDesktop) return;
+        resend?.cancel();
         session = await RelaySession.create(
             relayKey: key, role: rolePhone, desktopSalt: peer.salt, phoneSalt: hs.salt, mailboxId: relay.mailbox);
         link = RelayLink._(ws, session!, ownClient);
@@ -218,10 +228,13 @@ class RelayLink implements Link {
         if (f is! Map || f['id'] != 'relay-auth') return;
         final res = f['result'];
         if (f['error'] != null || res is! Map || res['ok'] != true) {
+          resend?.cancel();
+          timer.cancel();
           ready.completeError(RpcError('UNAUTHORIZED', 'the computer refused this device over the relay'));
           await ws.close();
           return;
         }
+        resend?.cancel();
         timer.cancel();
         ready.complete(l);
         return;
@@ -236,21 +249,38 @@ class RelayLink implements Link {
         ws.close();
       });
     }, onError: (Object _) {
+      resend?.cancel();
       timer.cancel();
       if (!ready.isCompleted) ready.completeError(RpcError('UNREACHABLE', 'the relay closed the connection'));
       link?._finish();
     }, onDone: () {
+      resend?.cancel();
       timer.cancel();
       if (!ready.isCompleted) ready.completeError(RpcError('UNREACHABLE', 'the relay closed the connection'));
       link?._finish();
     }, cancelOnError: true);
     ws.add(hs.frame);
+    // Re-send the same idempotent handshake frame while waiting for the desktop's 'D' frame,
+    // recovering quickly if the desktop joined the mailbox moments after the phone.
+    resend = Timer.periodic(const Duration(milliseconds: 1500), (_) {
+      if (session != null || ready.isCompleted) {
+        resend?.cancel();
+        return;
+      }
+      try {
+        ws.add(hs.frame);
+      } on Object {
+        resend?.cancel();
+      }
+    });
     try {
       final l = await ready.future;
       l._sub = sub;
-      ws.pingInterval = const Duration(seconds: 25);
+      ws.pingInterval = const Duration(seconds: 15);
       return l;
     } on Object {
+      resend.cancel();
+      timer.cancel();
       await sub.cancel();
       ownClient?.close(force: true);
       rethrow;
@@ -276,6 +306,7 @@ class RelayLink implements Link {
     if (_closed) return;
     _closed = true;
     _out.close();
+    _ownClient?.close(force: true);
   }
 
   /// Seal and send strictly in call order: counters are assigned at seal time, and the desktop drops

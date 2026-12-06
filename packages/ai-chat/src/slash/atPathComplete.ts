@@ -50,6 +50,8 @@ export interface AtPathOption {
   sameWorkspace?: boolean;
   /** 当 kind === 'nomi' 时：是否已标记「可被蜂群」 */
   joinable?: boolean;
+  /** 当 kind === 'nomi' 时：已披露的蜂群角色提示词 */
+  rolePrompt?: string;
 }
 
 /**
@@ -102,7 +104,8 @@ export function filterAtPathOptions(
       const folderName = (o.folderName ?? '').toLowerCase();
       const path = (o.display ?? o.path).toLowerCase();
       const folderPath = (o.folderPath ?? '').toLowerCase();
-      const haystack = `${label} ${path} ${folderName} ${folderPath}`;
+      const rolePrompt = (o.rolePrompt ?? '').toLowerCase();
+      const haystack = `${label} ${path} ${folderName} ${folderPath} ${rolePrompt}`;
       if (!tokens.every((tok) => haystack.includes(tok))) return null;
       const score = tokens.every((tok) => label.includes(tok))
         ? 3

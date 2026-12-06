@@ -6,6 +6,7 @@ import {
   IconFolder as FolderIcon,
   IconLink as LinkIcon,
   IconSearch as SearchIcon,
+  IconUserCog as RoleIcon,
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -18,6 +19,10 @@ import {
   type SwarmNotification,
   type SwarmSnapshot,
 } from '../../services/swarmClient';
+import {
+  editJoinableRolePrompt,
+  toggleJoinableWithRolePrompt,
+} from '../../utils/joinableRolePrompt';
 import { promptDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 
@@ -106,15 +111,33 @@ export const SwarmBoardDrawer: React.FC<{
     }
   };
 
-  const isJoinable = joinables.has(swarm.conversationId);
+  const joinableEntry = joinables.get(swarm.conversationId);
+  const isJoinable = Boolean(joinableEntry);
+  const joinableRolePrompt = joinableEntry?.rolePrompt ?? '';
 
   const toggleJoinable = async () => {
     if (peerBusy || !swarmClient.available()) return;
     setPeerBusy(true);
     try {
-      await swarmClient.setJoinable({
+      await toggleJoinableWithRolePrompt({
         conversationId: swarm.conversationId,
-        joinable: !isJoinable,
+        currentJoinable: isJoinable,
+        currentRolePrompt: joinableRolePrompt,
+        onToast,
+      });
+    } finally {
+      setPeerBusy(false);
+    }
+  };
+
+  const handleEditRolePrompt = async () => {
+    if (peerBusy || !swarmClient.available() || !isJoinable) return;
+    setPeerBusy(true);
+    try {
+      await editJoinableRolePrompt({
+        conversationId: swarm.conversationId,
+        currentRolePrompt: joinableRolePrompt,
+        onToast,
       });
     } finally {
       setPeerBusy(false);
@@ -236,6 +259,22 @@ export const SwarmBoardDrawer: React.FC<{
           </button>
         </Tooltip>
       </div>
+
+      {isJoinable && joinableRolePrompt && (
+        <button
+          type="button"
+          className={styles.roleBanner}
+          disabled={peerBusy}
+          onClick={() => void handleEditRolePrompt()}
+          data-testid="swarm-drawer-role-prompt-banner"
+        >
+          <span className={styles.roleBannerLabel}>
+            <Icon icon={RoleIcon} size={12} />
+            <span>{t('ui.session-workspace.swarm-joinable-role-btn')}</span>
+          </span>
+          <span className={styles.roleBannerText}>{joinableRolePrompt}</span>
+        </button>
+      )}
 
       {tab === 'board' && swarm.workers.length > 0 && (
         <div className={styles.roster} data-testid="swarm-board-roster">

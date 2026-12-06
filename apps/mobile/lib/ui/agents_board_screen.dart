@@ -376,6 +376,9 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
                     for (final j in overview.joinables)
                       ActionChip(
                         key: Key('mobile-joinable-${j.conversationId}'),
+                        tooltip: j.rolePrompt.isNotEmpty
+                            ? j.rolePrompt
+                            : (j.brief.isNotEmpty ? j.brief : null),
                         label: Text(
                           () {
                             final title = j.title.isNotEmpty ? j.title : j.conversationId;
@@ -386,6 +389,16 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
                       ),
                   ],
                 ),
+                for (final j in overview.joinables)
+                  if (j.rolePrompt.isNotEmpty || j.brief.isNotEmpty) ...[
+                    const SizedBox(height: Space.x1_5),
+                    Text(
+                      '${j.title.isNotEmpty ? j.title : j.conversationId}：${j.rolePrompt.isNotEmpty ? j.rolePrompt : j.brief}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.caption.copyWith(color: c.textSecondary),
+                    ),
+                  ],
               ],
             ),
           ),

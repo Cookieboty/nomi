@@ -25,6 +25,8 @@ const (
 	MaxStoredConsults = 100
 	// MaxPeerHopDepth 跨主 Nomi 自动唤醒接力最大跳数，超限退回顶部收件箱由用户拍板。
 	MaxPeerHopDepth = 3
+	// MaxJoinableRolePromptLen 「可被蜂群」会话角色提示词最大字符长度。
+	MaxJoinableRolePromptLen = 2000
 )
 
 var (
@@ -217,6 +219,7 @@ type JoinableSession struct {
 	ProjectID      string `json:"projectId,omitempty"`
 	Joinable       bool   `json:"joinable"`
 	Brief          string `json:"brief,omitempty"`
+	RolePrompt     string `json:"rolePrompt,omitempty"`
 	UpdatedAt      int64  `json:"updatedAt"`
 }
 
@@ -301,6 +304,7 @@ type PeerConversation struct {
 	Title          string `json:"title"`
 	ProjectID      string `json:"projectId,omitempty"`
 	Preview        string `json:"preview,omitempty"`
+	RolePrompt     string `json:"rolePrompt,omitempty"`
 	Linked         bool   `json:"linked,omitempty"`
 	Joinable       bool   `json:"joinable,omitempty"`
 	Relation       string `json:"relation,omitempty"`

@@ -43591,6 +43591,7 @@ type SwarmJoinablesOutputItem struct {
 	ProjectId      *string                    `json:"projectId,omitempty"`
 	Joinable       bool                       `json:"joinable"`
 	Brief          *string                    `json:"brief,omitempty"`
+	RolePrompt     *string                    `json:"rolePrompt,omitempty"`
 	UpdatedAt      float64                    `json:"updatedAt"`
 	Extra          map[string]json.RawMessage `json:"-"`
 }
@@ -43608,7 +43609,7 @@ func (x *SwarmJoinablesOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+			case "conversationId", "title", "projectId", "joinable", "brief", "rolePrompt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -46255,8 +46256,9 @@ func (x SwarmResumeAllOutput) MarshalJSON() ([]byte, error) {
 }
 
 type SwarmSetJoinableInput struct {
-	ConversationId string `json:"conversationId"`
-	Joinable       bool   `json:"joinable"`
+	ConversationId string  `json:"conversationId"`
+	Joinable       bool    `json:"joinable"`
+	RolePrompt     *string `json:"rolePrompt,omitempty"`
 }
 
 type SwarmSetJoinableOutput struct {
@@ -46265,6 +46267,7 @@ type SwarmSetJoinableOutput struct {
 	ProjectId      *string                    `json:"projectId,omitempty"`
 	Joinable       bool                       `json:"joinable"`
 	Brief          *string                    `json:"brief,omitempty"`
+	RolePrompt     *string                    `json:"rolePrompt,omitempty"`
 	UpdatedAt      float64                    `json:"updatedAt"`
 	Extra          map[string]json.RawMessage `json:"-"`
 }
@@ -46282,7 +46285,7 @@ func (x *SwarmSetJoinableOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+			case "conversationId", "title", "projectId", "joinable", "brief", "rolePrompt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -62138,6 +62141,7 @@ type EventSwarmJoinablesChangedItem struct {
 	ProjectId      *string                    `json:"projectId,omitempty"`
 	Joinable       bool                       `json:"joinable"`
 	Brief          *string                    `json:"brief,omitempty"`
+	RolePrompt     *string                    `json:"rolePrompt,omitempty"`
 	UpdatedAt      float64                    `json:"updatedAt"`
 	Extra          map[string]json.RawMessage `json:"-"`
 }
@@ -62155,7 +62159,7 @@ func (x *EventSwarmJoinablesChangedItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+			case "conversationId", "title", "projectId", "joinable", "brief", "rolePrompt", "updatedAt":
 				delete(raw, k)
 			}
 		}

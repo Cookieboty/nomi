@@ -14,6 +14,8 @@ export const DEV_MOCK_JOINABLES: SwarmJoinableSession[] = [
     projectId: 'demo-proj-nomi',
     joinable: true,
     brief: '研发阶段收口完成后自动唤醒执行端到端与契约回归验证',
+    rolePrompt:
+      '专职集成测试与回归：研发收口后执行端到端与契约验证，只输出验证报告与缺陷定位，不改动业务源码。',
     updatedAt: now - 45_000,
   },
   {
@@ -22,6 +24,8 @@ export const DEV_MOCK_JOINABLES: SwarmJoinableSession[] = [
     projectId: 'demo-proj-nomi',
     joinable: true,
     brief: '按需提供只读权限边界与依赖许可审查问询',
+    rolePrompt:
+      '安全与依赖审计守卫：仅响应只读 consult 问询，核查开源许可、权限边界与外部调用守卫规则。',
     updatedAt: now - 180_000,
   },
 ];

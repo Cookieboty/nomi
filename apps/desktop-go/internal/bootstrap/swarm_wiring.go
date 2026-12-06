@@ -302,6 +302,11 @@ func wireSwarm(
 		defer cancel()
 		sysPrompt := "你是 Nomi 的跨对话只读协作者。请严格基于下方「目标对话上下文摘要」直接、简练地回答来源蜂群提出的问题。" +
 			"你处于严格只读模式：禁止编造上下文里没有的事实，若目标对话未涉及该信息请如实说明。"
+		if sw := swarmSvcRef.Load(); sw != nil {
+			if rp := sw.JoinableRolePrompt(targetConvID); rp != "" {
+				sysPrompt += "\n\n【本会话蜂群角色提示词】\n" + rp + "\n请严格结合上述角色定位与目标对话上下文回答来源蜂群的问题。"
+			}
+		}
 		userPrompt := fmt.Sprintf(
 			"【来源协作蜂群】%s\n【目标对话上下文】\n%s\n\n【问询问题】\n%s",
 			fromTitle, historyText, question,
@@ -375,7 +380,7 @@ func wireSwarm(
 				}
 			case "swarm_list_nomi_peers", "swarm_notify_nomi", "swarm_consult_nomi", "swarm_handoff_nomi":
 				def.Relevant = func(t tools.Turn) bool {
-					if t.ConversationID != "" && (svc.HasActiveForConversation(t.ConversationID) || svc.HasUnreadNotifications(t.ConversationID)) {
+					if t.ConversationID != "" && (svc.HasActiveForConversation(t.ConversationID) || svc.HasUnreadNotifications(t.ConversationID) || svc.IsJoinable(t.ConversationID)) {
 						return true
 					}
 					if igtools.SwarmRelevant(t) {
@@ -408,21 +413,52 @@ func wireSwarm(
 	}
 }
 
-// applySwarmCoordinatorHint 在对话存在活跃蜂群时向 system prompt 追加 Coordinator 协作指令（不修改既有 dispatch-hint.golden）。
+func appendSystemBlock(options map[string]any, marker, block string) {
+	if options == nil || block == "" {
+		return
+	}
+	msgs, ok := options["messages"].([]any)
+	if !ok {
+		return
+	}
+	for _, x := range msgs {
+		m, _ := x.(map[string]any)
+		if m == nil || m["role"] != "system" {
+			continue
+		}
+		if c, ok := m["content"].(string); ok {
+			if marker == "" || !strings.Contains(c, marker) {
+				m["content"] = c + "\n\n" + block
+			}
+			return
+		}
+	}
+	options["messages"] = append([]any{map[string]any{"role": "system", "content": block}}, msgs...)
+}
+
+// applySwarmCoordinatorHint 在对话存在活跃蜂群或启用「可被蜂群角色提示词」时向 system prompt 追加对应协作指令（不修改既有 dispatch-hint.golden）。
 func applySwarmCoordinatorHint(options map[string]any, convID string) {
 	if convID == "" {
 		return
 	}
 	svc := swarmSvcRef.Load()
-	if svc == nil || !svc.HasActiveForConversation(convID) {
+	if svc == nil {
+		return
+	}
+	if rp := svc.JoinableRolePrompt(convID); rp != "" {
+		roleHint := fmt.Sprintf(
+			"【可被蜂群角色提示词】\n%s\n\n"+
+				"当本对话作为同工作区专职/待命角色被其他主 Nomi 蜂群通过交接（handoff）或通知唤醒时，"+
+				"请严格遵循上述角色定位、专注范围与交付标准推进工作；完成后如需回传结论或继续下游移交，可调用 `swarm_notify_nomi` 或 `swarm_handoff_nomi`。",
+			rp,
+		)
+		appendSystemBlock(options, "【可被蜂群角色提示词】", roleHint)
+	}
+	if !svc.HasActiveForConversation(convID) {
 		return
 	}
 	sess := svc.GetByConversation(convID)
 	if sess == nil {
-		return
-	}
-	msgs, ok := options["messages"].([]any)
-	if !ok {
 		return
 	}
 	pref := "无需手工挑选 CLI：请根据子任务 `kind`（coding/review/research/prd）与 `complexity`（complex/simple）调用 `swarm_add_worker`，由 Nomi 自动按任务复杂度路由最佳 CLI 与模型。"
@@ -462,7 +498,9 @@ func applySwarmCoordinatorHint(options map[string]any, convID string) {
 			tag = "上游来源"
 		}
 		desc := fmt.Sprintf("- %s (conversationId=%s, %s)", p.Title, p.ConversationID, tag)
-		if p.Preview != "" {
+		if p.RolePrompt != "" {
+			desc += " · 蜂群角色提示词：" + p.RolePrompt
+		} else if p.Preview != "" {
 			desc += " · 职责摘要：" + p.Preview
 		}
 		peerLines = append(peerLines, desc)
@@ -499,17 +537,5 @@ func applySwarmCoordinatorHint(options map[string]any, convID string) {
 			"4. 所有 worktree 成员完成并通过审查后，调用 `swarm_merge` 收口合并回主工作区，再向用户汇总最终结论。",
 		sess.ID, sess.Title, sess.Goal, pref, peerSection, workerSection,
 	)
-	for _, x := range msgs {
-		m, _ := x.(map[string]any)
-		if m == nil || m["role"] != "system" {
-			continue
-		}
-		if c, ok := m["content"].(string); ok {
-			if !strings.Contains(c, "【蜂群主控模式已启用】") {
-				m["content"] = c + "\n\n" + hint
-			}
-			return
-		}
-	}
-	options["messages"] = append([]any{map[string]any{"role": "system", "content": hint}}, msgs...)
+	appendSystemBlock(options, "【蜂群主控模式已启用】", hint)
 }

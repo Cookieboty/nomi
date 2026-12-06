@@ -28,6 +28,12 @@ type proposalReply struct {
 	preferredRunners []RunnerSpec
 }
 
+type joinableMeta struct {
+	Enabled    bool   `json:"enabled"`
+	RolePrompt string `json:"rolePrompt,omitempty"`
+	UpdatedAt  int64  `json:"updatedAt"`
+}
+
 type Service struct {
 	d             Deps
 	mu            sync.Mutex
@@ -36,7 +42,7 @@ type Service struct {
 	tabToSwarm    map[string]tabRef
 	proposals     map[string]*pendingProposal
 	notifications []Notification
-	joinables     map[string]int64
+	joinables     map[string]joinableMeta
 	consults      []ConsultRecord
 	convHopDepth  map[string]int
 }
@@ -48,7 +54,7 @@ func New(d Deps) *Service {
 		byConv:       map[string]string{},
 		tabToSwarm:   map[string]tabRef{},
 		proposals:    map[string]*pendingProposal{},
-		joinables:    map[string]int64{},
+		joinables:    map[string]joinableMeta{},
 		convHopDepth: map[string]int{},
 	}
 	s.loadFromDisk()

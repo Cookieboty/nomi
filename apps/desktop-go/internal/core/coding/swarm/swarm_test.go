@@ -920,3 +920,75 @@ func TestSwarmIsolationJoinableConsultHandoffDepthAndWorktreeOverlap(t *testing.
 		t.Fatalf("expected consult hop in clusters, got %+v", clusters)
 	}
 }
+
+func TestJoinableRolePromptPersistenceAndLegacyMigration(t *testing.T) {
+	root := t.TempDir()
+	// 1. 兼容旧版本 joinables.json（map[convID]timestamp）
+	legacyJSON := `{"legacy-qa":1700000001000}`
+	if err := os.WriteFile(filepath.Join(root, "joinables.json"), []byte(legacyJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	convs := []swarm.PeerConversation{
+		{ConversationID: "legacy-qa", Title: "历史 QA", ProjectID: "p1", Preview: "旧摘要"},
+		{ConversationID: "sec-auditor", Title: "安全守卫", ProjectID: "p1", Preview: "安全审计"},
+		{ConversationID: "dev-main", Title: "研发主会话", ProjectID: "p1"},
+	}
+	deps := swarm.Deps{
+		Root:              root,
+		ListConversations: func() []swarm.PeerConversation { return convs },
+	}
+	svc := swarm.New(deps)
+	if !svc.IsJoinable("legacy-qa") {
+		t.Fatal("expected legacy joinable entry migrated with enabled=true")
+	}
+
+	// 2. 设置并持久化「可被蜂群角色提示词」
+	role := "  专职依赖与安全边界审查：仅接受只读问询并审查 license 与权限越界风险。  "
+	item, err := svc.SetJoinableWithRole("sec-auditor", true, &role)
+	if err != nil {
+		t.Fatalf("SetJoinableWithRole failed: %v", err)
+	}
+	wantRole := "专职依赖与安全边界审查：仅接受只读问询并审查 license 与权限越界风险。"
+	if !item.Joinable || item.RolePrompt != wantRole || item.Brief != wantRole {
+		t.Fatalf("unexpected item: %+v", item)
+	}
+	if got := svc.JoinableRolePrompt("sec-auditor"); got != wantRole {
+		t.Fatalf("expected JoinableRolePrompt=%q, got %q", wantRole, got)
+	}
+
+	// 3. DiscoverablePeers 透出 RolePrompt，ListJoinables 亦透出
+	peers := svc.DiscoverablePeers("dev-main", "p1")
+	var foundSec bool
+	for _, p := range peers {
+		if p.ConversationID == "sec-auditor" {
+			foundSec = true
+			if p.RolePrompt != wantRole {
+				t.Fatalf("expected DiscoverablePeers RolePrompt=%q, got %q", wantRole, p.RolePrompt)
+			}
+		}
+	}
+	if !foundSec {
+		t.Fatalf("expected sec-auditor in DiscoverablePeers: %+v", peers)
+	}
+
+	// 4. 关闭可被蜂群不丢失已配置角色提示词，重启后仍可恢复并在重开后生效
+	if _, err := svc.SetJoinable("sec-auditor", false); err != nil {
+		t.Fatal(err)
+	}
+	if svc.IsJoinable("sec-auditor") || svc.JoinableRolePrompt("sec-auditor") != "" {
+		t.Fatal("expected disabled joinable to stop exposing RolePrompt")
+	}
+	if svc.SavedJoinableRolePrompt("sec-auditor") != wantRole {
+		t.Fatalf("expected SavedJoinableRolePrompt kept across disable")
+	}
+
+	svcReloaded := swarm.New(deps)
+	if svcReloaded.SavedJoinableRolePrompt("sec-auditor") != wantRole {
+		t.Fatalf("expected persisted RolePrompt across reload, got %q", svcReloaded.SavedJoinableRolePrompt("sec-auditor"))
+	}
+	reEnabled, err := svcReloaded.SetJoinable("sec-auditor", true)
+	if err != nil || reEnabled.RolePrompt != wantRole {
+		t.Fatalf("expected re-enabled session to keep rolePrompt, got %+v err=%v", reEnabled, err)
+	}
+}

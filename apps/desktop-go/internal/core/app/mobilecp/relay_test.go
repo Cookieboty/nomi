@@ -708,3 +708,100 @@ func TestRelayAuthenticatedHelloCarriesAdvertisedHost(t *testing.T) {
 		t.Fatalf("hello.advertisedHost after clearing = %q port %d, want none", h.AdvertisedHost, h.Port)
 	}
 }
+
+func TestSetRelayPushesRelayUpdatedToLiveConnections(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, _ := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	dev := pair(t, s, decodeSecret(t, s))
+	c, status := dial(t, s, dev.Token, "")
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("dial %d", status)
+	}
+	if _, code := call(t, c, "h1", "hello", nil); code != "" {
+		t.Fatalf("hello: %s", code)
+	}
+
+	secret := "live-op-secret"
+	if err := s.SetRelay(true, relayWSURL(hs), &secret); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, raw, err := c.Read(ctx)
+	if err != nil {
+		t.Fatalf("read relay.updated: %v", err)
+	}
+	if strings.Contains(string(raw), dev.Relay.Key) {
+		t.Fatalf("relay.updated leaks relayKey: %s", raw)
+	}
+	var ev struct {
+		Event string `json:"event"`
+		Data  struct {
+			Type         string `json:"type"`
+			Enabled      bool   `json:"enabled"`
+			URL          string `json:"url"`
+			AccessSecret string `json:"accessSecret"`
+			Mailbox      string `json:"mailbox"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Event != EventRelayUpdated || ev.Data.Type != EventRelayUpdated || !ev.Data.Enabled ||
+		ev.Data.URL != relayWSURL(hs) || ev.Data.AccessSecret != secret || ev.Data.Mailbox != dev.Relay.Mailbox {
+		t.Fatalf("unexpected relay.updated event: %s", raw)
+	}
+
+	if err := s.SetRelay(false, relayWSURL(hs), nil); err != nil {
+		t.Fatal(err)
+	}
+	_, rawOff, err := c.Read(ctx)
+	if err != nil {
+		t.Fatalf("read relay.updated off: %v", err)
+	}
+	if err := json.Unmarshal(rawOff, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Event != EventRelayUpdated || ev.Data.Enabled {
+		t.Fatalf("expected disabled relay.updated, got %s", rawOff)
+	}
+}
+
+func TestRelayNudgeWakesBackoffWorker(t *testing.T) {
+	// Long backoff so normal retry would take >10s; nudgeRelay() must wake it immediately.
+	setRelayBackoff(10*time.Second, 20*time.Second, 20*time.Second)
+	t.Cleanup(func() { setRelayBackoff(0, 0, 0) })
+
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	dev := pair(t, s, decodeSecret(t, s))
+
+	// Point to an unreachable port first so the worker enters backoff.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadURL := "ws://" + ln.Addr().String()
+	_ = ln.Close()
+	if err := s.SetRelay(true, deadURL, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "worker enters failure state", func() bool {
+		return s.RelayStatus().LastError != ""
+	})
+
+	// Now start a real relay, update URL without stopRelay() or call SetRelay + nudgeRelay() to wake immediately.
+	hs, rs := startTestRelay(t)
+	s.mu.Lock()
+	s.relay.URL = relayWSURL(hs)
+	s.mu.Unlock()
+	s.nudgeRelay()
+
+	waitFor(t, "nudged desktop mailbox online", func() bool {
+		d, _ := rs.Presence(dev.Relay.Mailbox)
+		return d
+	})
+}

@@ -67,7 +67,7 @@ const (
 	relayBackoffJitter = 0.2
 	relayStableAfter   = 30 * time.Second
 	// relayKeepalive：有会话居在 socket 上时的 ping 间隔（中间设备会掐掉长期静默的连接）
-	relayKeepalive = 30 * time.Second
+	relayKeepalive = 20 * time.Second
 )
 
 // relayWire：连上之后的读循环参数（worker 从 relayDefaultWire 拷一份；ping 间隔测试可以换）
@@ -110,6 +110,8 @@ type relayScheduler struct {
 	workers map[string]chan struct{}
 	// status：每个 worker 最近一次的连接结果（设备 id → 状态），给设置页看；worker 叫停时一起删
 	status map[string]relayWorkerStatus
+	// nudge：网络恢复或配置更新时关闭并替换，立即唤醒正在退避等待的 worker
+	nudge chan struct{}
 }
 
 // relayWorkerStatus：一个 worker 现在连没连上邮箱，以及最近一次失败的类别（errorClass，不含对端文本）
@@ -208,7 +210,22 @@ func (s *Service) stopRelay() {
 }
 
 func newRelayScheduler() *relayScheduler {
-	return &relayScheduler{workers: map[string]chan struct{}{}, status: map[string]relayWorkerStatus{}}
+	return &relayScheduler{
+		workers: map[string]chan struct{}{},
+		status:  map[string]relayWorkerStatus{},
+		nudge:   make(chan struct{}),
+	}
+}
+
+// nudgeRelay：网络恢复或变化时立即唤醒正在长退避的 worker 重试。
+func (s *Service) nudgeRelay() {
+	sch := s.relays()
+	sch.mu.Lock()
+	if sch.nudge != nil {
+		close(sch.nudge)
+	}
+	sch.nudge = make(chan struct{})
+	sch.mu.Unlock()
 }
 
 // setRelayStatus：worker 报告自己的连接结果。worker 已经被叫停（不在调度表里，或者表里已经是另一个
@@ -291,7 +308,7 @@ func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
 		key := relayKey(dev.ID)
 		if !enabled || url == "" || key == nil {
 			// 设置变了 / 钥匙串里没有 key：等调度叫停，不空转
-			if !s.waitRelay(stop, backoffMin) {
+			if cont, _ := s.waitRelay(stop, backoffMin); !cont {
 				return
 			}
 			continue
@@ -301,8 +318,13 @@ func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
 		if time.Since(w.started) >= stableAfter || errors.Is(w.lastErr(), errRelayAuth) {
 			backoff = backoffMin // 连得够久 = 连接是健康的；认证被拒 = 从最短开始（修好设置后很快回来）
 		}
-		if !s.waitRelay(stop, jitterBackoff(backoff, dev.RelayMailbox)) {
+		cont, nudged := s.waitRelay(stop, jitterBackoff(backoff, dev.RelayMailbox))
+		if !cont {
 			return
+		}
+		if nudged {
+			backoff = backoffMin
+			continue
 		}
 		backoff *= 2
 		if backoff > backoffMax {
@@ -311,15 +333,21 @@ func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
 	}
 }
 
-// waitRelay：等 d 或被叫停；被叫停返回 false
-func (s *Service) waitRelay(stop chan struct{}, d time.Duration) bool {
+// waitRelay：等 d、被唤醒或被叫停；被叫停返回 cont=false
+func (s *Service) waitRelay(stop chan struct{}, d time.Duration) (cont bool, nudged bool) {
+	sch := s.relays()
+	sch.mu.Lock()
+	nudge := sch.nudge
+	sch.mu.Unlock()
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-stop:
-		return false
+		return false, false
+	case <-nudge:
+		return true, true
 	case <-t.C:
-		return true
+		return true, false
 	}
 }
 

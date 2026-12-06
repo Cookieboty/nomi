@@ -13,6 +13,9 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -30,6 +33,7 @@ class MainActivity : FlutterActivity() {
         private const val LIVE_CHANNEL = "nomi/live_activity"
         private const val SPEECH_CHANNEL = "nomi/speech"
         private const val MULTICAST_CHANNEL = "nomi/multicast"
+        private const val NETWORK_CHANNEL = "nomi/network"
 
         private const val CHANNEL_STATUS = "nomi_live_status"
         private const val CHANNEL_APPROVAL = "nomi_live_approval"
@@ -46,6 +50,9 @@ class MainActivity : FlutterActivity() {
     private var lock: WifiManager.MulticastLock? = null
     private var liveChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
+    private var networkChannel: MethodChannel? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var lastNetworkSignature: String? = null
     private var receiverRegistered = false
 
     private var pendingNotifyResult: MethodChannel.Result? = null
@@ -104,6 +111,10 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val netCh = MethodChannel(messenger, NETWORK_CHANNEL)
+        networkChannel = netCh
+        registerNetworkMonitor()
 
         val live = MethodChannel(messenger, LIVE_CHANNEL)
         liveChannel = live
@@ -556,7 +567,83 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun registerNetworkMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return
+        if (networkCallback != null) return
+
+        // Capture initial baseline without emitting a spurious transition at cold start.
+        lastNetworkSignature = currentNetworkSnapshot(cm).let { "${it["hasNetwork"]}:${it["transport"]}:${it["netId"]}" }
+
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                dispatchNetworkChange(cm, network)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                dispatchNetworkChange(cm, network, capabilities)
+            }
+
+            override fun onLost(network: Network) {
+                dispatchNetworkChange(cm, null)
+            }
+        }
+        networkCallback = cb
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+        } catch (_: Throwable) {
+            networkCallback = null
+        }
+    }
+
+    private fun currentNetworkSnapshot(
+        cm: ConnectivityManager,
+        network: Network? = null,
+        capsArg: NetworkCapabilities? = null
+    ): Map<String, Any> {
+        val active = network ?: cm.activeNetwork
+        val caps = capsArg ?: (if (active != null) cm.getNetworkCapabilities(active) else null)
+        val hasNet = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val transport = when {
+            caps == null || !hasNet -> "none"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            else -> "other"
+        }
+        val netId = active?.toString() ?: ""
+        return mapOf("hasNetwork" to hasNet, "transport" to transport, "netId" to netId)
+    }
+
+    private fun dispatchNetworkChange(
+        cm: ConnectivityManager,
+        network: Network?,
+        capsArg: NetworkCapabilities? = null
+    ) {
+        val snap = currentNetworkSnapshot(cm, network, capsArg)
+        val sig = "${snap["hasNetwork"]}:${snap["transport"]}:${snap["netId"]}"
+        if (sig == lastNetworkSignature) return
+        lastNetworkSignature = sig
+        runOnUiThread {
+            networkChannel?.invokeMethod(
+                "onNetworkChanged",
+                mapOf("hasNetwork" to snap["hasNetwork"], "transport" to snap["transport"])
+            )
+        }
+    }
+
+    private fun unregisterNetworkMonitor() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager? ?: return
+        try {
+            cm.unregisterNetworkCallback(cb)
+        } catch (_: Throwable) {
+        }
+    }
+
     override fun onDestroy() {
+        unregisterNetworkMonitor()
         lock?.takeIf { it.isHeld }?.release()
         stopAudioRecording(discard = true)
         speechRecognizer?.destroy()

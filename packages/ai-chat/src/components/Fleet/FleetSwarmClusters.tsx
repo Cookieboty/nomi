@@ -1,4 +1,4 @@
-import { Button, EmptyState, Icon, t } from '@nomi-ai/ui';
+import { Button, EmptyState, Icon, Tooltip, t } from '@nomi-ai/ui';
 import { IconBinaryTree2 as SwarmIcon, IconExternalLink as OpenIcon } from '@tabler/icons-react';
 import React from 'react';
 
@@ -41,7 +41,8 @@ export const FleetSwarmClusters: React.FC<{
           {joinables.map((j) => {
             const pName = j.projectId ? projectNameById.get(j.projectId) : undefined;
             const label = j.title || j.conversationId;
-            return (
+            const tip = j.rolePrompt || j.brief;
+            const chip = (
               <button
                 key={j.conversationId}
                 type="button"
@@ -52,6 +53,13 @@ export const FleetSwarmClusters: React.FC<{
               >
                 <span>{pName ? `${label} · ${pName}` : label}</span>
               </button>
+            );
+            return tip ? (
+              <Tooltip key={j.conversationId} content={tip}>
+                {chip}
+              </Tooltip>
+            ) : (
+              chip
             );
           })}
         </div>

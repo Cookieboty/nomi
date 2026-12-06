@@ -159,33 +159,105 @@ func isPrivateLANv4(ip net.IP) bool {
 		(v4[0] == 192 && v4[1] == 168)
 }
 
-// LANAddresses：本机的局域网 IPv4（排除回环、链路本地及 198.18.0.0/15 虚拟 fake-ip 段），
-// RFC 1918 私网地址排在前面。
+// isCGNATv4：RFC 6598（100.64.0.0/10）常见于 Tailscale / 运营商 CGNAT 虚拟网络。
+func isCGNATv4(ip net.IP) bool {
+	v4 := ip.To4()
+	return v4 != nil && v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127
+}
+
+// isVirtualOrTunnelIface：常见的容器、虚拟机网桥与隧道网卡前缀，降权排在真实物理网卡之后。
+func isVirtualOrTunnelIface(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	if n == "" {
+		return false
+	}
+	for _, prefix := range []string{
+		"docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "bridge",
+		"utun", "tun", "tap", "wg", "tailscale", "zt", "awdl", "llw", "anpi", "p2p",
+	} {
+		if strings.HasPrefix(n, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+type lanCandidate struct {
+	iface string
+	ip    net.IP
+}
+
+// rankLANAddresses：把候选局域网 IPv4 按优先级排序并去重：
+// 1) 真实物理网卡的 RFC 1918 私网地址；
+// 2) 真实物理网卡的其他非 CGNAT IPv4；
+// 3) 虚拟/网桥网卡或 CGNAT 地址（保留兜底，避免特殊组网回归）。
+func rankLANAddresses(entries []lanCandidate) []string {
+	var tier1, tier2, tier3 []string
+	seen := make(map[string]struct{}, len(entries))
+	for _, e := range entries {
+		ip := e.ip.To4()
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || isBenchmarkFakeIP(ip) {
+			continue
+		}
+		s := ip.String()
+		if _, dup := seen[s]; dup {
+			continue
+		}
+		seen[s] = struct{}{}
+		virtual := isVirtualOrTunnelIface(e.iface)
+		switch {
+		case !virtual && isPrivateLANv4(ip):
+			tier1 = append(tier1, s)
+		case !virtual && !isCGNATv4(ip):
+			tier2 = append(tier2, s)
+		default:
+			tier3 = append(tier3, s)
+		}
+	}
+	out := make([]string, 0, len(tier1)+len(tier2)+len(tier3))
+	out = append(out, tier1...)
+	out = append(out, tier2...)
+	out = append(out, tier3...)
+	return out
+}
+
+// LANAddresses：本机的局域网 IPv4（排除未启用/回环/点对点接口，排除回环、链路本地及 198.18.0.0/15
+// 虚拟 fake-ip 段），真实物理网卡上的 RFC 1918 私网地址优先。
 func LANAddresses() []string {
+	ifaces, err := net.Interfaces()
+	if err == nil {
+		var entries []lanCandidate
+		for _, iface := range ifaces {
+			if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagPointToPoint != 0 {
+				continue
+			}
+			addrs, aerr := iface.Addrs()
+			if aerr != nil {
+				continue
+			}
+			for _, a := range addrs {
+				ipn, ok := a.(*net.IPNet)
+				if !ok {
+					continue
+				}
+				entries = append(entries, lanCandidate{iface: iface.Name, ip: ipn.IP})
+			}
+		}
+		return rankLANAddresses(entries)
+	}
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return []string{}
 	}
-	var priv, other []string
+	entries := make([]lanCandidate, 0, len(addrs))
 	for _, a := range addrs {
 		ipn, ok := a.(*net.IPNet)
 		if !ok {
 			continue
 		}
-		ip := ipn.IP.To4()
-		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || isBenchmarkFakeIP(ip) {
-			continue
-		}
-		if isPrivateLANv4(ip) {
-			priv = append(priv, ip.String())
-		} else {
-			other = append(other, ip.String())
-		}
+		entries = append(entries, lanCandidate{ip: ipn.IP})
 	}
-	out := make([]string, 0, len(priv)+len(other))
-	out = append(out, priv...)
-	out = append(out, other...)
-	return out
+	return rankLANAddresses(entries)
 }
 
 // Hostname：电脑名（给手机显示，不参与认证）

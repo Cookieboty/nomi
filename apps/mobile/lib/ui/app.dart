@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/client.dart';
 import '../core/models.dart';
 import '../platform/live_activity.dart';
+import '../platform/network_monitor.dart';
 import '../platform/speech.dart';
 import 'format.dart';
 import 'haptics.dart';
@@ -30,6 +31,7 @@ class NomiApp extends StatefulWidget {
     this.scanner,
     this.liveActivity,
     this.speech,
+    this.networkMonitor,
     this.splash = true,
     this.initialLink,
   });
@@ -39,6 +41,7 @@ class NomiApp extends StatefulWidget {
   final WidgetBuilder? scanner;
   final LiveActivityController? liveActivity;
   final SpeechInputController? speech;
+  final NetworkMonitor? networkMonitor;
 
   /// Cold-start official splash. Tests pass false so existing flows stay instant.
   final bool splash;
@@ -57,6 +60,8 @@ class _NomiAppState extends State<NomiApp> {
   late final bool _ownsLiveActivity;
   late final SpeechInputController _speech;
   late final bool _ownsSpeech;
+  late final NetworkMonitor _networkMonitor;
+  late final bool _ownsNetworkMonitor;
   StreamSubscription<Uri>? _links;
   StreamSubscription<ReminderNotice>? _reminders;
   AppLifecycleListener? _life;
@@ -87,6 +92,19 @@ class _NomiAppState extends State<NomiApp> {
       _speech = SpeechInputController();
       _ownsSpeech = true;
     }
+    if (widget.networkMonitor != null) {
+      _networkMonitor = widget.networkMonitor!;
+      _ownsNetworkMonitor = false;
+    } else {
+      _networkMonitor = NetworkMonitor();
+      _ownsNetworkMonitor = true;
+    }
+    _networkMonitor.start((snap) {
+      widget.client.onNetworkChanged(
+        hasNetwork: snap.hasNetwork,
+        isLocalTransport: snap.isLocalTransport,
+      );
+    });
 
     widget.prefs.changed.listen(_rebuild);
     widget.client.changed.listen(_onClient);
@@ -120,6 +138,7 @@ class _NomiAppState extends State<NomiApp> {
     widget.client.changed.unlisten(_onClient);
     if (_ownsLiveActivity) _liveActivity.dispose();
     if (_ownsSpeech) _speech.dispose();
+    if (_ownsNetworkMonitor) _networkMonitor.dispose();
     _reminders?.cancel();
     _links?.cancel();
     _life?.dispose();

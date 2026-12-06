@@ -95,9 +95,48 @@
   font-weight: var(--cd-font-weight-medium);
 }
 
-.joinableBtn:focus-visible {
+.joinableBtn:focus-visible,
+.roleBanner:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: 1px;
+}
+
+.roleBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cd-space-2);
+  width: 100%;
+  padding: var(--cd-space-1-5) var(--cd-space-3);
+  border: none;
+  border-bottom: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.roleBanner:hover:not(:disabled) {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+}
+
+.roleBannerLabel {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  color: var(--cd-color-accent-strong);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.roleBannerText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .closeBtn {

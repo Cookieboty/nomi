@@ -138,6 +138,7 @@ func New(o Options) *Service {
 	}
 	d.intent = settings.Discoverable
 	d.refreshFn = s.refreshDiscovery
+	d.onNetworkChangeFn = s.onLANNetworkChange
 	return s
 }
 
@@ -227,6 +228,91 @@ func (s *Service) pushAdvertised() {
 	for _, c := range targets {
 		c.push(serverFrame{Event: EventAdvertised, Data: data})
 	}
+}
+
+// lanEventData：hello.lan 推送载荷，包含电脑当前局域网地址列表与监听端口。
+func (s *Service) lanEventData() map[string]any {
+	d := map[string]any{"type": EventLAN}
+	if !s.Enabled() {
+		return d
+	}
+	if port := s.listenPort(); port > 0 {
+		if lans := s.lan(); len(lans) > 0 {
+			d["lanAddresses"] = lans
+			d["lanPort"] = port
+		}
+	}
+	return d
+}
+
+// pushLAN：向所有已认证的在线手机（含经中继的连接）推送最新局域网地址与端口。
+func (s *Service) pushLAN() {
+	data := s.lanEventData()
+	s.mu.Lock()
+	if !s.enabled || s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	targets := make([]*conn, 0, len(s.conns))
+	for c := range s.conns {
+		if c.device() != nil {
+			targets = append(targets, c)
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range targets {
+		c.push(serverFrame{Event: EventLAN, Data: data})
+	}
+}
+
+// pushRelayUpdated：中继设置变动后，为每台已认证在线手机生成各自的非秘密 RelayInfo 并推送。
+func (s *Service) pushRelayUpdated() {
+	s.mu.Lock()
+	if !s.enabled || s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	type target struct {
+		c   *conn
+		dev Device
+	}
+	targets := make([]target, 0, len(s.conns))
+	for c := range s.conns {
+		if dev := c.device(); dev != nil {
+			targets = append(targets, target{c: c, dev: *dev})
+		}
+	}
+	s.mu.Unlock()
+	for _, item := range targets {
+		info := s.relayInfo(item.dev)
+		data := map[string]any{
+			"type":    EventRelayUpdated,
+			"enabled": info.Enabled,
+		}
+		if info.URL != "" {
+			data["url"] = info.URL
+		}
+		if info.AccessSecret != "" {
+			data["accessSecret"] = info.AccessSecret
+		}
+		if info.Mailbox != "" {
+			data["mailbox"] = info.Mailbox
+		}
+		item.c.push(serverFrame{Event: EventRelayUpdated, Data: data})
+	}
+}
+
+// onLANNetworkChange：局域网地址变化时联动刷新 TLS 证书 SAN、mDNS 广告、推送最新 LAN 地址并唤醒中继重连。
+func (s *Service) onLANNetworkChange() {
+	if s == nil {
+		return
+	}
+	if err := s.RefreshCert(); err != nil {
+		log.Printf("[mobilecp] refresh cert on network change: %v", err)
+	}
+	s.refreshDiscovery()
+	s.pushLAN()
+	s.nudgeRelay()
 }
 
 // Enabled：开关（「允许手机连接」）
@@ -449,6 +535,9 @@ func (s *Service) bind(allow bool) error {
 	go func() { _ = srv.Serve(ln) }()
 	// mDNS 广告跟着监听走（端口可能变了）：放在最后，这时 s.ln / s.port 都已经是新的
 	s.refreshDiscovery()
+	if allow {
+		s.pushLAN()
+	}
 	// 只记地址与开关：私钥、配对密钥都不进日志。
 	log.Printf("[mobilecp] listening on %s over TLS (allowPhone=%v)", raw.Addr(), allow)
 	return nil
@@ -621,6 +710,9 @@ func (s *Service) serveWS(w http.ResponseWriter, r *http.Request) {
 		// 升级期间被叫停了：不进读循环
 		s.forget(c)
 		return
+	}
+	if wsKeepaliveInterval > 0 {
+		go keepaliveWS(ctx, ws, c.cancel)
 	}
 	// 已配对手机连上时立即推送 mobilecp.changed，让桌面设置页即时更新 lastSeenAt（不再停留「还没连接过」）。
 	if dev != nil {
@@ -930,6 +1022,16 @@ func (s *Service) hello(dev Device, reachability string) Hello {
 		// 端口只在有地址时才有意义：没填地址 / 手机那边就该忘掉通道地址，给 0
 		port = s.listenPort()
 	}
+	var lanAddrs []string
+	lanPort := 0
+	if s.Enabled() {
+		if lp := s.listenPort(); lp > 0 {
+			if lans := s.lan(); len(lans) > 0 {
+				lanAddrs = lans
+				lanPort = lp
+			}
+		}
+	}
 	return Hello{
 		Protocol:       ProtocolVersion,
 		Server:         hostports.GoProductName,
@@ -939,6 +1041,8 @@ func (s *Service) hello(dev Device, reachability string) Hello {
 		Reachability:   reachability,
 		AdvertisedHost: advertised,
 		Port:           port,
+		LANAddresses:   lanAddrs,
+		LANPort:        lanPort,
 		// TLS：这一版只走局域网 + 固定公钥；手机 App 在第一次握手后也核对 hello.tlsPin 与配对链接里的一致
 		TLS:     TLSInfo{SPKISHA256: s.TLSPin()},
 		Methods: methodPlan(),

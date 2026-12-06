@@ -1,5 +1,6 @@
 import AVFoundation
 import Flutter
+import Network
 import Speech
 import UIKit
 #if canImport(ActivityKit)
@@ -10,6 +11,9 @@ import ActivityKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var liveChannel: FlutterMethodChannel?
   private var speechChannel: FlutterMethodChannel?
+  private var networkChannel: FlutterMethodChannel?
+  private var pathMonitor: Any?
+  private var lastNetworkSignature: String?
 
   private var audioEngine: AVAudioEngine?
   private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -37,6 +41,50 @@ import ActivityKit
     self.speechChannel = speech
     speech.setMethodCallHandler { [weak self] call, result in
       self?.handleSpeech(call: call, result: result)
+    }
+
+    let net = FlutterMethodChannel(name: "nomi/network", binaryMessenger: messenger)
+    self.networkChannel = net
+    startNetworkMonitor()
+  }
+
+  private func startNetworkMonitor() {
+    if #available(iOS 12.0, *) {
+      if pathMonitor != nil { return }
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { [weak self] path in
+        guard let self = self else { return }
+        let hasNetwork = path.status == .satisfied
+        let transport: String
+        if !hasNetwork {
+          transport = "none"
+        } else if path.usesInterfaceType(.wifi) {
+          transport = "wifi"
+        } else if path.usesInterfaceType(.wiredEthernet) {
+          transport = "ethernet"
+        } else if path.usesInterfaceType(.cellular) {
+          transport = "cellular"
+        } else {
+          transport = "other"
+        }
+        let ifaces = path.availableInterfaces.map { $0.name }.sorted().joined(separator: ",")
+        let sig = "\(hasNetwork):\(transport):\(ifaces)"
+        DispatchQueue.main.async {
+          if self.lastNetworkSignature == nil {
+            // Skip initial baseline callback at cold start; notify only on actual transitions.
+            self.lastNetworkSignature = sig
+            return
+          }
+          if self.lastNetworkSignature == sig { return }
+          self.lastNetworkSignature = sig
+          self.networkChannel?.invokeMethod("onNetworkChanged", arguments: [
+            "hasNetwork": hasNetwork,
+            "transport": transport,
+          ])
+        }
+      }
+      monitor.start(queue: DispatchQueue(label: "agents.nomi.networkMonitor"))
+      self.pathMonitor = monitor
     }
   }
 

@@ -82,7 +82,6 @@ func (s *Service) loadFromDisk() {
 				s.byConv = idx.ByConversation
 			}
 		}
-		return
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
@@ -148,9 +147,19 @@ func (s *Service) loadFromDisk() {
 		}
 	}
 	if b, err := os.ReadFile(s.joinablesPath()); err == nil {
-		var jm map[string]int64
-		if json.Unmarshal(b, &jm) == nil && jm != nil {
-			s.joinables = jm
+		var rawMap map[string]json.RawMessage
+		if json.Unmarshal(b, &rawMap) == nil && rawMap != nil {
+			for convID, raw := range rawMap {
+				var ts int64
+				if json.Unmarshal(raw, &ts) == nil && ts > 0 {
+					s.joinables[convID] = joinableMeta{Enabled: true, UpdatedAt: ts}
+					continue
+				}
+				var meta joinableMeta
+				if json.Unmarshal(raw, &meta) == nil && (meta.Enabled || meta.RolePrompt != "") {
+					s.joinables[convID] = meta
+				}
+			}
 		}
 	}
 	if b, err := os.ReadFile(s.consultsPath()); err == nil {

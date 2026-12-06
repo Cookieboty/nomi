@@ -106,13 +106,23 @@ type Hello struct {
 	// 电脑后来改了这个地址时，还会用 hello.advertised 事件推给已经在线的手机（直连或经中继）。
 	AdvertisedHost string         `json:"advertisedHost,omitempty"`
 	Port           int            `json:"port,omitempty"`
-	Methods        map[string]any `json:"methods"` // method → {"status":"ready"} | {"status":"planned"}
-	Capabilities   []string       `json:"capabilities"`
+	// LANAddresses / LANPort：电脑当前的局域网地址列表与监听端口（独立于自建通道 AdvertisedHost / Port）。
+	// 手机在任何已鉴权连接（直连或中继）上记下它们，以便回到同一局域网时无需等待 mDNS 即可优先直连。
+	LANAddresses []string       `json:"lanAddresses,omitempty"`
+	LANPort      int            `json:"lanPort,omitempty"`
+	Methods      map[string]any `json:"methods"` // method → {"status":"ready"} | {"status":"planned"}
+	Capabilities []string       `json:"capabilities"`
 }
 
 // EventAdvertised：电脑改了「对外公布的地址」时，推给所有已认证的在线手机（直连或经中继）。
 // data 与 hello 的 advertisedHost / port 相同（清空时两者都省略）；type 与事件名一致。
 const EventAdvertised = "hello.advertised"
+
+// EventLAN：电脑的局域网地址列表或监听端口变化时，推给所有已认证的在线手机（直连或经中继）。
+const EventLAN = "hello.lan"
+
+// EventRelayUpdated：电脑在中继设置变更后，把该设备最新 RelayInfo 推给已认证的在线手机（不含 relayKey）。
+const EventRelayUpdated = "relay.updated"
 
 // Status：方法状态
 const (

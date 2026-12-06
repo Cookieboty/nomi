@@ -154,13 +154,30 @@
   font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-xs);
 }
-.chatName {
+.chatMain {
   flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--cd-space-1-5);
+  overflow: hidden;
+}
+.chatName {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--cd-font-size-sm);
+}
+.roleHint {
+  flex: 1 2 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-subtle);
 }
 .metaRight {
   flex: none;

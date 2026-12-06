@@ -334,6 +334,25 @@ class DeviceDetailScreen extends StatefulWidget {
 
 class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   bool _started = false;
+  bool _tryingDirect = false;
+
+  Future<void> _tryDirectLan() async {
+    if (_tryingDirect) return;
+    final client = AppScope.of(context).client;
+    final s = S.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _tryingDirect = true);
+    try {
+      final ok = await client.tryDirectUpgrade();
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(content: Text(ok ? s.directLanSwitched : s.directLanUnavailable)),
+      );
+    } finally {
+      if (mounted) setState(() => _tryingDirect = false);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -441,6 +460,14 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
                         footer: s.fingerprintFooter,
                         children: [
                           GroupedRow(title: s.route, valueWidget: const StatusLine()),
+                          if (client.phase == Phase.online &&
+                              (client.route == 'relay' || client.reachability == 'tunnel'))
+                            GroupedRow(
+                              key: const Key('try-direct-lan'),
+                              title: _tryingDirect ? s.tryingDirectLan : s.tryDirectLan,
+                              enabled: !_tryingDirect,
+                              onTap: _tryingDirect ? null : () => unawaited(_tryDirectLan()),
+                            ),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3, Space.x4, Space.x3),
                             child: Row(

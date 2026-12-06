@@ -56,6 +56,7 @@ export interface SwarmJoinableSession {
   projectId?: string;
   joinable: boolean;
   brief?: string;
+  rolePrompt?: string;
   updatedAt: number;
 }
 
@@ -300,7 +301,7 @@ export const swarmClient = {
     status: 'acknowledged' | 'dismissed';
     autoTriggered?: boolean;
   }) => api.swarm.ackNotification(input),
-  setJoinable: (input: { conversationId: string; joinable: boolean }) =>
+  setJoinable: (input: { conversationId: string; joinable: boolean; rolePrompt?: string }) =>
     api.swarm.setJoinable(input),
   joinables: (input?: { projectId?: string }) =>
     api?.swarm?.joinables ? api.swarm.joinables(input) : Promise.resolve([]),

@@ -514,6 +514,83 @@ void main() {
       await h.close(t);
     });
 
+    testWidgets('selecting a project filter creates an empty session directly for that project', (t) async {
+      final created = <Map<String, dynamic>>[];
+      final srv = fakeComputer();
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {
+                'id': 'c:1',
+                'kind': 'conversation',
+                'title': 'Alpha Fix',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': 'p1',
+                'projectName': 'Repo A',
+                'updatedAt': 1000,
+              },
+              {
+                'id': 'c:2',
+                'kind': 'conversation',
+                'title': 'Beta Docs',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': 'p2',
+                'projectName': 'Repo B',
+                'updatedAt': 900,
+              },
+            ],
+          };
+      srv.handlers['sessions.create'] = (p) {
+        created.add(Map<String, dynamic>.from(p));
+        return {
+          'session': {
+            'id': 'c:direct-p1',
+            'kind': 'conversation',
+            'title': '',
+            'status': 'idle',
+            'backend': 'api',
+            'projectId': 'p1',
+            'projectName': 'Repo A',
+            'updatedAt': 2000,
+          },
+        };
+      };
+      srv.handlers['sessions.history'] = (p) => {
+            'session': {
+              'id': p['sessionId'],
+              'kind': 'conversation',
+              'title': '',
+              'status': 'idle',
+              'backend': 'api',
+              'projectId': 'p1',
+              'projectName': 'Repo A',
+              'updatedAt': 2000,
+            },
+            'events': [],
+            'approvals': [],
+            'watermark': 0,
+          };
+      srv.handlers['sessions.subscribe'] = (p) => {'session': {'id': p['sessionId']}, 'watermark': 0};
+
+      final h = await boot(t, server: srv);
+
+      await t.tap(find.byKey(const Key('project-filter-p1')));
+      await settle(t);
+
+      await t.tap(find.byKey(const Key('new-session')));
+      await settle(t, 14);
+
+      expect(find.byKey(const Key('new-session-sheet')), findsNothing);
+      expect(created, hasLength(1));
+      expect(created.first['backend'], 'api');
+      expect(created.first['projectId'], 'p1');
+      expect(created.first.containsKey('title'), isFalse);
+      expect(find.byKey(const Key('composer')), findsOneWidget);
+
+      await h.close(t);
+    });
+
     testWidgets('slash command chips and speech dictation fill composer text', (t) async {
       const speechCh = MethodChannel('nomi/speech');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(speechCh, (call) async {

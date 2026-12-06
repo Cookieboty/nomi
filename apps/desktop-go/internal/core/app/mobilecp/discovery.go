@@ -79,8 +79,10 @@ type Discovery struct {
 	wanted bool // 服务说现在可以广告（开关开着、在监听、没停）
 
 	stopNet func()
-	// refreshFn：网络变化时让服务重新算一次目标（Discovery.OnNetworkChange → Service.refreshDiscovery）
+	// refreshFn：状态变化时让服务重新算一次目标（Discovery.Rescan → Service.refreshDiscovery）
 	refreshFn func()
+	// onNetworkChangeFn：局域网发生变化时让服务联动更新证书、mDNS、推送 LAN 地址并唤醒中继
+	onNetworkChangeFn func()
 }
 
 // advertisement：一条已经发出的广告
@@ -302,7 +304,11 @@ func (d *Discovery) OnNetworkChange() {
 		return
 	}
 	if had || wanted {
-		d.refresh()
+		if d.onNetworkChangeFn != nil {
+			d.onNetworkChangeFn()
+		} else {
+			d.refresh()
+		}
 	}
 }
 

@@ -42015,6 +42015,9 @@
       "brief": {
        "type": "string"
       },
+      "rolePrompt": {
+       "type": "string"
+      },
       "updatedAt": {
        "type": "number"
       }
@@ -44063,6 +44066,10 @@
      },
      "joinable": {
       "type": "boolean"
+     },
+     "rolePrompt": {
+      "type": "string",
+      "maxLength": 2000
      }
     },
     "required": [
@@ -44087,6 +44094,9 @@
       "type": "boolean"
      },
      "brief": {
+      "type": "string"
+     },
+     "rolePrompt": {
       "type": "string"
      },
      "updatedAt": {
@@ -57030,6 +57040,9 @@
       "type": "boolean"
      },
      "brief": {
+      "type": "string"
+     },
+     "rolePrompt": {
       "type": "string"
      },
      "updatedAt": {

@@ -1767,3 +1767,72 @@ func TestHelloAdvertisedEndpointNeedsAuth(t *testing.T) {
 		t.Fatalf("pair.complete leaks the advertised host: %s", b)
 	}
 }
+
+func TestRankLANAddressesPrefersPhysicalPrivateOverVirtualAndCGNAT(t *testing.T) {
+	got := rankLANAddresses([]lanCandidate{
+		{iface: "docker0", ip: net.ParseIP("172.17.0.1")},
+		{iface: "utun4", ip: net.ParseIP("100.64.0.12")},
+		{iface: "en0", ip: net.ParseIP("198.18.0.1")},   // fake-ip: dropped
+		{iface: "en0", ip: net.ParseIP("169.254.1.2")},  // link-local: dropped
+		{iface: "lo0", ip: net.ParseIP("127.0.0.1")},    // loopback: dropped
+		{iface: "en1", ip: net.ParseIP("203.0.113.10")}, // physical public IP -> tier 2
+		{iface: "vmnet8", ip: net.ParseIP("192.168.55.1")},
+		{iface: "en0", ip: net.ParseIP("192.168.1.42")}, // physical RFC1918 -> tier 1
+		{iface: "en0", ip: net.ParseIP("192.168.1.42")}, // duplicate -> dropped
+		{iface: "wlan0", ip: net.ParseIP("10.0.0.8")},   // physical RFC1918 -> tier 1
+	})
+	want := []string{"192.168.1.42", "10.0.0.8", "203.0.113.10", "172.17.0.1", "100.64.0.12", "192.168.55.1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rankLANAddresses = %v, want %v", got, want)
+	}
+}
+
+func TestHelloCarriesLANAddressesAndPortWithoutBreakingAdvertisedPort(t *testing.T) {
+	s, _ := newTestService(t, true)
+	lans := []string{"192.168.1.20", "10.0.0.5"}
+	s.lan = func() []string { return lans }
+	startService(t, s)
+	out := pair(t, s, decodeSecret(t, s))
+	c, status := dial(t, s, out.Token, "")
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("dial %d", status)
+	}
+	raw, code := call(t, c, "h1", "hello", nil)
+	if code != "" {
+		t.Fatalf("hello: %s", code)
+	}
+	var h Hello
+	if err := json.Unmarshal(raw, &h); err != nil {
+		t.Fatal(err)
+	}
+	if h.Port != 0 || h.AdvertisedHost != "" {
+		t.Fatalf("advertised Port/Host must stay empty when unset, got %+v", h)
+	}
+	if !slices.Equal(h.LANAddresses, lans) || h.LANPort != s.Port() {
+		t.Fatalf("hello LAN = %v:%d, want %v:%d", h.LANAddresses, h.LANPort, lans, s.Port())
+	}
+
+	lans = []string{"192.168.2.30"}
+	s.onLANNetworkChange()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, evRaw, err := c.Read(ctx)
+	if err != nil {
+		t.Fatalf("read hello.lan: %v", err)
+	}
+	var ev struct {
+		Event string `json:"event"`
+		Data  struct {
+			Type         string   `json:"type"`
+			LANAddresses []string `json:"lanAddresses"`
+			LANPort      int      `json:"lanPort"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(evRaw, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Event != EventLAN || ev.Data.Type != EventLAN || !slices.Equal(ev.Data.LANAddresses, lans) || ev.Data.LANPort != s.Port() {
+		t.Fatalf("unexpected hello.lan event: %s", evRaw)
+	}
+}

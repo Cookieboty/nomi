@@ -34,6 +34,7 @@ import type { ConversationBackend } from '../../types/chat';
 import type { ConvMessage } from '../../types/conversation';
 import type { IPCClient } from '../../types/ipc';
 import { isInteractiveOnly } from '../../utils/cliCaps';
+import { toggleJoinableWithRolePrompt } from '../../utils/joinableRolePrompt';
 import { aggregateSessionChanges } from '../../utils/sessionChanges';
 import { nomiSessionKey } from '../../utils/sessionPanes';
 import { titlebarMenuTop } from '../../utils/titlebarMenu';
@@ -231,9 +232,11 @@ export const SessionTitle: React.FC<{
             !s.tabId && s.id && swarmClient.available()
               ? () => {
                   const id = s.id!;
-                  void swarmClient
-                    .setJoinable({ conversationId: id, joinable: !swarmJoinables.has(id) })
-                    .catch(() => undefined);
+                  void toggleJoinableWithRolePrompt({
+                    conversationId: id,
+                    currentJoinable: swarmJoinables.has(id),
+                    currentRolePrompt: swarmJoinables.get(id)?.rolePrompt,
+                  }).catch(() => undefined);
                 }
               : undefined
           }
