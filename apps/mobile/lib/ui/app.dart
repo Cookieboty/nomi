@@ -99,7 +99,7 @@ class _NomiAppState extends State<NomiApp> {
         client: widget.client,
         prefs: widget.prefs,
         liveActivity: _liveActivity,
-        androidIdleGraceDuration: const Duration(minutes: 5),
+        // null androidIdleGraceDuration => persist FGS while battery opt is ignored
       );
       _ownsKeepAlive = true;
     }
@@ -145,6 +145,7 @@ class _NomiAppState extends State<NomiApp> {
       onHide: () => unawaited(_keepAlive.onAppPause()),
       onPause: () => unawaited(_keepAlive.onAppPause()),
       onResume: () => unawaited(_keepAlive.onAppResume()),
+      onShow: () => _liveActivity.setWorkbenchVisible(true),
     );
   }
 
@@ -485,10 +486,11 @@ class _NomiAppState extends State<NomiApp> {
               signal: _liveActivity.changed,
               builder: (context) {
                 final st = _liveActivity.state;
+                // state.active already applies desktop ShouldShow (quiet while viewing
+                // that session; progress never surfaces). Native Live Updates hide the in-app pill.
                 final showIsland =
                     st.active &&
                     st.sessionId.isNotEmpty &&
-                    _liveActivity.activeSessionId != st.sessionId &&
                     !_liveActivity.nativeLiveUpdatesSupported;
                 return Column(
                   children: [

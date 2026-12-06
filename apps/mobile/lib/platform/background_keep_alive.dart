@@ -113,12 +113,17 @@ class BackgroundKeepAliveController {
     if (_disposed || _inBackground) return;
     _inBackground = true;
     _snapshotSessionStates();
+    // Mark workbench hidden BEFORE syncing island so approvals can surface on
+    // Dynamic Island / 流体云 while backgrounded (desktop ShouldShow).
+    liveActivity.setWorkbenchVisible(false);
     liveActivity.syncNow();
     if (!_canKeepAlive) {
       return;
     }
 
     if (_isAndroid) {
+      // Start FGS immediately — do NOT await capability refresh first.
+      // ColorOS/MIUI can freeze the process within ~5s; delaying start was a regression.
       if (!_androidFgRunning) {
         final started = await _startAndroidForegroundService();
         if (_disposed || !_inBackground) {
@@ -127,7 +132,9 @@ class BackgroundKeepAliveController {
         }
         _androidFgRunning = started;
       }
-      if (_androidFgRunning && _hasActiveSession) {
+      // Refresh battery bit in the background; re-evaluate grace when it arrives.
+      unawaited(_refreshBatteryAndReconcileGrace());
+      if (_androidFgRunning && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
         _graceTimer?.cancel();
         _graceTimer = null;
         return;
@@ -149,23 +156,45 @@ class BackgroundKeepAliveController {
     _startGraceTimer();
   }
 
+  Future<void> _refreshBatteryAndReconcileGrace() async {
+    await liveActivity.refreshCapabilities();
+    if (_disposed || !_inBackground || !_isAndroid) return;
+    // Only cancel grace when an actual FGS is holding the process.
+    // Active sessions without FGS still need the short grace → pause fallback.
+    if (_androidFgRunning && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
+      _graceTimer?.cancel();
+      _graceTimer = null;
+      return;
+    }
+    if (!_androidFgRunning && _graceTimer == null && _canKeepAlive) {
+      _startGraceTimer();
+    }
+  }
+
   Future<void> onAppResume() async {
     if (_disposed) return;
     _inBackground = false;
     _graceTimer?.cancel();
     _graceTimer = null;
+    liveActivity.setWorkbenchVisible(true);
 
     if (_iosBgTaskActive) {
       await _endIosBackgroundTask();
     }
     if (_androidFgRunning) {
       await _stopAndroidForegroundService();
-      liveActivity.syncNow();
     }
+    // Always re-apply island policy on resume (quiet while viewing current session).
+    liveActivity.syncNow();
     if (_disposed || _inBackground) return;
     client.resume();
     unawaited(_syncAndroidPolicy());
   }
+
+  /// When battery optimization is ignored, keep the Android FGS up while idle
+  /// (unless an explicit [androidIdleGraceDuration] cap was provided).
+  bool get _shouldPersistAndroidIdleKeepAlive =>
+      _isAndroid && liveActivity.ignoringBatteryOptimizations && androidIdleGraceDuration == null;
 
   Duration _effectiveGraceDuration() {
     if (_isAndroid &&
@@ -244,6 +273,17 @@ class BackgroundKeepAliveController {
           }));
         }
       } else if (!_hasActiveSession && _graceTimer == null && _canKeepAlive) {
+        if (_shouldPersistAndroidIdleKeepAlive) {
+          // Stay connected: user opted out of battery optimization.
+          if (!_androidFgRunning) {
+            unawaited(_startAndroidForegroundService().then((started) {
+              if (started && _inBackground && !_disposed) {
+                _androidFgRunning = true;
+              }
+            }));
+          }
+          return;
+        }
         _startGraceTimer();
       }
     }
@@ -324,6 +364,14 @@ class BackgroundKeepAliveController {
     if (_disposed) return null;
     if (call.method == 'onForegroundServiceStarted') {
       _androidFgRunning = true;
+      return null;
+    }
+    if (call.method == 'onForegroundServiceFailed') {
+      _androidFgRunning = false;
+      if (_inBackground && _canKeepAlive && _graceTimer == null) {
+        // FGS failed to promote; fall back to the short grace window then pause cleanly.
+        _startGraceTimer();
+      }
       return null;
     }
     if (call.method == 'onBackgroundExpiring') {

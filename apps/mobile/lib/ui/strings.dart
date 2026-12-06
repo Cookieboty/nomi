@@ -512,10 +512,10 @@ class S {
   String get keepAliveStepBatteryAction => _t('去允许', 'Allow');
   String get keepAliveStepRomTitle => _t('2. 允许完全后台行为与自启动', '2. Allow unrestricted background & auto-launch');
   String get keepAliveStepRomBody => _t(
-    '前往应用详情 → 耗电管理，开启「允许完全后台行为 / 允许后台活动」和「自启动」，并在近期任务中锁定 Nomi。',
-    'Open App Info → Battery usage, enable unrestricted background activity & auto-launch, and lock Nomi in Recents.',
+    '不同品牌入口不同（小米自启动、华为/荣耀应用启动管理、OPPO/一加/ColorOS 后台活动、vivo 后台高耗电等）。点按钮直达系统页，开启「允许完全后台行为 / 自启动」，并在近期任务中锁定 Nomi。',
+    'OEM menus differ (Xiaomi autostart, Huawei/Honor app launch, OPPO/OnePlus background activity, vivo background power). Tap to open the system page, allow unrestricted background / auto-start, and lock Nomi in Recents.',
   );
-  String get keepAliveOpenAppDetails => _t('打开应用详情', 'Open App Info');
+  String get keepAliveOpenAppDetails => _t('打开后台/自启动设置', 'Open background / auto-start settings');
   String get keepAliveDialogDismiss => _t('暂不提醒', 'Not now');
   String get keepAliveDialogDone => _t('知道了', 'Got it');
   String get statusEnabled => _t('已开启', 'Enabled');

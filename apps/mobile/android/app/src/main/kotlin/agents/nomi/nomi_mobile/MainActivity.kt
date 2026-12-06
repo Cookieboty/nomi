@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -29,6 +30,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -82,6 +84,14 @@ class MainActivity : FlutterActivity() {
                         mapOf("action" to "reject", "sessionId" to sessionId)
                     )
                 }
+                KeepAliveService.ACTION_FGS_STARTED -> {
+                    fgStartRequestedThisTransition = true
+                    backgroundChannel?.invokeMethod("onForegroundServiceStarted", null)
+                }
+                KeepAliveService.ACTION_FGS_FAILED -> {
+                    fgStartRequestedThisTransition = false
+                    backgroundChannel?.invokeMethod("onForegroundServiceFailed", null)
+                }
             }
         }
     }
@@ -125,6 +135,7 @@ class MainActivity : FlutterActivity() {
                 "openPromotedSettings" -> result.success(openPromotedNotificationSettings())
                 "requestIgnoreBatteryOptimizations" -> result.success(requestIgnoreBatteryOptimizations())
                 "openAppDetailsSettings" -> result.success(openAppDetailsSettings())
+                "openOemBackgroundSettings" -> result.success(openOemBackgroundSettings())
                 "sync" -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?> ?: emptyMap()
@@ -230,6 +241,8 @@ class MainActivity : FlutterActivity() {
         val filter = IntentFilter().apply {
             addAction(KeepAliveService.ACTION_APPROVE)
             addAction(KeepAliveService.ACTION_REJECT)
+            addAction(KeepAliveService.ACTION_FGS_STARTED)
+            addAction(KeepAliveService.ACTION_FGS_FAILED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(actionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -265,13 +278,48 @@ class MainActivity : FlutterActivity() {
     private fun capabilitiesMap(): Map<String, Any> {
         val notif = hasNotificationPermission()
         val promoted = KeepAliveService.canPostPromoted(this)
-        val nativeLive = Build.VERSION.SDK_INT >= 36 && notif && promoted
+        val progressStyleReady = hasProgressStyleApi()
+        // Android 16 Live Updates (ColorOS / Pixel / etc.). Older Honor 流体云 proprietary
+        // APIs are not wired; those devices fall back to ongoing notifications + in-app island.
+        val nativeLive = Build.VERSION.SDK_INT >= 36 && notif && promoted && progressStyleReady
         return mapOf(
             "notificationGranted" to notif,
             "canPostPromoted" to promoted,
             "nativeLiveUpdates" to nativeLive,
             "ignoringBatteryOptimizations" to KeepAliveService.isIgnoringBatteryOptimizations(this),
+            "manufacturer" to Build.MANUFACTURER,
+            "brand" to Build.BRAND,
+            "oemFamily" to oemFamily(),
+            "sdkInt" to Build.VERSION.SDK_INT,
         )
+    }
+
+    private fun hasProgressStyleApi(): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        return try {
+            Class.forName("android.app.Notification\$ProgressStyle")
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun oemFamily(): String {
+        val m = Build.MANUFACTURER.lowercase(Locale.US)
+        val b = Build.BRAND.lowercase(Locale.US)
+        val fingerprint = "$m $b"
+        return when {
+            listOf("xiaomi", "redmi", "poco", "blackshark").any { fingerprint.contains(it) } -> "xiaomi"
+            listOf("huawei", "harmony").any { fingerprint.contains(it) } -> "huawei"
+            fingerprint.contains("honor") -> "honor"
+            listOf("oppo", "realme", "coloros").any { fingerprint.contains(it) } -> "oppo"
+            fingerprint.contains("oneplus") -> "oneplus"
+            listOf("vivo", "iqoo").any { fingerprint.contains(it) } -> "vivo"
+            fingerprint.contains("samsung") -> "samsung"
+            fingerprint.contains("google") || fingerprint.contains("pixel") -> "google"
+            fingerprint.contains("meizu") -> "meizu"
+            else -> m.ifBlank { "unknown" }
+        }
     }
 
     private fun notifyCapabilitiesChanged() {
@@ -346,6 +394,73 @@ class MainActivity : FlutterActivity() {
         } catch (_: Throwable) {
             false
         }
+    }
+
+    /**
+     * Best-effort deep link into OEM auto-start / background activity screens.
+     * Falls back to app details when the vendor activity is missing.
+     */
+    private fun openOemBackgroundSettings(): Boolean {
+        val family = oemFamily()
+        val candidates = oemBackgroundIntents(family)
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (intent.resolveActivity(packageManager) != null) {
+                    startActivity(intent)
+                    Log.i("NomiKeepAlive", "opened OEM background settings family=$family component=${intent.component}")
+                    return true
+                }
+            } catch (t: Throwable) {
+                Log.w("NomiKeepAlive", "OEM background intent failed family=$family", t)
+            }
+        }
+        return openAppDetailsSettings()
+    }
+
+    private fun oemBackgroundIntents(family: String): List<Intent> {
+        val pkg = packageName
+        val intents = mutableListOf<Intent>()
+        fun activity(packageName: String, className: String) {
+            intents.add(Intent().setComponent(ComponentName(packageName, className)))
+        }
+        when (family) {
+            "xiaomi" -> {
+                activity("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+                activity("com.miui.securitycenter", "com.miui.powercenter.PowerSettings")
+            }
+            "huawei" -> {
+                activity("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+                activity("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity")
+                activity("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity")
+            }
+            "honor" -> {
+                activity("com.hihonor.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+                activity("com.hihonor.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity")
+                activity("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            }
+            "oppo", "oneplus" -> {
+                activity("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")
+                activity("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")
+                activity("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity")
+                activity("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
+            }
+            "vivo" -> {
+                activity("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")
+                activity("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
+                activity("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager")
+            }
+            "samsung" -> {
+                intents.add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+            "meizu" -> {
+                activity("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity")
+            }
+        }
+        intents.add(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+        )
+        return intents
     }
 
     private fun syncLiveNotification(args: Map<String, Any?>): Boolean {
