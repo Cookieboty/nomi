@@ -88,20 +88,20 @@ function translate(html, lang) {
 function featureListFor(lang) {
   return lang === "zh"
     ? [
-        "Agent 并行看板（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code）",
-        "统一工作区按会话直选本机官方 CLI，不改全局配置",
+        "Agent 并行看板（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code、Antigravity CLI）",
+        "去中心化蜂群协作（Git Worktree 隔离并行、共享消息板 @成员 互审与 @对话 跨主接力）",
+        "Flutter 原生 iOS / Android 手机伴侣（局域网 TLS + SPKI 公钥固定、逐行 Diff、细粒度审批与灵动岛）",
         "四协议本地统一模型网关（Anthropic Messages / OpenAI Responses / Chat Completions / Gemini）",
         "可按需展开的多标签侧边工作区（并排 Diff、内置分屏终端、运行轨迹与原生浏览器）",
-        "本地文件夹知识库问答与可编辑长期记忆",
-        "macOS 系统沙箱与外部内容污点保护",
+        "本地文件夹知识库问答、macOS 系统沙箱与外部内容污点保护",
       ]
     : [
-        "Parallel Agent Board for Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code & MiniMax Code",
-        "Unified workspace with per-conversation official CLI selection without modifying global config",
+        "Parallel Agent Board for Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code & Antigravity CLI",
+        "Decentralized Swarm collaboration with isolated Git worktrees, shared board @member reviews & @chat handoffs",
+        "Flutter native iOS / Android companion app (LAN TLS + SPKI pinning, Git diffs, granular approvals & Dynamic Island)",
         "Local 4-protocol unified model gateway (Anthropic Messages, OpenAI Responses, Chat Completions, Gemini)",
         "On-demand multi-tab side workspace with side-by-side Diff, built-in split terminal, run traces & native browser",
-        "Local folder knowledge base with cited Q&A and editable memory",
-        "macOS system sandbox and external-content taint protection",
+        "Local folder knowledge base, macOS system sandbox, and external-content taint protection",
       ];
 }
 
@@ -165,12 +165,14 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       image: ogImage.url,
       screenshot: [
         `${origin}/assets/screenshots/agent-board-hero.webp`,
+        `${origin}/assets/screenshots/swarm-topology.webp`,
+        `${origin}/assets/screenshots/mobile-showcase.webp`,
         `${origin}/assets/screenshots/workspace.webp`,
         `${origin}/assets/screenshots/models-gateway.webp`,
       ],
       applicationCategory: "DeveloperApplication",
       applicationSubCategory: "AI Agent Workbench",
-      operatingSystem: ["Windows 10", "Windows 11", "macOS 12+", "Linux x86_64"],
+      operatingSystem: ["Windows 10", "Windows 11", "macOS 12+", "Linux x86_64", "Android", "iOS"],
       softwareVersion: version,
       fileSize: "25MB",
       isAccessibleForFree: true,
@@ -187,7 +189,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
 
   if (isHome) {
     const mainEntity = [];
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 8; i++) {
       mainEntity.push({
         "@type": "Question",
         name: dict[lang][`faq.${i}.q`],
@@ -477,7 +479,9 @@ outputs["llms.txt"] = `# Nomi
 
 ## Core Capabilities
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
-- **Unified Workspace & Direct CLI Base**: Manage all projects and agent endpoints in one unified sidebar, and pick installed official CLIs (Claude Code, Codex, Gemini CLI, etc.) per conversation in main chat.
+- **Decentralized Swarm Collaboration**: Switch any thread between Orchestra and Swarm. Up to 6 named workers run in isolated Git worktrees, coordinate via @member peer reviews on a shared board, and hand off across threads via @chat.
+- **Native Mobile Companion (iOS / Android)**: Flutter app acting as a second screen for your running desktop: LAN-first TLS with SPKI pinning, mDNS rediscovery, custom tunnel & optional self-hosted E2E relay fallback, Git diff review, granular approvals, swarm steering, and Dynamic Island / Live Updates.
+- **Unified Workspace & Direct CLI Base**: Manage all projects and 8 built-in CLI endpoints (including Antigravity CLI) in one unified sidebar, and pick installed official CLIs per conversation in main chat.
 - **Multi-Tab Side Workspace**: Expand on demand with side-by-side Diff review, per-turn undo, run traces (graph/timeline/thinking), integrated split terminal, native embedded browser, and side chat.
 - **Models & Agents + Local Unified Gateway**: Configure task & cost routing, official accounts, third-party providers (4-protocol loopback translation across Anthropic Messages, OpenAI Responses, OpenAI Chat Completions, and Gemini generateContent), and local models (llama.cpp / Ollama) in one place; retries stay on the same model.
 - **Local-First Privacy & Sandbox**: No Nomi cloud account required. Chats, memories, and knowledge-base indexes stay local; API keys are stored in OS keychain; macOS system sandbox shields SSH/Git credentials and .env files.
@@ -489,6 +493,8 @@ outputs["llms.txt"] = `# Nomi
 - macOS (Intel): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}.dmg
 - Linux (AppImage): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}.AppImage
 - Linux (Debian/Ubuntu .deb): https://github.com/Cookieboty/nomi/releases/download/v${version}/nomi_${version}_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}-android-arm64.apk
+- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v${version}/Nomi-${version}-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](${origin}/docs.html) / [Docs Home (ZH)](${origin}/zh/docs.html)

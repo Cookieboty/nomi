@@ -1138,6 +1138,184 @@ p {
   background: rgba(251, 148, 102, 0.04);
 }
 
+/* 4 列深度对比表（维度 / 传统 Bot / 零散终端 / Nomi） */
+.compare-table--4col {
+  min-width: 780px;
+}
+
+.compare-table--4col td:first-child {
+  width: 14%;
+}
+
+.compare-table--4col td:nth-child(2),
+.compare-table--4col td:nth-child(3) {
+  width: 27%;
+  color: var(--ink-3);
+}
+
+.compare-table--4col td:last-child,
+.compare-table--4col th.is-nomi {
+  width: 32%;
+  color: var(--ink);
+  background: rgba(251, 148, 102, 0.055);
+  border-left: 1px solid rgba(251, 148, 102, 0.22);
+}
+
+.compare-table--4col thead th.is-nomi {
+  color: var(--accent);
+  background: rgba(251, 148, 102, 0.11);
+  border-top: 2px solid var(--orange);
+}
+
+/* ---------- 手机控制面专题区 & 三联真机展示 ---------- */
+.mobile-section {
+  display: grid;
+  gap: 36px;
+  align-items: center;
+  grid-template-columns: minmax(0, 5.2fr) minmax(0, 6.8fr);
+}
+
+@media (max-width: 980px) {
+  .mobile-section {
+    grid-template-columns: 1fr;
+  }
+}
+
+.route-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+}
+
+.route-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font: 600 12px/1.3 var(--mono);
+}
+
+.route-step--primary {
+  background: var(--orange-soft);
+  border-color: var(--line-warm);
+  color: var(--accent);
+}
+
+.route-sep {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.mobile-stage {
+  position: relative;
+  padding: 28px 20px 22px;
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(66% 58% at 50% 18%, rgba(251, 148, 102, 0.16), transparent 72%),
+    linear-gradient(170deg, #211a16 0%, #16120f 100%);
+  box-shadow: var(--shadow);
+}
+
+.mobile-phones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+@media (max-width: 620px) {
+  .mobile-phones {
+    grid-template-columns: 1fr;
+    max-width: 300px;
+    margin: 0 auto;
+  }
+}
+
+.phone-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  transition: transform 0.2s ease;
+}
+
+.phone-card--featured {
+  transform: translateY(-10px);
+}
+
+.phone-card:hover {
+  transform: translateY(-4px);
+}
+
+.phone-card--featured:hover {
+  transform: translateY(-14px);
+}
+
+.phone-bezel {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, #352b24 0%, #1d1713 55%, #2b231e 100%);
+  border: 1px solid rgba(252, 239, 225, 0.14);
+  box-shadow: 0 22px 50px -18px rgba(0, 0, 0, 0.8);
+  cursor: zoom-in;
+}
+
+.phone-card--featured .phone-bezel {
+  border-color: var(--line-warm);
+  box-shadow: 0 24px 60px -20px rgba(251, 148, 102, 0.26), 0 22px 50px -18px rgba(0, 0, 0, 0.85);
+}
+
+.phone-bezel img {
+  width: 100%;
+  border-radius: 20px;
+  display: block;
+}
+
+.phone-card figcaption {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* ---------- 手机端下载子卡片行 ---------- */
+.dl-mobile {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+@media (max-width: 760px) {
+  .dl-mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dl-note-inline {
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.shot-body--dark {
+  background: #14110f;
+}
+
 /* ---------- 桌面角色 ---------- */
 .mascot {
   display: grid;

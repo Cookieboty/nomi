@@ -16,6 +16,8 @@
     win: /^Nomi-Setup-\d+\.\d+\.\d+\.exe$/,
     appimage: /^Nomi-\d+\.\d+\.\d+\.AppImage$/,
     deb: /^nomi_\d+\.\d+\.\d+_amd64\.deb$/,
+    android: /^Nomi-\d+\.\d+\.\d+-android-arm64\.apk$/,
+    ios: /^Nomi-\d+\.\d+\.\d+-ios-unsigned\.ipa$/,
   };
 
   var LABELS = {
