@@ -74,7 +74,7 @@ Future<void> showKeepAliveSetupDialog(
                     body: s.keepAliveStepRomBody,
                     statusLabel: s.keepAliveOpenAppDetails,
                     done: false,
-                    onAction: () => unawaited(liveActivity.openAppDetailsSettings()),
+                    onAction: () => unawaited(liveActivity.openOemBackgroundSettings()),
                     actionKey: const Key('keepalive-dialog-details'),
                   ),
                 ],
@@ -104,7 +104,7 @@ Future<void> showKeepAliveSetupDialog(
                     unawaited(liveActivity.requestIgnoreBatteryOptimizations());
                   } else {
                     Navigator.pop(dialogContext);
-                    unawaited(liveActivity.openAppDetailsSettings());
+                    unawaited(liveActivity.openOemBackgroundSettings());
                   }
                 },
                 style: FilledButton.styleFrom(

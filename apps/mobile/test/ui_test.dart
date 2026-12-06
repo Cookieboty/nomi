@@ -1472,7 +1472,7 @@ void main() {
 
       await t.tap(find.byKey(const Key('keepalive-dialog-details')));
       await settle(t);
-      expect(calls, contains('openAppDetailsSettings'));
+      expect(calls, contains('openOemBackgroundSettings'));
 
       await t.tap(find.byKey(const Key('keepalive-dialog-dismiss')));
       await settle(t);

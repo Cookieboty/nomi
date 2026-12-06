@@ -19,7 +19,9 @@ import android.util.Log
 class KeepAliveService : Service() {
     companion object {
         private const val TAG = "NomiKeepAlive"
+        // Legacy low-importance channel kept for upgrades; keep-alive FGS uses CHANNEL_KEEPALIVE.
         const val CHANNEL_STATUS = "nomi_live_status"
+        const val CHANNEL_KEEPALIVE = "nomi_keepalive_v3"
         const val CHANNEL_LIVE_UPDATES = "nomi_live_updates_v2"
         const val CHANNEL_APPROVAL = "nomi_live_approval"
         const val NOTIF_ID = 4201
@@ -27,6 +29,8 @@ class KeepAliveService : Service() {
 
         const val ACTION_APPROVE = "agents.nomi.nomi_mobile.ACTION_APPROVE"
         const val ACTION_REJECT = "agents.nomi.nomi_mobile.ACTION_REJECT"
+        const val ACTION_FGS_STARTED = "agents.nomi.nomi_mobile.ACTION_FGS_STARTED"
+        const val ACTION_FGS_FAILED = "agents.nomi.nomi_mobile.ACTION_FGS_FAILED"
         const val EXTRA_SESSION_ID = "sessionId"
 
         private const val ACTION_START = "agents.nomi.nomi_mobile.KEEPALIVE_START"
@@ -36,6 +40,11 @@ class KeepAliveService : Service() {
         var isRunning: Boolean = false
             private set
 
+        @Volatile
+        private var lastArgs: Map<String, Any?> = mapOf("status" to "keepalive")
+
+        fun lastNotificationArgs(): Map<String, Any?> = lastArgs
+
         private const val EXTRA_STATUS = "status"
         private const val EXTRA_TITLE = "sessionTitle"
         private const val EXTRA_HOST = "hostName"
@@ -44,7 +53,6 @@ class KeepAliveService : Service() {
         private const val EXTRA_BADGE = "badgeText"
         private const val EXTRA_QUICK_APPROVE = "canQuickApprove"
         private const val EXTRA_UPDATED_AT = "updatedAtMs"
-        private const val WAKE_LOCK_TIMEOUT_MS = 30 * 60 * 1000L
 
         fun canPostPromoted(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < 36) return false
@@ -81,8 +89,17 @@ class KeepAliveService : Service() {
         fun ensureNotificationChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return
+            // Keep legacy low channel so upgrades do not crash; do not use it for FGS keep-alive.
             mgr.createNotificationChannel(
-                NotificationChannel(CHANNEL_STATUS, "Background Connection", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL_STATUS, "Background Connection (legacy)", NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+            // DEFAULT importance: many Chinese OEMs freeze / kill FGS backed by LOW channels.
+            mgr.createNotificationChannel(
+                NotificationChannel(CHANNEL_KEEPALIVE, "Background Connection", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     setShowBadge(false)
                     setSound(null, null)
                     enableVibration(false)
@@ -141,7 +158,7 @@ class KeepAliveService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val channelId = if (isKeepAlive) CHANNEL_STATUS else CHANNEL_LIVE_UPDATES
+            val channelId = if (isKeepAlive) CHANNEL_KEEPALIVE else CHANNEL_LIVE_UPDATES
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(context, channelId)
             } else {
@@ -182,23 +199,42 @@ class KeepAliveService : Service() {
                 builder.setUsesChronometer(!isApproval)
             }
 
+            if (!isKeepAlive) {
+                // Helps Samsung Ongoing Activities / several OEM focus capsules pick this up.
+                builder.addExtras(Bundle().apply {
+                    putBoolean("android.ongoingActivity", true)
+                    putBoolean("android.requestPromotedOngoing", Build.VERSION.SDK_INT >= 36)
+                })
+            }
+
             if (Build.VERSION.SDK_INT >= 36 && !isKeepAlive) {
-                builder.setShortCriticalText(shortChip)
+                try {
+                    builder.setShortCriticalText(shortChip)
+                } catch (_: Throwable) {
+                }
                 try {
                     Notification.Builder::class.java
                         .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                         .invoke(builder, true)
                 } catch (_: Throwable) {
                 }
-                builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
-                val progressStyle = Notification.ProgressStyle().apply {
-                    if (isApproval) {
-                        setProgress(100)
+                try {
+                    val progressStyle = Notification.ProgressStyle().apply {
+                        if (isApproval) {
+                            setProgress(100)
+                        } else {
+                            setProgressIndeterminate(true)
+                        }
+                    }
+                    builder.setStyle(progressStyle)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "ProgressStyle unavailable; falling back to indeterminate progress", t)
+                    if (!isApproval) {
+                        builder.setProgress(100, 0, true)
                     } else {
-                        setProgressIndeterminate(true)
+                        builder.setProgress(0, 0, false)
                     }
                 }
-                builder.setStyle(progressStyle)
             } else if (!isApproval && !isKeepAlive) {
                 builder.setProgress(100, 0, true)
             } else {
@@ -266,10 +302,11 @@ class KeepAliveService : Service() {
 
         fun updateNotification(context: Context, args: Map<String, Any?>): Boolean {
             if (!isRunning) return false
+            lastArgs = args
             ensureNotificationChannels(context)
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return false
             val status = (args["status"] as? String) ?: "running"
-            val channelId = if (status == "keepalive") CHANNEL_STATUS else CHANNEL_LIVE_UPDATES
+            val channelId = if (status == "keepalive") CHANNEL_KEEPALIVE else CHANNEL_LIVE_UPDATES
             val notification = buildLiveNotification(context, args)
             mgr.notify(NOTIF_ID, notification)
             if (status != "keepalive") {
@@ -280,6 +317,7 @@ class KeepAliveService : Service() {
 
         fun start(context: Context, args: Map<String, Any?>): Boolean {
             ensureNotificationChannels(context)
+            lastArgs = args
             if (isRunning) {
                 return updateNotification(context, args)
             }
@@ -331,18 +369,24 @@ class KeepAliveService : Service() {
             return START_NOT_STICKY
         }
         ensureNotificationChannels(this)
-        val status = intent?.getStringExtra(EXTRA_STATUS) ?: "running"
-        val args = mapOf<String, Any?>(
-            "status" to status,
-            "sessionId" to (intent?.getStringExtra(EXTRA_SESSION_ID) ?: ""),
-            "sessionTitle" to (intent?.getStringExtra(EXTRA_TITLE) ?: ""),
-            "hostName" to (intent?.getStringExtra(EXTRA_HOST) ?: ""),
-            "backend" to (intent?.getStringExtra(EXTRA_BACKEND) ?: ""),
-            "stepSummary" to (intent?.getStringExtra(EXTRA_STEP) ?: ""),
-            "badgeText" to (intent?.getStringExtra(EXTRA_BADGE) ?: ""),
-            "canQuickApprove" to (intent?.getBooleanExtra(EXTRA_QUICK_APPROVE, false) ?: false),
-            "updatedAtMs" to (intent?.getLongExtra(EXTRA_UPDATED_AT, 0L) ?: 0L),
-        )
+        val args = if (intent == null || (intent.action.isNullOrEmpty() && intent.extras == null)) {
+            // System restarted a sticky service; reuse the last notification payload.
+            lastArgs.ifEmpty { mapOf("status" to "keepalive") }
+        } else {
+            mapOf<String, Any?>(
+                "status" to (intent.getStringExtra(EXTRA_STATUS) ?: (lastArgs["status"] as? String) ?: "keepalive"),
+                "sessionId" to (intent.getStringExtra(EXTRA_SESSION_ID) ?: ""),
+                "sessionTitle" to (intent.getStringExtra(EXTRA_TITLE) ?: ""),
+                "hostName" to (intent.getStringExtra(EXTRA_HOST) ?: ""),
+                "backend" to (intent.getStringExtra(EXTRA_BACKEND) ?: ""),
+                "stepSummary" to (intent.getStringExtra(EXTRA_STEP) ?: ""),
+                "badgeText" to (intent.getStringExtra(EXTRA_BADGE) ?: ""),
+                "canQuickApprove" to (intent.getBooleanExtra(EXTRA_QUICK_APPROVE, false)),
+                "updatedAtMs" to (intent.getLongExtra(EXTRA_UPDATED_AT, 0L)),
+            )
+        }
+        lastArgs = args
+        val status = (args["status"] as? String) ?: "keepalive"
         val notification = buildLiveNotification(this, args)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -353,6 +397,7 @@ class KeepAliveService : Service() {
             isRunning = true
             acquireLocks()
             Log.i(TAG, "startForeground active (status=$status)")
+            notifyFgsLifecycle(true)
             if (status != "keepalive") {
                 logPromotedStatus(this, notification, CHANNEL_LIVE_UPDATES)
             }
@@ -360,9 +405,20 @@ class KeepAliveService : Service() {
             isRunning = false
             releaseLocks()
             Log.w(TAG, "startForeground threw", t)
+            notifyFgsLifecycle(false)
             stopSelf()
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
+    }
+
+    private fun notifyFgsLifecycle(started: Boolean) {
+        val action = if (started) ACTION_FGS_STARTED else ACTION_FGS_FAILED
+        try {
+            sendBroadcast(Intent(action).setPackage(packageName))
+        } catch (t: Throwable) {
+            Log.w(TAG, "notifyFgsLifecycle failed", t)
+        }
     }
 
     override fun onDestroy() {
@@ -381,7 +437,10 @@ class KeepAliveService : Service() {
                 }
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS)
+                // No timeout: FGS lifetime owns the lock; a 30-minute timeout previously
+                // let OEM freezers kill the relay mid-session after the lock expired.
+                @Suppress("DEPRECATION")
+                wakeLock?.acquire()
             }
         } catch (t: Throwable) {
             Log.w(TAG, "acquire wakeLock failed", t)

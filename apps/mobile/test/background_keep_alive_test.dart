@@ -196,6 +196,7 @@ void main() {
       liveActivity: live,
       channel: bgChannel,
       graceDuration: const Duration(milliseconds: 50),
+      androidIdleGraceDuration: const Duration(milliseconds: 50),
       isAndroidOverride: true,
       isIOSOverride: false,
     );
@@ -282,11 +283,29 @@ void main() {
     final server = _server(status: 'idle');
     final client = await _onlineClient(server);
     final prefs = Prefs(MemoryPrefsStore());
+    const liveChannel = MethodChannel('test/live_idle_fgs');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      liveChannel,
+      (call) async {
+        if (call.method == 'getCapabilities') {
+          return {
+            'notificationGranted': true,
+            'canPostPromoted': false,
+            'nativeLiveUpdates': false,
+            'ignoringBatteryOptimizations': false,
+            'oemFamily': 'google',
+            'sdkInt': 34,
+          };
+        }
+        return true;
+      },
+    );
     final live = LiveActivityController(
       client: client,
       prefs: prefs,
-      channel: const MethodChannel('test/live_idle_fgs'),
+      channel: liveChannel,
     );
+    await live.refreshCapabilities();
     const bgChannel = MethodChannel('test/bg_idle_fgs');
     final calls = <_RecordedCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
@@ -349,6 +368,7 @@ void main() {
     live.dispose();
     await client.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(liveChannel, null);
   });
 
   test('Android keeps policy armed across transient offline reconnect while in background', () async {
@@ -421,7 +441,72 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
   });
 
-  test('Android uses extended androidIdleGraceDuration only when ignoring battery optimizations', () async {
+  test('Android persists idle keep-alive when battery optimizations are ignored', () async {
+    final server = _server(status: 'idle');
+    final client = await _onlineClient(server);
+    final prefs = Prefs(MemoryPrefsStore());
+    const liveChannel = MethodChannel('test/live_persist_idle');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      liveChannel,
+      (call) async {
+        if (call.method == 'getCapabilities') {
+          return {
+            'notificationGranted': true,
+            'canPostPromoted': false,
+            'nativeLiveUpdates': false,
+            'ignoringBatteryOptimizations': true,
+            'oemFamily': 'oneplus',
+            'sdkInt': 35,
+          };
+        }
+        return true;
+      },
+    );
+    final live = LiveActivityController(
+      client: client,
+      prefs: prefs,
+      channel: liveChannel,
+    );
+    await live.refreshCapabilities();
+    expect(live.ignoringBatteryOptimizations, isTrue);
+
+    const bgChannel = MethodChannel('test/bg_persist_idle');
+    final calls = <_RecordedCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
+      calls.add(_RecordedCall(call.method, call.arguments));
+      return true;
+    });
+
+    final ctrl = BackgroundKeepAliveController(
+      client: client,
+      prefs: prefs,
+      liveActivity: live,
+      channel: bgChannel,
+      graceDuration: const Duration(milliseconds: 40),
+      // null androidIdleGraceDuration => persist while battery opt ignored
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    await ctrl.onAppPause();
+    expect(ctrl.androidForegroundActive, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(client.phase, Phase.online, reason: 'idle keep-alive must not auto-pause when battery unrestricted');
+    expect(ctrl.androidForegroundActive, isTrue);
+    expect(calls.where((c) => c.method == 'stopForegroundService'), isEmpty);
+
+    await ctrl.onAppResume();
+    expect(ctrl.androidForegroundActive, isFalse);
+    expect(calls.map((c) => c.method), contains('stopForegroundService'));
+
+    ctrl.dispose();
+    live.dispose();
+    await client.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(liveChannel, null);
+  });
+
+  test('Android uses optional androidIdleGraceDuration cap when ignoring battery optimizations', () async {
     Future<void> runCase({required bool ignoringBattery}) async {
       final server = _server(status: 'idle');
       final client = await _onlineClient(server);
@@ -472,7 +557,7 @@ void main() {
 
       await Future<void>.delayed(const Duration(milliseconds: 95));
       if (ignoringBattery) {
-        expect(client.phase, Phase.online, reason: 'extended idle grace keeps relay alive longer');
+        expect(client.phase, Phase.online, reason: 'explicit idle grace cap keeps relay alive longer');
         await Future<void>.delayed(const Duration(milliseconds: 140));
       }
       expect(client.phase, Phase.offline);
@@ -487,5 +572,51 @@ void main() {
 
     await runCase(ignoringBattery: true);
     await runCase(ignoringBattery: false);
+  });
+
+  test('Android falls back to grace timer when foreground service reports failure', () async {
+    final server = _server(status: 'running');
+    final client = await _onlineClient(server);
+    final prefs = Prefs(MemoryPrefsStore());
+    final live = LiveActivityController(
+      client: client,
+      prefs: prefs,
+      channel: const MethodChannel('test/live_fgs_fail'),
+    );
+    const bgChannel = MethodChannel('test/bg_fgs_fail');
+    final calls = <_RecordedCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
+      calls.add(_RecordedCall(call.method, call.arguments));
+      return true;
+    });
+
+    final ctrl = BackgroundKeepAliveController(
+      client: client,
+      prefs: prefs,
+      liveActivity: live,
+      channel: bgChannel,
+      graceDuration: const Duration(milliseconds: 50),
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    await ctrl.onAppPause();
+    expect(ctrl.androidForegroundActive, isTrue);
+
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+      bgChannel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('onForegroundServiceFailed')),
+      (_) {},
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(ctrl.androidForegroundActive, isFalse);
+
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(client.phase, Phase.offline, reason: 'grace fallback pauses after FGS failure');
+
+    ctrl.dispose();
+    live.dispose();
+    await client.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
   });
 }

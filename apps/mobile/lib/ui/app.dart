@@ -99,7 +99,7 @@ class _NomiAppState extends State<NomiApp> {
         client: widget.client,
         prefs: widget.prefs,
         liveActivity: _liveActivity,
-        androidIdleGraceDuration: const Duration(minutes: 5),
+        // null androidIdleGraceDuration => persist FGS while battery opt is ignored
       );
       _ownsKeepAlive = true;
     }

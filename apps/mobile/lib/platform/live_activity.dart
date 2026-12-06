@@ -29,7 +29,7 @@ class LiveIslandState {
   });
 
   final bool active;
-  final String status; // 'approval' | 'running' | 'idle'
+  final String status; // 'waitingApproval' | 'running' | 'idle'
   final String sessionId;
   final String sessionTitle;
   final String backend;
@@ -120,6 +120,10 @@ class LiveActivityController {
   bool canPostPromoted = false;
   bool nativeLiveUpdatesSupported = false;
   bool ignoringBatteryOptimizations = true;
+  String oemFamily = '';
+  String manufacturer = '';
+  String brand = '';
+  int sdkInt = 0;
   bool _autoRequestedPermission = false;
 
   String? _observedStreamId;
@@ -177,16 +181,30 @@ class LiveActivityController {
     final nextBattery = raw['ignoringBatteryOptimizations'] is bool
         ? raw['ignoringBatteryOptimizations'] as bool
         : ignoringBatteryOptimizations;
+    final nextOem = raw['oemFamily'] is String ? raw['oemFamily'] as String : oemFamily;
+    final nextManufacturer = raw['manufacturer'] is String ? raw['manufacturer'] as String : manufacturer;
+    final nextBrand = raw['brand'] is String ? raw['brand'] as String : brand;
+    final nextSdk = raw['sdkInt'] is int
+        ? raw['sdkInt'] as int
+        : (raw['sdkInt'] is num ? (raw['sdkInt'] as num).toInt() : sdkInt);
 
     final diff =
         nextNotif != notificationGranted ||
         nextPromoted != canPostPromoted ||
         nextNative != nativeLiveUpdatesSupported ||
-        nextBattery != ignoringBatteryOptimizations;
+        nextBattery != ignoringBatteryOptimizations ||
+        nextOem != oemFamily ||
+        nextManufacturer != manufacturer ||
+        nextBrand != brand ||
+        nextSdk != sdkInt;
     notificationGranted = nextNotif;
     canPostPromoted = nextPromoted;
     nativeLiveUpdatesSupported = nextNative;
     ignoringBatteryOptimizations = nextBattery;
+    oemFamily = nextOem;
+    manufacturer = nextManufacturer;
+    brand = nextBrand;
+    sdkInt = nextSdk;
     if (diff && !_disposed) {
       changed.notify();
     }
@@ -227,6 +245,16 @@ class LiveActivityController {
       return (await _channel.invokeMethod<Object?>('openAppDetailsSettings')) == true;
     } on Object {
       return false;
+    }
+  }
+
+  /// Opens OEM auto-start / background activity screens when available, else app details.
+  Future<bool> openOemBackgroundSettings() async {
+    if (_disposed) return false;
+    try {
+      return (await _channel.invokeMethod<Object?>('openOemBackgroundSettings')) == true;
+    } on Object {
+      return openAppDetailsSettings();
     }
   }
 
