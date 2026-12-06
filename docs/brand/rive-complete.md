@@ -87,7 +87,9 @@ rive/nomi-complete/tools/rebuild/export-riv.sh characters/nomi/rive/character.ri
 ```
 
 The scene has no scripts, so no signing is needed: the script runs `rive . --headless-serve` and keeps
-the build its live-link socket pushes (`livelink_riv.py`). `rive . --publish` (needs `rive login`) writes
+the build its live-link socket pushes (`livelink_riv.py`). It uses Rive CLI 1.9.2. CLI 1.10 and newer
+omit `LinearAnimation` names from the `.riv`, and the runtime test looks for the literal bytes
+`full.squat`, `full.step`, `full.walk` and `full.run`. `rive . --publish` (needs `rive login`) writes
 the same scene as a signed `build/nomi-complete.riv`.
 
 ## Visual QA
