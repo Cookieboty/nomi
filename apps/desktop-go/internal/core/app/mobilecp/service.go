@@ -283,7 +283,6 @@ func (s *Service) pushRelayUpdated() {
 		}
 	}
 	s.mu.Unlock()
-	syncedAny := false
 	for _, item := range targets {
 		info := s.relayInfo(item.dev)
 		data := map[string]any{
@@ -299,13 +298,8 @@ func (s *Service) pushRelayUpdated() {
 		if info.Mailbox != "" {
 			data["mailbox"] = info.Mailbox
 		}
+		// 只推送新配置；Ready 要等手机侧确认（relay.info / 认证 / 配对），不能在推送时提前 markRelaySynced。
 		item.c.push(serverFrame{Event: EventRelayUpdated, Data: data})
-		if info.Enabled && info.URL != "" && s.devices.markRelaySynced(item.dev.ID, info.URL) {
-			syncedAny = true
-		}
-	}
-	if syncedAny {
-		s.changed()
 	}
 }
 
