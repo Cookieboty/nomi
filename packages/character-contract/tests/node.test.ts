@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -42,6 +42,37 @@ describe('node entry', () => {
     expect(src.readText?.('persona/system-prompt.md')).toContain('你是旧角色');
     const res = await validatePackDir(dir);
     expect(res.ok).toBe(true);
+  });
+
+  it('treats an on-disk Git LFS pointer as missing (remote) or an error (required)', async () => {
+    const pointer = [
+      'version https://git-lfs.github.com/spec/v1',
+      `oid sha256:${'0'.repeat(64)}`,
+      'size 7549872',
+      '',
+    ].join('\n');
+    const remote = writePack(legacyRivePack(), { 'rive/character.riv': pointer.length });
+    writeFileSync(join(remote, 'rive/character.riv'), pointer);
+    const base = JSON.parse(readFileSync(join(remote, 'manifest.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    writeFileSync(
+      join(remote, 'manifest.json'),
+      JSON.stringify({ ...base, assets: { mode: 'rive', remote: ['rive'] } }),
+    );
+    const ok = await validatePackDir(remote);
+    expect(ok.errors).toEqual([]);
+    expect(ok.pack?.assets.remote).toEqual(['rive']);
+    expect(validatePackDirSync(remote).errors).toEqual([]);
+
+    // 没有声明 remote：指针不能当模型用
+    writeFileSync(join(remote, 'manifest.json'), JSON.stringify(base));
+    const bad = await validatePackDir(remote);
+    expect(bad.errors.map((e) => [e.code, e.file])).toEqual([
+      ['asset-missing', 'rive/character.riv'],
+    ]);
+    expect(validatePackDirSync(remote).errors.map((e) => e.code)).toEqual(['asset-missing']);
   });
 
   it('surfaces invalid JSON as json-invalid', async () => {

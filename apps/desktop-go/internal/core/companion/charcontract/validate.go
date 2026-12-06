@@ -15,6 +15,9 @@ type PackSource struct {
 	ReadJSON func(path string) (any, error)
 	ReadText func(path string) (string, bool)
 	SizeOf   func(path string) (int64, bool)
+	// IsLFSPointer：文件（或其开头若干字节）是否是 Git LFS 指针；nil 时看 ReadText 的内容。
+	// 目录来源（ReadPackDirSync）在文件很小时顺手读开头判断，没做 git lfs pull 的 checkout 也能认出来。
+	IsLFSPointer func(path string) bool
 }
 
 // JSThrow 表示 validatePack 在此处抛出的 TypeError（例如 clips 里有 null）。
@@ -87,6 +90,32 @@ func IsLenientDowngrade(i PackIssue) bool {
 }
 
 const minRiveBytes = 1000
+
+// LfsPointerPrefix = LFS_POINTER_PREFIX（validate.ts）：Git LFS 指针文件的开头。没拉取 LFS 的 checkout 里
+// 大文件（.riv 等）的内容就是这几行文本，不能当素材用。
+const LfsPointerPrefix = "version https://git-lfs.github.com/"
+
+// IsLfsPointerText = isLfsPointerText。
+func IsLfsPointerText(text string) bool {
+	return strings.HasPrefix(text, LfsPointerPrefix)
+}
+
+// isLfsPointer：先问 IsLFSPointer，再看 ReadText 的内容；只读很小的文件，避免把真二进制当文本读。
+func (src PackSource) isLfsPointer(rel string) bool {
+	if src.IsLFSPointer != nil && src.IsLFSPointer(rel) {
+		return true
+	}
+	if src.SizeOf != nil {
+		if size, ok := src.SizeOf(rel); ok && size > minRiveBytes {
+			return false
+		}
+	}
+	if src.ReadText == nil {
+		return false
+	}
+	text, ok := src.ReadText(rel)
+	return ok && IsLfsPointerText(text)
+}
 
 type sinkFn func(severity, code, file, message string, path []any)
 
@@ -449,6 +478,20 @@ func ValidatePack(src PackSource, opts ValidateOptions) ValidateResult {
 					code = "asset-missing"
 				}
 				sink("error", code, riveRel, "missing "+riveRel, nil)
+			} else if src.isLfsPointer(riveRel) {
+				// 没做 git lfs pull 的 checkout 里文件只是指针
+				if remoteHas(assets, "rive") {
+					// 远程素材：与「本地没有」一样，运行时从 Release `characters` 下载
+					rive = riveRel
+				} else {
+					code := "fallback-asset-missing"
+					msg := riveRel + " is a Git LFS pointer, not the asset; run git lfs pull (or declare it in assets.remote)"
+					if mode == "rive" {
+						code = "asset-missing"
+						msg = riveRel + " is a Git LFS pointer, not the asset; run git lfs pull"
+					}
+					sink("error", code, riveRel, msg, nil)
+				}
 			} else {
 				rive = riveRel
 				if src.SizeOf != nil {

@@ -1,22 +1,65 @@
 /**
  * Node 专用入口：从目录读取角色包并校验。核心入口（`.`）不依赖 fs，浏览器也能用。
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from 'node:fs';
+import { open, readFile, readdir, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
 import { PACK_FILES } from './contract';
 import { normalizePackPath } from './paths';
 import {
+  isLfsPointerText,
+  MIN_RIVE_BYTES,
   validatePack,
   type PackSource,
   type ValidatePackOptions,
   type ValidatePackResult,
 } from './validate';
 
-/** 预读这些文件的内容；其余文件只记录存在与大小。 */
+/** 预读这些文件的内容；其余文件只记录存在与大小（很小的文件再看一眼是不是 Git LFS 指针）。 */
 function shouldPreload(rel: string): boolean {
   return rel.endsWith('.json') || rel === PACK_FILES.legacySystemPrompt;
+}
+
+/** 判断 Git LFS 指针要看的开头字节数（指针只有一两百字节）。 */
+const LFS_PEEK_BYTES = 64;
+
+/**
+ * 小文件（≤ MIN_RIVE_BYTES）才值得看一眼：没有 `git lfs pull` 的 checkout 里 `.riv` 等只是指针文本。
+ * 大的真二进制直接认为不是指针，不用读。
+ */
+function mayBeLfsPointer(size: number): boolean {
+  return size <= MIN_RIVE_BYTES;
+}
+
+function readHeadSync(abs: string, size: number): string {
+  const fd = openSync(abs, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(size, LFS_PEEK_BYTES));
+    const n = readSync(fd, buf, 0, buf.length, 0);
+    return buf.subarray(0, n).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function readHead(abs: string, size: number): Promise<string> {
+  const fh = await open(abs, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(size, LFS_PEEK_BYTES));
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    return buf.subarray(0, bytesRead).toString('utf8');
+  } finally {
+    await fh.close();
+  }
 }
 
 async function walk(root: string): Promise<string[]> {
@@ -108,8 +151,12 @@ export function readPackDirSync(dir: string): PackSource {
   const sizes = new Map<string, number>();
   for (const rel of files) {
     const abs = join(dir, ...rel.split('/'));
-    sizes.set(rel, statSync(abs).size);
+    const size = statSync(abs).size;
+    sizes.set(rel, size);
     if (shouldPreload(rel)) texts.set(rel, readFileSync(abs, 'utf8'));
+    else if (mayBeLfsPointer(size) && isLfsPointerText(readHeadSync(abs, size))) {
+      texts.set(rel, readFileSync(abs, 'utf8'));
+    }
   }
   return sourceFrom(files, texts, sizes);
 }
@@ -130,7 +177,8 @@ export function validatePackDirSync(
 
 /**
  * 读取目录形式的角色包，返回可交给 `validatePack()` 的 PackSource。
- * JSON 与人设文本预读进内存（读 JSON 失败时在 `readJson` 调用处抛错），二进制资源只记录大小。
+ * JSON 与人设文本预读进内存（读 JSON 失败时在 `readJson` 调用处抛错），二进制资源只记录大小；
+ * 小文件若是 Git LFS 指针（没做 `git lfs pull` 的 checkout）也预读文本，校验时当作缺文件处理。
  */
 export async function readPackDir(dir: string): Promise<PackSource> {
   if (!existsSync(dir) || !(await stat(dir)).isDirectory()) {
@@ -142,8 +190,12 @@ export async function readPackDir(dir: string): Promise<PackSource> {
   await Promise.all(
     files.map(async (rel) => {
       const abs = join(dir, ...rel.split('/'));
-      sizes.set(rel, (await stat(abs)).size);
+      const size = (await stat(abs)).size;
+      sizes.set(rel, size);
       if (shouldPreload(rel)) texts.set(rel, await readFile(abs, 'utf8'));
+      else if (mayBeLfsPointer(size) && isLfsPointerText(await readHead(abs, size))) {
+        texts.set(rel, await readFile(abs, 'utf8'));
+      }
     }),
   );
   return sourceFrom(files, texts, sizes);

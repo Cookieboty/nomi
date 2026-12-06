@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { repoPath } from '@nomi-ai/repo-paths';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { buildCatalog } from '../character/remote-catalog.mjs';
+import { buildCatalog, isGitLfsPointer } from '../character/remote-catalog.mjs';
+
+/** 没做 git lfs pull 的 checkout 里 characters/nomi/rive/character.riv 只有指针文本 */
+const officialRivIsPointer = isGitLfsPointer(
+  readFileSync(repoPath('characters/nomi/rive/character.riv')),
+);
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -19,25 +24,29 @@ afterEach(() => {
 });
 
 describe('remote character catalog (characters-publish)', () => {
-  it('lists the official pack’s remote rive with its content hash', async () => {
-    const { catalog, files } = await buildCatalog({ baseUrl: 'https://x.test/c' });
-    const sha = createHash('sha256')
-      .update(readFileSync(repoPath('characters/nomi/rive/character.riv')))
-      .digest('hex');
-    expect(catalog.packs).toEqual([
-      expect.objectContaining({
-        id: 'nomi',
-        assets: {
-          rive: expect.objectContaining({
-            file: `nomi-rive-${sha.slice(0, 12)}.riv`,
-            url: `https://x.test/c/nomi-rive-${sha.slice(0, 12)}.riv`,
-            sha256: sha,
-          }),
-        },
-      }),
-    ]);
-    expect(files).toHaveLength(1);
-  });
+  // 日常 CI 不拉 LFS（docs/development/git-lfs.md）：仓库里的 .riv 是指针时跳过，发布工作流（lfs: true）里照常跑
+  it.skipIf(officialRivIsPointer)(
+    'lists the official pack’s remote rive with its content hash',
+    async () => {
+      const { catalog, files } = await buildCatalog({ baseUrl: 'https://x.test/c' });
+      const sha = createHash('sha256')
+        .update(readFileSync(repoPath('characters/nomi/rive/character.riv')))
+        .digest('hex');
+      expect(catalog.packs).toEqual([
+        expect.objectContaining({
+          id: 'nomi',
+          assets: {
+            rive: expect.objectContaining({
+              file: `nomi-rive-${sha.slice(0, 12)}.riv`,
+              url: `https://x.test/c/nomi-rive-${sha.slice(0, 12)}.riv`,
+              sha256: sha,
+            }),
+          },
+        }),
+      ]);
+      expect(files).toHaveLength(1);
+    },
+  );
 
   it('fails on a Git LFS pointer instead of publishing an empty catalog', async () => {
     const root = tmp();
