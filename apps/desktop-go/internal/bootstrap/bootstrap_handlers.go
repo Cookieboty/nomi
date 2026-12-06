@@ -71,7 +71,7 @@ func (a *bootstrapApp) initHandlers() {
 	shellhandlers.InstallProviderLink(a.router, a.providerLinks)
 	shellhandlers.InstallTerminal(a.router, shellhandlers.NewGatewayTerminal(a.userData, a.gatewaySvc, deps.StdLogger{Prefix: "[gateway]"}))
 	// 语音输入（voice.*）/ 朗读（tts.*）/ nav.openVoiceSettings
-	mediahandlers.Wire(mediahandlers.WireDeps{
+	voiceSvc, _ := mediahandlers.Wire(mediahandlers.WireDeps{
 		Providers:   mediahandlers.GatewayProviders(a.aiGateway),
 		Credentials: mediahandlers.GatewayCredentials(a.aiGateway),
 		UserData:    a.userData,
@@ -290,6 +290,7 @@ func (a *bootstrapApp) initHandlers() {
 	sessions.SetModelsAndQuota(a.gatewaySvc, func() *usage.UsageService { return usageRef.Load() }, func() *accounts.AccountService { return accountsRef.Load() })
 	sessions.SetAskAndWorkspaceGuard(askBroker, a.desktopSvc.Broker.CheckProtectedDir, a.desktopSvc.Broker.CheckProjectFolder)
 	sessions.SetBoardServices(a.b8.Tasks)
+	sessions.SetVoice(voiceSvc)
 	phoneCtl := mobilecp.New(mobilecp.Options{
 		UserData:     a.userData,
 		SettingsFile: filepath.Join(a.userData, "settings.json"),

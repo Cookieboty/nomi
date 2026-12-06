@@ -70,6 +70,7 @@ class _SessionScreenState extends State<SessionScreen> {
   MobileSwarmSessionState? _swarmState;
   bool _swarmMode = false;
   bool _swarmBusy = false;
+  bool _transcribing = false;
   String? _atQuery;
   final List<String> _pendingPeerIds = [];
   String _lastStatus = '';
@@ -304,7 +305,9 @@ class _SessionScreenState extends State<SessionScreen> {
         _snack(nextVal ? s.joinableEnabledNotice : s.joinableDisabledNotice);
       }
     } on Object catch (e) {
-      _snack('$e');
+      if (!mounted) return;
+      final s = S.of(context);
+      _snack(e is RpcError && e.code == 'NOT_FOUND' ? s.desktopUpgradeRequired : '$e');
     } finally {
       if (mounted) setState(() => _swarmBusy = false);
     }
@@ -322,7 +325,9 @@ class _SessionScreenState extends State<SessionScreen> {
       );
       await _refreshSwarmSession();
     } on Object catch (e) {
-      _snack('$e');
+      if (!mounted) return;
+      final s = S.of(context);
+      _snack(e is RpcError && e.code == 'NOT_FOUND' ? s.desktopUpgradeRequired : '$e');
     } finally {
       if (mounted) setState(() => _swarmBusy = false);
     }
@@ -452,6 +457,7 @@ class _SessionScreenState extends State<SessionScreen> {
       _snack(str.voiceUnavailable);
       return;
     }
+    if (_transcribing) return;
     if (sp.listening) {
       await sp.stop();
       return;
@@ -469,11 +475,46 @@ class _SessionScreenState extends State<SessionScreen> {
           selection: TextSelection.collapsed(offset: combined.length),
         );
       },
+      onAudio: (wav) => unawaited(_transcribeRecordedAudio(wav)),
     );
     if (!ok && mounted) {
-      _snack(str.voiceUnavailable);
+      _snack(sp.lastError == 'PERMISSION_DENIED' ? str.voicePermissionDenied : str.voiceDesktopRequired);
     } else {
       unawaited(NomiHaptics.light());
+    }
+  }
+
+  Future<void> _transcribeRecordedAudio(Uint8List wav) async {
+    final str = S.of(context);
+    final c = _client;
+    if (c == null || c.phase != Phase.online) {
+      _snack(str.voiceDesktopRequired);
+      return;
+    }
+    setState(() => _transcribing = true);
+    try {
+      final recognized = await c.transcribeVoice(wav);
+      if (!mounted) return;
+      final trimmed = recognized.trim();
+      if (trimmed.isNotEmpty) {
+        final base = _speechBaseText;
+        final combined = base.isEmpty ? trimmed : '$base $trimmed';
+        _text.value = TextEditingValue(
+          text: combined,
+          selection: TextSelection.collapsed(offset: combined.length),
+        );
+      }
+    } on RpcError catch (e) {
+      if (!mounted) return;
+      if (e.code == 'NOT_FOUND') {
+        _snack(str.voiceDesktopRequired);
+      } else {
+        _snack(e.message.isNotEmpty ? e.message : str.sendError(e));
+      }
+    } on Object catch (e) {
+      if (mounted) _snack(str.sendError(e));
+    } finally {
+      if (mounted) setState(() => _transcribing = false);
     }
   }
 
@@ -589,12 +630,75 @@ class _SessionScreenState extends State<SessionScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  String _activeBackendOf(SessionSummary summary) {
+    if (_modelState?.backend.isNotEmpty == true) return _modelState!.backend;
+    if (summary.backend.isNotEmpty) return summary.backend;
+    return widget.summary.backend;
+  }
+
+  Widget _buildQuotaHeaderPill(BuildContext context, String activeBackend) {
+    final s = S.of(context);
+    final c = context.colors;
+    final t = context.type;
+    final minRem = _backendQuota?.minRemainingPercent;
+    final tight = _backendQuota?.tightestWindow;
+    final quotaColor = (tight?.isDanger ?? false)
+        ? c.danger
+        : ((tight?.isWarning ?? false) ? const Color(0xFFD97706) : c.accentText);
+    return Pressable(
+      onTap: () => unawaited(
+        showQuotaSheet(
+          context,
+          client: _client!,
+          focusBackend: activeBackend,
+        ),
+      ),
+      borderRadius: BorderRadius.circular(Radii.pill),
+      child: Container(
+        key: const Key('session-quota-pill'),
+        height: 26,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(Radii.pill),
+          border: Border.all(color: c.cardBorder, width: 0.75),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: minRem != null ? quotaColor : c.textTertiary,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              minRem != null ? s.quotaRemaining(minRem) : s.quotaRefresh,
+              style: t.caption.copyWith(
+                fontSize: 11.5,
+                color: minRem != null ? quotaColor : c.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final t = context.type;
     final stream = _stream;
     final summary = stream?.summary ?? widget.summary;
+    final activeBackend = _activeBackendOf(summary);
+    final showDiffChip =
+        _changes != null && _changes!.available && (_changes!.files.isNotEmpty || _changes!.branch.isNotEmpty);
     return WarmBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -635,46 +739,68 @@ class _SessionScreenState extends State<SessionScreen> {
             ],
           ),
           actions: [
-            if (_changes != null && _changes!.available && (_changes!.files.isNotEmpty || _changes!.branch.isNotEmpty))
+            if (_client != null)
               Padding(
                 padding: const EdgeInsets.only(right: Space.page),
-                child: Pressable(
-                  onTap: () => unawaited(showSessionDiffSheet(context, sessionId: widget.summary.id, initial: _changes)),
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  child: Container(
-                    key: const Key('session-diff-chip'),
-                    height: 28,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-                    decoration: BoxDecoration(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(Radii.pill),
-                      border: Border.all(
-                        color: _changes!.files.isNotEmpty
-                            ? context.colors.accent.withValues(alpha: 0.4)
-                            : context.colors.cardBorder,
-                        width: 0.75,
-                      ),
-                    ),
-                    child: Row(
+                child: SignalBuilder(
+                  signal: _client!.changed,
+                  builder: (context) {
+                    final showQuotaPill = supportsSubscriptionQuota(activeBackend) &&
+                        _modelState?.source != 'thirdParty' &&
+                        _client!.phase == Phase.online;
+                    if (!showQuotaPill && !showDiffChip) return const SizedBox.shrink();
+                    return Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        NomiIcon(
-                          NomiIconData.gitBranch,
-                          size: IconSizes.xs,
-                          color: _changes!.files.isNotEmpty ? context.colors.accentText : context.colors.textSecondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _changes!.files.isNotEmpty ? '${_changes!.files.length}' : s.diffChipLabel,
-                          style: t.caption.copyWith(
-                            color: _changes!.files.isNotEmpty ? context.colors.accentText : context.colors.text,
-                            fontWeight: FontWeight.w600,
+                        if (showQuotaPill) _buildQuotaHeaderPill(context, activeBackend),
+                        if (showQuotaPill && showDiffChip) const SizedBox(width: Space.x1_5),
+                        if (showDiffChip)
+                          Pressable(
+                            onTap: () => unawaited(
+                              showSessionDiffSheet(context, sessionId: widget.summary.id, initial: _changes),
+                            ),
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            child: Container(
+                              key: const Key('session-diff-chip'),
+                              height: 26,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(horizontal: Space.x2),
+                              decoration: BoxDecoration(
+                                color: context.colors.surface,
+                                borderRadius: BorderRadius.circular(Radii.pill),
+                                border: Border.all(
+                                  color: _changes!.files.isNotEmpty
+                                      ? context.colors.accent.withValues(alpha: 0.4)
+                                      : context.colors.cardBorder,
+                                  width: 0.75,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  NomiIcon(
+                                    NomiIconData.gitBranch,
+                                    size: IconSizes.xs,
+                                    color: _changes!.files.isNotEmpty
+                                        ? context.colors.accentText
+                                        : context.colors.textSecondary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _changes!.files.isNotEmpty ? '${_changes!.files.length}' : s.diffChipLabel,
+                                    style: t.caption.copyWith(
+                                      fontSize: 11.5,
+                                      color: _changes!.files.isNotEmpty ? context.colors.accentText : context.colors.text,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
           ],
@@ -792,9 +918,7 @@ class _SessionScreenState extends State<SessionScreen> {
                 signal: _client!.changed,
                 builder: (context) {
                   final online = _client!.phase == Phase.online;
-                  final activeBackend = (_modelState?.backend.isNotEmpty == true)
-                      ? _modelState!.backend
-                      : (summary.backend.isNotEmpty ? summary.backend : widget.summary.backend);
+                  final activeBackend = _activeBackendOf(summary);
                   final modelDisplay = (_modelState?.displayModel.isNotEmpty == true)
                       ? _modelState!.displayModel
                       : (summary.modelLabel.isNotEmpty
@@ -804,9 +928,6 @@ class _SessionScreenState extends State<SessionScreen> {
                       ? _modelState!.effort
                       : summary.effort;
                   final projectLabel = summary.projectName;
-                  final showQuotaPill = supportsSubscriptionQuota(activeBackend) &&
-                      _modelState?.source != 'thirdParty' &&
-                      online;
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       color: context.colors.bg,
@@ -814,122 +935,107 @@ class _SessionScreenState extends State<SessionScreen> {
                         top: BorderSide(color: context.colors.separator, width: Sizes.hairline),
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _SessionControlsBar(
-                        backend: activeBackend,
-                        modelDisplay: modelDisplay,
-                        effort: effortVal,
-                        projectLabel: projectLabel,
-                        hasProject: summary.projectId.isNotEmpty,
-                        isMainNomiChat: widget.summary.id.startsWith('c:'),
-                        swarmMode: _swarmMode,
-                        joinable: _swarmState?.joinable ?? summary.joinable,
-                        onToggleSwarmMode: online ? () => setState(() => _swarmMode = !_swarmMode) : null,
-                        onToggleJoinable: online && !_swarmBusy ? () => unawaited(_toggleJoinable()) : null,
-                        quota: _backendQuota,
-                        showQuota: showQuotaPill,
-                        onTapModel: () {
-                          if (!online) {
-                            _snack(s.runtimeOnlineRequired);
-                            return;
-                          }
-                          unawaited(
-                            showModelSheet(
-                              context,
-                              client: _client!,
-                              sessionId: widget.summary.id,
-                              initialState: _modelState,
-                              summary: summary,
-                              stream: stream,
-                              onChanged: (st) {
-                                if (mounted) setState(() => _modelState = st);
-                                unawaited(_refreshModelAndQuota());
-                              },
-                              onProjectChanged: () {
-                                if (mounted) setState(() {});
-                                unawaited(_refreshChanges());
-                                unawaited(_refreshModelAndQuota());
-                              },
-                              onCreatedSession: (created) {
-                                if (!mounted) return;
-                                unawaited(
-                                  Navigator.of(context).pushReplacement(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => SessionScreen(summary: created),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                        onTapFolder: () async {
-                          if (!online) {
-                            _snack(s.runtimeOnlineRequired);
-                            return;
-                          }
-                          final outcome = await showFolderBrowserSheet(
+                    child: Composer(
+                      controller: _text,
+                      online: online,
+                      running: summary.status == SessionStatus.running || summary.status == SessionStatus.waitingApproval,
+                      sending: _sending,
+                      onSend: _send,
+                      onStop: _stop,
+                      attachments: _attachments,
+                      onPickImages: _pickImages,
+                      onRemoveAttachment: (i) => setState(() => _attachments.removeAt(i)),
+                      showSlash: _showSlash,
+                      onToggleSlash: () => setState(() => _showSlash = !_showSlash),
+                      onPickCommand: _pickCommand,
+                      atPeers: _atPeerCandidates(),
+                      onPickAtPeer: _pickAtPeer,
+                      listening: _speech?.listening == true,
+                      transcribing: _transcribing,
+                      onToggleVoice: _toggleVoice,
+                      backend: activeBackend,
+                      modelDisplay: modelDisplay,
+                      effort: effortVal,
+                      projectLabel: projectLabel,
+                      hasProject: summary.projectId.isNotEmpty,
+                      isMainNomiChat: widget.summary.id.startsWith('c:'),
+                      swarmMode: _swarmMode,
+                      joinable: _swarmState?.joinable ?? summary.joinable,
+                      onToggleSwarmMode: online ? () => setState(() => _swarmMode = !_swarmMode) : null,
+                      onToggleJoinable: online && !_swarmBusy ? () => unawaited(_toggleJoinable()) : null,
+                      onTapModel: () {
+                        if (!online) {
+                          _snack(s.runtimeOnlineRequired);
+                          return;
+                        }
+                        unawaited(
+                          showModelSheet(
                             context,
                             client: _client!,
                             sessionId: widget.summary.id,
-                            currentProjectId: summary.projectId,
-                            allowClear: activeBackend == 'api',
-                            onSessionUpdated: (sum) {
-                              if (stream != null) {
-                                stream.summary = sum;
-                                stream.changed.notify();
-                              }
+                            initialState: _modelState,
+                            summary: summary,
+                            stream: stream,
+                            onChanged: (st) {
+                              if (mounted) setState(() => _modelState = st);
+                              unawaited(_refreshModelAndQuota());
                             },
-                            onCreateSessionWithProject: (proj) async {
-                              final created = await _client!.createSession(
-                                backend: activeBackend.isNotEmpty ? activeBackend : 'api',
-                                projectId: proj.id,
-                              );
-                              if (!context.mounted) return;
-                              await Navigator.of(context).pushReplacement(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => SessionScreen(summary: created),
+                            onProjectChanged: () {
+                              if (mounted) setState(() {});
+                              unawaited(_refreshChanges());
+                              unawaited(_refreshModelAndQuota());
+                            },
+                            onCreatedSession: (created) {
+                              if (!mounted) return;
+                              unawaited(
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => SessionScreen(summary: created),
+                                  ),
                                 ),
                               );
                             },
-                          );
-                          if (!mounted || outcome == null) return;
-                          if (outcome.updatedSession != null) {
-                            setState(() {});
-                            unawaited(_refreshChanges());
-                            unawaited(_refreshModelAndQuota());
-                            _snack(s.folderSwitchedNotice);
-                          }
-                        },
-                        onTapQuota: () => unawaited(
-                          showQuotaSheet(
-                            context,
-                            client: _client!,
-                            focusBackend: activeBackend,
                           ),
-                        ),
-                      ),
-                      Composer(
-                        controller: _text,
-                        online: online,
-                        running: summary.status == SessionStatus.running || summary.status == SessionStatus.waitingApproval,
-                        sending: _sending,
-                        onSend: _send,
-                        onStop: _stop,
-                        attachments: _attachments,
-                        onPickImages: _pickImages,
-                        onRemoveAttachment: (i) => setState(() => _attachments.removeAt(i)),
-                        showSlash: _showSlash,
-                        onToggleSlash: () => setState(() => _showSlash = !_showSlash),
-                        onPickCommand: _pickCommand,
-                        atPeers: _atPeerCandidates(),
-                        onPickAtPeer: _pickAtPeer,
-                        listening: _speech?.listening == true,
-                        onToggleVoice: _toggleVoice,
-                      ),
-                      ],
+                        );
+                      },
+                      onTapFolder: () async {
+                        if (!online) {
+                          _snack(s.runtimeOnlineRequired);
+                          return;
+                        }
+                        final outcome = await showFolderBrowserSheet(
+                          context,
+                          client: _client!,
+                          sessionId: widget.summary.id,
+                          currentProjectId: summary.projectId,
+                          allowClear: activeBackend == 'api',
+                          onSessionUpdated: (sum) {
+                            if (stream != null) {
+                              stream.summary = sum;
+                              stream.changed.notify();
+                            }
+                          },
+                          onCreateSessionWithProject: (proj) async {
+                            final created = await _client!.createSession(
+                              backend: activeBackend.isNotEmpty ? activeBackend : 'api',
+                              projectId: proj.id,
+                            );
+                            if (!context.mounted) return;
+                            await Navigator.of(context).pushReplacement(
+                              MaterialPageRoute<void>(
+                                builder: (_) => SessionScreen(summary: created),
+                              ),
+                            );
+                          },
+                        );
+                        if (!mounted || outcome == null) return;
+                        if (outcome.updatedSession != null) {
+                          setState(() {});
+                          unawaited(_refreshChanges());
+                          unawaited(_refreshModelAndQuota());
+                          _snack(s.folderSwitchedNotice);
+                        }
+                      },
                     ),
                   );
                 },
@@ -2241,7 +2347,8 @@ class _PlanModeChip extends StatelessWidget {
   }
 }
 
-/// Rounded capsule composer: multimodal attachments, quick slash commands, voice dictation, and send / stop.
+/// Unified zero-horizontal-scroll composer card: top model & folder context strip,
+/// middle attachments/status/text field, and bottom 32px tool row.
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -2260,7 +2367,20 @@ class Composer extends StatelessWidget {
     this.atPeers = const [],
     this.onPickAtPeer,
     this.listening = false,
+    this.transcribing = false,
     this.onToggleVoice,
+    this.backend = '',
+    this.modelDisplay = '',
+    this.effort = '',
+    this.projectLabel = '',
+    this.hasProject = false,
+    this.isMainNomiChat = false,
+    this.swarmMode = false,
+    this.joinable = false,
+    this.onTapModel,
+    this.onTapFolder,
+    this.onToggleSwarmMode,
+    this.onToggleJoinable,
   });
   final TextEditingController controller;
   final bool online;
@@ -2277,7 +2397,20 @@ class Composer extends StatelessWidget {
   final List<SessionSummary> atPeers;
   final ValueChanged<SessionSummary>? onPickAtPeer;
   final bool listening;
+  final bool transcribing;
   final VoidCallback? onToggleVoice;
+  final String backend;
+  final String modelDisplay;
+  final String effort;
+  final String projectLabel;
+  final bool hasProject;
+  final bool isMainNomiChat;
+  final bool swarmMode;
+  final bool joinable;
+  final VoidCallback? onTapModel;
+  final VoidCallback? onTapFolder;
+  final VoidCallback? onToggleSwarmMode;
+  final VoidCallback? onToggleJoinable;
 
   @override
   Widget build(BuildContext context) {
@@ -2288,6 +2421,12 @@ class Composer extends StatelessWidget {
     final hasContent = hasText || attachments.isNotEmpty;
     final canSend = online && !sending && hasContent;
     final showStop = online && running && !hasContent;
+
+    final fallbackBackend = backendName(backend).isNotEmpty ? backendName(backend) : 'Nomi';
+    final modelText = modelDisplay.isNotEmpty ? modelDisplay : fallbackBackend;
+    final effortText = effort.isNotEmpty ? s.effortLabel(effort) : '';
+    final fullLabel = effortText.isNotEmpty ? '$modelText · $effortText' : modelText;
+    final folderText = projectLabel.isNotEmpty ? projectLabel : s.folderUnbound;
 
     final Widget action = showStop
         ? IconButton(
@@ -2327,7 +2466,7 @@ class Composer extends StatelessWidget {
           );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.page, Space.x0_5, Space.page, Space.x2_5),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x2_5),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2414,13 +2553,100 @@ class Composer extends StatelessWidget {
             decoration: BoxDecoration(
               color: c.surface,
               borderRadius: BorderRadius.circular(Radii.lg),
-              border: Border.all(color: listening ? c.accent : c.cardBorder, width: listening ? 1.2 : 0.75),
+              border: Border.all(
+                color: listening ? c.danger : (transcribing ? c.accent : c.cardBorder),
+                width: (listening || transcribing) ? 1.2 : 0.75,
+              ),
               boxShadow: c.subtleShadow,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (onTapModel != null || onTapFolder != null)
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.lg - 1)),
+                    child: Container(
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: c.surfaceMuted.withValues(alpha: 0.45),
+                        border: Border(bottom: BorderSide(color: c.separator, width: Sizes.hairline)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: Pressable(
+                              onTap: onTapModel ?? () {},
+                              child: Container(
+                                key: const Key('model-selector-pill'),
+                                height: 36,
+                                padding: const EdgeInsets.symmetric(horizontal: Space.x3),
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  children: [
+                                    AgentIcon(backend: backend, fallback: NomiIconData.sparkles, size: 16),
+                                    const SizedBox(width: Space.x1_5),
+                                    Expanded(
+                                      child: Text(
+                                        fullLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.caption.copyWith(color: c.text, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    NomiIcon(NomiIconData.chevronDown, size: 12, color: c.textSecondary),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Container(width: 0.75, height: 14, color: c.separator),
+                          Expanded(
+                            flex: 5,
+                            child: Pressable(
+                              onTap: onTapFolder ?? () {},
+                              child: Container(
+                                key: const Key('session-folder-pill'),
+                                height: 36,
+                                padding: const EdgeInsets.symmetric(horizontal: Space.x3),
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  children: [
+                                    NomiIcon(
+                                      NomiIconData.folder,
+                                      size: 13,
+                                      color: hasProject ? c.accentText : c.textSecondary,
+                                    ),
+                                    const SizedBox(width: Space.x1_5),
+                                    Expanded(
+                                      child: Text(
+                                        folderText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.caption.copyWith(
+                                          color: hasProject ? c.accentText : c.textSecondary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    NomiIcon(
+                                      NomiIconData.chevronDown,
+                                      size: 12,
+                                      color: hasProject ? c.accentText : c.textSecondary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (attachments.isNotEmpty)
                   Container(
                     height: 68,
@@ -2472,8 +2698,26 @@ class Composer extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x2, Space.x3_5, 0),
                     child: Text(
-                      s.voiceListening,
-                      style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                      s.voiceRecordingHint,
+                      style: t.caption.copyWith(color: c.danger, fontWeight: FontWeight.w600),
+                    ),
+                  )
+                else if (transcribing)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x2, Space.x3_5, 0),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 1.8, color: c.accent),
+                        ),
+                        const SizedBox(width: Space.x1_5),
+                        Text(
+                          s.voiceTranscribing,
+                          style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                     ),
                   ),
                 Padding(
@@ -2541,25 +2785,102 @@ class Composer extends StatelessWidget {
                         ),
                         const SizedBox(width: Space.x1),
                       ],
-                      if (onToggleVoice != null)
+                      if (isMainNomiChat) ...[
+                        Tooltip(
+                          message: swarmMode ? s.swarmModeLabel : s.orchestraModeLabel,
+                          child: Pressable(
+                            onTap: onToggleSwarmMode ?? () {},
+                            enabled: onToggleSwarmMode != null,
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            child: Container(
+                              key: const Key('session-swarm-mode-pill'),
+                              height: 32,
+                              width: swarmMode ? null : 32,
+                              padding: swarmMode ? const EdgeInsets.symmetric(horizontal: Space.x2_5) : EdgeInsets.zero,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: swarmMode ? c.accentSoft : Colors.transparent,
+                                borderRadius: BorderRadius.circular(Radii.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  NomiIcon(
+                                    NomiIconData.binaryTree2,
+                                    size: swarmMode ? IconSizes.sm : IconSizes.md,
+                                    color: swarmMode
+                                        ? c.accentText
+                                        : (onToggleSwarmMode != null ? c.textSecondary : c.textTertiary),
+                                  ),
+                                  if (swarmMode) ...[
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      s.swarmShortLabel,
+                                      style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Space.x1),
+                        Tooltip(
+                          message: s.joinableLabel,
+                          child: Pressable(
+                            onTap: onToggleJoinable ?? () {},
+                            enabled: onToggleJoinable != null,
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            child: Container(
+                              key: const Key('session-joinable-pill'),
+                              width: 32,
+                              height: 32,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: joinable ? c.success.withValues(alpha: 0.14) : Colors.transparent,
+                                shape: BoxShape.circle,
+                              ),
+                              child: NomiIcon(
+                                NomiIconData.world,
+                                size: IconSizes.md,
+                                color: joinable
+                                    ? c.success
+                                    : (onToggleJoinable != null ? c.textSecondary : c.textTertiary),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Space.x1),
+                      ],
+                      const Spacer(),
+                      if (onToggleVoice != null) ...[
                         IconButton(
                           key: const Key('composer-voice'),
                           tooltip: s.voiceInput,
-                          onPressed: online ? onToggleVoice : null,
+                          onPressed: online && !transcribing ? onToggleVoice : null,
                           style: IconButton.styleFrom(
-                            backgroundColor: listening ? c.accentSoft : null,
+                            backgroundColor: listening ? c.dangerSoft : null,
                             fixedSize: const Size.square(32),
                             minimumSize: const Size.square(32),
                             padding: EdgeInsets.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          icon: NomiIcon(
-                            NomiIconData.microphone,
-                            size: IconSizes.md,
-                            color: listening ? c.accent : (online ? c.textSecondary : c.textTertiary),
-                          ),
+                          icon: transcribing
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 1.8, color: c.accent),
+                                )
+                              : NomiIcon(
+                                  NomiIconData.microphone,
+                                  size: IconSizes.md,
+                                  color: listening
+                                      ? c.danger
+                                      : (online ? c.textSecondary : c.textTertiary),
+                                ),
                         ),
-                      const Spacer(),
+                        const SizedBox(width: Space.x1),
+                      ],
                       AnimatedSwitcher(
                         duration: Motion.fast,
                         transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
@@ -2662,258 +2983,6 @@ class _AssistantMetaLine extends StatelessWidget {
     return Text(
       parts.join(' · '),
       style: t.caption.copyWith(color: c.textTertiary),
-    );
-  }
-}
-
-class _SessionControlsBar extends StatelessWidget {
-  const _SessionControlsBar({
-    required this.backend,
-    required this.modelDisplay,
-    required this.effort,
-    required this.projectLabel,
-    required this.hasProject,
-    this.isMainNomiChat = false,
-    this.swarmMode = false,
-    this.joinable = false,
-    this.onToggleSwarmMode,
-    this.onToggleJoinable,
-    required this.quota,
-    required this.showQuota,
-    required this.onTapModel,
-    required this.onTapFolder,
-    required this.onTapQuota,
-  });
-
-  final String backend;
-  final String modelDisplay;
-  final String effort;
-  final String projectLabel;
-  final bool hasProject;
-  final bool isMainNomiChat;
-  final bool swarmMode;
-  final bool joinable;
-  final VoidCallback? onToggleSwarmMode;
-  final VoidCallback? onToggleJoinable;
-  final QuotaEntry? quota;
-  final bool showQuota;
-  final VoidCallback onTapModel;
-  final VoidCallback onTapFolder;
-  final VoidCallback onTapQuota;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    final c = context.colors;
-    final t = context.type;
-    final fallbackBackend = backendName(backend).isNotEmpty ? backendName(backend) : 'Nomi';
-    final modelText = modelDisplay.isNotEmpty ? modelDisplay : fallbackBackend;
-    final effortText = effort.isNotEmpty ? s.effortLabel(effort) : '';
-    final fullLabel = effortText.isNotEmpty ? '$modelText · $effortText' : modelText;
-    final folderText = projectLabel.isNotEmpty ? projectLabel : s.folderUnbound;
-    final minRem = quota?.minRemainingPercent;
-    final tight = quota?.tightestWindow;
-    final quotaColor = (tight?.isDanger ?? false)
-        ? c.danger
-        : ((tight?.isWarning ?? false) ? const Color(0xFFD97706) : c.accentText);
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x1_5),
-      child: Row(
-        children: [
-          Pressable(
-            onTap: onTapModel,
-            borderRadius: BorderRadius.circular(Radii.pill),
-            child: Container(
-              key: const Key('model-selector-pill'),
-              height: 28,
-              alignment: Alignment.center,
-              constraints: const BoxConstraints(maxWidth: 210),
-              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(Radii.pill),
-                border: Border.all(color: c.cardBorder, width: 0.75),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AgentIcon(backend: backend, fallback: NomiIconData.sparkles, size: 15),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      fullLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.caption.copyWith(color: c.text, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  NomiIcon(NomiIconData.chevronDown, size: 12, color: c.textSecondary),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: Space.x1_5),
-          Pressable(
-            onTap: onTapFolder,
-            borderRadius: BorderRadius.circular(Radii.pill),
-            child: Container(
-              key: const Key('session-folder-pill'),
-              height: 28,
-              alignment: Alignment.center,
-              constraints: const BoxConstraints(maxWidth: 132),
-              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-              decoration: BoxDecoration(
-                color: hasProject ? c.accentSoft : c.surface,
-                borderRadius: BorderRadius.circular(Radii.pill),
-                border: Border.all(
-                  color: hasProject ? c.accent.withValues(alpha: 0.4) : c.cardBorder,
-                  width: 0.75,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  NomiIcon(
-                    NomiIconData.folder,
-                    size: 13,
-                    color: hasProject ? c.accentText : c.textSecondary,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      folderText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.caption.copyWith(
-                        color: hasProject ? c.accentText : c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (isMainNomiChat) ...[
-            const SizedBox(width: Space.x1_5),
-            Pressable(
-              onTap: onToggleSwarmMode,
-              borderRadius: BorderRadius.circular(Radii.pill),
-              child: Container(
-                key: const Key('session-swarm-mode-pill'),
-                height: 28,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-                decoration: BoxDecoration(
-                  color: swarmMode ? c.accentSoft : c.surface,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(
-                    color: swarmMode ? c.accent.withValues(alpha: 0.45) : c.cardBorder,
-                    width: 0.75,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    NomiIcon(
-                      NomiIconData.binaryTree2,
-                      size: 13,
-                      color: swarmMode ? c.accentText : c.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      swarmMode ? s.swarmModeLabel : s.orchestraModeLabel,
-                      style: t.caption.copyWith(
-                        color: swarmMode ? c.accentText : c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: Space.x1_5),
-            Pressable(
-              onTap: onToggleJoinable,
-              borderRadius: BorderRadius.circular(Radii.pill),
-              child: Container(
-                key: const Key('session-joinable-pill'),
-                height: 28,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-                decoration: BoxDecoration(
-                  color: joinable ? c.success.withValues(alpha: 0.14) : c.surface,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(
-                    color: joinable ? c.success.withValues(alpha: 0.45) : c.cardBorder,
-                    width: 0.75,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    NomiIcon(
-                      NomiIconData.binaryTree2,
-                      size: 13,
-                      color: joinable ? c.success : c.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      s.joinableLabel,
-                      style: t.caption.copyWith(
-                        color: joinable ? c.success : c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          if (showQuota) ...[
-            const SizedBox(width: Space.x1_5),
-            Pressable(
-              onTap: onTapQuota,
-              borderRadius: BorderRadius.circular(Radii.pill),
-              child: Container(
-                key: const Key('session-quota-pill'),
-                height: 28,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(color: c.cardBorder, width: 0.75),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: minRem != null ? quotaColor : c.textTertiary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      minRem != null ? s.quotaRemaining(minRem) : s.quotaRefresh,
-                      style: t.caption.copyWith(
-                        color: minRem != null ? quotaColor : c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

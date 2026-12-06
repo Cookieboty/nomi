@@ -959,5 +959,35 @@ void main() {
       expect(ctrl.listening, isFalse);
       ctrl.dispose();
     });
+
+    test('forwards recorded WAV audio callback and stops listening', () async {
+      const ch = MethodChannel('test/speech_audio');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'start') return true;
+        if (call.method == 'stop') return null;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(ch, null));
+
+      final ctrl = SpeechInputController(channel: ch);
+      Uint8List? received;
+      final ok = await ctrl.start(
+        onResult: (_, _) {},
+        onAudio: (bytes) => received = bytes,
+      );
+      expect(ok, isTrue);
+      expect(ctrl.listening, isTrue);
+
+      final wav = Uint8List.fromList([0x52, 0x49, 0x46, 0x46]);
+      final callBytes = const StandardMethodCodec().encodeMethodCall(
+        MethodCall('onSpeechAudio', wav),
+      );
+      await messenger.handlePlatformMessage(ch.name, callBytes, (_) {});
+
+      expect(received, equals(wav));
+      expect(ctrl.listening, isFalse);
+      ctrl.dispose();
+    });
   });
 }

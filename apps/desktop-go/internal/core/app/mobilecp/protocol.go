@@ -168,6 +168,7 @@ var methods = []struct {
 	{"tasks.detail", StatusReady, "查看指定任务的运行日志轨迹与详情"},
 	{"tasks.create", StatusReady, "新建 Nomi 后台 / 定时持续任务（仅绑定已授权项目）"},
 	{"tasks.command", StatusReady, "对持续任务执行运行 / 暂停 / 恢复 / 取消 / 验收 / 审批 / 归档"},
+	{"voice.transcribe", StatusReady, "将手机端录制的 WAV 语音转写为文字"},
 	{"relay.info", StatusReady, "可选自托管中继的地址（手机在局域网 / 自建通道上连着时记下，离开后经中继连回来）"},
 	{"push.get", StatusReady, "读取后台 ntfy 推送设置与状态（不含令牌）"},
 	{"push.set", StatusReady, "手机端配置后台 ntfy 推送（令牌存电脑系统钥匙串）"},
@@ -370,6 +371,8 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doTasksCreate(ctx, params)
 	case "tasks.command":
 		return s.doTasksCommand(ctx, params)
+	case "voice.transcribe":
+		return s.doVoiceTranscribe(ctx, c, params)
 	case "relay.info":
 		return s.relayInfo(*dev), nil
 	case "push.get":

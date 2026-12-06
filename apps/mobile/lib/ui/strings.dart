@@ -471,6 +471,10 @@ class S {
   String get runtimeLoading => _t('正在读取电脑端可用底座…', 'Loading available runtimes…');
   String get runtimeLoadFailed => _t('读取底座列表失败，请确认电脑端已更新并重试', 'Could not load runtimes. Check your computer app is up to date.');
   String get runtimeNeedsDesktopUpgrade => _t('请先重启或更新电脑端 Nomi 以启用底座切换与新建会话', 'Restart or update Nomi on your computer to switch runtimes or create chats.');
+  String get desktopUpgradeRequired => _t(
+    '当前连接的电脑端版本不支持此功能，请升级桌面端或配对连接最新开发版 Nomi',
+    'Your connected desktop app does not support this feature. Update Nomi Desktop or pair with the latest dev build.',
+  );
 
   // ---- Dynamic Island / Live Updates ----
   String get liveIsland => _t('灵动岛与实时状态条', 'Dynamic Island & Live Updates');
@@ -504,6 +508,13 @@ class S {
   String get slashCommands => _t('快捷指令', 'Quick commands');
   String get voiceInput => _t('语音输入', 'Voice dictation');
   String get voiceListening => _t('正在聆听，点击停止…', 'Listening, tap to stop…');
+  String get voiceRecordingHint => _t('正在录音，再次点击麦克风结束并转写…', 'Recording… tap mic again to transcribe');
+  String get voiceTranscribing => _t('正在识别语音…', 'Transcribing voice…');
+  String get voicePermissionDenied => _t('需要麦克风权限才能使用语音输入', 'Microphone permission is required for voice input');
+  String get voiceDesktopRequired => _t(
+    '当前手机无系统语音服务，需连接支持语音转写的电脑端或使用输入法语音',
+    'No system speech service on this phone. Connect to a desktop with voice transcription enabled or use keyboard dictation.',
+  );
   String get voiceUnavailable => _t('当前设备不支持语音输入或未授权麦克风', 'Speech recognition unavailable or permission denied');
   String get loadOlder => _t('加载更早的消息', 'Load earlier messages');
   String get loadingOlder => _t('正在加载更早的消息…', 'Loading earlier messages…');
@@ -677,6 +688,7 @@ class S {
       _t('$clusters 组蜂群 · $nomis 主对话 · $workers 子代理', '$clusters swarm(s) · $nomis hub(s) · $workers worker(s)');
 
   String get swarmModeLabel => _t('蜂群', 'Swarm');
+  String get swarmShortLabel => _t('蜂群', 'Swarm');
   String get orchestraModeLabel => _t('编排', 'Orchestra');
   String get joinableLabel => _t('可被蜂群', 'Joinable');
   String get joinableEnabledNotice => _t('已标记「可被蜂群」，同工作区蜂群可见并可问询/续接', 'Marked joinable by workspace swarms');

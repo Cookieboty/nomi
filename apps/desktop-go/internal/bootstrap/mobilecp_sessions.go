@@ -36,6 +36,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/media/voice"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -105,6 +106,7 @@ type mobilecpSessionSource struct {
 	usageSvc           func() *usage.UsageService
 	accountsSvc        func() *accounts.AccountService
 	tasksSvc           *tasks.Service
+	voiceSvc           *voice.Service
 	fleetOverride      func() *fleet.Service
 	swarmOverride      func() *swarm.Service
 	askBroker          *askuser.Broker
@@ -171,6 +173,30 @@ func (m *mobilecpSessionSource) SetWorkspace(projs *projects.Store, onConvChange
 // SetBoardServices：注入持续任务服务（看板与蜂群从全局原子指针或测试覆盖读取）。
 func (m *mobilecpSessionSource) SetBoardServices(tasksSvc *tasks.Service) {
 	m.tasksSvc = tasksSvc
+}
+
+// SetVoice：注入桌面端语音转写服务，供手机端无系统语音识别时回退转写使用。
+func (m *mobilecpSessionSource) SetVoice(v *voice.Service) {
+	m.voiceSvc = v
+}
+
+// TranscribeVoice：将手机端录制的 WAV 语音转发给桌面端 voice.Service 进行识别。
+func (m *mobilecpSessionSource) TranscribeVoice(ctx context.Context, wav []byte) (string, error) {
+	if m.voiceSvc == nil {
+		return "", mobilecp.NewError(mobilecp.CodeUnavailable, "桌面端语音识别服务未就绪")
+	}
+	text, err := m.voiceSvc.Transcribe(ctx, wav, "mobile", "command")
+	if err != nil {
+		var verr *voice.Error
+		if errors.As(err, &verr) {
+			if verr.Code == "empty" || verr.Code == "failed" {
+				return "", mobilecp.NewError(mobilecp.CodeBadInput, verr.Message)
+			}
+			return "", mobilecp.NewError(mobilecp.CodeUnavailable, verr.Message)
+		}
+		return "", mobilecp.NewError(mobilecp.CodeUnavailable, err.Error())
+	}
+	return text, nil
 }
 
 func (m *mobilecpSessionSource) notifyConvChanged(ids ...string) {

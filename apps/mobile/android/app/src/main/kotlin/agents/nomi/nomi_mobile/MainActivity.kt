@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -20,6 +23,7 @@ import android.speech.SpeechRecognizer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -49,6 +53,11 @@ class MainActivity : FlutterActivity() {
     private var pendingSpeechLocale: String? = null
 
     private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile private var recordingActive = false
+    private var audioRecord: AudioRecord? = null
+    private var recordThread: Thread? = null
+    private var recordBuffer: ByteArrayOutputStream? = null
+    private val recLock = Any()
 
     private val actionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -119,7 +128,7 @@ class MainActivity : FlutterActivity() {
         speechChannel = speech
         speech.setMethodCallHandler { call, result ->
             when (call.method) {
-                "isAvailable" -> result.success(SpeechRecognizer.isRecognitionAvailable(this))
+                "isAvailable" -> result.success(true)
                 "start" -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?>
@@ -127,11 +136,19 @@ class MainActivity : FlutterActivity() {
                     startSpeechWithPermission(locale, result)
                 }
                 "stop" -> {
-                    speechRecognizer?.stopListening()
+                    if (audioRecord != null || recordingActive) {
+                        stopAudioRecording(discard = false)
+                    } else {
+                        speechRecognizer?.stopListening()
+                    }
                     result.success(true)
                 }
                 "cancel" -> {
-                    speechRecognizer?.cancel()
+                    if (audioRecord != null || recordingActive) {
+                        stopAudioRecording(discard = true)
+                    } else {
+                        speechRecognizer?.cancel()
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -285,18 +302,182 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun startSpeechWithPermission(locale: String?, result: MethodChannel.Result) {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            result.error("UNAVAILABLE", "Speech recognition not available", null)
-            return
-        }
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            beginSpeechListening(locale, result)
+            beginSpeechOrAudioFallback(locale, result)
             return
         }
         pendingSpeechResult = result
         pendingSpeechLocale = locale
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
+    }
+
+    private fun beginSpeechOrAudioFallback(locale: String?, result: MethodChannel.Result) {
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            beginSpeechListening(locale, result)
+        } else {
+            beginAudioRecording(result)
+        }
+    }
+
+    private fun beginAudioRecording(result: MethodChannel.Result) {
+        stopAudioRecording(discard = true)
+        val sampleRate = 16000
+        val channelConfig = AudioFormat.CHANNEL_IN_MONO
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, encoding)
+        val bufSize = if (minBuf > 0) maxOf(minBuf * 2, 4096) else 4096
+
+        val recorder = try {
+            AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, channelConfig, encoding, bufSize)
+        } catch (_: SecurityException) {
+            result.error("PERMISSION_DENIED", "Microphone permission denied", null)
+            return
+        } catch (t: Throwable) {
+            result.error("UNAVAILABLE", t.message ?: "AudioRecord init failed", null)
+            return
+        }
+
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            result.error("UNAVAILABLE", "AudioRecord not initialized", null)
+            return
+        }
+
+        val out = ByteArrayOutputStream()
+        synchronized(recLock) {
+            audioRecord = recorder
+            recordBuffer = out
+            recordingActive = true
+        }
+
+        try {
+            recorder.startRecording()
+        } catch (t: Throwable) {
+            synchronized(recLock) {
+                recordingActive = false
+                audioRecord = null
+                recordBuffer = null
+            }
+            recorder.release()
+            result.error("UNAVAILABLE", t.message ?: "AudioRecord start failed", null)
+            return
+        }
+
+        val maxPcmBytes = sampleRate * 2 * 60
+        val thread = Thread({
+            val buf = ByteArray(2048)
+            var hitMax = false
+            try {
+                while (recordingActive) {
+                    val read = recorder.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        synchronized(recLock) {
+                            val currentOut = recordBuffer
+                            if (currentOut != null) {
+                                currentOut.write(buf, 0, read)
+                                if (currentOut.size() >= maxPcmBytes) {
+                                    hitMax = true
+                                    recordingActive = false
+                                }
+                            }
+                        }
+                    } else if (read < 0) {
+                        break
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                if (hitMax) {
+                    runOnUiThread { stopAudioRecording(discard = false) }
+                }
+            }
+        }, "nomi-audio-rec").apply {
+            isDaemon = true
+            start()
+        }
+
+        synchronized(recLock) {
+            recordThread = thread
+        }
+        speechChannel?.invokeMethod("onSpeechState", "listening")
+        result.success(true)
+    }
+
+    private fun stopAudioRecording(discard: Boolean) {
+        val recorder: AudioRecord?
+        val thread: Thread?
+        synchronized(recLock) {
+            recordingActive = false
+            recorder = audioRecord
+            thread = recordThread
+            audioRecord = null
+            recordThread = null
+        }
+
+        if (recorder != null) {
+            try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    recorder.stop()
+                }
+            } catch (_: IllegalStateException) {
+            }
+        }
+        if (thread != null && thread !== Thread.currentThread()) {
+            try {
+                thread.join(1000)
+            } catch (_: InterruptedException) {
+            }
+        }
+        recorder?.release()
+
+        val pcm: ByteArray?
+        synchronized(recLock) {
+            pcm = if (discard) null else recordBuffer?.toByteArray()
+            recordBuffer = null
+        }
+
+        if (!discard && pcm != null && pcm.isNotEmpty()) {
+            val wav = buildWavHeader(pcm, sampleRate = 16000, channels = 1, bitsPerSample = 16)
+            speechChannel?.invokeMethod("onSpeechAudio", wav)
+        }
+        speechChannel?.invokeMethod("onSpeechState", "idle")
+    }
+
+    private fun buildWavHeader(pcm: ByteArray, sampleRate: Int, channels: Int, bitsPerSample: Int): ByteArray {
+        val totalDataLen = pcm.size + 36
+        val byteRate = sampleRate * channels * bitsPerSample / 8
+        val blockAlign = channels * bitsPerSample / 8
+        val header = ByteArray(44)
+        header[0] = 'R'.code.toByte(); header[1] = 'I'.code.toByte(); header[2] = 'F'.code.toByte(); header[3] = 'F'.code.toByte()
+        header[4] = (totalDataLen and 0xff).toByte()
+        header[5] = ((totalDataLen shr 8) and 0xff).toByte()
+        header[6] = ((totalDataLen shr 16) and 0xff).toByte()
+        header[7] = ((totalDataLen shr 24) and 0xff).toByte()
+        header[8] = 'W'.code.toByte(); header[9] = 'A'.code.toByte(); header[10] = 'V'.code.toByte(); header[11] = 'E'.code.toByte()
+        header[12] = 'f'.code.toByte(); header[13] = 'm'.code.toByte(); header[14] = 't'.code.toByte(); header[15] = ' '.code.toByte()
+        header[16] = 16; header[17] = 0; header[18] = 0; header[19] = 0
+        header[20] = 1; header[21] = 0
+        header[22] = channels.toByte(); header[23] = 0
+        header[24] = (sampleRate and 0xff).toByte()
+        header[25] = ((sampleRate shr 8) and 0xff).toByte()
+        header[26] = ((sampleRate shr 16) and 0xff).toByte()
+        header[27] = ((sampleRate shr 24) and 0xff).toByte()
+        header[28] = (byteRate and 0xff).toByte()
+        header[29] = ((byteRate shr 8) and 0xff).toByte()
+        header[30] = ((byteRate shr 16) and 0xff).toByte()
+        header[31] = ((byteRate shr 24) and 0xff).toByte()
+        header[32] = blockAlign.toByte(); header[33] = 0
+        header[34] = bitsPerSample.toByte(); header[35] = 0
+        header[36] = 'd'.code.toByte(); header[37] = 'a'.code.toByte(); header[38] = 't'.code.toByte(); header[39] = 'a'.code.toByte()
+        header[40] = (pcm.size and 0xff).toByte()
+        header[41] = ((pcm.size shr 8) and 0xff).toByte()
+        header[42] = ((pcm.size shr 16) and 0xff).toByte()
+        header[43] = ((pcm.size shr 24) and 0xff).toByte()
+        val out = ByteArray(44 + pcm.size)
+        System.arraycopy(header, 0, out, 0, 44)
+        System.arraycopy(pcm, 0, out, 44, pcm.size)
+        return out
     }
 
     private fun beginSpeechListening(locale: String?, result: MethodChannel.Result) {
@@ -365,7 +546,7 @@ class MainActivity : FlutterActivity() {
                 pendingSpeechLocale = null
                 if (res != null) {
                     if (granted) {
-                        beginSpeechListening(loc, res)
+                        beginSpeechOrAudioFallback(loc, res)
                     } else {
                         res.error("PERMISSION_DENIED", "Microphone permission denied", null)
                     }
@@ -377,6 +558,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         lock?.takeIf { it.isHeld }?.release()
+        stopAudioRecording(discard = true)
         speechRecognizer?.destroy()
         speechRecognizer = null
         if (receiverRegistered) {

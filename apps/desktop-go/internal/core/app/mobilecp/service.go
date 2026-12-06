@@ -79,6 +79,8 @@ type Service struct {
 	files *fileStore
 	// imgUploads：会话多模态截图分块暂存（仅在 conn 生命周期内存在，见 sessions_ext.go）
 	imgUploads *imageUploadStore
+	// voiceUploads：手机端录音分块暂存（仅在 conn 生命周期内存在，见 voice_transcribe.go）
+	voiceUploads *voiceUploadStore
 
 	opMu    sync.Mutex // 串行化启停 / 换绑监听 / 对外地址配置变更
 	mu      sync.Mutex
@@ -121,8 +123,9 @@ func New(o Options) *Service {
 		conns:      map[*conn]struct{}{},
 		port:       o.Port,
 		sessions:   &sessionFacade{src: o.Sessions, hub: newLiveHub()},
-		files:      newFileStore(o.FileRoot, nil),
-		imgUploads: newImageUploadStore(),
+		files:        newFileStore(o.FileRoot, nil),
+		imgUploads:   newImageUploadStore(),
+		voiceUploads: newVoiceUploadStore(),
 	}
 	settings := s.settings.Load()
 	s.enabled = settings.AllowPhone

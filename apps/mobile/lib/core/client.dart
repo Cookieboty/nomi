@@ -1342,6 +1342,35 @@ class NomiClient {
     return MobileTaskItem.fromJson(res['task']);
   }
 
+  /// Transcribe recorded WAV audio via desktop `voice.transcribe` RPC (chunked to fit maxFrameBytes).
+  Future<String> transcribeVoice(Uint8List wav) async {
+    if (wav.isEmpty) return '';
+    const maxChunk = 128 * 1024;
+    if (wav.length <= maxChunk) {
+      final res = await _call('voice.transcribe', {
+        'chunkIndex': 0,
+        'totalChunks': 1,
+        'audioBase64': base64Encode(wav),
+      });
+      return '${res['text'] ?? ''}';
+    }
+    final uploadId = '${DateTime.now().microsecondsSinceEpoch}';
+    final total = (wav.length + maxChunk - 1) ~/ maxChunk;
+    Map<String, dynamic> lastRes = const {};
+    for (var i = 0; i < total; i++) {
+      final start = i * maxChunk;
+      final end = min(start + maxChunk, wav.length);
+      final slice = Uint8List.sublistView(wav, start, end);
+      lastRes = await _call('voice.transcribe', {
+        'uploadId': uploadId,
+        'chunkIndex': i,
+        'totalChunks': total,
+        'audioBase64': base64Encode(slice),
+      });
+    }
+    return '${lastRes['text'] ?? ''}';
+  }
+
   /// File transfer over this authenticated link. Offline calls fail with DISCONNECTED.
   FileTransferClient get files => FileTransferClient(_call);
 

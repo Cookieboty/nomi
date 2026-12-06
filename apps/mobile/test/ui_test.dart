@@ -1082,7 +1082,13 @@ void main() {
       expect(find.byKey(const Key('model-selector-sheet')), findsOneWidget);
       await t.tap(find.byKey(const Key('model-runtime-chip-codex')));
       await settle(t, 8);
-      await t.tap(find.byKey(const Key('model-switch-runtime-only')));
+      final switchRuntimeBtn = find.byKey(const Key('model-switch-runtime-only'));
+      expect(switchRuntimeBtn, findsOneWidget);
+      expect(
+        t.getTopLeft(switchRuntimeBtn).dy,
+        greaterThan(t.getBottomLeft(find.byKey(const Key('model-search-field'))).dy),
+      );
+      await t.tap(switchRuntimeBtn);
       await settle(t, 12);
       await t.tap(find.byKey(const Key('model-sheet-close')));
       await settle(t, 10);
@@ -1191,18 +1197,29 @@ void main() {
 
       final modelRect = t.getRect(modelPill);
       final folderRect = t.getRect(folderPill);
-      expect(modelRect.left, closeTo(16.0, 0.5));
-      expect(modelRect.height, closeTo(28.0, 0.5));
-      expect(folderRect.height, closeTo(28.0, 0.5));
+      expect(modelRect.left, closeTo(16.75, 1.0));
+      expect(folderRect.right, lessThanOrEqualTo(375.0));
+      expect(modelRect.height, closeTo(36.0, 0.5));
+      expect(folderRect.height, closeTo(36.0, 0.5));
       expect((modelRect.center.dy - folderRect.center.dy).abs(), lessThanOrEqualTo(0.5));
 
       final attachCenter = t.getCenter(find.byKey(const Key('composer-attach')));
       final slashCenter = t.getCenter(find.byKey(const Key('composer-slash')));
+      final swarmCenter = t.getCenter(find.byKey(const Key('session-swarm-mode-pill')));
+      final joinableCenter = t.getCenter(find.byKey(const Key('session-joinable-pill')));
       final voiceCenter = t.getCenter(find.byKey(const Key('composer-voice')));
       final sendCenter = t.getCenter(find.byKey(const Key('composer-send')));
-      expect((attachCenter.dy - slashCenter.dy).abs(), lessThanOrEqualTo(0.5));
-      expect((attachCenter.dy - voiceCenter.dy).abs(), lessThanOrEqualTo(0.5));
-      expect((attachCenter.dy - sendCenter.dy).abs(), lessThanOrEqualTo(0.5));
+      for (final center in [
+        attachCenter,
+        slashCenter,
+        swarmCenter,
+        joinableCenter,
+        voiceCenter,
+        sendCenter,
+      ]) {
+        expect(center.dx, lessThan(390.0));
+        expect((attachCenter.dy - center.dy).abs(), lessThanOrEqualTo(0.5));
+      }
 
       await h.close(t);
     });

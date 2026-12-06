@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
 import 'chrome.dart';
 import 'icons.dart';
@@ -260,7 +261,9 @@ class _SwarmDetailSheetState extends State<_SwarmDetailSheet> {
       }
       await _reload();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -276,7 +279,9 @@ class _SwarmDetailSheetState extends State<_SwarmDetailSheet> {
       _postCtrl.clear();
       await _reload();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -304,7 +309,9 @@ class _SwarmDetailSheetState extends State<_SwarmDetailSheet> {
       }
       await _reload();
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

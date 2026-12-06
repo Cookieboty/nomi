@@ -703,7 +703,7 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: Space.x1_5),
+                const SizedBox(height: Space.x2),
                 Center(
                   child: Container(
                     width: 36,
@@ -714,69 +714,57 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
                 ),
-                // 顶栏：关闭 + 标题 + 内嵌文件夹胶囊 + 刷新
+                // 极简顶栏：左侧标题（及轻文件夹小字），右侧刷新 + 关闭
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.x3, Space.x1_5, Space.x2, Space.x1),
+                  padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x1_5),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      RoundIconButton(
-                        key: const Key('model-sheet-close'),
-                        icon: NomiIconData.x,
-                        tooltip: s.back,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: Space.x2),
                       Expanded(
-                        child: Text(
-                          _runtimes != null ? s.runtimeAndModelTitle : s.modelSelectTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.headline,
-                        ),
-                      ),
-                      Pressable(
-                        onTap: () => unawaited(_pickFolder(applyToSessionIfSameBackend: !_isPreviewingOtherRuntime)),
-                        borderRadius: BorderRadius.circular(Radii.pill),
-                        child: Container(
-                          key: const Key('model-sheet-folder-btn'),
-                          constraints: const BoxConstraints(maxWidth: 132),
-                          padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: _selectedProjectId.isNotEmpty ? c.accentSoft : c.surfaceMuted,
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                            border: Border.all(
-                              color: _selectedProjectId.isNotEmpty ? c.accent.withValues(alpha: 0.45) : c.cardBorder,
-                              width: 0.75,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _runtimes != null ? s.runtimeAndModelTitle : s.modelSelectTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.headline,
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              NomiIcon(
-                                NomiIconData.folder,
-                                size: 13,
-                                color: _selectedProjectId.isNotEmpty ? c.accentText : c.textSecondary,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  _selectedProjectName.isNotEmpty ? _selectedProjectName : s.folderUnbound,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: t.caption.copyWith(
-                                    color: _selectedProjectId.isNotEmpty ? c.accentText : c.textSecondary,
-                                    fontWeight: FontWeight.w600,
+                            if (_selectedProjectName.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Pressable(
+                                onTap: () => unawaited(_pickFolder(applyToSessionIfSameBackend: !_isPreviewingOtherRuntime)),
+                                borderRadius: BorderRadius.circular(Radii.xs),
+                                child: Padding(
+                                  key: const Key('model-sheet-folder-btn'),
+                                  padding: const EdgeInsets.symmetric(vertical: 1),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      NomiIcon(NomiIconData.folder, size: 11, color: c.textTertiary),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          _selectedProjectName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: t.caption.copyWith(color: c.textSecondary),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
+                      const SizedBox(width: Space.x2),
                       if (_updating || _loading)
                         const Padding(
-                          padding: EdgeInsets.only(left: Space.x1_5),
-                          child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
+                          padding: EdgeInsets.only(right: Space.x2),
+                          child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                         ),
                       IconButton(
                         key: const Key('model-catalog-refresh'),
@@ -790,23 +778,42 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                                     refresh: true,
                                   ),
                                 ),
-                        icon: NomiIcon(NomiIconData.refresh, size: IconSizes.md, color: c.textSecondary),
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size.square(30),
+                          minimumSize: const Size.square(30),
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: NomiIcon(NomiIconData.refresh, size: IconSizes.sm, color: c.textSecondary),
+                      ),
+                      const SizedBox(width: Space.x1_5),
+                      RoundIconButton(
+                        key: const Key('model-sheet-close'),
+                        icon: NomiIconData.x,
+                        size: 30,
+                        tooltip: s.back,
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
                     ],
                   ),
                 ),
 
-                // 横向底座切换胶带（Runtime Strip）
+                // 一级导航：底座 Tab 栏（底部指示条 + 细分隔线，彻底与下方控制层区分）
                 if (_runtimes != null && _runtimes!.runtimes.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: c.separator, width: Sizes.hairline),
+                      ),
+                    ),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Space.page),
                       child: Row(
                         children: [
                           for (var i = 0; i < _runtimes!.runtimes.length; i++) ...[
-                            if (i > 0) const SizedBox(width: Space.x1_5),
-                            _RuntimeChip(
+                            if (i > 0) const SizedBox(width: Space.x3_5),
+                            _RuntimeTab(
                               key: Key('model-runtime-chip-${_runtimes!.runtimes[i].id}'),
                               option: _runtimes!.runtimes[i],
                               selected: activeBackend == _runtimes!.runtimes[i].id,
@@ -827,16 +834,18 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
 
+                const SizedBox(height: Space.x2_5),
+
                 // 跨底座需要先选电脑目录的引导条
                 if (needsFolderHint)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1_5),
                       decoration: BoxDecoration(
                         color: c.accentSoft,
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        border: Border.all(color: c.accent.withValues(alpha: 0.4), width: 0.75),
+                        borderRadius: BorderRadius.circular(Radii.sm),
+                        border: Border.all(color: c.accent.withValues(alpha: 0.35), width: 0.75),
                       ),
                       child: Row(
                         children: [
@@ -870,31 +879,90 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
 
-                // 来源切换 + 多账号选择
+                // 二级上下文：全宽简洁搜索栏（独立成行，不再塞入动作按钮）
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.x3),
+                    decoration: BoxDecoration(
+                      color: c.surfaceMuted,
+                      borderRadius: BorderRadius.circular(Radii.sm),
+                      border: Border.all(color: c.cardBorder, width: 0.5),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
+                        const SizedBox(width: Space.x2),
+                        Expanded(
+                          child: TextField(
+                            key: const Key('model-search-field'),
+                            controller: _searchCtrl,
+                            style: t.body.copyWith(fontSize: 13.5),
+                            decoration: InputDecoration(
+                              hintText: s.modelSearchHint,
+                              hintStyle: t.body.copyWith(fontSize: 13.5, color: c.textTertiary),
+                              isCollapsed: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ),
+                        if (_searchCtrl.text.isNotEmpty)
+                          Pressable(
+                            onTap: _searchCtrl.clear,
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            child: Padding(
+                              key: const Key('model-search-clear'),
+                              padding: const EdgeInsets.all(4),
+                              child: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.textTertiary),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // 来源（紧凑分段槽）与账号（轻标签条）
                 if (st.availableSources.length > 1)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < st.availableSources.length; i++) ...[
-                            if (i > 0) const SizedBox(width: Space.x1_5),
-                            _SheetFilterChip(
-                              key: Key('source-chip-${st.availableSources[i]}'),
-                              label: _sourceLabel(s, st.availableSources[i]),
-                              selected: st.source == st.availableSources[i],
-                              onTap: () => unawaited(_applyUpdate(source: st.availableSources[i])),
-                            ),
-                          ],
-                        ],
+                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        height: 30,
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          color: c.surfaceMuted,
+                          borderRadius: BorderRadius.circular(Radii.sm),
+                        ),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0; i < st.availableSources.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 2),
+                                _SegmentedTab(
+                                  key: Key('source-chip-${st.availableSources[i]}'),
+                                  label: _sourceLabel(s, st.availableSources[i]),
+                                  selected: st.source == st.availableSources[i],
+                                  onTap: () => unawaited(_applyUpdate(source: st.availableSources[i])),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
 
                 if ((cat?.accounts ?? const <AccountOption>[]).isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -917,10 +985,10 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
 
-                // 订阅额度区：默认折叠为 ~38px 单行极简条（不抢模型列表空间），点开查看完整进度条与重置倒计时
+                // 订阅额度极简条：单行清爽信息条（去除内部嵌套胶囊边框）
                 if (_quotaEntry != null && _quotaEntry!.isSubscription && st.source != 'thirdParty' && !compactKeyboard)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
                     child: _quotaExpanded
                         ? _QuotaCardWidget(
                             entry: _quotaEntry!,
@@ -960,83 +1028,13 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     child: Notice(text: st.lockReason),
                   ),
 
-                // 搜索框 + （跨底座预览时）内嵌「仅切底座」胶囊同行，零额外行高
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: Space.x3),
-                          decoration: BoxDecoration(
-                            color: c.surfaceMuted,
-                            borderRadius: BorderRadius.circular(Radii.md),
-                            border: Border.all(color: c.cardBorder, width: 0.75),
-                          ),
-                          child: Row(
-                            children: [
-                              NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
-                              const SizedBox(width: Space.x2),
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('model-search-field'),
-                                  controller: _searchCtrl,
-                                  style: t.body.copyWith(fontSize: 13.5),
-                                  decoration: InputDecoration(
-                                    hintText: s.modelSearchHint,
-                                    hintStyle: t.body.copyWith(fontSize: 13.5, color: c.textTertiary),
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                                  ),
-                                ),
-                              ),
-                              if (_searchCtrl.text.isNotEmpty)
-                                Pressable(
-                                  onTap: _searchCtrl.clear,
-                                  borderRadius: BorderRadius.circular(Radii.pill),
-                                  child: Padding(
-                                    key: const Key('model-search-clear'),
-                                    padding: const EdgeInsets.all(4),
-                                    child: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.textTertiary),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (showSwitchRuntimeInline) ...[
-                        const SizedBox(width: Space.x2),
-                        Pressable(
-                          onTap: _updating ? () {} : () => unawaited(_switchRuntimeOnly()),
-                          borderRadius: BorderRadius.circular(Radii.md),
-                          child: Container(
-                            key: const Key('model-switch-runtime-only'),
-                            padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: c.accentSoft,
-                              borderRadius: BorderRadius.circular(Radii.md),
-                              border: Border.all(color: c.accent.withValues(alpha: 0.45), width: 0.75),
-                            ),
-                            child: Text(
-                              s.switchToRuntimeBtn(
-                                backendName(activeBackend).isNotEmpty ? backendName(activeBackend) : activeBackend,
-                              ),
-                              style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-
-                // 快捷筛选 1：多网关供应商快捷条（例如 API / 第三方供应商切换）
+                // 去框化筛选条 1：多网关供应商轻标签
                 if (showProviderQuickBar)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                    padding: const EdgeInsets.only(bottom: Space.x1_5),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Space.page),
                       child: Row(
                         children: [
                           _QuickBarChip(
@@ -1050,7 +1048,7 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                             }),
                           ),
                           for (final g in providerGroups) ...[
-                            const SizedBox(width: Space.x1_5),
+                            const SizedBox(width: Space.x1),
                             _QuickBarChip(
                               key: Key('model-provider-${g.id}'),
                               label: g.name.isNotEmpty ? g.name : (g.id == '_default' ? s.allProvidersLabel : g.id),
@@ -1067,15 +1065,16 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
 
-                // 快捷筛选 2：全场景模型厂商快捷条（Google / Anthropic / OpenAI / DeepSeek ...，Antigravity 与单供应商亦生效）
+                // 去框化筛选条 2：轻量级纯文字厂商筛选项
                 if (showVendorQuickBar)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
+                    padding: const EdgeInsets.only(bottom: Space.x1_5),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Space.page),
                       child: Row(
                         children: [
-                          _QuickBarChip(
+                          _VendorTextTab(
                             key: const Key('model-vendor-__all__'),
                             label: s.vendorAllLabel,
                             count: scopedByProvider.length,
@@ -1083,8 +1082,8 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                             onTap: () => setState(() => _selectedVendorId = '__all__'),
                           ),
                           for (final v in vendorGroups) ...[
-                            const SizedBox(width: Space.x1_5),
-                            _QuickBarChip(
+                            const SizedBox(width: Space.x3),
+                            _VendorTextTab(
                               key: Key('model-vendor-${v.id}'),
                               label: v.name,
                               count: v.count,
@@ -1099,7 +1098,7 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     ),
                   ),
 
-                // 核心模型选择列表：全宽大视区，不再被左侧窄栏与巨型额度卡挤扁
+                // 三级核心区：无框高可读模型列表
                 Expanded(
                   child: _loading && cat == null
                       ? Center(
@@ -1129,13 +1128,13 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                             ),
                 ),
 
-                // 底部常驻单行思考深度栏
+                // 固定底栏：分段式思考深度 + 跨底座确认主按钮
                 if (activeOpt?.lockedAuto == true)
                   Container(
                     padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x2),
                     decoration: BoxDecoration(
-                      color: c.surfaceMuted,
-                      border: Border(top: BorderSide(color: c.cardBorder, width: 0.75)),
+                      color: c.surface,
+                      border: Border(top: BorderSide(color: c.separator, width: Sizes.hairline)),
                     ),
                     child: Row(
                       children: [
@@ -1152,8 +1151,8 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                     key: const Key('thinking-depth-bar'),
                     padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x2),
                     decoration: BoxDecoration(
-                      color: c.surfaceMuted,
-                      border: Border(top: BorderSide(color: c.cardBorder, width: 0.75)),
+                      color: c.surface,
+                      border: Border(top: BorderSide(color: c.separator, width: Sizes.hairline)),
                     ),
                     child: Row(
                       children: [
@@ -1165,26 +1164,59 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
                         ),
                         const SizedBox(width: Space.x2_5),
                         Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < efforts.length; i++) ...[
-                                  if (i > 0) const SizedBox(width: Space.x1_5),
-                                  _SheetFilterChip(
-                                    key: Key('effort-chip-${efforts[i]}'),
-                                    label: s.effortLabel(efforts[i]),
-                                    selected: activeEffort == efforts[i],
-                                    onTap: _updating
-                                        ? () {}
-                                        : () => unawaited(_applyUpdate(effort: efforts[i])),
-                                  ),
-                                ],
-                              ],
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              height: 30,
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                color: c.surfaceMuted,
+                                borderRadius: BorderRadius.circular(Radii.sm),
+                              ),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 0; i < efforts.length; i++) ...[
+                                      if (i > 0) const SizedBox(width: 2),
+                                      _SegmentedTab(
+                                        key: Key('effort-chip-${efforts[i]}'),
+                                        label: s.effortLabel(efforts[i]),
+                                        selected: activeEffort == efforts[i],
+                                        onTap: _updating
+                                            ? () {}
+                                            : () => unawaited(_applyUpdate(effort: efforts[i])),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ],
+                    ),
+                  ),
+
+                if (showSwitchRuntimeInline)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x2_5),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      border: Border(top: BorderSide(color: c.separator, width: Sizes.hairline)),
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        key: const Key('model-switch-runtime-only'),
+                        onPressed: _updating ? null : () => unawaited(_switchRuntimeOnly()),
+                        child: Text(
+                          s.switchToRuntimeBtn(
+                            backendName(activeBackend).isNotEmpty ? backendName(activeBackend) : activeBackend,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -1225,7 +1257,13 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
     return ListView.separated(
       padding: padding,
       itemCount: models.length + (hasDefaultRow ? 1 : 0),
-      separatorBuilder: (_, _) => const SizedBox(height: Space.x1_5),
+      separatorBuilder: (_, _) => Divider(
+        height: 1,
+        thickness: Sizes.hairline,
+        color: c.separator,
+        indent: Space.x3,
+        endIndent: Space.x3,
+      ),
       itemBuilder: (context, idx) {
         if (hasDefaultRow && idx == 0) {
           final selected = !_isPreviewingOtherRuntime && st.model.isEmpty;
@@ -1259,7 +1297,7 @@ class _ModelSelectorSheetState extends State<_ModelSelectorSheet> {
   }
 }
 
-/// 折叠态单行极简订阅额度条（~38px 高）：把各池子剩余额度横向紧凑排列，点选展开完整进度与重置时间。
+/// 折叠态单行极简订阅额度条（32px 高）：移除嵌套胶囊，使用色点 + 文案紧凑展示各池余量。
 class _QuotaCompactStrip extends StatelessWidget {
   const _QuotaCompactStrip({
     required this.entry,
@@ -1283,49 +1321,51 @@ class _QuotaCompactStrip extends StatelessWidget {
 
     return Container(
       key: Key('quota-card-${entry.id}'),
-      padding: const EdgeInsets.fromLTRB(Space.x2_5, 5, Space.x1_5, 5),
+      height: 32,
+      padding: const EdgeInsets.fromLTRB(Space.x2_5, 0, Space.x1_5, 0),
       decoration: BoxDecoration(
-        color: c.surfaceMuted,
-        borderRadius: BorderRadius.circular(Radii.md),
-        border: Border.all(color: c.cardBorder, width: 0.75),
+        color: c.surfaceMuted.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(Radii.sm),
       ),
       child: Row(
         children: [
-          AgentIcon(backend: entry.id, fallback: NomiIconData.sparkles, size: 17),
+          AgentIcon(backend: entry.id, fallback: NomiIconData.sparkles, size: 16),
           const SizedBox(width: Space.x2),
           Expanded(
             child: Pressable(
               onTap: onToggleExpand,
-              borderRadius: BorderRadius.circular(Radii.sm),
+              borderRadius: BorderRadius.circular(Radii.xs),
               child: SizedBox(
-                height: 24,
+                height: 32,
                 child: entry.windows.isNotEmpty
                     ? ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: entry.windows.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: Space.x1_5),
+                        separatorBuilder: (_, _) => const SizedBox(width: Space.x3),
                         itemBuilder: (_, i) {
                           final w = entry.windows[i];
                           final rem = w.remainingPercent;
                           final color = w.isDanger
                               ? c.danger
                               : (w.isWarning ? const Color(0xFFD97706) : c.accentText);
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: c.surface,
-                              borderRadius: BorderRadius.circular(Radii.pill),
-                              border: Border.all(color: c.cardBorder, width: 0.6),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '${w.displayTitle(zh: s.zh)} $rem%',
-                              style: t.caption.copyWith(
-                                fontSize: 11,
-                                color: color,
-                                fontWeight: FontWeight.w600,
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                               ),
-                            ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '${w.displayTitle(zh: s.zh)} $rem%',
+                                style: t.caption.copyWith(
+                                  fontSize: 11.5,
+                                  color: color,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           );
                         },
                       )
@@ -1391,14 +1431,12 @@ class _QuickBarChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.pill),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
+        height: 26,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
         decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.surfaceMuted,
+          color: selected ? c.accentSoft : Colors.transparent,
           borderRadius: BorderRadius.circular(Radii.pill),
-          border: Border.all(
-            color: selected ? c.accent : c.cardBorder,
-            width: selected ? 1.0 : 0.7,
-          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1406,8 +1444,8 @@ class _QuickBarChip extends StatelessWidget {
             Text(
               label,
               style: t.caption.copyWith(
-                fontSize: 11.5,
-                color: selected ? c.accentText : c.text,
+                fontSize: 12,
+                color: selected ? c.accentText : c.textSecondary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
@@ -1417,7 +1455,7 @@ class _QuickBarChip extends StatelessWidget {
               style: t.caption.copyWith(
                 fontSize: 10.5,
                 color: selected ? c.accentText : c.textTertiary,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
@@ -1427,8 +1465,67 @@ class _QuickBarChip extends StatelessWidget {
   }
 }
 
-class _RuntimeChip extends StatelessWidget {
-  const _RuntimeChip({
+class _VendorTextTab extends StatelessWidget {
+  const _VendorTextTab({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(Radii.xs),
+      child: Container(
+        height: 24,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x1),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? c.accent : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: t.caption.copyWith(
+                fontSize: 11.5,
+                color: selected ? c.accentText : c.textTertiary,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              '$count',
+              style: t.caption.copyWith(
+                fontSize: 10,
+                color: selected ? c.accentText.withValues(alpha: 0.8) : c.textTertiary.withValues(alpha: 0.7),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RuntimeTab extends StatelessWidget {
+  const _RuntimeTab({
     super.key,
     required this.option,
     required this.selected,
@@ -1448,41 +1545,95 @@ class _RuntimeChip extends StatelessWidget {
     final name = backendName(option.id).isNotEmpty ? backendName(option.id) : option.id;
     final enabled = option.available || isCurrentSession;
     return Opacity(
-      opacity: enabled ? 1 : 0.45,
+      opacity: enabled ? 1 : 0.42,
       child: Pressable(
         onTap: enabled ? onTap : () {},
-        borderRadius: BorderRadius.circular(Radii.pill),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected ? c.accentSoft : c.surfaceMuted,
-            borderRadius: BorderRadius.circular(Radii.pill),
-            border: Border.all(
-              color: selected ? c.accent : c.cardBorder,
-              width: selected ? 1.1 : 0.75,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        child: SizedBox(
+          height: 38,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              AgentIcon(backend: option.id, fallback: NomiIconData.robot, size: 15),
-              const SizedBox(width: 5),
-              Text(
-                name,
-                style: t.caption.copyWith(
-                  color: selected ? c.accentText : c.text,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.x1_5),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AgentIcon(backend: option.id, fallback: NomiIconData.robot, size: 18),
+                    const SizedBox(width: 5),
+                    Text(
+                      name,
+                      style: t.subhead.copyWith(
+                        fontSize: 13.5,
+                        color: selected ? c.text : c.textSecondary,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                    if (isCurrentSession) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: BoxDecoration(color: c.success, shape: BoxShape.circle),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (isCurrentSession) ...[
-                const SizedBox(width: 4),
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(color: c.success, shape: BoxShape.circle),
+              Positioned(
+                bottom: 0,
+                left: 4,
+                right: 4,
+                child: Container(
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: selected ? c.accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(Radii.pill),
+                  ),
                 ),
-              ],
+              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentedTab extends StatelessWidget {
+  const _SegmentedTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.type;
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(Radii.xs),
+      child: Container(
+        height: 25,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+        decoration: BoxDecoration(
+          color: selected ? c.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(Radii.xs),
+          border: selected ? Border.all(color: c.cardBorder, width: 0.5) : null,
+          boxShadow: selected ? c.subtleShadow : null,
+        ),
+        child: Text(
+          label,
+          style: t.caption.copyWith(
+            fontSize: 11.5,
+            color: selected ? c.accentText : c.textSecondary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),
       ),
@@ -1516,16 +1667,12 @@ class _ModelOptionTile extends StatelessWidget {
     final t = context.type;
     return Pressable(
       onTap: enabled ? onTap : () {},
-      borderRadius: BorderRadius.circular(Radii.md),
+      borderRadius: BorderRadius.circular(Radii.sm),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
         decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.surfaceMuted.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(Radii.md),
-          border: Border.all(
-            color: selected ? c.accent : c.cardBorder,
-            width: selected ? 1.0 : 0.75,
-          ),
+          color: selected ? c.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(Radii.sm),
         ),
         child: Row(
           children: [
@@ -1541,36 +1688,40 @@ class _ModelOptionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: t.body.copyWith(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                             color: selected ? c.accentText : (enabled ? c.text : c.textTertiary),
                           ),
                         ),
                       ),
                       if (reasoning) ...[
-                        const SizedBox(width: 5),
-                        NomiIcon(NomiIconData.sparkles, size: 12.5, color: selected ? c.accentText : c.textSecondary),
+                        const SizedBox(width: 6),
+                        NomiIcon(
+                          NomiIconData.sparkles,
+                          size: 12.5,
+                          color: selected ? c.accentText : c.textTertiary,
+                        ),
                       ],
                       if (vision) ...[
                         const SizedBox(width: 4),
-                        NomiIcon(NomiIconData.photo, size: 12.5, color: c.textSecondary),
+                        NomiIcon(NomiIconData.photo, size: 12.5, color: c.textTertiary),
                       ],
                     ],
                   ),
                   if (subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 1.5),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: t.caption.copyWith(color: c.textSecondary, fontSize: 11),
+                      style: t.caption.copyWith(color: c.textTertiary, fontSize: 11.5),
                     ),
                   ],
                 ],
               ),
             ),
             if (selected)
-              NomiIcon(NomiIconData.check, size: IconSizes.sm, color: c.accentText),
+              NomiIcon(NomiIconData.check, size: IconSizes.sm, color: c.accent, strokeWidth: 2.0),
           ],
         ),
       ),
@@ -1598,16 +1749,18 @@ class _SheetFilterChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.pill),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 5),
+        height: 26,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
         decoration: BoxDecoration(
-          color: selected ? c.accent : c.surface,
+          color: selected ? c.accentSoft : c.surfaceMuted.withValues(alpha: 0.65),
           borderRadius: BorderRadius.circular(Radii.pill),
-          border: Border.all(color: selected ? c.accent : c.cardBorder, width: 0.75),
         ),
         child: Text(
           label,
           style: t.caption.copyWith(
-            color: selected ? c.onAccent : c.text,
+            fontSize: 11.5,
+            color: selected ? c.accentText : c.textSecondary,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           ),
         ),

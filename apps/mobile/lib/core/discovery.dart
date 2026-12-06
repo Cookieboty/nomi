@@ -43,87 +43,101 @@ List<DiscoveryCandidate> matchCandidates(List<DiscoveryCandidate> all, ConnInfo 
 const serviceName = '_nomimobilecp._tcp.local';
 
 /// Real mDNS browse (a couple of seconds). Returns [] on any error (e.g. multicast blocked).
-Future<List<DiscoveryCandidate>> mdnsDiscover({Duration window = const Duration(seconds: 3)}) async {
-  final client = MDnsClient(rawDatagramSocketFactory: (dynamic host, int port,
-          {bool reuseAddress = true, bool reusePort = false, int ttl = 255}) =>
-      RawDatagramSocket.bind(host, port, reuseAddress: true, reusePort: false, ttl: ttl));
+Future<List<DiscoveryCandidate>> mdnsDiscover({Duration window = const Duration(seconds: 3)}) {
   final out = <DiscoveryCandidate>[];
-  var lockAcquired = false;
-  if (multicastLockAcquire != null) {
-    try {
-      lockAcquired = await multicastLockAcquire!();
-    } on Object {
-      // Widget / headless unit tests do not register platform channels.
-    }
-  }
-  try {
-    await client.start();
-    final ptrs = <PtrResourceRecord>[];
-    await for (final ptr in client
-        .lookup<PtrResourceRecord>(ResourceRecordQuery.serverPointer(serviceName), timeout: window)) {
-      ptrs.add(ptr);
-    }
-    final subWindow = Duration(milliseconds: (window.inMilliseconds * 2) ~/ 3 > 800 ? (window.inMilliseconds * 2) ~/ 3 : 800);
-    Future<List<DiscoveryCandidate>> resolvePtr(PtrResourceRecord ptr) async {
-      final found = <DiscoveryCandidate>[];
-      final txt = <String, String>{};
-      final srvs = <SrvResourceRecord>[];
-      await Future.wait([
-        () async {
-          await for (final t in client
-              .lookup<TxtResourceRecord>(ResourceRecordQuery.text(ptr.domainName), timeout: subWindow)) {
-            for (final line in t.text.split('\n')) {
-              final i = line.indexOf('=');
-              if (i > 0) txt[line.substring(0, i)] = line.substring(i + 1);
-            }
-          }
-        }(),
-        () async {
-          await for (final s in client
-              .lookup<SrvResourceRecord>(ResourceRecordQuery.service(ptr.domainName), timeout: subWindow)) {
-            srvs.add(s);
-          }
-        }(),
-      ]);
-      if (txt['role'] != 'nomi-phone-control' || txt['proto'] != '1') return found;
-      await Future.wait([
-        for (final srv in srvs)
-          () async {
-            final hosts = <String>[];
-            await for (final a in client
-                .lookup<IPAddressResourceRecord>(ResourceRecordQuery.addressIPv4(srv.target), timeout: subWindow)) {
-              hosts.add(a.address.address);
-            }
-            if (txt['host'] != null && txt['host']!.isNotEmpty) hosts.add(txt['host']!);
-            for (final h in hosts) {
-              found.add(DiscoveryCandidate(
-                host: h,
-                port: srv.port,
-                pin: txt['pin'] ?? '',
-                instance: txt['instance'] ?? '',
-                hostname: txt['hostname'] ?? '',
-              ));
-            }
-          }(),
-      ]);
-      return found;
-    }
-
-    final resolved = await Future.wait([for (final ptr in ptrs) resolvePtr(ptr)]);
-    for (final batch in resolved) {
-      out.addAll(batch);
-    }
-  } on Object {
-    // multicast blocked / no network: nothing found
-  } finally {
-    client.stop();
-    if (lockAcquired && multicastLockRelease != null) {
-      try {
-        await multicastLockRelease!();
-      } on Object {
-        // Ignore platform channel teardown errors.
+  final completer = Completer<List<DiscoveryCandidate>>();
+  runZonedGuarded(
+    () async {
+      final client = MDnsClient(rawDatagramSocketFactory: (dynamic host, int port,
+              {bool reuseAddress = true, bool reusePort = false, int ttl = 255}) =>
+          RawDatagramSocket.bind(host, port, reuseAddress: true, reusePort: false, ttl: ttl));
+      var lockAcquired = false;
+      if (multicastLockAcquire != null) {
+        try {
+          lockAcquired = await multicastLockAcquire!();
+        } on Object {
+          // Widget / headless unit tests do not register platform channels.
+        }
       }
-    }
-  }
-  return out;
+      try {
+        await client.start();
+        final ptrs = <PtrResourceRecord>[];
+        await for (final ptr in client
+            .lookup<PtrResourceRecord>(ResourceRecordQuery.serverPointer(serviceName), timeout: window)) {
+          ptrs.add(ptr);
+        }
+        final subWindow = Duration(milliseconds: (window.inMilliseconds * 2) ~/ 3 > 800 ? (window.inMilliseconds * 2) ~/ 3 : 800);
+        Future<List<DiscoveryCandidate>> resolvePtr(PtrResourceRecord ptr) async {
+          final found = <DiscoveryCandidate>[];
+          final txt = <String, String>{};
+          final srvs = <SrvResourceRecord>[];
+          await Future.wait([
+            () async {
+              await for (final t in client
+                  .lookup<TxtResourceRecord>(ResourceRecordQuery.text(ptr.domainName), timeout: subWindow)) {
+                for (final line in t.text.split('\n')) {
+                  final i = line.indexOf('=');
+                  if (i > 0) txt[line.substring(0, i)] = line.substring(i + 1);
+                }
+              }
+            }(),
+            () async {
+              await for (final s in client
+                  .lookup<SrvResourceRecord>(ResourceRecordQuery.service(ptr.domainName), timeout: subWindow)) {
+                srvs.add(s);
+              }
+            }(),
+          ]);
+          if (txt['role'] != 'nomi-phone-control' || txt['proto'] != '1') return found;
+          await Future.wait([
+            for (final srv in srvs)
+              () async {
+                final hosts = <String>[];
+                await for (final a in client
+                    .lookup<IPAddressResourceRecord>(ResourceRecordQuery.addressIPv4(srv.target), timeout: subWindow)) {
+                  hosts.add(a.address.address);
+                }
+                if (txt['host'] != null && txt['host']!.isNotEmpty) hosts.add(txt['host']!);
+                for (final h in hosts) {
+                  found.add(DiscoveryCandidate(
+                    host: h,
+                    port: srv.port,
+                    pin: txt['pin'] ?? '',
+                    instance: txt['instance'] ?? '',
+                    hostname: txt['hostname'] ?? '',
+                  ));
+                }
+              }(),
+          ]);
+          return found;
+        }
+
+        final resolved = await Future.wait([for (final ptr in ptrs) resolvePtr(ptr)]);
+        for (final batch in resolved) {
+          out.addAll(batch);
+        }
+      } on Object {
+        // multicast blocked / no network: nothing found
+      } finally {
+        client.stop();
+        if (lockAcquired && multicastLockRelease != null) {
+          try {
+            await multicastLockRelease!();
+          } on Object {
+            // Ignore platform channel teardown errors.
+          }
+        }
+        if (!completer.isCompleted) {
+          completer.complete(out);
+        }
+      }
+    },
+    (err, st) {
+      // Suppress async RawDatagramSocket multicast send errors (e.g. errno = 1 on restricted Android networks).
+      if (!completer.isCompleted) {
+        completer.complete(out);
+      }
+    },
+  );
+  return completer.future;
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
 import 'chrome.dart';
 import 'icons.dart';
@@ -59,9 +60,10 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
       });
     } on Object catch (e) {
       if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = msg;
       });
     }
   }
@@ -74,7 +76,9 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
       final next = await client.controlFleet(action: action, id: id, enabled: enabled, mode: mode);
       if (mounted) setState(() => _fleet = next);
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -113,7 +117,9 @@ class _AgentsBoardScreenState extends State<AgentsBoardScreen> {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SessionScreen(summary: created)));
       if (mounted) unawaited(_refresh());
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (!mounted) return;
+      final msg = e is RpcError && e.code == 'NOT_FOUND' ? S.of(context).desktopUpgradeRequired : '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 
