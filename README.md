@@ -291,7 +291,7 @@ Questions and ideas go to [GitHub Issues](https://github.com/Cookieboty/nomi/iss
   </tr>
 </table>
 
-The group QR is valid for 7 days (before 8 Dec 2026); if it has expired, add the author instead.
+The group QR is valid for 7 days (before 13 Dec 2026); if it has expired, add the author instead.
 
 ## Acknowledgements
 
