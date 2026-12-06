@@ -1232,4 +1232,40 @@ describe('ModelControls（会话的供应商分组）', () => {
     expect(reopened.getByTestId('model-error').textContent).toContain('not authenticated');
     expect(reopened.queryByTestId('model-gpt-6-pro')).toBeNull();
   });
+
+  it('二次点击触发按钮（含真实 mouseDown + click 序列与内部子元素）可正常收起浮层 (#495)', async () => {
+    const r = setup({ catalog });
+    const chip = await r.findByTestId('model-chip');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+    // 首次真实鼠标点击展开浮层
+    fireEvent.mouseDown(chip);
+    fireEvent.click(chip);
+    expect(r.getByTestId('model-menu')).toBeTruthy();
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+
+    // 再次点击按钮自身：mouseDown 不应先关掉再被 click 重开
+    fireEvent.mouseDown(chip);
+    fireEvent.click(chip);
+    expect(r.queryByTestId('model-menu')).toBeNull();
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+    // 再次展开后点击按钮内部子元素（文字标签）也能正常收起
+    fireEvent.mouseDown(chip);
+    fireEvent.click(chip);
+    expect(r.getByTestId('model-menu')).toBeTruthy();
+    const labelChild = chip.querySelector('span');
+    expect(labelChild).toBeTruthy();
+    fireEvent.mouseDown(labelChild!);
+    fireEvent.click(labelChild!);
+    expect(r.queryByTestId('model-menu')).toBeNull();
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+    // 点击外部仍能关闭浮层
+    fireEvent.mouseDown(chip);
+    fireEvent.click(chip);
+    expect(r.getByTestId('model-menu')).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(r.queryByTestId('model-menu')).toBeNull();
+  });
 });
