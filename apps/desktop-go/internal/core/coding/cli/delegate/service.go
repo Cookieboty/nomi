@@ -378,6 +378,43 @@ func (s *Service) effectiveRouting(settings *util.Obj) (bool, []any, *util.Obj) 
 	})
 }
 
+// ResolveRunnerFor 按任务类型与复杂度解析用户已配置的 CLI × 来源 × 模型 × 思考深度。
+func (s *Service) ResolveRunnerFor(kind, complexity string) *ResolvedRunner {
+	s.mu.Lock()
+	settings := s.settings.Clone()
+	s.mu.Unlock()
+	if settings.Get("enabled") == false {
+		return nil
+	}
+	installed := s.Installed()
+	if len(installed) == 0 {
+		return nil
+	}
+	if trim(kind) == "" {
+		kind = "coding"
+	}
+	defaults, _ := settings.Get("defaults").(*util.Obj)
+	autoComplexity, presets, routes := s.effectiveRouting(settings)
+	runner := ResolveTaskRunner(ResolveInput{
+		Kind:               kind,
+		Complexity:         trim(complexity),
+		AutoComplexity:     autoComplexity,
+		HasExplicitRouting: settings.Has("routes") || len(toList(settings.Get("presets"))) > 0,
+		Presets:            presets,
+		Routes:             routes,
+		Defaults:           defaults,
+		Installed:          installed,
+	})
+	if runner == nil || trim(runner.Cli) == "" {
+		return nil
+	}
+	cp := *runner
+	if cp.Model == "" {
+		cp.Model = s.preselectedModelFor(cp.Cli, cp.Source)
+	}
+	return &cp
+}
+
 // ResolvePresetForTask：按当前有效配置解析 presetId，供定时任务执行器在触发时使用。
 func (s *Service) ResolvePresetForTask(presetID string) *tasks.CliPresetSpec {
 	s.mu.Lock()

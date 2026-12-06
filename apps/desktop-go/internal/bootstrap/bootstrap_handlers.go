@@ -214,6 +214,25 @@ func (a *bootstrapApp) initHandlers() {
 		log.Printf("[desktop] command reviewed tool=%s risk=%s authorization=%s outcome=%s", tool, r.Risk, r.Authorization, r.Outcome)
 	}
 	a.addCleanup(wireCoding(a.router, a.userData, cliPlugins, a.desktopSvc, a.gatewaySvc, a.toolRegistry, a.b8.Tasks, refreshManagedCLI))
+	a.addCleanup(wireSwarm(a.router, a.userData, a.desktopSvc, a.toolRegistry, a.bundle.Conversations, func(ctx context.Context, sysPrompt, userPrompt string) (string, error) {
+		chatFacade := a.chatFacadeRef.Load()
+		if chatFacade == nil {
+			return "", errors.New("chat facade unavailable")
+		}
+		role := "chat"
+		resp, err := chatFacade.SendMessage(ctx, &facade.ChatStreamOptions{
+			Role:   &role,
+			Signal: ctx.Done(),
+			Messages: []blm.ChatMessage{
+				{Role: "system", Content: sysPrompt},
+				{Role: "user", Content: userPrompt},
+			},
+		})
+		if err != nil {
+			return "", err
+		}
+		return resp.Content, nil
+	}))
 	a.addCleanup(wireAgents(a.router, a.userData, a.desktopSvc))
 	a.addCleanup(wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry))
 	a.addCleanup(wireIslandPending(a.isl, islandPendingSources{orch: harnessOrch, tasks: a.b8.Tasks, desktop: a.desktopSvc,
@@ -270,6 +289,7 @@ func (a *bootstrapApp) initHandlers() {
 	sessions.SetChatAssets(a.chatAssetsLib, filepath.Join(a.userData, "chat", "images"))
 	sessions.SetModelsAndQuota(a.gatewaySvc, func() *usage.UsageService { return usageRef.Load() }, func() *accounts.AccountService { return accountsRef.Load() })
 	sessions.SetAskAndWorkspaceGuard(askBroker, a.desktopSvc.Broker.CheckProtectedDir, a.desktopSvc.Broker.CheckProjectFolder)
+	sessions.SetBoardServices(a.b8.Tasks)
 	phoneCtl := mobilecp.New(mobilecp.Options{
 		UserData:     a.userData,
 		SettingsFile: filepath.Join(a.userData, "settings.json"),

@@ -582,3 +582,255 @@ export const WorkspaceCheckpointRestoreResult = z.object({
   restoredCount: z.number(),
   error: z.string().optional(),
 });
+
+// ---------------------------------------------------------------------------
+// swarm：跨 CLI 异构蜂群协作（core/coding/swarm）
+// ---------------------------------------------------------------------------
+
+export const SwarmWorkspaceMode = z.enum(['inherit', 'worktree']);
+export const SwarmStatus = z.enum([
+  'proposing',
+  'active',
+  'paused',
+  'merging',
+  'done',
+  'stopped',
+  'error',
+]);
+export const SwarmWorkerStatus = z.enum([
+  'queued',
+  'working',
+  'waiting',
+  'paused',
+  'done',
+  'stopped',
+  'error',
+]);
+export const SwarmBoardKind = z.enum([
+  'brief',
+  'update',
+  'review',
+  'handoff',
+  'question',
+  'decision',
+  'system',
+]);
+
+export const SwarmUsage = loose({
+  inputTokens: z.number().optional(),
+  outputTokens: z.number().optional(),
+  cacheReadTokens: z.number().optional(),
+  cacheWriteTokens: z.number().optional(),
+  costUsd: z.number().optional(),
+});
+
+export const SwarmLinkedPeer = loose({
+  conversationId: z.string(),
+  title: z.string(),
+});
+
+export const SwarmNotificationKind = z.enum(['handoff', 'info', 'request']);
+export const SwarmNotificationStatus = z.enum(['unread', 'acknowledged', 'dismissed']);
+
+export const SwarmNotification = loose({
+  id: z.string(),
+  fromSwarmId: z.string().optional(),
+  fromConversationId: z.string(),
+  fromTitle: z.string(),
+  fromActor: z.string(),
+  toConversationId: z.string(),
+  title: z.string().optional(),
+  content: z.string(),
+  kind: SwarmNotificationKind,
+  status: SwarmNotificationStatus,
+  autoWake: z.boolean().optional(),
+  hopDepth: z.number().optional(),
+  createdAt: z.number(),
+});
+
+export const SwarmJoinableSession = loose({
+  conversationId: z.string(),
+  title: z.string(),
+  projectId: z.string().optional(),
+  joinable: z.boolean(),
+  brief: z.string().optional(),
+  updatedAt: z.number(),
+});
+
+export const SwarmFileOverlap = loose({
+  swarmId: z.string(),
+  conversationId: z.string(),
+  title: z.string(),
+  files: z.array(z.string()),
+});
+
+export const SwarmRunnerSpec = loose({
+  id: z.string().optional(),
+  label: z.string().optional(),
+  cli: z.string().min(1),
+  source: TabSource.optional(),
+  accountId: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+});
+
+export const SwarmWorker = loose({
+  name: z.string(),
+  role: z.string(),
+  cli: z.string(),
+  source: TabSource.optional(),
+  accountId: z.string().optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  workspaceMode: SwarmWorkspaceMode,
+  status: SwarmWorkerStatus,
+  tabId: z.string().optional(),
+  taskId: z.string().optional(),
+  worktreePath: z.string().optional(),
+  branch: z.string().optional(),
+  brief: z.string(),
+  changedFiles: z.array(z.string()),
+  turns: z.number(),
+  reviewRound: z.number(),
+  usage: SwarmUsage.optional(),
+  summary: z.string().optional(),
+  error: z.string().optional(),
+  updatedAt: z.number(),
+});
+
+export const SwarmBoardPost = loose({
+  id: z.string(),
+  seq: z.number(),
+  swarmId: z.string(),
+  from: z.string(),
+  mentions: z.array(z.string()),
+  triggeredWorkers: z.array(z.string()).optional(),
+  toConversationId: z.string().optional(),
+  toConversationTitle: z.string().optional(),
+  kind: SwarmBoardKind,
+  content: z.string(),
+  createdAt: z.number(),
+});
+
+export const SwarmSnapshot = loose({
+  id: z.string(),
+  conversationId: z.string(),
+  projectId: z.string().optional(),
+  title: z.string(),
+  goal: z.string(),
+  status: SwarmStatus,
+  preferredCLIs: z.array(z.string()),
+  preferredRunners: z.array(SwarmRunnerSpec).optional(),
+  linkedPeers: z.array(SwarmLinkedPeer).optional(),
+  maxReviewRounds: z.number(),
+  totalTurns: z.number(),
+  usage: SwarmUsage.optional(),
+  workers: z.array(SwarmWorker),
+  board: z.array(SwarmBoardPost),
+  mergedFiles: z.array(z.string()).optional(),
+  conflictedFiles: z.array(z.string()).optional(),
+  overlappingSwarms: z.array(SwarmFileOverlap).optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  endedAt: z.number().optional(),
+});
+
+export const SwarmSummary = loose({
+  id: z.string(),
+  conversationId: z.string(),
+  title: z.string(),
+  status: SwarmStatus,
+  workerCount: z.number(),
+  activeWorkerCount: z.number(),
+  totalTurns: z.number(),
+  updatedAt: z.number(),
+});
+
+export const SwarmProposedWorker = loose({
+  name: z.string(),
+  role: z.string(),
+  cli: z.string().optional(),
+  source: TabSource.optional(),
+  model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
+  workspaceMode: SwarmWorkspaceMode,
+});
+
+export const SwarmProposal = loose({
+  proposalId: z.string(),
+  conversationId: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  summary: z.string(),
+  suggestedWorkers: z.array(SwarmProposedWorker),
+  status: z.enum(['pending', 'accepted', 'declined', 'expired']),
+  createdAt: z.number(),
+});
+
+export const SwarmMergeResult = loose({
+  ok: z.boolean(),
+  swarmId: z.string(),
+  mergedFiles: z.array(z.string()),
+  conflictedFiles: z.array(z.string()),
+  checkpointId: z.string().optional(),
+  summary: z.string(),
+  error: z.string().optional(),
+});
+
+export const SwarmTraceAction = z.enum([
+  'dispatch',
+  'handoff',
+  'review',
+  'report',
+  'question',
+  'decision',
+  'consult',
+  'peer_notify',
+  'guard',
+  'merge',
+]);
+
+export const SwarmTraceHop = loose({
+  id: z.string(),
+  at: z.number(),
+  swarmId: z.string().optional(),
+  conversationId: z.string(),
+  fromId: z.string(),
+  fromKind: z.enum(['nomi', 'worker', 'user', 'system']),
+  fromLabel: z.string(),
+  toId: z.string(),
+  toKind: z.enum(['nomi', 'worker', 'all']),
+  toLabel: z.string(),
+  action: SwarmTraceAction,
+  triggered: z.boolean(),
+  round: z.number().optional(),
+  summary: z.string(),
+});
+
+export const SwarmSuperagentNode = loose({
+  conversationId: z.string(),
+  title: z.string(),
+  projectId: z.string().optional(),
+  swarmId: z.string().optional(),
+  status: z.union([SwarmStatus, z.literal('idle')]),
+  goal: z.string().optional(),
+  totalTurns: z.number(),
+  usage: SwarmUsage.optional(),
+  workers: z.array(SwarmWorker),
+  updatedAt: z.number(),
+});
+
+export const SwarmCluster = loose({
+  clusterId: z.string(),
+  title: z.string(),
+  status: SwarmStatus,
+  nomiCount: z.number(),
+  workerCount: z.number(),
+  activeWorkerCount: z.number(),
+  hopCount: z.number(),
+  totalTurns: z.number(),
+  usage: SwarmUsage.optional(),
+  superagents: z.array(SwarmSuperagentNode),
+  hops: z.array(SwarmTraceHop),
+  updatedAt: z.number(),
+});

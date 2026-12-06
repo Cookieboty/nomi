@@ -172,7 +172,7 @@ class _QuestionCardState extends State<QuestionCard> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.x3, 0, Space.x3, Space.x2),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1_5, Space.page, Space.x2),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

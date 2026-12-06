@@ -330,3 +330,52 @@ func (o *Orchestrator) LastReply(id string) string {
 	}
 	return ""
 }
+
+// TabTotalUsage 汇总指定标签全部 assistant 消息上的 token 与费用；没有用量数据时返回 nil。
+func (o *Orchestrator) TabTotalUsage(id string) *util.Obj {
+	if id == "" || id == MainTabID {
+		return nil
+	}
+	o.mu.Lock()
+	exists := o.tabLocked(id) != nil
+	o.mu.Unlock()
+	if !exists {
+		return nil
+	}
+	msgs := o.TabMessages(id)
+	var inTok, outTok, crTok, cwTok, cost float64
+	has := false
+	for _, m := range msgs {
+		if m == nil || m.Get("role") != "assistant" {
+			continue
+		}
+		u := util.AsObj(m.Get("usage"))
+		if u == nil {
+			continue
+		}
+		has = true
+		if v, ok := u.Get("inputTokens").(float64); ok {
+			inTok += v
+		}
+		if v, ok := u.Get("outputTokens").(float64); ok {
+			outTok += v
+		}
+		if v, ok := u.Get("cacheReadTokens").(float64); ok {
+			crTok += v
+		}
+		if v, ok := u.Get("cacheWriteTokens").(float64); ok {
+			cwTok += v
+		}
+		if v, ok := u.Get("costUsd").(float64); ok {
+			cost += v
+		}
+	}
+	if !has {
+		return nil
+	}
+	res := util.NewObj("inputTokens", inTok, "outputTokens", outTok, "cacheReadTokens", crTok, "cacheWriteTokens", cwTok)
+	if cost > 0 {
+		res.Set("costUsd", cost)
+	}
+	return res
+}

@@ -20,9 +20,11 @@ export type DispatchBackend = (typeof DISPATCH_CLIS)[number];
 export const DispatchCli: React.FC<{
   /** 派出 Nomi（后台任务） */
   onDispatchNomi?: () => void;
+  /** 派出多 Agent 蜂群 */
+  onDispatchSwarm?: () => void;
   /** 只在 CLI 模式下传：直接开一个独立 CLI 会话 */
   onDispatch?: (backend: DispatchBackend) => void;
-}> = ({ onDispatchNomi, onDispatch }) => (
+}> = ({ onDispatchNomi, onDispatchSwarm, onDispatch }) => (
   <div
     className={styles.row}
     role="group"
@@ -35,6 +37,11 @@ export const DispatchCli: React.FC<{
     {onDispatchNomi && (
       <Button size="sm" variant="primary" data-testid="dispatch-nomi" onClick={onDispatchNomi}>
         {t('ui.cli-monitor.fleet-dispatch-one', brand.appName)}
+      </Button>
+    )}
+    {onDispatchSwarm && (
+      <Button size="sm" variant="secondary" data-testid="dispatch-swarm" onClick={onDispatchSwarm}>
+        {t('ui.cli-monitor.fleet-dispatch-swarm')}
       </Button>
     )}
     {onDispatch &&

@@ -32,6 +32,7 @@ var (
 	// 操作本机应用（Computer Use）：点按钮、填表、在某个应用里做事
 	gateComputer = regexp.MustCompile(`点击|点一下|点开|帮我点|按钮|菜单|窗口|界面|应用里|软件里|操作.{0,6}(应用|软件|电脑|界面)|打开.{0,8}(应用|软件|app)|屏幕|截屏|截图|finder|访达|备忘录|系统设置|计算器|日历|邮件|微信|飞书|钉钉|computer use|电脑操作|桌面操作|click|button|menu|window|screen|app\b|application`)
 	gateImage    = regexp.MustCompile(`图|画|照片|相片|海报|头像|壁纸|插画|配图|封面|logo|表情包|生成|chat-asset:|image|picture|photo|draw|paint|illustrat|poster|avatar|wallpaper`)
+	gateSwarm    = regexp.MustCompile(`蜂群|蜂巢|小队|多.*agent|并行协作|交叉审查|联合审查|swarm`)
 )
 
 func said(re *regexp.Regexp) func(tools.Turn) bool {
@@ -81,6 +82,11 @@ func tasks(t tools.Turn) bool {
 	return gateTask.MatchString(t.ConvoText) || gateReminder.MatchString(t.ConvoText) || gateFollow.MatchString(t.ConvoText)
 }
 
+// SwarmRelevant：是否需要提供蜂群提议工具
+func SwarmRelevant(t tools.Turn) bool {
+	return gateDelegate.MatchString(t.ConvoText) || gateSwarm.MatchString(t.ConvoText)
+}
+
 // toolGates：工具名 → 这一轮用不用得上；不在表里的总是提供（记忆、知识库、时间、表情动作、技能、MCP…）
 var toolGates = map[string]func(tools.Turn) bool{
 	"reminder_create": said(gateReminder), "reminder_list": said(gateReminder),
@@ -110,6 +116,9 @@ var toolGates = map[string]func(tools.Turn) bool{
 	"computer_press": said(gateComputer), "computer_scroll": said(gateComputer), "computer_wait": said(gateComputer),
 	"computer_screenshot": said(gateComputer), "computer_click_xy": said(gateComputer),
 	"computer_locate": said(gateComputer),
+	"swarm_propose":   SwarmRelevant,
+	"swarm_add_worker": said(gateSwarm), "swarm_board_post": said(gateSwarm),
+	"swarm_status": said(gateSwarm), "swarm_merge": said(gateSwarm), "swarm_stop": said(gateSwarm),
 }
 
 // WithGate：给工具挂上 Relevant（applyToolGates；工具自己写了 Relevant 的不覆盖）

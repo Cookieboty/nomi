@@ -3,7 +3,7 @@
  * 单面板时是唯一的一列；并排时只有焦点那一列挂载窗口级的授权卡、会话详情与 ManagedRuntime 观察。
  */
 import { t } from '@nomi-ai/ui';
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { ChatHeader } from '../components/ChatHeader';
 import { ComputerActivityBar } from '../components/ComputerActivityBar';
@@ -18,16 +18,25 @@ import { SendBlockedHint } from '../components/MessageInput/SendBlockedHint';
 import { PendingDock } from '../components/PendingDock';
 import { SessionDetailsDock } from '../components/SessionDetails';
 import { ChatColumn } from '../components/SessionPane/ChatColumn';
+import { SwarmBoardDrawer, type PeerChoice } from '../components/Swarm/SwarmBoardDrawer';
+import { SwarmInboxBanner } from '../components/Swarm/SwarmInboxBanner';
+import { SwarmOverviewBar } from '../components/Swarm/SwarmOverviewBar';
+import { SwarmProposalDock } from '../components/Swarm/SwarmProposalDock';
 import { SessionTitle } from '../components/TitleBar/SessionTitle';
 import { UserQuestionDock } from '../components/UserQuestionCard/dock';
+import { selectIpcClient, useAiChatActions, useAiChatSelector } from '../contexts/aiChatStore';
 import type { HarnessTabsCore } from '../contexts/HarnessTabsContext';
 import { ManagedRuntimeProvider } from '../contexts/ManagedRuntimeContext';
 import type { useCliTabReadiness } from '../hooks/useCliTabReadiness';
 import type { useComposerPending } from '../hooks/useComposerPending';
 import type { SendBlockedReason } from '../hooks/useResourcePreview';
 import type { useSessionComposerDrafts } from '../hooks/useSessionComposerDrafts';
+import { useConversationSwarm, useSwarmJoinables } from '../hooks/useSwarm';
+import { useSwarmMailbox } from '../hooks/useSwarmMailbox';
+import { CONVERSATIONS_CHANGED_EVENT, type ConversationMeta } from '../services/conversationStore';
 import type { HarnessTabMeta } from '../services/harnessClient';
 import { openModelMenu } from '../services/modelMenu';
+import { useProjects, type Project } from '../services/projects';
 import { reportedModel } from '../slash/tokens';
 import type { ConvMessage } from '../types/conversation';
 import { CHAT_DROP_FILE_PATH_EVENT } from '../utils/filePathDrag';
@@ -128,6 +137,67 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   floatExpanded = false,
 }) => {
   const chatColumnRef = useRef<HTMLDivElement>(null);
+  const ipc = useAiChatSelector(selectIpcClient);
+  const { actions } = useAiChatActions();
+  const activeSwarmConv = tabs.isCliTab ? undefined : nomiSessionId;
+  const { swarm, proposal, notifications, clearProposal } = useConversationSwarm(activeSwarmConv);
+  useSwarmMailbox();
+  const joinables = useSwarmJoinables();
+  const projects = useProjects();
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [peerMetas, setPeerMetas] = useState<ConversationMeta[]>([]);
+
+  useEffect(() => {
+    const store = ipc?.conversationStore?.();
+    if (!store) {
+      setPeerMetas([]);
+      return;
+    }
+    const load = () => {
+      const list = (store as { list?: () => ConversationMeta[] }).list?.() ?? [];
+      setPeerMetas(
+        list.filter((c) => c.backend === 'nomi' && !c.archivedAt && c.id !== nomiSessionId),
+      );
+    };
+    load();
+    window.addEventListener(CONVERSATIONS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(CONVERSATIONS_CHANGED_EVENT, load);
+  }, [ipc, nomiSessionId]);
+
+  const curMeta = nomiSessionId ? ipc?.conversationStore?.()?.get(nomiSessionId) : undefined;
+  const curProjectId = typeof curMeta?.projectId === 'string' ? curMeta.projectId : undefined;
+  const peerChoices: PeerChoice[] = React.useMemo(() => {
+    const projMap = new Map<string, Project>();
+    for (const p of projects) projMap.set(p.id, p);
+    const enriched = peerMetas.map((c) => {
+      const proj = c.projectId ? projMap.get(c.projectId) : undefined;
+      const folderName = proj
+        ? proj.name ||
+          proj.primary.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() ||
+          proj.primary
+        : undefined;
+      const sameWorkspace = Boolean(curProjectId && c.projectId === curProjectId);
+      const joinable = joinables.has(c.id);
+      return {
+        id: c.id,
+        title: c.name ? t(c.name) : t('ui.chat-settings.new-chat'),
+        ...(folderName ? { folderName } : {}),
+        ...(proj?.primary ? { folderPath: proj.primary } : {}),
+        sameWorkspace,
+        joinable,
+        updatedAt: c.updatedAt ?? 0,
+      };
+    });
+    enriched.sort((a, b) => {
+      if (a.sameWorkspace !== b.sameWorkspace) return a.sameWorkspace ? -1 : 1;
+      if (a.joinable !== b.joinable) return a.joinable ? -1 : 1;
+      const aHas = Boolean(a.folderName);
+      const bHas = Boolean(b.folderName);
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
+    return enriched;
+  }, [peerMetas, projects, curProjectId, joinables]);
 
   return (
     <ChatColumn
@@ -154,8 +224,41 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
       <div className="session-bar chat-session-bar">
         <SessionControls />
       </div>
+      {!tabs.isCliTab && (
+        <SwarmOverviewBar
+          swarm={swarm}
+          boardOpen={boardOpen}
+          onToggleBoard={() => setBoardOpen((v) => !v)}
+          onToast={setToast}
+        />
+      )}
+      {!tabs.isCliTab && (
+        <SwarmInboxBanner
+          notifications={notifications}
+          onHandle={(n) =>
+            actions.sendStreamMessage(
+              t(
+                'ui.session-workspace.swarm-inbox-prompt',
+                n.fromTitle,
+                n.fromConversationId,
+                n.content,
+              ),
+            )
+          }
+        />
+      )}
       {/* 会话详情始终浮在对话列右上角，不参与分栏 */}
       {!mainHidden && <SessionDetailsDock overlay messages={rail.messages} cwd={rail.cwd} />}
+      {!mainHidden && !tabs.isCliTab && (
+        <SwarmBoardDrawer
+          swarm={swarm}
+          open={boardOpen}
+          onClose={() => setBoardOpen(false)}
+          availablePeers={peerChoices}
+          notifications={notifications}
+          onToast={setToast}
+        />
+      )}
       <ManagedRuntimeProvider conversationId={nomiSessionId} hidden={Boolean(activeCliTab)}>
         <main className="chat-container">
           {/* 每条回复末尾的「分叉」：从这条回复往前分叉，之后的消息不带 */}
@@ -178,6 +281,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
           <ComputerActivityBar />
           {/* Nomi 桌面工具的授权卡片：对话窗口开着时确认请求只发到这里（整个窗口一份，归当前会话那一列） */}
           <DesktopConfirmDock />
+          {!tabs.isCliTab && <SwarmProposalDock proposal={proposal} onSettled={clearProposal} />}
           <UserQuestionDock
             conversationId={tabs.isCliTab ? undefined : nomiSessionId}
             tabId={tabs.isCliTab ? tabs.activeTab?.id : undefined}

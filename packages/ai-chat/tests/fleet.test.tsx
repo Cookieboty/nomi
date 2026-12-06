@@ -555,6 +555,51 @@ describe('FleetIndicator', () => {
     fireEvent.click(screen.getByTestId('fleet-indicator'));
     expect(screen.queryByTestId('fleet-popover-open-board')).toBeNull();
   });
+
+  it('浮层支持同时直达任务、Agents 与蜂群拓扑，并在任务页已打开时隐藏任务入口', () => {
+    const onOpenTasks = vi.fn();
+    const onOpenBoard = vi.fn();
+    const onOpenSwarms = vi.fn();
+    const { rerender } = render(
+      <FleetIndicator
+        state={state}
+        swarmClusterCount={2}
+        tasksRunning={3}
+        onOpenTasks={onOpenTasks}
+        onOpenBoard={onOpenBoard}
+        onOpenSwarms={onOpenSwarms}
+        onOpenChange={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('fleet-indicator'));
+    const tasksBtn = screen.getByTestId('fleet-popover-open-tasks');
+    const boardBtn = screen.getByTestId('fleet-popover-open-board');
+    const swarmsBtn = screen.getByTestId('fleet-popover-open-swarms');
+    expect(tasksBtn.textContent).toContain('任务');
+    expect(tasksBtn.textContent).toContain('3');
+    expect(boardBtn.textContent).toContain('Agents');
+    expect(swarmsBtn.textContent).toContain('2');
+
+    fireEvent.click(tasksBtn);
+    expect(onOpenTasks).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('fleet-popover')).toBeNull();
+
+    rerender(
+      <FleetIndicator
+        state={state}
+        swarmClusterCount={2}
+        tasksOpen
+        onOpenTasks={onOpenTasks}
+        onOpenBoard={onOpenBoard}
+        onOpenSwarms={onOpenSwarms}
+        onOpenChange={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('fleet-indicator'));
+    expect(screen.queryByTestId('fleet-popover-open-tasks')).toBeNull();
+    expect(screen.getByTestId('fleet-popover-open-board')).toBeTruthy();
+  });
 });
 
 describe('FleetNav', () => {

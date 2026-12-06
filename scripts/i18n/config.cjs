@@ -18,7 +18,10 @@ module.exports = {
   // 主进程文案（electron.* / ai-runtime.*，少数 ui.*）由 Go 内核使用：Go 源码与内嵌 JSON 里的字符串字面量计入使用
   goKeySources: ['apps/desktop-go'],
   goKeyNamespaces: ['electron', 'ai-runtime', 'ui'],
-  // keepZh: intentional Chinese that must NOT be extracted as UI keys (e.g. wake words).
+  // keepZh: intentional Chinese that must NOT be extracted as UI keys (e.g. wake words, dev-only mock data).
   // Do NOT list user-visible UI strings here — localize those instead.
-  keepZh: [/voice[\\/]src[\\/]wake\.ts$/],
+  keepZh: [
+    /voice[\\/]src[\\/]wake\.ts$/,
+    /ai-chat[\\/]src[\\/]components[\\/]Fleet[\\/]devMockSwarm\.ts$/,
+  ],
 };

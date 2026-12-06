@@ -91,6 +91,8 @@ type Deps struct {
 	ComputerMcp func(tabID, label string, readOnly bool) *McpLaunch
 	// ContextMcp：agent 可用的记忆与知识库 MCP（context_mcp_wiring.go）；nil 或返回 nil = 不注入。
 	ContextMcp func(tabID, label string, readOnly bool) *McpLaunch
+	// SwarmMcp：蜂群 worker 标签专用的共享消息板 MCP（swarm_wiring.go）；nil 或返回 nil = 不注入。
+	SwarmMcp func(tabID, label string, readOnly bool) *McpLaunch
 	// BeforeTurnSnapshot / CloseTabCleanup：非侵入工作区检查点（shadowgit，失败不影响正常发送）
 	BeforeTurnSnapshot func(tabID, turnID, cwd string)
 	CloseTabCleanup    func(tabID string)

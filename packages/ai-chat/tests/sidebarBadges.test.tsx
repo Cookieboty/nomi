@@ -179,4 +179,34 @@ describe('Sidebar rows', () => {
       'nomi',
     ]);
   });
+
+  it('展开态侧栏顶部一级工作台：仅展示等宽的任务与 Agents 按钮，不附带双联蜂群胶囊', async () => {
+    const onOpenTasks = vi.fn();
+    const onOpenFleet = vi.fn();
+    const r = render(
+      <Sidebar
+        collapsed={false}
+        onToggle={() => undefined}
+        onNewChat={() => undefined}
+        quickNav={{
+          openPage: null,
+          tasksNeedsYou: 1,
+          tasksRunning: 2,
+          agentsNeedsYou: 0,
+          agentsRunning: 3,
+          onOpenTasks,
+          onOpenFleet,
+        }}
+      />,
+    );
+    await waitFor(() => expect(r.getByTestId('sidebar-quick-workbench')).toBeTruthy());
+    expect(r.queryByTestId('sidebar-quick-swarms')).toBeNull();
+
+    fireEvent.click(r.getByTestId('sidebar-quick-tasks'));
+    expect(onOpenTasks).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(r.getByTestId('sidebar-quick-fleet'));
+    expect(onOpenFleet).toHaveBeenCalledTimes(1);
+    expect(onOpenFleet).toHaveBeenCalledWith();
+  });
 });

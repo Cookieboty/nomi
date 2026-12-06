@@ -13,7 +13,7 @@ import { screenClient, type ImageAttachment } from '../services/screenClient';
 import type { ChatMessage } from '../types/chat';
 
 import { convoKey, errorMessage, type ConvoOutcome } from './aiChatState';
-import { newReqId, openTurn, userMessageSaver } from './chatTurn';
+import { newReqId, openTurn, openTurnFor, userMessageSaver } from './chatTurn';
 import { useBackgroundHandoff } from './sends/backgroundHandoff';
 import { resolveDelegatePin, runDelegateTurn } from './sends/delegateSend';
 import {
@@ -25,6 +25,7 @@ import {
 } from './sends/managedSend';
 import { runNomiStreamTurn } from './sends/nomiStreamTurn';
 import { usePlainSends } from './sends/plainSends';
+import { activateSwarmBeforeTurn, resolveSwarmPin } from './sends/swarmSend';
 
 export type { SendsOptions };
 
@@ -114,6 +115,15 @@ export function useChatSends(options: SendsOptions) {
 
         // `/agent`：按会话 chip → 按 turnId 钉到主进程；钉住失败则中止发送（后台自动跟进不消费用户的 pin）
         const delegateTo = await resolveDelegatePin(turn.convoId, reqId, bgFollow);
+        const swarmPin = delegateTo ? null : resolveSwarmPin(turn.convoId, bgFollow);
+        if (swarmPin && turn.convoId) {
+          await activateSwarmBeforeTurn({
+            convoId: turn.convoId,
+            projectId: turn.projectId,
+            goal: content,
+            pin: swarmPin,
+          });
+        }
 
         const imageUrls = images?.length ? await importChatImages(images, turn.convoId) : [];
         const userMessage = buildStreamUserMessage(content, images, imageUrls);
@@ -188,10 +198,93 @@ export function useChatSends(options: SendsOptions) {
     [stateRef, dispatch, activeStream, inflight, maybeIngest, notifyToolStart, steering],
   );
 
+  const sendSwarmHandoffMessage = useCallback(
+    async (targetConvoId: string, content: string) => {
+      const s = stateRef.current;
+      const client = s.ipcClient;
+      if (!targetConvoId || client.isManagedConversation?.(targetConvoId)) return;
+      const turn = openTurnFor(client, targetConvoId);
+      if (!turn.exists()) return;
+      const reqId = newReqId();
+      const controller = new AbortController();
+      let owned = false;
+      let outcome: ConvoOutcome = 'done';
+      const markOwned = () => {
+        owned = true;
+      };
+      try {
+        dispatch({ type: 'SET_LOADING', payload: true, convoId: turn.convoId });
+        if (turn.isActive()) dispatch({ type: 'SET_ERROR', payload: undefined });
+        const swarmPin = resolveSwarmPin(turn.convoId, false);
+        if (swarmPin && turn.convoId) {
+          await activateSwarmBeforeTurn({
+            convoId: turn.convoId,
+            projectId: turn.projectId,
+            goal: content,
+            pin: swarmPin,
+          });
+        }
+        const history = turn.isActive()
+          ? s.messages
+          : await (client
+              .conversationStore?.()
+              ?.loadMessages?.(targetConvoId)
+              ?.catch(() => []) ?? Promise.resolve([]));
+        const userMessage = buildStreamUserMessage(content, undefined, []);
+        if (turn.isActive()) dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
+        const user = userMessageSaver(turn, userMessage);
+        const saveUser = (stage: 'early' | 'final', force = false): Promise<void> =>
+          stage === 'early' ? user.early(force) : user.final();
+        inflight.current.set(convoKey(turn.convoId), {
+          reqId,
+          convoId: turn.convoId,
+          messages: [userMessage],
+        });
+        await saveUser('early');
+
+        outcome = await runNomiStreamTurn({
+          client,
+          turn,
+          reqId,
+          content,
+          images: undefined,
+          imageUrls: [],
+          userMessage,
+          initialHistory: history,
+          bgFollow: false,
+          controller,
+          stateRef,
+          dispatch,
+          activeStream,
+          inflight,
+          steering,
+          maybeIngest,
+          notifyToolStart,
+          saveUser,
+          markOwned,
+        });
+      } catch (error) {
+        outcome = controller.signal.aborted || isAbortError(error) ? 'stopped' : 'error';
+        if (turn.isActive()) dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+      } finally {
+        void clearTurnPin(reqId);
+        if (controller.signal.aborted && outcome === 'done') outcome = 'stopped';
+        const key = convoKey(turn.convoId);
+        if (owned && activeStream.current.get(key)?.reqId === reqId)
+          activeStream.current.delete(key);
+        if (inflight.current.get(key)?.reqId === reqId) inflight.current.delete(key);
+        dispatch({ type: 'SET_STREAMING', payload: false, convoId: turn.convoId });
+        dispatch({ type: 'SET_LOADING', payload: false, convoId: turn.convoId, outcome });
+      }
+    },
+    [stateRef, dispatch, activeStream, inflight, maybeIngest, notifyToolStart, steering],
+  );
+
   return {
     sendMessage,
     askKnowledge,
     sendStreamMessage,
+    sendSwarmHandoffMessage,
     resendManagedMessage,
     handoffCurrentToBackground,
     sendAsBackgroundTask,

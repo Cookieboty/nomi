@@ -62,8 +62,9 @@ type Turn struct {
 	// UserText：本轮用户最后说的话
 	UserText string
 	// ConvoText：整段对话（用户与助手，不含系统提示）的文本，小写
-	ConvoText string
-	Cwd       string
+	ConvoText      string
+	Cwd            string
+	ConversationID string
 }
 
 // IsRelevant：Definition.Relevant 的安全调用（没写 = 用得上；panic 按用得上）

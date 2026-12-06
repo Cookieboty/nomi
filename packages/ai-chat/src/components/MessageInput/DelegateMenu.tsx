@@ -50,6 +50,11 @@ export const DelegateMenu: React.FC<{
   }, []);
   const gw = gatewayStateSnapshot();
   const visiblePresets = st?.enabled ? st.presets.filter((p) => st.installed.includes(p.cli)) : [];
+  const hasBody =
+    (st && !st.enabled) ||
+    (st?.enabled && st.installed.length === 0) ||
+    visiblePresets.length > 0 ||
+    (st?.enabled && st.installed.length > 0);
 
   return (
     <>
@@ -68,6 +73,7 @@ export const DelegateMenu: React.FC<{
           {tr('ui.slash-commands.hand-off-to-a-coding-assistant')}
         </span>
       </button>
+      {hasBody && <div className={styles.menuDivider} role="separator" />}
       {st && !st.enabled && (
         <p className={styles.menuNote} data-testid="composer-delegate-off">
           {tr('ui.slash-commands.let-nomi-hand-off-tasks-to-coding-assistants')}
@@ -78,13 +84,14 @@ export const DelegateMenu: React.FC<{
       )}
       {visiblePresets.map((p) => {
         const displayName = presetDisplayLabel(p);
-        const label = `${formatRunnerSummary(p, gw)} (${displayName})`;
+        const summary = formatRunnerSummary(p, gw);
+        const label = `${summary} (${displayName})`;
         return (
           <button
             key={`preset:${p.id}`}
             type="button"
             role="menuitem"
-            className={styles.menuItem}
+            className={`${styles.menuItem} ${styles.menuItemStack}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(`preset:${p.id}`, { cli: p.cli, label })}
             data-testid={`composer-delegate-preset-${p.id}`}
@@ -92,11 +99,20 @@ export const DelegateMenu: React.FC<{
             <span className={styles.menuIcon}>
               <EndpointIcon backend={p.cli} size={16} decorative />
             </span>
-            <span className={styles.menuLabel}>{displayName}</span>
-            <span className={styles.menuHint}>{formatRunnerSummary(p, gw)}</span>
+            <span className={styles.menuTextStack}>
+              <span className={styles.menuLabel} title={displayName}>
+                {displayName}
+              </span>
+              <span className={styles.menuSub} title={summary}>
+                {summary}
+              </span>
+            </span>
           </button>
         );
       })}
+      {visiblePresets.length > 0 && st && st.installed.length > 0 && (
+        <div className={styles.menuDivider} role="separator" />
+      )}
       {st?.enabled &&
         st.installed.map((cli) => (
           <button

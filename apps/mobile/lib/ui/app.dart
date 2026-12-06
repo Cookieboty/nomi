@@ -403,33 +403,40 @@ class _NomiAppState extends State<NomiApp> {
             ? const Locale('zh')
             : const Locale('en'),
         builder: (context, child) {
+          final clampedScaler = MediaQuery.textScalerOf(context).clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2);
+          final Widget content;
           if (_showSplash || c.phase == Phase.loading || c.phase == Phase.unpaired) {
-            return child ?? const SizedBox.shrink();
+            content = child ?? const SizedBox.shrink();
+          } else {
+            content = SignalBuilder(
+              signal: _liveActivity.changed,
+              builder: (context) {
+                final st = _liveActivity.state;
+                final showIsland =
+                    st.active && st.sessionId.isNotEmpty && _liveActivity.activeSessionId != st.sessionId;
+                return Column(
+                  children: [
+                    if (showIsland)
+                      LiveIslandBar(
+                        controller: _liveActivity,
+                        onOpenSession: (sid) => unawaited(_openSessionById(sid)),
+                        onQuickApprove: (sid) => unawaited(_handleNotificationQuickAction('approve', sid)),
+                      ),
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeTop: showIsland,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
           }
-          return SignalBuilder(
-            signal: _liveActivity.changed,
-            builder: (context) {
-              final st = _liveActivity.state;
-              final showIsland =
-                  st.active && st.sessionId.isNotEmpty && _liveActivity.activeSessionId != st.sessionId;
-              return Column(
-                children: [
-                  if (showIsland)
-                    LiveIslandBar(
-                      controller: _liveActivity,
-                      onOpenSession: (sid) => unawaited(_openSessionById(sid)),
-                      onQuickApprove: (sid) => unawaited(_handleNotificationQuickAction('approve', sid)),
-                    ),
-                  Expanded(
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeTop: showIsland,
-                      child: child ?? const SizedBox.shrink(),
-                    ),
-                  ),
-                ],
-              );
-            },
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
+            child: content,
           );
         },
         home: _showSplash

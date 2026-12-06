@@ -650,6 +650,7 @@ const AiChatContent: React.FC = () => {
             onOpenToSide={sessionPanes?.openToSide}
             onOpenOnSide={sessionPanes?.openOnSide}
             onOpenInFocus={sessionPanes?.openSessionInFocus}
+            quickNav={mainPages.quickNav}
           />
 
           {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}

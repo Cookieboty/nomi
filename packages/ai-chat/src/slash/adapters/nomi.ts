@@ -10,6 +10,7 @@ import {
   type DelegateCli,
 } from '../../services/delegateClient';
 import { gatewayStateSnapshot } from '../../services/nomiModel';
+import { setNextSwarm } from '../../services/swarmClient';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { notice } from '../cards';
 import type { AdapterInput, SlashActions, SlashCommand, SlashOutcome } from '../types';
@@ -135,10 +136,31 @@ export function nomiAdapter(input: AdapterInput): SlashCommand[] {
     hint: t('ui.slash-commands.name-request'),
     run: (a) => runAgent(a),
   });
+  const swarm = cmd({
+    name: 'swarm',
+    label: t('ui.slash-commands.swarm-title'),
+    description: t('ui.slash-commands.swarm-command-desc'),
+    source: 'builtin',
+    kind: 'native',
+    hint: t('ui.slash-commands.swarm-command-hint'),
+    run: (a) => {
+      const trimmed = a.trim();
+      if (trimmed.toLowerCase() === 'off') {
+        setNextSwarm(null);
+        return {
+          type: 'card',
+          card: notice(t('ui.slash-commands.swarm-title'), t('ui.slash-commands.swarm-cleared')),
+        };
+      }
+      setNextSwarm({ preferredCLIs: [] });
+      return trimmed ? { type: 'send', text: trimmed } : { type: 'noop' };
+    },
+  });
   // 紧挨 /help，空查询时不用滚过一整组内置命令才看得见
   return [
     ...(help ? [help] : []),
     agent,
+    swarm,
     ...rest,
     cmd({
       name: 'compact',

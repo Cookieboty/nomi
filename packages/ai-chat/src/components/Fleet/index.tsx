@@ -19,6 +19,8 @@ import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useDispatchNomi } from '../../hooks/useDispatchNomi';
+import { useDispatchSwarm } from '../../hooks/useDispatchSwarm';
+import { useSwarmClusters } from '../../hooks/useSwarm';
 import { requestOpenConversation, type ConversationStore } from '../../services/conversationStore';
 import {
   fleetApi,
@@ -41,6 +43,7 @@ import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
 
 import { agentTitle } from './AgentCard';
+import { DEV_MOCK_JOINABLES, DEV_MOCK_SWARM_CLUSTERS, IS_DEV_SWARM_PREVIEW } from './devMockSwarm';
 import styles from './Fleet.module.css';
 import { FleetIndicator } from './FleetIndicator';
 import type { IdleCloseError } from './FleetPage';
@@ -82,11 +85,23 @@ export const FleetNav: React.FC<{
   );
 };
 
-export function useFleetHost(collapsed: boolean) {
+export interface FleetTasksLink {
+  open: boolean;
+  needsYou: number;
+  running: number;
+  show: () => void;
+}
+
+export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
   const [open, setOpen] = useState(false);
+  const [initialView, setInitialView] = useState<'agents' | 'swarms'>('agents');
   const [mounted, setMounted] = useState(false);
   const [popover, setPopover] = useState(false);
+  const [devDemoOn, setDevDemoOn] = useState(IS_DEV_SWARM_PREVIEW);
   const { state, apply, reload } = useFleet(open || popover);
+  const realSwarmClusters = useSwarmClusters(true);
+  const usingDevMock = IS_DEV_SWARM_PREVIEW && devDemoOn && realSwarmClusters.length === 0;
+  const swarmClusters = usingDevMock ? DEV_MOCK_SWARM_CLUSTERS : realSwarmClusters;
   const sum = summarize(state);
   const ipc = useAiChatSelector(selectIpcClient) as IPCClient | undefined;
   /** Nomi 对话的名称（会话列表里的名字是文案 key 或用户起的名字） */
@@ -99,13 +114,14 @@ export function useFleetHost(collapsed: boolean) {
     [ipc],
   );
 
-  const show = useCallback(() => {
+  const show = useCallback((view: 'agents' | 'swarms' = 'agents') => {
+    setInitialView(view);
     setOpen(true);
     setMounted(true);
   }, []);
   const close = useCallback(() => setOpen(false), []);
   useEffect(() => {
-    const on = () => show();
+    const on = () => show('agents');
     window.addEventListener(OPEN_FLEET_EVENT, on);
     return () => window.removeEventListener(OPEN_FLEET_EVENT, on);
   }, [show]);
@@ -226,6 +242,11 @@ export function useFleetHost(collapsed: boolean) {
   /** 派出 Nomi（两种模式都有）：后台任务，由 Nomi 自己调度 */
   const dispatchNomiRaw = useDispatchNomi();
   const dispatchNomi = useCallback(() => dispatchNomiRaw(() => setOpen(false)), [dispatchNomiRaw]);
+  const dispatchSwarmRaw = useDispatchSwarm();
+  const dispatchSwarm = useCallback(
+    () => dispatchSwarmRaw(() => setOpen(false)),
+    [dispatchSwarmRaw],
+  );
   const setPolicy = useCallback(
     (mode: FleetPolicyMode) =>
       void fleetApi
@@ -308,21 +329,45 @@ export function useFleetHost(collapsed: boolean) {
       ) : null,
     [available, collapsed, open, sum.needsYou, sum.running, sum.level, show],
   );
+  const activeSwarmCount = swarmClusters.filter(
+    (c) => c.status === 'active' || c.status === 'paused' || c.status === 'merging',
+  ).length;
   const indicator = available ? (
     <FleetIndicator
       state={state}
-      onOpenBoard={show}
+      swarmClusterCount={activeSwarmCount}
+      onOpenBoard={() => show('agents')}
+      onOpenSwarms={() => show('swarms')}
+      onOpenTasks={tasksLink?.show}
+      tasksOpen={tasksLink?.open}
+      tasksRunning={tasksLink?.running}
+      tasksNeedsYou={tasksLink?.needsYou}
       onOpenChange={setPopover}
       boardOpen={open}
       chatName={chatName}
     />
   ) : null;
-  if (!available) return { nav: null, page: null, indicator: null, chatHidden: false, close };
+  if (!available) {
+    return {
+      nav: null,
+      page: null,
+      indicator: null,
+      chatHidden: false,
+      close,
+      summary: { open: false, needsYou: 0, running: 0, swarmCount: 0, show },
+    };
+  }
   const page = mounted ? (
     <div className={styles.main} hidden={!open} data-testid="fleet-main">
       <FleetPage
         active={open}
         state={state}
+        swarmClusters={swarmClusters}
+        devDemoAvailable={IS_DEV_SWARM_PREVIEW && realSwarmClusters.length === 0}
+        devDemoOn={usingDevMock}
+        devDemoJoinables={usingDevMock ? DEV_MOCK_JOINABLES : undefined}
+        onToggleDevDemo={() => setDevDemoOn((v) => !v)}
+        initialView={initialView}
         onBack={close}
         onOpenTab={openTab}
         onOpenTask={openTask}
@@ -337,9 +382,23 @@ export function useFleetHost(collapsed: boolean) {
         onSetAutoPause={setAutoPause}
         onSetPolicy={setPolicy}
         onDispatchNomi={() => void dispatchNomi()}
+        onDispatchSwarm={() => void dispatchSwarm()}
         onDispatch={isDev ? dispatchCli : undefined}
       />
     </div>
   ) : null;
-  return { nav, page, indicator, chatHidden: open, close };
+  return {
+    nav,
+    page,
+    indicator,
+    chatHidden: open,
+    close,
+    summary: {
+      open,
+      needsYou: sum.needsYou,
+      running: sum.running,
+      swarmCount: activeSwarmCount,
+      show,
+    },
+  };
 }

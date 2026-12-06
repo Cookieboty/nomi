@@ -496,12 +496,16 @@ void main() {
       await t.tap(find.byKey(const Key('project-filter-all')));
       await settle(t);
 
-      // Creating session with api allows explicit project-option-none
+      // Creating session with api allows explicit project-option-none after expanding picker
       await t.tap(find.byKey(const Key('new-session')));
       await settle(t, 12);
+      expect(find.byKey(const Key('project-option-none')), findsNothing);
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
       expect(find.byKey(const Key('project-option-none')), findsOneWidget);
       await t.tap(find.byKey(const Key('project-option-none')));
       await settle(t);
+      expect(find.byKey(const Key('project-option-none')), findsNothing);
       await t.tap(find.byKey(const Key('runtime-confirm')));
       await settle(t, 14);
       expect(created, hasLength(1));

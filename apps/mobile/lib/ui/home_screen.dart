@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/client.dart';
 import '../core/models.dart';
 import '../core/store.dart';
+import 'agents_board_screen.dart';
 import 'chrome.dart';
 import 'devices_screen.dart';
 import 'features_screen.dart';
@@ -17,6 +18,7 @@ import 'session_screen.dart';
 import 'sessions_screen.dart';
 import 'settings_screen.dart';
 import 'strings.dart';
+import 'tasks_screen.dart';
 import 'theme.dart';
 import 'transfer_scope.dart';
 import 'widgets.dart';
@@ -190,7 +192,7 @@ class WorkbenchTab extends StatelessWidget {
                             }
                           },
                         ),
-                        const SizedBox(height: Space.x3_5),
+                        const SizedBox(height: Space.x3),
                       ],
                       _HostOverviewCard(
                         hostName: hostLabel(client, s),
@@ -204,11 +206,27 @@ class WorkbenchTab extends StatelessWidget {
                         onOpenHost: () => push(context, const DeviceDetailScreen()),
                       ),
                       if (online) ...[
-                        const SizedBox(height: Space.x3_5),
+                        const SizedBox(height: Space.x3),
                         _HomeQuotaCard(client: client),
                       ],
-                      const SizedBox(height: Space.x5),
+                      const SizedBox(height: Space.x4),
                       SectionHeader(title: s.quickActionsGrid),
+                      _ToolCard(
+                        key: const Key('quick-agents-board'),
+                        icon: NomiIconData.binaryTree2,
+                        title: s.agentsBoardTitle,
+                        subtitle: s.agentsBoardCardSub,
+                        onTap: () => push(context, const AgentsBoardScreen()),
+                      ),
+                      const SizedBox(height: Space.x2),
+                      _ToolCard(
+                        key: const Key('quick-tasks'),
+                        icon: NomiIconData.clock,
+                        title: s.tasksCenterTitle,
+                        subtitle: s.tasksCenterCardSub,
+                        onTap: () => push(context, const TasksScreen()),
+                      ),
+                      const SizedBox(height: Space.x2),
                       _ToolCard(
                         key: const Key('quick-transfer'),
                         icon: NomiIconData.fileUpload,
@@ -216,7 +234,7 @@ class WorkbenchTab extends StatelessWidget {
                         subtitle: s.transferCardSub,
                         onTap: () => push(context, const FileTransferScreen()),
                       ),
-                      const SizedBox(height: Space.x2_5),
+                      const SizedBox(height: Space.x2),
                       _ToolCard(
                         key: const Key('quick-sync'),
                         icon: NomiIconData.refresh,
@@ -224,7 +242,7 @@ class WorkbenchTab extends StatelessWidget {
                         subtitle: syncSubtitle,
                         onTap: () => push(context, const TaskSyncScreen()),
                       ),
-                      const SizedBox(height: Space.x5),
+                      const SizedBox(height: Space.x4),
                       GroupedSection(
                         header: s.connectionAndAlerts,
                         padded: false,
@@ -284,28 +302,28 @@ class _PendingApprovalsBanner extends StatelessWidget {
       onTap: onTap,
       color: c.accentSoft,
       borderColor: c.accent.withValues(alpha: 0.35),
-      padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x3),
+      padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(Radii.sm)),
+            width: Sizes.cardIconTile,
+            height: Sizes.cardIconTile,
+            decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(Radii.xs + 2)),
             alignment: Alignment.center,
-            child: NomiIcon(NomiIconData.listCheck, size: IconSizes.md, color: c.onAccent),
+            child: NomiIcon(NomiIconData.listCheck, size: IconSizes.sm, color: c.onAccent),
           ),
-          const SizedBox(width: Space.x3),
+          const SizedBox(width: Space.x2_5),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(s.pendingApprovalsBanner(count), style: t.bodyStrong.copyWith(color: c.accentText)),
+                Text(s.pendingApprovalsBanner(count), style: t.rowTitle.copyWith(color: c.accentText, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 1),
                 Text(s.pendingApprovalsTap, style: t.footnote),
               ],
             ),
           ),
-          NomiIcon(NomiIconData.chevronRight, size: IconSizes.md, color: c.accentText),
+          NomiIcon(NomiIconData.chevronRight, size: IconSizes.sm, color: c.accentText),
         ],
       ),
     );
@@ -341,7 +359,7 @@ class _HostOverviewCard extends StatelessWidget {
     final t = context.type;
     return AppCard(
       key: const Key('agents-card'),
-      padding: const EdgeInsets.all(Space.x4),
+      padding: const EdgeInsets.all(Space.x3_5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -349,7 +367,7 @@ class _HostOverviewCard extends StatelessWidget {
             onTap: onOpenHost,
             borderRadius: BorderRadius.circular(Radii.sm),
             child: Padding(
-              padding: const EdgeInsets.only(bottom: Space.x3),
+              padding: const EdgeInsets.only(bottom: Space.x2_5),
               child: Row(
                 children: [
                   Expanded(
@@ -368,7 +386,7 @@ class _HostOverviewCard extends StatelessWidget {
             ),
           ),
           Container(height: Sizes.hairline, color: c.separator),
-          const SizedBox(height: Space.x3),
+          const SizedBox(height: Space.x2_5),
           Row(
             children: [
               Expanded(
@@ -433,7 +451,7 @@ class _MetricTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.sm),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x2_5),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x2),
         decoration: BoxDecoration(
           color: c.surfaceMuted,
           borderRadius: BorderRadius.circular(Radii.sm),
@@ -476,22 +494,22 @@ class _ToolCard extends StatelessWidget {
     final t = context.type;
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x3),
+      padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
       child: Row(
         children: [
           Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.sm)),
+            width: Sizes.cardIconTile,
+            height: Sizes.cardIconTile,
+            decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.xs + 2)),
             alignment: Alignment.center,
-            child: NomiIcon(icon, size: IconSizes.md, color: c.accent),
+            child: NomiIcon(icon, size: IconSizes.sm, color: c.accent),
           ),
-          const SizedBox(width: Space.x3),
+          const SizedBox(width: Space.x2_5),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: t.rowTitle.copyWith(fontWeight: FontWeight.w600)),
+                Text(title, style: t.rowTitle),
                 const SizedBox(height: 2),
                 Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.footnote),
               ],
@@ -563,22 +581,22 @@ class _HomeQuotaCardState extends State<_HomeQuotaCard> {
       return AppCard(
         key: const Key('home-quota-card'),
         onTap: () => unawaited(showQuotaSheet(context, client: widget.client)),
-        padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x3),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
         child: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.sm)),
+              width: Sizes.cardIconTile,
+              height: Sizes.cardIconTile,
+              decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.xs + 2)),
               alignment: Alignment.center,
               child: NomiIcon(NomiIconData.sparkles, size: IconSizes.sm, color: c.accentText),
             ),
-            const SizedBox(width: Space.x3),
+            const SizedBox(width: Space.x2_5),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.quotaTitle, style: t.rowTitle.copyWith(fontWeight: FontWeight.w600)),
+                  Text(s.quotaTitle, style: t.rowTitle),
                   const SizedBox(height: 2),
                   Text(s.quotaSub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.footnote),
                 ],
@@ -594,7 +612,7 @@ class _HomeQuotaCardState extends State<_HomeQuotaCard> {
     return AppCard(
       key: const Key('home-quota-card'),
       onTap: () => unawaited(showQuotaSheet(context, client: widget.client)),
-      padding: const EdgeInsets.all(Space.x3_5),
+      padding: const EdgeInsets.all(Space.x3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -663,7 +681,7 @@ class _HomeQuotaSummaryRow extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   entry.plan,
-                  style: t.caption.copyWith(color: c.accentText, fontSize: 10.5, fontWeight: FontWeight.w600),
+                  style: t.caption.copyWith(color: c.accentText, fontSize: 10, fontWeight: FontWeight.w600),
                 ),
               ],
             ],

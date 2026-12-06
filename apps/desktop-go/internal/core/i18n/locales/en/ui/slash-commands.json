@@ -186,5 +186,9 @@
   "ui.slash-commands.bg-command-desc": "Send this request directly to the background task queue without blocking chat",
   "ui.slash-commands.bg-command-hint": "<background task goal>",
   "ui.slash-commands.bg-usage-title": "Background task (/bg)",
-  "ui.slash-commands.bg-usage-body": "Usage: /bg <task description>. Creates a background task immediately and posts the result back into this chat once done."
+  "ui.slash-commands.bg-usage-body": "Usage: /bg <task description>. Creates a background task immediately and posts the result back into this chat once done.",
+  "ui.slash-commands.swarm-title": "Form a swarm",
+  "ui.slash-commands.swarm-command-desc": "Enable multi-agent swarm collaboration (/swarm <request> to launch, /swarm off to cancel)",
+  "ui.slash-commands.swarm-command-hint": "[request | off]",
+  "ui.slash-commands.swarm-cleared": "Cancelled swarm mode and returned to normal chat."
 }

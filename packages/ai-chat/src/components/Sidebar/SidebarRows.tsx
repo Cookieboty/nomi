@@ -1,5 +1,7 @@
-import { t, Icon, useLocale } from '@nomi-ai/ui';
+import { t, Icon, Tooltip, useLocale } from '@nomi-ai/ui';
 import {
+  IconBellRinging as SwarmNotifyIcon,
+  IconBinaryTree2 as SwarmIcon,
   IconDots as Ellipsis,
   IconPinned as Pin,
   IconPinnedOff as PinOff,
@@ -10,6 +12,7 @@ import { type RowComponentProps } from 'react-window';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import type { SwarmJoinableSession, SwarmSummary } from '../../services/swarmClient';
 import type { ConversationBackend } from '../../types/chat';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
@@ -155,6 +158,9 @@ const ThreadItemImpl: React.FC<{
    * 换底座（接管 / 切回 Nomi）时图标跟着换。
    */
   backend?: ConversationBackend;
+  swarm?: SwarmSummary;
+  joinable?: boolean;
+  unreadSwarmNotifyCount?: number;
   style?: React.CSSProperties;
 }> = ({
   c,
@@ -172,6 +178,9 @@ const ThreadItemImpl: React.FC<{
   onPeek,
   onDragPointerDown,
   backend,
+  swarm,
+  joinable = false,
+  unreadSwarmNotifyCount = 0,
   style,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
@@ -264,17 +273,61 @@ const ThreadItemImpl: React.FC<{
                     : t('ui.foundation.done')}
           </span>
         )}
-        {/* 行尾只剩置顶标记（底座图标常驻在行首，不再重复）；悬停时让位给行内操作 */}
-        {c.pinnedAt ? (
+        {/* 行尾：跨对话通知、蜂群徽标与置顶标记；悬停时让位给行内操作 */}
+        {c.pinnedAt || swarm || joinable || unreadSwarmNotifyCount > 0 ? (
           <span className={styles.threadTail}>
-            <span
-              className={styles.threadPin}
-              data-testid="thread-pinned"
-              title={t('ui.knowledge-local.pinned-state')}
-            >
-              <Icon icon={Pin} size={12} />
-              <span className={styles.srOnly}>{t('ui.knowledge-local.pinned-state')}</span>
-            </span>
+            {unreadSwarmNotifyCount > 0 && (
+              <span
+                className={styles.threadSwarmNotify}
+                title={t('ui.session-workspace.swarm-inbox-sidebar-badge', unreadSwarmNotifyCount)}
+                data-testid="thread-swarm-notify-badge"
+              >
+                <Icon icon={SwarmNotifyIcon} size={12} />
+                <span>{unreadSwarmNotifyCount}</span>
+              </span>
+            )}
+            {swarm && (
+              <span
+                className={styles.threadSwarm}
+                data-active={swarm.status === 'active' || undefined}
+                data-testid="thread-swarm-badge"
+              >
+                <Icon icon={SwarmIcon} size={12} />
+                {swarm.status === 'active' && swarm.activeWorkerCount > 0 ? (
+                  <span>
+                    {t('ui.session-workspace.swarm-sidebar-badge-active', swarm.activeWorkerCount)}
+                  </span>
+                ) : (
+                  <span className={styles.srOnly}>
+                    {t('ui.session-workspace.swarm-sidebar-badge')}
+                  </span>
+                )}
+              </span>
+            )}
+            {!swarm && joinable && (
+              <Tooltip content={t('ui.session-workspace.swarm-joinable-badge-tip')}>
+                <span
+                  className={styles.threadSwarmJoinable}
+                  aria-label={t('ui.session-workspace.swarm-joinable-tag')}
+                  data-testid="thread-swarm-joinable-badge"
+                >
+                  <Icon icon={SwarmIcon} size={12} />
+                  <span className={styles.srOnly}>
+                    {t('ui.session-workspace.swarm-joinable-tag')}
+                  </span>
+                </span>
+              </Tooltip>
+            )}
+            {c.pinnedAt && (
+              <span
+                className={styles.threadPin}
+                data-testid="thread-pinned"
+                title={t('ui.knowledge-local.pinned-state')}
+              >
+                <Icon icon={Pin} size={12} />
+                <span className={styles.srOnly}>{t('ui.knowledge-local.pinned-state')}</span>
+              </span>
+            )}
           </span>
         ) : (
           <span />
@@ -315,6 +368,12 @@ export type VirtualProps = {
   onDragPointerDown?: (id: string, e: React.PointerEvent) => void;
   /** 会话 id → 这一行实际使用的底座（行标题左侧常驻图标） */
   backends?: ReadonlyMap<string, ConversationBackend>;
+  /** 会话 id → 关联的蜂群摘要 */
+  swarms?: ReadonlyMap<string, SwarmSummary>;
+  /** 会话 id → 已标记可被蜂群待命的会话 */
+  swarmJoinables?: ReadonlyMap<string, SwarmJoinableSession>;
+  /** 会话 id → 未读跨对话通知数 */
+  swarmInboxCounts?: ReadonlyMap<string, number>;
 };
 
 /** react-window 2 already memoizes rowComponent (shallow props compare); no extra memo here. */
@@ -336,6 +395,9 @@ export const VirtualRow = ({
   onPeek,
   onDragPointerDown,
   backends,
+  swarms,
+  swarmJoinables,
+  swarmInboxCounts,
   ariaAttributes,
 }: RowComponentProps<VirtualProps>) => {
   const c = items[index]!;
@@ -357,6 +419,9 @@ export const VirtualRow = ({
         onPeek={onPeek}
         onDragPointerDown={onDragPointerDown}
         backend={backends?.get(c.id)}
+        swarm={c.tabId ? undefined : swarms?.get(c.id)}
+        joinable={c.tabId ? false : Boolean(swarmJoinables?.has(c.id))}
+        unreadSwarmNotifyCount={c.tabId ? 0 : (swarmInboxCounts?.get(c.id) ?? 0)}
       />
     </div>
   );

@@ -17,6 +17,7 @@ import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
 import { useSessionPanes } from '../../contexts/SessionPanesContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useChatMode } from '../../hooks/useChatMode';
+import { useSwarmJoinables } from '../../hooks/useSwarm';
 import { api } from '../../services/api';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -27,6 +28,7 @@ import {
 import { updateManagedConversationMeta } from '../../services/managedMainChat';
 import { sessionPlace } from '../../services/projects';
 import { clearNomiAutoTitle } from '../../services/sessionTitle';
+import { swarmClient } from '../../services/swarmClient';
 import { cliTranscriptKey } from '../../services/transcriptView';
 import type { ConversationBackend } from '../../types/chat';
 import type { ConvMessage } from '../../types/conversation';
@@ -101,6 +103,7 @@ export const SessionTitle: React.FC<{
   onExport?: (id: string) => void;
 }> = ({ onFork, onExport }) => {
   const s = useCurrentSession();
+  const swarmJoinables = useSwarmJoinables();
   const tabs = useHarnessTabs();
   const ipc = useAiChatSelector(selectIpcClient) as IPCClient | undefined;
   // 主区的会话面板：「向右打开」把当前会话放到右边，左边不动
@@ -223,6 +226,17 @@ export const SessionTitle: React.FC<{
           }
           onDismiss={() => setAt(null)}
           onRename={() => void rename()}
+          joinable={Boolean(s.id && swarmJoinables.has(s.id))}
+          onToggleJoinable={
+            !s.tabId && s.id && swarmClient.available()
+              ? () => {
+                  const id = s.id!;
+                  void swarmClient
+                    .setJoinable({ conversationId: id, joinable: !swarmJoinables.has(id) })
+                    .catch(() => undefined);
+                }
+              : undefined
+          }
           onFork={
             s.id && onFork && !(s.backend && isInteractiveOnly(s.backend))
               ? () => onFork(s.id!)

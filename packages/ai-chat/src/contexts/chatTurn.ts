@@ -44,8 +44,7 @@ export interface ConversationTurn {
   ) => Promise<void>;
 }
 
-export function openTurn(client: IPCClient): ConversationTurn {
-  const convoId = client.ensureConversationId?.() ?? client.currentConversationId?.();
+function buildTurn(client: IPCClient, convoId: string | undefined): ConversationTurn {
   const meta = convoId ? client.conversationStore?.()?.get(convoId) : undefined;
   return {
     convoId,
@@ -79,6 +78,16 @@ export function openTurn(client: IPCClient): ConversationTurn {
             )
         : undefined,
   };
+}
+
+export function openTurn(client: IPCClient): ConversationTurn {
+  const convoId = client.ensureConversationId?.() ?? client.currentConversationId?.();
+  return buildTurn(client, convoId);
+}
+
+/** 固定到指定目标会话（用于跨对话蜂群续接等后台唤醒回合，不改写当前激活会话） */
+export function openTurnFor(client: IPCClient, targetConvoId: string): ConversationTurn {
+  return buildTurn(client, targetConvoId);
 }
 
 /**

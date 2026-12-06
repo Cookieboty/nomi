@@ -169,4 +169,6 @@ type CreateTabOpts struct {
 	Messages             []any
 	Delegation           *TabDelegationOpts
 	Subagent             *SubagentRef
+	SwarmID              string
+	SwarmWorker          string
 }

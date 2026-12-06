@@ -154,6 +154,20 @@ var methods = []struct {
 	{"sessions.image.get", StatusReady, "分块读取会话内的 chat-asset 图片"},
 	{"quota.list", StatusReady, "读取 Antigravity / Claude / Codex / Grok 订阅额度缓存"},
 	{"quota.refresh", StatusReady, "按需刷新单个或全部订阅底座的实时额度"},
+	{"fleet.state", StatusReady, "读取 Agents 看板运行态、内存守护与调度策略"},
+	{"fleet.control", StatusReady, "控制 Agent 暂停 / 继续 / 归档与内存守护 / 并发策略"},
+	{"swarm.overview", StatusReady, "读取全局蜂群多主 Nomi 编组拓扑、轨迹与可被蜂群待命会话"},
+	{"swarm.session", StatusReady, "读取单个会话的蜂群快照、可被蜂群状态、跨主收件箱与单会话拓扑"},
+	{"swarm.setJoinable", StatusReady, "切换指定主对话「可被蜂群」待命状态"},
+	{"swarm.control", StatusReady, "控制活跃蜂群暂停全部 / 恢复全部 / 停止 / 合并 worktree"},
+	{"swarm.post", StatusReady, "向指定蜂群共享消息板插话并按需唤醒成员"},
+	{"swarm.linkPeer", StatusReady, "联结或取消联结另一主 Nomi 对话"},
+	{"swarm.notifyPeer", StatusReady, "向联结或可被蜂群的对端对话发送跨主通知或自动续接"},
+	{"swarm.ackNotification", StatusReady, "确认或忽略跨主通知，并可选直接唤醒目标对话续接"},
+	{"tasks.list", StatusReady, "列出后台与定时持续任务"},
+	{"tasks.detail", StatusReady, "查看指定任务的运行日志轨迹与详情"},
+	{"tasks.create", StatusReady, "新建 Nomi 后台 / 定时持续任务（仅绑定已授权项目）"},
+	{"tasks.command", StatusReady, "对持续任务执行运行 / 暂停 / 恢复 / 取消 / 验收 / 审批 / 归档"},
 	{"relay.info", StatusReady, "可选自托管中继的地址（手机在局域网 / 自建通道上连着时记下，离开后经中继连回来）"},
 	{"push.get", StatusReady, "读取后台 ntfy 推送设置与状态（不含令牌）"},
 	{"push.set", StatusReady, "手机端配置后台 ntfy 推送（令牌存电脑系统钥匙串）"},
@@ -328,6 +342,34 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doQuotaList(ctx)
 	case "quota.refresh":
 		return s.doQuotaRefresh(ctx, params)
+	case "fleet.state":
+		return s.doFleetState(ctx)
+	case "fleet.control":
+		return s.doFleetControl(ctx, params)
+	case "swarm.overview":
+		return s.doSwarmOverview(ctx)
+	case "swarm.session":
+		return s.doSwarmSession(ctx, params)
+	case "swarm.setJoinable":
+		return s.doSwarmSetJoinable(ctx, params)
+	case "swarm.control":
+		return s.doSwarmControl(ctx, params)
+	case "swarm.post":
+		return s.doSwarmPost(ctx, params)
+	case "swarm.linkPeer":
+		return s.doSwarmLinkPeer(ctx, params)
+	case "swarm.notifyPeer":
+		return s.doSwarmNotifyPeer(ctx, params)
+	case "swarm.ackNotification":
+		return s.doSwarmAckNotification(ctx, params)
+	case "tasks.list":
+		return s.doTasksList(ctx)
+	case "tasks.detail":
+		return s.doTasksDetail(ctx, params)
+	case "tasks.create":
+		return s.doTasksCreate(ctx, params)
+	case "tasks.command":
+		return s.doTasksCommand(ctx, params)
 	case "relay.info":
 		return s.relayInfo(*dev), nil
 	case "push.get":

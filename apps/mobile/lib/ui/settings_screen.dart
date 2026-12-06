@@ -78,7 +78,7 @@ class SettingsTab extends StatelessWidget {
                         ),
                       ),
                       _ThemeRow(prefs: scope.prefs),
-                      const SizedBox(height: Space.x5),
+                      const SizedBox(height: Space.x4),
                     ],
                   ),
                 ),
@@ -205,7 +205,7 @@ class SettingsTab extends StatelessWidget {
                     side: BorderSide(color: online ? c.danger.withValues(alpha: 0.35) : c.border),
                     minimumSize: const Size(double.infinity, Sizes.button),
                   ),
-                  icon: NomiIcon(NomiIconData.deviceMobileOff, size: IconSizes.md, color: online ? c.danger : c.textTertiary),
+                  icon: NomiIcon(NomiIconData.deviceMobileOff, size: IconSizes.sm, color: online ? c.danger : c.textTertiary),
                   label: Text(s.revokeThisPhone),
                 ),
               ),
@@ -291,7 +291,7 @@ class _ThemeTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: Motion.of(context, Motion.fast),
         curve: Motion.fluid,
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x3),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: Space.x2_5),
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : c.surface,
           borderRadius: BorderRadius.circular(Radii.md),
@@ -302,16 +302,16 @@ class _ThemeTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 26,
+              height: 26,
               decoration: BoxDecoration(
                 color: selected ? c.accent : c.surfaceMuted,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: NomiIcon(icon, size: IconSizes.sm, color: selected ? c.onAccent : c.textSecondary),
+              child: NomiIcon(icon, size: IconSizes.xs, color: selected ? c.onAccent : c.textSecondary),
             ),
-            const SizedBox(height: Space.x2),
+            const SizedBox(height: Space.x1_5),
             Text(
               title,
               maxLines: 1,

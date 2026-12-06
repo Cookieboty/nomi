@@ -231,7 +231,7 @@ func (o *Orchestrator) CreateTabWithOpts(opts CreateTabOpts) *util.Obj {
 	if !isBackend(backend) || backend == "nomi" {
 		throw(i18n.T("electron.common.new-tabs-can-only-use-a-coding-agent"))
 	}
-	if builtin.InteractiveOnly(backend) && (opts.Delegation != nil || opts.Subagent != nil) {
+	if builtin.InteractiveOnly(backend) && (opts.Delegation != nil || opts.Subagent != nil || opts.SwarmID != "") {
 		throw(i18n.T("electron.common.cli-interactive-only-no-delegate", backendTitle(backend)))
 	}
 	if builtin.InteractiveOnly(backend) && opts.CliSessionID == "" && len(opts.Messages) > 0 {
@@ -328,7 +328,7 @@ func (o *Orchestrator) CreateTabWithOpts(opts CreateTabOpts) *util.Obj {
 			title = baseTitle
 		}
 	}
-	internalBypass := opts.Delegation != nil || opts.Subagent != nil
+	internalBypass := opts.Delegation != nil || opts.Subagent != nil || opts.SwarmID != ""
 	explicit := cli.IsPermissionMode(opts.PermissionMode) && (opts.PermissionMode != "bypass" || internalBypass)
 	mode := o.newTabModeLocked()
 	if builtin.InteractiveOnly(backend) && mode == "bypass" {
@@ -371,6 +371,12 @@ func (o *Orchestrator) CreateTabWithOpts(opts CreateTabOpts) *util.Obj {
 		}
 		d.Set("approvals", util.NewObj("asked", 0.0, "denied", 0.0, "timedOut", 0.0))
 		tab.Set("delegation", d)
+	}
+	if opts.SwarmID != "" {
+		tab.Set("swarmId", opts.SwarmID)
+	}
+	if opts.SwarmWorker != "" {
+		tab.Set("swarmWorker", opts.SwarmWorker)
 	}
 	// subagentOf：接着某个子代理自己的会话往下说的标签（orchestrator_subagent.go），子任务侧栏按它找回来
 	if so := opts.Subagent; so != nil && so.TabID != "" {

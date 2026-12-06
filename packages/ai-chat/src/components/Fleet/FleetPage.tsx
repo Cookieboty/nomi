@@ -2,6 +2,7 @@ import { isBuiltinCliId, type BuiltinCliId } from '@nomi-ai/cli-catalog';
 import { brand } from '@nomi-ai/types';
 import { Button, Checkbox, EmptyState, Icon, Select, Switch, t, useLocale } from '@nomi-ai/ui';
 import {
+  IconBinaryTree2 as SwarmIcon,
   IconFolder as Folder,
   IconSearch as Search,
   IconAdjustmentsHorizontal as SlidersHorizontal,
@@ -9,6 +10,7 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useSwarmJoinables } from '../../hooks/useSwarm';
 import {
   dirName,
   FLEET_COLUMNS,
@@ -22,6 +24,7 @@ import {
   type FleetPolicyMode,
   type FleetState,
 } from '../../services/fleetClient';
+import type { SwarmCluster, SwarmJoinableSession } from '../../services/swarmClient';
 import { delegateAlias, fleetAgentAliasId, fleetDelegatedPeers } from '../../utils/delegateAlias';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { FEATURE_ICONS } from '../AppIcons';
@@ -31,6 +34,8 @@ import { EndpointIcon } from '../EndpointIcon';
 import { AgentCard, agentTitle, type CardActions } from './AgentCard';
 import board from './Board.module.css';
 import styles from './Fleet.module.css';
+import swarmStyles from './FleetSwarm.module.css';
+import { FleetSwarmClusters } from './FleetSwarmClusters';
 
 const backendName = (b: string) => (isBuiltinCliId(b) ? t(ENDPOINT_NAME[b]) : b);
 
@@ -319,8 +324,19 @@ export const FleetPage: React.FC<
     onSetPolicy?: (mode: FleetPolicyMode) => void;
     /** 还没有会话时的主操作：派出 Nomi（后台任务，由 Nomi 自己调度） */
     onDispatchNomi?: () => void;
+    /** 派出多 Agent 蜂群 */
+    onDispatchSwarm?: () => void;
     /** 只在 CLI 模式下有：直接开一个独立 CLI 会话 */
     onDispatch?: (backend: BuiltinCliId) => void;
+    /** 聚合的蜂群编组与调用轨迹 */
+    swarmClusters?: readonly SwarmCluster[];
+    /** 外部请求打开的默认子视图 */
+    initialView?: 'agents' | 'swarms';
+    /** dev 环境蜂群拓扑演示切换 */
+    devDemoAvailable?: boolean;
+    devDemoOn?: boolean;
+    devDemoJoinables?: readonly SwarmJoinableSession[];
+    onToggleDevDemo?: () => void;
   } & CardActions
 > = ({
   active,
@@ -331,13 +347,30 @@ export const FleetPage: React.FC<
   onSetAutoPause,
   onSetPolicy,
   onDispatchNomi,
+  onDispatchSwarm,
   onDispatch,
+  swarmClusters = [],
+  initialView = 'agents',
+  devDemoAvailable = false,
+  devDemoOn = false,
+  devDemoJoinables,
+  onToggleDevDemo,
   ...actions
 }) => {
   const locale = useLocale();
+  const swarmJoinablesMap = useSwarmJoinables();
+  const swarmJoinables = useMemo(() => {
+    const live = [...swarmJoinablesMap.values()];
+    return live.length > 0 ? live : (devDemoJoinables ?? []);
+  }, [swarmJoinablesMap, devDemoJoinables]);
+  const [view, setView] = useState<'agents' | 'swarms'>(initialView);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [backend, setBackend] = useState('all');
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView, active]);
 
   useEffect(() => {
     if (!active) return;
@@ -407,6 +440,16 @@ export const FleetPage: React.FC<
           </p>
         </div>
         <span className={board.headSpacer} />
+        {onDispatchSwarm && agents.length > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="fleet-head-dispatch-swarm"
+            onClick={onDispatchSwarm}
+          >
+            {t('ui.cli-monitor.fleet-dispatch-swarm')}
+          </Button>
+        )}
         {state && onSetAutoPause && agents.length > 0 && (
           <span className={board.autoPause}>
             <Switch
@@ -423,97 +466,185 @@ export const FleetPage: React.FC<
       {state && <GovernorNotice state={state} titleOf={titleOf} />}
 
       <div className={board.panel}>
-        {agents.length > 0 && (
-          <div className={board.toolbar}>
-            <div
-              className={board.chips}
-              role="group"
-              aria-label={t('ui.cli-monitor.fleet-filters')}
+        <div className={board.toolbar}>
+          <div
+            className={swarmStyles.viewSwitch}
+            role="group"
+            aria-label={t('ui.cli-monitor.fleet-board')}
+          >
+            <button
+              type="button"
+              className={swarmStyles.viewTab}
+              aria-pressed={view === 'agents'}
+              onClick={() => setView('agents')}
+              data-testid="fleet-view-agents"
             >
-              {(['all', ...FLEET_COLUMNS.map((c) => c.key)] as Filter[]).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={board.chip}
-                  aria-pressed={filter === k}
-                  onClick={() => setFilter(k)}
-                  data-testid={`fleet-filter-${k}`}
-                >
-                  {k === 'all'
-                    ? t('ui.providers-schedule.all')
-                    : t(FLEET_COLUMNS.find((c) => c.key === k)!.label)}
-                  <span className={board.chipCount}>{counts[k]}</span>
-                </button>
-              ))}
-            </div>
-            <span className={board.headSpacer} />
-            <label className={board.search}>
-              <Icon icon={Search} size={14} />
-              <input
-                className={board.searchInput}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('ui.cli-monitor.fleet-search')}
-                aria-label={t('ui.cli-monitor.fleet-search')}
-                data-testid="fleet-search"
+              <span>{t('ui.cli-monitor.fleet-view-agents')}</span>
+              {agents.length > 0 && <span className={board.chipCount}>{agents.length}</span>}
+            </button>
+            <button
+              type="button"
+              className={swarmStyles.viewTab}
+              aria-pressed={view === 'swarms'}
+              onClick={() => setView('swarms')}
+              data-testid="fleet-view-swarms"
+            >
+              <Icon icon={SwarmIcon} size={14} />
+              <span>{t('ui.cli-monitor.fleet-view-swarms')}</span>
+              {swarmClusters.length > 0 && (
+                <span className={board.chipCount}>{swarmClusters.length}</span>
+              )}
+            </button>
+          </div>
+          {devDemoAvailable && onToggleDevDemo && (
+            <button
+              type="button"
+              className={swarmStyles.devDemoBtn}
+              aria-pressed={devDemoOn}
+              onClick={onToggleDevDemo}
+              data-testid="fleet-dev-demo-toggle"
+            >
+              {devDemoOn
+                ? t('ui.cli-monitor.fleet-dev-demo-on')
+                : t('ui.cli-monitor.fleet-dev-demo-off')}
+            </button>
+          )}
+          {view === 'agents' && agents.length > 0 && (
+            <>
+              <div
+                className={board.chips}
+                role="group"
+                aria-label={t('ui.cli-monitor.fleet-filters')}
+              >
+                {(['all', ...FLEET_COLUMNS.map((c) => c.key)] as Filter[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={board.chip}
+                    aria-pressed={filter === k}
+                    onClick={() => setFilter(k)}
+                    data-testid={`fleet-filter-${k}`}
+                  >
+                    {k === 'all'
+                      ? t('ui.providers-schedule.all')
+                      : t(FLEET_COLUMNS.find((c) => c.key === k)!.label)}
+                    <span className={board.chipCount}>{counts[k]}</span>
+                  </button>
+                ))}
+              </div>
+              <span className={board.headSpacer} />
+              <label className={board.search}>
+                <Icon icon={Search} size={14} />
+                <input
+                  className={board.searchInput}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('ui.cli-monitor.fleet-search')}
+                  aria-label={t('ui.cli-monitor.fleet-search')}
+                  data-testid="fleet-search"
+                />
+              </label>
+              <Select
+                size="sm"
+                className={board.typeSelect}
+                value={backend}
+                onChange={(e) => setBackend(e.target.value)}
+                aria-label={t('ui.providers-schedule.task-category-all')}
+                options={[
+                  { value: 'all', label: t('ui.providers-schedule.task-category-all') },
+                  ...backends.map((b) => ({ value: b, label: t(ENDPOINT_NAME[b]) })),
+                ]}
+                data-testid="fleet-type"
               />
-            </label>
-            <Select
+            </>
+          )}
+        </div>
+
+        {view === 'agents' && swarmClusters.length > 0 && (
+          <div className={swarmStyles.swarmBanner} data-testid="fleet-swarm-banner">
+            <span className={swarmStyles.swarmBannerLead}>
+              <span className={swarmStyles.swarmBannerIcon} aria-hidden>
+                <Icon icon={SwarmIcon} size={15} />
+              </span>
+              <span>
+                {t(
+                  'ui.cli-monitor.fleet-swarms-banner',
+                  swarmClusters.length,
+                  swarmClusters.reduce((s, c) => s + c.nomiCount, 0),
+                  swarmClusters.reduce((s, c) => s + c.workerCount, 0),
+                )}
+              </span>
+            </span>
+            <Button
               size="sm"
-              className={board.typeSelect}
-              value={backend}
-              onChange={(e) => setBackend(e.target.value)}
-              aria-label={t('ui.providers-schedule.task-category-all')}
-              options={[
-                { value: 'all', label: t('ui.providers-schedule.task-category-all') },
-                ...backends.map((b) => ({ value: b, label: t(ENDPOINT_NAME[b]) })),
-              ]}
-              data-testid="fleet-type"
-            />
+              variant="ghost"
+              onClick={() => setView('swarms')}
+              data-testid="fleet-swarm-banner-open"
+            >
+              {t('ui.cli-monitor.fleet-swarms-view-trace')}
+            </Button>
           </div>
         )}
 
-        {!state ? null : !agents.length ? (
-          <EmptyState
-            className={board.emptyState}
-            icon={SquareTerminal}
-            title={t(
-              onDispatch ? 'ui.cli-monitor.fleet-dispatch' : 'ui.cli-monitor.fleet-dispatch-agents',
-              brand.appName,
-            )}
-            description={t(
-              onDispatch
-                ? 'ui.cli-monitor.fleet-dispatch-hint'
-                : 'ui.cli-monitor.fleet-dispatch-agents-hint',
-              brand.appName,
-            )}
-            action={
-              onDispatchNomi || onDispatch ? (
-                <DispatchCli onDispatchNomi={onDispatchNomi} onDispatch={onDispatch} />
-              ) : undefined
-            }
-            data-testid="fleet-empty"
+        {view === 'swarms' ? (
+          <FleetSwarmClusters
+            clusters={swarmClusters}
+            joinables={swarmJoinables}
+            onOpenChat={actions.onOpenChat}
+            onOpenTab={actions.onOpenTab}
+            onDispatchSwarm={onDispatchSwarm}
           />
-        ) : visible.length ? (
-          <ul className={board.grid} data-testid="fleet-grid">
-            {visible.map((a) => (
-              <AgentCard
-                key={a.id}
-                a={a}
-                {...actions}
-                parentTitle={titleOf}
-                peers={delegatedPeers}
-              />
-            ))}
-          </ul>
         ) : (
-          <p className={board.empty} data-testid="fleet-empty">
-            {t('ui.cli-monitor.fleet-filter-empty')}
-          </p>
-        )}
+          <>
+            {!state ? null : !agents.length ? (
+              <EmptyState
+                className={board.emptyState}
+                icon={SquareTerminal}
+                title={t(
+                  onDispatch
+                    ? 'ui.cli-monitor.fleet-dispatch'
+                    : 'ui.cli-monitor.fleet-dispatch-agents',
+                  brand.appName,
+                )}
+                description={t(
+                  onDispatch
+                    ? 'ui.cli-monitor.fleet-dispatch-hint'
+                    : 'ui.cli-monitor.fleet-dispatch-agents-hint',
+                  brand.appName,
+                )}
+                action={
+                  onDispatchNomi || onDispatchSwarm || onDispatch ? (
+                    <DispatchCli
+                      onDispatchNomi={onDispatchNomi}
+                      onDispatchSwarm={onDispatchSwarm}
+                      onDispatch={onDispatch}
+                    />
+                  ) : undefined
+                }
+                data-testid="fleet-empty"
+              />
+            ) : visible.length ? (
+              <ul className={board.grid} data-testid="fleet-grid">
+                {visible.map((a) => (
+                  <AgentCard
+                    key={a.id}
+                    a={a}
+                    {...actions}
+                    parentTitle={titleOf}
+                    peers={delegatedPeers}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className={board.empty} data-testid="fleet-empty">
+                {t('ui.cli-monitor.fleet-filter-empty')}
+              </p>
+            )}
 
-        {state && agents.length > 0 && <PolicyBar state={state} onSetPolicy={onSetPolicy} />}
+            {state && agents.length > 0 && <PolicyBar state={state} onSetPolicy={onSetPolicy} />}
+          </>
+        )}
       </div>
 
       {state && <IdleList state={state} onCloseIdle={onCloseIdle} errors={idleErrors} />}

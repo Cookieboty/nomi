@@ -509,9 +509,9 @@ class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(Space.x4),
+    this.padding = const EdgeInsets.all(Space.x3_5),
     this.onTap,
-    this.radius = Radii.lg,
+    this.radius = Radii.md,
     this.color,
     this.borderColor,
     this.elevated = false,
@@ -605,12 +605,12 @@ class PageHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         back ? Space.x2 : (padded ? Space.page : 0),
-        Space.x2,
+        Space.x1_5,
         padded ? Space.page : 0,
-        Space.x2,
+        Space.x1_5,
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             if (back) ...[
@@ -643,7 +643,7 @@ class PageHeader extends StatelessWidget {
 
 /// A round white icon button with a soft shadow (scan, more, close).
 class RoundIconButton extends StatelessWidget {
-  const RoundIconButton({super.key, required this.icon, required this.onPressed, this.tooltip, this.size = 38});
+  const RoundIconButton({super.key, required this.icon, required this.onPressed, this.tooltip, this.size = 34});
   final NomiIconData icon;
   final VoidCallback? onPressed;
   final String? tooltip;
@@ -668,7 +668,7 @@ class RoundIconButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
-            child: Center(child: NomiIcon(icon, size: IconSizes.md, color: c.text)),
+            child: Center(child: NomiIcon(icon, size: IconSizes.sm, color: c.text)),
           ),
         ),
       ),
@@ -679,7 +679,7 @@ class RoundIconButton extends StatelessWidget {
 /// Scan-to-pair from anywhere: the result goes through the app's link handler, which asks
 /// before replacing the current computer.
 class ScanButton extends StatelessWidget {
-  const ScanButton({super.key, this.size = 36});
+  const ScanButton({super.key, this.size = 32});
   final double size;
   @override
   Widget build(BuildContext context) {
@@ -705,10 +705,15 @@ class SectionHeader extends StatelessWidget {
   final Widget? trailing;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Space.x1, 0, Space.x1, Space.x2_5),
+    padding: const EdgeInsets.fromLTRB(Space.x1, 0, Space.x1, Space.x2),
     child: Row(
       children: [
-        Expanded(child: Text(title, style: context.type.headline)),
+        Expanded(
+          child: Text(
+            title,
+            style: context.type.footnote.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2),
+          ),
+        ),
         ?trailing,
       ],
     ),
@@ -801,14 +806,14 @@ class GroupedSection extends StatelessWidget {
       rows.add(children[i]);
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(padded ? Space.page : 0, 0, padded ? Space.page : 0, Space.x5),
+      padding: EdgeInsets.fromLTRB(padded ? Space.page : 0, 0, padded ? Space.page : 0, Space.x4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (header != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.x1, 0, Space.x1, Space.x2),
-              child: Text(header!, style: t.footnote.copyWith(fontWeight: FontWeight.w600)),
+              child: Text(header!, style: t.footnote.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2)),
             ),
           AppCard(
             padding: EdgeInsets.zero,
@@ -850,7 +855,7 @@ class GroupedRow extends StatelessWidget {
   final String? subtitle;
 
   /// Hairline inset for rows that carry an icon tile.
-  static const iconInset = Space.x4 + 32 + Space.x3;
+  static const iconInset = Space.x3_5 + Sizes.iconTile + Space.x2_5;
 
   @override
   Widget build(BuildContext context) {
@@ -860,23 +865,27 @@ class GroupedRow extends StatelessWidget {
     return InkWell(
       onTap: enabled ? onTap : null,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: Sizes.groupedRow + 4),
+        constraints: const BoxConstraints(minHeight: Sizes.groupedRow + 2),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.x4, vertical: Space.x3),
+          padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
           child: Row(
             children: [
               if (icon != null) ...[
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: Sizes.iconTile,
+                  height: Sizes.iconTile,
                   decoration: BoxDecoration(
-                    color: destructive ? c.dangerSoft : c.accentSoft,
-                    borderRadius: BorderRadius.circular(Radii.sm),
+                    color: destructive ? c.dangerSoft : c.surfaceMuted,
+                    borderRadius: BorderRadius.circular(Radii.xs + 2),
                   ),
                   alignment: Alignment.center,
-                  child: NomiIcon(icon!, size: IconSizes.md, color: !enabled ? c.textTertiary : (destructive ? c.danger : c.accent)),
+                  child: NomiIcon(
+                    icon!,
+                    size: IconSizes.sm,
+                    color: !enabled ? c.textTertiary : (destructive ? c.danger : c.textSecondary),
+                  ),
                 ),
-                const SizedBox(width: Space.x3),
+                const SizedBox(width: Space.x2_5),
               ],
               Expanded(
                 child: Column(
@@ -899,7 +908,7 @@ class GroupedRow extends StatelessWidget {
                           value!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.callout.copyWith(color: c.textSecondary, height: 1.3),
+                          style: t.subhead.copyWith(color: c.textSecondary, height: 1.3),
                         ),
                   ),
                 ),
@@ -1097,9 +1106,9 @@ class AgentIcon extends StatelessWidget {
         excludeFromSemantics: true,
       );
     } else if (nomi) {
-      glyph = NomiMark(key: const Key('agent-brand-nomi'), size: size * 0.66);
+      glyph = NomiMark(key: const Key('agent-brand-nomi'), size: size * 0.64);
     } else {
-      glyph = NomiIcon(fallback, key: const Key('agent-brand-generic'), size: IconSizes.md, color: c.textSecondary);
+      glyph = NomiIcon(fallback, key: const Key('agent-brand-generic'), size: size * 0.46, color: c.textSecondary);
     }
     return SizedBox(
       width: size,
@@ -1110,7 +1119,7 @@ class AgentIcon extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: nomi ? BrandColors.cream : c.surfaceMuted,
-              borderRadius: BorderRadius.circular(Radii.sm + 2),
+              borderRadius: BorderRadius.circular(size >= 34 ? Radii.sm : Radii.xs),
               border: nomi ? null : Border.all(color: c.cardBorder, width: 0.6),
             ),
             alignment: Alignment.center,
@@ -1122,11 +1131,11 @@ class AgentIcon extends StatelessWidget {
               bottom: -2,
               child: Container(
                 key: dotKey,
-                width: 13,
-                height: 13,
+                width: 11,
+                height: 11,
                 decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: Dot(color: dot!, size: 8),
+                child: Dot(color: dot!, size: 7),
               ),
             ),
         ],
@@ -1327,7 +1336,7 @@ class BottomTabs extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 58,
+          height: 52,
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
@@ -1349,8 +1358,8 @@ class BottomTabs extends StatelessWidget {
                               AnimatedContainer(
                                 duration: Motion.of(context, Motion.fast),
                                 curve: Motion.spring,
-                                width: 44,
-                                height: 26,
+                                width: 40,
+                                height: 24,
                                 decoration: BoxDecoration(
                                   color: i == index ? c.accentSoft : Colors.transparent,
                                   borderRadius: BorderRadius.circular(Radii.pill),
@@ -1360,7 +1369,7 @@ class BottomTabs extends StatelessWidget {
                                   i == index ? (items[i].selected ?? items[i].icon) : items[i].icon,
                                   size: IconSizes.md,
                                   color: i == index ? sel : c.textTertiary,
-                                  strokeWidth: i == index ? 2.0 : 1.75,
+                                  strokeWidth: i == index ? 1.9 : 1.65,
                                 ),
                               ),
                               if (items[i].badge)
@@ -1387,7 +1396,6 @@ class BottomTabs extends StatelessWidget {
                             style: t.caption.copyWith(
                               color: i == index ? sel : c.textTertiary,
                               fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
-                              fontSize: 11,
                               height: 1.15,
                             ),
                           ),

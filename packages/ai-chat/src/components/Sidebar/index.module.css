@@ -906,10 +906,43 @@
   color: var(--cd-color-text-muted);
   opacity: 0.6;
 }
+.threadSwarm {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
+.threadSwarm[data-active] {
+  color: var(--cd-color-accent-strong);
+}
+.threadSwarmJoinable {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--cd-color-success);
+}
+.threadSwarmNotify {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--cd-space-1);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+  font-size: var(--cd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
 .row:hover .threadEp,
 .row:focus-within .threadEp,
 .row:hover .threadPin,
-.row:focus-within .threadPin {
+.row:focus-within .threadPin,
+.row:hover .threadSwarm,
+.row:focus-within .threadSwarm,
+.row:hover .threadSwarmJoinable,
+.row:focus-within .threadSwarmJoinable,
+.row:hover .threadSwarmNotify,
+.row:focus-within .threadSwarmNotify {
   visibility: hidden;
 }
 

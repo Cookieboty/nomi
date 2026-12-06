@@ -24,6 +24,7 @@ import { VoiceButtons, type ChatVoice } from '../VoiceInput';
 import styles from './index.module.css';
 import { PlusMenu } from './PlusMenu';
 import type { SlashCommandItem } from './slashCommands';
+import { SwarmComposerChip } from './SwarmComposerChip';
 
 interface ComposerBarProps {
   commands: SlashCommandItem[];
@@ -37,6 +38,9 @@ interface ComposerBarProps {
   toggleKb: () => void;
   nextDelegate: NextDelegatePin | null;
   onClearDelegate: () => void;
+  showTopologyToggle?: boolean;
+  swarmActive?: boolean;
+  onToggleSwarm?: () => void;
   compact: boolean;
   modelControl?: React.ReactNode;
   endpointTab?: HarnessTabMeta | null;
@@ -65,6 +69,9 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
   toggleKb,
   nextDelegate,
   onClearDelegate,
+  showTopologyToggle = false,
+  swarmActive = false,
+  onToggleSwarm,
   compact,
   modelControl,
   endpointTab,
@@ -108,15 +115,24 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
               aria-label={tr('ui.session-workspace.cancel-next-request-goes-to', delegateLabel)}
               data-testid="next-delegate-chip"
             >
-              {tr('ui.session-workspace.to', delegateLabel)}
+              <span className={styles.chipText} title={delegateLabel}>
+                {tr('ui.session-workspace.to', delegateLabel)}
+              </span>
               <Icon icon={X} size={12} />
             </button>
           );
         })()}
-      {/* Codex 式：左边是 + 与权限模式，模型放到右边、挨着语音与发送 */}
+      {/* Codex 式：左边是 +、权限模式与编排/蜂群双态开关，模型放到右边、挨着语音与发送 */}
       {!compact && !modelControl && (
         <div className={styles.modelStatus}>
           <EndpointControls part="mode" tab={endpointTab} />
+          {showTopologyToggle && onToggleSwarm && (
+            <SwarmComposerChip
+              active={swarmActive}
+              muted={!!nextDelegate}
+              onToggle={onToggleSwarm}
+            />
+          )}
         </div>
       )}
     </div>
@@ -124,7 +140,18 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
       <div className={styles.modelStatus} data-testid="composer-model">
         {modelControl ?? <EndpointControls part="model" tab={endpointTab} />}
       </div>
-      {compact && !modelControl && <EndpointControls part="mode" tab={endpointTab} />}
+      {compact && !modelControl && (
+        <>
+          <EndpointControls part="mode" tab={endpointTab} />
+          {showTopologyToggle && onToggleSwarm && (
+            <SwarmComposerChip
+              active={swarmActive}
+              muted={!!nextDelegate}
+              onToggle={onToggleSwarm}
+            />
+          )}
+        </>
+      )}
       {!compact && <VoiceButtons cv={cv} disabled={disabled} />}
       {!compact ? (
         <ContextUsageBar messages={contextMessages ?? []} model={contextModel} tab={endpointTab} />

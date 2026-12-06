@@ -121,6 +121,10 @@ func Run(opts Options) error {
 	if runContextBridge() {
 		return nil
 	}
+	// agent 拉起的蜂群共享消息板 MCP 桥接（--swarm-mcp）：只转发 stdio，不起界面
+	if runSwarmBridge() {
+		return nil
+	}
 	useMemoryKeyringForTests()
 	if exe, err := os.Executable(); err == nil {
 		parse.EnableWorker(exe)

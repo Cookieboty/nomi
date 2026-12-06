@@ -701,7 +701,7 @@ func (p *Provider) toolsFor(defs []tools.Definition, r *llm.ChatRequest) []Tool 
 		spillKey = "task:" + t
 	}
 	userText := LastUserText(r.Messages)
-	turn := tools.Turn{UserText: userText, ConvoText: ConversationText(r.Messages), Cwd: cwd}
+	turn := tools.Turn{UserText: userText, ConvoText: ConversationText(r.Messages), Cwd: cwd, ConversationID: conv}
 	out := []Tool{}
 	for _, d := range defs {
 		if d.RequiresWorkspace && cwd == "" {

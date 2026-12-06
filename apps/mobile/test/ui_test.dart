@@ -771,7 +771,12 @@ void main() {
       expect(find.text('当前设备的对话记录'), findsOneWidget);
       expect(find.text('置顶重点'), findsOneWidget);
       expect(find.text('最近时间流'), findsOneWidget);
-      await t.tap(find.byKey(const Key('new-session')));
+      final newBtnFinder = find.byKey(const Key('new-session'));
+      expect(newBtnFinder, findsOneWidget);
+      expect(find.descendant(of: newBtnFinder, matching: find.byType(Text)), findsNothing);
+      final screenW = t.view.physicalSize.width / t.view.devicePixelRatio;
+      expect(t.getCenter(newBtnFinder).dx, greaterThan(screenW * 0.75));
+      await t.tap(newBtnFinder);
       await settle(t, 16);
       expect(find.byKey(const Key('coming-soon')), findsOneWidget);
       await t.tap(find.text('知道了'));
@@ -1051,15 +1056,20 @@ void main() {
       final h = await boot(t, server: srv);
       await openTasks(t);
 
-      // 1) 新建会话：选择 Claude + 项目
+      // 1) 新建会话：选择 Claude + 展开项目选择器选择项目
       await t.tap(find.byKey(const Key('new-session')));
       await settle(t, 12);
       expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
       await t.enterText(find.byKey(const Key('new-session-title')), 'Mobile Created');
       await t.tap(find.byKey(const Key('runtime-option-claude')));
       await settle(t);
+      expect(find.byKey(const Key('runtime-project-trigger')), findsOneWidget);
+      expect(find.byKey(const Key('project-option-p1')), findsNothing);
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
       await t.tap(find.byKey(const Key('project-option-p1')));
       await settle(t);
+      expect(find.byKey(const Key('project-option-p1')), findsNothing);
       await t.tap(find.byKey(const Key('runtime-confirm')));
       await settle(t, 16);
 
@@ -1121,6 +1131,79 @@ void main() {
       await t.tap(find.text('Read server/auth/pool.go'));
       await settle(t);
       expect(find.text('var Max = 16'), findsOneWidget);
+      await h.close(t);
+    });
+
+    testWidgets('new-session sheet stays compact with many runtimes and projects', (t) async {
+      final srv = fakeComputer();
+      srv.handlers['sessions.runtimes'] = (_) => {
+            'current': 'api',
+            'canSwitch': true,
+            'runtimes': [
+              {'id': 'api', 'available': true, 'requiresProject': false},
+              {'id': 'claude', 'available': true, 'requiresProject': true},
+              {'id': 'codex', 'available': true, 'requiresProject': true},
+              {'id': 'gemini', 'available': true, 'requiresProject': true},
+              {'id': 'grok', 'available': true, 'requiresProject': true},
+            ],
+            'projects': [
+              for (var i = 1; i <= 6; i++) {'id': 'p$i', 'name': 'Project $i', 'folder': '/Users/dev/project-$i'},
+            ],
+          };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('new-session')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
+      // 默认收起项目列表，主确认按钮直接落在视口内
+      for (var i = 1; i <= 6; i++) {
+        expect(find.byKey(Key('project-option-p$i')), findsNothing);
+      }
+      final confirmFinder = find.byKey(const Key('runtime-confirm'));
+      expect(confirmFinder, findsOneWidget);
+      final screenH = t.view.physicalSize.height / t.view.devicePixelRatio;
+      expect(t.getBottomLeft(confirmFinder).dy, lessThanOrEqualTo(screenH));
+
+      // 点击项目摘要卡展开列表，选择第 3 个项目后自动收起
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
+      expect(find.byKey(const Key('project-option-p3')), findsOneWidget);
+      await t.tap(find.byKey(const Key('project-option-p3')));
+      await settle(t);
+      expect(find.byKey(const Key('project-option-p3')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('runtime-project-trigger')), matching: find.text('Project 3')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('runtime-sheet-close')));
+      await settle(t, 12);
+      await h.close(t);
+    });
+
+    testWidgets('chat view controls pills and composer buttons align cleanly', (t) async {
+      final h = await boot(t);
+      await openTasks(t);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      final modelPill = find.byKey(const Key('model-selector-pill'));
+      final folderPill = find.byKey(const Key('session-folder-pill'));
+      expect(modelPill, findsOneWidget);
+      expect(folderPill, findsOneWidget);
+
+      final modelRect = t.getRect(modelPill);
+      final folderRect = t.getRect(folderPill);
+      expect(modelRect.left, closeTo(16.0, 0.5));
+      expect(modelRect.height, closeTo(28.0, 0.5));
+      expect(folderRect.height, closeTo(28.0, 0.5));
+      expect((modelRect.center.dy - folderRect.center.dy).abs(), lessThanOrEqualTo(0.5));
+
+      final attachCenter = t.getCenter(find.byKey(const Key('composer-attach')));
+      final slashCenter = t.getCenter(find.byKey(const Key('composer-slash')));
+      final voiceCenter = t.getCenter(find.byKey(const Key('composer-voice')));
+      final sendCenter = t.getCenter(find.byKey(const Key('composer-send')));
+      expect((attachCenter.dy - slashCenter.dy).abs(), lessThanOrEqualTo(0.5));
+      expect((attachCenter.dy - voiceCenter.dy).abs(), lessThanOrEqualTo(0.5));
+      expect((attachCenter.dy - sendCenter.dy).abs(), lessThanOrEqualTo(0.5));
+
       await h.close(t);
     });
   });

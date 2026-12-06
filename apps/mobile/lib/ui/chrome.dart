@@ -113,7 +113,7 @@ class SlidingSegmented extends StatelessWidget {
                         child: Container(
                           key: i < keys.length ? keys[i] : Key('segment-$i'),
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6.5),
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5.5),
                           child: Text(
                             labels[i],
                             maxLines: 1,
@@ -155,24 +155,29 @@ class ShellHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.type;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x2_5),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1_5, Space.page, Space.x2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Flexible(child: DeviceCapsule(onTap: onDeviceTap)),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DeviceCapsule(onTap: onDeviceTap),
+                ),
+              ),
               const SizedBox(width: Space.x2),
               if (action != null)
                 action!
               else
                 Opacity(
                   opacity: 0.85,
-                  child: NomiMark(size: 22, onDark: Theme.of(context).brightness == Brightness.dark),
+                  child: NomiMark(size: 20, onDark: Theme.of(context).brightness == Brightness.dark),
                 ),
             ],
           ),
-          const SizedBox(height: Space.x2_5),
+          const SizedBox(height: Space.x2),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -213,7 +218,7 @@ class DeviceCapsule extends StatelessWidget {
           borderRadius: BorderRadius.circular(Radii.pill),
           child: Container(
             key: const Key('device-capsule'),
-            height: 32,
+            height: 30,
             padding: const EdgeInsets.fromLTRB(Space.x2_5, 0, Space.x2, 0),
             decoration: BoxDecoration(
               color: c.surface,
@@ -224,7 +229,7 @@ class DeviceCapsule extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Dot(color: dotColor, size: 7),
+                Dot(color: dotColor, size: 6),
                 const SizedBox(width: Space.x1_5),
                 NomiIcon(NomiIconData.deviceLaptop, size: IconSizes.xs, color: c.accentText),
                 const SizedBox(width: Space.x1_5),
@@ -447,30 +452,56 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.progress != progress || old.track != track || old.value != value;
 }
 
-/// Primary pill used for「新建会话」and similar.
+/// Primary action used in [ShellHeader]: renders as a compact circle icon button
+/// when [label] is omitted, or a labeled pill otherwise.
 class HeaderAction extends StatelessWidget {
-  const HeaderAction({super.key, required this.icon, required this.label, required this.onTap});
+  const HeaderAction({super.key, required this.icon, this.label, this.tooltip, required this.onTap});
   final NomiIconData icon;
-  final String label;
+  final String? label;
+  final String? tooltip;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
+    final text = label;
+    if (text == null || text.isEmpty) {
+      final tip = tooltip ?? '';
+      Widget btn = Pressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Radii.pill),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: c.accent,
+            shape: BoxShape.circle,
+            boxShadow: c.subtleShadow,
+          ),
+          child: Center(
+            child: NomiIcon(icon, size: IconSizes.sm, color: c.onAccent, strokeWidth: 2.2),
+          ),
+        ),
+      );
+      if (tip.isNotEmpty) {
+        btn = Tooltip(message: tip, child: btn);
+      }
+      return Semantics(button: true, label: tip.isNotEmpty ? tip : null, child: btn);
+    }
     return Pressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.pill),
       child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: Space.x3),
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
         decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(Radii.pill)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             NomiIcon(icon, size: IconSizes.xs, color: c.onAccent, strokeWidth: 2.0),
             const SizedBox(width: Space.x1),
-            Text(label, style: t.caption.copyWith(color: c.onAccent, fontWeight: FontWeight.w600)),
+            Text(text, style: t.caption.copyWith(color: c.onAccent, fontWeight: FontWeight.w600)),
           ],
         ),
       ),

@@ -17,6 +17,7 @@ import { useChatMode } from '../../hooks/useChatMode';
 import { useCliTabSync } from '../../hooks/useCliTabSync';
 import { useConversationListView } from '../../hooks/useConversationListView';
 import { useNewProject } from '../../hooks/useNewProject';
+import { useSwarmIndex, useSwarmJoinables, useSwarmUnreadInboxCounts } from '../../hooks/useSwarm';
 import { cliUpdateClient } from '../../services/cliUpdateClient';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -42,12 +43,14 @@ import {
   toggleAgentInStrip,
   type AgentLive,
 } from './agentStrip';
+import { SIDEBAR_ICONS } from './icons';
 import styles from './index.module.css';
 import { sameMetaList } from './listEquality';
 import { NewChatButton } from './NewChatButton';
 import { useProjectGrouping, pinnedFirst } from './projectGrouping';
 import { NewProjectButton, OrganizeMenu, SECTION_WORKSPACES } from './ProjectGroups';
 import { useProjectPeekController } from './ProjectPeek';
+import quickStyles from './quickWorkbench.module.css';
 import { SearchIcon } from './searchSupport';
 import { useSessionPeekController } from './SessionPeek';
 import { SidebarOverlays } from './SidebarOverlays';
@@ -104,6 +107,16 @@ interface SidebarProps {
    * 由 App 经主区的会话面板状态给出；没给时整块不动（独立渲染侧栏）。
    */
   onOpenInFocus?: (sessionKey: string | null) => void;
+  /** 侧栏顶部一级工作台入口（任务 & Agents 直达） */
+  quickNav?: {
+    openPage: 'tasks' | 'assets' | 'fleet' | null;
+    tasksNeedsYou: number;
+    tasksRunning: number;
+    agentsNeedsYou: number;
+    agentsRunning: number;
+    onOpenTasks: () => void;
+    onOpenFleet: () => void;
+  };
 }
 
 /** 侧栏：全部 / 按端 + 端点徽标；点击按后端路由到主对话或 CLI 标签 */
@@ -127,6 +140,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   onOpenToSide,
   onOpenOnSide,
   onOpenInFocus,
+  quickNav,
 }) => {
   // Sidebar 是 React.memo，props 稳定时不随根组件重渲染：自己订阅语言，切换后文案才会刷新
   useLocale();
@@ -158,6 +172,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     return out;
   }, [doneIds, convoOutcomes]);
   const tabs = useHarnessTabs();
+  const swarmIndex = useSwarmIndex();
+  const swarmJoinables = useSwarmJoinables();
+  const swarmInboxCounts = useSwarmUnreadInboxCounts();
   const { isDev, isNormal } = useChatMode();
   const {
     groupByWorkspace,
@@ -600,6 +617,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       onPeek: handleSessionPeek,
       onDragPointerDown,
       backends,
+      swarms: swarmIndex,
+      swarmJoinables,
+      swarmInboxCounts,
     }),
     [
       ordered,
@@ -617,6 +637,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       handleSessionPeek,
       onDragPointerDown,
       backends,
+      swarmIndex,
+      swarmJoinables,
+      swarmInboxCounts,
     ],
   );
   // 收起退场动画（panelP.closing）期间，停靠面板保持宽位放推拉退场；浮层保持收起宽度。
@@ -665,6 +688,53 @@ const SidebarImpl: React.FC<SidebarProps> = ({
               <SearchIcon />
             </button>
           </div>
+
+          {quickNav && (
+            <div className={quickStyles.quickWorkbench} data-testid="sidebar-quick-workbench">
+              <button
+                type="button"
+                className={quickStyles.quickCard}
+                aria-current={quickNav.openPage === 'tasks' ? 'page' : undefined}
+                onClick={() => {
+                  if (quickNav.openPage === 'tasks') onLeavePage?.();
+                  else quickNav.onOpenTasks();
+                }}
+                data-testid="sidebar-quick-tasks"
+              >
+                <span className={quickStyles.quickCardIcon} aria-hidden="true">
+                  <SIDEBAR_ICONS.tasks size={14} />
+                </span>
+                <span className={quickStyles.quickCardLabel}>
+                  {t('ui.providers-schedule.tasks')}
+                </span>
+                {quickNav.tasksNeedsYou > 0 ? (
+                  <span className={quickStyles.quickBadgeAlert}>{quickNav.tasksNeedsYou}</span>
+                ) : quickNav.tasksRunning > 0 ? (
+                  <span className={quickStyles.quickBadgeCount}>{quickNav.tasksRunning}</span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                className={quickStyles.quickCard}
+                aria-current={quickNav.openPage === 'fleet' ? 'page' : undefined}
+                onClick={() => {
+                  if (quickNav.openPage === 'fleet') onLeavePage?.();
+                  else quickNav.onOpenFleet();
+                }}
+                data-testid="sidebar-quick-fleet"
+              >
+                <span className={quickStyles.quickCardIcon} aria-hidden="true">
+                  <SIDEBAR_ICONS.agents size={14} />
+                </span>
+                <span className={quickStyles.quickCardLabel}>{t('ui.cli-monitor.fleet')}</span>
+                {quickNav.agentsNeedsYou > 0 ? (
+                  <span className={quickStyles.quickBadgeAlert}>{quickNav.agentsNeedsYou}</span>
+                ) : quickNav.agentsRunning > 0 ? (
+                  <span className={quickStyles.quickBadgeCount}>{quickNav.agentsRunning}</span>
+                ) : null}
+              </button>
+            </div>
+          )}
 
           {/* CLI 模式：agent 竖排 rail 固定在会话列表左侧（不做 52px 那条独立左侧边） */}
           <div className={styles.listBody}>
@@ -773,6 +843,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         runningIds={runningIds}
         doneIds={doneIds}
         outcomes={outcomes}
+        swarmJoinables={swarmJoinables}
         onForkRequest={onForkRequest}
         onExportRequest={onExportRequest}
         startRename={startRename}

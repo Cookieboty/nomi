@@ -42356,6 +42356,5126 @@ func (x StartupSetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// SwarmAckNotificationInputStatus 枚举：acknowledged | dismissed
+type SwarmAckNotificationInputStatus = string
+
+const (
+	SwarmAckNotificationInputStatusAcknowledged SwarmAckNotificationInputStatus = "acknowledged"
+	SwarmAckNotificationInputStatusDismissed    SwarmAckNotificationInputStatus = "dismissed"
+)
+
+type SwarmAckNotificationInput struct {
+	NotificationId string                          `json:"notificationId"`
+	Status         SwarmAckNotificationInputStatus `json:"status"`
+	AutoTriggered  *bool                           `json:"autoTriggered,omitempty"`
+}
+
+// SwarmAckNotificationOutputKind 枚举：handoff | info | request
+type SwarmAckNotificationOutputKind = string
+
+const (
+	SwarmAckNotificationOutputKindHandoff SwarmAckNotificationOutputKind = "handoff"
+	SwarmAckNotificationOutputKindInfo    SwarmAckNotificationOutputKind = "info"
+	SwarmAckNotificationOutputKindRequest SwarmAckNotificationOutputKind = "request"
+)
+
+// SwarmAckNotificationOutputStatus 枚举：unread | acknowledged | dismissed
+type SwarmAckNotificationOutputStatus = string
+
+const (
+	SwarmAckNotificationOutputStatusUnread       SwarmAckNotificationOutputStatus = "unread"
+	SwarmAckNotificationOutputStatusAcknowledged SwarmAckNotificationOutputStatus = "acknowledged"
+	SwarmAckNotificationOutputStatusDismissed    SwarmAckNotificationOutputStatus = "dismissed"
+)
+
+type SwarmAckNotificationOutput struct {
+	Id                 string                           `json:"id"`
+	FromSwarmId        *string                          `json:"fromSwarmId,omitempty"`
+	FromConversationId string                           `json:"fromConversationId"`
+	FromTitle          string                           `json:"fromTitle"`
+	FromActor          string                           `json:"fromActor"`
+	ToConversationId   string                           `json:"toConversationId"`
+	Title              *string                          `json:"title,omitempty"`
+	Content            string                           `json:"content"`
+	Kind               SwarmAckNotificationOutputKind   `json:"kind"`
+	Status             SwarmAckNotificationOutputStatus `json:"status"`
+	AutoWake           *bool                            `json:"autoWake,omitempty"`
+	HopDepth           *float64                         `json:"hopDepth,omitempty"`
+	CreatedAt          float64                          `json:"createdAt"`
+	Extra              map[string]json.RawMessage       `json:"-"`
+}
+
+func (x *SwarmAckNotificationOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmAckNotificationOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "fromSwarmId", "fromConversationId", "fromTitle", "fromActor", "toConversationId", "title", "content", "kind", "status", "autoWake", "hopDepth", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmAckNotificationOutput(p)
+	return nil
+}
+
+func (x SwarmAckNotificationOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmAckNotificationOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmClustersOutputItemStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmClustersOutputItemStatus = string
+
+const (
+	SwarmClustersOutputItemStatusProposing SwarmClustersOutputItemStatus = "proposing"
+	SwarmClustersOutputItemStatusActive    SwarmClustersOutputItemStatus = "active"
+	SwarmClustersOutputItemStatusPaused    SwarmClustersOutputItemStatus = "paused"
+	SwarmClustersOutputItemStatusMerging   SwarmClustersOutputItemStatus = "merging"
+	SwarmClustersOutputItemStatusDone      SwarmClustersOutputItemStatus = "done"
+	SwarmClustersOutputItemStatusStopped   SwarmClustersOutputItemStatus = "stopped"
+	SwarmClustersOutputItemStatusError     SwarmClustersOutputItemStatus = "error"
+)
+
+type SwarmClustersOutputItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemUsage(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmClustersOutputItemSuperagentsItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemSuperagentsItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemSuperagentsItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemSuperagentsItemUsage(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemSuperagentsItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemSuperagentsItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmClustersOutputItemSuperagentsItemWorkersItemSource 枚举：local | official | thirdParty
+type SwarmClustersOutputItemSuperagentsItemWorkersItemSource = string
+
+const (
+	SwarmClustersOutputItemSuperagentsItemWorkersItemSourceLocal      SwarmClustersOutputItemSuperagentsItemWorkersItemSource = "local"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemSourceOfficial   SwarmClustersOutputItemSuperagentsItemWorkersItemSource = "official"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemSourceThirdParty SwarmClustersOutputItemSuperagentsItemWorkersItemSource = "thirdParty"
+)
+
+// SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceMode = string
+
+const (
+	SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceModeInherit  SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceMode = "inherit"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceModeWorktree SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmClustersOutputItemSuperagentsItemWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = string
+
+const (
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusQueued  SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "queued"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusWorking SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "working"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusWaiting SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "waiting"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusPaused  SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "paused"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusDone    SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "done"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusStopped SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "stopped"
+	SwarmClustersOutputItemSuperagentsItemWorkersItemStatusError   SwarmClustersOutputItemSuperagentsItemWorkersItemStatus = "error"
+)
+
+type SwarmClustersOutputItemSuperagentsItemWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemSuperagentsItemWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemSuperagentsItemWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemSuperagentsItemWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemSuperagentsItemWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemSuperagentsItemWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmClustersOutputItemSuperagentsItemWorkersItem struct {
+	Name            string                                                         `json:"name"`
+	Role            string                                                         `json:"role"`
+	Cli             string                                                         `json:"cli"`
+	Source          *SwarmClustersOutputItemSuperagentsItemWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                                        `json:"accountId,omitempty"`
+	Model           *string                                                        `json:"model,omitempty"`
+	ReasoningEffort *string                                                        `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmClustersOutputItemSuperagentsItemWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmClustersOutputItemSuperagentsItemWorkersItemStatus        `json:"status"`
+	TabId           *string                                                        `json:"tabId,omitempty"`
+	TaskId          *string                                                        `json:"taskId,omitempty"`
+	WorktreePath    *string                                                        `json:"worktreePath,omitempty"`
+	Branch          *string                                                        `json:"branch,omitempty"`
+	Brief           string                                                         `json:"brief"`
+	ChangedFiles    []string                                                       `json:"changedFiles"`
+	Turns           float64                                                        `json:"turns"`
+	ReviewRound     float64                                                        `json:"reviewRound"`
+	Usage           *SwarmClustersOutputItemSuperagentsItemWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                                        `json:"summary,omitempty"`
+	Error           *string                                                        `json:"error,omitempty"`
+	UpdatedAt       float64                                                        `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                                     `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemSuperagentsItemWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemSuperagentsItemWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemSuperagentsItemWorkersItem(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemSuperagentsItemWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemSuperagentsItemWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmClustersOutputItemSuperagentsItem struct {
+	ConversationId string                                              `json:"conversationId"`
+	Title          string                                              `json:"title"`
+	ProjectId      *string                                             `json:"projectId,omitempty"`
+	SwarmId        *string                                             `json:"swarmId,omitempty"`
+	Status         string                                              `json:"status"`
+	Goal           *string                                             `json:"goal,omitempty"`
+	TotalTurns     float64                                             `json:"totalTurns"`
+	Usage          *SwarmClustersOutputItemSuperagentsItemUsage        `json:"usage,omitempty"`
+	Workers        []SwarmClustersOutputItemSuperagentsItemWorkersItem `json:"workers"`
+	UpdatedAt      float64                                             `json:"updatedAt"`
+	Extra          map[string]json.RawMessage                          `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemSuperagentsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemSuperagentsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title", "projectId", "swarmId", "status", "goal", "totalTurns", "usage", "workers", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemSuperagentsItem(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemSuperagentsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemSuperagentsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmClustersOutputItemHopsItemFromKind 枚举：nomi | worker | user | system
+type SwarmClustersOutputItemHopsItemFromKind = string
+
+const (
+	SwarmClustersOutputItemHopsItemFromKindNomi   SwarmClustersOutputItemHopsItemFromKind = "nomi"
+	SwarmClustersOutputItemHopsItemFromKindWorker SwarmClustersOutputItemHopsItemFromKind = "worker"
+	SwarmClustersOutputItemHopsItemFromKindUser   SwarmClustersOutputItemHopsItemFromKind = "user"
+	SwarmClustersOutputItemHopsItemFromKindSystem SwarmClustersOutputItemHopsItemFromKind = "system"
+)
+
+// SwarmClustersOutputItemHopsItemToKind 枚举：nomi | worker | all
+type SwarmClustersOutputItemHopsItemToKind = string
+
+const (
+	SwarmClustersOutputItemHopsItemToKindNomi   SwarmClustersOutputItemHopsItemToKind = "nomi"
+	SwarmClustersOutputItemHopsItemToKindWorker SwarmClustersOutputItemHopsItemToKind = "worker"
+	SwarmClustersOutputItemHopsItemToKindAll    SwarmClustersOutputItemHopsItemToKind = "all"
+)
+
+// SwarmClustersOutputItemHopsItemAction 枚举：dispatch | handoff | review | report | question | decision | consult | peer_notify | guard | merge
+type SwarmClustersOutputItemHopsItemAction = string
+
+const (
+	SwarmClustersOutputItemHopsItemActionDispatch   SwarmClustersOutputItemHopsItemAction = "dispatch"
+	SwarmClustersOutputItemHopsItemActionHandoff    SwarmClustersOutputItemHopsItemAction = "handoff"
+	SwarmClustersOutputItemHopsItemActionReview     SwarmClustersOutputItemHopsItemAction = "review"
+	SwarmClustersOutputItemHopsItemActionReport     SwarmClustersOutputItemHopsItemAction = "report"
+	SwarmClustersOutputItemHopsItemActionQuestion   SwarmClustersOutputItemHopsItemAction = "question"
+	SwarmClustersOutputItemHopsItemActionDecision   SwarmClustersOutputItemHopsItemAction = "decision"
+	SwarmClustersOutputItemHopsItemActionConsult    SwarmClustersOutputItemHopsItemAction = "consult"
+	SwarmClustersOutputItemHopsItemActionPeerNotify SwarmClustersOutputItemHopsItemAction = "peer_notify"
+	SwarmClustersOutputItemHopsItemActionGuard      SwarmClustersOutputItemHopsItemAction = "guard"
+	SwarmClustersOutputItemHopsItemActionMerge      SwarmClustersOutputItemHopsItemAction = "merge"
+)
+
+type SwarmClustersOutputItemHopsItem struct {
+	Id             string                                  `json:"id"`
+	At             float64                                 `json:"at"`
+	SwarmId        *string                                 `json:"swarmId,omitempty"`
+	ConversationId string                                  `json:"conversationId"`
+	FromId         string                                  `json:"fromId"`
+	FromKind       SwarmClustersOutputItemHopsItemFromKind `json:"fromKind"`
+	FromLabel      string                                  `json:"fromLabel"`
+	ToId           string                                  `json:"toId"`
+	ToKind         SwarmClustersOutputItemHopsItemToKind   `json:"toKind"`
+	ToLabel        string                                  `json:"toLabel"`
+	Action         SwarmClustersOutputItemHopsItemAction   `json:"action"`
+	Triggered      bool                                    `json:"triggered"`
+	Round          *float64                                `json:"round,omitempty"`
+	Summary        string                                  `json:"summary"`
+	Extra          map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *SwarmClustersOutputItemHopsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItemHopsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "at", "swarmId", "conversationId", "fromId", "fromKind", "fromLabel", "toId", "toKind", "toLabel", "action", "triggered", "round", "summary":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItemHopsItem(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItemHopsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItemHopsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmClustersOutputItem struct {
+	ClusterId         string                                   `json:"clusterId"`
+	Title             string                                   `json:"title"`
+	Status            SwarmClustersOutputItemStatus            `json:"status"`
+	NomiCount         float64                                  `json:"nomiCount"`
+	WorkerCount       float64                                  `json:"workerCount"`
+	ActiveWorkerCount float64                                  `json:"activeWorkerCount"`
+	HopCount          float64                                  `json:"hopCount"`
+	TotalTurns        float64                                  `json:"totalTurns"`
+	Usage             *SwarmClustersOutputItemUsage            `json:"usage,omitempty"`
+	Superagents       []SwarmClustersOutputItemSuperagentsItem `json:"superagents"`
+	Hops              []SwarmClustersOutputItemHopsItem        `json:"hops"`
+	UpdatedAt         float64                                  `json:"updatedAt"`
+	Extra             map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *SwarmClustersOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmClustersOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "clusterId", "title", "status", "nomiCount", "workerCount", "activeWorkerCount", "hopCount", "totalTurns", "usage", "superagents", "hops", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmClustersOutputItem(p)
+	return nil
+}
+
+func (x SwarmClustersOutputItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmClustersOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetInput struct {
+	ConversationId string `json:"conversationId"`
+}
+
+// SwarmGetOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmGetOutputStatus = string
+
+const (
+	SwarmGetOutputStatusProposing SwarmGetOutputStatus = "proposing"
+	SwarmGetOutputStatusActive    SwarmGetOutputStatus = "active"
+	SwarmGetOutputStatusPaused    SwarmGetOutputStatus = "paused"
+	SwarmGetOutputStatusMerging   SwarmGetOutputStatus = "merging"
+	SwarmGetOutputStatusDone      SwarmGetOutputStatus = "done"
+	SwarmGetOutputStatusStopped   SwarmGetOutputStatus = "stopped"
+	SwarmGetOutputStatusError     SwarmGetOutputStatus = "error"
+)
+
+// SwarmGetOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmGetOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmGetOutputPreferredRunnersItemSourceLocal      SwarmGetOutputPreferredRunnersItemSource = "local"
+	SwarmGetOutputPreferredRunnersItemSourceOfficial   SwarmGetOutputPreferredRunnersItemSource = "official"
+	SwarmGetOutputPreferredRunnersItemSourceThirdParty SwarmGetOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmGetOutputPreferredRunnersItem struct {
+	Id              *string                                   `json:"id,omitempty"`
+	Label           *string                                   `json:"label,omitempty"`
+	Cli             string                                    `json:"cli"`
+	Source          *SwarmGetOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                   `json:"accountId,omitempty"`
+	Model           *string                                   `json:"model,omitempty"`
+	ReasoningEffort *string                                   `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                `json:"-"`
+}
+
+func (x *SwarmGetOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmGetOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmGetOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmGetOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmGetOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputUsage(p)
+	return nil
+}
+
+func (x SwarmGetOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmGetOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmGetOutputWorkersItemSource = string
+
+const (
+	SwarmGetOutputWorkersItemSourceLocal      SwarmGetOutputWorkersItemSource = "local"
+	SwarmGetOutputWorkersItemSourceOfficial   SwarmGetOutputWorkersItemSource = "official"
+	SwarmGetOutputWorkersItemSourceThirdParty SwarmGetOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmGetOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmGetOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmGetOutputWorkersItemWorkspaceModeInherit  SwarmGetOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmGetOutputWorkersItemWorkspaceModeWorktree SwarmGetOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmGetOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmGetOutputWorkersItemStatus = string
+
+const (
+	SwarmGetOutputWorkersItemStatusQueued  SwarmGetOutputWorkersItemStatus = "queued"
+	SwarmGetOutputWorkersItemStatusWorking SwarmGetOutputWorkersItemStatus = "working"
+	SwarmGetOutputWorkersItemStatusWaiting SwarmGetOutputWorkersItemStatus = "waiting"
+	SwarmGetOutputWorkersItemStatusPaused  SwarmGetOutputWorkersItemStatus = "paused"
+	SwarmGetOutputWorkersItemStatusDone    SwarmGetOutputWorkersItemStatus = "done"
+	SwarmGetOutputWorkersItemStatusStopped SwarmGetOutputWorkersItemStatus = "stopped"
+	SwarmGetOutputWorkersItemStatusError   SwarmGetOutputWorkersItemStatus = "error"
+)
+
+type SwarmGetOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmGetOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmGetOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetOutputWorkersItem struct {
+	Name            string                                 `json:"name"`
+	Role            string                                 `json:"role"`
+	Cli             string                                 `json:"cli"`
+	Source          *SwarmGetOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                `json:"accountId,omitempty"`
+	Model           *string                                `json:"model,omitempty"`
+	ReasoningEffort *string                                `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmGetOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmGetOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                `json:"tabId,omitempty"`
+	TaskId          *string                                `json:"taskId,omitempty"`
+	WorktreePath    *string                                `json:"worktreePath,omitempty"`
+	Branch          *string                                `json:"branch,omitempty"`
+	Brief           string                                 `json:"brief"`
+	ChangedFiles    []string                               `json:"changedFiles"`
+	Turns           float64                                `json:"turns"`
+	ReviewRound     float64                                `json:"reviewRound"`
+	Usage           *SwarmGetOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                `json:"summary,omitempty"`
+	Error           *string                                `json:"error,omitempty"`
+	UpdatedAt       float64                                `json:"updatedAt"`
+	Extra           map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *SwarmGetOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmGetOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmGetOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmGetOutputBoardItemKind = string
+
+const (
+	SwarmGetOutputBoardItemKindBrief    SwarmGetOutputBoardItemKind = "brief"
+	SwarmGetOutputBoardItemKindUpdate   SwarmGetOutputBoardItemKind = "update"
+	SwarmGetOutputBoardItemKindReview   SwarmGetOutputBoardItemKind = "review"
+	SwarmGetOutputBoardItemKindHandoff  SwarmGetOutputBoardItemKind = "handoff"
+	SwarmGetOutputBoardItemKindQuestion SwarmGetOutputBoardItemKind = "question"
+	SwarmGetOutputBoardItemKindDecision SwarmGetOutputBoardItemKind = "decision"
+	SwarmGetOutputBoardItemKindSystem   SwarmGetOutputBoardItemKind = "system"
+)
+
+type SwarmGetOutputBoardItem struct {
+	Id                  string                      `json:"id"`
+	Seq                 float64                     `json:"seq"`
+	SwarmId             string                      `json:"swarmId"`
+	From                string                      `json:"from"`
+	Mentions            []string                    `json:"mentions"`
+	TriggeredWorkers    []string                    `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                     `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                     `json:"toConversationTitle,omitempty"`
+	Kind                SwarmGetOutputBoardItemKind `json:"kind"`
+	Content             string                      `json:"content"`
+	CreatedAt           float64                     `json:"createdAt"`
+	Extra               map[string]json.RawMessage  `json:"-"`
+}
+
+func (x *SwarmGetOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmGetOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmGetOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmGetOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmGetOutput struct {
+	Id                string                                `json:"id"`
+	ConversationId    string                                `json:"conversationId"`
+	ProjectId         *string                               `json:"projectId,omitempty"`
+	Title             string                                `json:"title"`
+	Goal              string                                `json:"goal"`
+	Status            SwarmGetOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                              `json:"preferredCLIs"`
+	PreferredRunners  []SwarmGetOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmGetOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                               `json:"maxReviewRounds"`
+	TotalTurns        float64                               `json:"totalTurns"`
+	Usage             *SwarmGetOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmGetOutputWorkersItem           `json:"workers"`
+	Board             []SwarmGetOutputBoardItem             `json:"board"`
+	MergedFiles       []string                              `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                              `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmGetOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                               `json:"createdAt"`
+	UpdatedAt         float64                               `json:"updatedAt"`
+	EndedAt           *float64                              `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *SwarmGetOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmGetOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmGetOutput(p)
+	return nil
+}
+
+func (x SwarmGetOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmGetOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmInboxInput struct {
+	ConversationId *string `json:"conversationId,omitempty"`
+	IncludeHandled *bool   `json:"includeHandled,omitempty"`
+}
+
+// SwarmInboxOutputItemKind 枚举：handoff | info | request
+type SwarmInboxOutputItemKind = string
+
+const (
+	SwarmInboxOutputItemKindHandoff SwarmInboxOutputItemKind = "handoff"
+	SwarmInboxOutputItemKindInfo    SwarmInboxOutputItemKind = "info"
+	SwarmInboxOutputItemKindRequest SwarmInboxOutputItemKind = "request"
+)
+
+// SwarmInboxOutputItemStatus 枚举：unread | acknowledged | dismissed
+type SwarmInboxOutputItemStatus = string
+
+const (
+	SwarmInboxOutputItemStatusUnread       SwarmInboxOutputItemStatus = "unread"
+	SwarmInboxOutputItemStatusAcknowledged SwarmInboxOutputItemStatus = "acknowledged"
+	SwarmInboxOutputItemStatusDismissed    SwarmInboxOutputItemStatus = "dismissed"
+)
+
+type SwarmInboxOutputItem struct {
+	Id                 string                     `json:"id"`
+	FromSwarmId        *string                    `json:"fromSwarmId,omitempty"`
+	FromConversationId string                     `json:"fromConversationId"`
+	FromTitle          string                     `json:"fromTitle"`
+	FromActor          string                     `json:"fromActor"`
+	ToConversationId   string                     `json:"toConversationId"`
+	Title              *string                    `json:"title,omitempty"`
+	Content            string                     `json:"content"`
+	Kind               SwarmInboxOutputItemKind   `json:"kind"`
+	Status             SwarmInboxOutputItemStatus `json:"status"`
+	AutoWake           *bool                      `json:"autoWake,omitempty"`
+	HopDepth           *float64                   `json:"hopDepth,omitempty"`
+	CreatedAt          float64                    `json:"createdAt"`
+	Extra              map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmInboxOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmInboxOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "fromSwarmId", "fromConversationId", "fromTitle", "fromActor", "toConversationId", "title", "content", "kind", "status", "autoWake", "hopDepth", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmInboxOutputItem(p)
+	return nil
+}
+
+func (x SwarmInboxOutputItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmInboxOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmJoinablesInput struct {
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
+type SwarmJoinablesOutputItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	ProjectId      *string                    `json:"projectId,omitempty"`
+	Joinable       bool                       `json:"joinable"`
+	Brief          *string                    `json:"brief,omitempty"`
+	UpdatedAt      float64                    `json:"updatedAt"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmJoinablesOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmJoinablesOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmJoinablesOutputItem(p)
+	return nil
+}
+
+func (x SwarmJoinablesOutputItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmJoinablesOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerInput struct {
+	SwarmId            *string `json:"swarmId,omitempty"`
+	FromConversationId *string `json:"fromConversationId,omitempty"`
+	ConversationId     string  `json:"conversationId"`
+	Title              *string `json:"title,omitempty"`
+	Unlink             *bool   `json:"unlink,omitempty"`
+}
+
+// SwarmLinkPeerOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmLinkPeerOutputStatus = string
+
+const (
+	SwarmLinkPeerOutputStatusProposing SwarmLinkPeerOutputStatus = "proposing"
+	SwarmLinkPeerOutputStatusActive    SwarmLinkPeerOutputStatus = "active"
+	SwarmLinkPeerOutputStatusPaused    SwarmLinkPeerOutputStatus = "paused"
+	SwarmLinkPeerOutputStatusMerging   SwarmLinkPeerOutputStatus = "merging"
+	SwarmLinkPeerOutputStatusDone      SwarmLinkPeerOutputStatus = "done"
+	SwarmLinkPeerOutputStatusStopped   SwarmLinkPeerOutputStatus = "stopped"
+	SwarmLinkPeerOutputStatusError     SwarmLinkPeerOutputStatus = "error"
+)
+
+// SwarmLinkPeerOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmLinkPeerOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmLinkPeerOutputPreferredRunnersItemSourceLocal      SwarmLinkPeerOutputPreferredRunnersItemSource = "local"
+	SwarmLinkPeerOutputPreferredRunnersItemSourceOfficial   SwarmLinkPeerOutputPreferredRunnersItemSource = "official"
+	SwarmLinkPeerOutputPreferredRunnersItemSourceThirdParty SwarmLinkPeerOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmLinkPeerOutputPreferredRunnersItem struct {
+	Id              *string                                        `json:"id,omitempty"`
+	Label           *string                                        `json:"label,omitempty"`
+	Cli             string                                         `json:"cli"`
+	Source          *SwarmLinkPeerOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                        `json:"accountId,omitempty"`
+	Model           *string                                        `json:"model,omitempty"`
+	ReasoningEffort *string                                        `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputUsage(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmLinkPeerOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmLinkPeerOutputWorkersItemSource = string
+
+const (
+	SwarmLinkPeerOutputWorkersItemSourceLocal      SwarmLinkPeerOutputWorkersItemSource = "local"
+	SwarmLinkPeerOutputWorkersItemSourceOfficial   SwarmLinkPeerOutputWorkersItemSource = "official"
+	SwarmLinkPeerOutputWorkersItemSourceThirdParty SwarmLinkPeerOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmLinkPeerOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmLinkPeerOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmLinkPeerOutputWorkersItemWorkspaceModeInherit  SwarmLinkPeerOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmLinkPeerOutputWorkersItemWorkspaceModeWorktree SwarmLinkPeerOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmLinkPeerOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmLinkPeerOutputWorkersItemStatus = string
+
+const (
+	SwarmLinkPeerOutputWorkersItemStatusQueued  SwarmLinkPeerOutputWorkersItemStatus = "queued"
+	SwarmLinkPeerOutputWorkersItemStatusWorking SwarmLinkPeerOutputWorkersItemStatus = "working"
+	SwarmLinkPeerOutputWorkersItemStatusWaiting SwarmLinkPeerOutputWorkersItemStatus = "waiting"
+	SwarmLinkPeerOutputWorkersItemStatusPaused  SwarmLinkPeerOutputWorkersItemStatus = "paused"
+	SwarmLinkPeerOutputWorkersItemStatusDone    SwarmLinkPeerOutputWorkersItemStatus = "done"
+	SwarmLinkPeerOutputWorkersItemStatusStopped SwarmLinkPeerOutputWorkersItemStatus = "stopped"
+	SwarmLinkPeerOutputWorkersItemStatusError   SwarmLinkPeerOutputWorkersItemStatus = "error"
+)
+
+type SwarmLinkPeerOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerOutputWorkersItem struct {
+	Name            string                                      `json:"name"`
+	Role            string                                      `json:"role"`
+	Cli             string                                      `json:"cli"`
+	Source          *SwarmLinkPeerOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                     `json:"accountId,omitempty"`
+	Model           *string                                     `json:"model,omitempty"`
+	ReasoningEffort *string                                     `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmLinkPeerOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmLinkPeerOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                     `json:"tabId,omitempty"`
+	TaskId          *string                                     `json:"taskId,omitempty"`
+	WorktreePath    *string                                     `json:"worktreePath,omitempty"`
+	Branch          *string                                     `json:"branch,omitempty"`
+	Brief           string                                      `json:"brief"`
+	ChangedFiles    []string                                    `json:"changedFiles"`
+	Turns           float64                                     `json:"turns"`
+	ReviewRound     float64                                     `json:"reviewRound"`
+	Usage           *SwarmLinkPeerOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                     `json:"summary,omitempty"`
+	Error           *string                                     `json:"error,omitempty"`
+	UpdatedAt       float64                                     `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmLinkPeerOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmLinkPeerOutputBoardItemKind = string
+
+const (
+	SwarmLinkPeerOutputBoardItemKindBrief    SwarmLinkPeerOutputBoardItemKind = "brief"
+	SwarmLinkPeerOutputBoardItemKindUpdate   SwarmLinkPeerOutputBoardItemKind = "update"
+	SwarmLinkPeerOutputBoardItemKindReview   SwarmLinkPeerOutputBoardItemKind = "review"
+	SwarmLinkPeerOutputBoardItemKindHandoff  SwarmLinkPeerOutputBoardItemKind = "handoff"
+	SwarmLinkPeerOutputBoardItemKindQuestion SwarmLinkPeerOutputBoardItemKind = "question"
+	SwarmLinkPeerOutputBoardItemKindDecision SwarmLinkPeerOutputBoardItemKind = "decision"
+	SwarmLinkPeerOutputBoardItemKindSystem   SwarmLinkPeerOutputBoardItemKind = "system"
+)
+
+type SwarmLinkPeerOutputBoardItem struct {
+	Id                  string                           `json:"id"`
+	Seq                 float64                          `json:"seq"`
+	SwarmId             string                           `json:"swarmId"`
+	From                string                           `json:"from"`
+	Mentions            []string                         `json:"mentions"`
+	TriggeredWorkers    []string                         `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                          `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                          `json:"toConversationTitle,omitempty"`
+	Kind                SwarmLinkPeerOutputBoardItemKind `json:"kind"`
+	Content             string                           `json:"content"`
+	CreatedAt           float64                          `json:"createdAt"`
+	Extra               map[string]json.RawMessage       `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmLinkPeerOutput struct {
+	Id                string                                     `json:"id"`
+	ConversationId    string                                     `json:"conversationId"`
+	ProjectId         *string                                    `json:"projectId,omitempty"`
+	Title             string                                     `json:"title"`
+	Goal              string                                     `json:"goal"`
+	Status            SwarmLinkPeerOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                                   `json:"preferredCLIs"`
+	PreferredRunners  []SwarmLinkPeerOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmLinkPeerOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                    `json:"maxReviewRounds"`
+	TotalTurns        float64                                    `json:"totalTurns"`
+	Usage             *SwarmLinkPeerOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmLinkPeerOutputWorkersItem           `json:"workers"`
+	Board             []SwarmLinkPeerOutputBoardItem             `json:"board"`
+	MergedFiles       []string                                   `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                   `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmLinkPeerOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                    `json:"createdAt"`
+	UpdatedAt         float64                                    `json:"updatedAt"`
+	EndedAt           *float64                                   `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *SwarmLinkPeerOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmLinkPeerOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmLinkPeerOutput(p)
+	return nil
+}
+
+func (x SwarmLinkPeerOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmLinkPeerOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmListOutputItemStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmListOutputItemStatus = string
+
+const (
+	SwarmListOutputItemStatusProposing SwarmListOutputItemStatus = "proposing"
+	SwarmListOutputItemStatusActive    SwarmListOutputItemStatus = "active"
+	SwarmListOutputItemStatusPaused    SwarmListOutputItemStatus = "paused"
+	SwarmListOutputItemStatusMerging   SwarmListOutputItemStatus = "merging"
+	SwarmListOutputItemStatusDone      SwarmListOutputItemStatus = "done"
+	SwarmListOutputItemStatusStopped   SwarmListOutputItemStatus = "stopped"
+	SwarmListOutputItemStatusError     SwarmListOutputItemStatus = "error"
+)
+
+type SwarmListOutputItem struct {
+	Id                string                     `json:"id"`
+	ConversationId    string                     `json:"conversationId"`
+	Title             string                     `json:"title"`
+	Status            SwarmListOutputItemStatus  `json:"status"`
+	WorkerCount       float64                    `json:"workerCount"`
+	ActiveWorkerCount float64                    `json:"activeWorkerCount"`
+	TotalTurns        float64                    `json:"totalTurns"`
+	UpdatedAt         float64                    `json:"updatedAt"`
+	Extra             map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "title", "status", "workerCount", "activeWorkerCount", "totalTurns", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmListOutputItem(p)
+	return nil
+}
+
+func (x SwarmListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmMergeInput struct {
+	SwarmId string `json:"swarmId"`
+}
+
+type SwarmMergeOutput struct {
+	Ok              bool                       `json:"ok"`
+	SwarmId         string                     `json:"swarmId"`
+	MergedFiles     []string                   `json:"mergedFiles"`
+	ConflictedFiles []string                   `json:"conflictedFiles"`
+	CheckpointId    *string                    `json:"checkpointId,omitempty"`
+	Summary         string                     `json:"summary"`
+	Error           *string                    `json:"error,omitempty"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmMergeOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmMergeOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "swarmId", "mergedFiles", "conflictedFiles", "checkpointId", "summary", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmMergeOutput(p)
+	return nil
+}
+
+func (x SwarmMergeOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmMergeOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmNotifyPeerInputKind 枚举：handoff | info | request
+type SwarmNotifyPeerInputKind = string
+
+const (
+	SwarmNotifyPeerInputKindHandoff SwarmNotifyPeerInputKind = "handoff"
+	SwarmNotifyPeerInputKindInfo    SwarmNotifyPeerInputKind = "info"
+	SwarmNotifyPeerInputKindRequest SwarmNotifyPeerInputKind = "request"
+)
+
+type SwarmNotifyPeerInput struct {
+	FromConversationId string                    `json:"fromConversationId"`
+	ToConversationId   string                    `json:"toConversationId"`
+	Title              *string                   `json:"title,omitempty"`
+	Content            string                    `json:"content"`
+	Kind               *SwarmNotifyPeerInputKind `json:"kind,omitempty"`
+	AutoWake           *bool                     `json:"autoWake,omitempty"`
+	HopDepth           *float64                  `json:"hopDepth,omitempty"`
+}
+
+// SwarmNotifyPeerOutputKind 枚举：handoff | info | request
+type SwarmNotifyPeerOutputKind = string
+
+const (
+	SwarmNotifyPeerOutputKindHandoff SwarmNotifyPeerOutputKind = "handoff"
+	SwarmNotifyPeerOutputKindInfo    SwarmNotifyPeerOutputKind = "info"
+	SwarmNotifyPeerOutputKindRequest SwarmNotifyPeerOutputKind = "request"
+)
+
+// SwarmNotifyPeerOutputStatus 枚举：unread | acknowledged | dismissed
+type SwarmNotifyPeerOutputStatus = string
+
+const (
+	SwarmNotifyPeerOutputStatusUnread       SwarmNotifyPeerOutputStatus = "unread"
+	SwarmNotifyPeerOutputStatusAcknowledged SwarmNotifyPeerOutputStatus = "acknowledged"
+	SwarmNotifyPeerOutputStatusDismissed    SwarmNotifyPeerOutputStatus = "dismissed"
+)
+
+type SwarmNotifyPeerOutput struct {
+	Id                 string                      `json:"id"`
+	FromSwarmId        *string                     `json:"fromSwarmId,omitempty"`
+	FromConversationId string                      `json:"fromConversationId"`
+	FromTitle          string                      `json:"fromTitle"`
+	FromActor          string                      `json:"fromActor"`
+	ToConversationId   string                      `json:"toConversationId"`
+	Title              *string                     `json:"title,omitempty"`
+	Content            string                      `json:"content"`
+	Kind               SwarmNotifyPeerOutputKind   `json:"kind"`
+	Status             SwarmNotifyPeerOutputStatus `json:"status"`
+	AutoWake           *bool                       `json:"autoWake,omitempty"`
+	HopDepth           *float64                    `json:"hopDepth,omitempty"`
+	CreatedAt          float64                     `json:"createdAt"`
+	Extra              map[string]json.RawMessage  `json:"-"`
+}
+
+func (x *SwarmNotifyPeerOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmNotifyPeerOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "fromSwarmId", "fromConversationId", "fromTitle", "fromActor", "toConversationId", "title", "content", "kind", "status", "autoWake", "hopDepth", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmNotifyPeerOutput(p)
+	return nil
+}
+
+func (x SwarmNotifyPeerOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmNotifyPeerOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllInput struct {
+	SwarmId string `json:"swarmId"`
+}
+
+// SwarmPauseAllOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmPauseAllOutputStatus = string
+
+const (
+	SwarmPauseAllOutputStatusProposing SwarmPauseAllOutputStatus = "proposing"
+	SwarmPauseAllOutputStatusActive    SwarmPauseAllOutputStatus = "active"
+	SwarmPauseAllOutputStatusPaused    SwarmPauseAllOutputStatus = "paused"
+	SwarmPauseAllOutputStatusMerging   SwarmPauseAllOutputStatus = "merging"
+	SwarmPauseAllOutputStatusDone      SwarmPauseAllOutputStatus = "done"
+	SwarmPauseAllOutputStatusStopped   SwarmPauseAllOutputStatus = "stopped"
+	SwarmPauseAllOutputStatusError     SwarmPauseAllOutputStatus = "error"
+)
+
+// SwarmPauseAllOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmPauseAllOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmPauseAllOutputPreferredRunnersItemSourceLocal      SwarmPauseAllOutputPreferredRunnersItemSource = "local"
+	SwarmPauseAllOutputPreferredRunnersItemSourceOfficial   SwarmPauseAllOutputPreferredRunnersItemSource = "official"
+	SwarmPauseAllOutputPreferredRunnersItemSourceThirdParty SwarmPauseAllOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmPauseAllOutputPreferredRunnersItem struct {
+	Id              *string                                        `json:"id,omitempty"`
+	Label           *string                                        `json:"label,omitempty"`
+	Cli             string                                         `json:"cli"`
+	Source          *SwarmPauseAllOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                        `json:"accountId,omitempty"`
+	Model           *string                                        `json:"model,omitempty"`
+	ReasoningEffort *string                                        `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputUsage(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmPauseAllOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmPauseAllOutputWorkersItemSource = string
+
+const (
+	SwarmPauseAllOutputWorkersItemSourceLocal      SwarmPauseAllOutputWorkersItemSource = "local"
+	SwarmPauseAllOutputWorkersItemSourceOfficial   SwarmPauseAllOutputWorkersItemSource = "official"
+	SwarmPauseAllOutputWorkersItemSourceThirdParty SwarmPauseAllOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmPauseAllOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmPauseAllOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmPauseAllOutputWorkersItemWorkspaceModeInherit  SwarmPauseAllOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmPauseAllOutputWorkersItemWorkspaceModeWorktree SwarmPauseAllOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmPauseAllOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmPauseAllOutputWorkersItemStatus = string
+
+const (
+	SwarmPauseAllOutputWorkersItemStatusQueued  SwarmPauseAllOutputWorkersItemStatus = "queued"
+	SwarmPauseAllOutputWorkersItemStatusWorking SwarmPauseAllOutputWorkersItemStatus = "working"
+	SwarmPauseAllOutputWorkersItemStatusWaiting SwarmPauseAllOutputWorkersItemStatus = "waiting"
+	SwarmPauseAllOutputWorkersItemStatusPaused  SwarmPauseAllOutputWorkersItemStatus = "paused"
+	SwarmPauseAllOutputWorkersItemStatusDone    SwarmPauseAllOutputWorkersItemStatus = "done"
+	SwarmPauseAllOutputWorkersItemStatusStopped SwarmPauseAllOutputWorkersItemStatus = "stopped"
+	SwarmPauseAllOutputWorkersItemStatusError   SwarmPauseAllOutputWorkersItemStatus = "error"
+)
+
+type SwarmPauseAllOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllOutputWorkersItem struct {
+	Name            string                                      `json:"name"`
+	Role            string                                      `json:"role"`
+	Cli             string                                      `json:"cli"`
+	Source          *SwarmPauseAllOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                     `json:"accountId,omitempty"`
+	Model           *string                                     `json:"model,omitempty"`
+	ReasoningEffort *string                                     `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmPauseAllOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmPauseAllOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                     `json:"tabId,omitempty"`
+	TaskId          *string                                     `json:"taskId,omitempty"`
+	WorktreePath    *string                                     `json:"worktreePath,omitempty"`
+	Branch          *string                                     `json:"branch,omitempty"`
+	Brief           string                                      `json:"brief"`
+	ChangedFiles    []string                                    `json:"changedFiles"`
+	Turns           float64                                     `json:"turns"`
+	ReviewRound     float64                                     `json:"reviewRound"`
+	Usage           *SwarmPauseAllOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                     `json:"summary,omitempty"`
+	Error           *string                                     `json:"error,omitempty"`
+	UpdatedAt       float64                                     `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmPauseAllOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmPauseAllOutputBoardItemKind = string
+
+const (
+	SwarmPauseAllOutputBoardItemKindBrief    SwarmPauseAllOutputBoardItemKind = "brief"
+	SwarmPauseAllOutputBoardItemKindUpdate   SwarmPauseAllOutputBoardItemKind = "update"
+	SwarmPauseAllOutputBoardItemKindReview   SwarmPauseAllOutputBoardItemKind = "review"
+	SwarmPauseAllOutputBoardItemKindHandoff  SwarmPauseAllOutputBoardItemKind = "handoff"
+	SwarmPauseAllOutputBoardItemKindQuestion SwarmPauseAllOutputBoardItemKind = "question"
+	SwarmPauseAllOutputBoardItemKindDecision SwarmPauseAllOutputBoardItemKind = "decision"
+	SwarmPauseAllOutputBoardItemKindSystem   SwarmPauseAllOutputBoardItemKind = "system"
+)
+
+type SwarmPauseAllOutputBoardItem struct {
+	Id                  string                           `json:"id"`
+	Seq                 float64                          `json:"seq"`
+	SwarmId             string                           `json:"swarmId"`
+	From                string                           `json:"from"`
+	Mentions            []string                         `json:"mentions"`
+	TriggeredWorkers    []string                         `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                          `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                          `json:"toConversationTitle,omitempty"`
+	Kind                SwarmPauseAllOutputBoardItemKind `json:"kind"`
+	Content             string                           `json:"content"`
+	CreatedAt           float64                          `json:"createdAt"`
+	Extra               map[string]json.RawMessage       `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmPauseAllOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPauseAllOutput struct {
+	Id                string                                     `json:"id"`
+	ConversationId    string                                     `json:"conversationId"`
+	ProjectId         *string                                    `json:"projectId,omitempty"`
+	Title             string                                     `json:"title"`
+	Goal              string                                     `json:"goal"`
+	Status            SwarmPauseAllOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                                   `json:"preferredCLIs"`
+	PreferredRunners  []SwarmPauseAllOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmPauseAllOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                    `json:"maxReviewRounds"`
+	TotalTurns        float64                                    `json:"totalTurns"`
+	Usage             *SwarmPauseAllOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmPauseAllOutputWorkersItem           `json:"workers"`
+	Board             []SwarmPauseAllOutputBoardItem             `json:"board"`
+	MergedFiles       []string                                   `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                   `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmPauseAllOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                    `json:"createdAt"`
+	UpdatedAt         float64                                    `json:"updatedAt"`
+	EndedAt           *float64                                   `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *SwarmPauseAllOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPauseAllOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPauseAllOutput(p)
+	return nil
+}
+
+func (x SwarmPauseAllOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmPauseAllOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmPostInput struct {
+	SwarmId  string   `json:"swarmId"`
+	Content  string   `json:"content"`
+	Mentions []string `json:"mentions,omitempty"`
+}
+
+// SwarmPostOutputKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmPostOutputKind = string
+
+const (
+	SwarmPostOutputKindBrief    SwarmPostOutputKind = "brief"
+	SwarmPostOutputKindUpdate   SwarmPostOutputKind = "update"
+	SwarmPostOutputKindReview   SwarmPostOutputKind = "review"
+	SwarmPostOutputKindHandoff  SwarmPostOutputKind = "handoff"
+	SwarmPostOutputKindQuestion SwarmPostOutputKind = "question"
+	SwarmPostOutputKindDecision SwarmPostOutputKind = "decision"
+	SwarmPostOutputKindSystem   SwarmPostOutputKind = "system"
+)
+
+type SwarmPostOutput struct {
+	Id                  string                     `json:"id"`
+	Seq                 float64                    `json:"seq"`
+	SwarmId             string                     `json:"swarmId"`
+	From                string                     `json:"from"`
+	Mentions            []string                   `json:"mentions"`
+	TriggeredWorkers    []string                   `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                    `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                    `json:"toConversationTitle,omitempty"`
+	Kind                SwarmPostOutputKind        `json:"kind"`
+	Content             string                     `json:"content"`
+	CreatedAt           float64                    `json:"createdAt"`
+	Extra               map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmPostOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmPostOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmPostOutput(p)
+	return nil
+}
+
+func (x SwarmPostOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmPostOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmRespondProposalInputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmRespondProposalInputPreferredRunnersItemSource = string
+
+const (
+	SwarmRespondProposalInputPreferredRunnersItemSourceLocal      SwarmRespondProposalInputPreferredRunnersItemSource = "local"
+	SwarmRespondProposalInputPreferredRunnersItemSourceOfficial   SwarmRespondProposalInputPreferredRunnersItemSource = "official"
+	SwarmRespondProposalInputPreferredRunnersItemSourceThirdParty SwarmRespondProposalInputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmRespondProposalInputPreferredRunnersItem struct {
+	Id              *string                                              `json:"id,omitempty"`
+	Label           *string                                              `json:"label,omitempty"`
+	Cli             string                                               `json:"cli"`
+	Source          *SwarmRespondProposalInputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                              `json:"accountId,omitempty"`
+	Model           *string                                              `json:"model,omitempty"`
+	ReasoningEffort *string                                              `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                           `json:"-"`
+}
+
+func (x *SwarmRespondProposalInputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalInputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalInputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalInputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalInputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalInput struct {
+	ProposalId       string                                          `json:"proposalId"`
+	Accept           bool                                            `json:"accept"`
+	PreferredCLIs    []string                                        `json:"preferredCLIs,omitempty"`
+	PreferredRunners []SwarmRespondProposalInputPreferredRunnersItem `json:"preferredRunners,omitempty"`
+}
+
+// SwarmRespondProposalOutputSwarmStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmRespondProposalOutputSwarmStatus = string
+
+const (
+	SwarmRespondProposalOutputSwarmStatusProposing SwarmRespondProposalOutputSwarmStatus = "proposing"
+	SwarmRespondProposalOutputSwarmStatusActive    SwarmRespondProposalOutputSwarmStatus = "active"
+	SwarmRespondProposalOutputSwarmStatusPaused    SwarmRespondProposalOutputSwarmStatus = "paused"
+	SwarmRespondProposalOutputSwarmStatusMerging   SwarmRespondProposalOutputSwarmStatus = "merging"
+	SwarmRespondProposalOutputSwarmStatusDone      SwarmRespondProposalOutputSwarmStatus = "done"
+	SwarmRespondProposalOutputSwarmStatusStopped   SwarmRespondProposalOutputSwarmStatus = "stopped"
+	SwarmRespondProposalOutputSwarmStatusError     SwarmRespondProposalOutputSwarmStatus = "error"
+)
+
+// SwarmRespondProposalOutputSwarmPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmRespondProposalOutputSwarmPreferredRunnersItemSource = string
+
+const (
+	SwarmRespondProposalOutputSwarmPreferredRunnersItemSourceLocal      SwarmRespondProposalOutputSwarmPreferredRunnersItemSource = "local"
+	SwarmRespondProposalOutputSwarmPreferredRunnersItemSourceOfficial   SwarmRespondProposalOutputSwarmPreferredRunnersItemSource = "official"
+	SwarmRespondProposalOutputSwarmPreferredRunnersItemSourceThirdParty SwarmRespondProposalOutputSwarmPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmRespondProposalOutputSwarmPreferredRunnersItem struct {
+	Id              *string                                                    `json:"id,omitempty"`
+	Label           *string                                                    `json:"label,omitempty"`
+	Cli             string                                                     `json:"cli"`
+	Source          *SwarmRespondProposalOutputSwarmPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                                    `json:"accountId,omitempty"`
+	Model           *string                                                    `json:"model,omitempty"`
+	ReasoningEffort *string                                                    `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                                 `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutputSwarmLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutputSwarmUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmUsage(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmRespondProposalOutputSwarmWorkersItemSource 枚举：local | official | thirdParty
+type SwarmRespondProposalOutputSwarmWorkersItemSource = string
+
+const (
+	SwarmRespondProposalOutputSwarmWorkersItemSourceLocal      SwarmRespondProposalOutputSwarmWorkersItemSource = "local"
+	SwarmRespondProposalOutputSwarmWorkersItemSourceOfficial   SwarmRespondProposalOutputSwarmWorkersItemSource = "official"
+	SwarmRespondProposalOutputSwarmWorkersItemSourceThirdParty SwarmRespondProposalOutputSwarmWorkersItemSource = "thirdParty"
+)
+
+// SwarmRespondProposalOutputSwarmWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmRespondProposalOutputSwarmWorkersItemWorkspaceMode = string
+
+const (
+	SwarmRespondProposalOutputSwarmWorkersItemWorkspaceModeInherit  SwarmRespondProposalOutputSwarmWorkersItemWorkspaceMode = "inherit"
+	SwarmRespondProposalOutputSwarmWorkersItemWorkspaceModeWorktree SwarmRespondProposalOutputSwarmWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmRespondProposalOutputSwarmWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmRespondProposalOutputSwarmWorkersItemStatus = string
+
+const (
+	SwarmRespondProposalOutputSwarmWorkersItemStatusQueued  SwarmRespondProposalOutputSwarmWorkersItemStatus = "queued"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusWorking SwarmRespondProposalOutputSwarmWorkersItemStatus = "working"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusWaiting SwarmRespondProposalOutputSwarmWorkersItemStatus = "waiting"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusPaused  SwarmRespondProposalOutputSwarmWorkersItemStatus = "paused"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusDone    SwarmRespondProposalOutputSwarmWorkersItemStatus = "done"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusStopped SwarmRespondProposalOutputSwarmWorkersItemStatus = "stopped"
+	SwarmRespondProposalOutputSwarmWorkersItemStatusError   SwarmRespondProposalOutputSwarmWorkersItemStatus = "error"
+)
+
+type SwarmRespondProposalOutputSwarmWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutputSwarmWorkersItem struct {
+	Name            string                                                  `json:"name"`
+	Role            string                                                  `json:"role"`
+	Cli             string                                                  `json:"cli"`
+	Source          *SwarmRespondProposalOutputSwarmWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                                 `json:"accountId,omitempty"`
+	Model           *string                                                 `json:"model,omitempty"`
+	ReasoningEffort *string                                                 `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmRespondProposalOutputSwarmWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmRespondProposalOutputSwarmWorkersItemStatus        `json:"status"`
+	TabId           *string                                                 `json:"tabId,omitempty"`
+	TaskId          *string                                                 `json:"taskId,omitempty"`
+	WorktreePath    *string                                                 `json:"worktreePath,omitempty"`
+	Branch          *string                                                 `json:"branch,omitempty"`
+	Brief           string                                                  `json:"brief"`
+	ChangedFiles    []string                                                `json:"changedFiles"`
+	Turns           float64                                                 `json:"turns"`
+	ReviewRound     float64                                                 `json:"reviewRound"`
+	Usage           *SwarmRespondProposalOutputSwarmWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                                 `json:"summary,omitempty"`
+	Error           *string                                                 `json:"error,omitempty"`
+	UpdatedAt       float64                                                 `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                              `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmWorkersItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmRespondProposalOutputSwarmBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmRespondProposalOutputSwarmBoardItemKind = string
+
+const (
+	SwarmRespondProposalOutputSwarmBoardItemKindBrief    SwarmRespondProposalOutputSwarmBoardItemKind = "brief"
+	SwarmRespondProposalOutputSwarmBoardItemKindUpdate   SwarmRespondProposalOutputSwarmBoardItemKind = "update"
+	SwarmRespondProposalOutputSwarmBoardItemKindReview   SwarmRespondProposalOutputSwarmBoardItemKind = "review"
+	SwarmRespondProposalOutputSwarmBoardItemKindHandoff  SwarmRespondProposalOutputSwarmBoardItemKind = "handoff"
+	SwarmRespondProposalOutputSwarmBoardItemKindQuestion SwarmRespondProposalOutputSwarmBoardItemKind = "question"
+	SwarmRespondProposalOutputSwarmBoardItemKindDecision SwarmRespondProposalOutputSwarmBoardItemKind = "decision"
+	SwarmRespondProposalOutputSwarmBoardItemKindSystem   SwarmRespondProposalOutputSwarmBoardItemKind = "system"
+)
+
+type SwarmRespondProposalOutputSwarmBoardItem struct {
+	Id                  string                                       `json:"id"`
+	Seq                 float64                                      `json:"seq"`
+	SwarmId             string                                       `json:"swarmId"`
+	From                string                                       `json:"from"`
+	Mentions            []string                                     `json:"mentions"`
+	TriggeredWorkers    []string                                     `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                                      `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                                      `json:"toConversationTitle,omitempty"`
+	Kind                SwarmRespondProposalOutputSwarmBoardItemKind `json:"kind"`
+	Content             string                                       `json:"content"`
+	CreatedAt           float64                                      `json:"createdAt"`
+	Extra               map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmBoardItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutputSwarmOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarmOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarmOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarmOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarmOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarmOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutputSwarm struct {
+	Id                string                                                 `json:"id"`
+	ConversationId    string                                                 `json:"conversationId"`
+	ProjectId         *string                                                `json:"projectId,omitempty"`
+	Title             string                                                 `json:"title"`
+	Goal              string                                                 `json:"goal"`
+	Status            SwarmRespondProposalOutputSwarmStatus                  `json:"status"`
+	PreferredCLIs     []string                                               `json:"preferredCLIs"`
+	PreferredRunners  []SwarmRespondProposalOutputSwarmPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmRespondProposalOutputSwarmLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                                `json:"maxReviewRounds"`
+	TotalTurns        float64                                                `json:"totalTurns"`
+	Usage             *SwarmRespondProposalOutputSwarmUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmRespondProposalOutputSwarmWorkersItem           `json:"workers"`
+	Board             []SwarmRespondProposalOutputSwarmBoardItem             `json:"board"`
+	MergedFiles       []string                                               `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                               `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmRespondProposalOutputSwarmOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                                `json:"createdAt"`
+	UpdatedAt         float64                                                `json:"updatedAt"`
+	EndedAt           *float64                                               `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage                             `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutputSwarm) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutputSwarm
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutputSwarm(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutputSwarm) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutputSwarm
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmRespondProposalOutput struct {
+	Accepted bool                             `json:"accepted"`
+	Swarm    *SwarmRespondProposalOutputSwarm `json:"swarm,omitempty"`
+	Extra    map[string]json.RawMessage       `json:"-"`
+}
+
+func (x *SwarmRespondProposalOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmRespondProposalOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "accepted", "swarm":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmRespondProposalOutput(p)
+	return nil
+}
+
+func (x SwarmRespondProposalOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmRespondProposalOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllInput struct {
+	SwarmId string `json:"swarmId"`
+}
+
+// SwarmResumeAllOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmResumeAllOutputStatus = string
+
+const (
+	SwarmResumeAllOutputStatusProposing SwarmResumeAllOutputStatus = "proposing"
+	SwarmResumeAllOutputStatusActive    SwarmResumeAllOutputStatus = "active"
+	SwarmResumeAllOutputStatusPaused    SwarmResumeAllOutputStatus = "paused"
+	SwarmResumeAllOutputStatusMerging   SwarmResumeAllOutputStatus = "merging"
+	SwarmResumeAllOutputStatusDone      SwarmResumeAllOutputStatus = "done"
+	SwarmResumeAllOutputStatusStopped   SwarmResumeAllOutputStatus = "stopped"
+	SwarmResumeAllOutputStatusError     SwarmResumeAllOutputStatus = "error"
+)
+
+// SwarmResumeAllOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmResumeAllOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmResumeAllOutputPreferredRunnersItemSourceLocal      SwarmResumeAllOutputPreferredRunnersItemSource = "local"
+	SwarmResumeAllOutputPreferredRunnersItemSourceOfficial   SwarmResumeAllOutputPreferredRunnersItemSource = "official"
+	SwarmResumeAllOutputPreferredRunnersItemSourceThirdParty SwarmResumeAllOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmResumeAllOutputPreferredRunnersItem struct {
+	Id              *string                                         `json:"id,omitempty"`
+	Label           *string                                         `json:"label,omitempty"`
+	Cli             string                                          `json:"cli"`
+	Source          *SwarmResumeAllOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                         `json:"accountId,omitempty"`
+	Model           *string                                         `json:"model,omitempty"`
+	ReasoningEffort *string                                         `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputUsage(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmResumeAllOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmResumeAllOutputWorkersItemSource = string
+
+const (
+	SwarmResumeAllOutputWorkersItemSourceLocal      SwarmResumeAllOutputWorkersItemSource = "local"
+	SwarmResumeAllOutputWorkersItemSourceOfficial   SwarmResumeAllOutputWorkersItemSource = "official"
+	SwarmResumeAllOutputWorkersItemSourceThirdParty SwarmResumeAllOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmResumeAllOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmResumeAllOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmResumeAllOutputWorkersItemWorkspaceModeInherit  SwarmResumeAllOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmResumeAllOutputWorkersItemWorkspaceModeWorktree SwarmResumeAllOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmResumeAllOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmResumeAllOutputWorkersItemStatus = string
+
+const (
+	SwarmResumeAllOutputWorkersItemStatusQueued  SwarmResumeAllOutputWorkersItemStatus = "queued"
+	SwarmResumeAllOutputWorkersItemStatusWorking SwarmResumeAllOutputWorkersItemStatus = "working"
+	SwarmResumeAllOutputWorkersItemStatusWaiting SwarmResumeAllOutputWorkersItemStatus = "waiting"
+	SwarmResumeAllOutputWorkersItemStatusPaused  SwarmResumeAllOutputWorkersItemStatus = "paused"
+	SwarmResumeAllOutputWorkersItemStatusDone    SwarmResumeAllOutputWorkersItemStatus = "done"
+	SwarmResumeAllOutputWorkersItemStatusStopped SwarmResumeAllOutputWorkersItemStatus = "stopped"
+	SwarmResumeAllOutputWorkersItemStatusError   SwarmResumeAllOutputWorkersItemStatus = "error"
+)
+
+type SwarmResumeAllOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllOutputWorkersItem struct {
+	Name            string                                       `json:"name"`
+	Role            string                                       `json:"role"`
+	Cli             string                                       `json:"cli"`
+	Source          *SwarmResumeAllOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                      `json:"accountId,omitempty"`
+	Model           *string                                      `json:"model,omitempty"`
+	ReasoningEffort *string                                      `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmResumeAllOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmResumeAllOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                      `json:"tabId,omitempty"`
+	TaskId          *string                                      `json:"taskId,omitempty"`
+	WorktreePath    *string                                      `json:"worktreePath,omitempty"`
+	Branch          *string                                      `json:"branch,omitempty"`
+	Brief           string                                       `json:"brief"`
+	ChangedFiles    []string                                     `json:"changedFiles"`
+	Turns           float64                                      `json:"turns"`
+	ReviewRound     float64                                      `json:"reviewRound"`
+	Usage           *SwarmResumeAllOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                      `json:"summary,omitempty"`
+	Error           *string                                      `json:"error,omitempty"`
+	UpdatedAt       float64                                      `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmResumeAllOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmResumeAllOutputBoardItemKind = string
+
+const (
+	SwarmResumeAllOutputBoardItemKindBrief    SwarmResumeAllOutputBoardItemKind = "brief"
+	SwarmResumeAllOutputBoardItemKindUpdate   SwarmResumeAllOutputBoardItemKind = "update"
+	SwarmResumeAllOutputBoardItemKindReview   SwarmResumeAllOutputBoardItemKind = "review"
+	SwarmResumeAllOutputBoardItemKindHandoff  SwarmResumeAllOutputBoardItemKind = "handoff"
+	SwarmResumeAllOutputBoardItemKindQuestion SwarmResumeAllOutputBoardItemKind = "question"
+	SwarmResumeAllOutputBoardItemKindDecision SwarmResumeAllOutputBoardItemKind = "decision"
+	SwarmResumeAllOutputBoardItemKindSystem   SwarmResumeAllOutputBoardItemKind = "system"
+)
+
+type SwarmResumeAllOutputBoardItem struct {
+	Id                  string                            `json:"id"`
+	Seq                 float64                           `json:"seq"`
+	SwarmId             string                            `json:"swarmId"`
+	From                string                            `json:"from"`
+	Mentions            []string                          `json:"mentions"`
+	TriggeredWorkers    []string                          `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                           `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                           `json:"toConversationTitle,omitempty"`
+	Kind                SwarmResumeAllOutputBoardItemKind `json:"kind"`
+	Content             string                            `json:"content"`
+	CreatedAt           float64                           `json:"createdAt"`
+	Extra               map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmResumeAllOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmResumeAllOutput struct {
+	Id                string                                      `json:"id"`
+	ConversationId    string                                      `json:"conversationId"`
+	ProjectId         *string                                     `json:"projectId,omitempty"`
+	Title             string                                      `json:"title"`
+	Goal              string                                      `json:"goal"`
+	Status            SwarmResumeAllOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                                    `json:"preferredCLIs"`
+	PreferredRunners  []SwarmResumeAllOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmResumeAllOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                     `json:"maxReviewRounds"`
+	TotalTurns        float64                                     `json:"totalTurns"`
+	Usage             *SwarmResumeAllOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmResumeAllOutputWorkersItem           `json:"workers"`
+	Board             []SwarmResumeAllOutputBoardItem             `json:"board"`
+	MergedFiles       []string                                    `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                    `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmResumeAllOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                     `json:"createdAt"`
+	UpdatedAt         float64                                     `json:"updatedAt"`
+	EndedAt           *float64                                    `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *SwarmResumeAllOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmResumeAllOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmResumeAllOutput(p)
+	return nil
+}
+
+func (x SwarmResumeAllOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmResumeAllOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmSetJoinableInput struct {
+	ConversationId string `json:"conversationId"`
+	Joinable       bool   `json:"joinable"`
+}
+
+type SwarmSetJoinableOutput struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	ProjectId      *string                    `json:"projectId,omitempty"`
+	Joinable       bool                       `json:"joinable"`
+	Brief          *string                    `json:"brief,omitempty"`
+	UpdatedAt      float64                    `json:"updatedAt"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmSetJoinableOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmSetJoinableOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmSetJoinableOutput(p)
+	return nil
+}
+
+func (x SwarmSetJoinableOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmSetJoinableOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmStartInputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmStartInputPreferredRunnersItemSource = string
+
+const (
+	SwarmStartInputPreferredRunnersItemSourceLocal      SwarmStartInputPreferredRunnersItemSource = "local"
+	SwarmStartInputPreferredRunnersItemSourceOfficial   SwarmStartInputPreferredRunnersItemSource = "official"
+	SwarmStartInputPreferredRunnersItemSourceThirdParty SwarmStartInputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmStartInputPreferredRunnersItem struct {
+	Id              *string                                    `json:"id,omitempty"`
+	Label           *string                                    `json:"label,omitempty"`
+	Cli             string                                     `json:"cli"`
+	Source          *SwarmStartInputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                    `json:"accountId,omitempty"`
+	Model           *string                                    `json:"model,omitempty"`
+	ReasoningEffort *string                                    `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *SwarmStartInputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartInputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartInputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmStartInputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartInputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartInput struct {
+	ConversationId   string                                `json:"conversationId"`
+	ProjectId        *string                               `json:"projectId,omitempty"`
+	Title            *string                               `json:"title,omitempty"`
+	Goal             string                                `json:"goal"`
+	PreferredCLIs    []string                              `json:"preferredCLIs,omitempty"`
+	PreferredRunners []SwarmStartInputPreferredRunnersItem `json:"preferredRunners,omitempty"`
+	LinkedPeerIds    []string                              `json:"linkedPeerIds,omitempty"`
+}
+
+// SwarmStartOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmStartOutputStatus = string
+
+const (
+	SwarmStartOutputStatusProposing SwarmStartOutputStatus = "proposing"
+	SwarmStartOutputStatusActive    SwarmStartOutputStatus = "active"
+	SwarmStartOutputStatusPaused    SwarmStartOutputStatus = "paused"
+	SwarmStartOutputStatusMerging   SwarmStartOutputStatus = "merging"
+	SwarmStartOutputStatusDone      SwarmStartOutputStatus = "done"
+	SwarmStartOutputStatusStopped   SwarmStartOutputStatus = "stopped"
+	SwarmStartOutputStatusError     SwarmStartOutputStatus = "error"
+)
+
+// SwarmStartOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmStartOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmStartOutputPreferredRunnersItemSourceLocal      SwarmStartOutputPreferredRunnersItemSource = "local"
+	SwarmStartOutputPreferredRunnersItemSourceOfficial   SwarmStartOutputPreferredRunnersItemSource = "official"
+	SwarmStartOutputPreferredRunnersItemSourceThirdParty SwarmStartOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmStartOutputPreferredRunnersItem struct {
+	Id              *string                                     `json:"id,omitempty"`
+	Label           *string                                     `json:"label,omitempty"`
+	Cli             string                                      `json:"cli"`
+	Source          *SwarmStartOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                     `json:"accountId,omitempty"`
+	Model           *string                                     `json:"model,omitempty"`
+	ReasoningEffort *string                                     `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *SwarmStartOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmStartOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStartOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmStartOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStartOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputUsage(p)
+	return nil
+}
+
+func (x SwarmStartOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmStartOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmStartOutputWorkersItemSource = string
+
+const (
+	SwarmStartOutputWorkersItemSourceLocal      SwarmStartOutputWorkersItemSource = "local"
+	SwarmStartOutputWorkersItemSourceOfficial   SwarmStartOutputWorkersItemSource = "official"
+	SwarmStartOutputWorkersItemSourceThirdParty SwarmStartOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmStartOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmStartOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmStartOutputWorkersItemWorkspaceModeInherit  SwarmStartOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmStartOutputWorkersItemWorkspaceModeWorktree SwarmStartOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmStartOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmStartOutputWorkersItemStatus = string
+
+const (
+	SwarmStartOutputWorkersItemStatusQueued  SwarmStartOutputWorkersItemStatus = "queued"
+	SwarmStartOutputWorkersItemStatusWorking SwarmStartOutputWorkersItemStatus = "working"
+	SwarmStartOutputWorkersItemStatusWaiting SwarmStartOutputWorkersItemStatus = "waiting"
+	SwarmStartOutputWorkersItemStatusPaused  SwarmStartOutputWorkersItemStatus = "paused"
+	SwarmStartOutputWorkersItemStatusDone    SwarmStartOutputWorkersItemStatus = "done"
+	SwarmStartOutputWorkersItemStatusStopped SwarmStartOutputWorkersItemStatus = "stopped"
+	SwarmStartOutputWorkersItemStatusError   SwarmStartOutputWorkersItemStatus = "error"
+)
+
+type SwarmStartOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStartOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmStartOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartOutputWorkersItem struct {
+	Name            string                                   `json:"name"`
+	Role            string                                   `json:"role"`
+	Cli             string                                   `json:"cli"`
+	Source          *SwarmStartOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                  `json:"accountId,omitempty"`
+	Model           *string                                  `json:"model,omitempty"`
+	ReasoningEffort *string                                  `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmStartOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmStartOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                  `json:"tabId,omitempty"`
+	TaskId          *string                                  `json:"taskId,omitempty"`
+	WorktreePath    *string                                  `json:"worktreePath,omitempty"`
+	Branch          *string                                  `json:"branch,omitempty"`
+	Brief           string                                   `json:"brief"`
+	ChangedFiles    []string                                 `json:"changedFiles"`
+	Turns           float64                                  `json:"turns"`
+	ReviewRound     float64                                  `json:"reviewRound"`
+	Usage           *SwarmStartOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                  `json:"summary,omitempty"`
+	Error           *string                                  `json:"error,omitempty"`
+	UpdatedAt       float64                                  `json:"updatedAt"`
+	Extra           map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *SwarmStartOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmStartOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmStartOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmStartOutputBoardItemKind = string
+
+const (
+	SwarmStartOutputBoardItemKindBrief    SwarmStartOutputBoardItemKind = "brief"
+	SwarmStartOutputBoardItemKindUpdate   SwarmStartOutputBoardItemKind = "update"
+	SwarmStartOutputBoardItemKindReview   SwarmStartOutputBoardItemKind = "review"
+	SwarmStartOutputBoardItemKindHandoff  SwarmStartOutputBoardItemKind = "handoff"
+	SwarmStartOutputBoardItemKindQuestion SwarmStartOutputBoardItemKind = "question"
+	SwarmStartOutputBoardItemKindDecision SwarmStartOutputBoardItemKind = "decision"
+	SwarmStartOutputBoardItemKindSystem   SwarmStartOutputBoardItemKind = "system"
+)
+
+type SwarmStartOutputBoardItem struct {
+	Id                  string                        `json:"id"`
+	Seq                 float64                       `json:"seq"`
+	SwarmId             string                        `json:"swarmId"`
+	From                string                        `json:"from"`
+	Mentions            []string                      `json:"mentions"`
+	TriggeredWorkers    []string                      `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                       `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                       `json:"toConversationTitle,omitempty"`
+	Kind                SwarmStartOutputBoardItemKind `json:"kind"`
+	Content             string                        `json:"content"`
+	CreatedAt           float64                       `json:"createdAt"`
+	Extra               map[string]json.RawMessage    `json:"-"`
+}
+
+func (x *SwarmStartOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmStartOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStartOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmStartOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStartOutput struct {
+	Id                string                                  `json:"id"`
+	ConversationId    string                                  `json:"conversationId"`
+	ProjectId         *string                                 `json:"projectId,omitempty"`
+	Title             string                                  `json:"title"`
+	Goal              string                                  `json:"goal"`
+	Status            SwarmStartOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                                `json:"preferredCLIs"`
+	PreferredRunners  []SwarmStartOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmStartOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                 `json:"maxReviewRounds"`
+	TotalTurns        float64                                 `json:"totalTurns"`
+	Usage             *SwarmStartOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmStartOutputWorkersItem           `json:"workers"`
+	Board             []SwarmStartOutputBoardItem             `json:"board"`
+	MergedFiles       []string                                `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmStartOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                 `json:"createdAt"`
+	UpdatedAt         float64                                 `json:"updatedAt"`
+	EndedAt           *float64                                `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *SwarmStartOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStartOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStartOutput(p)
+	return nil
+}
+
+func (x SwarmStartOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmStartOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopInput struct {
+	SwarmId    string  `json:"swarmId"`
+	WorkerName *string `json:"workerName,omitempty"`
+}
+
+// SwarmStopOutputStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type SwarmStopOutputStatus = string
+
+const (
+	SwarmStopOutputStatusProposing SwarmStopOutputStatus = "proposing"
+	SwarmStopOutputStatusActive    SwarmStopOutputStatus = "active"
+	SwarmStopOutputStatusPaused    SwarmStopOutputStatus = "paused"
+	SwarmStopOutputStatusMerging   SwarmStopOutputStatus = "merging"
+	SwarmStopOutputStatusDone      SwarmStopOutputStatus = "done"
+	SwarmStopOutputStatusStopped   SwarmStopOutputStatus = "stopped"
+	SwarmStopOutputStatusError     SwarmStopOutputStatus = "error"
+)
+
+// SwarmStopOutputPreferredRunnersItemSource 枚举：local | official | thirdParty
+type SwarmStopOutputPreferredRunnersItemSource = string
+
+const (
+	SwarmStopOutputPreferredRunnersItemSourceLocal      SwarmStopOutputPreferredRunnersItemSource = "local"
+	SwarmStopOutputPreferredRunnersItemSourceOfficial   SwarmStopOutputPreferredRunnersItemSource = "official"
+	SwarmStopOutputPreferredRunnersItemSourceThirdParty SwarmStopOutputPreferredRunnersItemSource = "thirdParty"
+)
+
+type SwarmStopOutputPreferredRunnersItem struct {
+	Id              *string                                    `json:"id,omitempty"`
+	Label           *string                                    `json:"label,omitempty"`
+	Cli             string                                     `json:"cli"`
+	Source          *SwarmStopOutputPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                    `json:"accountId,omitempty"`
+	Model           *string                                    `json:"model,omitempty"`
+	ReasoningEffort *string                                    `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *SwarmStopOutputPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputPreferredRunnersItem(p)
+	return nil
+}
+
+func (x SwarmStopOutputPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopOutputLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStopOutputLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputLinkedPeersItem(p)
+	return nil
+}
+
+func (x SwarmStopOutputLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopOutputUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStopOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputUsage(p)
+	return nil
+}
+
+func (x SwarmStopOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmStopOutputWorkersItemSource 枚举：local | official | thirdParty
+type SwarmStopOutputWorkersItemSource = string
+
+const (
+	SwarmStopOutputWorkersItemSourceLocal      SwarmStopOutputWorkersItemSource = "local"
+	SwarmStopOutputWorkersItemSourceOfficial   SwarmStopOutputWorkersItemSource = "official"
+	SwarmStopOutputWorkersItemSourceThirdParty SwarmStopOutputWorkersItemSource = "thirdParty"
+)
+
+// SwarmStopOutputWorkersItemWorkspaceMode 枚举：inherit | worktree
+type SwarmStopOutputWorkersItemWorkspaceMode = string
+
+const (
+	SwarmStopOutputWorkersItemWorkspaceModeInherit  SwarmStopOutputWorkersItemWorkspaceMode = "inherit"
+	SwarmStopOutputWorkersItemWorkspaceModeWorktree SwarmStopOutputWorkersItemWorkspaceMode = "worktree"
+)
+
+// SwarmStopOutputWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type SwarmStopOutputWorkersItemStatus = string
+
+const (
+	SwarmStopOutputWorkersItemStatusQueued  SwarmStopOutputWorkersItemStatus = "queued"
+	SwarmStopOutputWorkersItemStatusWorking SwarmStopOutputWorkersItemStatus = "working"
+	SwarmStopOutputWorkersItemStatusWaiting SwarmStopOutputWorkersItemStatus = "waiting"
+	SwarmStopOutputWorkersItemStatusPaused  SwarmStopOutputWorkersItemStatus = "paused"
+	SwarmStopOutputWorkersItemStatusDone    SwarmStopOutputWorkersItemStatus = "done"
+	SwarmStopOutputWorkersItemStatusStopped SwarmStopOutputWorkersItemStatus = "stopped"
+	SwarmStopOutputWorkersItemStatusError   SwarmStopOutputWorkersItemStatus = "error"
+)
+
+type SwarmStopOutputWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStopOutputWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputWorkersItemUsage(p)
+	return nil
+}
+
+func (x SwarmStopOutputWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopOutputWorkersItem struct {
+	Name            string                                  `json:"name"`
+	Role            string                                  `json:"role"`
+	Cli             string                                  `json:"cli"`
+	Source          *SwarmStopOutputWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                 `json:"accountId,omitempty"`
+	Model           *string                                 `json:"model,omitempty"`
+	ReasoningEffort *string                                 `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   SwarmStopOutputWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          SwarmStopOutputWorkersItemStatus        `json:"status"`
+	TabId           *string                                 `json:"tabId,omitempty"`
+	TaskId          *string                                 `json:"taskId,omitempty"`
+	WorktreePath    *string                                 `json:"worktreePath,omitempty"`
+	Branch          *string                                 `json:"branch,omitempty"`
+	Brief           string                                  `json:"brief"`
+	ChangedFiles    []string                                `json:"changedFiles"`
+	Turns           float64                                 `json:"turns"`
+	ReviewRound     float64                                 `json:"reviewRound"`
+	Usage           *SwarmStopOutputWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                 `json:"summary,omitempty"`
+	Error           *string                                 `json:"error,omitempty"`
+	UpdatedAt       float64                                 `json:"updatedAt"`
+	Extra           map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *SwarmStopOutputWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputWorkersItem(p)
+	return nil
+}
+
+func (x SwarmStopOutputWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// SwarmStopOutputBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type SwarmStopOutputBoardItemKind = string
+
+const (
+	SwarmStopOutputBoardItemKindBrief    SwarmStopOutputBoardItemKind = "brief"
+	SwarmStopOutputBoardItemKindUpdate   SwarmStopOutputBoardItemKind = "update"
+	SwarmStopOutputBoardItemKindReview   SwarmStopOutputBoardItemKind = "review"
+	SwarmStopOutputBoardItemKindHandoff  SwarmStopOutputBoardItemKind = "handoff"
+	SwarmStopOutputBoardItemKindQuestion SwarmStopOutputBoardItemKind = "question"
+	SwarmStopOutputBoardItemKindDecision SwarmStopOutputBoardItemKind = "decision"
+	SwarmStopOutputBoardItemKindSystem   SwarmStopOutputBoardItemKind = "system"
+)
+
+type SwarmStopOutputBoardItem struct {
+	Id                  string                       `json:"id"`
+	Seq                 float64                      `json:"seq"`
+	SwarmId             string                       `json:"swarmId"`
+	From                string                       `json:"from"`
+	Mentions            []string                     `json:"mentions"`
+	TriggeredWorkers    []string                     `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                      `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                      `json:"toConversationTitle,omitempty"`
+	Kind                SwarmStopOutputBoardItemKind `json:"kind"`
+	Content             string                       `json:"content"`
+	CreatedAt           float64                      `json:"createdAt"`
+	Extra               map[string]json.RawMessage   `json:"-"`
+}
+
+func (x *SwarmStopOutputBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputBoardItem(p)
+	return nil
+}
+
+func (x SwarmStopOutputBoardItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopOutputOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *SwarmStopOutputOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutputOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutputOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x SwarmStopOutputOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutputOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type SwarmStopOutput struct {
+	Id                string                                 `json:"id"`
+	ConversationId    string                                 `json:"conversationId"`
+	ProjectId         *string                                `json:"projectId,omitempty"`
+	Title             string                                 `json:"title"`
+	Goal              string                                 `json:"goal"`
+	Status            SwarmStopOutputStatus                  `json:"status"`
+	PreferredCLIs     []string                               `json:"preferredCLIs"`
+	PreferredRunners  []SwarmStopOutputPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []SwarmStopOutputLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                `json:"maxReviewRounds"`
+	TotalTurns        float64                                `json:"totalTurns"`
+	Usage             *SwarmStopOutputUsage                  `json:"usage,omitempty"`
+	Workers           []SwarmStopOutputWorkersItem           `json:"workers"`
+	Board             []SwarmStopOutputBoardItem             `json:"board"`
+	MergedFiles       []string                               `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                               `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []SwarmStopOutputOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                `json:"createdAt"`
+	UpdatedAt         float64                                `json:"updatedAt"`
+	EndedAt           *float64                               `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *SwarmStopOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain SwarmStopOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = SwarmStopOutput(p)
+	return nil
+}
+
+func (x SwarmStopOutput) MarshalJSON() ([]byte, error) {
+	type plain SwarmStopOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type TasksAcceptInput struct {
 	Id string `json:"id"`
 }
@@ -56472,6 +61592,825 @@ func (x EventStartupChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// EventSwarmChangedStatus 枚举：proposing | active | paused | merging | done | stopped | error
+type EventSwarmChangedStatus = string
+
+const (
+	EventSwarmChangedStatusProposing EventSwarmChangedStatus = "proposing"
+	EventSwarmChangedStatusActive    EventSwarmChangedStatus = "active"
+	EventSwarmChangedStatusPaused    EventSwarmChangedStatus = "paused"
+	EventSwarmChangedStatusMerging   EventSwarmChangedStatus = "merging"
+	EventSwarmChangedStatusDone      EventSwarmChangedStatus = "done"
+	EventSwarmChangedStatusStopped   EventSwarmChangedStatus = "stopped"
+	EventSwarmChangedStatusError     EventSwarmChangedStatus = "error"
+)
+
+// EventSwarmChangedPreferredRunnersItemSource 枚举：local | official | thirdParty
+type EventSwarmChangedPreferredRunnersItemSource = string
+
+const (
+	EventSwarmChangedPreferredRunnersItemSourceLocal      EventSwarmChangedPreferredRunnersItemSource = "local"
+	EventSwarmChangedPreferredRunnersItemSourceOfficial   EventSwarmChangedPreferredRunnersItemSource = "official"
+	EventSwarmChangedPreferredRunnersItemSourceThirdParty EventSwarmChangedPreferredRunnersItemSource = "thirdParty"
+)
+
+type EventSwarmChangedPreferredRunnersItem struct {
+	Id              *string                                      `json:"id,omitempty"`
+	Label           *string                                      `json:"label,omitempty"`
+	Cli             string                                       `json:"cli"`
+	Source          *EventSwarmChangedPreferredRunnersItemSource `json:"source,omitempty"`
+	AccountId       *string                                      `json:"accountId,omitempty"`
+	Model           *string                                      `json:"model,omitempty"`
+	ReasoningEffort *string                                      `json:"reasoningEffort,omitempty"`
+	Extra           map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *EventSwarmChangedPreferredRunnersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedPreferredRunnersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "label", "cli", "source", "accountId", "model", "reasoningEffort":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedPreferredRunnersItem(p)
+	return nil
+}
+
+func (x EventSwarmChangedPreferredRunnersItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedPreferredRunnersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmChangedLinkedPeersItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmChangedLinkedPeersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedLinkedPeersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedLinkedPeersItem(p)
+	return nil
+}
+
+func (x EventSwarmChangedLinkedPeersItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedLinkedPeersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmChangedUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmChangedUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedUsage(p)
+	return nil
+}
+
+func (x EventSwarmChangedUsage) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// EventSwarmChangedWorkersItemSource 枚举：local | official | thirdParty
+type EventSwarmChangedWorkersItemSource = string
+
+const (
+	EventSwarmChangedWorkersItemSourceLocal      EventSwarmChangedWorkersItemSource = "local"
+	EventSwarmChangedWorkersItemSourceOfficial   EventSwarmChangedWorkersItemSource = "official"
+	EventSwarmChangedWorkersItemSourceThirdParty EventSwarmChangedWorkersItemSource = "thirdParty"
+)
+
+// EventSwarmChangedWorkersItemWorkspaceMode 枚举：inherit | worktree
+type EventSwarmChangedWorkersItemWorkspaceMode = string
+
+const (
+	EventSwarmChangedWorkersItemWorkspaceModeInherit  EventSwarmChangedWorkersItemWorkspaceMode = "inherit"
+	EventSwarmChangedWorkersItemWorkspaceModeWorktree EventSwarmChangedWorkersItemWorkspaceMode = "worktree"
+)
+
+// EventSwarmChangedWorkersItemStatus 枚举：queued | working | waiting | paused | done | stopped | error
+type EventSwarmChangedWorkersItemStatus = string
+
+const (
+	EventSwarmChangedWorkersItemStatusQueued  EventSwarmChangedWorkersItemStatus = "queued"
+	EventSwarmChangedWorkersItemStatusWorking EventSwarmChangedWorkersItemStatus = "working"
+	EventSwarmChangedWorkersItemStatusWaiting EventSwarmChangedWorkersItemStatus = "waiting"
+	EventSwarmChangedWorkersItemStatusPaused  EventSwarmChangedWorkersItemStatus = "paused"
+	EventSwarmChangedWorkersItemStatusDone    EventSwarmChangedWorkersItemStatus = "done"
+	EventSwarmChangedWorkersItemStatusStopped EventSwarmChangedWorkersItemStatus = "stopped"
+	EventSwarmChangedWorkersItemStatusError   EventSwarmChangedWorkersItemStatus = "error"
+)
+
+type EventSwarmChangedWorkersItemUsage struct {
+	InputTokens      *float64                   `json:"inputTokens,omitempty"`
+	OutputTokens     *float64                   `json:"outputTokens,omitempty"`
+	CacheReadTokens  *float64                   `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens *float64                   `json:"cacheWriteTokens,omitempty"`
+	CostUsd          *float64                   `json:"costUsd,omitempty"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmChangedWorkersItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedWorkersItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedWorkersItemUsage(p)
+	return nil
+}
+
+func (x EventSwarmChangedWorkersItemUsage) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedWorkersItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmChangedWorkersItem struct {
+	Name            string                                    `json:"name"`
+	Role            string                                    `json:"role"`
+	Cli             string                                    `json:"cli"`
+	Source          *EventSwarmChangedWorkersItemSource       `json:"source,omitempty"`
+	AccountId       *string                                   `json:"accountId,omitempty"`
+	Model           *string                                   `json:"model,omitempty"`
+	ReasoningEffort *string                                   `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   EventSwarmChangedWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Status          EventSwarmChangedWorkersItemStatus        `json:"status"`
+	TabId           *string                                   `json:"tabId,omitempty"`
+	TaskId          *string                                   `json:"taskId,omitempty"`
+	WorktreePath    *string                                   `json:"worktreePath,omitempty"`
+	Branch          *string                                   `json:"branch,omitempty"`
+	Brief           string                                    `json:"brief"`
+	ChangedFiles    []string                                  `json:"changedFiles"`
+	Turns           float64                                   `json:"turns"`
+	ReviewRound     float64                                   `json:"reviewRound"`
+	Usage           *EventSwarmChangedWorkersItemUsage        `json:"usage,omitempty"`
+	Summary         *string                                   `json:"summary,omitempty"`
+	Error           *string                                   `json:"error,omitempty"`
+	UpdatedAt       float64                                   `json:"updatedAt"`
+	Extra           map[string]json.RawMessage                `json:"-"`
+}
+
+func (x *EventSwarmChangedWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "accountId", "model", "reasoningEffort", "workspaceMode", "status", "tabId", "taskId", "worktreePath", "branch", "brief", "changedFiles", "turns", "reviewRound", "usage", "summary", "error", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedWorkersItem(p)
+	return nil
+}
+
+func (x EventSwarmChangedWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// EventSwarmChangedBoardItemKind 枚举：brief | update | review | handoff | question | decision | system
+type EventSwarmChangedBoardItemKind = string
+
+const (
+	EventSwarmChangedBoardItemKindBrief    EventSwarmChangedBoardItemKind = "brief"
+	EventSwarmChangedBoardItemKindUpdate   EventSwarmChangedBoardItemKind = "update"
+	EventSwarmChangedBoardItemKindReview   EventSwarmChangedBoardItemKind = "review"
+	EventSwarmChangedBoardItemKindHandoff  EventSwarmChangedBoardItemKind = "handoff"
+	EventSwarmChangedBoardItemKindQuestion EventSwarmChangedBoardItemKind = "question"
+	EventSwarmChangedBoardItemKindDecision EventSwarmChangedBoardItemKind = "decision"
+	EventSwarmChangedBoardItemKindSystem   EventSwarmChangedBoardItemKind = "system"
+)
+
+type EventSwarmChangedBoardItem struct {
+	Id                  string                         `json:"id"`
+	Seq                 float64                        `json:"seq"`
+	SwarmId             string                         `json:"swarmId"`
+	From                string                         `json:"from"`
+	Mentions            []string                       `json:"mentions"`
+	TriggeredWorkers    []string                       `json:"triggeredWorkers,omitempty"`
+	ToConversationId    *string                        `json:"toConversationId,omitempty"`
+	ToConversationTitle *string                        `json:"toConversationTitle,omitempty"`
+	Kind                EventSwarmChangedBoardItemKind `json:"kind"`
+	Content             string                         `json:"content"`
+	CreatedAt           float64                        `json:"createdAt"`
+	Extra               map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *EventSwarmChangedBoardItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedBoardItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "seq", "swarmId", "from", "mentions", "triggeredWorkers", "toConversationId", "toConversationTitle", "kind", "content", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedBoardItem(p)
+	return nil
+}
+
+func (x EventSwarmChangedBoardItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedBoardItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmChangedOverlappingSwarmsItem struct {
+	SwarmId        string                     `json:"swarmId"`
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	Files          []string                   `json:"files"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmChangedOverlappingSwarmsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChangedOverlappingSwarmsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "swarmId", "conversationId", "title", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChangedOverlappingSwarmsItem(p)
+	return nil
+}
+
+func (x EventSwarmChangedOverlappingSwarmsItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChangedOverlappingSwarmsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmChanged struct {
+	Id                string                                   `json:"id"`
+	ConversationId    string                                   `json:"conversationId"`
+	ProjectId         *string                                  `json:"projectId,omitempty"`
+	Title             string                                   `json:"title"`
+	Goal              string                                   `json:"goal"`
+	Status            EventSwarmChangedStatus                  `json:"status"`
+	PreferredCLIs     []string                                 `json:"preferredCLIs"`
+	PreferredRunners  []EventSwarmChangedPreferredRunnersItem  `json:"preferredRunners,omitempty"`
+	LinkedPeers       []EventSwarmChangedLinkedPeersItem       `json:"linkedPeers,omitempty"`
+	MaxReviewRounds   float64                                  `json:"maxReviewRounds"`
+	TotalTurns        float64                                  `json:"totalTurns"`
+	Usage             *EventSwarmChangedUsage                  `json:"usage,omitempty"`
+	Workers           []EventSwarmChangedWorkersItem           `json:"workers"`
+	Board             []EventSwarmChangedBoardItem             `json:"board"`
+	MergedFiles       []string                                 `json:"mergedFiles,omitempty"`
+	ConflictedFiles   []string                                 `json:"conflictedFiles,omitempty"`
+	OverlappingSwarms []EventSwarmChangedOverlappingSwarmsItem `json:"overlappingSwarms,omitempty"`
+	CreatedAt         float64                                  `json:"createdAt"`
+	UpdatedAt         float64                                  `json:"updatedAt"`
+	EndedAt           *float64                                 `json:"endedAt,omitempty"`
+	Extra             map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *EventSwarmChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "conversationId", "projectId", "title", "goal", "status", "preferredCLIs", "preferredRunners", "linkedPeers", "maxReviewRounds", "totalTurns", "usage", "workers", "board", "mergedFiles", "conflictedFiles", "overlappingSwarms", "createdAt", "updatedAt", "endedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmChanged(p)
+	return nil
+}
+
+func (x EventSwarmChanged) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventSwarmJoinablesChangedItem struct {
+	ConversationId string                     `json:"conversationId"`
+	Title          string                     `json:"title"`
+	ProjectId      *string                    `json:"projectId,omitempty"`
+	Joinable       bool                       `json:"joinable"`
+	Brief          *string                    `json:"brief,omitempty"`
+	UpdatedAt      float64                    `json:"updatedAt"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmJoinablesChangedItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmJoinablesChangedItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "conversationId", "title", "projectId", "joinable", "brief", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmJoinablesChangedItem(p)
+	return nil
+}
+
+func (x EventSwarmJoinablesChangedItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmJoinablesChangedItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// EventSwarmNotifyKind 枚举：handoff | info | request
+type EventSwarmNotifyKind = string
+
+const (
+	EventSwarmNotifyKindHandoff EventSwarmNotifyKind = "handoff"
+	EventSwarmNotifyKindInfo    EventSwarmNotifyKind = "info"
+	EventSwarmNotifyKindRequest EventSwarmNotifyKind = "request"
+)
+
+// EventSwarmNotifyStatus 枚举：unread | acknowledged | dismissed
+type EventSwarmNotifyStatus = string
+
+const (
+	EventSwarmNotifyStatusUnread       EventSwarmNotifyStatus = "unread"
+	EventSwarmNotifyStatusAcknowledged EventSwarmNotifyStatus = "acknowledged"
+	EventSwarmNotifyStatusDismissed    EventSwarmNotifyStatus = "dismissed"
+)
+
+type EventSwarmNotify struct {
+	Id                 string                     `json:"id"`
+	FromSwarmId        *string                    `json:"fromSwarmId,omitempty"`
+	FromConversationId string                     `json:"fromConversationId"`
+	FromTitle          string                     `json:"fromTitle"`
+	FromActor          string                     `json:"fromActor"`
+	ToConversationId   string                     `json:"toConversationId"`
+	Title              *string                    `json:"title,omitempty"`
+	Content            string                     `json:"content"`
+	Kind               EventSwarmNotifyKind       `json:"kind"`
+	Status             EventSwarmNotifyStatus     `json:"status"`
+	AutoWake           *bool                      `json:"autoWake,omitempty"`
+	HopDepth           *float64                   `json:"hopDepth,omitempty"`
+	CreatedAt          float64                    `json:"createdAt"`
+	Extra              map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventSwarmNotify) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmNotify
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "fromSwarmId", "fromConversationId", "fromTitle", "fromActor", "toConversationId", "title", "content", "kind", "status", "autoWake", "hopDepth", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmNotify(p)
+	return nil
+}
+
+func (x EventSwarmNotify) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmNotify
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// EventSwarmProposalSuggestedWorkersItemSource 枚举：local | official | thirdParty
+type EventSwarmProposalSuggestedWorkersItemSource = string
+
+const (
+	EventSwarmProposalSuggestedWorkersItemSourceLocal      EventSwarmProposalSuggestedWorkersItemSource = "local"
+	EventSwarmProposalSuggestedWorkersItemSourceOfficial   EventSwarmProposalSuggestedWorkersItemSource = "official"
+	EventSwarmProposalSuggestedWorkersItemSourceThirdParty EventSwarmProposalSuggestedWorkersItemSource = "thirdParty"
+)
+
+// EventSwarmProposalSuggestedWorkersItemWorkspaceMode 枚举：inherit | worktree
+type EventSwarmProposalSuggestedWorkersItemWorkspaceMode = string
+
+const (
+	EventSwarmProposalSuggestedWorkersItemWorkspaceModeInherit  EventSwarmProposalSuggestedWorkersItemWorkspaceMode = "inherit"
+	EventSwarmProposalSuggestedWorkersItemWorkspaceModeWorktree EventSwarmProposalSuggestedWorkersItemWorkspaceMode = "worktree"
+)
+
+type EventSwarmProposalSuggestedWorkersItem struct {
+	Name            string                                              `json:"name"`
+	Role            string                                              `json:"role"`
+	Cli             *string                                             `json:"cli,omitempty"`
+	Source          *EventSwarmProposalSuggestedWorkersItemSource       `json:"source,omitempty"`
+	Model           *string                                             `json:"model,omitempty"`
+	ReasoningEffort *string                                             `json:"reasoningEffort,omitempty"`
+	WorkspaceMode   EventSwarmProposalSuggestedWorkersItemWorkspaceMode `json:"workspaceMode"`
+	Extra           map[string]json.RawMessage                          `json:"-"`
+}
+
+func (x *EventSwarmProposalSuggestedWorkersItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmProposalSuggestedWorkersItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "role", "cli", "source", "model", "reasoningEffort", "workspaceMode":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmProposalSuggestedWorkersItem(p)
+	return nil
+}
+
+func (x EventSwarmProposalSuggestedWorkersItem) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmProposalSuggestedWorkersItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// EventSwarmProposalStatus 枚举：pending | accepted | declined | expired
+type EventSwarmProposalStatus = string
+
+const (
+	EventSwarmProposalStatusPending  EventSwarmProposalStatus = "pending"
+	EventSwarmProposalStatusAccepted EventSwarmProposalStatus = "accepted"
+	EventSwarmProposalStatusDeclined EventSwarmProposalStatus = "declined"
+	EventSwarmProposalStatusExpired  EventSwarmProposalStatus = "expired"
+)
+
+type EventSwarmProposal struct {
+	ProposalId       string                                   `json:"proposalId"`
+	ConversationId   string                                   `json:"conversationId"`
+	Title            string                                   `json:"title"`
+	Goal             string                                   `json:"goal"`
+	Summary          string                                   `json:"summary"`
+	SuggestedWorkers []EventSwarmProposalSuggestedWorkersItem `json:"suggestedWorkers"`
+	Status           EventSwarmProposalStatus                 `json:"status"`
+	CreatedAt        float64                                  `json:"createdAt"`
+	Extra            map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *EventSwarmProposal) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventSwarmProposal
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "proposalId", "conversationId", "title", "goal", "summary", "suggestedWorkers", "status", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventSwarmProposal(p)
+	return nil
+}
+
+func (x EventSwarmProposal) MarshalJSON() ([]byte, error) {
+	type plain EventSwarmProposal
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type EventTasksChanged struct {
 	Id string `json:"id"`
 }
@@ -58888,6 +64827,70 @@ type StartupGetOutputT = StartupGetOutput
 type StartupSetInputT = StartupSetInput
 type StartupSetOutputT = StartupSetOutput
 
+// SwarmAckNotificationInputT 是 swarm.ackNotification 的入参
+type SwarmAckNotificationInputT = SwarmAckNotificationInput
+type SwarmAckNotificationOutputT = SwarmAckNotificationOutput
+
+// SwarmClustersInputT 是 swarm.clusters 的入参
+type SwarmClustersInputT = any
+type SwarmClustersOutputT = []SwarmClustersOutputItem
+
+// SwarmGetInputT 是 swarm.get 的入参
+type SwarmGetInputT = SwarmGetInput
+type SwarmGetOutputT = *SwarmGetOutput
+
+// SwarmInboxInputT 是 swarm.inbox 的入参
+type SwarmInboxInputT = SwarmInboxInput
+type SwarmInboxOutputT = []SwarmInboxOutputItem
+
+// SwarmJoinablesInputT 是 swarm.joinables 的入参
+type SwarmJoinablesInputT = SwarmJoinablesInput
+type SwarmJoinablesOutputT = []SwarmJoinablesOutputItem
+
+// SwarmLinkPeerInputT 是 swarm.linkPeer 的入参
+type SwarmLinkPeerInputT = SwarmLinkPeerInput
+type SwarmLinkPeerOutputT = SwarmLinkPeerOutput
+
+// SwarmListInputT 是 swarm.list 的入参
+type SwarmListInputT = any
+type SwarmListOutputT = []SwarmListOutputItem
+
+// SwarmMergeInputT 是 swarm.merge 的入参
+type SwarmMergeInputT = SwarmMergeInput
+type SwarmMergeOutputT = SwarmMergeOutput
+
+// SwarmNotifyPeerInputT 是 swarm.notifyPeer 的入参
+type SwarmNotifyPeerInputT = SwarmNotifyPeerInput
+type SwarmNotifyPeerOutputT = SwarmNotifyPeerOutput
+
+// SwarmPauseAllInputT 是 swarm.pauseAll 的入参
+type SwarmPauseAllInputT = SwarmPauseAllInput
+type SwarmPauseAllOutputT = SwarmPauseAllOutput
+
+// SwarmPostInputT 是 swarm.post 的入参
+type SwarmPostInputT = SwarmPostInput
+type SwarmPostOutputT = SwarmPostOutput
+
+// SwarmRespondProposalInputT 是 swarm.respondProposal 的入参
+type SwarmRespondProposalInputT = SwarmRespondProposalInput
+type SwarmRespondProposalOutputT = SwarmRespondProposalOutput
+
+// SwarmResumeAllInputT 是 swarm.resumeAll 的入参
+type SwarmResumeAllInputT = SwarmResumeAllInput
+type SwarmResumeAllOutputT = SwarmResumeAllOutput
+
+// SwarmSetJoinableInputT 是 swarm.setJoinable 的入参
+type SwarmSetJoinableInputT = SwarmSetJoinableInput
+type SwarmSetJoinableOutputT = SwarmSetJoinableOutput
+
+// SwarmStartInputT 是 swarm.start 的入参
+type SwarmStartInputT = SwarmStartInput
+type SwarmStartOutputT = SwarmStartOutput
+
+// SwarmStopInputT 是 swarm.stop 的入参
+type SwarmStopInputT = SwarmStopInput
+type SwarmStopOutputT = SwarmStopOutput
+
 // TasksAcceptInputT 是 tasks.accept 的入参
 type TasksAcceptInputT = TasksAcceptInput
 type TasksAcceptOutputT = TasksAcceptOutput
@@ -59392,6 +65395,10 @@ type EventSchedResultT = EventSchedResult
 type EventSideTerminalDataT = EventSideTerminalData
 type EventSideTerminalExitT = EventSideTerminalExit
 type EventStartupChangedT = EventStartupChanged
+type EventSwarmChangedT = EventSwarmChanged
+type EventSwarmJoinablesChangedT = []EventSwarmJoinablesChangedItem
+type EventSwarmNotifyT = EventSwarmNotify
+type EventSwarmProposalT = EventSwarmProposal
 type EventTasksChangedT = EventTasksChanged
 type EventTasksLiveT = EventTasksLive
 type EventThemeChangedT = EventThemeChanged

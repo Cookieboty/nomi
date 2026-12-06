@@ -240,10 +240,12 @@ func (a *bootstrapApp) initDomains() {
 				if extra, ok := options["extra"].(map[string]any); ok {
 					conv, _ = extra["conversationId"].(string)
 				}
-				if !side && method == "agentStream" && options["role"] == "chat" && a.b8.Tasks != nil &&
-					tools.Sticky(conv, "dispatch-hint", igtools.DispatchRelevantFor(options["messages"])) {
-					_, err := delegate.ApplyDispatchHint(options)
-					return err
+				if !side && method == "agentStream" && options["role"] == "chat" {
+					applySwarmCoordinatorHint(options, conv)
+					if a.b8.Tasks != nil && tools.Sticky(conv, "dispatch-hint", igtools.DispatchRelevantFor(options["messages"])) {
+						_, err := delegate.ApplyDispatchHint(options)
+						return err
+					}
 				}
 				return nil
 			}

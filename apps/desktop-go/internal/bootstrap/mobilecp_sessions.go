@@ -33,6 +33,9 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -101,6 +104,9 @@ type mobilecpSessionSource struct {
 	gatewaySvc         *gwstore.Service
 	usageSvc           func() *usage.UsageService
 	accountsSvc        func() *accounts.AccountService
+	tasksSvc           *tasks.Service
+	fleetOverride      func() *fleet.Service
+	swarmOverride      func() *swarm.Service
 	askBroker          *askuser.Broker
 	checkProtectedDir  func(string) string
 	checkProjectFolder func(string) (string, string)
@@ -160,6 +166,11 @@ func newMobilecpSessionSource(store *convstore.Store, runtimes mainchatRegistryV
 func (m *mobilecpSessionSource) SetWorkspace(projs *projects.Store, onConvChanged func(ids []string)) {
 	m.projects = projs
 	m.onConvChanged = onConvChanged
+}
+
+// SetBoardServices：注入持续任务服务（看板与蜂群从全局原子指针或测试覆盖读取）。
+func (m *mobilecpSessionSource) SetBoardServices(tasksSvc *tasks.Service) {
+	m.tasksSvc = tasksSvc
 }
 
 func (m *mobilecpSessionSource) notifyConvChanged(ids ...string) {
@@ -292,6 +303,14 @@ func (m *mobilecpSessionSource) conversations() []mobilecp.SessionSummary {
 		if qCount := len(m.pendingQuestionsForSession(sum.ID)); qCount > 0 {
 			sum.PendingApprovals += qCount
 			sum.Status = mobilecp.StatusWaitingApproval
+		}
+		if swSvc := m.swarmService(); swSvc != nil {
+			if sw := swSvc.GetByConversation(meta.ID); sw != nil {
+				sum.SwarmActive = sw.Status == swarm.StatusActive || sw.Status == swarm.StatusPaused || sw.Status == swarm.StatusMerging || sw.Status == swarm.StatusProposing
+				sum.SwarmWorkers = len(sw.Workers)
+			}
+			sum.Joinable = swSvc.IsJoinable(meta.ID)
+			sum.UnreadSwarmNotes = len(swSvc.Inbox(meta.ID, false))
 		}
 		out = append(out, sum)
 	}

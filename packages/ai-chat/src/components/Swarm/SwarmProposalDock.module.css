@@ -1,0 +1,92 @@
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  width: 100%;
+  max-width: var(--cd-chat-content-w);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0 0 var(--cd-space-2);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3) var(--cd-space-4);
+  border-radius: var(--cd-radius-lg);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-shadow-md), var(--cd-facet-highlight);
+}
+
+:global(html[data-chat-bg]) .card {
+  background: var(--cd-overlay-surface);
+  backdrop-filter: var(--cd-overlay-blur);
+  -webkit-backdrop-filter: var(--cd-overlay-blur);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  color: var(--cd-color-accent-strong);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.title {
+  font-size: var(--cd-font-size-md);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+  margin: 0;
+}
+
+.summary {
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-muted);
+  margin: 0;
+  line-height: var(--cd-line-height-sm);
+}
+
+.workers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cd-space-1-5);
+}
+
+.workerChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  height: var(--cd-control-h-xs);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-surface-sunken);
+  border: 1px solid var(--cd-color-border-subtle);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text);
+}
+
+.workerName {
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.workerRole {
+  color: var(--cd-color-text-muted);
+}
+
+.workerModel {
+  color: var(--cd-color-text-subtle);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  margin-top: var(--cd-space-1);
+}

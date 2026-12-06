@@ -84,6 +84,11 @@ type SessionSummary struct {
 	UpdatedAt int64 `json:"updatedAt,omitempty"`
 	// PendingApprovals：还在等的批准卡数量
 	PendingApprovals int `json:"pendingApprovals,omitempty"`
+	// SwarmActive / SwarmWorkers / Joinable / UnreadSwarmNotes：蜂群协作与可被蜂群待命状态
+	SwarmActive      bool `json:"swarmActive,omitempty"`
+	SwarmWorkers     int  `json:"swarmWorkers,omitempty"`
+	Joinable         bool `json:"joinable,omitempty"`
+	UnreadSwarmNotes int  `json:"unreadSwarmNotes,omitempty"`
 }
 
 // HistoryMessage：history 里的一条消息。

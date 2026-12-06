@@ -359,7 +359,7 @@ class _Builder {
   md.Element? cursorAt;
   bool cursorPlaced = false;
 
-  double get _size => base.fontSize ?? 15;
+  double get _size => base.fontSize ?? 14.5;
 
   TextSpan cursorSpan() => TextSpan(
     text: ' ●',
@@ -1030,7 +1030,7 @@ class _CodeBlockState extends State<CodeBlock> {
     final isMermaid = lowerLang == 'mermaid';
     final lines = widget.code.isEmpty ? 0 : '\n'.allMatches(widget.code).length + 1;
     final collapsible = widget.highlight && lines > _collapseLineLimit;
-    final mono = t.mono.copyWith(fontSize: 13, height: 1.55);
+    final mono = t.mono;
 
     Widget body;
     if (isDiff) {

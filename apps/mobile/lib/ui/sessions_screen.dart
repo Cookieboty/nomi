@@ -90,7 +90,7 @@ class _SessionsTabState extends State<SessionsTab> {
             action: HeaderAction(
               key: const Key('new-session'),
               icon: NomiIconData.plus,
-              label: s.newSession,
+              tooltip: s.newSession,
               onTap: () {
                 if (client.phase != Phase.online) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.newSessionOnlineRequired)));
@@ -185,19 +185,20 @@ class _SessionsTabState extends State<SessionsTab> {
                         controller: _search,
                         textInputAction: TextInputAction.search,
                         onChanged: (v) => setState(() => _query = v),
-                        style: context.type.callout,
+                        style: context.type.subhead.copyWith(color: c.text),
                         decoration: InputDecoration(
                           hintText: s.searchSessionsHint,
+                          hintStyle: context.type.subhead.copyWith(color: c.textTertiary),
                           isDense: true,
                           filled: true,
                           fillColor: c.surfaceMuted.withValues(alpha: 0.72),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
-                          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x1_5),
+                          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                           prefixIcon: Padding(
                             padding: const EdgeInsets.only(left: Space.x2_5, right: Space.x1),
                             child: NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
                           ),
-                          suffixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                          suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                           suffixIcon: _query.isNotEmpty
                               ? IconButton(
                                   key: const Key('session-search-clear'),
@@ -211,11 +212,11 @@ class _SessionsTabState extends State<SessionsTab> {
                                 )
                               : null,
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(Radii.md),
+                            borderRadius: BorderRadius.circular(Radii.sm),
                             borderSide: BorderSide(color: c.cardBorder, width: 0.75),
                           ),
                           enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(Radii.md),
+                            borderRadius: BorderRadius.circular(Radii.sm),
                             borderSide: BorderSide(color: c.cardBorder, width: 0.75),
                           ),
                         ),
@@ -223,7 +224,7 @@ class _SessionsTabState extends State<SessionsTab> {
                     ),
                     if (projects.isNotEmpty)
                       SizedBox(
-                        height: 32,
+                        height: 28,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
@@ -380,19 +381,20 @@ class _ListSkeleton extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
       itemCount: 6,
       itemBuilder: (context, i) => Padding(
-        padding: const EdgeInsets.only(bottom: Space.x2_5),
+        padding: const EdgeInsets.only(bottom: Space.x2),
         child: AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
           child: Row(
             children: [
-              const Bone(width: Sizes.avatar, height: Sizes.avatar, radius: Radii.md),
-              const SizedBox(width: Space.x3),
+              const Bone(width: Sizes.avatar, height: Sizes.avatar, radius: Radii.sm),
+              const SizedBox(width: Space.x2_5),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Bone(width: 120.0 + (i % 3) * 40, height: 14),
+                    Bone(width: 120.0 + (i % 3) * 40, height: 13),
                     const SizedBox(height: Space.x2),
-                    Bone(width: 80.0 + (i % 2) * 50, height: 11),
+                    Bone(width: 80.0 + (i % 2) * 50, height: 10),
                   ],
                 ),
               ),
@@ -441,7 +443,7 @@ class SessionRow extends StatelessWidget {
     return AppCard(
       key: Key('session-${x.id}'),
       onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionScreen(summary: x))),
-      padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x3),
+      padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2_5),
       color: activeHighlight ? c.accentSoft : null,
       borderColor: activeHighlight ? c.accent.withValues(alpha: 0.32) : null,
       child: Row(
@@ -452,7 +454,7 @@ class SessionRow extends StatelessWidget {
             dot: dot,
             dotKey: x.needsYou ? Key('needs-you-${x.id}') : null,
           ),
-          const SizedBox(width: Space.x3),
+          const SizedBox(width: Space.x2_5),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,9 +502,54 @@ class SessionRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: Space.x2),
+          if (x.unreadSwarmNotes > 0) ...[
+            Container(
+              key: Key('session-swarm-notify-${x.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.pill)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  NomiIcon(NomiIconData.bell, size: 11, color: c.accentText),
+                  const SizedBox(width: 2),
+                  Text('${x.unreadSwarmNotes}', style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.x1),
+          ],
+          if (x.swarmActive) ...[
+            Container(
+              key: Key('session-swarm-badge-${x.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(Radii.pill)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  NomiIcon(NomiIconData.binaryTree2, size: 11, color: c.accentText),
+                  if (x.swarmWorkers > 0) ...[
+                    const SizedBox(width: 2),
+                    Text('${x.swarmWorkers}', style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600)),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.x1),
+          ] else if (x.joinable) ...[
+            Container(
+              key: Key('session-joinable-badge-${x.id}'),
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: c.success.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(Radii.pill),
+              ),
+              child: NomiIcon(NomiIconData.binaryTree2, size: 11, color: c.success),
+            ),
+            const SizedBox(width: Space.x1),
+          ],
           if (showPill)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 2.5),
               decoration: BoxDecoration(
                 color: activeHighlight ? c.accent : c.surfaceMuted,
                 borderRadius: BorderRadius.circular(Radii.pill),
@@ -540,7 +587,7 @@ class _ProjectFilterPill extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.pill),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 2.5),
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : c.surfaceMuted.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(Radii.pill),

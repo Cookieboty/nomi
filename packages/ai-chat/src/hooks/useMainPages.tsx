@@ -21,7 +21,7 @@ export function useMainPages(
   // 任务页：旧的提醒 / 定时点开进日程面板
   const tasks = useTasksHost(true, onOpenSchedule, paneActions);
   // Agent 看板：导航栏一项 + 标题栏负载指示（docs/development/agent-board.md）
-  const fleet = useFleetHost(true);
+  const fleet = useFleetHost(true, tasks.summary);
   const closeAssets = assets.close;
   const closeTasks = tasks.close;
   const closeFleet = fleet.close;
@@ -81,9 +81,37 @@ export function useMainPages(
     </>
   );
 
+  const tasksSummary = tasks.summary;
+  const fleetSummary = fleet.summary;
+  const fleetShow = fleetSummary.show;
+  const openFleet = useCallback(() => {
+    fleetShow();
+  }, [fleetShow]);
+  const quickNav = useMemo(
+    () => ({
+      openPage,
+      tasksNeedsYou: tasksSummary.needsYou,
+      tasksRunning: tasksSummary.running,
+      agentsNeedsYou: fleetSummary.needsYou,
+      agentsRunning: fleetSummary.running,
+      onOpenTasks: tasksSummary.show,
+      onOpenFleet: openFleet,
+    }),
+    [
+      openPage,
+      tasksSummary.needsYou,
+      tasksSummary.running,
+      tasksSummary.show,
+      fleetSummary.needsYou,
+      fleetSummary.running,
+      openFleet,
+    ],
+  );
+
   return {
     openPage,
     topNav,
+    quickNav,
     leave,
     pages,
     fleetIndicator: fleet.indicator,

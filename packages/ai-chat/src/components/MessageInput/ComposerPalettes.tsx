@@ -1,7 +1,7 @@
 import React from 'react';
 
 import type { AgentOption } from '../../slash/agentComplete';
-import type { AtPathOption } from '../../slash/atPathComplete';
+import type { AtPathOption, AtPathScope } from '../../slash/atPathComplete';
 import type { SlashGroup } from '../../slash/registry';
 import type { ModelArgOption, SlashCommand } from '../../slash/types';
 import { AtPathPalette } from '../AtPathPalette';
@@ -34,6 +34,14 @@ interface ComposerPalettesProps {
   atIdx: number;
   onPickAtPath: (o: AtPathOption) => void;
   onHoverAtPath: (idx: number) => void;
+  atSearchQuery: string;
+  onAtSearchChange: (q: string) => void;
+  atScope: AtPathScope;
+  onAtScopeChange: (s: AtPathScope) => void;
+  atHasPeers: boolean;
+  atHasSameDirPeers: boolean;
+  atHasFiles: boolean;
+  onAtSearchKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   argHint: SlashCommand | null;
 }
 
@@ -63,6 +71,14 @@ export const ComposerPalettes: React.FC<ComposerPalettesProps> = ({
   atIdx,
   onPickAtPath,
   onHoverAtPath,
+  atSearchQuery,
+  onAtSearchChange,
+  atScope,
+  onAtScopeChange,
+  atHasPeers,
+  atHasSameDirPeers,
+  atHasFiles,
+  onAtSearchKeyDown,
   argHint,
 }) => (
   <>
@@ -98,6 +114,14 @@ export const ComposerPalettes: React.FC<ComposerPalettesProps> = ({
         active={Math.min(atIdx, Math.max(0, atOptions.length - 1))}
         onPick={onPickAtPath}
         onHover={onHoverAtPath}
+        searchQuery={atSearchQuery}
+        onSearchChange={onAtSearchChange}
+        scope={atScope}
+        onScopeChange={onAtScopeChange}
+        hasPeers={atHasPeers}
+        hasSameDirPeers={atHasSameDirPeers}
+        hasFiles={atHasFiles}
+        onSearchKeyDown={onAtSearchKeyDown}
       />
     )}
     {argHint?.args && (

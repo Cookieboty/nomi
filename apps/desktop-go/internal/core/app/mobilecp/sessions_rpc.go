@@ -27,9 +27,11 @@ type sessionSubscribeParams struct {
 }
 
 type sessionSendParams struct {
-	SessionID string            `json:"sessionId"`
-	Text      string            `json:"text"`
-	Images    []json.RawMessage `json:"images"`
+	SessionID     string            `json:"sessionId"`
+	Text          string            `json:"text"`
+	Images        []json.RawMessage `json:"images"`
+	Swarm         bool              `json:"swarm,omitempty"`
+	LinkedPeerIDs []string          `json:"linkedPeerIds,omitempty"`
 }
 
 type sessionApprovalParams struct {
@@ -245,6 +247,13 @@ func (s *Service) doSend(ctx context.Context, raw json.RawMessage) (any, error) 
 	src, err := s.source()
 	if err != nil {
 		return nil, err
+	}
+	if in.Swarm {
+		if ext, ok := src.(swarmSendExtensions); ok {
+			if err := ext.ActivateSwarmForSend(ctx, in.SessionID, text, in.LinkedPeerIDs); err != nil {
+				return nil, mapSourceErr(err)
+			}
+		}
 	}
 	if len(imgs) > 0 {
 		ext, ok := src.(imageSendExtensions)

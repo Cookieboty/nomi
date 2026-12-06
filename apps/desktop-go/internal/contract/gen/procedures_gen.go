@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 539：mutation 387 / query 147 / stream 5
+// 合计 555：mutation 398 / query 152 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -449,6 +449,22 @@ var Procedures = []Procedure{
 	{Name: "sideTerminal.write", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "startup.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "startup.set", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "swarm.ackNotification", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.clusters", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.inbox", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.joinables", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.linkPeer", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.merge", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "swarm.notifyPeer", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.pauseAll", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "swarm.post", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.respondProposal", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.resumeAll", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "swarm.setJoinable", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "swarm.start", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "swarm.stop", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "tasks.accept", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "tasks.ack", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "tasks.appendQueued", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -643,6 +659,10 @@ var Events = []string{
 	"sideTerminal.data",
 	"sideTerminal.exit",
 	"startup.changed",
+	"swarm.changed",
+	"swarm.joinablesChanged",
+	"swarm.notify",
+	"swarm.proposal",
 	"tasks.changed",
 	"tasks.live",
 	"theme.changed",
@@ -659,7 +679,7 @@ var Events = []string{
 }
 
 // Errors 是契约声明的业务错误码
-var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND"}
+var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "SWARM_NOT_FOUND", "SWARM_ALREADY_ACTIVE", "SWARM_NO_CLI", "SWARM_MERGE_CONFLICT", "SWARM_PEER_NOT_AUTHORIZED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND"}
 
 // CallSpec 与 StreamSpec 将契约过程名与生成的输入/输出类型在编译期绑定
 type CallSpec[In, Out any] struct{ Name string }
@@ -1099,6 +1119,22 @@ var ProcSideTerminalSync = CallSpec[SideTerminalSyncInputT, SideTerminalSyncOutp
 var ProcSideTerminalWrite = CallSpec[SideTerminalWriteInputT, SideTerminalWriteOutputT]{Name: "sideTerminal.write"}
 var ProcStartupGet = CallSpec[StartupGetInputT, StartupGetOutputT]{Name: "startup.get"}
 var ProcStartupSet = CallSpec[StartupSetInputT, StartupSetOutputT]{Name: "startup.set"}
+var ProcSwarmAckNotification = CallSpec[SwarmAckNotificationInputT, SwarmAckNotificationOutputT]{Name: "swarm.ackNotification"}
+var ProcSwarmClusters = CallSpec[SwarmClustersInputT, SwarmClustersOutputT]{Name: "swarm.clusters"}
+var ProcSwarmGet = CallSpec[SwarmGetInputT, SwarmGetOutputT]{Name: "swarm.get"}
+var ProcSwarmInbox = CallSpec[SwarmInboxInputT, SwarmInboxOutputT]{Name: "swarm.inbox"}
+var ProcSwarmJoinables = CallSpec[SwarmJoinablesInputT, SwarmJoinablesOutputT]{Name: "swarm.joinables"}
+var ProcSwarmLinkPeer = CallSpec[SwarmLinkPeerInputT, SwarmLinkPeerOutputT]{Name: "swarm.linkPeer"}
+var ProcSwarmList = CallSpec[SwarmListInputT, SwarmListOutputT]{Name: "swarm.list"}
+var ProcSwarmMerge = CallSpec[SwarmMergeInputT, SwarmMergeOutputT]{Name: "swarm.merge"}
+var ProcSwarmNotifyPeer = CallSpec[SwarmNotifyPeerInputT, SwarmNotifyPeerOutputT]{Name: "swarm.notifyPeer"}
+var ProcSwarmPauseAll = CallSpec[SwarmPauseAllInputT, SwarmPauseAllOutputT]{Name: "swarm.pauseAll"}
+var ProcSwarmPost = CallSpec[SwarmPostInputT, SwarmPostOutputT]{Name: "swarm.post"}
+var ProcSwarmRespondProposal = CallSpec[SwarmRespondProposalInputT, SwarmRespondProposalOutputT]{Name: "swarm.respondProposal"}
+var ProcSwarmResumeAll = CallSpec[SwarmResumeAllInputT, SwarmResumeAllOutputT]{Name: "swarm.resumeAll"}
+var ProcSwarmSetJoinable = CallSpec[SwarmSetJoinableInputT, SwarmSetJoinableOutputT]{Name: "swarm.setJoinable"}
+var ProcSwarmStart = CallSpec[SwarmStartInputT, SwarmStartOutputT]{Name: "swarm.start"}
+var ProcSwarmStop = CallSpec[SwarmStopInputT, SwarmStopOutputT]{Name: "swarm.stop"}
 var ProcTasksAccept = CallSpec[TasksAcceptInputT, TasksAcceptOutputT]{Name: "tasks.accept"}
 var ProcTasksAck = CallSpec[TasksAckInputT, TasksAckOutputT]{Name: "tasks.ack"}
 var ProcTasksAppendQueued = CallSpec[TasksAppendQueuedInputT, TasksAppendQueuedOutputT]{Name: "tasks.appendQueued"}
@@ -1641,6 +1677,22 @@ var SpecNames = map[string]string{
 	"ProcSideTerminalWrite":                "sideTerminal.write",
 	"ProcStartupGet":                       "startup.get",
 	"ProcStartupSet":                       "startup.set",
+	"ProcSwarmAckNotification":             "swarm.ackNotification",
+	"ProcSwarmClusters":                    "swarm.clusters",
+	"ProcSwarmGet":                         "swarm.get",
+	"ProcSwarmInbox":                       "swarm.inbox",
+	"ProcSwarmJoinables":                   "swarm.joinables",
+	"ProcSwarmLinkPeer":                    "swarm.linkPeer",
+	"ProcSwarmList":                        "swarm.list",
+	"ProcSwarmMerge":                       "swarm.merge",
+	"ProcSwarmNotifyPeer":                  "swarm.notifyPeer",
+	"ProcSwarmPauseAll":                    "swarm.pauseAll",
+	"ProcSwarmPost":                        "swarm.post",
+	"ProcSwarmRespondProposal":             "swarm.respondProposal",
+	"ProcSwarmResumeAll":                   "swarm.resumeAll",
+	"ProcSwarmSetJoinable":                 "swarm.setJoinable",
+	"ProcSwarmStart":                       "swarm.start",
+	"ProcSwarmStop":                        "swarm.stop",
 	"ProcTasksAccept":                      "tasks.accept",
 	"ProcTasksAck":                         "tasks.ack",
 	"ProcTasksAppendQueued":                "tasks.appendQueued",

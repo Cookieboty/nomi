@@ -877,7 +877,13 @@ class NomiClient {
 
   Future<PushConfig> testPush() async => PushConfig.fromJson(await _call('push.test'));
 
-  Future<void> send(SessionStream s, String text, {List<PendingImageAttachment> images = const []}) async {
+  Future<void> send(
+    SessionStream s,
+    String text, {
+    List<PendingImageAttachment> images = const [],
+    bool swarm = false,
+    List<String> linkedPeerIds = const [],
+  }) async {
     final t = text.trim();
     if (t.isEmpty && images.isEmpty) return;
     final previewItems = images
@@ -898,6 +904,8 @@ class NomiClient {
         'sessionId': s.id,
         'text': t,
         if (payloads.isNotEmpty) 'images': payloads,
+        if (swarm) 'swarm': true,
+        if (swarm && linkedPeerIds.isNotEmpty) 'linkedPeerIds': linkedPeerIds,
       });
     } on Object {
       s.dropPending(echo);
@@ -1187,6 +1195,151 @@ class NomiClient {
       cur.changed.notify();
     }
     changed.notify();
+  }
+
+  // ---- agents board, swarm & continuous tasks ----
+
+  Future<MobileFleetState> getFleetState() async =>
+      MobileFleetState.fromJson(await _call('fleet.state', const {}));
+
+  Future<MobileFleetState> controlFleet({
+    required String action,
+    String? id,
+    bool? enabled,
+    String? mode,
+  }) async {
+    final res = await _call('fleet.control', {
+      'action': action,
+      if (id != null && id.isNotEmpty) 'id': id,
+      'enabled': ?enabled,
+      if (mode != null && mode.isNotEmpty) 'mode': mode,
+    });
+    return MobileFleetState.fromJson(res);
+  }
+
+  Future<MobileSwarmOverview> getSwarmOverview() async =>
+      MobileSwarmOverview.fromJson(await _call('swarm.overview', const {}));
+
+  Future<MobileSwarmSessionState> getSwarmSession(String sessionId) async =>
+      MobileSwarmSessionState.fromJson(
+        await _call('swarm.session', {'sessionId': sessionId}),
+        fallbackSessionId: sessionId,
+      );
+
+  Future<MobileSwarmJoinable?> setSessionJoinable(String sessionId, bool joinable) async {
+    final res = await _call('swarm.setJoinable', {'sessionId': sessionId, 'joinable': joinable});
+    final idx = sessions.indexWhere((x) => x.id == sessionId);
+    if (idx >= 0) {
+      sessions[idx] = sessions[idx].copyWith(joinable: joinable);
+      unawaited(cache.saveSessions(sessions));
+      if (open != null && open!.id == sessionId) {
+        open!.summary = sessions[idx];
+        open!.changed.notify();
+      }
+      changed.notify();
+    }
+    return MobileSwarmJoinable.fromJson(res);
+  }
+
+  Future<MobileSwarmControlResult> controlSwarm({
+    required String swarmId,
+    required String action,
+    String? workerName,
+  }) async {
+    final res = await _call('swarm.control', {
+      'swarmId': swarmId,
+      'action': action,
+      if (workerName != null && workerName.isNotEmpty) 'workerName': workerName,
+    });
+    return MobileSwarmControlResult.fromJson(res);
+  }
+
+  Future<MobileSwarmBoardPost?> postSwarmBoard({required String swarmId, required String content}) async =>
+      MobileSwarmBoardPost.fromJson(await _call('swarm.post', {'swarmId': swarmId, 'content': content}));
+
+  Future<MobileSwarmSessionSnapshot?> linkSwarmPeer({
+    required String sessionId,
+    required String peerSessionId,
+    bool unlink = false,
+  }) async {
+    final res = await _call('swarm.linkPeer', {
+      'sessionId': sessionId,
+      'peerSessionId': peerSessionId,
+      if (unlink) 'unlink': true,
+    });
+    return MobileSwarmSessionSnapshot.fromJson(res['swarm']);
+  }
+
+  Future<MobileSwarmNotification?> notifySwarmPeer({
+    required String fromSessionId,
+    required String toSessionId,
+    required String content,
+    bool autoWake = false,
+  }) async {
+    final res = await _call('swarm.notifyPeer', {
+      'fromSessionId': fromSessionId,
+      'toSessionId': toSessionId,
+      'content': content,
+      'kind': 'handoff',
+      if (autoWake) 'autoWake': true,
+    });
+    return MobileSwarmNotification.fromJson(res);
+  }
+
+  Future<MobileSwarmNotification?> ackSwarmNotification({
+    required String notificationId,
+    required String status,
+    bool wake = false,
+  }) async {
+    final res = await _call('swarm.ackNotification', {
+      'notificationId': notificationId,
+      'status': status,
+      if (wake) 'wake': true,
+    });
+    return MobileSwarmNotification.fromJson(res);
+  }
+
+  Future<List<MobileTaskItem>> listTasks() async {
+    final res = await _call('tasks.list', const {});
+    return (res['tasks'] as List? ?? const [])
+        .map(MobileTaskItem.fromJson)
+        .whereType<MobileTaskItem>()
+        .toList();
+  }
+
+  Future<MobileTaskDetail?> getTaskDetail(String id) async =>
+      MobileTaskDetail.fromJson(await _call('tasks.detail', {'id': id}));
+
+  Future<MobileTaskItem?> createTask({
+    required String title,
+    required String goal,
+    String? projectId,
+    int? everyMinutes,
+  }) async {
+    final res = await _call('tasks.create', {
+      'title': title,
+      'goal': goal,
+      if (projectId != null && projectId.isNotEmpty) 'projectId': projectId,
+      if (everyMinutes != null && everyMinutes > 0) 'everyMinutes': everyMinutes,
+    });
+    return MobileTaskItem.fromJson(res['task']);
+  }
+
+  Future<MobileTaskItem?> runTaskCommand({
+    required String id,
+    required String action,
+    String? requestId,
+    bool? approve,
+    String? input,
+  }) async {
+    final res = await _call('tasks.command', {
+      'id': id,
+      'action': action,
+      if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
+      'approve': ?approve,
+      if (input != null && input.isNotEmpty) 'input': input,
+    });
+    return MobileTaskItem.fromJson(res['task']);
   }
 
   /// File transfer over this authenticated link. Offline calls fail with DISCONNECTED.

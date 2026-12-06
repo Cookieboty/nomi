@@ -10,7 +10,10 @@
 }
 .empty {
   margin: 0;
-  padding: var(--cd-space-3);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-color-border-subtle);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-surface-sunken);
   color: var(--cd-color-text-subtle);
   font-size: var(--cd-font-size-xs);
   text-align: center;
@@ -82,6 +85,13 @@
   flex: none;
   transition: color var(--cd-duration-fast) var(--cd-ease);
 }
+.indicatorSwarm {
+  color: var(--cd-color-accent-strong);
+  font-weight: var(--cd-font-weight-medium);
+}
+.indicatorSwarm > svg {
+  color: var(--cd-color-accent-strong);
+}
 .indicator:hover .indicatorSeg > svg,
 .indicator[aria-expanded='true'] .indicatorSeg > svg {
   color: var(--cd-color-text-muted);
@@ -139,24 +149,44 @@
 
 .popover {
   z-index: var(--cd-z-modal);
-  width: calc(var(--cd-space-8) * 9);
+  width: 296px;
   max-width: calc(100vw - var(--cd-space-4));
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-2);
-  padding: var(--cd-space-3);
-  border: 1px solid var(--cd-facet-border);
-  border-radius: 16px;
-  background: var(--cd-prism-glass-bg);
-  backdrop-filter: var(--cd-prism-glass-blur);
-  -webkit-backdrop-filter: var(--cd-prism-glass-blur);
-  box-shadow: var(--cd-shadow-lg), var(--cd-facet-highlight);
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-2);
+  border: 1px solid var(--cd-panel-border);
+  border-radius: var(--cd-radius-lg);
+  background: var(--cd-chat-popover-bg);
+  backdrop-filter: var(--cd-overlay-blur, var(--cd-prism-glass-blur));
+  -webkit-backdrop-filter: var(--cd-overlay-blur, var(--cd-prism-glass-blur));
+  box-shadow: var(--cd-embed-shadow, var(--cd-shadow-popover));
   color: var(--cd-color-text);
+}
+.popoverStatusSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-1) var(--cd-space-1) 0;
+}
+.popoverHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: 0 var(--cd-space-1);
 }
 .popoverHead {
   margin: 0;
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+}
+.popoverMeta {
+  color: var(--cd-color-text-subtle);
+  font-family: var(--cd-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .popoverList {
   margin: 0;
@@ -164,19 +194,105 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-2);
+  gap: var(--cd-space-1-5);
 }
 .popoverItem {
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-0-5);
   min-width: 0;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 1px solid var(--cd-color-border-subtle);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-raised);
 }
 .popoverTitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--cd-font-size-sm);
+}
+.popoverDivider {
+  height: 1px;
+  margin: var(--cd-space-0-5) var(--cd-space-1);
+  background: var(--cd-color-border-subtle);
+}
+.popoverNav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-0-5);
+}
+.navRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  width: 100%;
+  height: var(--cd-control-h-ms);
+  padding: 0 var(--cd-space-2);
+  border: none;
+  border-radius: var(--cd-radius-md);
+  background: transparent;
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--cd-duration-fast) var(--cd-ease),
+    color var(--cd-duration-fast) var(--cd-ease);
+}
+.navRow:hover {
+  background: var(--cd-color-hover);
+}
+.navRow:active {
+  background: var(--cd-color-nav-pressed);
+}
+.navRow:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: -1px;
+}
+.navIcon {
+  flex: none;
+  display: inline-flex;
+  color: var(--cd-color-text-muted);
+}
+.navIcon[data-accent='true'] {
+  color: var(--cd-color-accent-strong);
+}
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.navBadgeAlert,
+.navBadgeCount {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--cd-space-1-5);
+  border-radius: var(--cd-radius-full);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.navBadgeAlert {
+  background: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+  font-weight: var(--cd-font-weight-bold);
+}
+.navBadgeCount {
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+}
+.navArrow {
+  flex: none;
+  display: inline-flex;
+  color: var(--cd-color-text-subtle);
 }
 /* 自定义背景图：Fleet 弹层浮在内容之上，用二级（浮层）档。 */
 :global(html[data-chat-bg]) .popover {

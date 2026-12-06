@@ -15,6 +15,9 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
@@ -693,5 +696,124 @@ func TestReduceTraceItemsMergesStartDoneAndSettlesHistory(t *testing.T) {
 	}
 	if msg.Trace[3].Status != "done" {
 		t.Fatalf("expected unsettled start in finished turn to settle as done, got %+v", msg.Trace[3])
+	}
+}
+
+func TestMobilecpSessionSourceBoardSwarmAndTasks(t *testing.T) {
+	dir := t.TempDir()
+	store := convstore.New(dir)
+	repoDir := filepath.Join(dir, "secret-abs-parent", "app-repo")
+	if err := os.MkdirAll(repoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	projs := projects.New(projects.Deps{File: filepath.Join(dir, "projects.json")})
+	pv, err := projs.Create("AppRepo", repoDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Put(json.RawMessage(`{"id":"c1","name":"主开发","backend":"nomi","projectId":"`+pv.ID+`","updatedAt":100}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Put(json.RawMessage(`{"id":"c2","name":"专职QA","backend":"nomi","projectId":"`+pv.ID+`","updatedAt":90}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	swSvc := swarm.New(swarm.Deps{
+		Root:          filepath.Join(dir, "swarm"),
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		ListConversations: func() []swarm.PeerConversation {
+			return []swarm.PeerConversation{
+				{ConversationID: "c1", Title: "主开发", ProjectID: pv.ID},
+				{ConversationID: "c2", Title: "专职QA", ProjectID: pv.ID},
+			}
+		},
+	})
+	flSvc := fleet.New(fleet.Deps{
+		Now: time.Now,
+		Tabs: func() []fleet.Tab {
+			return []fleet.Tab{{
+				ID:         "tab-1",
+				Title:      "worker",
+				Backend:    "claude",
+				Cwd:        repoDir,
+				Status:     "running",
+				HasSession: true,
+				UpdatedAt:  time.Now().UnixMilli(),
+			}}
+		},
+	})
+	t.Cleanup(flSvc.Close)
+
+	taskSvc := tasks.NewService(tasks.ServiceDeps{Root: filepath.Join(dir, "tasks")})
+	taskSvc.RegisterExecutor("nomi", tasks.NewNomiExecutor(tasks.NomiDeps{}))
+	taskSvc.Start()
+	t.Cleanup(taskSvc.Stop)
+
+	src := newMobilecpSessionSource(store, nil, nil)
+	src.SetWorkspace(projs, nil)
+	src.SetBoardServices(taskSvc)
+	src.swarmOverride = func() *swarm.Service { return swSvc }
+	src.fleetOverride = func() *fleet.Service { return flSvc }
+
+	ctx := context.Background()
+
+	// 1) Fleet 脱敏 Cwd，仅暴露 folder 基名
+	fb, err := src.FleetState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fb.Agents) != 1 || fb.Agents[0].Folder != "app-repo" || fb.Agents[0].SessionID != "t:tab-1" {
+		t.Fatalf("unexpected sanitized fleet agent: %+v", fb.Agents)
+	}
+	fb2, err := src.FleetControl(ctx, mobilecp.FleetControlReq{Action: "setPolicy", Mode: "saver"})
+	if err != nil || fb2.Policy.Mode != "saver" {
+		t.Fatalf("fleet setPolicy failed: err=%v view=%+v", err, fb2)
+	}
+
+	// 2) 可被蜂群与 sessions.send 激活蜂群
+	if _, err := src.SwarmSetJoinable(ctx, "c:c2", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.ActivateSwarmForSend(ctx, "c:c1", "请检查支付并发", []string{"c:c2"}); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := src.SwarmSession(ctx, "c:c1")
+	if err != nil || ss.Swarm == nil || len(ss.Swarm.LinkedPeers) != 1 || ss.Swarm.LinkedPeers[0].SessionID != "c:c2" {
+		t.Fatalf("unexpected SwarmSession after ActivateSwarmForSend: err=%v view=%+v", err, ss)
+	}
+	list, err := src.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c1Found, c2Found bool
+	for _, s := range list {
+		if s.ID == "c:c1" && s.SwarmActive {
+			c1Found = true
+		}
+		if s.ID == "c:c2" && s.Joinable {
+			c2Found = true
+		}
+	}
+	if !c1Found || !c2Found {
+		t.Fatalf("expected SwarmActive on c1 and Joinable on c2 in sessions.List: %+v", list)
+	}
+
+	// 3) 持续任务创建、列表与命令
+	created, err := src.TasksCreate(ctx, mobilecp.TaskCreateReq{
+		Title:        "每日巡检",
+		Goal:         "检查单元测试状态",
+		ProjectID:    pv.ID,
+		EveryMinutes: 60,
+	})
+	if err != nil || created.ProjectID != pv.ID || created.EveryMinutes != 60 {
+		t.Fatalf("TasksCreate failed: err=%v task=%+v", err, created)
+	}
+	tl, err := src.TasksList(ctx)
+	if err != nil || len(tl.Tasks) != 1 {
+		t.Fatalf("TasksList unexpected: err=%v list=%+v", err, tl)
+	}
+	cmdRes, err := src.TasksCommand(ctx, mobilecp.TaskCommandReq{ID: created.ID, Action: "pause"})
+	if err != nil || !cmdRes.OK {
+		t.Fatalf("TasksCommand pause failed: err=%v res=%+v", err, cmdRes)
 	}
 }

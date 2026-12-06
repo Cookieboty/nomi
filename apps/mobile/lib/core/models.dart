@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'b64.dart';
 
+export 'board_models.dart';
+
 final _pinRe = RegExp(r'^[0-9a-f]{64}$');
 final _relayKeyRe = RegExp(r'^[A-Za-z0-9_-]{43}$');
 final _mailboxRe = RegExp(r'^[A-Za-z0-9_-]{22}$');
@@ -278,6 +280,10 @@ class SessionSummary {
     this.projectName = '',
     this.updatedAt = 0,
     this.pendingApprovals = 0,
+    this.swarmActive = false,
+    this.swarmWorkers = 0,
+    this.joinable = false,
+    this.unreadSwarmNotes = 0,
   });
   final String id;
   final String kind;
@@ -291,6 +297,10 @@ class SessionSummary {
   final String projectName;
   final int updatedAt;
   final int pendingApprovals;
+  final bool swarmActive;
+  final int swarmWorkers;
+  final bool joinable;
+  final int unreadSwarmNotes;
 
   bool get needsYou => status == SessionStatus.waitingApproval || pendingApprovals > 0;
 
@@ -307,6 +317,10 @@ class SessionSummary {
     String? projectName,
     int? updatedAt,
     int? pendingApprovals,
+    bool? swarmActive,
+    int? swarmWorkers,
+    bool? joinable,
+    int? unreadSwarmNotes,
   }) =>
       SessionSummary(
         id: id ?? this.id,
@@ -321,6 +335,10 @@ class SessionSummary {
         projectName: projectName ?? this.projectName,
         updatedAt: updatedAt ?? this.updatedAt,
         pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+        swarmActive: swarmActive ?? this.swarmActive,
+        swarmWorkers: swarmWorkers ?? this.swarmWorkers,
+        joinable: joinable ?? this.joinable,
+        unreadSwarmNotes: unreadSwarmNotes ?? this.unreadSwarmNotes,
       );
 
   static SessionSummary? fromJson(Object? j) {
@@ -338,6 +356,10 @@ class SessionSummary {
       projectName: '${j['projectName'] ?? ''}',
       updatedAt: _int(j['updatedAt']),
       pendingApprovals: _int(j['pendingApprovals']),
+      swarmActive: j['swarmActive'] == true,
+      swarmWorkers: _int(j['swarmWorkers']),
+      joinable: j['joinable'] == true,
+      unreadSwarmNotes: _int(j['unreadSwarmNotes']),
     );
   }
 
@@ -354,6 +376,10 @@ class SessionSummary {
         if (projectName.isNotEmpty) 'projectName': projectName,
         'updatedAt': updatedAt,
         'pendingApprovals': pendingApprovals,
+        if (swarmActive) 'swarmActive': true,
+        if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
+        if (joinable) 'joinable': true,
+        if (unreadSwarmNotes > 0) 'unreadSwarmNotes': unreadSwarmNotes,
       };
 }
 

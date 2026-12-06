@@ -196,6 +196,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		InProject:          projs.Contains,
 		ComputerMcp:        computerMcpLaunch,
 		ContextMcp:         contextMcpLaunch,
+		SwarmMcp:           swarmMcpLaunch,
 		BeforeTurnSnapshot: captureTabCheckpoint,
 		CloseTabCleanup:    cleanupTabCheckpoint,
 		ProjectFor: func(dir string) string {

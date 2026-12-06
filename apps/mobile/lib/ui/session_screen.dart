@@ -24,6 +24,7 @@ import 'question_card.dart';
 import 'scope.dart';
 import 'sessions_screen.dart' show sessionIcon;
 import 'strings.dart';
+import 'swarm_sheet.dart';
 import 'theme.dart';
 import 'transfer_scope.dart';
 import 'widgets.dart';
@@ -66,6 +67,11 @@ class _SessionScreenState extends State<SessionScreen> {
   SessionChanges? _changes;
   SessionModelState? _modelState;
   QuotaEntry? _backendQuota;
+  MobileSwarmSessionState? _swarmState;
+  bool _swarmMode = false;
+  bool _swarmBusy = false;
+  String? _atQuery;
+  final List<String> _pendingPeerIds = [];
   String _lastStatus = '';
   String _speechBaseText = '';
   Object _shape = const Object();
@@ -87,7 +93,21 @@ class _SessionScreenState extends State<SessionScreen> {
     if (slashCandidate != _showSlash) {
       _showSlash = slashCandidate;
     }
+    _atQuery = widget.summary.id.startsWith('c:') ? _atQueryOf(_text) : null;
     setState(() {});
+  }
+
+  static String? _atQueryOf(TextEditingController ctrl) {
+    final text = ctrl.text;
+    final sel = ctrl.selection.baseOffset;
+    final cursor = sel >= 0 && sel <= text.length ? sel : text.length;
+    final left = text.substring(0, cursor);
+    final at = left.lastIndexOf('@');
+    if (at < 0) return null;
+    if (at > 0 && !RegExp(r'\s').hasMatch(left[at - 1])) return null;
+    final between = left.substring(at + 1);
+    if (RegExp(r'\s').hasMatch(between)) return null;
+    return between;
   }
 
   @override
@@ -118,6 +138,7 @@ class _SessionScreenState extends State<SessionScreen> {
         });
         unawaited(_refreshChanges());
         unawaited(_refreshModelAndQuota());
+        unawaited(_refreshSwarmSession());
       }),
     );
   }
@@ -171,6 +192,7 @@ class _SessionScreenState extends State<SessionScreen> {
     if (_lastStatus == SessionStatus.running &&
         (nextStatus == SessionStatus.idle || nextStatus == SessionStatus.error)) {
       unawaited(_refreshChanges());
+      unawaited(_refreshSwarmSession());
     }
     _lastStatus = nextStatus;
 
@@ -249,6 +271,112 @@ class _SessionScreenState extends State<SessionScreen> {
     } on Object {
       // Optional on older hosts: keep silent.
     }
+  }
+
+  Future<void> _refreshSwarmSession() async {
+    final c = _client;
+    if (c == null || c.phase != Phase.online || !widget.summary.id.startsWith('c:')) return;
+    try {
+      final st = await c.getSwarmSession(widget.summary.id);
+      if (!mounted) return;
+      setState(() {
+        _swarmState = st;
+        if (st.swarm != null &&
+            (st.swarm!.status == 'active' || st.swarm!.status == 'paused' || st.swarm!.status == 'merging')) {
+          _swarmMode = true;
+        }
+      });
+    } on Object {
+      // Optional on older hosts without swarm RPC.
+    }
+  }
+
+  Future<void> _toggleJoinable() async {
+    final c = _client;
+    if (c == null || _swarmBusy || c.phase != Phase.online || !widget.summary.id.startsWith('c:')) return;
+    final nextVal = !(_swarmState?.joinable ?? widget.summary.joinable);
+    setState(() => _swarmBusy = true);
+    try {
+      await c.setSessionJoinable(widget.summary.id, nextVal);
+      await _refreshSwarmSession();
+      if (mounted) {
+        final s = S.of(context);
+        _snack(nextVal ? s.joinableEnabledNotice : s.joinableDisabledNotice);
+      }
+    } on Object catch (e) {
+      _snack('$e');
+    } finally {
+      if (mounted) setState(() => _swarmBusy = false);
+    }
+  }
+
+  Future<void> _ackSwarmNote(MobileSwarmNotification note, {required bool wake}) async {
+    final c = _client;
+    if (c == null || _swarmBusy || c.phase != Phase.online) return;
+    setState(() => _swarmBusy = true);
+    try {
+      await c.ackSwarmNotification(
+        notificationId: note.id,
+        status: 'acknowledged',
+        wake: wake,
+      );
+      await _refreshSwarmSession();
+    } on Object catch (e) {
+      _snack('$e');
+    } finally {
+      if (mounted) setState(() => _swarmBusy = false);
+    }
+  }
+
+  List<SessionSummary> _atPeerCandidates() {
+    final q = _atQuery;
+    final c = _client;
+    if (q == null || c == null || !widget.summary.id.startsWith('c:')) return const [];
+    final tokens = q.trim().toLowerCase().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    final curProj = widget.summary.projectId;
+    final items = c.sessions.where((x) {
+      if (!x.id.startsWith('c:') || x.id == widget.summary.id) return false;
+      if (tokens.isEmpty) return true;
+      final hay = '${x.title} ${x.projectName} ${x.id}'.toLowerCase();
+      return tokens.every((tok) => hay.contains(tok));
+    }).toList();
+    items.sort((a, b) {
+      final aProj = curProj.isNotEmpty && a.projectId == curProj ? 0 : 1;
+      final bProj = curProj.isNotEmpty && b.projectId == curProj ? 0 : 1;
+      if (aProj != bProj) return aProj - bProj;
+      final aJoin = a.joinable ? 0 : 1;
+      final bJoin = b.joinable ? 0 : 1;
+      if (aJoin != bJoin) return aJoin - bJoin;
+      final aHasFolder = a.projectName.isNotEmpty ? 0 : 1;
+      final bHasFolder = b.projectName.isNotEmpty ? 0 : 1;
+      if (aHasFolder != bHasFolder) return aHasFolder - bHasFolder;
+      return b.updatedAt.compareTo(a.updatedAt);
+    });
+    return items.take(10).toList();
+  }
+
+  void _pickAtPeer(SessionSummary peer) {
+    final s = S.of(context);
+    final text = _text.text;
+    final sel = _text.selection.baseOffset;
+    final cursor = sel >= 0 && sel <= text.length ? sel : text.length;
+    final left = text.substring(0, cursor);
+    final at = left.lastIndexOf('@');
+    if (at < 0) return;
+    final label = peer.title.isNotEmpty ? peer.title : s.untitled;
+    final ins = '@[$label] ';
+    final nextText = text.substring(0, at) + ins + text.substring(cursor);
+    _text.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: at + ins.length),
+    );
+    setState(() {
+      _atQuery = null;
+      _swarmMode = true;
+      if (!_pendingPeerIds.contains(peer.id)) {
+        _pendingPeerIds.add(peer.id);
+      }
+    });
   }
 
   /// Called during layout when the newest row's height changes. Away from the bottom, the
@@ -363,6 +491,8 @@ class _SessionScreenState extends State<SessionScreen> {
     final s = _stream;
     final text = _text.text.trim();
     final images = List<PendingImageAttachment>.from(_attachments);
+    final linkedPeers = List<String>.from(_pendingPeerIds);
+    final useSwarm = _swarmMode && widget.summary.id.startsWith('c:');
     if (s == null || (text.isEmpty && images.isEmpty) || _sending) return;
     final str = S.of(context);
     if (_speech?.listening == true) {
@@ -371,16 +501,26 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() {
       _sending = true;
       _attachments.clear();
+      _pendingPeerIds.clear();
+      _atQuery = null;
       _showSlash = false;
     });
     _text.clear();
     try {
       unawaited(NomiHaptics.light());
-      await _client!.send(s, text, images: images);
+      await _client!.send(
+        s,
+        text,
+        images: images,
+        swarm: useSwarm,
+        linkedPeerIds: linkedPeers,
+      );
+      if (useSwarm) unawaited(_refreshSwarmSession());
       if (_scroll.hasClients) _toLatest();
     } on Object catch (e) {
       if (_text.text.isEmpty) _text.text = text;
       if (_attachments.isEmpty && images.isNotEmpty) _attachments.addAll(images);
+      if (_pendingPeerIds.isEmpty && linkedPeers.isNotEmpty) _pendingPeerIds.addAll(linkedPeers);
       _snack(str.sendError(e));
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -459,7 +599,8 @@ class _SessionScreenState extends State<SessionScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          toolbarHeight: 60,
+          toolbarHeight: 56,
+          leadingWidth: 48,
           titleSpacing: 0,
           leading: IconButton(
             key: const Key('page-back'),
@@ -472,11 +613,12 @@ class _SessionScreenState extends State<SessionScreen> {
               AgentIcon(
                 backend: summary.backend.isNotEmpty ? summary.backend : widget.summary.backend,
                 fallback: sessionIcon(widget.summary),
-                size: 36,
+                size: 32,
               ),
-              const SizedBox(width: Space.x3),
+              const SizedBox(width: Space.x2_5),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -485,7 +627,7 @@ class _SessionScreenState extends State<SessionScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: t.headline,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     const StatusLine(),
                   ],
                 ),
@@ -495,13 +637,15 @@ class _SessionScreenState extends State<SessionScreen> {
           actions: [
             if (_changes != null && _changes!.available && (_changes!.files.isNotEmpty || _changes!.branch.isNotEmpty))
               Padding(
-                padding: const EdgeInsets.only(right: Space.x3),
+                padding: const EdgeInsets.only(right: Space.page),
                 child: Pressable(
                   onTap: () => unawaited(showSessionDiffSheet(context, sessionId: widget.summary.id, initial: _changes)),
                   borderRadius: BorderRadius.circular(Radii.pill),
                   child: Container(
                     key: const Key('session-diff-chip'),
-                    padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x1_5),
+                    height: 28,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
                     decoration: BoxDecoration(
                       color: context.colors.surface,
                       borderRadius: BorderRadius.circular(Radii.pill),
@@ -534,11 +678,41 @@ class _SessionScreenState extends State<SessionScreen> {
                 ),
               ),
           ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(Sizes.hairline),
+            child: Divider(height: Sizes.hairline, thickness: Sizes.hairline, color: context.colors.separator),
+          ),
         ),
-        body: SafeArea(
+          body: SafeArea(
           top: false,
           child: Column(
             children: [
+              if (_swarmState?.swarm != null)
+                SwarmMobileOverviewBar(
+                  swarm: _swarmState!.swarm!,
+                  onTap: () => unawaited(
+                    showSwarmDetailSheet(
+                      context,
+                      client: _client!,
+                      initialState: _swarmState!,
+                      onStateUpdated: (fresh) {
+                        if (mounted) setState(() => _swarmState = fresh);
+                      },
+                      onOpenSession: (sid) {
+                        final match = _client!.sessions.where((x) => x.id == sid).firstOrNull ??
+                            SessionSummary(id: sid, kind: sid.startsWith('t:') ? 'agentTab' : 'conversation');
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SessionScreen(summary: match)));
+                      },
+                    ),
+                  ),
+                ),
+              if (_swarmState != null && _swarmState!.notifications.isNotEmpty)
+                SwarmMobileInboxBanner(
+                  notifications: _swarmState!.notifications,
+                  busy: _swarmBusy,
+                  onWake: (n) => unawaited(_ackSwarmNote(n, wake: true)),
+                  onDismiss: (n) => unawaited(_ackSwarmNote(n, wake: false)),
+                ),
               if (stream?.lastError case final err? when err.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, 0),
@@ -633,15 +807,27 @@ class _SessionScreenState extends State<SessionScreen> {
                   final showQuotaPill = supportsSubscriptionQuota(activeBackend) &&
                       _modelState?.source != 'thirdParty' &&
                       online;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _SessionControlsBar(
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: context.colors.bg,
+                      border: Border(
+                        top: BorderSide(color: context.colors.separator, width: Sizes.hairline),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _SessionControlsBar(
                         backend: activeBackend,
                         modelDisplay: modelDisplay,
                         effort: effortVal,
                         projectLabel: projectLabel,
                         hasProject: summary.projectId.isNotEmpty,
+                        isMainNomiChat: widget.summary.id.startsWith('c:'),
+                        swarmMode: _swarmMode,
+                        joinable: _swarmState?.joinable ?? summary.joinable,
+                        onToggleSwarmMode: online ? () => setState(() => _swarmMode = !_swarmMode) : null,
+                        onToggleJoinable: online && !_swarmBusy ? () => unawaited(_toggleJoinable()) : null,
                         quota: _backendQuota,
                         showQuota: showQuotaPill,
                         onTapModel: () {
@@ -738,10 +924,13 @@ class _SessionScreenState extends State<SessionScreen> {
                         showSlash: _showSlash,
                         onToggleSlash: () => setState(() => _showSlash = !_showSlash),
                         onPickCommand: _pickCommand,
+                        atPeers: _atPeerCandidates(),
+                        onPickAtPeer: _pickAtPeer,
                         listening: _speech?.listening == true,
                         onToggleVoice: _toggleVoice,
                       ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               ),
@@ -942,8 +1131,8 @@ class _Transcript extends StatelessWidget {
     if (prev == null) return 0;
     bool quiet(String r) => r != 'user' && r != 'assistant';
     if (quiet(prev.role) && quiet(m.role)) return Space.x1;
-    if (prev.role == m.role) return Space.x3;
-    return Space.x5;
+    if (prev.role == m.role) return Space.x2_5;
+    return Space.x4;
   }
 }
 
@@ -1073,7 +1262,7 @@ class _MessageTileState extends State<MessageTile> {
         return Align(
           alignment: Alignment.centerRight,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
             child: AnimatedOpacity(
               duration: Motion.normal,
               opacity: m.pending ? 0.6 : 1,
@@ -1094,12 +1283,13 @@ class _MessageTileState extends State<MessageTile> {
                           bottomLeft: Radius.circular(Radii.lg),
                           bottomRight: Radius.circular(Radii.xs),
                         ),
+                        border: Border.all(color: c.cardBorder, width: 0.6),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: Space.x3_5, vertical: Space.x2_5),
                         child: LinkifiedText(
                           textPart,
-                          style: t.body.copyWith(height: 1.52),
+                          style: t.body.copyWith(height: 1.48),
                         ),
                       ),
                     ),
@@ -1117,14 +1307,17 @@ class _MessageTileState extends State<MessageTile> {
         if (m.trace.isNotEmpty) {
           final showMetaLine = m.stopped;
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _MinimalStepsCard(
-                structuredTraces: m.trace,
-                durationMs: m.durationMs,
-                streaming: m.partial,
-                stopped: m.stopped,
-                buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _MinimalStepsCard(
+                  structuredTraces: m.trace,
+                  durationMs: m.durationMs,
+                  streaming: m.partial,
+                  stopped: m.stopped,
+                  buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+                ),
               ),
               if (m.text.isNotEmpty) ...[
                 const SizedBox(height: Space.x2_5),
@@ -1146,15 +1339,18 @@ class _MessageTileState extends State<MessageTile> {
         final hasLegacyTraces = traces.isNotEmpty;
         final showLegacyMeta = m.stopped || (!hasLegacyTraces && m.durationMs >= 1000);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (hasLegacyTraces) ...[
-              _MinimalStepsCard(
-                legacyTraces: traces,
-                durationMs: m.durationMs,
-                streaming: m.partial,
-                stopped: m.stopped,
-                buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _MinimalStepsCard(
+                  legacyTraces: traces,
+                  durationMs: m.durationMs,
+                  streaming: m.partial,
+                  stopped: m.stopped,
+                  buildStructuredTrace: (tr) => _buildStructuredTrace(tr, settled: !m.partial, stopped: m.stopped),
+                ),
               ),
               if (body.isNotEmpty) const SizedBox(height: Space.x2_5),
             ],
@@ -1180,7 +1376,13 @@ class _MessageTileState extends State<MessageTile> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1),
             decoration: BoxDecoration(color: c.surfaceMuted, borderRadius: BorderRadius.circular(Radii.pill)),
-            child: Text(m.text.replaceAll('\n', ' '), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.caption),
+            child: Text(
+              m.text.replaceAll('\n', ' '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: t.caption,
+            ),
           ),
         );
     }
@@ -1317,16 +1519,17 @@ class _MinimalStepsCardState extends State<_MinimalStepsCard> {
       children: [
         InkWell(
           key: const Key('minimal-steps-toggle'),
-          borderRadius: BorderRadius.circular(Radii.md),
+          borderRadius: BorderRadius.circular(Radii.sm),
           onTap: () => setState(() => _open = !_open),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 7),
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
             decoration: BoxDecoration(
               color: c.surfaceMuted.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(Radii.md),
+              borderRadius: BorderRadius.circular(Radii.sm),
               border: Border.all(
                 color: hasWarn ? c.danger.withValues(alpha: 0.32) : c.cardBorder,
-                width: 0.65,
+                width: 0.75,
               ),
             ),
             child: Row(
@@ -1379,8 +1582,8 @@ class _MinimalStepsCardState extends State<_MinimalStepsCard> {
                   constraints: const BoxConstraints(maxHeight: 280),
                   decoration: BoxDecoration(
                     color: c.surfaceSunken.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(Radii.md),
-                    border: Border.all(color: c.cardBorder, width: 0.6),
+                    borderRadius: BorderRadius.circular(Radii.sm),
+                    border: Border.all(color: c.cardBorder, width: 0.75),
                   ),
                   child: SingleChildScrollView(
                     child: Column(
@@ -1766,11 +1969,11 @@ class _ApprovalCardState extends State<ApprovalCard> {
     final canApprove = a.isPlan ? a.canApprovePlan : true;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x1, Space.x3, Space.x2),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1_5, Space.page, Space.x2),
       child: Container(
         key: const Key('approval-card'),
         width: double.infinity,
-        padding: const EdgeInsets.all(Space.x4),
+        padding: const EdgeInsets.all(Space.x3_5),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(Radii.lg),
@@ -2054,6 +2257,8 @@ class Composer extends StatelessWidget {
     this.showSlash = false,
     this.onToggleSlash,
     this.onPickCommand,
+    this.atPeers = const [],
+    this.onPickAtPeer,
     this.listening = false,
     this.onToggleVoice,
   });
@@ -2069,6 +2274,8 @@ class Composer extends StatelessWidget {
   final bool showSlash;
   final VoidCallback? onToggleSlash;
   final ValueChanged<String>? onPickCommand;
+  final List<SessionSummary> atPeers;
+  final ValueChanged<SessionSummary>? onPickAtPeer;
   final bool listening;
   final VoidCallback? onToggleVoice;
 
@@ -2090,9 +2297,10 @@ class Composer extends StatelessWidget {
             style: IconButton.styleFrom(
               backgroundColor: c.brand,
               foregroundColor: c.onBrand,
-              fixedSize: const Size.square(Sizes.composerAction),
-              minimumSize: const Size.square(Sizes.composerAction),
+              fixedSize: const Size.square(32),
+              minimumSize: const Size.square(32),
               padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: NomiIcon(NomiIconData.playerStop, size: IconSizes.sm, color: c.onBrand),
           )
@@ -2105,9 +2313,10 @@ class Composer extends StatelessWidget {
               foregroundColor: c.onAccent,
               disabledBackgroundColor: c.border,
               disabledForegroundColor: c.surface,
-              fixedSize: const Size.square(Sizes.composerAction),
-              minimumSize: const Size.square(Sizes.composerAction),
+              fixedSize: const Size.square(32),
+              minimumSize: const Size.square(32),
               padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             icon: NomiIcon(
               NomiIconData.arrowUp,
@@ -2118,11 +2327,58 @@ class Composer extends StatelessWidget {
           );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x1, Space.x3, Space.x3),
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x0_5, Space.page, Space.x2_5),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (atPeers.isNotEmpty && online)
+            Container(
+              key: const Key('composer-at-peer-bar'),
+              margin: const EdgeInsets.only(bottom: Space.x1_5),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: Space.x1_5),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(Radii.md),
+                border: Border.all(color: c.accent.withValues(alpha: 0.35), width: 0.75),
+                boxShadow: c.subtleShadow,
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    NomiIcon(NomiIconData.binaryTree2, size: IconSizes.xs, color: c.accentText),
+                    const SizedBox(width: Space.x1_5),
+                    for (var i = 0; i < atPeers.length; i++) ...[
+                      if (i > 0) const SizedBox(width: Space.x1_5),
+                      ActionChip(
+                        key: Key('at-peer-chip-${atPeers[i].id}'),
+                        label: Text(
+                          () {
+                            final title = atPeers[i].title.isEmpty ? s.untitled : atPeers[i].title;
+                            final folder = atPeers[i].projectName.isNotEmpty
+                                ? atPeers[i].projectName
+                                : s.folderUnbound;
+                            return atPeers[i].joinable
+                                ? '@$title · $folder · ${s.joinableLabel}'
+                                : '@$title · $folder';
+                          }(),
+                          style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                        ),
+                        backgroundColor: atPeers[i].joinable ? c.success.withValues(alpha: 0.12) : c.accentSoft,
+                        side: BorderSide(
+                          color: (atPeers[i].joinable ? c.success : c.accent).withValues(alpha: 0.35),
+                          width: 0.6,
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onPickAtPeer?.call(atPeers[i]),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           if (showSlash && online)
             Container(
               key: const Key('composer-slash-panel'),
@@ -2154,135 +2410,163 @@ class Composer extends StatelessWidget {
                 ),
               ),
             ),
-          if (attachments.isNotEmpty)
-            Container(
-              height: 68,
-              margin: const EdgeInsets.only(bottom: Space.x1_5),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: attachments.length,
-                separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
-                itemBuilder: (context, i) => Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(Radii.sm),
-                      child: Image.memory(
-                        Uint8List.fromList(attachments[i].bytes),
-                        width: 60,
-                        height: 60,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    Positioned(
-                      top: -4,
-                      right: -4,
-                      child: InkWell(
-                        key: Key('composer-remove-image-$i'),
-                        onTap: () => onRemoveAttachment?.call(i),
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: c.danger,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.surface, width: 1.5),
-                          ),
-                          alignment: Alignment.center,
-                          child: const NomiIcon(NomiIconData.x, size: 11, color: Colors.white),
+          Container(
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(Radii.lg),
+              border: Border.all(color: listening ? c.accent : c.cardBorder, width: listening ? 1.2 : 0.75),
+              boxShadow: c.subtleShadow,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (attachments.isNotEmpty)
+                  Container(
+                    height: 68,
+                    padding: const EdgeInsets.fromLTRB(Space.x3, Space.x2_5, Space.x3, 0),
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      itemCount: attachments.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: Space.x2),
+                      itemBuilder: (context, i) => Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(Radii.sm),
+                              child: Image.memory(
+                                Uint8List.fromList(attachments[i].bytes),
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: InkWell(
+                                key: Key('composer-remove-image-$i'),
+                                onTap: () => onRemoveAttachment?.call(i),
+                                child: Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    color: c.danger,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: c.surface, width: 1.5),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const NomiIcon(NomiIconData.x, size: 11, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
+                if (listening)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x2, Space.x3_5, 0),
+                    child: Text(
+                      s.voiceListening,
+                      style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x2_5, Space.x3_5, Space.x1_5),
+                  child: TextField(
+                    key: const Key('composer'),
+                    controller: controller,
+                    enabled: online,
+                    minLines: 1,
+                    maxLines: 5,
+                    style: t.body.copyWith(height: 1.45),
+                    textInputAction: TextInputAction.newline,
+                    decoration: InputDecoration(
+                      hintText: online ? s.composerHint : s.composerOffline,
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          if (listening)
-            Padding(
-              padding: const EdgeInsets.only(left: Space.x2, bottom: Space.x1),
-              child: Text(
-                s.voiceListening,
-                style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
-              ),
-            ),
-          Container(
-            constraints: const BoxConstraints(minHeight: Space.x12),
-            padding: const EdgeInsets.fromLTRB(Space.x1_5, Space.x1_5, Space.x1_5, Space.x1_5),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(Radii.xl),
-              border: Border.all(color: listening ? c.accent : c.cardBorder, width: listening ? 1.1 : 0.75),
-              boxShadow: c.cardShadow,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (onPickImages != null)
-                  IconButton(
-                    key: const Key('composer-attach'),
-                    tooltip: s.attachImage,
-                    onPressed: online && !sending ? onPickImages : null,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                    padding: EdgeInsets.zero,
-                    icon: NomiIcon(
-                      NomiIconData.photo,
-                      size: IconSizes.md,
-                      color: online ? c.textSecondary : c.textTertiary,
-                    ),
-                  ),
-                if (onToggleSlash != null)
-                  IconButton(
-                    key: const Key('composer-slash'),
-                    tooltip: s.slashCommands,
-                    onPressed: online ? onToggleSlash : null,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 32, height: 34),
-                    padding: EdgeInsets.zero,
-                    icon: NomiIcon(
-                      NomiIconData.command,
-                      size: IconSizes.sm,
-                      color: showSlash ? c.accentText : (online ? c.textSecondary : c.textTertiary),
-                    ),
-                  ),
-                const SizedBox(width: Space.x1),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: Space.x1_5),
-                    child: TextField(
-                      key: const Key('composer'),
-                      controller: controller,
-                      enabled: online,
-                      minLines: 1,
-                      maxLines: 6,
-                      style: t.body.copyWith(height: 1.42),
-                      textInputAction: TextInputAction.newline,
-                      decoration: InputDecoration(
-                        hintText: online ? s.composerHint : s.composerOffline,
-                        contentPadding: EdgeInsets.zero,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.x2, Space.x0_5, Space.x2, Space.x2),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (onPickImages != null) ...[
+                        IconButton(
+                          key: const Key('composer-attach'),
+                          tooltip: s.attachImage,
+                          onPressed: online && !sending ? onPickImages : null,
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(32),
+                            minimumSize: const Size.square(32),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: NomiIcon(
+                            NomiIconData.photo,
+                            size: IconSizes.md,
+                            color: online ? c.textSecondary : c.textTertiary,
+                          ),
+                        ),
+                        const SizedBox(width: Space.x1),
+                      ],
+                      if (onToggleSlash != null) ...[
+                        IconButton(
+                          key: const Key('composer-slash'),
+                          tooltip: s.slashCommands,
+                          onPressed: online ? onToggleSlash : null,
+                          style: IconButton.styleFrom(
+                            backgroundColor: showSlash ? c.accentSoft : null,
+                            fixedSize: const Size.square(32),
+                            minimumSize: const Size.square(32),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: NomiIcon(
+                            NomiIconData.command,
+                            size: IconSizes.md,
+                            color: showSlash ? c.accentText : (online ? c.textSecondary : c.textTertiary),
+                          ),
+                        ),
+                        const SizedBox(width: Space.x1),
+                      ],
+                      if (onToggleVoice != null)
+                        IconButton(
+                          key: const Key('composer-voice'),
+                          tooltip: s.voiceInput,
+                          onPressed: online ? onToggleVoice : null,
+                          style: IconButton.styleFrom(
+                            backgroundColor: listening ? c.accentSoft : null,
+                            fixedSize: const Size.square(32),
+                            minimumSize: const Size.square(32),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          icon: NomiIcon(
+                            NomiIconData.microphone,
+                            size: IconSizes.md,
+                            color: listening ? c.accent : (online ? c.textSecondary : c.textTertiary),
+                          ),
+                        ),
+                      const Spacer(),
+                      AnimatedSwitcher(
+                        duration: Motion.fast,
+                        transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
+                        child: KeyedSubtree(key: ValueKey(showStop), child: action),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-                if (onToggleVoice != null)
-                  IconButton(
-                    key: const Key('composer-voice'),
-                    tooltip: s.voiceInput,
-                    onPressed: online ? onToggleVoice : null,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                    padding: EdgeInsets.zero,
-                    icon: NomiIcon(
-                      NomiIconData.microphone,
-                      size: IconSizes.md,
-                      color: listening ? c.accent : (online ? c.textSecondary : c.textTertiary),
-                    ),
-                  ),
-                const SizedBox(width: Space.x1),
-                AnimatedSwitcher(
-                  duration: Motion.fast,
-                  transitionBuilder: (child, a) => ScaleTransition(scale: a, child: child),
-                  child: KeyedSubtree(key: ValueKey(showStop), child: action),
                 ),
               ],
             ),
@@ -2389,6 +2673,11 @@ class _SessionControlsBar extends StatelessWidget {
     required this.effort,
     required this.projectLabel,
     required this.hasProject,
+    this.isMainNomiChat = false,
+    this.swarmMode = false,
+    this.joinable = false,
+    this.onToggleSwarmMode,
+    this.onToggleJoinable,
     required this.quota,
     required this.showQuota,
     required this.onTapModel,
@@ -2401,6 +2690,11 @@ class _SessionControlsBar extends StatelessWidget {
   final String effort;
   final String projectLabel;
   final bool hasProject;
+  final bool isMainNomiChat;
+  final bool swarmMode;
+  final bool joinable;
+  final VoidCallback? onToggleSwarmMode;
+  final VoidCallback? onToggleJoinable;
   final QuotaEntry? quota;
   final bool showQuota;
   final VoidCallback onTapModel;
@@ -2423,19 +2717,172 @@ class _SessionControlsBar extends StatelessWidget {
         ? c.danger
         : ((tight?.isWarning ?? false) ? const Color(0xFFD97706) : c.accentText);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x1, Space.x3_5, 0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x2, Space.page, Space.x1_5),
+      child: Row(
+        children: [
+          Pressable(
+            onTap: onTapModel,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: Container(
+              key: const Key('model-selector-pill'),
+              height: 28,
+              alignment: Alignment.center,
+              constraints: const BoxConstraints(maxWidth: 210),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(Radii.pill),
+                border: Border.all(color: c.cardBorder, width: 0.75),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AgentIcon(backend: backend, fallback: NomiIconData.sparkles, size: 15),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      fullLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.caption.copyWith(color: c.text, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  NomiIcon(NomiIconData.chevronDown, size: 12, color: c.textSecondary),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.x1_5),
+          Pressable(
+            onTap: onTapFolder,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: Container(
+              key: const Key('session-folder-pill'),
+              height: 28,
+              alignment: Alignment.center,
+              constraints: const BoxConstraints(maxWidth: 132),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+              decoration: BoxDecoration(
+                color: hasProject ? c.accentSoft : c.surface,
+                borderRadius: BorderRadius.circular(Radii.pill),
+                border: Border.all(
+                  color: hasProject ? c.accent.withValues(alpha: 0.4) : c.cardBorder,
+                  width: 0.75,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  NomiIcon(
+                    NomiIconData.folder,
+                    size: 13,
+                    color: hasProject ? c.accentText : c.textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      folderText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.caption.copyWith(
+                        color: hasProject ? c.accentText : c.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isMainNomiChat) ...[
+            const SizedBox(width: Space.x1_5),
             Pressable(
-              onTap: onTapModel,
+              onTap: onToggleSwarmMode,
               borderRadius: BorderRadius.circular(Radii.pill),
               child: Container(
-                key: const Key('model-selector-pill'),
-                constraints: const BoxConstraints(maxWidth: 210),
-                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
+                key: const Key('session-swarm-mode-pill'),
+                height: 28,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+                decoration: BoxDecoration(
+                  color: swarmMode ? c.accentSoft : c.surface,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(
+                    color: swarmMode ? c.accent.withValues(alpha: 0.45) : c.cardBorder,
+                    width: 0.75,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    NomiIcon(
+                      NomiIconData.binaryTree2,
+                      size: 13,
+                      color: swarmMode ? c.accentText : c.textSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      swarmMode ? s.swarmModeLabel : s.orchestraModeLabel,
+                      style: t.caption.copyWith(
+                        color: swarmMode ? c.accentText : c.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: Space.x1_5),
+            Pressable(
+              onTap: onToggleJoinable,
+              borderRadius: BorderRadius.circular(Radii.pill),
+              child: Container(
+                key: const Key('session-joinable-pill'),
+                height: 28,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+                decoration: BoxDecoration(
+                  color: joinable ? c.success.withValues(alpha: 0.14) : c.surface,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(
+                    color: joinable ? c.success.withValues(alpha: 0.45) : c.cardBorder,
+                    width: 0.75,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    NomiIcon(
+                      NomiIconData.binaryTree2,
+                      size: 13,
+                      color: joinable ? c.success : c.textSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      s.joinableLabel,
+                      style: t.caption.copyWith(
+                        color: joinable ? c.success : c.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (showQuota) ...[
+            const SizedBox(width: Space.x1_5),
+            Pressable(
+              onTap: onTapQuota,
+              borderRadius: BorderRadius.circular(Radii.pill),
+              child: Container(
+                key: const Key('session-quota-pill'),
+                height: 28,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
                 decoration: BoxDecoration(
                   color: c.surface,
                   borderRadius: BorderRadius.circular(Radii.pill),
@@ -2444,101 +2891,28 @@ class _SessionControlsBar extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AgentIcon(backend: backend, fallback: NomiIconData.sparkles, size: 15),
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: minRem != null ? quotaColor : c.textTertiary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                     const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        fullLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.caption.copyWith(color: c.text, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    NomiIcon(NomiIconData.chevronDown, size: 12, color: c.textSecondary),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: Space.x1_5),
-            Pressable(
-              onTap: onTapFolder,
-              borderRadius: BorderRadius.circular(Radii.pill),
-              child: Container(
-                key: const Key('session-folder-pill'),
-                constraints: const BoxConstraints(maxWidth: 132),
-                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
-                decoration: BoxDecoration(
-                  color: hasProject ? c.accentSoft : c.surface,
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(
-                    color: hasProject ? c.accent.withValues(alpha: 0.4) : c.cardBorder,
-                    width: 0.75,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    NomiIcon(
-                      NomiIconData.folder,
-                      size: 13,
-                      color: hasProject ? c.accentText : c.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        folderText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.caption.copyWith(
-                          color: hasProject ? c.accentText : c.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    Text(
+                      minRem != null ? s.quotaRemaining(minRem) : s.quotaRefresh,
+                      style: t.caption.copyWith(
+                        color: minRem != null ? quotaColor : c.textSecondary,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (showQuota) ...[
-              const SizedBox(width: Space.x1_5),
-              Pressable(
-                onTap: onTapQuota,
-                borderRadius: BorderRadius.circular(Radii.pill),
-                child: Container(
-                  key: const Key('session-quota-pill'),
-                  padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(Radii.pill),
-                    border: Border.all(color: c.cardBorder, width: 0.75),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: minRem != null ? quotaColor : c.textTertiary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        minRem != null ? s.quotaRemaining(minRem) : s.quotaRefresh,
-                        style: t.caption.copyWith(
-                          color: minRem != null ? quotaColor : c.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

@@ -455,10 +455,14 @@ class S {
   String get switchRuntimeTitle => _t('切换执行底座', 'Switch runtime');
   String get switchRuntimeSub => _t('在内置对话与已配置的 CLI 间切换', 'Switch between Nomi and configured CLI agents');
   String get newSessionSub => _t('选择底座与项目目录开启新对话', 'Choose a runtime and project folder');
+  String get runtimeSectionTitle => _t('执行底座', 'Runtime');
   String get runtimeCurrent => _t('当前底座', 'Current');
   String get runtimeConfirmSwitch => _t('切换底座', 'Switch runtime');
   String get runtimeConfirmCreate => _t('开始对话', 'Start chat');
-  String get runtimeProjectTitle => _t('选择项目文件夹', 'Select project folder');
+  String get runtimeProjectTitle => _t('项目文件夹', 'Project folder');
+  String get projectRequiredBadge => _t('必选', 'Required');
+  String get projectOptionalBadge => _t('可选', 'Optional');
+  String get selectProjectPlaceholder => _t('请选择项目文件夹', 'Choose a project folder');
   String get runtimeNeedsProject => _t('电脑端尚未添加可用项目文件夹，请先在电脑端添加项目', 'No project folder on the computer yet. Add one on the computer first.');
   String get runtimeOnlineRequired => _t('请先连接电脑后再切换底座', 'Connect to your computer to switch runtime');
   String get newSessionOnlineRequired => _t('请先连接电脑后再新建会话', 'Connect to your computer to start a new chat');
@@ -634,4 +638,137 @@ class S {
     }
     return sendFailed;
   }
+
+  // ---- Agents Board, Swarm & Continuous Tasks ----
+  String get agentsBoardTitle => _t('Agent 看板', 'Agents Board');
+  String get agentsBoardCardSub => _t('运行中的助手、资源负载与蜂群拓扑', 'Running agents, load & swarm topology');
+  String get tasksCenterTitle => _t('任务与定时', 'Tasks & Schedules');
+  String get tasksCenterCardSub => _t('后台与定时任务队列、审批与轨迹日志', 'Background tasks, schedules & logs');
+  String get fleetViewAgents => _t('Agent 列表', 'Agents');
+  String get fleetViewSwarms => _t('蜂群拓扑', 'Swarms');
+  String get fleetAutoPause => _t('内存紧张自动暂停', 'Auto-pause on memory load');
+  String get fleetPolicyLabel => _t('并发策略', 'Concurrency policy');
+  String fleetPolicyName(String mode) => switch (mode) {
+        'saver' => _t('省资源', 'Saver'),
+        'balanced' => _t('均衡', 'Balanced'),
+        'max' => _t('全速', 'Max'),
+        _ => mode,
+      };
+  String fleetPressureLabel(String p) => switch (p) {
+        'normal' => _t('内存正常', 'Mem normal'),
+        'warn' => _t('内存偏高', 'Mem elevated'),
+        'critical' => _t('内存紧张', 'Mem critical'),
+        _ => _t('负载', 'Load'),
+      };
+  String get fleetColTodo => _t('待进行', 'Queued');
+  String get fleetColRunning => _t('运行中', 'Running');
+  String get fleetColPaused => _t('已暂停', 'Paused');
+  String get fleetColDone => _t('已完成', 'Done');
+  String get fleetPauseAction => _t('暂停', 'Pause');
+  String get fleetResumeAction => _t('继续', 'Resume');
+  String get fleetArchiveAction => _t('归档', 'Archive');
+  String get fleetOpenChat => _t('进入会话', 'Open chat');
+  String get fleetEmptyTitle => _t('暂无活跃 Agent', 'No active agents');
+  String get fleetEmptyBody => _t('当你委派后台任务或启动蜂群时，各 Agent 的状态与资源会显示在这里。', 'Delegated agents and running sessions appear here.');
+  String get fleetDispatchSwarm => _t('派出蜂群', 'Dispatch Swarm');
+  String get fleetDispatchSwarmGoalHint => _t('输入蜂群协作总目标…', 'Enter swarm collaboration goal…');
+  String get fleetStartSwarmBtn => _t('新建并启动蜂群', 'Start Swarm');
+  String fleetSwarmsBanner(int clusters, int nomis, int workers) =>
+      _t('$clusters 组蜂群 · $nomis 主对话 · $workers 子代理', '$clusters swarm(s) · $nomis hub(s) · $workers worker(s)');
+
+  String get swarmModeLabel => _t('蜂群', 'Swarm');
+  String get orchestraModeLabel => _t('编排', 'Orchestra');
+  String get joinableLabel => _t('可被蜂群', 'Joinable');
+  String get joinableEnabledNotice => _t('已标记「可被蜂群」，同工作区蜂群可见并可问询/续接', 'Marked joinable by workspace swarms');
+  String get joinableDisabledNotice => _t('已取消「可被蜂群」状态', 'Removed joinable status');
+  String swarmJoinablesTitle(int n) => _t('待命可被蜂群对话 ($n)', 'Standby joinable chats ($n)');
+  String get swarmOverviewEmptyTitle => _t('还没有蜂群编组', 'No swarm clusters yet');
+  String get swarmOverviewEmptyBody => _t('在对话内将「编排」切为「蜂群」，或用 @点名其他主对话，即可组成多主协作蜂群。', 'Switch Orchestra to Swarm or @mention another chat to collaborate.');
+  String swarmTurnsStat(int n) => _t('$n 轮', '$n turns');
+  String swarmWorkersStat(int n) => _t('$n 成员', '$n workers');
+  String swarmOverlapWarning(int n) => _t('$n 个并行蜂群改动重叠', '$n overlapping swarm(s)');
+  String swarmOverlapDetail(String list) => _t('其他活跃蜂群也在修改相同文件：$list', 'Other active swarms are editing overlapping files: $list');
+  String get swarmDrawerTitle => _t('蜂群协作与拓扑', 'Swarm Collaboration');
+  String get swarmTabTrace => _t('调用轨迹', 'Call trace');
+  String get swarmTabBoard => _t('消息板与协作', 'Board & Peers');
+  String get swarmAllNodes => _t('全部节点', 'All nodes');
+  String get swarmHopsEmpty => _t('暂无调用轨迹记录', 'No call hops recorded yet');
+  String get swarmActionDispatch => _t('派发', 'Dispatch');
+  String get swarmActionHandoff => _t('交接', 'Handoff');
+  String get swarmActionReview => _t('互审', 'Review');
+  String get swarmActionReport => _t('汇报', 'Report');
+  String get swarmActionQuestion => _t('提问', 'Question');
+  String get swarmActionDecision => _t('裁决', 'Decision');
+  String get swarmActionConsult => _t('只读问询', 'Consult');
+  String get swarmActionPeerNotify => _t('跨主通知', 'Cross-chat');
+  String get swarmActionGuard => _t('护栏暂停', 'Guard');
+  String get swarmActionMerge => _t('合并改动', 'Merge');
+  String swarmActionLabel(String action) => switch (action) {
+        'dispatch' => swarmActionDispatch,
+        'handoff' => swarmActionHandoff,
+        'review' => swarmActionReview,
+        'report' => swarmActionReport,
+        'question' => swarmActionQuestion,
+        'decision' => swarmActionDecision,
+        'consult' => swarmActionConsult,
+        'peer_notify' => swarmActionPeerNotify,
+        'guard' => swarmActionGuard,
+        'merge' => swarmActionMerge,
+        _ => action,
+      };
+  String get swarmWokenBadge => _t('已唤醒', 'Woken');
+  String get swarmBoardInputHint => _t('向消息板插话，可 @成员名 唤醒…', 'Post to board; @worker to wake…');
+  String get swarmBoardEmpty => _t('消息板暂无动态', 'No board posts yet');
+  String get swarmMergeBtn => _t('合并改动', 'Merge changes');
+  String get swarmStopBtn => _t('停止蜂群', 'Stop swarm');
+  String swarmMergeDone(int n) => _t('已合并 $n 个文件', 'Merged $n file(s)');
+  String swarmMergeConflict(String err) => _t('合并存在冲突：$err', 'Merge conflict: $err');
+  String get swarmPeersTitle => _t('联结协作对话', 'Linked Chats');
+  String get swarmLinkPeerBtn => _t('联结', 'Link');
+  String get swarmUnlinkBtn => _t('解绑', 'Unlink');
+  String get swarmNotifyPeerBtn => _t('通知/续接', 'Notify / Handoff');
+  String swarmNotifySent(String title) => _t('已向「$title」发送通知', 'Sent notification to "$title"');
+  String get swarmAutoWakeToggle => _t('允许自动唤醒续接目标对话', 'Auto-wake target chat');
+  String get swarmInboxTitle => _t('跨主对话通知', 'Cross-chat Notice');
+  String swarmInboxFrom(String from) => _t('来自「$from」', 'From "$from"');
+  String get swarmInboxWakeBtn => _t('让 Nomi 续接', 'Continue with Nomi');
+  String get swarmInboxDismissBtn => _t('忽略', 'Dismiss');
+  String get atPeerHeader => _t('点名对话加入蜂群', '@Mention chat into swarm');
+  String get peerSearchHint => _t('搜索对话标题或目录…', 'Search chats or folders…');
+
+  String get tasksFilterAll => _t('全部', 'All');
+  String get tasksFilterInbox => _t('待我处理', 'Needs you');
+  String get tasksFilterRunning => _t('运行中', 'Running');
+  String get tasksFilterEnded => _t('已结束', 'Ended');
+  String get tasksEmptyTitle => _t('暂无持续任务', 'No continuous tasks');
+  String get tasksEmptyBody => _t('点击右上角新建后台或定时任务，或从对话里将长耗时工作转交后台执行。', 'Create a background or scheduled task from here.');
+  String get tasksNewBtn => _t('新建任务', 'New Task');
+  String get tasksTitleField => _t('任务标题', 'Task title');
+  String get tasksGoalField => _t('具体执行目标…', 'What should this task do…');
+  String get tasksScheduleLabel => _t('执行方式', 'Schedule');
+  String get tasksScheduleOnce => _t('立即运行一次', 'Run once now');
+  String get tasksScheduleHourly => _t('每小时自动运行', 'Every hour');
+  String get tasksScheduleDaily => _t('每天自动运行', 'Every day');
+  String get tasksProjectOptional => _t('关联项目（可选）', 'Project (optional)');
+  String get tasksNoProject => _t('不限制项目', 'No project');
+  String get tasksCreateSubmit => _t('创建任务', 'Create Task');
+  String get tasksRunNow => _t('立即运行', 'Run now');
+  String get tasksAccept => _t('验收通过', 'Accept');
+  String get tasksCancel => _t('取消', 'Cancel');
+  String get tasksAck => _t('已知悉', 'Acknowledge');
+  String get tasksTraceTitle => _t('最近运行日志', 'Recent Trace');
+  String get tasksOpenOriginChat => _t('查看来源对话', 'Open source chat');
+  String taskStatusLabel(String st) => switch (st) {
+        'idle' => _t('待机', 'Idle'),
+        'queued' => _t('排队中', 'Queued'),
+        'running' => _t('运行中', 'Running'),
+        'waiting_user' => _t('待审批', 'Waiting'),
+        'needs_reconcile' => _t('待核对', 'Reconcile'),
+        'awaiting_accept' => _t('待验收', 'Awaiting accept'),
+        'done' => _t('已完成', 'Done'),
+        'failed' => _t('失败', 'Failed'),
+        'cancelled' => _t('已取消', 'Cancelled'),
+        'expired' => _t('已过期', 'Expired'),
+        _ => st,
+      };
 }

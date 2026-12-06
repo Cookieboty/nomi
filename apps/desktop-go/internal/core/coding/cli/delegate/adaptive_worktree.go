@@ -233,6 +233,28 @@ func CloneIgnoredDepsCoW(ctx context.Context, gitRoot, worktreeRoot string) {
 	}
 }
 
+// PrepareWorktreeAtHead creates an isolated git worktree at current HEAD with CoW dependency cloning.
+// Non-git directories fall back to sharedCwd; unborn-HEAD repos fall back to inPlace.
+func PrepareWorktreeAtHead(sourceCwd, taskKey, notePrefix string) (*IsolationHandle, error) {
+	root := ResolveGitRoot(sourceCwd)
+	if root == "" {
+		return sharedCwd(sourceCwd), nil
+	}
+	commitOut, err := git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	commit := trim(commitOut)
+	if err != nil || commit == "" {
+		return inPlace(sourceCwd, root, ""), nil
+	}
+	branchName := ""
+	if bOut, bErr := git(root, "symbolic-ref", "--short", "-q", "HEAD"); bErr == nil {
+		branchName = trim(bOut)
+	}
+	if strings.TrimSpace(notePrefix) == "" {
+		notePrefix = "蜂群隔离 worktree："
+	}
+	return createDetachedWorktree(sourceCwd, root, taskKey, branchName, commit, notePrefix)
+}
+
 func formatWorktreeBranchNote(baseBranch string) string {
 	if strings.TrimSpace(baseBranch) != "" {
 		return "基于分支 " + baseBranch + " 在独立的 git worktree 里做"

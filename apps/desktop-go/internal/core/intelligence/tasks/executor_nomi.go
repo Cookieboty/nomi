@@ -92,6 +92,7 @@ var ConversationExcluded = []string{
 	"avatar_emotion",
 	"avatar_gesture",
 	"ask_user",
+	"swarm_propose",
 }
 
 // ToolHeartbeatMs：工具调用进行中时的心跳间隔（看守超时默认 5 分钟）

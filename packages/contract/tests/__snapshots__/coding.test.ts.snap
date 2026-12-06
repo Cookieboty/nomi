@@ -123,6 +123,22 @@ exports[`appContract · D3 coding > 过程表快照：名字、kind、surfaces�
   "history.deleteTab mutation [chat] dangerous",
   "workspace.checkpointStatus query [chat]",
   "workspace.checkpointRestore mutation [chat] dangerous",
+  "swarm.get query [chat]",
+  "swarm.list query [chat]",
+  "swarm.clusters query [chat]",
+  "swarm.start mutation [chat] dangerous",
+  "swarm.respondProposal mutation [chat]",
+  "swarm.post mutation [chat]",
+  "swarm.pauseAll mutation [chat] dangerous",
+  "swarm.resumeAll mutation [chat] dangerous",
+  "swarm.stop mutation [chat] dangerous",
+  "swarm.merge mutation [chat] dangerous",
+  "swarm.linkPeer mutation [chat]",
+  "swarm.notifyPeer mutation [chat]",
+  "swarm.inbox query [chat]",
+  "swarm.ackNotification mutation [chat]",
+  "swarm.setJoinable mutation [chat]",
+  "swarm.joinables query [chat]",
 ]
 `;
 
@@ -142,5 +158,9 @@ exports[`appContract · D3 coding > 过程表快照：名字、kind、surfaces�
   "delegate.completed",
   "agents.changed",
   "fleet.changed",
+  "swarm.changed",
+  "swarm.proposal",
+  "swarm.notify",
+  "swarm.joinablesChanged",
 ]
 `;
