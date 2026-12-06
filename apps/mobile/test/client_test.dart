@@ -826,4 +826,119 @@ void main() {
     expect(Endpoint.normalize('nomi.example.com', 0), isNull);
     expect(Endpoint.normalize('nomi.example.com', 65536), isNull);
   });
+
+  test('refreshHostReach probes saved tunnel with matching pin so off-LAN switchTo works without relay', () async {
+    final pin2 = 'cd' * 32;
+    final server1 = _server();
+    final server2 = _serverWithTunnel(host: 'mac2.tailnet.ts.net', port: 47800);
+    server2.handlers['hello'] = (_) => {
+          'protocol': 1,
+          'reachability': 'tunnel',
+          'tls': {'spkiSha256': pin2},
+          'advertisedHost': 'mac2.tailnet.ts.net',
+          'port': 47800,
+        };
+    final dialer = FakeDialer(server1)
+      ..directResults['10.0.0.2:47800'] = 'ok'
+      ..directResults['mac2.tailnet.ts.net:47800'] = 'ok'
+      ..servers['mac2.tailnet.ts.net:47800'] = server2;
+
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': '10.0.0.2',
+          'port': 47800,
+          'token': 'tok1',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+        },
+        {
+          'host': '192.168.1.50',
+          'port': 47800,
+          'token': 'tok2',
+          'tlsPin': pin2,
+          'deviceId': 'dev2',
+          'tunnelHost': 'mac2.tailnet.ts.net',
+          'tunnelPort': 47800,
+        },
+      ],
+    });
+
+    final c = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(1),
+    );
+    await c.start();
+    await _online(c);
+    expect(hostId(c.conn!), _pin);
+
+    final dialsBeforeProbe = dialer.dials.length;
+    await c.refreshHostReach();
+    expect(c.hostReach[pin2], 'online', reason: 'tunnel-reachable host without relay must be selectable');
+    expect(
+      dialer.dials.skip(dialsBeforeProbe),
+      ['direct 192.168.1.50:47800', 'direct mac2.tailnet.ts.net:47800'],
+      reason: 'never probes over relay',
+    );
+    expect(c.pairedHosts.firstWhere((h) => hostId(h) == pin2).host, '192.168.1.50');
+
+    await c.switchTo(pin2);
+    await _online(c, route: 'direct');
+    expect(hostId(c.conn!), pin2);
+    expect(c.route, 'direct');
+    await c.dispose();
+  });
+
+  test('refreshHostReach marks host offline when tunnel fails with PIN_MISMATCH', () async {
+    final pin2 = 'ef' * 32;
+    final server1 = _server();
+    final dialer = FakeDialer(server1)
+      ..directResults['10.0.0.2:47800'] = 'ok'
+      ..directResults['evil.example.com:47800'] = 'PIN_MISMATCH';
+
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': '10.0.0.2',
+          'port': 47800,
+          'token': 'tok1',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+        },
+        {
+          'host': '192.168.1.50',
+          'port': 47800,
+          'token': 'tok2',
+          'tlsPin': pin2,
+          'deviceId': 'dev2',
+          'tunnelHost': 'evil.example.com',
+          'tunnelPort': 47800,
+        },
+      ],
+    });
+
+    final c = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(1),
+    );
+    await c.start();
+    await _online(c);
+
+    await c.refreshHostReach();
+    expect(c.hostReach[pin2], 'offline');
+    expect(c.pairedHosts.firstWhere((h) => hostId(h) == pin2).host, '192.168.1.50');
+    await c.dispose();
+  });
 }

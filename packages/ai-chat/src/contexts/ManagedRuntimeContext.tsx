@@ -32,6 +32,7 @@ import {
   isRuntimeStateSnapshot,
   readCachedView,
   rememberManagedState,
+  updateCachedRuntimeState,
 } from './managedRuntimeView';
 
 export interface ManagedRuntimeContextValue {
@@ -66,12 +67,22 @@ export const ManagedRuntimeProvider: React.FC<{
   const ipc = useAiChatSelector(selectIpcClient);
   const messageCount = useAiChatSelector(selectMessageCount);
   const ipcStore = ipc?.conversationStore?.() as ConversationStore | undefined;
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const activeConvIdRef = useRef(conversationId);
+  activeConvIdRef.current = conversationId;
+  const activeHiddenRef = useRef(hidden);
+  activeHiddenRef.current = hidden;
+  const sessionEpochRef = useRef(0);
+  const opSeqByConvRef = useRef(new Map<string, number>());
   const currentViewKey = `${hidden ? '1' : '0'}:${conversationId ?? ''}`;
   const [viewKey, setViewKey] = useState(currentViewKey);
   const [view, setView] = useState<ManagedRuntimeView | null>(() =>
     readCachedView(conversationId, hidden, ipcStore),
   );
   if (viewKey !== currentViewKey) {
+    sessionEpochRef.current += 1;
+    seqRef.current += 1;
     setViewKey(currentViewKey);
     setView(readCachedView(conversationId, hidden, ipcStore));
   }
@@ -84,8 +95,6 @@ export const ManagedRuntimeProvider: React.FC<{
       ? ipcStore.hasMessages(conversationId) || (isCurrentConvo && messageCount > 0)
       : messageCount > 0;
   const nomiProject = useNomiProject(conversationId);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
   const ipcStoreRef = useRef<ConversationStore | undefined>(ipcStore);
   ipcStoreRef.current = ipcStore;
   const convSigRef = useRef<{ id?: string; projectId?: string; managed?: boolean }>({});
@@ -112,17 +121,28 @@ export const ManagedRuntimeProvider: React.FC<{
 
   const refresh = useCallback(async () => {
     const reqId = ++seqRef.current;
-    if (hidden || !hasTransport() || typeof api.conversations?.runtimeCapabilities !== 'function') {
-      if (mountedRef.current) setView(null);
+    const epoch = sessionEpochRef.current;
+    if (
+      hidden ||
+      conversationId !== activeConvIdRef.current ||
+      hidden !== activeHiddenRef.current ||
+      !hasTransport() ||
+      typeof api.conversations?.runtimeCapabilities !== 'function'
+    ) {
+      if (mountedRef.current && epoch === sessionEpochRef.current) setView(null);
       return;
     }
     try {
       if (conversationId) {
         await ipcStoreRef.current?.flush?.();
-        if (!mountedRef.current || reqId !== seqRef.current) return;
+        if (!mountedRef.current || reqId !== seqRef.current || epoch !== sessionEpochRef.current) {
+          return;
+        }
       }
       const next = await fetchManagedView(conversationId);
-      if (!mountedRef.current || reqId !== seqRef.current) return;
+      if (!mountedRef.current || reqId !== seqRef.current || epoch !== sessionEpochRef.current) {
+        return;
+      }
       if (conversationId) {
         const cache = getManagedViewCache();
         if (next) cache?.set(conversationId, next);
@@ -131,7 +151,9 @@ export const ManagedRuntimeProvider: React.FC<{
       syncConvSig(conversationId);
       setView(next);
     } catch {
-      if (!mountedRef.current || reqId !== seqRef.current) return;
+      if (!mountedRef.current || reqId !== seqRef.current || epoch !== sessionEpochRef.current) {
+        return;
+      }
       setView(null);
     }
   }, [conversationId, hidden, syncConvSig]);
@@ -147,7 +169,13 @@ export const ManagedRuntimeProvider: React.FC<{
     const offRuntime =
       typeof api.on === 'function'
         ? api.on('conversations.runtimeChanged', (state) => {
-            if (!conversationId || state.id !== conversationId) return;
+            if (
+              !conversationId ||
+              state.id !== conversationId ||
+              activeConvIdRef.current !== conversationId
+            ) {
+              return;
+            }
             if (viewRef.current) {
               setView((prev) => applyRuntimeState(prev, state, conversationId));
               return;
@@ -204,25 +232,52 @@ export const ManagedRuntimeProvider: React.FC<{
   );
 
   const act = useCallback(
-    async (fn: () => Promise<unknown>): Promise<boolean> => {
+    async (fn: () => Promise<unknown>, targetConversationId?: string): Promise<boolean> => {
+      const startedConvId = targetConversationId ?? conversationId;
+      const startedEpoch = sessionEpochRef.current;
+      const startedHidden = hidden;
+      const opKey = startedConvId ?? '__draft__';
+      const opSeq = (opSeqByConvRef.current.get(opKey) ?? 0) + 1;
+      opSeqByConvRef.current.set(opKey, opSeq);
+
+      const isCurrentSession = () => {
+        if (!mountedRef.current) return false;
+        if (startedConvId) {
+          return !activeHiddenRef.current && activeConvIdRef.current === startedConvId;
+        }
+        return (
+          sessionEpochRef.current === startedEpoch && activeHiddenRef.current === startedHidden
+        );
+      };
+      const isLatestOp = () => opSeqByConvRef.current.get(opKey) === opSeq;
+
       try {
         const res = await fn();
-        if (mountedRef.current && viewRef.current && isRuntimeStateSnapshot(res)) {
-          const targetId = res.id || conversationId;
-          syncConvSig(targetId);
-          setView((cur) => applyRuntimeState(cur, res, targetId));
+        if (isRuntimeStateSnapshot(res)) {
+          const targetId = res.id || startedConvId;
+          if (!isLatestOp()) return true;
+          if (isCurrentSession() && viewRef.current) {
+            syncConvSig(targetId);
+            setView((cur) => applyRuntimeState(cur, res, targetId));
+          } else if (targetId) {
+            updateCachedRuntimeState(targetId, res);
+          }
           return true;
         }
-        await refresh();
+        if (isCurrentSession()) {
+          await refresh();
+        } else if (startedConvId) {
+          getManagedViewCache()?.delete(startedConvId);
+        }
         return true;
       } catch (error) {
-        if (mountedRef.current) {
+        if (isCurrentSession() && isLatestOp()) {
           setView((cur) => (cur ? { ...cur, error: formatManagedRuntimeError(error) } : cur));
         }
         return false;
       }
     },
-    [conversationId, refresh, syncConvSig],
+    [conversationId, hidden, refresh, syncConvSig],
   );
 
   const ensurePersistedTarget = useCallback(async (): Promise<string | undefined> => {
@@ -262,8 +317,10 @@ export const ManagedRuntimeProvider: React.FC<{
       }
       if (!choice?.available) return false;
       setPendingProjectBackend(null);
+      const startedConvId = conversationId;
       const targetId = await ensurePersistedTarget();
       if (!targetId) return false;
+      if (startedConvId && activeConvIdRef.current !== startedConvId) return false;
       const store = ipc?.conversationStore?.() as ConversationStore | undefined;
       const fallbackInit =
         init === undefined && backend !== 'api'
@@ -284,7 +341,7 @@ export const ManagedRuntimeProvider: React.FC<{
           : {}),
       };
       if (!view.managed) {
-        return act(() => adoptWithFallback(targetId, backend, initPayload, store));
+        return act(() => adoptWithFallback(targetId, backend, initPayload, store), targetId);
       }
       const hasInitExtras = Object.keys(initPayload).length > 0;
       return act(async () => {
@@ -319,28 +376,39 @@ export const ManagedRuntimeProvider: React.FC<{
         rememberManagedState(state);
         await store?.refreshManaged?.(targetId);
         return state;
-      });
+      }, targetId);
     },
-    [view, activeBackend, idle, hasMessages, autoAbandonable, ensurePersistedTarget, ipc, act],
+    [
+      view,
+      activeBackend,
+      idle,
+      hasMessages,
+      autoAbandonable,
+      ensurePersistedTarget,
+      conversationId,
+      ipc,
+      act,
+    ],
   );
 
   const updateConfig = useCallback(
     async (patch: Partial<Omit<ManagedSwitchInput, 'backend'>>): Promise<boolean> => {
       if (!view?.managed || !view.backend || !conversationId || !idle) return false;
+      const capturedConvId = conversationId;
       let confirmUnsafe = patch.confirmUnsafe === true;
       if (patch.permissionMode === 'bypass' && !confirmUnsafe) {
         const ok = await confirmDialog({
           message: t('ui.chat-settings.managed-bypass-confirm'),
           danger: true,
         });
-        if (!ok) return false;
+        if (!ok || activeConvIdRef.current !== capturedConvId) return false;
         confirmUnsafe = true;
       }
       return act(async () => {
         let expectedGeneration = view.generation;
         if (autoAbandonable && typeof api.conversations.runtimeResolve === 'function') {
           const cleared = await api.conversations.runtimeResolve({
-            id: conversationId,
+            id: capturedConvId,
             decision: 'abandon',
             confirm: true,
             expectedGeneration,
@@ -348,7 +416,7 @@ export const ManagedRuntimeProvider: React.FC<{
           expectedGeneration = cleared.generation;
         }
         const state = await api.conversations.runtimeSwitch({
-          id: conversationId,
+          id: capturedConvId,
           backend: view.backend,
           confirm: true,
           confirmUnsafe,
@@ -363,7 +431,7 @@ export const ManagedRuntimeProvider: React.FC<{
         });
         rememberManagedState(state);
         return state;
-      });
+      }, capturedConvId);
     },
     [view, conversationId, idle, autoAbandonable, act],
   );
@@ -371,26 +439,37 @@ export const ManagedRuntimeProvider: React.FC<{
   const bindProjectAndAdopt = useCallback(
     async (projectId: string): Promise<boolean> => {
       if (view?.managed) return false;
+      const capturedConvId = conversationId;
       const targetBackend = pendingProjectBackend;
       nomiProject.set(projectId);
       const store = ipc?.conversationStore?.() as ConversationStore | undefined;
       await store?.flush?.();
+      if (capturedConvId && activeConvIdRef.current !== capturedConvId) return false;
       await refresh();
+      if (capturedConvId && activeConvIdRef.current !== capturedConvId) return false;
       if (!targetBackend) return false;
       const targetId =
-        conversationId && (!store || store.isNomi(conversationId))
-          ? conversationId
+        capturedConvId && (!store || store.isNomi(capturedConvId))
+          ? capturedConvId
           : ipc?.currentConversationId?.() || ipc?.ensureConversationId?.();
       if (!targetId) return false;
       await store?.flush?.();
+      if (capturedConvId && activeConvIdRef.current !== capturedConvId) return false;
       const targetChoice = view?.choices.find((c) => c.id === targetBackend);
       const initPayload = buildManagedRuntimeInitFromPref(
         getManagedDefaultRuntime()?.perBackend?.[targetBackend],
         targetChoice,
         { includePermissionMode: false },
       );
-      const ok = await act(() => adoptWithFallback(targetId, targetBackend, initPayload, store));
-      if (ok && mountedRef.current) {
+      const ok = await act(
+        () => adoptWithFallback(targetId, targetBackend, initPayload, store),
+        targetId,
+      );
+      if (
+        ok &&
+        mountedRef.current &&
+        (!capturedConvId || activeConvIdRef.current === capturedConvId)
+      ) {
         setPendingProjectBackend(null);
       }
       return ok;
@@ -415,13 +494,16 @@ export const ManagedRuntimeProvider: React.FC<{
   const resolve = useCallback(
     async (decision: 'new-native' | 'rollback-switch' | 'abandon' = 'new-native') => {
       if (!conversationId || !view) return;
-      await act(() =>
-        api.conversations.runtimeResolve({
-          id: conversationId,
-          decision,
-          confirm: true,
-          expectedGeneration: view.generation,
-        }),
+      const capturedConvId = conversationId;
+      await act(
+        () =>
+          api.conversations.runtimeResolve({
+            id: capturedConvId,
+            decision,
+            confirm: true,
+            expectedGeneration: view.generation,
+          }),
+        capturedConvId,
       );
     },
     [conversationId, view, act],
@@ -430,15 +512,18 @@ export const ManagedRuntimeProvider: React.FC<{
   const approve = useCallback(
     async (approvalId: string, allow: boolean, optionId?: string) => {
       if (!conversationId || !view?.token) return;
+      const capturedConvId = conversationId;
       const token = view.token;
-      await act(() =>
-        api.conversations.runtimeApprove({
-          id: conversationId,
-          token,
-          approvalId,
-          allow,
-          ...(optionId ? { optionId } : {}),
-        }),
+      await act(
+        () =>
+          api.conversations.runtimeApprove({
+            id: capturedConvId,
+            token,
+            approvalId,
+            allow,
+            ...(optionId ? { optionId } : {}),
+          }),
+        capturedConvId,
       );
     },
     [conversationId, view?.token, act],

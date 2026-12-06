@@ -77,6 +77,8 @@ export interface RepoReport {
   sessionInGit: number;
   /** 这个仓库 git status 里的路径（相对仓库根）。右栏用来判断父目录的改动是不是只有嵌套仓库目录 */
   paths: string[];
+  /** 这个仓库 git status 里的条目（含是否未跟踪），用于区分未跟踪嵌套目录与已跟踪子模块 gitlink */
+  entries?: ReadonlyArray<{ path: string; untracked: boolean }>;
 }
 
 const GitRow: React.FC<{
@@ -225,6 +227,8 @@ export const RepoGitSection: React.FC<{
   firstPending?: boolean;
   /** all：整段；branch：只画分支栏（只有一个文件夹、在看「文件」时）；none：不画（仍挂着报告状态） */
   show: 'all' | 'branch' | 'none';
+  /** 是否允许在后台任务/焦点事件中自动刷新 git 状态（默认跟随是否展示；隐藏的父仓库在「改动」视图里也需同步） */
+  autoRefresh?: boolean;
   /** 当前标签正在跑：跑完后自动刷新 git 状态 */
   busy: boolean;
   /** 本会话助手改过的文件（全部，按路径对到这个仓库） */
@@ -251,6 +255,7 @@ export const RepoGitSection: React.FC<{
   onToggle,
   firstPending,
   show,
+  autoRefresh,
   busy,
   changes,
   query: q,
@@ -295,8 +300,8 @@ export const RepoGitSection: React.FC<{
 
   // 只认最后一次请求的结果（换目录时旧请求晚到不覆盖）
   const gitReq = useRef(0);
-  /** 不画出来的段也照常刷新（躲在后面的段报状态，右栏才看得到有改动的仓库）；只有完全不在「改动」视图时才停 */
-  const hiddenInView = show === 'none';
+  /** 允许自动刷新：处于展示状态或显式启用 autoRefresh（例如暂时干净隐藏的父仓库） */
+  const syncEnabled = autoRefresh ?? show !== 'none';
   /** 换目录时先报「在读」（右栏据此放行后面的段） */
   const refreshGit = useCallback(async () => {
     const id = ++gitReq.current;
@@ -331,10 +336,10 @@ export const RepoGitSection: React.FC<{
   }, [refreshGit, nonce, firstPending]);
   const gitTimer = useRef(0);
   const scheduleGit = useCallback(() => {
-    if (hiddenInView) return;
+    if (!syncEnabled) return;
     window.clearTimeout(gitTimer.current);
     gitTimer.current = window.setTimeout(() => void refreshGit(), GIT_REFRESH_DEBOUNCE_MS);
-  }, [refreshGit, hiddenInView]);
+  }, [refreshGit, syncEnabled]);
   useEffect(() => () => window.clearTimeout(gitTimer.current), []);
   const prevChangeCount = useRef(changes.length);
   useEffect(() => {
@@ -353,16 +358,23 @@ export const RepoGitSection: React.FC<{
   const gitFiles = useMemo(() => parseGitStatus(git?.status ?? ''), [git?.status]);
   const shownGitFiles = useMemo(() => {
     if (!hideNestedDirs?.length) return gitFiles;
+    const baseRoot = git?.gitRoot || cwd;
     const hidden = new Set(
-      hideNestedDirs.map((d) => relOf(cwd, d).replace(/\\/g, '/').replace(/\/+$/, '')),
+      hideNestedDirs.map((d) => {
+        const byRoot = relOf(baseRoot, d).replace(/\\/g, '/').replace(/\/+$/, '');
+        if (byRoot !== d.replace(/\\/g, '/').replace(/\/+$/, '')) return byRoot;
+        return relOf(cwd, d).replace(/\\/g, '/').replace(/\/+$/, '');
+      }),
     );
     return gitFiles.filter((g) => {
+      // 仅隐藏未跟踪的嵌套仓库目录占位；已跟踪的子模块指针（gitlink）变更仍需在父仓库展示与暂存
+      if (!g.untracked) return true;
       const rel = g.path.replace(/\\/g, '/').replace(/\/+$/, '');
       if (hidden.has(rel)) return false;
       for (const h of hidden) if (h && rel.startsWith(`${h}/`)) return false;
       return true;
     });
-  }, [gitFiles, hideNestedDirs, cwd]);
+  }, [gitFiles, hideNestedDirs, git?.gitRoot, cwd]);
   const gitDiffs = useMemo(() => splitUnifiedDiff(git?.diff ?? ''), [git?.diff]);
   /** 每个区各自的 diff；老版本主进程没有分开给时退回相对 HEAD 的整份 */
   const gitItems = useMemo(() => {
@@ -405,8 +417,8 @@ export const RepoGitSection: React.FC<{
     return out;
   }, [shownGitFiles, gitDiffs, git?.staged, git?.unstaged, git?.numstat, keyPrefix]);
   const sessionInGit = useMemo(
-    () => gitFiles.filter((g) => changeByRel.has(g.path)).length,
-    [gitFiles, changeByRel],
+    () => shownGitFiles.filter((g) => changeByRel.has(g.path)).length,
+    [shownGitFiles, changeByRel],
   );
   const gitRows = useMemo(
     () =>
@@ -422,7 +434,15 @@ export const RepoGitSection: React.FC<{
   // 报给右栏：数据源、合计（numstat 不受 diff 文本上限影响）、仓库根
   const report = useMemo<RepoReport>(() => {
     if (!git)
-      return { state: 'loading', files: 0, added: 0, removed: 0, sessionInGit: 0, paths: [] };
+      return {
+        state: 'loading',
+        files: 0,
+        added: 0,
+        removed: 0,
+        sessionInGit: 0,
+        paths: [],
+        entries: [],
+      };
     if (!git.ok)
       return {
         state: isNotGitRepoError(git.error) ? 'not-git' : 'error',
@@ -432,6 +452,7 @@ export const RepoGitSection: React.FC<{
         removed: 0,
         sessionInGit: 0,
         paths: [],
+        entries: [],
       };
     let added = 0;
     let removed = 0;
@@ -442,13 +463,14 @@ export const RepoGitSection: React.FC<{
     return {
       state: 'git',
       gitRoot: git.gitRoot,
-      files: gitFiles.length,
+      files: shownGitFiles.length,
       added,
       removed,
       sessionInGit,
       paths: gitFiles.map((g) => g.path),
+      entries: gitFiles.map((g) => ({ path: g.path, untracked: g.untracked })),
     };
-  }, [git, gitDiffs, gitFiles, sessionInGit]);
+  }, [git, gitDiffs, gitFiles, shownGitFiles.length, sessionInGit]);
 
   const previewFiles: ReviewFile[] = useMemo(
     () =>

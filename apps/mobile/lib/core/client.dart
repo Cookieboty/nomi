@@ -415,33 +415,16 @@ class NomiClient {
           hostReach[id] = phase == Phase.online ? (route == 'relay' ? 'relay' : 'online') : (phase == Phase.connecting ? '' : 'offline');
           return;
         }
-        var reached = false;
-        Object? err;
-        try {
-          final link = await dialer.direct(host: h.host, port: h.port, pin: h.tlsPin, token: h.token);
-          await link.close();
-          reached = true;
-        } on Object catch (e) {
-          err = e;
-        }
-        if (!reached && !_isAuth(err)) {
-          for (final cand in matchCandidates(await getDiscovered(), h)) {
-            try {
-              final link = await dialer.direct(host: cand.host, port: cand.port, pin: h.tlsPin, token: h.token);
-              await link.close();
-              if (_book.hosts.any((x) => hostId(x) == id)) {
-                _book.put(h.copyWith(host: cand.host, port: cand.port));
-                mutated = true;
-              }
-              reached = true;
-              break;
-            } on Object {
-              // try the next candidate
-            }
+        final res = await _dialDirect(h, getDiscovered: getDiscovered);
+        if (res.link != null) {
+          await res.link!.close();
+          if (res.lanUpdate != null && _book.hosts.any((x) => hostId(x) == id)) {
+            _book.put(h.copyWith(host: res.lanUpdate!.host, port: res.lanUpdate!.port));
+            mutated = true;
           }
         }
         if (!_book.hosts.any((x) => hostId(x) == id)) return;
-        if (reached) {
+        if (res.link != null) {
           hostReach[id] = 'online';
         } else {
           final r = h.relay;
@@ -488,6 +471,75 @@ class NomiClient {
 
   bool _stale(int gen) => _disposed || _suspended || gen != _gen || conn == null;
 
+  Future<({Link? link, Object? err, Endpoint? lanUpdate})> _dialDirect(
+    ConnInfo h, {
+    required Future<List<DiscoveryCandidate>> Function() getDiscovered,
+    bool Function()? isStale,
+  }) async {
+    Object? err;
+    Link? link;
+    final triedKeys = <String>{Endpoint(h.host, h.port).key};
+
+    // 1) saved address
+    try {
+      link = await dialer.direct(host: h.host, port: h.port, pin: h.tlsPin, token: h.token);
+    } on Object catch (e) {
+      err = e;
+    }
+    if (isStale?.call() ?? false) {
+      if (link != null) unawaited(link.close());
+      return (link: null, err: err, lanUpdate: null);
+    }
+    if (link != null) {
+      return (link: link, err: null, lanUpdate: null);
+    }
+
+    // 2) same computer under a new LAN address (pin must match)
+    if (!_isAuth(err)) {
+      final found = await getDiscovered();
+      if (isStale?.call() ?? false) {
+        return (link: null, err: err, lanUpdate: null);
+      }
+      for (final cand in matchCandidates(found, h)) {
+        final candKey = Endpoint(cand.host, cand.port).key;
+        if (!triedKeys.add(candKey)) continue;
+        try {
+          link = await dialer.direct(host: cand.host, port: cand.port, pin: h.tlsPin, token: h.token);
+          if (isStale?.call() ?? false) {
+            unawaited(link.close());
+            return (link: null, err: err, lanUpdate: null);
+          }
+          return (link: link, err: null, lanUpdate: Endpoint(cand.host, cand.port));
+        } on Object catch (e) {
+          err = e;
+        }
+        if (isStale?.call() ?? false) {
+          return (link: null, err: err, lanUpdate: null);
+        }
+      }
+    }
+
+    // 3) the advertised tunnel address the computer reported on an authenticated link.
+    //    Same pin, same token; a wrong pin is refused (the LAN address stays saved).
+    final tunnel = h.tunnel;
+    if (!_isAuth(err) && tunnel != null && !triedKeys.contains(tunnel.key)) {
+      try {
+        link = await dialer.direct(host: tunnel.host, port: tunnel.port, pin: h.tlsPin, token: h.token);
+      } on Object catch (e) {
+        err = e;
+      }
+      if (isStale?.call() ?? false) {
+        if (link != null) unawaited(link.close());
+        return (link: null, err: err, lanUpdate: null);
+      }
+      if (link != null) {
+        return (link: link, err: null, lanUpdate: null);
+      }
+    }
+
+    return (link: null, err: err, lanUpdate: null);
+  }
+
   Future<void> _connect(int gen) async {
     final c = conn;
     if (_stale(gen) || c == null) return;
@@ -495,55 +547,20 @@ class NomiClient {
     nextRetry = null;
     phase = Phase.connecting;
     changed.notify();
-    Object? err;
-    Link? link;
-    // 1) saved address
-    try {
-      link = await dialer.direct(host: c.host, port: c.port, pin: c.tlsPin, token: c.token);
-    } on Object catch (e) {
-      err = e;
-    }
+    final direct = await _dialDirect(
+      c,
+      getDiscovered: discover,
+      isStale: () => _stale(gen),
+    );
     if (_stale(gen)) {
-      if (link != null) unawaited(link.close());
+      if (direct.link != null) unawaited(direct.link!.close());
       return;
     }
-    // 2) same computer under a new LAN address (pin must match)
-    if (link == null && !_isAuth(err)) {
-      final found = await discover();
-      if (_stale(gen)) return;
-      for (final cand in matchCandidates(found, c)) {
-        try {
-          link = await dialer.direct(host: cand.host, port: cand.port, pin: c.tlsPin, token: c.token);
-          if (_stale(gen)) {
-            unawaited(link.close());
-            return;
-          }
-          conn = c.copyWith(host: cand.host, port: cand.port);
-          await _save();
-          break;
-        } on Object catch (e) {
-          err = e;
-        }
-        if (_stale(gen)) return;
-      }
-    }
-    // 3) the advertised tunnel address the computer reported on an authenticated link. mDNS may have
-    //    just re-pointed the saved address (same computer, new LAN address): the tunnel is skipped when
-    //    it is that address. Same pin, same token; a wrong pin is refused (the address stays saved).
-    final tunnel = conn?.tunnel;
-    if (link == null && !_isAuth(err) && tunnel != null) {
-      final rePointed = conn!.host != c.host || conn!.port != c.port;
-      if (!rePointed || tunnel.key != Endpoint(conn!.host, conn!.port).key) {
-        try {
-          link = await dialer.direct(host: tunnel.host, port: tunnel.port, pin: conn!.tlsPin, token: conn!.token);
-        } on Object catch (e) {
-          err = e;
-        }
-        if (_stale(gen)) {
-          if (link != null) unawaited(link.close());
-          return;
-        }
-      }
+    var link = direct.link;
+    var err = direct.err;
+    if (link != null && direct.lanUpdate != null) {
+      conn = c.copyWith(host: direct.lanUpdate!.host, port: direct.lanUpdate!.port);
+      await _save();
     }
     // 4) the user's own relay
     final relay = conn?.relay;

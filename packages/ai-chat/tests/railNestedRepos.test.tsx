@@ -55,11 +55,14 @@ vi.mock('../src/services/harnessClient', () => ({
     gitWorktrees: vi.fn(async () => null),
     gitDiff: vi.fn(async (cwd: string) => diffs[cwd]),
     gitRepos: vi.fn(async (cwd: string) => nested[cwd] ?? []),
+    gitStage: vi.fn(async () => ({ ok: true })),
+    gitUnstage: vi.fn(async () => ({ ok: true })),
   },
 }));
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   diffs = bareParent;
   nested = {
     '/w': ['/w/CTG_container', '/w/CTG_domestic', '/w/xingyunos-front'],
@@ -226,5 +229,80 @@ describe('rail · nested git projects', () => {
     expect(r.getAllByTestId('repo-section')).toHaveLength(3);
     expect(r.getByTestId('session-changes-panel').getAttribute('data-source')).toBe('git');
     resolveNextDiff!(bareParent['/w/CTG_container']);
+  });
+
+  it('保留父仓库已跟踪的子模块指针变更并支持单独暂存，同时继续过滤未跟踪占位 (#489)', async () => {
+    diffs = {
+      '/w': diff(' M sub-a\n?? sub-b/', '/w'),
+      '/w/sub-a': diff('', '/w/sub-a'),
+      '/w/sub-b': diff('', '/w/sub-b'),
+    };
+    nested = { '/w': ['/w/sub-a', '/w/sub-b'] };
+
+    const r = mount(['/w']);
+    await waitFor(() => expect(r.queryAllByTestId('repo-section')).toHaveLength(3));
+    expect(sectionCwds(r)).toEqual(['/w', '/w/sub-a', '/w/sub-b']);
+
+    const parentSection = r.getAllByTestId('repo-section')[0]!;
+    const rows = within(parentSection).getAllByTestId('git-row');
+    expect(rows.map((x) => x.getAttribute('data-file'))).toEqual(['sub-a']);
+
+    fireEvent.click(within(rows[0]!).getByTestId('git-row-stage'));
+    await waitFor(() => expect(harnessClient.gitStage).toHaveBeenCalledWith('/w', ['sub-a']));
+  });
+
+  it('初始干净隐藏的父仓库出现普通改动后，随任务结束或窗口聚焦自动显示 (#490)', async () => {
+    diffs = {
+      '/w': diff('?? sub-a/\n?? sub-b/', '/w'),
+      '/w/sub-a': diff(' M a.ts', '/w/sub-a'),
+      '/w/sub-b': diff('', '/w/sub-b'),
+    };
+    nested = { '/w': ['/w/sub-a', '/w/sub-b'] };
+
+    const r = render(
+      <ChangesUiProvider>
+        <SessionChangesPanel rail busy messages={messages} cwd="/w" roots={['/w']} />
+      </ChangesUiProvider>,
+    );
+    await waitFor(() => expect(r.queryAllByTestId('repo-section')).toHaveLength(2));
+    expect(sectionCwds(r)).toEqual(['/w/sub-a', '/w/sub-b']);
+
+    // 先收起子仓库 sub-a，确保父仓库重新显现时不污染子仓库收起状态
+    const subA = r.getAllByTestId('repo-section')[0]!;
+    fireEvent.click(within(subA).getByTestId('repo-section-toggle'));
+    expect(subA.getAttribute('data-collapsed')).toBe('true');
+
+    // 父仓库新增普通文件改动，并在任务结束（busy: true -> false）后自动刷新显现
+    diffs = {
+      ...diffs,
+      '/w': diff('?? sub-a/\n?? sub-b/\n M README.md', '/w'),
+    };
+    r.rerender(
+      <ChangesUiProvider>
+        <SessionChangesPanel rail busy={false} messages={messages} cwd="/w" roots={['/w']} />
+      </ChangesUiProvider>,
+    );
+    await waitFor(() => expect(r.queryAllByTestId('repo-section')).toHaveLength(3), {
+      timeout: 2000,
+    });
+    expect(sectionCwds(r)).toEqual(['/w', '/w/sub-a', '/w/sub-b']);
+    const sectionsAfterShow = r.getAllByTestId('repo-section');
+    expect(
+      within(sectionsAfterShow[0]!)
+        .getAllByTestId('git-row')
+        .map((x) => x.getAttribute('data-file')),
+    ).toEqual(['README.md']);
+    expect(sectionsAfterShow[1]!.getAttribute('data-collapsed')).toBe('true');
+
+    // 切回干净状态，通过 window focus 自动刷新重新隐藏
+    diffs = {
+      ...diffs,
+      '/w': diff('?? sub-a/\n?? sub-b/', '/w'),
+    };
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(r.queryAllByTestId('repo-section')).toHaveLength(2), {
+      timeout: 2000,
+    });
+    expect(sectionCwds(r)).toEqual(['/w/sub-a', '/w/sub-b']);
   });
 });
