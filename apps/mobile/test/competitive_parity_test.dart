@@ -948,6 +948,139 @@ void main() {
 
       await h.close(t);
     });
+
+    testWidgets('FolderBrowserSheet defaults to compact saved projects list and switches cleanly to browse mode', (t) async {
+      final setProjCalls = <Map<String, dynamic>>[];
+      var currentProjectId = '';
+      var currentProjectName = '';
+
+      final srv = fakeComputer();
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {
+                'id': 'c:m',
+                'kind': 'conversation',
+                'title': 'Folder Test Chat',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': currentProjectId,
+                'projectName': currentProjectName,
+                'updatedAt': 2000,
+              },
+            ],
+          };
+      srv.handlers['workspace.dirs'] = (p) {
+        final reqPath = '${p['path'] ?? ''}';
+        if (reqPath == '/Users/alice/work') {
+          return {
+            'currentPath': '/Users/alice/work',
+            'displayPath': '~/work',
+            'parentPath': '/Users/alice',
+            'canSelect': true,
+            'shortcuts': [
+              {'name': 'code', 'path': '/Users/alice/code', 'kind': 'home'},
+              {'name': 'work', 'path': '/Users/alice/work', 'kind': 'folder'},
+            ],
+            'projects': [
+              {'id': 'p1', 'name': 'nomi-ai', 'folder': '/Users/alice/code/nomi-ai'},
+              {'id': 'p2', 'name': 'docs', 'folder': '/Users/alice/work/docs'},
+            ],
+            'entries': [
+              {'name': 'work-repo', 'path': '/Users/alice/work/work-repo', 'isGit': true},
+            ],
+          };
+        }
+        return {
+          'currentPath': '/Users/alice/code',
+          'displayPath': '~/code',
+          'parentPath': '/Users/alice',
+          'canSelect': false,
+          'shortcuts': [
+            {'name': 'code', 'path': '/Users/alice/code', 'kind': 'home'},
+            {'name': 'work', 'path': '/Users/alice/work', 'kind': 'folder'},
+          ],
+          'projects': [
+            {'id': 'p1', 'name': 'nomi-ai', 'folder': '/Users/alice/code/nomi-ai'},
+            {'id': 'p2', 'name': 'docs', 'folder': '/Users/alice/work/docs'},
+          ],
+          'entries': [
+            {'name': 'alpha-app', 'path': '/Users/alice/code/alpha-app', 'isGit': true},
+            {'name': 'beta-lib', 'path': '/Users/alice/code/beta-lib', 'isGit': false},
+          ],
+        };
+      };
+      srv.handlers['sessions.setProject'] = (p) {
+        setProjCalls.add(Map<String, dynamic>.from(p));
+        currentProjectId = '${p['projectId'] ?? ''}';
+        currentProjectName = currentProjectId == 'p1' ? 'nomi-ai' : 'docs';
+        return {
+          'session': {
+            'id': 'c:m',
+            'kind': 'conversation',
+            'title': 'Folder Test Chat',
+            'status': 'idle',
+            'backend': 'api',
+            'projectId': currentProjectId,
+            'projectName': currentProjectName,
+          },
+        };
+      };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('session-c:m')));
+      await settle(t, 12);
+
+      await t.tap(find.byKey(const Key('session-folder-pill')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('folder-browser-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('folder-tab-saved')), findsOneWidget);
+      expect(find.byKey(const Key('folder-saved-p1')), findsOneWidget);
+      expect(find.byKey(const Key('folder-saved-p2')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('folder-browser-sheet')),
+          matching: find.byWidgetPredicate(
+            (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+          ),
+        ),
+        findsNothing,
+      );
+
+      // 切换到浏览目录模式
+      await t.tap(find.byKey(const Key('folder-tab-browse')));
+      await settle(t, 8);
+      expect(find.byKey(const Key('folder-up-btn')), findsOneWidget);
+      expect(find.byKey(const Key('folder-shortcuts-menu')), findsOneWidget);
+      expect(find.byKey(const Key('folder-confirm-select')), findsOneWidget);
+      expect(find.byKey(const Key('folder-entry-alpha-app')), findsOneWidget);
+      expect(find.byKey(const Key('folder-entry-beta-lib')), findsOneWidget);
+
+      // 点击搜索图标按需展开过滤框并过滤目录
+      await t.tap(find.byKey(const Key('folder-search-toggle')));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('folder-filter-field')), 'beta');
+      await settle(t);
+      expect(find.byKey(const Key('folder-entry-alpha-app')), findsNothing);
+      expect(find.byKey(const Key('folder-entry-beta-lib')), findsOneWidget);
+
+      // 从快捷位置菜单切到 work 目录
+      await t.tap(find.byKey(const Key('folder-shortcuts-menu')));
+      await settle(t, 8);
+      await t.tap(find.byKey(const Key('folder-shortcut-work')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('folder-entry-work-repo')), findsOneWidget);
+
+      // 切回常用项目，点击直选一步完成绑定
+      await t.tap(find.byKey(const Key('folder-tab-saved')));
+      await settle(t, 8);
+      await t.tap(find.byKey(const Key('folder-saved-p1')));
+      await settle(t, 12);
+
+      expect(find.byKey(const Key('folder-browser-sheet')), findsNothing);
+      expect(setProjCalls.single['projectId'], 'p1');
+
+      await h.close(t);
+    });
   });
 
   group('SpeechInputController unit checks', () {

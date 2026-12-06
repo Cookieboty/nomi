@@ -565,10 +565,13 @@ class S {
   String get folderPickerTitle => _t('选择电脑工作目录', 'Choose computer folder');
   String get folderBrowseComputer => _t('浏览电脑文件夹…', 'Browse computer folders…');
   String get folderSavedProjects => _t('常用项目', 'Saved projects');
+  String get folderBrowseTab => _t('浏览目录', 'Browse');
+  String get folderQuickLocations => _t('快捷位置', 'Locations');
   String get folderShortcutsTitle => _t('电脑常用位置', 'Quick locations');
   String get folderUpLevel => _t('上一级', 'Up');
   String get folderSearchHint => _t('筛选当前目录下的文件夹…', 'Filter subfolders…');
   String folderSelectCurrent(String name) => _t('选择「$name」', 'Use "$name"');
+  String get folderUseCurrent => _t('选择此目录', 'Use folder');
   String get folderSelectPrompt => _t('请先进入具体子文件夹后再选择', 'Open a specific subfolder to select');
   String get folderEmpty => _t('当前目录下没有子文件夹', 'No subfolders here');
   String get folderUnbound => _t('选择文件夹', 'Folder');
