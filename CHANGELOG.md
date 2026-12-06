@@ -5,8 +5,16 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **ci:** empty changeset for CI no longer pulling Git LFS
+- **release:** empty changeset after archiving 2.5.14
+
+## 2.5.14 — 2026-12-05
+
 ### Features
 
+- **i18n:** 贡献者纪念卡设置文案 (`@nomi-ai/i18n` patch)
 - add commemorative contributor cards for this repository (`@nomi-ai/contributor-cards` minor)
 
 ### Fixes

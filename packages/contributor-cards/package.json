@@ -1,6 +1,6 @@
 {
   "name": "@nomi-ai/contributor-cards",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "纪念卡：本仓库贡献计分、分档，以及同一张 SVG 卡面（应用与官网共用）",
   "type": "module",
