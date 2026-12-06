@@ -1,5 +1,4 @@
 ---
-'@nomi-ai/ai-chat': minor
 '@nomi-ai/contract': minor
 '@nomi-ai/i18n': minor
 ---

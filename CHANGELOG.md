@@ -5,6 +5,15 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **mobilecp:** support QR pairing over self-hosted relay and redesign mobile connection settings (支持经中继跨网扫码配对并重新设计手机连接设置页交互与文案) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` minor)
+- **swarm:** add decentralized swarm collaboration APIs and desktop/mobile UI copy (新增去中心化蜂群协作契约与桌面/手机相关文案) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` minor)
+
+### Fixes
+
+- **ui:** small controls style tweak for swarm/mobile surfaces (蜂群/手机相关控件样式微调) (`@nomi-ai/ui` patch)
+
 ### Maintenance
 
 - **ci:** empty changeset for CI no longer pulling Git LFS
