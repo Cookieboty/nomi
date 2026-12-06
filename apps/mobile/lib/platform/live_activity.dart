@@ -7,6 +7,7 @@ import '../core/client.dart';
 import '../core/models.dart';
 import '../core/signal.dart';
 import '../ui/prefs.dart';
+import 'island_policy.dart';
 
 typedef LiveNotificationActionCallback = FutureOr<void> Function(String action, String sessionId);
 
@@ -116,10 +117,14 @@ class LiveActivityController {
   String? _activeSessionId;
   String? get activeSessionId => _activeSessionId;
 
+  /// Mirrors desktop `Screen.WorkbenchVisible`: app UI is on-screen (not backgrounded).
+  bool _workbenchVisible = true;
+  bool get workbenchVisible => _workbenchVisible;
+
   bool notificationGranted = true;
   bool canPostPromoted = false;
   bool nativeLiveUpdatesSupported = false;
-  bool ignoringBatteryOptimizations = true;
+  bool ignoringBatteryOptimizations = false;
   String oemFamily = '';
   String manufacturer = '';
   String brand = '';
@@ -140,6 +145,22 @@ class LiveActivityController {
       _recompute();
     });
   }
+
+  /// App entered foreground/background. Drives the same gate as desktop `islandScreenOf`.
+  void setWorkbenchVisible(bool visible) {
+    if (_workbenchVisible == visible) return;
+    _workbenchVisible = visible;
+    scheduleMicrotask(() {
+      if (_disposed) return;
+      changed.notify();
+      _recompute(forcePlatform: true);
+    });
+  }
+
+  IslandScreen get _screen => IslandScreen(
+        workbenchVisible: _workbenchVisible,
+        foregroundSession: _activeSessionId ?? '',
+      );
 
   Future<bool> isSupported() async {
     if (_disposed) return false;
@@ -299,15 +320,32 @@ class LiveActivityController {
 
     final approvals = list.where((x) => x.needsYou).toList();
     final running = list.where((x) => x.status == SessionStatus.running && !x.needsYou).toList();
-    if (approvals.isEmpty && running.isEmpty) {
+    // Desktop ClassProgress never surfaces on the island; only actionable (and alerts) do
+    // while the workbench is visible, and non-progress classes when it is hidden.
+    // Running-only therefore never becomes Live Updates / Dynamic Island / 流体云 content.
+    if (approvals.isEmpty) {
       return LiveIslandState.empty;
     }
 
-    final target = approvals.isNotEmpty ? approvals.first : running.first;
-    final isApproval = target.needsYou;
-    var step = '';
-    var canQuick = isApproval;
+    // Pick the first approval that ShouldShow allows under the current screen.
+    SessionSummary? target;
+    for (final s in approvals) {
+      final ok = shouldShowIsland(
+        classification: IslandClass.actionable,
+        sessionId: s.id,
+        screen: _screen,
+      );
+      if (ok) {
+        target = s;
+        break;
+      }
+    }
+    if (target == null) {
+      return LiveIslandState.empty;
+    }
 
+    var step = '';
+    var canQuick = true;
     final open = client.open;
     if (open != null && open.id == target.id) {
       if (open.approvals.isNotEmpty) {
@@ -335,17 +373,13 @@ class LiveActivityController {
     }
 
     final isEn = prefs.language == 'en';
-    final badge = isApproval
-        ? (approvals.length > 1
-              ? (isEn ? 'Approve · ${approvals.length}' : '待确认 · ${approvals.length}')
-              : (isEn ? 'Approve' : '待确认'))
-        : (running.length > 1
-              ? (isEn ? 'Running · ${running.length}' : '运行中 · ${running.length}')
-              : (isEn ? 'Running' : '运行中'));
+    final badge = approvals.length > 1
+        ? (isEn ? 'Approve · ${approvals.length}' : '待确认 · ${approvals.length}')
+        : (isEn ? 'Approve' : '待确认');
     final host = client.conn?.hostname ?? '';
     return LiveIslandState(
       active: true,
-      status: isApproval ? SessionStatus.waitingApproval : SessionStatus.running,
+      status: SessionStatus.waitingApproval,
       sessionId: target.id,
       sessionTitle: target.title,
       backend: target.backend,

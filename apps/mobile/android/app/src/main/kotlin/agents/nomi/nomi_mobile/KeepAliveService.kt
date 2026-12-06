@@ -158,7 +158,10 @@ class KeepAliveService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val channelId = if (isKeepAlive) CHANNEL_KEEPALIVE else CHANNEL_LIVE_UPDATES
+            // Desktop ShouldShow: only actionable (approval) may become Live Updates / 流体云.
+            // running + keepalive stay on the keep-alive channel as plain ongoing FGS notices.
+            val useLiveUpdates = isApproval
+            val channelId = if (useLiveUpdates) CHANNEL_LIVE_UPDATES else CHANNEL_KEEPALIVE
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(context, channelId)
             } else {
@@ -170,12 +173,13 @@ class KeepAliveService : Service() {
             val shortChip = when {
                 badge.isNotBlank() -> badge.trim().take(7)
                 isApproval -> "待确认"
+                isKeepAlive -> "连接中"
                 else -> "运行中"
             }
 
             builder
                 .setSmallIcon(R.drawable.ic_stat_nomi)
-                .setContentTitle(if (!isKeepAlive && badge.isNotBlank()) "$badge · $title" else title)
+                .setContentTitle(if (useLiveUpdates && badge.isNotBlank()) "$badge · $title" else title)
                 .setContentText(
                     if (isKeepAlive) {
                         step.ifBlank { "Keeping connection alive" }
@@ -186,28 +190,29 @@ class KeepAliveService : Service() {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setColorized(false)
-                .setCategory(if (isKeepAlive) Notification.CATEGORY_SERVICE else Notification.CATEGORY_PROGRESS)
+                .setCategory(
+                    when {
+                        isKeepAlive -> Notification.CATEGORY_SERVICE
+                        isApproval -> Notification.CATEGORY_STATUS
+                        else -> Notification.CATEGORY_SERVICE
+                    }
+                )
                 .setContentIntent(contentPi)
 
             if (subText.isNotBlank()) {
                 builder.setSubText(subText)
             }
 
-            if (!isKeepAlive) {
+            if (useLiveUpdates) {
                 builder.setShowWhen(true)
                 builder.setWhen(whenMs)
-                builder.setUsesChronometer(!isApproval)
-            }
-
-            if (!isKeepAlive) {
-                // Helps Samsung Ongoing Activities / several OEM focus capsules pick this up.
                 builder.addExtras(Bundle().apply {
                     putBoolean("android.ongoingActivity", true)
                     putBoolean("android.requestPromotedOngoing", Build.VERSION.SDK_INT >= 36)
                 })
             }
 
-            if (Build.VERSION.SDK_INT >= 36 && !isKeepAlive) {
+            if (Build.VERSION.SDK_INT >= 36 && useLiveUpdates) {
                 try {
                     builder.setShortCriticalText(shortChip)
                 } catch (_: Throwable) {
@@ -220,23 +225,13 @@ class KeepAliveService : Service() {
                 }
                 try {
                     val progressStyle = Notification.ProgressStyle().apply {
-                        if (isApproval) {
-                            setProgress(100)
-                        } else {
-                            setProgressIndeterminate(true)
-                        }
+                        setProgress(100)
                     }
                     builder.setStyle(progressStyle)
                 } catch (t: Throwable) {
-                    Log.w(TAG, "ProgressStyle unavailable; falling back to indeterminate progress", t)
-                    if (!isApproval) {
-                        builder.setProgress(100, 0, true)
-                    } else {
-                        builder.setProgress(0, 0, false)
-                    }
+                    Log.w(TAG, "ProgressStyle unavailable; falling back without promoted style", t)
+                    builder.setProgress(0, 0, false)
                 }
-            } else if (!isApproval && !isKeepAlive) {
-                builder.setProgress(100, 0, true)
             } else {
                 builder.setProgress(0, 0, false)
             }
@@ -306,10 +301,11 @@ class KeepAliveService : Service() {
             ensureNotificationChannels(context)
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return false
             val status = (args["status"] as? String) ?: "running"
-            val channelId = if (status == "keepalive") CHANNEL_KEEPALIVE else CHANNEL_LIVE_UPDATES
+            val isApproval = status == "waitingApproval" || status == "approval"
+            val channelId = if (isApproval) CHANNEL_LIVE_UPDATES else CHANNEL_KEEPALIVE
             val notification = buildLiveNotification(context, args)
             mgr.notify(NOTIF_ID, notification)
-            if (status != "keepalive") {
+            if (isApproval) {
                 logPromotedStatus(context, notification, channelId)
             }
             return true
@@ -398,7 +394,7 @@ class KeepAliveService : Service() {
             acquireLocks()
             Log.i(TAG, "startForeground active (status=$status)")
             notifyFgsLifecycle(true)
-            if (status != "keepalive") {
+            if (status == "waitingApproval" || status == "approval") {
                 logPromotedStatus(this, notification, CHANNEL_LIVE_UPDATES)
             }
         } catch (t: Throwable) {

@@ -1413,7 +1413,8 @@ void main() {
       final h = await boot(t);
       h.server.handlers['sessions.list'] = (_) => {
             'sessions': [
-              {'id': 'c:a', 'kind': 'conversation', 'title': '构建任务', 'status': 'running', 'backend': 'nomi', 'updatedAt': 100},
+              // Actionable only: desktop ClassProgress (running) never surfaces on the island.
+              {'id': 'c:a', 'kind': 'conversation', 'title': '构建任务', 'status': 'waitingApproval', 'backend': 'nomi', 'pendingApprovals': 1, 'updatedAt': 100},
             ],
           };
       await h.client.refreshSessions();

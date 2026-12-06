@@ -619,4 +619,64 @@ void main() {
     await client.dispose();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
   });
+
+  test('Android starts FGS before awaiting battery capability refresh', () async {
+    final server = _server(status: 'running');
+    final client = await _onlineClient(server);
+    final prefs = Prefs(MemoryPrefsStore());
+    const liveChannel = MethodChannel('test/live_fgs_order');
+    final liveCalls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      liveChannel,
+      (call) async {
+        liveCalls.add(call.method);
+        if (call.method == 'getCapabilities') {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+          return {
+            'notificationGranted': true,
+            'canPostPromoted': false,
+            'nativeLiveUpdates': false,
+            'ignoringBatteryOptimizations': true,
+          };
+        }
+        return true;
+      },
+    );
+    final live = LiveActivityController(
+      client: client,
+      prefs: prefs,
+      channel: liveChannel,
+    );
+    const bgChannel = MethodChannel('test/bg_fgs_order');
+    final bgCalls = <_RecordedCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
+      bgCalls.add(_RecordedCall(call.method, call.arguments));
+      return true;
+    });
+
+    final ctrl = BackgroundKeepAliveController(
+      client: client,
+      prefs: prefs,
+      liveActivity: live,
+      channel: bgChannel,
+      graceDuration: const Duration(seconds: 25),
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    final pauseFut = ctrl.onAppPause();
+    // Without awaiting pauseFut: FGS start must already have been issued.
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(bgCalls.where((c) => c.method == 'startForegroundService'), isNotEmpty,
+        reason: 'FGS must start before slow capability refresh finishes');
+    await pauseFut;
+    expect(ctrl.androidForegroundActive, isTrue);
+    expect(client.phase, Phase.online);
+
+    ctrl.dispose();
+    live.dispose();
+    await client.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(liveChannel, null);
+  });
 }

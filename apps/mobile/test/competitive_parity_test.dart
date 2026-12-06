@@ -48,10 +48,22 @@ void main() {
       expect(ctrl.state.canQuickApprove, isTrue);
       expect(calls.where((c) => c.method == 'sync'), isNotEmpty);
 
-      // Simulating viewing the same session sets activeSessionId async.
+      // Viewing the same session while the workbench is visible must quiet the island
+      // (desktop ShouldShow): end native Live Activity / Dynamic Island / 流体云.
       ctrl.setActiveSession('c:b');
       await settle(t);
       expect(ctrl.activeSessionId, 'c:b');
+      expect(ctrl.state.active, isFalse, reason: 'quiet while viewing the approval session');
+      expect(calls.where((c) => c.method == 'end'), isNotEmpty);
+
+      // Backgrounding the app (workbench hidden) must allow the island again even if
+      // activeSessionId is still that session — matches desktop islandScreenOf.
+      calls.clear();
+      ctrl.setWorkbenchVisible(false);
+      await settle(t);
+      expect(ctrl.state.active, isTrue);
+      expect(ctrl.state.sessionId, 'c:b');
+      expect(calls.where((c) => c.method == 'sync'), isNotEmpty);
 
       // Disabling liveIsland ends platform Live Activity cleanly.
       await h.prefs.setLiveIsland(false);
