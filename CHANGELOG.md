@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **ci:** empty changeset for CI no longer pulling Git LFS
 - **release:** empty changeset after archiving 2.5.14
 
 ## 2.5.14 — 2026-12-05
