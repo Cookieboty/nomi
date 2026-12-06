@@ -84,6 +84,66 @@ void main() {
       await h.close(t);
     });
 
+    testWidgets('H3: completion and alert surface on island per desktop ShouldShow', (t) async {
+      final calls = <MethodCall>[];
+      const ch = MethodChannel('test/live_h3');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+        calls.add(call);
+        return true;
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+
+      final srv = fakeComputer();
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {'id': 'c:run', 'title': '构建', 'status': 'running', 'backend': 'claude', 'updatedAt': 10},
+            ],
+          };
+      final h = await boot(t, server: srv);
+      final ctrl = LiveActivityController(client: h.client, prefs: h.prefs, channel: ch);
+      await settle(t);
+
+      // Pure running is progress → never on island.
+      expect(ctrl.state.active, isFalse, reason: 'running-only must not show');
+
+      // Turn finishes → ClassCompletion while backgrounded.
+      calls.clear();
+      ctrl.setWorkbenchVisible(false);
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {'id': 'c:run', 'title': '构建', 'status': 'idle', 'backend': 'claude', 'updatedAt': 11},
+            ],
+          };
+      await h.client.refreshSessions();
+      await settle(t);
+      expect(ctrl.state.active, isTrue);
+      expect(ctrl.state.status, 'done');
+      expect(ctrl.state.sessionId, 'c:run');
+      expect(calls.where((c) => c.method == 'sync'), isNotEmpty);
+
+      // Viewing that session in the foreground quiets completion (ShouldShow).
+      ctrl.setWorkbenchVisible(true);
+      ctrl.setActiveSession('c:run');
+      await settle(t);
+      expect(ctrl.state.active, isFalse, reason: 'quiet completion while viewing same session');
+
+      // Alert while looking at another session still shows.
+      ctrl.setActiveSession('other');
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {'id': 'c:run', 'title': '构建', 'status': 'error', 'backend': 'claude', 'updatedAt': 12},
+            ],
+          };
+      await h.client.refreshSessions();
+      await settle(t);
+      expect(ctrl.state.active, isTrue);
+      expect(ctrl.state.status, 'error');
+      expect(ctrl.state.badgeText, isNotEmpty);
+
+      ctrl.dispose();
+      await h.close(t);
+    });
+
     testWidgets('LiveIslandBar shows top pill, supports quick-approve, and settings switch toggles it', (t) async {
       final approved = <Map<String, dynamic>>[];
       final srv = fakeComputer();

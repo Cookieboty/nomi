@@ -7,8 +7,8 @@ import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// In-app Dynamic Island capsule overlaid at the top when any session is running or waiting on you,
-/// hidden while viewing that same active session.
+/// In-app Dynamic Island capsule for actionable / alert / completion (desktop ShouldShow),
+/// hidden while viewing that same session with the workbench visible.
 class LiveIslandBar extends StatelessWidget {
   const LiveIslandBar({
     super.key,
@@ -34,10 +34,16 @@ class LiveIslandBar extends StatelessWidget {
         final c = context.colors;
         final t = context.type;
         final isApproval = st.status == 'waitingApproval' || st.status == 'approval';
+        final isAlert = st.status == 'failed' || st.status == 'error';
+        final isDone = st.status == 'done';
         final totalActive = st.approvalCount + st.runningCount;
         final countBadge = totalActive > 1 ? '$totalActive' : '';
-        final dotColor = isApproval ? c.accent : c.success;
-        final label = isApproval ? s.islandApprovalPending : s.islandRunning;
+        final dotColor = isApproval
+            ? c.accent
+            : (isAlert ? c.danger : c.success);
+        final label = isApproval
+            ? s.islandApprovalPending
+            : (isAlert ? s.islandFailed : (isDone ? s.islandDone : s.islandRunning));
         final runtime = backendName(st.backend).isNotEmpty ? backendName(st.backend) : 'Nomi';
         final rawTitle = st.sessionTitle.trim().isEmpty ? s.untitled : st.sessionTitle.trim();
         final subtitle = st.stepSummary.isNotEmpty ? '$runtime · $rawTitle · ${st.stepSummary}' : '$runtime · $rawTitle';
