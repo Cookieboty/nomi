@@ -205,7 +205,7 @@
       "contact.author.cap": "作者微信 · Tomo",
       "contact.group.alt": "Nomi.诺米 用户体验群二维码",
       "contact.group.cap": "Nomi.诺米 用户体验群",
-      "contact.group.valid": "该二维码 7 天内有效（2026 年 12 月 8 日前）。"
+      "contact.group.valid": "该二维码 7 天内有效（2026 年 12 月 13 日前）。"
     },
     en: {
       "contactPop.title": "Contact",
@@ -218,7 +218,7 @@
       "contact.author.cap": "Author WeChat · Tomo",
       "contact.group.alt": "Nomi.诺米 user group QR code",
       "contact.group.cap": "Nomi.诺米 user group",
-      "contact.group.valid": "This QR is valid for 7 days (before 8 Dec 2026)."
+      "contact.group.valid": "This QR is valid for 7 days (before 13 Dec 2026)."
     }
   };
 
@@ -273,7 +273,7 @@
   }
 
   var V = "20261201c";
-  var GROUP_V = "20261201g";
+  var GROUP_V = "20261206g";
   var pop, backdrop, built = false, opener = null;
 
   function assetPrefix() {
@@ -310,7 +310,7 @@
       '<div class="cpop-grid">' +
         card("qr-author-yxf", "contact.yxf.alt", "contact.yxf.cap", null, 720, 960, V) +
         card("qr-author", "contact.author.alt", "contact.author.cap", null, 720, 960, V) +
-        card("qr-group", "contact.group.alt", "contact.group.cap", "contact.group.valid", 720, 960, GROUP_V) +
+        card("qr-group", "contact.group.alt", "contact.group.cap", "contact.group.valid", 720, 1094, GROUP_V) +
       "</div>" +
       '<p class="cpop-hint" data-i18n="contactPop.hint">长按识别二维码</p>' +
       '<a class="cpop-issues" href="https://github.com/Cookieboty/nomi/issues" target="_blank" rel="noopener noreferrer" data-i18n="contactPop.issues">遇到问题或有新想法？去 GitHub Issues 反馈</a>';
