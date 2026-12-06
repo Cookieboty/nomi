@@ -2,6 +2,7 @@ package charcontract
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,6 +14,36 @@ import (
 
 func shouldPreload(rel string) bool {
 	return strings.HasSuffix(rel, ".json") || rel == FileLegacySysPrompt
+}
+
+// lfsPeekBytes：判断 Git LFS 指针要看的开头字节数（指针只有一两百字节）。
+const lfsPeekBytes = 64
+
+// mayBeLFSPointer：小文件（≤ minRiveBytes）才值得看一眼——没有 git lfs pull 的 checkout 里 .riv 等只是指针文本。
+// 大的真二进制直接认为不是指针，不用读。
+func mayBeLFSPointer(size int64) bool {
+	return size <= minRiveBytes
+}
+
+func isLFSPointerSync(abs string, size int64) bool {
+	f, err := os.Open(abs)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, min64(size, lfsPeekBytes))
+	n, err := io.ReadFull(f, buf)
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		return false
+	}
+	return strings.HasPrefix(string(buf[:n]), LfsPointerPrefix)
+}
+
+func min64(a, b int64) int64 {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func walkSync(root string) ([]string, error) {
@@ -136,7 +167,7 @@ func ReadPackDirSync(dir string) (PackSource, error) {
 			return PackSource{}, err
 		}
 		d.sizes[rel] = fi.Size()
-		if shouldPreload(rel) {
+		if shouldPreload(rel) || (mayBeLFSPointer(fi.Size()) && isLFSPointerSync(abs, fi.Size())) {
 			b, err := os.ReadFile(abs)
 			if err != nil {
 				return PackSource{}, err

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPackSource, validatePack, type PackIssue } from '../src';
+import { createPackSource, isLfsPointerText, validatePack, type PackIssue } from '../src';
 
 import { legacyRivePack, ONBOARDING, staticPack } from './fixtures';
 
@@ -163,6 +163,14 @@ describe('validatePack — new-shape static pack', () => {
   });
 });
 
+/** 没做 git lfs pull 的 checkout 里 `rive/character.riv` 的内容（约 132 字节） */
+const LFS_POINTER = [
+  'version https://git-lfs.github.com/spec/v1',
+  `oid sha256:${'0'.repeat(64)}`,
+  'size 7549872',
+  '',
+].join('\n');
+
 describe('validatePack — legacy rive pack', () => {
   it('migrates manifest, hitboxes, copy and persona', () => {
     const res = validatePack(createPackSource(legacyRivePack(), { 'rive/character.riv': 50_000 }));
@@ -265,6 +273,72 @@ describe('validatePack — legacy rive pack', () => {
     expect(res.errors).toEqual([]);
     expect(res.pack!.assets.rive).toBe('rive/character.riv');
     expect(res.pack!.assets.remote).toEqual(['rive']);
+  });
+
+  it('accepts a Git LFS pointer as a missing rive file declared as a remote asset', () => {
+    // 没做 git lfs pull 的 checkout：文件在，但内容只是指针
+    const entries = legacyRivePack();
+    entries['rive/character.riv'] = LFS_POINTER;
+    const base = entries['manifest.json'] as Record<string, unknown>;
+    entries['manifest.json'] = { ...base, assets: { mode: 'rive', remote: ['rive'] } };
+    const res = validatePack(
+      createPackSource(entries, { 'rive/character.riv': LFS_POINTER.length }),
+    );
+    expect(res.errors).toEqual([]);
+    expect(res.ok).toBe(true);
+    expect(res.pack!.assets.rive).toBe('rive/character.riv');
+    expect(res.pack!.assets.remote).toEqual(['rive']);
+    expect(codes(res.errors)).not.toContain('asset-too-small');
+    expect(codes(res.errors)).not.toContain('asset-missing');
+  });
+
+  it('rejects a Git LFS pointer when the rive file is required locally', () => {
+    const entries = legacyRivePack();
+    entries['rive/character.riv'] = LFS_POINTER;
+    const res = validatePack(
+      createPackSource(entries, { 'rive/character.riv': LFS_POINTER.length }),
+    );
+    expect(res.ok).toBe(false);
+    expect(res.pack).toBeNull();
+    expect(res.errors.map((e) => [e.code, e.file])).toEqual([
+      ['asset-missing', 'rive/character.riv'],
+    ]);
+    expect(res.errors[0]!.message).toMatch(/Git LFS pointer/);
+    expect(res.errors[0]!.message).toMatch(/git lfs pull/);
+  });
+
+  it('rejects a Git LFS pointer detected by the source hook without text', () => {
+    const entries = legacyRivePack();
+    entries['rive/character.riv'] = true;
+    const src = createPackSource(entries, { 'rive/character.riv': LFS_POINTER.length });
+    const res = validatePack({
+      ...src,
+      isLfsPointer: (p) => p === 'rive/character.riv',
+    });
+    expect(codes(res.errors)).toEqual(['asset-missing']);
+  });
+
+  it('a tiny file that is not a Git LFS pointer is still asset-too-small', () => {
+    for (const tiny of ['not-a-pointer', '\0RIVE\0\0\0\0']) {
+      const entries = legacyRivePack();
+      entries['rive/character.riv'] = tiny;
+      const res = validatePack(createPackSource(entries, { 'rive/character.riv': tiny.length }));
+      expect(res.ok).toBe(false);
+      expect(res.errors.map((e) => [e.code, e.file])).toEqual([
+        ['asset-too-small', 'rive/character.riv'],
+      ]);
+    }
+    // 只有大小、没有内容时也按太小处理
+    const entries = legacyRivePack();
+    const res = validatePack(createPackSource(entries, { 'rive/character.riv': 12 }));
+    expect(codes(res.errors)).toEqual(['asset-too-small']);
+  });
+
+  it('only text starting with the LFS pointer prefix is a pointer', () => {
+    expect(isLfsPointerText(LFS_POINTER)).toBe(true);
+    expect(isLfsPointerText(` ${LFS_POINTER}`)).toBe(false);
+    expect(isLfsPointerText('version https://example.com/')).toBe(false);
+    expect(isLfsPointerText(undefined)).toBe(false);
   });
 
   it('a pack that ships its rive file has no remote assets unless declared', () => {
