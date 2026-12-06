@@ -1,5 +1,12 @@
 # @nomi-ai/voice
 
+## 0.2.19
+
+### Patch Changes
+
+- Updated dependencies [5b89e17]
+  - @nomi-ai/ui@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes

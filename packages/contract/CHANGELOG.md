@@ -1,5 +1,12 @@
 # @nomi-ai/contract
 
+## 0.5.0
+
+### Minor Changes
+
+- 7dabf29: feat(mobilecp): support QR pairing over self-hosted relay and redesign mobile connection settings (支持经中继跨网扫码配对并重新设计手机连接设置页交互与文案)
+- 5b89e17: feat(swarm): add decentralized swarm collaboration APIs and desktop/mobile UI copy (新增去中心化蜂群协作契约与桌面/手机相关文案)
+
 ## 0.4.1
 
 ### Patch Changes

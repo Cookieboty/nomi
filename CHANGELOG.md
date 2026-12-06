@@ -5,6 +5,12 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.15
+
+## 2.5.15 — 2026-12-06
+
 ### Features
 
 - **mobilecp:** support QR pairing over self-hosted relay and redesign mobile connection settings (支持经中继跨网扫码配对并重新设计手机连接设置页交互与文案) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` minor)
@@ -14,6 +20,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 - **mobile:** align island/Live Updates with desktop ShouldShow and harden Android keep-alive startup
 - **mobile:** restore Android background keep-alive and harden Live Updates / 流体云 compatibility across OEMs
+- **mobilecp:** do not mark relay Ready when only pushing an updated relay config
 - **ui:** small controls style tweak for swarm/mobile surfaces (蜂群/手机相关控件样式微调) (`@nomi-ai/ui` patch)
 
 ### Maintenance
