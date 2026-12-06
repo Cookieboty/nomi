@@ -12,6 +12,8 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
+- **mobile:** align island/Live Updates with desktop ShouldShow and harden Android keep-alive startup
+- **mobile:** restore Android background keep-alive and harden Live Updates / 流体云 compatibility across OEMs
 - **ui:** small controls style tweak for swarm/mobile surfaces (蜂群/手机相关控件样式微调) (`@nomi-ai/ui` patch)
 
 ### Maintenance
