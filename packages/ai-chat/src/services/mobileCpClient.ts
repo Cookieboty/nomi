@@ -17,6 +17,10 @@ export interface MobileCpDevice {
   createdAt: number;
   /** 毫秒时间戳（0 = 还没连过） */
   lastSeenAt: number;
+  /** 是否有中继凭据（为空表示旧版本绑定，只能同一网络直连） */
+  relayMailbox?: string;
+  /** 该设备是否已同步到当前中继地址 */
+  relayReady?: boolean;
 }
 
 /**
@@ -31,10 +35,14 @@ export interface MobileCpRelayState {
   hasAccessSecret: boolean;
   /** 应该连着中继的已配对手机数 */
   workers: number;
-  /** 其中电脑已经连上该手机邮箱的数量 */
+  /** 其中电脑已经连上中继的数量 */
   online: number;
+  /** 其中手机端已同步当前中继地址的设备数 */
+  ready?: number;
   /** 最近一次连不上的类别，没有为空 */
   lastError: string;
+  /** 这次配对二维码的中继临时连接已连上 */
+  pairingOnline?: boolean;
 }
 
 /** setRelay 的入参：`accessSecret` 不传 = 不改；空字符串 = 删掉 */
@@ -105,6 +113,7 @@ export interface MobileCpPairingLink {
   url: string;
   expiresIn: number;
   qrDataUrl?: string;
+  viaRelay?: boolean;
 }
 
 /** 短码（口令）：只在 `shortCode()` 的这一次结果里出现，已格式化成 XXXX-XXXX */

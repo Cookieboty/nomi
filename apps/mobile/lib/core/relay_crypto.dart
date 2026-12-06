@@ -26,6 +26,7 @@ const infoMailbox = 'nomi-mobilecp-relay/v1/mailbox';
 const infoAuth = 'nomi-mobilecp-relay/v1/auth';
 const infoD2p = 'nomi-mobilecp-relay/v1/d2p';
 const infoP2d = 'nomi-mobilecp-relay/v1/p2d';
+const infoPairKey = 'nomi-mobilecp-relay/v1/pair-key';
 const _handshakeSize = 2 + saltSize;
 const _header = 9;
 const _tag = 16;
@@ -61,6 +62,13 @@ Future<RelayIds> deriveRelayIds(List<int> relayKey) async {
   final mb = await _hkdf(relayKey, const [], infoMailbox, 16);
   final auth = await _hkdf(relayKey, const [], infoAuth, 32);
   return RelayIds(b64urlEncode(mb), b64urlEncode(auth));
+}
+
+Future<Uint8List> derivePairingKey(String secret) async {
+  if (secret.isEmpty) throw RelayCryptoError('KEY');
+  final k = await DartHkdf(hmac: _hmac, outputLength: keySize)
+      .deriveKey(secretKey: SecretKey(utf8.encode(secret)), nonce: const [], info: utf8.encode(infoPairKey));
+  return Uint8List.fromList(await k.extractBytes());
 }
 
 class Handshake {

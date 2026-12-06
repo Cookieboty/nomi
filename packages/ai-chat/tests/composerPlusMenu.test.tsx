@@ -134,18 +134,21 @@ describe('「+」菜单', () => {
     expect(r.getByTestId('next-delegate-chip')).toBeTruthy();
   });
 
-  it('编排 ↔ 蜂群双态胶囊：紧挨档位常驻，一键翻转且与单代理委派互斥', async () => {
+  it('编排 ↔ 蜂群协作模式菜单：紧挨档位常驻，展开菜单切换且与单代理委派互斥', async () => {
     settings.mockResolvedValue({ enabled: true, installed: ['claude', 'codex'] });
     const r = render(<MessageInput onSend={vi.fn()} delegate />);
     const chip = r.getByTestId('composer-topology-chip');
     expect(chip.getAttribute('data-mode')).toBe('orchestra');
-    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
 
-    // 点一次切换为蜂群协作
+    // 点击展开协作模式弹出菜单，选「蜂群」切换为蜂群协作
     fireEvent.click(chip);
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(r.getByTestId('composer-topology-menu')).toBeTruthy();
+    fireEvent.click(r.getByTestId('composer-topology-swarm'));
     expect(getNextSwarm()).toEqual({ preferredCLIs: [] });
     expect(chip.getAttribute('data-mode')).toBe('swarm');
-    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
 
     // 选择单代理委派应自动退回编排
     openMenu(r);
@@ -155,13 +158,15 @@ describe('「+」菜单', () => {
     expect(getNextSwarm()).toBeNull();
     expect(chip.getAttribute('data-mode')).toBe('orchestra');
 
-    // 再点一次进入蜂群，再次点击切回编排
+    // 再次展开菜单选「蜂群」应清除单代理委派，再选「编排」切回编排
     fireEvent.click(chip);
+    fireEvent.click(r.getByTestId('composer-topology-swarm'));
     expect(getNextSwarm()).toEqual({ preferredCLIs: [] });
     expect(getNextDelegate()).toBeNull();
     expect(chip.getAttribute('data-mode')).toBe('swarm');
 
     fireEvent.click(chip);
+    fireEvent.click(r.getByTestId('composer-topology-orchestra'));
     expect(getNextSwarm()).toBeNull();
     expect(chip.getAttribute('data-mode')).toBe('orchestra');
   });

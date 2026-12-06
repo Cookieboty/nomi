@@ -283,6 +283,7 @@ func (s *Service) pushRelayUpdated() {
 		}
 	}
 	s.mu.Unlock()
+	syncedAny := false
 	for _, item := range targets {
 		info := s.relayInfo(item.dev)
 		data := map[string]any{
@@ -299,6 +300,12 @@ func (s *Service) pushRelayUpdated() {
 			data["mailbox"] = info.Mailbox
 		}
 		item.c.push(serverFrame{Event: EventRelayUpdated, Data: data})
+		if info.Enabled && info.URL != "" && s.devices.markRelaySynced(item.dev.ID, info.URL) {
+			syncedAny = true
+		}
+	}
+	if syncedAny {
+		s.changed()
 	}
 }
 
@@ -792,39 +799,79 @@ func (s *Service) closeDevice(id string) {
 
 // ---- 设置页 ----
 
-// PairingLink：生成配对链接（5 分钟、一次性）。返回的 URL 与 JSON 都是口令（其中的 TLS 固定值是
+// PairingLinkResult：PairingLinkInfo 的结果；URL 与 Payload 都是口令，不进日志。
+type PairingLinkResult struct {
+	URL       string
+	Payload   string
+	ExpiresIn time.Duration
+	ViaRelay  bool
+}
+
+// PairingLinkInfo：生成配对链接（5 分钟、一次性）。返回的 URL 与 JSON 都是口令（其中的 TLS 固定值是
 // 公钥的指纹，不是秘密）：
 // 只交给设置页显示 / 编码成二维码，不写日志、不进诊断、不推送给订阅者。
+// 中继开着且有地址时，附带一把一次性配对中继密钥并启动临时中继通道。
 // 开关关着 / 没在监听时回 FORBIDDEN / UNAVAILABLE；成功或重新生成后推一次 changed()
 // （状态里只有 pairingOpen / pairingSecs，没有链接本身）。
-func (s *Service) PairingLink() (url, payload string, expiresIn time.Duration, err error) {
+func (s *Service) PairingLinkInfo() (PairingLinkResult, error) {
 	if !s.Enabled() {
-		return "", "", 0, errCode(CodeForbidden, "phone access is off")
+		return PairingLinkResult{}, errCode(CodeForbidden, "phone access is off")
 	}
 	port := s.Port()
 	if port == 0 || s.Addr() == "" {
-		return "", "", 0, errCode(CodeUnavailable, "mobile control service is not running")
+		return PairingLinkResult{}, errCode(CodeUnavailable, "mobile control service is not running")
 	}
 	pin := s.TLSPin()
 	if pin == "" {
 		// 没有证书就没有可以固定的公钥：宁可报错，也不发一条「只能明文连」的配对链接
-		return "", "", 0, errCode(CodeUnavailable, "mobile control TLS is not ready")
+		return PairingLinkResult{}, errCode(CodeUnavailable, "mobile control TLS is not ready")
 	}
-	secret, exp := s.pairing.start(s.now)
+	s.mu.Lock()
+	r := s.relay
+	s.mu.Unlock()
+	withRelay := r.Enabled && r.URL != ""
+	var pairRelay *PairRelay
+	if withRelay {
+		pairRelay = &PairRelay{
+			URL:    r.URL,
+			Access: relayAccessSecret(),
+		}
+	}
+	secret, exp := s.pairing.start(s.now, withRelay)
 	p := PairPayload{
 		Version: PairPayloadVersion, Host: s.PreferredHost(), Port: port,
 		Secret: secret, Hostname: Hostname(), TLS: &TLSInfo{SPKISHA256: pin},
+		Relay: pairRelay,
 	}
-	payload = EncodePairPayload(p)
+	payload := EncodePairPayload(p)
 	u := "nomi-phone://pair#" + payload
+	s.refreshRelay()
+	if pairRelay != nil {
+		time.AfterFunc(PairingTTL+time.Second, s.refreshRelay)
+	}
 	s.changed()
-	return u, payload, exp.Sub(s.now()), nil
+	return PairingLinkResult{
+		URL:       u,
+		Payload:   payload,
+		ExpiresIn: exp.Sub(s.now()),
+		ViaRelay:  pairRelay != nil,
+	}, nil
+}
+
+// PairingLink：兼容旧签名（测试与原有调用方用）。
+func (s *Service) PairingLink() (url, payload string, expiresIn time.Duration, err error) {
+	res, err := s.PairingLinkInfo()
+	if err != nil {
+		return "", "", 0, err
+	}
+	return res.URL, res.Payload, res.ExpiresIn, nil
 }
 
 // CancelPairing：作废进行中的配对链接（设置页「取消配对」），并推一次 changed()。
-// 不影响并行的短码配对（短码用 CancelShortCode）。
+// 若带有临时中继通道也会一并收掉。不影响并行的短码配对（短码用 CancelShortCode）。
 func (s *Service) CancelPairing() {
 	s.pairing.cancel()
+	s.refreshRelay()
 	s.changed()
 }
 
@@ -907,7 +954,16 @@ func (s *Service) abortShortOffer(c *conn) {
 }
 
 // Devices：已配对的手机（不含任何 token）
-func (s *Service) Devices() []Device { return s.devices.list() }
+func (s *Service) Devices() []Device {
+	devs := s.devices.list()
+	r := s.RelayConfig()
+	for i := range devs {
+		if devs[i].RelayMailbox != "" && r.Enabled && r.URL != "" && devs[i].RelaySyncedURL == r.URL {
+			devs[i].RelayReady = true
+		}
+	}
+	return devs
+}
 
 // RevokeDevice：电脑（设置页 / 契约 mobileCp.revokeDevice）撤销任意一台手机；它之后再用 token 连一律被拒。
 // 不存在的设备回 NOT_FOUND。这是唯一能撤销别的设备的入口：手机协议上的 devices.revoke 只能撤销自己
@@ -979,6 +1035,15 @@ func (s *Service) State() State {
 	left := s.pairing.active(s.now())
 	shortLeft := s.short.active(s.now())
 	host := s.PreferredHost()
+	devs := s.Devices()
+	readyCount := 0
+	for i := range devs {
+		if devs[i].RelayReady {
+			readyCount++
+		}
+	}
+	relayState := RelayState{RelayConfig: s.RelayConfig(), RelayStatus: s.RelayStatus()}
+	relayState.Ready = readyCount
 	st := State{
 		Enabled: enabled, Listening: addr != "", Address: addr,
 		LANAddresses:   []string{},
@@ -988,9 +1053,9 @@ func (s *Service) State() State {
 		PairingOpen: left > 0, PairingSecs: int64(left.Seconds()),
 		ShortCodeOpen: shortLeft > 0, ShortCodeSecs: int64(shortLeft.Seconds()),
 		PendingPair:  s.short.pendingView(),
-		Devices:      s.devices.list(),
+		Devices:      devs,
 		TLSPin:       s.certs.pin(),
-		Relay:        RelayState{RelayConfig: s.RelayConfig(), RelayStatus: s.RelayStatus()},
+		Relay:        relayState,
 		Push:         s.PushState(),
 		FileTransfer: s.files.state(),
 	}
@@ -1054,6 +1119,7 @@ func (s *Service) hello(dev Device, reachability string) Hello {
 			"sessions.structuredTrace",
 			"sessions.approvalOptions",
 			"sessions.changes",
+			"sessions.context",
 			"sessions.models",
 			"quota",
 		},

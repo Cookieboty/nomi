@@ -27,6 +27,15 @@ void main() {
     expect(ids.relayAuth, v['relayAuth']);
   });
 
+  test('derivePairingKey matches the desktop fixed vector', () async {
+    final pk = await derivePairingKey('pair-secret-vector-1');
+    expect(b64urlEncode(pk), 'qGrn8_XRW_EFcxJ0GPpG8mksNRZRlABrKpL-7KTDxUc');
+    await expectLater(
+      derivePairingKey(''),
+      throwsA(isA<RelayCryptoError>().having((e) => e.code, 'code', 'KEY')),
+    );
+  });
+
   test('phone seals p2d frames byte for byte', () async {
     final phone = await session(rolePhone);
     for (final f in (v['p2dFrames'] as List).cast<Map<String, dynamic>>()) {

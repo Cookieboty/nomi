@@ -43,6 +43,10 @@ type Device struct {
 	// 空 = 这台设备没有 relayKey（本切片之前配的对，或写钥匙串失败那一次的旧记录）：
 	// 它照常用设备 token 直连，只是用不了中继，要重新配对才会生成。
 	RelayMailbox string `json:"relayMailbox,omitempty"`
+	// RelayReady：该设备是否已同步到电脑当前开启的中继地址，离网后可以直接通过中继连回来。
+	RelayReady bool `json:"relayReady,omitempty"`
+	// RelaySyncedURL：内部计算 RelayReady 用的缓存字段（持久化字段在 deviceRecord）。
+	RelaySyncedURL string `json:"-"`
 }
 
 // deviceRecord：devices.json 里的一行 = Device + token 指纹
@@ -52,6 +56,8 @@ type deviceRecord struct {
 	// devices.json 是 0600 的私有文件，里面没有可用的明文；token 明文在 OS 钥匙串里，配对密钥明文从不落盘。
 	TokenHash      string `json:"tokenHash"`
 	PairSecretHash string `json:"pairSecretHash,omitempty"`
+	// RelaySyncedURL：手机最近一次已知并同步成功的中继 URL（只写进 devices.json，不对外序列化）。
+	RelaySyncedURL string `json:"relaySyncedUrl,omitempty"`
 }
 
 type devicesFile struct {
@@ -67,11 +73,19 @@ type TLSInfo struct {
 	SPKISHA256 string `json:"spkiSha256"`
 }
 
+// PairRelay：配对链接里附带的一次性中继信息（中继开启时由 PairingLink 生成）。
+// Key 是一次性配对中继密钥（base64url 无补位），只用于这次扫码的临时连接，不存盘；
+// 成功配对后返回给手机的永久 relayKey 是另外生成、写进钥匙串的那一把。
+type PairRelay struct {
+	URL    string `json:"url"`
+	Access string `json:"access,omitempty"`
+}
+
 // PairPayload：配对链接里的内容（也是二维码的内容）。
-// #p= 后面是 base64url(JSON)：{v, host, port, secret, hostname, tls:{spkiSha256}}。整条链接按口令对待
-// （其中 tls.spkiSha256 是公钥指纹，不是秘密；它让手机知道该固定哪把公钥）。
-// 连接一律是 TLS：手机连 https://host:port/ 与 wss://host:port/，第一次访问先接受这张自签证书，
-// 之后按公钥固定校验（固定值对不上就拒绝，不退回 HTTP）。
+// # 后面是 base64url(JSON)：{v, host, port, secret, hostname, tls:{spkiSha256}, relay?:{url,key,access?}}。
+// 整条链接按口令对待（其中 tls.spkiSha256 是公钥指纹，不是秘密；它让手机知道该固定哪把公钥）。
+// 直连一律是 TLS：手机连 https://host:port/ 与 wss://host:port/，按公钥固定校验（对不上就拒绝，不退回 HTTP）；
+// 若附带 relay 且直连不通，手机会改走一次性中继密钥经中继完成 pair.complete。
 type PairPayload struct {
 	Version  int    `json:"v"`
 	Host     string `json:"host"` // 手机该连的地址（通常就是电脑的局域网 IPv4）
@@ -81,6 +95,8 @@ type PairPayload struct {
 	// TLS：控制服务的 TLS 固定值（可选：旧链接 / 不固定公钥的客户端没有它时按「不固定」处理，
 	// 但连接仍是 TLS，不会退回明文）
 	TLS *TLSInfo `json:"tls,omitempty"`
+	// Relay：可选的一次性中继配对信息（中继已开启时附带；旧手机忽略未知字段）
+	Relay *PairRelay `json:"relay,omitempty"`
 }
 
 // EncodePairPayload：base64url（无填充）的 JSON，放进链接的 fragment
@@ -267,10 +283,32 @@ func (d *deviceStore) list() []Device {
 	defer d.mu.Unlock()
 	out := make([]Device, 0, len(d.records))
 	for _, r := range d.records {
-		out = append(out, r.Device)
+		dev := r.Device
+		dev.RelaySyncedURL = r.RelaySyncedURL
+		out = append(out, dev)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
 	return out
+}
+
+// markRelaySynced：记录手机已同步到指定中继 URL；仅在变更时落盘，返回是否发生了变更。
+func (d *deviceStore) markRelaySynced(id, url string) bool {
+	if id == "" || url == "" {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i := range d.records {
+		if d.records[i].ID == id && d.records[i].RelayMailbox != "" {
+			if d.records[i].RelaySyncedURL == url {
+				return false
+			}
+			d.records[i].RelaySyncedURL = url
+			_ = d.save()
+			return true
+		}
+	}
+	return false
 }
 
 // revoke：删元信息 + 钥匙串里的 token 与 relayKey；之后用这个 token 连接一律被拒，中继也进不去这个邮箱。

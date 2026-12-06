@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
@@ -14,6 +15,7 @@ import '../platform/live_activity.dart';
 import '../platform/speech.dart';
 import '../platform/transfer_picker.dart';
 import 'chrome.dart';
+import 'context_sheet.dart';
 import 'diff_sheet.dart';
 import 'folder_browser_sheet.dart';
 import 'haptics.dart';
@@ -60,11 +62,13 @@ class _SessionScreenState extends State<SessionScreen> {
   final _text = TextEditingController();
   final List<PendingImageAttachment> _attachments = [];
   bool _showLatest = false;
+  bool _jumpingToLatest = false;
   bool _answering = false;
   bool _sending = false;
   bool _loadingOlder = false;
   bool _showSlash = false;
   SessionChanges? _changes;
+  SessionContext? _contextUsage;
   SessionModelState? _modelState;
   QuotaEntry? _backendQuota;
   MobileSwarmSessionState? _swarmState;
@@ -138,6 +142,7 @@ class _SessionScreenState extends State<SessionScreen> {
           _lastId = s.messages.isEmpty ? null : s.messages.last.id;
         });
         unawaited(_refreshChanges());
+        unawaited(_refreshContext());
         unawaited(_refreshModelAndQuota());
         unawaited(_refreshSwarmSession());
       }),
@@ -174,6 +179,7 @@ class _SessionScreenState extends State<SessionScreen> {
     return Object.hash(
       s.messages.length,
       last?.id.isEmpty == true ? identityHashCode(last) : last?.id,
+      last?.partial,
       s.messages.isEmpty ? null : s.messages.first.id,
       Object.hashAll(s.approvals.map((a) => '${a.id}:${a.canApprovePlan}:${a.canAllowSession}')),
       Object.hashAll(s.questions.map((q) => q.id)),
@@ -193,6 +199,7 @@ class _SessionScreenState extends State<SessionScreen> {
     if (_lastStatus == SessionStatus.running &&
         (nextStatus == SessionStatus.idle || nextStatus == SessionStatus.error)) {
       unawaited(_refreshChanges());
+      unawaited(_refreshContext());
       unawaited(_refreshSwarmSession());
     }
     _lastStatus = nextStatus;
@@ -210,13 +217,27 @@ class _SessionScreenState extends State<SessionScreen> {
     setState(() => _shape = shape);
   }
 
-  bool get _away => _scroll.hasClients && _scroll.position.pixels > _followSlack;
+  bool get _away =>
+      _scroll.hasClients && _scroll.position.maxScrollExtent > 0 && _scroll.position.pixels > _followSlack;
+
+  void _syncShowLatest({bool forceHide = false}) {
+    final away = forceHide ? false : _away;
+    if (away == _showLatest) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final next = forceHide ? false : _away;
+        if (next != _showLatest) setState(() => _showLatest = next);
+      });
+      return;
+    }
+    setState(() => _showLatest = away);
+  }
 
   void _onScroll() {
     // The list is reversed: offset 0 is the newest message, so it follows new output only while
     // the reader is already at the bottom.
-    final away = _away;
-    if (away != _showLatest) setState(() => _showLatest = away);
+    _syncShowLatest();
 
     if (_scroll.hasClients &&
         _scroll.position.maxScrollExtent > 0 &&
@@ -250,6 +271,94 @@ class _SessionScreenState extends State<SessionScreen> {
       if (mounted) setState(() => _changes = ch);
     } on Object {
       // Optional capability on older hosts: keep silent.
+    }
+  }
+
+  SessionContext _localContextEstimate(SessionStream? stream, SessionSummary summary) {
+    final activeBackend = _activeBackendOf(summary);
+    final model = _modelState?.model.isNotEmpty == true
+        ? _modelState!.model
+        : (summary.model.isNotEmpty ? summary.model : '');
+    return SessionContext.estimateLocal(
+      messages: stream?.messages ?? const [],
+      model: model,
+      backend: activeBackend,
+    );
+  }
+
+  SessionContext _effectiveContext(SessionStream? stream, SessionSummary summary) {
+    final live = _contextUsage;
+    if (live != null && live.available) return live;
+    return _localContextEstimate(stream, summary);
+  }
+
+  Future<void> _refreshContext() async {
+    final c = _client;
+    final stream = _stream;
+    final summary = stream?.summary ?? widget.summary;
+    if (c == null || c.phase != Phase.online) {
+      if (mounted) {
+        setState(() => _contextUsage = _localContextEstimate(stream, summary));
+      }
+      return;
+    }
+    try {
+      final ctx = await c.getSessionContext(widget.summary.id);
+      if (mounted) setState(() => _contextUsage = ctx);
+    } on RpcError {
+      if (mounted) {
+        setState(() => _contextUsage = _localContextEstimate(stream, summary));
+      }
+    } on Object {
+      // Keep previous or fallback estimate when transient transport error happens.
+    }
+  }
+
+  void _openContextSheet(SessionStream? stream, SessionSummary summary) {
+    final c = _client;
+    if (c == null) return;
+    final activeBackend = _activeBackendOf(summary);
+    final model = _modelState?.model.isNotEmpty == true
+        ? _modelState!.model
+        : (summary.model.isNotEmpty ? summary.model : '');
+    final online = c.phase == Phase.online;
+    final running = summary.status == SessionStatus.running || summary.status == SessionStatus.waitingApproval;
+    unawaited(
+      showSessionContextSheet(
+        context,
+        sessionId: widget.summary.id,
+        initial: _effectiveContext(stream, summary),
+        messagesProvider: () => _stream?.messages ?? const [],
+        model: model,
+        backend: activeBackend,
+        online: online,
+        running: running,
+        onLoaded: (fresh) {
+          if (mounted) setState(() => _contextUsage = fresh);
+        },
+        onCompact: () => unawaited(_sendTextDirect('/compact')),
+        onOpenQuota: (supportsSubscriptionQuota(activeBackend) && _modelState?.source != 'thirdParty' && online)
+            ? () => unawaited(showQuotaSheet(context, client: c, focusBackend: activeBackend))
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _sendTextDirect(String text) async {
+    final s = _stream;
+    final trimmed = text.trim();
+    if (s == null || trimmed.isEmpty || _sending) return;
+    final str = S.of(context);
+    setState(() => _sending = true);
+    try {
+      unawaited(NomiHaptics.light());
+      await _client!.send(s, trimmed);
+      unawaited(_refreshContext());
+      if (_scroll.hasClients) _toLatest();
+    } on Object catch (e) {
+      _snack(str.sendError(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -397,7 +506,7 @@ class _SessionScreenState extends State<SessionScreen> {
   /// Called during layout when the newest row's height changes. Away from the bottom, the
   /// offset absorbs the growth in the same frame, so the text being read does not drift.
   void _onBottomHeight(String id, double? old, double now) {
-    if (!_scroll.hasClients) return;
+    if (!_scroll.hasClients || _jumpingToLatest) return;
     double delta;
     if (old == null) {
       if (_pendingBottom != id) return;
@@ -412,13 +521,35 @@ class _SessionScreenState extends State<SessionScreen> {
     // Flags the position so the viewport re-checks its dimensions this frame; the physics
     // then applies [_anchor.pending] and the viewport lays out again before painting.
     p.correctBy(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncShowLatest();
+    });
   }
 
   void _toLatest() {
+    if (!_scroll.hasClients) {
+      _syncShowLatest(forceHide: true);
+      return;
+    }
+    if (_scroll.position.pixels <= _followSlack) {
+      if (_scroll.position.pixels != 0) {
+        _scroll.jumpTo(0);
+      }
+      _syncShowLatest(forceHide: true);
+      return;
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(0);
+      _syncShowLatest(forceHide: true);
     } else {
-      _scroll.animateTo(0, duration: Motion.slow, curve: Motion.curve);
+      _jumpingToLatest = true;
+      _anchor.pending = 0;
+      unawaited(
+        _scroll.animateTo(0, duration: Motion.slow, curve: Motion.curve).whenComplete(() {
+          _jumpingToLatest = false;
+          if (mounted) _syncShowLatest();
+        }),
+      );
     }
   }
 
@@ -871,14 +1002,22 @@ class _SessionScreenState extends State<SessionScreen> {
                               ),
                       )
                     else
-                      _Transcript(
-                        stream: stream,
-                        controller: _scroll,
-                        physics: _AnchorPhysics(_anchor),
-                        onBottomHeight: _onBottomHeight,
-                        typing: _showTyping(stream, summary) && !_away,
-                        loadingOlder: _loadingOlder,
-                        onLoadOlder: _loadOlder,
+                      NotificationListener<ScrollMetricsNotification>(
+                        onNotification: (notification) {
+                          if (notification.depth == 0) {
+                            _syncShowLatest();
+                          }
+                          return false;
+                        },
+                        child: _Transcript(
+                          stream: stream,
+                          controller: _scroll,
+                          physics: _AnchorPhysics(_anchor),
+                          onBottomHeight: _onBottomHeight,
+                          typing: _showTyping(stream, summary) && !_away,
+                          loadingOlder: _loadingOlder,
+                          onLoadOlder: _loadOlder,
+                        ),
                       ),
                     Positioned(
                       bottom: Space.x3,
@@ -971,6 +1110,8 @@ class _SessionScreenState extends State<SessionScreen> {
                       isMainNomiChat: widget.summary.id.startsWith('c:'),
                       swarmMode: _swarmMode,
                       joinable: _swarmState?.joinable ?? summary.joinable,
+                      contextUsage: _effectiveContext(stream, summary),
+                      onTapContext: () => _openContextSheet(stream, summary),
                       onToggleSwarmMode: online ? () => setState(() => _swarmMode = !_swarmMode) : null,
                       onToggleJoinable: online && !_swarmBusy ? () => unawaited(_toggleJoinable()) : null,
                       onTapModel: () {
@@ -989,10 +1130,12 @@ class _SessionScreenState extends State<SessionScreen> {
                             onChanged: (st) {
                               if (mounted) setState(() => _modelState = st);
                               unawaited(_refreshModelAndQuota());
+                              unawaited(_refreshContext());
                             },
                             onProjectChanged: () {
                               if (mounted) setState(() {});
                               unawaited(_refreshChanges());
+                              unawaited(_refreshContext());
                               unawaited(_refreshModelAndQuota());
                             },
                             onCreatedSession: (created) {
@@ -1042,6 +1185,7 @@ class _SessionScreenState extends State<SessionScreen> {
                         if (outcome.updatedSession != null) {
                           setState(() {});
                           unawaited(_refreshChanges());
+                          unawaited(_refreshContext());
                           unawaited(_refreshModelAndQuota());
                           _snack(s.folderSwitchedNotice);
                         }
@@ -1276,7 +1420,7 @@ class _AnchorPhysics extends ScrollPhysics {
     final d = anchor.pending;
     if (d != 0) {
       anchor.pending = 0;
-      return newPosition.pixels + d;
+      return (newPosition.pixels + d).clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent);
     }
     return super.adjustPositionForNewDimensions(
       oldPosition: oldPosition,
@@ -1702,6 +1846,7 @@ class _MinimalStepsCardState extends State<_MinimalStepsCard> {
                     border: Border.all(color: c.cardBorder, width: 0.75),
                   ),
                   child: SingleChildScrollView(
+                    primary: false,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -2153,6 +2298,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
                     ? ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 220),
                         child: SingleChildScrollView(
+                          primary: false,
                           key: const ValueKey('plan-markdown'),
                           child: MarkdownView(text: a.summary, style: t.callout),
                         ),
@@ -2223,61 +2369,59 @@ class _ApprovalCardState extends State<ApprovalCard> {
                 const SizedBox(height: Space.x2),
                 Row(
                   children: [
-                    TextButton(
+                    OutlinedButton(
+                      style: CardButtonStyles.secondary(context, compact: true),
                       onPressed: busy ? null : () => setState(() => _showFeedback = false),
-                      child: Text(s.cancel),
+                      child: CardButtonLabel(label: s.cancel),
                     ),
                     const Spacer(),
                     FilledButton(
                       key: const Key('approval-reject-with-feedback'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: c.danger,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(0, Sizes.buttonSm),
-                      ),
+                      style: CardButtonStyles.primary(context, compact: true, danger: true),
                       onPressed: busy
                           ? null
                           : () => widget.onAnswer(a, false, feedback: _feedbackCtrl.text),
-                      child: Text(s.sendRejection),
+                      child: CardButtonLabel(label: s.sendRejection),
                     ),
                   ],
                 ),
               ] else ...[
-                const SizedBox(height: Space.x3_5),
+                const SizedBox(height: Space.x3),
+                Container(height: Sizes.hairline, color: c.separator),
+                const SizedBox(height: Space.x2_5),
                 Row(
                   children: [
                     Expanded(
+                      flex: canApprove ? 2 : 1,
                       child: OutlinedButton(
                         key: const Key('approval-reject'),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, Sizes.buttonSm + 4)),
+                        style: CardButtonStyles.secondary(context),
                         onPressed: busy ? null : () => widget.onAnswer(a, false),
-                        child: Text(s.reject),
+                        child: CardButtonLabel(
+                          icon: NomiIconData.x,
+                          label: s.reject,
+                          color: busy ? c.textTertiary : c.textSecondary,
+                        ),
                       ),
                     ),
                     if (canApprove) ...[
-                      const SizedBox(width: Space.x3),
+                      const SizedBox(width: Space.x2),
                       Expanded(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: busy ? null : c.accentGradient,
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                          ),
-                          child: FilledButton(
-                            key: const Key('approval-approve'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, Sizes.buttonSm + 4),
-                              backgroundColor: Colors.transparent,
-                              foregroundColor: c.onAccent,
-                              disabledBackgroundColor: c.surfaceMuted,
-                            ),
-                            onPressed: busy
-                                ? null
-                                : () => widget.onAnswer(
-                                    a,
-                                    true,
-                                    choice: a.isPlan ? _planChoice : null,
-                                  ),
-                            child: Text(s.approve),
+                        flex: 3,
+                        child: FilledButton(
+                          key: const Key('approval-approve'),
+                          style: CardButtonStyles.primary(context),
+                          onPressed: busy
+                              ? null
+                              : () => widget.onAnswer(
+                                  a,
+                                  true,
+                                  choice: a.isPlan ? _planChoice : null,
+                                ),
+                          child: CardButtonLabel(
+                            icon: NomiIconData.check,
+                            label: s.approve,
+                            color: busy ? c.textTertiary : c.onAccent,
                           ),
                         ),
                       ),
@@ -2290,30 +2434,27 @@ class _ApprovalCardState extends State<ApprovalCard> {
                     width: double.infinity,
                     child: OutlinedButton(
                       key: const Key('approval-allow-session'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, Sizes.buttonSm),
-                        side: BorderSide(color: c.accent.withValues(alpha: 0.4)),
-                        foregroundColor: c.accentText,
-                      ),
+                      style: CardButtonStyles.tonal(context, compact: true),
                       onPressed: busy
                           ? null
                           : () => widget.onAnswer(a, true, optionId: _sessionOptionId(a)),
-                      child: Text(s.allowForSession),
+                      child: CardButtonLabel(label: s.allowForSession),
                     ),
                   ),
                 ],
-                const SizedBox(height: Space.x1),
+                const SizedBox(height: Space.x1_5),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     key: const Key('approval-feedback-toggle'),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 2),
-                      minimumSize: const Size(0, 28),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
+                    style: CardButtonStyles.ghost(context, compact: true),
                     onPressed: busy ? null : () => setState(() => _showFeedback = true),
-                    child: Text(s.rejectWithFeedback, style: t.caption.copyWith(color: c.textSecondary)),
+                    child: CardButtonLabel(
+                      icon: NomiIconData.pencil,
+                      iconSize: 12,
+                      label: s.rejectWithFeedback,
+                      color: busy ? c.textTertiary : c.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -2387,6 +2528,8 @@ class Composer extends StatelessWidget {
     this.isMainNomiChat = false,
     this.swarmMode = false,
     this.joinable = false,
+    this.contextUsage,
+    this.onTapContext,
     this.onTapModel,
     this.onTapFolder,
     this.onToggleSwarmMode,
@@ -2417,6 +2560,8 @@ class Composer extends StatelessWidget {
   final bool isMainNomiChat;
   final bool swarmMode;
   final bool joinable;
+  final SessionContext? contextUsage;
+  final VoidCallback? onTapContext;
   final VoidCallback? onTapModel;
   final VoidCallback? onTapFolder;
   final VoidCallback? onToggleSwarmMode;
@@ -2863,6 +3008,13 @@ class Composer extends StatelessWidget {
                         const SizedBox(width: Space.x1),
                       ],
                       const Spacer(),
+                      if (contextUsage != null && onTapContext != null) ...[
+                        ContextUsagePill(
+                          contextUsage: contextUsage!,
+                          onTap: onTapContext!,
+                        ),
+                        const SizedBox(width: Space.x1),
+                      ],
                       if (onToggleVoice != null) ...[
                         IconButton(
                           key: const Key('composer-voice'),

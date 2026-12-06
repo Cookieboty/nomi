@@ -23,9 +23,6 @@ export interface ConversationMenuProps {
   /** 置顶 / 取消置顶（pinned 为当前状态） */
   onPin?: () => void;
   pinned?: boolean;
-  /** 切换当前 Nomi 对话「可被蜂群」待命状态（joinable 为当前状态） */
-  onToggleJoinable?: () => void;
-  joinable?: boolean;
   onFork?: () => void;
   onExport?: () => void;
   onClose?: () => void;
@@ -53,8 +50,6 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
   onRename,
   onPin,
   pinned,
-  onToggleJoinable,
-  joinable,
   onFork,
   onExport,
   onClose,
@@ -133,7 +128,7 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
       : onOpenToSide
         ? 300
         : 260;
-  const menuHeight = baseMenuHeight + (onExport ? 36 : 0) + (onToggleJoinable ? 36 : 0);
+  const menuHeight = baseMenuHeight + (onExport ? 36 : 0);
   const top = Math.max(4, Math.min(y, window.innerHeight - menuHeight));
 
   return (
@@ -190,19 +185,6 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
           data-testid="conversation-pin"
         >
           {pinned ? t('ui.knowledge-local.unpin') : t('ui.cli-monitor.pin-chat')}
-        </button>
-      )}
-      {onToggleJoinable && (
-        <button
-          type="button"
-          role="menuitem"
-          className={styles.item}
-          onClick={act(onToggleJoinable)}
-          data-testid="conversation-toggle-joinable"
-        >
-          {joinable
-            ? t('ui.session-workspace.swarm-joinable-disable')
-            : t('ui.session-workspace.swarm-joinable-enable')}
         </button>
       )}
       {onFork && (

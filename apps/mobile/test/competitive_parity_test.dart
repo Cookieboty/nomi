@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nomi_mobile/core/errors.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/platform/live_activity.dart';
 import 'package:nomi_mobile/platform/speech.dart';
@@ -233,6 +234,10 @@ void main() {
       await settle(t, 14);
 
       // 1) Approve Plan with acceptEdits
+      final rejectRect = t.getRect(find.byKey(const Key('approval-reject')));
+      final approveRect = t.getRect(find.byKey(const Key('approval-approve')));
+      expect(rejectRect.height, moreOrLessEquals(approveRect.height, epsilon: 0.1));
+      expect(approveRect.height, lessThanOrEqualTo(40.0));
       expect(find.byKey(const Key('plan-mode-auto')), findsOneWidget);
       await t.tap(find.byKey(const Key('plan-mode-auto')));
       await settle(t);
@@ -479,7 +484,9 @@ void main() {
 
       final h = await boot(t, server: srv);
 
-      // Search box filters sessions live
+      // Search box opens from header toggle and filters sessions live
+      await t.tap(find.byKey(const Key('session-search-toggle')));
+      await settle(t);
       await t.enterText(find.byKey(const Key('session-search')), 'Beta');
       await settle(t);
       expect(find.text('Beta Docs'), findsOneWidget);
@@ -487,6 +494,9 @@ void main() {
       await t.tap(find.byKey(const Key('session-search-clear')));
       await settle(t);
       expect(find.text('Alpha Fix'), findsOneWidget);
+      await t.tap(find.byKey(const Key('session-search-cancel')));
+      await settle(t);
+      expect(find.byKey(const Key('session-search')), findsNothing);
 
       // Project filter pill filters by projectId
       await t.tap(find.byKey(const Key('project-filter-p1')));
@@ -864,6 +874,14 @@ void main() {
       expect(find.byKey(const Key('user-question-card')), findsOneWidget);
       expect(find.text('地点'), findsOneWidget);
       expect(find.text('北京'), findsOneWidget);
+      final skipRect = t.getRect(find.byKey(const Key('question-skip')));
+      final submitRect = t.getRect(find.byKey(const Key('question-submit')));
+      expect(skipRect.height, moreOrLessEquals(submitRect.height, epsilon: 0.1));
+      expect(submitRect.height, lessThanOrEqualTo(40.0));
+      final cardRect = t.getRect(find.byKey(const Key('user-question-card')));
+      final detailsRect = t.getRect(find.byKey(const Key('question-details-field')));
+      expect(detailsRect.top, greaterThanOrEqualTo(cardRect.top));
+      expect(detailsRect.bottom, lessThanOrEqualTo(submitRect.top));
       await t.tap(find.byKey(const Key('question-option-bj')));
       await settle(t);
       await t.enterText(find.byKey(const Key('question-details-field')), '含明天预报');
@@ -1157,6 +1175,72 @@ void main() {
       expect(setProjCalls.single['projectId'], 'p1');
 
       await h.close(t);
+    });
+
+    testWidgets('context pill shows usage sheet, breakdown, compact action, and falls back when unsupported', (t) async {
+      final sent = <String>[];
+      final srv = fakeComputer();
+      srv.handlers['sessions.context'] = (_) => {
+            'available': true,
+            'usedTokens': 48200,
+            'windowTokens': 200000,
+            'percent': 24,
+            'basis': 'actual',
+            'windowSource': 'reported',
+            'cacheHitPct': 86,
+            'model': 'claude-sonnet-4',
+            'backend': 'claude',
+            'messageCount': 8,
+            'categories': [
+              {'key': 'system', 'tokens': 12000},
+              {'key': 'user', 'tokens': 8200},
+              {'key': 'assistant', 'tokens': 24000},
+              {'key': 'tools', 'tokens': 4000},
+            ],
+          };
+      srv.handlers['sessions.send'] = (p) {
+        sent.add('${p['text'] ?? ''}');
+        return {'ok': true};
+      };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      // Pill displays 24% from sessions.context
+      final pill = find.byKey(const Key('session-context-pill'));
+      expect(pill, findsOneWidget);
+      expect(find.descendant(of: pill, matching: find.text('24%')), findsOneWidget);
+
+      await t.tap(pill);
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsOneWidget);
+      expect(find.text('48.2K / 200K'), findsOneWidget);
+      expect(find.byKey(const Key('context-cache-hit-badge')), findsOneWidget);
+      expect(find.text('实时上报'), findsOneWidget);
+      expect(find.text('系统提示 / 工具 / 记忆'), findsOneWidget);
+
+      // Tapping compact button closes sheet and sends /compact
+      await t.tap(find.byKey(const Key('context-compact-action')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsNothing);
+      expect(sent, contains('/compact'));
+      await h.close(t);
+
+      // Fallback when host does not implement sessions.context (NOT_FOUND)
+      final fallbackSrv = fakeComputer();
+      fallbackSrv.handlers['sessions.context'] = (_) => throw RpcError('NOT_FOUND', 'unknown method');
+      final h2 = await boot(t, server: fallbackSrv);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      await t.tap(find.byKey(const Key('session-context-pill')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsOneWidget);
+      expect(find.text('本地估算'), findsOneWidget);
+      await t.tap(find.byKey(const Key('context-sheet-close')));
+      await settle(t, 10);
+      await h2.close(t);
     });
   });
 

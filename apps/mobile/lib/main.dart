@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'core/discovery.dart';
+import 'core/log.dart';
 import 'core/sync_store.dart';
 import 'core/transfer_log.dart';
 import 'platform/bootstrap.dart';
@@ -17,6 +19,9 @@ import 'ui/transfer_scope.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kDebugMode) {
+    coreLog = (m) => debugPrint('[nomi] $m');
+  }
   if (Platform.isAndroid) {
     const ch = MethodChannel('nomi/multicast');
     multicastLockAcquire = () async => (await ch.invokeMethod<bool>('acquire')) ?? false;

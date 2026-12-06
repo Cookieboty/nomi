@@ -5,7 +5,8 @@
  * 链接按口令对待（过期即收起、不进错误消息）、设备列表与撤销（先确认）。
  * 假内核与 diagnosticsSettings.test.tsx 同一套：契约过程名 + 具名入参，事件走 `fake.emit`。
  */
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { ModalHostContext } from '@nomi-ai/ui';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -140,6 +141,19 @@ function mount(h: Handlers) {
 
 const switchOf = (r: ReturnType<typeof render>) => r.getByTestId('mobile-allow-switch');
 
+const disclosureParts = (r: ReturnType<typeof render>, testId: string) => {
+  const root = r.getByTestId(testId);
+  const toggle = root.querySelector('button')!;
+  const body = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+  return { root, toggle, body };
+};
+
+const openDisclosure = (r: ReturnType<typeof render>, testId: string) => {
+  const { toggle, body } = disclosureParts(r, testId);
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+  return { toggle, body };
+};
+
 /** window.confirm 的 mock：happy-dom 不一定带着它，照着 privacyTab.test.tsx 直接挂一个函数上去 */
 const confirmMock = (answer: boolean): ReturnType<typeof vi.fn> =>
   ((window as unknown as { confirm: unknown }).confirm = vi.fn(() => answer));
@@ -159,9 +173,10 @@ describe('MobileCpSettings：开关', () => {
     expect(sw.hasAttribute('disabled')).toBe(true);
     await waitFor(() => expect(sw.hasAttribute('disabled')).toBe(false));
     expect(sw.getAttribute('aria-checked')).toBe('false');
-    expect(r.getByTestId('mobile-off-hint').textContent).toContain('127.0.0.1');
-    // 关着：配对按钮禁用，不会显示二维码
-    expect(r.getByTestId('mobile-pair-button').hasAttribute('disabled')).toBe(true);
+    expect(r.getByTestId('mobile-off-hint').textContent).toContain('本机');
+    // 关着：配对按钮禁用，不会显示弹窗或二维码
+    expect(r.getByTestId('mobile-pair-open').hasAttribute('disabled')).toBe(true);
+    expect(r.queryByTestId('mobile-pair-modal')).toBeNull();
     expect(r.queryByTestId('mobile-pairing-qr')).toBeNull();
     expect(r.getByTestId('mobile-devices').textContent).toBe('还没有配对的手机。');
     expect(r.queryByText(/诺米|Nomi/)).toBeNull();
@@ -202,56 +217,74 @@ describe('MobileCpSettings：开关', () => {
     await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
     expect(api.setAllowPhone).toHaveBeenCalledWith({ allow: true });
     expect(r.queryByTestId('mobile-off-hint')).toBeNull();
-    expect(r.getByTestId('mobile-address').textContent).toContain('0.0.0.0:4711');
-    expect(r.getByTestId('mobile-pair-button').hasAttribute('disabled')).toBe(false);
+    expect(r.queryByTestId('mobile-address')).toBeNull();
+    expect(r.getByTestId('mobile-route-lan').textContent).toBe('同一 Wi-Fi：可用');
+    expect(r.queryByTestId('mobile-relay-configured-badge')).toBeNull();
+    expect(r.queryByTestId('mobile-tunnel-configured-badge')).toBeNull();
+    expect(r.getByTestId('mobile-pair-open').hasAttribute('disabled')).toBe(false);
   });
 });
 
 describe('MobileCpSettings：配对', () => {
-  it('关着时没有配对链接：点配对按钮什么也不发', async () => {
+  it('关着时没有配对链接：点配对按钮什么也不发，也不打开弹窗', async () => {
     const { api, r } = mount({ state: off });
     await waitFor(() => expect(switchOf(r).hasAttribute('disabled')).toBe(false));
-    fireEvent.click(r.getByTestId('mobile-pair-button'));
+    fireEvent.click(r.getByTestId('mobile-pair-open'));
     await new Promise((res) => setTimeout(res, 10));
     expect(api.pairingLink).not.toHaveBeenCalled();
+    expect(r.queryByTestId('mobile-pair-modal')).toBeNull();
     expect(r.queryByTestId('mobile-pairing')).toBeNull();
   });
 
-  it('开着时配对：显示二维码（qrDataUrl 当 <img src>）与链接、剩余时间；复制走剪贴板', async () => {
+  it('开着时点「绑定新手机」弹出真正模态框（即便外层 ModalHostContext 为 inline），自动生成二维码与链接；复制走剪贴板', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const { api, r } = mount({ state: on });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
+    const pairingLink = vi.fn(async () => ({ url: LINK, expiresIn: 300, qrDataUrl: QR }));
+    installFakeApi({
+      'mobileCp.state': async () => on,
+      'mobileCp.pairingLink': pairingLink,
+    });
+    const r = render(
+      <ModalHostContext.Provider value={{ mode: 'inline', hideTitle: true }}>
+        <MobileCpSettings />
+      </ModalHostContext.Provider>,
+    );
+    const openBtn = await r.findByTestId('mobile-pair-open');
+    await waitFor(() => expect(openBtn.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(openBtn);
+    const modal = await r.findByTestId('mobile-pair-modal');
+    expect(modal.getAttribute('role')).toBe('dialog');
+    expect(modal.getAttribute('aria-modal')).toBe('true');
     const img = await r.findByTestId('mobile-pairing-qr');
     expect(img.getAttribute('src')).toBe(QR);
     const link = r.getByTestId('mobile-pairing-link');
     expect(link.textContent).toBe(LINK); // 展示整条，方便手动选中复制
     expect(r.getByTestId('mobile-pairing-left').textContent).toMatch(/\d+/);
-    expect(api.pairingLink).toHaveBeenCalledTimes(1);
+    expect(pairingLink).toHaveBeenCalledTimes(1);
     fireEvent.click(r.getByTestId('mobile-copy-link'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK));
     expect(r.getByTestId('mobile-copy-link').textContent).toBe('已复制');
   });
 
-  it('配对失败只显示原因，不显示链接', async () => {
+  it('配对失败在弹窗内显示原因，不显示链接', async () => {
     const { r } = mount({
       state: on,
       pair: () => {
         throw new Error('手机控制面没在监听');
       },
     });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
-    const msg = await r.findByTestId('mobile-message');
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    const msg = await r.findByTestId('mobile-pair-error');
     expect(msg.textContent).toContain('手机控制面没在监听');
     expect(msg.textContent).not.toContain('nomi-phone://');
     expect(r.queryByTestId('mobile-pairing')).toBeNull();
   });
 
-  it('本地倒计时到 0：丢掉二维码与链接，只提示已过期', async () => {
+  it('本地倒计时到 0：丢掉二维码与链接，只在弹窗内提示已过期', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const { r } = mount({ state: on, pair: () => ({ url: LINK, expiresIn: 2, qrDataUrl: QR }) });
-      fireEvent.click(await r.findByTestId('mobile-pair-button'));
+      fireEvent.click(await r.findByTestId('mobile-pair-open'));
       expect(await r.findByTestId('mobile-pairing-qr')).toBeTruthy();
       fireEvent.click(r.getByTestId('mobile-regen'));
       await waitFor(() => expect(r.getByTestId('mobile-pairing-left').textContent).toContain('2'));
@@ -266,45 +299,101 @@ describe('MobileCpSettings：配对', () => {
     }
   });
 
-  it('取消配对：调 cancelPairing 并收起链接', async () => {
+  it('关闭弹窗：调 cancelPairing 并关闭弹窗', async () => {
     const { api, r } = mount({ state: { ...on, pairingOpen: true, pairingSecs: 120 } });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
-    fireEvent.click(await r.findByTestId('mobile-cancel-pairing'));
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    const modal = await r.findByTestId('mobile-pair-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: '关闭' }));
     // 契约过程没有入参：client 就是不带参数地调一次
     await waitFor(() => expect(api.cancelPairing).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(r.queryByTestId('mobile-pairing')).toBeNull());
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+    expect(r.queryByTestId('mobile-pairing')).toBeNull();
   });
 
-  it('开关被关（事件）：手里的链接立即丢掉', async () => {
+  it('按 Esc 关闭弹窗：同样作废口令并关闭弹窗', async () => {
+    const { api, r } = mount({ state: on });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    await r.findByTestId('mobile-pairing-qr');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(api.cancelPairing).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+  });
+
+  it('开关被关（事件）：弹窗关闭、手里的链接立即丢掉', async () => {
     const { fake, r } = mount({ state: on });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
     expect(await r.findByTestId('mobile-pairing-qr')).toBeTruthy();
     await fake.emit('mobileCp.changed', off);
-    await waitFor(() => expect(r.queryByTestId('mobile-pairing')).toBeNull());
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+    expect(r.queryByTestId('mobile-pairing')).toBeNull();
     expect(switchOf(r).getAttribute('aria-checked')).toBe('false');
-    expect(r.getByTestId('mobile-pair-button').hasAttribute('disabled')).toBe(true);
+    expect(r.getByTestId('mobile-pair-open').hasAttribute('disabled')).toBe(true);
   });
 });
 
 describe('MobileCpSettings：短码配对', () => {
-  it('显示短码：调 shortCode，短码只出现在展示区', async () => {
+  it('显示短码：切到配对码模式后调 shortCode，短码只出现在展示区', async () => {
     const { api, r } = mount({ state: on });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
     fireEvent.click(await r.findByTestId('mobile-short-code-button'));
     await waitFor(() => expect(api.shortCode).toHaveBeenCalledTimes(1));
     expect(r.getByTestId('mobile-short-code-value').textContent).toBe('7K3M-9Q2P');
     expect(r.queryByText('7K3M-9Q2P', { selector: '[data-testid="mobile-message"]' })).toBeNull();
   });
 
-  it('收起短码：调 cancelShortCode 并收起短码', async () => {
+  it('短码模式下关闭弹窗：调 cancelShortCode 并关闭弹窗', async () => {
     const { api, r } = mount({
       state: on,
       cancelShort: () => ({ ...on, shortCodeOpen: false }),
     });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
     fireEvent.click(await r.findByTestId('mobile-short-code-button'));
     await r.findByTestId('mobile-short-code');
-    fireEvent.click(r.getByTestId('mobile-cancel-short-code'));
+    const modal = r.getByTestId('mobile-pair-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(api.cancelShortCode).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(r.queryByTestId('mobile-short-code')).toBeNull());
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+  });
+
+  it('绑定方式一次只显示一种：在二维码和配对码之间切换不重复生成也不取消另一方', async () => {
+    const { api, r } = mount({ state: on });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    await waitFor(() => expect(r.getAllByTestId('mobile-pair-button')).toHaveLength(1));
+
+    await r.findByTestId('mobile-pairing-qr');
+    expect(r.queryByTestId('mobile-short-code')).toBeNull();
+    expect(r.getAllByTestId('mobile-pair-button')).toHaveLength(1);
+
+    fireEvent.click(r.getByTestId('mobile-short-code-button'));
+    await waitFor(() => expect(api.shortCode).toHaveBeenCalledTimes(1));
+    await r.findByTestId('mobile-short-code-value');
+    expect(r.queryByTestId('mobile-pairing-qr')).toBeNull();
+
+    fireEvent.click(r.getByTestId('mobile-pair-button'));
+    await r.findByTestId('mobile-pairing-qr');
+    expect(r.queryByTestId('mobile-short-code')).toBeNull();
+    expect(api.pairingLink).toHaveBeenCalledTimes(1);
+    expect(api.cancelShortCode).not.toHaveBeenCalled();
+  });
+
+  it('有待确认请求时关闭弹窗：不取消短码并在主卡片保留待确认卡片', async () => {
+    const { api, fake, r } = mount({ state: on });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    fireEvent.click(await r.findByTestId('mobile-short-code-button'));
+    await r.findByTestId('mobile-short-code');
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      shortCodeOpen: true,
+      pendingPair: { id: 'p1', name: 'Pixel 9' },
+    });
+    expect(await r.findByTestId('mobile-pending-name')).toBeTruthy();
+
+    const modal = r.getByTestId('mobile-pair-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+    expect(api.cancelShortCode).not.toHaveBeenCalled();
+    expect(r.getByTestId('mobile-pending-name').textContent).toBe('Pixel 9');
   });
 
   it('待确认设备：确认后才调 confirmPair', async () => {
@@ -389,20 +478,45 @@ describe('MobileCpSettings：对外公布的地址', () => {
       r.getByTestId('mobile-reachability').querySelector('[data-reachability="tunnel"]')
         ?.textContent,
     ).toBe('自建通道');
-    // 保存成功：输入框显示内核返回的值（不是带空白的草稿）
-    await waitFor(() => expect(input.value).toBe('nomi.tail1234.ts.net'));
+    // 保存自建通道后折叠区自动收起，摘要地址仍在；再次展开可见输入框为内核返回值
+    await waitFor(() =>
+      expect(
+        disclosureParts(r, 'mobile-tunnel-disclosure').toggle.getAttribute('aria-expanded'),
+      ).toBe('false'),
+    );
+    expect(disclosureParts(r, 'mobile-tunnel-disclosure').body.hidden).toBe(true);
     expect(r.getByTestId('mobile-message').textContent).toContain('已保存');
+    openDisclosure(r, 'mobile-tunnel-disclosure');
+    expect((r.getByTestId('mobile-advertised-input') as HTMLInputElement).value).toBe(
+      'nomi.tail1234.ts.net',
+    );
   });
 
   it('清空后保存：发空字符串（= 回到局域网 IP）', async () => {
     const { api, r } = mount({
       state: { ...on, advertisedHost: 'nomi.tail1234.ts.net', pairingReachability: 'tunnel' },
     });
-    const input = (await r.findByTestId('mobile-advertised-input')) as HTMLInputElement;
+    await r.findByTestId('mobile-tunnel-disclosure');
+    openDisclosure(r, 'mobile-tunnel-disclosure');
+    const input = r.getByTestId('mobile-advertised-input') as HTMLInputElement;
     expect(input.value).toBe('nomi.tail1234.ts.net');
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(r.getByTestId('mobile-advertised-save'));
     await waitFor(() => expect(api.setAdvertisedHost).toHaveBeenCalledWith({ host: '' }));
+  });
+
+  it('未修改已有地址直接点保存：保持原值，不误发空字符串清空', async () => {
+    const { api, r } = mount({
+      state: { ...on, advertisedHost: 'nomi.tail1234.ts.net', pairingReachability: 'tunnel' },
+    });
+    await r.findByTestId('mobile-tunnel-disclosure');
+    openDisclosure(r, 'mobile-tunnel-disclosure');
+    const input = r.getByTestId('mobile-advertised-input') as HTMLInputElement;
+    expect(input.value).toBe('nomi.tail1234.ts.net');
+    fireEvent.click(r.getByTestId('mobile-advertised-save'));
+    await waitFor(() =>
+      expect(api.setAdvertisedHost).toHaveBeenCalledWith({ host: 'nomi.tail1234.ts.net' }),
+    );
   });
 
   it('失败：原因显示在输入框下面，草稿保留；改一下就收掉错误', async () => {
@@ -425,66 +539,72 @@ describe('MobileCpSettings：对外公布的地址', () => {
 
   it('改了地址：手里那条还没用掉的配对链接收起来（作废，不留在屏幕上）', async () => {
     const { r } = mount({ state: on });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
     expect(await r.findByTestId('mobile-pairing-qr')).toBeTruthy();
     fireEvent.click(r.getByTestId('mobile-advertised-save'));
     await waitFor(() => expect(r.queryByTestId('mobile-pairing')).toBeNull());
     expect(r.container.textContent).not.toContain(LINK);
   });
 
-  it('电脑要保持开机联网的提示一直显示（开着和关着都在）', async () => {
+  it('开着和关着都不再展示监听地址与休眠缓存冗长提示', async () => {
     const { fake, r } = mount({ state: on });
-    const hint = await r.findByTestId('mobile-keep-awake');
-    expect(hint.textContent).toContain('休眠');
-    expect(hint.textContent).toContain('缓存');
-    expect(hint.textContent).toContain('云端');
+    await r.findByTestId('mobile-route-status');
+    expect(r.queryByTestId('mobile-keep-awake')).toBeNull();
+    expect(r.queryByTestId('mobile-address')).toBeNull();
     await fake.emit('mobileCp.changed', off);
     await waitFor(() => expect(switchOf(r).getAttribute('aria-checked')).toBe('false'));
-    expect(r.getByTestId('mobile-keep-awake').textContent).toContain('缓存');
+    expect(r.queryByTestId('mobile-keep-awake')).toBeNull();
+    expect(r.queryByTestId('mobile-address')).toBeNull();
   });
 });
 
 describe('MobileCpSettings：在局域网里被发现（mDNS）', () => {
-  it('「允许手机连接」关着时不显示发现开关', async () => {
-    const { r } = mount({ state: off });
-    await waitFor(() => expect(switchOf(r).hasAttribute('disabled')).toBe(false));
-    expect(r.queryByTestId('mobile-discoverable-switch')).toBeNull();
+  it('开关关着、开着都不再显示单独的发现开关', async () => {
+    const offMount = mount({ state: off });
+    await waitFor(() => expect(switchOf(offMount.r).hasAttribute('disabled')).toBe(false));
+    expect(offMount.r.queryByTestId('mobile-discoverable-switch')).toBeNull();
+    cleanup();
+    resetFakeApi();
+    const onMount = mount({ state: on });
+    await waitFor(() => expect(switchOf(onMount.r).hasAttribute('disabled')).toBe(false));
+    expect(onMount.r.queryByTestId('mobile-discoverable-switch')).toBeNull();
   });
 
-  it('开着时显示，跟着 state.discoverable 走；关掉时调 setDiscoverable(false) 并跟着结果变', async () => {
+  it('打开允许手机连接时，若内核 discoverable=false 会自动调 setDiscoverable(true)', async () => {
     const confirm = confirmMock(true);
-    const { api, fake, r } = mount({ state: off });
+    const { api, r } = mount({
+      state: off,
+      allow: (allow) => (allow ? { ...on, discoverable: false } : off),
+    });
     await waitFor(() => expect(switchOf(r).hasAttribute('disabled')).toBe(false));
-    fireEvent.click(switchOf(r)); // 打开「允许手机连接」（先确认）
-    await waitFor(() => expect(switchOf(r).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(switchOf(r));
+    await waitFor(() => expect(api.setDiscoverable).toHaveBeenCalledWith({ on: true }));
     expect(confirm).toHaveBeenCalledTimes(1);
-    const sw = await r.findByTestId('mobile-discoverable-switch');
-    expect(sw.getAttribute('aria-checked')).toBe('true');
-    expect(sw.hasAttribute('disabled')).toBe(false);
-    fireEvent.click(sw);
-    await waitFor(() => expect(api.setDiscoverable).toHaveBeenCalledWith({ on: false }));
-    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('false'));
-    expect(api.setAllowPhone).toHaveBeenCalledTimes(1);
-    expect(confirm).toHaveBeenCalledTimes(1); // 发现开关不需要再确认
-    // 内核事件里的值说了算
-    await fake.emit('mobileCp.changed', { ...on, discoverable: true });
-    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(switchOf(r).getAttribute('aria-checked')).toBe('true'));
   });
 
-  it('打开时调 setDiscoverable(true)；失败显示原因，开关留在原状', async () => {
+  it('setDiscoverable 失败也不影响开关打开、不弹错误', async () => {
+    confirmMock(true);
     const { api, r } = mount({
-      state: { ...on, discoverable: false },
+      state: off,
+      allow: (allow) => (allow ? { ...on, discoverable: false } : off),
       discoverable: () => {
         throw new Error('组播起不来');
       },
     });
-    const sw = await r.findByTestId('mobile-discoverable-switch');
-    expect(sw.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(sw);
+    await waitFor(() => expect(switchOf(r).hasAttribute('disabled')).toBe(false));
+    fireEvent.click(switchOf(r));
     await waitFor(() => expect(api.setDiscoverable).toHaveBeenCalledWith({ on: true }));
-    expect((await r.findByTestId('mobile-message')).textContent).toContain('组播起不来');
-    await waitFor(() => expect(sw.hasAttribute('disabled')).toBe(false));
-    expect(sw.getAttribute('aria-checked')).toBe('false');
+    await waitFor(() => expect(switchOf(r).getAttribute('aria-checked')).toBe('true'));
+    expect(r.queryByTestId('mobile-message')?.textContent ?? '').not.toContain('组播起不来');
+  });
+
+  it('已绑定列表与绑定新手机按钮在同一张卡片里', async () => {
+    const { r } = mount({ state: { ...on, devices: [phone] } });
+    const card = await r.findByTestId('mobile-phones');
+    expect(within(card).getByTestId('mobile-devices')).toBeTruthy();
+    expect(within(card).getByTestId('mobile-pair-open')).toBeTruthy();
+    expect(r.queryByText('已绑定的手机')).toBeNull();
   });
 });
 
@@ -517,7 +637,7 @@ describe('MobileCpSettings：没有桥', () => {
       const sw = await r.findByTestId('mobile-relay-switch');
       await waitFor(() => expect(sw.hasAttribute('disabled')).toBe(false));
       expect(sw.getAttribute('aria-checked')).toBe('false');
-      expect(r.getByTestId('mobile-relay-status').textContent).toContain('中继已关闭');
+      expect(r.getByTestId('mobile-relay-status').textContent).toContain('中继未开启');
     });
 
     it('没有合法的 wss:// 地址不能打开：不调内核，显示原因', async () => {
@@ -539,9 +659,11 @@ describe('MobileCpSettings：没有桥', () => {
       expect(sw.getAttribute('aria-checked')).toBe('false');
     });
 
-    it('填好地址打开：调 setRelay，状态跟着内核走；口令只写不显示，保存后清空', async () => {
+    it('填好地址打开：调 setRelay，状态跟着内核走；口令只写不显示，保存后清空并收起', async () => {
       const { api, fake, r } = mount({ state: on });
-      const sw = await r.findByTestId('mobile-relay-switch');
+      await r.findByTestId('mobile-relay-disclosure');
+      openDisclosure(r, 'mobile-relay-disclosure');
+      const sw = r.getByTestId('mobile-relay-switch');
       await waitFor(() => expect(sw.hasAttribute('disabled')).toBe(false));
       fireEvent.change(r.getByTestId('mobile-relay-url'), {
         target: { value: ' wss://relay.example.com ' },
@@ -554,7 +676,7 @@ describe('MobileCpSettings：没有桥', () => {
         }),
       );
       await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
-      expect(r.getByTestId('mobile-relay-status').textContent).toContain('0/1');
+      expect(r.getByTestId('mobile-relay-status').textContent).toContain('正在连接中继');
 
       const secret = r.getByTestId('mobile-relay-secret') as HTMLInputElement;
       expect(secret.type).toBe('password');
@@ -569,15 +691,35 @@ describe('MobileCpSettings：没有桥', () => {
       );
       await waitFor(() => expect(secret.value).toBe(''));
       expect(r.container.textContent).not.toContain('op-secret');
-
-      // 内核推来的连接状态：已连上 / 连不上（只有错误类别）
-      await fake.emit('mobileCp.changed', relayOn({ hasAccessSecret: true }));
+      // 点击保存后中继折叠区自动收起
       await waitFor(() =>
-        expect(r.getByTestId('mobile-relay-status').textContent).toContain('1/1'),
+        expect(
+          disclosureParts(r, 'mobile-relay-disclosure').toggle.getAttribute('aria-expanded'),
+        ).toBe('false'),
       );
+      expect(disclosureParts(r, 'mobile-relay-disclosure').body.hidden).toBe(true);
+
+      // 内核推来已连接（无待同步、无错误）：不再显示冗余的「在外面也能连上这台电脑」横幅
+      await fake.emit('mobileCp.changed', relayOn({ hasAccessSecret: true }));
+      await waitFor(() => expect(r.queryByTestId('mobile-relay-status')).toBeNull());
+      expect(r.container.textContent).not.toContain('在外面也能连上这台电脑');
+
+      // 遇到错误时提示具体原因，并自动展开便于排查
       await fake.emit('mobileCp.changed', relayOn({ online: 0, lastError: 'auth rejected' }));
       await waitFor(() =>
-        expect(r.getByTestId('mobile-relay-status').textContent).toContain('auth rejected'),
+        expect(r.getByTestId('mobile-relay-status').textContent).toContain('访问口令'),
+      );
+      await fake.emit('mobileCp.changed', relayOn({ online: 0, lastError: 'timeout' }));
+      await waitFor(() =>
+        expect(r.getByTestId('mobile-relay-status').textContent).toContain('连不上中继服务器'),
+      );
+      await fake.emit('mobileCp.changed', relayOn({ online: 0, lastError: 'http 404' }));
+      await waitFor(() =>
+        expect(r.getByTestId('mobile-relay-status').textContent).toContain('不像是中继服务器'),
+      );
+      await fake.emit('mobileCp.changed', relayOn({ online: 0, lastError: 'mailbox capacity' }));
+      await waitFor(() =>
+        expect(r.getByTestId('mobile-relay-status').textContent).toContain('已满'),
       );
     });
 
@@ -589,7 +731,9 @@ describe('MobileCpSettings：没有桥', () => {
           return relayOn();
         },
       });
-      const clear = await r.findByTestId('mobile-relay-secret-clear');
+      await r.findByTestId('mobile-relay-disclosure');
+      openDisclosure(r, 'mobile-relay-disclosure');
+      const clear = r.getByTestId('mobile-relay-secret-clear');
       await waitFor(() => expect(clear.hasAttribute('disabled')).toBe(false));
       fireEvent.click(clear);
       await waitFor(() =>
@@ -613,8 +757,8 @@ describe('MobileCpSettings：没有桥', () => {
   });
 });
 
-describe('MobileCpSettings：扫码绑定主路径与多种连接方式 Tabs', () => {
-  it('开启后显示手机连接方式 Tabs（排在扫码绑定与已配对设备之后）并支持切换，且不再显示与手机互传文件区块', async () => {
+describe('MobileCpSettings：新版外网访问、线路状态与经中继扫码提示', () => {
+  it('开启后显示外网访问卡片（中继 + 自建通道折叠区），不再显示 Tabs 或互传文件区块', async () => {
     const { r } = mount({
       state: {
         ...on,
@@ -630,59 +774,233 @@ describe('MobileCpSettings：扫码绑定主路径与多种连接方式 Tabs', (
     expect(r.queryByTestId('mobile-advanced')).toBeNull();
     expect(r.queryByTestId('mobile-files-from-phone')).toBeNull();
     expect(r.queryByTestId('mobile-files-to-phone')).toBeNull();
+    expect(r.queryByTestId('mobile-conn-tab-lan')).toBeNull();
+    expect(r.queryByTestId('mobile-conn-tab-tunnel')).toBeNull();
+    expect(r.queryByTestId('mobile-conn-tab-relay')).toBeNull();
     expect(r.queryByText(/诺米|Nomi/)).toBeNull();
 
-    // 验证页面层次顺序：扫码按钮 → 已配对设备 → 手机连接方式 Tabs
-    const pairBtn = r.getByTestId('mobile-pair-button');
+    // 验证页面层次顺序：我的手机卡片（含绑定按钮与设备列表）→ 外网访问
+    const pairBtn = r.getByTestId('mobile-pair-open');
     const devices = r.getByTestId('mobile-devices');
-    expect(
-      pairBtn.compareDocumentPosition(devices) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     expect(
       devices.compareDocumentPosition(methods) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(
+      pairBtn.compareDocumentPosition(methods) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
-    const lanTab = r.getByTestId('mobile-conn-tab-lan');
-    const tunnelTab = r.getByTestId('mobile-conn-tab-tunnel');
-    const relayTab = r.getByTestId('mobile-conn-tab-relay');
-    const lanPanel = r.getByTestId('mobile-conn-panel-lan') as HTMLElement;
-    const tunnelPanel = r.getByTestId('mobile-conn-panel-tunnel') as HTMLElement;
-    const relayPanel = r.getByTestId('mobile-conn-panel-relay') as HTMLElement;
+    // 中继与自建通道均以 Disclosure 折叠区展示，默认收起（body 带 hidden），各自可独立展开/收起
+    expect(r.queryByTestId('mobile-remote-toggle')).toBeNull();
+    expect(r.queryByTestId('mobile-remote-summary')).toBeNull();
 
-    expect(lanTab.getAttribute('aria-selected')).toBe('true');
-    expect(tunnelTab.getAttribute('aria-selected')).toBe('false');
-    expect(relayTab.getAttribute('aria-selected')).toBe('false');
-    expect(lanPanel.hidden).toBe(false);
-    expect(tunnelPanel.hidden).toBe(true);
-    expect(relayPanel.hidden).toBe(true);
+    const relayDisc = disclosureParts(r, 'mobile-relay-disclosure');
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(relayDisc.body.hidden).toBe(true);
+    fireEvent.click(relayDisc.toggle);
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(relayDisc.body.hidden).toBe(false);
 
-    fireEvent.click(tunnelTab);
-    expect(lanTab.getAttribute('aria-selected')).toBe('false');
-    expect(tunnelTab.getAttribute('aria-selected')).toBe('true');
-    expect(lanPanel.hidden).toBe(true);
-    expect(tunnelPanel.hidden).toBe(false);
-    expect(relayPanel.hidden).toBe(true);
-
-    fireEvent.click(relayTab);
-    expect(tunnelTab.getAttribute('aria-selected')).toBe('false');
-    expect(relayTab.getAttribute('aria-selected')).toBe('true');
-    expect(lanPanel.hidden).toBe(true);
-    expect(tunnelPanel.hidden).toBe(true);
-    expect(relayPanel.hidden).toBe(false);
+    const tunnelDisc = disclosureParts(r, 'mobile-tunnel-disclosure');
+    expect(r.queryByTestId('mobile-relay-configured-badge')).toBeNull();
+    const tunnelBadge = r.getByTestId('mobile-tunnel-configured-badge');
+    expect(tunnelBadge.textContent).toBe('已配置');
+    expect(tunnelBadge.getAttribute('data-tone')).toBe('success');
+    expect(tunnelDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(tunnelDisc.body.hidden).toBe(true);
+    fireEvent.click(tunnelDisc.toggle);
+    expect(tunnelDisc.toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(tunnelDisc.body.hidden).toBe(false);
   });
 
-  it('关闭手机连接时不显示手机连接方式 Tabs 卡片', async () => {
+  it('关闭手机连接时不显示外网访问卡片与线路状态', async () => {
     const { r } = mount({ state: off });
     await waitFor(() => expect(switchOf(r).hasAttribute('disabled')).toBe(false));
     expect(r.queryByTestId('mobile-conn-methods')).toBeNull();
+    expect(r.queryByTestId('mobile-route-status')).toBeNull();
   });
 
-  it('首次开启（尚无已配对手机）自动生成二维码；已有设备时打开开关不自动出码', async () => {
+  it('卡片 A 线路状态行反映局域网、中继与自建通道状态', async () => {
+    const { fake, r } = mount({ state: on });
+    await r.findByTestId('mobile-route-status');
+    expect(r.getByTestId('mobile-route-lan').textContent).toBe('同一 Wi-Fi：可用');
+    expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：未开启');
+    expect(r.getByTestId('mobile-open-remote')).toBeTruthy();
+
+    // 自建通道
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      advertisedHost: 'nomi.ts.net',
+      pairingReachability: 'tunnel',
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：经自建通道'),
+    );
+    expect(r.queryByTestId('mobile-open-remote')).toBeNull();
+
+    // 中继开启但尚未配对
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 0,
+        online: 0,
+        lastError: '',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-route-remote').textContent).toContain('绑定手机后可用'),
+    );
+    expect(r.getByTestId('mobile-relay-status').textContent).toContain('绑定手机后');
+
+    // 有旧设备但无中继密钥
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [phone],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 0,
+        online: 0,
+        lastError: '',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-relay-status').textContent).toContain('旧版本里绑定'),
+    );
+
+    // 连接中 → 已连上 → 出错
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [{ ...phone, relayMailbox: 'abc' }],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 1,
+        online: 0,
+        lastError: '',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：正在连接中继…'),
+    );
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [{ ...phone, relayMailbox: 'abc' }],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 1,
+        online: 1,
+        lastError: '',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：经中继可用'),
+    );
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [{ ...phone, relayMailbox: 'abc' }],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 1,
+        online: 0,
+        lastError: 'timeout',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：中继连不上'),
+    );
+  });
+
+  it('二维码旁显示是否支持经中继跨网扫码；开启中继后自动刷新二维码', async () => {
+    let viaRelay = false;
+    const { api, fake, r } = mount({
+      state: on,
+      pair: () => ({ url: LINK, expiresIn: 300, qrDataUrl: QR, viaRelay }),
+    });
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    const reach = await r.findByTestId('mobile-pair-reach');
+    expect(reach.textContent).toContain('同一个 Wi-Fi');
+    expect(r.getByTestId('mobile-pair-open-remote')).toBeTruthy();
+
+    // 在展示二维码期间开启中继：保存后自动再生成带中继信息的二维码
+    viaRelay = true;
+    fireEvent.change(r.getByTestId('mobile-relay-url'), {
+      target: { value: 'wss://relay.example.com' },
+    });
+    fireEvent.click(r.getByTestId('mobile-relay-switch'));
+    await waitFor(() => expect(api.pairingLink).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-pair-reach').textContent).toContain('正在连接中继'),
+    );
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      pairingOpen: true,
+      pairingSecs: 290,
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 0,
+        online: 0,
+        lastError: '',
+        pairingOnline: true,
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-pair-reach').textContent).toContain(
+        '不在同一个网络也能扫码绑定（经中继）',
+      ),
+    );
+  });
+
+  it('已绑定手机在中继开启时展示外网可用 / 仅同一网络标签', async () => {
+    const legacyPhone = phone;
+    const relayPhone = { ...phone, id: 'd2', name: 'iPhone 16', relayMailbox: 'mbx123' };
+    const { fake, r } = mount({
+      state: {
+        ...on,
+        devices: [legacyPhone, relayPhone],
+      },
+    });
+    await r.findByTestId('mobile-devices');
+    expect(r.queryAllByTestId('mobile-device-remote-badge')).toHaveLength(0);
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [legacyPhone, relayPhone],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 1,
+        online: 1,
+        lastError: '',
+      },
+    });
+    await waitFor(() => expect(r.queryAllByTestId('mobile-device-remote-badge')).toHaveLength(2));
+    const badges = r.getAllByTestId('mobile-device-remote-badge');
+    expect(badges[0]!.textContent).toBe('仅同一网络 · 重新绑定后外网可用');
+    expect(badges[1]!.textContent).toBe('外网可用');
+  });
+
+  it('首次开启（尚无已配对手机）自动打开弹窗并生成二维码；已有设备时打开开关不自动弹窗', async () => {
     confirmMock(true);
     const first = mount({ state: off });
     const sw1 = switchOf(first.r);
     await waitFor(() => expect(sw1.hasAttribute('disabled')).toBe(false));
     fireEvent.click(sw1);
+    expect(await first.r.findByTestId('mobile-pair-modal')).toBeTruthy();
     const qr = await first.r.findByTestId('mobile-pairing-qr');
     expect(qr.getAttribute('src')).toBe(QR);
     expect(first.api.pairingLink).toHaveBeenCalledTimes(1);
@@ -699,18 +1017,152 @@ describe('MobileCpSettings：扫码绑定主路径与多种连接方式 Tabs', (
     fireEvent.click(sw2);
     await waitFor(() => expect(sw2.getAttribute('aria-checked')).toBe('true'));
     expect(second.api.pairingLink).not.toHaveBeenCalled();
+    expect(second.r.queryByTestId('mobile-pair-modal')).toBeNull();
     expect(second.r.queryByTestId('mobile-pairing')).toBeNull();
   });
 
-  it('扫码绑定新设备成功（mobileCp.changed 推送新设备）时自动收起二维码并提示成功', async () => {
+  it('扫码绑定新设备成功（mobileCp.changed 推送新设备）时自动关闭弹窗并提示成功', async () => {
     const { fake, r } = mount({ state: on });
-    fireEvent.click(await r.findByTestId('mobile-pair-button'));
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
     expect(await r.findByTestId('mobile-pairing-qr')).toBeTruthy();
 
     await fake.emit('mobileCp.changed', { ...on, pairingOpen: false, devices: [phone] });
-    await waitFor(() => expect(r.queryByTestId('mobile-pairing')).toBeNull());
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+    expect(r.queryByTestId('mobile-pairing')).toBeNull();
     const msg = await r.findByTestId('mobile-message');
     expect(msg.textContent).toContain('Pixel 8');
     expect(msg.textContent).toContain('绑定成功');
+  });
+
+  it('区分设备中继同步就绪态并支持点击二维码放大弹窗', async () => {
+    const unsyncedPhone = {
+      ...phone,
+      id: 'd1',
+      name: 'Old LAN Phone',
+      relayMailbox: 'mbx1',
+      relayReady: false,
+    };
+    const syncedPhone = {
+      ...phone,
+      id: 'd2',
+      name: 'Synced Phone',
+      relayMailbox: 'mbx2',
+      relayReady: true,
+    };
+    const { fake, r } = mount({
+      state: {
+        ...on,
+        devices: [unsyncedPhone],
+        relay: {
+          enabled: true,
+          url: 'wss://relay.example.com',
+          hasAccessSecret: false,
+          workers: 1,
+          online: 1,
+          ready: 0,
+          lastError: '',
+        },
+      },
+    });
+    const badges1 = await r.findAllByTestId('mobile-device-remote-badge');
+    expect(badges1[0]!.textContent).toBe('待同步中继');
+    expect((await r.findByTestId('mobile-relay-status')).textContent).toContain(
+      '还有 1 台手机没拿到中继地址',
+    );
+    expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：待手机同步');
+
+    await fake.emit('mobileCp.changed', {
+      ...on,
+      devices: [syncedPhone],
+      relay: {
+        enabled: true,
+        url: 'wss://relay.example.com',
+        hasAccessSecret: false,
+        workers: 1,
+        online: 1,
+        ready: 1,
+        lastError: '',
+      },
+    });
+    await waitFor(() =>
+      expect(r.getByTestId('mobile-device-remote-badge').textContent).toBe('外网可用'),
+    );
+    expect(r.getByTestId('mobile-route-remote').textContent).toBe('外网：经中继可用');
+
+    fireEvent.click(await r.findByTestId('mobile-pair-open'));
+    const zoomBtn = await r.findByTestId('mobile-pairing-qr-zoom');
+    fireEvent.click(zoomBtn);
+    expect(await r.findByTestId('mobile-pairing-qr-large')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(r.queryByTestId('mobile-pairing-qr-large')).toBeNull());
+    expect(r.getByTestId('mobile-pair-modal')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(r.queryByTestId('mobile-pair-modal')).toBeNull());
+  });
+
+  it('已开启中继（无错误）时中继与自建通道 Disclosure 默认收起，点击各自标题可展开/收起，且不显示冗余已连接文案', async () => {
+    const { r } = mount({
+      state: {
+        ...on,
+        devices: [{ ...phone, relayMailbox: 'mbx1', relayReady: true }],
+        relay: {
+          enabled: true,
+          url: 'wss://relay.example.com',
+          hasAccessSecret: true,
+          workers: 1,
+          online: 1,
+          ready: 1,
+          lastError: '',
+        },
+      },
+    });
+    await r.findByTestId('mobile-relay-disclosure');
+    expect(r.queryByTestId('mobile-relay-status')).toBeNull();
+    expect(r.container.textContent).not.toContain('在外面也能连上这台电脑');
+    const relayBadge = r.getByTestId('mobile-relay-configured-badge');
+    expect(relayBadge.textContent).toBe('已配置');
+    expect(relayBadge.getAttribute('data-tone')).toBe('success');
+    expect(r.queryByTestId('mobile-tunnel-configured-badge')).toBeNull();
+
+    const relayDisc = disclosureParts(r, 'mobile-relay-disclosure');
+    const tunnelDisc = disclosureParts(r, 'mobile-tunnel-disclosure');
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(relayDisc.body.hidden).toBe(true);
+    expect(tunnelDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(tunnelDisc.body.hidden).toBe(true);
+
+    fireEvent.click(relayDisc.toggle);
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(relayDisc.body.hidden).toBe(false);
+    expect(tunnelDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(relayDisc.toggle);
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(relayDisc.body.hidden).toBe(true);
+  });
+
+  it('中继存在连接错误时中继 Disclosure 默认保持展开便于排查', async () => {
+    const { r } = mount({
+      state: {
+        ...on,
+        devices: [{ ...phone, relayMailbox: 'mbx1', relayReady: true }],
+        relay: {
+          enabled: true,
+          url: 'wss://relay.example.com',
+          hasAccessSecret: false,
+          workers: 1,
+          online: 0,
+          lastError: 'timeout',
+        },
+      },
+    });
+    await r.findByTestId('mobile-relay-disclosure');
+    const relayBadge = r.getByTestId('mobile-relay-configured-badge');
+    expect(relayBadge.textContent).toBe('已配置');
+    expect(relayBadge.getAttribute('data-tone')).toBe('warning');
+    const relayDisc = disclosureParts(r, 'mobile-relay-disclosure');
+    expect(relayDisc.toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(relayDisc.body.hidden).toBe(false);
+    expect(r.getByTestId('mobile-relay-status').textContent).toContain('连不上中继服务器');
   });
 });

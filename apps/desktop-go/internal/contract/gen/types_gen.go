@@ -34752,6 +34752,7 @@ type MobileCpCancelPairingOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -34768,7 +34769,7 @@ func (x *MobileCpCancelPairingOutputDevicesItem) UnmarshalJSON(data []byte) erro
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -34807,7 +34808,9 @@ type MobileCpCancelPairingOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -34824,7 +34827,7 @@ func (x *MobileCpCancelPairingOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -35099,6 +35102,7 @@ type MobileCpCancelShortCodeOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -35115,7 +35119,7 @@ func (x *MobileCpCancelShortCodeOutputDevicesItem) UnmarshalJSON(data []byte) er
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -35154,7 +35158,9 @@ type MobileCpCancelShortCodeOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -35171,7 +35177,7 @@ func (x *MobileCpCancelShortCodeOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -35450,6 +35456,7 @@ type MobileCpConfirmPairOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -35466,7 +35473,7 @@ func (x *MobileCpConfirmPairOutputDevicesItem) UnmarshalJSON(data []byte) error 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -35505,7 +35512,9 @@ type MobileCpConfirmPairOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -35522,7 +35531,7 @@ func (x *MobileCpConfirmPairOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -35734,6 +35743,7 @@ type MobileCpPairingLinkOutput struct {
 	Url       string                     `json:"url"`
 	ExpiresIn float64                    `json:"expiresIn"`
 	QrDataUrl *string                    `json:"qrDataUrl,omitempty"`
+	ViaRelay  *bool                      `json:"viaRelay,omitempty"`
 	Extra     map[string]json.RawMessage `json:"-"`
 }
 
@@ -35750,7 +35760,7 @@ func (x *MobileCpPairingLinkOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "url", "expiresIn", "qrDataUrl":
+			case "url", "expiresIn", "qrDataUrl", "viaRelay":
 				delete(raw, k)
 			}
 		}
@@ -35854,6 +35864,7 @@ type MobileCpRejectPairOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -35870,7 +35881,7 @@ func (x *MobileCpRejectPairOutputDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -35909,7 +35920,9 @@ type MobileCpRejectPairOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -35926,7 +35939,7 @@ func (x *MobileCpRejectPairOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -36205,6 +36218,7 @@ type MobileCpRevokeDeviceOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -36221,7 +36235,7 @@ func (x *MobileCpRevokeDeviceOutputDevicesItem) UnmarshalJSON(data []byte) error
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -36260,7 +36274,9 @@ type MobileCpRevokeDeviceOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -36277,7 +36293,7 @@ func (x *MobileCpRevokeDeviceOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -36556,6 +36572,7 @@ type MobileCpSetAdvertisedHostOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -36572,7 +36589,7 @@ func (x *MobileCpSetAdvertisedHostOutputDevicesItem) UnmarshalJSON(data []byte) 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -36611,7 +36628,9 @@ type MobileCpSetAdvertisedHostOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -36628,7 +36647,7 @@ func (x *MobileCpSetAdvertisedHostOutputRelay) UnmarshalJSON(data []byte) error 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -36907,6 +36926,7 @@ type MobileCpSetAllowPhoneOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -36923,7 +36943,7 @@ func (x *MobileCpSetAllowPhoneOutputDevicesItem) UnmarshalJSON(data []byte) erro
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -36962,7 +36982,9 @@ type MobileCpSetAllowPhoneOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -36979,7 +37001,7 @@ func (x *MobileCpSetAllowPhoneOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -37258,6 +37280,7 @@ type MobileCpSetDiscoverableOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -37274,7 +37297,7 @@ func (x *MobileCpSetDiscoverableOutputDevicesItem) UnmarshalJSON(data []byte) er
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -37313,7 +37336,9 @@ type MobileCpSetDiscoverableOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -37330,7 +37355,7 @@ func (x *MobileCpSetDiscoverableOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -37611,6 +37636,7 @@ type MobileCpSetPushOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -37627,7 +37653,7 @@ func (x *MobileCpSetPushOutputDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -37666,7 +37692,9 @@ type MobileCpSetPushOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -37683,7 +37711,7 @@ func (x *MobileCpSetPushOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -37964,6 +37992,7 @@ type MobileCpSetRelayOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -37980,7 +38009,7 @@ func (x *MobileCpSetRelayOutputDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -38019,7 +38048,9 @@ type MobileCpSetRelayOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -38036,7 +38067,7 @@ func (x *MobileCpSetRelayOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -38363,6 +38394,7 @@ type MobileCpStateOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -38379,7 +38411,7 @@ func (x *MobileCpStateOutputDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -38418,7 +38450,9 @@ type MobileCpStateOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -38435,7 +38469,7 @@ func (x *MobileCpStateOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -38710,6 +38744,7 @@ type MobileCpTestPushOutputDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -38726,7 +38761,7 @@ func (x *MobileCpTestPushOutputDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -38765,7 +38800,9 @@ type MobileCpTestPushOutputRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -38782,7 +38819,7 @@ func (x *MobileCpTestPushOutputRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}
@@ -60544,6 +60581,7 @@ type EventMobileCpChangedDevicesItem struct {
 	CreatedAt    float64                    `json:"createdAt"`
 	LastSeenAt   float64                    `json:"lastSeenAt"`
 	RelayMailbox *string                    `json:"relayMailbox,omitempty"`
+	RelayReady   *bool                      `json:"relayReady,omitempty"`
 	Extra        map[string]json.RawMessage `json:"-"`
 }
 
@@ -60560,7 +60598,7 @@ func (x *EventMobileCpChangedDevicesItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox":
+			case "id", "name", "createdAt", "lastSeenAt", "relayMailbox", "relayReady":
 				delete(raw, k)
 			}
 		}
@@ -60599,7 +60637,9 @@ type EventMobileCpChangedRelay struct {
 	HasAccessSecret bool                       `json:"hasAccessSecret"`
 	Workers         float64                    `json:"workers"`
 	Online          float64                    `json:"online"`
+	Ready           *float64                   `json:"ready,omitempty"`
 	LastError       string                     `json:"lastError"`
+	PairingOnline   *bool                      `json:"pairingOnline,omitempty"`
 	Extra           map[string]json.RawMessage `json:"-"`
 }
 
@@ -60616,7 +60656,7 @@ func (x *EventMobileCpChangedRelay) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "url", "hasAccessSecret", "workers", "online", "lastError":
+			case "enabled", "url", "hasAccessSecret", "workers", "online", "ready", "lastError", "pairingOnline":
 				delete(raw, k)
 			}
 		}

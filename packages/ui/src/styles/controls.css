@@ -197,6 +197,9 @@
   flex: none;
   transition: transform var(--cd-duration-fast) var(--cd-ease);
 }
+.cd-disclosure__body[hidden] {
+  display: none !important;
+}
 .cd-disclosure[data-open] > .cd-disclosure__summary .cd-disclosure__chevron {
   transform: rotate(90deg);
 }

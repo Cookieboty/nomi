@@ -13,13 +13,14 @@ import {
   selectError,
   selectBusyHere,
   selectStreamingHere,
+  selectViewConvoId,
   useAiChatActions,
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
 import { useManagedRuntime } from '../../contexts/ManagedRuntimeContext';
 import { useComposerDraftBinding } from '../../hooks/useComposerDraftBinding';
 import { useNextDelegate } from '../../hooks/useNextDelegate';
-import { useNextSwarm } from '../../hooks/useSwarm';
+import { useNextSwarm, useSwarmJoinables } from '../../hooks/useSwarm';
 import { SHARED_UNSENT, createComposerDraftStore } from '../../services/composerDrafts';
 import {
   delegateClient,
@@ -31,7 +32,7 @@ import { currentVision } from '../../services/modelCapability';
 import { gatewayStateSnapshot } from '../../services/nomiModel';
 import { type ImageAttachment } from '../../services/screenClient';
 import { useShortcutBindings } from '../../services/shortcuts';
-import { addPendingSwarmPeer, setNextSwarm, toggleNextSwarm } from '../../services/swarmClient';
+import { addPendingSwarmPeer, setNextSwarm, swarmClient } from '../../services/swarmClient';
 import { acpCommandsToSlashCommands } from '../../slash/acpCommands';
 import { agentArgQuery, filterAgents, type AgentOption } from '../../slash/agentComplete';
 import {
@@ -54,6 +55,10 @@ import {
   insertPathToken,
   type FilePathDragPayload,
 } from '../../utils/filePathDrag';
+import {
+  editJoinableRolePrompt,
+  toggleJoinableWithRolePrompt,
+} from '../../utils/joinableRolePrompt';
 import { PermissionTip } from '../EndpointControls';
 import { ErrorHint } from '../ErrorHint';
 import { ComposerChangesPill } from '../SessionWorkspace/ComposerChangesPill';
@@ -276,6 +281,8 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const isLoading = useAiChatSelector(selectBusyHere);
   const streaming = useAiChatSelector(selectStreamingHere);
   const chatError = useAiChatSelector(selectError);
+  const viewConvoId = useAiChatSelector(selectViewConvoId);
+  const swarmJoinables = useSwarmJoinables();
   // 知识库问答模式（Ctrl/Cmd+Shift+K 切换），记住上次的选择
   // `/cli 名字`：下一个需求交给哪个 agent（输入栏上的 chip，点 × 取消）
   const nextDelegate = useNextDelegate();
@@ -611,8 +618,10 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const atToken = atPathToken(message, caret);
   const chatState = chatStore.get();
   const curIpc = chatState?.ipcClient;
-  const curConvoId = chatState?.viewConvoId ?? curIpc?.currentConversationId?.();
+  const curConvoId = viewConvoId ?? curIpc?.currentConversationId?.();
   const curMeta = curConvoId ? curIpc?.conversationStore?.()?.get(curConvoId) : undefined;
+  const curJoinableEntry = curConvoId ? swarmJoinables.get(curConvoId) : undefined;
+  const canToggleJoinable = Boolean(delegate && curConvoId && swarmClient.available());
   const curProjectId = typeof curMeta?.projectId === 'string' ? curMeta.projectId : undefined;
   const atCandidateReady =
     atToken !== null && !slashOpen && !agentOpen && !modelOpen && atClosed !== message;
@@ -911,10 +920,33 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           onClearDelegate={() => setNextDelegate(null)}
           showTopologyToggle={Boolean(delegate && delegateClient.available())}
           swarmActive={Boolean(delegate && nextSwarm)}
-          onToggleSwarm={() => {
-            toggleNextSwarm();
+          onSelectSwarm={(enabled) => {
+            setNextSwarm(enabled ? { preferredCLIs: [] } : null);
             requestAnimationFrame(() => textareaRef.current?.focus());
           }}
+          joinable={Boolean(curJoinableEntry)}
+          joinableRolePrompt={curJoinableEntry?.rolePrompt}
+          onToggleJoinable={
+            canToggleJoinable
+              ? () => {
+                  void toggleJoinableWithRolePrompt({
+                    conversationId: curConvoId!,
+                    currentJoinable: Boolean(curJoinableEntry),
+                    currentRolePrompt: curJoinableEntry?.rolePrompt,
+                  }).catch(() => undefined);
+                }
+              : undefined
+          }
+          onEditJoinableRole={
+            canToggleJoinable && curJoinableEntry
+              ? () => {
+                  void editJoinableRolePrompt({
+                    conversationId: curConvoId!,
+                    currentRolePrompt: curJoinableEntry.rolePrompt,
+                  }).catch(() => undefined);
+                }
+              : undefined
+          }
           compact={compact}
           modelControl={modelControl}
           endpointTab={endpointTab}

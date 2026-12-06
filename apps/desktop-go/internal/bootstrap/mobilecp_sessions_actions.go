@@ -220,6 +220,10 @@ func (m *mobilecpSessionSource) Cancel(ctx context.Context, id string) error {
 			}
 			return mobilecp.ErrSessionNotFound
 		}
+		if m.store != nil && !m.store.IsManaged(cid) && m.abortUnmanagedChat != nil {
+			m.abortUnmanagedChat(cid)
+			return nil
+		}
 		_, err := m.runtimes.Cancel(ctx, cid)
 		return err
 	case strings.HasPrefix(id, mobilecpTabPrefix):

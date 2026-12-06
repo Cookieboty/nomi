@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../core/log.dart';
 import 'format.dart';
 import 'icons.dart';
 import 'strings.dart';
@@ -14,7 +15,12 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  final _controller = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.normal,
+    cameraResolution: const Size(1920, 1080),
+    autoZoom: true,
+  );
   bool _done = false;
 
   @override
@@ -27,11 +33,14 @@ class _ScanScreenState extends State<ScanScreen> {
     if (_done) return;
     for (final b in capture.barcodes) {
       final v = b.rawValue;
-      if (v != null && tryPairLink(v) != null) {
+      if (v == null) continue;
+      if (tryPairLink(v) != null) {
+        coreLog('scan: matched pairing QR');
         _done = true;
         Navigator.of(context).pop(v.trim());
         return;
       }
+      coreLog('scan: ignored QR len=${v.length}');
     }
   }
 
@@ -46,12 +55,15 @@ class _ScanScreenState extends State<ScanScreen> {
         MobileScanner(
           controller: _controller,
           onDetect: _onDetect,
-          errorBuilder: (context, error) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(Space.x6),
-              child: Text(s.cameraUnavailable, textAlign: TextAlign.center, style: t.callout.copyWith(color: fg)),
-            ),
-          ),
+          errorBuilder: (context, error) {
+            coreLog('scan: camera error ${error.errorCode.name}');
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(Space.x6),
+                child: Text(s.cameraUnavailable, textAlign: TextAlign.center, style: t.callout.copyWith(color: fg)),
+              ),
+            );
+          },
         ),
         const CustomPaint(painter: _Viewfinder()),
         SafeArea(

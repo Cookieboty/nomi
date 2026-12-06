@@ -126,25 +126,50 @@ type RelayStatus struct {
 	Workers int `json:"workers"`
 	// Online：其中已经连上自己邮箱的数量（连上邮箱 ≠ 手机在线：手机来了才会建会话）
 	Online int `json:"online"`
+	// Ready：手机端已同步当前中继地址、离网后可以直接连到中继的设备数
+	Ready int `json:"ready"`
 	// LastError：最近一次连不上的类别（"auth rejected" / "mailbox capacity" / "timeout" / "http 404" …），没有 = ""
 	LastError string `json:"lastError"`
+	// PairingOnline：当前正在等待扫码配对的临时中继通道是否已连上
+	PairingOnline bool `json:"pairingOnline"`
 }
 
-// refreshRelay：把中继连接对齐到现在的设置与设备。可重复调用：多退少补。
+const pairingWorkerPrefix = "pair:"
+
+// relayTarget：中继调度表里的一个目标（已配对设备，或当前配对二维码的一次性临时通道）
+type relayTarget struct {
+	id      string
+	dev     Device
+	pairing bool
+	key     []byte
+}
+
+// refreshRelay：把中继连接对齐到现在的设置、设备与进行中的配对。可重复调用：多退少补。
 //
 // 该有中继连接 = 允许手机连接 && 没 Stop && 中继开着且有地址；每台有 relayMailbox、钥匙串里有 relayKey
-// 的设备一条。设备撤了 / 开关关了 / 中继关了 = 叫停对应的 worker（它关 socket 并断开上面的逻辑连接）。
+// 的设备一条；如果有进行中且带中继密钥的配对二维码，再加一条临时配对连接（"pair:<mailbox>"）。
 //
 // 只看 s.enabled / s.stopped / s.relay 三个字段，不持有 s.mu（SetAllowPhone / Stop 在不拿锁的地方调）。
 func (s *Service) refreshRelay() {
-	want := map[string]Device{}
+	want := map[string]relayTarget{}
 	s.mu.Lock()
 	desired := s.enabled && !s.stopped && s.relay.Enabled && s.relay.URL != ""
 	s.mu.Unlock()
 	if desired {
 		for _, dev := range s.devices.list() {
 			if dev.ID != "" && dev.RelayMailbox != "" {
-				want[dev.ID] = dev
+				want[dev.ID] = relayTarget{id: dev.ID, dev: dev}
+			}
+		}
+		if k := s.pairing.relayKeyIfActive(s.now()); len(k) > 0 {
+			if mailbox, _, err := relaycrypto.Derive(k); err == nil {
+				pid := pairingWorkerPrefix + mailbox
+				want[pid] = relayTarget{
+					id:      pid,
+					dev:     Device{ID: pid, RelayMailbox: mailbox},
+					pairing: true,
+					key:     k,
+				}
 			}
 		}
 	}
@@ -164,13 +189,13 @@ func (s *Service) refreshRelay() {
 			delete(sch.status, id)
 		}
 	}
-	for id, dev := range want {
+	for id, target := range want {
 		if _, ok := sch.workers[id]; ok {
 			continue // 已经在连了（设置里的地址会由它自己的下一次重连跟上）
 		}
 		stop := make(chan struct{})
 		sch.workers[id] = stop
-		go s.runRelayWorker(dev, stop)
+		go s.runRelayWorker(target, stop)
 	}
 }
 
@@ -246,14 +271,21 @@ func (s *Service) setRelayStatus(devID string, stop chan struct{}, online bool, 
 	}
 }
 
-// RelayStatus：汇总所有 worker 的状态
+// RelayStatus：汇总所有 worker 的状态（临时配对通道单独报 PairingOnline，不计入 Workers / Online / LastError）
 func (s *Service) RelayStatus() RelayStatus {
 	sch := s.relays()
 	sch.mu.Lock()
 	defer sch.mu.Unlock()
-	out := RelayStatus{Workers: len(sch.workers)}
+	var out RelayStatus
 	for id := range sch.workers {
 		st := sch.status[id]
+		if strings.HasPrefix(id, pairingWorkerPrefix) {
+			if st.online {
+				out.PairingOnline = true
+			}
+			continue
+		}
+		out.Workers++
 		if st.online {
 			out.Online++
 		} else if st.errText != "" && out.LastError == "" {
@@ -293,11 +325,11 @@ func relayKey(devID string) []byte {
 
 // ---- worker ----
 
-// runRelayWorker：一台设备的中继连接。连上 → 读帧直到断开 → 退避重连，直到 stop。
-func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
+// runRelayWorker：一台设备（或临时配对通道）的中继连接。连上 → 读帧直到断开 → 退避重连，直到 stop。
+func (s *Service) runRelayWorker(t relayTarget, stop chan struct{}) {
 	backoffMin, backoffMax, stableAfter := relayTiming()
 	backoff := backoffMin
-	prefix := mailboxPrefix(dev.RelayMailbox)
+	prefix := mailboxPrefix(t.dev.RelayMailbox)
 	for {
 		select {
 		case <-stop:
@@ -305,7 +337,12 @@ func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
 		default:
 		}
 		enabled, url := s.relaySettingsSnapshot()
-		key := relayKey(dev.ID)
+		var key []byte
+		if t.pairing {
+			key = t.key
+		} else {
+			key = relayKey(t.dev.ID)
+		}
 		if !enabled || url == "" || key == nil {
 			// 设置变了 / 钥匙串里没有 key：等调度叫停，不空转
 			if cont, _ := s.waitRelay(stop, backoffMin); !cont {
@@ -313,12 +350,12 @@ func (s *Service) runRelayWorker(dev Device, stop chan struct{}) {
 			}
 			continue
 		}
-		w := &relayConn{s: s, dev: dev, key: key, prefix: prefix, wire: relayDefaultWire, stop: stop}
+		w := &relayConn{s: s, dev: t.dev, key: key, prefix: prefix, pairing: t.pairing, wire: relayDefaultWire, stop: stop}
 		w.serve(url, stop)
 		if time.Since(w.started) >= stableAfter || errors.Is(w.lastErr(), errRelayAuth) {
 			backoff = backoffMin // 连得够久 = 连接是健康的；认证被拒 = 从最短开始（修好设置后很快回来）
 		}
-		cont, nudged := s.waitRelay(stop, jitterBackoff(backoff, dev.RelayMailbox))
+		cont, nudged := s.waitRelay(stop, jitterBackoff(backoff, t.dev.RelayMailbox))
 		if !cont {
 			return
 		}
@@ -361,12 +398,13 @@ func jitterBackoff(d time.Duration, seed string) time.Duration {
 
 // relayConn：一条中继 socket 与它上面现在那一个逻辑连接。
 type relayConn struct {
-	s      *Service
-	dev    Device
-	key    []byte
-	prefix string // 日志用（邮箱前 6 个字符）
-	wire   relayWire
-	stop   chan struct{} // 这个 worker 的叫停通道（报状态时认 worker 用）
+	s       *Service
+	dev     Device
+	key     []byte
+	prefix  string // 日志用（邮箱前 6 个字符）
+	pairing bool   // true = 二维码配对期间的一次性临时连接（只允许 pair.complete）
+	wire    relayWire
+	stop    chan struct{} // 这个 worker 的叫停通道（报状态时认 worker 用）
 
 	// started / werr：worker 在 serve 返回之后读。serve 返回时它的 goroutine（逻辑连接的 loop、
 	// 叫停的监听）都已经退出；werr 只在没有读写并发时写。
@@ -593,8 +631,12 @@ func (w *relayConn) startSession(ctx context.Context, ws *websocket.Conn, phoneS
 	}
 	lctx, lcancel := context.WithCancel(ctx)
 	mt := &relayTransport{w: w, sess: sess, in: make(chan []byte, relayInbox), closed: make(chan struct{}), cancel: lcancel}
+	devID := w.dev.ID
+	if w.pairing {
+		devID = ""
+	}
 	c := &conn{
-		s: w.s, t: mt, reason: relayReason, relay: true, relayDevID: w.dev.ID,
+		s: w.s, t: mt, reason: relayReason, relay: true, relayPairing: w.pairing, relayDevID: devID,
 		ctx: lctx, cancel: lcancel,
 	}
 

@@ -7,11 +7,11 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
-// ErrQRTooLong：内容超过二维码（byte 模式，版本 40，纠错等级 M）能放下的字节数。
+// ErrQRTooLong：内容超过二维码（byte 模式，版本 40，纠错等级 L）能放下的字节数。
 var ErrQRTooLong = errors.New("qr: content too long")
 
 // qrNew / qrPNG：抽成变量只为测试里覆盖「超长」分支（库只回一句固定错误文本）。
-var qrNew = func(text string) (*qrcode.QRCode, error) { return qrcode.New(text, qrcode.Medium) }
+var qrNew = func(text string) (*qrcode.QRCode, error) { return qrcode.New(text, qrcode.Low) }
 
 var qrPNG = func(q *qrcode.QRCode, size int) ([]byte, error) { return q.PNG(size) }
 

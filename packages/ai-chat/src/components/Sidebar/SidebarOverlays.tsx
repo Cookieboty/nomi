@@ -3,9 +3,7 @@ import { MAX_RESULTS } from '../../hooks/useHistorySearchIndex';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
 import type { Project } from '../../services/projects';
-import { swarmClient, type SwarmJoinableSession } from '../../services/swarmClient';
 import { isInteractiveOnly } from '../../utils/cliCaps';
-import { toggleJoinableWithRolePrompt } from '../../utils/joinableRolePrompt';
 import { ConversationMenu } from '../ConversationMenu';
 import { ProjectDialog } from '../ProjectDialog';
 
@@ -108,7 +106,6 @@ interface SidebarOverlaysProps {
   doneIds: Set<string>;
   /** Nomi 会话最近一轮结束状态 */
   outcomes?: Readonly<Record<string, ConvoOutcome>>;
-  swarmJoinables?: ReadonlyMap<string, SwarmJoinableSession>;
   onForkRequest?: (id: string) => void;
   onExportRequest?: (id: string) => void;
   startRename: (id: string) => void;
@@ -168,7 +165,6 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
   runningIds,
   doneIds,
   outcomes,
-  swarmJoinables,
   onForkRequest,
   onExportRequest,
   startRename,
@@ -233,17 +229,6 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
             onRename={() => startRename(ctx.id)}
             onPin={meta ? () => togglePin(ctx.id) : undefined}
             pinned={Boolean(meta?.pinnedAt)}
-            joinable={Boolean(swarmJoinables?.has(ctx.id))}
-            onToggleJoinable={
-              meta && !meta.tabId && swarmClient.available()
-                ? () =>
-                    void toggleJoinableWithRolePrompt({
-                      conversationId: ctx.id,
-                      currentJoinable: Boolean(swarmJoinables?.has(ctx.id)),
-                      currentRolePrompt: swarmJoinables?.get(ctx.id)?.rolePrompt,
-                    }).catch(() => undefined)
-                : undefined
-            }
             onFork={
               meta && isInteractiveOnly(meta.backend) ? undefined : () => onForkRequest?.(ctx.id)
             }

@@ -163,14 +163,16 @@ class SwarmMobileInboxBanner extends StatelessWidget {
               children: [
                 TextButton(
                   key: Key('mobile-inbox-dismiss-${note.id}'),
+                  style: CardButtonStyles.ghost(context, compact: true),
                   onPressed: busy ? null : () => onDismiss(note),
-                  child: Text(s.swarmInboxDismissBtn),
+                  child: CardButtonLabel(label: s.swarmInboxDismissBtn),
                 ),
                 const SizedBox(width: Space.x1_5),
                 FilledButton(
                   key: Key('mobile-inbox-wake-${note.id}'),
+                  style: CardButtonStyles.primary(context, compact: true),
                   onPressed: busy ? null : () => onWake(note),
-                  child: Text(s.swarmInboxWakeBtn),
+                  child: CardButtonLabel(label: s.swarmInboxWakeBtn),
                 ),
               ],
             ),

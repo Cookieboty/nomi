@@ -1,9 +1,13 @@
 package airouter
 
 import (
+	"context"
+	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
+	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 )
 
@@ -40,5 +44,71 @@ func TestAbortConversation(t *testing.T) {
 	h.AbortConversation("") // 没有对话 id：什么都不做
 	if h.aborts["r3"].aborted() {
 		t.Fatal("empty conversation must not abort anything")
+	}
+}
+
+func TestOnStreamEventAgentStreamAndFiltering(t *testing.T) {
+	p := &textProvider{
+		chunks: []blm.ChatChunk{
+			{Type: "reasoning", Content: "plan", Phase: "start"},
+			{Type: "delta", Content: "hello"},
+			{Type: "done", FinishReason: "stop"},
+		},
+	}
+	h := textHandlers(p)
+	var mu sync.Mutex
+	var got []StreamEvent
+	h.OnStreamEvent(func(ev StreamEvent) {
+		mu.Lock()
+		got = append(got, ev)
+		mu.Unlock()
+	})
+
+	// 1. 普通 Nomi 主对话（agentStream + role="chat"）应依次触发 start -> chunk... -> done
+	rawMain, _ := json.Marshal(map[string]any{
+		"role":     "chat",
+		"reqId":    "req-main",
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+		"extra":    map[string]any{"conversationId": "c_unmanaged"},
+	})
+	if err := h.chatStream(context.Background(), "agentStream", rawMain, func(any) error { return nil }); err != nil {
+		t.Fatalf("main chatStream error: %v", err)
+	}
+
+	// 2. sideChat: true 与 role="summary" 不得触发事件
+	rawSide, _ := json.Marshal(map[string]any{
+		"role":     "chat",
+		"reqId":    "req-side",
+		"messages": []any{map[string]any{"role": "user", "content": "side"}},
+		"extra":    map[string]any{"conversationId": "c_unmanaged", "sideChat": true},
+	})
+	if err := h.chatStream(context.Background(), "agentStream", rawSide, func(any) error { return nil }); err != nil {
+		t.Fatalf("side chatStream error: %v", err)
+	}
+	rawSummary, _ := json.Marshal(map[string]any{
+		"role":     "summary",
+		"reqId":    "req-sum",
+		"messages": []any{map[string]any{"role": "user", "content": "sum"}},
+		"extra":    map[string]any{"conversationId": "c_unmanaged"},
+	})
+	if err := h.chatStream(context.Background(), "stream", rawSummary, func(any) error { return nil }); err != nil {
+		t.Fatalf("summary chatStream error: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 5 {
+		t.Fatalf("got %d stream events, want 5 (start + 3 chunks + done): %+v", len(got), got)
+	}
+	if got[0].Kind != "start" || got[0].ConversationID != "c_unmanaged" || got[0].ReqID != "req-main" {
+		t.Fatalf("unexpected first event: %+v", got[0])
+	}
+	if got[1].Kind != "chunk" || got[1].Chunk.Type != "reasoning" ||
+		got[2].Kind != "chunk" || got[2].Chunk.Type != "delta" ||
+		got[3].Kind != "chunk" || got[3].Chunk.Type != "done" {
+		t.Fatalf("unexpected chunk events: %+v", got[1:4])
+	}
+	if got[4].Kind != "done" || got[4].ReqID != "req-main" {
+		t.Fatalf("unexpected terminal event: %+v", got[4])
 	}
 }

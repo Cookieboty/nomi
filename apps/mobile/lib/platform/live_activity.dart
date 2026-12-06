@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
@@ -100,6 +101,7 @@ class LiveActivityController {
     client.changed.listen(_recompute);
     prefs.changed.listen(_recompute);
     _recompute();
+    unawaited(refreshCapabilities());
   }
 
   final NomiClient client;
@@ -113,6 +115,12 @@ class LiveActivityController {
 
   String? _activeSessionId;
   String? get activeSessionId => _activeSessionId;
+
+  bool notificationGranted = true;
+  bool canPostPromoted = false;
+  bool nativeLiveUpdatesSupported = false;
+  bool ignoringBatteryOptimizations = true;
+  bool _autoRequestedPermission = false;
 
   String? _observedStreamId;
   bool _wasActiveOnPlatform = false;
@@ -141,7 +149,82 @@ class LiveActivityController {
   Future<bool> requestPermission() async {
     if (_disposed) return false;
     try {
-      return (await _channel.invokeMethod<Object?>('requestPermission')) == true;
+      final granted = (await _channel.invokeMethod<Object?>('requestPermission')) == true;
+      await refreshCapabilities();
+      return granted;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> refreshCapabilities() async {
+    if (_disposed) return;
+    try {
+      final raw = await _channel.invokeMethod<Object?>('getCapabilities');
+      if (raw is Map) {
+        _applyCapabilities(raw);
+      }
+    } on Object {
+      // Headless widget tests / unsupported platforms: keep defaults.
+    }
+  }
+
+  void _applyCapabilities(Map<Object?, Object?> raw) {
+    final prevGranted = notificationGranted;
+    final nextNotif = raw['notificationGranted'] is bool ? raw['notificationGranted'] as bool : notificationGranted;
+    final nextPromoted = raw['canPostPromoted'] is bool ? raw['canPostPromoted'] as bool : canPostPromoted;
+    final nextNative = raw['nativeLiveUpdates'] is bool ? raw['nativeLiveUpdates'] as bool : nativeLiveUpdatesSupported;
+    final nextBattery = raw['ignoringBatteryOptimizations'] is bool
+        ? raw['ignoringBatteryOptimizations'] as bool
+        : ignoringBatteryOptimizations;
+
+    final diff =
+        nextNotif != notificationGranted ||
+        nextPromoted != canPostPromoted ||
+        nextNative != nativeLiveUpdatesSupported ||
+        nextBattery != ignoringBatteryOptimizations;
+    notificationGranted = nextNotif;
+    canPostPromoted = nextPromoted;
+    nativeLiveUpdatesSupported = nextNative;
+    ignoringBatteryOptimizations = nextBattery;
+    if (diff && !_disposed) {
+      changed.notify();
+    }
+    if (!prevGranted && notificationGranted && _state.active) {
+      syncNow();
+    }
+  }
+
+  Future<void> ensurePermissionIfNeeded() async {
+    if (_disposed || !Platform.isAndroid || !prefs.liveIsland || _autoRequestedPermission) return;
+    await refreshCapabilities();
+    if (_disposed || notificationGranted) return;
+    _autoRequestedPermission = true;
+    await requestPermission();
+  }
+
+  Future<bool> openPromotedSettings() async {
+    if (_disposed) return false;
+    try {
+      return (await _channel.invokeMethod<Object?>('openPromotedSettings')) == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> requestIgnoreBatteryOptimizations() async {
+    if (_disposed) return false;
+    try {
+      return (await _channel.invokeMethod<Object?>('requestIgnoreBatteryOptimizations')) == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> openAppDetailsSettings() async {
+    if (_disposed) return false;
+    try {
+      return (await _channel.invokeMethod<Object?>('openAppDetailsSettings')) == true;
     } on Object {
       return false;
     }
@@ -226,10 +309,10 @@ class LiveActivityController {
     final isEn = prefs.language == 'en';
     final badge = isApproval
         ? (approvals.length > 1
-              ? (isEn ? '${approvals.length} pending' : '待确认 ${approvals.length}')
-              : (isEn ? 'Needs you' : '待确认'))
+              ? (isEn ? 'Approve · ${approvals.length}' : '待确认 · ${approvals.length}')
+              : (isEn ? 'Approve' : '待确认'))
         : (running.length > 1
-              ? (isEn ? '${running.length} running' : '运行中 ${running.length}')
+              ? (isEn ? 'Running · ${running.length}' : '运行中 · ${running.length}')
               : (isEn ? 'Running' : '运行中'));
     final host = client.conn?.hostname ?? '';
     return LiveIslandState(
@@ -266,6 +349,13 @@ class LiveActivityController {
 
   Future<Object?> _handleCall(MethodCall call) async {
     if (_disposed) return null;
+    if (call.method == 'onCapabilitiesChanged') {
+      final args = call.arguments;
+      if (args is Map) {
+        _applyCapabilities(args);
+      }
+      return null;
+    }
     if (call.method == 'onNotificationAction') {
       final args = call.arguments;
       if (args is Map) {

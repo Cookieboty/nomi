@@ -770,6 +770,54 @@ func TestSetRelayPushesRelayUpdatedToLiveConnections(t *testing.T) {
 	}
 }
 
+func TestRelayReadyTrackingAndURLChange(t *testing.T) {
+	shortRelayBackoff(t)
+	hs1, _ := startTestRelay(t)
+	hs2, _ := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	dev := pair(t, s, decodeSecret(t, s))
+
+	// 先在没有手机连线时启用中继 1：邮箱在线但手机端尚未同步到中继地址
+	if err := s.SetRelay(true, relayWSURL(hs1), nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "relay1 worker online", func() bool {
+		return s.RelayStatus().Online == 1
+	})
+	st := s.State()
+	if st.Relay.Workers != 1 || st.Relay.Online != 1 || st.Relay.Ready != 0 {
+		t.Fatalf("before phone sync: workers=%d online=%d ready=%d", st.Relay.Workers, st.Relay.Online, st.Relay.Ready)
+	}
+	if len(st.Devices) != 1 || st.Devices[0].RelayReady {
+		t.Fatalf("expected device RelayReady=false before sync: %+v", st.Devices)
+	}
+
+	// 手机在局域网直连上拉取 relay.info：立即记为已同步
+	c, status := dial(t, s, dev.Token, "")
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("dial %d", status)
+	}
+	defer func() { _ = c.CloseNow() }()
+	if _, code := call(t, c, "ri", "relay.info", nil); code != "" {
+		t.Fatalf("relay.info: %s", code)
+	}
+	st = s.State()
+	if st.Relay.Ready != 1 || len(st.Devices) != 1 || !st.Devices[0].RelayReady {
+		t.Fatalf("after relay.info: ready=%d devs=%+v", st.Relay.Ready, st.Devices)
+	}
+
+	// 换到另一个中继 URL：先断开直连，确认未同步到新 URL 前回到 false
+	_ = c.CloseNow()
+	if err := s.SetRelay(true, relayWSURL(hs2), nil); err != nil {
+		t.Fatal(err)
+	}
+	st = s.State()
+	if st.Relay.Ready != 0 || len(st.Devices) != 1 || st.Devices[0].RelayReady {
+		t.Fatalf("after relay URL change: ready=%d devs=%+v", st.Relay.Ready, st.Devices)
+	}
+}
+
 func TestRelayNudgeWakesBackoffWorker(t *testing.T) {
 	// Long backoff so normal retry would take >10s; nudgeRelay() must wake it immediately.
 	setRelayBackoff(10*time.Second, 20*time.Second, 20*time.Second)
@@ -803,5 +851,304 @@ func TestRelayNudgeWakesBackoffWorker(t *testing.T) {
 	waitFor(t, "nudged desktop mailbox online", func() bool {
 		d, _ := rs.Presence(dev.Relay.Mailbox)
 		return d
+	})
+}
+
+func decodePairPayload(t *testing.T, payload string) PairPayload {
+	t.Helper()
+	b, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		t.Fatalf("decode pair payload: %v", err)
+	}
+	var p PairPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatalf("unmarshal pair payload: %v", err)
+	}
+	return p
+}
+
+func dialPhoneAccess(t *testing.T, wsURL string, cred RelayCredential, access string) *fakePhone {
+	t.Helper()
+	key, err := base64.RawURLEncoding.DecodeString(cred.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailbox, auth, err := relaycrypto.Derive(key)
+	if err != nil || mailbox != cred.Mailbox {
+		t.Fatalf("derive: %v", err)
+	}
+	protos := []string{
+		mobilecprelay.Protocol,
+		"nomi-relay-role." + string(mobilecprelay.RolePhone),
+		"nomi-relay-auth." + auth,
+	}
+	if access != "" {
+		protos = append(protos, "nomi-relay-access."+access)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, wsURL+mobilecprelay.PathPrefix+mailbox, &websocket.DialOptions{
+		Subprotocols:    protos,
+		CompressionMode: websocket.CompressionDisabled,
+	})
+	if err != nil {
+		t.Fatalf("phone dial: %v", err)
+	}
+	t.Cleanup(func() { _ = ws.CloseNow() })
+	ws.SetReadLimit(int64(maxRelayFrameBytes))
+	ph := &fakePhone{t: t, key: key, mailbox: mailbox, ws: ws, ctx: context.Background()}
+
+	frame, salt, err := relaycrypto.NewHandshake(relaycrypto.RolePhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph.write(frame)
+	typ, dFrame, err := ph.read()
+	if err != nil || typ != websocket.MessageBinary || !relaycrypto.IsHandshake(dFrame) {
+		t.Fatalf("desktop handshake: %v (binary=%v)", err, typ == websocket.MessageBinary)
+	}
+	role, dSalt, err := relaycrypto.ParseHandshake(dFrame)
+	if err != nil || role != relaycrypto.RoleDesktop {
+		t.Fatalf("desktop handshake role = %#x, %v", role, err)
+	}
+	ph.sess, err = relaycrypto.NewSession(key, relaycrypto.RolePhone, dSalt, salt, mailbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ph
+}
+
+func TestPairingLinkIncludesRelayWhenEnabled(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, _ := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+
+	resOff, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resOff.ViaRelay {
+		t.Fatal("expected ViaRelay=false when relay is off")
+	}
+	pOff := decodePairPayload(t, resOff.Payload)
+	if pOff.Relay != nil {
+		t.Fatalf("expected nil Relay in payload when relay is off, got %+v", pOff.Relay)
+	}
+
+	secret := "pair-access-secret"
+	if err := s.SetRelay(true, relayWSURL(hs), &secret); err != nil {
+		t.Fatal(err)
+	}
+	resOn, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resOn.ViaRelay {
+		t.Fatal("expected ViaRelay=true when relay is enabled")
+	}
+	pOn := decodePairPayload(t, resOn.Payload)
+	if pOn.Relay == nil {
+		t.Fatal("expected non-nil Relay in payload when relay is enabled")
+	}
+	if pOn.Relay.URL != relayWSURL(hs) || pOn.Relay.Access != secret {
+		t.Fatalf("unexpected PairRelay: %+v", pOn.Relay)
+	}
+	rawKey, err := relaycrypto.DerivePairingKey(pOn.Secret)
+	if err != nil || len(rawKey) != relaycrypto.KeySize {
+		t.Fatalf("derive relay key from pairing secret: err=%v len=%d", err, len(rawKey))
+	}
+	waitFor(t, "pairing relay online", func() bool {
+		return s.RelayStatus().PairingOnline && s.RelayStatus().Workers == 0
+	})
+}
+
+func TestPairOverRelay(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, rs := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	if err := s.SetRelay(true, relayWSURL(hs), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := decodePairPayload(t, res.Payload)
+	if p.Relay == nil {
+		t.Fatal("expected relay in payload")
+	}
+	rawKey, err := relaycrypto.DerivePairingKey(p.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairKeyB64 := base64.RawURLEncoding.EncodeToString(rawKey)
+	pairMailbox, _, err := relaycrypto.Derive(rawKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "pairing worker connected", func() bool {
+		d, _ := rs.Presence(pairMailbox)
+		return d && s.RelayStatus().PairingOnline && s.RelayStatus().Workers == 0
+	})
+
+	ph := dialPhoneAccess(t, p.Relay.URL, RelayCredential{Key: pairKeyB64, Mailbox: pairMailbox}, p.Relay.Access)
+	raw, code := ph.call("p1", "pair.complete", map[string]any{"secret": p.Secret, "name": "Relay Phone"})
+	if code != "" {
+		t.Fatalf("pair.complete over relay failed: %s", code)
+	}
+	var out PairResult
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Device.ID == "" || !strings.HasPrefix(out.Token, "nomi-dev-") || out.Relay.Key == "" || out.Relay.Mailbox == "" {
+		t.Fatalf("unexpected pair result: %+v", out)
+	}
+	if out.Relay.Mailbox == pairMailbox {
+		t.Fatal("permanent device mailbox must differ from one-time pairing mailbox")
+	}
+	if !out.Device.RelayReady {
+		t.Fatal("expected RelayReady=true when paired via QR with relay enabled")
+	}
+
+	// 临时配对 worker 退出，只剩新配对设备的 worker
+	waitFor(t, "pairing worker replaced by device worker", func() bool {
+		dPair, _ := rs.Presence(pairMailbox)
+		dDev, _ := rs.Presence(out.Relay.Mailbox)
+		st := s.RelayStatus()
+		return !dPair && dDev && s.relayLive() == 1 && st.Workers == 1 && st.Online == 1 && !st.PairingOnline
+	})
+	if st := s.State(); st.Relay.Ready != 1 || len(st.Devices) != 1 || !st.Devices[0].RelayReady {
+		t.Fatalf("unexpected relay ready state after relay pair: ready=%d devs=%+v", st.Relay.Ready, st.Devices)
+	}
+
+	// 新设备用自己的 token 经永久中继连上来
+	ph2 := dialPhone(t, relayWSURL(hs), out.Relay)
+	if _, code := ph2.call("a1", relayAuthMethod, map[string]any{"token": out.Token}); code != "" {
+		t.Fatalf("relay.auth: %s", code)
+	}
+	h := ph2.hello()
+	if h.Reachability != relayReason {
+		t.Fatalf("reachability = %q, want %q", h.Reachability, relayReason)
+	}
+}
+
+func TestRelayPairingConnRejectsOtherMethods(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, rs := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	if err := s.SetRelay(true, relayWSURL(hs), nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := decodePairPayload(t, res.Payload)
+	rawKey, _ := relaycrypto.DerivePairingKey(p.Secret)
+	pairKeyB64 := base64.RawURLEncoding.EncodeToString(rawKey)
+	pairMailbox, _, _ := relaycrypto.Derive(rawKey)
+	waitFor(t, "pairing worker connected", func() bool {
+		d, _ := rs.Presence(pairMailbox)
+		return d
+	})
+
+	ph := dialPhoneAccess(t, p.Relay.URL, RelayCredential{Key: pairKeyB64, Mailbox: pairMailbox}, p.Relay.Access)
+	for _, tc := range []struct {
+		id     string
+		method string
+		params any
+	}{
+		{"m1", "hello", nil},
+		{"m2", relayAuthMethod, map[string]any{"token": "nomi-dev-fake"}},
+		{"m3", "pair.offer", map[string]any{"code": "AAAA-BBBB", "name": "x"}},
+	} {
+		if _, code := ph.call(tc.id, tc.method, tc.params); code == "" {
+			t.Fatalf("expected error for %s on pairing relay connection", tc.method)
+		}
+	}
+}
+
+func TestCancelPairingStopsPairingRelay(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, rs := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	if err := s.SetRelay(true, relayWSURL(hs), nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := decodePairPayload(t, res.Payload)
+	rawKey, _ := relaycrypto.DerivePairingKey(p.Secret)
+	pairMailbox, _, _ := relaycrypto.Derive(rawKey)
+	waitFor(t, "pairing worker connected", func() bool {
+		d, _ := rs.Presence(pairMailbox)
+		return d && s.relayLive() == 1
+	})
+
+	s.CancelPairing()
+	waitFor(t, "pairing worker stopped after CancelPairing", func() bool {
+		d, _ := rs.Presence(pairMailbox)
+		return !d && s.relayLive() == 0 && !s.RelayStatus().PairingOnline
+	})
+
+	// 再次开启配对，然后 SetRelay 换地址：进行中的配对必须作废（PairingOpen=false）
+	if _, err := s.PairingLinkInfo(); err != nil {
+		t.Fatal(err)
+	}
+	if !s.State().PairingOpen {
+		t.Fatal("expected PairingOpen=true")
+	}
+	hs2, _ := startTestRelay(t)
+	if err := s.SetRelay(true, relayWSURL(hs2), nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.State().PairingOpen {
+		t.Fatal("expected PairingOpen=false after SetRelay changed URL")
+	}
+	waitFor(t, "no workers left after SetRelay cancels pairing", func() bool {
+		return s.relayLive() == 0
+	})
+}
+
+func TestDirectPairFailureStopsPairingRelay(t *testing.T) {
+	shortRelayBackoff(t)
+	hs, rs := startTestRelay(t)
+	s, _ := newTestService(t, true)
+	startService(t, s)
+	if err := s.SetRelay(true, relayWSURL(hs), nil); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.PairingLinkInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := decodePairPayload(t, res.Payload)
+	rawKey, err := relaycrypto.DerivePairingKey(p.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairMailbox, _, _ := relaycrypto.Derive(rawKey)
+	waitFor(t, "pairing worker connected", func() bool {
+		d, _ := rs.Presence(pairMailbox)
+		return d && s.relayLive() == 1 && s.RelayStatus().PairingOnline
+	})
+
+	ws, status := dial(t, s, "", "")
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("direct dial status %d", status)
+	}
+	defer func() { _ = ws.CloseNow() }()
+	if _, code := call(t, ws, "p-bad", "pair.complete", map[string]any{"secret": "wrong-secret", "name": "Bad"}); code != CodeUnauthorized {
+		t.Fatalf("pair.complete wrong secret code = %q, want %q", code, CodeUnauthorized)
+	}
+	waitFor(t, "pairing worker stopped after direct pair failure", func() bool {
+		return s.relayLive() == 0 && !s.RelayStatus().PairingOnline
 	})
 }

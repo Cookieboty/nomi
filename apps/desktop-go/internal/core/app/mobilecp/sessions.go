@@ -82,6 +82,9 @@ type SessionSummary struct {
 	ProjectName string `json:"projectName,omitempty"`
 	// UpdatedAt：电脑上这一项最近变化的时间（毫秒时间戳；0 = 不知道）
 	UpdatedAt int64 `json:"updatedAt,omitempty"`
+	// LastMessage / LastMessageRole：该会话最后一条可见消息的单行摘要与角色（手机列表预览用）
+	LastMessage     string `json:"lastMessage,omitempty"`
+	LastMessageRole string `json:"lastMessageRole,omitempty"`
 	// PendingApprovals：还在等的批准卡数量
 	PendingApprovals int `json:"pendingApprovals,omitempty"`
 	// SwarmActive / SwarmWorkers / Joinable / UnreadSwarmNotes：蜂群协作与可被蜂群待命状态
@@ -333,14 +336,35 @@ func (h *liveHub) append(id, kind string, data any, size int) uint64 {
 	seq := h.seq
 	h.mu.Unlock()
 	partialID := ""
+	clearPartial := false
 	if kind == EventMessage {
-		if hm, ok := data.(HistoryMessage); ok && hm.Partial && hm.ID != "" {
-			partialID = hm.ID
+		if hm, ok := data.(HistoryMessage); ok {
+			if hm.Partial && hm.ID != "" {
+				partialID = hm.ID
+			} else if hm.Role == "assistant" && !hm.Partial {
+				clearPartial = true
+			}
+		}
+	} else if kind == EventUpdate {
+		if sum, ok := data.(SessionSummary); ok && sum.Status != StatusRunning && sum.Status != StatusWaitingApproval {
+			clearPartial = true
 		}
 	}
 	l.mu.Lock()
 	l.maxSeq = seq
-	if partialID != "" {
+	if clearPartial {
+		kept := l.entries[:0]
+		for _, e := range l.entries {
+			if e.kind == EventMessage {
+				if old, ok := e.data.(HistoryMessage); ok && old.Partial {
+					l.bytes -= e.size
+					continue
+				}
+			}
+			kept = append(kept, e)
+		}
+		l.entries = kept
+	} else if partialID != "" {
 		// 同一条半截流式消息只占一个槽位：移除旧的再补新水位，避免高频推流冲爆 maxLogEvents
 		for i := len(l.entries) - 1; i >= 0; i-- {
 			e := l.entries[i]
@@ -386,6 +410,24 @@ func (h *liveHub) after(id string, mark uint64) []logEntry {
 		}
 	}
 	return out
+}
+
+// snapshotAfter：同一把锁内同时返回当前最高水位与 seq > after 的回放事件。
+func (h *liveHub) snapshotAfter(id string, after *uint64) (uint64, []logEntry) {
+	l := h.log(id)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if after == nil {
+		return l.maxSeq, nil
+	}
+	mark := *after
+	out := make([]logEntry, 0, len(l.entries))
+	for _, e := range l.entries {
+		if e.seq > mark {
+			out = append(out, e)
+		}
+	}
+	return l.maxSeq, out
 }
 
 func (l *liveLog) mark() uint64 {

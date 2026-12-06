@@ -7,6 +7,7 @@ import 'package:nomi_mobile/core/discovery.dart';
 import 'package:nomi_mobile/core/errors.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/core/store.dart';
+import 'package:nomi_mobile/core/transport.dart';
 import 'package:test/test.dart';
 
 import 'fake_server.dart';
@@ -132,6 +133,60 @@ void main() {
     final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
     await expectLater(c.pair(const PairLink(host: 'h', port: 1, secret: 's')), throwsA(anything));
     expect(dialer.dials, isEmpty);
+  });
+
+  test('pairing falls back to relayPairing when direct fails and records relay url/access', () async {
+    final server = _server();
+    // Simulate unreachable LAN (or wrong device on foreign LAN returning PIN_MISMATCH)
+    final dialer = FakeDialer(server)..directResults['192.168.1.20:47800'] = 'PIN_MISMATCH';
+    final secrets = MemorySecretStore();
+    final c = NomiClient(secrets: secrets, cache: MemoryCache(), dialer: dialer, discover: () async => []);
+    await c.start();
+    await c.pair(PairLink(
+      host: '192.168.1.20',
+      port: 47800,
+      secret: 's',
+      tlsPin: _pin,
+      relay: PairRelay(url: 'wss://relay.custom.example:47910', access: 'op-secret'),
+    ));
+    await _settle();
+    expect(dialer.dials.take(2).toList(), ['direct 192.168.1.20:47800 pair', 'relay pair']);
+    expect(c.phase, Phase.online);
+    final book = HostBook.decode(secrets.values[storageKey]!);
+    expect(book.current!.relay!.url, 'wss://relay.custom.example:47910');
+    expect(book.current!.relay!.access, 'op-secret');
+  });
+
+  test('pairing without relay wraps direct failure as PAIR_NO_RELAY and preserves PIN_MISMATCH', () async {
+    final server = _server();
+    final dialer = FakeDialer(server);
+    final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
+    await expectLater(
+      c.pair(PairLink(host: '192.168.1.20', port: 47800, secret: 's', tlsPin: _pin)),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PAIR_NO_RELAY')),
+    );
+
+    dialer.directResults['192.168.1.20:47800'] = 'PIN_MISMATCH';
+    await expectLater(
+      c.pair(PairLink(host: '192.168.1.20', port: 47800, secret: 's', tlsPin: _pin)),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PIN_MISMATCH')),
+    );
+  });
+
+  test('pairing with relay throws PAIR_RELAY_FAILED when both direct and relay fail', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..relayPairResult = 'UNREACHABLE';
+    final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
+    await expectLater(
+      c.pair(PairLink(
+        host: '192.168.1.20',
+        port: 47800,
+        secret: 's',
+        tlsPin: _pin,
+        relay: PairRelay(url: 'wss://relay.custom.example:47910'),
+      )),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PAIR_RELAY_FAILED')),
+    );
   });
 
   test('fallback order: saved address → discovered address with the same pin → relay', () async {
@@ -1078,4 +1133,190 @@ void main() {
     await _online(c, route: 'direct');
     await c.dispose();
   });
+
+  test('session.update idle finalizes partial bubble and subsequent final message replaces it without duplicating', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.history'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'running'},
+          'events': [
+            {'id': 'u1', 'role': 'user', 'text': 'hi'},
+            {
+              'id': 'partial-c:a',
+              'role': 'assistant',
+              'text': '',
+              'partial': true,
+              'trace': [
+                {'id': 'live-thinking', 'kind': 'thinking', 'detail': '思考中...', 'status': 'running'},
+              ],
+            },
+          ],
+          'approvals': [],
+          'watermark': 10,
+        };
+    server.handlers['sessions.subscribe'] = (p) => {
+          'session': {'id': 'c:a', 'status': 'running'},
+          'watermark': 10,
+          'approvals': [],
+          'replay': [],
+        };
+    final c = await _paired(server, dialer);
+    final s = await c.openSession('c:a');
+    await _settle();
+    expect(s.messages.last.partial, isTrue);
+
+    // PC finishes: session.update(idle) arrives first -> partial bubble stops spinning immediately
+    server.push('session.update', {
+      'sessionId': 'c:a',
+      'seq': 11,
+      'kind': 'conversation',
+      'title': 'T',
+      'status': 'idle',
+    });
+    await _settle();
+    expect(s.summary?.status, SessionStatus.idle);
+    expect(s.messages.last.partial, isFalse);
+
+    // Final assistant message arrives with its persisted ID -> replaces finalized partial-c:a in place
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 12,
+      'message': {'id': 'm_final_1', 'role': 'assistant', 'text': '完整回复', 'partial': false},
+    });
+    await _settle();
+    expect(s.messages.length, 2);
+    expect(s.messages.last.id, 'm_final_1');
+    expect(s.messages.last.text, '完整回复');
+    expect(s.messages.last.partial, isFalse);
+
+    // Next turn must not overwrite m_final_1
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 13,
+      'message': {'id': 'u2', 'role': 'user', 'text': 'next'},
+    });
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 14,
+      'message': {'id': 'm_final_2', 'role': 'assistant', 'text': '第二轮回复', 'partial': false},
+    });
+    await _settle();
+    expect(s.messages.map((m) => m.id), ['u1', 'm_final_1', 'u2', 'm_final_2']);
+    await c.dispose();
+  });
+
+  test('applySubscribe ignores stale replay session.update below watermark and finalizes partial when idle', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.history'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'running'},
+          'events': [
+            {'id': 'u1', 'role': 'user', 'text': 'hi'},
+            {'id': 'partial-c:a', 'role': 'assistant', 'text': '半截', 'partial': true},
+          ],
+          'approvals': [],
+          'watermark': 10,
+        };
+    server.handlers['sessions.subscribe'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'idle'},
+          'watermark': 12,
+          'approvals': [],
+          'replay': [
+            {
+              'type': 'session.update',
+              'sessionId': 'c:a',
+              'seq': 11,
+              'kind': 'conversation',
+              'title': 'T',
+              'status': 'running',
+            },
+          ],
+        };
+    final c = await _paired(server, dialer);
+    final s = await c.openSession('c:a');
+    await _settle();
+    expect(s.summary?.status, SessionStatus.idle);
+    expect(s.messages.last.partial, isFalse);
+    await c.dispose();
+  });
+
+  test('SessionSummary preserves lastMessage and live non-partial session.message updates list preview', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.list'] = (_) => {
+          'sessions': [
+            {
+              'id': 'c:a',
+              'kind': 'conversation',
+              'title': '项目重构',
+              'status': 'idle',
+              'backend': 'nomi',
+              'updatedAt': 10,
+              'lastMessage': '初始回答',
+              'lastMessageRole': 'assistant',
+            },
+          ],
+        };
+    final c = await _paired(server, dialer);
+    await _settle();
+    expect(c.sessions.single.lastMessage, '初始回答');
+    expect(c.sessions.single.lastMessageRole, 'assistant');
+
+    // session.update without lastMessage retains previous preview rather than clearing it
+    server.push('session.update', {
+      'sessionId': 'c:a',
+      'id': 'c:a',
+      'kind': 'conversation',
+      'title': '项目重构',
+      'status': 'running',
+      'backend': 'nomi',
+      'updatedAt': 11,
+    });
+    await _settle();
+    expect(c.sessions.single.lastMessage, '初始回答');
+
+    // final session.message updates lastMessage & role immediately
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'message': {
+        'id': 'm-final',
+        'role': 'assistant',
+        'text': '已经全部改好了\n请查看结果',
+        'timestamp': 20,
+      },
+    });
+    await _settle();
+    expect(c.sessions.single.lastMessage, '已经全部改好了 请查看结果');
+    expect(c.sessions.single.lastMessageRole, 'assistant');
+    expect(c.sessions.single.updatedAt, 20);
+    await c.dispose();
+  });
+
+  test('reconnects quickly via concurrent relay when last connected route was relay and direct is slow', () async {
+    final server = _server();
+    final slowDirectDialer = _SlowDirectDialer(server, directDelay: const Duration(milliseconds: 650));
+    final c = await _paired(server, slowDirectDialer, relayUrl: 'wss://relay.example');
+    await _online(c, route: 'relay');
+
+    await c.pause();
+    expect(c.phase, Phase.offline);
+
+    final sw = Stopwatch()..start();
+    c.resume();
+    await _online(c, route: 'relay');
+    sw.stop();
+    expect(sw.elapsedMilliseconds, lessThan(500));
+    await c.dispose();
+  });
+}
+
+class _SlowDirectDialer extends FakeDialer {
+  _SlowDirectDialer(super.server, {required this.directDelay});
+  final Duration directDelay;
+
+  @override
+  Future<Link> direct({required String host, required int port, required String pin, String? token}) async {
+    await Future<void>.delayed(directDelay);
+    return super.direct(host: host, port: port, pin: pin, token: token);
+  }
 }

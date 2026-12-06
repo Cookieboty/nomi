@@ -137,7 +137,7 @@ var methods = []struct {
 	Note   string
 }{
 	{"hello", StatusReady, ""},
-	{"pair.complete", StatusReady, "配对链接（一次性、5 分钟）换设备凭据"},
+	{"pair.complete", StatusReady, "配对链接（一次性、5 分钟；支持局域网或二维码附带的一次性中继）换设备凭据"},
 	{"pair.offer", StatusReady, "短码请求配对；电脑确认后才签发凭据"},
 	{"devices.list", StatusReady, ""},
 	{"devices.revoke", StatusReady, "只能撤销自己；其他设备在电脑上撤销"},
@@ -154,6 +154,7 @@ var methods = []struct {
 	{"sessions.setProject", StatusReady, "绑定或切换会话工作目录（projects.Store）"},
 	{"sessions.create", StatusReady, "新建会话"},
 	{"sessions.changes", StatusReady, "会话工作区变更文件树与 Diff 预览"},
+	{"sessions.context", StatusReady, "会话上下文用量与构成明细"},
 	{"sessions.modelCatalog", StatusReady, "读取会话可用模型、思考深度档位、来源与账号列表"},
 	{"sessions.setModel", StatusReady, "切换会话或全局模型、思考深度、来源或账号"},
 	{"workspace.dirs", StatusReady, "安全浏览电脑端工作区目录（经 CheckProtectedDir 守卫）"},
@@ -244,7 +245,7 @@ var errNotAuthed = errCode(CodeUnauthorized, "device token required")
 // relayAuthMethod：中继上的逻辑连接先用它换设备 token（见 conn.go / relay.go）。每条连接只能用一次。
 const relayAuthMethod = "relay.auth"
 
-// errNoPairOverRelay：中继上不做配对（新手机要先经局域网配对链接或短码）
+// errNoPairOverRelay：普通设备中继连接上不做配对（经中继配对只能走二维码附带的一次性中继密钥，短码仅限局域网）
 var errNoPairOverRelay = errCode(CodeForbidden, "pairing is not available over the relay")
 
 // isPairingMethod：未认证连接上允许的方法（成功后仍不自动授权短码，短码要等电脑确认）。
@@ -270,9 +271,13 @@ func (s *Service) handleRelayAuth(c *conn, params json.RawMessage) error {
 	// 写入前再确认一次开关、停止状态与设备未被撤销
 	s.mu.Lock()
 	active := s.enabled && !s.stopped && s.devices.exists(dev.ID)
+	r := s.relay
 	s.mu.Unlock()
 	if !active {
 		return errNotAuthed
+	}
+	if r.Enabled && r.URL != "" {
+		_ = s.devices.markRelaySynced(dev.ID, r.URL)
 	}
 	c.setDevice(dev)
 	s.changed()
@@ -333,6 +338,8 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doCreateSession(ctx, params)
 	case "sessions.changes":
 		return s.doChanges(ctx, params)
+	case "sessions.context":
+		return s.doSessionContext(ctx, params)
 	case "sessions.modelCatalog":
 		return s.doModelCatalog(ctx, params)
 	case "sessions.setModel":
@@ -384,7 +391,11 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 	case "voice.transcribe":
 		return s.doVoiceTranscribe(ctx, c, params)
 	case "relay.info":
-		return s.relayInfo(*dev), nil
+		info := s.relayInfo(*dev)
+		if info.Enabled && info.URL != "" && s.devices.markRelaySynced(dev.ID, info.URL) {
+			s.changed()
+		}
+		return info, nil
 	case "push.get":
 		return s.PushState(), nil
 	case "push.set":
@@ -477,7 +488,7 @@ func (s *Service) doPushSet(params json.RawMessage) (any, error) {
 	return s.PushState(), nil
 }
 
-// handlePair：配对是连接上唯一不需要设备凭据的方法；成功即返回凭据并结束这次连接。
+// handlePair：配对是连接上唯一不需要设备凭据的方法；成功即返回凭据并由调用方结束这次连接与刷新中继。
 func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, error) {
 	if !s.Enabled() {
 		return nil, errCode(CodeForbidden, "phone access is off")
@@ -490,7 +501,7 @@ func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, 
 		return nil, errCode(CodeBadInput, "pairing secret is required")
 	}
 	wasOpen := s.pairing.active(s.now()) > 0
-	ok, digest := s.pairing.consume(in.Secret, s.now())
+	ok, digest, hadRelay := s.pairing.consume(in.Secret, s.now())
 	if !ok {
 		if wasOpen {
 			s.changed()
@@ -501,8 +512,15 @@ func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, 
 	if err != nil {
 		return nil, errCode(CodeInternal, "could not store the device credential")
 	}
+	if hadRelay {
+		s.mu.Lock()
+		r := s.relay
+		s.mu.Unlock()
+		if r.Enabled && r.URL != "" && s.devices.markRelaySynced(dev.ID, r.URL) {
+			dev.RelayReady = true
+		}
+	}
 	s.changed()
-	s.refreshRelay() // 中继开着时，新配对的设备也要有自己的 worker
 	return PairResult{Device: dev, Token: token, Protocol: ProtocolVersion, Relay: relay}, nil
 }
 

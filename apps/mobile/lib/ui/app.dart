@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
+import '../platform/background_keep_alive.dart';
 import '../platform/live_activity.dart';
 import '../platform/network_monitor.dart';
 import '../platform/speech.dart';
@@ -30,6 +32,7 @@ class NomiApp extends StatefulWidget {
     this.links,
     this.scanner,
     this.liveActivity,
+    this.keepAlive,
     this.speech,
     this.networkMonitor,
     this.splash = true,
@@ -40,6 +43,7 @@ class NomiApp extends StatefulWidget {
   final Stream<Uri>? links;
   final WidgetBuilder? scanner;
   final LiveActivityController? liveActivity;
+  final BackgroundKeepAliveController? keepAlive;
   final SpeechInputController? speech;
   final NetworkMonitor? networkMonitor;
 
@@ -58,6 +62,8 @@ class _NomiAppState extends State<NomiApp> {
   final _pair = GlobalKey<PairScreenState>();
   late final LiveActivityController _liveActivity;
   late final bool _ownsLiveActivity;
+  late final BackgroundKeepAliveController _keepAlive;
+  late final bool _ownsKeepAlive;
   late final SpeechInputController _speech;
   late final bool _ownsSpeech;
   late final NetworkMonitor _networkMonitor;
@@ -84,6 +90,18 @@ class _NomiAppState extends State<NomiApp> {
         onQuickAction: (action, sid) => _handleNotificationQuickAction(action, sid),
       );
       _ownsLiveActivity = true;
+    }
+    if (widget.keepAlive != null) {
+      _keepAlive = widget.keepAlive!;
+      _ownsKeepAlive = false;
+    } else {
+      _keepAlive = BackgroundKeepAliveController(
+        client: widget.client,
+        prefs: widget.prefs,
+        liveActivity: _liveActivity,
+        androidIdleGraceDuration: const Duration(minutes: 5),
+      );
+      _ownsKeepAlive = true;
     }
     if (widget.speech != null) {
       _speech = widget.speech!;
@@ -122,13 +140,11 @@ class _NomiAppState extends State<NomiApp> {
         (_) => _onLink(_handledInitial!),
       );
     }
-    // Background syncs Live Activity snapshot before pausing the socket; resume reconnects directly.
+    // Background keeps a grace window (and Android foreground service) before pausing.
     _life = AppLifecycleListener(
-      onPause: () {
-        _liveActivity.syncNow();
-        widget.client.pause();
-      },
-      onResume: widget.client.resume,
+      onHide: () => unawaited(_keepAlive.onAppPause()),
+      onPause: () => unawaited(_keepAlive.onAppPause()),
+      onResume: () => unawaited(_keepAlive.onAppResume()),
     );
   }
 
@@ -136,6 +152,7 @@ class _NomiAppState extends State<NomiApp> {
   void dispose() {
     widget.prefs.changed.unlisten(_rebuild);
     widget.client.changed.unlisten(_onClient);
+    if (_ownsKeepAlive) _keepAlive.dispose();
     if (_ownsLiveActivity) _liveActivity.dispose();
     if (_ownsSpeech) _speech.dispose();
     if (_ownsNetworkMonitor) _networkMonitor.dispose();
@@ -191,6 +208,9 @@ class _NomiAppState extends State<NomiApp> {
         }
       });
     }
+    if (widget.client.phase == Phase.online) {
+      unawaited(_liveActivity.ensurePermissionIfNeeded());
+    }
     if (widget.client.phase == Phase.online && _pendingAction != null) {
       final a = _pendingAction!;
       _pendingAction = null;
@@ -225,7 +245,7 @@ class _NomiAppState extends State<NomiApp> {
   }
 
   void _onLiveReminder(ReminderNotice notice) {
-    if (!widget.prefs.taskReminders) return;
+    if (!widget.prefs.taskReminders || _keepAlive.inBackground) return;
     final messenger = _messenger.currentState;
     final ctx = _nav.currentContext;
     if (messenger == null || ctx == null) return;
@@ -366,6 +386,7 @@ class _NomiAppState extends State<NomiApp> {
     final ctx = _nav.currentContext;
     if (ctx == null) return;
     final s = S.of(ctx);
+    final messenger = _messenger.currentState;
     final ok = await showDialog<bool>(
       context: ctx,
       builder: (context) => AlertDialog(
@@ -387,7 +408,40 @@ class _NomiAppState extends State<NomiApp> {
     if (ok != true) return;
     _nav.currentState?.popUntil((r) => r.isFirst);
     final link = tryPairLink(raw);
-    if (link != null) await c.pair(link);
+    if (link == null) return;
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        key: const Key('pairing-progress-bar'),
+        content: Text(s.pairing),
+        duration: const Duration(seconds: 30),
+      ),
+    );
+    try {
+      await c.pair(link);
+      if (!mounted) return;
+      messenger?.hideCurrentSnackBar();
+    } on RpcError catch (e) {
+      if (!mounted) return;
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          key: const Key('pairing-error-bar'),
+          content: Text(s.error(e.code)),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    } on Object {
+      if (!mounted) return;
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          key: const Key('pairing-error-bar'),
+          content: Text(s.error('UNREACHABLE')),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    }
   }
 
   @override
@@ -432,7 +486,10 @@ class _NomiAppState extends State<NomiApp> {
               builder: (context) {
                 final st = _liveActivity.state;
                 final showIsland =
-                    st.active && st.sessionId.isNotEmpty && _liveActivity.activeSessionId != st.sessionId;
+                    st.active &&
+                    st.sessionId.isNotEmpty &&
+                    _liveActivity.activeSessionId != st.sessionId &&
+                    !_liveActivity.nativeLiveUpdatesSupported;
                 return Column(
                   children: [
                     if (showIsland)

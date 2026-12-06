@@ -1037,6 +1037,152 @@ class GradientButton extends StatelessWidget {
   }
 }
 
+/// 移动端卡片内操作按钮的统一视觉规范：
+/// 固定高度（标准 38px / 紧凑 32px）、`MaterialTapTargetSize.shrinkWrap`、
+/// 柔和圆角矩形（非大胶囊），杜绝不同按钮高矮错位与阴影堆积。
+abstract final class CardButtonStyles {
+  static double _height(bool compact) => compact ? 32 : 38;
+  static double _radius(bool compact) => compact ? Radii.sm : 12;
+
+  static ButtonStyle primary(BuildContext context, {bool compact = false, bool danger = false}) {
+    final c = context.colors;
+    final t = context.type;
+    final h = _height(compact);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = danger ? c.danger : c.accent;
+    final fg = danger ? (isDark ? c.onAccent : Colors.white) : c.onAccent;
+    return FilledButton.styleFrom(
+      backgroundColor: bg,
+      foregroundColor: fg,
+      disabledBackgroundColor: c.surfaceMuted,
+      disabledForegroundColor: c.textTertiary,
+      minimumSize: Size(0, h),
+      maximumSize: Size(double.infinity, h),
+      padding: EdgeInsets.symmetric(horizontal: compact ? Space.x3 : Space.x3_5),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius(compact))),
+      textStyle: t.callout.copyWith(
+        fontSize: compact ? 12.5 : 13.5,
+        fontWeight: FontWeight.w600,
+        height: 1.1,
+      ),
+    );
+  }
+
+  static ButtonStyle secondary(BuildContext context, {bool compact = false}) {
+    final c = context.colors;
+    final t = context.type;
+    final h = _height(compact);
+    return OutlinedButton.styleFrom(
+      backgroundColor: c.surfaceMuted.withValues(alpha: 0.65),
+      foregroundColor: c.text,
+      disabledBackgroundColor: c.surfaceMuted.withValues(alpha: 0.4),
+      disabledForegroundColor: c.textTertiary,
+      side: BorderSide(color: c.border, width: 0.8),
+      minimumSize: Size(0, h),
+      maximumSize: Size(double.infinity, h),
+      padding: EdgeInsets.symmetric(horizontal: compact ? Space.x3 : Space.x3_5),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius(compact))),
+      textStyle: t.callout.copyWith(
+        fontSize: compact ? 12.5 : 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.1,
+      ),
+    );
+  }
+
+  static ButtonStyle tonal(BuildContext context, {bool compact = false}) {
+    final c = context.colors;
+    final t = context.type;
+    final h = _height(compact);
+    return OutlinedButton.styleFrom(
+      backgroundColor: c.accentSoft,
+      foregroundColor: c.accentText,
+      disabledBackgroundColor: c.surfaceMuted.withValues(alpha: 0.4),
+      disabledForegroundColor: c.textTertiary,
+      side: BorderSide(color: c.accent.withValues(alpha: 0.28), width: 0.8),
+      minimumSize: Size(0, h),
+      maximumSize: Size(double.infinity, h),
+      padding: EdgeInsets.symmetric(horizontal: compact ? Space.x3 : Space.x3_5),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_radius(compact))),
+      textStyle: t.callout.copyWith(
+        fontSize: compact ? 12.5 : 13,
+        fontWeight: FontWeight.w600,
+        height: 1.1,
+      ),
+    );
+  }
+
+  static ButtonStyle ghost(BuildContext context, {bool compact = false}) {
+    final c = context.colors;
+    final t = context.type;
+    final h = compact ? 28.0 : 32.0;
+    return TextButton.styleFrom(
+      foregroundColor: c.textSecondary,
+      disabledForegroundColor: c.textTertiary,
+      minimumSize: Size(0, h),
+      maximumSize: Size(double.infinity, h),
+      padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.sm)),
+      textStyle: t.caption.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        height: 1.1,
+      ),
+    );
+  }
+}
+
+/// 卡片按钮内嵌的统一标签（精巧图标 + 单行省略文案）。
+class CardButtonLabel extends StatelessWidget {
+  const CardButtonLabel({
+    super.key,
+    required this.label,
+    this.icon,
+    this.color,
+    this.iconSize = 14,
+  });
+
+  final String label;
+  final NomiIconData? icon;
+  final Color? color;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[
+          NomiIcon(icon!, size: iconSize, color: color),
+          const SizedBox(width: 5),
+        ],
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Product name for a backend id, plain text.
 String backendName(String backend) => switch (backend.toLowerCase()) {
   'claude' => 'Claude Code',

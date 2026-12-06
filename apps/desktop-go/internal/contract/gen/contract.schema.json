@@ -35716,6 +35716,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -35745,8 +35748,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -35932,6 +35941,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -35961,8 +35973,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36159,6 +36177,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36188,8 +36209,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36293,6 +36320,9 @@
      },
      "qrDataUrl": {
       "type": "string"
+     },
+     "viaRelay": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -36417,6 +36447,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36446,8 +36479,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36644,6 +36683,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36673,8 +36715,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36870,6 +36918,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36899,8 +36950,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37095,6 +37152,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37124,8 +37184,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37320,6 +37386,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37349,8 +37418,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37555,6 +37630,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37584,8 +37662,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37790,6 +37874,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37819,8 +37906,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -38034,6 +38127,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -38063,8 +38159,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -38250,6 +38352,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -38279,8 +38384,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -56042,6 +56153,9 @@
        },
        "relayMailbox": {
         "type": "string"
+       },
+       "relayReady": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -56071,8 +56185,14 @@
       "online": {
        "type": "number"
       },
+      "ready": {
+       "type": "number"
+      },
       "lastError": {
        "type": "string"
+      },
+      "pairingOnline": {
+       "type": "boolean"
       }
      },
      "required": [

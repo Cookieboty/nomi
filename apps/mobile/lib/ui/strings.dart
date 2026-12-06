@@ -56,6 +56,7 @@ class S {
   String get idle => _t('空闲', 'Idle');
   String get failed => _t('出错', 'Error');
   String get untitled => _t('未命名会话', 'Untitled session');
+  String get youPrefix => _t('你：', 'You: ');
   String get justNow => _t('刚刚', 'now');
   String minutesAgo(int n) => _t('$n 分钟前', '${n}m');
   String hoursAgo(int n) => _t('$n 小时前', '${n}h');
@@ -108,9 +109,9 @@ class S {
   // ---- pairing ----
   String get pairTitle => _t('连接你的电脑', 'Connect your computer');
   String get pairBody => _t(
-    '在电脑上打开 设置 → 实验性功能，打开「允许手机连接」即可显示绑定二维码。配对要在同一局域网或你自己的通道上完成。',
+    '在电脑上打开 设置 → 实验性功能 → 允许手机连接，就会显示绑定二维码。同一 Wi-Fi 下直接扫；电脑开启中继后，在外面也能扫。',
     'On the computer, open Settings → Experimental features and turn on "Allow phone connections" to show the QR code. '
-        'Pair on the same local network or your own tunnel.',
+        'Scan on the same Wi‑Fi, or from any network when the relay is enabled.',
   );
   String get scan => _t('扫码配对', 'Scan to pair');
   String get scanInstead => _t('改用扫码', 'Scan instead');
@@ -125,7 +126,7 @@ class S {
       _t('打开「允许手机连接」显示二维码', 'Turn on "Allow phone connections" to show the QR code');
   String get pairStep3 => _t('用这台手机扫描屏幕上的二维码', 'Scan the QR code on screen with this phone');
   String get pairFootnote =>
-      _t('只在局域网或你自己的通道上配对 · 凭据只存在系统钥匙串', 'Pair on your network or tunnel · credentials stay in the system keychain');
+      _t('扫码即可绑定 · 凭据只存在系统钥匙串', 'Scan to pair · credentials stay in the system keychain');
   String get paste => _t('粘贴配对链接', 'Paste a pairing link');
   String get pasteHint => _t('nomi-phone://pair#…', 'nomi-phone://pair#…');
   String get pair => _t('配对', 'Pair');
@@ -133,22 +134,26 @@ class S {
   String get scanHint => _t('对准电脑上的配对二维码', 'Point at the pairing QR code on the computer');
   String get cameraUnavailable => _t('打不开相机，可以改用粘贴链接', 'Camera unavailable; paste the link instead');
   String get badLink => _t('这不是配对链接', 'That is not a pairing link');
-  String get enterCode => _t('输入短码', 'Enter a short code');
+  String get enterCode => _t('同一 Wi-Fi 下输入短码', 'Enter a short code (same Wi‑Fi)');
+  String get codeLanOnlyHint => _t(
+    '短码配对仅限同一 Wi-Fi（局域网）。不在同一网络或使用中继时，请改用扫码或粘贴配对链接。',
+    'Short-code pairing only works on the same Wi‑Fi. On another network or over a relay, scan the QR code or paste the pairing link instead.',
+  );
   String get codeHint => _t('例如 7K3M-9Q2P', 'e.g. 7K3M-9Q2P');
   String get codeSubmit => _t('发送到电脑', 'Send to the computer');
   String get codeWaiting => _t('已发给电脑。请到电脑上确认这台设备。', 'Sent to the computer. Confirm this device there.');
   String codeWaitingFor(String name) => _t('已发给「$name」。请到电脑上确认这台设备。', 'Sent to “$name”. Confirm this device on the computer.');
   String get codeNotFound => _t(
-    '没有找到电脑。请确认手机和电脑在同一局域网，并且电脑打开了「允许手机连接」和「在局域网里被发现」。也可以改用配对链接。',
-    'No computer was found. Make sure the phone and computer are on the same local network, and that the computer has “Allow phone connections” and “Let paired phones find this computer on the LAN” turned on. You can also use a pairing link.',
+    '没有找到电脑。短码仅支持同一局域网，请确认手机和电脑连在同一 Wi-Fi 且电脑已开启「允许手机连接」；不在同一网络或使用中继时，请改用扫码或粘贴配对链接。',
+    'No computer was found. Short codes only work on the same Wi‑Fi—check both devices are on the same network and “Allow phone connections” is on. On another network or over a relay, scan the QR code or paste the pairing link instead.',
   );
   String get codePick => _t('找到多台电脑，请选择要配对的那一台。', 'Several computers were found. Choose the one you want to pair with.');
   String get badCode => _t('请输入电脑上显示的 8 位短码', 'Enter the 8-character short code shown on the computer');
   String get codeRejected => _t('电脑拒绝了这次配对', 'The computer declined this pairing');
   String get codeExpired => _t('短码已过期或已作废，请在电脑上重新生成', 'The short code expired or was voided; generate a new one on the computer');
   String get codeUnavailable => _t(
-    '电脑当前未开放短码配对，请在电脑上确认设置或改用扫码',
-    'Short-code pairing is currently unavailable on the computer; check settings or scan the QR code',
+    '电脑当前未开放短码配对，请确认电脑端设置，或改用扫码 / 粘贴配对链接',
+    'Short-code pairing is currently unavailable on the computer; check settings, or scan the QR code or paste the pairing link instead',
   );
   String get revokedNotice => _t('这台手机已被撤销，需要重新配对', 'This phone was revoked; pair again');
   String get replaceTitle => _t('添加这台电脑？', 'Add this computer?');
@@ -168,6 +173,14 @@ class S {
     'UNAUTHORIZED' || 'PAIR_EXPIRED' || 'PAIR_INVALID' => _t(
       '配对链接已过期或已用过，请在电脑上重新生成',
       'The pairing link expired or was used; generate a new one on the computer',
+    ),
+    'PAIR_NO_RELAY' => _t(
+      '连不上电脑：手机和电脑不在同一网络。请连同一个 Wi-Fi，或在电脑上开启中继并用最新版重新生成二维码。',
+      'Can\'t reach the computer: the phone is not on the same network. Join the same Wi‑Fi, or turn on the relay on the computer (latest version) and generate a new QR code.',
+    ),
+    'PAIR_RELAY_FAILED' => _t(
+      '直连和中继都连不上电脑：请确认电脑开着、中继状态正常（访问口令正确），然后重新生成二维码。',
+      'Couldn\'t reach the computer directly or via the relay. Check that the computer is on and its relay is connected (correct access secret), then generate a new QR code.',
     ),
     'BAD_PAIR_LINK' => _t('链接里没有证书指纹，请更新电脑上的应用', 'The link has no certificate fingerprint; update the computer app'),
     _ => _t('出错了（$code）', 'Something went wrong ($code)'),
@@ -482,8 +495,31 @@ class S {
 
   // ---- Dynamic Island / Live Updates ----
   String get liveIsland => _t('灵动岛与实时状态条', 'Dynamic Island & Live Updates');
-  String get liveIslandSub => _t('任务运行或待确认时在系统灵动岛与顶部胶囊实时显示', 'Mirror active runs and approvals on Dynamic Island & top pill');
-  String get liveIslandFooter => _t('开启后会在应用顶部展示实时胶囊，并在支持的 iOS 灵动岛与 Android 通知栏同步进度与一键批准。', 'Shows a live pill in app and syncs progress & quick approve to iOS Dynamic Island and Android Live Updates.');
+  String get liveIslandSub => _t('任务运行或待确认时在系统灵动岛与流体云胶囊实时显示', 'Mirror active runs and approvals on Dynamic Island & Live Updates');
+  String get liveIslandFooter => _t('支持系统实时活动的设备优先使用原生灵动岛 / 流体云；其余场景会在应用顶部显示兜底状态条。', 'Uses native Dynamic Island / Live Updates when permitted, with an in-app pill fallback elsewhere.');
+  String get systemLiveUpdates => _t('系统流体云 / 实时通知权限', 'System Live Updates permission');
+  String get liveUpdatesReadySub => _t('系统已允许实况胶囊显示（已关闭重复应用内状态条）', 'System live capsule enabled (in-app duplicate hidden)');
+  String get liveUpdatesPermissionSub => _t('未授予通知或实况权限，点击开启以启用系统流体云', 'Notification or promoted permission missing; tap to enable');
+  String get backgroundKeepAlive => _t('后台保活（防止切换后断连）', 'Background keep-alive');
+  String get backgroundKeepAliveReadySub => _t('已加入不受电池优化限制，切后台可稳定保持中继连接', 'Battery optimization ignored for stable relay in background');
+  String get backgroundKeepAliveNeedsSub => _t('系统省电策略可能会冻结后台联网，点击允许后台不受限运行', 'Battery restriction may freeze relay in background; tap to allow');
+  String get keepAliveDialogTitle => _t('开启后台保活', 'Keep connection alive in background');
+  String get keepAliveDialogIntro => _t(
+    '部分国产手机（如一加 ColorOS、MIUI 等）会在切后台 5 秒后冻结进程并断开中继连接，建议完成以下设置：',
+    'Some Android systems freeze background apps and close the relay after ~5s. Complete these steps:',
+  );
+  String get keepAliveStepBatteryTitle => _t('1. 不受电池优化限制', '1. Ignore battery optimization');
+  String get keepAliveStepBatteryAction => _t('去允许', 'Allow');
+  String get keepAliveStepRomTitle => _t('2. 允许完全后台行为与自启动', '2. Allow unrestricted background & auto-launch');
+  String get keepAliveStepRomBody => _t(
+    '前往应用详情 → 耗电管理，开启「允许完全后台行为 / 允许后台活动」和「自启动」，并在近期任务中锁定 Nomi。',
+    'Open App Info → Battery usage, enable unrestricted background activity & auto-launch, and lock Nomi in Recents.',
+  );
+  String get keepAliveOpenAppDetails => _t('打开应用详情', 'Open App Info');
+  String get keepAliveDialogDismiss => _t('暂不提醒', 'Not now');
+  String get keepAliveDialogDone => _t('知道了', 'Got it');
+  String get statusEnabled => _t('已开启', 'Enabled');
+  String get statusNeedsSetup => _t('去开启', 'Enable');
   String get islandApprovalPending => _t('待确认操作', 'Action pending');
   String get islandRunning => _t('正在执行', 'Running');
   String get islandQuickApprove => _t('批准', 'Approve');
@@ -522,12 +558,54 @@ class S {
   String get voiceUnavailable => _t('当前设备不支持语音输入或未授权麦克风', 'Speech recognition unavailable or permission denied');
   String get loadOlder => _t('加载更早的消息', 'Load earlier messages');
   String get loadingOlder => _t('正在加载更早的消息…', 'Loading earlier messages…');
+  String get searchSessions => _t('搜索会话', 'Search chats');
   String get searchSessionsHint => _t('搜索标题、底座或项目…', 'Search chats, runtime or project…');
+  String get noMatchingSessions => _t('没有匹配的会话', 'No matching chats');
   String get allProjectsFilter => _t('全部项目', 'All projects');
   String get noProjectOption => _t('不绑定项目文件夹', 'No project folder');
   String get noProjectOptionSub => _t('以通用对话方式运行，无需访问本地代码仓库', 'General chat without workspace folder binding');
   String get agentTaskLabel => _t('子智能体', 'Subagent');
   String get stoppedTag => _t('已停止', 'Stopped');
+
+  // ---- Session context ----
+  String get contextTitle => _t('会话上下文', 'Session context');
+  String get contextTooltip => _t('查看上下文用量', 'Inspect context usage');
+  String get contextOverWindow => _t('已超窗口', 'Over window');
+  String contextCacheHit(int pct) => _t('缓存命中 $pct%', 'Cache hit $pct%');
+  String get contextBasisActual => _t('实时上报', 'Reported');
+  String get contextBasisEstimate => _t('本地估算', 'Estimated');
+  String get contextCompacted => _t('已压缩', 'Compacted');
+  String contextMessagesCount(int n) => _t('$n 条消息', n == 1 ? '1 message' : '$n messages');
+  String get contextBreakdownTitle => _t('上下文构成', 'Context breakdown');
+  String get contextEmptyHint => _t(
+    '当前会话还没有消息，发送后将在此显示上下文占用与构成明细。',
+    'No messages yet. Context usage and breakdown will appear here once the chat starts.',
+  );
+  String get contextEstimateNote => _t(
+    '当前会话暂无模型上报的真实上下文用量，以下为估算值。',
+    'No reported context usage yet; showing an estimate.',
+  );
+  String get contextWidenedNote => _t(
+    '当前上下文窗口已按实际用量自动扩档估算。',
+    'Window size was widened automatically to fit usage.',
+  );
+  String get contextDefaultWindowNote => _t(
+    '未识别当前模型窗口，暂按默认窗口估算。',
+    'Unknown model window; assuming the default window.',
+  );
+  String get contextCompactAction => _t('压缩上下文 (/compact)', 'Compact context (/compact)');
+  String get contextViewQuota => _t('查看底座额度', 'View quota');
+  String contextCategoryLabel(String key) => switch (key) {
+    'system' => _t('系统提示 / 工具 / 记忆', 'System / tools / memory'),
+    'systemPrompt' => _t('系统提示', 'System prompt'),
+    'toolDefs' => _t('工具定义', 'Tool definitions'),
+    'memory' => _t('长期记忆', 'Long-term memory'),
+    'user' => _t('用户消息', 'User'),
+    'assistant' => _t('助手回复', 'Assistant'),
+    'tools' => _t('工具调用', 'Tools'),
+    'thinking' => _t('思考过程', 'Thinking'),
+    _ => key,
+  };
 
   // ---- Model selector, reasoning depth & subscription quotas ----
   String get modelSelectTitle => _t('选择模型与思考深度', 'Model & Thinking');

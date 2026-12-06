@@ -3,6 +3,7 @@ import Flutter
 import Network
 import Speech
 import UIKit
+import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -10,10 +11,12 @@ import ActivityKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var liveChannel: FlutterMethodChannel?
+  private var backgroundChannel: FlutterMethodChannel?
   private var speechChannel: FlutterMethodChannel?
   private var networkChannel: FlutterMethodChannel?
   private var pathMonitor: Any?
   private var lastNetworkSignature: String?
+  private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
 
   private var audioEngine: AVAudioEngine?
   private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -35,6 +38,12 @@ import ActivityKit
     self.liveChannel = live
     live.setMethodCallHandler { [weak self] call, result in
       self?.handleLiveActivity(call: call, result: result)
+    }
+
+    let bg = FlutterMethodChannel(name: "nomi/background", binaryMessenger: messenger)
+    self.backgroundChannel = bg
+    bg.setMethodCallHandler { [weak self] call, result in
+      self?.handleBackground(call: call, result: result)
     }
 
     let speech = FlutterMethodChannel(name: "nomi/speech", binaryMessenger: messenger)
@@ -88,6 +97,89 @@ import ActivityKit
     }
   }
 
+  // MARK: - Background Keep-Alive & Local Reminders
+
+  private func handleBackground(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "beginBackgroundTask":
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else {
+          result(false)
+          return
+        }
+        self.endIosBackgroundTask()
+        var taskId: UIBackgroundTaskIdentifier = .invalid
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "nomi.mobile.keepalive") { [weak self] in
+          DispatchQueue.main.async {
+            guard let self = self else { return }
+            self.backgroundChannel?.invokeMethod("onBackgroundExpiring", arguments: nil)
+            if self.bgTaskId == taskId && taskId != .invalid {
+              UIApplication.shared.endBackgroundTask(taskId)
+              self.bgTaskId = .invalid
+            } else if taskId != .invalid {
+              UIApplication.shared.endBackgroundTask(taskId)
+            }
+          }
+        }
+        self.bgTaskId = taskId
+        result(taskId != .invalid)
+      }
+    case "endBackgroundTask":
+      DispatchQueue.main.async { [weak self] in
+        self?.endIosBackgroundTask()
+        result(true)
+      }
+    case "startForegroundService":
+      result(false)
+    case "stopForegroundService":
+      result(true)
+    case "notifyReminder":
+      guard let args = call.arguments as? [String: Any] else {
+        result(false)
+        return
+      }
+      let sessionId = args["sessionId"] as? String ?? ""
+      let title = (args["title"] as? String)?.isEmpty == false ? (args["title"] as! String) : "Nomi"
+      let body = args["body"] as? String ?? ""
+      guard !body.isEmpty else {
+        result(false)
+        return
+      }
+      let center = UNUserNotificationCenter.current()
+      center.getNotificationSettings { settings in
+        let ok = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        guard ok else {
+          result(false)
+          return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if !sessionId.isEmpty {
+          content.userInfo = ["sessionId": sessionId]
+        }
+        let req = UNNotificationRequest(
+          identifier: "nomi.reminder.\(sessionId)",
+          content: content,
+          trigger: nil
+        )
+        center.add(req) { err in
+          result(err == nil)
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func endIosBackgroundTask() {
+    if bgTaskId != .invalid {
+      UIApplication.shared.endBackgroundTask(bgTaskId)
+      bgTaskId = .invalid
+    }
+  }
+
   // MARK: - Live Activity & Dynamic Island
 
   private func handleLiveActivity(call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -101,6 +193,7 @@ import ActivityKit
       #endif
       result(false)
     case "requestPermission":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
       #if canImport(ActivityKit)
       if #available(iOS 16.2, *) {
         result(ActivityAuthorizationInfo().areActivitiesEnabled)

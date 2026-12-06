@@ -302,6 +302,11 @@ func (a *bootstrapApp) initHandlers() {
 		a.router.EmitTo("mobileCp.changed", phoneCtl.State(), "settings")
 	})
 	wireMobilecpSessions(sessions, phoneCtl, a.bundle.RuntimeListeners, harnessOrch)
+	sessions.AddConversationListeners(a.bundle.ConvListeners)
+	if a.chatHandlers != nil {
+		sessions.SetUnmanagedChatAborter(a.chatHandlers.AbortConversation)
+		a.chatHandlers.OnStreamEvent(sessions.HandleUnmanagedStream)
+	}
 	if err := phoneCtl.Start(); err != nil {
 		log.Printf("[mobilecp] start failed: %v", err)
 	}

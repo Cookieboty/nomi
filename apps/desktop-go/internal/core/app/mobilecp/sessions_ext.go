@@ -119,6 +119,12 @@ type historyPaginationExtensions interface {
 	HistoryPage(ctx context.Context, id string, beforeSeq *int, beforeID string, limit int) (SessionHistory, error)
 }
 
+// subscribeSnapshotExtensions：供 sessions.subscribe 读取最新摘要、批准卡与提问卡的轻量快照，
+// 避免调用 History 产生副作用（例如把订阅窗口期才落盘的消息标记为已推送）。
+type subscribeSnapshotExtensions interface {
+	SubscribeSnapshot(ctx context.Context, id string) (SessionHistory, error)
+}
+
 type approvalOptionsExtensions interface {
 	ApprovalWithOptions(ctx context.Context, id, approvalID string, ans ApprovalAnswer) error
 }
@@ -134,6 +140,83 @@ type chatAssetExtensions interface {
 
 type gitChangesExtensions interface {
 	Changes(ctx context.Context, id string) (SessionChanges, error)
+}
+
+// ContextCategory：上下文组成的一项分类与 token 估算/统计值。
+type ContextCategory struct {
+	Key    string `json:"key"` // system | systemPrompt | toolDefs | memory | user | assistant | tools | thinking
+	Tokens int64  `json:"tokens"`
+}
+
+// SessionContext：sessions.context 返回的当前会话上下文用量与构成明细。
+type SessionContext struct {
+	Available     bool              `json:"available"`
+	UsedTokens    int64             `json:"usedTokens"`
+	WindowTokens  int64             `json:"windowTokens"`
+	Percent       int               `json:"percent"`
+	OverWindow    bool              `json:"overWindow,omitempty"`
+	Basis         string            `json:"basis"`                  // actual | estimate
+	WindowSource  string            `json:"windowSource,omitempty"` // reported | table | default
+	WindowWidened bool              `json:"windowWidened,omitempty"`
+	CacheHitPct   *int              `json:"cacheHitPct,omitempty"`
+	Model         string            `json:"model,omitempty"`
+	Backend       string            `json:"backend,omitempty"`
+	MessageCount  int               `json:"messageCount,omitempty"`
+	Compacted     bool              `json:"compacted,omitempty"`
+	Categories    []ContextCategory `json:"categories"`
+}
+
+type sessionContextExtensions interface {
+	SessionContext(ctx context.Context, id string) (SessionContext, error)
+}
+
+func sanitizeSessionContext(in SessionContext) SessionContext {
+	if in.UsedTokens < 0 {
+		in.UsedTokens = 0
+	}
+	if in.WindowTokens < 0 {
+		in.WindowTokens = 0
+	}
+	if in.Percent < 0 {
+		in.Percent = 0
+	} else if in.Percent > 100 {
+		in.Percent = 100
+	}
+	if in.Basis != "actual" {
+		in.Basis = "estimate"
+	}
+	switch in.WindowSource {
+	case "reported", "table", "default", "":
+	default:
+		in.WindowSource = ""
+	}
+	if in.CacheHitPct != nil {
+		v := *in.CacheHitPct
+		if v < 0 {
+			v = 0
+		} else if v > 100 {
+			v = 100
+		}
+		in.CacheHitPct = &v
+	}
+	in.Model = clipText(strings.TrimSpace(in.Model), 160)
+	in.Backend = clipText(strings.TrimSpace(in.Backend), 40)
+	if in.MessageCount < 0 {
+		in.MessageCount = 0
+	}
+	cats := make([]ContextCategory, 0, len(in.Categories))
+	for _, cat := range in.Categories {
+		k := clipText(strings.TrimSpace(cat.Key), 32)
+		if k == "" || cat.Tokens < 0 {
+			continue
+		}
+		cats = append(cats, ContextCategory{Key: k, Tokens: cat.Tokens})
+		if len(cats) >= 12 {
+			break
+		}
+	}
+	in.Categories = cats
+	return in
 }
 
 // ---- 辅助校验与裁剪 ----

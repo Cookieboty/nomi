@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import 'devices_screen.dart';
 import 'format.dart';
 import 'home_screen.dart';
 import 'icons.dart';
+import 'keep_alive_dialog.dart';
 import 'runtime_sheet.dart';
 import 'scope.dart';
 import 'session_screen.dart';
@@ -33,14 +35,34 @@ class SessionsTab extends StatefulWidget {
 class _SessionsTabState extends State<SessionsTab> {
   AgentFilter _localFilter = AgentFilter.all;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   String _query = '';
   String _projectFilter = '';
+  bool _searching = false;
   bool _creatingSession = false;
+  bool _keepAliveDialogScheduled = false;
 
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _openSearch() {
+    setState(() => _searching = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _search.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _query = '';
+      _searching = false;
+    });
   }
 
   AgentFilter get _filter => widget.filter ?? _localFilter;
@@ -70,7 +92,8 @@ class _SessionsTabState extends State<SessionsTab> {
     final backend = x.backend.toLowerCase();
     final label = backendName(x.backend).toLowerCase();
     final project = x.projectName.toLowerCase();
-    return title.contains(q) || backend.contains(q) || label.contains(q) || project.contains(q);
+    final preview = x.lastMessage.toLowerCase();
+    return title.contains(q) || backend.contains(q) || label.contains(q) || project.contains(q) || preview.contains(q);
   }
 
   String _activeProjectId(NomiClient client) {
@@ -119,30 +142,149 @@ class _SessionsTabState extends State<SessionsTab> {
     }
   }
 
+  Widget _buildHeader(BuildContext context, NomiClient client, S s, NomiColors c) {
+    final showSearch = _searching && client.sessions.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1_5, Space.page, Space.x1_5),
+      child: AnimatedSwitcher(
+        duration: Motion.of(context, Motion.fast),
+        child: showSearch
+            ? ConstrainedBox(
+                key: const ValueKey('header-search'),
+                constraints: const BoxConstraints(minHeight: 36),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('session-search'),
+                        controller: _search,
+                        focusNode: _searchFocus,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (v) => setState(() => _query = v),
+                        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+                        style: context.type.subhead.copyWith(color: c.text),
+                        decoration: InputDecoration(
+                          hintText: s.searchSessionsHint,
+                          hintStyle: context.type.subhead.copyWith(color: c.textTertiary),
+                          isDense: true,
+                          filled: true,
+                          fillColor: c.surfaceMuted,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1_5),
+                          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          prefixIcon: Padding(
+                            padding: const EdgeInsets.only(left: Space.x2_5, right: Space.x1),
+                            child: NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
+                          ),
+                          suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  key: const Key('session-search-clear'),
+                                  tooltip: s.cancel,
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () {
+                                    _search.clear();
+                                    FocusManager.instance.primaryFocus?.unfocus();
+                                    setState(() => _query = '');
+                                  },
+                                  icon: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.textSecondary),
+                                )
+                              : null,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            borderSide: BorderSide.none,
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(Radii.pill),
+                            borderSide: BorderSide(color: c.accent.withValues(alpha: 0.45), width: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.x2),
+                    Pressable(
+                      onTap: _closeSearch,
+                      borderRadius: BorderRadius.circular(Radii.sm),
+                      child: Padding(
+                        key: const Key('session-search-cancel'),
+                        padding: const EdgeInsets.symmetric(horizontal: Space.x1_5, vertical: Space.x1_5),
+                        child: Text(
+                          s.cancel,
+                          style: context.type.subhead.copyWith(color: c.accentText, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : Row(
+                key: const ValueKey('header-default'),
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DeviceCapsule(onTap: () => showDeviceSheet(context)),
+                    ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  if (client.sessions.isNotEmpty) ...[
+                    Tooltip(
+                      message: s.searchSessions,
+                      child: Semantics(
+                        button: true,
+                        label: s.searchSessions,
+                        child: Pressable(
+                          onTap: _openSearch,
+                          borderRadius: BorderRadius.circular(Radii.pill),
+                          child: Container(
+                            key: const Key('session-search-toggle'),
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: c.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.cardBorder, width: 0.75),
+                              boxShadow: c.subtleShadow,
+                            ),
+                            child: Center(
+                              child: NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textSecondary),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: Space.x2),
+                  ],
+                  HeaderAction(
+                    key: const Key('new-session'),
+                    icon: NomiIconData.plus,
+                    tooltip: s.newSession,
+                    onTap: () => unawaited(_handleNewSession(context)),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final client = AppScope.of(context).client;
+    final scope = AppScope.of(context);
+    final client = scope.client;
+    final liveActivity = scope.liveActivity;
     final s = S.of(context);
     final c = context.colors;
     return SafeArea(
       bottom: false,
       child: Column(
         children: [
-          ShellHeader(
-            title: s.sessions,
-            subtitle: Text(
-              s.sessionsSubtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.type.footnote,
-            ),
-            onDeviceTap: () => showDeviceSheet(context),
-            action: HeaderAction(
-              key: const Key('new-session'),
-              icon: NomiIconData.plus,
-              tooltip: s.newSession,
-              onTap: () => unawaited(_handleNewSession(context)),
-            ),
+          SignalBuilder(
+            signal: client.changed,
+            builder: (context) => _buildHeader(context, client, s, c),
           ),
           SignalBuilder(
             signal: client.changed,
@@ -153,6 +295,28 @@ class _SessionsTabState extends State<SessionsTab> {
                   )
                 : const SizedBox.shrink(),
           ),
+          if (Platform.isAndroid && liveActivity != null && !scope.prefs.keepAliveGuideSeen)
+            SignalBuilder(
+              signal: client.changed,
+              builder: (context) {
+                if (client.phase == Phase.online &&
+                    !scope.prefs.keepAliveGuideSeen &&
+                    !liveActivity.ignoringBatteryOptimizations &&
+                    !_keepAliveDialogScheduled) {
+                  _keepAliveDialogScheduled = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) async {
+                    await liveActivity.refreshCapabilities();
+                    if (!mounted ||
+                        scope.prefs.keepAliveGuideSeen ||
+                        liveActivity.ignoringBatteryOptimizations) {
+                      return;
+                    }
+                    await showKeepAliveSetupDialog(this.context, markSeenOnDismiss: true);
+                  });
+                }
+                return const SizedBox.shrink();
+              },
+            ),
           Expanded(
             child: SignalBuilder(
               signal: client.changed,
@@ -205,99 +369,16 @@ class _SessionsTabState extends State<SessionsTab> {
                 final pinned = all.where((x) => x.needsYou || x.status == SessionStatus.running).toList();
                 final recent = all.where((x) => !(x.needsYou || x.status == SessionStatus.running)).toList();
                 final filtered = all.where((x) => _keep(x, filter) && _matchesSearchAndProject(x)).toList();
+                final hasProjectBar = projects.isNotEmpty;
 
                 return Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
-                      child: SlidingSegmented(
-                        labels: [
-                          s.filterAll,
-                          runningCount > 0 ? '${s.filterRunning} $runningCount' : s.filterRunning,
-                          confirmCount > 0 ? '${s.filterConfirm} $confirmCount' : s.filterConfirm,
-                          s.filterDone,
-                        ],
-                        index: filter.index,
-                        keys: const [
-                          Key('filter-all'),
-                          Key('filter-running'),
-                          Key('filter-confirm'),
-                          Key('filter-done'),
-                        ],
-                        onChanged: (i) => _setFilter(AgentFilter.values[i]),
-                      ),
+                    _StatusFilterTabs(
+                      filter: filter,
+                      runningCount: runningCount,
+                      confirmCount: confirmCount,
+                      onChanged: _setFilter,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
-                      child: TextField(
-                        key: const Key('session-search'),
-                        controller: _search,
-                        textInputAction: TextInputAction.search,
-                        onChanged: (v) => setState(() => _query = v),
-                        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-                        style: context.type.subhead.copyWith(color: c.text),
-                        decoration: InputDecoration(
-                          hintText: s.searchSessionsHint,
-                          hintStyle: context.type.subhead.copyWith(color: c.textTertiary),
-                          isDense: true,
-                          filled: true,
-                          fillColor: c.surfaceMuted.withValues(alpha: 0.72),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x1_5),
-                          prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          prefixIcon: Padding(
-                            padding: const EdgeInsets.only(left: Space.x2_5, right: Space.x1),
-                            child: NomiIcon(NomiIconData.search, size: IconSizes.sm, color: c.textTertiary),
-                          ),
-                          suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                          suffixIcon: _query.isNotEmpty
-                              ? IconButton(
-                                  key: const Key('session-search-clear'),
-                                  tooltip: s.cancel,
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () {
-                                    _search.clear();
-                                    FocusManager.instance.primaryFocus?.unfocus();
-                                    setState(() => _query = '');
-                                  },
-                                  icon: NomiIcon(NomiIconData.x, size: IconSizes.xs, color: c.textSecondary),
-                                )
-                              : null,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(Radii.sm),
-                            borderSide: BorderSide(color: c.cardBorder, width: 0.75),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(Radii.sm),
-                            borderSide: BorderSide(color: c.cardBorder, width: 0.75),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (projects.isNotEmpty)
-                      SizedBox(
-                        height: 28,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x1_5),
-                          children: [
-                            _ProjectFilterPill(
-                              key: const Key('project-filter-all'),
-                              label: s.allProjectsFilter,
-                              selected: activeProj.isEmpty,
-                              onTap: () => setState(() => _projectFilter = ''),
-                            ),
-                            for (final entry in projects.entries) ...[
-                              const SizedBox(width: Space.x1_5),
-                              _ProjectFilterPill(
-                                key: Key('project-filter-${entry.key}'),
-                                label: entry.value,
-                                selected: activeProj == entry.key,
-                                onTap: () => setState(() => _projectFilter = entry.key),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
                     Expanded(
                       child: RefreshIndicator(
                         onRefresh: () => refreshAll(client),
@@ -306,57 +387,83 @@ class _SessionsTabState extends State<SessionsTab> {
                         child: filter == AgentFilter.all && !hasExtraFilter
                             ? ListView(
                                 key: const Key('session-list'),
-                                padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x8),
+                                padding: const EdgeInsets.only(top: Space.x2_5, bottom: Space.x8),
                                 children: [
-                                  if (pinned.isNotEmpty) ...[
-                                    _SectionBar(
-                                      title: s.pinnedSection,
-                                      trailing: s.runningNow(pinned.length),
-                                      accent: true,
+                                  if (hasProjectBar) ...[
+                                    _ProjectFilterBar(
+                                      projects: projects,
+                                      activeProj: activeProj,
+                                      onSelected: (id) => setState(() => _projectFilter = id),
                                     ),
-                                    for (final x in pinned) ...[
-                                      SessionRow(session: x, highlight: true),
-                                      const SizedBox(height: Space.x2),
-                                    ],
+                                    const SizedBox(height: Space.x2_5),
+                                  ],
+                                  if (pinned.isNotEmpty) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                                      child: _SectionBar(
+                                        title: s.pinnedSection,
+                                        trailing: s.runningNow(pinned.length),
+                                        accent: true,
+                                      ),
+                                    ),
+                                    for (final x in pinned)
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                                        child: SessionRow(session: x, highlight: true),
+                                      ),
                                     const SizedBox(height: Space.x3),
                                   ],
                                   if (recent.isNotEmpty) ...[
-                                    _SectionBar(title: s.recentTimeline, trailing: s.sessionCount(all.length)),
-                                    for (final x in recent) ...[
-                                      SessionRow(session: x),
-                                      const SizedBox(height: Space.x2),
-                                    ],
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: Space.page),
+                                      child: _SectionBar(title: s.recentTimeline, trailing: s.sessionCount(all.length)),
+                                    ),
+                                    for (final x in recent)
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                                        child: SessionRow(session: x),
+                                      ),
                                   ],
                                   if (client.sessionsFromCache) const _CacheNote(),
                                 ],
                               )
                             : ListView.builder(
                                 key: const Key('session-list'),
-                                padding: const EdgeInsets.fromLTRB(Space.page, Space.x1, Space.page, Space.x8),
-                                itemCount: filtered.isEmpty
-                                    ? 1
-                                    : filtered.length + (client.sessionsFromCache ? 1 : 0),
+                                padding: const EdgeInsets.only(top: Space.x2_5, bottom: Space.x8),
+                                itemCount: (hasProjectBar ? 1 : 0) +
+                                    (filtered.isEmpty ? 1 : filtered.length + (client.sessionsFromCache ? 1 : 0)),
                                 itemBuilder: (context, i) {
-                                  if (filtered.isEmpty) {
-                                    final empty = switch (filter) {
-                                      AgentFilter.done => s.noDone,
-                                      AgentFilter.confirm => s.noConfirm,
-                                      _ => s.noRunning,
-                                    };
+                                  if (hasProjectBar && i == 0) {
                                     return Padding(
-                                      padding: const EdgeInsets.only(top: Space.x10),
-                                      child: EmptyState(
-                                        icon: filter == AgentFilter.confirm
-                                            ? NomiIconData.circleCheck
-                                            : NomiIconData.messages,
-                                        title: empty,
+                                      padding: const EdgeInsets.only(bottom: Space.x2_5),
+                                      child: _ProjectFilterBar(
+                                        projects: projects,
+                                        activeProj: activeProj,
+                                        onSelected: (id) => setState(() => _projectFilter = id),
                                       ),
                                     );
                                   }
-                                  if (i == filtered.length) return const _CacheNote();
+                                  final idx = hasProjectBar ? i - 1 : i;
+                                  if (filtered.isEmpty) {
+                                    final (icon, empty) = switch (filter) {
+                                      AgentFilter.all => (NomiIconData.search, s.noMatchingSessions),
+                                      AgentFilter.done => (NomiIconData.messages, s.noDone),
+                                      AgentFilter.confirm => (NomiIconData.circleCheck, s.noConfirm),
+                                      AgentFilter.running => (NomiIconData.messages, s.noRunning),
+                                    };
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(Space.page, Space.x10, Space.page, 0),
+                                      child: EmptyState(icon: icon, title: empty),
+                                    );
+                                  }
+                                  if (idx == filtered.length) return const _CacheNote();
                                   return Padding(
-                                    padding: const EdgeInsets.only(bottom: Space.x2),
-                                    child: SessionRow(session: filtered[i], badge: true, highlight: filtered[i].needsYou),
+                                    padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.x2),
+                                    child: SessionRow(
+                                      session: filtered[idx],
+                                      badge: true,
+                                      highlight: filtered[idx].needsYou,
+                                    ),
                                   );
                                 },
                               ),
@@ -367,6 +474,180 @@ class _SessionsTabState extends State<SessionsTab> {
               },
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusFilterTabs extends StatelessWidget {
+  const _StatusFilterTabs({
+    required this.filter,
+    required this.runningCount,
+    required this.confirmCount,
+    required this.onChanged,
+  });
+
+  final AgentFilter filter;
+  final int runningCount;
+  final int confirmCount;
+  final ValueChanged<AgentFilter> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final c = context.colors;
+    final t = context.type;
+    final items = [
+      (key: const Key('filter-all'), f: AgentFilter.all, label: s.filterAll, count: 0, accentBadge: false),
+      (
+        key: const Key('filter-running'),
+        f: AgentFilter.running,
+        label: s.filterRunning,
+        count: runningCount,
+        accentBadge: false,
+      ),
+      (
+        key: const Key('filter-confirm'),
+        f: AgentFilter.confirm,
+        label: s.filterConfirm,
+        count: confirmCount,
+        accentBadge: true,
+      ),
+      (key: const Key('filter-done'), f: AgentFilter.done, label: s.filterDone, count: 0, accentBadge: false),
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.page),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final tabW = box.maxWidth / items.length;
+              final indicatorW = tabW < 24.0 ? tabW : 24.0;
+              final indicatorLeft = tabW * filter.index + (tabW - indicatorW) / 2;
+              return Stack(
+                children: [
+                  Row(
+                    children: [
+                      for (final item in items)
+                        Expanded(
+                          child: Pressable(
+                            onTap: () => onChanged(item.f),
+                            child: Container(
+                              key: item.key,
+                              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: Space.x2),
+                              alignment: Alignment.center,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.subhead.copyWith(
+                                        color: item.f == filter ? c.text : c.textSecondary,
+                                        fontWeight: item.f == filter ? FontWeight.w600 : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  if (item.count > 0) ...[
+                                    const SizedBox(width: 4),
+                                    item.accentBadge
+                                        ? Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                            decoration: BoxDecoration(
+                                              color: c.accentSoft,
+                                              borderRadius: BorderRadius.circular(Radii.pill),
+                                            ),
+                                            child: Text(
+                                              '${item.count}',
+                                              style: t.caption.copyWith(
+                                                color: c.accentText,
+                                                fontWeight: FontWeight.w600,
+                                                height: 1.1,
+                                              ),
+                                            ),
+                                          )
+                                        : Text(
+                                            '${item.count}',
+                                            style: t.caption.copyWith(
+                                              color: item.f == filter ? c.textSecondary : c.textTertiary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  AnimatedPositioned(
+                    duration: Motion.of(context, Motion.normal),
+                    curve: Motion.spring,
+                    left: indicatorLeft,
+                    bottom: 0,
+                    width: indicatorW,
+                    height: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        borderRadius: BorderRadius.circular(Radii.pill),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        Container(height: Sizes.hairline, color: c.separator),
+      ],
+    );
+  }
+}
+
+class _ProjectFilterBar extends StatelessWidget {
+  const _ProjectFilterBar({
+    required this.projects,
+    required this.activeProj,
+    required this.onSelected,
+  });
+
+  final Map<String, String> projects;
+  final String activeProj;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return SizedBox(
+      height: 30,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: Space.page),
+        children: [
+          _ProjectFilterPill(
+            key: const Key('project-filter-all'),
+            label: s.allProjectsFilter,
+            selected: activeProj.isEmpty,
+            onTap: () => onSelected(''),
+          ),
+          for (final entry in projects.entries) ...[
+            const SizedBox(width: Space.x1_5),
+            _ProjectFilterPill(
+              key: Key('project-filter-${entry.key}'),
+              label: entry.value,
+              icon: NomiIconData.folder,
+              selected: activeProj == entry.key,
+              onTap: () => onSelected(entry.key),
+            ),
+          ],
         ],
       ),
     );
@@ -486,6 +767,10 @@ class SessionRow extends StatelessWidget {
     final activeHighlight = highlight && x.needsYou;
     final showPill = badge || activeHighlight;
     final stamp = listTime(s, x.updatedAt);
+    final rawPreview = x.lastMessage.trim();
+    final previewText = rawPreview.isEmpty
+        ? ''
+        : (x.lastMessageRole == 'user' ? '${s.youPrefix}$rawPreview' : rawPreview);
     final meta = [
       if (x.projectName.isNotEmpty) x.projectName,
       if (agent.isNotEmpty) agent,
@@ -516,6 +801,16 @@ class SessionRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: t.rowTitle.copyWith(fontWeight: activeHighlight ? FontWeight.w600 : FontWeight.w500),
                 ),
+                if (previewText.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    previewText,
+                    key: Key('session-preview-${x.id}'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.footnote.copyWith(color: c.textSecondary),
+                  ),
+                ],
                 if (showPill && meta.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -546,7 +841,7 @@ class SessionRow extends StatelessWidget {
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: t.footnote,
+                    style: previewText.isNotEmpty ? t.footnote.copyWith(color: c.textTertiary) : t.footnote,
                   ),
                 ],
               ],
@@ -625,8 +920,15 @@ class SessionRow extends StatelessWidget {
 }
 
 class _ProjectFilterPill extends StatelessWidget {
-  const _ProjectFilterPill({super.key, required this.label, required this.selected, required this.onTap});
+  const _ProjectFilterPill({
+    super.key,
+    required this.label,
+    this.icon,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
+  final NomiIconData? icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -634,24 +936,34 @@ class _ProjectFilterPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
+    final fg = selected ? c.accentText : c.textSecondary;
     return Pressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(Radii.pill),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 2.5),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 4),
         decoration: BoxDecoration(
-          color: selected ? c.accentSoft : c.surfaceMuted.withValues(alpha: 0.72),
+          color: selected ? c.accentSoft : c.surface,
           borderRadius: BorderRadius.circular(Radii.pill),
-          border: Border.all(color: selected ? c.accent.withValues(alpha: 0.45) : c.cardBorder, width: 0.75),
+          border: Border.all(color: selected ? c.accent.withValues(alpha: 0.38) : c.cardBorder, width: 0.75),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: t.caption.copyWith(
-            color: selected ? c.accentText : c.textSecondary,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              NomiIcon(icon!, size: 12, color: fg),
+              const SizedBox(width: Space.x1),
+            ],
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.caption.copyWith(
+                color: fg,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );

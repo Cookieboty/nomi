@@ -208,9 +208,9 @@ mobilecp-relay -listen 127.0.0.1:47910 -access-secret-file /etc/mobilecp-relay/a
 
 ## 怎么接到桌面和手机
 
-桌面已经有入口：设置 → 实验性功能 → 手机连接 →「自托管中继」（也可在「隐私与权限 → 手机」里看到）。默认关闭。打开后填你自己的 `wss://` 地址和可选访问口令，电脑会为每台在配对时拿到中继密钥的手机连一条出站连接。
+桌面已经有入口：设置 → 实验性功能 → 手机连接 →「外网访问」（也可在「隐私与权限 → 手机」里看到）。默认关闭。打开后填你自己的 `wss://` 地址和可选访问口令，电脑会为每台在配对时拿到中继密钥的手机连一条出站连接；此时生成配对二维码也会附带一把一次性配对中继密钥，新手机即使不在同一网络也能直接扫码完成配对。
 
-手机没有手填中继地址的设置。配对（局域网或你自己的通道，不能经中继）时会拿到 `relayKey` 和邮箱名，存在系统钥匙串里；之后在已鉴权的直连上通过 `relay.info` 记下中继地址和访问口令。离开局域网后，连接顺序是：保存地址 → 同指纹的 mDNS → 已记下的自建通道地址 → 用户自己的中继。
+手机没有手填中继地址的设置。扫码配对时，若在局域网或自建通道上直连不通且二维码附带中继信息，App 会自动通过一次性中继通道完成配对；配对成功后将永久 `relayKey`、邮箱名与中继地址一起存进系统钥匙串。之后在已鉴权的直连上也会通过 `relay.info` 同步最新的中继地址和访问口令。离开局域网后，连接顺序是：保存地址 → 同指纹的 mDNS → 已记下的自建通道地址 → 用户自己的中继。短码配对仍仅限同一局域网。
 
 本程序仍然要你自己构建、部署（见上文）。没有打进桌面发布包的 CI。
 
@@ -235,9 +235,7 @@ cd apps/desktop-go && go build -o mobilecp-relay ./cmd/mobilecp-relay
     [-idle 10m] [-max-mailboxes 10000] [-tls-cert <crt> -tls-key <key>]
 ```
 
-The desktop already has a settings entry for a self-hosted relay (off by default). The phone records
-the relay key at pairing time and the relay URL from `relay.info` on an authenticated direct link;
-it does not have a manual relay-address form. Pairing cannot go through the relay.
+The desktop already has a settings entry for a self-hosted relay (off by default). When the relay is on, generated pairing QR codes carry a one-time relay pairing key so new phones can pair even off-LAN (direct is tried first, then relay). The phone stores the permanent relay key and endpoint in the system keychain, and keeps the relay URL in sync via `relay.info` on authenticated direct links; it does not have a manual relay-address form. Short-code pairing remains LAN-only.
 
 ## 延伸
 

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/airouter"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
@@ -24,7 +25,10 @@ func (m *mobilecpSessionSource) runtimeChanged(id string) {
 		m.pendingFlush = map[string]bool{}
 	}
 	m.pendingFlush[sid] = true
-	flush := len(m.pendingFlush) == 1
+	flush := !m.flushScheduled
+	if flush {
+		m.flushScheduled = true
+	}
 	m.mu.Unlock()
 	if !flush {
 		return
@@ -34,6 +38,7 @@ func (m *mobilecpSessionSource) runtimeChanged(id string) {
 
 func (m *mobilecpSessionSource) flushRuntime() {
 	m.mu.Lock()
+	m.flushScheduled = false
 	ids := make([]string, 0, len(m.pendingFlush))
 	for sid := range m.pendingFlush {
 		ids = append(ids, sid)
@@ -45,12 +50,44 @@ func (m *mobilecpSessionSource) flushRuntime() {
 	}
 }
 
-// emitConvSnapshot：拿一次运行时状态，补齐 status / 新消息 / 半截回答 / 批准卡。
-// 消息按会话记一份「已经推过的 id」，只推新的（与手机侧的 history 去重）。
+// emitConvSnapshot：按会话串行化拿一次运行时状态并推送；若执行期间有新请求到来，结束后补跑一轮。
 func (m *mobilecpSessionSource) emitConvSnapshot(sid string) {
+	m.mu.Lock()
+	if m.snapshotBusy == nil {
+		m.snapshotBusy = map[string]bool{}
+	}
+	if m.snapshotDirty == nil {
+		m.snapshotDirty = map[string]bool{}
+	}
+	if m.snapshotBusy[sid] {
+		m.snapshotDirty[sid] = true
+		m.mu.Unlock()
+		return
+	}
+	m.snapshotBusy[sid] = true
+	m.mu.Unlock()
+
+	for {
+		m.emitConvSnapshotOnce(sid)
+		m.mu.Lock()
+		if m.snapshotDirty[sid] {
+			delete(m.snapshotDirty, sid)
+			m.mu.Unlock()
+			continue
+		}
+		delete(m.snapshotBusy, sid)
+		m.mu.Unlock()
+		return
+	}
+}
+
+// emitConvSnapshotOnce：拿一次运行时状态，补齐 status / 新消息 / 半截回答 / 批准卡。
+// 消息按会话记一份「已经推过的 id」，只推新的（与手机侧的 history 去重）。
+func (m *mobilecpSessionSource) emitConvSnapshotOnce(sid string) {
 	cid := sid[len(mobilecpConvPrefix):]
 	st, err := m.runtimeState(cid)
 	if err != nil {
+		m.emitUnmanagedConvSnapshotOnce(sid, cid)
 		return
 	}
 	meta, preview, ok := m.convMeta(cid)
@@ -69,43 +106,39 @@ func (m *mobilecpSessionSource) emitConvSnapshot(sid string) {
 		pendingCnt += qCount
 		sumStatus = mobilecp.StatusWaitingApproval
 	}
-	m.emitSummary(sid, mobilecp.SessionSummary{Kind: mobilecp.KindConversation, Title: conversationTitle(meta, preview),
-		Status: sumStatus, Backend: backend, Model: cModel, ModelLabel: cModelLabel, Effort: cEffort,
-		ProjectID: pid, ProjectName: pname,
-		PendingApprovals: pendingCnt, UpdatedAt: meta.UpdatedAt})
+	sum := mobilecp.SessionSummary{
+		Kind:             mobilecp.KindConversation,
+		Title:            conversationTitle(meta, preview),
+		Status:           sumStatus,
+		Backend:          backend,
+		Model:            cModel,
+		ModelLabel:       cModelLabel,
+		Effort:           cEffort,
+		ProjectID:        pid,
+		ProjectName:      pname,
+		PendingApprovals: pendingCnt,
+		UpdatedAt:        meta.UpdatedAt,
+	}
+	streaming := isStreamingPhase(st.Phase)
 	// 新消息：只比 id，不重新读整份文件（运行时每 50ms 才来一次）
-	if m.store != nil {
-		if raw, err := m.store.Messages(cid, mobilecpHistoryLimit); err == nil {
-			var fresh []mobilecp.HistoryMessage
-			m.mu.Lock()
-			seen := m.seen[sid]
-			first := !m.seenInit[sid]
-			if first {
-				// 第一次（之前没调用过 convHistory）：已有的消息都算推过
-				if seen == nil {
-					seen = make(map[string]bool, len(raw))
-					m.seen[sid] = seen
-				}
-				if m.seenInit == nil {
-					m.seenInit = map[string]bool{}
-				}
-				m.seenInit[sid] = true
-			}
-			for i, r := range raw {
-				mid := convMessageID(cid, r, i)
-				if first || seen[mid] {
-					seen[mid] = true
-					continue
-				}
-				seen[mid] = true
-				msg := convStoredMessage(cid, i, r)
-				msg.ID = mid
-				fresh = append(fresh, msg)
-			}
-			m.mu.Unlock()
-			for _, msg := range fresh {
-				m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventMessage, Message: msg})
-			}
+	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt)
+	if streaming {
+		if strings.TrimSpace(st.Partial) != "" {
+			sum.LastMessage = formatLastMessagePreview(st.Partial)
+			sum.LastMessageRole = "assistant"
+		} else if lastText != "" {
+			sum.LastMessage = lastText
+			sum.LastMessageRole = lastRole
+		} else {
+			sum.LastMessage, sum.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
+		m.emitSummary(sid, sum)
+	} else {
+		if lastText != "" {
+			sum.LastMessage = lastText
+			sum.LastMessageRole = lastRole
+		} else {
+			sum.LastMessage, sum.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
 		}
 	}
 	var emitPartialMsg *mobilecp.HistoryMessage
@@ -160,6 +193,360 @@ func (m *mobilecpSessionSource) emitConvSnapshot(sid string) {
 	}
 	for _, aid := range gone {
 		m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventApprovalDone, Approval: mobilecp.PendingApproval{ID: aid}, Decision: "allow"})
+	}
+	if !streaming {
+		m.emitSummary(sid, sum)
+	}
+}
+
+func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt int64) (string, string) {
+	if m.store == nil {
+		return "", ""
+	}
+	raw, err := m.store.Messages(cid, mobilecpHistoryLimit)
+	if err != nil {
+		return "", ""
+	}
+	lastText, lastRole := lastMessageFromStoredRaw(cid, raw)
+	m.updateConvLastMessageCache(cid, updatedAt, len(raw), lastText, lastRole)
+	var fresh []mobilecp.HistoryMessage
+	m.mu.Lock()
+	seen := m.seen[sid]
+	first := !m.seenInit[sid]
+	if first {
+		// 第一次（之前没调用过 convHistory）：已有的消息都算推过
+		if seen == nil {
+			seen = make(map[string]bool, len(raw))
+			m.seen[sid] = seen
+		}
+		if m.seenInit == nil {
+			m.seenInit = map[string]bool{}
+		}
+		m.seenInit[sid] = true
+	}
+	for i, r := range raw {
+		mid := convMessageID(cid, r, i)
+		if first || seen[mid] {
+			seen[mid] = true
+			continue
+		}
+		seen[mid] = true
+		msg := convStoredMessage(cid, i, r)
+		msg.ID = mid
+		fresh = append(fresh, msg)
+	}
+	m.mu.Unlock()
+	for _, msg := range fresh {
+		m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventMessage, Message: msg})
+	}
+	return lastText, lastRole
+}
+
+// HandleUnmanagedStream：消费 airouter 非托管主对话（ai.chat.*）流式事件并节流推送给手机。
+func (m *mobilecpSessionSource) HandleUnmanagedStream(ev airouter.StreamEvent) {
+	cid := strings.TrimSpace(ev.ConversationID)
+	if cid == "" || (m.store != nil && m.store.IsManaged(cid)) {
+		return
+	}
+	sid := mobilecpConvPrefix + cid
+	switch ev.Kind {
+	case "start":
+		m.mu.Lock()
+		if m.unmanagedStreams == nil {
+			m.unmanagedStreams = map[string]*unmanagedConvStream{}
+		}
+		m.unmanagedStreams[cid] = &unmanagedConvStream{
+			reqID:     ev.ReqID,
+			toolByIdx: map[int]string{},
+			startedAt: time.Now().UnixMilli(),
+		}
+		delete(m.lastPartial, sid)
+		m.mu.Unlock()
+		m.runtimeChanged(cid)
+	case "chunk":
+		m.mu.Lock()
+		u := m.unmanagedStreams[cid]
+		if u == nil || u.reqID != ev.ReqID {
+			m.mu.Unlock()
+			return
+		}
+		changed := false
+		switch ev.Chunk.Type {
+		case "delta":
+			if ev.Chunk.Content != "" {
+				u.text.WriteString(ev.Chunk.Content)
+				for i := range u.traces {
+					if u.traces[i].ID == "live-thinking" && u.traces[i].Status == "running" {
+						u.traces[i].Status = "done"
+					}
+				}
+				changed = true
+			}
+		case "reasoning":
+			if ev.Chunk.Content != "" {
+				u.thinking.WriteString(ev.Chunk.Content)
+			}
+			stStr := "running"
+			if ev.Chunk.Phase == "end" {
+				stStr = "done"
+			}
+			if detail := strings.TrimSpace(u.thinking.String()); detail != "" {
+				upsertUnmanagedTrace(u, mobilecp.TraceItem{
+					ID:     "live-thinking",
+					Kind:   "thinking",
+					Detail: clipRunes(detail, 2400),
+					Status: stStr,
+					At:     time.Now().UnixMilli(),
+				})
+				changed = true
+			} else if ev.Chunk.Phase == "end" {
+				for i := range u.traces {
+					if u.traces[i].ID == "live-thinking" && u.traces[i].Status == "running" {
+						u.traces[i].Status = "done"
+						changed = true
+					}
+				}
+			}
+		case "tool_call.delta":
+			tid := ""
+			if ev.Chunk.ID != nil {
+				tid = strings.TrimSpace(*ev.Chunk.ID)
+			}
+			idx := int(ev.Chunk.Index)
+			if tid == "" {
+				tid = u.toolByIdx[idx]
+			}
+			if tid == "" {
+				tid = "tool-" + strconv.Itoa(idx)
+			}
+			u.toolByIdx[idx] = tid
+			name := ""
+			if ev.Chunk.Name != nil {
+				name = *ev.Chunk.Name
+			}
+			args := ""
+			if ev.Chunk.ArgumentsJSON != nil {
+				args = *ev.Chunk.ArgumentsJSON
+			}
+			existingIdx := findUnmanagedTraceByID(u.traces, tid)
+			if existingIdx >= 0 {
+				it := u.traces[existingIdx]
+				if name != "" {
+					it.Name = name
+					if it.Title == "" {
+						it.Title = clipRunes(name, 200)
+					}
+				}
+				if args != "" {
+					it.Input = clipRunes(it.Input+args, 2000)
+				}
+				it.Status = "running"
+				u.traces[existingIdx] = it
+			} else {
+				u.traces = append(u.traces, mobilecp.TraceItem{
+					ID:     tid,
+					Kind:   "tool",
+					Name:   name,
+					Title:  clipRunes(name, 200),
+					Input:  clipRunes(args, 2000),
+					Status: "running",
+					At:     time.Now().UnixMilli(),
+				})
+			}
+			changed = true
+		case "tool_call.result":
+			tid := ""
+			if ev.Chunk.ID != nil {
+				tid = strings.TrimSpace(*ev.Chunk.ID)
+			}
+			name := ""
+			if ev.Chunk.Name != nil {
+				name = *ev.Chunk.Name
+			}
+			idx := -1
+			if tid != "" {
+				idx = findUnmanagedTraceByID(u.traces, tid)
+			}
+			if idx < 0 && name != "" {
+				for i := len(u.traces) - 1; i >= 0; i-- {
+					if u.traces[i].Kind == "tool" && u.traces[i].Name == name && u.traces[i].Status == "running" {
+						idx = i
+						break
+					}
+				}
+			}
+			stStr := "done"
+			outText := ""
+			if ev.Chunk.Error != nil && *ev.Chunk.Error != "" {
+				stStr = "error"
+				outText = *ev.Chunk.Error
+			} else if ev.Chunk.Output != nil {
+				outText = *ev.Chunk.Output
+			}
+			if idx >= 0 {
+				it := u.traces[idx]
+				it.Status = stStr
+				if outText != "" {
+					it.Output = clipRunes(outText, 3200)
+				}
+				u.traces[idx] = it
+			} else {
+				if tid == "" {
+					tid = "tool-result-" + strconv.Itoa(len(u.traces))
+				}
+				u.traces = append(u.traces, mobilecp.TraceItem{
+					ID:     tid,
+					Kind:   "tool",
+					Name:   name,
+					Title:  clipRunes(name, 200),
+					Output: clipRunes(outText, 3200),
+					Status: stStr,
+					At:     time.Now().UnixMilli(),
+				})
+			}
+			changed = true
+		}
+		m.mu.Unlock()
+		if changed {
+			m.runtimeChanged(cid)
+		}
+	case "done", "error", "aborted":
+		m.mu.Lock()
+		u := m.unmanagedStreams[cid]
+		if u != nil && u.reqID == ev.ReqID {
+			delete(m.unmanagedStreams, cid)
+		}
+		m.mu.Unlock()
+		if ev.Kind == "error" && strings.TrimSpace(ev.ErrorText) != "" {
+			m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventError, ErrorText: ev.ErrorText})
+		}
+		m.runtimeChanged(cid)
+	}
+}
+
+func findUnmanagedTraceByID(items []mobilecp.TraceItem, id string) int {
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func upsertUnmanagedTrace(u *unmanagedConvStream, item mobilecp.TraceItem) {
+	if idx := findUnmanagedTraceByID(u.traces, item.ID); idx >= 0 {
+		u.traces[idx] = item
+		return
+	}
+	u.traces = append(u.traces, item)
+}
+
+func (m *mobilecpSessionSource) isUnmanagedRunning(cid string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.unmanagedStreams[cid] != nil
+}
+
+func (m *mobilecpSessionSource) unmanagedStreamSnapshot(cid string) (running bool, pmsg mobilecp.HistoryMessage, hasPartial bool) {
+	m.mu.Lock()
+	u := m.unmanagedStreams[cid]
+	if u == nil {
+		m.mu.Unlock()
+		return false, mobilecp.HistoryMessage{}, false
+	}
+	text := u.text.String()
+	traces := append([]mobilecp.TraceItem(nil), u.traces...)
+	m.mu.Unlock()
+	if len(traces) > 0 {
+		traces = reduceTraceItems(traces, false, false)
+	}
+	if text == "" && len(traces) == 0 {
+		return true, mobilecp.HistoryMessage{}, false
+	}
+	return true, mobilecp.HistoryMessage{
+		ID:        partialMessageID(cid),
+		Role:      "assistant",
+		Text:      clipRunes(text, mobilecpTextLimit),
+		Trace:     traces,
+		Timestamp: time.Now().UnixMilli(),
+		Partial:   true,
+	}, true
+}
+
+func (m *mobilecpSessionSource) emitUnmanagedConvSnapshotOnce(sid, cid string) {
+	meta, preview, ok := m.convMeta(cid)
+	if !ok {
+		return
+	}
+	isManaged := m.store != nil && m.store.IsManaged(cid)
+	if isManaged || isLegacyCLIMirror(meta, false) {
+		return
+	}
+	running, pmsg, hasPartial := m.unmanagedStreamSnapshot(cid)
+	sumStatus := mobilecp.StatusIdle
+	if running {
+		sumStatus = mobilecp.StatusRunning
+	}
+	pendingCnt := 0
+	if qCount := len(m.pendingQuestionsForSession(sid)); qCount > 0 {
+		pendingCnt += qCount
+		sumStatus = mobilecp.StatusWaitingApproval
+	}
+	pid, pname := m.resolveProjectName(meta.ProjectID, meta.Cwd)
+	cModel, cModelLabel, cEffort := m.summarizeConvModel(meta, nil)
+	sum := mobilecp.SessionSummary{
+		Kind:             mobilecp.KindConversation,
+		Title:            conversationTitle(meta, preview),
+		Status:           sumStatus,
+		Backend:          meta.Backend,
+		Model:            cModel,
+		ModelLabel:       cModelLabel,
+		Effort:           cEffort,
+		ProjectID:        pid,
+		ProjectName:      pname,
+		PendingApprovals: pendingCnt,
+		UpdatedAt:        meta.UpdatedAt,
+	}
+	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt)
+	if running {
+		if hasPartial && strings.TrimSpace(pmsg.Text) != "" {
+			sum.LastMessage = formatLastMessagePreview(pmsg.Text)
+			sum.LastMessageRole = "assistant"
+		} else if lastText != "" {
+			sum.LastMessage = lastText
+			sum.LastMessageRole = lastRole
+		} else {
+			sum.LastMessage, sum.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
+		m.emitSummary(sid, sum)
+	} else {
+		if lastText != "" {
+			sum.LastMessage = lastText
+			sum.LastMessageRole = lastRole
+		} else {
+			sum.LastMessage, sum.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
+	}
+	var emitPartialMsg *mobilecp.HistoryMessage
+	m.mu.Lock()
+	if m.lastPartial == nil {
+		m.lastPartial = map[string]string{}
+	}
+	if running && hasPartial {
+		fp := pmsg.Text + "\x1f" + traceFingerprint(pmsg.Trace)
+		if m.lastPartial[sid] != fp {
+			m.lastPartial[sid] = fp
+			emitPartialMsg = &pmsg
+		}
+	} else {
+		delete(m.lastPartial, sid)
+	}
+	m.mu.Unlock()
+	if emitPartialMsg != nil {
+		m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventMessage, Message: *emitPartialMsg})
+	}
+	if !running {
+		m.emitSummary(sid, sum)
 	}
 }
 
@@ -404,10 +791,16 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 			}
 			pid, pname := m.resolveProjectName(util.Str(tab.Get("projectId")), util.Str(tab.Get("cwd")))
 			tModel, tModelLabel, tEffort := m.summarizeTabModel(tab)
+			var tabMsgs []*util.Obj
+			if orch := m.orchestrator(); orch != nil {
+				_ = callOrchSafe(func() { tabMsgs = orch.TabMessages(tid) })
+			}
+			lastText, lastRole := m.tabLastMessage(tid, tabMsgs)
 			m.emitSummary(tabSID, mobilecp.SessionSummary{Kind: mobilecp.KindAgentTab, Title: util.Str(tab.Get("title")),
 				Status: status, Backend: backend, Model: tModel, ModelLabel: tModelLabel, Effort: tEffort,
 				ProjectID: pid, ProjectName: pname,
-				PendingApprovals: pending, UpdatedAt: int64(updatedAt)})
+				PendingApprovals: pending, UpdatedAt: int64(updatedAt),
+				LastMessage: lastText, LastMessageRole: lastRole})
 		}
 	case "tab-finished":
 		fin, ok := v.(harness.TabFinished)
@@ -426,14 +819,18 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 			_ = callOrchSafe(func() { msgs = orch.TabMessages(fin.TabID) })
 			if n := len(msgs); n > 0 {
 				msg := tabMessage(msgs[n-1])
+				seenKey := "msg:" + msg.ID
+				if msg.ID == "" {
+					seenKey = "msg-anon:" + strconv.FormatInt(msg.Timestamp, 10) + ":" + strconv.Itoa(len(msg.Text))
+				}
 				m.mu.Lock()
 				seen := m.seen[sid]
 				if seen == nil {
 					seen = map[string]bool{}
 					m.seen[sid] = seen
 				}
-				fresh := !seen["msg:"+msg.ID]
-				seen["msg:"+msg.ID] = true
+				fresh := !seen[seenKey]
+				seen[seenKey] = true
 				m.mu.Unlock()
 				if fresh {
 					m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventMessage, Message: msg})
@@ -457,10 +854,13 @@ func (m *mobilecpSessionSource) pendingPermissions(tid string) int {
 	return n
 }
 
-// emitSummary：状态 / 标题 / 待批数变了才推（同一状态不重复占水位）。
+// emitSummary：状态 / 标题 / 待批数（或非运行态时的最后一条消息）变了才推，避免流式逐字刷屏。
 func (m *mobilecpSessionSource) emitSummary(sid string, sum mobilecp.SessionSummary) {
 	sum.ID = sid
 	key := sum.Status + "\x1f" + sum.Title + "\x1f" + sum.Backend + "\x1f" + sum.Model + "\x1f" + sum.Effort + "\x1f" + sum.ProjectID + "\x1f" + strconv.Itoa(sum.PendingApprovals)
+	if sum.Status != mobilecp.StatusRunning {
+		key += "\x1f" + sum.LastMessage + "\x1f" + sum.LastMessageRole
+	}
 	m.mu.Lock()
 	if m.states == nil {
 		m.states = map[string]string{}
@@ -472,6 +872,132 @@ func (m *mobilecpSessionSource) emitSummary(sid string, sum mobilecp.SessionSumm
 		return
 	}
 	m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventUpdate, Summary: sum})
+}
+
+func formatLastMessagePreview(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lines := strings.Split(trimmed, "\n")
+	cleaned := make([]string, 0, len(lines))
+	for _, line := range lines {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "```") {
+			rest := strings.TrimSpace(strings.TrimPrefix(l, "```"))
+			if rest != "" {
+				// 行内带语言标（如 ```go）则跳过，只保留正文
+				continue
+			}
+			continue
+		}
+		for strings.HasPrefix(l, "#") || strings.HasPrefix(l, ">") {
+			l = strings.TrimSpace(strings.TrimLeft(l, "#>"))
+		}
+		l = strings.ReplaceAll(l, "**", "")
+		l = strings.ReplaceAll(l, "__", "")
+		if l != "" {
+			cleaned = append(cleaned, l)
+		}
+	}
+	out := strings.Join(strings.Fields(strings.Join(cleaned, " ")), " ")
+	if out == "" {
+		out = strings.Join(strings.Fields(trimmed), " ")
+	}
+	return clipRunes(out, 160)
+}
+
+func lastMessageFromStoredRaw(cid string, raw []json.RawMessage) (string, string) {
+	for i := len(raw) - 1; i >= 0; i-- {
+		var hdr struct {
+			Hidden bool `json:"hidden"`
+		}
+		_ = json.Unmarshal(raw[i], &hdr)
+		if hdr.Hidden {
+			continue
+		}
+		msg := convStoredMessage(cid, i, raw[i])
+		if strings.TrimSpace(msg.Text) == "" {
+			continue
+		}
+		text := formatLastMessagePreview(msg.Text)
+		if text == "" {
+			text = clipRunes(strings.TrimSpace(msg.Text), 160)
+		}
+		return text, msg.Role
+	}
+	return "", ""
+}
+
+func lastMessageFromTabObjs(msgs []*util.Obj) (string, string) {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		hm := tabMessage(msgs[i])
+		if strings.TrimSpace(hm.Text) == "" {
+			continue
+		}
+		text := formatLastMessagePreview(hm.Text)
+		if text == "" {
+			text = clipRunes(strings.TrimSpace(hm.Text), 160)
+		}
+		return text, hm.Role
+	}
+	return "", ""
+}
+
+func (m *mobilecpSessionSource) updateConvLastMessageCache(cid string, updatedAt int64, count int, text, role string) {
+	if cid == "" {
+		return
+	}
+	m.mu.Lock()
+	if m.lastMessages == nil {
+		m.lastMessages = map[string]cachedLastMessage{}
+	}
+	m.lastMessages[cid] = cachedLastMessage{
+		updatedAt: updatedAt,
+		count:     count,
+		text:      text,
+		role:      role,
+	}
+	m.mu.Unlock()
+}
+
+func (m *mobilecpSessionSource) convLastMessage(cid string, updatedAt int64, count int) (string, string) {
+	if m.store == nil || cid == "" {
+		return "", ""
+	}
+	m.mu.Lock()
+	cached, ok := m.lastMessages[cid]
+	m.mu.Unlock()
+	if ok {
+		if count >= 0 && cached.updatedAt == updatedAt && cached.count == count {
+			return cached.text, cached.role
+		}
+		if count < 0 && updatedAt > 0 && cached.updatedAt == updatedAt {
+			return cached.text, cached.role
+		}
+	}
+	raw, err := m.store.Messages(cid, 8)
+	if err != nil {
+		return "", ""
+	}
+	text, role := lastMessageFromStoredRaw(cid, raw)
+	saveCount := count
+	if saveCount < 0 {
+		saveCount = len(raw)
+	}
+	m.updateConvLastMessageCache(cid, updatedAt, saveCount, text, role)
+	return text, role
+}
+
+func (m *mobilecpSessionSource) tabLastMessage(tid string, msgs []*util.Obj) (string, string) {
+	sid := mobilecpTabPrefix + tid
+	m.mu.Lock()
+	partial := m.tabPartial[sid]
+	m.mu.Unlock()
+	if strings.TrimSpace(partial) != "" {
+		return formatLastMessagePreview(partial), "assistant"
+	}
+	return lastMessageFromTabObjs(msgs)
 }
 
 // emit：门面的出口（只在 main 里接一次 phoneCtl.SourceEvent）。若该 CLI 标签关联了侧栏镜像对话，一并推送。

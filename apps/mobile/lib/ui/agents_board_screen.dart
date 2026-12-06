@@ -513,29 +513,34 @@ class _FleetAgentCard extends StatelessWidget {
             const SizedBox(height: Space.x2),
             Wrap(
               spacing: Space.x2,
+              runSpacing: Space.x1_5,
               children: [
                 if (onPause != null)
                   OutlinedButton(
                     key: Key('fleet-pause-${agent.id}'),
+                    style: CardButtonStyles.secondary(context, compact: true),
                     onPressed: busy ? null : onPause,
-                    child: Text(s.fleetPauseAction),
+                    child: CardButtonLabel(label: s.fleetPauseAction),
                   ),
                 if (onResume != null)
                   FilledButton(
                     key: Key('fleet-resume-${agent.id}'),
+                    style: CardButtonStyles.primary(context, compact: true),
                     onPressed: busy ? null : onResume,
-                    child: Text(s.fleetResumeAction),
+                    child: CardButtonLabel(label: s.fleetResumeAction),
                   ),
                 if (onArchive != null)
                   TextButton(
                     key: Key('fleet-archive-${agent.id}'),
+                    style: CardButtonStyles.ghost(context, compact: true),
                     onPressed: busy ? null : onArchive,
-                    child: Text(s.fleetArchiveAction),
+                    child: CardButtonLabel(label: s.fleetArchiveAction),
                   ),
                 if (onOpen != null)
                   TextButton(
+                    style: CardButtonStyles.ghost(context, compact: true),
                     onPressed: onOpen,
-                    child: Text(s.fleetOpenChat),
+                    child: CardButtonLabel(label: s.fleetOpenChat),
                   ),
               ],
             ),

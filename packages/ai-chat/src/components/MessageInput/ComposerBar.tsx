@@ -40,7 +40,11 @@ interface ComposerBarProps {
   onClearDelegate: () => void;
   showTopologyToggle?: boolean;
   swarmActive?: boolean;
-  onToggleSwarm?: () => void;
+  onSelectSwarm?: (enabled: boolean) => void;
+  joinable?: boolean;
+  joinableRolePrompt?: string;
+  onToggleJoinable?: () => void;
+  onEditJoinableRole?: () => void;
   compact: boolean;
   modelControl?: React.ReactNode;
   endpointTab?: HarnessTabMeta | null;
@@ -71,7 +75,11 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
   onClearDelegate,
   showTopologyToggle = false,
   swarmActive = false,
-  onToggleSwarm,
+  onSelectSwarm,
+  joinable = false,
+  joinableRolePrompt,
+  onToggleJoinable,
+  onEditJoinableRole,
   compact,
   modelControl,
   endpointTab,
@@ -126,11 +134,15 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
       {!compact && !modelControl && (
         <div className={styles.modelStatus}>
           <EndpointControls part="mode" tab={endpointTab} />
-          {showTopologyToggle && onToggleSwarm && (
+          {showTopologyToggle && onSelectSwarm && (
             <SwarmComposerChip
               active={swarmActive}
               muted={!!nextDelegate}
-              onToggle={onToggleSwarm}
+              onSelectMode={onSelectSwarm}
+              joinable={joinable}
+              joinableRolePrompt={joinableRolePrompt}
+              onToggleJoinable={onToggleJoinable}
+              onEditJoinableRole={onEditJoinableRole}
             />
           )}
         </div>
@@ -143,11 +155,15 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
       {compact && !modelControl && (
         <>
           <EndpointControls part="mode" tab={endpointTab} />
-          {showTopologyToggle && onToggleSwarm && (
+          {showTopologyToggle && onSelectSwarm && (
             <SwarmComposerChip
               active={swarmActive}
               muted={!!nextDelegate}
-              onToggle={onToggleSwarm}
+              onSelectMode={onSelectSwarm}
+              joinable={joinable}
+              joinableRolePrompt={joinableRolePrompt}
+              onToggleJoinable={onToggleJoinable}
+              onEditJoinableRole={onEditJoinableRole}
             />
           )}
         </>

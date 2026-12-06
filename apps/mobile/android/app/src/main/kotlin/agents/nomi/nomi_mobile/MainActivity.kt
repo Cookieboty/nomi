@@ -20,9 +20,11 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -31,17 +33,10 @@ import java.io.ByteArrayOutputStream
 class MainActivity : FlutterActivity() {
     companion object {
         private const val LIVE_CHANNEL = "nomi/live_activity"
+        private const val BACKGROUND_CHANNEL = "nomi/background"
         private const val SPEECH_CHANNEL = "nomi/speech"
         private const val MULTICAST_CHANNEL = "nomi/multicast"
         private const val NETWORK_CHANNEL = "nomi/network"
-
-        private const val CHANNEL_STATUS = "nomi_live_status"
-        private const val CHANNEL_APPROVAL = "nomi_live_approval"
-        private const val NOTIF_ID = 4201
-
-        private const val ACTION_APPROVE = "agents.nomi.nomi_mobile.ACTION_APPROVE"
-        private const val ACTION_REJECT = "agents.nomi.nomi_mobile.ACTION_REJECT"
-        private const val EXTRA_SESSION_ID = "sessionId"
 
         private const val REQ_NOTIFY = 1001
         private const val REQ_AUDIO = 1002
@@ -49,8 +44,12 @@ class MainActivity : FlutterActivity() {
 
     private var lock: WifiManager.MulticastLock? = null
     private var liveChannel: MethodChannel? = null
+    private var backgroundChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
     private var networkChannel: MethodChannel? = null
+    private var keepAliveArmed = false
+    private var keepAliveArgs: Map<String, Any?> = emptyMap()
+    private var fgStartRequestedThisTransition = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var lastNetworkSignature: String? = null
     private var receiverRegistered = false
@@ -69,15 +68,15 @@ class MainActivity : FlutterActivity() {
     private val actionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-            val sessionId = intent.getStringExtra(EXTRA_SESSION_ID) ?: ""
+            val sessionId = intent.getStringExtra(KeepAliveService.EXTRA_SESSION_ID) ?: ""
             when (action) {
-                ACTION_APPROVE -> {
+                KeepAliveService.ACTION_APPROVE -> {
                     liveChannel?.invokeMethod(
                         "onNotificationAction",
                         mapOf("action" to "approve", "sessionId" to sessionId)
                     )
                 }
-                ACTION_REJECT -> {
+                KeepAliveService.ACTION_REJECT -> {
                     liveChannel?.invokeMethod(
                         "onNotificationAction",
                         mapOf("action" to "reject", "sessionId" to sessionId)
@@ -122,6 +121,10 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "isSupported" -> result.success(hasNotificationPermission())
                 "requestPermission" -> requestNotificationPermission(result)
+                "getCapabilities" -> result.success(capabilitiesMap())
+                "openPromotedSettings" -> result.success(openPromotedNotificationSettings())
+                "requestIgnoreBatteryOptimizations" -> result.success(requestIgnoreBatteryOptimizations())
+                "openAppDetailsSettings" -> result.success(openAppDetailsSettings())
                 "sync" -> {
                     @Suppress("UNCHECKED_CAST")
                     val args = call.arguments as? Map<String, Any?> ?: emptyMap()
@@ -130,6 +133,61 @@ class MainActivity : FlutterActivity() {
                 "end" -> {
                     cancelLiveNotification()
                     result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val bgCh = MethodChannel(messenger, BACKGROUND_CHANNEL)
+        backgroundChannel = bgCh
+        bgCh.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setKeepAlivePolicy" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val raw = call.arguments as? Map<String, Any?> ?: emptyMap()
+                    val armed = (raw["armed"] as? Boolean) ?: false
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (raw["args"] as? Map<String, Any?>) ?: emptyMap()
+                    keepAliveArmed = armed
+                    if (args.isNotEmpty()) {
+                        keepAliveArgs = args
+                        if (KeepAliveService.isRunning) {
+                            KeepAliveService.updateNotification(this, args)
+                        }
+                    }
+                    result.success(true)
+                }
+                "isForegroundServiceRunning" -> result.success(KeepAliveService.isRunning)
+                "isIgnoringBatteryOptimizations" -> result.success(KeepAliveService.isIgnoringBatteryOptimizations(this))
+                "requestIgnoreBatteryOptimizations" -> result.success(requestIgnoreBatteryOptimizations())
+                "startForegroundService" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                    keepAliveArgs = args
+                    val started = KeepAliveService.start(this, args)
+                    if (started) fgStartRequestedThisTransition = true
+                    result.success(started)
+                }
+                "stopForegroundService" -> {
+                    fgStartRequestedThisTransition = false
+                    KeepAliveService.stop(this)
+                    result.success(true)
+                }
+                "beginBackgroundTask", "endBackgroundTask" -> result.success(true)
+                "notifyReminder" -> {
+                    if (!hasNotificationPermission()) {
+                        Log.w("NomiKeepAlive", "notifyReminder skipped: notification permission denied")
+                        result.success(false)
+                    } else {
+                        @Suppress("UNCHECKED_CAST")
+                        val args = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        val sessionId = (args["sessionId"] as? String) ?: ""
+                        val title = (args["title"] as? String) ?: "Nomi"
+                        val body = (args["body"] as? String) ?: ""
+                        val posted = KeepAliveService.postReminderNotification(this, sessionId, title, body)
+                        Log.i("NomiKeepAlive", "notifyReminder posted=$posted sessionId=$sessionId")
+                        result.success(posted)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -170,8 +228,8 @@ class MainActivity : FlutterActivity() {
     private fun registerActionReceiver() {
         if (receiverRegistered) return
         val filter = IntentFilter().apply {
-            addAction(ACTION_APPROVE)
-            addAction(ACTION_REJECT)
+            addAction(KeepAliveService.ACTION_APPROVE)
+            addAction(KeepAliveService.ACTION_REJECT)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(actionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -183,20 +241,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun ensureNotificationChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return
-        mgr.createNotificationChannel(
-            NotificationChannel(CHANNEL_STATUS, "Live Task Status", NotificationManager.IMPORTANCE_LOW).apply {
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-            }
-        )
-        mgr.createNotificationChannel(
-            NotificationChannel(CHANNEL_APPROVAL, "Task Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
-                setShowBadge(true)
-            }
-        )
+        KeepAliveService.ensureNotificationChannels(this)
     }
 
     private fun hasNotificationPermission(): Boolean {
@@ -217,99 +262,109 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun capabilitiesMap(): Map<String, Any> {
+        val notif = hasNotificationPermission()
+        val promoted = KeepAliveService.canPostPromoted(this)
+        val nativeLive = Build.VERSION.SDK_INT >= 36 && notif && promoted
+        return mapOf(
+            "notificationGranted" to notif,
+            "canPostPromoted" to promoted,
+            "nativeLiveUpdates" to nativeLive,
+            "ignoringBatteryOptimizations" to KeepAliveService.isIgnoringBatteryOptimizations(this),
+        )
+    }
+
+    private fun notifyCapabilitiesChanged() {
+        liveChannel?.invokeMethod("onCapabilitiesChanged", capabilitiesMap())
+    }
+
+    private fun openPromotedNotificationSettings(): Boolean {
+        if (Build.VERSION.SDK_INT >= 36) {
+            try {
+                startActivity(
+                    Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                )
+                return true
+            } catch (_: Throwable) {
+            }
+        }
+        return try {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun requestIgnoreBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        if (!KeepAliveService.isIgnoringBatteryOptimizations(this)) {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+                return true
+            } catch (_: Throwable) {
+            }
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                return true
+            } catch (_: Throwable) {
+            }
+        }
+        return try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun openAppDetailsSettings(): Boolean {
+        return try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun syncLiveNotification(args: Map<String, Any?>): Boolean {
         if (!hasNotificationPermission()) return false
+        if (KeepAliveService.isRunning) {
+            return KeepAliveService.updateNotification(this, args)
+        }
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return false
-
-        val status = (args["status"] as? String) ?: "idle"
-        val sessionId = (args["sessionId"] as? String) ?: ""
-        val title = (args["sessionTitle"] as? String)?.ifBlank { null } ?: "Nomi Agent"
-        val hostName = (args["hostName"] as? String) ?: ""
-        val backend = (args["backend"] as? String) ?: ""
-        val step = (args["stepSummary"] as? String) ?: ""
-        val badge = (args["badgeText"] as? String) ?: ""
-        val canQuickApprove = (args["canQuickApprove"] as? Boolean) ?: false
-        val isApproval = status == "waitingApproval"
-
-        val openUri = Uri.Builder()
-            .scheme("nomi-phone")
-            .authority("session")
-            .apply { if (sessionId.isNotEmpty()) appendQueryParameter("sessionId", sessionId) }
-            .build()
-        val openIntent = Intent(Intent.ACTION_VIEW, openUri, this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPi = PendingIntent.getActivity(
-            this,
-            10,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val channelId = if (isApproval) CHANNEL_APPROVAL else CHANNEL_STATUS
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-
-        val subText = listOf(hostName, backend).filter { it.isNotBlank() }.joinToString(" · ")
-        builder
-            .setSmallIcon(R.drawable.ic_stat_nomi)
-            .setContentTitle(if (badge.isNotBlank()) "$badge · $title" else title)
-            .setContentText(step.ifBlank { subText.ifBlank { "Nomi" } })
-            .setOngoing(true)
-            .setOnlyAlertOnce(!isApproval)
-            .setCategory(if (isApproval) Notification.CATEGORY_CALL else Notification.CATEGORY_PROGRESS)
-            .setContentIntent(contentPi)
-
-        if (subText.isNotBlank()) {
-            builder.setSubText(subText)
-        }
-
-        if (!isApproval) {
-            builder.setProgress(100, 0, true)
-        } else {
-            builder.setProgress(0, 0, false)
-        }
-
-        if (Build.VERSION.SDK_INT >= 36) {
-            val chip = badge.ifBlank { if (isApproval) "Needs you" else "Running" }.take(24)
-            builder.setShortCriticalText(chip)
-            val extras = Bundle().apply {
-                putBoolean("android.requestPromotedOngoing", true)
-            }
-            builder.addExtras(extras)
-            if (!isApproval) {
-                builder.setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
-            }
-        }
-
-        if (isApproval && canQuickApprove && sessionId.isNotEmpty()) {
-            val rejectPi = PendingIntent.getBroadcast(
-                this,
-                21,
-                Intent(ACTION_REJECT).setPackage(packageName).putExtra(EXTRA_SESSION_ID, sessionId),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val approvePi = PendingIntent.getBroadcast(
-                this,
-                22,
-                Intent(ACTION_APPROVE).setPackage(packageName).putExtra(EXTRA_SESSION_ID, sessionId),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(Notification.Action.Builder(null, "Reject", rejectPi).build())
-            builder.addAction(Notification.Action.Builder(null, "Approve", approvePi).build())
-        }
-
-        mgr.notify(NOTIF_ID, builder.build())
+        KeepAliveService.ensureNotificationChannels(this)
+        val notification = KeepAliveService.buildLiveNotification(this, args)
+        mgr.notify(KeepAliveService.NOTIF_ID, notification)
+        KeepAliveService.logPromotedStatus(this, notification, KeepAliveService.CHANNEL_LIVE_UPDATES)
         return true
     }
 
     private fun cancelLiveNotification() {
+        if (KeepAliveService.isRunning) return
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager?
-        mgr?.cancel(NOTIF_ID)
+        mgr?.cancel(KeepAliveService.NOTIF_ID)
     }
 
     private fun startSpeechWithPermission(locale: String?, result: MethodChannel.Result) {
@@ -549,6 +604,7 @@ class MainActivity : FlutterActivity() {
             REQ_NOTIFY -> {
                 pendingNotifyResult?.success(granted)
                 pendingNotifyResult = null
+                notifyCapabilitiesChanged()
             }
             REQ_AUDIO -> {
                 val res = pendingSpeechResult
@@ -640,6 +696,33 @@ class MainActivity : FlutterActivity() {
             cm.unregisterNetworkCallback(cb)
         } catch (_: Throwable) {
         }
+    }
+
+    private fun ensureKeepAliveInForegroundTransition(reason: String) {
+        if (!keepAliveArmed || KeepAliveService.isRunning || fgStartRequestedThisTransition) return
+        fgStartRequestedThisTransition = true
+        if (KeepAliveService.start(this, keepAliveArgs)) {
+            Log.i("NomiKeepAlive", "started on $reason")
+            backgroundChannel?.invokeMethod("onForegroundServiceStarted", null)
+        } else {
+            fgStartRequestedThisTransition = false
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        ensureKeepAliveInForegroundTransition("onUserLeaveHint")
+    }
+
+    override fun onPause() {
+        ensureKeepAliveInForegroundTransition("onPause")
+        super.onPause()
+    }
+
+    override fun onResume() {
+        fgStartRequestedThisTransition = false
+        super.onResume()
+        notifyCapabilitiesChanged()
     }
 
     override fun onDestroy() {

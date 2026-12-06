@@ -21,11 +21,14 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'b64.dart';
 import 'discovery.dart';
 import 'short_code.dart';
 import 'errors.dart';
 import 'files.dart';
+import 'log.dart';
 import 'models.dart';
+import 'relay_crypto.dart';
 import 'rpc.dart';
 import 'session_stream.dart';
 import 'signal.dart';
@@ -101,12 +104,14 @@ class NomiClient {
   Future<void>? _connecting;
   bool _disposed = false;
   bool _suspended = false;
+  bool get isSuspended => _suspended;
   bool _revoking = false;
   bool _upgrading = false;
   bool _verifying = false;
   DateTime? _lastUpgradeProbe;
   bool _pendingCacheClear = false;
   bool _loadingMore = false;
+  String _lastConnectedRoute = '';
   final Map<String, Future<Uint8List?>> _imageInflight = {};
   final Map<String, Uint8List> _imageCache = {};
   HostBook _book = HostBook();
@@ -135,6 +140,7 @@ class NomiClient {
   /// App went to the background: drop the link and do not keep retrying.
   Future<void> pause() async {
     if (conn == null || _disposed || _suspended) return;
+    coreLog('client: pause (route=$route phase=${phase.name})');
     _gen++;
     _suspended = true;
     _retry?.cancel();
@@ -158,9 +164,14 @@ class NomiClient {
   void resume() {
     if (conn == null || _disposed) return;
     final wasSuspended = _suspended;
+    coreLog('client: resume (wasSuspended=$wasSuspended phase=${phase.name} route=$route)');
     _suspended = false;
     if (wasSuspended) _gen++;
-    if (phase == Phase.online || (_connecting != null && _connectGen == _gen)) return;
+    if (phase == Phase.online) {
+      unawaited(_verifyCurrentLink());
+      return;
+    }
+    if (_connecting != null && _connectGen == _gen) return;
     _retry?.cancel();
     _retry = null;
     nextRetry = null;
@@ -195,17 +206,66 @@ class NomiClient {
     if (link.tlsPin.isEmpty) {
       throw RpcError('BAD_PAIR_LINK', 'this link has no certificate fingerprint; update Nomi on the computer');
     }
-    final l = await dialer.direct(host: link.host, port: link.port, pin: link.tlsPin);
+    final l = await _openPairLink(link);
     final rpc = Rpc(l, timeout: timeout);
     try {
       final res = await rpc.call('pair.complete', {'secret': link.secret, 'name': deviceName});
-      await _acceptPair(res, host: link.host, port: link.port, pin: link.tlsPin, hostname: link.hostname);
+      await _acceptPair(res,
+          host: link.host,
+          port: link.port,
+          pin: link.tlsPin,
+          hostname: link.hostname,
+          relayEndpoint: link.relay);
     } finally {
       await rpc.close();
     }
     phase = Phase.connecting;
     changed.notify();
     await connect();
+  }
+
+  Future<Link> _openPairLink(PairLink link) async {
+    final pr = link.relay;
+    if (pr == null) {
+      try {
+        return await dialer.direct(host: link.host, port: link.port, pin: link.tlsPin);
+      } on RpcError catch (e) {
+        coreLog('pair: direct failed without relay (${e.code})');
+        if (e.code == 'PIN_MISMATCH') rethrow;
+        throw RpcError('PAIR_NO_RELAY', e.message);
+      } on Object catch (e) {
+        coreLog('pair: direct failed without relay (${e.runtimeType})');
+        throw RpcError('PAIR_NO_RELAY', e.toString());
+      }
+    }
+    final directFut = dialer.direct(host: link.host, port: link.port, pin: link.tlsPin);
+    try {
+      return await directFut.timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      coreLog('pair: direct timed out, trying relay');
+      unawaited(directFut.then((l) => l.close(), onError: (Object _) {}));
+    } on Object catch (e) {
+      // Any direct error (including PIN_MISMATCH on another network with the same LAN IP)
+      // falls back to the one-time relay included in the pairing link.
+      coreLog('pair: direct failed (${_errTag(e)}), trying relay');
+    }
+    late final Uint8List keyBytes;
+    try {
+      keyBytes = await derivePairingKey(link.secret);
+    } on Object {
+      coreLog('pair: derive pairing key failed');
+      throw RpcError('PAIR_RELAY_FAILED', 'relay pairing credentials are invalid');
+    }
+    final keyB64 = b64urlEncode(keyBytes);
+    final ids = await deriveRelayIds(keyBytes);
+    try {
+      return await dialer.relayPairing(
+        relay: RelayCreds(key: keyB64, mailbox: ids.mailboxId, url: pr.url, access: pr.access),
+      );
+    } on Object catch (e) {
+      coreLog('pair: relay failed (${_errTag(e)})');
+      throw RpcError('PAIR_RELAY_FAILED', 'cannot reach the computer directly or via relay');
+    }
   }
 
   /// Short-code pairing: find the computer on the LAN (or use [host]), send `pair.offer`,
@@ -280,8 +340,16 @@ class NomiClient {
   }
 
   Future<void> _acceptPair(Map<String, dynamic> res,
-      {required String host, required int port, required String pin, required String hostname}) async {
+      {required String host,
+      required int port,
+      required String pin,
+      required String hostname,
+      PairRelay? relayEndpoint}) async {
     final dev = res['device'];
+    final rawRelay = res['relay'];
+    final mergedRelay = (rawRelay is Map && relayEndpoint != null)
+        ? {...Map<String, dynamic>.from(rawRelay), 'url': relayEndpoint.url, 'access': relayEndpoint.access}
+        : rawRelay;
     final c = ConnInfo.fromJson({
       'host': host,
       'port': port,
@@ -291,7 +359,7 @@ class NomiClient {
       'deviceName': dev is Map ? dev['name'] : '',
       'hostname': hostname,
       'pairedAt': DateTime.now().millisecondsSinceEpoch,
-      'relay': res['relay'],
+      'relay': mergedRelay,
     });
     if (c == null) throw RpcError('INTERNAL', 'the computer did not return a device credential');
     _gen++;
@@ -336,6 +404,7 @@ class NomiClient {
       open = null;
       route = '';
       reachability = '';
+      _lastConnectedRoute = '';
     }
     _book.remove(target);
     hostReach.remove(target);
@@ -384,6 +453,7 @@ class NomiClient {
     open = null;
     route = '';
     reachability = '';
+    _lastConnectedRoute = '';
     _book.select(id);
     conn = next;
     await _save();
@@ -659,6 +729,89 @@ class NomiClient {
     return (link: null, err: err, lanUpdate: null);
   }
 
+  Future<({Link? link, Object? err, Endpoint? lanUpdate})> _raceDirectAndRelay(
+    ConnInfo c,
+    RelayCreds relay,
+    int gen,
+  ) {
+    final winner = Completer<({Link? link, Object? err, Endpoint? lanUpdate})>();
+    var directDone = false;
+    var relayStarted = false;
+    var relayDone = false;
+    Object? directErr;
+    Object? relayErr;
+    Timer? relayTimer;
+
+    void maybeFailAll() {
+      if (directDone && relayStarted && relayDone && !winner.isCompleted) {
+        final err = _isAuth(directErr)
+            ? directErr
+            : (_isAuth(relayErr) ? relayErr : (relayErr ?? directErr));
+        winner.complete((link: null, err: err, lanUpdate: null));
+      }
+    }
+
+    void startRelay() {
+      if (relayStarted || winner.isCompleted || _stale(gen) || _isAuth(directErr)) return;
+      relayStarted = true;
+      unawaited(
+        dialer.relay(relay: relay, token: c.token).then((rLink) {
+          if (!winner.isCompleted && !_stale(gen)) {
+            winner.complete((link: rLink, err: null, lanUpdate: null));
+          } else {
+            unawaited(rLink.close());
+          }
+        }, onError: (Object e) {
+          relayErr = e;
+          coreLog('connect: relay failed (${_errTag(e)})');
+        }).whenComplete(() {
+          relayDone = true;
+          maybeFailAll();
+        }),
+      );
+    }
+
+    relayTimer = Timer(const Duration(milliseconds: 250), startRelay);
+
+    void onDirectFail(Object? e) {
+      directErr = e;
+      directDone = true;
+      relayTimer?.cancel();
+      if (_isAuth(e)) {
+        if (!relayStarted && !winner.isCompleted) {
+          winner.complete((link: null, err: e, lanUpdate: null));
+        }
+      } else if (!relayStarted) {
+        startRelay();
+      }
+      maybeFailAll();
+    }
+
+    unawaited(
+      _dialDirect(
+        c,
+        getDiscovered: () => _discoverForConn(c),
+        isStale: () => _stale(gen) || winner.isCompleted,
+      ).then((res) {
+        if (res.link != null) {
+          relayTimer?.cancel();
+          if (!winner.isCompleted && !_stale(gen)) {
+            winner.complete((link: res.link, err: null, lanUpdate: res.lanUpdate));
+          } else {
+            unawaited(res.link!.close());
+          }
+        } else {
+          onDirectFail(res.err);
+        }
+      }, onError: onDirectFail),
+    );
+
+    return winner.future.whenComplete(() {
+      relayTimer?.cancel();
+      relayTimer = null;
+    });
+  }
+
   Future<void> _connect(int gen) async {
     final c = conn;
     if (_stale(gen) || c == null) return;
@@ -667,29 +820,50 @@ class NomiClient {
     nextRetry = null;
     phase = Phase.connecting;
     changed.notify();
-    final direct = await _dialDirect(
-      c,
-      getDiscovered: () => _discoverForConn(c),
-      isStale: () => _stale(gen),
-    );
-    if (_stale(gen)) {
-      if (direct.link != null) unawaited(direct.link!.close());
-      return;
-    }
-    var link = direct.link;
-    var err = direct.err;
-    if (link != null && direct.lanUpdate != null) {
-      conn = c.copyWith(host: direct.lanUpdate!.host, port: direct.lanUpdate!.port);
-      await _save();
-    }
-    // 4) the user's own relay
     final relay = conn?.relay;
-    if (link == null && !_isAuth(err) && relay != null && relay.url.isNotEmpty) {
-      try {
-        link = await dialer.relay(relay: relay, token: c.token);
-      } on Object catch (e) {
-        err = e;
+    final Link? link;
+    final Object? err;
+    if (_lastConnectedRoute == 'relay' && relay != null && relay.url.isNotEmpty) {
+      final raced = await _raceDirectAndRelay(c, relay, gen);
+      if (_stale(gen)) {
+        if (raced.link != null) unawaited(raced.link!.close());
+        return;
       }
+      link = raced.link;
+      err = raced.err;
+      if (link != null && raced.lanUpdate != null) {
+        conn = c.copyWith(host: raced.lanUpdate!.host, port: raced.lanUpdate!.port);
+        await _save();
+      }
+    } else {
+      final direct = await _dialDirect(
+        c,
+        getDiscovered: () => _discoverForConn(c),
+        isStale: () => _stale(gen),
+      );
+      if (_stale(gen)) {
+        if (direct.link != null) unawaited(direct.link!.close());
+        return;
+      }
+      var pickedLink = direct.link;
+      var pickedErr = direct.err;
+      if (pickedLink != null && direct.lanUpdate != null) {
+        conn = c.copyWith(host: direct.lanUpdate!.host, port: direct.lanUpdate!.port);
+        await _save();
+      }
+      // 4) the user's own relay
+      if (pickedLink == null && !_isAuth(pickedErr) && relay != null && relay.url.isNotEmpty) {
+        try {
+          pickedLink = await dialer.relay(relay: relay, token: c.token);
+        } on Object catch (e) {
+          pickedErr = e;
+          coreLog('connect: relay failed (${_errTag(e)})');
+        }
+      } else if (pickedLink == null && !_isAuth(pickedErr)) {
+        coreLog('connect: no relay url saved, skipping relay');
+      }
+      link = pickedLink;
+      err = pickedErr;
     }
     if (_stale(gen)) {
       if (link != null) unawaited(link.close());
@@ -707,6 +881,8 @@ class NomiClient {
   }
 
   bool _isAuth(Object? e) => e is RpcError && e.code == 'UNAUTHORIZED';
+
+  String _errTag(Object? e) => e is RpcError ? e.code : '${e.runtimeType}';
 
   /// hello.advertisedHost / hello.port from an authenticated link (hello itself, or a later
   /// hello.advertised push): remember the computer's tunnel address (next to the LAN address, never
@@ -831,9 +1007,11 @@ class NomiClient {
       }
       reachability = '${hello['reachability'] ?? ''}';
       route = link.route;
+      _lastConnectedRoute = link.route;
       _attempt = 0;
       lastError = '';
       phase = Phase.online;
+      coreLog('client: online via ${link.route} (${reachability.isEmpty ? "unknown" : reachability})');
       changed.notify();
       // Both links are authenticated here (hello is only served to a device with its token): record the
       // computer's advertised tunnel address, and on direct links the relay endpoint. Both run in the
@@ -858,6 +1036,7 @@ class NomiClient {
   }
 
   void _onLinkLost() {
+    coreLog('client: link lost (suspended=$_suspended route=$route)');
     _rpc = null;
     _events?.cancel();
     _events = null;
@@ -941,12 +1120,20 @@ class NomiClient {
     if (_verifying || _disposed || _suspended || rpc == null || phase != Phase.online) return;
     _verifying = true;
     final gen = _gen;
+    const probeTimeout = Duration(seconds: 2);
     try {
-      await rpc.call('hello').timeout(const Duration(seconds: 2));
-    } on Object {
+      await rpc.call('hello').timeout(probeTimeout);
+    } on Object catch (e) {
+      coreLog('client: verify link failed (${_errTag(e)}), reconnecting immediately');
       if (!_stale(gen) && identical(_rpc, rpc) && phase == Phase.online) {
         await _drop();
-        _onLinkLost();
+        if (!_stale(gen)) {
+          _retry?.cancel();
+          _retry = null;
+          nextRetry = null;
+          _attempt = 0;
+          unawaited(connect());
+        }
       }
     } finally {
       _verifying = false;
@@ -1129,6 +1316,7 @@ class NomiClient {
         'approvals': const [],
         'watermark': 0,
       });
+      _fillSessionPreviewFromMessages(s.id, s.messages);
     }
     open = s;
     if (_rpc != null) await _resubscribe(s);
@@ -1151,6 +1339,7 @@ class NomiClient {
       final r = await _call('sessions.subscribe', {'sessionId': s.id, 'after': s.watermark});
       if (!identical(open, s) || gen != _gen) return;
       s.applySubscribe(r);
+      _fillSessionPreviewFromMessages(s.id, s.messages);
       unawaited(cache.saveTranscript(s.id, s.messages.where((m) => !m.pending).toList()));
     } on RpcError catch (e) {
       s.endLive();
@@ -1159,14 +1348,51 @@ class NomiClient {
     }
   }
 
+  static String _formatPreviewText(String raw) {
+    final collapsed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (collapsed.length <= 160) return collapsed;
+    return collapsed.substring(0, 160);
+  }
+
+  void _fillSessionPreviewFromMessages(String sid, List<HistoryMessage> list) {
+    final idx = sessions.indexWhere((x) => x.id == sid);
+    if (idx < 0) return;
+    for (var i = list.length - 1; i >= 0; i--) {
+      final m = list[i];
+      if (m.pending) continue;
+      final preview = m.text.trim().isNotEmpty
+          ? _formatPreviewText(m.text)
+          : (m.images > 0 ? '[${m.images} image]' : '');
+      if (preview.isEmpty) continue;
+      final cur = sessions[idx];
+      if (cur.lastMessage == preview && cur.lastMessageRole == m.role) return;
+      if (cur.lastMessage.isNotEmpty && m.partial) return;
+      sessions[idx] = cur.copyWith(
+        lastMessage: preview,
+        lastMessageRole: m.role,
+        updatedAt: m.timestamp > cur.updatedAt ? m.timestamp : cur.updatedAt,
+      );
+      sortSessions(sessions);
+      unawaited(cache.saveSessions(sessions));
+      changed.notify();
+      return;
+    }
+  }
+
   void _onEvent(RpcEvent e) {
     final sid = e.data['sessionId'];
     final s = open;
     if (s != null && sid == s.id) s.onEvent(e);
     if (e.name == 'session.update') {
-      final sum = SessionSummary.fromJson({...e.data, 'id': sid});
-      if (sum != null) {
-        final i = sessions.indexWhere((x) => x.id == sum.id);
+      final parsed = SessionSummary.fromJson({...e.data, 'id': sid});
+      if (parsed != null) {
+        final i = sessions.indexWhere((x) => x.id == parsed.id);
+        final sum = (i >= 0 && parsed.lastMessage.isEmpty && sessions[i].lastMessage.isNotEmpty)
+            ? parsed.copyWith(
+                lastMessage: sessions[i].lastMessage,
+                lastMessageRole: sessions[i].lastMessageRole,
+              )
+            : parsed;
         if (i >= 0) {
           sessions[i] = sum;
         } else {
@@ -1175,6 +1401,27 @@ class NomiClient {
         sortSessions(sessions);
         unawaited(cache.saveSessions(sessions));
         changed.notify();
+      }
+    } else if (e.name == 'session.message' && sid is String) {
+      final m = HistoryMessage.fromJson(e.data['message']);
+      if (m != null && !m.partial) {
+        final preview = m.text.trim().isNotEmpty
+            ? _formatPreviewText(m.text)
+            : (m.images > 0 ? '[${m.images} image]' : '');
+        if (preview.isNotEmpty) {
+          final i = sessions.indexWhere((x) => x.id == sid);
+          if (i >= 0) {
+            final cur = sessions[i];
+            sessions[i] = cur.copyWith(
+              lastMessage: preview,
+              lastMessageRole: m.role,
+              updatedAt: m.timestamp > cur.updatedAt ? m.timestamp : cur.updatedAt,
+            );
+            sortSessions(sessions);
+            unawaited(cache.saveSessions(sessions));
+            changed.notify();
+          }
+        }
       }
     } else if (e.name == 'hello.advertised') {
       unawaited(_syncTunnel(e.data));
@@ -1395,6 +1642,11 @@ class NomiClient {
   Future<SessionChanges> getSessionChanges(String sessionId) async {
     final r = await _call('sessions.changes', {'sessionId': sessionId});
     return SessionChanges.fromJson(r);
+  }
+
+  Future<SessionContext> getSessionContext(String sessionId) async {
+    final r = await _call('sessions.context', {'sessionId': sessionId});
+    return SessionContext.fromJson(r);
   }
 
   Future<SessionRuntimes> getSessionRuntimes([String? sessionId]) async {

@@ -60,6 +60,7 @@ const (
 	infoAuth    = "nomi-mobilecp-relay/v1/auth"
 	infoD2P     = "nomi-mobilecp-relay/v1/d2p"
 	infoP2D     = "nomi-mobilecp-relay/v1/p2d"
+	infoPairKey = "nomi-mobilecp-relay/v1/pair-key"
 )
 
 // 帧格式常量。
@@ -89,6 +90,19 @@ func NewRelayKey() ([]byte, error) {
 		return nil, fmt.Errorf("relaycrypto: random relay key: %w", err)
 	}
 	return k, nil
+}
+
+// DerivePairingKey 从配对一次性 secret 派生临时配对中继密钥（32 字节）。
+// 仅用于配对阶段通过中继建连，与设备长期 relayKey 分开；不放进二维码以缩小载荷。
+func DerivePairingKey(secret string) ([]byte, error) {
+	if secret == "" {
+		return nil, ErrKey
+	}
+	out, err := hkdf.Key(sha256.New, []byte(secret), nil, infoPairKey, KeySize)
+	if err != nil {
+		return nil, fmt.Errorf("relaycrypto: derive pair key: %w", err)
+	}
+	return out, nil
 }
 
 // Derive 从 relayKey 派生 mailboxId 与 relayAuth（都是 base64url 无补位）。

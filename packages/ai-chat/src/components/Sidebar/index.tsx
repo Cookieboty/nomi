@@ -843,7 +843,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         runningIds={runningIds}
         doneIds={doneIds}
         outcomes={outcomes}
-        swarmJoinables={swarmJoinables}
         onForkRequest={onForkRequest}
         onExportRequest={onExportRequest}
         startRename={startRename}

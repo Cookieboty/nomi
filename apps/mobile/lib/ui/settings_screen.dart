@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/client.dart';
@@ -5,6 +8,7 @@ import 'chrome.dart';
 import 'devices_screen.dart';
 import 'features_screen.dart';
 import 'icons.dart';
+import 'keep_alive_dialog.dart';
 import 'prefs.dart';
 import 'push_settings_screen.dart';
 import 'scope.dart';
@@ -140,6 +144,43 @@ class SettingsTab extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (Platform.isAndroid && scope.liveActivity != null)
+                    SignalBuilder(
+                      signal: scope.liveActivity!.changed,
+                      builder: (context) {
+                        final la = scope.liveActivity!;
+                        final ready = la.nativeLiveUpdatesSupported;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GroupedRow(
+                              key: const Key('system-live-updates-row'),
+                              icon: NomiIconData.sparkles,
+                              title: s.systemLiveUpdates,
+                              subtitle: ready ? s.liveUpdatesReadySub : s.liveUpdatesPermissionSub,
+                              value: ready ? s.statusEnabled : s.statusNeedsSetup,
+                              onTap: () async {
+                                if (!la.notificationGranted) {
+                                  await la.requestPermission();
+                                } else {
+                                  await la.openPromotedSettings();
+                                }
+                              },
+                            ),
+                            GroupedRow(
+                              key: const Key('battery-keepalive-row'),
+                              icon: NomiIconData.bulb,
+                              title: s.backgroundKeepAlive,
+                              subtitle: la.ignoringBatteryOptimizations
+                                  ? s.backgroundKeepAliveReadySub
+                                  : s.backgroundKeepAliveNeedsSub,
+                              value: la.ignoringBatteryOptimizations ? s.statusEnabled : s.statusNeedsSetup,
+                              onTap: () => unawaited(showKeepAliveSetupDialog(context)),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   GroupedRow(
                     key: const Key('open-push-settings'),
                     icon: NomiIconData.cloud,

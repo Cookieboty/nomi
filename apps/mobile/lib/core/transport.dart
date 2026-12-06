@@ -3,7 +3,9 @@
 //     ONLY against the saved SPKI pin (the desktop's certificate is self-signed; no system trust, and
 //     no connection without a pin).
 //   - RelayLink: the user's own relay (system trust for its TLS), end-to-end encrypted with the relay
-//     key; the first sealed message is relay.auth {token}; sends are strictly ordered.
+//     key; when [token] is non-null, the first sealed message is relay.auth {token}; when [token] is
+//     null (one-time pairing link), it skips relay.auth so the caller can send pair.complete directly.
+//     Sends are strictly ordered.
 
 import 'dart:async';
 import 'dart:convert';
@@ -12,6 +14,7 @@ import 'dart:typed_data';
 
 import 'b64.dart';
 import 'errors.dart';
+import 'log.dart';
 import 'models.dart';
 import 'relay_crypto.dart';
 import 'spki.dart';
@@ -37,6 +40,7 @@ abstract class Link {
 abstract class Dialer {
   Future<Link> direct({required String host, required int port, required String pin, String? token});
   Future<Link> relay({required RelayCreds relay, required String token});
+  Future<Link> relayPairing({required RelayCreds relay});
 }
 
 class IoDialer implements Dialer {
@@ -100,6 +104,10 @@ class IoDialer implements Dialer {
   @override
   Future<Link> relay({required RelayCreds relay, required String token}) =>
       RelayLink.open(relay: relay, token: token, timeout: relayTimeout);
+
+  @override
+  Future<Link> relayPairing({required RelayCreds relay}) =>
+      RelayLink.open(relay: relay, token: null, timeout: relayTimeout);
 }
 
 class _SocketLink implements Link {
@@ -147,11 +155,12 @@ class RelayLink implements Link {
 
   static Future<RelayLink> open(
       {required RelayCreds relay,
-      required String token,
+      String? token,
       Duration timeout = const Duration(seconds: 12),
       HttpClient? client}) async {
+    final pairing = token == null;
     final key = b64urlDecode(relay.key);
-    if (key == null || key.length != keySize || token.isEmpty || !isRelayUrl(relay.url)) {
+    if (key == null || key.length != keySize || (!pairing && token.isEmpty) || !isRelayUrl(relay.url)) {
       throw RpcError('UNREACHABLE', 'relay credentials are incomplete');
     }
     final ids = await deriveRelayIds(key);
@@ -168,11 +177,12 @@ class RelayLink implements Link {
         timedOut = true;
         throw RpcError('UNREACHABLE', 'cannot reach the relay');
       });
-    } on Object {
+    } on Object catch (e) {
       ownClient?.close(force: true);
       if (timedOut) {
         unawaited(connectFuture.then((lateWs) => lateWs.close(), onError: (Object _) {}));
       }
+      coreLog('relay: connect failed timedOut=$timedOut (${e.runtimeType})');
       throw RpcError('UNREACHABLE', 'cannot reach the relay');
     }
     final hs = newHandshake(rolePhone);
@@ -184,6 +194,7 @@ class RelayLink implements Link {
     Timer? resend;
     final timer = Timer(timeout, () {
       resend?.cancel();
+      coreLog('relay: handshake timed out (pairing=$pairing)');
       if (!ready.isCompleted) ready.completeError(RpcError('UNREACHABLE', 'relay handshake timed out'));
       ws.close();
     });
@@ -201,6 +212,12 @@ class RelayLink implements Link {
         session = await RelaySession.create(
             relayKey: key, role: rolePhone, desktopSalt: peer.salt, phoneSalt: hs.salt, mailboxId: relay.mailbox);
         link = RelayLink._(ws, session!, ownClient);
+        if (pairing) {
+          resend?.cancel();
+          timer.cancel();
+          if (!ready.isCompleted) ready.complete(link!);
+          return;
+        }
         link!._sendNow(jsonEncode({
           'v': 1,
           'id': 'relay-auth',
@@ -230,6 +247,7 @@ class RelayLink implements Link {
         if (f['error'] != null || res is! Map || res['ok'] != true) {
           resend?.cancel();
           timer.cancel();
+          coreLog('relay: relay.auth rejected');
           ready.completeError(RpcError('UNAUTHORIZED', 'the computer refused this device over the relay'));
           await ws.close();
           return;
@@ -276,7 +294,7 @@ class RelayLink implements Link {
     try {
       final l = await ready.future;
       l._sub = sub;
-      ws.pingInterval = const Duration(seconds: 15);
+      ws.pingInterval = const Duration(seconds: 8);
       return l;
     } on Object {
       resend.cancel();

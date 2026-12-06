@@ -114,13 +114,20 @@ type mobilecpSessionSource struct {
 	checkProjectFolder func(string) (string, string)
 	// harness 由 编排器自带互斥，这里直接读标签表（不再经已删除的 jsrt GIL）
 	harness func() *harness.Orchestrator
+	// fleetOverride / swarmOverride：测试注入用的覆盖钩子（nil = 读全局状态）。
+	// onEvent / onConvChanged / abortUnmanagedChat：由 bootstrap 注入。
 	// onEvent：门面的 SourceEvent（main 里在 mobilecp.New 之后接成 phoneCtl.SourceEvent）
-	onEvent       func(toSession string, ev mobilecp.SourceEvent)
-	onConvChanged func(ids []string)
+	onEvent            func(toSession string, ev mobilecp.SourceEvent)
+	onConvChanged      func(ids []string)
+	abortUnmanagedChat func(convID string)
 
 	mu sync.Mutex
 	// pendingFlush：「c:<id>」→ 等着合并推送的运行时会话（同一条 50ms 一拍）
-	pendingFlush map[string]bool
+	pendingFlush   map[string]bool
+	flushScheduled bool
+	// snapshotBusy / snapshotDirty：按会话串行化 emitConvSnapshot，防止慢 I/O 旧快照覆盖新快照
+	snapshotBusy  map[string]bool
+	snapshotDirty map[string]bool
 	// approvals：会话 id + capSep + approvalId → 推给过手机的卡片种类（解决时补一条 approvalResolved）
 	approvals map[string]string
 	// questions：会话 id + capSep + questionId → 已推给手机的问题卡
@@ -132,6 +139,10 @@ type mobilecpSessionSource struct {
 	seenInit map[string]bool
 	// lastPartial：对话最后一次推过的半截文本与结构化轨迹指纹（避免每次 50ms 节拍重复推送）
 	lastPartial map[string]string
+	// unmanagedStreams：非托管 Nomi 对话（ai.chat.*）当前正在进行的流式状态
+	unmanagedStreams map[string]*unmanagedConvStream
+	// lastMessages：对话 id → 缓存的最后一条消息摘要（按 updatedAt + count 失效）
+	lastMessages map[string]cachedLastMessage
 	// tabPartial / tabLiveTraces：CLI 标签实时流式拼出来的当前半截回答与工具轨迹
 	tabPartial    map[string]string
 	tabLiveTraces map[string][]mobilecp.TraceItem
@@ -142,6 +153,22 @@ type mobilecpSessionSource struct {
 	tabMirrors map[string]string
 }
 
+type unmanagedConvStream struct {
+	reqID     string
+	text      strings.Builder
+	thinking  strings.Builder
+	traces    []mobilecp.TraceItem
+	toolByIdx map[int]string
+	startedAt int64
+}
+
+type cachedLastMessage struct {
+	updatedAt int64
+	count     int
+	text      string
+	role      string
+}
+
 // newMobilecpSessionSource：适配器（store / 运行时 / 编排器都只按窄接口读）。出口与实时事件在
 // wireMobilecpSessions 里接上（phoneCtl 之后才存在）。
 func newMobilecpSessionSource(store *convstore.Store, runtimes mainchatRegistryView, orch func() *harness.Orchestrator) *mobilecpSessionSource {
@@ -150,12 +177,16 @@ func newMobilecpSessionSource(store *convstore.Store, runtimes mainchatRegistryV
 		runtimes:          runtimes,
 		harness:           orch,
 		pendingFlush:      map[string]bool{},
+		snapshotBusy:      map[string]bool{},
+		snapshotDirty:     map[string]bool{},
 		approvals:         map[string]string{},
 		questions:         map[string]bool{},
 		states:            map[string]string{},
 		seen:              map[string]map[string]bool{},
 		seenInit:          map[string]bool{},
 		lastPartial:       map[string]string{},
+		unmanagedStreams:  map[string]*unmanagedConvStream{},
+		lastMessages:      map[string]cachedLastMessage{},
 		tabPartial:        map[string]string{},
 		tabLiveTraces:     map[string][]mobilecp.TraceItem{},
 		sessionToolGrants: map[string]map[string]bool{},
@@ -236,6 +267,29 @@ func (m *mobilecpSessionSource) AddRuntimeListeners(l *shellhandlers.RuntimeList
 	}
 	l.AddChanged(m.runtimeChanged)
 	l.AddStream(m.runtimeChanged, nil)
+}
+
+// SetUnmanagedChatAborter：注入中止非托管 Nomi 对话流的方法（airouter.Handlers.AbortConversation）。
+func (m *mobilecpSessionSource) SetUnmanagedChatAborter(fn func(string)) {
+	m.abortUnmanagedChat = fn
+}
+
+// AddConversationListeners：订阅 convstore 写入事件，让非托管 Nomi 对话的用户消息与定稿回复实时推到手机。
+func (m *mobilecpSessionSource) AddConversationListeners(l *shellhandlers.ConversationListeners) func() {
+	if l == nil {
+		return func() {}
+	}
+	return l.AddChanged(func(ids []string) {
+		for _, cid := range ids {
+			if !convstore.ValidID(cid) {
+				continue
+			}
+			if m.store != nil && m.store.IsManaged(cid) {
+				continue
+			}
+			m.runtimeChanged(cid)
+		}
+	})
 }
 
 // wireMobilecpHarnessEvents：订阅编排器的标签事件。回调里只读事件带进来的值，
@@ -323,8 +377,24 @@ func (m *mobilecpSessionSource) conversations() []mobilecp.SessionSummary {
 				sum.Backend = rt.Backend
 			}
 			sum.Model, sum.ModelLabel, sum.Effort = m.summarizeConvModel(meta, &rt)
+			if isStreamingPhase(rt.Phase) && strings.TrimSpace(rt.Partial) != "" {
+				sum.LastMessage = formatLastMessagePreview(rt.Partial)
+				sum.LastMessageRole = "assistant"
+			} else {
+				sum.LastMessage, sum.LastMessageRole = m.convLastMessage(meta.ID, meta.UpdatedAt, st.Counts[meta.ID])
+			}
 		} else {
+			running, pmsg, hasPartial := m.unmanagedStreamSnapshot(meta.ID)
+			if running {
+				sum.Status = mobilecp.StatusRunning
+			}
 			sum.Model, sum.ModelLabel, sum.Effort = m.summarizeConvModel(meta, nil)
+			if running && hasPartial && strings.TrimSpace(pmsg.Text) != "" {
+				sum.LastMessage = formatLastMessagePreview(pmsg.Text)
+				sum.LastMessageRole = "assistant"
+			} else {
+				sum.LastMessage, sum.LastMessageRole = m.convLastMessage(meta.ID, meta.UpdatedAt, st.Counts[meta.ID])
+			}
 		}
 		if qCount := len(m.pendingQuestionsForSession(sum.ID)); qCount > 0 {
 			sum.PendingApprovals += qCount
@@ -526,11 +596,13 @@ func (m *mobilecpSessionSource) tabs() []mobilecp.SessionSummary {
 				pending += qCount
 				tabSt = mobilecp.StatusWaitingApproval
 			}
+			lastText, lastRole := m.tabLastMessage(id, orch.TabMessages(id))
 			out = append(out, mobilecp.SessionSummary{ID: tabSID, Kind: mobilecp.KindAgentTab,
 				Title: util.Str(tab.Get("title")), Status: tabSt, Backend: backend,
 				Model: tModel, ModelLabel: tModelLabel, Effort: tEffort,
 				ProjectID: pid, ProjectName: pname,
-				PendingApprovals: pending, UpdatedAt: int64(updatedAt)})
+				PendingApprovals: pending, UpdatedAt: int64(updatedAt),
+				LastMessage: lastText, LastMessageRole: lastRole})
 		}
 	})
 	return out

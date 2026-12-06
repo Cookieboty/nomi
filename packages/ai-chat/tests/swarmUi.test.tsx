@@ -626,7 +626,6 @@ describe('蜂群 UI 触点', () => {
     ];
     mockJoinables.mockResolvedValue(joinableList);
 
-    const onToggleJoinable = vi.fn();
     const onOpenChat = vi.fn();
     const overlapSwarm: SwarmSnapshot = {
       ...sampleSwarm,
@@ -642,14 +641,7 @@ describe('蜂群 UI 触点', () => {
 
     const r = render(
       <>
-        <ConversationMenu
-          x={10}
-          y={10}
-          isTab={false}
-          onDismiss={vi.fn()}
-          joinable={false}
-          onToggleJoinable={onToggleJoinable}
-        />
+        <ConversationMenu x={10} y={10} isTab={false} onDismiss={vi.fn()} />
         <SwarmOverviewBar swarm={overlapSwarm} boardOpen={false} onToggleBoard={vi.fn()} />
         <SwarmBoardDrawer swarm={overlapSwarm} open onClose={vi.fn()} />
         <ThreadItem
@@ -679,9 +671,8 @@ describe('蜂群 UI 触点', () => {
       </>,
     );
 
-    // 对话菜单点击可被蜂群
-    fireEvent.click(r.getByTestId('conversation-toggle-joinable'));
-    expect(onToggleJoinable).toHaveBeenCalledTimes(1);
+    // 会话菜单已不再承载「可被蜂群」选项（统一收口到输入栏协作模式菜单）
+    expect(r.queryByTestId('conversation-toggle-joinable')).toBeNull();
 
     // 侧栏显示可被蜂群待命徽标
     expect(r.getByTestId('thread-swarm-joinable-badge')).toBeTruthy();
@@ -863,35 +854,86 @@ describe('蜂群 UI 触点', () => {
     expect(sendSwarmHandoffMessage.mock.calls[0]?.[1]).toContain('模块 B 已完成');
   });
 
-  it('SwarmComposerChip：悬停展示 Portal FloatingTip 双态解释并支持切换', () => {
+  it('SwarmComposerChip：悬停展示 Portal FloatingTip，点击展开协作模式与被动待命菜单', () => {
     vi.useFakeTimers();
+    const onSelectMode = vi.fn();
+    const onToggleJoinable = vi.fn();
+    const onEditJoinableRole = vi.fn();
     try {
-      const onToggle = vi.fn();
-      const r = render(<SwarmComposerChip active={false} onToggle={onToggle} />);
+      const r = render(
+        <SwarmComposerChip
+          active={false}
+          onSelectMode={onSelectMode}
+          joinable={false}
+          onToggleJoinable={onToggleJoinable}
+          onEditJoinableRole={onEditJoinableRole}
+        />,
+      );
       const chip = r.getByTestId('composer-topology-chip');
+      expect(r.queryByTestId('composer-topology-joinable-dot')).toBeNull();
 
+      // 悬停弹出 Portal FloatingTip
       fireEvent.mouseEnter(chip);
       act(() => {
         vi.advanceTimersByTime(150);
       });
       const tip = document.body.querySelector('[role="tooltip"]');
       expect(tip?.textContent).toContain('中心编排模式');
-      expect(tip?.textContent).toContain('点击切换为「蜂群」');
+      expect(tip?.textContent).toContain('点击切换协作模式或配置「可被其他蜂群调用」');
 
       fireEvent.mouseLeave(chip);
       expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
 
+      // 点击展开弹出浮层，选择「蜂群」
       fireEvent.click(chip);
-      expect(onToggle).toHaveBeenCalledTimes(1);
+      expect(chip.getAttribute('aria-expanded')).toBe('true');
+      expect(r.getByTestId('composer-topology-menu')).toBeTruthy();
+      expect(r.queryByTestId('composer-topology-role-prompt')).toBeNull();
 
-      r.rerender(<SwarmComposerChip active onToggle={onToggle} />);
+      fireEvent.click(r.getByTestId('composer-topology-swarm'));
+      expect(onSelectMode).toHaveBeenCalledWith(true);
+      expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+      // 点击「可被其他蜂群调用」开关
+      fireEvent.click(chip);
+      fireEvent.click(r.getByTestId('composer-topology-joinable-toggle'));
+      expect(onToggleJoinable).toHaveBeenCalledTimes(1);
+
+      // 切换到 active + joinable 状态：出现状态点、角色提示词微调行及 Esc 收起
+      r.rerender(
+        <SwarmComposerChip
+          active
+          onSelectMode={onSelectMode}
+          joinable
+          joinableRolePrompt="专职 E2E 回归"
+          onToggleJoinable={onToggleJoinable}
+          onEditJoinableRole={onEditJoinableRole}
+        />,
+      );
+      expect(r.getByTestId('composer-topology-joinable-dot')).toBeTruthy();
+
       fireEvent.mouseEnter(r.getByTestId('composer-topology-chip'));
       act(() => {
         vi.advanceTimersByTime(150);
       });
       const activeTip = document.body.querySelector('[role="tooltip"]');
       expect(activeTip?.textContent).toContain('蜂群协作模式（已开启）');
-      expect(activeTip?.textContent).toContain('点击切回「编排」');
+      expect(activeTip?.textContent).toContain('本会话持续生效 · 点击切换模式或配置被动待命');
+
+      fireEvent.click(r.getByTestId('composer-topology-chip'));
+      expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+      expect(r.getByTestId('composer-topology-role-prompt').textContent).toContain('专职 E2E 回归');
+      fireEvent.click(r.getByTestId('composer-topology-role-prompt'));
+      expect(onEditJoinableRole).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(r.getByTestId('composer-topology-chip'));
+      fireEvent.click(r.getByTestId('composer-topology-orchestra'));
+      expect(onSelectMode).toHaveBeenCalledWith(false);
+
+      fireEvent.click(r.getByTestId('composer-topology-chip'));
+      expect(r.getByTestId('composer-topology-chip').getAttribute('aria-expanded')).toBe('true');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(r.getByTestId('composer-topology-chip').getAttribute('aria-expanded')).toBe('false');
     } finally {
       vi.useRealTimers();
     }
@@ -956,7 +998,7 @@ describe('蜂群 UI 触点', () => {
 
     const r = render(
       <>
-        <ConversationMenu x={10} y={10} isTab={false} onDismiss={vi.fn()} joinable />
+        <ConversationMenu x={10} y={10} isTab={false} onDismiss={vi.fn()} />
         <SwarmBoardDrawer swarm={sampleSwarm} open onClose={vi.fn()} />
         <AtPathPalette
           options={[
@@ -977,7 +1019,8 @@ describe('蜂群 UI 触点', () => {
       </>,
     );
 
-    // 独立入口均已合并移除
+    // 会话菜单独立入口与旧微调入口均已收口移除
+    expect(r.queryByTestId('conversation-toggle-joinable')).toBeNull();
     expect(r.queryByTestId('conversation-edit-joinable-role')).toBeNull();
     expect(r.queryByTestId('swarm-drawer-role-prompt-btn')).toBeNull();
 

@@ -65,6 +65,189 @@ func (m *mobilecpSessionSource) resolveProjectName(projectID, cwd string) (strin
 	return "", ""
 }
 
+// ---- 订阅轻量快照（subscribeSnapshotExtensions） ----
+
+// SubscribeSnapshot：只读取会话摘要、批准卡与提问卡，不读取消息文件也不更新 m.seen / m.seenInit，
+// 避免在 history → subscribe 窗口期内刚落盘的消息被吞掉。
+func (m *mobilecpSessionSource) SubscribeSnapshot(ctx context.Context, id string) (mobilecp.SessionHistory, error) {
+	if err := ctx.Err(); err != nil {
+		return mobilecp.SessionHistory{}, err
+	}
+	if strings.HasPrefix(id, mobilecpConvPrefix) {
+		return m.convSubscribeSnapshot(id[len(mobilecpConvPrefix):])
+	}
+	if strings.HasPrefix(id, mobilecpTabPrefix) {
+		return m.tabSubscribeSnapshot(id[len(mobilecpTabPrefix):])
+	}
+	return mobilecp.SessionHistory{}, mobilecp.ErrSessionNotFound
+}
+
+func (m *mobilecpSessionSource) convSubscribeSnapshot(cid string) (mobilecp.SessionHistory, error) {
+	meta, preview, ok := m.convMeta(cid)
+	if !ok {
+		return mobilecp.SessionHistory{}, mobilecp.ErrSessionNotFound
+	}
+	pid, pname := m.resolveProjectName(meta.ProjectID, meta.Cwd)
+	sid := mobilecpConvPrefix + cid
+	h := mobilecp.SessionHistory{
+		Session: mobilecp.SessionSummary{
+			ID:          sid,
+			Kind:        mobilecp.KindConversation,
+			Title:       conversationTitle(meta, preview),
+			Status:      mobilecp.StatusIdle,
+			Backend:     meta.Backend,
+			ProjectID:   pid,
+			ProjectName: pname,
+			UpdatedAt:   meta.UpdatedAt,
+		},
+		Approvals: []mobilecp.PendingApproval{},
+		Questions: []mobilecp.PendingQuestion{},
+	}
+	if rt, rerr := m.runtimeState(cid); rerr == nil {
+		h.Session.Status = runtimeStatus(rt)
+		h.Session.PendingApprovals = convPendingApprovalCount(rt)
+		if rt.Backend != "" {
+			h.Session.Backend = rt.Backend
+		}
+		h.Session.Model, h.Session.ModelLabel, h.Session.Effort = m.summarizeConvModel(meta, &rt)
+		if isStreamingPhase(rt.Phase) && strings.TrimSpace(rt.Partial) != "" {
+			h.Session.LastMessage = formatLastMessagePreview(rt.Partial)
+			h.Session.LastMessageRole = "assistant"
+		} else {
+			h.Session.LastMessage, h.Session.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
+		if len(rt.Approvals) > 0 {
+			info := map[string]cr.ApprovalInfo{}
+			for _, a := range rt.ApprovalDetails {
+				info[a.ID] = a
+			}
+			for _, aid := range rt.Approvals {
+				h.Approvals = append(h.Approvals, convApproval(aid, info[aid]))
+			}
+		} else if rt.Recovery.Kind == cr.RecoveryError {
+			app := mobilecp.PendingApproval{ID: mobilecpPendingApproval, Kind: "plan", Summary: rt.Recovery.Detail}
+			if app.Summary == "" {
+				app.Summary = "recovery"
+			}
+			h.Approvals = append(h.Approvals, app)
+		}
+		m.markApprovalsSeen(sid, h.Approvals)
+		if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
+			h.Session.PendingApprovals += len(qs)
+			h.Session.Status = mobilecp.StatusWaitingApproval
+			h.Questions = qs
+			m.markQuestionsSeen(sid, qs)
+		}
+		return h, nil
+	}
+	if m.store != nil && isLegacyCLIMirror(meta, m.store.IsManaged(cid)) {
+		if tid := m.lookupMirrorTab(cid, meta); tid != "" {
+			if tabH, terr := m.tabSubscribeSnapshot(tid); terr == nil {
+				h.Session.Status = tabH.Session.Status
+				h.Session.PendingApprovals = tabH.Session.PendingApprovals
+				if tabH.Session.Backend != "" {
+					h.Session.Backend = tabH.Session.Backend
+				}
+				if h.Session.ProjectID == "" {
+					h.Session.ProjectID = tabH.Session.ProjectID
+					h.Session.ProjectName = tabH.Session.ProjectName
+				}
+				h.Approvals = tabH.Approvals
+				h.Questions = tabH.Questions
+				return h, nil
+			}
+		}
+	}
+	h.Session.Model, h.Session.ModelLabel, h.Session.Effort = m.summarizeConvModel(meta, nil)
+	running, pmsg, hasPartial := m.unmanagedStreamSnapshot(cid)
+	if running {
+		h.Session.Status = mobilecp.StatusRunning
+		if hasPartial && strings.TrimSpace(pmsg.Text) != "" {
+			h.Session.LastMessage = formatLastMessagePreview(pmsg.Text)
+			h.Session.LastMessageRole = "assistant"
+		} else {
+			h.Session.LastMessage, h.Session.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
+	} else {
+		h.Session.LastMessage, h.Session.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+	}
+	if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
+		h.Session.PendingApprovals += len(qs)
+		h.Session.Status = mobilecp.StatusWaitingApproval
+		h.Questions = qs
+		m.markQuestionsSeen(sid, qs)
+	}
+	return h, nil
+}
+
+func (m *mobilecpSessionSource) tabSubscribeSnapshot(tid string) (mobilecp.SessionHistory, error) {
+	orch := m.orchestrator()
+	if orch == nil || !mobilecpTabIDOK(tid) {
+		return mobilecp.SessionHistory{}, mobilecp.ErrSessionNotFound
+	}
+	var view mobilecpTabView
+	var ok bool
+	if err := callOrchSafe(func() {
+		if !orch.HasTab(tid) {
+			return
+		}
+		v := mobilecpTabView{id: tid}
+		items, _ := orch.ListTabs().Get("tabs").([]any)
+		for _, x := range items {
+			o, _ := x.(*util.Obj)
+			if o != nil && util.Str(o.Get("id")) == tid {
+				v.title = util.Str(o.Get("title"))
+				v.backend = util.Str(o.Get("backend"))
+				v.projectID = util.Str(o.Get("projectId"))
+				v.cwd = util.Str(o.Get("cwd"))
+				v.status = tabStatus(o, orch)
+				updatedAt, _ := util.Num(o.Get("updatedAt"))
+				v.updatedAt = int64(updatedAt)
+				break
+			}
+		}
+		v.messages = orch.TabMessages(tid)
+		v.perms = orch.PendingPermissionList()
+		view = v
+		ok = true
+	}); err != nil || !ok {
+		return mobilecp.SessionHistory{}, mobilecp.ErrSessionNotFound
+	}
+	sid := mobilecpTabPrefix + tid
+	pid, pname := m.resolveProjectName(view.projectID, view.cwd)
+	tabLastText, tabLastRole := m.tabLastMessage(tid, view.messages)
+	h := mobilecp.SessionHistory{
+		Session: mobilecp.SessionSummary{
+			ID:              sid,
+			Kind:            mobilecp.KindAgentTab,
+			Title:           view.title,
+			Status:          view.status,
+			Backend:         view.backend,
+			ProjectID:       pid,
+			ProjectName:     pname,
+			UpdatedAt:       view.updatedAt,
+			LastMessage:     tabLastText,
+			LastMessageRole: tabLastRole,
+		},
+		Approvals: []mobilecp.PendingApproval{},
+		Questions: []mobilecp.PendingQuestion{},
+	}
+	for _, p := range view.perms {
+		if p.TabID == tid {
+			h.Approvals = append(h.Approvals, tabApproval(p))
+		}
+	}
+	h.Session.PendingApprovals = len(h.Approvals)
+	m.markApprovalsSeen(sid, h.Approvals)
+	if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
+		h.Questions = qs
+		h.Session.PendingApprovals += len(qs)
+		h.Session.Status = mobilecp.StatusWaitingApproval
+		m.markQuestionsSeen(sid, qs)
+	}
+	return h, nil
+}
+
 // ---- 历史分页（historyPaginationExtensions） ----
 
 func (m *mobilecpSessionSource) HistoryPage(ctx context.Context, id string, beforeSeq *int, beforeID string, limit int) (mobilecp.SessionHistory, error) {
@@ -130,6 +313,11 @@ func (m *mobilecpSessionSource) convHistoryPage(cid string, beforeSeq int, befor
 		h.Events = append(h.Events, msg)
 	}
 	if !olderOnly {
+		lastText, lastRole := lastMessageFromStoredRaw(cid, raw)
+		h.Session.LastMessage = lastText
+		h.Session.LastMessageRole = lastRole
+	}
+	if !olderOnly {
 		m.mu.Lock()
 		if m.seen == nil {
 			m.seen = map[string]map[string]bool{}
@@ -156,9 +344,19 @@ func (m *mobilecpSessionSource) convHistoryPage(cid string, beforeSeq int, befor
 			h.Session.Backend = rt.Backend
 		}
 		h.Session.Model, h.Session.ModelLabel, h.Session.Effort = m.summarizeConvModel(meta, &rt)
+		if isStreamingPhase(rt.Phase) && strings.TrimSpace(rt.Partial) != "" {
+			h.Session.LastMessage = formatLastMessagePreview(rt.Partial)
+			h.Session.LastMessageRole = "assistant"
+		} else {
+			h.Session.LastMessage, h.Session.LastMessageRole = m.convLastMessage(cid, meta.UpdatedAt, -1)
+		}
 		if !olderOnly {
 			if pmsg, pok := convPartialMessage(cid, rt); pok {
 				h.Events = append(h.Events, pmsg)
+				if strings.TrimSpace(pmsg.Text) != "" {
+					h.Session.LastMessage = formatLastMessagePreview(pmsg.Text)
+					h.Session.LastMessageRole = "assistant"
+				}
 			}
 			if len(rt.Approvals) > 0 {
 				info := map[string]cr.ApprovalInfo{}
@@ -205,12 +403,25 @@ func (m *mobilecpSessionSource) convHistoryPage(cid string, beforeSeq int, befor
 				}
 			}
 		}
-	} else if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
-		h.Session.PendingApprovals += len(qs)
-		h.Session.Status = mobilecp.StatusWaitingApproval
-		if !olderOnly {
-			h.Questions = qs
-			m.markQuestionsSeen(sid, qs)
+	} else {
+		running, pmsg, hasPartial := m.unmanagedStreamSnapshot(cid)
+		if running {
+			h.Session.Status = mobilecp.StatusRunning
+			if !olderOnly && hasPartial {
+				h.Events = append(h.Events, pmsg)
+				if strings.TrimSpace(pmsg.Text) != "" {
+					h.Session.LastMessage = formatLastMessagePreview(pmsg.Text)
+					h.Session.LastMessageRole = "assistant"
+				}
+			}
+		}
+		if qs := m.pendingQuestionsForSession(sid); len(qs) > 0 {
+			h.Session.PendingApprovals += len(qs)
+			h.Session.Status = mobilecp.StatusWaitingApproval
+			if !olderOnly {
+				h.Questions = qs
+				m.markQuestionsSeen(sid, qs)
+			}
 		}
 	}
 	return h, nil
@@ -287,6 +498,9 @@ func (m *mobilecpSessionSource) tabHistoryPage(tid string, beforeSeq int, before
 		hm := tabMessage(msgs[i])
 		hm.Seq = i + 1
 		h.Events = append(h.Events, hm)
+	}
+	if !olderOnly {
+		h.Session.LastMessage, h.Session.LastMessageRole = m.tabLastMessage(tid, msgs)
 	}
 	if !olderOnly {
 		for _, p := range view.perms {

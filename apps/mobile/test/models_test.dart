@@ -52,6 +52,37 @@ void main() {
       final l = PairLink.parse(_link({'host': 'h', 'port': 1, 'secret': 'x', 'tls': {'spkiSha256': 'zz'}}))!;
       expect(l.tlsPin, '');
     });
+    test('parses valid relay info and ignores malformed relay info without throwing', () {
+      final good = PairLink.parse(_link({
+        'v': 1,
+        'host': '192.168.1.20',
+        'port': 47800,
+        'secret': 's3cret',
+        'relay': {'url': 'wss://relay.example.com:47910', 'access': 'sec-1'},
+      }))!;
+      expect(good.relay, isNotNull);
+      expect(good.relay!.url, 'wss://relay.example.com:47910');
+      expect(good.relay!.access, 'sec-1');
+
+      final legacy = PairLink.parse(_link({
+        'v': 1,
+        'host': '192.168.1.20',
+        'port': 47800,
+        'secret': 's3cret',
+        'relay': {'url': 'wss://relay.example.com:47910', 'key': 'A' * 43, 'access': 'sec-1'},
+      }))!;
+      expect(legacy.relay, isNotNull);
+      expect(legacy.relay!.url, 'wss://relay.example.com:47910');
+
+      for (final bad in [
+        'not-a-map',
+        {'url': 'http://insecure.example.com'},
+        {'url': 'wss://relay.example.com', 'access': 'bad space'},
+      ]) {
+        final l = PairLink.parse(_link({'host': 'h', 'port': 1, 'secret': 'x', 'relay': bad}))!;
+        expect(l.relay, isNull, reason: 'bad relay $bad should be ignored');
+      }
+    });
   });
 
   group('conn info', () {
