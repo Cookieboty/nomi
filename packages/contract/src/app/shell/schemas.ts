@@ -588,6 +588,8 @@ export const MobileCpDevice = loose({
   lastSeenAt: z.number(),
   /** 可选中继上的邮箱名（公开给中继的派生值；中继密钥本身只在电脑钥匙串与手机里）。没有 = 配对时没拿到中继密钥 */
   relayMailbox: z.string().optional(),
+  /** 该设备是否已同步到电脑当前开启的中继地址 */
+  relayReady: z.boolean().optional(),
 });
 
 /**
@@ -603,10 +605,14 @@ export const MobileCpRelayState = loose({
   hasAccessSecret: z.boolean(),
   /** 应该连着中继的已配对手机数 */
   workers: z.number(),
-  /** 其中电脑已经连上该手机邮箱的数量（≠ 手机在线） */
+  /** 其中电脑已经连上中继的数量（≠ 手机在线） */
   online: z.number(),
+  /** 其中手机端已同步当前中继地址、离开局域网即可连上的设备数 */
+  ready: z.number().optional(),
   /** 最近一次连不上的类别（如 auth rejected / mailbox capacity / timeout / http 404），没有为空 */
   lastError: z.string(),
+  /** 这次配对二维码的中继临时连接已连上 */
+  pairingOnline: z.boolean().optional(),
 });
 
 /**
@@ -771,6 +777,8 @@ export const MobileCpPairingLink = loose({
   /** 有效期（秒） */
   expiresIn: z.number(),
   qrDataUrl: z.string().optional(),
+  /** 二维码里附带了一次性中继配对信息（跨网可扫） */
+  viaRelay: z.boolean().optional(),
 });
 /**
  * 短码（口令）：只在 `mobileCp.shortCode` 的这一次结果里出现，不进 State、不进事件、不进日志。

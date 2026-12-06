@@ -65,11 +65,14 @@ class Prefs {
   /// Appearance: '' follows the system; otherwise 'light' or 'dark'.
   String themeMode = '';
 
-  /// Optional task reminders (approval + run finished, via the user's ntfy if they opt in). Off by default.
-  bool taskReminders = false;
+  /// Task alerts (approval + turn finished, local foreground/background notifications and optional ntfy). On by default.
+  bool taskReminders = true;
 
   /// Dynamic Island / live capsule status tracker while tasks run or wait on approval. On by default.
   bool liveIsland = true;
+
+  /// Whether the Android background keep-alive setup dialog has been dismissed by the user.
+  bool keepAliveGuideSeen = false;
 
   Locale? get locale => language.isEmpty ? null : Locale(language);
 
@@ -90,8 +93,9 @@ class Prefs {
       if (j['mascot'] == true) showMascot = true;
       final th = j['theme'];
       if (th == 'light' || th == 'dark') themeMode = th as String;
-      if (j['reminders'] == true) taskReminders = true;
+      if (j['reminders'] is bool) taskReminders = j['reminders'] as bool;
       if (j['liveIsland'] is bool) liveIsland = j['liveIsland'] as bool;
+      if (j['keepAliveGuideSeen'] is bool) keepAliveGuideSeen = j['keepAliveGuideSeen'] as bool;
     } on Object {
       // A broken prefs file only resets to the defaults.
     }
@@ -127,6 +131,13 @@ class Prefs {
     await _save();
   }
 
+  Future<void> setKeepAliveGuideSeen(bool seen) async {
+    if (keepAliveGuideSeen == seen) return;
+    keepAliveGuideSeen = seen;
+    changed.notify();
+    await _save();
+  }
+
   Future<void> _save() => store.write(
     jsonEncode({
       'language': language,
@@ -134,6 +145,7 @@ class Prefs {
       'theme': themeMode,
       'reminders': taskReminders,
       'liveIsland': liveIsland,
+      'keepAliveGuideSeen': keepAliveGuideSeen,
     }),
   );
 }

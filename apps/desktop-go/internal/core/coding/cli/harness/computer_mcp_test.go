@@ -101,3 +101,31 @@ func TestMultiMcpInjectionWithContextBridge(t *testing.T) {
 		t.Fatalf("antigravity must inject nomi-computer and nomi-context, got len=%d", len(got))
 	}
 }
+
+func TestSwarmMcpInjectionAndSandboxAllow(t *testing.T) {
+	o := &Orchestrator{d: Deps{
+		Root: "/ud/harness",
+		SwarmMcp: func(tabID, label string, readOnly bool) *McpLaunch {
+			if tabID != "swarm-tab" {
+				return nil
+			}
+			return &McpLaunch{
+				Name:    "nomi-swarm",
+				Command: "/bin/nomi",
+				Args:    []string{"--swarm-mcp", "/ud/harness/swarm-mcp/s1.json"},
+				File:    "/ud/harness/swarm-mcp/s1.json",
+			}
+		},
+	}}
+	normal := util.NewObj("id", "normal-tab", "backend", "claude", "permissionMode", "ask")
+	if got := o.computerMcpFiles(normal); len(got) != 0 {
+		t.Fatalf("normal tab must not get swarm mcp file: %v", got)
+	}
+	swarmTab := util.NewObj("id", "swarm-tab", "backend", "claude", "permissionMode", "bypass")
+	if files := o.computerMcpFiles(swarmTab); len(files) != 1 || files[0] != "/ud/harness/swarm-mcp/s1.json" {
+		t.Fatalf("swarm tab sandbox files = %v", files)
+	}
+	if args := o.claudeComputerArgs(swarmTab); len(args) != 4 || args[3] != "mcp__nomi-swarm" {
+		t.Fatalf("claude swarm args = %v", args)
+	}
+}

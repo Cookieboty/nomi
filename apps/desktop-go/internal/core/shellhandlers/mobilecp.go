@@ -175,13 +175,18 @@ func InstallMobileCp(r *contract.Router, svc func() *mobilecp.Service) {
 		if err != nil {
 			return gen.MobileCpPairingLinkOutputT{}, err
 		}
-		url, _, ttl, err := s.PairingLink()
+		res, err := s.PairingLinkInfo()
 		if err != nil {
 			return gen.MobileCpPairingLinkOutputT{}, mobileCpError(err)
 		}
-		out := gen.MobileCpPairingLinkOutputT{Url: url, ExpiresIn: float64(ttl / time.Second)}
+		viaRelay := res.ViaRelay
+		out := gen.MobileCpPairingLinkOutputT{
+			Url:       res.URL,
+			ExpiresIn: float64(res.ExpiresIn / time.Second),
+			ViaRelay:  &viaRelay,
+		}
 		// url 是口令：只编码进二维码的像素里，不写日志
-		if png, err := mobilecp.QRPNG(url, mobileCpQRSide); err != nil {
+		if png, err := mobilecp.QRPNG(res.URL, mobileCpQRSide); err != nil {
 			log.Printf("[mobilecp] qr encode failed: %v", err) // 只记原因，不记链接
 		} else {
 			qr := "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)

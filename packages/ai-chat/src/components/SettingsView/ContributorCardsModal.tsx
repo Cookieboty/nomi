@@ -11,6 +11,7 @@ import {
   DEFAULT_CARD_THEME,
   RARITY_ACCENT,
   cardFileName,
+  copyPngToClipboard,
   initials,
   loadAvatarDataUrl,
   loadEdition,
@@ -192,9 +193,12 @@ export const ContributorCardsModal: React.FC<ContributorCardsModalProps> = ({
     stage.style.removeProperty('--card-gy');
   };
 
-  const renderExportSvg = async (target: PublishedCard): Promise<string> => {
+  const renderExportSvg = async (
+    target: PublishedCard,
+    activeTheme: CardTheme = theme,
+  ): Promise<string> => {
     const avatarData = await loadAvatarDataUrl(target.avatarUrl, 292);
-    return renderCardSvg(target, { avatarHref: avatarData, standalone: true, theme });
+    return renderCardSvg(target, { avatarHref: avatarData, standalone: true, theme: activeTheme });
   };
 
   const downloadPng = async () => {
@@ -231,12 +235,15 @@ export const ContributorCardsModal: React.FC<ContributorCardsModalProps> = ({
 
   const copyShareImage = async () => {
     if (!card || exporting) return;
+    const target = card;
+    const activeTheme = theme;
     setExporting(true);
     setNotice(null);
     try {
-      const svg = await renderExportSvg(card);
-      const png = await rasterizeSvgToPng(svg);
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      await copyPngToClipboard(async () => {
+        const svg = await renderExportSvg(target, activeTheme);
+        return rasterizeSvgToPng(svg);
+      });
       setNotice(t('ui.chat-settings.contributor-cards-copied'));
     } catch {
       setNotice(t('ui.chat-settings.contributor-cards-copy-failed'));

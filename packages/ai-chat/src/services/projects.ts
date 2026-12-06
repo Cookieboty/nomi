@@ -54,12 +54,14 @@ function start(): void {
   // 列表只是首帧快照。拉的过程中只要来过事件或本地改过（增删改、移除），rev 就变了，
   // 这份旧快照直接丢掉——否则迟到的结果会把刚移除的项目写回侧栏（要删两次才消失）。
   const at = rev;
-  void api.project
-    .list()
-    .then((l) => {
-      if (rev === at) set(l);
-    })
-    .catch(() => undefined);
+  const listReq = api?.project?.list?.();
+  if (listReq) {
+    void listReq
+      .then((l) => {
+        if (rev === at) set(l);
+      })
+      .catch(() => undefined);
+  }
 }
 
 const subscribe = (fn: () => void) => {

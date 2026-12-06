@@ -74,13 +74,13 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   });
 
   it('switches permission modes and forwards them to the CLI', async () => {
-    await e.setPermission(/^计划 · Plan/);
-    await expect(e.page.getByRole('button', { name: /^权限模式：计划 · Plan/ })).toBeVisible();
+    await e.setPermission(/^计划/);
+    await expect(e.page.getByRole('button', { name: /^权限模式：计划/ })).toBeVisible();
     await expect
       .poll(() => e.acpRequests('session/set_mode').map((r) => r.params.modeId))
       .toContain('plan');
-    await e.setPermission(/^默认 · Default/);
-    await expect(e.page.getByRole('button', { name: /^权限模式：默认 · Default/ })).toBeVisible();
+    await e.setPermission(/^默认/);
+    await expect(e.page.getByRole('button', { name: /^权限模式：默认/ })).toBeVisible();
     await expect
       .poll(() => e.acpRequests('session/set_mode').at(-1)?.params.modeId)
       .toBe('default');

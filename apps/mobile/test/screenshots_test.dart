@@ -834,4 +834,239 @@ void main() {
     await frame('en-dark', label: 'Skip', dark: true);
   }, skip: _skip);
 
+  testWidgets('site_showcase: mobile sessions, chat, and swarm (zh dark)', (t) async {
+    _dark(t);
+    final srv = fakeComputer();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    int ago(int m) => now - m * 60 * 1000;
+
+    srv.handlers['sessions.list'] = (_) => {
+          'sessions': [
+            {
+              'id': 'c:b',
+              'title': '支付网关 v2 鉴权改造',
+              'status': 'waitingApproval',
+              'backend': 'codex',
+              'projectId': 'p1',
+              'projectName': 'nomi-ai',
+              'updatedAt': ago(2),
+              'swarmActive': true,
+              'swarmWorkers': 3,
+              'unreadSwarmNotes': 1,
+            },
+            {
+              'id': 't:c',
+              'title': '全链路端到端契约回归',
+              'status': 'running',
+              'backend': 'claude',
+              'projectId': 'p1',
+              'projectName': 'nomi-ai',
+              'updatedAt': ago(5),
+              'joinable': true,
+            },
+            {
+              'id': 'c:g',
+              'title': '安全边界与并发审查',
+              'status': 'running',
+              'backend': 'gemini',
+              'projectId': 'p1',
+              'projectName': 'nomi-ai',
+              'updatedAt': ago(11),
+            },
+            {
+              'id': 'c:a',
+              'title': '整理 2.5.15 发布说明',
+              'status': 'idle',
+              'backend': 'nomi',
+              'updatedAt': ago(48),
+            },
+            {
+              'id': 'c:k',
+              'title': '移动端语音转写适配',
+              'status': 'idle',
+              'backend': 'grok',
+              'projectId': 'p1',
+              'projectName': 'nomi-ai',
+              'updatedAt': ago(60 * 4),
+            },
+          ],
+        };
+
+    srv.handlers['sessions.changes'] = (_) => {
+          'available': true,
+          'branch': 'feat/gateway-v2',
+          'project': 'nomi-ai',
+          'additions': 38,
+          'deletions': 9,
+          'files': [
+            {
+              'path': 'internal/gateway/sign.go',
+              'status': 'M',
+              'additions': 24,
+              'deletions': 6,
+              'patch': '@@ -12,6 +12,9 @@\n-return ErrInvalidSig\n+return VerifyIdempotentKey(req)',
+            },
+            {
+              'path': 'internal/gateway/limit.go',
+              'status': 'M',
+              'additions': 14,
+              'deletions': 3,
+              'patch': '@@ -4,3 +4,6 @@\n+limiter := NewBurstLimiter(64)',
+            },
+          ],
+        };
+
+    srv.handlers['sessions.history'] = (p) => {
+          'session': {'id': p['sessionId'], 'title': '支付网关 v2 鉴权改造', 'status': 'waitingApproval', 'backend': 'codex'},
+          'events': [
+            {'id': 'm1', 'role': 'user', 'text': '把支付网关签名的连接池与幂等键校验改完，让 @reviewer 互审并跑通单测'},
+            {'id': 'm2', 'role': 'tool', 'text': 'Read  internal/gateway/sign.go\npackage gateway\n\nvar MaxPool = 4'},
+            {
+              'id': 'm3',
+              'role': 'assistant',
+              'text': '已在隔离 worktree 中完成签名中间件改造：\n\n- 连接池上限从 `4` 提升到 **16**，超时自动重试一次\n- `@reviewer` 确认防重放时间窗通过，待执行单测验证\n\n```go\npool := NewPool(Options{Max: 16, Retry: 1})\n```',
+            },
+          ],
+          'approvals': [
+            {
+              'id': 'ap1',
+              'kind': 'tool',
+              'toolName': 'Bash',
+              'summary': 'go test ./internal/gateway/... -race -count=1',
+              'canAllowSession': true,
+            },
+          ],
+          'watermark': 5,
+        };
+
+    srv.handlers['sessions.subscribe'] = (p) => {
+          'session': {'id': p['sessionId'], 'title': '支付网关 v2 鉴权改造', 'status': 'waitingApproval', 'backend': 'codex'},
+          'approvals': [
+            {
+              'id': 'ap1',
+              'kind': 'tool',
+              'toolName': 'Bash',
+              'summary': 'go test ./internal/gateway/... -race -count=1',
+              'canAllowSession': true,
+            },
+          ],
+          'watermark': 5,
+          'replay': [],
+        };
+
+    srv.handlers['fleet.state'] = (_) => {
+          'agents': [
+            {
+              'id': 'a1',
+              'kind': 'cli',
+              'backend': 'codex',
+              'title': '网关核心实现',
+              'column': 'running',
+              'sessionId': 'c:b',
+              'folder': 'nomi-ai',
+              'pausable': true,
+              'summary': 'worktree 隔离开发中',
+            },
+          ],
+          'system': {
+            'totalMemBytes': 16 * 1024 * 1024 * 1024,
+            'cores': 8,
+            'cpuPercent': 24.0,
+            'pressure': 'normal',
+            'availablePercent': 58.0,
+          },
+          'autoPause': true,
+          'policy': {'mode': 'balanced', 'maxParallel': 10},
+          'policyOptions': [
+            {'mode': 'saver', 'maxParallel': 5},
+            {'mode': 'balanced', 'maxParallel': 10},
+            {'mode': 'max', 'maxParallel': 0},
+          ],
+        };
+
+    srv.handlers['swarm.overview'] = (_) => {
+          'clusters': [
+            {
+              'clusterId': 'cl-pay',
+              'title': '全栈支付网关 v2 改造与验收',
+              'status': 'active',
+              'nomiCount': 3,
+              'workerCount': 4,
+              'activeWorkerCount': 2,
+              'hopCount': 5,
+              'totalTurns': 11,
+              'superagents': [
+                {
+                  'conversationId': 'a',
+                  'sessionId': 'c:b',
+                  'title': '后端接口与鉴权改造',
+                  'swarmId': 'sw-pay',
+                  'status': 'active',
+                  'workers': [
+                    {'name': 'architect', 'cli': 'claude', 'status': 'done', 'turns': 2},
+                    {'name': 'coder', 'cli': 'codex', 'status': 'working', 'turns': 4},
+                    {'name': 'reviewer', 'cli': 'gemini', 'status': 'waiting', 'turns': 1},
+                  ],
+                },
+                {
+                  'conversationId': 'b',
+                  'sessionId': 't:c',
+                  'title': '专职集成测试与回归',
+                  'swarmId': 'sw-qa',
+                  'status': 'active',
+                  'workers': [
+                    {'name': 'qa-runner', 'cli': 'claude', 'status': 'working', 'turns': 2},
+                  ],
+                },
+              ],
+              'hops': [
+                {
+                  'id': 'hop-1',
+                  'fromId': 'worker:a:coder',
+                  'fromLabel': '@coder',
+                  'toId': 'worker:a:reviewer',
+                  'toLabel': '@reviewer',
+                  'action': 'review',
+                  'summary': '请审查签名中间件防重放时间窗与幂等键校验',
+                },
+                {
+                  'id': 'hop-2',
+                  'fromId': 'nomi:a',
+                  'fromLabel': '后端接口改造',
+                  'toId': 'nomi:b',
+                  'toLabel': '专职集成测试',
+                  'action': 'handoff',
+                  'targetSessionId': 't:c',
+                  'summary': '网关签名主链路已合并，请触发全链路契约回归',
+                },
+              ],
+            },
+          ],
+          'joinables': [
+            {
+              'conversationId': 'b',
+              'sessionId': 't:c',
+              'title': '全链路端到端契约回归',
+              'joinable': true,
+              'brief': '研发收口后自动唤醒执行回归验证',
+              'rolePrompt': '专职集成测试与回归：研发收口后执行端到端与契约验证，输出定位报告。',
+            },
+          ],
+        };
+
+    final h = await boot(t, server: srv, boundary: _shot);
+    await _snap(t, 'mobile-sessions', 'showcase');
+
+    await _tap(t, 'session-c:b', 14);
+    await _snap(t, 'mobile-chat', 'showcase');
+
+    await _tap(t, 'page-back', 14);
+    await _tap(t, 'tab-workbench', 12);
+    await _tap(t, 'quick-agents-board', 14);
+    await _tap(t, 'fleet-tab-swarms', 12);
+    await _snap(t, 'mobile-swarm', 'showcase');
+
+    await h.close(t);
+  }, skip: _skip);
+
 }

@@ -52,6 +52,37 @@ void main() {
       final l = PairLink.parse(_link({'host': 'h', 'port': 1, 'secret': 'x', 'tls': {'spkiSha256': 'zz'}}))!;
       expect(l.tlsPin, '');
     });
+    test('parses valid relay info and ignores malformed relay info without throwing', () {
+      final good = PairLink.parse(_link({
+        'v': 1,
+        'host': '192.168.1.20',
+        'port': 47800,
+        'secret': 's3cret',
+        'relay': {'url': 'wss://relay.example.com:47910', 'access': 'sec-1'},
+      }))!;
+      expect(good.relay, isNotNull);
+      expect(good.relay!.url, 'wss://relay.example.com:47910');
+      expect(good.relay!.access, 'sec-1');
+
+      final legacy = PairLink.parse(_link({
+        'v': 1,
+        'host': '192.168.1.20',
+        'port': 47800,
+        'secret': 's3cret',
+        'relay': {'url': 'wss://relay.example.com:47910', 'key': 'A' * 43, 'access': 'sec-1'},
+      }))!;
+      expect(legacy.relay, isNotNull);
+      expect(legacy.relay!.url, 'wss://relay.example.com:47910');
+
+      for (final bad in [
+        'not-a-map',
+        {'url': 'http://insecure.example.com'},
+        {'url': 'wss://relay.example.com', 'access': 'bad space'},
+      ]) {
+        final l = PairLink.parse(_link({'host': 'h', 'port': 1, 'secret': 'x', 'relay': bad}))!;
+        expect(l.relay, isNull, reason: 'bad relay $bad should be ignored');
+      }
+    });
   });
 
   group('conn info', () {
@@ -104,5 +135,32 @@ void main() {
     expect(got.map((c) => c.host), ['10.0.0.9']);
     expect(matchCandidates([DiscoveryCandidate(host: 'x', port: 1, pin: '')],
         ConnInfo(host: 'h', port: 1, token: 't', tlsPin: '')), isEmpty);
+  });
+
+  test('isPrivateLanHost and ConnInfo.lanEndpoints round-trip', () {
+    expect(isPrivateLanHost('192.168.1.10'), isTrue);
+    expect(isPrivateLanHost('10.0.0.2'), isTrue);
+    expect(isPrivateLanHost('172.16.5.4'), isTrue);
+    expect(isPrivateLanHost('fd7a:115c:a1e0::1'), isTrue);
+    expect(isPrivateLanHost('fe80::1'), isTrue);
+    expect(isPrivateLanHost('100.64.0.1'), isFalse);
+    expect(isPrivateLanHost('8.8.8.8'), isFalse);
+    expect(isPrivateLanHost('nomi.example.com'), isFalse);
+
+    final c = ConnInfo.fromJson({
+      'host': 'nomi.example.com',
+      'port': 47800,
+      'token': 'tok',
+      'tlsPin': _pin,
+      'lanEndpoints': [
+        {'host': '192.168.1.20', 'port': 47800},
+        {'host': '192.168.1.20', 'port': 47800},
+        {'host': '10.0.0.5', 'port': 47800},
+        {'host': '127.0.0.1', 'port': 47800},
+      ],
+    })!;
+    expect(c.lanEndpoints.map((e) => e.toString()), ['192.168.1.20:47800', '10.0.0.5:47800']);
+    final back = ConnInfo.fromJson(jsonDecode(jsonEncode(c.toJson())))!;
+    expect(back.lanEndpoints.map((e) => e.toString()), ['192.168.1.20:47800', '10.0.0.5:47800']);
   });
 }

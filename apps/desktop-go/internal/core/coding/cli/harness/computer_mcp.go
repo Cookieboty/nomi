@@ -18,6 +18,9 @@ const ComputerMcpDir = "computer-mcp"
 // ContextMcpDir：<Root> 下放上下文 MCP（记忆 / 知识库）token 文件的目录名
 const ContextMcpDir = "context-mcp"
 
+// SwarmMcpDir：<Root> 下放蜂群 MCP token 文件的目录名
+const SwarmMcpDir = "swarm-mcp"
+
 // McpLaunch：一个 stdio MCP 服务器；File 是它要读的 token 文件（沙箱单独放行）
 type McpLaunch struct {
 	Name    string
@@ -51,6 +54,14 @@ func (o *Orchestrator) contextMcp(tab *util.Obj) *McpLaunch {
 	return o.d.ContextMcp(str(tab, "id"), tabMcpLabel(tab), str(tab, "permissionMode") == "plan")
 }
 
+// swarmMcp：蜂群成员标签注入的共享消息板 MCP（普通标签回调返回 nil）
+func (o *Orchestrator) swarmMcp(tab *util.Obj) *McpLaunch {
+	if o.d.SwarmMcp == nil || builtin.InteractiveOnly(str(tab, "backend")) {
+		return nil
+	}
+	return o.d.SwarmMcp(str(tab, "id"), tabMcpLabel(tab), str(tab, "permissionMode") == "plan")
+}
+
 // mcpLaunches：收集当前标签需要注入的所有 stdio MCP 服务器
 func (o *Orchestrator) mcpLaunches(tab *util.Obj) []*McpLaunch {
 	var out []*McpLaunch
@@ -58,6 +69,9 @@ func (o *Orchestrator) mcpLaunches(tab *util.Obj) []*McpLaunch {
 		out = append(out, m)
 	}
 	if m := o.contextMcp(tab); m != nil {
+		out = append(out, m)
+	}
+	if m := o.swarmMcp(tab); m != nil {
 		out = append(out, m)
 	}
 	return out

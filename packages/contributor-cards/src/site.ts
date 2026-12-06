@@ -7,6 +7,7 @@ import {
   RARITY_ACCENT,
   RARITY_LABEL,
   cardFileName,
+  copyPngToClipboard,
   initials,
   loadAvatarDataUrl,
   rasterizeSvgToPng,
@@ -506,9 +507,10 @@ async function copyShareImage(
   status: HTMLElement,
 ): Promise<void> {
   try {
-    const svg = await renderStandaloneSvg(card, theme);
-    const png = await rasterizeSvgToPng(svg, CARD_SHARE_WIDTH, CARD_SHARE_HEIGHT);
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    await copyPngToClipboard(async () => {
+      const svg = await renderStandaloneSvg(card, theme);
+      return rasterizeSvgToPng(svg, CARD_SHARE_WIDTH, CARD_SHARE_HEIGHT);
+    });
     status.textContent = label(host, 'copied-image', 'Share image copied.');
   } catch {
     status.textContent = label(

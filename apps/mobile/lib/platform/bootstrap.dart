@@ -23,7 +23,7 @@ Future<NomiClient> createClient() async {
   return NomiClient(
     secrets: secrets,
     cache: await FileCache.open(),
-    discover: () => withMulticastLock(mdnsDiscover),
+    discover: () => withMulticastLock(() => mdnsDiscoverFast()),
     deviceName: defaultDeviceName(),
   );
 }

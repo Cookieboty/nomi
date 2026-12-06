@@ -350,4 +350,40 @@ describe('ContextUsageBar optical vial & active-backend quota popover', () => {
     rerender(<ContextUsageBar messages={msgsAfterSwitch} />);
     expect(screen.getByTestId('context-usage-detail').textContent).toContain('/ 524K');
   });
+
+  it('悬停后点击固定并再次点击触发按钮时立即收起浮层，同时保留悬停预览能力 (#495)', async () => {
+    render(<ContextUsageBar messages={[]} />);
+    const bar = screen.getByTestId('context-usage-bar');
+    const toggle = screen.getByTestId('context-usage-toggle');
+
+    // 鼠标移入触发悬停预览
+    fireEvent.mouseEnter(bar);
+    const hoverPopover = await screen.findByTestId('context-usage-detail');
+    expect(hoverPopover.getAttribute('role')).toBe('tooltip');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    // 第一次点击：锁定浮层
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('context-usage-detail').getAttribute('role')).toBe('dialog');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    // 鼠标仍停留在按钮上时再次点击：立即收起（不能被 hover 态留住）
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('context-usage-detail')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    // 移出再移入仍可触发悬停预览；固定后移出再取消固定也不会残留 hover
+    fireEvent.mouseLeave(bar);
+    fireEvent.mouseEnter(bar);
+    expect((await screen.findByTestId('context-usage-detail')).getAttribute('role')).toBe(
+      'tooltip',
+    );
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.mouseLeave(bar);
+    expect(screen.getByTestId('context-usage-detail').getAttribute('role')).toBe('dialog');
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('context-usage-detail')).toBeNull();
+  });
 });

@@ -20,8 +20,10 @@ type conn struct {
 	dev atomic.Pointer[Device] // nil = 只在配对
 	// reason：这条连接走的路（hello.reachability：lan / tunnel / relay / loopback；只用于显示，不参与认证）
 	reason string
-	// relay：这条逻辑连接在中继上（见 relay.go）。dev == nil 时只允许 relay.auth；中继上不做配对。
-	relay bool
+	// relay：这条逻辑连接在中继上（见 relay.go）。
+	// relayPairing=false 时 dev == nil 只允许 relay.auth；relayPairing=true 时只允许 pair.complete。
+	relay        bool
+	relayPairing bool
 	// relayDevID：中继逻辑连接所属的设备（worker 的）；relay.auth 的 token 必须属于它
 	relayDevID string
 	ctx        context.Context
@@ -88,6 +90,7 @@ func (c *conn) loop(ctx context.Context) {
 	defer c.s.abortShortOffer(c)
 	defer c.s.files.abortConn(c)
 	defer c.s.imgUploads.abortConn(c)
+	defer c.s.voiceUploads.abortConn(c)
 	for {
 		b, err := c.t.Read(ctx)
 		if err != nil {
@@ -105,12 +108,17 @@ func (c *conn) loop(ctx context.Context) {
 			c.sendErr(f.ID, errCode(CodeBadInput, "unsupported protocol version"))
 			continue
 		}
-		if c.relay && isPairingMethod(f.Method) {
-			// 中继上没有配对：新手机必须先经局域网配对链接或短码拿到 token + relayKey，再用 relay.auth 认证
+		if c.relay && c.relayPairing {
+			if f.Method != "pair.complete" || c.device() != nil {
+				c.sendErr(f.ID, errNotAuthed)
+				continue
+			}
+		} else if c.relay && isPairingMethod(f.Method) {
+			// 普通设备中继连接上没有配对（经中继配对只能走二维码里的一次性配对通道）
 			c.sendErr(f.ID, errNoPairOverRelay)
 			continue
 		}
-		if c.relay && f.Method == relayAuthMethod && c.device() == nil {
+		if c.relay && !c.relayPairing && f.Method == relayAuthMethod && c.device() == nil {
 			// 中继上的第一条会话：设备 token 只认这台 worker 自己的设备（同一邮箱就是这一台手机）
 			err := c.s.handleRelayAuth(c, f.Params)
 			if err != nil {
@@ -130,10 +138,13 @@ func (c *conn) loop(ctx context.Context) {
 			out, err = c.s.handlePair(ctx, f.Params)
 			if err == nil {
 				c.send(serverFrame{ID: f.ID, Result: out})
-				c.cancel() // 一次性：配对成功即断开，手机用 token 重连
+				c.cancel()         // 一次性：配对成功即断开，手机用 token 重连
+				c.s.refreshRelay() // 先把响应送达，再收掉临时配对通道并为新设备启动中继 worker
 				return
 			}
 			c.sendErr(f.ID, err)
+			// 无论直连还是中继，consume 失败都会作废当前配对：立即收掉临时配对通道
+			c.s.refreshRelay()
 			continue
 		}
 		if f.Method == "pair.offer" && c.device() == nil {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MessageInput } from '../src/components/MessageInput';
 import { getNextDelegate, setNextDelegate } from '../src/services/delegateClient';
+import { getNextSwarm, setNextSwarm } from '../src/services/swarmClient';
 
 vi.mock('../src/contexts/AiChatContext', () => ({
   useAiChat: () => ({
@@ -26,6 +27,7 @@ vi.mock('../src/services/delegateClient', async (orig) => {
 beforeEach(() => {
   settings.mockReset();
   setNextDelegate(null);
+  setNextSwarm(null);
 });
 afterEach(cleanup);
 
@@ -102,5 +104,70 @@ describe('「+」菜单', () => {
     fireEvent.click(r.getByTestId('composer-delegate'));
     await waitFor(() => r.getByTestId('composer-delegate-off'));
     expect(r.queryByTestId('composer-delegate-claude')).toBeNull();
+  });
+
+  it('交给 agent：预设双行展示名称与长模型摘要，与内置 CLI 分隔且可选中', async () => {
+    settings.mockResolvedValue({
+      enabled: true,
+      installed: ['claude', 'codex'],
+      presets: [
+        {
+          id: 'fast',
+          label: '省钱轻量',
+          cli: 'claude',
+          source: 'thirdParty',
+          model: 'MAAS/deepseek-v4.1-flash',
+        },
+      ],
+    });
+    const r = render(<MessageInput onSend={vi.fn()} delegate />);
+    openMenu(r);
+    fireEvent.click(r.getByTestId('composer-delegate'));
+    const presetBtn = await r.findByTestId('composer-delegate-preset-fast');
+    expect(presetBtn.textContent).toContain('省钱轻量');
+    expect(presetBtn.textContent).toContain('Claude Code · MAAS/deepseek-v4.1-flash');
+    expect(r.getAllByRole('separator').length).toBe(2);
+    expect(r.queryByTestId('composer-delegate-swarm')).toBeNull();
+    fireEvent.click(presetBtn);
+    expect(getNextDelegate()).toBe('preset:fast');
+    expect(r.queryByTestId('composer-menu')).toBeNull();
+    expect(r.getByTestId('next-delegate-chip')).toBeTruthy();
+  });
+
+  it('编排 ↔ 蜂群协作模式菜单：紧挨档位常驻，展开菜单切换且与单代理委派互斥', async () => {
+    settings.mockResolvedValue({ enabled: true, installed: ['claude', 'codex'] });
+    const r = render(<MessageInput onSend={vi.fn()} delegate />);
+    const chip = r.getByTestId('composer-topology-chip');
+    expect(chip.getAttribute('data-mode')).toBe('orchestra');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+    // 点击展开协作模式弹出菜单，选「蜂群」切换为蜂群协作
+    fireEvent.click(chip);
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(r.getByTestId('composer-topology-menu')).toBeTruthy();
+    fireEvent.click(r.getByTestId('composer-topology-swarm'));
+    expect(getNextSwarm()).toEqual({ preferredCLIs: [] });
+    expect(chip.getAttribute('data-mode')).toBe('swarm');
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+
+    // 选择单代理委派应自动退回编排
+    openMenu(r);
+    fireEvent.click(r.getByTestId('composer-delegate'));
+    fireEvent.click(await r.findByTestId('composer-delegate-claude'));
+    expect(getNextDelegate()).toBe('claude');
+    expect(getNextSwarm()).toBeNull();
+    expect(chip.getAttribute('data-mode')).toBe('orchestra');
+
+    // 再次展开菜单选「蜂群」应清除单代理委派，再选「编排」切回编排
+    fireEvent.click(chip);
+    fireEvent.click(r.getByTestId('composer-topology-swarm'));
+    expect(getNextSwarm()).toEqual({ preferredCLIs: [] });
+    expect(getNextDelegate()).toBeNull();
+    expect(chip.getAttribute('data-mode')).toBe('swarm');
+
+    fireEvent.click(chip);
+    fireEvent.click(r.getByTestId('composer-topology-orchestra'));
+    expect(getNextSwarm()).toBeNull();
+    expect(chip.getAttribute('data-mode')).toBe('orchestra');
   });
 });

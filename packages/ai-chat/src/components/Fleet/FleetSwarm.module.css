@@ -1,0 +1,263 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-3);
+}
+
+.summaryBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-raised);
+  border: 1px solid var(--cd-panel-border);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.summaryItem {
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+
+.summaryDot {
+  color: var(--cd-color-text-subtle);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-3);
+}
+
+.clusterCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-4);
+  border-radius: var(--cd-radius-lg);
+  background: var(--cd-panel-surface-raised);
+  border: 1px solid var(--cd-panel-border);
+  box-shadow: var(--cd-shadow-sm);
+}
+
+.clusterHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+}
+
+.clusterTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
+
+.clusterIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cd-control-h-xs);
+  height: var(--cd-control-h-xs);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+}
+
+.clusterTitle {
+  margin: 0;
+  font-size: var(--cd-font-size-md);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  padding: 0 var(--cd-space-2);
+  height: var(--cd-control-h-2xs);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-neutral-soft);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+}
+
+.statusPill[data-status='active'],
+.statusPill[data-status='merging'] {
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--cd-radius-full);
+  background: currentColor;
+}
+
+.multiBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--cd-space-2);
+  height: var(--cd-control-h-2xs);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.clusterMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-panel-surface-raised);
+  border: 1px solid var(--cd-panel-border);
+}
+
+.viewTab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  height: var(--cd-control-h-xs);
+  padding: 0 var(--cd-space-3);
+  border: none;
+  border-radius: var(--cd-radius-full);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-sm);
+  cursor: pointer;
+}
+
+.viewTab:hover {
+  color: var(--cd-color-text);
+}
+
+.viewTab[aria-pressed='true'] {
+  background: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.swarmBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 55%, var(--cd-panel-surface-raised));
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 28%, var(--cd-panel-border));
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text);
+}
+
+.swarmBannerLead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+}
+
+.swarmBannerIcon {
+  color: var(--cd-color-accent-strong);
+  display: inline-flex;
+}
+
+.joinablesBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-success-soft);
+  border: 1px solid var(--cd-color-success-border);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text);
+}
+
+.joinablesLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  color: var(--cd-color-success);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.joinablesChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+}
+
+.joinableChip {
+  display: inline-flex;
+  align-items: center;
+  height: var(--cd-control-h-2xs);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-color-success-border);
+  background: var(--cd-panel-surface-raised);
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+}
+
+.joinableChip:hover:not(:disabled) {
+  background: var(--cd-color-hover);
+}
+
+.joinableChip:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
+.devDemoBtn {
+  display: inline-flex;
+  align-items: center;
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  border: 1px dashed var(--cd-color-border);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.devDemoBtn[aria-pressed='true'] {
+  background: var(--cd-color-accent-soft);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, transparent);
+  color: var(--cd-color-accent-strong);
+}
+
+.devDemoBtn:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}

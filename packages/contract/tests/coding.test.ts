@@ -39,6 +39,7 @@ describe('appContract · D3 coding', () => {
       'fleet',
       'history',
       'workspace',
+      'swarm',
     ]);
     for (const name of [...Object.keys(codingProcedures), ...Object.keys(codingEvents)]) {
       expect(ns.has(name.split('.')[0]!)).toBe(true);
@@ -129,6 +130,11 @@ describe('appContract · D3 coding', () => {
       'project.create',
       'project.remove',
       'project.update',
+      'swarm.merge',
+      'swarm.pauseAll',
+      'swarm.resumeAll',
+      'swarm.start',
+      'swarm.stop',
       'workspace.checkpointRestore',
     ]);
   });

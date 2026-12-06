@@ -35716,6 +35716,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -35745,8 +35748,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -35932,6 +35941,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -35961,8 +35973,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36159,6 +36177,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36188,8 +36209,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36293,6 +36320,9 @@
      },
      "qrDataUrl": {
       "type": "string"
+     },
+     "viaRelay": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -36417,6 +36447,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36446,8 +36479,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36644,6 +36683,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36673,8 +36715,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -36870,6 +36918,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -36899,8 +36950,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37095,6 +37152,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37124,8 +37184,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37320,6 +37386,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37349,8 +37418,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37555,6 +37630,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37584,8 +37662,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -37790,6 +37874,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -37819,8 +37906,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -38034,6 +38127,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -38063,8 +38159,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -38250,6 +38352,9 @@
         },
         "relayMailbox": {
          "type": "string"
+        },
+        "relayReady": {
+         "type": "boolean"
         }
        },
        "required": [
@@ -38279,8 +38384,14 @@
        "online": {
         "type": "number"
        },
+       "ready": {
+        "type": "number"
+       },
        "lastError": {
         "type": "string"
+       },
+       "pairingOnline": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -41002,6 +41113,3979 @@
      "defaultView",
      "closeMain",
      "showMascot"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.ackNotification": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "notificationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "acknowledged",
+       "dismissed"
+      ]
+     },
+     "autoTriggered": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "notificationId",
+     "status"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "fromSwarmId": {
+      "type": "string"
+     },
+     "fromConversationId": {
+      "type": "string"
+     },
+     "fromTitle": {
+      "type": "string"
+     },
+     "fromActor": {
+      "type": "string"
+     },
+     "toConversationId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "handoff",
+       "info",
+       "request"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "unread",
+       "acknowledged",
+       "dismissed"
+      ]
+     },
+     "autoWake": {
+      "type": "boolean"
+     },
+     "hopDepth": {
+      "type": "number"
+     },
+     "createdAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "fromConversationId",
+     "fromTitle",
+     "fromActor",
+     "toConversationId",
+     "content",
+     "kind",
+     "status",
+     "createdAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.clusters": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "clusterId": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "proposing",
+        "active",
+        "paused",
+        "merging",
+        "done",
+        "stopped",
+        "error"
+       ]
+      },
+      "nomiCount": {
+       "type": "number"
+      },
+      "workerCount": {
+       "type": "number"
+      },
+      "activeWorkerCount": {
+       "type": "number"
+      },
+      "hopCount": {
+       "type": "number"
+      },
+      "totalTurns": {
+       "type": "number"
+      },
+      "usage": {
+       "type": "object",
+       "properties": {
+        "inputTokens": {
+         "type": "number"
+        },
+        "outputTokens": {
+         "type": "number"
+        },
+        "cacheReadTokens": {
+         "type": "number"
+        },
+        "cacheWriteTokens": {
+         "type": "number"
+        },
+        "costUsd": {
+         "type": "number"
+        }
+       },
+       "additionalProperties": {}
+      },
+      "superagents": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "conversationId": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "projectId": {
+          "type": "string"
+         },
+         "swarmId": {
+          "type": "string"
+         },
+         "status": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "proposing",
+             "active",
+             "paused",
+             "merging",
+             "done",
+             "stopped",
+             "error"
+            ]
+           },
+           {
+            "type": "string",
+            "const": "idle"
+           }
+          ]
+         },
+         "goal": {
+          "type": "string"
+         },
+         "totalTurns": {
+          "type": "number"
+         },
+         "usage": {
+          "type": "object",
+          "properties": {
+           "inputTokens": {
+            "type": "number"
+           },
+           "outputTokens": {
+            "type": "number"
+           },
+           "cacheReadTokens": {
+            "type": "number"
+           },
+           "cacheWriteTokens": {
+            "type": "number"
+           },
+           "costUsd": {
+            "type": "number"
+           }
+          },
+          "additionalProperties": {}
+         },
+         "workers": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "role": {
+             "type": "string"
+            },
+            "cli": {
+             "type": "string"
+            },
+            "source": {
+             "type": "string",
+             "enum": [
+              "local",
+              "official",
+              "thirdParty"
+             ]
+            },
+            "accountId": {
+             "type": "string"
+            },
+            "model": {
+             "type": "string"
+            },
+            "reasoningEffort": {
+             "type": "string"
+            },
+            "workspaceMode": {
+             "type": "string",
+             "enum": [
+              "inherit",
+              "worktree"
+             ]
+            },
+            "status": {
+             "type": "string",
+             "enum": [
+              "queued",
+              "working",
+              "waiting",
+              "paused",
+              "done",
+              "stopped",
+              "error"
+             ]
+            },
+            "tabId": {
+             "type": "string"
+            },
+            "taskId": {
+             "type": "string"
+            },
+            "worktreePath": {
+             "type": "string"
+            },
+            "branch": {
+             "type": "string"
+            },
+            "brief": {
+             "type": "string"
+            },
+            "changedFiles": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "turns": {
+             "type": "number"
+            },
+            "reviewRound": {
+             "type": "number"
+            },
+            "usage": {
+             "type": "object",
+             "properties": {
+              "inputTokens": {
+               "type": "number"
+              },
+              "outputTokens": {
+               "type": "number"
+              },
+              "cacheReadTokens": {
+               "type": "number"
+              },
+              "cacheWriteTokens": {
+               "type": "number"
+              },
+              "costUsd": {
+               "type": "number"
+              }
+             },
+             "additionalProperties": {}
+            },
+            "summary": {
+             "type": "string"
+            },
+            "error": {
+             "type": "string"
+            },
+            "updatedAt": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "name",
+            "role",
+            "cli",
+            "workspaceMode",
+            "status",
+            "brief",
+            "changedFiles",
+            "turns",
+            "reviewRound",
+            "updatedAt"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "updatedAt": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "conversationId",
+         "title",
+         "status",
+         "totalTurns",
+         "workers",
+         "updatedAt"
+        ],
+        "additionalProperties": {}
+       }
+      },
+      "hops": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "at": {
+          "type": "number"
+         },
+         "swarmId": {
+          "type": "string"
+         },
+         "conversationId": {
+          "type": "string"
+         },
+         "fromId": {
+          "type": "string"
+         },
+         "fromKind": {
+          "type": "string",
+          "enum": [
+           "nomi",
+           "worker",
+           "user",
+           "system"
+          ]
+         },
+         "fromLabel": {
+          "type": "string"
+         },
+         "toId": {
+          "type": "string"
+         },
+         "toKind": {
+          "type": "string",
+          "enum": [
+           "nomi",
+           "worker",
+           "all"
+          ]
+         },
+         "toLabel": {
+          "type": "string"
+         },
+         "action": {
+          "type": "string",
+          "enum": [
+           "dispatch",
+           "handoff",
+           "review",
+           "report",
+           "question",
+           "decision",
+           "consult",
+           "peer_notify",
+           "guard",
+           "merge"
+          ]
+         },
+         "triggered": {
+          "type": "boolean"
+         },
+         "round": {
+          "type": "number"
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "at",
+         "conversationId",
+         "fromId",
+         "fromKind",
+         "fromLabel",
+         "toId",
+         "toKind",
+         "toLabel",
+         "action",
+         "triggered",
+         "summary"
+        ],
+        "additionalProperties": {}
+       }
+      },
+      "updatedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "clusterId",
+      "title",
+      "status",
+      "nomiCount",
+      "workerCount",
+      "activeWorkerCount",
+      "hopCount",
+      "totalTurns",
+      "superagents",
+      "hops",
+      "updatedAt"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "swarm.get": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "conversationId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "conversationId": {
+        "type": "string"
+       },
+       "projectId": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "goal": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "proposing",
+         "active",
+         "paused",
+         "merging",
+         "done",
+         "stopped",
+         "error"
+        ]
+       },
+       "preferredCLIs": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "preferredRunners": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "label": {
+           "type": "string"
+          },
+          "cli": {
+           "type": "string",
+           "minLength": 1
+          },
+          "source": {
+           "type": "string",
+           "enum": [
+            "local",
+            "official",
+            "thirdParty"
+           ]
+          },
+          "accountId": {
+           "type": "string"
+          },
+          "model": {
+           "type": "string"
+          },
+          "reasoningEffort": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "cli"
+         ],
+         "additionalProperties": {}
+        }
+       },
+       "linkedPeers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "conversationId": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "conversationId",
+          "title"
+         ],
+         "additionalProperties": {}
+        }
+       },
+       "maxReviewRounds": {
+        "type": "number"
+       },
+       "totalTurns": {
+        "type": "number"
+       },
+       "usage": {
+        "type": "object",
+        "properties": {
+         "inputTokens": {
+          "type": "number"
+         },
+         "outputTokens": {
+          "type": "number"
+         },
+         "cacheReadTokens": {
+          "type": "number"
+         },
+         "cacheWriteTokens": {
+          "type": "number"
+         },
+         "costUsd": {
+          "type": "number"
+         }
+        },
+        "additionalProperties": {}
+       },
+       "workers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "role": {
+           "type": "string"
+          },
+          "cli": {
+           "type": "string"
+          },
+          "source": {
+           "type": "string",
+           "enum": [
+            "local",
+            "official",
+            "thirdParty"
+           ]
+          },
+          "accountId": {
+           "type": "string"
+          },
+          "model": {
+           "type": "string"
+          },
+          "reasoningEffort": {
+           "type": "string"
+          },
+          "workspaceMode": {
+           "type": "string",
+           "enum": [
+            "inherit",
+            "worktree"
+           ]
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "queued",
+            "working",
+            "waiting",
+            "paused",
+            "done",
+            "stopped",
+            "error"
+           ]
+          },
+          "tabId": {
+           "type": "string"
+          },
+          "taskId": {
+           "type": "string"
+          },
+          "worktreePath": {
+           "type": "string"
+          },
+          "branch": {
+           "type": "string"
+          },
+          "brief": {
+           "type": "string"
+          },
+          "changedFiles": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "turns": {
+           "type": "number"
+          },
+          "reviewRound": {
+           "type": "number"
+          },
+          "usage": {
+           "type": "object",
+           "properties": {
+            "inputTokens": {
+             "type": "number"
+            },
+            "outputTokens": {
+             "type": "number"
+            },
+            "cacheReadTokens": {
+             "type": "number"
+            },
+            "cacheWriteTokens": {
+             "type": "number"
+            },
+            "costUsd": {
+             "type": "number"
+            }
+           },
+           "additionalProperties": {}
+          },
+          "summary": {
+           "type": "string"
+          },
+          "error": {
+           "type": "string"
+          },
+          "updatedAt": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "name",
+          "role",
+          "cli",
+          "workspaceMode",
+          "status",
+          "brief",
+          "changedFiles",
+          "turns",
+          "reviewRound",
+          "updatedAt"
+         ],
+         "additionalProperties": {}
+        }
+       },
+       "board": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "seq": {
+           "type": "number"
+          },
+          "swarmId": {
+           "type": "string"
+          },
+          "from": {
+           "type": "string"
+          },
+          "mentions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "triggeredWorkers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "toConversationId": {
+           "type": "string"
+          },
+          "toConversationTitle": {
+           "type": "string"
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "brief",
+            "update",
+            "review",
+            "handoff",
+            "question",
+            "decision",
+            "system"
+           ]
+          },
+          "content": {
+           "type": "string"
+          },
+          "createdAt": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "id",
+          "seq",
+          "swarmId",
+          "from",
+          "mentions",
+          "kind",
+          "content",
+          "createdAt"
+         ],
+         "additionalProperties": {}
+        }
+       },
+       "mergedFiles": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "conflictedFiles": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "overlappingSwarms": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "swarmId": {
+           "type": "string"
+          },
+          "conversationId": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "files": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "swarmId",
+          "conversationId",
+          "title",
+          "files"
+         ],
+         "additionalProperties": {}
+        }
+       },
+       "createdAt": {
+        "type": "number"
+       },
+       "updatedAt": {
+        "type": "number"
+       },
+       "endedAt": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "id",
+       "conversationId",
+       "title",
+       "goal",
+       "status",
+       "preferredCLIs",
+       "maxReviewRounds",
+       "totalTurns",
+       "workers",
+       "board",
+       "createdAt",
+       "updatedAt"
+      ],
+      "additionalProperties": {}
+     },
+     {
+      "type": "null"
+     }
+    ]
+   }
+  },
+  "swarm.inbox": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string"
+     },
+     "includeHandled": {
+      "type": "boolean"
+     }
+    }
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "fromSwarmId": {
+       "type": "string"
+      },
+      "fromConversationId": {
+       "type": "string"
+      },
+      "fromTitle": {
+       "type": "string"
+      },
+      "fromActor": {
+       "type": "string"
+      },
+      "toConversationId": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "content": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "handoff",
+        "info",
+        "request"
+       ]
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "unread",
+        "acknowledged",
+        "dismissed"
+       ]
+      },
+      "autoWake": {
+       "type": "boolean"
+      },
+      "hopDepth": {
+       "type": "number"
+      },
+      "createdAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "id",
+      "fromConversationId",
+      "fromTitle",
+      "fromActor",
+      "toConversationId",
+      "content",
+      "kind",
+      "status",
+      "createdAt"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "swarm.joinables": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string"
+     }
+    }
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "conversationId": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "projectId": {
+       "type": "string"
+      },
+      "joinable": {
+       "type": "boolean"
+      },
+      "brief": {
+       "type": "string"
+      },
+      "rolePrompt": {
+       "type": "string"
+      },
+      "updatedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "conversationId",
+      "title",
+      "joinable",
+      "updatedAt"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "swarm.linkPeer": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string"
+     },
+     "fromConversationId": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "unlink": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "conversationId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "goal": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "proposing",
+       "active",
+       "paused",
+       "merging",
+       "done",
+       "stopped",
+       "error"
+      ]
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "conversationId",
+        "title"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "maxReviewRounds": {
+      "type": "number"
+     },
+     "totalTurns": {
+      "type": "number"
+     },
+     "usage": {
+      "type": "object",
+      "properties": {
+       "inputTokens": {
+        "type": "number"
+       },
+       "outputTokens": {
+        "type": "number"
+       },
+       "cacheReadTokens": {
+        "type": "number"
+       },
+       "cacheWriteTokens": {
+        "type": "number"
+       },
+       "costUsd": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": {}
+     },
+     "workers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        },
+        "workspaceMode": {
+         "type": "string",
+         "enum": [
+          "inherit",
+          "worktree"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "queued",
+          "working",
+          "waiting",
+          "paused",
+          "done",
+          "stopped",
+          "error"
+         ]
+        },
+        "tabId": {
+         "type": "string"
+        },
+        "taskId": {
+         "type": "string"
+        },
+        "worktreePath": {
+         "type": "string"
+        },
+        "branch": {
+         "type": "string"
+        },
+        "brief": {
+         "type": "string"
+        },
+        "changedFiles": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "turns": {
+         "type": "number"
+        },
+        "reviewRound": {
+         "type": "number"
+        },
+        "usage": {
+         "type": "object",
+         "properties": {
+          "inputTokens": {
+           "type": "number"
+          },
+          "outputTokens": {
+           "type": "number"
+          },
+          "cacheReadTokens": {
+           "type": "number"
+          },
+          "cacheWriteTokens": {
+           "type": "number"
+          },
+          "costUsd": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": {}
+        },
+        "summary": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "role",
+        "cli",
+        "workspaceMode",
+        "status",
+        "brief",
+        "changedFiles",
+        "turns",
+        "reviewRound",
+        "updatedAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "board": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "seq": {
+         "type": "number"
+        },
+        "swarmId": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "triggeredWorkers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "toConversationId": {
+         "type": "string"
+        },
+        "toConversationTitle": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "brief",
+          "update",
+          "review",
+          "handoff",
+          "question",
+          "decision",
+          "system"
+         ]
+        },
+        "content": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "seq",
+        "swarmId",
+        "from",
+        "mentions",
+        "kind",
+        "content",
+        "createdAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "overlappingSwarms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "swarmId": {
+         "type": "string"
+        },
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "swarmId",
+        "conversationId",
+        "title",
+        "files"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "endedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "conversationId",
+     "title",
+     "goal",
+     "status",
+     "preferredCLIs",
+     "maxReviewRounds",
+     "totalTurns",
+     "workers",
+     "board",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.list": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "conversationId": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "proposing",
+        "active",
+        "paused",
+        "merging",
+        "done",
+        "stopped",
+        "error"
+       ]
+      },
+      "workerCount": {
+       "type": "number"
+      },
+      "activeWorkerCount": {
+       "type": "number"
+      },
+      "totalTurns": {
+       "type": "number"
+      },
+      "updatedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "id",
+      "conversationId",
+      "title",
+      "status",
+      "workerCount",
+      "activeWorkerCount",
+      "totalTurns",
+      "updatedAt"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "swarm.merge": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "swarmId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "swarmId": {
+      "type": "string"
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "checkpointId": {
+      "type": "string"
+     },
+     "summary": {
+      "type": "string"
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok",
+     "swarmId",
+     "mergedFiles",
+     "conflictedFiles",
+     "summary"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.notifyPeer": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "fromConversationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "toConversationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "handoff",
+       "info",
+       "request"
+      ]
+     },
+     "autoWake": {
+      "type": "boolean"
+     },
+     "hopDepth": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "fromConversationId",
+     "toConversationId",
+     "content"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "fromSwarmId": {
+      "type": "string"
+     },
+     "fromConversationId": {
+      "type": "string"
+     },
+     "fromTitle": {
+      "type": "string"
+     },
+     "fromActor": {
+      "type": "string"
+     },
+     "toConversationId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "handoff",
+       "info",
+       "request"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "unread",
+       "acknowledged",
+       "dismissed"
+      ]
+     },
+     "autoWake": {
+      "type": "boolean"
+     },
+     "hopDepth": {
+      "type": "number"
+     },
+     "createdAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "fromConversationId",
+     "fromTitle",
+     "fromActor",
+     "toConversationId",
+     "content",
+     "kind",
+     "status",
+     "createdAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.pauseAll": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "swarmId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "goal": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "proposing",
+       "active",
+       "paused",
+       "merging",
+       "done",
+       "stopped",
+       "error"
+      ]
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "conversationId",
+        "title"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "maxReviewRounds": {
+      "type": "number"
+     },
+     "totalTurns": {
+      "type": "number"
+     },
+     "usage": {
+      "type": "object",
+      "properties": {
+       "inputTokens": {
+        "type": "number"
+       },
+       "outputTokens": {
+        "type": "number"
+       },
+       "cacheReadTokens": {
+        "type": "number"
+       },
+       "cacheWriteTokens": {
+        "type": "number"
+       },
+       "costUsd": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": {}
+     },
+     "workers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        },
+        "workspaceMode": {
+         "type": "string",
+         "enum": [
+          "inherit",
+          "worktree"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "queued",
+          "working",
+          "waiting",
+          "paused",
+          "done",
+          "stopped",
+          "error"
+         ]
+        },
+        "tabId": {
+         "type": "string"
+        },
+        "taskId": {
+         "type": "string"
+        },
+        "worktreePath": {
+         "type": "string"
+        },
+        "branch": {
+         "type": "string"
+        },
+        "brief": {
+         "type": "string"
+        },
+        "changedFiles": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "turns": {
+         "type": "number"
+        },
+        "reviewRound": {
+         "type": "number"
+        },
+        "usage": {
+         "type": "object",
+         "properties": {
+          "inputTokens": {
+           "type": "number"
+          },
+          "outputTokens": {
+           "type": "number"
+          },
+          "cacheReadTokens": {
+           "type": "number"
+          },
+          "cacheWriteTokens": {
+           "type": "number"
+          },
+          "costUsd": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": {}
+        },
+        "summary": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "role",
+        "cli",
+        "workspaceMode",
+        "status",
+        "brief",
+        "changedFiles",
+        "turns",
+        "reviewRound",
+        "updatedAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "board": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "seq": {
+         "type": "number"
+        },
+        "swarmId": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "triggeredWorkers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "toConversationId": {
+         "type": "string"
+        },
+        "toConversationTitle": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "brief",
+          "update",
+          "review",
+          "handoff",
+          "question",
+          "decision",
+          "system"
+         ]
+        },
+        "content": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "seq",
+        "swarmId",
+        "from",
+        "mentions",
+        "kind",
+        "content",
+        "createdAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "overlappingSwarms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "swarmId": {
+         "type": "string"
+        },
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "swarmId",
+        "conversationId",
+        "title",
+        "files"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "endedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "conversationId",
+     "title",
+     "goal",
+     "status",
+     "preferredCLIs",
+     "maxReviewRounds",
+     "totalTurns",
+     "workers",
+     "board",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.post": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "mentions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "swarmId",
+     "content"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "seq": {
+      "type": "number"
+     },
+     "swarmId": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "mentions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "triggeredWorkers": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "toConversationId": {
+      "type": "string"
+     },
+     "toConversationTitle": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "brief",
+       "update",
+       "review",
+       "handoff",
+       "question",
+       "decision",
+       "system"
+      ]
+     },
+     "content": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "seq",
+     "swarmId",
+     "from",
+     "mentions",
+     "kind",
+     "content",
+     "createdAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.respondProposal": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "proposalId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "accept": {
+      "type": "boolean"
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     }
+    },
+    "required": [
+     "proposalId",
+     "accept"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "accepted": {
+      "type": "boolean"
+     },
+     "swarm": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "conversationId": {
+          "type": "string"
+         },
+         "projectId": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "goal": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "proposing",
+           "active",
+           "paused",
+           "merging",
+           "done",
+           "stopped",
+           "error"
+          ]
+         },
+         "preferredCLIs": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "preferredRunners": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "label": {
+             "type": "string"
+            },
+            "cli": {
+             "type": "string",
+             "minLength": 1
+            },
+            "source": {
+             "type": "string",
+             "enum": [
+              "local",
+              "official",
+              "thirdParty"
+             ]
+            },
+            "accountId": {
+             "type": "string"
+            },
+            "model": {
+             "type": "string"
+            },
+            "reasoningEffort": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "cli"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "linkedPeers": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "conversationId": {
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "conversationId",
+            "title"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "maxReviewRounds": {
+          "type": "number"
+         },
+         "totalTurns": {
+          "type": "number"
+         },
+         "usage": {
+          "type": "object",
+          "properties": {
+           "inputTokens": {
+            "type": "number"
+           },
+           "outputTokens": {
+            "type": "number"
+           },
+           "cacheReadTokens": {
+            "type": "number"
+           },
+           "cacheWriteTokens": {
+            "type": "number"
+           },
+           "costUsd": {
+            "type": "number"
+           }
+          },
+          "additionalProperties": {}
+         },
+         "workers": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            },
+            "role": {
+             "type": "string"
+            },
+            "cli": {
+             "type": "string"
+            },
+            "source": {
+             "type": "string",
+             "enum": [
+              "local",
+              "official",
+              "thirdParty"
+             ]
+            },
+            "accountId": {
+             "type": "string"
+            },
+            "model": {
+             "type": "string"
+            },
+            "reasoningEffort": {
+             "type": "string"
+            },
+            "workspaceMode": {
+             "type": "string",
+             "enum": [
+              "inherit",
+              "worktree"
+             ]
+            },
+            "status": {
+             "type": "string",
+             "enum": [
+              "queued",
+              "working",
+              "waiting",
+              "paused",
+              "done",
+              "stopped",
+              "error"
+             ]
+            },
+            "tabId": {
+             "type": "string"
+            },
+            "taskId": {
+             "type": "string"
+            },
+            "worktreePath": {
+             "type": "string"
+            },
+            "branch": {
+             "type": "string"
+            },
+            "brief": {
+             "type": "string"
+            },
+            "changedFiles": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "turns": {
+             "type": "number"
+            },
+            "reviewRound": {
+             "type": "number"
+            },
+            "usage": {
+             "type": "object",
+             "properties": {
+              "inputTokens": {
+               "type": "number"
+              },
+              "outputTokens": {
+               "type": "number"
+              },
+              "cacheReadTokens": {
+               "type": "number"
+              },
+              "cacheWriteTokens": {
+               "type": "number"
+              },
+              "costUsd": {
+               "type": "number"
+              }
+             },
+             "additionalProperties": {}
+            },
+            "summary": {
+             "type": "string"
+            },
+            "error": {
+             "type": "string"
+            },
+            "updatedAt": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "name",
+            "role",
+            "cli",
+            "workspaceMode",
+            "status",
+            "brief",
+            "changedFiles",
+            "turns",
+            "reviewRound",
+            "updatedAt"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "board": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "seq": {
+             "type": "number"
+            },
+            "swarmId": {
+             "type": "string"
+            },
+            "from": {
+             "type": "string"
+            },
+            "mentions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "triggeredWorkers": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "toConversationId": {
+             "type": "string"
+            },
+            "toConversationTitle": {
+             "type": "string"
+            },
+            "kind": {
+             "type": "string",
+             "enum": [
+              "brief",
+              "update",
+              "review",
+              "handoff",
+              "question",
+              "decision",
+              "system"
+             ]
+            },
+            "content": {
+             "type": "string"
+            },
+            "createdAt": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "id",
+            "seq",
+            "swarmId",
+            "from",
+            "mentions",
+            "kind",
+            "content",
+            "createdAt"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "mergedFiles": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "conflictedFiles": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "overlappingSwarms": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "swarmId": {
+             "type": "string"
+            },
+            "conversationId": {
+             "type": "string"
+            },
+            "title": {
+             "type": "string"
+            },
+            "files": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "swarmId",
+            "conversationId",
+            "title",
+            "files"
+           ],
+           "additionalProperties": {}
+          }
+         },
+         "createdAt": {
+          "type": "number"
+         },
+         "updatedAt": {
+          "type": "number"
+         },
+         "endedAt": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "id",
+         "conversationId",
+         "title",
+         "goal",
+         "status",
+         "preferredCLIs",
+         "maxReviewRounds",
+         "totalTurns",
+         "workers",
+         "board",
+         "createdAt",
+         "updatedAt"
+        ],
+        "additionalProperties": {}
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "accepted"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.resumeAll": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "swarmId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "goal": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "proposing",
+       "active",
+       "paused",
+       "merging",
+       "done",
+       "stopped",
+       "error"
+      ]
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "conversationId",
+        "title"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "maxReviewRounds": {
+      "type": "number"
+     },
+     "totalTurns": {
+      "type": "number"
+     },
+     "usage": {
+      "type": "object",
+      "properties": {
+       "inputTokens": {
+        "type": "number"
+       },
+       "outputTokens": {
+        "type": "number"
+       },
+       "cacheReadTokens": {
+        "type": "number"
+       },
+       "cacheWriteTokens": {
+        "type": "number"
+       },
+       "costUsd": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": {}
+     },
+     "workers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        },
+        "workspaceMode": {
+         "type": "string",
+         "enum": [
+          "inherit",
+          "worktree"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "queued",
+          "working",
+          "waiting",
+          "paused",
+          "done",
+          "stopped",
+          "error"
+         ]
+        },
+        "tabId": {
+         "type": "string"
+        },
+        "taskId": {
+         "type": "string"
+        },
+        "worktreePath": {
+         "type": "string"
+        },
+        "branch": {
+         "type": "string"
+        },
+        "brief": {
+         "type": "string"
+        },
+        "changedFiles": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "turns": {
+         "type": "number"
+        },
+        "reviewRound": {
+         "type": "number"
+        },
+        "usage": {
+         "type": "object",
+         "properties": {
+          "inputTokens": {
+           "type": "number"
+          },
+          "outputTokens": {
+           "type": "number"
+          },
+          "cacheReadTokens": {
+           "type": "number"
+          },
+          "cacheWriteTokens": {
+           "type": "number"
+          },
+          "costUsd": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": {}
+        },
+        "summary": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "role",
+        "cli",
+        "workspaceMode",
+        "status",
+        "brief",
+        "changedFiles",
+        "turns",
+        "reviewRound",
+        "updatedAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "board": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "seq": {
+         "type": "number"
+        },
+        "swarmId": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "triggeredWorkers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "toConversationId": {
+         "type": "string"
+        },
+        "toConversationTitle": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "brief",
+          "update",
+          "review",
+          "handoff",
+          "question",
+          "decision",
+          "system"
+         ]
+        },
+        "content": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "seq",
+        "swarmId",
+        "from",
+        "mentions",
+        "kind",
+        "content",
+        "createdAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "overlappingSwarms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "swarmId": {
+         "type": "string"
+        },
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "swarmId",
+        "conversationId",
+        "title",
+        "files"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "endedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "conversationId",
+     "title",
+     "goal",
+     "status",
+     "preferredCLIs",
+     "maxReviewRounds",
+     "totalTurns",
+     "workers",
+     "board",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.setJoinable": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "joinable": {
+      "type": "boolean"
+     },
+     "rolePrompt": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "conversationId",
+     "joinable"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "joinable": {
+      "type": "boolean"
+     },
+     "brief": {
+      "type": "string"
+     },
+     "rolePrompt": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "conversationId",
+     "title",
+     "joinable",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.start": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeerIds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "conversationId",
+     "goal"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "goal": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "proposing",
+       "active",
+       "paused",
+       "merging",
+       "done",
+       "stopped",
+       "error"
+      ]
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "conversationId",
+        "title"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "maxReviewRounds": {
+      "type": "number"
+     },
+     "totalTurns": {
+      "type": "number"
+     },
+     "usage": {
+      "type": "object",
+      "properties": {
+       "inputTokens": {
+        "type": "number"
+       },
+       "outputTokens": {
+        "type": "number"
+       },
+       "cacheReadTokens": {
+        "type": "number"
+       },
+       "cacheWriteTokens": {
+        "type": "number"
+       },
+       "costUsd": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": {}
+     },
+     "workers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        },
+        "workspaceMode": {
+         "type": "string",
+         "enum": [
+          "inherit",
+          "worktree"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "queued",
+          "working",
+          "waiting",
+          "paused",
+          "done",
+          "stopped",
+          "error"
+         ]
+        },
+        "tabId": {
+         "type": "string"
+        },
+        "taskId": {
+         "type": "string"
+        },
+        "worktreePath": {
+         "type": "string"
+        },
+        "branch": {
+         "type": "string"
+        },
+        "brief": {
+         "type": "string"
+        },
+        "changedFiles": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "turns": {
+         "type": "number"
+        },
+        "reviewRound": {
+         "type": "number"
+        },
+        "usage": {
+         "type": "object",
+         "properties": {
+          "inputTokens": {
+           "type": "number"
+          },
+          "outputTokens": {
+           "type": "number"
+          },
+          "cacheReadTokens": {
+           "type": "number"
+          },
+          "cacheWriteTokens": {
+           "type": "number"
+          },
+          "costUsd": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": {}
+        },
+        "summary": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "role",
+        "cli",
+        "workspaceMode",
+        "status",
+        "brief",
+        "changedFiles",
+        "turns",
+        "reviewRound",
+        "updatedAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "board": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "seq": {
+         "type": "number"
+        },
+        "swarmId": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "triggeredWorkers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "toConversationId": {
+         "type": "string"
+        },
+        "toConversationTitle": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "brief",
+          "update",
+          "review",
+          "handoff",
+          "question",
+          "decision",
+          "system"
+         ]
+        },
+        "content": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "seq",
+        "swarmId",
+        "from",
+        "mentions",
+        "kind",
+        "content",
+        "createdAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "overlappingSwarms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "swarmId": {
+         "type": "string"
+        },
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "swarmId",
+        "conversationId",
+        "title",
+        "files"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "endedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "conversationId",
+     "title",
+     "goal",
+     "status",
+     "preferredCLIs",
+     "maxReviewRounds",
+     "totalTurns",
+     "workers",
+     "board",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.stop": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "swarmId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "workerName": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "swarmId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "conversationId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "goal": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "proposing",
+       "active",
+       "paused",
+       "merging",
+       "done",
+       "stopped",
+       "error"
+      ]
+     },
+     "preferredCLIs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "preferredRunners": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "cli"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "linkedPeers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "conversationId",
+        "title"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "maxReviewRounds": {
+      "type": "number"
+     },
+     "totalTurns": {
+      "type": "number"
+     },
+     "usage": {
+      "type": "object",
+      "properties": {
+       "inputTokens": {
+        "type": "number"
+       },
+       "outputTokens": {
+        "type": "number"
+       },
+       "cacheReadTokens": {
+        "type": "number"
+       },
+       "cacheWriteTokens": {
+        "type": "number"
+       },
+       "costUsd": {
+        "type": "number"
+       }
+      },
+      "additionalProperties": {}
+     },
+     "workers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string"
+        },
+        "cli": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string"
+        },
+        "reasoningEffort": {
+         "type": "string"
+        },
+        "workspaceMode": {
+         "type": "string",
+         "enum": [
+          "inherit",
+          "worktree"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "queued",
+          "working",
+          "waiting",
+          "paused",
+          "done",
+          "stopped",
+          "error"
+         ]
+        },
+        "tabId": {
+         "type": "string"
+        },
+        "taskId": {
+         "type": "string"
+        },
+        "worktreePath": {
+         "type": "string"
+        },
+        "branch": {
+         "type": "string"
+        },
+        "brief": {
+         "type": "string"
+        },
+        "changedFiles": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "turns": {
+         "type": "number"
+        },
+        "reviewRound": {
+         "type": "number"
+        },
+        "usage": {
+         "type": "object",
+         "properties": {
+          "inputTokens": {
+           "type": "number"
+          },
+          "outputTokens": {
+           "type": "number"
+          },
+          "cacheReadTokens": {
+           "type": "number"
+          },
+          "cacheWriteTokens": {
+           "type": "number"
+          },
+          "costUsd": {
+           "type": "number"
+          }
+         },
+         "additionalProperties": {}
+        },
+        "summary": {
+         "type": "string"
+        },
+        "error": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "role",
+        "cli",
+        "workspaceMode",
+        "status",
+        "brief",
+        "changedFiles",
+        "turns",
+        "reviewRound",
+        "updatedAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "board": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "seq": {
+         "type": "number"
+        },
+        "swarmId": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "mentions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "triggeredWorkers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "toConversationId": {
+         "type": "string"
+        },
+        "toConversationTitle": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "brief",
+          "update",
+          "review",
+          "handoff",
+          "question",
+          "decision",
+          "system"
+         ]
+        },
+        "content": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "seq",
+        "swarmId",
+        "from",
+        "mentions",
+        "kind",
+        "content",
+        "createdAt"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "mergedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "conflictedFiles": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "overlappingSwarms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "swarmId": {
+         "type": "string"
+        },
+        "conversationId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "swarmId",
+        "conversationId",
+        "title",
+        "files"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "endedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "conversationId",
+     "title",
+     "goal",
+     "status",
+     "preferredCLIs",
+     "maxReviewRounds",
+     "totalTurns",
+     "workers",
+     "board",
+     "createdAt",
+     "updatedAt"
     ],
     "additionalProperties": {}
    }
@@ -52069,6 +56153,9 @@
        },
        "relayMailbox": {
         "type": "string"
+       },
+       "relayReady": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -52098,8 +56185,14 @@
       "online": {
        "type": "number"
       },
+      "ready": {
+       "type": "number"
+      },
       "lastError": {
        "type": "string"
+      },
+      "pairingOnline": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -52668,6 +56761,578 @@
    ],
    "additionalProperties": {}
   },
+  "swarm.changed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "conversationId": {
+     "type": "string"
+    },
+    "projectId": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "proposing",
+      "active",
+      "paused",
+      "merging",
+      "done",
+      "stopped",
+      "error"
+     ]
+    },
+    "preferredCLIs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "preferredRunners": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string"
+       },
+       "reasoningEffort": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "cli"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "linkedPeers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "conversationId": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "conversationId",
+       "title"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "maxReviewRounds": {
+     "type": "number"
+    },
+    "totalTurns": {
+     "type": "number"
+    },
+    "usage": {
+     "type": "object",
+     "properties": {
+      "inputTokens": {
+       "type": "number"
+      },
+      "outputTokens": {
+       "type": "number"
+      },
+      "cacheReadTokens": {
+       "type": "number"
+      },
+      "cacheWriteTokens": {
+       "type": "number"
+      },
+      "costUsd": {
+       "type": "number"
+      }
+     },
+     "additionalProperties": {}
+    },
+    "workers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string"
+       },
+       "cli": {
+        "type": "string"
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string"
+       },
+       "reasoningEffort": {
+        "type": "string"
+       },
+       "workspaceMode": {
+        "type": "string",
+        "enum": [
+         "inherit",
+         "worktree"
+        ]
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "queued",
+         "working",
+         "waiting",
+         "paused",
+         "done",
+         "stopped",
+         "error"
+        ]
+       },
+       "tabId": {
+        "type": "string"
+       },
+       "taskId": {
+        "type": "string"
+       },
+       "worktreePath": {
+        "type": "string"
+       },
+       "branch": {
+        "type": "string"
+       },
+       "brief": {
+        "type": "string"
+       },
+       "changedFiles": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "turns": {
+        "type": "number"
+       },
+       "reviewRound": {
+        "type": "number"
+       },
+       "usage": {
+        "type": "object",
+        "properties": {
+         "inputTokens": {
+          "type": "number"
+         },
+         "outputTokens": {
+          "type": "number"
+         },
+         "cacheReadTokens": {
+          "type": "number"
+         },
+         "cacheWriteTokens": {
+          "type": "number"
+         },
+         "costUsd": {
+          "type": "number"
+         }
+        },
+        "additionalProperties": {}
+       },
+       "summary": {
+        "type": "string"
+       },
+       "error": {
+        "type": "string"
+       },
+       "updatedAt": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "name",
+       "role",
+       "cli",
+       "workspaceMode",
+       "status",
+       "brief",
+       "changedFiles",
+       "turns",
+       "reviewRound",
+       "updatedAt"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "board": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "seq": {
+        "type": "number"
+       },
+       "swarmId": {
+        "type": "string"
+       },
+       "from": {
+        "type": "string"
+       },
+       "mentions": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "triggeredWorkers": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "toConversationId": {
+        "type": "string"
+       },
+       "toConversationTitle": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "brief",
+         "update",
+         "review",
+         "handoff",
+         "question",
+         "decision",
+         "system"
+        ]
+       },
+       "content": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "id",
+       "seq",
+       "swarmId",
+       "from",
+       "mentions",
+       "kind",
+       "content",
+       "createdAt"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "mergedFiles": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "conflictedFiles": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "overlappingSwarms": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "swarmId": {
+        "type": "string"
+       },
+       "conversationId": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "files": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "swarmId",
+       "conversationId",
+       "title",
+       "files"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "createdAt": {
+     "type": "number"
+    },
+    "updatedAt": {
+     "type": "number"
+    },
+    "endedAt": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "conversationId",
+    "title",
+    "goal",
+    "status",
+    "preferredCLIs",
+    "maxReviewRounds",
+    "totalTurns",
+    "workers",
+    "board",
+    "createdAt",
+    "updatedAt"
+   ],
+   "additionalProperties": {}
+  },
+  "swarm.joinablesChanged": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "conversationId": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "joinable": {
+      "type": "boolean"
+     },
+     "brief": {
+      "type": "string"
+     },
+     "rolePrompt": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "conversationId",
+     "title",
+     "joinable",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "swarm.notify": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "fromSwarmId": {
+     "type": "string"
+    },
+    "fromConversationId": {
+     "type": "string"
+    },
+    "fromTitle": {
+     "type": "string"
+    },
+    "fromActor": {
+     "type": "string"
+    },
+    "toConversationId": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "content": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "handoff",
+      "info",
+      "request"
+     ]
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "unread",
+      "acknowledged",
+      "dismissed"
+     ]
+    },
+    "autoWake": {
+     "type": "boolean"
+    },
+    "hopDepth": {
+     "type": "number"
+    },
+    "createdAt": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "fromConversationId",
+    "fromTitle",
+    "fromActor",
+    "toConversationId",
+    "content",
+    "kind",
+    "status",
+    "createdAt"
+   ],
+   "additionalProperties": {}
+  },
+  "swarm.proposal": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "proposalId": {
+     "type": "string"
+    },
+    "conversationId": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "goal": {
+     "type": "string"
+    },
+    "summary": {
+     "type": "string"
+    },
+    "suggestedWorkers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string"
+       },
+       "cli": {
+        "type": "string"
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "model": {
+        "type": "string"
+       },
+       "reasoningEffort": {
+        "type": "string"
+       },
+       "workspaceMode": {
+        "type": "string",
+        "enum": [
+         "inherit",
+         "worktree"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "role",
+       "workspaceMode"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "pending",
+      "accepted",
+      "declined",
+      "expired"
+     ]
+    },
+    "createdAt": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "proposalId",
+    "conversationId",
+    "title",
+    "goal",
+    "summary",
+    "suggestedWorkers",
+    "status",
+    "createdAt"
+   ],
+   "additionalProperties": {}
+  },
   "tasks.changed": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "type": "object",
@@ -53142,6 +57807,11 @@
   "FLEET_CLOSE_UNVERIFIED",
   "FLEET_NOT_PAUSABLE",
   "CHECKPOINT_CWD_DENIED",
+  "SWARM_NOT_FOUND",
+  "SWARM_ALREADY_ACTIVE",
+  "SWARM_NO_CLI",
+  "SWARM_MERGE_CONFLICT",
+  "SWARM_PEER_NOT_AUTHORIZED",
   "KB_DENIED",
   "KB_EMPTY",
   "KB_LOCAL_ONLY",

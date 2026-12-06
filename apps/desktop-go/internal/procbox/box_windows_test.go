@@ -20,21 +20,22 @@ import (
 )
 
 // syncBuffer guards bytes.Buffer for concurrent stdout copy vs test reads (-race).
+// Use a named field rather than embedding bytes.Buffer so unguarded methods like ReadFrom are not promoted.
 type syncBuffer struct {
-	mu sync.Mutex
-	bytes.Buffer
+	mu  sync.Mutex
+	buf bytes.Buffer
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.Buffer.Write(p)
+	return b.buf.Write(p)
 }
 
 func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.Buffer.String()
+	return b.buf.String()
 }
 
 const helperEnv = "NOMI_PROCBOX_TEST_HELPER"

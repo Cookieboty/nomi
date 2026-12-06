@@ -7,17 +7,25 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/airouter"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/askuser"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/fleet"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -693,5 +701,593 @@ func TestReduceTraceItemsMergesStartDoneAndSettlesHistory(t *testing.T) {
 	}
 	if msg.Trace[3].Status != "done" {
 		t.Fatalf("expected unsettled start in finished turn to settle as done, got %+v", msg.Trace[3])
+	}
+}
+
+func TestMobilecpSessionSourceBoardSwarmAndTasks(t *testing.T) {
+	dir := t.TempDir()
+	store := convstore.New(dir)
+	repoDir := filepath.Join(dir, "secret-abs-parent", "app-repo")
+	if err := os.MkdirAll(repoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	projs := projects.New(projects.Deps{File: filepath.Join(dir, "projects.json")})
+	pv, err := projs.Create("AppRepo", repoDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Put(json.RawMessage(`{"id":"c1","name":"主开发","backend":"nomi","projectId":"`+pv.ID+`","updatedAt":100}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Put(json.RawMessage(`{"id":"c2","name":"专职QA","backend":"nomi","projectId":"`+pv.ID+`","updatedAt":90}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	swSvc := swarm.New(swarm.Deps{
+		Root:          filepath.Join(dir, "swarm"),
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		ListConversations: func() []swarm.PeerConversation {
+			return []swarm.PeerConversation{
+				{ConversationID: "c1", Title: "主开发", ProjectID: pv.ID},
+				{ConversationID: "c2", Title: "专职QA", ProjectID: pv.ID},
+			}
+		},
+	})
+	flSvc := fleet.New(fleet.Deps{
+		Now: time.Now,
+		Tabs: func() []fleet.Tab {
+			return []fleet.Tab{{
+				ID:         "tab-1",
+				Title:      "worker",
+				Backend:    "claude",
+				Cwd:        repoDir,
+				Status:     "running",
+				HasSession: true,
+				UpdatedAt:  time.Now().UnixMilli(),
+			}}
+		},
+	})
+	t.Cleanup(flSvc.Close)
+
+	taskSvc := tasks.NewService(tasks.ServiceDeps{Root: filepath.Join(dir, "tasks")})
+	taskSvc.RegisterExecutor("nomi", tasks.NewNomiExecutor(tasks.NomiDeps{}))
+	taskSvc.Start()
+	t.Cleanup(taskSvc.Stop)
+
+	src := newMobilecpSessionSource(store, nil, nil)
+	src.SetWorkspace(projs, nil)
+	src.SetBoardServices(taskSvc)
+	src.swarmOverride = func() *swarm.Service { return swSvc }
+	src.fleetOverride = func() *fleet.Service { return flSvc }
+
+	ctx := context.Background()
+
+	// 1) Fleet 脱敏 Cwd，仅暴露 folder 基名
+	fb, err := src.FleetState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fb.Agents) != 1 || fb.Agents[0].Folder != "app-repo" || fb.Agents[0].SessionID != "t:tab-1" {
+		t.Fatalf("unexpected sanitized fleet agent: %+v", fb.Agents)
+	}
+	fb2, err := src.FleetControl(ctx, mobilecp.FleetControlReq{Action: "setPolicy", Mode: "saver"})
+	if err != nil || fb2.Policy.Mode != "saver" {
+		t.Fatalf("fleet setPolicy failed: err=%v view=%+v", err, fb2)
+	}
+
+	// 2) 可被蜂群与 sessions.send 激活蜂群
+	qaPrompt := "负责全链路端到端集成验收，执行回归并汇报缺陷。"
+	setOut, err := src.SwarmSetJoinable(ctx, "c:c2", true, &qaPrompt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setOut.RolePrompt != qaPrompt {
+		t.Fatalf("expected rolePrompt %q, got %q", qaPrompt, setOut.RolePrompt)
+	}
+	if err := src.ActivateSwarmForSend(ctx, "c:c1", "请检查支付并发", []string{"c:c2"}); err != nil {
+		t.Fatal(err)
+	}
+	ss, err := src.SwarmSession(ctx, "c:c1")
+	if err != nil || ss.Swarm == nil || len(ss.Swarm.LinkedPeers) != 1 || ss.Swarm.LinkedPeers[0].SessionID != "c:c2" {
+		t.Fatalf("unexpected SwarmSession after ActivateSwarmForSend: err=%v view=%+v", err, ss)
+	}
+	list, err := src.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c1Found, c2Found bool
+	for _, s := range list {
+		if s.ID == "c:c1" && s.SwarmActive {
+			c1Found = true
+		}
+		if s.ID == "c:c2" && s.Joinable {
+			c2Found = true
+		}
+	}
+	if !c1Found || !c2Found {
+		t.Fatalf("expected SwarmActive on c1 and Joinable on c2 in sessions.List: %+v", list)
+	}
+
+	// 3) 持续任务创建、列表与命令
+	created, err := src.TasksCreate(ctx, mobilecp.TaskCreateReq{
+		Title:        "每日巡检",
+		Goal:         "检查单元测试状态",
+		ProjectID:    pv.ID,
+		EveryMinutes: 60,
+	})
+	if err != nil || created.ProjectID != pv.ID || created.EveryMinutes != 60 {
+		t.Fatalf("TasksCreate failed: err=%v task=%+v", err, created)
+	}
+	tl, err := src.TasksList(ctx)
+	if err != nil || len(tl.Tasks) != 1 {
+		t.Fatalf("TasksList unexpected: err=%v list=%+v", err, tl)
+	}
+	cmdRes, err := src.TasksCommand(ctx, mobilecp.TaskCommandReq{ID: created.ID, Action: "pause"})
+	if err != nil || !cmdRes.OK {
+		t.Fatalf("TasksCommand pause failed: err=%v res=%+v", err, cmdRes)
+	}
+}
+
+func TestMobilecpSessionContextStatsCompactionAndFallback(t *testing.T) {
+	dir := t.TempDir()
+	store := convstore.New(dir)
+	src := newMobilecpSessionSource(store, nil, nil)
+	ctx := context.Background()
+
+	// 1) 带真实 usage.contextTokens + cacheReadTokens + 压缩边界的对话
+	if _, err := store.Put(
+		json.RawMessage(`{"id":"c_real","name":"RealCtx","backend":"claude","modelOverride":"claude-sonnet-4","updatedAt":1000}`),
+		[]json.RawMessage{
+			json.RawMessage(`{"id":"m1","role":"user","content":"早期很长很长的历史消息，应该在压缩后被忽略"}`),
+			json.RawMessage(`{"id":"m2","role":"user","origin":"compaction","content":"This session is being continued from a previous conversation: summary here"}`),
+			json.RawMessage(`{"id":"m3","role":"assistant","content":"好的，我们继续","usage":{"contextTokens":48000,"contextWindow":200000,"inputTokens":1000,"cacheReadTokens":9000,"model":"claude-sonnet-4"}}`),
+		},
+		nil,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	realCtx, err := src.SessionContext(ctx, "c:c_real")
+	if err != nil {
+		t.Fatalf("SessionContext real failed: %v", err)
+	}
+	if !realCtx.Available || !realCtx.Compacted || realCtx.Basis != "actual" || realCtx.WindowSource != "reported" {
+		t.Fatalf("unexpected real context metadata: %+v", realCtx)
+	}
+	if realCtx.UsedTokens != 48_000 || realCtx.WindowTokens != 200_000 || realCtx.Percent != 24 || realCtx.MessageCount != 2 {
+		t.Fatalf("unexpected real context counts: %+v", realCtx)
+	}
+	if realCtx.CacheHitPct == nil || *realCtx.CacheHitPct != 90 {
+		t.Fatalf("expected 90%% cache hit, got %+v", realCtx.CacheHitPct)
+	}
+
+	// 2) 无 usage 时估算回退
+	if _, err := store.Put(
+		json.RawMessage(`{"id":"c_est","name":"EstCtx","backend":"api","modelOverride":"gpt-4o","updatedAt":1000}`),
+		[]json.RawMessage{
+			json.RawMessage(`{"id":"e1","role":"user","content":"请帮我看看登录逻辑"}`),
+			json.RawMessage(`{"id":"e2","role":"assistant","content":"好的，我先排查相关代码。","trace":[{"type":"thinking","text":"先找 auth 模块"}]}`),
+		},
+		nil,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	estCtx, err := src.SessionContext(ctx, "c:c_est")
+	if err != nil {
+		t.Fatalf("SessionContext estimate failed: %v", err)
+	}
+	if !estCtx.Available || estCtx.Basis != "estimate" || estCtx.WindowTokens != 128_000 || estCtx.WindowSource != "table" || estCtx.UsedTokens <= 0 {
+		t.Fatalf("unexpected estimate context: %+v", estCtx)
+	}
+	if len(estCtx.Categories) == 0 {
+		t.Fatalf("expected non-empty estimated categories")
+	}
+
+	// 3) 不存在的会话返回 ErrSessionNotFound
+	if _, err := src.SessionContext(ctx, "c:missing"); !errors.Is(err, mobilecp.ErrSessionNotFound) {
+		t.Fatalf("expected ErrSessionNotFound, got %v", err)
+	}
+}
+
+type blockingMainchatRegistry struct {
+	fakeMainchatRegistry
+	mu           sync.Mutex
+	onStateEnter func()
+}
+
+func (b *blockingMainchatRegistry) State(id string) (cr.SessionState, error) {
+	if b.onStateEnter != nil {
+		b.onStateEnter()
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state, b.err
+}
+
+func TestMobilecpSessionSourceEmitConvSnapshotSerialized(t *testing.T) {
+	store := convstore.New(t.TempDir())
+	if _, err := store.Put(json.RawMessage(`{"id":"c_ser","name":"Ser","backend":"api","updatedAt":100}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	inState := make(chan struct{}, 1)
+	releaseState := make(chan struct{})
+	var firstCall sync.Once
+	reg := &blockingMainchatRegistry{
+		fakeMainchatRegistry: fakeMainchatRegistry{
+			state: cr.SessionState{Phase: cr.PhaseRunning, Backend: "api", Partial: "thinking..."},
+		},
+	}
+	src := newMobilecpSessionSource(store, reg, nil)
+	// 初始化 seenInit，让后续写入的消息不被当作首次历史跳过
+	if _, err := src.History(context.Background(), "c:c_ser"); err != nil {
+		t.Fatal(err)
+	}
+	reg.onStateEnter = func() {
+		firstCall.Do(func() {
+			inState <- struct{}{}
+			<-releaseState
+		})
+	}
+
+	var mu sync.Mutex
+	var events []mobilecp.SourceEvent
+	src.onEvent = func(_ string, ev mobilecp.SourceEvent) {
+		mu.Lock()
+		events = append(events, ev)
+		mu.Unlock()
+	}
+
+	done1 := make(chan struct{})
+	go func() {
+		defer close(done1)
+		src.emitConvSnapshot("c:c_ser")
+	}()
+	<-inState
+
+	// 在第一个快照卡在 runtimeState 时，状态已完成且落盘，并触发第二次 emitConvSnapshot
+	if err := store.Append(convstore.AppendInput{
+		ID:       "c_ser",
+		Messages: []json.RawMessage{json.RawMessage(`{"id":"m_done","role":"assistant","content":"all done","timestamp":200}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reg.mu.Lock()
+	reg.state = cr.SessionState{Phase: cr.PhaseCompleted, Backend: "api"}
+	reg.mu.Unlock()
+
+	done2 := make(chan struct{})
+	go func() {
+		defer close(done2)
+		src.emitConvSnapshot("c:c_ser")
+	}()
+	close(releaseState)
+	<-done1
+	<-done2
+
+	mu.Lock()
+	defer mu.Unlock()
+	var lastUpdate mobilecp.SessionSummary
+	hasFinalMsg := false
+	for _, ev := range events {
+		if ev.Type == mobilecp.EventMessage && ev.Message.ID == "m_done" && !ev.Message.Partial {
+			hasFinalMsg = true
+		}
+		if ev.Type == mobilecp.EventUpdate {
+			lastUpdate = ev.Summary
+		}
+	}
+	if !hasFinalMsg {
+		t.Fatalf("expected final message m_done in events: %+v", events)
+	}
+	if lastUpdate.Status != mobilecp.StatusIdle {
+		t.Fatalf("expected final summary status idle, got %q (events=%+v)", lastUpdate.Status, events)
+	}
+}
+
+func TestMobilecpSessionSourceSubscribeSnapshotDoesNotPolluteSeen(t *testing.T) {
+	store := convstore.New(t.TempDir())
+	if _, err := store.Put(json.RawMessage(`{"id":"c_sub","name":"Sub","backend":"api","updatedAt":100}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	reg := &fakeMainchatRegistry{
+		state: cr.SessionState{Phase: cr.PhaseRunning, Backend: "api", Partial: "half"},
+	}
+	src := newMobilecpSessionSource(store, reg, nil)
+	var events []mobilecp.SourceEvent
+	src.onEvent = func(_ string, ev mobilecp.SourceEvent) {
+		events = append(events, ev)
+	}
+
+	// 1) history 初始化
+	if _, err := src.History(context.Background(), "c:c_sub"); err != nil {
+		t.Fatal(err)
+	}
+	// 2) history → subscribe 窗口期落盘了最终消息
+	if err := store.Append(convstore.AppendInput{
+		ID:       "c_sub",
+		Messages: []json.RawMessage{json.RawMessage(`{"id":"m_win","role":"assistant","content":"final answer","timestamp":102}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reg.state = cr.SessionState{Phase: cr.PhaseCompleted, Backend: "api"}
+
+	// 3) subscribe 调 SubscribeSnapshot，不能把 m_win 提前标记进 seen
+	snap, err := src.SubscribeSnapshot(context.Background(), "c:c_sub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Session.Status != mobilecp.StatusIdle {
+		t.Fatalf("expected idle snapshot, got %q", snap.Session.Status)
+	}
+
+	// 4) 随后 runtimeChanged 触发 emitConvSnapshot，必须发出 m_win 且先于 session.update(idle)
+	src.emitConvSnapshot("c:c_sub")
+	msgIdx, idleIdx := -1, -1
+	for i, ev := range events {
+		if ev.Type == mobilecp.EventMessage && ev.Message.ID == "m_win" && !ev.Message.Partial {
+			msgIdx = i
+		}
+		if ev.Type == mobilecp.EventUpdate && ev.Summary.Status == mobilecp.StatusIdle {
+			idleIdx = i
+		}
+	}
+	if msgIdx < 0 || idleIdx < 0 || msgIdx > idleIdx {
+		t.Fatalf("expected final message before idle update, got msgIdx=%d idleIdx=%d events=%+v", msgIdx, idleIdx, events)
+	}
+}
+
+func TestMobilecpSessionSourceUnmanagedNomiStreamAndPersistence(t *testing.T) {
+	store := convstore.New(t.TempDir())
+	if _, err := store.Put(json.RawMessage(`{"id":"c_nomi","name":"Nomi Chat","backend":"nomi","updatedAt":100}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := contract.NewRouter()
+	convListeners := &shellhandlers.ConversationListeners{}
+	shellhandlers.InstallConversationsWith(r, store, convListeners)
+
+	frames := make(chan contract.ServerFrame, 16)
+	csess := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) {
+		frames <- f
+	})
+	defer csess.Close()
+	callAppend := func(id, msgJSON string) {
+		csess.Handle([]byte(`{"t":"req","id":"` + id + `","kind":"call","name":"conversations.append","input":{"id":"c_nomi","messages":[` + msgJSON + `]}}`))
+		f := <-frames
+		if f.T != "res" {
+			t.Fatalf("conversations.append %s failed: %+v", id, f)
+		}
+	}
+
+	reg := &blockingMainchatRegistry{
+		fakeMainchatRegistry: fakeMainchatRegistry{
+			err: convstore.ErrNotFound,
+		},
+	}
+	src := newMobilecpSessionSource(store, reg, nil)
+	defer src.AddConversationListeners(convListeners)()
+
+	var mu sync.Mutex
+	var events []mobilecp.SourceEvent
+	src.onEvent = func(_ string, ev mobilecp.SourceEvent) {
+		mu.Lock()
+		events = append(events, ev)
+		mu.Unlock()
+	}
+
+	// 1) 初始化 seenInit
+	if _, err := src.History(context.Background(), "c:c_nomi"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2) PC 端通过契约 conversations.append 写入用户消息 -> ConversationListeners 自动通知
+	callAppend("req-u1", `{"id":"u1","role":"user","content":"你好 Nomi","timestamp":101}`)
+
+	// 3) 开启非托管流式生成：start -> reasoning -> tool -> delta
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "start",
+	})
+	toolName := "search"
+	toolID := "t1"
+	toolArgs := `{"q":"weather"}`
+	toolOut := "sunny"
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "chunk",
+		Chunk:          llm.ChatChunk{Type: "reasoning", Content: "先查询一下", Phase: "start"},
+	})
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "chunk",
+		Chunk:          llm.ChatChunk{Type: "tool_call.delta", Index: 0, ID: &toolID, Name: &toolName, ArgumentsJSON: &toolArgs},
+	})
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "chunk",
+		Chunk:          llm.ChatChunk{Type: "tool_call.result", ID: &toolID, Name: &toolName, Output: &toolOut},
+	})
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "chunk",
+		Chunk:          llm.ChatChunk{Type: "delta", Content: "今天晴天"},
+	})
+
+	// 等待防抖刷新出 running 与 partial
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		sawRunning, sawPartial := false, false
+		for _, ev := range events {
+			if ev.Type == mobilecp.EventUpdate && ev.Summary.Status == mobilecp.StatusRunning {
+				sawRunning = true
+			}
+			if ev.Type == mobilecp.EventMessage && ev.Message.Partial && ev.Message.Text == "今天晴天" {
+				sawPartial = true
+			}
+		}
+		mu.Unlock()
+		if sawRunning && sawPartial {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// 流式期间 List / History / SubscribeSnapshot 均应体现 running 和 partial
+	list, err := src.List(context.Background())
+	if err != nil || len(list) != 1 || list[0].Status != mobilecp.StatusRunning {
+		t.Fatalf("List during unmanaged stream = %+v, err=%v", list, err)
+	}
+	hist, err := src.History(context.Background(), "c:c_nomi")
+	if err != nil || hist.Session.Status != mobilecp.StatusRunning || len(hist.Events) < 2 || !hist.Events[len(hist.Events)-1].Partial {
+		t.Fatalf("History during unmanaged stream = %+v, err=%v", hist, err)
+	}
+	snap, err := src.SubscribeSnapshot(context.Background(), "c:c_nomi")
+	if err != nil || snap.Session.Status != mobilecp.StatusRunning {
+		t.Fatalf("SubscribeSnapshot during unmanaged stream = %+v, err=%v", snap, err)
+	}
+
+	// 4) 流式结束并通过契约 conversations.append 落盘最终助手消息
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_nomi",
+		ReqID:          "req1",
+		Kind:           "done",
+	})
+	callAppend("req-a1", `{"id":"a1","role":"assistant","content":"今天晴天，适合出门。","timestamp":105}`)
+
+	deadline = time.Now().Add(2 * time.Second)
+	var sawUser, sawPartial, sawFinal, sawRunning, sawIdle bool
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		sawUser, sawPartial, sawFinal, sawRunning, sawIdle = false, false, false, false, false
+		for _, ev := range events {
+			if ev.Type == mobilecp.EventUpdate && ev.Summary.Status == mobilecp.StatusRunning {
+				sawRunning = true
+			}
+			if ev.Type == mobilecp.EventUpdate && ev.Summary.Status == mobilecp.StatusIdle {
+				sawIdle = true
+			}
+			if ev.Type == mobilecp.EventMessage {
+				if ev.Message.ID == "u1" {
+					sawUser = true
+				}
+				if ev.Message.Partial && ev.Message.ID == "partial-c_nomi" {
+					sawPartial = true
+				}
+				if ev.Message.ID == "a1" && !ev.Message.Partial {
+					sawFinal = true
+				}
+			}
+		}
+		mu.Unlock()
+		if sawUser && sawPartial && sawFinal && sawRunning && sawIdle {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !sawUser || !sawPartial || !sawFinal || !sawRunning || !sawIdle {
+		mu.Lock()
+		t.Fatalf("missing expected unmanaged events (user=%v partial=%v final=%v running=%v idle=%v), events=%+v",
+			sawUser, sawPartial, sawFinal, sawRunning, sawIdle, events)
+		mu.Unlock()
+	}
+
+	// 5) 测试非托管会话 Cancel 调用 aborter
+	abortedID := ""
+	src.SetUnmanagedChatAborter(func(id string) { abortedID = id })
+	if err := src.Cancel(context.Background(), "c:c_nomi"); err != nil || abortedID != "c_nomi" {
+		t.Fatalf("Cancel unmanaged = err:%v abortedID:%q", err, abortedID)
+	}
+}
+
+func TestMobilecpSessionSourceLastMessagePreviewAndCache(t *testing.T) {
+	store := convstore.New(t.TempDir())
+	// 1. 插入包含 Markdown 与多行空白的历史对话
+	msg2Raw, _ := json.Marshal(map[string]any{
+		"id":        "m2",
+		"role":      "assistant",
+		"content":   "# 结论\n\n> **核心问题**已修复\n\n```go\nfmt.Println(1)\n```",
+		"timestamp": 100,
+	})
+	_, err := store.Put(
+		json.RawMessage(`{"id":"c_prev","name":"Markdown 对话","backend":"nomi","updatedAt":100}`),
+		[]json.RawMessage{
+			json.RawMessage(`{"id":"m1","role":"user","content":"帮我看看代码","timestamp":99}`),
+			msg2Raw,
+		},
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := &fakeMainchatRegistry{err: convstore.ErrNotFound}
+	src := newMobilecpSessionSource(store, reg, nil)
+
+	list, err := src.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("expected 1 session, got %+v", list)
+	}
+	wantPreview := "结论 核心问题已修复 fmt.Println(1)"
+	if list[0].LastMessage != wantPreview || list[0].LastMessageRole != "assistant" {
+		t.Fatalf("List lastMessage = (%q, %q), want (%q, assistant)",
+			list[0].LastMessage, list[0].LastMessageRole, wantPreview)
+	}
+
+	// 2. 更新对话并新增用户消息 -> updatedAt + count 变化应失效缓存并反映最新一句话
+	var events []mobilecp.SourceEvent
+	src.onEvent = func(_ string, ev mobilecp.SourceEvent) {
+		events = append(events, ev)
+	}
+	if _, err := src.History(context.Background(), "c:c_prev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Append(convstore.AppendInput{
+		ID:       "c_prev",
+		Meta:     json.RawMessage(`{"id":"c_prev","name":"Markdown 对话","backend":"nomi","updatedAt":200}`),
+		Messages: []json.RawMessage{json.RawMessage(`{"id":"m3","role":"user","content":"再帮忙跑一下测试","timestamp":200}`)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	src.emitConvSnapshot("c:c_prev")
+
+	list2, err := src.List(context.Background())
+	if err != nil || len(list2) != 1 {
+		t.Fatal(err)
+	}
+	if list2[0].LastMessage != "再帮忙跑一下测试" || list2[0].LastMessageRole != "user" {
+		t.Fatalf("after append List lastMessage = (%q, %q)", list2[0].LastMessage, list2[0].LastMessageRole)
+	}
+	var gotSummaryUpdate bool
+	for _, ev := range events {
+		if ev.Type == mobilecp.EventUpdate && ev.Summary.LastMessage == "再帮忙跑一下测试" && ev.Summary.LastMessageRole == "user" {
+			gotSummaryUpdate = true
+		}
+	}
+	if !gotSummaryUpdate {
+		t.Fatalf("expected EventUpdate with lastMessage, got %+v", events)
+	}
+
+	// 3. 流式输出期间，List 优先展示 partial 文本
+	src.HandleUnmanagedStream(airouter.StreamEvent{ConversationID: "c_prev", ReqID: "r1", Kind: "start"})
+	src.HandleUnmanagedStream(airouter.StreamEvent{
+		ConversationID: "c_prev",
+		ReqID:          "r1",
+		Kind:           "chunk",
+		Chunk:          llm.ChatChunk{Type: "delta", Content: "正在运行单元测试…"},
+	})
+	list3, err := src.List(context.Background())
+	if err != nil || len(list3) != 1 {
+		t.Fatal(err)
+	}
+	if list3[0].Status != mobilecp.StatusRunning || list3[0].LastMessage != "正在运行单元测试…" || list3[0].LastMessageRole != "assistant" {
+		t.Fatalf("streaming List = %+v", list3[0])
 	}
 }

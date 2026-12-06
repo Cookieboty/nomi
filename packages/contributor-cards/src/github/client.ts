@@ -150,13 +150,18 @@ export async function fetchContributions(
 
   try {
     const meta = await gql<MetaData>(META_QUERY, {});
-    const commits = await paginate<CommitNode, CommitPage>(gql, COMMIT_QUERY, (data) => {
+    const owner = meta.repository?.owner;
+    const ownerLogin = owner?.login;
+    if (!ownerLogin) {
+      throw new GitHubRequestError('http', 'GitHub returned incomplete repository metadata.');
+    }
+    const commits = await paginate<CommitNode, CommitPage>(gql, COMMIT_QUERY, 'commits', (data) => {
       const history = data.repository?.defaultBranchRef?.target?.history;
-      return { nodes: history?.nodes ?? [], page: history?.pageInfo };
+      return { nodes: history?.nodes, page: history?.pageInfo };
     });
     const pulls = await collectPulls(gql);
-    const issues = await paginate<IssueNode, IssuePage>(gql, ISSUE_QUERY, (data) => ({
-      nodes: data.repository?.issues?.nodes ?? [],
+    const issues = await paginate<IssueNode, IssuePage>(gql, ISSUE_QUERY, 'issues', (data) => ({
+      nodes: data.repository?.issues?.nodes,
       page: data.repository?.issues?.pageInfo,
     }));
     const collaborators = await collectCollaborators(gql);
@@ -165,13 +170,12 @@ export async function fetchContributions(
       meta.repository?.root?.text ??
       meta.repository?.docs?.text ??
       null;
-    const owner = meta.repository?.owner;
     return {
       ok: true,
       events: eventsFromCollected({ commits, pullRequests: pulls, issues }),
       signals: signalsFromMeta({
-        ownerLogin: owner?.login ?? 'Cookieboty',
-        ownerId: typeof owner?.databaseId === 'number' ? owner.databaseId : null,
+        ownerLogin,
+        ownerId: typeof owner.databaseId === 'number' ? owner.databaseId : null,
         codeownersText: codeowners,
         collaborators,
       }),
@@ -197,9 +201,24 @@ class GitHubRequestError extends Error {
   constructor(
     readonly reason: FetchFailureReason,
     message: string,
+    readonly permissionDenied: boolean = false,
   ) {
     super(message);
   }
+}
+
+function isPermissionGraphQlError(item: GraphQlError): boolean {
+  const type = (item.type ?? '').toUpperCase();
+  if (type === 'FORBIDDEN' || type === 'INSUFFICIENT_SCOPES') return true;
+  return /must have push access|resource not accessible|forbidden|insufficient/i.test(
+    item.message ?? '',
+  );
+}
+
+function isUnauthenticatedGraphQlError(item: GraphQlError): boolean {
+  const type = (item.type ?? '').toUpperCase();
+  if (type === 'UNAUTHENTICATED') return true;
+  return /bad credentials|requires authentication|unauthorized/i.test(item.message ?? '');
 }
 
 function makeClient(fetchImpl: typeof fetch, token: string): Gql {
@@ -244,23 +263,36 @@ function makeClient(fetchImpl: typeof fetch, token: string): Gql {
           'GitHub rate limit reached. No partial cards are issued.',
         );
       }
-      throw new GitHubRequestError('http', 'GitHub denied access (403).');
+      throw new GitHubRequestError('http', 'GitHub denied access (403).', true);
     }
     if (!response.ok) {
       throw new GitHubRequestError('http', `GitHub responded ${response.status}.`);
     }
     const body = (await response.json()) as GraphQlBody<T>;
-    const blocked = (body.errors ?? []).some((item) =>
-      /rate limit|abuse/i.test(item.message ?? item.type ?? ''),
-    );
-    if (blocked) {
-      throw new GitHubRequestError(
-        'rate_limited',
-        'GitHub rate limit reached. No partial cards are issued.',
+    const errors = Array.isArray(body.errors) ? body.errors : [];
+    if (errors.length > 0) {
+      const blocked = errors.some((item) =>
+        /rate limit|abuse/i.test(item.message ?? item.type ?? ''),
       );
+      if (blocked) {
+        throw new GitHubRequestError(
+          'rate_limited',
+          'GitHub rate limit reached. No partial cards are issued.',
+        );
+      }
+      if (errors.some(isUnauthenticatedGraphQlError)) {
+        throw new GitHubRequestError(
+          'unauthenticated',
+          errors[0]?.message ?? 'GitHub rejected the token. No partial cards are issued.',
+        );
+      }
+      if (errors.every(isPermissionGraphQlError)) {
+        throw new GitHubRequestError('http', errors[0]?.message ?? 'GitHub denied access.', true);
+      }
+      throw new GitHubRequestError('http', errors[0]?.message ?? 'GitHub returned GraphQL errors.');
     }
     if (!body.data) {
-      throw new GitHubRequestError('http', body.errors?.[0]?.message ?? 'GitHub returned no data.');
+      throw new GitHubRequestError('http', 'GitHub returned no data.');
     }
     return body.data;
   };
@@ -274,6 +306,7 @@ interface PageInfo {
 async function paginate<T, TPage>(
   gql: Gql,
   query: string,
+  label: string,
   pick: (data: TPage) => { nodes: Array<T | null> | null | undefined; page?: PageInfo | null },
 ): Promise<T[]> {
   const collected: T[] = [];
@@ -281,8 +314,14 @@ async function paginate<T, TPage>(
   for (;;) {
     const data = await gql<TPage>(query, { cursor });
     const { nodes, page } = pick(data);
-    for (const node of nodes ?? []) if (node) collected.push(node);
-    if (!page?.hasNextPage || !page.endCursor) return collected;
+    if (!Array.isArray(nodes) || page == null || typeof page.hasNextPage !== 'boolean') {
+      throw new GitHubRequestError('http', `GitHub returned incomplete ${label} page.`);
+    }
+    for (const node of nodes) if (node) collected.push(node);
+    if (!page.hasNextPage) return collected;
+    if (!page.endCursor) {
+      throw new GitHubRequestError('http', `GitHub omitted pagination cursor for ${label}.`);
+    }
     cursor = page.endCursor;
   }
 }
@@ -328,23 +367,49 @@ interface ReviewPage {
 }
 
 async function collectPulls(gql: Gql): Promise<PullNode[]> {
-  const pulls = await paginate<PullNode, PullPage>(gql, PULL_QUERY, (data) => ({
+  const pulls = await paginate<PullNode, PullPage>(gql, PULL_QUERY, 'pullRequests', (data) => ({
     nodes: data.repository?.pullRequests?.nodes,
     page: data.repository?.pullRequests?.pageInfo,
   }));
   for (const pull of pulls) {
     const connection = pull.reviews;
-    if (!connection || pull.number == null) continue;
-    let page = (connection as { pageInfo?: PageInfo }).pageInfo;
-    const nodes: Array<ReviewNode | null> = [...(connection.nodes ?? [])];
-    while (page?.hasNextPage && page.endCursor) {
-      const more = await gql<ReviewPage>(REVIEW_QUERY, {
+    const initialPage = (connection as { pageInfo?: PageInfo } | null | undefined)?.pageInfo;
+    if (
+      pull.number == null ||
+      !connection ||
+      !Array.isArray(connection.nodes) ||
+      initialPage == null ||
+      typeof initialPage.hasNextPage !== 'boolean'
+    ) {
+      throw new GitHubRequestError('http', 'GitHub returned incomplete pull request reviews page.');
+    }
+    let page: PageInfo = initialPage;
+    const nodes: Array<ReviewNode | null> = [...connection.nodes];
+    while (page.hasNextPage) {
+      if (!page.endCursor) {
+        throw new GitHubRequestError(
+          'http',
+          'GitHub omitted pagination cursor for pull request reviews.',
+        );
+      }
+      const more: ReviewPage = await gql<ReviewPage>(REVIEW_QUERY, {
         number: pull.number,
         cursor: page.endCursor,
       });
       const reviews = more.repository?.pullRequest?.reviews;
-      for (const node of reviews?.nodes ?? []) nodes.push(node);
-      page = reviews?.pageInfo;
+      if (
+        !reviews ||
+        !Array.isArray(reviews.nodes) ||
+        reviews.pageInfo == null ||
+        typeof reviews.pageInfo.hasNextPage !== 'boolean'
+      ) {
+        throw new GitHubRequestError(
+          'http',
+          'GitHub returned incomplete pull request reviews page.',
+        );
+      }
+      for (const node of reviews.nodes) nodes.push(node);
+      page = reviews.pageInfo;
     }
     pull.reviews = { nodes };
   }
@@ -369,17 +434,28 @@ async function collectCollaborators(
     for (;;) {
       const data: CollabPage = await gql(COLLAB_QUERY, { cursor });
       const connection = data.repository?.collaborators;
-      if (!connection) return null;
-      for (const edge of connection.edges ?? []) {
+      const page = connection?.pageInfo;
+      if (
+        !connection ||
+        !Array.isArray(connection.edges) ||
+        page == null ||
+        typeof page.hasNextPage !== 'boolean'
+      ) {
+        throw new GitHubRequestError('http', 'GitHub returned incomplete collaborators page.');
+      }
+      for (const edge of connection.edges) {
         if (edge?.node?.login && edge.permission) {
           people.push({ login: edge.node.login, permission: edge.permission });
         }
       }
-      if (!connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) return people;
-      cursor = connection.pageInfo.endCursor;
+      if (!page.hasNextPage) return people;
+      if (!page.endCursor) {
+        throw new GitHubRequestError('http', 'GitHub omitted pagination cursor for collaborators.');
+      }
+      cursor = page.endCursor;
     }
   } catch (error) {
-    if (error instanceof GitHubRequestError && error.reason !== 'http') throw error;
-    return null;
+    if (error instanceof GitHubRequestError && error.permissionDenied) return null;
+    throw error;
   }
 }

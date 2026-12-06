@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import * as cardsRender from '@nomi-ai/contributor-cards/render';
 import type { CardEdition } from '@nomi-ai/contributor-cards/render';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -76,10 +77,17 @@ const edition: CardEdition = {
   ],
 };
 
+const origClipboardItem = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
+const origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
 afterEach(() => {
   cleanup();
   resetFakeApi();
   localStorage.clear();
+  if (origClipboardItem) Object.defineProperty(globalThis, 'ClipboardItem', origClipboardItem);
+  else delete (globalThis as Record<string, unknown>).ClipboardItem;
+  if (origClipboard) Object.defineProperty(navigator, 'clipboard', origClipboard);
+  else delete (navigator as unknown as Record<string, unknown>).clipboard;
   vi.restoreAllMocks();
 });
 
@@ -174,6 +182,52 @@ describe('贡献者卡', () => {
     expect(await screen.findByTestId('contributor-cards-notice')).toHaveProperty(
       'textContent',
       '没有复制成功，可以改用下载 PNG。',
+    );
+  });
+
+  it('点击复制时在手势同步调用栈内直接发起剪贴板写入（ClipboardItem 接收 PNG Promise）', async () => {
+    let resolveRasterize!: (blob: Blob) => void;
+    vi.mocked(cardsRender.rasterizeSvgToPng).mockImplementationOnce(
+      () =>
+        new Promise<Blob>((resolve) => {
+          resolveRasterize = resolve;
+        }),
+    );
+
+    const createdItems: Array<Record<string, unknown>> = [];
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, unknown>) {
+        createdItems.push(items);
+      }
+    }
+    const write = vi.fn(async (items: FakeClipboardItem[]) => {
+      await items[0]!.items['image/png'];
+    });
+    Object.defineProperty(globalThis, 'ClipboardItem', {
+      configurable: true,
+      value: FakeClipboardItem,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { write },
+    });
+
+    render(<ContributorCardsModal open={true} onClose={() => {}} edition={edition} />);
+    fireEvent.change(screen.getByTestId('contributor-cards-login'), { target: { value: 'ada' } });
+    fireEvent.click(screen.getByTestId('contributor-cards-view'));
+
+    fireEvent.click(screen.getByTestId('contributor-cards-copy'));
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(createdItems).toHaveLength(1);
+    expect(createdItems[0]!['image/png']).toBeInstanceOf(Promise);
+
+    await waitFor(() => expect(resolveRasterize).toBeTypeOf('function'));
+    const pngBlob = new Blob(['png-bytes'], { type: 'image/png' });
+    resolveRasterize(pngBlob);
+    await expect(createdItems[0]!['image/png']).resolves.toBe(pngBlob);
+    expect(await screen.findByTestId('contributor-cards-notice')).toHaveProperty(
+      'textContent',
+      '已复制分享图。',
     );
   });
 });

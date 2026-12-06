@@ -3,9 +3,34 @@ package mobilecp
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 )
+
+var (
+	wsKeepaliveInterval = 25 * time.Second
+	wsPingTimeout       = 10 * time.Second
+)
+
+func keepaliveWS(ctx context.Context, ws *websocket.Conn, cancel context.CancelFunc) {
+	t := time.NewTicker(wsKeepaliveInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			pctx, pcancel := context.WithTimeout(ctx, wsPingTimeout)
+			err := ws.Ping(pctx)
+			pcancel()
+			if err != nil && ctx.Err() == nil {
+				cancel()
+				return
+			}
+		}
+	}
+}
 
 // transport：一条 mobilecp.v1 连接底下的「消息管道」。conn.loop 只认它：一次 Read 一条完整的
 // JSON 消息，一次 Write 发一条。直连（局域网 / 用户自备通道）是 wsTransport；可选中继是

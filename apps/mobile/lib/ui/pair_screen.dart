@@ -277,6 +277,8 @@ class PairScreenState extends State<PairScreen> {
         child: _showPaste ? _pasteField(s, c, t) : const SizedBox(width: double.infinity),
       ),
       if (_showCode) ...[
+        Notice(key: const Key('pair-code-lan-hint'), text: s.codeLanOnlyHint),
+        const SizedBox(height: Space.x3),
         ShortCodeField(controller: _code, enabled: !_busy, onSubmitted: _busy ? null : (_) => _submitCode()),
         if (_found.length > 1) ...[
           const SizedBox(height: Space.x3),
@@ -316,6 +318,12 @@ class PairScreenState extends State<PairScreen> {
           key: Key(_showPaste ? 'pair-use-scan' : 'pair-paste'),
           onPressed: _busy ? null : _togglePaste,
           child: Text(_showPaste ? s.scanInstead : s.paste),
+        )
+      else
+        TextButton(
+          key: const Key('pair-paste'),
+          onPressed: _busy ? null : _togglePaste,
+          child: Text(s.paste),
         ),
       TextButton(
         key: Key(_showCode ? 'pair-use-scan' : 'pair-code'),
@@ -592,6 +600,8 @@ class _AddComputerScreenState extends State<AddComputerScreen> {
                           ),
                         ),
                       if (_showCode) ...[
+                        Notice(key: const Key('pair-code-lan-hint'), text: s.codeLanOnlyHint),
+                        const SizedBox(height: Space.x3),
                         ShortCodeField(controller: _code, enabled: !_busy, onSubmitted: _busy ? null : (_) => _submitCode()),
                         if (_found.length > 1) ...[
                           const SizedBox(height: Space.x3),
@@ -630,6 +640,21 @@ class _AddComputerScreenState extends State<AddComputerScreen> {
                           key: Key(_showPaste ? 'pair-use-scan' : 'pair-paste'),
                           onPressed: _busy ? null : () => setState(() { _showPaste = !_showPaste; _showCode = false; }),
                           child: Text(_showPaste ? s.scanInstead : s.paste),
+                        )
+                      else
+                        TextButton(
+                          key: const Key('pair-paste'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                    _showPaste = true;
+                                    _showCode = false;
+                                    _waiting = false;
+                                    _error = '';
+                                    _found = [];
+                                    _picked = null;
+                                  }),
+                          child: Text(s.paste),
                         ),
                       TextButton(
                         key: Key(_showCode ? 'pair-use-scan' : 'pair-code'),

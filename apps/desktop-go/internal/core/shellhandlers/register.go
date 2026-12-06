@@ -48,6 +48,8 @@ type Bundle struct {
 	// RuntimeListeners：运行时装好之后才挂上的订阅者（手机控制面的会话适配器，见 wireMobilecpSessions）。
 	// 推给对话窗口的事件照旧先走；这里是同在一条链上的第二份。
 	RuntimeListeners *RuntimeListeners
+	// ConvListeners：convstore 写入后的订阅表（供非托管 Nomi 会话同步到手机控制面）。
+	ConvListeners *ConversationListeners
 }
 
 func Install(d Deps) *Bundle {
@@ -81,8 +83,9 @@ func Install(d Deps) *Bundle {
 	InstallMigration(r, d.UserData)
 	b.Conversations = convstore.New(d.UserData)
 	b.RuntimeListeners = &RuntimeListeners{}
+	b.ConvListeners = &ConversationListeners{}
 	b.ConversationRuntime = InstallConversationRuntimeWith(r, b.Conversations, b.RuntimeListeners)
-	b.ConversationWrites = InstallConversations(r, b.Conversations, b.ConversationRuntime)
+	b.ConversationWrites = InstallConversationsWith(r, b.Conversations, b.ConvListeners, b.ConversationRuntime)
 	installConversationExport(r, d.ThemeDialogs)
 
 	contract.CallTyped(r, gen.ProcThemeGet, func(context.Context, contract.Caller, gen.ThemeGetInputT) (gen.ThemeGetOutputT, error) {

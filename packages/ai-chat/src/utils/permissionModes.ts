@@ -48,34 +48,27 @@ export function fallbackMode(backend: HarnessBackend, mode: PermissionMode): Per
 const BACKEND_MODE_LABEL: Partial<Record<HarnessBackend, Partial<Record<PermissionMode, string>>>> =
   {
     antigravity: {
-      plan: 'ui.chat-settings.perm-cli-plan',
-      manual: 'ui.chat-settings.perm-cli-default',
+      manual: 'ui.providers-schedule.default',
       acceptEdits: 'ui.chat-settings.perm-agy-accept-edits',
-      auto: 'ui.chat-settings.perm-agy-auto',
     },
     gemini: {
-      plan: 'ui.chat-settings.perm-cli-plan',
-      manual: 'ui.chat-settings.perm-cli-default',
+      manual: 'ui.providers-schedule.default',
       acceptEdits: 'ui.chat-settings.perm-gemini-auto-edit',
       bypass: 'ui.chat-settings.perm-cli-yolo',
     },
     kimi: {
-      plan: 'ui.chat-settings.perm-cli-plan',
-      manual: 'ui.chat-settings.perm-cli-default',
+      manual: 'ui.providers-schedule.default',
       // Nomi auto = Kimi 原生 yolo（日常自动、危险操作仍询问）；Nomi bypass = Kimi 原生 auto（全部自动）
       auto: 'ui.chat-settings.perm-kimi-yolo',
       bypass: 'ui.chat-settings.perm-kimi-full-auto',
     },
     minimax: {
-      plan: 'ui.chat-settings.perm-cli-plan',
-      manual: 'ui.chat-settings.perm-cli-default',
+      manual: 'ui.providers-schedule.default',
     },
     grok: {
-      plan: 'ui.chat-settings.perm-cli-plan',
-      manual: 'ui.chat-settings.perm-cli-default',
-      acceptEdits: 'ui.chat-settings.perm-grok-accept-edits',
+      manual: 'ui.providers-schedule.default',
+      acceptEdits: 'ui.chat-settings.perm-agy-accept-edits',
       auto: 'ui.chat-settings.perm-grok-auto',
-      bypass: 'ui.chat-settings.perm-grok-bypass',
     },
   };
 

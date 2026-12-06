@@ -34,8 +34,13 @@ import {
   HarnessTabsState,
   LoginEvent,
   Project,
+  SwarmJoinableSession,
+  SwarmNotification,
+  SwarmProposal,
+  SwarmSnapshot,
 } from './coding/schemas';
 import { CliLauncherSettings } from './coding/shared';
+import { swarmProcedures } from './coding/swarm';
 
 export const codingProcedures = {
   ...projectProcedures,
@@ -50,6 +55,7 @@ export const codingProcedures = {
   ...fleetProcedures,
   ...historyProcedures,
   ...workspaceProcedures,
+  ...swarmProcedures,
 } as const satisfies ProcedureMap;
 
 export const codingEvents = {
@@ -81,6 +87,14 @@ export const codingEvents = {
   'agents.changed': z.null(),
   /** Agent 看板的成员或状态变了（标签、任务变化时推；资源占用不推，视图打开看板时自己拉） */
   'fleet.changed': FleetState,
+  /** 蜂群会话快照变化 */
+  'swarm.changed': SwarmSnapshot,
+  /** Nomi 发起蜂群升级提议 */
+  'swarm.proposal': SwarmProposal,
+  /** 跨主 Nomi 单向通知推送 */
+  'swarm.notify': SwarmNotification,
+  /** 「可被蜂群」待命会话清单变化 */
+  'swarm.joinablesChanged': z.array(SwarmJoinableSession),
 } as const satisfies EventMap;
 
 /** 事件的订阅白名单：agent 的会话内容（标签、消息、实时事件）只给对话窗口 */
@@ -93,6 +107,10 @@ export const codingEventSurfaces = {
   'cli.launcherChanged': ['chat'],
   'cli.localAuthEvent': ['chat', 'settings'],
   'fleet.changed': ['chat', 'settings'],
+  'swarm.changed': ['chat'],
+  'swarm.proposal': ['chat'],
+  'swarm.notify': ['chat'],
+  'swarm.joinablesChanged': ['chat'],
 } as const satisfies Partial<Record<keyof typeof codingEvents, readonly Surface[]>>;
 
 /**
@@ -130,6 +148,16 @@ export const codingErrors = [
   'FLEET_NOT_PAUSABLE',
   /** workspace.checkpoint*：目标工作目录不在已授权范围或项目文件夹内 */
   'CHECKPOINT_CWD_DENIED',
+  /** swarm.*：蜂群或提议不存在 */
+  'SWARM_NOT_FOUND',
+  /** swarm.start：当前会话已有活跃蜂群 */
+  'SWARM_ALREADY_ACTIVE',
+  /** swarm.*：没有可用 CLI 助手启动蜂群成员 */
+  'SWARM_NO_CLI',
+  /** swarm.merge：合并 worktree 改动时存在冲突 */
+  'SWARM_MERGE_CONFLICT',
+  /** swarm.*：未开启「可被蜂群」且未显式联结的独立对话间拒绝跨主调用 */
+  'SWARM_PEER_NOT_AUTHORIZED',
 ] as const satisfies readonly string[];
 
 export type CodingProcedureName = keyof typeof codingProcedures & string;

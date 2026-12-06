@@ -242,10 +242,12 @@ export const SessionChangesPanel: React.FC<{
     const rep = reports[r];
     const parentIsGit = rep?.state === 'git';
     const root = rep?.gitRoot ?? r;
-    const paths = rep?.paths ?? [];
+    const entries = rep?.entries ?? (rep?.paths ?? []).map((p) => ({ path: p, untracked: false }));
     const own =
       parentIsGit &&
-      (paths.length ? paths.some((p) => !isNestedRepoEntry(r, root, p, subs)) : !!rep?.files);
+      (entries.length
+        ? entries.some((e) => !e.untracked || !isNestedRepoEntry(r, root, e.path, subs))
+        : !!rep?.files);
     // 只有一个子仓库、父目录没有别的改动：不分段，照常显示这个文件夹
     if (subs.length < 2 && !own) return [r];
     if (!rep || rep.state === 'loading') return subs.length >= 2 ? subs : [r];
@@ -687,6 +689,7 @@ export const SessionChangesPanel: React.FC<{
                 ? 'none'
                 : 'branch'
       }
+      autoRefresh={lockedView !== 'workspace' && changesActive && !dupOf(r)}
       busy={busy}
       changes={multi ? (changesByRoot.get(r) ?? []) : changes}
       query={q}

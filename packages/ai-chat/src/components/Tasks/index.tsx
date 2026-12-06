@@ -127,7 +127,16 @@ export function useTasksHost(
       ) : null,
     [available, collapsed, open, needsYou, running, show],
   );
-  if (!available) return { nav: null, page: null, chatHidden: false, close, openTask: undefined };
+  if (!available) {
+    return {
+      nav: null,
+      page: null,
+      chatHidden: false,
+      close,
+      openTask: undefined,
+      summary: { open: false, needsYou: 0, running: 0, show },
+    };
+  }
   const page = mounted ? (
     <div className={styles.main} hidden={!open} data-testid="tasks-main">
       <TasksPage
@@ -147,5 +156,12 @@ export function useTasksHost(
       />
     </div>
   ) : null;
-  return { nav, page, chatHidden: open, close, openTask };
+  return {
+    nav,
+    page,
+    chatHidden: open,
+    close,
+    openTask,
+    summary: { open, needsYou, running, show },
+  };
 }

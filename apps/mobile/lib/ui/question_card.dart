@@ -8,6 +8,7 @@ import 'haptics.dart';
 import 'icons.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 typedef QuestionSubmitCallback = Future<void> Function(
   PendingQuestion question, {
@@ -171,213 +172,246 @@ class _QuestionCardState extends State<QuestionCard> {
       timerText = s.questionTimeLeft('$mm:$ss');
     }
 
+    final optionMaxHeight = (MediaQuery.sizeOf(context).height * 0.28).clamp(180.0, 260.0);
+    final isLastPage = safePage >= qs.length - 1;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Space.x3, 0, Space.x3, Space.x2),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            key: const Key('user-question-card'),
-            padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x3, Space.x3_5, Space.x3),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(Radii.lg),
-              border: Border.all(color: c.accent.withValues(alpha: 0.35), width: 1.0),
-              boxShadow: [
-                BoxShadow(
-                  color: c.accent.withValues(alpha: 0.12),
-                  blurRadius: 24,
-                  spreadRadius: -6,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+      padding: const EdgeInsets.fromLTRB(Space.page, Space.x1_5, Space.page, Space.x2),
+      child: Container(
+        key: const Key('user-question-card'),
+        padding: const EdgeInsets.fromLTRB(Space.x3_5, Space.x3, Space.x3_5, Space.x3),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(Radii.lg),
+          border: Border.all(color: c.accent.withValues(alpha: 0.35), width: 1.0),
+          boxShadow: [
+            BoxShadow(
+              color: c.accent.withValues(alpha: 0.12),
+              blurRadius: 24,
+              spreadRadius: -6,
+              offset: const Offset(0, 6),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    NomiIcon(NomiIconData.helpCircle, size: IconSizes.sm, color: c.accentText),
-                    const SizedBox(width: Space.x1_5),
-                    Text(
-                      s.questionTitle,
-                      style: t.footnote.copyWith(color: c.text, fontWeight: FontWeight.w700),
-                    ),
-                    if (timerText.isNotEmpty) ...[
-                      const SizedBox(width: Space.x2),
-                      Text(
-                        timerText,
-                        key: const Key('question-timer'),
-                        style: t.caption.copyWith(color: c.textTertiary),
-                      ),
-                    ],
-                    const Spacer(),
-                    if (qs.length > 1) ...[
-                      IconButton(
-                        key: const Key('question-prev-page'),
-                        tooltip: s.back,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-                        padding: EdgeInsets.zero,
-                        onPressed: safePage > 0
-                            ? () => setState(() => _page = safePage - 1)
-                            : null,
-                        icon: NomiIcon(
-                          NomiIconData.chevronUp,
-                          size: IconSizes.xs,
-                          color: safePage > 0 ? c.textSecondary : c.textTertiary,
-                        ),
-                      ),
-                      Text(
-                        s.questionPage(safePage + 1, qs.length),
-                        style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600),
-                      ),
-                      IconButton(
-                        key: const Key('question-next-page'),
-                        tooltip: s.questionNext,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-                        padding: EdgeInsets.zero,
-                        onPressed: safePage < qs.length - 1
-                            ? () => setState(() => _page = safePage + 1)
-                            : null,
-                        icon: NomiIcon(
-                          NomiIconData.chevronDown,
-                          size: IconSizes.xs,
-                          color: safePage < qs.length - 1 ? c.textSecondary : c.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ],
+                Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(Radii.xs),
+                  ),
+                  child: NomiIcon(NomiIconData.helpCircle, size: 13, color: c.accentText),
+                ),
+                const SizedBox(width: Space.x1_5),
+                Text(
+                  s.questionTitle,
+                  style: t.footnote.copyWith(color: c.text, fontWeight: FontWeight.w700),
                 ),
                 if (q.header.isNotEmpty) ...[
-                  const SizedBox(height: Space.x1_5),
+                  const SizedBox(width: Space.x1_5),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: c.surfaceMuted,
+                        borderRadius: BorderRadius.circular(Radii.xs),
+                      ),
+                      child: Text(
+                        q.header,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                if (timerText.isNotEmpty) ...[
+                  Text(
+                    timerText,
+                    key: const Key('question-timer'),
+                    style: t.caption.copyWith(color: c.textTertiary),
+                  ),
+                ],
+                if (qs.length > 1) ...[
+                  if (timerText.isNotEmpty) const SizedBox(width: Space.x1_5),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 2),
+                    height: 24,
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
                       color: c.surfaceMuted,
                       borderRadius: BorderRadius.circular(Radii.xs),
+                      border: Border.all(color: c.cardBorder, width: 0.6),
                     ),
-                    child: Text(
-                      q.header,
-                      style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: Space.x1_5),
-                Text(
-                  '${safePage + 1}. ${q.prompt}',
-                  style: t.bodyStrong.copyWith(fontSize: 14.5, height: 1.38),
-                ),
-                if (q.multi) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    s.questionMultiHint,
-                    style: t.caption.copyWith(color: c.accentText),
-                  ),
-                ],
-                const SizedBox(height: Space.x2_5),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  child: SingleChildScrollView(
-                    child: Column(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (var i = 0; i < q.options.length; i++) ...[
-                          if (i > 0) const SizedBox(height: Space.x1_5),
-                          _QuestionOptionRow(
-                            key: Key('question-option-${q.options[i].id}'),
-                            letter: _letterOf(i),
-                            label: q.options[i].label,
-                            description: q.options[i].description,
-                            selected: pickedSet.contains(q.options[i].id),
-                            enabled: !disabled,
-                            onTap: () => _toggleOption(q, q.options[i]),
+                        IconButton(
+                          key: const Key('question-prev-page'),
+                          tooltip: s.back,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                          padding: EdgeInsets.zero,
+                          onPressed: safePage > 0
+                              ? () => setState(() => _page = safePage - 1)
+                              : null,
+                          icon: NomiIcon(
+                            NomiIconData.chevronUp,
+                            size: IconSizes.xs,
+                            color: safePage > 0 ? c.textSecondary : c.textTertiary,
                           ),
-                        ],
-                        if (q.options.isNotEmpty) const SizedBox(height: Space.x1_5),
-                        _CustomAnswerRow(
-                          letter: _letterOf(q.options.length),
-                          controller: customCtrl,
-                          hintText: s.questionCustomHint,
-                          enabled: !disabled,
-                          onChanged: (val) {
-                            setState(() {
-                              if (!q.multi && val.isNotEmpty) {
-                                _selected[q.id]?.clear();
-                              }
-                            });
-                          },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Text(
+                            s.questionPage(safePage + 1, qs.length),
+                            style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('question-next-page'),
+                          tooltip: s.questionNext,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                          padding: EdgeInsets.zero,
+                          onPressed: safePage < qs.length - 1
+                              ? () => setState(() => _page = safePage + 1)
+                              : null,
+                          icon: NomiIcon(
+                            NomiIconData.chevronDown,
+                            size: IconSizes.xs,
+                            color: safePage < qs.length - 1 ? c.textSecondary : c.textTertiary,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                if (widget.offline) ...[
-                  const SizedBox(height: Space.x2),
-                  Text(s.answerNeedsOnline, style: t.caption.copyWith(color: c.danger)),
                 ],
-                const SizedBox(height: Space.x3),
-                Row(
+              ],
+            ),
+            const SizedBox(height: Space.x2),
+            Text(
+              '${safePage + 1}. ${q.prompt}',
+              style: t.bodyStrong.copyWith(fontSize: 14.5, height: 1.38),
+            ),
+            if (q.multi) ...[
+              const SizedBox(height: 2),
+              Text(
+                s.questionMultiHint,
+                style: t.caption.copyWith(color: c.accentText),
+              ),
+            ],
+            const SizedBox(height: Space.x2),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: optionMaxHeight),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Spacer(),
-                    OutlinedButton(
-                      key: const Key('question-skip'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, Sizes.buttonSm),
-                        padding: const EdgeInsets.symmetric(horizontal: Space.x3_5),
+                    for (var i = 0; i < q.options.length; i++) ...[
+                      if (i > 0) const SizedBox(height: Space.x1_5),
+                      _QuestionOptionRow(
+                        key: Key('question-option-${q.options[i].id}'),
+                        letter: _letterOf(i),
+                        label: q.options[i].label,
+                        description: q.options[i].description,
+                        selected: pickedSet.contains(q.options[i].id),
+                        enabled: !disabled,
+                        onTap: () => _toggleOption(q, q.options[i]),
                       ),
-                      onPressed: disabled ? null : _onSkip,
-                      child: Text(s.questionSkip),
-                    ),
-                    const SizedBox(width: Space.x2),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: disabled ? null : c.accentGradient,
-                        borderRadius: BorderRadius.circular(Radii.pill),
-                      ),
-                      child: FilledButton(
-                        key: const Key('question-submit'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, Sizes.buttonSm),
-                          padding: const EdgeInsets.symmetric(horizontal: Space.x4),
-                          backgroundColor: disabled ? c.surfaceMuted : Colors.transparent,
-                          foregroundColor: disabled ? c.textTertiary : c.onAccent,
-                        ),
-                        onPressed: disabled ? null : _onNextOrSubmit,
-                        child: Text(safePage < qs.length - 1 ? s.questionNext : s.questionSubmit),
-                      ),
+                    ],
+                    if (q.options.isNotEmpty) const SizedBox(height: Space.x1_5),
+                    _CustomAnswerRow(
+                      letter: _letterOf(q.options.length),
+                      controller: customCtrl,
+                      hintText: s.questionCustomHint,
+                      enabled: !disabled,
+                      onChanged: (val) {
+                        setState(() {
+                          if (!q.multi && val.isNotEmpty) {
+                            _selected[q.id]?.clear();
+                          }
+                        });
+                      },
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: Space.x1_5),
-          Container(
-            decoration: BoxDecoration(
-              color: c.surfaceMuted.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(Radii.md),
-              border: Border.all(color: c.cardBorder, width: 0.75),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: Space.x3),
-            child: TextField(
-              key: const Key('question-details-field'),
-              controller: _detailsCtrl,
-              enabled: !disabled,
-              style: t.footnote.copyWith(color: c.text),
-              decoration: InputDecoration(
-                hintText: s.questionDetailsHint,
-                hintStyle: t.footnote.copyWith(color: c.textTertiary),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 9),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: Space.x2),
+            Container(
+              decoration: BoxDecoration(
+                color: c.surfaceSunken,
+                borderRadius: BorderRadius.circular(Radii.sm),
+                border: Border.all(color: c.cardBorder, width: 0.75),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: Space.x2_5),
+              child: Row(
+                children: [
+                  NomiIcon(NomiIconData.pencil, size: IconSizes.xs, color: c.textTertiary),
+                  const SizedBox(width: Space.x2),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('question-details-field'),
+                      controller: _detailsCtrl,
+                      enabled: !disabled,
+                      style: t.footnote.copyWith(color: c.text),
+                      decoration: InputDecoration(
+                        hintText: s.questionDetailsHint,
+                        hintStyle: t.footnote.copyWith(color: c.textTertiary),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (widget.offline) ...[
+              const SizedBox(height: Space.x2),
+              Text(s.answerNeedsOnline, style: t.caption.copyWith(color: c.danger)),
+            ],
+            const SizedBox(height: Space.x2_5),
+            Container(height: Sizes.hairline, color: c.separator),
+            const SizedBox(height: Space.x2_5),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton(
+                    key: const Key('question-skip'),
+                    style: CardButtonStyles.secondary(context),
+                    onPressed: disabled ? null : _onSkip,
+                    child: CardButtonLabel(label: s.questionSkip),
+                  ),
+                ),
+                const SizedBox(width: Space.x2),
+                Expanded(
+                  flex: 3,
+                  child: FilledButton(
+                    key: const Key('question-submit'),
+                    style: CardButtonStyles.primary(context),
+                    onPressed: disabled ? null : _onNextOrSubmit,
+                    child: CardButtonLabel(
+                      icon: isLastPage ? NomiIconData.check : NomiIconData.arrowRight,
+                      label: isLastPage ? s.questionSubmit : s.questionNext,
+                      color: disabled ? c.textTertiary : c.onAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -409,7 +443,7 @@ class _QuestionOptionRow extends StatelessWidget {
       onTap: enabled ? onTap : () {},
       borderRadius: BorderRadius.circular(Radii.md),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: Space.x2),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 9),
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : c.surfaceMuted.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(Radii.md),

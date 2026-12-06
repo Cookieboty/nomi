@@ -1,0 +1,341 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
+
+.graphCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-2);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-surface-sunken);
+  border: 1px solid var(--cd-color-border-subtle);
+}
+
+.graphHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+}
+
+.graphTitle {
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text-muted);
+}
+
+.graphHint {
+  color: var(--cd-color-text-subtle);
+}
+
+.filterReset {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  height: var(--cd-control-h-2xs);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 34%, transparent);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+}
+
+.filterReset:hover {
+  background: var(--cd-color-hover);
+}
+
+.svgScroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+}
+
+.arrowHead {
+  fill: var(--cd-color-border-strong);
+}
+
+.arrowHeadActive {
+  fill: var(--cd-color-accent-strong);
+}
+
+.edgeGroup {
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+}
+
+.edgeDim {
+  opacity: 0.25;
+}
+
+.edgePath {
+  stroke: var(--cd-color-border-strong);
+  stroke-width: 1.5;
+}
+
+.edgeCross {
+  stroke-dasharray: 4 3;
+}
+
+.edgeActive .edgePath {
+  stroke: var(--cd-color-accent-strong);
+  stroke-width: 2;
+}
+
+.edgeLive .edgePath {
+  stroke: var(--cd-color-accent-strong);
+  stroke-dasharray: 6 4;
+  animation: swarmDashFlow 1.2s linear infinite;
+}
+
+@keyframes swarmDashFlow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.edgePill {
+  fill: var(--cd-color-surface-raised);
+  stroke: var(--cd-color-border-subtle);
+  stroke-width: 1;
+}
+
+.edgeActive .edgePill {
+  fill: var(--cd-color-accent-soft);
+  stroke: var(--cd-color-accent-strong);
+}
+
+.edgeCount {
+  fill: var(--cd-color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.edgeActive .edgeCount {
+  fill: var(--cd-color-accent-strong);
+}
+
+.node {
+  cursor: pointer;
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+}
+
+.node:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
+
+.nodeDim {
+  opacity: 0.35;
+}
+
+.nodeBox {
+  fill: var(--cd-color-surface-raised);
+  stroke: var(--cd-color-border);
+  stroke-width: 1.2;
+}
+
+.nodeNomi .nodeBox {
+  fill: color-mix(in srgb, var(--cd-color-accent-soft) 58%, var(--cd-color-surface-raised));
+  stroke: color-mix(in srgb, var(--cd-color-accent-strong) 40%, var(--cd-color-border));
+}
+
+.nodeSelected .nodeBox {
+  stroke: var(--cd-color-accent-strong);
+  stroke-width: 2;
+}
+
+.nodeDot {
+  fill: var(--cd-color-text-subtle);
+}
+
+.nodeDotLive {
+  fill: var(--cd-color-accent-strong);
+}
+
+.nodeTitle {
+  fill: var(--cd-color-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nodeSub {
+  fill: var(--cd-color-text-muted);
+  font-size: 9.5px;
+}
+
+.hopSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+}
+
+.hopHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hopHeadTitle {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text-muted);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--cd-space-3) 0;
+  text-align: center;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
+
+.hopList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+}
+
+.compact .hopList {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.hopRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-surface-sunken);
+  border: 1px solid var(--cd-color-border-subtle);
+  font-size: var(--cd-font-size-xs);
+}
+
+.hopCross {
+  border-color: color-mix(
+    in srgb,
+    var(--cd-color-accent-strong) 34%,
+    var(--cd-color-border-subtle)
+  );
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 24%, var(--cd-color-surface-sunken));
+}
+
+.hopTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-1);
+}
+
+.hopSeq {
+  color: var(--cd-color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.hopActor {
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+
+.hopActor[data-kind='nomi'] {
+  color: var(--cd-color-accent-strong);
+}
+
+.hopArrow {
+  display: inline-flex;
+  color: var(--cd-color-text-subtle);
+}
+
+.hopAction {
+  padding: 0 var(--cd-space-1-5);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-surface-raised);
+  border: 1px solid var(--cd-color-border-subtle);
+  color: var(--cd-color-text-muted);
+}
+
+.hopTriggered {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--cd-space-1-5);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+}
+
+.hopTime {
+  margin-left: auto;
+  color: var(--cd-color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.hopSummaryBtn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  cursor: pointer;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.hopSummaryBtn:hover {
+  color: var(--cd-color-text);
+}
+
+.hopSummaryExpanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: pre-wrap;
+  color: var(--cd-color-text);
+}
+
+.hopLink {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--cd-color-accent-strong);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+}
+
+.hopLink:hover {
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edgeLive .edgePath {
+    animation: none;
+  }
+  .edgeGroup,
+  .node {
+    transition: none;
+  }
+}

@@ -13,12 +13,14 @@ import {
   selectError,
   selectBusyHere,
   selectStreamingHere,
+  selectViewConvoId,
   useAiChatActions,
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
 import { useManagedRuntime } from '../../contexts/ManagedRuntimeContext';
 import { useComposerDraftBinding } from '../../hooks/useComposerDraftBinding';
 import { useNextDelegate } from '../../hooks/useNextDelegate';
+import { useNextSwarm, useSwarmJoinables } from '../../hooks/useSwarm';
 import { SHARED_UNSENT, createComposerDraftStore } from '../../services/composerDrafts';
 import {
   delegateClient,
@@ -30,6 +32,7 @@ import { currentVision } from '../../services/modelCapability';
 import { gatewayStateSnapshot } from '../../services/nomiModel';
 import { type ImageAttachment } from '../../services/screenClient';
 import { useShortcutBindings } from '../../services/shortcuts';
+import { addPendingSwarmPeer, setNextSwarm, swarmClient } from '../../services/swarmClient';
 import { acpCommandsToSlashCommands } from '../../slash/acpCommands';
 import { agentArgQuery, filterAgents, type AgentOption } from '../../slash/agentComplete';
 import {
@@ -38,6 +41,7 @@ import {
   formatAtPathInsert,
   replaceAtPathToken,
   type AtPathOption,
+  type AtPathScope,
 } from '../../slash/atPathComplete';
 import { filterModelOptions, modelArgQuery } from '../../slash/modelComplete';
 import { argPhase, paletteQuery } from '../../slash/parse';
@@ -45,11 +49,16 @@ import { findCommand, flattenGroups, searchCommands } from '../../slash/registry
 import { withLiveContext } from '../../slash/tokens';
 import type { ModelArgOption, SlashCommand } from '../../slash/types';
 import { useAtPathOptions } from '../../slash/useAtPathOptions';
+import { useAtPeerOptions } from '../../slash/useAtPeerOptions';
 import {
   formatDroppedFilePath,
   insertPathToken,
   type FilePathDragPayload,
 } from '../../utils/filePathDrag';
+import {
+  editJoinableRolePrompt,
+  toggleJoinableWithRolePrompt,
+} from '../../utils/joinableRolePrompt';
 import { PermissionTip } from '../EndpointControls';
 import { ErrorHint } from '../ErrorHint';
 import { ComposerChangesPill } from '../SessionWorkspace/ComposerChangesPill';
@@ -154,10 +163,12 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   /** `/agent ` 补全用的已安装 agent（委派设置里的检测结果）；null = 还没读到 */
   const [agentInstalled, setAgentInstalled] = useState<DelegateCli[] | null>(null);
   const [agentPresets, setAgentPresets] = useState<RunnerPreset[]>([]);
-  /** @ 路径补全：光标、高亮项、Esc 关闭快照、已缓存的工作区树 */
+  /** @ 路径补全：光标、高亮项、Esc 关闭快照、面板内搜索与范围过滤 */
   const [caret, setCaret] = useState(0);
   const [atIdx, setAtIdx] = useState(0);
   const [atClosed, setAtClosed] = useState<string | null>(null);
+  const [atPanelQuery, setAtPanelQuery] = useState('');
+  const [atScope, setAtScope] = useState<AtPathScope>('all');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const segmentRefs = useRef<Map<number, HTMLTextAreaElement>>(new Map());
@@ -270,9 +281,12 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const isLoading = useAiChatSelector(selectBusyHere);
   const streaming = useAiChatSelector(selectStreamingHere);
   const chatError = useAiChatSelector(selectError);
+  const viewConvoId = useAiChatSelector(selectViewConvoId);
+  const swarmJoinables = useSwarmJoinables();
   // 知识库问答模式（Ctrl/Cmd+Shift+K 切换），记住上次的选择
   // `/cli 名字`：下一个需求交给哪个 agent（输入栏上的 chip，点 × 取消）
   const nextDelegate = useNextDelegate();
+  const nextSwarm = useNextSwarm();
   const { kbMode, kbAvailable, toggleKb } = useKnowledgeMode(textareaRef);
 
   // ───── 图片附件：粘贴 / 拖入（images/files 由 draft binding 持有）─────
@@ -602,14 +616,47 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     };
   }, [modelPhase, loadModelOptions]);
   const atToken = atPathToken(message, caret);
-  const atOpen =
-    !!cwd && atToken !== null && !slashOpen && !agentOpen && !modelOpen && atClosed !== message;
-  const atPaths = useAtPathOptions(atOpen, cwd, roots);
-  const atOptions = atToken ? filterAtPathOptions(atPaths.options, atToken.query) : [];
+  const chatState = chatStore.get();
+  const curIpc = chatState?.ipcClient;
+  const curConvoId = viewConvoId ?? curIpc?.currentConversationId?.();
+  const curMeta = curConvoId ? curIpc?.conversationStore?.()?.get(curConvoId) : undefined;
+  const curJoinableEntry = curConvoId ? swarmJoinables.get(curConvoId) : undefined;
+  const canToggleJoinable = Boolean(delegate && curConvoId && swarmClient.available());
+  const curProjectId = typeof curMeta?.projectId === 'string' ? curMeta.projectId : undefined;
+  const atCandidateReady =
+    atToken !== null && !slashOpen && !agentOpen && !modelOpen && atClosed !== message;
+  const peerAtOptions = useAtPeerOptions(
+    atCandidateReady,
+    curIpc,
+    curConvoId,
+    curProjectId,
+    cwd ?? undefined,
+  );
+  const atOpen = atCandidateReady && (Boolean(cwd) || peerAtOptions.length > 0);
+  const atPaths = useAtPathOptions(atOpen && Boolean(cwd), cwd, roots);
+  useEffect(() => {
+    if (!atOpen) {
+      setAtPanelQuery('');
+      setAtScope('all');
+    }
+  }, [atOpen]);
+  const effectiveAtQuery = [atToken?.query ?? '', atPanelQuery].filter(Boolean).join(' ');
+  const atOptions = atToken
+    ? filterAtPathOptions([...peerAtOptions, ...atPaths.options], effectiveAtQuery, 50, atScope)
+    : [];
+  const atHasPeers = peerAtOptions.length > 0;
+  const atHasSameDirPeers = peerAtOptions.some((o) => o.sameWorkspace);
+  const atHasFiles = Boolean(cwd && atPaths.options.length > 0);
 
   function pickAtPath(o: AtPathOption) {
     const token = atPathToken(message, caret);
     if (!token) return;
+    if (o.kind === 'nomi' && o.conversationId) {
+      addPendingSwarmPeer(o.conversationId, curConvoId);
+      if (!nextSwarm) {
+        setNextSwarm({ preferredCLIs: [] });
+      }
+    }
     const insert = formatAtPathInsert(o);
     const next = replaceAtPathToken(message, token, insert);
     setMessage(next.text);
@@ -623,6 +670,27 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       el.focus();
       el.setSelectionRange(next.caret, next.caret);
     });
+  }
+
+  function handleAtSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    const n = atOptions.length;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) {
+      e.preventDefault();
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      setAtIdx((i) => (i + d + n) % n);
+      return;
+    }
+    const o = n ? atOptions[Math.min(atIdx, n - 1)] : undefined;
+    if (o && (e.key === 'Enter' || e.key === 'Tab')) {
+      e.preventDefault();
+      pickAtPath(o);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setAtClosed(message);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }
   }
 
   const argState = slash ? argPhase(message) : null;
@@ -755,6 +823,20 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           atIdx={atIdx}
           onPickAtPath={pickAtPath}
           onHoverAtPath={setAtIdx}
+          atSearchQuery={atPanelQuery}
+          onAtSearchChange={(q) => {
+            setAtPanelQuery(q);
+            setAtIdx(0);
+          }}
+          atScope={atScope}
+          onAtScopeChange={(sc) => {
+            setAtScope(sc);
+            setAtIdx(0);
+          }}
+          atHasPeers={atHasPeers}
+          atHasSameDirPeers={atHasSameDirPeers}
+          atHasFiles={atHasFiles}
+          onAtSearchKeyDown={handleAtSearchKeyDown}
           argHint={argHint}
         />
         {(images.length > 0 || files.length > 0 || imgErr) && (
@@ -836,6 +918,35 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           toggleKb={toggleKb}
           nextDelegate={nextDelegate}
           onClearDelegate={() => setNextDelegate(null)}
+          showTopologyToggle={Boolean(delegate && delegateClient.available())}
+          swarmActive={Boolean(delegate && nextSwarm)}
+          onSelectSwarm={(enabled) => {
+            setNextSwarm(enabled ? { preferredCLIs: [] } : null);
+            requestAnimationFrame(() => textareaRef.current?.focus());
+          }}
+          joinable={Boolean(curJoinableEntry)}
+          joinableRolePrompt={curJoinableEntry?.rolePrompt}
+          onToggleJoinable={
+            canToggleJoinable
+              ? () => {
+                  void toggleJoinableWithRolePrompt({
+                    conversationId: curConvoId!,
+                    currentJoinable: Boolean(curJoinableEntry),
+                    currentRolePrompt: curJoinableEntry?.rolePrompt,
+                  }).catch(() => undefined);
+                }
+              : undefined
+          }
+          onEditJoinableRole={
+            canToggleJoinable && curJoinableEntry
+              ? () => {
+                  void editJoinableRolePrompt({
+                    conversationId: curConvoId!,
+                    currentRolePrompt: curJoinableEntry.rolePrompt,
+                  }).catch(() => undefined);
+                }
+              : undefined
+          }
           compact={compact}
           modelControl={modelControl}
           endpointTab={endpointTab}

@@ -32,11 +32,12 @@
 
 ## 配对
 
-- 设置页「配对新手机」生成一条链接：`nomi-phone://pair#<base64url(JSON)>`，JSON 是 `{v, host, port, secret, hostname, tls: {spkiSha256}}`。分片（fragment）不会发给任何服务器，也不进 Referer。
+- 设置页「绑定新手机」生成一条链接：`nomi-phone://pair#<base64url(JSON)>`，JSON 是 `{v, host, port, secret, hostname, tls: {spkiSha256}, relay?: {url, access?}}`。一次性中继密钥由 `secret` 经 HKDF（info `nomi-mobilecp-relay/v1/pair-key`）派生，不写进链接。分片（fragment）不会发给任何服务器，也不进 Referer。
+- **经中继扫码配对**：当电脑侧已经开启中继时，生成配对二维码会由 `secret` 经 HKDF 派生成一把只留在内存里的**一次性配对中继密钥**（32 字节），并将 `relay: {url, access?}` 放进链接，同时在中继上开一条临时配对通道。手机先试直连 `host:port`（4 秒超时或遇到任何连接/指纹错误时退回中继），经该临时通道握手并发送 `pair.complete {secret, name}` 换取设备凭据和永久 `relayKey`。临时通道上**只允许 `pair.complete`**（`pair.offer`、`relay.auth` 与其他方法一律拒绝），配对成功、失败、取消、过期或更改中继设置时立即关闭并丢弃密钥。普通设备中继连接上仍然拒绝所有配对方法。旧版手机会忽略未知的 `relay` 字段，旧版电脑不带该字段，双方保持向后兼容。
 - 密钥 16 字节随机（hex），**一次性、5 分钟有效**。成功用掉一次即作废；重新生成会立刻作废上一条；猜错一次也会作废当前这一条（同一时间只允许一个「正在配对的手机」）。
 - `tls.spkiSha256` 是控制服务证书公钥的固定值（见「TLS 与证书固定」）。它**不是**口令：可以公开，`mobileCp.state` 里同样的 `tlsPin` 也是公共信息（设置页显示给用户核对）。分片之外不另发固定值。
-- 整条链接按**口令**对待：只交给设置页显示 / 编码成二维码，不写日志、不进诊断、不推送给任何订阅者、不出现在 `State()` 里。内存里只留密钥的 SHA-256。
-- 配对走控制端口上的一次性连接：未认证时只允许 `pair.complete`（配对链接）和 `pair.offer`（短码）。`pair.complete` 在密钥匹配后立即回设备凭据并断开，手机随后用 token 重新连。
+- 整条链接按**口令**对待：只交给设置页显示 / 编码成二维码，不写日志、不进诊断、不推送给任何订阅者、不出现在 `State()` 里。内存里只留密钥的 SHA-256（及一次性配对中继密钥）。
+- 直连配对走控制端口上的一次性连接：未认证时只允许 `pair.complete`（配对链接）和 `pair.offer`（短码）。`pair.complete` 在密钥匹配后立即回设备凭据并断开，手机随后用 token 重新连。
 - 开关关闭、切换、控制面未监听时不能生成配对链接或短码；进行中的配对链接 / 短码在开关变化时作废。
 
 ### 短码配对（补充，不是替代）
@@ -46,7 +47,7 @@
 - 设置页「显示短码」调用契约 `mobileCp.shortCode`，返回一组 8 位短码（字母表去掉 0/O/1/I/L，显示成 `XXXX-XXXX`），**5 分钟有效**。短码按口令对待：只在这一次结果里出现，不写日志、不进诊断、不进 `State()` / `mobileCp.changed`（状态里只有 `shortCodeOpen` / `shortCodeSecs`，以及待确认手机的 `pendingPair.{id,name}`）。
 - 同一时间最多一组短码、一个待确认请求。重新生成或「收起短码」会作废上一组，并取消还在等待的 `pair.offer`。同一组短码最多猜错 **5** 次，之后作废，需重新生成。格式不对（长度或字符不在字母表里）回 `BAD_INPUT`，不记失败次数。
 - 手机在「输入短码」里提交后，通过 mDNS（`_nomimobilecp._tcp`，广告里的是**公开**的 TLS 公钥指纹、地址和电脑名）找到电脑，按该指纹固定证书，再调 `pair.offer {code, name}`。匹配成功也**不签发令牌**：电脑设置页出现「有手机正在请求配对」，必须由电脑用户点「确认这台设备」（`mobileCp.confirmPair`）之后，令牌才写回那条还在等待的连接；点「拒绝」（`mobileCp.rejectPair`）则不发令牌并作废短码。手机断开、短码过期或取消时同样不签发。
-- 短码配对**不能走中继**（与 `pair.complete` 相同：`FORBIDDEN`）。因为短码里没有 host/port/pin，离开局域网、或关掉「在局域网里被发现」、或组播被拦时，手机会找不到电脑——这时仍用原来的 `nomi-phone://pair#` 链接 / 二维码（链接里带着地址与证书指纹，适用于自建通道）。
+- 短码配对**不能走中继**（在普通中继连接和临时中继配对通道上均拒绝 `pair.offer`）。因为短码里没有 host/port/pin，离开局域网、或局域网发现被系统 / 路由器拦截、或组播被拦时，手机会找不到电脑——这时仍用 `nomi-phone://pair#` 链接 / 二维码（自建通道用链接里的地址与证书指纹；开启中继后也可经一次性中继密钥直接扫码配对）。
 - 现有深链接配对保留，短码是补充。手机只保存设备 token 与中继密钥，不把 CLI / 供应商 token 同步到手机。
 
 ## TLS 与证书固定
@@ -181,6 +182,7 @@ mDNS 发现、隧道、中继、推送通知都不在阶段 1。手机只用配�
 
 - `relayKey`：配对时生成的 32 个随机字节，桌面与**这台**手机各存一份，与设备 token 完全分开。中继从来看不到它。
   - 桌面：`pair.complete` 生成，明文存 OS 钥匙串（条目 `mobile-control-relay:<deviceId>`，与 token 同一服务名），`devices.json` 只记公开的 `relayMailbox`（mailboxId），不存 key 也不存 `relayAuth`；返回值 `relay: {key, mailbox}` 与 token 一起交给手机。撤销（`devices.revoke` / `revokeAll`）连钥匙串条目一起删。
+  - **经中继扫码配对**：若开启了中继，生成二维码时还会派生一把只存在内存里的一次性配对中继密钥（`PairRelay`），用来在临时邮箱上完成加密握手并跑 `pair.complete`；该密钥不落盘，配对完成/失败/取消/过期即丢弃，并由随后 `pair.complete` 签发的永久 `relayKey` 接替常规连接（`relay.auth`）。
   - 本机制之前配对的设备没有 `relayKey`（`devices.json` 里没有 `relayMailbox`）：它们照常用 token 直连，只是**用不了中继**，要重新配对才会生成。
 - HKDF-SHA256（salt 为空，ikm = `relayKey`）派生：
   - `mailboxId`（info `nomi-mobilecp-relay/v1/mailbox`，16 字节，base64url 无补位）—— 邮箱名，公开给中继；

@@ -137,6 +137,10 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
             onPeek={rows.onPeek}
             onDragPointerDown={rows.onDragPointerDown}
             backend={rows.backends?.get(c.id)}
+            swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
+            joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
+            joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
+            unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
           />
         ))}
       {!grouped && listOpen && ordered.length > 100 && (

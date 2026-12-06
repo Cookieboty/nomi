@@ -101,6 +101,7 @@ class _RuntimePickerSheetState extends State<_RuntimePickerSheet> {
   SessionRuntimes? _info;
   String _selectedBackend = 'api';
   String _selectedProject = '';
+  bool _projectPickerOpen = false;
   final List<ProjectOption> _extraProjects = [];
 
   @override
@@ -169,6 +170,23 @@ class _RuntimePickerSheetState extends State<_RuntimePickerSheet> {
     return null;
   }
 
+  Future<void> _openFolderBrowser() async {
+    if (_submitting) return;
+    final outcome = await showFolderBrowserSheet(
+      context,
+      client: AppScope.of(context).client,
+      currentProjectId: _selectedProject,
+    );
+    if (!mounted || outcome?.project == null) return;
+    final p = outcome!.project!;
+    setState(() {
+      _extraProjects.removeWhere((x) => x.id == p.id);
+      _extraProjects.insert(0, p);
+      _selectedProject = p.id;
+      _projectPickerOpen = false;
+    });
+  }
+
   Future<void> _submit() async {
     final info = _info;
     if (info == null || _submitting) return;
@@ -234,7 +252,19 @@ class _RuntimePickerSheetState extends State<_RuntimePickerSheet> {
         hasValidProject &&
         isChanged;
 
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
+    final ProjectOption? selectedProjectObj = _selectedProject.isEmpty
+        ? null
+        : projects.where((p) => p.id == _selectedProject).firstOrNull;
+    final statusText = opt == null
+        ? ''
+        : (opt.lockedReason.isNotEmpty
+              ? opt.lockedReason
+              : (!widget.isCreate && opt.id == info?.current ? s.runtimeCurrent : opt.detail));
+    final statusDanger = opt?.lockedReason.isNotEmpty == true;
+
+    final media = MediaQuery.of(context);
+    final maxHeight = (media.size.height - media.viewInsets.bottom - Space.x4)
+        .clamp(260.0, media.size.height * 0.78);
     return SafeArea(
       top: false,
       child: Container(
@@ -243,217 +273,383 @@ class _RuntimePickerSheetState extends State<_RuntimePickerSheet> {
           Space.x3,
           0,
           Space.x3,
-          Space.x3 + MediaQuery.viewInsetsOf(context).bottom,
+          Space.x3 + media.viewInsets.bottom,
         ),
         constraints: BoxConstraints(maxHeight: maxHeight),
-        padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3, Space.x4, Space.x4),
+        padding: const EdgeInsets.fromLTRB(Space.x4, Space.x2_5, Space.x4, Space.x3_5),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(Radii.xl),
           border: Border.all(color: c.cardBorder, width: 0.75),
           boxShadow: c.cardShadow,
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  RoundIconButton(
-                    key: const Key('runtime-sheet-close'),
-                    icon: NomiIconData.x,
-                    tooltip: s.back,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: Space.x3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.isCreate ? s.newSession : s.switchRuntimeTitle,
-                          style: t.headline,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          widget.isCreate ? s.newSessionSub : s.switchRuntimeSub,
-                          style: t.footnote,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Space.x4),
-              if (_loading)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.x6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
-                      ),
-                      const SizedBox(width: Space.x3),
-                      Text(s.runtimeLoading, style: t.footnote),
-                    ],
-                  ),
-                )
-              else if (info != null) ...[
-                if (widget.isCreate) ...[
-                  TextField(
-                    key: const Key('new-session-title'),
-                    controller: _title,
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      hintText: s.runtimeSessionTitleHint,
-                      isDense: true,
-                      filled: true,
-                      fillColor: c.surfaceMuted,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        borderSide: BorderSide(color: c.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        borderSide: BorderSide(color: c.border),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: Space.x3),
-                ],
-                if (!info.canSwitch && info.lockReason.isNotEmpty) ...[
-                  Notice(text: info.lockReason, danger: true),
-                  const SizedBox(height: Space.x3),
-                ],
-                for (final r in info.runtimes) ...[
-                  _RuntimeRow(
-                    option: r,
-                    selected: _selectedBackend == r.id,
-                    isCurrent: !widget.isCreate && r.id == info.current,
-                    enabled: info.canSwitch && r.available && !_submitting,
-                    onTap: () => setState(() {
-                      _selectedBackend = r.id;
-                      if (r.requiresProject && _selectedProject.isEmpty && info.projects.isNotEmpty) {
-                        _selectedProject = info.projects.first.id;
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: Space.x2),
-                ],
-                if (showProjects) ...[
-                  const SizedBox(height: Space.x2),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          s.runtimeProjectTitle,
-                          style: t.caption.copyWith(fontWeight: FontWeight.w600, color: c.textSecondary),
-                        ),
-                      ),
-                      Pressable(
-                        onTap: _submitting
-                            ? () {}
-                            : () async {
-                                final outcome = await showFolderBrowserSheet(
-                                  context,
-                                  client: AppScope.of(context).client,
-                                  currentProjectId: _selectedProject,
-                                );
-                                if (!mounted || outcome?.project == null) return;
-                                final p = outcome!.project!;
-                                setState(() {
-                                  _extraProjects.removeWhere((x) => x.id == p.id);
-                                  _extraProjects.insert(0, p);
-                                  _selectedProject = p.id;
-                                });
-                              },
-                        borderRadius: BorderRadius.circular(Radii.pill),
-                        child: Container(
-                          key: const Key('runtime-browse-folder-btn'),
-                          padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: c.accentSoft,
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                            border: Border.all(color: c.accent.withValues(alpha: 0.4), width: 0.75),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              NomiIcon(NomiIconData.folderOpen, size: 13, color: c.accentText),
-                              const SizedBox(width: 4),
-                              Text(
-                                s.folderBrowseComputer,
-                                style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: Space.x2),
-                  if (!needsProject && projects.isNotEmpty) ...[
-                    _NoProjectRow(
-                      selected: _selectedProject.isEmpty,
-                      onTap: _submitting ? null : () => setState(() => _selectedProject = ''),
-                    ),
-                    const SizedBox(height: Space.x2),
-                  ],
-                  if (projects.isEmpty)
-                    Notice(key: const Key('runtime-no-project'), text: s.bindFolderToUseCli)
-                  else
-                    for (final p in projects) ...[
-                      _ProjectRow(
-                        project: p,
-                        selected: _selectedProject == p.id,
-                        onTap: _submitting ? null : () => setState(() => _selectedProject = p.id),
-                      ),
-                      const SizedBox(height: Space.x2),
-                    ],
-                ],
-              ],
-              if (_error.isNotEmpty) ...[
-                const SizedBox(height: Space.x2),
-                Notice(key: const Key('runtime-sheet-error'), text: _error, danger: true),
-              ],
-              const SizedBox(height: Space.x3),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('runtime-confirm'),
-                  onPressed: canConfirm ? _submit : null,
-                  child: _submitting
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: c.onAccent),
-                        )
-                      : Text(widget.isCreate ? s.runtimeConfirmCreate : s.runtimeConfirmSwitch),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(Radii.pill),
                 ),
               ),
+            ),
+            const SizedBox(height: Space.x2_5),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.isCreate ? s.newSession : s.switchRuntimeTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.headline,
+                  ),
+                ),
+                const SizedBox(width: Space.x2),
+                RoundIconButton(
+                  key: const Key('runtime-sheet-close'),
+                  icon: NomiIconData.x,
+                  size: 30,
+                  tooltip: s.back,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.x3),
+            if (_loading)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.x6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+                    ),
+                    const SizedBox(width: Space.x3),
+                    Text(s.runtimeLoading, style: t.footnote),
+                  ],
+                ),
+              )
+            else if (info != null)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!info.canSwitch && info.lockReason.isNotEmpty) ...[
+                        Notice(text: info.lockReason, danger: true),
+                        const SizedBox(height: Space.x3),
+                      ],
+                      Row(
+                        children: [
+                          Text(
+                            s.runtimeSectionTitle,
+                            style: t.caption.copyWith(fontWeight: FontWeight.w600, color: c.textSecondary),
+                          ),
+                          if (statusText.isNotEmpty) ...[
+                            const SizedBox(width: Space.x2),
+                            Expanded(
+                              child: Text(
+                                statusText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.end,
+                                style: t.caption.copyWith(
+                                  color: statusDanger ? c.danger : c.textTertiary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: Space.x1_5),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < info.runtimes.length; i++) ...[
+                              if (i > 0) const SizedBox(width: Space.x1_5),
+                              _RuntimeChip(
+                                option: info.runtimes[i],
+                                selected: _selectedBackend == info.runtimes[i].id,
+                                enabled: info.canSwitch && info.runtimes[i].available && !_submitting,
+                                onTap: () => setState(() {
+                                  final r = info.runtimes[i];
+                                  _selectedBackend = r.id;
+                                  if (r.requiresProject && _selectedProject.isEmpty && projects.isNotEmpty) {
+                                    _selectedProject = projects.first.id;
+                                  }
+                                }),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (showProjects) ...[
+                        const SizedBox(height: Space.x3),
+                        Row(
+                          children: [
+                            Text(
+                              s.runtimeProjectTitle,
+                              style: t.caption.copyWith(fontWeight: FontWeight.w600, color: c.textSecondary),
+                            ),
+                            const SizedBox(width: Space.x1_5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: needsProject ? c.accentSoft : c.surfaceMuted,
+                                borderRadius: BorderRadius.circular(Radii.pill),
+                              ),
+                              child: Text(
+                                needsProject ? s.projectRequiredBadge : s.projectOptionalBadge,
+                                style: t.caption.copyWith(
+                                  fontSize: 10.5,
+                                  color: needsProject ? c.accentText : c.textTertiary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Pressable(
+                              onTap: _submitting ? () {} : () => unawaited(_openFolderBrowser()),
+                              borderRadius: BorderRadius.circular(Radii.pill),
+                              child: Container(
+                                key: const Key('runtime-browse-folder-btn'),
+                                padding: const EdgeInsets.symmetric(horizontal: Space.x2_5, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: c.accentSoft,
+                                  borderRadius: BorderRadius.circular(Radii.pill),
+                                  border: Border.all(color: c.accent.withValues(alpha: 0.4), width: 0.75),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    NomiIcon(NomiIconData.folderOpen, size: 13, color: c.accentText),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      s.folderBrowseComputer,
+                                      style: t.caption.copyWith(color: c.accentText, fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: Space.x1_5),
+                        Pressable(
+                          onTap: _submitting
+                              ? () {}
+                              : () {
+                                  if (projects.isEmpty) {
+                                    unawaited(_openFolderBrowser());
+                                  } else {
+                                    setState(() => _projectPickerOpen = !_projectPickerOpen);
+                                  }
+                                },
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          child: Container(
+                            key: const Key('runtime-project-trigger'),
+                            padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
+                            decoration: BoxDecoration(
+                              color: selectedProjectObj != null ? c.accentSoft : c.surfaceMuted,
+                              borderRadius: BorderRadius.circular(Radii.md),
+                              border: Border.all(
+                                color: _projectPickerOpen || selectedProjectObj != null ? c.accent : c.border,
+                                width: _projectPickerOpen ? 1.2 : 0.75,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                NomiIcon(
+                                  selectedProjectObj == null && !needsProject
+                                      ? NomiIconData.messageCircle
+                                      : NomiIconData.folder,
+                                  size: IconSizes.sm,
+                                  color: selectedProjectObj != null ? c.accentText : c.textSecondary,
+                                ),
+                                const SizedBox(width: Space.x2_5),
+                                Expanded(
+                                  child: selectedProjectObj != null
+                                      ? Row(
+                                          children: [
+                                            Flexible(
+                                              flex: 3,
+                                              child: Text(
+                                                selectedProjectObj.displayName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: t.subhead.copyWith(fontWeight: FontWeight.w600, color: c.text),
+                                              ),
+                                            ),
+                                            if (selectedProjectObj.folder.isNotEmpty &&
+                                                selectedProjectObj.folder != selectedProjectObj.displayName) ...[
+                                              const SizedBox(width: Space.x1_5),
+                                              Flexible(
+                                                flex: 4,
+                                                child: Text(
+                                                  selectedProjectObj.folder,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: t.caption.copyWith(color: c.textTertiary),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        )
+                                      : Text(
+                                          needsProject ? s.selectProjectPlaceholder : s.noProjectOption,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: t.subhead.copyWith(
+                                            color: needsProject ? c.textSecondary : c.text,
+                                            fontWeight: needsProject ? FontWeight.w500 : FontWeight.w600,
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(width: Space.x2),
+                                NomiIcon(
+                                  projects.isEmpty
+                                      ? NomiIconData.folderOpen
+                                      : (_projectPickerOpen ? NomiIconData.chevronUp : NomiIconData.chevronDown),
+                                  size: IconSizes.sm,
+                                  color: c.textSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (projects.isEmpty && needsProject) ...[
+                          const SizedBox(height: Space.x1_5),
+                          Notice(key: const Key('runtime-no-project'), text: s.bindFolderToUseCli),
+                        ],
+                        if (_projectPickerOpen && projects.isNotEmpty) ...[
+                          const SizedBox(height: Space.x1_5),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: c.surfaceMuted.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(Radii.md),
+                              border: Border.all(color: c.cardBorder, width: 0.75),
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 168),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(Radii.md),
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (!needsProject)
+                                        _ProjectOptionTile(
+                                          tileKey: const Key('project-option-none'),
+                                          icon: NomiIconData.messageCircle,
+                                          title: s.noProjectOption,
+                                          subtitle: s.noProjectOptionSub,
+                                          selected: _selectedProject.isEmpty,
+                                          onTap: _submitting
+                                              ? null
+                                              : () => setState(() {
+                                                    _selectedProject = '';
+                                                    _projectPickerOpen = false;
+                                                  }),
+                                        ),
+                                      for (var i = 0; i < projects.length; i++) ...[
+                                        if (!needsProject || i > 0)
+                                          Divider(height: 1, thickness: 0.5, color: c.cardBorder),
+                                        _ProjectOptionTile(
+                                          tileKey: Key('project-option-${projects[i].id}'),
+                                          icon: NomiIconData.folder,
+                                          title: projects[i].displayName,
+                                          subtitle: projects[i].folder != projects[i].displayName
+                                              ? projects[i].folder
+                                              : '',
+                                          selected: _selectedProject == projects[i].id,
+                                          onTap: _submitting
+                                              ? null
+                                              : () => setState(() {
+                                                    _selectedProject = projects[i].id;
+                                                    _projectPickerOpen = false;
+                                                  }),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (widget.isCreate) ...[
+                        const SizedBox(height: Space.x3),
+                        TextField(
+                          key: const Key('new-session-title'),
+                          controller: _title,
+                          textInputAction: TextInputAction.done,
+                          style: t.subhead.copyWith(color: c.text),
+                          decoration: InputDecoration(
+                            hintText: s.runtimeSessionTitleHint,
+                            hintStyle: t.subhead.copyWith(color: c.textTertiary),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 10),
+                            filled: true,
+                            fillColor: c.surfaceMuted,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(Radii.md),
+                              borderSide: BorderSide(color: c.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(Radii.md),
+                              borderSide: BorderSide(color: c.border),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            if (_error.isNotEmpty) ...[
+              const SizedBox(height: Space.x2),
+              Notice(key: const Key('runtime-sheet-error'), text: _error, danger: true),
             ],
-          ),
+            const SizedBox(height: Space.x3),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                key: const Key('runtime-confirm'),
+                onPressed: canConfirm ? _submit : null,
+                child: _submitting
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: c.onAccent),
+                      )
+                    : Text(widget.isCreate ? s.runtimeConfirmCreate : s.runtimeConfirmSwitch),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _RuntimeRow extends StatelessWidget {
-  const _RuntimeRow({
+class _RuntimeChip extends StatelessWidget {
+  const _RuntimeChip({
     required this.option,
     required this.selected,
-    required this.isCurrent,
     required this.enabled,
     required this.onTap,
   });
   final RuntimeOption option;
   final bool selected;
-  final bool isCurrent;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -461,101 +657,40 @@ class _RuntimeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
-    final s = S.of(context);
     final label = backendName(option.id).isNotEmpty ? backendName(option.id) : option.id;
-    final sub = option.lockedReason.isNotEmpty
-        ? option.lockedReason
-        : (isCurrent ? s.runtimeCurrent : option.detail);
     return Opacity(
-      opacity: enabled || isCurrent ? 1 : 0.55,
-      child: Material(
-        color: selected ? c.accentSoft : c.surfaceMuted,
-        borderRadius: BorderRadius.circular(Radii.md),
-        child: InkWell(
-          key: Key('runtime-option-${option.id}'),
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(Radii.md),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.md),
-              border: Border.all(color: selected ? c.accent : c.border),
-            ),
-            child: Row(
-              children: [
-                AgentIcon(
-                  backend: option.id,
-                  fallback: NomiIconData.robot,
-                  size: 36,
-                ),
-                const SizedBox(width: Space.x3),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label, style: t.bodyStrong),
-                      if (sub.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          sub,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.caption.copyWith(color: option.lockedReason.isNotEmpty ? c.danger : c.textSecondary),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (selected) NomiIcon(NomiIconData.circleCheck, color: c.accent, size: IconSizes.lg),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProjectRow extends StatelessWidget {
-  const _ProjectRow({required this.project, required this.selected, required this.onTap});
-  final ProjectOption project;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final t = context.type;
-    return Material(
-      color: selected ? c.accentSoft : c.surfaceMuted,
-      borderRadius: BorderRadius.circular(Radii.md),
-      child: InkWell(
-        key: Key('project-option-${project.id}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.md),
+      opacity: enabled || selected ? 1 : 0.45,
+      child: Pressable(
+        onTap: enabled ? onTap : null,
+        enabled: enabled,
+        borderRadius: BorderRadius.circular(Radii.pill),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
+          key: Key('runtime-option-${option.id}'),
+          padding: const EdgeInsets.fromLTRB(Space.x1_5, Space.x1, Space.x2_5, Space.x1),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.md),
-            border: Border.all(color: selected ? c.accent : c.border),
+            color: selected ? c.accentSoft : c.surfaceMuted,
+            borderRadius: BorderRadius.circular(Radii.pill),
+            border: Border.all(
+              color: selected ? c.accent : c.cardBorder,
+              width: selected ? 1.2 : 0.75,
+            ),
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              NomiIcon(NomiIconData.folder, size: IconSizes.md, color: selected ? c.accentText : c.textSecondary),
-              const SizedBox(width: Space.x3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(project.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
-                    if (project.folder.isNotEmpty && project.folder != project.displayName) ...[
-                      const SizedBox(height: 1),
-                      Text(project.folder, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
-                    ],
-                  ],
+              AgentIcon(
+                backend: option.id,
+                fallback: NomiIconData.robot,
+                size: 22,
+              ),
+              const SizedBox(width: Space.x1_5),
+              Text(
+                label,
+                style: t.caption.copyWith(
+                  color: selected ? c.accentText : c.text,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
-              if (selected) NomiIcon(NomiIconData.check, color: c.accent, size: IconSizes.md, strokeWidth: 2.0),
             ],
           ),
         ),
@@ -564,8 +699,19 @@ class _ProjectRow extends StatelessWidget {
   }
 }
 
-class _NoProjectRow extends StatelessWidget {
-  const _NoProjectRow({required this.selected, required this.onTap});
+class _ProjectOptionTile extends StatelessWidget {
+  const _ProjectOptionTile({
+    required this.tileKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+  final Key tileKey;
+  final NomiIconData icon;
+  final String title;
+  final String subtitle;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -573,35 +719,44 @@ class _NoProjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.type;
-    final s = S.of(context);
     return Material(
-      color: selected ? c.accentSoft : c.surfaceMuted,
-      borderRadius: BorderRadius.circular(Radii.md),
+      color: selected ? c.accentSoft : Colors.transparent,
       child: InkWell(
-        key: const Key('project-option-none'),
+        key: tileKey,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(Radii.md),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x2),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.md),
-            border: Border.all(color: selected ? c.accent : c.border),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: Space.x1_5),
           child: Row(
             children: [
-              NomiIcon(NomiIconData.messageCircle, size: IconSizes.md, color: selected ? c.accentText : c.textSecondary),
-              const SizedBox(width: Space.x3),
+              NomiIcon(icon, size: IconSizes.sm, color: selected ? c.accentText : c.textSecondary),
+              const SizedBox(width: Space.x2_5),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(s.noProjectOption, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodyStrong),
-                    const SizedBox(height: 1),
-                    Text(s.noProjectOptionSub, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.caption),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.subhead.copyWith(
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: selected ? c.accentText : c.text,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.caption.copyWith(color: c.textTertiary),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              if (selected) NomiIcon(NomiIconData.check, color: c.accent, size: IconSizes.md, strokeWidth: 2.0),
+              if (selected) NomiIcon(NomiIconData.check, color: c.accent, size: IconSizes.sm, strokeWidth: 2.0),
             ],
           ),
         ),

@@ -623,6 +623,92 @@ func (m *modelQuotaTestSource) RefreshQuota(_ context.Context, tool string) (Quo
 	}, nil
 }
 
+type contextTestSource struct {
+	modelQuotaTestSource
+	ctxByID map[string]SessionContext
+}
+
+func (c *contextTestSource) SessionContext(_ context.Context, id string) (SessionContext, error) {
+	if res, ok := c.ctxByID[id]; ok {
+		return res, nil
+	}
+	return SessionContext{}, ErrSessionNotFound
+}
+
+func TestMobilecpSessionContextRPCAndSanitize(t *testing.T) {
+	hit := 135
+	src := &contextTestSource{
+		modelQuotaTestSource: modelQuotaTestSource{
+			extTestSource: extTestSource{
+				fakeSource: fakeSource{
+					sessions: []SessionSummary{{ID: "c:ctx1", Kind: KindConversation, Title: "Ctx", Status: StatusIdle}},
+					history:  map[string][]HistoryMessage{},
+				},
+			},
+		},
+		ctxByID: map[string]SessionContext{
+			"c:ctx1": {
+				Available:    true,
+				UsedTokens:   48_000,
+				WindowTokens: 200_000,
+				Percent:      142, // 将被清洗钳位到 100
+				Basis:        "actual",
+				WindowSource: "reported",
+				CacheHitPct:  &hit, // 将被清洗钳位到 100
+				Model:        "claude-sonnet-4",
+				Backend:      "claude",
+				MessageCount: 6,
+				Compacted:    true,
+				Categories: []ContextCategory{
+					{Key: "system", Tokens: 12_000},
+					{Key: "user", Tokens: 6_000},
+					{Key: "bad", Tokens: -10},
+				},
+			},
+		},
+	}
+
+	s, _ := newTestService(t, true)
+	s.sessions.src = src
+	startService(t, s)
+	out := pair(t, s, decodeSecret(t, s))
+	c, _ := dial(t, s, out.Token, "")
+
+	rawHello, code := call(t, c, "h1", "hello", map[string]any{})
+	if code != "" {
+		t.Fatalf("hello code=%q", code)
+	}
+	var h Hello
+	_ = json.Unmarshal(rawHello, &h)
+	hasCtxCap := false
+	for _, capName := range h.Capabilities {
+		if capName == "sessions.context" {
+			hasCtxCap = true
+			break
+		}
+	}
+	if !hasCtxCap {
+		t.Fatalf("missing sessions.context capability in hello: %v", h.Capabilities)
+	}
+
+	if _, code := call(t, c, "bad1", "sessions.context", map[string]any{"sessionId": "invalid-id"}); code != CodeNotFound {
+		t.Fatalf("expected NOT_FOUND for invalid sessionId, got %q", code)
+	}
+
+	rawCtx, code := call(t, c, "sc1", "sessions.context", map[string]any{"sessionId": "c:ctx1"})
+	if code != "" {
+		t.Fatalf("sessions.context code=%q", code)
+	}
+	var got SessionContext
+	_ = json.Unmarshal(rawCtx, &got)
+	if !got.Available || got.UsedTokens != 48_000 || got.WindowTokens != 200_000 || got.Percent != 100 || !got.Compacted {
+		t.Fatalf("unexpected SessionContext: %+v", got)
+	}
+	if got.CacheHitPct == nil || *got.CacheHitPct != 100 || len(got.Categories) != 2 {
+		t.Fatalf("unexpected cacheHit/categories: %+v", got)
+	}
+}
+
 func TestMobilecpModelsAndQuotaRPCAndRedaction(t *testing.T) {
 	src := &modelQuotaTestSource{
 		extTestSource: extTestSource{
@@ -908,5 +994,77 @@ func TestMobilecpQuestionWorkspaceRPCAndAuthGate(t *testing.T) {
 	}
 	if src.lastSetProj.ProjectID != "p_new" {
 		t.Fatalf("sessions.setProject last=%+v", src.lastSetProj)
+	}
+}
+
+type snapshotPreferringSource struct {
+	*fakeSource
+	historyCalls  int
+	snapshotCalls int
+}
+
+func (s *snapshotPreferringSource) History(ctx context.Context, id string) (SessionHistory, error) {
+	s.mu.Lock()
+	s.historyCalls++
+	s.mu.Unlock()
+	return s.fakeSource.History(ctx, id)
+}
+
+func (s *snapshotPreferringSource) SubscribeSnapshot(ctx context.Context, id string) (SessionHistory, error) {
+	s.mu.Lock()
+	s.snapshotCalls++
+	s.mu.Unlock()
+	h, err := s.fakeSource.History(ctx, id)
+	h.Events = nil
+	return h, err
+}
+
+func TestLiveHubClearsStalePartialOnFinishAndSubscribePrefersSnapshot(t *testing.T) {
+	src := &snapshotPreferringSource{fakeSource: newFakeSource()}
+	src.sessions = []SessionSummary{{ID: "c:chat1", Kind: KindConversation, Title: "Chat 1", Status: StatusRunning}}
+
+	s, _ := newTestService(t, true)
+	s.sessions.src = src
+	startService(t, s)
+
+	out := pair(t, s, decodeSecret(t, s))
+	c, _ := dial(t, s, out.Token, "")
+
+	// 1) subscribe 优先调用 SubscribeSnapshot 而非 History
+	if _, code := call(t, c, "sub1", "sessions.subscribe", map[string]any{"sessionId": "c:chat1"}); code != "" {
+		t.Fatalf("subscribe failed: %s", code)
+	}
+	if src.snapshotCalls != 1 || src.historyCalls != 0 {
+		t.Fatalf("expected snapshotCalls=1 historyCalls=0, got %d/%d", src.snapshotCalls, src.historyCalls)
+	}
+
+	// 2) 推入 partial 流式消息与 running 更新，随后定稿消息与 idle 更新应清理日志里的 partial 条目
+	s.SourceEvent("c:chat1", SourceEvent{
+		Type:      EventMessage,
+		SessionID: "c:chat1",
+		Message:   HistoryMessage{ID: "partial-c:chat1", Role: "assistant", Text: "thinking...", Partial: true},
+	})
+	s.SourceEvent("c:chat1", SourceEvent{
+		Type:      EventUpdate,
+		SessionID: "c:chat1",
+		Summary:   SessionSummary{ID: "c:chat1", Kind: KindConversation, Title: "Chat 1", Status: StatusRunning},
+	})
+	s.SourceEvent("c:chat1", SourceEvent{
+		Type:      EventMessage,
+		SessionID: "c:chat1",
+		Message:   HistoryMessage{ID: "m_final", Role: "assistant", Text: "done", Partial: false},
+	})
+	s.SourceEvent("c:chat1", SourceEvent{
+		Type:      EventUpdate,
+		SessionID: "c:chat1",
+		Summary:   SessionSummary{ID: "c:chat1", Kind: KindConversation, Title: "Chat 1", Status: StatusIdle},
+	})
+
+	for _, e := range s.sessions.hub.after("c:chat1", 0) {
+		if e.kind == EventMessage {
+			if hm, ok := e.data.(HistoryMessage); ok && hm.Partial {
+				t.Fatalf("expected stale partial entry to be cleared from liveHub, still found: %+v", hm)
+			}
+		}
 	}
 }

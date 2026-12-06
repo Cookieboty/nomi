@@ -90,6 +90,7 @@ class FakeDialer implements Dialer {
   final directResults = <String, String>{}; // "host:port" → 'ok' | code
   final servers = <String, FakeServer>{}; // optional per-host server
   String relayResult = 'ok';
+  String relayPairResult = 'ok';
 
   FakeServer _server(String host, int port) => servers['$host:$port'] ?? server;
 
@@ -105,6 +106,13 @@ class FakeDialer implements Dialer {
   Future<Link> relay({required RelayCreds relay, required String token}) async {
     dials.add('relay');
     if (relayResult != 'ok') throw RpcError(relayResult);
+    return server.connect('relay');
+  }
+
+  @override
+  Future<Link> relayPairing({required RelayCreds relay}) async {
+    dials.add('relay pair');
+    if (relayPairResult != 'ok') throw RpcError(relayPairResult);
     return server.connect('relay');
   }
 }

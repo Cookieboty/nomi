@@ -7,6 +7,7 @@ import 'package:nomi_mobile/core/discovery.dart';
 import 'package:nomi_mobile/core/errors.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/core/store.dart';
+import 'package:nomi_mobile/core/transport.dart';
 import 'package:test/test.dart';
 
 import 'fake_server.dart';
@@ -132,6 +133,60 @@ void main() {
     final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
     await expectLater(c.pair(const PairLink(host: 'h', port: 1, secret: 's')), throwsA(anything));
     expect(dialer.dials, isEmpty);
+  });
+
+  test('pairing falls back to relayPairing when direct fails and records relay url/access', () async {
+    final server = _server();
+    // Simulate unreachable LAN (or wrong device on foreign LAN returning PIN_MISMATCH)
+    final dialer = FakeDialer(server)..directResults['192.168.1.20:47800'] = 'PIN_MISMATCH';
+    final secrets = MemorySecretStore();
+    final c = NomiClient(secrets: secrets, cache: MemoryCache(), dialer: dialer, discover: () async => []);
+    await c.start();
+    await c.pair(PairLink(
+      host: '192.168.1.20',
+      port: 47800,
+      secret: 's',
+      tlsPin: _pin,
+      relay: PairRelay(url: 'wss://relay.custom.example:47910', access: 'op-secret'),
+    ));
+    await _settle();
+    expect(dialer.dials.take(2).toList(), ['direct 192.168.1.20:47800 pair', 'relay pair']);
+    expect(c.phase, Phase.online);
+    final book = HostBook.decode(secrets.values[storageKey]!);
+    expect(book.current!.relay!.url, 'wss://relay.custom.example:47910');
+    expect(book.current!.relay!.access, 'op-secret');
+  });
+
+  test('pairing without relay wraps direct failure as PAIR_NO_RELAY and preserves PIN_MISMATCH', () async {
+    final server = _server();
+    final dialer = FakeDialer(server);
+    final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
+    await expectLater(
+      c.pair(PairLink(host: '192.168.1.20', port: 47800, secret: 's', tlsPin: _pin)),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PAIR_NO_RELAY')),
+    );
+
+    dialer.directResults['192.168.1.20:47800'] = 'PIN_MISMATCH';
+    await expectLater(
+      c.pair(PairLink(host: '192.168.1.20', port: 47800, secret: 's', tlsPin: _pin)),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PIN_MISMATCH')),
+    );
+  });
+
+  test('pairing with relay throws PAIR_RELAY_FAILED when both direct and relay fail', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..relayPairResult = 'UNREACHABLE';
+    final c = NomiClient(secrets: MemorySecretStore(), cache: MemoryCache(), dialer: dialer);
+    await expectLater(
+      c.pair(PairLink(
+        host: '192.168.1.20',
+        port: 47800,
+        secret: 's',
+        tlsPin: _pin,
+        relay: PairRelay(url: 'wss://relay.custom.example:47910'),
+      )),
+      throwsA(isA<RpcError>().having((e) => e.code, 'code', 'PAIR_RELAY_FAILED')),
+    );
   });
 
   test('fallback order: saved address → discovered address with the same pin → relay', () async {
@@ -826,4 +881,442 @@ void main() {
     expect(Endpoint.normalize('nomi.example.com', 0), isNull);
     expect(Endpoint.normalize('nomi.example.com', 65536), isNull);
   });
+
+  test('refreshHostReach probes saved tunnel with matching pin so off-LAN switchTo works without relay', () async {
+    final pin2 = 'cd' * 32;
+    final server1 = _server();
+    final server2 = _serverWithTunnel(host: 'mac2.tailnet.ts.net', port: 47800);
+    server2.handlers['hello'] = (_) => {
+          'protocol': 1,
+          'reachability': 'tunnel',
+          'tls': {'spkiSha256': pin2},
+          'advertisedHost': 'mac2.tailnet.ts.net',
+          'port': 47800,
+        };
+    final dialer = FakeDialer(server1)
+      ..directResults['10.0.0.2:47800'] = 'ok'
+      ..directResults['mac2.tailnet.ts.net:47800'] = 'ok'
+      ..servers['mac2.tailnet.ts.net:47800'] = server2;
+
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': '10.0.0.2',
+          'port': 47800,
+          'token': 'tok1',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+        },
+        {
+          'host': '192.168.1.50',
+          'port': 47800,
+          'token': 'tok2',
+          'tlsPin': pin2,
+          'deviceId': 'dev2',
+          'tunnelHost': 'mac2.tailnet.ts.net',
+          'tunnelPort': 47800,
+        },
+      ],
+    });
+
+    final c = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(1),
+    );
+    await c.start();
+    await _online(c);
+    expect(hostId(c.conn!), _pin);
+
+    final dialsBeforeProbe = dialer.dials.length;
+    await c.refreshHostReach();
+    expect(c.hostReach[pin2], 'online', reason: 'tunnel-reachable host without relay must be selectable');
+    expect(
+      dialer.dials.skip(dialsBeforeProbe),
+      ['direct 192.168.1.50:47800', 'direct mac2.tailnet.ts.net:47800'],
+      reason: 'never probes over relay',
+    );
+    expect(c.pairedHosts.firstWhere((h) => hostId(h) == pin2).host, '192.168.1.50');
+
+    await c.switchTo(pin2);
+    await _online(c, route: 'direct');
+    expect(hostId(c.conn!), pin2);
+    expect(c.route, 'direct');
+    await c.dispose();
+  });
+
+  test('refreshHostReach marks host offline when tunnel fails with PIN_MISMATCH', () async {
+    final pin2 = 'ef' * 32;
+    final server1 = _server();
+    final dialer = FakeDialer(server1)
+      ..directResults['10.0.0.2:47800'] = 'ok'
+      ..directResults['evil.example.com:47800'] = 'PIN_MISMATCH';
+
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': '10.0.0.2',
+          'port': 47800,
+          'token': 'tok1',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+        },
+        {
+          'host': '192.168.1.50',
+          'port': 47800,
+          'token': 'tok2',
+          'tlsPin': pin2,
+          'deviceId': 'dev2',
+          'tunnelHost': 'evil.example.com',
+          'tunnelPort': 47800,
+        },
+      ],
+    });
+
+    final c = NomiClient(
+      secrets: secrets,
+      cache: MemoryCache(),
+      dialer: dialer,
+      discover: () async => [],
+      random: Random(1),
+    );
+    await c.start();
+    await _online(c);
+
+    await c.refreshHostReach();
+    expect(c.hostReach[pin2], 'offline');
+    expect(c.pairedHosts.firstWhere((h) => hostId(h) == pin2).host, '192.168.1.50');
+    await c.dispose();
+  });
+
+  test('synced lanEndpoints provide multi-NIC LAN fallback before tunnel and relay', () async {
+    final server = _server();
+    server.handlers['hello'] = (_) => {
+          'protocol': 1,
+          'reachability': 'lan',
+          'tls': {'spkiSha256': _pin},
+          'advertisedHost': 'nomi.example.com',
+          'port': 47800,
+          'lanAddresses': ['10.0.0.2', '192.168.1.88'],
+          'lanPort': 47800,
+        };
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect((await _stored(c))!.lanEndpoints.map((e) => e.toString()), ['10.0.0.2:47800', '192.168.1.88:47800']);
+
+    dialer.directResults['10.0.0.2:47800'] = 'UNREACHABLE';
+    dialer.directResults['192.168.1.88:47800'] = 'ok';
+    final before = dialer.dials.length;
+    await c.pause();
+    c.resume();
+    await _online(c, route: 'direct');
+    expect(dialer.dials.skip(before), ['direct 10.0.0.2:47800', 'direct 192.168.1.88:47800']);
+    expect(c.conn!.host, '192.168.1.88');
+    await c.dispose();
+  });
+
+  test('pairing over tunnel still prefers known LAN endpoints when back on the LAN', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['192.168.1.30:47800'] = 'ok';
+    final secrets = MemorySecretStore();
+    secrets.values[storageKey] = jsonEncode({
+      'v': 2,
+      'current': _pin,
+      'hosts': [
+        {
+          'host': 'nomi.example.com',
+          'port': 47800,
+          'token': 'tok',
+          'tlsPin': _pin,
+          'deviceId': 'dev1',
+          'tunnelHost': 'nomi.example.com',
+          'tunnelPort': 47800,
+          'lanEndpoints': [
+            {'host': '192.168.1.30', 'port': 47800},
+          ],
+          'relay': {'key': _relayKey, 'mailbox': _mailbox, 'url': 'wss://relay.example'},
+        }
+      ],
+    });
+    final c = NomiClient(secrets: secrets, cache: MemoryCache(), dialer: dialer, discover: () async => []);
+    await c.start();
+    await _online(c, route: 'direct');
+    expect(dialer.dials, ['direct 192.168.1.30:47800']);
+    expect(c.conn!.host, '192.168.1.30');
+    await c.dispose();
+  });
+
+  test('relay.updated updates stored relay endpoint live', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer);
+    server.push('relay.updated', {
+      'enabled': true,
+      'url': 'wss://new-relay.example',
+      'accessSecret': 'sec-99',
+      'mailbox': _mailbox,
+    });
+    await _untilStored(c, (info) => info?.relay?.url == 'wss://new-relay.example');
+    expect((await _stored(c))!.relay!.access, 'sec-99');
+
+    server.push('relay.updated', {'enabled': false, 'mailbox': _mailbox});
+    await _untilStored(c, (info) => info?.relay?.url == '');
+    await c.dispose();
+  });
+
+  test('make-before-break upgrade switches from relay to direct LAN without dropping when reachable', () async {
+    final server = _server();
+    final dialer = FakeDialer(server);
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect(c.route, 'relay');
+
+    // Still off-LAN: manual tryDirectUpgrade keeps the active relay link untouched.
+    final failed = await c.tryDirectUpgrade();
+    expect(failed, isFalse);
+    expect(c.phase, Phase.online);
+    expect(c.route, 'relay');
+
+    // Back on LAN: Wi-Fi transition / tryDirectUpgrade swaps onto direct seamlessly.
+    final phases = <Phase>[];
+    c.changed.listen(() => phases.add(c.phase));
+    dialer.directResults['10.0.0.2:47800'] = 'ok';
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await _online(c, route: 'direct');
+    expect(phases, isNot(contains(Phase.offline)), reason: 'make-before-break must not flash offline');
+    expect(server.links.first.isClosed, isTrue, reason: 'old relay link is closed after swap');
+    await c.dispose();
+  });
+
+  test('onNetworkChanged probes active direct link and wakes exhausted offline retries', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    final c = await _paired(server, dialer, relayUrl: 'wss://relay.example');
+    expect(c.route, 'direct');
+
+    // Healthy direct link stays connected on network event.
+    final callsBefore = server.calls.length;
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(server.calls.skip(callsBefore), contains('hello'));
+    expect(c.phase, Phase.online);
+    expect(c.route, 'direct');
+
+    // Stale direct link fails hello probe -> immediately drops and falls back to relay.
+    server.handlers['hello'] = (_) => throw RpcError('TIMEOUT', 'stale');
+    dialer.directResults['10.0.0.2:47800'] = 'UNREACHABLE';
+    c.onNetworkChanged(hasNetwork: false);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    server.handlers['hello'] = (_) => {'protocol': 1, 'reachability': 'relay', 'tls': {'spkiSha256': _pin}};
+    await _online(c, route: 'relay');
+
+    // Offline with exhausted retries wakes immediately when network returns.
+    dialer.relayResult = 'UNREACHABLE';
+    await c.pause();
+    c.resume();
+    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    while ((c.phase != Phase.offline || c.nextRetry != null) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(c.phase, Phase.offline);
+    expect(c.nextRetry, isNull, reason: 'retries exhausted before network recovery');
+
+    dialer.directResults['10.0.0.2:47800'] = 'ok';
+    c.onNetworkChanged(hasNetwork: true, isLocalTransport: true);
+    await _online(c, route: 'direct');
+    await c.dispose();
+  });
+
+  test('session.update idle finalizes partial bubble and subsequent final message replaces it without duplicating', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.history'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'running'},
+          'events': [
+            {'id': 'u1', 'role': 'user', 'text': 'hi'},
+            {
+              'id': 'partial-c:a',
+              'role': 'assistant',
+              'text': '',
+              'partial': true,
+              'trace': [
+                {'id': 'live-thinking', 'kind': 'thinking', 'detail': '思考中...', 'status': 'running'},
+              ],
+            },
+          ],
+          'approvals': [],
+          'watermark': 10,
+        };
+    server.handlers['sessions.subscribe'] = (p) => {
+          'session': {'id': 'c:a', 'status': 'running'},
+          'watermark': 10,
+          'approvals': [],
+          'replay': [],
+        };
+    final c = await _paired(server, dialer);
+    final s = await c.openSession('c:a');
+    await _settle();
+    expect(s.messages.last.partial, isTrue);
+
+    // PC finishes: session.update(idle) arrives first -> partial bubble stops spinning immediately
+    server.push('session.update', {
+      'sessionId': 'c:a',
+      'seq': 11,
+      'kind': 'conversation',
+      'title': 'T',
+      'status': 'idle',
+    });
+    await _settle();
+    expect(s.summary?.status, SessionStatus.idle);
+    expect(s.messages.last.partial, isFalse);
+
+    // Final assistant message arrives with its persisted ID -> replaces finalized partial-c:a in place
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 12,
+      'message': {'id': 'm_final_1', 'role': 'assistant', 'text': '完整回复', 'partial': false},
+    });
+    await _settle();
+    expect(s.messages.length, 2);
+    expect(s.messages.last.id, 'm_final_1');
+    expect(s.messages.last.text, '完整回复');
+    expect(s.messages.last.partial, isFalse);
+
+    // Next turn must not overwrite m_final_1
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 13,
+      'message': {'id': 'u2', 'role': 'user', 'text': 'next'},
+    });
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'seq': 14,
+      'message': {'id': 'm_final_2', 'role': 'assistant', 'text': '第二轮回复', 'partial': false},
+    });
+    await _settle();
+    expect(s.messages.map((m) => m.id), ['u1', 'm_final_1', 'u2', 'm_final_2']);
+    await c.dispose();
+  });
+
+  test('applySubscribe ignores stale replay session.update below watermark and finalizes partial when idle', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.history'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'running'},
+          'events': [
+            {'id': 'u1', 'role': 'user', 'text': 'hi'},
+            {'id': 'partial-c:a', 'role': 'assistant', 'text': '半截', 'partial': true},
+          ],
+          'approvals': [],
+          'watermark': 10,
+        };
+    server.handlers['sessions.subscribe'] = (p) => {
+          'session': {'id': 'c:a', 'title': 'T', 'status': 'idle'},
+          'watermark': 12,
+          'approvals': [],
+          'replay': [
+            {
+              'type': 'session.update',
+              'sessionId': 'c:a',
+              'seq': 11,
+              'kind': 'conversation',
+              'title': 'T',
+              'status': 'running',
+            },
+          ],
+        };
+    final c = await _paired(server, dialer);
+    final s = await c.openSession('c:a');
+    await _settle();
+    expect(s.summary?.status, SessionStatus.idle);
+    expect(s.messages.last.partial, isFalse);
+    await c.dispose();
+  });
+
+  test('SessionSummary preserves lastMessage and live non-partial session.message updates list preview', () async {
+    final server = _server();
+    final dialer = FakeDialer(server)..directResults['10.0.0.2:47800'] = 'ok';
+    server.handlers['sessions.list'] = (_) => {
+          'sessions': [
+            {
+              'id': 'c:a',
+              'kind': 'conversation',
+              'title': '项目重构',
+              'status': 'idle',
+              'backend': 'nomi',
+              'updatedAt': 10,
+              'lastMessage': '初始回答',
+              'lastMessageRole': 'assistant',
+            },
+          ],
+        };
+    final c = await _paired(server, dialer);
+    await _settle();
+    expect(c.sessions.single.lastMessage, '初始回答');
+    expect(c.sessions.single.lastMessageRole, 'assistant');
+
+    // session.update without lastMessage retains previous preview rather than clearing it
+    server.push('session.update', {
+      'sessionId': 'c:a',
+      'id': 'c:a',
+      'kind': 'conversation',
+      'title': '项目重构',
+      'status': 'running',
+      'backend': 'nomi',
+      'updatedAt': 11,
+    });
+    await _settle();
+    expect(c.sessions.single.lastMessage, '初始回答');
+
+    // final session.message updates lastMessage & role immediately
+    server.push('session.message', {
+      'sessionId': 'c:a',
+      'message': {
+        'id': 'm-final',
+        'role': 'assistant',
+        'text': '已经全部改好了\n请查看结果',
+        'timestamp': 20,
+      },
+    });
+    await _settle();
+    expect(c.sessions.single.lastMessage, '已经全部改好了 请查看结果');
+    expect(c.sessions.single.lastMessageRole, 'assistant');
+    expect(c.sessions.single.updatedAt, 20);
+    await c.dispose();
+  });
+
+  test('reconnects quickly via concurrent relay when last connected route was relay and direct is slow', () async {
+    final server = _server();
+    final slowDirectDialer = _SlowDirectDialer(server, directDelay: const Duration(milliseconds: 650));
+    final c = await _paired(server, slowDirectDialer, relayUrl: 'wss://relay.example');
+    await _online(c, route: 'relay');
+
+    await c.pause();
+    expect(c.phase, Phase.offline);
+
+    final sw = Stopwatch()..start();
+    c.resume();
+    await _online(c, route: 'relay');
+    sw.stop();
+    expect(sw.elapsedMilliseconds, lessThan(500));
+    await c.dispose();
+  });
+}
+
+class _SlowDirectDialer extends FakeDialer {
+  _SlowDirectDialer(super.server, {required this.directDelay});
+  final Duration directDelay;
+
+  @override
+  Future<Link> direct({required String host, required int port, required String pin, String? token}) async {
+    await Future<void>.delayed(directDelay);
+    return super.direct(host: host, port: port, pin: pin, token: token);
+  }
 }

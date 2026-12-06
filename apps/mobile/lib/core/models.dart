@@ -4,10 +4,34 @@ import 'dart:io';
 
 import 'b64.dart';
 
+export 'board_models.dart';
+
 final _pinRe = RegExp(r'^[0-9a-f]{64}$');
 final _relayKeyRe = RegExp(r'^[A-Za-z0-9_-]{43}$');
 final _mailboxRe = RegExp(r'^[A-Za-z0-9_-]{22}$');
 final _accessRe = RegExp(r'^[A-Za-z0-9._~-]{1,256}$');
+
+/// Returns true when [host] is an RFC 1918 IPv4 or ULA/link-local IPv6 literal.
+bool isPrivateLanHost(String host) {
+  var h = host.trim();
+  if (h.startsWith('[') && h.endsWith(']')) {
+    h = h.substring(1, h.length - 1);
+  }
+  final ip = InternetAddress.tryParse(h);
+  if (ip == null) return false;
+  final raw = ip.rawAddress;
+  if (ip.type == InternetAddressType.IPv4 && raw.length == 4) {
+    return raw[0] == 10 ||
+        (raw[0] == 172 && raw[1] >= 16 && raw[1] <= 31) ||
+        (raw[0] == 192 && raw[1] == 168);
+  }
+  if (ip.type == InternetAddressType.IPv6 && raw.length == 16) {
+    final isUla = (raw[0] & 0xfe) == 0xfc;
+    final isLinkLocal = raw[0] == 0xfe && (raw[1] & 0xc0) == 0x80;
+    return isUla || isLinkLocal;
+  }
+  return false;
+}
 
 /// Normalises an SPKI SHA-256 pin to lowercase hex, or '' when it is not one.
 String cleanPin(Object? v) {
@@ -125,6 +149,7 @@ class ConnInfo {
     this.pairedAt = 0,
     this.relay,
     this.tunnel,
+    this.lanEndpoints = const [],
   });
   final String host;
   final int port;
@@ -141,6 +166,21 @@ class ConnInfo {
   /// LAN address used for pairing and mDNS): the phone tries it after the saved address and mDNS,
   /// before the relay.
   final Endpoint? tunnel;
+
+  /// Additional LAN endpoints reported by the desktop over authenticated `hello` / `hello.lan`.
+  final List<Endpoint> lanEndpoints;
+
+  static List<Endpoint> _parseEndpoints(Object? raw) {
+    if (raw is! List) return const [];
+    final seen = <String>{};
+    final out = <Endpoint>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final ep = Endpoint.parse(item['host'], item['port']);
+      if (ep != null && seen.add(ep.key)) out.add(ep);
+    }
+    return List.unmodifiable(out);
+  }
 
   static ConnInfo? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -161,6 +201,7 @@ class ConnInfo {
       pairedAt: j['pairedAt'] is int ? j['pairedAt'] as int : 0,
       relay: RelayCreds.fromJson(j['relay']),
       tunnel: Endpoint.parse(j['tunnelHost'], j['tunnelPort']),
+      lanEndpoints: _parseEndpoints(j['lanEndpoints']),
     );
   }
 
@@ -176,6 +217,8 @@ class ConnInfo {
         'relay': relay?.toJson(),
         if (tunnel != null) 'tunnelHost': tunnel!.host,
         if (tunnel != null) 'tunnelPort': tunnel!.port,
+        if (lanEndpoints.isNotEmpty)
+          'lanEndpoints': lanEndpoints.map((e) => {'host': e.host, 'port': e.port}).toList(),
       };
 
   ConnInfo copyWith({
@@ -185,6 +228,7 @@ class ConnInfo {
     bool clearRelay = false,
     Endpoint? tunnel,
     bool clearTunnel = false,
+    List<Endpoint>? lanEndpoints,
   }) =>
       ConnInfo(
         host: host ?? this.host,
@@ -197,22 +241,42 @@ class ConnInfo {
         pairedAt: pairedAt,
         relay: clearRelay ? null : (relay ?? this.relay),
         tunnel: clearTunnel ? null : (tunnel ?? this.tunnel),
+        lanEndpoints: lanEndpoints ?? this.lanEndpoints,
       );
 }
 
-/// `nomi-phone://pair#<base64url(JSON {v,host,port,secret,hostname,tls:{spkiSha256}})>`.
+/// Optional one-time relay info carried by a pairing link when the computer has a relay enabled.
+class PairRelay {
+  const PairRelay({required this.url, this.access = ''});
+  final String url;
+  final String access;
+
+  static PairRelay? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final url = isRelayUrl(j['url']) ? j['url'] as String : '';
+    final access = '${j['access'] ?? ''}';
+    if (url.isEmpty) return null;
+    if (access.isNotEmpty && !_accessRe.hasMatch(access)) return null;
+    return PairRelay(url: url, access: access);
+  }
+}
+
+/// `nomi-phone://pair#<base64url(JSON {v,host,port,secret,hostname,tls:{spkiSha256},relay?})>`.
 class PairLink {
-  const PairLink(
-      {required this.host,
-      required this.port,
-      required this.secret,
-      this.hostname = '',
-      this.tlsPin = ''});
+  const PairLink({
+    required this.host,
+    required this.port,
+    required this.secret,
+    this.hostname = '',
+    this.tlsPin = '',
+    this.relay,
+  });
   final String host;
   final int port;
   final String secret;
   final String hostname;
   final String tlsPin;
+  final PairRelay? relay;
 
   /// null = not a pairing link; throws FormatException when it is one but is broken.
   /// Never echoes the link (it is a one-time password).
@@ -250,6 +314,7 @@ class PairLink {
       secret: secret,
       hostname: p['hostname'] is String ? p['hostname'] as String : '',
       tlsPin: cleanPin(tls is Map ? tls['spkiSha256'] : null),
+      relay: PairRelay.fromJson(p['relay']),
     );
   }
 }
@@ -277,7 +342,13 @@ class SessionSummary {
     this.projectId = '',
     this.projectName = '',
     this.updatedAt = 0,
+    this.lastMessage = '',
+    this.lastMessageRole = '',
     this.pendingApprovals = 0,
+    this.swarmActive = false,
+    this.swarmWorkers = 0,
+    this.joinable = false,
+    this.unreadSwarmNotes = 0,
   });
   final String id;
   final String kind;
@@ -290,7 +361,13 @@ class SessionSummary {
   final String projectId;
   final String projectName;
   final int updatedAt;
+  final String lastMessage;
+  final String lastMessageRole;
   final int pendingApprovals;
+  final bool swarmActive;
+  final int swarmWorkers;
+  final bool joinable;
+  final int unreadSwarmNotes;
 
   bool get needsYou => status == SessionStatus.waitingApproval || pendingApprovals > 0;
 
@@ -306,7 +383,13 @@ class SessionSummary {
     String? projectId,
     String? projectName,
     int? updatedAt,
+    String? lastMessage,
+    String? lastMessageRole,
     int? pendingApprovals,
+    bool? swarmActive,
+    int? swarmWorkers,
+    bool? joinable,
+    int? unreadSwarmNotes,
   }) =>
       SessionSummary(
         id: id ?? this.id,
@@ -320,7 +403,13 @@ class SessionSummary {
         projectId: projectId ?? this.projectId,
         projectName: projectName ?? this.projectName,
         updatedAt: updatedAt ?? this.updatedAt,
+        lastMessage: lastMessage ?? this.lastMessage,
+        lastMessageRole: lastMessageRole ?? this.lastMessageRole,
         pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+        swarmActive: swarmActive ?? this.swarmActive,
+        swarmWorkers: swarmWorkers ?? this.swarmWorkers,
+        joinable: joinable ?? this.joinable,
+        unreadSwarmNotes: unreadSwarmNotes ?? this.unreadSwarmNotes,
       );
 
   static SessionSummary? fromJson(Object? j) {
@@ -337,7 +426,13 @@ class SessionSummary {
       projectId: '${j['projectId'] ?? ''}',
       projectName: '${j['projectName'] ?? ''}',
       updatedAt: _int(j['updatedAt']),
+      lastMessage: '${j['lastMessage'] ?? ''}',
+      lastMessageRole: '${j['lastMessageRole'] ?? ''}',
       pendingApprovals: _int(j['pendingApprovals']),
+      swarmActive: j['swarmActive'] == true,
+      swarmWorkers: _int(j['swarmWorkers']),
+      joinable: j['joinable'] == true,
+      unreadSwarmNotes: _int(j['unreadSwarmNotes']),
     );
   }
 
@@ -353,7 +448,13 @@ class SessionSummary {
         if (projectId.isNotEmpty) 'projectId': projectId,
         if (projectName.isNotEmpty) 'projectName': projectName,
         'updatedAt': updatedAt,
+        if (lastMessage.isNotEmpty) 'lastMessage': lastMessage,
+        if (lastMessageRole.isNotEmpty) 'lastMessageRole': lastMessageRole,
         'pendingApprovals': pendingApprovals,
+        if (swarmActive) 'swarmActive': true,
+        if (swarmWorkers > 0) 'swarmWorkers': swarmWorkers,
+        if (joinable) 'joinable': true,
+        if (unreadSwarmNotes > 0) 'unreadSwarmNotes': unreadSwarmNotes,
       };
 }
 
@@ -1337,6 +1438,217 @@ class QuotaRefreshResult {
     return QuotaRefreshResult(
       entries: parseQuotaEntries(j['entries']),
       tools: tools,
+    );
+  }
+}
+
+class ContextCategory {
+  const ContextCategory({required this.key, this.tokens = 0});
+  final String key;
+  final int tokens;
+
+  static ContextCategory? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final k = '${j['key'] ?? ''}'.trim();
+    if (k.isEmpty) return null;
+    return ContextCategory(key: k, tokens: _int(j['tokens']));
+  }
+}
+
+String formatTokenCount(int n) {
+  if (n <= 0) return '0';
+  if (n >= 1000000) {
+    final v = n / 1000000.0;
+    return v >= 10 ? '${v.round()}M' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
+  }
+  if (n >= 1000) {
+    final v = n / 1000.0;
+    return v >= 100 ? '${v.round()}K' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}K';
+  }
+  return '$n';
+}
+
+String formatContextWindow(int n) {
+  if (n <= 0) return '0';
+  if (n >= 1000000) {
+    final v = n / 1000000.0;
+    return v == v.roundToDouble() ? '${v.round()}M' : '${v.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}M';
+  }
+  if (n >= 1000) {
+    return '${(n / 1000).round()}K';
+  }
+  return '$n';
+}
+
+class SessionContext {
+  const SessionContext({
+    this.available = false,
+    this.usedTokens = 0,
+    this.windowTokens = 262144,
+    this.percent = 0,
+    this.overWindow = false,
+    this.basis = 'estimate',
+    this.windowSource = 'default',
+    this.windowWidened = false,
+    this.cacheHitPct,
+    this.model = '',
+    this.backend = '',
+    this.messageCount = 0,
+    this.compacted = false,
+    this.categories = const [],
+  });
+
+  final bool available;
+  final int usedTokens;
+  final int windowTokens;
+  final int percent;
+  final bool overWindow;
+  final String basis; // actual | estimate
+  final String windowSource; // reported | table | default
+  final bool windowWidened;
+  final int? cacheHitPct;
+  final String model;
+  final String backend;
+  final int messageCount;
+  final bool compacted;
+  final List<ContextCategory> categories;
+
+  bool get isHigh => overWindow || percent >= 90;
+  bool get isMid => !isHigh && percent >= 70;
+
+  static final _cjkRe = RegExp(r'[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef\u3040-\u30ff]');
+  static const _compactPrefix = 'This session is being continued from a previous conversation';
+  static const _windowTiers = [128000, 200000, 256000, 400000, 1000000];
+  static final _windowRules = <(RegExp, int)>[
+    (RegExp(r'\[1m\]|[-_]1m\b|gpt-4\.1|gemini|opus-5|sonnet-5', caseSensitive: false), 1000000),
+    (RegExp(r'claude|opus|sonnet|haiku', caseSensitive: false), 200000),
+    (RegExp(r'gpt-5|codex|\bo[134]\b', caseSensitive: false), 400000),
+    (RegExp(r'grok-4|grok-code|grok-3|kimi', caseSensitive: false), 256000),
+    (RegExp(r'qwen|gpt-4o|gpt-4', caseSensitive: false), 128000),
+  ];
+
+  static int estimateTextTokens(String text) {
+    if (text.isEmpty) return 0;
+    var cjk = 0;
+    var other = 0;
+    for (final rune in text.runes) {
+      final ch = String.fromCharCode(rune);
+      if (_cjkRe.hasMatch(ch)) {
+        cjk++;
+      } else {
+        other++;
+      }
+    }
+    return cjk + ((other + 3) ~/ 4);
+  }
+
+  static SessionContext estimateLocal({
+    required List<HistoryMessage> messages,
+    String model = '',
+    String backend = '',
+  }) {
+    var start = 0;
+    var compacted = false;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role == 'user' && messages[i].text.trimLeft().startsWith(_compactPrefix)) {
+        start = i;
+        compacted = true;
+        break;
+      }
+    }
+    final active = messages.sublist(start);
+    var userTok = 0;
+    var assistantTok = 0;
+    var toolsTok = 0;
+    var thinkingTok = 0;
+
+    for (final m in active) {
+      final t = estimateTextTokens(m.text);
+      if (m.role == 'user') {
+        userTok += t;
+      } else {
+        assistantTok += t;
+      }
+      for (final tr in m.trace) {
+        switch (tr.kind) {
+          case 'thinking':
+            thinkingTok += estimateTextTokens('${tr.detail} ${tr.output}');
+          default:
+            toolsTok += estimateTextTokens('${tr.name} ${tr.title} ${tr.detail} ${tr.input} ${tr.output}');
+        }
+      }
+    }
+
+    final used = userTok + assistantTok + toolsTok + thinkingTok;
+    var win = 262144;
+    var winSource = 'default';
+    if (model.trim().isNotEmpty) {
+      for (final (re, size) in _windowRules) {
+        if (re.hasMatch(model)) {
+          win = size;
+          winSource = 'table';
+          break;
+        }
+      }
+    }
+    var widened = false;
+    if (used > win) {
+      widened = true;
+      var next = 0;
+      for (final tier in _windowTiers) {
+        if (tier >= used) {
+          next = tier;
+          break;
+        }
+      }
+      win = next > 0 ? next : ((used + 99999) ~/ 100000) * 100000;
+    }
+    final pct = (active.isEmpty && used == 0) || win <= 0 ? 0 : ((used / win) * 100).round().clamp(0, 100);
+    final cats = <ContextCategory>[
+      if (userTok > 0) ContextCategory(key: 'user', tokens: userTok),
+      if (assistantTok > 0) ContextCategory(key: 'assistant', tokens: assistantTok),
+      if (toolsTok > 0) ContextCategory(key: 'tools', tokens: toolsTok),
+      if (thinkingTok > 0) ContextCategory(key: 'thinking', tokens: thinkingTok),
+    ];
+
+    return SessionContext(
+      available: true,
+      usedTokens: used,
+      windowTokens: win,
+      percent: pct,
+      overWindow: win > 0 && used > win,
+      basis: 'estimate',
+      windowSource: winSource,
+      windowWidened: widened,
+      model: model,
+      backend: backend,
+      messageCount: active.length,
+      compacted: compacted,
+      categories: cats,
+    );
+  }
+
+  factory SessionContext.fromJson(Object? j) {
+    if (j is! Map) return const SessionContext();
+    final rawPct = j['cacheHitPct'];
+    return SessionContext(
+      available: j['available'] == true,
+      usedTokens: _int(j['usedTokens']),
+      windowTokens: _int(j['windowTokens']),
+      percent: _int(j['percent']).clamp(0, 100),
+      overWindow: j['overWindow'] == true,
+      basis: '${j['basis'] ?? 'estimate'}',
+      windowSource: '${j['windowSource'] ?? 'default'}',
+      windowWidened: j['windowWidened'] == true,
+      cacheHitPct: rawPct is num ? rawPct.round().clamp(0, 100) : null,
+      model: '${j['model'] ?? ''}',
+      backend: '${j['backend'] ?? ''}',
+      messageCount: _int(j['messageCount']),
+      compacted: j['compacted'] == true,
+      categories: (j['categories'] as List? ?? const [])
+          .map(ContextCategory.fromJson)
+          .whereType<ContextCategory>()
+          .toList(),
     );
   }
 }

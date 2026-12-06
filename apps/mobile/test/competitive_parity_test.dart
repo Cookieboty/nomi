@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nomi_mobile/core/errors.dart';
 import 'package:nomi_mobile/core/models.dart';
 import 'package:nomi_mobile/platform/live_activity.dart';
 import 'package:nomi_mobile/platform/speech.dart';
@@ -47,10 +48,22 @@ void main() {
       expect(ctrl.state.canQuickApprove, isTrue);
       expect(calls.where((c) => c.method == 'sync'), isNotEmpty);
 
-      // Simulating viewing the same session sets activeSessionId async.
+      // Viewing the same session while the workbench is visible must quiet the island
+      // (desktop ShouldShow): end native Live Activity / Dynamic Island / 流体云.
       ctrl.setActiveSession('c:b');
       await settle(t);
       expect(ctrl.activeSessionId, 'c:b');
+      expect(ctrl.state.active, isFalse, reason: 'quiet while viewing the approval session');
+      expect(calls.where((c) => c.method == 'end'), isNotEmpty);
+
+      // Backgrounding the app (workbench hidden) must allow the island again even if
+      // activeSessionId is still that session — matches desktop islandScreenOf.
+      calls.clear();
+      ctrl.setWorkbenchVisible(false);
+      await settle(t);
+      expect(ctrl.state.active, isTrue);
+      expect(ctrl.state.sessionId, 'c:b');
+      expect(calls.where((c) => c.method == 'sync'), isNotEmpty);
 
       // Disabling liveIsland ends platform Live Activity cleanly.
       await h.prefs.setLiveIsland(false);
@@ -233,6 +246,10 @@ void main() {
       await settle(t, 14);
 
       // 1) Approve Plan with acceptEdits
+      final rejectRect = t.getRect(find.byKey(const Key('approval-reject')));
+      final approveRect = t.getRect(find.byKey(const Key('approval-approve')));
+      expect(rejectRect.height, moreOrLessEquals(approveRect.height, epsilon: 0.1));
+      expect(approveRect.height, lessThanOrEqualTo(40.0));
       expect(find.byKey(const Key('plan-mode-auto')), findsOneWidget);
       await t.tap(find.byKey(const Key('plan-mode-auto')));
       await settle(t);
@@ -479,7 +496,9 @@ void main() {
 
       final h = await boot(t, server: srv);
 
-      // Search box filters sessions live
+      // Search box opens from header toggle and filters sessions live
+      await t.tap(find.byKey(const Key('session-search-toggle')));
+      await settle(t);
       await t.enterText(find.byKey(const Key('session-search')), 'Beta');
       await settle(t);
       expect(find.text('Beta Docs'), findsOneWidget);
@@ -487,6 +506,9 @@ void main() {
       await t.tap(find.byKey(const Key('session-search-clear')));
       await settle(t);
       expect(find.text('Alpha Fix'), findsOneWidget);
+      await t.tap(find.byKey(const Key('session-search-cancel')));
+      await settle(t);
+      expect(find.byKey(const Key('session-search')), findsNothing);
 
       // Project filter pill filters by projectId
       await t.tap(find.byKey(const Key('project-filter-p1')));
@@ -496,16 +518,97 @@ void main() {
       await t.tap(find.byKey(const Key('project-filter-all')));
       await settle(t);
 
-      // Creating session with api allows explicit project-option-none
+      // Creating session with api allows explicit project-option-none after expanding picker
       await t.tap(find.byKey(const Key('new-session')));
       await settle(t, 12);
+      expect(find.byKey(const Key('project-option-none')), findsNothing);
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
       expect(find.byKey(const Key('project-option-none')), findsOneWidget);
       await t.tap(find.byKey(const Key('project-option-none')));
       await settle(t);
+      expect(find.byKey(const Key('project-option-none')), findsNothing);
       await t.tap(find.byKey(const Key('runtime-confirm')));
       await settle(t, 14);
       expect(created, hasLength(1));
       expect(created.first.containsKey('projectId'), isFalse);
+
+      await h.close(t);
+    });
+
+    testWidgets('selecting a project filter creates an empty session directly for that project', (t) async {
+      final created = <Map<String, dynamic>>[];
+      final srv = fakeComputer();
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {
+                'id': 'c:1',
+                'kind': 'conversation',
+                'title': 'Alpha Fix',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': 'p1',
+                'projectName': 'Repo A',
+                'updatedAt': 1000,
+              },
+              {
+                'id': 'c:2',
+                'kind': 'conversation',
+                'title': 'Beta Docs',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': 'p2',
+                'projectName': 'Repo B',
+                'updatedAt': 900,
+              },
+            ],
+          };
+      srv.handlers['sessions.create'] = (p) {
+        created.add(Map<String, dynamic>.from(p));
+        return {
+          'session': {
+            'id': 'c:direct-p1',
+            'kind': 'conversation',
+            'title': '',
+            'status': 'idle',
+            'backend': 'api',
+            'projectId': 'p1',
+            'projectName': 'Repo A',
+            'updatedAt': 2000,
+          },
+        };
+      };
+      srv.handlers['sessions.history'] = (p) => {
+            'session': {
+              'id': p['sessionId'],
+              'kind': 'conversation',
+              'title': '',
+              'status': 'idle',
+              'backend': 'api',
+              'projectId': 'p1',
+              'projectName': 'Repo A',
+              'updatedAt': 2000,
+            },
+            'events': [],
+            'approvals': [],
+            'watermark': 0,
+          };
+      srv.handlers['sessions.subscribe'] = (p) => {'session': {'id': p['sessionId']}, 'watermark': 0};
+
+      final h = await boot(t, server: srv);
+
+      await t.tap(find.byKey(const Key('project-filter-p1')));
+      await settle(t);
+
+      await t.tap(find.byKey(const Key('new-session')));
+      await settle(t, 14);
+
+      expect(find.byKey(const Key('new-session-sheet')), findsNothing);
+      expect(created, hasLength(1));
+      expect(created.first['backend'], 'api');
+      expect(created.first['projectId'], 'p1');
+      expect(created.first.containsKey('title'), isFalse);
+      expect(find.byKey(const Key('composer')), findsOneWidget);
 
       await h.close(t);
     });
@@ -783,6 +886,14 @@ void main() {
       expect(find.byKey(const Key('user-question-card')), findsOneWidget);
       expect(find.text('地点'), findsOneWidget);
       expect(find.text('北京'), findsOneWidget);
+      final skipRect = t.getRect(find.byKey(const Key('question-skip')));
+      final submitRect = t.getRect(find.byKey(const Key('question-submit')));
+      expect(skipRect.height, moreOrLessEquals(submitRect.height, epsilon: 0.1));
+      expect(submitRect.height, lessThanOrEqualTo(40.0));
+      final cardRect = t.getRect(find.byKey(const Key('user-question-card')));
+      final detailsRect = t.getRect(find.byKey(const Key('question-details-field')));
+      expect(detailsRect.top, greaterThanOrEqualTo(cardRect.top));
+      expect(detailsRect.bottom, lessThanOrEqualTo(submitRect.top));
       await t.tap(find.byKey(const Key('question-option-bj')));
       await settle(t);
       await t.enterText(find.byKey(const Key('question-details-field')), '含明天预报');
@@ -944,6 +1055,205 @@ void main() {
 
       await h.close(t);
     });
+
+    testWidgets('FolderBrowserSheet defaults to compact saved projects list and switches cleanly to browse mode', (t) async {
+      final setProjCalls = <Map<String, dynamic>>[];
+      var currentProjectId = '';
+      var currentProjectName = '';
+
+      final srv = fakeComputer();
+      srv.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {
+                'id': 'c:m',
+                'kind': 'conversation',
+                'title': 'Folder Test Chat',
+                'status': 'idle',
+                'backend': 'api',
+                'projectId': currentProjectId,
+                'projectName': currentProjectName,
+                'updatedAt': 2000,
+              },
+            ],
+          };
+      srv.handlers['workspace.dirs'] = (p) {
+        final reqPath = '${p['path'] ?? ''}';
+        if (reqPath == '/Users/alice/work') {
+          return {
+            'currentPath': '/Users/alice/work',
+            'displayPath': '~/work',
+            'parentPath': '/Users/alice',
+            'canSelect': true,
+            'shortcuts': [
+              {'name': 'code', 'path': '/Users/alice/code', 'kind': 'home'},
+              {'name': 'work', 'path': '/Users/alice/work', 'kind': 'folder'},
+            ],
+            'projects': [
+              {'id': 'p1', 'name': 'nomi-ai', 'folder': '/Users/alice/code/nomi-ai'},
+              {'id': 'p2', 'name': 'docs', 'folder': '/Users/alice/work/docs'},
+            ],
+            'entries': [
+              {'name': 'work-repo', 'path': '/Users/alice/work/work-repo', 'isGit': true},
+            ],
+          };
+        }
+        return {
+          'currentPath': '/Users/alice/code',
+          'displayPath': '~/code',
+          'parentPath': '/Users/alice',
+          'canSelect': false,
+          'shortcuts': [
+            {'name': 'code', 'path': '/Users/alice/code', 'kind': 'home'},
+            {'name': 'work', 'path': '/Users/alice/work', 'kind': 'folder'},
+          ],
+          'projects': [
+            {'id': 'p1', 'name': 'nomi-ai', 'folder': '/Users/alice/code/nomi-ai'},
+            {'id': 'p2', 'name': 'docs', 'folder': '/Users/alice/work/docs'},
+          ],
+          'entries': [
+            {'name': 'alpha-app', 'path': '/Users/alice/code/alpha-app', 'isGit': true},
+            {'name': 'beta-lib', 'path': '/Users/alice/code/beta-lib', 'isGit': false},
+          ],
+        };
+      };
+      srv.handlers['sessions.setProject'] = (p) {
+        setProjCalls.add(Map<String, dynamic>.from(p));
+        currentProjectId = '${p['projectId'] ?? ''}';
+        currentProjectName = currentProjectId == 'p1' ? 'nomi-ai' : 'docs';
+        return {
+          'session': {
+            'id': 'c:m',
+            'kind': 'conversation',
+            'title': 'Folder Test Chat',
+            'status': 'idle',
+            'backend': 'api',
+            'projectId': currentProjectId,
+            'projectName': currentProjectName,
+          },
+        };
+      };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('session-c:m')));
+      await settle(t, 12);
+
+      await t.tap(find.byKey(const Key('session-folder-pill')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('folder-browser-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('folder-tab-saved')), findsOneWidget);
+      expect(find.byKey(const Key('folder-saved-p1')), findsOneWidget);
+      expect(find.byKey(const Key('folder-saved-p2')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('folder-browser-sheet')),
+          matching: find.byWidgetPredicate(
+            (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+          ),
+        ),
+        findsNothing,
+      );
+
+      // 切换到浏览目录模式
+      await t.tap(find.byKey(const Key('folder-tab-browse')));
+      await settle(t, 8);
+      expect(find.byKey(const Key('folder-up-btn')), findsOneWidget);
+      expect(find.byKey(const Key('folder-shortcuts-menu')), findsOneWidget);
+      expect(find.byKey(const Key('folder-confirm-select')), findsOneWidget);
+      expect(find.byKey(const Key('folder-entry-alpha-app')), findsOneWidget);
+      expect(find.byKey(const Key('folder-entry-beta-lib')), findsOneWidget);
+
+      // 点击搜索图标按需展开过滤框并过滤目录
+      await t.tap(find.byKey(const Key('folder-search-toggle')));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('folder-filter-field')), 'beta');
+      await settle(t);
+      expect(find.byKey(const Key('folder-entry-alpha-app')), findsNothing);
+      expect(find.byKey(const Key('folder-entry-beta-lib')), findsOneWidget);
+
+      // 从快捷位置菜单切到 work 目录
+      await t.tap(find.byKey(const Key('folder-shortcuts-menu')));
+      await settle(t, 8);
+      await t.tap(find.byKey(const Key('folder-shortcut-work')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('folder-entry-work-repo')), findsOneWidget);
+
+      // 切回常用项目，点击直选一步完成绑定
+      await t.tap(find.byKey(const Key('folder-tab-saved')));
+      await settle(t, 8);
+      await t.tap(find.byKey(const Key('folder-saved-p1')));
+      await settle(t, 12);
+
+      expect(find.byKey(const Key('folder-browser-sheet')), findsNothing);
+      expect(setProjCalls.single['projectId'], 'p1');
+
+      await h.close(t);
+    });
+
+    testWidgets('context pill shows usage sheet, breakdown, compact action, and falls back when unsupported', (t) async {
+      final sent = <String>[];
+      final srv = fakeComputer();
+      srv.handlers['sessions.context'] = (_) => {
+            'available': true,
+            'usedTokens': 48200,
+            'windowTokens': 200000,
+            'percent': 24,
+            'basis': 'actual',
+            'windowSource': 'reported',
+            'cacheHitPct': 86,
+            'model': 'claude-sonnet-4',
+            'backend': 'claude',
+            'messageCount': 8,
+            'categories': [
+              {'key': 'system', 'tokens': 12000},
+              {'key': 'user', 'tokens': 8200},
+              {'key': 'assistant', 'tokens': 24000},
+              {'key': 'tools', 'tokens': 4000},
+            ],
+          };
+      srv.handlers['sessions.send'] = (p) {
+        sent.add('${p['text'] ?? ''}');
+        return {'ok': true};
+      };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      // Pill displays 24% from sessions.context
+      final pill = find.byKey(const Key('session-context-pill'));
+      expect(pill, findsOneWidget);
+      expect(find.descendant(of: pill, matching: find.text('24%')), findsOneWidget);
+
+      await t.tap(pill);
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsOneWidget);
+      expect(find.text('48.2K / 200K'), findsOneWidget);
+      expect(find.byKey(const Key('context-cache-hit-badge')), findsOneWidget);
+      expect(find.text('实时上报'), findsOneWidget);
+      expect(find.text('系统提示 / 工具 / 记忆'), findsOneWidget);
+
+      // Tapping compact button closes sheet and sends /compact
+      await t.tap(find.byKey(const Key('context-compact-action')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsNothing);
+      expect(sent, contains('/compact'));
+      await h.close(t);
+
+      // Fallback when host does not implement sessions.context (NOT_FOUND)
+      final fallbackSrv = fakeComputer();
+      fallbackSrv.handlers['sessions.context'] = (_) => throw RpcError('NOT_FOUND', 'unknown method');
+      final h2 = await boot(t, server: fallbackSrv);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      await t.tap(find.byKey(const Key('session-context-pill')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('session-context-sheet')), findsOneWidget);
+      expect(find.text('本地估算'), findsOneWidget);
+      await t.tap(find.byKey(const Key('context-sheet-close')));
+      await settle(t, 10);
+      await h2.close(t);
+    });
   });
 
   group('SpeechInputController unit checks', () {
@@ -952,6 +1262,36 @@ void main() {
       expect(await ctrl.isAvailable(), isFalse);
       final ok = await ctrl.start(onResult: (_, _) {});
       expect(ok, isFalse);
+      expect(ctrl.listening, isFalse);
+      ctrl.dispose();
+    });
+
+    test('forwards recorded WAV audio callback and stops listening', () async {
+      const ch = MethodChannel('test/speech_audio');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'start') return true;
+        if (call.method == 'stop') return null;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(ch, null));
+
+      final ctrl = SpeechInputController(channel: ch);
+      Uint8List? received;
+      final ok = await ctrl.start(
+        onResult: (_, _) {},
+        onAudio: (bytes) => received = bytes,
+      );
+      expect(ok, isTrue);
+      expect(ctrl.listening, isTrue);
+
+      final wav = Uint8List.fromList([0x52, 0x49, 0x46, 0x46]);
+      final callBytes = const StandardMethodCodec().encodeMethodCall(
+        MethodCall('onSpeechAudio', wav),
+      );
+      await messenger.handlePlatformMessage(ch.name, callBytes, (_) {});
+
+      expect(received, equals(wav));
       expect(ctrl.listening, isFalse);
       ctrl.dispose();
     });

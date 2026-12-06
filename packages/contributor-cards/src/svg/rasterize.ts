@@ -112,6 +112,33 @@ export async function rasterizeSvgToPng(
   }
 }
 
+/**
+ * 在用户点击手势的同步调用栈内立即发起剪贴板写入（兼容 Safari / WKWebView 对异步剪贴板的手势要求）：
+ * 优先直接向 ClipboardItem 传入 PNG Promise；仅当宿主同步抛 TypeError 不支持 Promise 值时才回退为等待 Blob 后写入。
+ */
+export async function copyPngToClipboard(renderPng: () => Promise<Blob>): Promise<void> {
+  const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+  if (!clipboard || typeof clipboard.write !== 'function' || typeof ClipboardItem !== 'function') {
+    throw new Error('Clipboard image write is unavailable.');
+  }
+  const pngPromise = Promise.resolve().then(renderPng);
+  // 防止宿主忽略或回退路径抛错前触发 UnhandledRejection
+  pngPromise.catch(() => undefined);
+
+  let item: ClipboardItem;
+  try {
+    item = new ClipboardItem({ 'image/png': pngPromise });
+  } catch (err) {
+    if (err instanceof TypeError) {
+      const blob = await pngPromise;
+      await clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      return;
+    }
+    throw err;
+  }
+  await clipboard.write([item]);
+}
+
 /** 触发浏览器文件下载，延迟回收 ObjectURL 以兼容 macOS WKWebView。 */
 export function triggerBlobDownload(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);

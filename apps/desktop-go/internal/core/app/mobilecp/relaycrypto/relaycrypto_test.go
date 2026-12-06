@@ -625,3 +625,31 @@ func TestErrorsDoNotLeakSecrets(t *testing.T) {
 		t.Fatalf("formatting a Session leaks secrets: %q", printed)
 	}
 }
+
+func TestDerivePairingKey(t *testing.T) {
+	if _, err := DerivePairingKey(""); !errors.Is(err, ErrKey) {
+		t.Fatalf("empty secret: want ErrKey, got %v", err)
+	}
+	k1, err := DerivePairingKey("pair-secret-vector-1")
+	if err != nil {
+		t.Fatalf("DerivePairingKey: %v", err)
+	}
+	k2, err := DerivePairingKey("pair-secret-vector-1")
+	if err != nil {
+		t.Fatalf("DerivePairingKey 2: %v", err)
+	}
+	if len(k1) != KeySize || !bytes.Equal(k1, k2) {
+		t.Fatalf("DerivePairingKey deterministic check failed: len=%d", len(k1))
+	}
+	k3, err := DerivePairingKey("pair-secret-vector-2")
+	if err != nil {
+		t.Fatalf("DerivePairingKey 3: %v", err)
+	}
+	if bytes.Equal(k1, k3) {
+		t.Fatal("different secrets must derive different pairing keys")
+	}
+	const wantB64 = "qGrn8_XRW_EFcxJ0GPpG8mksNRZRlABrKpL-7KTDxUc"
+	if got := base64.RawURLEncoding.EncodeToString(k1); got != wantB64 {
+		t.Fatalf("DerivePairingKey mismatch: got %q, want %q", got, wantB64)
+	}
+}

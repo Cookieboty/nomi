@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,9 +20,10 @@ import (
 
 const (
 	// MaxFileBytes caps individual snapshotted file size at 10 MiB to keep checkpoints fast and bounded.
-	MaxFileBytes int64 = 10 << 20
-	mainRef            = "refs/heads/main"
-	cpRefPrefix        = "refs/nomi-checkpoints/"
+	MaxFileBytes       int64 = 10 << 20
+	mainRef                  = "refs/heads/main"
+	cpRefPrefix              = "refs/nomi-checkpoints/"
+	excludedMetaPrefix       = "nomi-excluded-json:"
 )
 
 var defaultExclude = strings.Join([]string{
@@ -43,9 +45,21 @@ var safeTurnRe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
 // Store manages non-invasive workspace snapshots backed by isolated shadow git repositories.
 type Store struct {
-	root   string
-	mu     sync.Mutex
-	scopes map[string]*sync.Mutex
+	root         string
+	maxFileBytes int64
+	mu           sync.Mutex
+	scopes       map[string]*sync.Mutex
+}
+
+func (s *Store) maxBytes() int64 {
+	if s != nil && s.maxFileBytes > 0 {
+		return s.maxFileBytes
+	}
+	return MaxFileBytes
+}
+
+func isOversizedInfo(fi os.FileInfo, limit int64) bool {
+	return fi != nil && !fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 && fi.Size() > limit
 }
 
 // StatusResult describes how a workspace currently differs from a captured checkpoint.
@@ -273,12 +287,19 @@ func isNestedRepoDir(realRoot, rel string) bool {
 
 // expandNestedPaths：paths 里嵌套 git 仓库下的路径展开成工作区文件（不含仓库自己的 .git，含更深一层仓库的文件）；
 // 嵌套仓库的目录本身不进 index（git 会打印 Ignoring path）。positions 是路径在 paths 里的位置，展开项跟着原位置走。
-func expandNestedPaths(realRoot string, paths []string) (expanded []string, positions []int) {
+func expandNestedPaths(ctx context.Context, realRoot string, paths []string) (expanded []string, positions []int, err error) {
 	for i, rel := range paths {
+		if ctx != nil && ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
 		dir := strings.TrimSuffix(rel, "/")
 		for {
 			if isNestedRepoDir(realRoot, dir) {
-				for _, f := range workTreeFiles(realRoot, dir) {
+				files, wErr := workTreeFiles(ctx, realRoot, dir)
+				if wErr != nil {
+					return nil, nil, wErr
+				}
+				for _, f := range files {
 					expanded = append(expanded, f)
 					positions = append(positions, i)
 				}
@@ -291,14 +312,17 @@ func expandNestedPaths(realRoot string, paths []string) (expanded []string, posi
 			dir = next
 		}
 	}
-	return expanded, positions
+	return expanded, positions, nil
 }
 
 // workTreeFiles：嵌套仓库 root 下的工作区文件（相对工作区根的斜杠路径），排除该仓库自己的 .git 元数据与影子 git 的默认忽略项。
-func workTreeFiles(realRoot, root string) []string {
+func workTreeFiles(ctx context.Context, realRoot, root string) ([]string, error) {
 	base := filepath.Join(realRoot, filepath.FromSlash(root))
 	var out []string
-	_ = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
 			return nil
 		}
@@ -330,13 +354,22 @@ func workTreeFiles(realRoot, root string) []string {
 		}
 		return nil
 	})
-	return out
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Capture creates an isolated workspace snapshot before an agent turn and binds it to turnID.
 func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot string) (string, error) {
 	if s == nil || scopeID == "" || turnID == "" {
 		return "", errors.New("invalid checkpoint arguments")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	realRoot, err := validateWorkspace(workspaceRoot)
 	if err != nil {
@@ -357,7 +390,13 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 	parent := ""
 	if out, err := runGit(ctx, env, realRoot, nil, "rev-parse", "--verify", "--quiet", mainRef); err == nil {
 		parent = strings.TrimSpace(string(out))
-		_, _ = runGit(ctx, env, realRoot, nil, "read-tree", parent)
+		if parent != "" {
+			if _, rtErr := runGit(ctx, env, realRoot, nil, "read-tree", parent); rtErr != nil {
+				return "", rtErr
+			}
+		}
+	} else if ctx.Err() != nil {
+		return "", ctx.Err()
 	}
 
 	// List all previously tracked and currently unignored files.
@@ -365,7 +404,10 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 	if err != nil {
 		return "", err
 	}
+	limit := s.maxBytes()
 	seen := map[string]bool{}
+	excludedOversized := map[string]bool{}
+	var removeFromIdx []string
 	var listed []string
 	for _, rel := range splitNullPaths(lsRaw) {
 		if seen[rel] || rel == ".git" || strings.HasPrefix(rel, ".git/") {
@@ -378,7 +420,9 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 			if isSymlinkEscaping(realRoot, rel) {
 				continue
 			}
-			if !fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 && fi.Size() > MaxFileBytes {
+			if isOversizedInfo(fi, limit) {
+				excludedOversized[rel] = true
+				removeFromIdx = append(removeFromIdx, rel)
 				continue
 			}
 		} else if !os.IsNotExist(statErr) {
@@ -390,7 +434,10 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 	// 否则快照里没有这些文件，恢复时整个仓库目录会被当成新增项删掉。
 	// 普通目录（如本轮新建、里面没有嵌套仓库）照原样记下，恢复时整目录删掉。
 	nested := map[int]bool{}
-	extra, positions := expandNestedPaths(realRoot, listed)
+	extra, positions, err := expandNestedPaths(ctx, realRoot, listed)
+	if err != nil {
+		return "", err
+	}
 	for _, pos := range positions {
 		nested[pos] = true
 	}
@@ -403,7 +450,13 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 		if seen[rel] || rel == ".git" || strings.HasPrefix(rel, ".git/") || isSymlinkEscaping(realRoot, rel) {
 			return
 		}
-		if fi, statErr := os.Lstat(filepath.Join(realRoot, filepath.FromSlash(rel))); statErr != nil || fi.IsDir() {
+		fi, statErr := os.Lstat(filepath.Join(realRoot, filepath.FromSlash(rel)))
+		if statErr != nil || fi.IsDir() {
+			return
+		}
+		if isOversizedInfo(fi, limit) {
+			excludedOversized[rel] = true
+			removeFromIdx = append(removeFromIdx, rel)
 			return
 		}
 		seen[rel] = true
@@ -421,6 +474,16 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 		}
 	}
 
+	if len(removeFromIdx) > 0 {
+		var rmBuf bytes.Buffer
+		for _, rel := range removeFromIdx {
+			rmBuf.WriteString(rel)
+			rmBuf.WriteByte(0)
+		}
+		if _, err := runGit(ctx, env, realRoot, rmBuf.Bytes(), "update-index", "--force-remove", "-z", "--stdin"); err != nil {
+			return "", err
+		}
+	}
 	if pathsBuf.Len() > 0 {
 		if _, err := runGit(ctx, env, realRoot, pathsBuf.Bytes(), "update-index", "--add", "--remove", "-z", "--stdin"); err != nil {
 			return "", err
@@ -433,7 +496,19 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 	}
 	treeSHA := strings.TrimSpace(string(treeRaw))
 
-	commitArgs := []string{"commit-tree", treeSHA, "-m", "checkpoint:" + turnID}
+	commitMsg := "checkpoint:" + turnID
+	if len(excludedOversized) > 0 {
+		excludedList := make([]string, 0, len(excludedOversized))
+		for rel := range excludedOversized {
+			excludedList = append(excludedList, rel)
+		}
+		sort.Strings(excludedList)
+		if raw, mErr := json.Marshal(excludedList); mErr == nil {
+			commitMsg += "\n\n" + excludedMetaPrefix + string(raw)
+		}
+	}
+
+	commitArgs := []string{"commit-tree", treeSHA, "-m", commitMsg}
 	if parent != "" {
 		commitArgs = append(commitArgs, "-p", parent)
 	}
@@ -452,6 +527,30 @@ func (s *Store) Capture(ctx context.Context, scopeID, turnID, workspaceRoot stri
 	return commitSHA, nil
 }
 
+func readExcludedPaths(ctx context.Context, env []string, realRoot, commitSHA string) (map[string]bool, error) {
+	raw, err := runGit(ctx, env, realRoot, nil, "show", "-s", "--format=%B", commitSHA)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, excludedMetaPrefix) {
+			continue
+		}
+		payload := strings.TrimPrefix(line, excludedMetaPrefix)
+		var paths []string
+		if uErr := json.Unmarshal([]byte(payload), &paths); uErr == nil {
+			for _, p := range paths {
+				if p != "" {
+					out[p] = true
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) diffAgainstCheckpoint(ctx context.Context, dir, realRoot, turnID string) (commitSHA string, trackedChanged []string, untrackedAdded []string, err error) {
 	baseEnv := gitEnv(dir, realRoot, "")
 	out, revErr := runGit(ctx, baseEnv, realRoot, nil, "rev-parse", "--verify", "--quiet", checkpointRef(turnID))
@@ -459,6 +558,11 @@ func (s *Store) diffAgainstCheckpoint(ctx context.Context, dir, realRoot, turnID
 		return "", nil, nil, nil
 	}
 	commitSHA = strings.TrimSpace(string(out))
+
+	excluded, exErr := readExcludedPaths(ctx, baseEnv, realRoot, commitSHA)
+	if exErr != nil {
+		return "", nil, nil, exErr
+	}
 
 	tmpIdx := filepath.Join(dir, fmt.Sprintf("idx-stat-%d", os.Getpid()))
 	defer os.Remove(tmpIdx)
@@ -475,7 +579,14 @@ func (s *Store) diffAgainstCheckpoint(ctx context.Context, dir, realRoot, turnID
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return commitSHA, splitNullPaths(diffRaw), splitNullPaths(otherRaw), nil
+	var untracked []string
+	for _, p := range splitNullPaths(otherRaw) {
+		if excluded[p] {
+			continue
+		}
+		untracked = append(untracked, p)
+	}
+	return commitSHA, splitNullPaths(diffRaw), untracked, nil
 }
 
 // Status reports whether a checkpoint exists for turnID and which unignored files changed since it.

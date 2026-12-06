@@ -330,6 +330,12 @@ const nextDelegateMetas = new Map<string, NextDelegateMeta>();
 /** 当前输入框所属会话；未绑定时用 ''（单测 / 未开会话） */
 let activeConversationId = '';
 const listeners = new Set<() => void>();
+const pinActivatedListeners = new Set<() => void>();
+
+export function onDelegatePinActivated(fn: () => void): () => void {
+  pinActivatedListeners.add(fn);
+  return () => pinActivatedListeners.delete(fn);
+}
 
 function notify(): void {
   for (const l of listeners) l();
@@ -371,6 +377,7 @@ export function setNextDelegate(target: NextDelegatePin | null, meta?: NextDeleg
     nextDelegatePins.set(id, target);
     if (meta) nextDelegateMetas.set(id, meta);
     else nextDelegateMetas.delete(id);
+    for (const fn of pinActivatedListeners) fn();
   } else {
     nextDelegatePins.delete(id);
     nextDelegateMetas.delete(id);

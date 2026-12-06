@@ -27,9 +27,11 @@ type sessionSubscribeParams struct {
 }
 
 type sessionSendParams struct {
-	SessionID string            `json:"sessionId"`
-	Text      string            `json:"text"`
-	Images    []json.RawMessage `json:"images"`
+	SessionID     string            `json:"sessionId"`
+	Text          string            `json:"text"`
+	Images        []json.RawMessage `json:"images"`
+	Swarm         bool              `json:"swarm,omitempty"`
+	LinkedPeerIDs []string          `json:"linkedPeerIds,omitempty"`
 }
 
 type sessionApprovalParams struct {
@@ -93,6 +95,14 @@ func sanitizeSummary(it SessionSummary) SessionSummary {
 	it.Effort = clipText(it.Effort, 32)
 	it.ProjectID = clipText(it.ProjectID, 128)
 	it.ProjectName = clipText(it.ProjectName, 120)
+	if it.LastMessage != "" {
+		it.LastMessage = clipText(strings.Join(strings.Fields(it.LastMessage), " "), 160)
+	}
+	switch it.LastMessageRole {
+	case "user", "assistant", "system", "tool":
+	default:
+		it.LastMessageRole = ""
+	}
 	return it
 }
 
@@ -193,13 +203,20 @@ func (s *Service) doSubscribe(ctx context.Context, c *conn, raw json.RawMessage)
 	}
 	hub := s.sessions.hub
 	log := hub.log(in.SessionID)
-	// 先挂订阅并记录当前水位再取历史：中间来的事件最多重复，不会丢（手机按 seq 去重）
+	// 先挂订阅再取摘要与回放：中间来的事件最多重复，不会丢（手机按 seq 去重）
 	log.addSub(c)
-	mark := log.mark()
-	h, err := src.History(ctx, in.SessionID)
-	if err != nil {
+	var (
+		h    SessionHistory
+		herr error
+	)
+	if ext, ok := src.(subscribeSnapshotExtensions); ok {
+		h, herr = ext.SubscribeSnapshot(ctx, in.SessionID)
+	} else {
+		h, herr = src.History(ctx, in.SessionID)
+	}
+	if herr != nil {
 		log.removeSub(c)
-		return nil, mapSourceErr(err)
+		return nil, mapSourceErr(herr)
 	}
 	hub.keepOnly(c, in.SessionID)
 	c.subscribe(in.SessionID)
@@ -207,11 +224,10 @@ func (s *Service) doSubscribe(ctx context.Context, c *conn, raw json.RawMessage)
 	questions := sanitizeQuestions(h.Questions)
 	sum := sanitizeSummary(h.Session)
 	sum.ID = in.SessionID
-	out := SubscribeResult{Session: sum, Watermark: mark, Approvals: approvals, Questions: questions, Replay: []map[string]any{}}
-	if in.After != nil {
-		for _, e := range hub.after(in.SessionID, *in.After) {
-			out.Replay = append(out.Replay, eventData(e, in.SessionID))
-		}
+	mark, replayEntries := hub.snapshotAfter(in.SessionID, in.After)
+	out := SubscribeResult{Session: sum, Watermark: mark, Approvals: approvals, Questions: questions, Replay: make([]map[string]any, 0, len(replayEntries))}
+	for _, e := range replayEntries {
+		out.Replay = append(out.Replay, eventData(e, in.SessionID))
 	}
 	return out, nil
 }
@@ -245,6 +261,13 @@ func (s *Service) doSend(ctx context.Context, raw json.RawMessage) (any, error) 
 	src, err := s.source()
 	if err != nil {
 		return nil, err
+	}
+	if in.Swarm {
+		if ext, ok := src.(swarmSendExtensions); ok {
+			if err := ext.ActivateSwarmForSend(ctx, in.SessionID, text, in.LinkedPeerIDs); err != nil {
+				return nil, mapSourceErr(err)
+			}
+		}
 	}
 	if len(imgs) > 0 {
 		ext, ok := src.(imageSendExtensions)
@@ -414,6 +437,29 @@ func (s *Service) doCreateSession(ctx context.Context, raw json.RawMessage) (any
 	sum := sanitizeSummary(res)
 	s.SourceEvent(sum.ID, SourceEvent{Type: EventUpdate, Summary: sum})
 	return map[string]any{"session": sum}, nil
+}
+
+func (s *Service) doSessionContext(ctx context.Context, raw json.RawMessage) (any, error) {
+	var in sessionIDParams
+	if err := decodeParams(raw, &in); err != nil {
+		return nil, err
+	}
+	if err := requireSessionID(in.SessionID); err != nil {
+		return nil, err
+	}
+	src, err := s.source()
+	if err != nil {
+		return nil, err
+	}
+	ext, ok := src.(sessionContextExtensions)
+	if !ok {
+		return nil, errCode(CodeUnavailable, "session context is not available")
+	}
+	res, cerr := ext.SessionContext(ctx, in.SessionID)
+	if cerr != nil {
+		return nil, mapSourceErr(cerr)
+	}
+	return sanitizeSessionContext(res), nil
 }
 
 func sanitizeRuntimes(in SessionRuntimes) SessionRuntimes {

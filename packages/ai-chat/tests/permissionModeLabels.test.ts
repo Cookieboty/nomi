@@ -4,8 +4,8 @@ import { modeHint, modeLabel, supportedModes } from '../src/utils/permissionMode
 
 describe('per-CLI permission labels', () => {
   it('Kimi: Nomi auto is native yolo (still asks on risky actions), bypass is native auto (approves all)', () => {
-    expect(modeLabel('auto', 'kimi')).toBe('日常自动 · YOLO');
-    expect(modeLabel('bypass', 'kimi')).toBe('全部自动 · Auto');
+    expect(modeLabel('auto', 'kimi')).toBe('日常自动');
+    expect(modeLabel('bypass', 'kimi')).toBe('全部自动');
     expect(modeHint('auto', 'kimi')).toContain('危险动作仍询问');
     expect(modeHint('bypass', 'kimi')).toContain('不再询问');
   });

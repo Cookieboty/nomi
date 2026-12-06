@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +10,9 @@ import 'package:nomi_mobile/ui/markdown.dart';
 import 'package:nomi_mobile/ui/session_screen.dart';
 import 'package:nomi_mobile/ui/features_screen.dart';
 import 'package:nomi_mobile/ui/icons.dart';
+import 'package:nomi_mobile/ui/keep_alive_dialog.dart';
 import 'package:nomi_mobile/ui/prefs.dart';
+import 'package:nomi_mobile/ui/scope.dart';
 import 'package:nomi_mobile/ui/theme.dart';
 import 'package:nomi_mobile/ui/widgets.dart';
 
@@ -78,11 +81,13 @@ void main() {
       await h.close(t);
     });
 
-    testWidgets('short code: invalid input and a quiet LAN show plain reasons', (t) async {
+    testWidgets('short code: invalid input, LAN-only hint, relay switch, and quiet LAN show plain reasons', (t) async {
       final h = await boot(t, paired: false);
       await startPairing(t);
       await t.tap(find.byKey(const Key('pair-code')));
       await settle(t);
+      expect(find.byKey(const Key('pair-code-lan-hint')), findsOneWidget);
+      expect(find.textContaining('同一 Wi-Fi'), findsWidgets);
       expect(find.byKey(const Key('pair-code-field')), findsOneWidget);
       await t.enterText(find.byKey(const Key('pair-code-field')), 'abc');
       await t.tap(find.byKey(const Key('pair-code-submit')));
@@ -92,6 +97,10 @@ void main() {
       await t.tap(find.byKey(const Key('pair-code-submit')));
       await settle(t);
       expect(find.textContaining('没有找到电脑'), findsOneWidget);
+      expect(find.textContaining('中继'), findsWidgets);
+      await t.tap(find.byKey(const Key('pair-paste')));
+      await settle(t);
+      expect(find.byKey(const Key('pair-field')), findsOneWidget);
       expect(h.client.phase, Phase.unpaired);
       await h.close(t);
     });
@@ -113,8 +122,10 @@ void main() {
     testWidgets('status line and needs-you sessions first', (t) async {
       final h = await boot(t);
       await openTasks(t);
-      expect(find.byKey(const Key('status-line')), findsOneWidget);
-      expect(find.text('直连 · 局域网'), findsOneWidget);
+      expect(find.byKey(const Key('device-capsule-route')), findsOneWidget);
+      expect(find.text('局域网'), findsOneWidget);
+      expect(find.byKey(const Key('status-line')), findsNothing);
+      expect(find.text('直连 · 局域网'), findsNothing);
       final waiting = t.getTopLeft(find.text('修复登录超时')).dy;
       final running = t.getTopLeft(find.text('跑一遍端到端测试')).dy;
       final idle = t.getTopLeft(find.text('整理发布说明')).dy;
@@ -346,6 +357,102 @@ void main() {
       await h.close(t);
     });
 
+    testWidgets('collapsing thinking steps hides 回到最新 when list becomes unscrollable', (t) async {
+      final longThinking = List.generate(18, (i) => '思考第 $i 步：检查组件布局与滚动尺寸同步逻辑。').join('\n');
+      final srv = fakeComputer();
+      srv.handlers['sessions.subscribe'] = (p) => {
+        'session': {'id': p['sessionId'], 'status': 'idle'},
+        'watermark': 14,
+      };
+      srv.handlers['sessions.history'] = (p) => {
+        'session': {'id': p['sessionId'], 'status': 'idle'},
+        'events': [
+          for (var i = 0; i < 13; i++)
+            {
+              'id': 'u$i',
+              'role': i.isEven ? 'user' : 'assistant',
+              'text': '前序对话第 $i 条',
+            },
+          {
+            'id': 'a1',
+            'role': 'assistant',
+            'text': '已定位原因。\n第一行正文。\n第二行正文。',
+            'trace': [
+              {'kind': 'thinking', 'title': '思考', 'detail': longThinking, 'status': 'done'},
+            ],
+          },
+        ],
+        'approvals': [],
+        'watermark': 14,
+      };
+      final h = await boot(t, server: srv);
+      await openTasks(t);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      expect(find.byKey(const Key('back-to-latest')), findsNothing);
+      await t.tap(find.byKey(const Key('minimal-steps-toggle')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('minimal-steps-body')), findsOneWidget);
+
+      await t.dragFrom(
+        t.getTopLeft(find.byKey(const Key('transcript'))) + const Offset(20, 40),
+        const Offset(0, 95),
+      );
+      await settle(t, 8);
+      expect(find.byKey(const Key('back-to-latest')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('minimal-steps-toggle')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('minimal-steps-body')), findsNothing);
+      expect(find.byKey(const Key('back-to-latest')), findsNothing);
+      await h.close(t);
+    });
+
+    testWidgets('expanding thinking steps then tapping 回到最新 returns to bottom and hides button', (t) async {
+      final longThinking = List.generate(12, (i) => '推理细节第 $i 行：确认滚动容器尺寸变化后隐藏回到最新。').join('\n');
+      final longReply = List.generate(10, (i) => '正文第 $i 段：确保上滑一小段距离后思考折叠条仍在可视区域内。').join('\n');
+      final srv = fakeComputer();
+      srv.handlers['sessions.subscribe'] = (p) => {
+        'session': {'id': p['sessionId'], 'status': 'idle'},
+        'watermark': 40,
+      };
+      srv.handlers['sessions.history'] = (p) => {
+        'session': {'id': p['sessionId'], 'status': 'idle'},
+        'events': [
+          for (var i = 0; i < 39; i++) {'id': 'x$i', 'role': i.isEven ? 'user' : 'assistant', 'text': '历史消息 $i'},
+          {
+            'id': 'x39',
+            'role': 'assistant',
+            'text': '最新一条带思考的回复\n$longReply',
+            'trace': [
+              {'kind': 'thinking', 'title': '思考', 'detail': longThinking, 'status': 'done'},
+            ],
+          },
+        ],
+        'approvals': [],
+        'watermark': 40,
+      };
+      final h = await boot(t, server: srv);
+      await openTasks(t);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      await t.drag(find.byKey(const Key('transcript')), const Offset(0, 140));
+      await settle(t, 8);
+      expect(find.byKey(const Key('back-to-latest')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('minimal-steps-toggle')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('minimal-steps-body')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('back-to-latest')));
+      await settle(t, 16);
+      expect(find.textContaining('最新一条带思考的回复'), findsOneWidget);
+      expect(find.byKey(const Key('back-to-latest')), findsNothing);
+      await h.close(t);
+    });
+
     testWidgets('code fences render as a code block; tool rows expand', (t) async {
       final srv = fakeComputer();
       srv.handlers['sessions.history'] = (p) => {
@@ -456,8 +563,10 @@ void main() {
       await scrollTo(t, find.byKey(const Key('revoke')), find.byKey(const Key('settings')));
       expect(find.text('Revoke this phone'), findsOneWidget);
       await openSessions(t);
-      expect(find.text('Direct · local network'), findsOneWidget);
-      expect(find.text('Needs you'), findsOneWidget);
+      expect(find.text('Local network'), findsOneWidget);
+      expect(find.text('Direct · local network'), findsNothing);
+      expect(find.text('Conversations on this computer'), findsNothing);
+      expect(find.text('Needs you'), findsNWidgets(2));
       await h.close(t);
     });
 
@@ -560,6 +669,7 @@ void main() {
       final fresh = Prefs(store);
       await fresh.load();
       expect(fresh.showMascot, isFalse);
+      expect(fresh.keepAliveGuideSeen, isFalse);
       await fresh.setShowMascot(true);
       final again = Prefs(store);
       await again.load();
@@ -570,7 +680,15 @@ void main() {
       expect(old.showMascot, isFalse);
       expect(old.language, 'en');
       expect(old.themeMode, '');
-      expect(old.taskReminders, isFalse);
+      expect(old.taskReminders, isTrue);
+      expect(old.keepAliveGuideSeen, isFalse);
+
+      await old.setTaskReminders(false);
+      await old.setKeepAliveGuideSeen(true);
+      final turnedOff = Prefs(store);
+      await turnedOff.load();
+      expect(turnedOff.taskReminders, isFalse);
+      expect(turnedOff.keepAliveGuideSeen, isTrue);
     });
 
     testWidgets('workbench counts agents and filters sessions tab', (t) async {
@@ -759,6 +877,22 @@ void main() {
       await h.close(t);
     });
 
+    testWidgets('scan failure after confirming replace shows pairing error snackbar', (t) async {
+      final h = await boot(t);
+      h.scanResult = pairLink(host: '10.9.8.7', hostname: 'other-pc');
+      await t.tap(find.byKey(const Key('device-capsule')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('scan-button')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('fake-scan')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('confirm-replace')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('pairing-error-bar')), findsOneWidget);
+      expect(find.textContaining('不在同一网络'), findsOneWidget);
+      await h.close(t);
+    });
+
     testWidgets('three-tab bar, device sheet, new-session entry and theme tiles', (t) async {
       final h = await boot(t);
       expect(find.byKey(const Key('tab-sessions')), findsOneWidget);
@@ -768,10 +902,15 @@ void main() {
       expect(find.byKey(const Key('tab-home')), findsNothing);
       expect(find.byKey(const Key('tab-tasks')), findsNothing);
       expect(find.byKey(const Key('tab-me')), findsNothing);
-      expect(find.text('当前设备的对话记录'), findsOneWidget);
+      expect(find.text('当前设备的对话记录'), findsNothing);
       expect(find.text('置顶重点'), findsOneWidget);
       expect(find.text('最近时间流'), findsOneWidget);
-      await t.tap(find.byKey(const Key('new-session')));
+      final newBtnFinder = find.byKey(const Key('new-session'));
+      expect(newBtnFinder, findsOneWidget);
+      expect(find.descendant(of: newBtnFinder, matching: find.byType(Text)), findsNothing);
+      final screenW = t.view.physicalSize.width / t.view.devicePixelRatio;
+      expect(t.getCenter(newBtnFinder).dx, greaterThan(screenW * 0.75));
+      await t.tap(newBtnFinder);
       await settle(t, 16);
       expect(find.byKey(const Key('coming-soon')), findsOneWidget);
       await t.tap(find.text('知道了'));
@@ -799,7 +938,7 @@ void main() {
       await t.tap(find.byKey(const Key('theme-system')));
       await settle(t);
       expect(h.prefs.themeMode, '');
-      expect(t.widget<Switch>(find.byKey(const Key('reminders-switch'))).value, isFalse);
+      expect(t.widget<Switch>(find.byKey(const Key('reminders-switch'))).value, isTrue);
       expect(find.byKey(const Key('device-capsule-route')), findsOneWidget);
       expect(find.text('局域网'), findsWidgets);
       await h.close(t);
@@ -851,10 +990,12 @@ void main() {
 
     testWidgets('needs-you link opens the approval session only when reminders are on', (t) async {
       final h = await boot(t);
+      await h.prefs.setTaskReminders(false);
+      await settle(t);
       h.links.add(Uri.parse('nomi-phone://needs-you'));
       await settle(t, 16);
       expect(find.text('继续这段会话···'), findsNothing);
-      h.prefs.setTaskReminders(true);
+      await h.prefs.setTaskReminders(true);
       h.links.add(Uri.parse('nomi-phone://needs-you'));
       await settle(t, 20);
       expect(find.text('继续这段会话···'), findsOneWidget);
@@ -864,11 +1005,13 @@ void main() {
 
     testWidgets('live session.reminder shows in-app alert only when reminders are on and opens session', (t) async {
       final h = await boot(t);
+      await h.prefs.setTaskReminders(false);
+      await settle(t);
       h.server.push('session.reminder', {'sessionId': 'c:b', 'kind': 'approval'});
       await settle(t);
       expect(find.byKey(const Key('live-reminder-bar')), findsNothing);
 
-      h.prefs.setTaskReminders(true);
+      await h.prefs.setTaskReminders(true);
       h.server.push('session.reminder', {'sessionId': 'c:b', 'kind': 'approval'});
       await settle(t);
       expect(find.byKey(const Key('live-reminder-bar')), findsOneWidget);
@@ -1051,15 +1194,20 @@ void main() {
       final h = await boot(t, server: srv);
       await openTasks(t);
 
-      // 1) 新建会话：选择 Claude + 项目
+      // 1) 新建会话：选择 Claude + 展开项目选择器选择项目
       await t.tap(find.byKey(const Key('new-session')));
       await settle(t, 12);
       expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
       await t.enterText(find.byKey(const Key('new-session-title')), 'Mobile Created');
       await t.tap(find.byKey(const Key('runtime-option-claude')));
       await settle(t);
+      expect(find.byKey(const Key('runtime-project-trigger')), findsOneWidget);
+      expect(find.byKey(const Key('project-option-p1')), findsNothing);
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
       await t.tap(find.byKey(const Key('project-option-p1')));
       await settle(t);
+      expect(find.byKey(const Key('project-option-p1')), findsNothing);
       await t.tap(find.byKey(const Key('runtime-confirm')));
       await settle(t, 16);
 
@@ -1072,7 +1220,13 @@ void main() {
       expect(find.byKey(const Key('model-selector-sheet')), findsOneWidget);
       await t.tap(find.byKey(const Key('model-runtime-chip-codex')));
       await settle(t, 8);
-      await t.tap(find.byKey(const Key('model-switch-runtime-only')));
+      final switchRuntimeBtn = find.byKey(const Key('model-switch-runtime-only'));
+      expect(switchRuntimeBtn, findsOneWidget);
+      expect(
+        t.getTopLeft(switchRuntimeBtn).dy,
+        greaterThan(t.getBottomLeft(find.byKey(const Key('model-search-field'))).dy),
+      );
+      await t.tap(switchRuntimeBtn);
       await settle(t, 12);
       await t.tap(find.byKey(const Key('model-sheet-close')));
       await settle(t, 10);
@@ -1121,6 +1275,215 @@ void main() {
       await t.tap(find.text('Read server/auth/pool.go'));
       await settle(t);
       expect(find.text('var Max = 16'), findsOneWidget);
+      await h.close(t);
+    });
+
+    testWidgets('new-session sheet stays compact with many runtimes and projects', (t) async {
+      final srv = fakeComputer();
+      srv.handlers['sessions.runtimes'] = (_) => {
+            'current': 'api',
+            'canSwitch': true,
+            'runtimes': [
+              {'id': 'api', 'available': true, 'requiresProject': false},
+              {'id': 'claude', 'available': true, 'requiresProject': true},
+              {'id': 'codex', 'available': true, 'requiresProject': true},
+              {'id': 'gemini', 'available': true, 'requiresProject': true},
+              {'id': 'grok', 'available': true, 'requiresProject': true},
+            ],
+            'projects': [
+              for (var i = 1; i <= 6; i++) {'id': 'p$i', 'name': 'Project $i', 'folder': '/Users/dev/project-$i'},
+            ],
+          };
+
+      final h = await boot(t, server: srv);
+      await t.tap(find.byKey(const Key('new-session')));
+      await settle(t, 12);
+      expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
+      // 默认收起项目列表，主确认按钮直接落在视口内
+      for (var i = 1; i <= 6; i++) {
+        expect(find.byKey(Key('project-option-p$i')), findsNothing);
+      }
+      final confirmFinder = find.byKey(const Key('runtime-confirm'));
+      expect(confirmFinder, findsOneWidget);
+      final screenH = t.view.physicalSize.height / t.view.devicePixelRatio;
+      expect(t.getBottomLeft(confirmFinder).dy, lessThanOrEqualTo(screenH));
+
+      // 点击项目摘要卡展开列表，选择第 3 个项目后自动收起
+      await t.tap(find.byKey(const Key('runtime-project-trigger')));
+      await settle(t);
+      expect(find.byKey(const Key('project-option-p3')), findsOneWidget);
+      await t.tap(find.byKey(const Key('project-option-p3')));
+      await settle(t);
+      expect(find.byKey(const Key('project-option-p3')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('runtime-project-trigger')), matching: find.text('Project 3')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('runtime-sheet-close')));
+      await settle(t, 12);
+      await h.close(t);
+    });
+
+    testWidgets('chat view controls pills and composer buttons align cleanly', (t) async {
+      final h = await boot(t);
+      await openTasks(t);
+      await t.tap(find.byKey(const Key('session-c:a')));
+      await settle(t, 12);
+
+      final modelPill = find.byKey(const Key('model-selector-pill'));
+      final folderPill = find.byKey(const Key('session-folder-pill'));
+      expect(modelPill, findsOneWidget);
+      expect(folderPill, findsOneWidget);
+
+      final modelRect = t.getRect(modelPill);
+      final folderRect = t.getRect(folderPill);
+      expect(modelRect.left, closeTo(16.75, 1.0));
+      expect(folderRect.right, lessThanOrEqualTo(375.0));
+      expect(modelRect.height, closeTo(36.0, 0.5));
+      expect(folderRect.height, closeTo(36.0, 0.5));
+      expect((modelRect.center.dy - folderRect.center.dy).abs(), lessThanOrEqualTo(0.5));
+
+      final attachCenter = t.getCenter(find.byKey(const Key('composer-attach')));
+      final slashCenter = t.getCenter(find.byKey(const Key('composer-slash')));
+      final swarmCenter = t.getCenter(find.byKey(const Key('session-swarm-mode-pill')));
+      final joinableCenter = t.getCenter(find.byKey(const Key('session-joinable-pill')));
+      final contextCenter = t.getCenter(find.byKey(const Key('session-context-pill')));
+      final voiceCenter = t.getCenter(find.byKey(const Key('composer-voice')));
+      final sendCenter = t.getCenter(find.byKey(const Key('composer-send')));
+      for (final center in [
+        attachCenter,
+        slashCenter,
+        swarmCenter,
+        joinableCenter,
+        contextCenter,
+        voiceCenter,
+        sendCenter,
+      ]) {
+        expect(center.dx, lessThan(390.0));
+        expect((attachCenter.dy - center.dy).abs(), lessThanOrEqualTo(0.5));
+      }
+
+      await h.close(t);
+    });
+
+    testWidgets('session list shows lastMessage preview with user prefix and supports searching it', (t) async {
+      final h = await boot(t);
+      h.server.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              {
+                'id': 'c:a',
+                'kind': 'conversation',
+                'title': '日常助手',
+                'status': 'idle',
+                'backend': 'nomi',
+                'updatedAt': 100,
+                'lastMessage': '帮我检查今天的构建',
+                'lastMessageRole': 'user',
+              },
+              {
+                'id': 'c:b',
+                'kind': 'conversation',
+                'title': '代码评审',
+                'status': 'idle',
+                'backend': 'claude',
+                'updatedAt': 90,
+                'lastMessage': '所有单元测试均已通过',
+                'lastMessageRole': 'assistant',
+              },
+            ],
+          };
+      await h.client.refreshSessions();
+      await settle(t);
+
+      expect(find.byKey(const Key('session-preview-c:a')), findsOneWidget);
+      expect(find.text('你：帮我检查今天的构建'), findsOneWidget);
+      expect(find.byKey(const Key('session-preview-c:b')), findsOneWidget);
+      expect(find.text('所有单元测试均已通过'), findsOneWidget);
+
+      // Search matches lastMessage text
+      await t.tap(find.byKey(const Key('session-search-toggle')));
+      await settle(t);
+      await t.enterText(find.byKey(const Key('session-search')), '单元测试');
+      await settle(t);
+      expect(find.byKey(const Key('session-c:b')), findsOneWidget);
+      expect(find.byKey(const Key('session-c:a')), findsNothing);
+
+      await h.close(t);
+    });
+
+    testWidgets('hides in-app LiveIslandBar when native system Live Updates are active', (t) async {
+      final h = await boot(t);
+      h.server.handlers['sessions.list'] = (_) => {
+            'sessions': [
+              // Actionable only: desktop ClassProgress (running) never surfaces on the island.
+              {'id': 'c:a', 'kind': 'conversation', 'title': '构建任务', 'status': 'waitingApproval', 'backend': 'nomi', 'pendingApprovals': 1, 'updatedAt': 100},
+            ],
+          };
+      await h.client.refreshSessions();
+      await settle(t);
+
+      // Default headless test: nativeLiveUpdatesSupported=false -> fallback in-app LiveIslandBar is shown
+      expect(find.byKey(const Key('live-island-bar')), findsOneWidget);
+
+      // Simulate native Android 16 / ColorOS Fluid Cloud capability enabled -> hide duplicate in-app pill
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+        'nomi/live_activity',
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('onCapabilitiesChanged', {
+            'notificationGranted': true,
+            'canPostPromoted': true,
+            'nativeLiveUpdates': true,
+            'ignoringBatteryOptimizations': true,
+          }),
+        ),
+        (_) {},
+      );
+      await settle(t);
+      expect(find.byKey(const Key('live-island-bar')), findsNothing);
+
+      await h.close(t);
+    });
+
+    testWidgets('keep-alive setup dialog renders both steps and marks guide seen on dismiss', (t) async {
+      final h = await boot(t);
+      final calls = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('nomi/live_activity'),
+        (call) async {
+          calls.add(call.method);
+          if (call.method == 'getCapabilities') {
+            return {
+              'notificationGranted': true,
+              'canPostPromoted': false,
+              'nativeLiveUpdates': false,
+              'ignoringBatteryOptimizations': false,
+            };
+          }
+          return true;
+        },
+      );
+      final ctx = t.element(find.byKey(const Key('home')));
+      await AppScope.of(ctx).liveActivity!.refreshCapabilities();
+      expect(h.prefs.keepAliveGuideSeen, isFalse);
+
+      final dialogFut = showKeepAliveSetupDialog(ctx, markSeenOnDismiss: true);
+      await settle(t);
+
+      expect(find.byKey(const Key('keepalive-dialog')), findsOneWidget);
+      expect(find.byKey(const Key('keepalive-dialog-battery')), findsOneWidget);
+      expect(find.byKey(const Key('keepalive-dialog-details')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('keepalive-dialog-details')));
+      await settle(t);
+      expect(calls, contains('openOemBackgroundSettings'));
+
+      await t.tap(find.byKey(const Key('keepalive-dialog-dismiss')));
+      await settle(t);
+      await dialogFut;
+      expect(h.prefs.keepAliveGuideSeen, isTrue);
+
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('nomi/live_activity'),
+        null,
+      );
       await h.close(t);
     });
   });

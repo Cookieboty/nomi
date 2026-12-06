@@ -1,7 +1,9 @@
 import AVFoundation
 import Flutter
+import Network
 import Speech
 import UIKit
+import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -9,7 +11,12 @@ import ActivityKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var liveChannel: FlutterMethodChannel?
+  private var backgroundChannel: FlutterMethodChannel?
   private var speechChannel: FlutterMethodChannel?
+  private var networkChannel: FlutterMethodChannel?
+  private var pathMonitor: Any?
+  private var lastNetworkSignature: String?
+  private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
 
   private var audioEngine: AVAudioEngine?
   private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -33,10 +40,143 @@ import ActivityKit
       self?.handleLiveActivity(call: call, result: result)
     }
 
+    let bg = FlutterMethodChannel(name: "nomi/background", binaryMessenger: messenger)
+    self.backgroundChannel = bg
+    bg.setMethodCallHandler { [weak self] call, result in
+      self?.handleBackground(call: call, result: result)
+    }
+
     let speech = FlutterMethodChannel(name: "nomi/speech", binaryMessenger: messenger)
     self.speechChannel = speech
     speech.setMethodCallHandler { [weak self] call, result in
       self?.handleSpeech(call: call, result: result)
+    }
+
+    let net = FlutterMethodChannel(name: "nomi/network", binaryMessenger: messenger)
+    self.networkChannel = net
+    startNetworkMonitor()
+  }
+
+  private func startNetworkMonitor() {
+    if #available(iOS 12.0, *) {
+      if pathMonitor != nil { return }
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { [weak self] path in
+        guard let self = self else { return }
+        let hasNetwork = path.status == .satisfied
+        let transport: String
+        if !hasNetwork {
+          transport = "none"
+        } else if path.usesInterfaceType(.wifi) {
+          transport = "wifi"
+        } else if path.usesInterfaceType(.wiredEthernet) {
+          transport = "ethernet"
+        } else if path.usesInterfaceType(.cellular) {
+          transport = "cellular"
+        } else {
+          transport = "other"
+        }
+        let ifaces = path.availableInterfaces.map { $0.name }.sorted().joined(separator: ",")
+        let sig = "\(hasNetwork):\(transport):\(ifaces)"
+        DispatchQueue.main.async {
+          if self.lastNetworkSignature == nil {
+            // Skip initial baseline callback at cold start; notify only on actual transitions.
+            self.lastNetworkSignature = sig
+            return
+          }
+          if self.lastNetworkSignature == sig { return }
+          self.lastNetworkSignature = sig
+          self.networkChannel?.invokeMethod("onNetworkChanged", arguments: [
+            "hasNetwork": hasNetwork,
+            "transport": transport,
+          ])
+        }
+      }
+      monitor.start(queue: DispatchQueue(label: "agents.nomi.networkMonitor"))
+      self.pathMonitor = monitor
+    }
+  }
+
+  // MARK: - Background Keep-Alive & Local Reminders
+
+  private func handleBackground(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "beginBackgroundTask":
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self else {
+          result(false)
+          return
+        }
+        self.endIosBackgroundTask()
+        var taskId: UIBackgroundTaskIdentifier = .invalid
+        taskId = UIApplication.shared.beginBackgroundTask(withName: "nomi.mobile.keepalive") { [weak self] in
+          DispatchQueue.main.async {
+            guard let self = self else { return }
+            self.backgroundChannel?.invokeMethod("onBackgroundExpiring", arguments: nil)
+            if self.bgTaskId == taskId && taskId != .invalid {
+              UIApplication.shared.endBackgroundTask(taskId)
+              self.bgTaskId = .invalid
+            } else if taskId != .invalid {
+              UIApplication.shared.endBackgroundTask(taskId)
+            }
+          }
+        }
+        self.bgTaskId = taskId
+        result(taskId != .invalid)
+      }
+    case "endBackgroundTask":
+      DispatchQueue.main.async { [weak self] in
+        self?.endIosBackgroundTask()
+        result(true)
+      }
+    case "startForegroundService":
+      result(false)
+    case "stopForegroundService":
+      result(true)
+    case "notifyReminder":
+      guard let args = call.arguments as? [String: Any] else {
+        result(false)
+        return
+      }
+      let sessionId = args["sessionId"] as? String ?? ""
+      let title = (args["title"] as? String)?.isEmpty == false ? (args["title"] as! String) : "Nomi"
+      let body = args["body"] as? String ?? ""
+      guard !body.isEmpty else {
+        result(false)
+        return
+      }
+      let center = UNUserNotificationCenter.current()
+      center.getNotificationSettings { settings in
+        let ok = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        guard ok else {
+          result(false)
+          return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if !sessionId.isEmpty {
+          content.userInfo = ["sessionId": sessionId]
+        }
+        let req = UNNotificationRequest(
+          identifier: "nomi.reminder.\(sessionId)",
+          content: content,
+          trigger: nil
+        )
+        center.add(req) { err in
+          result(err == nil)
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func endIosBackgroundTask() {
+    if bgTaskId != .invalid {
+      UIApplication.shared.endBackgroundTask(bgTaskId)
+      bgTaskId = .invalid
     }
   }
 
@@ -53,6 +193,7 @@ import ActivityKit
       #endif
       result(false)
     case "requestPermission":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
       #if canImport(ActivityKit)
       if #available(iOS 16.2, *) {
         result(ActivityAuthorizationInfo().areActivitiesEnabled)

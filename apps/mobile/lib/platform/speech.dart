@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import '../core/signal.dart';
 
 typedef SpeechResultCallback = void Function(String text, bool isFinal);
+typedef SpeechAudioCallback = void Function(Uint8List wavBytes);
 
-/// Bridge to native on-device speech recognition (`nomi/speech` on iOS SFSpeechRecognizer & Android SpeechRecognizer).
+/// Bridge to native on-device speech recognition (`nomi/speech` on iOS SFSpeechRecognizer & Android SpeechRecognizer),
+/// with WAV audio recording fallback when no system speech recognition service is installed.
 class SpeechInputController {
   SpeechInputController({MethodChannel? channel}) : _channel = channel ?? const MethodChannel('nomi/speech') {
     _channel.setMethodCallHandler(_handleCall);
@@ -17,6 +19,7 @@ class SpeechInputController {
   String partialText = '';
   String? lastError;
   SpeechResultCallback? _onResult;
+  SpeechAudioCallback? _onAudio;
   bool _disposed = false;
 
   Future<bool> isAvailable({String? locale}) async {
@@ -35,9 +38,11 @@ class SpeechInputController {
   Future<bool> start({
     String? locale,
     required SpeechResultCallback onResult,
+    SpeechAudioCallback? onAudio,
   }) async {
     if (_disposed) return false;
     _onResult = onResult;
+    _onAudio = onAudio;
     lastError = null;
     partialText = '';
     try {
@@ -86,6 +91,7 @@ class SpeechInputController {
   Future<void> cancel() async {
     if (_disposed) return;
     _onResult = null;
+    _onAudio = null;
     try {
       await _channel.invokeMethod<void>('cancel');
     } on Object {
@@ -111,6 +117,13 @@ class SpeechInputController {
           }
           changed.notify();
         }
+      case 'onSpeechAudio':
+        final raw = call.arguments;
+        if (raw is Uint8List && raw.isNotEmpty) {
+          listening = false;
+          changed.notify();
+          _onAudio?.call(raw);
+        }
       case 'onSpeechState':
         final state = '${call.arguments ?? ''}';
         listening = state == 'listening';
@@ -127,6 +140,7 @@ class SpeechInputController {
     if (_disposed) return;
     _disposed = true;
     _onResult = null;
+    _onAudio = null;
     try {
       _channel.setMethodCallHandler(null);
     } on Object {

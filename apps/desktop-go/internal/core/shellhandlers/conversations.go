@@ -88,12 +88,77 @@ func strVal(p *string) string {
 // 每次写完推 conversations.changed（带调用方传的 source），别的窗口据此重新取索引。
 // 返回写入的进行情况（退出前等写完）。
 func InstallConversations(r *contract.Router, s *convstore.Store, runtimes ...*mainchat.Registry) *ConversationWrites {
+	return InstallConversationsWith(r, s, nil, runtimes...)
+}
+
+// ConversationListeners：会话存储写入后的监听器（供手机控制面等同进程消费者实时增量推送）。
+type ConversationListeners struct {
+	mu      sync.Mutex
+	nextID  uint64
+	changed []struct {
+		id uint64
+		fn func([]string)
+	}
+}
+
+// AddChanged：注册会话变更回调（返回取消函数）。
+func (l *ConversationListeners) AddChanged(fn func([]string)) func() {
+	if l == nil || fn == nil {
+		return func() {}
+	}
+	l.mu.Lock()
+	l.nextID++
+	id := l.nextID
+	l.changed = append(l.changed, struct {
+		id uint64
+		fn func([]string)
+	}{id: id, fn: fn})
+	l.mu.Unlock()
+	return func() {
+		l.mu.Lock()
+		for i, item := range l.changed {
+			if item.id == id {
+				l.changed = append(l.changed[:i], l.changed[i+1:]...)
+				break
+			}
+		}
+		l.mu.Unlock()
+	}
+}
+
+func (l *ConversationListeners) notify(ids ...string) {
+	if l == nil || len(ids) == 0 {
+		return
+	}
+	clean := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			clean = append(clean, id)
+		}
+	}
+	if len(clean) == 0 {
+		return
+	}
+	l.mu.Lock()
+	fns := make([]func([]string), len(l.changed))
+	for i, item := range l.changed {
+		fns[i] = item.fn
+	}
+	l.mu.Unlock()
+	for _, fn := range fns {
+		fn(clean)
+	}
+}
+
+// InstallConversationsWith 挂 conversations.* 并在写入成功后通知 listeners（若有）。
+func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners *ConversationListeners, runtimes ...*mainchat.Registry) *ConversationWrites {
 	w := &ConversationWrites{}
 	emit := func(source string, index bool, ids ...string) {
 		if ids == nil {
 			ids = []string{}
 		}
 		r.EmitTo("conversations.changed", map[string]any{"source": source, "ids": ids, "index": index}, "chat")
+		listeners.notify(ids...)
 	}
 	fail := func(err error) error {
 		switch {

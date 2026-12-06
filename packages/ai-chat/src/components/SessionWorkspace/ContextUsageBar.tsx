@@ -394,9 +394,7 @@ export const ContextUsageBar: React.FC<{
       data-long-offer={offerLong || undefined}
       data-pinned={pinned || undefined}
       onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => {
-        if (!pinned) setHover(false);
-      }}
+      onMouseLeave={() => setHover(false)}
     >
       <button
         ref={btnRef}
@@ -406,7 +404,14 @@ export const ContextUsageBar: React.FC<{
         aria-expanded={pinned}
         aria-label={`${t('ui.usage-tools.context-vial-label')} ${pct}% · ${tip}`}
         data-testid="context-usage-toggle"
-        onClick={() => setPinned((p) => !p)}
+        onClick={() => {
+          if (pinned) {
+            setPinned(false);
+            setHover(false);
+          } else {
+            setPinned(true);
+          }
+        }}
       >
         <svg
           className={styles.vialSvg}

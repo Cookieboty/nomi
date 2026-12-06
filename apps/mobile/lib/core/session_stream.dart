@@ -97,7 +97,8 @@ class SessionStream {
   }
 
   void applySubscribe(Map<String, dynamic> r) {
-    summary = SessionSummary.fromJson(r['session']) ?? summary;
+    final subWatermark = (r['watermark'] as num?)?.toInt() ?? 0;
+    final snapSummary = SessionSummary.fromJson(r['session']);
     approvals
       ..clear()
       ..addAll((r['approvals'] as List? ?? const []).map(PendingApproval.fromJson).whereType<PendingApproval>());
@@ -114,8 +115,21 @@ class SessionStream {
     _buffering = false;
     _buffer.clear();
     live = true;
+    var sawUpdateAfterWatermark = false;
     for (final e in replay) {
-      _apply(e);
+      final seq = _seqOf(e);
+      if (_apply(e) && e.name == 'session.update' && seq > subWatermark) {
+        sawUpdateAfterWatermark = true;
+      }
+    }
+    if (subWatermark > _seq) {
+      _seq = subWatermark;
+    }
+    if (!sawUpdateAfterWatermark && snapSummary != null) {
+      summary = snapSummary;
+    }
+    if (summary != null && !_isActiveStatus(summary!.status)) {
+      _finalizePartialAssistants();
     }
     changed.notify();
   }
@@ -214,7 +228,12 @@ class SessionStream {
         questions.removeWhere((q) => q.id == qid);
         return questions.length != before;
       case 'session.update':
-        summary = SessionSummary.fromJson(d) ?? summary;
+        final next = SessionSummary.fromJson(d['id'] is String ? d : {...d, 'id': d['sessionId']});
+        if (next == null) return false;
+        summary = next;
+        if (!_isActiveStatus(next.status)) {
+          _finalizePartialAssistants();
+        }
         return true;
       case 'session.error':
         _finalizePartialAssistants();
@@ -234,26 +253,62 @@ class SessionStream {
     messages.add(m);
   }
 
+  static bool _isActiveStatus(String status) =>
+      status == SessionStatus.running || status == SessionStatus.waitingApproval;
+
+  int _currentTurnStart() {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role == 'user') return i + 1;
+    }
+    return 0;
+  }
+
+  static bool _isEphemeralPartial(HistoryMessage m) =>
+      m.role == 'assistant' && (m.partial || m.id.startsWith('partial-'));
+
   /// 定稿的助手消息到达时，原位替换（并清理）此前残留在列表中的临时流式 `partial` 气泡，
   /// 避免出现两遍相同回复且上一条末尾保留流式蓝点。
   void _putFinalAssistant(HistoryMessage m) {
+    final turnStart = _currentTurnStart();
     if (m.id.isNotEmpty && _index.containsKey(m.id)) {
       messages[_index[m.id]!] = m;
       messageRevision[m.id] = (messageRevision[m.id] ?? 0) + 1;
-      final before = messages.length;
-      messages.removeWhere((x) => x.id != m.id && x.role == 'assistant' && x.partial);
-      if (messages.length != before) _reindex();
+      var removed = false;
+      for (var i = messages.length - 1; i >= 0; i--) {
+        final x = messages[i];
+        if (x.id == m.id) continue;
+        final isEphemeralInTurn = i >= turnStart && _isEphemeralPartial(x);
+        if ((x.role == 'assistant' && x.partial) || isEphemeralInTurn) {
+          messages.removeAt(i);
+          removed = true;
+        }
+      }
+      if (removed) _reindex();
       return;
     }
-    final partialIdx = messages.indexWhere((x) => x.role == 'assistant' && x.partial);
+    var partialIdx = -1;
+    for (var i = turnStart; i < messages.length; i++) {
+      if (_isEphemeralPartial(messages[i])) {
+        partialIdx = i;
+        break;
+      }
+    }
+    if (partialIdx < 0) {
+      partialIdx = messages.indexWhere((x) => x.role == 'assistant' && x.partial);
+    }
     if (partialIdx >= 0) {
       messages[partialIdx] = m;
       if (m.id.isNotEmpty) {
         messageRevision[m.id] = (messageRevision[m.id] ?? 0) + 1;
       }
-      messages.removeWhere(
-        (x) => !identical(x, m) && x.role == 'assistant' && x.partial,
-      );
+      for (var i = messages.length - 1; i >= 0; i--) {
+        final x = messages[i];
+        if (identical(x, m)) continue;
+        final isEphemeralInTurn = i >= turnStart && _isEphemeralPartial(x);
+        if ((x.role == 'assistant' && x.partial) || isEphemeralInTurn) {
+          messages.removeAt(i);
+        }
+      }
       _reindex();
       return;
     }

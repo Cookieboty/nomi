@@ -39,7 +39,7 @@ export const ChipMenu: React.FC<{
         return;
       }
       const target = e.target as Node;
-      if (menuRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target) || btnRef.current?.contains(target)) return;
       if (
         target instanceof Element &&
         target.closest('[data-nested-popover], [role="dialog"], [role="alertdialog"]')

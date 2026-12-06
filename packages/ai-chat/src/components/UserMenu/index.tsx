@@ -411,62 +411,67 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             onClick={onPopClick}
           >
             {hasUsage && (
-              <>
-                <button
-                  type="button"
-                  className={styles.todayCard}
-                  onClick={() => {
-                    show(false);
-                    setModalOpen(true);
-                  }}
-                  data-testid="user-menu-today-usage"
-                >
-                  <div className={styles.todayHead}>
-                    <span className={styles.todayTitle}>{t('ui.usage-tools.today-usage')}</span>
-                    {costDelta !== null && (
-                      <span
-                        className={
-                          costDelta > 0
-                            ? styles.deltaUp
-                            : costDelta < 0
-                              ? styles.deltaDown
-                              : styles.dimText
-                        }
-                        data-testid="user-menu-today-delta"
-                      >
-                        {t('ui.usage-tools.vs-yesterday')} {formatPct(costDelta)}
-                      </span>
-                    )}
-                    <span className={styles.grow} />
-                    <AppIcon icon={ChevronRight} size={14} className={styles.todayArrow} />
-                  </div>
-                  <div className={styles.todayMetrics}>
-                    <span className={styles.todayMoney} data-testid="user-menu-today-cost">
-                      {s ? money(s.costUsd) : money(0)}
+              <button
+                type="button"
+                className={styles.todayCard}
+                onClick={() => {
+                  show(false);
+                  setModalOpen(true);
+                }}
+                data-testid="user-menu-today-usage"
+              >
+                <div className={styles.todayHead}>
+                  <span className={styles.todayTitle}>{t('ui.usage-tools.today-usage')}</span>
+                  {costDelta !== null && (
+                    <span
+                      className={
+                        costDelta > 0
+                          ? styles.deltaUp
+                          : costDelta < 0
+                            ? styles.deltaDown
+                            : styles.dimText
+                      }
+                      data-testid="user-menu-today-delta"
+                    >
+                      {t('ui.usage-tools.vs-yesterday')} {formatPct(costDelta)}
                     </span>
-                    <span className={styles.todayTokens} data-testid="user-menu-today-tokens">
-                      {s ? `${formatTokens(s.total)} Token` : '0 Token'}
-                    </span>
-                  </div>
-                  {s && dailyBudget > 0 && (
-                    <div className={styles.todayBudget} data-testid="user-menu-today-budget">
-                      <div
-                        className={styles.quotaBar}
-                        data-tone={budgetPct >= 100 ? 'high' : undefined}
-                      >
-                        <i style={{ width: `${Math.max(2, budgetPct)}%` }} />
-                      </div>
-                      <span className={styles.dimText}>
-                        {t(
-                          'ui.usage-tools.today-budget-progress',
-                          money(s.costUsd),
-                          formatMoney(dailyBudget / costOf(1), fx.currency, fx.rate),
-                        )}
-                      </span>
-                    </div>
                   )}
-                </button>
+                  <span className={styles.grow} />
+                  <AppIcon icon={ChevronRight} size={14} className={styles.todayArrow} />
+                </div>
+                <div className={styles.todayMetrics}>
+                  <span className={styles.todayMoney} data-testid="user-menu-today-cost">
+                    {s ? money(s.costUsd) : money(0)}
+                  </span>
+                  <span className={styles.todayTokens} data-testid="user-menu-today-tokens">
+                    {s ? `${formatTokens(s.total)} Token` : '0 Token'}
+                  </span>
+                </div>
+                {s && dailyBudget > 0 && (
+                  <div className={styles.todayBudget} data-testid="user-menu-today-budget">
+                    <div
+                      className={styles.quotaBar}
+                      data-tone={budgetPct >= 100 ? 'high' : undefined}
+                    >
+                      <i style={{ width: `${Math.max(2, budgetPct)}%` }} />
+                    </div>
+                    <span className={styles.dimText}>
+                      {t(
+                        'ui.usage-tools.today-budget-progress',
+                        money(s.costUsd),
+                        formatMoney(dailyBudget / costOf(1), fx.currency, fx.rate),
+                      )}
+                    </span>
+                  </div>
+                )}
+              </button>
+            )}
 
+            {nav}
+            {nav ? <div className={styles.divider} role="separator" /> : null}
+
+            {hasUsage && (
+              <>
                 <div className={styles.quotaSection} data-testid="user-menu-quotas">
                   <div className={styles.quotaSectionHead}>
                     <span className={styles.quotaSectionTitle}>
@@ -530,9 +535,6 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 <div className={styles.divider} role="separator" />
               </>
             )}
-
-            {nav}
-            {nav ? <div className={styles.divider} role="separator" /> : null}
             <button
               type="button"
               className={styles.row}

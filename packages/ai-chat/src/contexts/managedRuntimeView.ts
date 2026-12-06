@@ -173,6 +173,21 @@ export function applyRuntimeState(
   return updated;
 }
 
+/** 仅更新指定会话的缓存快照，用于已切走会话的迟到响应落盘而不污染当前显示视图 */
+export function updateCachedRuntimeState(
+  conversationId: string,
+  state: RuntimeStateSnapshot,
+): void {
+  const cache = getManagedViewCache();
+  if (!cache) return;
+  const cached = cache.get(conversationId);
+  if (!cached) {
+    cache.delete(conversationId);
+    return;
+  }
+  applyRuntimeState(cached, state, conversationId);
+}
+
 /** 同 generation 运行中的增量状态合并：直接更新视图并同步写回 Transport WeakMap 缓存 */
 export function mergeRunningRuntimeState(
   prev: ManagedRuntimeView | null,

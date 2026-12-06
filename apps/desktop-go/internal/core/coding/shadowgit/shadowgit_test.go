@@ -1,12 +1,14 @@
 package shadowgit
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -394,5 +396,124 @@ func TestShadowGitNestedRepoSkipsDeepGitAndNodeModules(t *testing.T) {
 		if slices.Contains(st.ChangedFiles, unexpected) {
 			t.Fatalf("%s must be ignored during nested snapshot: %v", unexpected, st.ChangedFiles)
 		}
+	}
+}
+
+func TestShadowGitNestedRepoOversizedFileExcludedAndPreserved(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	ctx := context.Background()
+	ws := t.TempDir()
+	shadowRoot := filepath.Join(t.TempDir(), "shadow-git")
+	store := New(shadowRoot)
+
+	writeBytes := func(rel string, data []byte) {
+		t.Helper()
+		p := filepath.Join(ws, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn := func(dir string, args ...string) {
+		t.Helper()
+		full := append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)
+		cmd := exec.Command("git", full...)
+		cmd.Env = stripGitEnv("GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(t.TempDir(), "gitconfig"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	writeBytes("top.txt", []byte("top-v1"))
+	topBig := bytes.Repeat([]byte("T"), int(MaxFileBytes)+1)
+	writeBytes("top-big.bin", topBig)
+
+	writeBytes("nested/small.txt", []byte("small-v1"))
+	nestedBig := bytes.Repeat([]byte("N"), int(MaxFileBytes)+1)
+	writeBytes("nested/big.bin", nestedBig)
+	gitIn(filepath.Join(ws, "nested"), "init", "-q")
+
+	commitSHA, err := store.Capture(ctx, "tab:oversize", "turn-1", ws)
+	if err != nil {
+		t.Fatalf("Capture failed: %v", err)
+	}
+
+	treeOut, err := runGit(ctx, gitEnv(scopeDir(shadowRoot, "tab:oversize"), ws, ""), ws, nil, "ls-tree", "-r", "--name-only", commitSHA)
+	if err != nil {
+		t.Fatalf("ls-tree failed: %v", err)
+	}
+	treeFiles := strings.Split(strings.TrimSpace(string(treeOut)), "\n")
+	for _, want := range []string{"top.txt", "nested/small.txt"} {
+		if !slices.Contains(treeFiles, want) {
+			t.Fatalf("snapshot tree missing %q: %v", want, treeFiles)
+		}
+	}
+	for _, unwanted := range []string{"top-big.bin", "nested/big.bin"} {
+		if slices.Contains(treeFiles, unwanted) {
+			t.Fatalf("oversized file %q must not enter snapshot tree: %v", unwanted, treeFiles)
+		}
+	}
+
+	writeBytes("top.txt", []byte("top-v2"))
+	writeBytes("nested/small.txt", []byte("small-v2"))
+	writeBytes("nested/added.txt", []byte("remove-me"))
+
+	st, err := store.Status(ctx, "tab:oversize", "turn-1", ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"top.txt", "nested/small.txt", "nested/added.txt"} {
+		if !slices.Contains(st.ChangedFiles, want) {
+			t.Fatalf("Status missing %q: %v", want, st.ChangedFiles)
+		}
+	}
+	for _, unwanted := range []string{"top-big.bin", "nested/big.bin"} {
+		if slices.Contains(st.ChangedFiles, unwanted) {
+			t.Fatalf("excluded oversized file %q must not appear in Status: %v", unwanted, st.ChangedFiles)
+		}
+	}
+
+	if _, err := store.Restore(ctx, "tab:oversize", "turn-1", ws); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+
+	if got, err := os.ReadFile(filepath.Join(ws, "nested", "small.txt")); err != nil || string(got) != "small-v1" {
+		t.Fatalf("nested/small.txt not restored: err=%v got=%q", err, string(got))
+	}
+	if _, err := os.Stat(filepath.Join(ws, "nested", "added.txt")); !os.IsNotExist(err) {
+		t.Fatalf("nested/added.txt should be deleted on Restore, err=%v", err)
+	}
+	if gotTopBig, err := os.ReadFile(filepath.Join(ws, "top-big.bin")); err != nil || !bytes.Equal(gotTopBig, topBig) {
+		t.Fatalf("top-big.bin must remain preserved: err=%v len=%d", err, len(gotTopBig))
+	}
+	if gotNestedBig, err := os.ReadFile(filepath.Join(ws, "nested", "big.bin")); err != nil || !bytes.Equal(gotNestedBig, nestedBig) {
+		t.Fatalf("nested/big.bin must remain preserved: err=%v len=%d", err, len(gotNestedBig))
+	}
+	if _, err := os.Stat(filepath.Join(ws, "nested", ".git")); err != nil {
+		t.Fatalf("nested/.git must remain intact: %v", err)
+	}
+}
+
+func TestShadowGitCaptureTimeoutDoesNotReportAvailable(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ws := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ws, "a.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store := New(filepath.Join(t.TempDir(), "shadow-git"))
+	if _, err := store.Capture(ctx, "tab:timeout", "turn-1", ws); err == nil {
+		t.Fatal("expected Capture with canceled context to return error")
+	}
+	st, err := store.Status(context.Background(), "tab:timeout", "turn-1", ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Available {
+		t.Fatalf("timed-out Capture must not leave an Available checkpoint: %+v", st)
 	}
 }

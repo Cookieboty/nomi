@@ -2,7 +2,12 @@ import { isBot, isCodingAgent, isExcludedAccount } from './bots';
 import { formatSerial, resolveRole, sinceLabel } from './issue';
 import { assignRarities, percentileOf } from './rarity';
 import { impactScore } from './score';
-import { loadAvatarDataUrl, rasterizeSvgToPng, triggerBlobDownload } from './svg/rasterize';
+import {
+  copyPngToClipboard,
+  loadAvatarDataUrl,
+  rasterizeSvgToPng,
+  triggerBlobDownload,
+} from './svg/rasterize';
 import {
   CARD_PALETTE,
   RARITY_ACCENT,
@@ -52,7 +57,7 @@ import {
 export { isBot, isCodingAgent, isExcludedAccount };
 export { formatSerial, resolveRole, sinceLabel };
 export { assignRarities, percentileOf, impactScore };
-export { loadAvatarDataUrl, rasterizeSvgToPng, triggerBlobDownload };
+export { copyPngToClipboard, loadAvatarDataUrl, rasterizeSvgToPng, triggerBlobDownload };
 export {
   CARD_PALETTE,
   RARITY_ACCENT,

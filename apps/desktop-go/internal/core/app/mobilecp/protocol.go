@@ -106,13 +106,23 @@ type Hello struct {
 	// 电脑后来改了这个地址时，还会用 hello.advertised 事件推给已经在线的手机（直连或经中继）。
 	AdvertisedHost string         `json:"advertisedHost,omitempty"`
 	Port           int            `json:"port,omitempty"`
-	Methods        map[string]any `json:"methods"` // method → {"status":"ready"} | {"status":"planned"}
-	Capabilities   []string       `json:"capabilities"`
+	// LANAddresses / LANPort：电脑当前的局域网地址列表与监听端口（独立于自建通道 AdvertisedHost / Port）。
+	// 手机在任何已鉴权连接（直连或中继）上记下它们，以便回到同一局域网时无需等待 mDNS 即可优先直连。
+	LANAddresses []string       `json:"lanAddresses,omitempty"`
+	LANPort      int            `json:"lanPort,omitempty"`
+	Methods      map[string]any `json:"methods"` // method → {"status":"ready"} | {"status":"planned"}
+	Capabilities []string       `json:"capabilities"`
 }
 
 // EventAdvertised：电脑改了「对外公布的地址」时，推给所有已认证的在线手机（直连或经中继）。
 // data 与 hello 的 advertisedHost / port 相同（清空时两者都省略）；type 与事件名一致。
 const EventAdvertised = "hello.advertised"
+
+// EventLAN：电脑的局域网地址列表或监听端口变化时，推给所有已认证的在线手机（直连或经中继）。
+const EventLAN = "hello.lan"
+
+// EventRelayUpdated：电脑在中继设置变更后，把该设备最新 RelayInfo 推给已认证的在线手机（不含 relayKey）。
+const EventRelayUpdated = "relay.updated"
 
 // Status：方法状态
 const (
@@ -127,7 +137,7 @@ var methods = []struct {
 	Note   string
 }{
 	{"hello", StatusReady, ""},
-	{"pair.complete", StatusReady, "配对链接（一次性、5 分钟）换设备凭据"},
+	{"pair.complete", StatusReady, "配对链接（一次性、5 分钟；支持局域网或二维码附带的一次性中继）换设备凭据"},
 	{"pair.offer", StatusReady, "短码请求配对；电脑确认后才签发凭据"},
 	{"devices.list", StatusReady, ""},
 	{"devices.revoke", StatusReady, "只能撤销自己；其他设备在电脑上撤销"},
@@ -144,6 +154,7 @@ var methods = []struct {
 	{"sessions.setProject", StatusReady, "绑定或切换会话工作目录（projects.Store）"},
 	{"sessions.create", StatusReady, "新建会话"},
 	{"sessions.changes", StatusReady, "会话工作区变更文件树与 Diff 预览"},
+	{"sessions.context", StatusReady, "会话上下文用量与构成明细"},
 	{"sessions.modelCatalog", StatusReady, "读取会话可用模型、思考深度档位、来源与账号列表"},
 	{"sessions.setModel", StatusReady, "切换会话或全局模型、思考深度、来源或账号"},
 	{"workspace.dirs", StatusReady, "安全浏览电脑端工作区目录（经 CheckProtectedDir 守卫）"},
@@ -154,6 +165,21 @@ var methods = []struct {
 	{"sessions.image.get", StatusReady, "分块读取会话内的 chat-asset 图片"},
 	{"quota.list", StatusReady, "读取 Antigravity / Claude / Codex / Grok 订阅额度缓存"},
 	{"quota.refresh", StatusReady, "按需刷新单个或全部订阅底座的实时额度"},
+	{"fleet.state", StatusReady, "读取 Agents 看板运行态、内存守护与调度策略"},
+	{"fleet.control", StatusReady, "控制 Agent 暂停 / 继续 / 归档与内存守护 / 并发策略"},
+	{"swarm.overview", StatusReady, "读取全局蜂群多主 Nomi 编组拓扑、轨迹与可被蜂群待命会话"},
+	{"swarm.session", StatusReady, "读取单个会话的蜂群快照、可被蜂群状态、跨主收件箱与单会话拓扑"},
+	{"swarm.setJoinable", StatusReady, "切换指定主对话「可被蜂群」待命状态"},
+	{"swarm.control", StatusReady, "控制活跃蜂群暂停全部 / 恢复全部 / 停止 / 合并 worktree"},
+	{"swarm.post", StatusReady, "向指定蜂群共享消息板插话并按需唤醒成员"},
+	{"swarm.linkPeer", StatusReady, "联结或取消联结另一主 Nomi 对话"},
+	{"swarm.notifyPeer", StatusReady, "向联结或可被蜂群的对端对话发送跨主通知或自动续接"},
+	{"swarm.ackNotification", StatusReady, "确认或忽略跨主通知，并可选直接唤醒目标对话续接"},
+	{"tasks.list", StatusReady, "列出后台与定时持续任务"},
+	{"tasks.detail", StatusReady, "查看指定任务的运行日志轨迹与详情"},
+	{"tasks.create", StatusReady, "新建 Nomi 后台 / 定时持续任务（仅绑定已授权项目）"},
+	{"tasks.command", StatusReady, "对持续任务执行运行 / 暂停 / 恢复 / 取消 / 验收 / 审批 / 归档"},
+	{"voice.transcribe", StatusReady, "将手机端录制的 WAV 语音转写为文字"},
 	{"relay.info", StatusReady, "可选自托管中继的地址（手机在局域网 / 自建通道上连着时记下，离开后经中继连回来）"},
 	{"push.get", StatusReady, "读取后台 ntfy 推送设置与状态（不含令牌）"},
 	{"push.set", StatusReady, "手机端配置后台 ntfy 推送（令牌存电脑系统钥匙串）"},
@@ -219,7 +245,7 @@ var errNotAuthed = errCode(CodeUnauthorized, "device token required")
 // relayAuthMethod：中继上的逻辑连接先用它换设备 token（见 conn.go / relay.go）。每条连接只能用一次。
 const relayAuthMethod = "relay.auth"
 
-// errNoPairOverRelay：中继上不做配对（新手机要先经局域网配对链接或短码）
+// errNoPairOverRelay：普通设备中继连接上不做配对（经中继配对只能走二维码附带的一次性中继密钥，短码仅限局域网）
 var errNoPairOverRelay = errCode(CodeForbidden, "pairing is not available over the relay")
 
 // isPairingMethod：未认证连接上允许的方法（成功后仍不自动授权短码，短码要等电脑确认）。
@@ -245,9 +271,13 @@ func (s *Service) handleRelayAuth(c *conn, params json.RawMessage) error {
 	// 写入前再确认一次开关、停止状态与设备未被撤销
 	s.mu.Lock()
 	active := s.enabled && !s.stopped && s.devices.exists(dev.ID)
+	r := s.relay
 	s.mu.Unlock()
 	if !active {
 		return errNotAuthed
+	}
+	if r.Enabled && r.URL != "" {
+		_ = s.devices.markRelaySynced(dev.ID, r.URL)
 	}
 	c.setDevice(dev)
 	s.changed()
@@ -308,6 +338,8 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doCreateSession(ctx, params)
 	case "sessions.changes":
 		return s.doChanges(ctx, params)
+	case "sessions.context":
+		return s.doSessionContext(ctx, params)
 	case "sessions.modelCatalog":
 		return s.doModelCatalog(ctx, params)
 	case "sessions.setModel":
@@ -328,8 +360,42 @@ func (s *Service) dispatch(ctx context.Context, c *conn, method string, params j
 		return s.doQuotaList(ctx)
 	case "quota.refresh":
 		return s.doQuotaRefresh(ctx, params)
+	case "fleet.state":
+		return s.doFleetState(ctx)
+	case "fleet.control":
+		return s.doFleetControl(ctx, params)
+	case "swarm.overview":
+		return s.doSwarmOverview(ctx)
+	case "swarm.session":
+		return s.doSwarmSession(ctx, params)
+	case "swarm.setJoinable":
+		return s.doSwarmSetJoinable(ctx, params)
+	case "swarm.control":
+		return s.doSwarmControl(ctx, params)
+	case "swarm.post":
+		return s.doSwarmPost(ctx, params)
+	case "swarm.linkPeer":
+		return s.doSwarmLinkPeer(ctx, params)
+	case "swarm.notifyPeer":
+		return s.doSwarmNotifyPeer(ctx, params)
+	case "swarm.ackNotification":
+		return s.doSwarmAckNotification(ctx, params)
+	case "tasks.list":
+		return s.doTasksList(ctx)
+	case "tasks.detail":
+		return s.doTasksDetail(ctx, params)
+	case "tasks.create":
+		return s.doTasksCreate(ctx, params)
+	case "tasks.command":
+		return s.doTasksCommand(ctx, params)
+	case "voice.transcribe":
+		return s.doVoiceTranscribe(ctx, c, params)
 	case "relay.info":
-		return s.relayInfo(*dev), nil
+		info := s.relayInfo(*dev)
+		if info.Enabled && info.URL != "" && s.devices.markRelaySynced(dev.ID, info.URL) {
+			s.changed()
+		}
+		return info, nil
 	case "push.get":
 		return s.PushState(), nil
 	case "push.set":
@@ -422,7 +488,7 @@ func (s *Service) doPushSet(params json.RawMessage) (any, error) {
 	return s.PushState(), nil
 }
 
-// handlePair：配对是连接上唯一不需要设备凭据的方法；成功即返回凭据并结束这次连接。
+// handlePair：配对是连接上唯一不需要设备凭据的方法；成功即返回凭据并由调用方结束这次连接与刷新中继。
 func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, error) {
 	if !s.Enabled() {
 		return nil, errCode(CodeForbidden, "phone access is off")
@@ -435,7 +501,7 @@ func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, 
 		return nil, errCode(CodeBadInput, "pairing secret is required")
 	}
 	wasOpen := s.pairing.active(s.now()) > 0
-	ok, digest := s.pairing.consume(in.Secret, s.now())
+	ok, digest, hadRelay := s.pairing.consume(in.Secret, s.now())
 	if !ok {
 		if wasOpen {
 			s.changed()
@@ -446,8 +512,15 @@ func (s *Service) handlePair(ctx context.Context, params json.RawMessage) (any, 
 	if err != nil {
 		return nil, errCode(CodeInternal, "could not store the device credential")
 	}
+	if hadRelay {
+		s.mu.Lock()
+		r := s.relay
+		s.mu.Unlock()
+		if r.Enabled && r.URL != "" && s.devices.markRelaySynced(dev.ID, r.URL) {
+			dev.RelayReady = true
+		}
+	}
 	s.changed()
-	s.refreshRelay() // 中继开着时，新配对的设备也要有自己的 worker
 	return PairResult{Device: dev, Token: token, Protocol: ProtocolVersion, Relay: relay}, nil
 }
 

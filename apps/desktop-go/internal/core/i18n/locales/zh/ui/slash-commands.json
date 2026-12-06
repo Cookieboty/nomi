@@ -186,5 +186,9 @@
   "ui.slash-commands.bg-command-desc": "直接将本条任务交到后台任务队列异步执行，不占用当前前台对话流",
   "ui.slash-commands.bg-command-hint": "<后台任务内容>",
   "ui.slash-commands.bg-usage-title": "后台任务 (/bg)",
-  "ui.slash-commands.bg-usage-body": "用法：/bg 任务描述。例如：/bg 扫描全仓注释并输出整理报告。发出后任务会立刻进入任务看板队列，完成后结果自动回传本对话。"
+  "ui.slash-commands.bg-usage-body": "用法：/bg 任务描述。例如：/bg 扫描全仓注释并输出整理报告。发出后任务会立刻进入任务看板队列，完成后结果自动回传本对话。",
+  "ui.slash-commands.swarm-title": "组建蜂群",
+  "ui.slash-commands.swarm-command-desc": "开启多 Agent 蜂群协作模式（或 /swarm <需求> 直接启动，/swarm off 取消）",
+  "ui.slash-commands.swarm-command-hint": "[需求 | off]",
+  "ui.slash-commands.swarm-cleared": "已取消蜂群协作模式，恢复普通对话。"
 }

@@ -67,6 +67,8 @@ export interface AiChatActions {
     images?: ImageAttachment[],
     override?: { history: ChatMessage[] },
   ) => Promise<void>;
+  /** 跨对话蜂群异步续接：按目标会话 id 在前台/后台直接触发一轮续接 */
+  sendSwarmHandoffMessage?: (targetConvoId: string, content: string) => Promise<void>;
   /** 将正在进行中的前台 Nomi 长程流主动转入后台持续执行 */
   handoffCurrentToBackground: () => Promise<string | null>;
   /** 直接发送一条任务到后台持续执行（如 `/bg` 命令） */
@@ -196,6 +198,7 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     sendMessage,
     askKnowledge,
     sendStreamMessage,
+    sendSwarmHandoffMessage,
     resendManagedMessage,
     handoffCurrentToBackground,
     sendAsBackgroundTask,
@@ -470,6 +473,7 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     () => ({
       sendMessage,
       sendStreamMessage,
+      sendSwarmHandoffMessage,
       handoffCurrentToBackground,
       sendAsBackgroundTask,
       resendFrom,
@@ -490,6 +494,7 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     [
       sendMessage,
       sendStreamMessage,
+      sendSwarmHandoffMessage,
       handoffCurrentToBackground,
       sendAsBackgroundTask,
       resendFrom,

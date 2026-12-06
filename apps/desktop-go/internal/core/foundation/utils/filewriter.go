@@ -21,25 +21,36 @@ var (
 	liveWriters = map[*FileWriter]struct{}{}
 )
 
+type pendingWrite struct {
+	p         Produce
+	seq       uint64
+	cancelGen uint64
+}
+
 type inflightWrite struct {
-	data string
-	g    int
+	data      string
+	g         uint64
+	seq       uint64
+	cancelGen uint64
 }
 
 // FileWriter：按文件去抖、合并、原子写（CoalescedWriter）。
 // 异步写在 goroutine 里做，rename 前按代次判断是否已被更新的写覆盖。
 type FileWriter struct {
-	mu       sync.Mutex
-	delay    time.Duration
-	dispatch func(func())
-	onError  func(file string, err error)
-	pending  map[string]Produce
-	order    []string
-	inflight map[string]inflightWrite
-	gen      map[string]int
-	timer    *time.Timer
-	chain    chan struct{}
-	seq      int
+	mu        sync.Mutex
+	delay     time.Duration
+	dispatch  func(func())
+	onError   func(file string, err error)
+	pending   map[string]pendingWrite
+	order     []string
+	inflight  map[string]inflightWrite
+	cancelGen map[string]uint64
+	schedSeq  map[string]uint64
+	acceptSeq map[string]uint64
+	commitGen map[string]uint64
+	timer     *time.Timer
+	chain     chan struct{}
+	seq       int
 	// commitHook runs on the write goroutine after the temp file is written and
 	// before the generation check and rename. A non-nil error fails that commit
 	// and keeps the inflight snapshot. Tests use it to pause or fail a commit;
@@ -57,8 +68,17 @@ func NewFileWriter(delayMs int, onError func(string, error)) *FileWriter {
 	}
 	done := make(chan struct{})
 	close(done)
-	w := &FileWriter{delay: time.Duration(delayMs) * time.Millisecond, onError: onError,
-		pending: map[string]Produce{}, inflight: map[string]inflightWrite{}, gen: map[string]int{}, chain: done}
+	w := &FileWriter{
+		delay:     time.Duration(delayMs) * time.Millisecond,
+		onError:   onError,
+		pending:   map[string]pendingWrite{},
+		inflight:  map[string]inflightWrite{},
+		cancelGen: map[string]uint64{},
+		schedSeq:  map[string]uint64{},
+		acceptSeq: map[string]uint64{},
+		commitGen: map[string]uint64{},
+		chain:     done,
+	}
 	liveMu.Lock()
 	liveWriters[w] = struct{}{}
 	liveMu.Unlock()
@@ -88,7 +108,12 @@ func (w *FileWriter) Schedule(file string, produce Produce) {
 	if _, ok := w.pending[file]; !ok {
 		w.order = append(w.order, file)
 	}
-	w.pending[file] = produce
+	w.schedSeq[file]++
+	w.pending[file] = pendingWrite{
+		p:         produce,
+		seq:       w.schedSeq[file],
+		cancelGen: w.cancelGen[file],
+	}
 	if w.timer != nil {
 		w.mu.Unlock()
 		return
@@ -117,7 +142,8 @@ func (w *FileWriter) Cancel(file string) {
 		w.order = removeStr(w.order, file)
 	}
 	delete(w.inflight, file)
-	w.gen[file]++
+	w.cancelGen[file]++
+	w.commitGen[file]++
 }
 
 // Has reports a debounced write that Flush has not picked up yet.
@@ -176,8 +202,11 @@ func removeStr(xs []string, s string) []string {
 }
 
 type fwJob struct {
-	file string
-	p    Produce
+	file         string
+	p            Produce
+	seq          uint64
+	cancelGen    uint64
+	fromInflight bool
 }
 
 func (w *FileWriter) take() []fwJob {
@@ -187,9 +216,15 @@ func (w *FileWriter) take() []fwJob {
 	}
 	batch := make([]fwJob, 0, len(w.order))
 	for _, f := range w.order {
-		batch = append(batch, fwJob{f, w.pending[f]})
+		pw := w.pending[f]
+		batch = append(batch, fwJob{
+			file:      f,
+			p:         pw.p,
+			seq:       pw.seq,
+			cancelGen: pw.cancelGen,
+		})
 	}
-	w.pending = map[string]Produce{}
+	w.pending = map[string]pendingWrite{}
 	w.order = nil
 	return batch
 }
@@ -211,14 +246,10 @@ func (w *FileWriter) Flush() <-chan struct{} {
 	w.mu.Unlock()
 	type job struct {
 		file, data, tmp string
-		g               int
+		g               uint64
 	}
 	var jobs []job
 	for _, b := range batch {
-		// Snapshot gen before produce so Cancel during/after take() invalidates this write.
-		w.mu.Lock()
-		startGen := w.gen[b.file]
-		w.mu.Unlock()
 		data, err := b.p()
 		if err != nil {
 			if !errors.Is(err, ErrWriteSkipped) {
@@ -227,13 +258,15 @@ func (w *FileWriter) Flush() <-chan struct{} {
 			continue
 		}
 		w.mu.Lock()
-		if w.gen[b.file] != startGen {
+		// 仅按取消代次（Cancel）和同文件调度序号（seq）裁决：旧批次先返回时不会阻塞更新批次，新批次先返回时旧批次会被丢弃。
+		if w.cancelGen[b.file] != b.cancelGen || b.seq <= w.acceptSeq[b.file] {
 			w.mu.Unlock()
 			continue
 		}
-		w.gen[b.file]++
-		g := w.gen[b.file]
-		w.inflight[b.file] = inflightWrite{data, g}
+		w.acceptSeq[b.file] = b.seq
+		w.commitGen[b.file]++
+		g := w.commitGen[b.file]
+		w.inflight[b.file] = inflightWrite{data: data, g: g, seq: b.seq, cancelGen: b.cancelGen}
 		jobs = append(jobs, job{b.file, data, w.tmpName(b.file), g})
 		w.mu.Unlock()
 	}
@@ -282,7 +315,7 @@ func (w *FileWriter) Flush() <-chan struct{} {
 					}
 				}
 				w.mu.Lock()
-				stale := w.gen[j.file] != j.g
+				stale := w.commitGen[j.file] != j.g
 				var err error
 				if !stale {
 					err = os.Rename(j.tmp, j.file)
@@ -313,16 +346,18 @@ func (w *FileWriter) FlushSync() {
 	for f, in := range w.inflight {
 		if !seen[f] {
 			data := in.data
-			batch = append(batch, fwJob{f, func() (string, error) { return data, nil }})
+			batch = append(batch, fwJob{
+				file:         f,
+				p:            func() (string, error) { return data, nil },
+				seq:          in.seq,
+				cancelGen:    in.cancelGen,
+				fromInflight: true,
+			})
 		}
 	}
 	w.inflight = map[string]inflightWrite{}
 	w.mu.Unlock()
 	for _, b := range batch {
-		w.mu.Lock()
-		startGen := w.gen[b.file]
-		tmp := w.tmpName(b.file)
-		w.mu.Unlock()
 		data, err := b.p()
 		if err != nil {
 			if !errors.Is(err, ErrWriteSkipped) {
@@ -331,19 +366,42 @@ func (w *FileWriter) FlushSync() {
 			continue
 		}
 		w.mu.Lock()
-		stale := w.gen[b.file] != startGen
+		stale := w.cancelGen[b.file] != b.cancelGen ||
+			(!b.fromInflight && b.seq <= w.acceptSeq[b.file]) ||
+			(b.fromInflight && b.seq < w.acceptSeq[b.file])
+		var g uint64
+		var tmp string
 		if !stale {
-			w.gen[b.file]++
+			if b.seq > w.acceptSeq[b.file] {
+				w.acceptSeq[b.file] = b.seq
+			}
+			w.commitGen[b.file]++
+			g = w.commitGen[b.file]
+			tmp = w.tmpName(b.file)
 		}
 		w.mu.Unlock()
 		if stale {
 			continue
 		}
 		if err = os.WriteFile(tmp, []byte(data), 0o666); err == nil {
-			err = os.Rename(tmp, b.file)
+			w.mu.Lock()
+			renameStale := w.commitGen[b.file] != g
+			if !renameStale {
+				err = os.Rename(tmp, b.file)
+			}
+			w.mu.Unlock()
+			if renameStale {
+				_ = os.Remove(tmp)
+				continue
+			}
 		}
 		if err != nil {
 			_ = os.Remove(tmp)
+			w.mu.Lock()
+			if w.commitGen[b.file] == g && w.cancelGen[b.file] == b.cancelGen {
+				w.inflight[b.file] = inflightWrite{data: data, g: g, seq: b.seq, cancelGen: b.cancelGen}
+			}
+			w.mu.Unlock()
 			w.onError(b.file, err)
 		}
 	}

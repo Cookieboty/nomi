@@ -29,6 +29,7 @@ import { StartupReady } from './components/BrandIntro/StartupReady';
 import { ChatBackgroundLayer } from './components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { prefetchPanels, SettingsView } from './components/lazyPanels';
+import { MobileAppButton } from './components/MobileAppButton';
 import { ModeSwitch } from './components/ModeSwitch';
 import { onboardingClient } from './components/Onboarding/client';
 import { OnboardingHost } from './components/Onboarding/host';
@@ -450,8 +451,14 @@ const AiChatContent: React.FC = () => {
   // 详情与文件栏开关：桌面应用在标题栏右侧，更多操作与详细程度归入左侧标题下拉
   const titleBar = hasAppTitleBar();
 
+  const { openSettings: openSettingsPanel } = panels;
+  const openExperimentalSettings = useCallback(
+    () => openSettingsPanel('experimental'),
+    [openSettingsPanel],
+  );
+
   /**
-   * 顶栏左侧工具组：小房子（会话栏开合）→ 用户菜单 → 模式切换 → 负载监控。
+   * 顶栏左侧工具组：小房子（会话栏开合）→ 用户菜单 → 手机客户端 → 模式切换 → 负载监控。
    * 桌面端坐在顶栏上（有顶栏时不留胶囊底，靠顶栏自己的留白对齐红绿灯）；浏览器调试没有顶栏，
    * 退回侧栏顶部那一行，保证这几个入口不会消失。
    */
@@ -476,6 +483,10 @@ const AiChatContent: React.FC = () => {
         settingsActive={!!panels.settings}
         onSettings={panels.openSettings}
         onOpenUsage={(tab) => panels.openSettings('usage', tab)}
+      />
+      <MobileAppButton
+        active={panels.settings === 'experimental'}
+        onOpenSettings={openExperimentalSettings}
       />
       <ModeSwitch />
       {mainPages.fleetIndicator}
@@ -650,6 +661,7 @@ const AiChatContent: React.FC = () => {
             onOpenToSide={sessionPanes?.openToSide}
             onOpenOnSide={sessionPanes?.openOnSide}
             onOpenInFocus={sessionPanes?.openSessionInFocus}
+            quickNav={mainPages.quickNav}
           />
 
           {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}

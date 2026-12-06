@@ -1,0 +1,88 @@
+.quickWorkbench {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--cd-space-1-5);
+  padding: 0 0 var(--cd-space-1);
+}
+
+.quickCard {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-2);
+  border: 1px solid var(--cd-color-border-subtle);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-row-bg);
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  transition:
+    background var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease),
+    color var(--cd-duration-fast) var(--cd-ease);
+}
+
+.quickCard:hover {
+  background: var(--cd-color-hover);
+  border-color: var(--cd-facet-border);
+}
+
+.quickCard[aria-current='page'] {
+  background: var(--cd-color-accent-soft);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, transparent);
+  color: var(--cd-color-accent-strong);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.quickCard:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: -1px;
+}
+
+.quickCardIcon {
+  flex: none;
+  display: inline-flex;
+  color: var(--cd-color-text-muted);
+}
+
+.quickCard[aria-current='page'] .quickCardIcon {
+  color: var(--cd-color-accent-strong);
+}
+
+.quickCardLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.quickBadgeAlert,
+.quickBadgeCount {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--cd-radius-full);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.quickBadgeAlert {
+  background: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+  font-weight: var(--cd-font-weight-bold);
+}
+
+.quickBadgeCount {
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+}

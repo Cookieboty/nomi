@@ -86,7 +86,7 @@ describe('formatAtPathInsert', () => {
 });
 
 describe('multi-folder projects', () => {
-  it('other folders insert absolute paths and show “folder/rel”; filtering matches the shown path', () => {
+  it('multi-folder projects: other folders insert absolute paths and show “folder/rel”; filtering matches the shown path', () => {
     const nodes = [
       { kind: 'file', name: 'main.go', path: 'cmd/main.go' },
     ] as unknown as WorkspaceTreeNode[];
@@ -96,5 +96,49 @@ describe('multi-folder projects', () => {
     ]);
     expect(filterAtPathOptions(opts, 'api/cmd')).toHaveLength(1);
     expect(formatAtPathInsert(opts[0]!)).toBe('@/w/api/cmd/main.go');
+  });
+
+  it('peer chats: filters by folderName, multi-token query, scope, and preserves sameWorkspace/joinable priority', () => {
+    const peers = [
+      {
+        path: 'nomi:c1',
+        kind: 'nomi' as const,
+        label: '新对话',
+        folderName: 'other-repo',
+        folderPath: '/work/other-repo',
+        sameWorkspace: false,
+        joinable: false,
+      },
+      {
+        path: 'nomi:c2',
+        kind: 'nomi' as const,
+        label: '新对话',
+        folderName: 'nomi-ai',
+        folderPath: '/work/nomi-ai',
+        sameWorkspace: true,
+        joinable: true,
+        rolePrompt: '专职端到端回归与契约审计',
+      },
+      {
+        path: 'src/index.ts',
+        kind: 'file' as const,
+        label: 'index.ts',
+      },
+    ];
+    // 无查询按 sameWorkspace + joinable 优先
+    const all = filterAtPathOptions(peers, '', 50, 'all');
+    expect(all[0]?.path).toBe('nomi:c2');
+    // 多词组合按目录名 + 标题匹配
+    const multi = filterAtPathOptions(peers, 'nomi-ai 新对话');
+    expect(multi.map((o) => o.path)).toEqual(['nomi:c2']);
+    // 支持按 rolePrompt 角色提示词关键词命中
+    expect(filterAtPathOptions(peers, '回归 审计').map((o) => o.path)).toEqual(['nomi:c2']);
+    // scope: same_dir 只看同目录对话
+    expect(filterAtPathOptions(peers, '', 50, 'same_dir').map((o) => o.path)).toEqual(['nomi:c2']);
+    // scope: chats 过滤掉文件
+    expect(filterAtPathOptions(peers, '', 50, 'chats').map((o) => o.path)).toEqual([
+      'nomi:c2',
+      'nomi:c1',
+    ]);
   });
 });

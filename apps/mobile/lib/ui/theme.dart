@@ -64,20 +64,22 @@ abstract final class Motion {
 }
 
 abstract final class IconSizes {
-  static const double xs = 14;
-  static const double sm = 16;
-  static const double md = 18;
-  static const double lg = 20;
-  static const double xl = 24;
+  static const double xs = 13;
+  static const double sm = 15;
+  static const double md = 17;
+  static const double lg = 19;
+  static const double xl = 22;
 }
 
 abstract final class Sizes {
-  static const double avatar = 40;
-  static const double rowMin = 72;
-  static const double groupedRow = 48;
-  static const double button = 48;
-  static const double buttonSm = 38;
-  static const double composerAction = 36;
+  static const double avatar = 36;
+  static const double rowMin = 60;
+  static const double groupedRow = 44;
+  static const double iconTile = 28;
+  static const double cardIconTile = 32;
+  static const double button = 44;
+  static const double buttonSm = 36;
+  static const double composerAction = 34;
   static const double hairline = 0.5;
 }
 
@@ -306,19 +308,19 @@ class NomiType extends ThemeExtension<NomiType> {
     leadingDistribution: TextLeadingDistribution.even,
   );
 
-  TextStyle get display => _s(26, 1.24, FontWeight.w600, c.text, spacing: -0.4);
-  TextStyle get title => _s(20, 1.28, FontWeight.w600, c.text, spacing: -0.25);
-  TextStyle get headline => _s(16, 1.35, FontWeight.w600, c.text, spacing: -0.15);
-  TextStyle get body => _s(15, 1.60, FontWeight.w400, c.text);
-  TextStyle get bodyStrong => _s(15, 1.45, FontWeight.w600, c.text);
-  TextStyle get rowTitle => _s(15, 1.36, FontWeight.w500, c.text);
-  TextStyle get callout => _s(14, 1.48, FontWeight.w400, c.text);
-  TextStyle get subhead => _s(13.5, 1.42, FontWeight.w400, c.textSecondary);
-  TextStyle get footnote => _s(12.5, 1.38, FontWeight.w400, c.textSecondary);
-  TextStyle get caption => _s(11.5, 1.32, FontWeight.w500, c.textTertiary, spacing: 0.1);
-  TextStyle get label => _s(14, 1.25, FontWeight.w600, c.text);
+  TextStyle get display => _s(24, 1.24, FontWeight.w600, c.text, spacing: -0.35);
+  TextStyle get title => _s(18, 1.28, FontWeight.w600, c.text, spacing: -0.2);
+  TextStyle get headline => _s(15, 1.35, FontWeight.w600, c.text, spacing: -0.1);
+  TextStyle get body => _s(14.5, 1.55, FontWeight.w400, c.text);
+  TextStyle get bodyStrong => _s(14.5, 1.42, FontWeight.w600, c.text);
+  TextStyle get rowTitle => _s(14, 1.35, FontWeight.w500, c.text);
+  TextStyle get callout => _s(13.5, 1.45, FontWeight.w400, c.text);
+  TextStyle get subhead => _s(13, 1.40, FontWeight.w400, c.textSecondary);
+  TextStyle get footnote => _s(12, 1.36, FontWeight.w400, c.textSecondary);
+  TextStyle get caption => _s(11, 1.30, FontWeight.w500, c.textTertiary, spacing: 0.1);
+  TextStyle get label => _s(14, 1.22, FontWeight.w600, c.text);
   TextStyle get mono =>
-      TextStyle(fontFamily: monoFamily, fontFamilyFallback: cjk, fontSize: 13, height: 1.55, color: c.text);
+      TextStyle(fontFamily: monoFamily, fontFamilyFallback: cjk, fontSize: 12.5, height: 1.52, color: c.text);
 
   @override
   NomiType copyWith() => this;
@@ -408,7 +410,7 @@ ThemeData buildTheme(Brightness b) {
         disabledBackgroundColor: c.surfaceMuted,
         disabledForegroundColor: c.textTertiary,
         minimumSize: const Size(64, Sizes.button),
-        padding: const EdgeInsets.symmetric(horizontal: Space.x6),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x5),
         textStyle: t.label,
         shape: pill,
         elevation: 0,
@@ -419,7 +421,7 @@ ThemeData buildTheme(Brightness b) {
         foregroundColor: c.text,
         disabledForegroundColor: c.textTertiary,
         minimumSize: const Size(64, Sizes.button),
-        padding: const EdgeInsets.symmetric(horizontal: Space.x6),
+        padding: const EdgeInsets.symmetric(horizontal: Space.x5),
         textStyle: t.label,
         backgroundColor: c.surface,
         side: BorderSide(color: c.border),

@@ -37,6 +37,15 @@ type Options struct {
 	BeforeTurnCapture      func(ctx context.Context, convID, turnID, cwd string)
 }
 
+// StreamEvent：非托管对话流（ai.chat.*）的生命周期与内容增量，供同进程观察者同步流式状态。
+type StreamEvent struct {
+	ConversationID string
+	ReqID          string
+	Kind           string // "start" | "chunk" | "done" | "error" | "aborted"
+	Chunk          blm.ChatChunk
+	ErrorText      string
+}
+
 // Handlers = createAiHandlers 的 chat 处理函数 + streamAborts
 type Handlers struct {
 	o      Options
@@ -45,6 +54,8 @@ type Handlers struct {
 	aborts map[string]*aborter
 	// onActive：对话的流开始 / 结束（Agent 看板据此显示正在回答的 Nomi 对话）
 	onActive func()
+	// onStream：非托管主对话流的实时事件回调（手机控制面同步用）
+	onStream func(StreamEvent)
 }
 
 type aborter struct {
@@ -94,6 +105,22 @@ func (h *Handlers) notifyActive() {
 	h.mu.Unlock()
 	if fn != nil {
 		go fn()
+	}
+}
+
+// OnStreamEvent：订阅非托管主对话流事件（锁外同步触发，保证 start -> chunk -> terminal 顺序）。
+func (h *Handlers) OnStreamEvent(fn func(StreamEvent)) {
+	h.mu.Lock()
+	h.onStream = fn
+	h.mu.Unlock()
+}
+
+func (h *Handlers) emitStream(ev StreamEvent) {
+	h.mu.Lock()
+	fn := h.onStream
+	h.mu.Unlock()
+	if fn != nil {
+		fn(ev)
 	}
 }
 
@@ -278,6 +305,27 @@ func (h *Handlers) chatStream(ctx context.Context, method string, raw json.RawMe
 		h.notifyActive()
 		defer h.notifyActive()
 	}
+	extra, _ := m["extra"].(map[string]any)
+	role, _ := m["role"].(string)
+	trackStream := a.conv != "" && (extra == nil || (extra["sideChat"] != true && extra["readOnly"] != true)) && (role == "" || role == "chat")
+	var streamTerminalKind string
+	var streamTerminalErr string
+	if trackStream {
+		streamTerminalKind = "aborted"
+		h.emitStream(StreamEvent{ConversationID: a.conv, ReqID: reqID, Kind: "start"})
+		defer func() {
+			kind := streamTerminalKind
+			if kind == "" {
+				kind = "aborted"
+			}
+			h.emitStream(StreamEvent{
+				ConversationID: a.conv,
+				ReqID:          reqID,
+				Kind:           kind,
+				ErrorText:      streamTerminalErr,
+			})
+		}()
+	}
 	stop := context.AfterFunc(ctx, func() {
 		a.abort()
 		func() {
@@ -301,13 +349,15 @@ func (h *Handlers) chatStream(ctx context.Context, method string, raw json.RawMe
 		if a.aborted() {
 			return nil
 		}
+		streamTerminalKind = "error"
+		streamTerminalErr = err.Error()
 		return err
 	}
 	if a.aborted() {
 		return nil
 	}
 	if h.o.BeforeTurnCapture != nil && a.conv != "" {
-		if extra, _ := m["extra"].(map[string]any); extra != nil && extra["sideChat"] != true && extra["readOnly"] != true {
+		if extra != nil && extra["sideChat"] != true && extra["readOnly"] != true {
 			if cwd, _ := extra["cwd"].(string); cwd != "" {
 				turnID, _ := extra["userMessageId"].(string)
 				if turnID == "" {
@@ -319,6 +369,8 @@ func (h *Handlers) chatStream(ctx context.Context, method string, raw json.RawMe
 	}
 	o, err := toOptions(m, a.ch)
 	if err != nil {
+		streamTerminalKind = "error"
+		streamTerminalErr = err.Error()
 		return err
 	}
 	b := newBatcher(h.batch, func(c *u.Obj) { _ = emit(c) })
@@ -329,16 +381,31 @@ func (h *Handlers) chatStream(ctx context.Context, method string, raw json.RawMe
 	case "agentStream":
 		run = h.o.Chat.AgentStream
 	}
-	err = run(ctx, o, func(c blm.ChatChunk) { b.push(c.Obj()) })
+	err = run(ctx, o, func(c blm.ChatChunk) {
+		if trackStream {
+			h.emitStream(StreamEvent{ConversationID: a.conv, ReqID: reqID, Kind: "chunk", Chunk: c})
+		}
+		b.push(c.Obj())
+	})
 	if err != nil {
 		b.stop()
 		if a.aborted() {
+			streamTerminalKind = "aborted"
 			return nil
 		}
+		streamTerminalKind = "error"
+		streamTerminalErr = err.Error()
 		h.warn("stream chat."+method+" threw", err)
 		return err
 	}
 	b.finish()
+	if trackStream {
+		if a.aborted() {
+			streamTerminalKind = "aborted"
+		} else {
+			streamTerminalKind = "done"
+		}
+	}
 	return nil
 }
 
