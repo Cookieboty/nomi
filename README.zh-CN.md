@@ -1,13 +1,14 @@
-<p align="center"><img src="docs/brand/nomi-wordmark.svg" alt="Nomi" width="320"></p>
+<p align="center"><img src="docs/brand/nomi-wordmark.svg" alt="Nomi·诺米" width="320"></p>
 
 <h1 align="center">Nomi·诺米</h1>
 
 <p align="center">
   <b>让每一种 AI 能力，都为你所用。</b><br>
-  One place. Every AI capability.
+  <a href="https://withnomi.app"><b>withnomi.app</b></a> · 本地优先 Agent 工作台
 </p>
 
 <p align="center">
+  Nomi（诺米），也叫 withnomi，是 <a href="https://withnomi.app">https://withnomi.app</a> 上的本地优先 Agent 工作台，不是 AI 伴侣聊天应用。<br>
   把 Claude Code、Codex、Gemini CLI、Antigravity CLI 放到同一张看板上并行，也可以把任意对话切到<b>去中心化蜂群协作</b>（隔离 Git Worktree + 横向互审 + `@对话` 接力），并用<b>原生 iOS / Android 手机端</b>看 Diff、批命令、管蜂群。<br>
   模型只接一次，官方、第三方或本地都能用；不用绑定云账号，也不用改各 CLI 的全局配置。桌面角色可选，不需要就关掉。
 </p>
