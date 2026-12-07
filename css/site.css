@@ -505,6 +505,18 @@ p {
   font-size: 17.5px;
 }
 
+.hero .eyebrow {
+  max-width: 100%;
+}
+
+.hero-note {
+  max-width: 40em;
+  margin: 16px auto 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;

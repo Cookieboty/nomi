@@ -1,15 +1,17 @@
-# Nomi
+# Nomi (诺米)
 
-> Open-source, local-first AI agent workbench with a unified 4-protocol model gateway, built on Go + Wails v3 + React (~25 MB native installer, MIT license).
+> Nomi·诺米 at https://withnomi.app/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
 
-- Website (EN, Default): https://withnomi.app/
+- Official site: https://withnomi.app/
 - Website (ZH): https://withnomi.app/zh/
+- Names: Nomi·诺米, Nomi, 诺米, withnomi, withnomi.app
+- Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
+- Repository: https://github.com/Cookieboty/nomi
 - Features: https://withnomi.app/features.html (https://withnomi.app/zh/features.html)
 - Download (v2.5.15): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)
 - Privacy & Security: https://withnomi.app/privacy.html (https://withnomi.app/zh/privacy.html)
 - Contributor cards: https://withnomi.app/contributors.html (https://withnomi.app/zh/contributors.html)
-- Repository: https://github.com/Cookieboty/nomi
 
 ## Core Capabilities
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
