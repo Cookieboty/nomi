@@ -25,7 +25,7 @@ import {
   type ConversationStore,
 } from '../../services/conversationStore';
 import { updateManagedConversationMeta } from '../../services/managedMainChat';
-import { sessionPlace } from '../../services/projects';
+import { sessionCwd, sessionPlace } from '../../services/projects';
 import { clearNomiAutoTitle } from '../../services/sessionTitle';
 import { cliTranscriptKey } from '../../services/transcriptView';
 import type { ConversationBackend } from '../../types/chat';
@@ -38,6 +38,7 @@ import { titlebarMenuTop } from '../../utils/titlebarMenu';
 import chatHeaderStyles from '../ChatHeader/index.module.css';
 import { confirmDialog, promptDialog } from '../ConfirmDialog';
 import { ConversationMenu } from '../ConversationMenu';
+import { fileMenuFromEvent, useFileMenu } from '../FileContextMenu';
 import { SessionDetailsToggle, useSessionDetails } from '../SessionDetails';
 import { FilesRailToggle } from '../SessionWorkspace';
 
@@ -51,6 +52,8 @@ interface CurrentSession {
   name: string;
   /** 会话在哪（项目名 / agent 标签的目录名）；title 是悬停提示 */
   place: { label: string; title: string };
+  /** 会话的工作目录（顶栏右键菜单要拿它做路径守卫）；取不到时为空串 */
+  cwd: string;
   hasMessages: boolean;
   running: boolean;
 }
@@ -78,6 +81,7 @@ function useCurrentSession(): CurrentSession | null {
       backend: tab.backend,
       name: tab.title,
       place: sessionPlace({}, tab),
+      cwd: sessionCwd({}, tab),
       hasMessages: (tabs.messages ?? []).length > 0,
       running: tab.status === 'running' || tab.status === 'queued',
     };
@@ -91,6 +95,7 @@ function useCurrentSession(): CurrentSession | null {
     backend: meta.backend,
     name: meta.name ? t(meta.name) : t('ui.chat-settings.new-chat'),
     place: sessionPlace(meta, undefined),
+    cwd: sessionCwd(meta, undefined),
     hasMessages: count > 0,
     running: false,
   };
@@ -110,6 +115,7 @@ export const SessionTitle: React.FC<{
   // 菜单收起时先放完淡出动画再卸载
   const atP = usePresence(at);
   const btn = useRef<HTMLButtonElement>(null);
+  const fileMenu = useFileMenu();
   if (!s?.hasMessages) return null;
   const store = ipc?.conversationStore?.() as ConversationStore | undefined;
 
@@ -194,7 +200,19 @@ export const SessionTitle: React.FC<{
           setAt(at || !r ? null : { x: r.left, y: titlebarMenuTop(r) });
         }}
       >
-        <span className="app-titlebar-session" data-testid="titlebar-session">
+        <span
+          className="app-titlebar-session"
+          data-testid="titlebar-session"
+          onContextMenu={(event) => {
+            // 胶囊地址右键：对会话的工作区目录做「在访达中显示 / 拷走 / 加进对话」
+            if (!s.cwd) return;
+            fileMenuFromEvent(
+              event,
+              { cwd: s.cwd, path: '', name: s.place.label || s.name, kind: 'dir' },
+              fileMenu.open,
+            );
+          }}
+        >
           <Icon icon={IconFolder} size="nav" className="app-titlebar-session-icon" />
           <span className="app-titlebar-session-name" title={s.name}>
             {s.name}

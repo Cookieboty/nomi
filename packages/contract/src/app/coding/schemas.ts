@@ -173,6 +173,72 @@ export const GitWorktreeList = loose({
 export const WorkspaceFileResult = loose({ ok: z.boolean(), code: z.string().optional() });
 export const WorkspaceTreeResult = loose({ ok: z.boolean(), code: z.string().optional() });
 
+/** 在文件管理器里定位（harness.workspaceReveal）：ok=false 时 reason 说明原因 */
+export const WorkspaceRevealResult = loose({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  /** 实际定位的绝对路径（空串 = 没定位） */
+  path: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+/** 删除文件（移到废纸篓，可恢复）：harness.workspaceTrash */
+export const WorkspaceTrashResult = loose({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  /** 实际被移到废纸篓的绝对路径 */
+  path: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+/**
+ * 拖到系统磁盘用的 http 能力地址（harness.workspaceDragUrl）。
+ *
+ * 为什么要它：网页拖拽只能给字符串类型，WebKit 拿到 file:// URL 后交出去的是一个
+ * 没有字节的「文件承诺」，拖到访达就是 0 字节空文件；只给纯文本时系统干脆当成文本剪贴，
+ * 文件名会变成那段路径（用户看到的「绝对地址空白文件」就是这个）。
+ * WebKit 真正支持的文件通道是 `DownloadURL`（mime:name:url），它需要一条 WebKit
+ * 自己能 fetch 的地址——就是这里发的能力 URL（不读内容，拖落时才拉）。
+ */
+export const WorkspaceDragUrlResult = loose({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  /** 文件名（不含目录），DownloadURL 里要用 */
+  name: z.string().optional(),
+  /** 按后缀推断的 MIME（代码类后缀已修正，不会把 .ts 当视频） */
+  mime: z.string().optional(),
+  /** 同源相对地址（/__nomi/preview/<token>），前端拼成绝对 URL */
+  url: z.string().optional(),
+  /** 宿主当前平台是否支持原生文件拖出；false 时前端同步退回网页拖拽 */
+  nativeDrag: z.boolean().optional(),
+  reason: z.string().optional(),
+});
+
+/** 起一次原生文件拖拽（harness.workspaceDragOut） */
+export const WorkspaceDragOutResult = loose({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  /** 这个平台能不能原生拖出；false 时前端退回网页拖拽 */
+  supported: z.boolean(),
+  /** 实际拖出的文件数 */
+  count: z.number().optional(),
+  reason: z.string().optional(),
+});
+
+/** 把文件写进系统剪贴板（harness.workspaceClipboardFiles） */
+export const WorkspaceClipboardResult = loose({
+  ok: z.boolean(),
+  code: z.string().optional(),
+  /** 这个平台能不能把文件放进剪贴板；false 时界面把复制 / 剪切置灰 */
+  supported: z.boolean(),
+  /** 实际放进剪贴板的文件数 */
+  count: z.number().optional(),
+  /** 剪切而不是复制 */
+  cut: z.boolean().optional(),
+  /** supported=false 或 ok=false 时的原因（给悬停提示） */
+  reason: z.string().optional(),
+});
+
 // ---------------------------------------------------------------------------
 // 项目（core/projects）：有名字的一组文件夹，会话只引用 projectId，目录由内核实时解析
 // ---------------------------------------------------------------------------

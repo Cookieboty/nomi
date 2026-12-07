@@ -154,6 +154,16 @@ export function usePanelColumns(ref: RefObject<HTMLDivElement | null>, key: stri
       else setVar('--cd-titlebar-lead-right', '0px');
       if (actions) setVar('--cd-titlebar-actions-w', `${Math.round(actions.offsetWidth)}px`);
       else setVar('--cd-titlebar-actions-w', '0px');
+      // 整条顶栏居中用的对称安全边距：左右取较大值，标题的几何中心才落在窗口中线上
+      const actionsRect = actions ? actions.getBoundingClientRect() : null;
+      const leadRect = lead ? lead.getBoundingClientRect() : null;
+      const safeInset = Math.round(
+        Math.max(
+          leadRect ? leadRect.right : 0,
+          actionsRect ? window.innerWidth - actionsRect.left : 0,
+        ),
+      );
+      setVar('--cd-titlebar-safe-inset', `${Math.max(0, safeInset)}px`);
       setVar('--titlebar-panel-edge', `${panelEdge}px`);
     };
 

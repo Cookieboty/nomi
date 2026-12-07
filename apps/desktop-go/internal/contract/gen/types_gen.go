@@ -29533,6 +29533,68 @@ func (x HarnessTabsOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type HarnessWorkspaceClipboardFilesInput struct {
+	Cwd   string   `json:"cwd"`
+	Paths []string `json:"paths"`
+	Cut   *bool    `json:"cut,omitempty"`
+}
+
+type HarnessWorkspaceClipboardFilesOutput struct {
+	Ok        bool                       `json:"ok"`
+	Code      *string                    `json:"code,omitempty"`
+	Supported bool                       `json:"supported"`
+	Count     *float64                   `json:"count,omitempty"`
+	Cut       *bool                      `json:"cut,omitempty"`
+	Reason    *string                    `json:"reason,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceClipboardFilesOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceClipboardFilesOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "supported", "count", "cut", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceClipboardFilesOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceClipboardFilesOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceClipboardFilesOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type HarnessWorkspaceDeleteInput struct {
 	Cwd  string `json:"cwd"`
 	Path string `json:"path"`
@@ -29571,6 +29633,128 @@ func (x *HarnessWorkspaceDeleteOutput) UnmarshalJSON(data []byte) error {
 
 func (x HarnessWorkspaceDeleteOutput) MarshalJSON() ([]byte, error) {
 	type plain HarnessWorkspaceDeleteOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceDragOutInput struct {
+	Cwd   string   `json:"cwd"`
+	Paths []string `json:"paths"`
+}
+
+type HarnessWorkspaceDragOutOutput struct {
+	Ok        bool                       `json:"ok"`
+	Code      *string                    `json:"code,omitempty"`
+	Supported bool                       `json:"supported"`
+	Count     *float64                   `json:"count,omitempty"`
+	Reason    *string                    `json:"reason,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceDragOutOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceDragOutOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "supported", "count", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceDragOutOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceDragOutOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceDragOutOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceDragUrlInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceDragUrlOutput struct {
+	Ok         bool                       `json:"ok"`
+	Code       *string                    `json:"code,omitempty"`
+	Name       *string                    `json:"name,omitempty"`
+	Mime       *string                    `json:"mime,omitempty"`
+	Url        *string                    `json:"url,omitempty"`
+	NativeDrag *bool                      `json:"nativeDrag,omitempty"`
+	Reason     *string                    `json:"reason,omitempty"`
+	Extra      map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceDragUrlOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceDragUrlOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "name", "mime", "url", "nativeDrag", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceDragUrlOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceDragUrlOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceDragUrlOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -29741,6 +29925,124 @@ func (x *HarnessWorkspaceReadOutput) UnmarshalJSON(data []byte) error {
 
 func (x HarnessWorkspaceReadOutput) MarshalJSON() ([]byte, error) {
 	type plain HarnessWorkspaceReadOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceRevealInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceRevealOutput struct {
+	Ok     bool                       `json:"ok"`
+	Code   *string                    `json:"code,omitempty"`
+	Path   *string                    `json:"path,omitempty"`
+	Reason *string                    `json:"reason,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceRevealOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceRevealOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "path", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceRevealOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceRevealOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceRevealOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceTrashInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceTrashOutput struct {
+	Ok     bool                       `json:"ok"`
+	Code   *string                    `json:"code,omitempty"`
+	Path   *string                    `json:"path,omitempty"`
+	Reason *string                    `json:"reason,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceTrashOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceTrashOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "path", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceTrashOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceTrashOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceTrashOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -64468,9 +64770,21 @@ type HarnessTabSteerOutputT = bool
 type HarnessTabsInputT = any
 type HarnessTabsOutputT = HarnessTabsOutput
 
+// HarnessWorkspaceClipboardFilesInputT 是 harness.workspaceClipboardFiles 的入参
+type HarnessWorkspaceClipboardFilesInputT = HarnessWorkspaceClipboardFilesInput
+type HarnessWorkspaceClipboardFilesOutputT = HarnessWorkspaceClipboardFilesOutput
+
 // HarnessWorkspaceDeleteInputT 是 harness.workspaceDelete 的入参
 type HarnessWorkspaceDeleteInputT = HarnessWorkspaceDeleteInput
 type HarnessWorkspaceDeleteOutputT = HarnessWorkspaceDeleteOutput
+
+// HarnessWorkspaceDragOutInputT 是 harness.workspaceDragOut 的入参
+type HarnessWorkspaceDragOutInputT = HarnessWorkspaceDragOutInput
+type HarnessWorkspaceDragOutOutputT = HarnessWorkspaceDragOutOutput
+
+// HarnessWorkspaceDragUrlInputT 是 harness.workspaceDragUrl 的入参
+type HarnessWorkspaceDragUrlInputT = HarnessWorkspaceDragUrlInput
+type HarnessWorkspaceDragUrlOutputT = HarnessWorkspaceDragUrlOutput
 
 // HarnessWorkspaceGitCheckoutInputT 是 harness.workspaceGitCheckout 的入参
 type HarnessWorkspaceGitCheckoutInputT = HarnessWorkspaceGitCheckoutInput
@@ -64483,6 +64797,14 @@ type HarnessWorkspaceListOutputT = HarnessWorkspaceListOutput
 // HarnessWorkspaceReadInputT 是 harness.workspaceRead 的入参
 type HarnessWorkspaceReadInputT = HarnessWorkspaceReadInput
 type HarnessWorkspaceReadOutputT = HarnessWorkspaceReadOutput
+
+// HarnessWorkspaceRevealInputT 是 harness.workspaceReveal 的入参
+type HarnessWorkspaceRevealInputT = HarnessWorkspaceRevealInput
+type HarnessWorkspaceRevealOutputT = HarnessWorkspaceRevealOutput
+
+// HarnessWorkspaceTrashInputT 是 harness.workspaceTrash 的入参
+type HarnessWorkspaceTrashInputT = HarnessWorkspaceTrashInput
+type HarnessWorkspaceTrashOutputT = HarnessWorkspaceTrashOutput
 
 // HarnessWorkspaceWriteInputT 是 harness.workspaceWrite 的入参
 type HarnessWorkspaceWriteInputT = HarnessWorkspaceWriteInput

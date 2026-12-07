@@ -28,6 +28,27 @@ func (o *Orchestrator) PreviewOpen(cwd, path string, allowOutside bool, source .
 	})
 }
 
+// DragURL：给一个工作区内的绝对路径发一条 http 能力地址（不读内容）。
+//
+// 拖到系统磁盘靠它：WebKit 的 DownloadURL 需要一条自己能 fetch 的地址，
+// 拖放落下时自己去拉，写出去的就是源文件本身。
+// 调用方先用 cli.ResolveWorkspacePath 把路径核在工作区内，所以这里不再重复判断。
+func (o *Orchestrator) DragURL(abs string) *util.Future[string] {
+	o.mu.Lock()
+	s := o.preview
+	o.mu.Unlock()
+	if s == nil {
+		return util.ResolvedFuture("")
+	}
+	return util.AsyncFuture(func() (string, error) {
+		url, ok := s.GrantResolved(abs)
+		if !ok {
+			return "", nil
+		}
+		return url, nil
+	})
+}
+
 func (o *Orchestrator) PreviewClose(url string) bool {
 	o.mu.Lock()
 	s := o.preview

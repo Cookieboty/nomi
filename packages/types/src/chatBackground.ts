@@ -22,8 +22,10 @@ export const CHAT_BG_ERROR = {
 
 export const DEFAULT_CHAT_BG: ChatBackgroundState = {
   imageUrl: null,
+  // 默认不模糊、蒙版不透明度 45%：预设图保持清晰，只靠一层轻蒙版压亮度，
+  // 既看得见画面，文字和卡片又有足够对比。
   blur: 0,
-  opacity: 0.5,
+  opacity: 0.45,
 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));

@@ -202,6 +202,11 @@ export const AppTitleBar: React.FC<{
   title?: React.ReactNode;
   /** 分屏时直接铺在顶栏上的左右两格标题（替代默认单列 .app-titlebar-main） */
   splitTitle?: React.ReactNode;
+  /**
+   * 会话标题按**整条顶栏**居中（侧边铺满 / 对话被文档覆盖时没有主会话列可对齐）。
+   * 缺省仍按主会话列居中。
+   */
+  centerTitle?: boolean;
   /** 对话卡片上方右侧：会话菜单「…」、工具栏开关 */
   trailing?: React.ReactNode;
 }> = ({
@@ -210,6 +215,7 @@ export const AppTitleBar: React.FC<{
   title,
   splitTitle,
   trailing,
+  centerTitle = false,
   filesOpen = false,
   centerOpen = false,
   layoutKey = '',
@@ -229,6 +235,7 @@ export const AppTitleBar: React.FC<{
       data-files={filesOpen || undefined}
       data-center={centerOpen || undefined}
       data-split-panes={splitTitle ? 'true' : undefined}
+      data-titlebar-center={centerTitle || undefined}
       onDoubleClick={onTitleBarDoubleClick}
     >
       {lead && (

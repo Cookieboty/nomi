@@ -4,10 +4,13 @@ package codinghandlers
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/gemini"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -317,6 +320,31 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceRead, plainFn(func(in gen.HarnessWorkspaceReadInputT) (gen.HarnessWorkspaceReadOutputT, error) {
 		return contract.Transcode[gen.HarnessWorkspaceReadOutputT](h().WorkspaceReadIn(in.Cwd, in.Path))
 	}))
+	// 拖到系统磁盘：发一条 WebKit 能 fetch 的能力地址（DownloadURL 用），不读内容
+	contract.CallTyped(r, gen.ProcHarnessWorkspaceDragUrl, plainFn(func(in gen.HarnessWorkspaceDragUrlInputT) (gen.HarnessWorkspaceDragUrlOutputT, error) {
+		abs, code, reason := cli.ResolveWorkspacePath(h().KnownDir(in.Cwd), in.Path)
+		if code != "" {
+			return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", false, "code", code, "reason", reason))
+		}
+		st, err := os.Stat(abs)
+		if err != nil || st.IsDir() {
+			return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", false, "code", "invalid", "reason", "not a regular file"))
+		}
+		url := await(h().DragURL(abs))
+		if url == "" {
+			return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", false, "code", "unavailable", "reason", "preview service unavailable"))
+		}
+		return contract.Transcode[gen.HarnessWorkspaceDragUrlOutputT](util.NewObj("ok", true,
+			"name", filepath.Base(abs),
+			"mime", cli.MimeForFile(abs),
+			"url", url,
+			"nativeDrag", cli.NativeFileDragSupported(),
+		))
+	}))
+	// 拖到系统磁盘：起一次原生拖拽（真实文件，带内容）。网页拖拽在 WebKit 里做不到。
+	contract.CallTyped(r, gen.ProcHarnessWorkspaceDragOut, plainFn(func(in gen.HarnessWorkspaceDragOutInputT) (gen.HarnessWorkspaceDragOutOutputT, error) {
+		return contract.Transcode[gen.HarnessWorkspaceDragOutOutputT](cli.BeginWorkspaceFileDrag(h().KnownDir(in.Cwd), in.Paths))
+	}))
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceWrite, plainFn(func(in gen.HarnessWorkspaceWriteInputT) (gen.HarnessWorkspaceWriteOutputT, error) {
 		return contract.Transcode[gen.HarnessWorkspaceWriteOutputT](h().WorkspaceWriteIn(in.Cwd, in.Path, in.Content))
 	}))
@@ -325,6 +353,22 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	}))
 	contract.CallTyped(r, gen.ProcHarnessWorkspaceGitCheckout, plainFn(func(in gen.HarnessWorkspaceGitCheckoutInputT) (gen.HarnessWorkspaceGitCheckoutOutputT, error) {
 		return contract.Transcode[gen.HarnessWorkspaceGitCheckoutOutputT](h().WorkspaceGitCheckoutIn(in.Cwd, in.Path))
+	}))
+	// 文件列表 / 顶栏右键菜单：在文件管理器中定位
+	contract.CallTyped(r, gen.ProcHarnessWorkspaceReveal, plainFn(func(in gen.HarnessWorkspaceRevealInputT) (gen.HarnessWorkspaceRevealOutputT, error) {
+		return contract.Transcode[gen.HarnessWorkspaceRevealOutputT](h().WorkspaceRevealIn(in.Cwd, in.Path))
+	}))
+	// 文件列表 / 顶栏右键菜单：把文件本身写进系统剪贴板（复制 / 剪切）
+	contract.CallTyped(r, gen.ProcHarnessWorkspaceClipboardFiles, plainFn(func(in gen.HarnessWorkspaceClipboardFilesInputT) (gen.HarnessWorkspaceClipboardFilesOutputT, error) {
+		cut := false
+		if in.Cut != nil {
+			cut = *in.Cut
+		}
+		return contract.Transcode[gen.HarnessWorkspaceClipboardFilesOutputT](h().WorkspaceClipboardFilesIn(in.Cwd, in.Paths, cut))
+	}))
+	// 文件列表右键菜单：删除文件（移到系统废纸篓）
+	contract.CallTyped(r, gen.ProcHarnessWorkspaceTrash, plainFn(func(in gen.HarnessWorkspaceTrashInputT) (gen.HarnessWorkspaceTrashOutputT, error) {
+		return contract.Transcode[gen.HarnessWorkspaceTrashOutputT](h().WorkspaceTrashIn(in.Cwd, in.Path))
 	}))
 
 	// ── 回答确认 ──

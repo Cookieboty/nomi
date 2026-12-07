@@ -1560,6 +1560,21 @@ func (o *Orchestrator) WorkspaceWriteIn(cwd, p, content any) *util.Obj {
 func (o *Orchestrator) WorkspaceDeleteIn(cwd, p any) *util.Obj {
 	return cli.DeleteWorkspaceFile(o.KnownDir(cwd), jsStr(p))
 }
+
+// WorkspaceRevealIn：在文件管理器里定位工作区内的路径（空路径 = 工作区目录自己）。
+func (o *Orchestrator) WorkspaceRevealIn(cwd, p any) *util.Obj {
+	return cli.RevealWorkspacePath(o.KnownDir(cwd), jsStr(p))
+}
+
+// WorkspaceClipboardFilesIn：把工作区内的文件放进系统剪贴板（cut 为剪切）。
+func (o *Orchestrator) WorkspaceClipboardFilesIn(cwd any, paths []string, cut bool) *util.Obj {
+	return cli.ClipboardWorkspaceFiles(o.KnownDir(cwd), paths, cut)
+}
+
+// WorkspaceTrashIn：把工作区内的文件移到系统废纸篓（文件列表右键菜单的「删除文件」）。
+func (o *Orchestrator) WorkspaceTrashIn(cwd, p any) *util.Obj {
+	return cli.TrashWorkspacePath(o.KnownDir(cwd), jsStr(p))
+}
 func (o *Orchestrator) WorkspaceGitCheckoutIn(cwd, p any) *util.Obj {
 	return cli.GitCheckoutWorkspaceFile(o.KnownDir(cwd), jsStr(p))
 }

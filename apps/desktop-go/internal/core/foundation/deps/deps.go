@@ -110,6 +110,9 @@ type Ports interface {
 	SaveFile(ctx context.Context, title, defaultName string, filters []FileFilter) (string, error)
 	OpenPath(path string) string
 	ShowItemInFolder(path string)
+	// SetClipboardFiles：把文件本身（不是路径文本）放进系统剪贴板。
+	// cut 只是应用内标记，不代表目标应用会真的移动（见 shell/fileclip 包注释）。
+	SetClipboardFiles(paths []string, cut bool) error
 	IdleSeconds() int
 }
 

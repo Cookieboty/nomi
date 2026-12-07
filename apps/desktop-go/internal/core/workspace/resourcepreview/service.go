@@ -414,6 +414,24 @@ func (s *Service) grant(p string, st os.FileInfo) (string, error) {
 	s.items[token] = capability{path: p, info: st, at: s.now()}
 	return token, nil
 }
+
+// GrantResolved：给一个**已经通过调用方守卫**的绝对路径发放能力 URL，不读内容。
+//
+// 用于「拖到系统磁盘」：WebKit 的 DownloadURL 机制需要一条它能自己 fetch 的 http 地址，
+// 拖放落下时由 WebKit 自己去拉，拿到的是真实字节（不需要把文件内容搬过 IPC）。
+// TTL 与其它预览能力一致（1h），拖完就没用了。
+func (s *Service) GrantResolved(abs string) (url string, ok bool) {
+	st, err := os.Stat(abs)
+	if err != nil || st.IsDir() || !isRegularFile(abs) {
+		return "", false
+	}
+	token, err := s.grant(abs, st)
+	if err != nil {
+		return "", false
+	}
+	return Prefix + token, true
+}
+
 func (s *Service) Close(raw string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
