@@ -1,51 +1,85 @@
+/*
+ * 浮层菜单（顶侧标签栏右键 + 预览里的选区菜单共用这份样式）。
+ *
+ * 尺寸口径向 FileContextMenu/index.module.css 看齐：两处右键菜单是一套控件，
+ * 内边距 / 行高 / 分隔线间距 / 抬头都一致。
+ * 原本 6px 内边距 + 32px 满行压在一起，五项关标签堆成一整块、看不出分组，就是“太紧凑”。
+ */
 .menu {
   position: fixed;
   z-index: var(--cd-z-modal);
   display: flex;
   flex-direction: column;
-  min-width: 200px;
-  max-width: calc(100vw - var(--cd-space-2));
+  /* 行间 1px：与文件菜单一致，鼠标滑过时不会两块底色连成一片 */
+  gap: 1px;
+  min-width: 208px;
+  max-width: min(320px, calc(100vw - var(--cd-space-2)));
   max-height: calc(100vh - var(--cd-space-2));
   overflow: auto;
-  padding: var(--cd-space-1-5);
+  padding: var(--cd-space-1);
   border: 1px solid var(--cd-panel-border);
-  border-radius: var(--cd-radius-lg);
+  border-radius: var(--cd-radius-md);
   /* Floating menus must hide document text even when image-theme panels are translucent. */
   background: var(--cd-chat-popover-bg);
   backdrop-filter: blur(var(--cd-space-3));
   -webkit-backdrop-filter: blur(var(--cd-space-3));
   color: var(--cd-color-text);
   box-shadow: var(--cd-shadow-popover);
+  /* 菜单里不出现选中文字的蓝底（与文件右键菜单同一套） */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.menu ::selection {
+  background: transparent;
+  color: inherit;
+}
+/* 抬头（作用于哪个标签）：与 FileContextMenu 的 .head 同一套，只一行、超长省略 */
+.head {
+  padding: var(--cd-space-1) var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 分隔线：与文件菜单的 .sep 同间距 */
+.sep {
+  height: 1px;
+  margin: var(--cd-space-1);
+  background: var(--cd-color-border);
+  flex-shrink: 0;
 }
 .item {
-  min-height: var(--cd-control-h-ms);
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  width: 100%;
+  /*
+   * 与文件菜单（FileContextMenu .item）同一行高、同一内边距。
+   * 这里不放 icon，所以只去掉图标位，不再用 min-height 把行撞满、
+   * 也不给左侧预留图标空位——文字自然从 8px 开始，行高与文件菜单一致。
+   */
   flex-shrink: 0;
-  padding: var(--cd-space-1) var(--cd-space-2);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
   border: 0;
   border-radius: var(--cd-radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: var(--cd-font-size-sm);
+  /* 行高与文件菜单里的文字一致，两处菜单行高才不会差 1~2px */
+  line-height: var(--cd-line-height-md, 1.4);
   text-align: start;
   cursor: pointer;
 }
-.item:hover:not(:disabled) {
-  background: var(--cd-color-hover);
-}
+.item:hover:not(:disabled),
 .item:focus-visible {
-  outline: 2px solid var(--cd-color-accent-strong);
-  outline-offset: calc(-1 * var(--cd-space-0-5));
+  background: var(--cd-color-hover);
+  outline: none;
 }
 .item:disabled {
-  color: var(--cd-color-text-subtle);
-  cursor: default;
-}
-.separator {
-  height: 1px;
-  margin: var(--cd-space-1) 0;
-  background: var(--cd-color-border-subtle);
-  flex-shrink: 0;
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* 自定义背景图：文件标签菜单是浮层（二级档 --cd-overlay-surface，不透明度 70%）。

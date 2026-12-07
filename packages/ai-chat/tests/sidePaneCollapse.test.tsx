@@ -78,9 +78,15 @@ describe('旁栏向右拖拽收起', () => {
 
     // 关键：收起时**不**把比例还原——否则旁栏会先弹回全宽再滑走
     expect(ratio()).toBeGreaterThan(0.8);
-    // 预告状态收干净
-    expect(host().hasAttribute('data-side-narrow')).toBe(false);
+    // 预告亮线收干净
     expect(host().hasAttribute('data-side-armed')).toBe(false);
+    /*
+     * data-side-narrow（解除旁栏 min-width）**要留着**：
+     * 这会儿一删，min-width 立刻回来，会把刚拖到很窄的旁栏一把捋回 360px，
+     * 然后才滑走 —— 那就是「松手先鼓一下再消失」，是第二处回弹。
+     * 等下次展开时宽度远大于最小宽度，这个标记自然不再要紧（apply 会重新管）。
+     */
+    expect(host().hasAttribute('data-side-narrow')).toBe(true);
   });
 
   it('没拖到收起线：松手回到合法区间，不收起', async () => {

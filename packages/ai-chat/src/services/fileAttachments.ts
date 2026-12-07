@@ -20,6 +20,26 @@ export const MAX_FILE_ATTACHMENTS = 10;
 /** 超过这个大小只发路径，不把内容塞进上下文 */
 export const MAX_TEXT_BYTES = 200 * 1024;
 
+/**
+ * 粘贴多长的文字就改成「黏贴文件」而不是直接落到输入框。
+ *
+ * 为什么要有这道：一大段日志 / 代码塞进 textarea 会把输入框撑成整屏、草稿同步也跟着变卡，
+ * 而且这种内容本来就不是「话」，而是一份材料。
+ * 超过行数或字符数任一项就当材料：先生成一个附件（名字叫「黏贴文本-….txt」），
+ * 发出去时走 <attached-file> 通道，模型照样能读到全文。
+ * 阈值保守一点（1500 字 / 25 行），普通错误信息、两行命令不会触发。
+ */
+export const PASTE_AS_FILE_MIN_CHARS = 1500;
+export const PASTE_AS_FILE_MIN_LINES = 25;
+
+/** 该不该把这段粘贴变成粘帖文件 */
+export function shouldPasteAsFile(text: string): boolean {
+  if (text.length >= PASTE_AS_FILE_MIN_CHARS) return true;
+  // 末尾那个换行不算一行，否则从编辑器复制整段常会多算一行
+  const lines = text.replace(/\n+$/, '').split('\n').length;
+  return lines >= PASTE_AS_FILE_MIN_LINES;
+}
+
 const TAG = 'attached-file';
 
 const newId = () => `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -44,6 +64,31 @@ export async function fileAttachmentFrom(f: File): Promise<FileAttachment | null
   const [path, text] = await Promise.all([pathOf(f), readText(f)]);
   if (!path && text === undefined) return null;
   return { id: newId(), name: f.name, path, size: f.size, ...(text !== undefined && { text }) };
+}
+
+/** 「黏贴文本-20261207-153012.txt」：名字带时间，一份一份不重名 */
+function pasteFileName(at: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `黏贴文本-${at.getFullYear()}${p(at.getMonth() + 1)}${p(at.getDate())}-${p(
+    at.getHours(),
+  )}${p(at.getMinutes())}${p(at.getSeconds())}.txt`;
+}
+
+/**
+ * 长文本粘贴 → 文件附件（用户说的「黏贴文件」）。
+ *
+ * 故意**不给 path**：这份内容只存在于这次消息里，磁盘上没有对应文件。
+ * 不给 path 才能保证 `stripInlineTextForPathAttachments` 不会把正文抽掉
+ * （CLI 后端只对「有路径」的附件省略内联内容，因为它们能自己去读文件）。
+ */
+export function pasteTextAttachment(text: string, at = new Date()): FileAttachment {
+  return {
+    id: newId(),
+    name: pasteFileName(at),
+    path: '',
+    size: new TextEncoder().encode(text).length,
+    text,
+  };
 }
 
 /** 按扩展名判断宿主拖入的文件是不是图片（还没读内容，没有 MIME） */

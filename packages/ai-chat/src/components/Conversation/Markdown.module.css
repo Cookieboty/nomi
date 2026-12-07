@@ -176,6 +176,28 @@
   border: none;
   border-bottom: 1px solid var(--cd-prism-table-border);
   text-align: left;
+  /*
+   * 单元格里的长文件路径（一个不可断的“词”）是表格变形的根源，这里两道护栏：
+   *
+   * 1. **不用 `overflow-wrap: anywhere`**（不能用 .md 继承下来的那个）。
+   *    `anywhere` 会把单元格的 min-content 算成 **1 个字符**，WebKit 就真把一个
+   *    只放路径的列压成 1ch —— 屏幕上就是“一个字母一行”竖排，其他列被撞到右边。
+   *    （用 Chromium 测不出来：它不会缩到这么小，所以必须按规范口径写，不能靠试。）
+   *    `break-word` 反之：min-content = 最长单词，列宽保留，只有确实放不下时才断行。
+   * 2. `min-width` 给每一格一个宽度下限，作为第二道保险（防极端窄列还是被压成细条）。
+   *    只取 4ch：够挡住“一列一个字”，又不会把短内容列（状态 / 序号）无故撞宽。
+   */
+  overflow-wrap: break-word;
+  word-break: normal;
+  min-width: 4ch;
+}
+/* 格内的代码 / 链接同样允许在必要时断行（不要被自身的 nowrap 撑破单元格） */
+.md th code,
+.md td code,
+.md th a,
+.md td a {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .md tbody tr:last-child td {
   border-bottom: none;

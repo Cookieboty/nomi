@@ -36,6 +36,7 @@ import {
 import { isImeComposing, shouldIgnoreEscape } from '../../utils/keyboard';
 import { basename, dirname, resourceTarget, workspaceFileHref } from '../../utils/resourceLinks';
 import { confirmDialog } from '../ConfirmDialog';
+import { fileMenuFromEvent, useFileMenu } from '../FileContextMenu';
 import { dismissPreviewChat } from '../PreviewChat/dismiss';
 import { FileReview } from '../SessionWorkspace/FileReview';
 import { dirtyReviewDrafts, dropReviewDrafts } from '../SessionWorkspace/reviewDrafts';
@@ -198,6 +199,7 @@ export const ResourcePreview: React.FC<{
   const [reloadNonce, setReloadNonce] = useState(0);
   const sourceRef = useRef<HTMLElement>(null);
   const root = useRef<HTMLElement>(null);
+  const fileMenu = useFileMenu();
   const markdownReplaceRef = useRef<MarkdownReplaceHandle | null>(null);
   const findControlRef = useRef<PreviewFindHandle | null>(null);
   const sourceViewport = useRef<{ key: string; element: HTMLElement } | null>(null);
@@ -603,13 +605,6 @@ export const ResourcePreview: React.FC<{
     canAsk: !originMismatch || conversationConnected,
   });
   const menuEntry = menu ? entries.find((entry) => entry.key === menu.key) : undefined;
-  const menuCopyPath = menuEntry
-    ? (previewEntryFilePath(menuEntry, resolvedPaths[menuEntry.key]) ??
-      menuEntry.diff?.path ??
-      resourceTarget(menuEntry.href)?.path ??
-      menuEntry.href ??
-      null)
-    : null;
   return (
     <aside
       ref={root}
@@ -673,6 +668,9 @@ export const ResourcePreview: React.FC<{
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault();
+                  // 清掉文档里残留的文字选区：菜单是玻璃底，系统蓝底会隔着菜单透出来
+                  // （标签自身已经 user-select: none，这里是防文档里选中的那段透出来）
+                  window.getSelection()?.removeAllRanges();
                   const trigger =
                     event.currentTarget.querySelector<HTMLButtonElement>('[role="tab"]')!;
                   setMenu({ key: entry.key, x: event.clientX, y: event.clientY, trigger });
@@ -688,6 +686,7 @@ export const ResourcePreview: React.FC<{
                     if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))
                       return;
                     event.preventDefault();
+                    window.getSelection()?.removeAllRanges();
                     const rect = event.currentTarget.getBoundingClientRect();
                     setMenu({
                       key: entry.key,
@@ -771,7 +770,6 @@ export const ResourcePreview: React.FC<{
         <PreviewTabMenu
           target={menu}
           entries={entries}
-          copyPath={menuCopyPath}
           onDismiss={dismissMenu}
           onCloseEntries={closeEntries}
         />
@@ -803,6 +801,18 @@ export const ResourcePreview: React.FC<{
         className={styles.toolbar}
         data-testid="resource-preview-header"
         hidden={!!activeDiff}
+        onContextMenu={(event) => {
+          // 全屏（专注模式）时这一行就是顶栏：右键弹文件菜单。
+          // 输入的绝对路径拿不到（或选中了文字）就不接管，留给选区菜单 / 原生菜单。
+          const cwd = context.scope?.cwd ?? active.scope?.cwd ?? '';
+          const abs = result?.path;
+          if (!cwd || !abs) return;
+          fileMenuFromEvent(
+            event,
+            { cwd, path: abs, name: basename(abs), kind: 'file' },
+            fileMenu.open,
+          );
+        }}
       >
         <PreviewFilePicker
           key={active.key}

@@ -130,7 +130,20 @@ describe('preview tab context menu', () => {
       menu('b');
       expect(screen.getByRole('tab', { name: 'c.txt' }).getAttribute('aria-selected')).toBe('true');
       expect(resourcePreviewClient.open).toHaveBeenCalledTimes(calls);
-      expect(screen.getAllByRole('menuitem')).toHaveLength(6);
+      // 标签栏菜单只放标签操作：5 项关标签动作，不再混文件动作
+      expect(screen.getAllByRole('menuitem')).toHaveLength(5);
+      expect(screen.getByTestId('preview-tab-close')).toBeTruthy();
+      // 文件操作（包括删除）一律不在标签栏菜单里：它们在文件菜单里
+      for (const id of [
+        'file-menu-reveal',
+        'file-menu-copy',
+        'file-menu-delete',
+        'file-menu-add-to-chat',
+        'file-menu-copy-path',
+        'preview-tab-copy-path',
+      ]) {
+        expect(screen.queryByTestId(id), id).toBeNull();
+      }
       select(action as string);
       expect(tabs()).toEqual(remaining);
       expect(screen.queryByRole('menu')).toBeNull();
@@ -180,6 +193,16 @@ describe('preview tab context menu', () => {
     expect((screen.getByTestId('preview-tab-left') as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByTestId('preview-tab-right') as HTMLButtonElement).disabled).toBe(true);
   });
+  it('菜单抬头显示被右键的标签文件名（与文件菜单的抬头同一套）', async () => {
+    render(<Probe />);
+    await open('a', 'b');
+    menu('b');
+    const head = screen.getByTestId('preview-tab-menu-head');
+    expect(head.textContent).toBe('b.txt');
+    // 抬头是菜单第一行（在第一个菜单项之前）
+    const items = screen.getAllByRole('menuitem');
+    expect(head.compareDocumentPosition(items[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('supports Shift+F10, arrows, Home/End, and Esc restores tab focus without closing preview', async () => {
     render(<Probe />);
     await open('a', 'b');
@@ -187,8 +210,7 @@ describe('preview tab context menu', () => {
     tab.focus();
     fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
     expect(document.activeElement).toBe(screen.getByTestId('preview-tab-close'));
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(screen.getByTestId('preview-tab-copy-path'));
+    // 只有 5 项标签动作，上下移动就在这 5 项里循环（不再穿过文件操作）
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByTestId('preview-tab-right'));
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
@@ -196,7 +218,7 @@ describe('preview tab context menu', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Home' });
     expect(document.activeElement).toBe(screen.getByTestId('preview-tab-close'));
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByTestId('preview-tab-copy-path'));
+    expect(document.activeElement).toBe(screen.getByTestId('preview-tab-right'));
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.getByTestId('resource-preview')).toBeTruthy();
@@ -356,74 +378,12 @@ describe('preview tab context menu', () => {
       ),
     );
   });
-  it('copies the target tab path without switching or closing tabs, and restores focus', async () => {
-    const writeText = vi.fn(async () => undefined);
-    const prevClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-    try {
-      render(<Probe />);
-      await open('a', 'b', 'c');
-      const tabB = screen.getByRole('tab', { name: 'b.txt' });
-      menu('b');
-      select('copy-path');
-      expect(writeText).toHaveBeenCalledWith('/work/b.txt');
-      expect(screen.queryByRole('menu')).toBeNull();
-      expect(tabs()).toEqual(['a.txt', 'b.txt', 'c.txt']);
-      expect(screen.getByRole('tab', { name: 'c.txt' }).getAttribute('aria-selected')).toBe('true');
-      expect(document.activeElement).toBe(tabB);
-    } finally {
-      if (prevClipboard) Object.defineProperty(navigator, 'clipboard', prevClipboard);
-      else delete (navigator as { clipboard?: unknown }).clipboard;
-    }
-  });
-  it('copies the resolved absolute path for diff tabs', async () => {
-    const writeText = vi.fn(async () => undefined);
-    const prevClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true,
-    });
-    try {
-      const entries: PreviewEntry[] = [
-        { key: 'f1', href: '/work/wt/README.md', scope: { id: 'nomi:1', cwd: '/work/wt' } },
-        {
-          key: 'd1',
-          href: 'src/a.ts',
-          scope: { id: 'nomi:1', cwd: '/work/proj' },
-          diff: {
-            key: 'g:u:src/a.ts',
-            path: 'src/a.ts',
-            cwd: '/work/wt',
-            file: { key: 'u:src/a.ts', path: 'src/a.ts' },
-          },
-        },
-      ];
-      render(
-        <ResourcePreview
-          entries={entries}
-          activeKey="f1"
-          expanded={false}
-          originMismatch={false}
-          onActive={vi.fn()}
-          onCloseEntry={vi.fn()}
-          onCloseEntries={vi.fn()}
-          onExpanded={vi.fn()}
-          onOpen={vi.fn()}
-        />,
-      );
-      await screen.findByTestId('resource-preview-source');
-      const diffTabEl = document.querySelector<HTMLElement>('[data-preview-tab-key="d1"]')!;
-      fireEvent.contextMenu(diffTabEl, { clientX: 120, clientY: 50 });
-      select('copy-path');
-      expect(writeText).toHaveBeenCalledWith('/work/wt/src/a.ts');
-    } finally {
-      if (prevClipboard) Object.defineProperty(navigator, 'clipboard', prevClipboard);
-      else delete (navigator as { clipboard?: unknown }).clipboard;
-    }
-  });
+
+  /*
+   * 「复制当前路径」已从标签栏菜单移除（那个菜单现在只放标签操作）。
+   * 复制文件地址改在文件菜单里（`file-menu-copy-path`），
+   * 分别在 fileContextMenu.test.tsx / titlebarFileMenu 里测。
+   */
 });
 
 describe('atomic preview tab state', () => {

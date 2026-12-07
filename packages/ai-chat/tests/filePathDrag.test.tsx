@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ContractError } from '@nomi-ai/contract';
 import { cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { useRef } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 import { MessageInput } from '../src/components/MessageInput';
 import {
@@ -18,14 +25,21 @@ import { resourcePreviewClient } from '../src/services/resourcePreviewClient';
 import {
   CHAT_DROP_FILE_PATH_EVENT,
   FILE_PATH_DRAG_MIME,
+  clearDragFileCache,
   clearFilePathDrag,
   formatDroppedFilePath,
   insertPathToken,
+  prefetchDragFile,
   previewEntryFilePath,
   resolveDragPath,
+  setNativeFileDragSupported,
   startFilePathDrag,
+  takeDragFile,
+  toFileUrl,
 } from '../src/utils/filePathDrag';
 import { MAIN_SIDE_TAB } from '../src/utils/sideTabs';
+
+import { installFakeApi, type FakeCall } from './helpers/fakeApi';
 
 vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).fakeApiModule());
 vi.mock('../src/components/ConfirmDialog', () => import('./helpers/confirmViaWindow'));
@@ -135,12 +149,73 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearDragFileCache();
+  setNativeFileDragSupported(null);
   clearFilePathDrag();
   cleanup();
   vi.clearAllMocks();
 });
 
 describe('filePathDrag pure helpers', () => {
+  it('toFileUrl：转成能被访达接收的 file:// URL（空格 / # / ? / 中文 / 盘符全部转义）', () => {
+    expect(toFileUrl('/Users/tanx/proj/AGENTS.md')).toBe('file:///Users/tanx/proj/AGENTS.md');
+    expect(toFileUrl('/Users/tanx/my file#1?.ts')).toBe('file:///Users/tanx/my%20file%231%3F.ts');
+    expect(toFileUrl('/Users/tanx/中文目录/a.ts')).toBe(
+      'file:///Users/tanx/%E4%B8%AD%E6%96%87%E7%9B%AE%E5%BD%95/a.ts',
+    );
+    expect(toFileUrl('C:\\Users\\a b\\x.txt')).toBe('file:///C:/Users/a%20b/x.txt');
+  });
+
+  it('拖拽默认是 copy：源码里 effectAllowed 缺省为 copy，拖到访达不会搬走工作区文件', () => {
+    const src = readFileSync(resolve(here, '../src/utils/filePathDrag.ts'), 'utf8');
+    // 只在未显式指定时写：dt.effectAllowed = opts?.effectAllowed ?? 'copy'
+    expect(src).toContain("dt.effectAllowed = opts?.effectAllowed ?? 'copy'");
+    // 拖到系统磁盘的真文件通道是 WebKit 的 DownloadURL（mime:name:url）
+    expect(src).toContain(
+      "dt.setData('DownloadURL', `${opts.file.mime}:${opts.file.name}:${opts.file.url}`)",
+    );
+    // 没有 DownloadURL 源时才退回 file:// URL
+    expect(src).toContain("dt.setData('text/uri-list', toFileUrl(normalized.path))");
+  });
+
+  it('有 DownloadURL 源时写 mime:name:url，且不写 uri-list（否则系统又变回 0 字节/剪贴）', async () => {
+    const src = await prefetchDragFile(
+      async () => ({
+        ok: true,
+        name: 'a.ts',
+        mime: 'text/plain',
+        url: '/__nomi/preview/tok123',
+      }),
+      '/work/proj/src/a.ts',
+    );
+    expect(src?.name).toBe('a.ts');
+    expect(src?.mime).toBe('text/plain');
+    // 同源相对地址要拼成绝对 URL（DownloadURL 要绝对地址）
+    expect(src?.url.startsWith('http')).toBe(true);
+    expect(src?.url.endsWith('/__nomi/preview/tok123')).toBe(true);
+    // 预取已 settle → 同步能取到
+    expect(takeDragFile('/work/proj/src/a.ts')).toEqual(src);
+
+    const dt = makeDataTransfer();
+    startFilePathDrag(dt, { path: '/work/proj/src/a.ts', kind: 'file' }, { file: src });
+    expect(dt.getData('DownloadURL')).toBe(`text/plain:a.ts:${src!.url}`);
+    expect(dt.getData('text/uri-list')).toBe('');
+    // 应用内通道仍保留（拖到对话框 / 标签栏靠它们）
+    expect(dt.getData('text/plain')).toBe('/work/proj/src/a.ts');
+    expect(JSON.parse(dt.getData(FILE_PATH_DRAG_MIME))).toEqual({
+      path: '/work/proj/src/a.ts',
+      kind: 'file',
+    });
+    clearDragFileCache();
+  });
+
+  it('没预取到源时退回 uri-list（至少能把路径给到系统）', () => {
+    const dt = makeDataTransfer();
+    startFilePathDrag(dt, { path: '/work/proj/src/a.ts', kind: 'file' }, { file: null });
+    expect(dt.getData('DownloadURL')).toBe('');
+    expect(dt.getData('text/uri-list')).toBe('file:///work/proj/src/a.ts');
+  });
+
   it('resolves filesystem paths and ignores non-local URLs', () => {
     expect(resolveDragPath('/work/proj/src/a.ts/')).toBe('/work/proj/src/a.ts');
     expect(resolveDragPath('/')).toBe('/');
@@ -287,6 +362,12 @@ describe('tabs and file tree drag sources', () => {
       kind: 'file',
     });
     expect(dtDiff.getData('text/plain')).toBe('/work/proj/src/b.ts');
+    /*
+     * 拖到系统位置靠这一条：file:// URL。
+     * 访达收到 public.url（file 协议）才会当成文件；少这一项只能拖出一段路径文本。
+     * 标签拖拽是「重排标签」，所以这里保留它自己的 effectAllowed，不断言 copy。
+     */
+    expect(dtDiff.getData('text/uri-list')).toBe('file:///work/proj/src/b.ts');
     fireEvent.dragEnd(diffTab);
 
     // Drag starting from close button is cancelled
@@ -300,6 +381,16 @@ describe('tabs and file tree drag sources', () => {
 
   it('drags file and directory nodes from ChangeFileTree and git rows from RepoGitSection', async () => {
     const onPick = vi.fn();
+    /*
+     * 文件行拖拽现在走原生拖拽（harness.workspaceDragOut）：记下 api 调用才能断言。
+     * 其它过程照旧抛 NOT_FOUND（与之前的行为一致，组件自己容错）。
+     */
+    const calls: FakeCall[] = [];
+    installFakeApi((name, input) => {
+      calls.push([name, input]);
+      if (name === 'harness.workspaceDragOut') return { ok: true, supported: true, count: 1 };
+      throw new ContractError('NOT_FOUND', `no test handler for '${name}'`);
+    });
     render(
       <>
         <ChangeFileTree
@@ -334,10 +425,19 @@ describe('tabs and file tree drag sources', () => {
 
     const dtTreeFile = makeDataTransfer();
     fireEvent.dragStart(fileBtn, { dataTransfer: dtTreeFile });
-    expect(JSON.parse(dtTreeFile.getData(FILE_PATH_DRAG_MIME))).toEqual({
-      path: '/work/proj/src/App.tsx',
-      kind: 'file',
-    });
+    /*
+     * 文件行拖拽走**原生**拖拽：dragstart 被 preventDefault，DataTransfer 里不再放数据，
+     * 由宿主用 NSDraggingSession + 文件 URL 起拖（这样拖到访达才是源文件，不是空文件）。
+     * 网页拖拽只能给系统字符串：text/plain 会让访达按路径文本建空文件。
+     */
+    expect(dtTreeFile.getData(FILE_PATH_DRAG_MIME)).toBe('');
+    expect(dtTreeFile.getData('text/uri-list')).toBe('');
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        'harness.workspaceDragOut',
+        { cwd: '/work/proj', paths: ['/work/proj/src/App.tsx'] },
+      ]),
+    );
     fireEvent.dragEnd(fileBtn);
 
     await waitFor(() => expect(screen.getAllByTestId('git-row').length).toBeGreaterThan(0));
@@ -362,6 +462,50 @@ describe('tabs and file tree drag sources', () => {
       kind: 'file',
     });
     fireEvent.dragEnd(untrackedBtn);
+  });
+
+  it('nativeDrag 为 false 时 ChangeFileTree 在 dragstart 同步走网页拖拽（写 DownloadURL 与路径）', async () => {
+    const calls: FakeCall[] = [];
+    installFakeApi((name, input) => {
+      calls.push([name, input]);
+      if (name === 'harness.workspaceDragUrl') {
+        return {
+          ok: true,
+          name: 'App.tsx',
+          mime: 'text/plain',
+          url: '/__nomi/preview/tok-fallback',
+          nativeDrag: false,
+        };
+      }
+      throw new ContractError('NOT_FOUND', `no test handler for '${name}'`);
+    });
+
+    render(
+      <ChangeFileTree
+        nodes={[{ name: 'App.tsx', path: 'src/App.tsx', kind: 'file' }]}
+        active={null}
+        onPick={vi.fn()}
+        filter=""
+        baseCwd="/work/proj"
+      />,
+    );
+
+    const fileBtn = screen.getByText('App.tsx').closest('button')!;
+    fireEvent.pointerDown(fileBtn);
+    await waitFor(() => expect(takeDragFile('/work/proj/src/App.tsx')).not.toBeNull());
+
+    const dt = makeDataTransfer();
+    const dragEvent = createEvent.dragStart(fileBtn, { dataTransfer: dt });
+    fireEvent(fileBtn, dragEvent);
+
+    expect(dragEvent.defaultPrevented).toBe(false);
+    expect(dt.getData('DownloadURL')).toContain('text/plain:App.tsx:');
+    expect(JSON.parse(dt.getData(FILE_PATH_DRAG_MIME))).toEqual({
+      path: '/work/proj/src/App.tsx',
+      kind: 'file',
+    });
+    expect(calls.some(([proc]) => proc === 'harness.workspaceDragOut')).toBe(false);
+    fireEvent.dragEnd(fileBtn);
   });
 });
 
@@ -393,7 +537,7 @@ describe('chatview drop target and isolation', () => {
     );
   };
 
-  it('highlights chatview and inserts relative @path once whether dropped on message list or textarea', async () => {
+  it('highlights chatview and drops a file as a reference card (not @path) on message list or textarea', async () => {
     render(<ChatViewHarness showHiddenPeer />);
     const mainZone = screen.getByTestId('main-chat-zone');
     const blankArea = screen.getByTestId('message-list-blank');
@@ -412,16 +556,25 @@ describe('chatview drop target and isolation', () => {
     fireEvent.drop(blankArea, { dataTransfer: dt });
     expect(mainZone.getAttribute('data-file-path-drop-active')).toBeNull();
     expect(screen.queryByTestId('chat-path-drop-hint')).toBeNull();
-    expect(mainInput.value).toBe('@src/App.tsx ');
+    /*
+     * 拖到对话框 = 「添加到当前对话」：文件变成**引用胶囊**（草稿里是 markdown 链接），
+     * 不是 `@路径` 文本。胶囊会从草稿里解析出去，所以 textarea 是空的、要查胶囊容器。
+     */
+    expect(mainInput.value).not.toContain('@');
+    const pills = screen.getAllByText('App.tsx');
+    expect(pills.length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-composer-references]')?.textContent).toContain('App.tsx');
     expect(hiddenInput.value).toBe('');
 
     // Drop directly onto textarea using memory fallback (empty dt.types/getData as in WKWebView)
     const wkDt = makeDataTransfer();
-    startFilePathDrag(wkDt, { path: '/other/repo/README.md', kind: 'file' });
+    startFilePathDrag(wkDt, { path: 'README.md', kind: 'file' });
     const rawEmptyDt = makeDataTransfer();
     fireEvent.dragOver(mainInput, { dataTransfer: rawEmptyDt });
     fireEvent.drop(mainInput, { dataTransfer: rawEmptyDt });
-    expect(mainInput.value).toBe('@src/App.tsx @/other/repo/README.md ');
+    const refText = document.querySelector('[data-composer-references]')?.textContent ?? '';
+    expect(refText).toContain('App.tsx');
+    expect(refText).toContain('README.md');
   });
 
   it('rejects drop and shows no highlight when disabled, and keeps external Files drag drop separate', async () => {
@@ -514,6 +667,9 @@ describe('maximized SideTabStrip main tab drop integration', () => {
 
     render(<Host />);
 
+    /** 输入框里的引用胶囊文本（胶囊会被解析出草稿，textarea 本身是空的） */
+    const text = () => document.querySelector('[data-composer-references]')?.textContent ?? '';
+
     const mainTab = document.querySelector<HTMLElement>(`[data-side-tab-key="${MAIN_SIDE_TAB}"]`)!;
     const fileTab = document.querySelector<HTMLElement>('[data-side-tab-key="file:f1"]')!;
 
@@ -528,7 +684,9 @@ describe('maximized SideTabStrip main tab drop integration', () => {
     dispatchDrag(mainTab, 'drop', dt);
     expect(mainTab.getAttribute('data-file-drop')).toBeNull();
     expect(activate).toHaveBeenCalledWith(expect.objectContaining({ key: MAIN_SIDE_TAB }));
-    expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe('@src/a.ts ');
+    // 拖到对话框 = 「添加到当前对话」：文件变成引用胶囊，不是 @路径 文本
+    expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).not.toContain('@');
+    expect(text()).toContain('a.ts');
 
     // Also works when dragging from an external source (e.g., ResourcePreview tab / file tree) without TabStrip drag state
     const crossDt = makeDataTransfer();
@@ -537,8 +695,7 @@ describe('maximized SideTabStrip main tab drop integration', () => {
     expect(mainTab.getAttribute('data-file-drop')).toBe('true');
     dispatchDrag(mainTab, 'drop', crossDt);
     expect(mainTab.getAttribute('data-file-drop')).toBeNull();
-    expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe(
-      '@src/a.ts @README.md ',
-    );
+    expect(text()).toContain('a.ts');
+    expect(text()).toContain('README.md');
   });
 });

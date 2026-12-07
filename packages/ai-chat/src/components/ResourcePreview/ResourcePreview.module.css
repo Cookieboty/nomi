@@ -118,6 +118,13 @@
   flex: none;
   align-items: center;
   border-radius: var(--cd-radius-md);
+  /*
+   * 标签栏里的文字不可选：不然拖选过、或双击过之后，那段蓝底会一直留在标签上；
+   * 右键菜单是玻璃底，蓝底会隔着菜单透出来 —— 看起来就像菜单里带了蓝底字体。
+   * （与侧边栏 TabStrip 的 .tabMain 同一道规矩）
+   */
+  user-select: none;
+  -webkit-user-select: none;
   transition:
     background-color var(--cd-duration-press) var(--cd-ease-out),
     color var(--cd-duration-press) var(--cd-ease-out);

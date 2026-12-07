@@ -28,6 +28,7 @@ import {
   type DelegateCli,
   type RunnerPreset,
 } from '../../services/delegateClient';
+import { pasteTextAttachment, shouldPasteAsFile } from '../../services/fileAttachments';
 import { currentVision } from '../../services/modelCapability';
 import { gatewayStateSnapshot } from '../../services/nomiModel';
 import { type ImageAttachment } from '../../services/screenClient';
@@ -53,8 +54,15 @@ import { useAtPeerOptions } from '../../slash/useAtPeerOptions';
 import {
   formatDroppedFilePath,
   insertPathToken,
+  isInsideWorkspace,
+  resolveDragPath,
   type FilePathDragPayload,
 } from '../../utils/filePathDrag';
+import {
+  CHAT_REFERENCE_FILE_EVENT,
+  fileReferenceMarkdown,
+  type FileReferenceRequest,
+} from '../../utils/fileReference';
 import {
   editJoinableRolePrompt,
   toggleJoinableWithRolePrompt,
@@ -329,16 +337,48 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     },
     [addFiles, addOtherFiles],
   );
+  /**
+   * 粘贴入口：文件优先（图 / 其它附件），否则看是不是长文本。
+   * 长文本不当正文塞进输入框，而是当成一份「黏贴文本」附件（见 shouldPasteAsFile）；
+   * 返回 true 表示已接管这次粘贴（调用方 preventDefault，不让它默认插进 textarea）。
+   */
+  const takePaste = useCallback(
+    ({ files, text }: { files: File[]; text: string }) => {
+      if (files.length) return takeFiles(files);
+      if (!text || !shouldPasteAsFile(text)) return false;
+      setFiles((cur) => addFilesToList(cur, [pasteTextAttachment(text)], setImgErr));
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return true;
+    },
+    [takeFiles, setFiles],
+  );
   const takeHostFiles = useCallback(
     async (list: Parameters<typeof processHostDroppedFiles>[0]) => {
-      const { images: imgs, files: fileList } = await processHostDroppedFiles(list, setImgErr);
+      /*
+       * 从本应用拖进输入框的文件（现在走原生拖拽，落回来就是一次「外部文件投放」）：
+       * 工作区内的文件与「添加到当前对话」一致 → 变成**引用胶囊**，不当附件。
+       * 工作区外的（用户从访达拖进来的）仍然按附件处理。
+       */
+      const inside: string[] = [];
+      const outside: typeof list = [];
+      for (const f of list) {
+        const abs = f.path ? resolveDragPath(f.path, cwd) : null;
+        if (abs && isInsideWorkspace(abs, cwd)) inside.push(abs);
+        else outside.push(f);
+      }
+      if (inside.length) {
+        linkedDraft.append(inside.map((p) => `${fileReferenceMarkdown(p)}\n\n`).join(''));
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      }
+      if (!outside.length) return;
+      const { images: imgs, files: fileList } = await processHostDroppedFiles(outside, setImgErr);
       if (imgs.length) void addFiles(imgs);
       if (fileList.length) {
         setFiles((cur) => addFilesToList(cur, fileList, setImgErr));
         requestAnimationFrame(() => textareaRef.current?.focus());
       }
     },
-    [addFiles, setFiles],
+    [addFiles, cwd, linkedDraft, setFiles],
   );
   const dragOver = useDragDrop(takeFiles, takeHostFiles);
   // 只有元数据明确说不支持看图才提示；没有元数据（undefined）不吓用户，也不按名字猜
@@ -425,7 +465,21 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     disabled ||
     (busyOverride !== undefined ? (queue ? false : busyOverride) : queue ? false : isLoading);
 
+  const appendRef = linkedDraft.append;
+
   const insertDroppedFilePath = (payload: FilePathDragPayload) => {
+    /*
+     * 拖到对话框 = 「添加到当前对话」（文件菜单里那一项）：
+     * 文件一律变成引用卡片（`[AGENTS.md](/abs/…)`），不是 `@路径` 文本。
+     * 目录仍然用 `@目录`：目录当上下文时模型要的是路径，不需要卡片。
+     */
+    if (payload.kind === 'file') {
+      const abs = resolveDragPath(payload.path, cwd);
+      if (!abs) return;
+      appendRef(`${fileReferenceMarkdown(abs)}\n\n`);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+      return;
+    }
     const token = formatDroppedFilePath(payload, cwd);
     if (!token) return;
     const el = textareaRef.current;
@@ -456,6 +510,22 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     onDrop: insertDroppedFilePath,
     eventName: dropEvent,
   });
+
+  /**
+   * 文件菜单「添加到当前对话」：把文件加成一个**引用卡片**，不是 `@路径` 文本。
+   * 菜单可能挂在顶栏 / 胶囊 / 侧边栏（不在输入框的 React 树里），所以走 window 事件。
+   * append 走的是草稿解析器，插进去就是一行 `[文件名](/绝对路径)`，渲染成胶囊。
+   */
+  useEffect(() => {
+    const onRef = (e: Event) => {
+      const detail = (e as CustomEvent<FileReferenceRequest>).detail;
+      if (!detail?.path || detail.kind !== 'file') return;
+      appendRef(`${fileReferenceMarkdown(detail.path)}\n\n`);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    window.addEventListener(CHAT_REFERENCE_FILE_EVENT, onRef);
+    return () => window.removeEventListener(CHAT_REFERENCE_FILE_EVENT, onRef);
+  }, [appendRef]);
 
   // 停止：Nomi 流式生成中，或 agent 标签自带的停止；输入为空才显示（有字时发送键是「排队」）
   const stopFn =
@@ -858,7 +928,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           busy={busy}
           queue={queue}
           onSend={handleSend}
-          onPasteFiles={(dropped) => takeFiles(dropped)}
+          onPaste={takePaste}
           segmentRefs={segmentRefs}
           onSegmentCursor={handleSegmentCursor}
         />
@@ -885,7 +955,9 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           onCompositionEnd={onCompositionEnd}
           onBlur={(e) => clearComposing(e.currentTarget)}
           onPaste={(e) => {
-            if (takeFiles(Array.from(e.clipboardData.files))) e.preventDefault();
+            const files = Array.from(e.clipboardData.files);
+            const text = e.clipboardData.getData('text/plain');
+            if (takePaste({ files, text })) e.preventDefault();
           }}
           placeholder={
             queue && busy
