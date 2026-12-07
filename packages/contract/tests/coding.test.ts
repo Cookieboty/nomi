@@ -124,6 +124,7 @@ describe('appContract · D3 coding', () => {
       'harness.tabSteer',
       'harness.workspaceDelete',
       'harness.workspaceGitCheckout',
+      'harness.workspaceTrash',
       'harness.workspaceWrite',
       'history.delete',
       'history.deleteTab',

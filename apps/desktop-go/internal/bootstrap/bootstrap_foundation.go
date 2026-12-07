@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -160,6 +161,32 @@ func (a *bootstrapApp) initFoundation() {
 	if a.bundle.Settings.Get().Mascot.Renderer == "rive" {
 		go assetsSvc.Ensure()
 	}
+	// 文件列表 / 顶栏右键菜单：在文件管理器中定位 + 把文件放进剪贴板（复制 / 剪切）。
+	// 两者都委托给宿主端口；外壳未就绪时端口自己会忽略。
+	cli.ShowItemInFolder = func(p string) bool {
+		if a.sh == nil {
+			return false
+		}
+		hostPorts{sh: &a.sh}.ShowItemInFolder(p)
+		return true
+	}
+	cli.SetClipboardFiles = func(paths []string, cut bool) error {
+		return hostPorts{sh: &a.sh}.SetClipboardFiles(paths, cut)
+	}
+	// 原生文件拖出（拖到访达就是源文件）；外壳未就绪时直接报错过早，所以先判一下
+	cli.BeginNativeFileDrag = func(paths []string) error {
+		if a.sh == nil {
+			return errors.New("shell not ready")
+		}
+		d, ok := a.sh.(shell.FileDragger)
+		if !ok {
+			return errors.New("host cannot drag files")
+		}
+		return d.DragFiles(shell.Chat, paths)
+	}
+	// 文件列表右键菜单的「删除文件」：移到系统废纸篓（与素材库删除同一实现）
+	cli.TrashItem = trash.Item
+
 	// 素材库：全部生成的图片（Nomi 的 image_generate、agent 生成后复制过来的），删除移到废纸篓
 	a.chatAssetsLib = chatassets.New(chatassets.Deps{
 		ChatRoot:  filepath.Join(a.userData, "chat"),

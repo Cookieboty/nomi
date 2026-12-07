@@ -60,12 +60,18 @@ function joinNonEmpty(a: string, b: string): string {
 function parseFileReferenceLine(line: string): ComposerReference | null {
   const match = /^[ \t]*\[((?:\\.|[^\]\\])*)\]\(([^\n)]+)\)[ \t]*\r?$/.exec(line);
   const target = match ? resourceTarget(match[2]!) : null;
-  if (!target?.path || !target.line || !/^(?:\/|[A-Za-z]:[\\/])/.test(target.path)) {
+  if (!target?.path || !/^(?:\/|[A-Za-z]:[\\/])/.test(target.path)) {
     return null;
   }
-  const label = `${basename(target.path)}:${target.line}-${target.lineEnd ?? target.line}`;
+  /*
+   * 行号可选：带行号的是「选中一段文字 / 定位到某几行」的引用；
+   * 不带行号的是「整个文件」，胶囊上只显示文件名（文件菜单「添加到当前对话」用的这种）。
+   * 两者都是同一个草稿行格式，发送时都是 markdown 链接。
+   */
+  const range = target.line ? `:${target.line}-${target.lineEnd ?? target.line}` : '';
+  const label = `${basename(target.path)}${range}`;
   const safeLabel = label.replace(/[\\[\]]/g, '\\$&');
-  const absolute = `${workspaceFileHref('', target.path).replace(/\(/g, '%28').replace(/\)/g, '%29')}:${target.line}-${target.lineEnd ?? target.line}`;
+  const absolute = `${workspaceFileHref('', target.path).replace(/\(/g, '%28').replace(/\)/g, '%29')}${range}`;
   return { href: absolute, label, markdown: `[${safeLabel}](${absolute})` };
 }
 
