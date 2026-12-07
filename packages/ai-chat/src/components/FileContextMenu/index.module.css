@@ -1,0 +1,86 @@
+/*
+ * 文件右键菜单：挂在 body 上的浮层，毛玻璃四件套与其它浮层一致。
+ * z 用 --cd-z-tooltip（提示与挂到 body 的弹出菜单），与选区工具条 / 其它弹出菜单同一档。
+ */
+.menu {
+  position: fixed;
+  z-index: var(--cd-z-tooltip);
+  min-width: 208px;
+  max-width: 320px;
+  padding: var(--cd-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border: 1px solid var(--cd-panel-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-overlay-surface, var(--cd-color-surface));
+  box-shadow: var(--cd-shadow-md, 0 8px 24px rgb(0 0 0 / 18%));
+  backdrop-filter: var(--cd-overlay-blur, none);
+  -webkit-backdrop-filter: var(--cd-overlay-blur, none);
+  color: var(--cd-color-text);
+  font-size: var(--cd-font-size-sm);
+  /*
+   * 菜单里不许出现选中文字：user-select 在 WebKit 里对已有选区的**彩色高亮**不管用，
+   * 只要右击前页面上残留一段选区（在会话里选过字、拖选过文件名），菜单抬头就会跟着
+   * 出现一块蓝底 —— 所以再把 ::selection 设成透明兜一层。两个前缀都要写（Go 版宿主是 WebKit）。
+   */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.menu ::selection {
+  background: transparent;
+  color: inherit;
+}
+
+/* 抬头是「对谁操作」：只读一行，超长省略 */
+.head {
+  padding: var(--cd-space-1) var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  width: 100%;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 0;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: var(--cd-color-hover);
+  outline: none;
+}
+
+.item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 删除文件：危险项，文字用 danger 色区分（不整行铺红底，太重） */
+.danger {
+  color: var(--cd-color-danger);
+}
+
+.sep {
+  height: 1px;
+  margin: var(--cd-space-1) var(--cd-space-1);
+  background: var(--cd-color-border);
+}
+
+.note {
+  padding: var(--cd-space-1) var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}

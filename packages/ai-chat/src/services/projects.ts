@@ -114,6 +114,19 @@ export function sessionPlace(
   return { label: cwd ? baseName(cwd) : '', title: cwd };
 }
 
+/**
+ * 会话的工作目录（顶栏右键菜单要拿它做路径守卫）：
+ * 有项目时是项目主文件夹，否则是 agent 标签自己的工作目录。取不到时返回空串。
+ */
+export function sessionCwd(
+  meta: { projectId?: string },
+  tab: { projectId?: string; cwd?: string } | undefined,
+): string {
+  const p = projectById(meta.projectId ?? tab?.projectId);
+  if (p) return p.primary || '';
+  return tab?.cwd ?? '';
+}
+
 /** 项目的全部文件夹，主文件夹在前 */
 export const projectRoots = (p: Project): string[] => [p.primary, ...p.folders];
 

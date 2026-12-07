@@ -652,6 +652,13 @@ export const SessionChangesPanel: React.FC<{
         testIdPrefix="rail"
         baseCwd={primary ?? cwd}
         defaultOpen={changesActive}
+        /* 侧边文件列表：这里才有「删除文件」（顶栏 / 胶囊不给） */
+        allowDelete
+        onDeleted={() => {
+          // 文件已进废纸篓：刷一次磁盘树，让它从列表里消失
+          setNonce((n) => n + 1);
+          void refreshDisk();
+        }}
         messageIdByFile={Object.fromEntries(changes.map((c) => [c.file, c.messageId]))}
         onLocate={(_file, messageId) => {
           if (messageId) locateChangeMessage(messageId);

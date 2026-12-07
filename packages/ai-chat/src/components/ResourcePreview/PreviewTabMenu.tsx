@@ -6,6 +6,13 @@ import styles from './PreviewTabMenu.module.css';
 import { previewTabCloseKeys, type PreviewTabAction } from './previewTabs';
 import type { PreviewEntry } from './ResourcePreview';
 
+/** 从标签里取一个能当抬头的名字：与标签上显示的一致（文件名） */
+function tabLabel(entry: PreviewEntry | undefined): string {
+  if (!entry) return '';
+  const raw = entry.diff?.path ?? entry.href;
+  return raw.split(/[\\/]/).pop() ?? raw;
+}
+
 export interface PreviewTabMenuTarget {
   key: string;
   x: number;
@@ -20,17 +27,23 @@ const actions: { action: PreviewTabAction; label: string }[] = [
   { action: 'right', label: 'ui.mascot-theme.close-tabs-to-the-right' },
 ];
 
-/** Portaled outside the clipped tab strip/preview, using the app's themed menu surface. */
+/**
+ * 顶侧标签栏的右键菜单：**只放标签操作**（关当前 / 全部 / 其他 / 左侧 / 右侧）。
+ *
+ * 文件类的动作（拷贝、删除、复制地址、在访达中显示、加进对话）不往这里放：
+ * 标签自身不一定有稳定的工作区路径（Diff 标签 / 还没保存的预览），混在一起容易对错东西。
+ * 这些动作在文件菜单里（侧边文件列表、顶栏会话胶囊、文档全屏顶栏）。
+ *
+ * Portaled outside the clipped tab strip/preview, using the app's themed menu surface.
+ */
 export function PreviewTabMenu({
   target,
   entries,
-  copyPath,
   onDismiss,
   onCloseEntries,
 }: {
   target: PreviewTabMenuTarget;
   entries: PreviewEntry[];
-  copyPath?: string | null;
   onDismiss: (restoreFocus?: boolean) => void;
   onCloseEntries: (keys: string[]) => void;
 }) {
@@ -81,6 +94,7 @@ export function PreviewTabMenu({
           : (index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
     items[next]?.focus();
   };
+  const headLabel = tabLabel(entries.find((entry) => entry.key === target.key));
   return createPortal(
     <div
       ref={root}
@@ -91,6 +105,11 @@ export function PreviewTabMenu({
       onKeyDown={onKeyDown}
       onContextMenu={(event) => event.preventDefault()}
     >
+      {/* 抬头：对哪个标签操作（与文件菜单的 .head 同一套，只显示名字不显示完整路径） */}
+      <div className={styles.head} data-testid="preview-tab-menu-head">
+        {headLabel}
+      </div>
+      <div className={styles.sep} role="separator" />
       {actions.map(({ action, label }) => {
         const keys = previewTabCloseKeys(entries, target.key, action);
         return (
@@ -110,20 +129,6 @@ export function PreviewTabMenu({
           </button>
         );
       })}
-      <div role="separator" className={styles.separator} />
-      <button
-        type="button"
-        role="menuitem"
-        className={styles.item}
-        disabled={!copyPath}
-        data-testid="preview-tab-copy-path"
-        onClick={() => {
-          if (copyPath) void navigator.clipboard?.writeText(copyPath).catch(() => undefined);
-          onDismiss(true);
-        }}
-      >
-        {t('ui.session-workspace.preview-tab-copy-path')}
-      </button>
     </div>,
     document.body,
   );
