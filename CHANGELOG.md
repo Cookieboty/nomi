@@ -5,9 +5,27 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.16
+
+## 2.5.16 — 2026-12-07
+
 ### Features
 
 - **harness:** 文件右键菜单统一（添加到当前对话 / 复制 / 删除只在侧边栏 / 复制文件地址 / 打开文件所在位置）；文件可拖到系统磁盘（新增 `workspaceDragOut` 原生拖拽与 `workspaceDragUrl` 兜底，以及 `workspaceReveal`、`workspaceClipboardFiles`、`workspaceTrash`）；去掉「剪切文件」文案 (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+- **plugins:** move third-party model providers into plugin marketplace and add sponsored slots (新增插件市场架构、迁出三方聚合预设并支持赞助扩展位) (`@nomi-ai/contract` minor, `@nomi-ai/ui` minor, `@nomi-ai/i18n` minor)
+- **sidebar:** global Pinned section, clearer live/unread states, manual mark read/unread (#503 / 侧栏全局「已置顶」分区、运行与未读状态更醒目、手动标记已读/未读) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+
+### Fixes
+
+- **chat:** managed main Steer — honest insert/queue UX and queue-only fallback (#502 / 托管主对话运行中插入与排队提示) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+- **desktop:** prevent island freeze, restart deadlock, shell pipe hangs, and Windows console popups (#504, #505 / 稳定性与进程管理修复) (`@nomi-ai/contract` patch)
+- **mobile:** island completion/alert, FGS grace confirmation, notification action receiver
+
+### Documentation
+
+- fix v2.5.15 relay pairing copy contradiction (#501)
 
 ### Maintenance
 

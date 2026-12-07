@@ -74,6 +74,8 @@ export interface HarnessTabMeta {
    * 失败 / 取消不会留，切换轮次时由下一次完成覆盖。
    */
   finished?: boolean;
+  /** 手动「标记为未读」的时间（侧栏右键 /「更多」菜单）；点开标签或「标记为已读」时清掉（#503） */
+  unreadAt?: number;
   createdAt: number;
   updatedAt: number;
   lastError?: string;
@@ -799,6 +801,9 @@ export const harnessClient = {
   closeTab: (id: string) => call<HarnessTabsState>(() => api.harness.tabClose({ id })),
   renameTab: (id: string, title: string) =>
     call<HarnessTabMeta>(() => api.harness.tabRename({ id, title })),
+  /** 侧栏「标记为未读 / 已读」：unreadAt 有值 = 未读；null = 已读 */
+  markTabUnread: (id: string, unreadAt: number | null) =>
+    call<HarnessTabMeta>(() => api.harness.tabMarkUnread({ id, unreadAt })),
   /** Smart title write: host only applies while autoTitlePending; null if gated/missing. */
   applyAutoTitle: (id: string, title: string) =>
     call<HarnessTabMeta | null>(() => api.harness.tabApplyAutoTitle({ id, title })),

@@ -40,4 +40,36 @@ describe('BrandIcon inline：和文字排在一行的小图标', () => {
     expect(container.querySelector('.cd-brand--inline')).toBeTruthy();
     expect(container.querySelector('svg')!.getAttribute('width')).toBe('16');
   });
+
+  it('支持通过 customSvg 与运行时注册渲染安全插件 SVG，并拦截危险脚本', async () => {
+    const { isSafeBrandSvg, hasBrandIcon, syncRuntimeBrandIcons } =
+      await import('../src/BrandIcon');
+    expect(isSafeBrandSvg('<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>')).toBe(
+      true,
+    );
+    expect(isSafeBrandSvg('<svg><script>alert(1)</script></svg>')).toBe(false);
+    expect(isSafeBrandSvg('<svg onload="alert(1)"><path d="M0 0"/></svg>')).toBe(false);
+
+    const { container } = render(
+      <BrandIcon
+        brand="my-plugin"
+        name="My Plugin"
+        customSvg='<svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>'
+      />,
+    );
+    expect(container.querySelector('.cd-brand__glyph')).toBeTruthy();
+
+    syncRuntimeBrandIcons([
+      {
+        brand: 'amux',
+        svg: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>',
+        mono: true,
+      },
+    ]);
+    expect(hasBrandIcon('amux')).toBe(true);
+    const { container: c2 } = render(<BrandIcon brand="amux" name="Amux" />);
+    expect(c2.querySelector('.cd-brand__glyph')).toBeTruthy();
+    syncRuntimeBrandIcons([]);
+    expect(hasBrandIcon('amux')).toBe(false);
+  });
 });

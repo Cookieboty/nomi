@@ -354,13 +354,15 @@ type ManagedMetaPatch struct {
 	PinnedAt           *int64
 	ArchivedAtSet      bool
 	ArchivedAt         *int64
+	UnreadAtSet        bool
+	UnreadAt           *int64
 	ReasoningEffortSet bool
 	ReasoningEffort    *string
 	LongContextSet     bool
 	LongContext        *ManagedLongContext
 }
 
-// UpdateMeta applies controlled sidebar metadata changes (name, pinnedAt, archivedAt, reasoningEffort, longContext) on a managed conversation.
+// UpdateMeta applies controlled sidebar metadata changes (name, pinnedAt, archivedAt, unreadAt, reasoningEffort, longContext) on a managed conversation.
 func (r *Registry) UpdateMeta(id string, patch ManagedMetaPatch) error {
 	var nextName *string
 	if patch.Name != nil {
@@ -455,6 +457,18 @@ func (r *Registry) UpdateMeta(id string, patch ManagedMetaPatch) error {
 				}
 			} else if _, exists := meta["archivedAt"]; exists {
 				delete(meta, "archivedAt")
+				dirty = true
+			}
+		}
+		if patch.UnreadAtSet {
+			if patch.UnreadAt != nil {
+				cur, has := parseMetaInt64(meta["unreadAt"])
+				if !has || cur != *patch.UnreadAt {
+					meta["unreadAt"] = *patch.UnreadAt
+					dirty = true
+				}
+			} else if _, exists := meta["unreadAt"]; exists {
+				delete(meta, "unreadAt")
 				dirty = true
 			}
 		}

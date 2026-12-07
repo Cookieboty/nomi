@@ -36,6 +36,7 @@ const (
 	addWorkerSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":24,"description":"成员英文短代号（小写字母/数字/连字符），如 coder、reviewer"},"role":{"type":"string","minLength":1,"maxLength":80,"description":"成员职责描述"},"kind":{"type":"string","enum":["coding","review","research","prd"],"description":"任务类型（coding/review/research/prd），供 Nomi 自动路由最合适的 CLI 与模型"},"complexity":{"type":"string","enum":["complex","simple"],"description":"任务复杂度（complex=重攻坚/架构，simple=轻量/简单修改），不填按默认"},"cli":{"type":"string","description":"通常留空由 Nomi 按任务类型与复杂度路由自动分配；仅在需强行指定特定 CLI 时填写"},"source":{"type":"string","enum":["local","official","thirdParty"],"description":"可选指定来源，通常留空走自动路由"},"account_id":{"type":"string","description":"可选指定官方账号 ID"},"model":{"type":"string","description":"可选指定模型，通常留空走自动路由"},"reasoning_effort":{"type":"string","description":"可选指定思考深度"},"workspace_mode":{"type":"string","enum":["inherit","worktree"],"description":"只读任务用 inherit；需要改文件务必用 worktree 以避免冲突"},"brief":{"type":"string","minLength":1,"maxLength":4000,"description":"交代给该成员的具体任务、完成标准和协作用法"}},"required":["name","role","workspace_mode","brief"],"additionalProperties":false}`
 	boardPostSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"content":{"type":"string","minLength":1,"maxLength":8000,"description":"发到消息板的内容；可用 @成员名 唤醒对应成员"},"kind":{"type":"string","enum":["brief","update","review","handoff","question","decision","system"],"description":"消息类型，默认 decision"}},"required":["content"],"additionalProperties":false}`
 	emptyObjSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{},"additionalProperties":false}`
+	mergeSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"force":{"type":"boolean","description":"可选：当所有成员均未处于 worktree 隔离模式且已确认无需自动合并或已手工合入子仓库分支时，传 true 显式收口"}},"additionalProperties":false}`
 	stopSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"worker_name":{"type":"string","description":"可选：只停止指定成员；留空则停止整个蜂群"}},"additionalProperties":false}`
 	notifyPeerSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"to_conversation_id":{"type":"string","minLength":1,"description":"目标主 Nomi 对话 ID（需先通过 swarm_list_nomi_peers 获取已联结或同工作区「可被蜂群」的对话）"},"title":{"type":"string","maxLength":120,"description":"可选通知标题"},"content":{"type":"string","minLength":1,"maxLength":4000,"description":"单向通知或交接给目标主 Nomi 的清晰上下文、结果摘要与待办建议"},"kind":{"type":"string","enum":["handoff","info","request"],"description":"通知类型：handoff=交接，info=同步进展，request=请求协作"}},"required":["to_conversation_id","content"],"additionalProperties":false}`
 	consultPeerSchema = `{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"to_conversation_id":{"type":"string","minLength":1,"description":"已联结或同工作区已开启「可被蜂群」的目标主 Nomi 对话 ID"},"question":{"type":"string","minLength":1,"maxLength":2000,"description":"向对方确认的只读问题（如当前接口约定、实现现状、背景决策等）"}},"required":["to_conversation_id","question"],"additionalProperties":false}`
@@ -186,14 +187,18 @@ func (s *Service) CoordinatorTools() []tools.Definition {
 		{
 			Name:           "swarm_merge",
 			Description:    "在所有 worktree 成员完成并审查通过后，创建主工作区检查点并将改动收口合并回主工作区。",
-			Input:          mustSchema(emptyObjSchema),
+			Input:          mustSchema(mergeSchema),
 			DangerousUnset: true,
-			Execute: func(ctx context.Context, _ any, ec tools.ExecContext) (any, error) {
+			Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
 				sess, err := resolveActive(ec)
 				if err != nil {
 					return nil, err
 				}
-				res, err := s.MergeWorktrees(ctx, sess.ID)
+				force := false
+				if o, _ := in.(*util.Obj); o != nil {
+					force, _ = o.Get("force").(bool)
+				}
+				res, err := s.MergeWorktreesWithOptions(ctx, sess.ID, MergeOptions{Force: force})
 				if err != nil {
 					return nil, err
 				}

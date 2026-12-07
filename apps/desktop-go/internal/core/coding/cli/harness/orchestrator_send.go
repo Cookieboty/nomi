@@ -304,7 +304,7 @@ func (o *Orchestrator) runTurn(tab *util.Obj, backend, toCli string, abort *util
 	case "claude":
 		f = o.runClaude(tab, toCli, abort.Signal, normalized, userMessageID)
 	case "dsh":
-		f = o.runDsh(tab, toCli)
+		f = o.runDsh(tab, toCli, abort.Signal)
 	case "grok":
 		f = o.runGrokTurn(tab, toCli, abort.Signal, normalized)
 	default:

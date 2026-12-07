@@ -58,8 +58,10 @@ export function resetPreparedConversationStore(): void {
 
 /** 每次取索引最多等这么久（传输卡住时不一直等） */
 const STATE_TIMEOUT_MS = 5000;
+/** 旧对话导入拉取的超时上限 */
+const LEGACY_IMPORT_TIMEOUT_MS = 8000;
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
     p.then(
@@ -135,6 +137,8 @@ export async function prepareConversationStore(opts: {
   /** 测试用：取索引的限时与退避 */
   stateTimeoutMs?: number;
   stateBackoffMs?: number;
+  /** 测试用：拉取 Electron 旧对话的超时 */
+  legacyTimeoutMs?: number;
 }): Promise<BootResult> {
   const kernel = opts.kernel ?? createContractConversationKernel(opts.api!);
   const retry = { timeoutMs: opts.stateTimeoutMs, backoffMs: opts.stateBackoffMs };
@@ -161,12 +165,14 @@ export async function prepareConversationStore(opts: {
       /* */
     }
     if (opts.fetchLegacy && !hasMarker) {
+      const legacyTimeoutMs = opts.legacyTimeoutMs ?? LEGACY_IMPORT_TIMEOUT_MS;
       const r = await runLegacyChatImport({
-        fetch: opts.fetchLegacy,
+        fetch: () => withTimeout(opts.fetchLegacy!(), legacyTimeoutMs),
         storage: source,
         prefs: storage,
         marker: storage,
         deferMark: true,
+        timeoutMs: legacyTimeoutMs,
       }).catch((e: unknown) => {
         log.warn('legacy chat import failed', e);
         return undefined;

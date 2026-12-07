@@ -37,10 +37,11 @@ type joinableMeta struct {
 type Service struct {
 	d             Deps
 	mu            sync.Mutex
-	sessions      map[string]*Session
-	byConv        map[string]string
-	tabToSwarm    map[string]tabRef
-	proposals     map[string]*pendingProposal
+	sessions       map[string]*Session
+	byConv         map[string]string
+	tabToSwarm     map[string]tabRef
+	pendingWakeups map[string][]pendingWakeup
+	proposals      map[string]*pendingProposal
 	notifications []Notification
 	joinables     map[string]joinableMeta
 	consults      []ConsultRecord
@@ -49,13 +50,14 @@ type Service struct {
 
 func New(d Deps) *Service {
 	s := &Service{
-		d:            d,
-		sessions:     map[string]*Session{},
-		byConv:       map[string]string{},
-		tabToSwarm:   map[string]tabRef{},
-		proposals:    map[string]*pendingProposal{},
-		joinables:    map[string]joinableMeta{},
-		convHopDepth: map[string]int{},
+		d:              d,
+		sessions:       map[string]*Session{},
+		byConv:         map[string]string{},
+		tabToSwarm:     map[string]tabRef{},
+		pendingWakeups: map[string][]pendingWakeup{},
+		proposals:      map[string]*pendingProposal{},
+		joinables:      map[string]joinableMeta{},
+		convHopDepth:   map[string]int{},
 	}
 	s.loadFromDisk()
 	return s
@@ -468,6 +470,11 @@ func (s *Service) ReportDone(swarmID, workerName, summary string, changedFiles [
 
 // MergeWorktrees 在创建合并前检查点后，逐个将 worktree 成员的改动安全合入主工作区。
 func (s *Service) MergeWorktrees(ctx context.Context, swarmID string) (*MergeResult, error) {
+	return s.MergeWorktreesWithOptions(ctx, swarmID, MergeOptions{})
+}
+
+// MergeWorktreesWithOptions 支持按选项（如 Force）执行蜂群 worktree 合并与收口判定。
+func (s *Service) MergeWorktreesWithOptions(ctx context.Context, swarmID string, opts MergeOptions) (*MergeResult, error) {
 	s.mu.Lock()
 	sess := s.sessions[swarmID]
 	if sess == nil {
@@ -518,13 +525,22 @@ func (s *Service) MergeWorktrees(ctx context.Context, swarmID string) (*MergeRes
 
 	mergedSet := map[string]bool{}
 	conflictedSet := map[string]bool{}
+	trackedWorktrees := map[string]bool{}
 	var mergedList, conflictedList []string
+	var skippedWorkers, degradedWorkers []string
 	var releaseTargets []*delegate.IsolationHandle
+	mergeableWorkers := 0
 
 	for _, w := range workers {
 		if w.WorkspaceMode != WorkspaceWorktree || w.WorktreePath == "" || w.GitRoot == "" {
+			skippedWorkers = append(skippedWorkers, w.Name)
+			if w.WorktreeDegraded || w.RequestedWorkspaceMode == WorkspaceWorktree {
+				degradedWorkers = append(degradedWorkers, w.Name)
+			}
 			continue
 		}
+		mergeableWorkers++
+		trackedWorktrees[w.WorktreePath] = true
 		changed := delegate.GitChanged(w.WorktreePath)
 		var cleanChanged []string
 		for _, f := range changed {
@@ -568,17 +584,51 @@ func (s *Service) MergeWorktrees(ctx context.Context, swarmID string) (*MergeRes
 		delegate.ReleaseIsolation(h, nil)
 	}
 
-	ok := len(conflictedList) == 0
+	var unmergedHints []string
+	if (mergeableWorkers == 0 || len(degradedWorkers) > 0) && mainCwd != "" {
+		unmergedHints = scanUnmergedSubrepos(ctx, mainCwd, trackedWorktrees)
+	}
+
+	degradedBlocked := mergeableWorkers == 0 && (len(degradedWorkers) > 0 || len(unmergedHints) > 0) && !opts.Force
+	ok := len(conflictedList) == 0 && !degradedBlocked
 	var summary string
-	if ok {
-		if len(mergedList) == 0 {
-			summary = "已完成蜂群收口（无额外 worktree 文件改动需要合并）。"
-		} else {
-			summary = fmt.Sprintf("已将 %d 个改动文件合并到主工作区：%s", len(mergedList), strings.Join(mergedList, ", "))
-		}
-	} else {
+	var errMsg string
+	switch {
+	case len(conflictedList) > 0:
 		summary = fmt.Sprintf("已合并 %d 个文件，另有 %d 个文件存在冲突或未获授权（已保留原 worktree）：%s",
 			len(mergedList), len(conflictedList), strings.Join(conflictedList, ", "))
+		errMsg = ErrMergeConflict.Error()
+	case degradedBlocked:
+		parts := []string{"本次没有任何成员处于 worktree 隔离模式，未自动合并任何改动（未置完成）"}
+		if len(degradedWorkers) > 0 {
+			parts = append(parts, "降级为 inherit 的成员："+strings.Join(degradedWorkers, ", "))
+		} else if len(skippedWorkers) > 0 {
+			parts = append(parts, "跳过成员："+strings.Join(skippedWorkers, ", "))
+		}
+		if len(unmergedHints) > 0 {
+			parts = append(parts, "检测到未合入分支/worktree："+strings.Join(unmergedHints, "；"))
+		}
+		parts = append(parts, "请先在对应仓库核对并手工合入改动，或确认无需合并后带 force=true 调用 swarm_merge。")
+		summary = strings.Join(parts, "；")
+		errMsg = "no mergeable worktree workers"
+	case mergeableWorkers == 0 && opts.Force:
+		summary = fmt.Sprintf("已按 force=true 强制收口蜂群（未执行 worktree 自动合并，已跳过成员：%s）。", strings.Join(skippedWorkers, ", "))
+	case mergeableWorkers == 0:
+		summary = "已完成蜂群收口（所有成员均以 inherit 主工作区模式运行，无独立 worktree 需要合并）。"
+	case len(mergedList) == 0:
+		summary = "已完成蜂群收口（worktree 成员无额外文件改动需要合并）。"
+	default:
+		summary = fmt.Sprintf("已将 %d 个改动文件合并到主工作区：%s", len(mergedList), strings.Join(mergedList, ", "))
+	}
+	if ok && mergeableWorkers > 0 && (len(degradedWorkers) > 0 || len(unmergedHints) > 0) {
+		var extras []string
+		if len(degradedWorkers) > 0 {
+			extras = append(extras, "另有降级 inherit 成员未自动合并："+strings.Join(degradedWorkers, ", "))
+		}
+		if len(unmergedHints) > 0 {
+			extras = append(extras, "未合并提示："+strings.Join(unmergedHints, "；"))
+		}
+		summary += "（注意：" + strings.Join(extras, "；") + "）"
 	}
 
 	s.mu.Lock()
@@ -593,8 +643,9 @@ func (s *Service) MergeWorktrees(ctx context.Context, swarmID string) (*MergeRes
 	if ok {
 		sess.Status = StatusDone
 		sess.EndedAt = &now
+		s.clearSessionWakeupsLocked(sess)
 		for i := range sess.Workers {
-			if sess.Workers[i].Status == WorkerWaiting || sess.Workers[i].Status == WorkerWorking {
+			if sess.Workers[i].Status == WorkerWaiting || sess.Workers[i].Status == WorkerWorking || sess.Workers[i].Status == WorkerQueued {
 				sess.Workers[i].Status = WorkerDone
 				sess.Workers[i].UpdatedAt = now
 			}
@@ -622,15 +673,17 @@ func (s *Service) MergeWorktrees(ctx context.Context, swarmID string) (*MergeRes
 
 	s.emitChanged(snap)
 	res := &MergeResult{
-		Ok:              ok,
-		SwarmID:         swarmID,
-		MergedFiles:     mergedList,
-		ConflictedFiles: conflictedList,
-		CheckpointID:    checkpointID,
-		Summary:         summary,
-	}
-	if !ok {
-		res.Error = ErrMergeConflict.Error()
+		Ok:               ok,
+		SwarmID:          swarmID,
+		MergedFiles:      mergedList,
+		ConflictedFiles:  conflictedList,
+		MergeableWorkers: mergeableWorkers,
+		SkippedWorkers:   skippedWorkers,
+		DegradedWorkers:  degradedWorkers,
+		UnmergedHints:    unmergedHints,
+		CheckpointID:     checkpointID,
+		Summary:          summary,
+		Error:            errMsg,
 	}
 	return res, nil
 }

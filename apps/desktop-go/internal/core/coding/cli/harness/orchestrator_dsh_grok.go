@@ -36,6 +36,7 @@ type collectOpts struct {
 	launch    *tabLaunch
 	asNode    bool
 	keepStdin bool
+	signal    *util.AbortSignal
 }
 
 func leadSpace(p string) string {
@@ -45,7 +46,7 @@ func leadSpace(p string) string {
 	return p
 }
 
-func (o *Orchestrator) runDsh(tab *util.Obj, prompt string) *util.Future[*util.Obj] {
+func (o *Orchestrator) runDsh(tab *util.Obj, prompt string, signal *util.AbortSignal) *util.Future[*util.Obj] {
 	return util.AsyncFuture(func() (*util.Obj, error) {
 		bin := ResolveHarnessBin("dsh")
 		if bin == "" {
@@ -73,7 +74,7 @@ func (o *Orchestrator) runDsh(tab *util.Obj, prompt string) *util.Future[*util.O
 		return o.spawnCollect(tab, collectOpts{
 			cmd: cmd, argv: args, parseLine: dshp.NewParser(), kind: "dsh",
 			env:    cli.PermissionLaunchFor("dsh", str(tab, "permissionMode"), nil).Env,
-			launch: launch, asNode: useNode,
+			launch: launch, asNode: useNode, signal: signal,
 		}).Wait()
 	})
 }
@@ -94,7 +95,7 @@ func (o *Orchestrator) runGrokTurn(tab *util.Obj, prompt string, signal *util.Ab
 			o.mu.Unlock()
 			o.d.Logger.Warn("harness grok ACP unavailable, falling back to grok -p", err)
 		}
-		return o.runGrok(tab, prompt, images).Wait()
+		return o.runGrok(tab, prompt, signal, images).Wait()
 	})
 }
 
@@ -103,7 +104,7 @@ func (o *Orchestrator) promptImageDir(tabID string) string {
 	return filepath.Join(o.d.Root, "prompt-images", nonWordDash.ReplaceAllString(tabID, "_"))
 }
 
-func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, images []cli.NormalizedImage) *util.Future[*util.Obj] {
+func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, signal *util.AbortSignal, images []cli.NormalizedImage) *util.Future[*util.Obj] {
 	return util.AsyncFuture(func() (*util.Obj, error) {
 		launch := o.launchFor(tab)
 		bin, prefix := resolveSessionBin("grok", launch.official)
@@ -137,13 +138,37 @@ func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, images []cli.Normal
 		if useNode {
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
-		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: grokp.NewParser(), kind: "grok", launch: launch, asNode: useNode}).Wait()
+		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: grokp.NewParser(), kind: "grok", launch: launch, asNode: useNode, signal: signal}).Wait()
 	})
 }
 
 func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Future[*util.Obj] {
 	return util.AsyncFuture(func() (*util.Obj, error) {
+		if opts.signal != nil && opts.signal.Aborted() {
+			return nil, errors.New(i18n.T("electron.common.aborted"))
+		}
 		id := str(tab, "id")
+		var childMu sync.Mutex
+		var activeChild clisdk.ChildLike
+		var offAbort func()
+		if opts.signal != nil {
+			offAbort = opts.signal.OnAbort(func() {
+				o.mu.Lock()
+				o.stopRequested[id] = true
+				o.mu.Unlock()
+				childMu.Lock()
+				ch := activeChild
+				childMu.Unlock()
+				if ch != nil {
+					killTree(ch)
+				}
+			})
+		}
+		defer func() {
+			if offAbort != nil {
+				offAbort()
+			}
+		}()
 		var stateMu sync.Mutex
 		events := []*util.Obj{}
 		text := ""
@@ -176,9 +201,15 @@ func (o *Orchestrator) spawnCollect(tab *util.Obj, opts collectOpts) *util.Futur
 			Spawn: func(cmd string, argv []string, spawnCwd string) clisdk.ChildLike {
 				child := o.spawnCLI(tab, cmd, argv, spawnCwd, o.taskEnv(tab, o.childEnv(opts.asNode, launch, opts.env)))
 				o.watchTabRelease(tab, child)
+				childMu.Lock()
+				activeChild = child
+				childMu.Unlock()
 				o.mu.Lock()
 				o.children.Set(id, child)
 				o.mu.Unlock()
+				if opts.signal != nil && opts.signal.Aborted() {
+					killTree(child)
+				}
 				return child
 			},
 			Command:        opts.cmd,

@@ -3109,6 +3109,75 @@
         "temperature": false
       }
     },
+    "gpt-6.1-terra": {
+      "family": "gpt",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.2-astra": {
+      "family": "gpt-astra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.2-sol": {
+      "family": "gpt-sol",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
     "gpt-astra-latest": {
       "family": "gpt-astra",
       "limits": {

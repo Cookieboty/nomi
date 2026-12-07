@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "openrouter",
+  "kind": "model-provider",
+  "tier": "verified",
+  "repo": "Cookieboty/nomi",
+  "builtinExamplePath": "examples/plugins/providers/openrouter",
+  "path": "examples/plugins/providers/openrouter",
+  "version": "1.0.0",
+  "name": "OpenRouter",
+  "description": "Unified model gateway with access to hundreds of models through one API key.",
+  "locales": {
+    "zh": {
+      "name": "OpenRouter",
+      "description": "聚合多模型厂商接口，使用一个 Key 调度数百个模型。",
+      "hint": "openrouter.ai · 用「获取模型」选择"
+    },
+    "en": {
+      "name": "OpenRouter",
+      "description": "Unified model gateway with access to hundreds of models through one API key.",
+      "hint": "openrouter.ai · Use the model list to choose"
+    }
+  },
+  "author": "OpenRouter",
+  "license": "MIT",
+  "homepage": "https://openrouter.ai",
+  "sha256": {
+    "nomi-plugin.json": "75ce20ffe296872fa1440981e45d1da0db753ac80089cd36f7bf7248d4357352",
+    "icon.svg": "08afdb5da1840f7e380015d311101529c5d541384e8d4f6dacd7f4444f10e950"
+  }
+}

@@ -184,6 +184,37 @@ describe('createWebSocketClientTransport', () => {
     await expect(api.sessions.list()).rejects.toMatchObject({ code: 'TRANSPORT' });
   });
 
+  it('fails ready and queued calls with TRANSPORT when initial handshake times out', async () => {
+    const neverOpenSocket: WebSocketLike & { readyState: number; closedCount: number } = {
+      readyState: 0,
+      protocol: '',
+      closedCount: 0,
+      send() {
+        // never sent
+      },
+      close() {
+        neverOpenSocket.readyState = 3;
+        neverOpenSocket.closedCount += 1;
+      },
+      addEventListener() {
+        // never fires open or close
+      },
+    };
+    const transport = createWebSocketClientTransport({
+      url: 'ws://127.0.0.1:1',
+      token,
+      connectTimeoutMs: 40,
+      createSocket: () => neverOpenSocket,
+    });
+    const api = createClient(testContract, transport, { handshake: 'off' });
+    const pending = api.sessions.list();
+    await expect(transport.ready).rejects.toMatchObject({ code: 'TRANSPORT' });
+    await expect(pending).rejects.toMatchObject({ code: 'TRANSPORT' });
+    expect(transport.status).toBe('closed');
+    expect(neverOpenSocket.closedCount).toBe(1);
+    await expect(api.sessions.list()).rejects.toMatchObject({ code: 'TRANSPORT' });
+  });
+
   it('rejects tokens that cannot be carried in a subprotocol', () => {
     for (const bad of ['short', 'has space'.padEnd(20, 'x'), 'semi;colon'.padEnd(20, 'x')]) {
       expect(() => createWebSocketClientTransport({ url: 'ws://127.0.0.1:1', token: bad })).toThrow(

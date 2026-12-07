@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 1,
+  "id": "opencode-go",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "name": "OpenCode Go",
+  "description": "OpenCode Go subscription inference endpoint supporting Chat, Responses, and Anthropic Messages.",
+  "author": "OpenCode",
+  "license": "MIT",
+  "homepage": "https://opencode.ai/console/go",
+  "locales": {
+    "zh": {
+      "name": "OpenCode Go",
+      "description": "OpenCode Go 订阅推理端点，支持 Chat / Responses / Messages。",
+      "hint": "opencode.ai/console · 需订阅 OpenCode Go，用「获取模型」选择"
+    },
+    "en": {
+      "name": "OpenCode Go",
+      "description": "OpenCode Go subscription inference endpoint supporting Chat, Responses, and Anthropic Messages.",
+      "hint": "opencode.ai/console · Requires an OpenCode Go subscription; use the model list to choose"
+    }
+  },
+  "icon": {
+    "file": "icon.svg",
+    "mono": true
+  },
+  "provider": {
+    "protocol": "openai-chat",
+    "baseURL": "https://opencode.ai/inference/go/openai/v1",
+    "urls": {
+      "chat": "https://opencode.ai/inference/go/openai/v1",
+      "responses": "https://opencode.ai/inference/go/openai/v1",
+      "messages": "https://opencode.ai/inference/go/anthropic/v1"
+    },
+    "requiresApiKey": true,
+    "modelsEndpoint": true,
+    "apiKeyUrl": "https://opencode.ai/console",
+    "docsUrl": "https://opencode.ai/docs/console/go",
+    "keywords": ["opencode", "go", "zen"],
+    "defaultModel": "",
+    "models": ["kimi-k3", "glm-5.3", "minimax-m3"],
+    "hosts": ["opencode.ai"],
+    "quirks": {
+      "sessionHeader": "x-opencode-session"
+    }
+  }
+}

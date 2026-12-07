@@ -42,6 +42,25 @@ class MainActivity : FlutterActivity() {
 
         private const val REQ_NOTIFY = 1001
         private const val REQ_AUDIO = 1002
+
+        @Volatile
+        private var liveChannelRef: MethodChannel? = null
+
+        /** Forward a notification action to Dart when the engine is alive. */
+        @JvmStatic
+        fun dispatchNotificationAction(action: String, sessionId: String): Boolean {
+            val ch = liveChannelRef ?: return false
+            return try {
+                ch.invokeMethod(
+                    "onNotificationAction",
+                    mapOf("action" to action, "sessionId" to sessionId)
+                )
+                true
+            } catch (t: Throwable) {
+                Log.w("NomiKeepAlive", "dispatchNotificationAction failed", t)
+                false
+            }
+        }
     }
 
     private var lock: WifiManager.MulticastLock? = null
@@ -69,21 +88,8 @@ class MainActivity : FlutterActivity() {
 
     private val actionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val action = intent?.action ?: return
-            val sessionId = intent.getStringExtra(KeepAliveService.EXTRA_SESSION_ID) ?: ""
-            when (action) {
-                KeepAliveService.ACTION_APPROVE -> {
-                    liveChannel?.invokeMethod(
-                        "onNotificationAction",
-                        mapOf("action" to "approve", "sessionId" to sessionId)
-                    )
-                }
-                KeepAliveService.ACTION_REJECT -> {
-                    liveChannel?.invokeMethod(
-                        "onNotificationAction",
-                        mapOf("action" to "reject", "sessionId" to sessionId)
-                    )
-                }
+            // Approve/reject are handled by manifest-registered NotificationActionReceiver (B2).
+            when (intent?.action) {
                 KeepAliveService.ACTION_FGS_STARTED -> {
                     fgStartRequestedThisTransition = true
                     backgroundChannel?.invokeMethod("onForegroundServiceStarted", null)
@@ -127,6 +133,7 @@ class MainActivity : FlutterActivity() {
 
         val live = MethodChannel(messenger, LIVE_CHANNEL)
         liveChannel = live
+        liveChannelRef = live
         live.setMethodCallHandler { call, result ->
             when (call.method) {
                 "isSupported" -> result.success(hasNotificationPermission())
@@ -234,13 +241,14 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    
+        // Deliver any action queued while Activity/engine was down (B2).
+        drainPendingNotificationAction()
     }
 
     private fun registerActionReceiver() {
         if (receiverRegistered) return
         val filter = IntentFilter().apply {
-            addAction(KeepAliveService.ACTION_APPROVE)
-            addAction(KeepAliveService.ACTION_REJECT)
             addAction(KeepAliveService.ACTION_FGS_STARTED)
             addAction(KeepAliveService.ACTION_FGS_FAILED)
         }
@@ -817,8 +825,12 @@ class MainActivity : FlutterActivity() {
         if (!keepAliveArmed || KeepAliveService.isRunning || fgStartRequestedThisTransition) return
         fgStartRequestedThisTransition = true
         if (KeepAliveService.start(this, keepAliveArgs)) {
-            Log.i("NomiKeepAlive", "started on $reason")
-            backgroundChannel?.invokeMethod("onForegroundServiceStarted", null)
+            Log.i("NomiKeepAlive", "start requested on $reason")
+            // H1: only confirm running when startForeground already completed (e.g. service
+            // was already up). Otherwise wait for KeepAliveService ACTION_FGS_STARTED.
+            if (KeepAliveService.isRunning) {
+                backgroundChannel?.invokeMethod("onForegroundServiceStarted", null)
+            }
         } else {
             fgStartRequestedThisTransition = false
         }
@@ -838,6 +850,16 @@ class MainActivity : FlutterActivity() {
         fgStartRequestedThisTransition = false
         super.onResume()
         notifyCapabilitiesChanged()
+        drainPendingNotificationAction()
+    }
+
+    private fun drainPendingNotificationAction() {
+        val pending = PendingNotificationActions.take(this) ?: return
+        val (action, sessionId) = pending
+        if (!dispatchNotificationAction(action, sessionId)) {
+            // Engine not ready yet — re-queue; deep link from the receiver may still land.
+            PendingNotificationActions.enqueue(this, action, sessionId)
+        }
     }
 
     override fun onDestroy() {
@@ -846,6 +868,10 @@ class MainActivity : FlutterActivity() {
         stopAudioRecording(discard = true)
         speechRecognizer?.destroy()
         speechRecognizer = null
+        if (liveChannelRef === liveChannel) {
+            liveChannelRef = null
+        }
+        liveChannel = null
         if (receiverRegistered) {
             try {
                 unregisterReceiver(actionReceiver)

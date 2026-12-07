@@ -424,7 +424,7 @@
   "ui.chat-settings.mobile-relay-url-invalid": "The relay address must start with wss:// (ws:// only for local testing) and cannot contain a user name, password, query string or #.",
   "ui.chat-settings.mobile-relay-url-label": "Relay server URL",
   "ui.chat-settings.mobile-topbar-android-only": "Android only for now; iOS is not supported yet",
-  "ui.chat-settings.mobile-topbar-click-hint": "Click the icon to open Experimental settings",
+  "ui.chat-settings.mobile-topbar-open-experimental": "Open Experimental settings",
   "ui.chat-settings.mobile-topbar-label": "Mobile App (click to open Experimental settings)",
   "ui.chat-settings.mobile-topbar-open-release": "Open download page",
   "ui.chat-settings.mobile-topbar-qr-alt": "QR code to download the latest Android APK",

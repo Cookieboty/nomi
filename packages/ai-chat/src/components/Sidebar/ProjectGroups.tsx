@@ -27,7 +27,8 @@ import { SectionHeader } from './SectionHeader';
 import { ThreadItem, type VirtualProps } from './SidebarRows';
 import type { Meta } from './types';
 
-/** 「项目」「其他对话」整个分区收起时记在折叠记录里的键（与项目 id 不会重名） */
+/** 「已置顶」「项目」「其他对话」整个分区收起时记在折叠记录里的键（与项目 id 不会重名） */
+export const SECTION_PINNED = '\u0000section:pinned';
 export const SECTION_WORKSPACES = '\u0000section:workspaces';
 export const SECTION_RECENT = '\u0000section:recent';
 
@@ -36,11 +37,13 @@ export const WORKSPACE_PREVIEW = 5;
 /** 「其他对话」（没有项目的会话）默认显示的条数 */
 export const RECENT_PREVIEW = 20;
 
-const Rows: React.FC<{ items: readonly Meta[]; activeId?: string; rows: VirtualProps }> = ({
-  items,
-  activeId,
-  rows,
-}) => (
+export const Rows: React.FC<{
+  items: readonly Meta[];
+  activeId?: string;
+  rows: VirtualProps;
+  /** 「已置顶」分区里的行：行尾略过图钉，标题前带项目名角标 */
+  pinnedSection?: boolean;
+}> = ({ items, activeId, rows, pinnedSection = false }) => (
   <>
     {items.map((c) => (
       <ThreadItem
@@ -62,11 +65,40 @@ const Rows: React.FC<{ items: readonly Meta[]; activeId?: string; rows: VirtualP
         backend={rows.backends?.get(c.id)}
         swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
         joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
+        joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
         unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
+        pinnedSection={pinnedSection}
+        projectName={pinnedSection ? rows.projectNames?.get(c.id) : undefined}
       />
     ))}
   </>
 );
+
+/**
+ * 顶部「已置顶」分区：所有置顶的会话集中在这里，按 pinnedAt 倒序（后置顶的在上），
+ * 与它所属的项目 /「其他对话」不再重复列（去重）。行尾图钉由分区本身表达，
+ * 行上换成项目名角标保留归属。没有置顶会话时整个分区不出现。
+ */
+export const PinnedSection: React.FC<{
+  pinned: readonly Meta[];
+  /** 分区收起时置顶的会话留在各自的项目组里（全折起来时也能找到） */
+  open: boolean;
+  activeId?: string;
+  rows: VirtualProps;
+}> = ({ pinned, open, activeId, rows }) => {
+  if (!pinned.length) return null;
+  return (
+    <div
+      className={ws.wsPinned}
+      data-testid="pinned-section"
+      data-open={open || undefined}
+      role="group"
+      aria-label={t('ui.knowledge-local.pinned-state')}
+    >
+      {open && <Rows items={pinned} activeId={activeId} rows={rows} pinnedSection />}
+    </div>
+  );
+};
 
 /** 每点一次「展开显示」多显示这么多条（分页加载）；全部显示后变成「收起」 */
 export const PAGE_STEP = 5;

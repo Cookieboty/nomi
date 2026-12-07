@@ -29,6 +29,10 @@ class IslandScreen {
 }
 
 /// Classify a mobile live-island / reminder candidate the same way desktop does.
+///
+/// Mirrors `island.Classify`: status switch first, then kind fallthrough.
+/// There is no dedicated `idle` status branch on desktop — idle falls through to
+/// the kind switch (`agent` / `reminder` → completion).
 IslandClass classifyIsland({required String status, String kind = 'agent'}) {
   switch (status) {
     case 'running':
@@ -37,14 +41,13 @@ IslandClass classifyIsland({required String status, String kind = 'agent'}) {
     case 'error':
       return IslandClass.alert;
     case 'done':
-    case 'idle':
-      // turn-finished reminders map to completion (desktop: agent done / turn done).
       return IslandClass.completion;
     case 'waitingApproval':
     case 'approval':
     case 'attention':
       return kind == 'message' ? IslandClass.other : IslandClass.actionable;
     default:
+      // Desktop: idle and other unknown statuses fall through to kind.
       if (kind == 'reminder') return IslandClass.completion;
       if (kind == 'agent') return IslandClass.completion;
       return IslandClass.other;

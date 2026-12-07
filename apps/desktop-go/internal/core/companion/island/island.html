@@ -595,7 +595,7 @@
       let labels = { count: '{0}', more: '+{0}', close: 'Close' };
       let pending = [];   // 等你处理的事（内核推来，处理完之前一直在）
       let notice = null;  // 当前通知（几秒后收起）
-      let timer = 0, hovered = false, shownH = 0, busy = new Set();
+      let timer = 0, resizeTimer = 0, hovered = false, shownH = 0, busy = new Set();
       const fmt = (s, n) => String(s).replace('{0}', n);
 
       // 关闭按钮：默认关掉整个岛（通知 + 等你处理的事，同 Esc）
@@ -709,11 +709,18 @@
 
       // 窗口高度：长高时先改窗口再展开；变矮时等收缩动画做完再改窗口（不裁掉动画）
       function setHeight(target) {
+        clearTimeout(resizeTimer);
         document.documentElement.style.setProperty('--h', target + 'px');
         if (target > shownH) { shownH = target; post('nomi:island:size:' + target); }
         else if (target < shownH) {
           const t = target;
-          setTimeout(() => { if (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h')) === t) { shownH = t; post('nomi:island:size:' + t); } }, 400);
+          resizeTimer = setTimeout(() => {
+            if (!notice && !pending.length) return;
+            if (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--h')) === t) {
+              shownH = t;
+              post('nomi:island:size:' + t);
+            }
+          }, 400);
         }
       }
 
@@ -724,6 +731,7 @@
 
       function collapse() {
         clearTimeout(timer);
+        clearTimeout(resizeTimer);
         el.classList.remove('open');
         setTimeout(() => {
           if (notice || pending.length) return;

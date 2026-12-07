@@ -21,6 +21,8 @@ import { EndpointIcon } from '../EndpointIcon';
 
 import { historyOrigin, routeInitial, routeTag } from './historyRoute';
 import styles from './index.module.css';
+import rowStyles from './rows.module.css';
+import { badgeLabel, badgeText, isUnreadLive, liveBadge } from './rowVisual';
 import type { Meta } from './types';
 
 export const rel = (ts: number) => {
@@ -34,27 +36,47 @@ export const rel = (ts: number) => {
 /**
  * 会话行的状态：CLI 标签看标签自己的状态；Nomi 对话没有标签，
  * 由调用方传 running（该会话在 AiChat 的 busyConvos 里）才显示「进行中」，
- * 传 done（刚跑完一轮还没点进去）显示「完成」点。
+ * 传 unread（刚跑完一轮还没点进去，或手动「标记为未读」）显示未读。
+ * 置顶的会话最近一轮还在跑 / 排队 / 出错 / 有未读时，照样显示那个状态（不压成「已置顶」）。
  */
 export function rowLive(
   tab: HarnessTabMeta | undefined,
   running?: boolean,
-  done?: boolean,
+  unread?: boolean,
   outcome?: ConvoOutcome,
 ): string {
-  const resolved = outcome ?? (done ? 'done' : undefined);
-  return liveOf(tab) || (running ? 'running' : (resolved ?? ''));
+  const resolved = outcome ?? (unread ? 'done' : undefined);
+  const live = liveOf(tab) || (running ? 'running' : (resolved ?? ''));
+  if (!live) return '';
+  // 置顶的会话：状态比「置顶」更重要 —— 运行中 / 排队 / 出错 / 未读照常显示
+  if (tab && tab.status !== 'running' && tab.status !== 'queued' && tab.status !== 'error') {
+    if (!(tab.finished || tab.unreadAt || tab.unread > 0 || unread)) return '';
+    return live === 'background' || live === 'dormant' ? '' : live;
+  }
+  return live;
 }
 
 export function liveOf(tab: HarnessTabMeta | undefined): string {
   if (!tab) return '';
   if (tab.status === 'running' || tab.status === 'queued' || tab.status === 'error')
     return tab.status;
-  // 跑完一轮留下的完成点：点进这个会话就消（取消 / 失败不会留）
-  if (tab.finished) return 'done';
+  // 跑完一轮留下的完成点 / 手动标未读：点进这个会话就消（取消 / 失败不会留）
+  if (tab.finished || tab.unreadAt) return 'done';
   if (tab.unread > 0) return 'unread';
   if (tab.background) return 'background';
   return tab.dormant ? 'dormant' : '';
+}
+
+/** 行尾角标的读屏 / 可见文字（文案与 @nomi-ai/i18n 同步） */
+function badgeLabels() {
+  return {
+    running: t('ui.chat-settings.in-progress'),
+    queued: t('ui.mascot-theme.queued'),
+    done: t('ui.foundation.done'),
+    error: t('ui.chat-settings.error'),
+    stopped: t('ui.chat-settings.stopped'),
+    unread: t('ui.cli-monitor.unread-state'),
+  };
 }
 
 /**
@@ -138,7 +160,7 @@ const ThreadItemImpl: React.FC<{
   tab?: HarnessTabMeta;
   /** Nomi 对话正在回复（没有标签，状态从 AiChat 的 busyConvos 来） */
   running?: boolean;
-  /** Nomi 对话刚跑完一轮、还没点进去看（状态从 AiChat 的 doneConvos 来） */
+  /** 未读：刚跑完一轮还没点进去看（doneConvos）或手动标为未读（unreadConvos） */
   done?: boolean;
   /** 最近一轮结束的结果（done / error / stopped） */
   outcome?: ConvoOutcome;
@@ -162,6 +184,13 @@ const ThreadItemImpl: React.FC<{
   joinable?: boolean;
   joinableRolePrompt?: string;
   unreadSwarmNotifyCount?: number;
+  /**
+   * 「已置顶」分区里的行：行尾不再重复画图钉（分区标题已经说明），
+   * 标题前换成项目的轻量名字角标，保留归属上下文。
+   */
+  pinnedSection?: boolean;
+  /** 这一行所在项目名（「已置顶」分区的角标用） */
+  projectName?: string;
   style?: React.CSSProperties;
 }> = ({
   c,
@@ -183,6 +212,8 @@ const ThreadItemImpl: React.FC<{
   joinable = false,
   joinableRolePrompt,
   unreadSwarmNotifyCount = 0,
+  pinnedSection = false,
+  projectName,
   style,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
@@ -192,9 +223,46 @@ const ThreadItemImpl: React.FC<{
   const live = rowLive(tab, running, done, outcome);
   // 每行标题左侧常驻自己的底座图标：一眼看出这行跑在哪个 agent 上（不再只给当前会话画）
   const leadBackend = backend;
-  const layout = leadBackend ? 'icon' : 'plain';
+  // 「已置顶」分区里有项目名角标：前面不再画底座图标，把位置让给角标（否则一行两个图标）
+  const showLeadIcon = Boolean(leadBackend) && !(pinnedSection && projectName);
+  const layout = showLeadIcon ? 'icon' : 'plain';
   // 状态点不占列：压在行首内边距里，只有运行 / 新结果 / 出错时才看得见
   const lead = <span className={styles.dot} data-live={live || undefined} aria-hidden />;
+  const unread = isUnreadLive(live);
+  const badge = liveBadge(live);
+  const labels = badge ? badgeLabels() : undefined;
+  const badgeKind = badge;
+  // 行尾的状态角标：运行的转圈、排队的字样、出错的警示、未读的实心点……读屏文字常驻
+  const liveBadgeEl =
+    badgeKind && labels ? (
+      <span
+        className={rowStyles.threadLiveBadge}
+        data-live={live}
+        data-kind={badgeKind}
+        data-testid="thread-live"
+      >
+        {badgeKind === 'unread' ? (
+          <span className={rowStyles.threadUnreadDot} aria-hidden />
+        ) : (
+          <span className={rowStyles.threadLiveIcon} aria-hidden>
+            {badgeKind === 'running' ? (
+              <span className={rowStyles.spinner} />
+            ) : badgeKind === 'error' ? (
+              '!'
+            ) : (
+              badgeText(badgeKind, labels)
+            )}
+          </span>
+        )}
+        <span className={styles.srOnly}>{badgeLabel(live, labels)}</span>
+      </span>
+    ) : null;
+  const projectBadge =
+    pinnedSection && projectName ? (
+      <span className={rowStyles.threadProjectBadge} data-testid="thread-project-badge">
+        {projectName}
+      </span>
+    ) : null;
   if (renaming) {
     return (
       <div
@@ -205,7 +273,7 @@ const ThreadItemImpl: React.FC<{
         data-backend={c.backend}
       >
         {lead}
-        <LeadBackendIcon backend={leadBackend} />
+        {showLeadIcon ? <LeadBackendIcon backend={leadBackend} /> : null}
         <input
           className={styles.renameInput}
           data-testid="conversation-rename-input"
@@ -251,33 +319,21 @@ const ThreadItemImpl: React.FC<{
         data-testid="history-item"
         data-backend={c.backend}
         data-conversation-id={c.id}
+        data-live={live || undefined}
+        data-unread={unread || undefined}
       >
         {lead}
-        <LeadBackendIcon backend={leadBackend} />
-        <span className={styles.threadName}>
-          {c.name ? t(c.name) : t('ui.chat-settings.new-chat')}
-        </span>
-        {/* 不显示时间（悬停卡片里有）；进行中 / 排队 / 完成 / 失败 / 已停止只看行首的状态点，不再重复写字，文字只给读屏 */}
-        {(live === 'running' ||
-          live === 'queued' ||
-          live === 'done' ||
-          live === 'error' ||
-          live === 'stopped') && (
-          <span className={styles.srOnly} data-live={live} data-testid="thread-live">
-            {live === 'running'
-              ? t('ui.chat-settings.in-progress')
-              : live === 'queued'
-                ? t('ui.mascot-theme.queued')
-                : live === 'error'
-                  ? t('ui.chat-settings.error')
-                  : live === 'stopped'
-                    ? t('ui.chat-settings.stopped')
-                    : t('ui.foundation.done')}
+        {showLeadIcon ? <LeadBackendIcon backend={leadBackend} /> : null}
+        <span className={rowStyles.threadMain}>
+          {projectBadge}
+          <span className={styles.threadName}>
+            {c.name ? t(c.name) : t('ui.chat-settings.new-chat')}
           </span>
-        )}
-        {/* 行尾：跨对话通知、蜂群徽标与置顶标记；悬停时让位给行内操作 */}
-        {c.pinnedAt || swarm || joinable || unreadSwarmNotifyCount > 0 ? (
+        </span>
+        {/* 行尾：状态角标（未读 / 出错 / 停止）、跨对话通知、蜂群徽标与置顶标记；悬停时让位给行内操作 */}
+        {liveBadgeEl || c.pinnedAt || swarm || joinable || unreadSwarmNotifyCount > 0 ? (
           <span className={styles.threadTail}>
+            {liveBadgeEl}
             {unreadSwarmNotifyCount > 0 && (
               <span
                 className={styles.threadSwarmNotify}
@@ -326,7 +382,7 @@ const ThreadItemImpl: React.FC<{
                 </span>
               </Tooltip>
             )}
-            {c.pinnedAt && (
+            {c.pinnedAt && !pinnedSection && (
               <span
                 className={styles.threadPin}
                 data-testid="thread-pinned"
@@ -362,7 +418,7 @@ export type VirtualProps = {
   tabById: Map<string, HarnessTabMeta>;
   /** 正在回复的 Nomi 会话 id（Nomi 对话没有标签，状态只能从这里取） */
   runningIds?: ReadonlySet<string>;
-  /** 刚跑完一轮、还没点进去看的 Nomi 会话 id */
+  /** 未读的 Nomi 会话 id（刚跑完一轮还没看 + 手动标为未读） */
   doneIds?: ReadonlySet<string>;
   /** Nomi 会话最近一轮结束状态 */
   outcomes?: Readonly<Record<string, ConvoOutcome>>;
@@ -382,6 +438,8 @@ export type VirtualProps = {
   swarmJoinables?: ReadonlyMap<string, SwarmJoinableSession>;
   /** 会话 id → 未读跨对话通知数 */
   swarmInboxCounts?: ReadonlyMap<string, number>;
+  /** 会话 id → 项目名（「已置顶」分区行上的角标） */
+  projectNames?: ReadonlyMap<string, string>;
 };
 
 /** react-window 2 already memoizes rowComponent (shallow props compare); no extra memo here. */
@@ -406,6 +464,7 @@ export const VirtualRow = ({
   swarms,
   swarmJoinables,
   swarmInboxCounts,
+  projectNames,
   ariaAttributes,
 }: RowComponentProps<VirtualProps>) => {
   const c = items[index]!;
@@ -431,6 +490,7 @@ export const VirtualRow = ({
         joinable={c.tabId ? false : Boolean(swarmJoinables?.has(c.id))}
         joinableRolePrompt={c.tabId ? undefined : swarmJoinables?.get(c.id)?.rolePrompt}
         unreadSwarmNotifyCount={c.tabId ? 0 : (swarmInboxCounts?.get(c.id) ?? 0)}
+        projectName={projectNames?.get(c.id)}
       />
     </div>
   );

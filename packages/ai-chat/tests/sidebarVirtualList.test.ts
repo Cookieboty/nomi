@@ -22,7 +22,8 @@ function ruleBody(cssText: string, selector: string): string {
 
 describe('侧栏虚拟列表：容器高度', () => {
   it('超过 100 条才启用虚拟列表', () => {
-    expect(threads).toMatch(/ordered\.length > 100/);
+    // 超过 100 条才交给虚拟列表（flatRows = 去掉已在「已置顶」里的会话，#503）
+    expect(threads).toMatch(/flatRows\.length > 100/);
     expect(threads).toMatch(/conversation-list-virtual/);
   });
 

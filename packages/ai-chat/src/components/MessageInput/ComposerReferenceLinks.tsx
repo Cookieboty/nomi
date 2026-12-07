@@ -138,11 +138,7 @@ const StreamSegmentInput: React.FC<StreamSegmentInputProps> = ({
       return;
     }
 
-    if (e.key === 'Escape' && busy && queue?.onFlush && (queue.pending ?? 0) > 0) {
-      e.preventDefault();
-      queue.onFlush();
-      return;
-    }
+    // Esc 不打断这一轮（见 keyboardHandlers）：停下并马上发只在 PendingDock 的显式按钮上。
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();

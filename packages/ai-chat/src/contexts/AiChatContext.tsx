@@ -92,6 +92,10 @@ export interface AiChatActions {
   abortConversation: (convoId: string) => void;
   /** 进过这个会话：行首的「已完成」点消掉 */
   clearDone: (convoId: string) => void;
+  /** 手动标记未读 / 已读（内存；落盘由侧栏经 services/unreadMarks 负责） */
+  setUnread: (convoId: string, unread: boolean) => void;
+  /** 手动标未读的会话（侧栏算行上的未读用） */
+  unreadConvos: () => readonly string[];
   /** 一轮进行中插入用户消息 / 有工具在跑 / 工具开始的订阅（见 contexts/nomiSteer） */
   steerStream: ReturnType<typeof useNomiSteer>['steerStream'];
   nomiToolRunning: ReturnType<typeof useNomiSteer>['nomiToolRunning'];
@@ -301,9 +305,58 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     stateRef.current.ipcClient.abortStream?.(a.reqId);
   }, []);
 
+  /**
+   * 「刚完成」的点也要跨重启：一轮跑完时把 unreadAt 写进会话元信息（只改这一个字段，不动 updatedAt），
+   * 点开会话时由侧栏清掉。启动时经 hydrateUnread 补回来。
+   */
+  const finishedAtRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const store = state.ipcClient.conversationStore?.() as Partial<ConversationStore> | undefined;
+    if (typeof store?.get !== 'function' || typeof store.updateMeta !== 'function') return;
+    const ids = state.doneConvos ?? [];
+    const live = new Set(ids);
+    // 新出现的完成点：落盘
+    for (const id of ids) {
+      if (finishedAtRef.current.has(id) || !id) continue;
+      finishedAtRef.current.add(id);
+      const meta = store.get(id);
+      if (meta && !meta.unreadAt && !meta.tabId) {
+        try {
+          store.updateMeta(id, { unreadAt: Date.now(), updatedAt: meta.updatedAt });
+        } catch {
+          // 视图只读 / 会话已不在：不落盘也没关系，内存里照样显示
+        }
+      }
+    }
+    // 已经看过（并从元信息里清掉）的不再重复写
+    for (const id of finishedAtRef.current) if (!live.has(id)) finishedAtRef.current.delete(id);
+  }, [state.doneConvos, state.ipcClient]);
+
   /** 点开会话就算看过了：把行首那个「已完成」点去掉（已经在看的会话不会重新加载历史，得单独清） */
   const clearDone = useCallback((convoId: string) => {
     dispatch({ type: 'CLEAR_DONE', convoId });
+  }, []);
+
+  /** 手动「标记为未读 / 已读」：内存里的未读状态（落盘在侧栏做） */
+  const setUnread = useCallback((convoId: string, unread: boolean) => {
+    dispatch({ type: 'SET_UNREAD', convoId, unread });
+  }, []);
+
+  /** 当前手动标未读的会话：给侧栏算「这一行算不算未读」 */
+  const unreadConvos = useCallback(() => stateRef.current.unreadConvos ?? [], []);
+
+  /**
+   * 从会话元信息补回未读（启动 / 内核索引变了）：元信息里的 unreadAt 是落盘的未读，
+   * 重启后侧栏照样显示；已经标着的会话不再重复补，状态引用不变。
+   */
+  const hydrateUnread = useCallback((client = stateRef.current.ipcClient) => {
+    const store = client.conversationStore?.() as Partial<ConversationStore> | undefined;
+    if (typeof store?.list !== 'function') return;
+    const entries = store
+      .list()
+      .filter((c) => Boolean(c.unreadAt))
+      .map((c) => ({ id: c.id, kind: 'done' as const }));
+    if (entries.length) dispatch({ type: 'HYDRATE_UNREAD', entries });
   }, []);
 
   // 加载对话历史
@@ -469,6 +522,16 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     void loadChatHistory();
   }, [state.ipcClient, loadConfig, loadChatHistory]);
 
+  // 启动时补回落盘的未读（重启后侧栏照样显示手动标未读 / 刚完成待看的会话）
+  useEffect(() => {
+    hydrateUnread(state.ipcClient);
+    // 内核索引变了（别处标了未读 / 重启补齐）再补一次
+    const apiOn = (api as { on?: (event: 'conversations.changed', fn: () => void) => () => void })
+      .on;
+    if (typeof apiOn !== 'function') return;
+    return apiOn('conversations.changed', () => hydrateUnread());
+  }, [state.ipcClient, hydrateUnread]);
+
   const actions = useMemo(
     () => ({
       sendMessage,
@@ -481,6 +544,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       stopGeneration,
       abortConversation,
       clearDone,
+      setUnread,
+      unreadConvos,
       steerStream,
       nomiToolRunning,
       onNomiToolStart,
@@ -502,6 +567,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       stopGeneration,
       abortConversation,
       clearDone,
+      setUnread,
+      unreadConvos,
       steerStream,
       nomiToolRunning,
       onNomiToolStart,

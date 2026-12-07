@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -491,6 +492,36 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		}
 		return runtimeViewAs[gen.ConversationsRuntimeCancelOutputT](registry, in.Id)
 	})
+	// 运行中插入（Enter /「插入」）：只有声明 capabilities.steer 的托管底座受理；
+	// accepted=false 时前端照常排队，绝不假装这一轮已经收到。
+	contract.CallTyped(router, gen.ProcConversationsRuntimeSteer, func(ctx context.Context, _ contract.Caller, in gen.ConversationsRuntimeSteerInputT) (gen.ConversationsRuntimeSteerOutputT, error) {
+		if in.Token.Generation < 0 {
+			return gen.ConversationsRuntimeSteerOutputT{}, badInput(errors.New("generation must be non-negative"))
+		}
+		if strings.TrimSpace(in.Text) == "" {
+			return gen.ConversationsRuntimeSteerOutputT{}, badInput(errors.New("text required"))
+		}
+		opts := cr.SteerOptions{}
+		if in.Mode != nil {
+			switch *in.Mode {
+			case "steer", "":
+			case "queue":
+				// 系统自己的状态注入（后台委派终态）：照常交给这一轮，但不记成用户的「插入」
+				opts.Silent = true
+			default:
+				return gen.ConversationsRuntimeSteerOutputT{}, badInput(errors.New("unknown steer mode"))
+			}
+		}
+		accepted, err := registry.SteerWithOptions(ctx, in.Id, cr.AttemptToken{
+			ConversationID: in.Token.ConversationId,
+			AttemptID:      in.Token.AttemptId,
+			Generation:     uint64(in.Token.Generation),
+		}, in.Text, opts)
+		if err != nil {
+			return gen.ConversationsRuntimeSteerOutputT{}, runtimeFail(err)
+		}
+		return gen.ConversationsRuntimeSteerOutputT{Accepted: accepted}, nil
+	})
 	contract.CallTyped(router, gen.ProcConversationsRuntimeApprove, func(ctx context.Context, _ contract.Caller, in gen.ConversationsRuntimeApproveInputT) (gen.ConversationsRuntimeApproveOutputT, error) {
 		if in.Token.Generation < 0 {
 			return gen.ConversationsRuntimeApproveOutputT{}, badInput(errors.New("generation must be non-negative"))
@@ -543,6 +574,7 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		var optFields struct {
 			PinnedAt        json.RawMessage `json:"pinnedAt"`
 			ArchivedAt      json.RawMessage `json:"archivedAt"`
+			UnreadAt        json.RawMessage `json:"unreadAt"`
 			ReasoningEffort json.RawMessage `json:"reasoningEffort"`
 			LongContext     json.RawMessage `json:"longContext"`
 		}
@@ -608,6 +640,10 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		if err != nil {
 			return nil, badInput(err)
 		}
+		unreadSet, unreadVal, err := parseOptTimestamp(optFields.UnreadAt)
+		if err != nil {
+			return nil, badInput(err)
+		}
 		effortSet, effortVal, err := parseOptString(optFields.ReasoningEffort)
 		if err != nil {
 			return nil, badInput(err)
@@ -623,6 +659,8 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 			PinnedAt:           pinVal,
 			ArchivedAtSet:      archSet,
 			ArchivedAt:         archVal,
+			UnreadAtSet:        unreadSet,
+			UnreadAt:           unreadVal,
 			ReasoningEffortSet: effortSet,
 			ReasoningEffort:    effortVal,
 			LongContextSet:     longSet,

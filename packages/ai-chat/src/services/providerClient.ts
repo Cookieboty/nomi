@@ -1,4 +1,4 @@
-import { t } from '@nomi-ai/ui';
+import { syncRuntimeBrandIcons, t } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
 import { onChatNav } from './pendingNav';
@@ -10,11 +10,18 @@ import { onChatNav } from './pendingNav';
 export type Protocol = 'openai-chat' | 'openai-responses' | 'anthropic';
 export type ProviderRole = 'chat' | 'agent-tools' | 'summary';
 export type PresetCategory = 'custom' | 'vendor' | 'platform';
+export type PresetTier = 'official' | 'verified' | 'community' | 'local' | 'plugin' | 'sponsored';
 
 export interface ProviderPreset {
   id: string;
   name: string;
+  description?: string;
   category: PresetCategory;
+  tier?: PresetTier;
+  pluginId?: string;
+  sponsored?: boolean;
+  sponsorBadge?: string;
+  sponsorExpiresAt?: string;
   protocol: Protocol;
   baseURL: string;
   defaultModel: string;
@@ -30,6 +37,9 @@ export interface ProviderPreset {
   /** 单独核对日期（缺省用全局 2026-10-11） */
   checkedAt?: string;
   icon?: string;
+  iconSvg?: string;
+  iconMono?: boolean;
+  locales?: Record<string, { name?: string; description?: string; hint?: string }>;
   /** 统一网关：每种协议一个地址 */
   urls?: Partial<Record<'messages' | 'responses' | 'chat' | 'gemini', string>>;
   /** 主力模型的元数据 */
@@ -199,9 +209,18 @@ export function effectiveProviderLabel(): string | undefined {
 
 export const providerClient = {
   presets: () =>
-    call<ProviderPreset[]>(() => api.providers.presets()).then((ps) =>
-      ps.map((p) => ({ ...p, name: providerDisplayName(p.name) })),
-    ),
+    call<ProviderPreset[]>(() => api.providers.presets()).then((ps) => {
+      syncRuntimeBrandIcons(
+        ps
+          .filter((p) => p.iconSvg)
+          .map((p) => ({
+            brand: p.icon || p.id,
+            svg: p.iconSvg,
+            mono: p.iconMono ?? true,
+          })),
+      );
+      return ps.map((p) => ({ ...p, name: providerDisplayName(p.name) }));
+    }),
   state: () => call<ProviderState>(() => api.providers.state()).then(remember),
   setActive: (id: string | null, model?: string) =>
     call<ProviderState>(() =>

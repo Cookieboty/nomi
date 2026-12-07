@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -190,16 +191,32 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 		ExecJS(shell.WindowKind, string)
 	})
 	hider, _ := sh.(interface{ Hide(shell.WindowKind) })
-	updateLayout := func() {
-		if execJS != nil {
-			if g, ok := isl.Layout(); ok {
-				b, _ := json.Marshal(g)
-				execJS.ExecJS(shell.Island, "window.__island && window.__island.setLayout("+string(b)+")")
-			}
+	var layoutMu sync.Mutex
+	var lastGeom *island.Geometry
+	var lastRect *island.WinRect
+	updateLayout := func(force bool) {
+		if execJS == nil {
+			return
 		}
+		g, ok := isl.Layout()
+		if !ok {
+			return
+		}
+		layoutMu.Lock()
+		same := !force && lastGeom != nil && *lastGeom == g
+		if !same {
+			cp := g
+			lastGeom = &cp
+		}
+		layoutMu.Unlock()
+		if same {
+			return
+		}
+		b, _ := json.Marshal(g)
+		execJS.ExecJS(shell.Island, "window.__island && window.__island.setLayout("+string(b)+")")
 	}
 	return island.Host{
-		UpdateLayout: func(_ island.Geometry) { updateLayout() },
+		UpdateLayout: func(_ island.Geometry) { updateLayout(true) },
 		// = ensureWindow（await loadURL）+ prepare / showInactive / play（页面的 show 两步合一）：
 		// 新建的窗口等页面加载完再填内容，否则调用落空、岛一直是空的
 		Present: func(n island.Notice) error {
@@ -210,14 +227,15 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 				return errors.New("no ExecJS")
 			}
 			b, _ := json.Marshal(n)
-			run := func() {
-				updateLayout()
+			after := loader.ShowOnceLoaded(shell.Island)
+			run := func(forceLayout bool) {
+				updateLayout(forceLayout)
 				execJS.ExecJS(shell.Island, "window.__island && window.__island.show("+string(b)+")")
 			}
-			if after := loader.ShowOnceLoaded(shell.Island); after != nil {
-				after(run)
+			if after != nil {
+				after(func() { run(true) })
 			} else {
-				run()
+				run(false)
 			}
 			return nil
 		},
@@ -226,7 +244,13 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 				hider.Hide(shell.Island)
 			}
 		},
-		Destroy: func() { sh.Destroy(shell.Island) },
+		Destroy: func() {
+			layoutMu.Lock()
+			lastGeom = nil
+			lastRect = nil
+			layoutMu.Unlock()
+			sh.Destroy(shell.Island)
+		},
 		// 等你处理的事：有的时候确保窗口在（同 Present）；清空时只告诉已经在的页面（页面收起后发 hidden）
 		ShowPending: func(list []island.Pending, l island.Labels) error {
 			if execJS == nil {
@@ -234,12 +258,12 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 			}
 			b, _ := json.Marshal(list)
 			lb, _ := json.Marshal(l)
-			run := func() {
-				updateLayout()
+			run := func(forceLayout bool) {
+				updateLayout(forceLayout)
 				execJS.ExecJS(shell.Island, "window.__island && window.__island.setPending("+string(b)+","+string(lb)+")")
 			}
 			if len(list) == 0 {
-				run()
+				run(false)
 				return nil
 			}
 			loader, ok := sh.(interface {
@@ -249,13 +273,23 @@ func islandHost(sh shell.Shell, desktopSvc *desktop.Service, isl *island.Service
 				return errors.New("no ShowOnceLoaded")
 			}
 			if after := loader.ShowOnceLoaded(shell.Island); after != nil {
-				after(run)
+				after(func() { run(true) })
 			} else {
-				run()
+				run(false)
 			}
 			return nil
 		},
 		Resize: func(r island.WinRect) {
+			layoutMu.Lock()
+			same := lastRect != nil && *lastRect == r
+			if !same {
+				cp := r
+				lastRect = &cp
+			}
+			layoutMu.Unlock()
+			if same {
+				return
+			}
 			if b, ok := sh.(interface {
 				SetBounds(shell.WindowKind, shell.Rect)
 			}); ok {

@@ -69,10 +69,11 @@ struct NomiLiveActivityWidget: Widget {
     } dynamicIsland: { context in
       let s = context.state
       let isApproval = s.status == "waitingApproval"
+      let isAlert = s.status == "failed" || s.status == "error"
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           HStack(spacing: 6) {
-            NomiIslandGlyph(isApproval: isApproval, size: 16)
+            NomiIslandGlyph(isApproval: isApproval || isAlert, size: 16)
             Text(s.hostName.isEmpty ? "Nomi" : s.hostName)
               .font(.caption.weight(.semibold))
               .foregroundStyle(NomiIslandPalette.cream)

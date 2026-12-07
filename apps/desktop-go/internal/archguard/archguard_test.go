@@ -377,7 +377,6 @@ var legacyGoFileSizeLimits = map[string]int{
 	"internal/core/coding/cli/cli_update_service.go":          1688,
 	"internal/core/coding/agents/service.go":                  1672,
 	"internal/core/coding/cli/harness/orchestrator.go":        1657,
-	"internal/core/chat/mainchat/acprt/runtime.go":            1627,
 	"internal/core/provider/usage/ledger.go":                  1497,
 	"internal/clisdk/drivers/acpevents.go":                    1435,
 	"internal/core/intelligence/tasks/service.go":             1394,

@@ -3,8 +3,8 @@
  * - 悬停 / 键盘聚焦时在下方弹出二维码卡片，支持手机扫码下载最新 Android APK，并注明暂不支持 iOS；
  * - 点击按钮直接打开「设置 → 实验性功能」（手机连接所在页）。
  */
-import { Icon, t } from '@nomi-ai/ui';
-import { IconDeviceMobile, IconExternalLink } from '@tabler/icons-react';
+import { Button, Icon, t } from '@nomi-ai/ui';
+import { IconDeviceMobile, IconExternalLink, IconFlask } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -194,7 +194,17 @@ export const MobileAppButton: React.FC<MobileAppButtonProps> = ({ active, onOpen
               <span>{t('ui.chat-settings.mobile-topbar-open-release')}</span>
               <Icon icon={IconExternalLink} size={13} />
             </a>
-            <p className={styles.hint}>{t('ui.chat-settings.mobile-topbar-click-hint')}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className={styles.settingsBtn}
+              onClick={handleClick}
+              data-testid="mobile-app-open-settings"
+            >
+              <Icon icon={IconFlask} size={14} />
+              <span>{t('ui.chat-settings.mobile-topbar-open-experimental')}</span>
+            </Button>
           </div>,
           document.body,
         )}

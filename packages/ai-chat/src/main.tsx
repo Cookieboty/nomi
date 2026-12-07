@@ -14,7 +14,7 @@ import { preloadOnboarding } from './components/Onboarding/host';
 import { api, hasTransport, installHostBackends } from './services/api';
 import { initChatBackground } from './services/chatBackground';
 import { dropRetiredPrefs } from './services/chatPrefs';
-import { prepareConversationStore } from './services/conversationBoot';
+import { prepareConversationStore, withTimeout } from './services/conversationBoot';
 import { parseDetachSpec } from './utils/detachedTabs';
 
 const log = createLogger('main');
@@ -108,6 +108,8 @@ function renderApp(): void {
   );
 }
 
+const ONBOARDING_BOOT_TIMEOUT_MS = 5000;
+
 async function bootConversations(): Promise<void> {
   let storage: Storage | undefined;
   try {
@@ -122,17 +124,19 @@ async function bootConversations(): Promise<void> {
       fetchLegacy: () => api.migration.chatHistory(),
       onProgress: (p) => renderBoot({ kind: 'migrating', done: p.done, total: p.total }),
     }).catch((error: unknown) => ({ ok: false as const, error })),
-    onboardingClient
-      .prepareInitial()
+    withTimeout(onboardingClient.prepareInitial(), ONBOARDING_BOOT_TIMEOUT_MS)
       .then((state) => {
         if (!state.done && !detachSpec) startupBrandIntro.showOnboarding();
         return state;
       })
-      .catch(() => null),
+      .catch((error: unknown) => {
+        log.warn('读取引导状态失败或超时，跳过阻塞', error);
+        return null;
+      }),
   ]);
   if (r.ok) {
     if (onboarding && !onboarding.done) {
-      await preloadOnboarding().catch(() => undefined);
+      await withTimeout(preloadOnboarding(), ONBOARDING_BOOT_TIMEOUT_MS).catch(() => undefined);
     }
     renderApp();
     return;

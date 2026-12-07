@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Sidebar } from '../src/components/Sidebar';
 import { groupByProject, pinnedFirst } from '../src/components/Sidebar/projectGrouping';
-import { SECTION_WORKSPACES } from '../src/components/Sidebar/ProjectGroups';
+import { SECTION_PINNED, SECTION_WORKSPACES } from '../src/components/Sidebar/ProjectGroups';
 import { HarnessTabsProvider } from '../src/contexts/HarnessTabsContext';
 import {
   getCollapsedWorkspaces,
@@ -451,15 +451,22 @@ describe('sidebar project groups', () => {
     );
   });
 
-  it('进行中的会话只看行首状态点：行尾不写「进行中」，状态文字只给读屏', async () => {
+  it('进行中の会话：行尾一枚可见的转圈角标，读屏文字同样常驻（#503）', async () => {
     tabStatus = 'running';
     // 视图挂在 claude 上（那条带 CLI 标签的会话才会出现）
     setAgentFilter('claude');
     mockIpc();
     const r = mount();
     const live = await r.findByTestId('thread-live');
-    expect(live.textContent).toBe('进行中');
-    expect(live.className).toMatch(/srOnly/);
+    expect(live.getAttribute('data-kind')).toBe('running');
+    // 角标本身可见（不是整块 srOnly），文字部分只给读屏（class 名带 hash 前缀，按片段匹配）
+    expect(live.className).not.toMatch(/srOnly/);
+    const sr = Array.from(live.querySelectorAll('[class*="srOnly"]')).map((x) => x.textContent);
+    expect(sr.join('')).toMatch(/进行中|in-progress/);
+    expect(live.querySelector('[class*="spinner"]')).toBeTruthy();
+    expect(
+      r.container.querySelector('[data-conversation-id="c1"]')!.getAttribute('data-live'),
+    ).toBe('running');
   });
 
   it('「项目」标题：「+」是新建项目，笔形是新对话且不放进任何项目', async () => {
@@ -502,31 +509,99 @@ describe('sidebar project groups', () => {
 });
 
 describe('sidebar pinned sessions', () => {
-  it('置顶不单独成组：置顶的会话留在自己的项目里排第一，带置顶标记', async () => {
+  it('顶部「已置顶」分区：置顶的会话集中列出（按 pinnedAt 倒序），项目组与「其他对话」里不再重复', async () => {
     convs = convs.map((c) =>
       c.id === 'a5' ? { ...c, pinnedAt: now } : c.id === 'n9' ? { ...c, pinnedAt: now - 1 } : c,
     );
     const r = mount();
     const groups = await r.findAllByTestId('workspace-group');
-    expect(r.queryByTestId('pinned-section')).toBeNull();
+    // 分区在「项目」标题上面
+    const toggle = r.getByTestId('pinned-section-toggle');
+    const wsToggle = await r.findByTestId('workspace-section-toggle');
+    // 挂了 i18n 时是中文；没挂时键名本身就是这个分区的标识
+    expect(toggle.textContent).toMatch(/已置顶|pinned-section/);
+    expect(
+      toggle.compareDocumentPosition(wsToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const pinned = r.getByTestId('pinned-section');
+    // 后置顶的（a5）在前，其次是没有项目的 n9
+    const pinnedRows = within(pinned).getAllByTestId('conversation-row');
+    expect(pinnedRows.map((x) => x.textContent)).toEqual([
+      expect.stringContaining('app chat 5'),
+      expect.stringContaining('loose chat'),
+    ]);
+    // 行上带项目名角标保留归属；行尾不再重复画图钉
+    expect(within(pinnedRows[0]!).getByTestId('thread-project-badge').textContent).toBe('app');
+    expect(within(pinnedRows[1]!).queryByTestId('thread-project-badge')).toBeNull();
+    for (const row of pinnedRows) {
+      expect(row.getAttribute('data-pinned')).toBe('true');
+      expect(within(row).queryByTestId('thread-pinned')).toBeNull();
+    }
+
+    // 去重：所属项目里不再列 a5（原本组内排第一），「其他对话」里不再列 n9
     const app = groups.find((g) => g.getAttribute('data-project') === 'p_app')!;
-    // 原本排在第 6 条（默认收起看不到），置顶后排到项目第一
-    expect(names(app)[0]).toContain('app chat 5');
     expect(names(app)).toHaveLength(5);
-    const first = app.querySelector('[data-testid="conversation-row"]')!;
-    expect(first.getAttribute('data-pinned')).toBe('true');
-    expect(within(first as HTMLElement).getByTestId('thread-pinned')).toBeTruthy();
-    // 没有项目的置顶会话在「其他对话」里排第一
-    expect(names(r.getByTestId('workspace-recent'))[0]).toContain('loose chat');
+    expect(names(app).join('|')).not.toContain('app chat 5');
+    // n9 是「其他对话」里唯一一条，去重后整个分区都不显示
+    expect(r.queryByTestId('workspace-recent')).toBeNull();
+    // 整个侧栏里每条会话只出现一次
+    expect(
+      r.getAllByTestId('history-item').filter((x) => x.textContent?.includes('app chat 5')),
+    ).toHaveLength(1);
   });
 
-  it('平铺列表里置顶的也排在最前', async () => {
+  it('「已置顶」分区可以收起（并记住）：收起时置顶的会话回到各自的项目组里排第一', async () => {
+    convs = convs.map((c) => (c.id === 'a5' ? { ...c, pinnedAt: now } : c));
+    const r = mount();
+    await r.findByTestId('pinned-section-toggle');
+    fireEvent.click(r.getByTestId('pinned-section-toggle'));
+    await waitFor(() =>
+      expect(
+        r.getByTestId('pinned-section').querySelectorAll('[data-testid="conversation-row"]'),
+      ).toHaveLength(0),
+    );
+    expect(getCollapsedWorkspaces()).toContain(SECTION_PINNED);
+    // 分区收起后空的（标题还在），a5 回到项目组最前面
+    const pinnedRows = r
+      .getByTestId('pinned-section')
+      .querySelectorAll('[data-testid="conversation-row"]');
+    expect(pinnedRows).toHaveLength(0);
+    const app = r.getAllByTestId('workspace-group')[0]!;
+    expect(names(app)[0]).toContain('app chat 5');
+    expect(
+      within(app.querySelector('[data-testid="conversation-row"]')!).getByTestId('thread-pinned'),
+    ).toBeTruthy();
+
+    // 重新打开侧栏：仍是收起的
+    cleanup();
+    const again = mount();
+    expect((await again.findByTestId('pinned-section-toggle')).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+
+  it('没有置顶会话时不显示「已置顶」分区', async () => {
+    const r = mount();
+    await r.findAllByTestId('workspace-group');
+    expect(r.queryByTestId('pinned-section')).toBeNull();
+    expect(r.queryByTestId('pinned-section-toggle')).toBeNull();
+  });
+
+  it('合并列表里置顶的也只在「已置顶」里出现一次', async () => {
     convs = convs.map((c) => (c.id === 'n9' ? { ...c, pinnedAt: now } : c));
     setGroupByWorkspace(false);
     const r = mount();
     await waitFor(() => expect(r.getAllByTestId('history-item').length).toBeGreaterThan(0));
-    expect(r.getAllByTestId('history-item')[0]!.textContent).toContain('loose chat');
-    expect(r.queryByTestId('pinned-section')).toBeNull();
+    const pinned = r.getByTestId('pinned-section');
+    expect(within(pinned).getAllByTestId('conversation-row')[0]!.textContent).toContain(
+      'loose chat',
+    );
+    expect(
+      r.getAllByTestId('history-item').filter((x) => x.textContent?.includes('loose chat')),
+    ).toHaveLength(1);
+    // 其余会话照常平铺在下面的「对话」列表里
+    expect(r.getAllByTestId('history-item').length).toBe(8);
   });
 });
 

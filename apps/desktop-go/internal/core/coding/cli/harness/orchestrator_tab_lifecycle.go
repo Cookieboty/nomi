@@ -527,6 +527,32 @@ func (o *Orchestrator) RenameTab(id string, title any) *util.Obj {
 	return res
 }
 
+// MarkTabUnread = markTabUnread：侧栏手动「标记为未读 / 已读」。unreadAt 为 nil 时清掉未读标记
+// （= 标为已读）；有值时只在标签不在前台时写上（前台正在看的标签，点它就是看到了）。
+// 自己不要和「刚完成」点混在一起：那一枚由 finished 表示，点开标签时一起清掉。
+func (o *Orchestrator) MarkTabUnread(id string, unreadAt *int64) *util.Obj {
+	sbxStatus := o.SandboxStatus()
+	var eff changedEffect
+	var res *util.Obj
+	o.mu.Lock()
+	func() {
+		defer o.mu.Unlock()
+		tab := o.requireTabLocked(id)
+		if unreadAt != nil {
+			if o.activeTabID != str(tab, "id") {
+				// 时间戳与 createdAt / pinnedAt 一样存成 JS 数值（float64）
+				tab.Set("unreadAt", float64(*unreadAt))
+			}
+		} else {
+			tab.Delete("unreadAt")
+		}
+		eff = o.prepareChangedLocked(sbxStatus)
+		res = tab.Clone()
+	}()
+	o.flushChanged(eff)
+	return res
+}
+
 // ApplyAutoTitle = applyAutoTitle：仅 autoTitlePending 时生效；成功后清门控。
 func (o *Orchestrator) ApplyAutoTitle(id string, title any) *util.Obj {
 	next := ""
@@ -612,7 +638,8 @@ func (o *Orchestrator) SetActiveTab(id string) *util.Obj {
 		}
 		// 已经在这个标签上且没有新结果 / 完成点：无事可做（刚清理或纠偏过仍须通知视图）。
 		// 有完成点时也要往下走——用户点一下就是「看到了」，点得消失。
-		pending := jsToNumber(tab.Get("unread")) != 0 || truthy(tab.Get("finished"))
+		// 手动「标记为未读」的 unreadAt 也一样：点开就是看到了（#503）。
+		pending := jsToNumber(tab.Get("unread")) != 0 || truthy(tab.Get("finished")) || tab.Get("unreadAt") != nil
 		if o.activeTabID == str(tab, "id") && !pending && !dirty {
 			listSnap = o.listTabsLocked(sbxStatus)
 			noChange = true
@@ -621,6 +648,7 @@ func (o *Orchestrator) SetActiveTab(id string) *util.Obj {
 		o.activeTabID = str(tab, "id")
 		tab.Set("unread", 0.0)
 		tab.Delete("finished")
+		tab.Delete("unreadAt")
 		o.recordChangedLocked(&batch.changed, sbxStatus)
 		listSnap = o.listTabsLocked(sbxStatus)
 	}()

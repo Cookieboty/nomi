@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"sync"
 	"time"
 
@@ -175,6 +176,7 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 	contract.CallTyped(r, gen.ProcConversationsState, func(context.Context, contract.Caller, gen.ConversationsStateInputT) (gen.ConversationsStateOutputT, error) {
 		st, err := s.State()
 		if err != nil {
+			log.Printf("[conversations] state failed: %v", err)
 			return gen.ConversationsStateOutputT{}, fail(err)
 		}
 		out, err := contract.Transcode[gen.ConversationsStateOutputT](st)
@@ -191,6 +193,7 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		}
 		msgs, err := s.Messages(in.Id, limit)
 		if err != nil {
+			log.Printf("[conversations] messages(%s) failed: %v", in.Id, err)
 			return gen.ConversationsMessagesOutputT{}, fail(err)
 		}
 		n := 0

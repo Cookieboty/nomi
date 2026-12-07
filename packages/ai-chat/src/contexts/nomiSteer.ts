@@ -14,6 +14,7 @@ export interface SteerableStream {
    * 插入一条用户消息（成功后记进这一轮的轨迹）。
    * silent：只投给内核，不在轨迹里留 interject —— 系统自己的状态注入（后台委派终态）
    * 不能回显成「你插入了」，那不是用户说的话。
+   * 返回 true 才算出；false / 抛错 / 超时都按交不出去处理（改为排队），不假装插进去了。
    */
   steer?: (text: string, opts?: { silent?: boolean }) => Promise<boolean>;
   /** 有没结束的工具调用 */
@@ -37,6 +38,9 @@ export interface DeliveredSteer {
   traced?: boolean;
 }
 
+/** 插入交给内核的最长等待：超时按交不出去处理（改为排队） */
+export const STEER_MAX_WAIT_MS = 8_000;
+
 /** 已交给这一轮的插入消息（按对话键） */
 export type SteerLedger = Map<string, DeliveredSteer[]>;
 
@@ -53,7 +57,11 @@ export function attachSteer(
   o: {
     trace: HarnessTraceEvent[];
     textLength: () => number;
-    deliver: (reqId: string, text: string) => Promise<boolean> | undefined;
+    deliver: (
+      reqId: string,
+      text: string,
+      opts?: { silent?: boolean },
+    ) => Promise<boolean> | undefined | boolean;
     onChange: () => void;
     ledger?: SteerLedger;
     /** 这一轮的对话键 / 请求 id（补成用户消息时的 id 用） */
@@ -66,7 +74,17 @@ export function attachSteer(
 ): void {
   stream.toolRunning = () => hasRunningTool(o.trace);
   stream.steer = async (text, opts) => {
-    const ok = (await o.deliver(stream.reqId, text)) === true;
+    // 顶多等 STEER_MAX_WAIT_MS：内核 / 原生协议都应答很快，慢到这时就按没交出去处理，免得一直挂着；
+    // 抛错同样按没交出去处理（改为排队），不假装插进去了
+    const ok = await Promise.race([
+      Promise.resolve()
+        .then(() => o.deliver(stream.reqId, text, opts))
+        .then(
+          (v) => v === true,
+          () => false,
+        ),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), STEER_MAX_WAIT_MS)),
+    ]);
     if (!ok || stream.controller.signal.aborted) return false;
     if (opts?.silent) return true;
     o.trace.push({ type: 'interject', text, at: Date.now(), textAt: o.textLength() });

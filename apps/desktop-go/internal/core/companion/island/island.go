@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Rect / Display：显示器几何（DisplayLike）
@@ -90,11 +91,14 @@ type Service struct {
 	platform string
 	s        Settings
 	// 通知管线（notify.go）：宿主能力、排队中的通知、是否正在显示
-	host        Host
-	queue       []Notice
-	showing     bool
-	currentOpen string   // 当前正在展示的通知目标 id
-	noticeOpens []string // 最近展示过的通知目标 id（上限 16，防止收起与点击并发到达时丢失目标）
+	host             Host
+	queue            []Notice
+	showing          bool
+	showSeq          uint64
+	showTimer        *time.Timer
+	watchdogOverride time.Duration // 仅单测用于缩短 watchdog 超时；零值按 durationMs + defaultWatchdogGrace
+	currentOpen      string        // 当前正在展示的通知目标 id
+	noticeOpens      []string      // 最近展示过的通知目标 id（上限 16，防止收起与点击并发到达时丢失目标）
 	// 等你处理的事（pending.go）：最近一次的完整列表与处理它们的函数
 	pending  []Pending
 	raw      []Pending // 装配层推来的原样（开关打开时据此恢复）

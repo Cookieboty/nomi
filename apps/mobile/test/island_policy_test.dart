@@ -3,14 +3,22 @@ import 'package:nomi_mobile/platform/island_policy.dart';
 
 void main() {
   group('classifyIsland', () {
-    test('mirrors desktop Classify for common statuses', () {
+    test('mirrors desktop Classify status switch', () {
       expect(classifyIsland(status: 'running'), IslandClass.progress);
       expect(classifyIsland(status: 'waitingApproval'), IslandClass.actionable);
       expect(classifyIsland(status: 'approval'), IslandClass.actionable);
       expect(classifyIsland(status: 'failed'), IslandClass.alert);
       expect(classifyIsland(status: 'error'), IslandClass.alert);
-      expect(classifyIsland(status: 'idle'), IslandClass.completion);
       expect(classifyIsland(status: 'done'), IslandClass.completion);
+    });
+
+    test('idle has no dedicated branch; falls through like desktop kind switch (M3)', () {
+      // Desktop Classify: unknown status → kind. agent/reminder → completion.
+      expect(classifyIsland(status: 'idle'), IslandClass.completion);
+      expect(classifyIsland(status: 'idle', kind: 'agent'), IslandClass.completion);
+      expect(classifyIsland(status: 'idle', kind: 'reminder'), IslandClass.completion);
+      expect(classifyIsland(status: 'idle', kind: 'message'), IslandClass.other);
+      expect(classifyIsland(status: 'idle', kind: 'info'), IslandClass.other);
     });
   });
 

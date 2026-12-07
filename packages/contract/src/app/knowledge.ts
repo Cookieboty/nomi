@@ -55,6 +55,8 @@ import {
   MigrateScanResult,
   OkResult,
   OllamaModel,
+  PluginCatalogItem,
+  PluginCatalogState,
   SchedSettings,
   SchedSettingsPatch,
   SchedState,
@@ -621,6 +623,22 @@ export const knowledgeProcedures = {
     input: z.object({ items: z.array(MigrateChoice) }),
     output: MigrateImportResult,
   },
+  // ---------- ext.plugin*：第三方供应商插件市场 ----------
+  'ext.pluginCatalog': { kind: 'query', input: none, output: PluginCatalogState },
+  'ext.pluginRefreshCatalog': { kind: 'mutation', input: none, output: PluginCatalogState },
+  'ext.pluginInstall': { kind: 'mutation', input: id, output: PluginCatalogItem },
+  /** 主进程弹选择文件夹；取消时为 null */
+  'ext.pluginImportLocal': {
+    kind: 'mutation',
+    input: none,
+    output: PluginCatalogItem.nullable(),
+  },
+  'ext.pluginToggle': {
+    kind: 'mutation',
+    input: z.object({ id: z.string(), enabled: z.boolean() }),
+    output: ok,
+  },
+  'ext.pluginUninstall': { kind: 'mutation', input: id, output: ok },
 } as const satisfies ProcedureMap;
 
 export const knowledgeEvents = {

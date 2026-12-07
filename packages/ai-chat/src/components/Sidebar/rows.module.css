@@ -1,0 +1,155 @@
+/*
+ * 侧栏的行状态与顶部胶囊（从 index.module.css 拆出，状态映射见 rowVisual.ts）：
+ *   · 顶部椭圆毛玻璃胶囊（小房子 / 用户菜单 / 模式切换 / 负载监控）
+ *   · 会话行状态（#503）：运行中 / 排队的转圈与行高亮、未读的加粗标题与行尾圆点、
+ *     出错的警示角标、已停止的灰色小字样、「已置顶」分区行上的项目名角标
+ */
+/* ───── 顶部椭圆毛玻璃胶囊（小房子 / 用户菜单 / 模式切换 / 负载监控）─────
+   放在会话栏内部而不是应用顶栏：展开时与会话栏同宽、跟着拖动；收起时悬浮在左上角固定位置。
+   背景按主题走：非图片主题用面板色，图片主题用 45% 底 + 3px 毛玻璃 + 描边 + 投影（四件套）。 */
+.topPill {
+  position: absolute;
+  /* 与 .panel 的内容起点对齐（panel padding-top 会让出这一行的高度） */
+  top: 10px;
+  left: var(--cd-space-2);
+  z-index: 5;
+  box-sizing: border-box;
+  width: calc(var(--sidebar-panel-w, 260px) - var(--cd-space-2) * 2);
+  height: calc(var(--cd-control-h-ms) + var(--cd-space-2));
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  padding-inline: var(--cd-space-1-5);
+  border-radius: var(--cd-radius-full);
+  /* 不再做胶囊：透明底、无描边，图标直接坐在顶栏 / 会话栏底色上 */
+  border: none;
+  background: transparent;
+  color: var(--cd-color-text);
+  /* 展开时内容不换行、超宽就裁掉（拖动变窄时胶囊跟着收窄） */
+  overflow: hidden;
+}
+/* 只有胶囊真在这一栏里（浏览器调试，没有顶栏）才让出顶部那一行；
+   桌面端胶囊已搬进顶栏，会话列表直接顶到最上面（这就是之前「太下来、留空」的原因：多让了一行）。 */
+.sidebar[data-pill]:not(.collapsed) .panel {
+  padding-top: calc(10px + var(--cd-control-h-ms) + var(--cd-space-2) + var(--cd-space-1));
+}
+/* 收起：会话栏折成 0 宽，胶囊仍留在会话 topbar 的位置上——只向右侧溢出悬浮，
+   不用 position: fixed 贴到窗口左上角（那会跑到应用 titleBar 那一行去）。 */
+.topPill[data-collapsed] {
+  width: max-content;
+  max-width: calc(100vw - var(--cd-space-4));
+  z-index: var(--cd-z-tooltip);
+}
+/* 图片主题也不再给胶囊上玻璃：这一排按钮属于顶栏，透出底图即可（用户明确要求去掉这层毛玻璃） */
+
+/* 行状态：运行中 / 未读·已完成 / 出错（#503）。状态不再只靠行首那枚 6px 小点：
+   运行中 / 排队 —— 整行轻微高亮 + 行尾转圈 / 「排队中」角标；
+   未读 —— 标题加粗（600）+ 行尾高对比度未读圆点；
+   出错 —— 红色警示角标；已停止 —— 灰色小字样（与「完成」区分开）。
+   角标与会话行的操作按钮在同一个位置：悬停 / 键盘焦点时一起让位。 */
+.row:has(.dot[data-live='running']),
+.row:has(.dot[data-live='queued']) {
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 55%, transparent);
+}
+.row[data-active]:has(.dot[data-live='running']),
+.row[data-active]:has(.dot[data-live='queued']) {
+  background: var(--sb-selected-bg);
+}
+.row .thread[data-unread] .threadName {
+  font-weight: 600;
+}
+.row[data-active] .thread[data-unread] .threadName {
+  font-weight: var(--cd-font-weight-medium);
+}
+.threadMain {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
+/* 「已置顶」分区行上的项目名角标：轻量、不抢标题 */
+.threadProjectBadge {
+  flex: none;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-nav-bg);
+  color: var(--cd-color-text-subtle);
+  font-size: var(--cd-font-size-xs);
+  line-height: 18px;
+}
+.threadLiveBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 18px;
+  font-size: var(--cd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.threadLiveIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--cd-radius-full);
+}
+/* 运行中：旋转的小圈（环上留一道缺口） */
+.threadLiveBadge[data-kind='running'] .threadLiveIcon {
+  background: var(--cd-color-accent-soft);
+}
+.threadLiveBadge .spinner {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cd-color-accent);
+  border-top-color: transparent;
+  animation: liveSpin 0.9s linear infinite;
+}
+@keyframes liveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 排队中：琥珀色胶囊字样，和运行中区分开 */
+.threadLiveBadge[data-kind='queued'] .threadLiveIcon {
+  padding: 0 6px;
+  background: var(--cd-color-warning-soft);
+  color: var(--cd-color-warning);
+  font-weight: var(--cd-font-weight-medium);
+}
+/* 出错：高对比度警示色（不透明），一眼看出不是普通完成 / 停止 */
+.threadLiveBadge[data-kind='error'] .threadLiveIcon {
+  background: var(--cd-color-danger);
+  color: var(--cd-color-text-on-accent);
+  font-weight: var(--cd-font-weight-bold);
+  font-size: 11px;
+  line-height: 1;
+}
+/* 已停止：灰色小字，与「完成」的绿点分开 */
+.threadLiveBadge[data-kind='stopped'] .threadLiveIcon {
+  padding: 0 6px;
+  background: var(--cd-color-nav-bg);
+  color: var(--cd-color-text-muted);
+}
+/* 未读：高对比度实心圆点（带一圈浅底光环），比原来的小点大得多 */
+.threadUnreadDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cd-color-accent-strong);
+  box-shadow: 0 0 0 2px var(--cd-color-accent-soft);
+  animation: doneIn 0.28s var(--cd-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .threadLiveBadge .spinner,
+  .threadUnreadDot {
+    animation: none;
+  }
+}

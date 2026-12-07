@@ -150,6 +150,7 @@ func runGit(ctx context.Context, env []string, workTree string, stdin []byte, ar
 		ctx = context.Background()
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
+	hideWindow(cmd)
 	cmd.Dir = workTree
 	cmd.Env = env
 	if stdin != nil {

@@ -1,9 +1,13 @@
 /**
  * 运行中发出、还没交出去的消息（输入框上方的待发列表）：
- * - steer（Enter）：插入这一轮。等到安全点再交给 CLI / Nomi：下一个工具开始时，或入列时正好有工具在跑
- *   （CLI 在这个工具结果处取走）。交出去之前可以撤回修改或删除；交不出去（后端不支持、这一轮已结束）就排队。
- * - queue（Ctrl+Enter）：排队到这一轮结束，再作为新的一轮发出。
- * Esc（输入框里、列表非空）：停止这一轮，把列表里的消息合成一条马上发出。
+ * - steer（Enter，仅当前底座真正支持插入时）：插入这一轮。支持原生插入的底座（Nomi 原生收件箱、
+ *   Claude Code 的 WriteUser 内部队列、Codex turn/steer、声明了插入扩展方法的 ACP）确认后立即（或短防抖后）
+ *   投递，由后端在下一个检查点接管；不靠「等下一个工具开始」。入列时正好有工具在跑也尽快投递。
+ *   交出去之前可以撤回修改或删除；交不出去（这一轮已结束、后端不收）就排队。
+ * - queue（Ctrl/⌘+Enter，以及发送按钮的「排队」）：排队到这一轮结束，再作为新的一轮发出。
+ * - 底座不支持插入（capabilities.steer !== true）时一律排队，标「排队」，不假标「插入」。
+ * - 队列里已有待发项时，新消息不越队当插入（按先后排），与 agent 标签一致。
+ * Esc（输入框里、列表非空）不再打断这一轮：停止并立即发送只在 PendingDock 的显式按钮上。
  */
 import type { HarnessTraceEvent } from '../services/harnessClient';
 import type { ImageAttachment } from '../services/screenClient';
@@ -187,4 +191,15 @@ export function requeue(
   failed: readonly PendingSend[],
 ): PendingSend[] {
   return [...failed.map((i) => ({ ...i, mode: 'queue' as const })), ...list];
+}
+
+/**
+ * 这一条能不能按插入处理：纯文本、没有附图（纯文本插入会丢图）、且底座真的支持插入（capabilities.steer）。
+ * canSteer 缺省按不支持处理：宁可诚实标「排队」，也不假标「插入」。
+ */
+export function isSteerable(
+  item: Pick<PendingSend, 'mode' | 'images' | 'attachmentsMissing'>,
+  canSteer: boolean,
+): boolean {
+  return canSteer && item.mode === 'steer' && !item.images?.length && !item.attachmentsMissing;
 }

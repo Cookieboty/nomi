@@ -22,6 +22,20 @@ func ProbeDetect(in *u.Obj) (*u.Obj, error) {
 	o.FallbackModel, _ = strOf(in.Get("fallbackModel"))
 	o.SessionHeader, _ = strOf(in.Get("sessionHeader"))
 	o.RequireInferenceOK = u.Truthy(in.Get("requireInferenceOK"))
+	if ua, ok := strOf(in.Get("userAgent")); ok && ua != "" {
+		o.UserAgent = ua
+	}
+	if hdrs := asObj(in.Get("headers")); hdrs != nil {
+		m := map[string]string{}
+		for _, k := range hdrs.Keys() {
+			if v, ok := strOf(hdrs.Get(k)); ok {
+				m[k] = v
+			}
+		}
+		if len(m) > 0 {
+			o.Headers = m
+		}
+	}
 	for _, h := range arr(in.Get("allowedPrivateHosts")) {
 		if s, ok := h.(string); ok {
 			o.AllowedPrivateHosts = append(o.AllowedPrivateHosts, s)
@@ -105,8 +119,48 @@ func (s *Service) Detect(input *u.Obj) (*u.Obj, error) {
 		}
 	}
 	sessionHeader = config.SanitizeHeaderName(sessionHeader)
+	headers := u.NewObj()
+	if saved != nil {
+		if sh := asObj(saved.Get("headers")); sh != nil {
+			for _, k := range sh.Keys() {
+				if v, ok := strOf(sh.Get(k)); ok {
+					headers.Set(k, v)
+				}
+			}
+		}
+	}
+	if ih := asObj(input.Get("headers")); ih != nil {
+		for _, k := range ih.Keys() {
+			if v, ok := strOf(ih.Get(k)); ok {
+				headers.Set(k, v)
+			}
+		}
+	}
+	userAgent := ""
+	if ua, ok := strOf(input.Get("userAgent")); ok && ua != "" {
+		userAgent = ua
+	} else if saved != nil {
+		if ua, ok := strOf(saved.Get("userAgent")); ok && ua != "" {
+			userAgent = ua
+		} else if q := s.Store.quirksOf(saved); q != nil {
+			userAgent, _ = strOf(q.Get("userAgent"))
+		}
+	}
+	if userAgent == "" {
+		if pid, ok := strOf(input.Get("presetId")); ok && pid != "" && s.Store.preset.Quirks != nil {
+			if q := s.Store.preset.Quirks(pid); q != nil {
+				userAgent, _ = strOf(q.Get("userAgent"))
+			}
+		}
+	}
 	in := u.NewObj("bases", bases, "keys", keys, "fallbackModel", input.Get("fallbackModel"),
 		"allowedPrivateHosts", s.Store.Snapshot().Get("allowedPrivateHosts"))
+	if headers.Len() > 0 {
+		in.Set("headers", headers)
+	}
+	if userAgent != "" {
+		in.Set("userAgent", userAgent)
+	}
 	if sessionHeader != "" {
 		in.Set("sessionHeader", sessionHeader)
 		in.Set("requireInferenceOK", true)

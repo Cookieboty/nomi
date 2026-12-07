@@ -134,8 +134,15 @@ func (a *bootstrapApp) initDomains() {
 			if err := a.gatewaySvc.InitAfterMigration(r.SecretsMigrated > 0 || len(r.SecretsFailed) > 0); err != nil {
 				log.Printf("[gateway] store init failed: %v", err)
 			}
+			if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
+				if a.b8.Ext.Plugins().MigrateLegacyProviders(a.gatewaySvc.Store.View().Providers()) && a.providerSvc != nil {
+					a.providerSvc.NotifyChanged()
+				}
+			}
 			a.gatewaySvc.Start()
 			hostports.Stage("secrets-ready")
+			a.secretsReady.Store(true)
+			a.maybeWakeTasks()
 		})
 	a.router.GateBefore(secretGatedPrefixes, secretGate.Wait)
 	a.addCleanup(a.gatewaySvc.Dispose)
@@ -148,6 +155,17 @@ func (a *bootstrapApp) initDomains() {
 			Receiver: tools.ToolCallProvider{ID: r.ReceiverID, BaseURL: r.ReceiverBaseURL}, Client: r.Client}
 	})
 	a.providerSvc = providerSvc
+	if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
+		a.b8.Ext.Plugins().SetOnChange(func() {
+			if a.providerSvc != nil {
+				a.providerSvc.NotifyChanged()
+			}
+			if a.gatewaySvc != nil {
+				a.gatewaySvc.Refresh()
+			}
+			a.router.Emit("ext.changed", nil)
+		})
+	}
 	if providerBox == nil || !providerBox.CanEncrypt() {
 		log.Printf("[ai-runtime] warn: 系统安全存储（safeStorage）不可用：provider token 仅做编码保存，未加密。面板中会提示用户。")
 	}
@@ -426,7 +444,9 @@ func (a *bootstrapApp) initDomains() {
 		ws := a.desktopSvc.Broker.WorkspaceOf(projectID)
 		return ws.Primary, ws.Roots()
 	}
-	// AI 运行时与门面就绪后再启动（记忆启动时把事实与摘要同步给门面）
+	// AI 运行时与门面就绪后再启动（记忆启动时把事实与摘要同步给门面）；
+	// handlers 与密钥迁移均就绪前由 SetAdmit 拦住出队，防止恢复出的 running 任务抢跑
+	a.b8.Tasks.Runtime.SetAdmit(func(tasks.Task) bool { return a.bootTasksReady() })
 	a.b8.Start()
 	a.addCleanup(a.b8.Stop)
 }

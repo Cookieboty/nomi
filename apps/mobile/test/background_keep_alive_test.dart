@@ -679,4 +679,114 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(liveChannel, null);
   });
+
+  test('H1: requested FGS does not cancel grace until confirmed running', () async {
+    final server = _server(status: 'running');
+    final client = await _onlineClient(server);
+    final prefs = Prefs(MemoryPrefsStore());
+    final live = LiveActivityController(
+      client: client,
+      prefs: prefs,
+      channel: const MethodChannel('test/live_h1'),
+    );
+    const bgChannel = MethodChannel('test/bg_h1');
+    var fgsRunning = false;
+    final calls = <_RecordedCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
+      calls.add(_RecordedCall(call.method, call.arguments));
+      if (call.method == 'startForegroundService') return true; // requested only
+      if (call.method == 'isForegroundServiceRunning') return fgsRunning;
+      return true;
+    });
+
+    final ctrl = BackgroundKeepAliveController(
+      client: client,
+      prefs: prefs,
+      liveActivity: live,
+      channel: bgChannel,
+      graceDuration: const Duration(milliseconds: 80),
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    await ctrl.onAppPause();
+    expect(calls.map((c) => c.method), contains('startForegroundService'));
+    expect(ctrl.androidForegroundActive, isFalse, reason: 'request alone must not mark FGS running');
+    expect(client.phase, Phase.online);
+
+    // Still within grace before promotion.
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(client.phase, Phase.online);
+
+    // Native confirms startForeground completed.
+    fgsRunning = true;
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.handlePlatformMessage(
+      bgChannel.name,
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('onForegroundServiceStarted')),
+      (_) {},
+    );
+    expect(ctrl.androidForegroundActive, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(client.phase, Phase.online, reason: 'grace cancelled after real FGS start with active session');
+
+    ctrl.dispose();
+    live.dispose();
+    await client.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
+  });
+
+  test('H2: FGS start failure while active session restarts grace timer', () async {
+    final server = _server(status: 'idle');
+    final client = await _onlineClient(server);
+    final prefs = Prefs(MemoryPrefsStore());
+    final live = LiveActivityController(
+      client: client,
+      prefs: prefs,
+      channel: const MethodChannel('test/live_h2'),
+    );
+    const bgChannel = MethodChannel('test/bg_h2');
+    var allowFgs = true;
+    final calls = <_RecordedCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, (call) async {
+      calls.add(_RecordedCall(call.method, call.arguments));
+      if (call.method == 'startForegroundService') return allowFgs;
+      if (call.method == 'isForegroundServiceRunning') return false;
+      return true;
+    });
+
+    final ctrl = BackgroundKeepAliveController(
+      client: client,
+      prefs: prefs,
+      liveActivity: live,
+      channel: bgChannel,
+      graceDuration: const Duration(milliseconds: 60),
+      androidIdleGraceDuration: const Duration(milliseconds: 60),
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    await ctrl.onAppPause();
+    expect(client.phase, Phase.online);
+
+    // Session becomes active while backgrounded; FGS request is denied.
+    allowFgs = false;
+    server.handlers['sessions.list'] = (_) => {
+          'sessions': [
+            {'id': 'c:a', 'title': '开发任务', 'status': 'running', 'backend': 'claude', 'updatedAt': 11},
+          ],
+        };
+    await client.refreshSessions();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(calls.where((c) => c.method == 'startForegroundService'), isNotEmpty);
+    expect(ctrl.androidForegroundActive, isFalse);
+
+    // Grace must be armed again so we pause cleanly instead of hanging unsuspended.
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    expect(client.phase, Phase.offline, reason: 'H2 grace fallback pauses after FGS deny');
+
+    ctrl.dispose();
+    live.dispose();
+    await client.dispose();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(bgChannel, null);
+  });
 }

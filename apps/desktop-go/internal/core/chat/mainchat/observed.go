@@ -109,6 +109,32 @@ func (o *observedRuntime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.
 	return r
 }
 
+// Steer forwards the optional steering capability and publishes the resulting
+// trail (interject) like any other trace change; an unsupported runtime is
+// rejected here, never silently accepted.
+func (o *observedRuntime) Steer(ctx context.Context, token cr.AttemptToken, text string) (bool, error) {
+	return o.SteerWithOptions(ctx, token, text, cr.SteerOptions{})
+}
+
+// SteerWithOptions is Steer with intent (see cr.SteerableRuntimeWithOptions).
+func (o *observedRuntime) SteerWithOptions(ctx context.Context, token cr.AttemptToken, text string, opts cr.SteerOptions) (bool, error) {
+	sr, ok := o.Runtime.(cr.SteerableRuntime)
+	if !ok {
+		return false, cr.ErrPermission
+	}
+	var accepted bool
+	var err error
+	if ext, ok := o.Runtime.(cr.SteerableRuntimeWithOptions); ok {
+		accepted, err = ext.SteerWithOptions(ctx, token, text, opts)
+	} else {
+		accepted, err = sr.Steer(ctx, token, text)
+	}
+	if accepted || err != nil {
+		o.flushAuthoritative()
+	}
+	return accepted, err
+}
+
 func (o *observedRuntime) PrepareSwitch(ctx context.Context) error {
 	if sw, ok := o.Runtime.(cr.SwitchAwareRuntime); ok {
 		return sw.PrepareSwitch(ctx)

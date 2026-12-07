@@ -1,12 +1,16 @@
 package convstore
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
@@ -715,5 +719,94 @@ func TestManagedStateProjectsRuntimeBackend(t *testing.T) {
 	}
 	if _, persisted := diskMeta["runtimeBackend"]; persisted {
 		t.Fatalf("projection must not mutate persisted d.Meta: %v", diskMeta)
+	}
+}
+
+func resignManagedEnvelope(t *testing.T, payload []byte) []byte {
+	t.Helper()
+	var env rawManagedEnvelope
+	if err := json.Unmarshal(payload, &env); err != nil {
+		t.Fatal(err)
+	}
+	env.Checksum = ""
+	withoutSum, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(withoutSum)
+	env.Checksum = hex.EncodeToString(sum[:])
+	signed, err := json.Marshal(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+func TestManagedReadCompatibleAcrossCapabilityFieldEvolution(t *testing.T) {
+	_, s, lease, c, f := diskFixture(t)
+	startDisk(t, c)
+	completeDisk(t, c, f.call(t, 0))
+	_ = lease.Close()
+
+	path := s.managedPath("c")
+	baseBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 模拟 #502 过渡版：Capabilities 显式写入了零值 `"Steer":false`，此时新代码因 omitempty 不会在 Marshal(d) 输出该键
+	legacyExplicitSteer := strings.Replace(
+		string(baseBytes),
+		`"Approval":true,"Attachments":false`,
+		`"Approval":true,"Steer":false,"Attachments":false`,
+		1,
+	)
+	if legacyExplicitSteer == string(baseBytes) {
+		t.Fatal("failed to construct #502 payload fixture")
+	}
+	if err := os.WriteFile(path, resignManagedEnvelope(t, []byte(legacyExplicitSteer)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReadManaged("c"); err != nil {
+		t.Fatalf("explicit zero Steer failed ReadManaged: %v", err)
+	}
+	if st, err := s.State(); err != nil || st.Counts["c"] == 0 {
+		t.Fatalf("explicit zero Steer failed State: st=%+v err=%v", st, err)
+	}
+
+	// 2. 模拟历史版本在 Capabilities 带有一项已废弃的旧字段（新结构体不再保留该字段，导致 Marshal(d) 字节不同）
+	legacyDeprecatedField := strings.Replace(
+		string(baseBytes),
+		`"Approval":true,"Attachments":false`,
+		`"Approval":true,"LegacyHint":true,"Attachments":false`,
+		1,
+	)
+	if legacyDeprecatedField == string(baseBytes) {
+		t.Fatal("failed to construct legacy deprecated field fixture")
+	}
+	signedLegacy := resignManagedEnvelope(t, []byte(legacyDeprecatedField))
+	if err := os.WriteFile(path, signedLegacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReadManaged("c"); err != nil {
+		t.Fatalf("legacy deprecated field failed ReadManaged: %v", err)
+	}
+	if _, err := s.Messages("c", 0); err != nil {
+		t.Fatalf("legacy deprecated field failed Messages: %v", err)
+	}
+
+	// 3. 篡改旧版格式中的正文而不重算 Checksum：必须依然拦截并报 ErrManagedCorrupt
+	tampered := bytes.Replace(signedLegacy, []byte("old user"), []byte("tampered"), 1)
+	if bytes.Equal(tampered, signedLegacy) {
+		t.Fatal("failed to tamper payload")
+	}
+	if err := os.WriteFile(path, tampered, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReadManaged("c"); !errors.Is(err, ErrManagedCorrupt) {
+		t.Fatalf("tampered legacy payload should fail with ErrManagedCorrupt, got %v", err)
+	}
+	if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
+		t.Fatalf("tampered legacy State should fail with ErrManagedCorrupt, got %v", err)
 	}
 }

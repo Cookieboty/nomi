@@ -87,3 +87,42 @@ func TestObservedRuntimeThrottlesThinkingTraceAndFlushesToolTraceImmediately(t *
 		t.Fatalf("throttled streamCalls after window = %d, want 2", got)
 	}
 }
+
+type steerScriptRuntime struct {
+	stubLostRuntime
+	ok         bool
+	refuseType bool
+	delivered  []string
+}
+
+func (s *steerScriptRuntime) Capabilities() cr.Capabilities {
+	return cr.Capabilities{Steer: true}
+}
+
+func (s *steerScriptRuntime) Steer(_ context.Context, _ cr.AttemptToken, text string) (bool, error) {
+	s.delivered = append(s.delivered, text)
+	return s.ok, nil
+}
+
+func TestObservedRuntimeSteerForwardsAndPublishes(t *testing.T) {
+	var changed atomic.Int32
+	rt := &steerScriptRuntime{ok: true}
+	obs := &observedRuntime{Runtime: rt, notify: func() { changed.Add(1) }}
+	tok := cr.AttemptToken{ConversationID: "c", AttemptID: "a2", Generation: 2}
+	accepted, err := obs.Steer(context.Background(), tok, "补充")
+	if err != nil || !accepted || len(rt.delivered) != 1 || changed.Load() != 1 {
+		t.Fatalf("accepted steer: ok=%v err=%v calls=%d changed=%d", accepted, err, len(rt.delivered), changed.Load())
+	}
+	// A native refusal is still a product-visible outcome (queued instead):
+	// push so the trail / queue state stays in sync, but report accepted=false.
+	rt.ok = false
+	accepted, err = obs.Steer(context.Background(), tok, "插不进去")
+	if err != nil || accepted {
+		t.Fatalf("refused steer: ok=%v err=%v", accepted, err)
+	}
+	// A runtime without the optional interface is rejected, never silently OK.
+	plain := &observedRuntime{Runtime: stubLostRuntime{}}
+	if ok, err := plain.Steer(context.Background(), tok, "x"); ok || err == nil {
+		t.Fatalf("non-steerable runtime accepted: ok=%v err=%v", ok, err)
+	}
+}

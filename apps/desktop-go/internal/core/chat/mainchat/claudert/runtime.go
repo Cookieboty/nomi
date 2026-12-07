@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
@@ -257,9 +259,12 @@ func (r *Runtime) Capabilities() cr.Capabilities {
 		mcpBridge = cr.BridgeState{Status: "bridged", Detail: "Only Nomi computer-use MCP server attached; user MCP settings remain isolated"}
 	}
 	return cr.Capabilities{
-		Resume:          true,
-		Cancel:          true,
-		Approval:        true,
+		Resume:   true,
+		Cancel:   true,
+		Approval: true,
+		// Claude Code buffers user frames (WriteUser) and merges them at its
+		// next checkpoint, so an insert never has to wait for a tool start.
+		Steer:           true,
 		PermissionModes: PermissionModes(),
 		Budget:          cr.DefaultHandoffBudget,
 		RequestBudget:   cr.DefaultStreamRequestBudget,
@@ -736,6 +741,67 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	w.mu.Unlock()
 	return cr.ErrStaleEvent
 }
+
+// Steer queues one user message into the Claude Code inner queue (WriteUser)
+// while the current turn is still running; the CLI merges it at its next
+// checkpoint. Delivery evidence is the "interject" trace entry queued below,
+// appended only after WriteUser accepted the frame.
+func (r *Runtime) Steer(ctx context.Context, token cr.AttemptToken, text string) (bool, error) {
+	return r.SteerWithOptions(ctx, token, text, cr.SteerOptions{})
+}
+
+// SteerWithOptions is Steer with intent: a silent injection joins the turn but
+// is not recorded as a user interject.
+func (r *Runtime) SteerWithOptions(ctx context.Context, token cr.AttemptToken, text string, opts cr.SteerOptions) (bool, error) {
+	if r == nil || ctx == nil || ctx.Err() != nil || strings.TrimSpace(text) == "" || !utf8.ValidString(text) {
+		return false, nil
+	}
+	r.mu.Lock()
+	closed := r.closed
+	w := r.worker
+	owns := r.token == token
+	r.mu.Unlock()
+	if closed || w == nil || !owns {
+		return false, nil
+	}
+	w.mu.Lock()
+	t := w.active
+	if w.failure != "" || w.stopped || t == nil || t.request.Token != token || t.terminal || w.driver == nil || w.driver.Closed() {
+		w.mu.Unlock()
+		return false, nil
+	}
+	drv := w.driver
+	w.mu.Unlock()
+	p := drv.Steer(text)
+	if p == nil {
+		return false, nil
+	}
+	ok, err := p.Wait()
+	if err != nil || !ok {
+		return false, nil
+	}
+	if opts.Silent {
+		return true, nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.active != t || t.terminal || w.failure != "" {
+		return false, nil
+	}
+	tr := event(t, cr.EventTrace)
+	tr.Trace = &cr.TraceEntry{
+		ID:      "interject-" + strconv.FormatInt(time.Now().UnixMilli(), 36),
+		Kind:    "interject",
+		Summary: text,
+		Status:  "start",
+		At:      time.Now().UnixMilli(),
+	}
+	if failure := w.queueLocked(tr); failure != "" {
+		return false, errors.New(failure)
+	}
+	return true, nil
+}
+
 func (r *Runtime) close() {
 	r.titleMu.Lock()
 	r.onTitle = nil

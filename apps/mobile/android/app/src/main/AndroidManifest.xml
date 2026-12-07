@@ -62,6 +62,15 @@
             android:name=".KeepAliveService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
+        <!-- Survives MainActivity destruction so notification Approve/Reject is not a no-op (B2). -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="agents.nomi.nomi_mobile.ACTION_APPROVE"/>
+                <action android:name="agents.nomi.nomi_mobile.ACTION_REJECT"/>
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <!-- app_links handles the pairing link; keep Flutter's router from also grabbing it -->

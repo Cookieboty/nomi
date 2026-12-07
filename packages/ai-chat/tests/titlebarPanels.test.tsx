@@ -558,7 +558,8 @@ it('顶栏不再承载中栏面板（centerOpen 恒为 false），固定控件�
   expect(railToggleZ).toBeLessThan(windowControlsZ);
 
   // 胶囊在侧栏内部，靠 .topPill 自己的层级压在会话列表之上（不再和窗口按钮抢顶栏那一行）
-  const sidebarCss = readCss('src/components/Sidebar/index.module.css');
+  // 顶部胶囊的样式已随行状态一起拆到 Sidebar/rows.module.css（#503，index.module.css 超过 1200 行上限）
+  const sidebarCss = readCss('src/components/Sidebar/rows.module.css');
   const pillZ = /z-index:\s*(\d+)/.exec(
     /(?:^|\})\s*\.topPill\s*\{([^}]*)\}/.exec(sidebarCss)?.[1] ?? '',
   );
