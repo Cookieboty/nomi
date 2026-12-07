@@ -308,9 +308,21 @@ describe('Nomi model chip', () => {
   });
 
   it('认不出模型厂商时与 CLI 一样回退到供应商品牌，文字仍只有模型名', async () => {
-    const r = setup('amux/custom/model');
-    await waitFor(() => expect(r.chip().textContent).toBe('custom/model'));
-    expect(r.chip().querySelector('[data-brand="amux"]')).toBeTruthy();
+    const { syncRuntimeBrandIcons } = await import('@nomi-ai/ui');
+    syncRuntimeBrandIcons([
+      {
+        brand: 'amux',
+        svg: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>',
+        mono: true,
+      },
+    ]);
+    try {
+      const r = setup('amux/custom/model');
+      await waitFor(() => expect(r.chip().textContent).toBe('custom/model'));
+      expect(r.chip().querySelector('[data-brand="amux"]')).toBeTruthy();
+    } finally {
+      syncRuntimeBrandIcons([]);
+    }
   });
 
   it('环境变量锁定时只显示实际模型名并保持禁用', async () => {

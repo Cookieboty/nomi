@@ -12,15 +12,15 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions/plugins"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -89,6 +89,7 @@ type ConfirmBroker interface {
 type Deps struct {
 	Root         string
 	SkillsRoot   string
+	PluginsRoot  string
 	Logger       deps.Logger
 	Desktop      deps.Audit
 	Confirm      ConfirmBroker
@@ -186,6 +187,7 @@ type Service struct {
 	rawTools     map[string]ToolDef
 	migrateCache map[string]any
 	migrateProj  string
+	plugins      *plugins.Service
 }
 
 func New(d Deps) *Service {
@@ -209,6 +211,7 @@ func New(d Deps) *Service {
 	if !st.Seeded {
 		s.seedSkills()
 	}
+	s.initPlugins()
 	return s
 }
 
@@ -1740,37 +1743,4 @@ func (s *Service) importSkillCandidate(c *SkillCandidate, action string) (string
 	s.delDisabled(name)
 	s.saveSkillState()
 	return name, true, nil
-}
-
-func readAll(f *os.File) ([]byte, error) {
-	var b bytes.Buffer
-	_, err := b.ReadFrom(f)
-	return b.Bytes(), err
-}
-
-var (
-	feNotFound = regexp.MustCompile(`(?i)ENOENT|not found|spawn`)
-	feConn     = regexp.MustCompile(`(?i)ECONNREFUSED|fetch failed|ENOTFOUND`)
-	feAuth     = regexp.MustCompile(`(?i)401|403|unauthori[sz]ed`)
-	feTimeout  = regexp.MustCompile(`(?i)timeout|timed out`)
-)
-
-func friendlyKnown(err error) bool {
-	m := err.Error()
-	return feConn.MatchString(m) || feAuth.MatchString(m) || feTimeout.MatchString(m)
-}
-
-func FriendlyError(err error) string {
-	m := err.Error()
-	switch {
-	case feNotFound.MatchString(m):
-		return T("electron.common.failed-to-start-command-not-found-make-sure", deps.Slice0(m, 120))
-	case feConn.MatchString(m):
-		return T("electron.common.can-t-reach-the-server", deps.Slice0(m, 120))
-	case feAuth.MatchString(m):
-		return T("electron.common.the-server-refused-access-check-the-token-authorization")
-	case feTimeout.MatchString(m):
-		return T("electron.common.connection-timed-out")
-	}
-	return deps.Slice0(m, 200)
 }

@@ -234,17 +234,21 @@ describe('AiSettingsSection RoutingTab & RunnerModelPicker & ModelsPage', () => 
     expect(r.queryByTestId('runner-picker-effort-group')).toBeNull();
     fireEvent.click(r.getByTestId('runner-picker-cancel'));
 
-    // 打开编辑低成本预设（初始为非推理 deepseek-chat）：内嵌展示无思考深度提示；切换到 deepseek-reasoner 动态出现档位
+    // 打开编辑低成本预设（初始为已有第三方组合 deep/deepseek-chat）：自动恢复展开 deep 供应商且模型列表可见；切换到 deepseek-reasoner 动态出现档位
     fireEvent.click(r.getByTestId('routing-preset-edit-low'));
     await r.findByTestId('runner-model-picker');
     expect(r.getByTestId('runner-picker-local')).toBeTruthy();
     expect(r.queryByTestId('runner-picker-official-default')).toBeNull();
     await waitFor(() => expect(r.getByTestId('runner-picker-official-acct-work')).toBeTruthy());
+    expect(r.getByTestId('runner-picker-tp-provider-deep').getAttribute('data-selected')).toBe(
+      'true',
+    );
+    expect(r.getByTestId('runner-picker-tp-panel')).toBeTruthy();
     expect(r.getByTestId('runner-picker-tp-picker-menu')).toBeTruthy();
     expect(r.getByTestId('runner-picker-effort-unavailable')).toBeTruthy();
     expect(r.queryByTestId('runner-picker-effort-low')).toBeNull();
 
-    // 切换到既无本机登录也无官方账号的 codex：隐藏本机/官方账号选项，自动落到第三方
+    // 切换到既无本机登录也无官方账号的 codex：隐藏本机/官方账号选项，自动落到第三方但先选供应商、不直接展开模型长列表
     fireEvent.click(r.getByTestId('runner-picker-cli-codex'));
     await waitFor(() => {
       expect(r.queryByTestId('runner-picker-local')).toBeNull();
@@ -264,8 +268,9 @@ describe('AiSettingsSection RoutingTab & RunnerModelPicker & ModelsPage', () => 
     expect(r.queryByTestId('runner-picker-local')).toBeNull();
     expect(r.queryByTestId('runner-picker-official-default')).toBeNull();
 
-    // 切回 claude，先选支持 4 档思考深度的 deepseek-reasoner，再测试切回不支持的 deepseek-chat 后不会残留旧档位，最终切回 deepseek-reasoner 选 low 保存
+    // 切回 claude，先点开 deep 供应商再选支持 4 档思考深度的 deepseek-reasoner，再测试切回不支持的 deepseek-chat 后不会残留旧档位，最终切回 deepseek-reasoner 选 low 保存
     fireEvent.click(r.getByTestId('runner-picker-cli-claude'));
+    fireEvent.click(await r.findByTestId('runner-picker-tp-provider-deep'));
     fireEvent.click(await r.findByTestId('runner-picker-tp-deep/deepseek-reasoner'));
     await waitFor(() => expect(r.getByTestId('runner-picker-effort-xhigh')).toBeTruthy());
     fireEvent.click(r.getByTestId('runner-picker-effort-low'));
@@ -582,10 +587,15 @@ describe('AiSettingsSection RoutingTab & RunnerModelPicker & ModelsPage', () => 
       '__default_nomi__',
     );
 
-    // 打开新增预设弹窗并切换至 codex：在无主模型时自动优先选中 GPT 次顶级 amux/gpt-6.1-sol
+    // 打开新增预设弹窗并切换至 codex：未选第三方供应商前不展示模型长列表且不可直接确认；先选 amux 供应商再展开其模型列表并选择 gpt-6.1-sol
     fireEvent.click(r.getByTestId('routing-preset-add'));
     await r.findByTestId('runner-model-picker');
     fireEvent.click(r.getByTestId('runner-picker-cli-codex'));
+    expect(r.queryByTestId('runner-picker-tp-panel')).toBeNull();
+    expect((r.getByTestId('runner-picker-confirm') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await r.findByTestId('runner-picker-tp-provider-amux'));
+    expect(r.getByTestId('runner-picker-tp-panel')).toBeTruthy();
+    fireEvent.click(await r.findByTestId('runner-picker-tp-amux/gpt-6.1-sol'));
     const selectedBar = await waitFor(() => r.getByTestId('runner-picker-tp-selected'));
     expect(selectedBar.textContent).toContain('gpt-6.1-sol');
   });

@@ -383,6 +383,156 @@ func TestDiscoverCodexFallbacksToLocalModelsCache(t *testing.T) {
 	}
 }
 
+func TestDiscoverCodexAppServerModelList(t *testing.T) {
+	tmp := t.TempDir()
+	cfg := filepath.Join(tmp, "config.toml")
+	if err := os.WriteFile(cfg, []byte("model = \"gpt-6.1-sol\"\nmodel_reasoning_effort = \"xhigh\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var spawnedArgs []string
+	var initializedSeen bool
+	var mu sync.Mutex
+
+	cat, err := DiscoverModels("codex", ModelDiscoveryDeps{
+		CodexConfigPath: cfg,
+		Spawn: func(backend string, args []string) clisdk.ChildLike {
+			mu.Lock()
+			spawnedArgs = append([]string{}, args...)
+			mu.Unlock()
+			return newFakeChild(func(c *fakeChild, chunk string) {
+				for _, line := range strings.Split(strings.TrimSpace(chunk), "\n") {
+					v, err := util.ParseString(line)
+					if err != nil {
+						continue
+					}
+					m, _ := v.(*util.Obj)
+					if m == nil {
+						continue
+					}
+					method, _ := m.Get("method").(string)
+					idF, hasID := m.Get("id").(float64)
+					if method == "initialized" {
+						mu.Lock()
+						initializedSeen = true
+						mu.Unlock()
+						continue
+					}
+					if !hasID {
+						continue
+					}
+					switch method {
+					case "initialize":
+						c.emitStdout(util.Stringify(util.NewObj("jsonrpc", "2.0", "id", idF, "result", util.NewObj("userAgent", "codex-app"))) + "\n")
+					case "model/list":
+						params, _ := m.Get("params").(*util.Obj)
+						cursor, _ := params.Get("cursor").(string)
+						if cursor == "" {
+							c.emitStdout(util.Stringify(util.NewObj("jsonrpc", "2.0", "id", idF, "result", util.NewObj(
+								"data", []any{
+									util.NewObj(
+										"id", "gpt-6-hidden",
+										"model", "gpt-6-hidden",
+										"displayName", "Hidden",
+										"hidden", true,
+									),
+									util.NewObj(
+										"id", "gpt-6.1-sol",
+										"model", "gpt-6.1-sol",
+										"displayName", "GPT-6.1 Sol",
+										"hidden", false,
+										"defaultReasoningEffort", "medium",
+										"supportedReasoningEfforts", []any{
+											util.NewObj("reasoningEffort", "medium"),
+											util.NewObj("reasoningEffort", "xhigh"),
+										},
+										"inputModalities", []any{"text", "image"},
+									),
+								},
+								"nextCursor", "page-2",
+							))) + "\n")
+						} else if cursor == "page-2" {
+							c.emitStdout(util.Stringify(util.NewObj("jsonrpc", "2.0", "id", idF, "result", util.NewObj(
+								"data", []any{
+									util.NewObj(
+										"id", "gpt-6.2-sol",
+										"model", "gpt-6.2-sol",
+										"displayName", "GPT-6.2 Sol",
+										"hidden", false,
+										"isDefault", true,
+										"defaultReasoningEffort", "high",
+										"supportedReasoningEfforts", []any{
+											util.NewObj("reasoningEffort", "low"),
+											util.NewObj("reasoningEffort", "high"),
+										},
+									),
+								},
+								"nextCursor", nil,
+							))) + "\n")
+						}
+					}
+				}
+			}, nil, nil)
+		},
+	})
+	if err != nil {
+		t.Fatalf("DiscoverModels(codex) error = %v", err)
+	}
+	if !slices.Contains(spawnedArgs, "app-server") {
+		t.Fatalf("expected app-server spawn args, got %#v", spawnedArgs)
+	}
+	mu.Lock()
+	initOK := initializedSeen
+	mu.Unlock()
+	if !initOK {
+		t.Fatal("expected initialized notification before model/list")
+	}
+	models, _ := cat.Get("models").([]any)
+	if len(models) != 2 {
+		t.Fatalf("expected 2 visible models after pagination, got %d (%s)", len(models), util.Stringify(cat))
+	}
+	m0 := models[0].(*util.Obj)
+	m1 := models[1].(*util.Obj)
+	if m0.Get("id") != "gpt-6.1-sol" || m0.Get("label") != "GPT-6.1 Sol" || m0.Get("vision") != true || m1.Get("id") != "gpt-6.2-sol" {
+		t.Fatalf("unexpected parsed models: %s", util.Stringify(cat))
+	}
+	dm, _ := cat.Get("defaultModel").(*util.Obj)
+	if dm == nil || dm.Get("id") != "gpt-6.1-sol" || dm.Get("defaultEffort") != "xhigh" {
+		t.Fatalf("expected config.toml override defaultModel gpt-6.1-sol/xhigh, got %s", util.Stringify(cat))
+	}
+}
+
+func TestDiscoverCodexAppServerFallsBackToDebugModels(t *testing.T) {
+	var spawns [][]string
+	var mu sync.Mutex
+	cat, err := DiscoverModels("codex", ModelDiscoveryDeps{
+		Spawn: func(backend string, args []string) clisdk.ChildLike {
+			mu.Lock()
+			spawns = append(spawns, append([]string{}, args...))
+			mu.Unlock()
+			if slices.Contains(args, "app-server") {
+				return newFakeChild(func(c *fakeChild, chunk string) {
+					c.emitStderr("app-server model/list unsupported")
+					c.emitClose(1)
+				}, nil, nil)
+			}
+			return newFakeChild(nil, func(c *fakeChild) {
+				c.emitStdout(`{"models":[{"slug":"gpt-6-sol","display_name":"GPT-6 Sol","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}`)
+				c.emitClose(0)
+			}, nil)
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected debug models fallback, got error: %v", err)
+	}
+	if len(spawns) != 2 || !slices.Contains(spawns[0], "app-server") || !slices.Equal(spawns[1], []string{"debug", "models"}) {
+		t.Fatalf("unexpected spawn sequence: %#v", spawns)
+	}
+	models, _ := cat.Get("models").([]any)
+	if len(models) != 1 || models[0].(*util.Obj).Get("id") != "gpt-6-sol" {
+		t.Fatalf("unexpected fallback catalog: %s", util.Stringify(cat))
+	}
+}
+
 func TestDiscoverModelsViaAcpCloseTimeoutIsShort(t *testing.T) {
 	t0 := time.Now()
 	timeoutMs := 5_000

@@ -86,7 +86,14 @@ func (o *Orchestrator) ModelCatalogFor(backend string, refresh bool, source stri
 					if b == "grok" && len(args) > 0 && args[0] == "models" {
 						extraArgs = nil
 					}
-					cmd, full := bin, append(append(prefix, args...), extraArgs...)
+					var full []string
+					if b == "codex" {
+						// Codex 的 -c 等全局参数必须放在 app-server / debug models 子命令之前
+						full = append(append(append([]string{}, prefix...), extraArgs...), args...)
+					} else {
+						full = append(append(append([]string{}, prefix...), args...), extraArgs...)
+					}
+					cmd := bin
 					if useNode {
 						cmd, full = nodeExecPath(), append([]string{bin}, full...)
 					}

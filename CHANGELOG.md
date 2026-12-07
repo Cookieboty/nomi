@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Features
 
+- **plugins:** move third-party model providers into plugin marketplace and add sponsored slots (新增插件市场架构、迁出三方聚合预设并支持赞助扩展位) (`@nomi-ai/contract` minor, `@nomi-ai/ui` minor, `@nomi-ai/i18n` minor)
 - **sidebar:** global Pinned section, clearer live/unread states, manual mark read/unread (#503 / 侧栏全局「已置顶」分区、运行与未读状态更醒目、手动标记已读/未读) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
 
 ### Fixes

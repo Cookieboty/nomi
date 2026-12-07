@@ -80,6 +80,9 @@ jobs:
           node scripts/character/check.mjs characters/test-dummy
           node scripts/character/check.mjs examples/static-demo.pack
 
+      - name: Plugin catalog contract
+        run: pnpm plugins:check
+
       - name: Frontend architecture check (file budgets and registered exceptions)
         run: pnpm check:frontend
 

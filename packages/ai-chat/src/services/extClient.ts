@@ -113,6 +113,38 @@ export const SCOPE_LABEL: Record<MigrateScope, string> = {
   project: 'ui.slash-commands.project',
 };
 
+export type PluginKind = 'model-provider';
+export type PluginTier = 'official' | 'verified' | 'community' | 'local';
+
+export interface PluginCatalogItem {
+  id: string;
+  kind: PluginKind;
+  tier: PluginTier;
+  source: string;
+  name: string;
+  description: string;
+  hint?: string;
+  version: string;
+  author: string;
+  license: string;
+  homepage?: string;
+  repo?: string;
+  commit?: string;
+  iconSvg?: string;
+  iconMono: boolean;
+  keywords?: string[];
+  installed: boolean;
+  enabled: boolean;
+  installedVersion?: string;
+  updateAvailable: boolean;
+}
+
+export interface PluginCatalogState {
+  items: PluginCatalogItem[];
+  fetchedAt?: number;
+  catalogUrl: string;
+}
+
 export const TRUST_LABEL: Record<Trust, string> = {
   ask: 'ui.chat-settings.confirm-every-time',
   'read-auto': 'ui.chat-settings.auto-for-read-only-confirm-others',
@@ -173,6 +205,13 @@ export const extClient = {
       return '';
     }
   },
+  pluginCatalog: () => call<PluginCatalogState>(() => api.ext.pluginCatalog()),
+  pluginRefreshCatalog: () => call<PluginCatalogState>(() => api.ext.pluginRefreshCatalog()),
+  pluginInstall: (id: string) => call<PluginCatalogItem>(() => api.ext.pluginInstall({ id })),
+  pluginImportLocal: () => call<PluginCatalogItem | null>(() => api.ext.pluginImportLocal()),
+  pluginToggle: (id: string, enabled: boolean) =>
+    call<boolean>(() => api.ext.pluginToggle({ id, enabled })),
+  pluginUninstall: (id: string) => call<boolean>(() => api.ext.pluginUninstall({ id })),
   onChanged: (fn: () => void) =>
     hasTransport() ? api.on('ext.changed', () => fn()) : () => undefined,
 };

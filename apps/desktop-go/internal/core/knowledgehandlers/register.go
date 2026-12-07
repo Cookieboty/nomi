@@ -1,4 +1,4 @@
-// Package knowledgehandlers 把知识库 / 记忆 / 定时 / 本地模型 / 导出 / 扩展 / 任务 / 连接的 114 个契约过程
+// Package knowledgehandlers 把知识库 / 记忆 / 定时 / 本地模型 / 导出 / 扩展 / 任务 / 连接的 120 个契约过程
 // 经 contract.CallTyped 挂到 Router（契约 knowledge / tasks / connections 域）。
 package knowledgehandlers
 
@@ -688,4 +688,5 @@ func registerKnowledgeCore(r *contract.Router, sv Services) {
 		}
 		return s.MigrateImport(ctx, items)
 	}))
+	installPlugins(r, sv.Ext)
 }

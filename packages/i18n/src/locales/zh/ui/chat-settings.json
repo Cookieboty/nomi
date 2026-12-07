@@ -424,7 +424,7 @@
   "ui.chat-settings.mobile-relay-url-invalid": "中继地址必须是 wss:// 开头的地址（ws:// 只能用于本机测试），不能带用户名、密码、查询参数或 #。",
   "ui.chat-settings.mobile-relay-url-label": "中继服务器地址",
   "ui.chat-settings.mobile-topbar-android-only": "目前仅支持 Android，暂不支持 iOS",
-  "ui.chat-settings.mobile-topbar-click-hint": "点击图标前往实验性功能",
+  "ui.chat-settings.mobile-topbar-open-experimental": "前往实验性功能",
   "ui.chat-settings.mobile-topbar-label": "手机客户端（点击打开实验性功能）",
   "ui.chat-settings.mobile-topbar-open-release": "打开下载页",
   "ui.chat-settings.mobile-topbar-qr-alt": "下载最新 Android APK 安装包的二维码",

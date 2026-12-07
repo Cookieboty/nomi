@@ -13,33 +13,67 @@ import (
 
 const maxSafeInt = 9007199254740991
 
-// ParseModels：解析模型列表（configModel/configEffort 原样传入 any）。
+// ParseModels：解析模型列表（兼容 debug models / models_cache.json 与 app-server model/list；configModel/configEffort 原样传入 any）。
 func ParseModels(json any, configModel, configEffort any) *util.Obj {
-	raw, _ := sh.AsObj(json).Get("models").([]any)
+	root := sh.AsObj(json)
+	raw, _ := root.Get("models").([]any)
+	if len(raw) == 0 {
+		raw, _ = root.Get("data").([]any)
+	}
 	type row struct {
-		m        *util.Obj
-		efforts  []string
-		priority float64
+		m         *util.Obj
+		efforts   []string
+		priority  float64
+		isDefault bool
 	}
 	rows := []row{}
 	for _, item := range raw {
 		o := sh.AsObj(item)
 		id, ok := sh.AsStr(o.Get("slug"))
+		if !ok {
+			id, ok = sh.AsStr(o.Get("model"))
+		}
+		if !ok {
+			id, ok = sh.AsStr(o.Get("id"))
+		}
 		if !ok || (o.Has("visibility") && o.Get("visibility") != "list") {
 			continue
 		}
+		if hidden, _ := o.Get("hidden").(bool); hidden {
+			continue
+		}
 		levels, _ := o.Get("supported_reasoning_levels").([]any)
+		if len(levels) == 0 {
+			levels, _ = o.Get("supportedReasoningEfforts").([]any)
+		}
 		eff := make([]any, len(levels))
 		for i, l := range levels {
-			eff[i] = sh.AsObj(l).Get("effort")
+			lo := sh.AsObj(l)
+			ev := lo.Get("effort")
+			if ev == nil || ev == util.Undefined {
+				ev = lo.Get("reasoningEffort")
+			}
+			eff[i] = ev
 		}
 		efforts := clisdk.NormalizeEfforts(eff)
-		m := util.NewObj("id", id, "label", sh.AsStrV(o.Get("display_name")), "description", sh.AsStrV(o.Get("description")),
+		label := sh.AsStrV(o.Get("display_name"))
+		if sh.IsUndef(label) {
+			label = sh.AsStrV(o.Get("displayName"))
+		}
+		m := util.NewObj("id", id, "label", label, "description", sh.AsStrV(o.Get("description")),
 			"reasoning", len(efforts) > 0, "efforts", sh.StrsAny(efforts))
-		if d := o.Get("default_reasoning_level"); clisdk.IsReasoningEffort(d) {
+		d := o.Get("default_reasoning_level")
+		if d == nil || d == util.Undefined {
+			d = o.Get("defaultReasoningEffort")
+		}
+		if clisdk.IsReasoningEffort(d) {
 			m.Set("defaultEffort", d)
 		}
-		if mods, ok := o.Get("input_modalities").([]any); ok {
+		mods, hasMods := o.Get("input_modalities").([]any)
+		if !hasMods {
+			mods, hasMods = o.Get("inputModalities").([]any)
+		}
+		if hasMods {
 			vision := false
 			for _, x := range mods {
 				if x == "image" {
@@ -57,7 +91,8 @@ func ParseModels(json any, configModel, configEffort any) *util.Obj {
 		case int64:
 			p = float64(n)
 		}
-		rows = append(rows, row{m, efforts, p})
+		isDef, _ := o.Get("isDefault").(bool)
+		rows = append(rows, row{m, efforts, p, isDef})
 	}
 	// Array.prototype.sort 稳定；比较器返回 NaN 视为 0。
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -73,15 +108,26 @@ func ParseModels(json any, configModel, configEffort any) *util.Obj {
 	if s, ok := configModel.(string); ok {
 		cfg = util.JSTrim(s)
 	}
+	applyEffort := func(r row) any {
+		if clisdk.IsReasoningEffort(configEffort) && sh.HasStr(r.efforts, configEffort) {
+			cp := r.m.Clone()
+			cp.Set("defaultEffort", configEffort)
+			return cp
+		}
+		return r.m
+	}
 	if cfg != "" {
 		for _, r := range rows {
 			if r.m.Get("id") == cfg {
-				def = r.m
-				if clisdk.IsReasoningEffort(configEffort) && sh.HasStr(r.efforts, configEffort) {
-					cp := r.m.Clone()
-					cp.Set("defaultEffort", configEffort)
-					def = cp
-				}
+				def = applyEffort(r)
+				break
+			}
+		}
+	}
+	if def == nil {
+		for _, r := range rows {
+			if r.isDefault {
+				def = applyEffort(r)
 				break
 			}
 		}

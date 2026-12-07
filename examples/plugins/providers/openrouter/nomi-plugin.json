@@ -1,0 +1,44 @@
+{
+  "manifestVersion": 1,
+  "id": "openrouter",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "name": "OpenRouter",
+  "description": "Unified model gateway with access to hundreds of models through one API key.",
+  "author": "OpenRouter",
+  "license": "MIT",
+  "homepage": "https://openrouter.ai",
+  "locales": {
+    "zh": {
+      "name": "OpenRouter",
+      "description": "聚合多模型厂商接口，使用一个 Key 调度数百个模型。",
+      "hint": "openrouter.ai · 用「获取模型」选择"
+    },
+    "en": {
+      "name": "OpenRouter",
+      "description": "Unified model gateway with access to hundreds of models through one API key.",
+      "hint": "openrouter.ai · Use the model list to choose"
+    }
+  },
+  "icon": {
+    "file": "icon.svg",
+    "mono": true
+  },
+  "provider": {
+    "protocol": "openai-chat",
+    "baseURL": "https://openrouter.ai/api/v1",
+    "urls": {
+      "chat": "https://openrouter.ai/api/v1",
+      "responses": "https://openrouter.ai/api/v1",
+      "messages": "https://openrouter.ai/api"
+    },
+    "requiresApiKey": true,
+    "modelsEndpoint": true,
+    "apiKeyUrl": "https://openrouter.ai/keys",
+    "docsUrl": "https://openrouter.ai/docs/api/api-reference/models/get-models",
+    "keywords": ["openrouter", "aggregator", "gateway"],
+    "defaultModel": "",
+    "models": [],
+    "hosts": ["openrouter.ai"]
+  }
+}

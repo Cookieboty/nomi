@@ -54,7 +54,13 @@ export type { SettingsGroupProps, SettingRowProps } from './Settings';
 export type { SectionTitleProps } from './SectionTitle';
 export { Notice } from './Notice';
 export type { NoticeProps } from './Notice';
-export { BrandIcon, hasBrandIcon } from './BrandIcon';
+export {
+  BrandIcon,
+  hasBrandIcon,
+  isSafeBrandSvg,
+  registerRuntimeBrandIcon,
+  syncRuntimeBrandIcons,
+} from './BrandIcon';
 export { ENDPOINT_GLYPHS, ENDPOINT_COLOR as ENDPOINT_BRAND_COLOR } from './brand/endpointGlyphs';
 export type { EndpointGlyph, EndpointGlyphKey, GlyphPath } from './brand/endpointGlyphs';
 export type { BrandIconProps } from './BrandIcon';

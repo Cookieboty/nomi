@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 557：mutation 400 / query 152 / stream 5
+// 合计 563：mutation 405 / query 153 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -201,6 +201,12 @@ var Procedures = []Procedure{
 	{Name: "ext.mcpUpsert", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ext.migrateImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.migrateScan", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginCatalog", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginImportLocal", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginInstall", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginRefreshCatalog", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginToggle", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginUninstall", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillGet", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillOpen", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -873,6 +879,12 @@ var ProcExtMcpToggle = CallSpec[ExtMcpToggleInputT, ExtMcpToggleOutputT]{Name: "
 var ProcExtMcpUpsert = CallSpec[ExtMcpUpsertInputT, ExtMcpUpsertOutputT]{Name: "ext.mcpUpsert"}
 var ProcExtMigrateImport = CallSpec[ExtMigrateImportInputT, ExtMigrateImportOutputT]{Name: "ext.migrateImport"}
 var ProcExtMigrateScan = CallSpec[ExtMigrateScanInputT, ExtMigrateScanOutputT]{Name: "ext.migrateScan"}
+var ProcExtPluginCatalog = CallSpec[ExtPluginCatalogInputT, ExtPluginCatalogOutputT]{Name: "ext.pluginCatalog"}
+var ProcExtPluginImportLocal = CallSpec[ExtPluginImportLocalInputT, ExtPluginImportLocalOutputT]{Name: "ext.pluginImportLocal"}
+var ProcExtPluginInstall = CallSpec[ExtPluginInstallInputT, ExtPluginInstallOutputT]{Name: "ext.pluginInstall"}
+var ProcExtPluginRefreshCatalog = CallSpec[ExtPluginRefreshCatalogInputT, ExtPluginRefreshCatalogOutputT]{Name: "ext.pluginRefreshCatalog"}
+var ProcExtPluginToggle = CallSpec[ExtPluginToggleInputT, ExtPluginToggleOutputT]{Name: "ext.pluginToggle"}
+var ProcExtPluginUninstall = CallSpec[ExtPluginUninstallInputT, ExtPluginUninstallOutputT]{Name: "ext.pluginUninstall"}
 var ProcExtSkillGet = CallSpec[ExtSkillGetInputT, ExtSkillGetOutputT]{Name: "ext.skillGet"}
 var ProcExtSkillImport = CallSpec[ExtSkillImportInputT, ExtSkillImportOutputT]{Name: "ext.skillImport"}
 var ProcExtSkillOpen = CallSpec[ExtSkillOpenInputT, ExtSkillOpenOutputT]{Name: "ext.skillOpen"}
@@ -1433,6 +1445,12 @@ var SpecNames = map[string]string{
 	"ProcExtMcpUpsert":                     "ext.mcpUpsert",
 	"ProcExtMigrateImport":                 "ext.migrateImport",
 	"ProcExtMigrateScan":                   "ext.migrateScan",
+	"ProcExtPluginCatalog":                 "ext.pluginCatalog",
+	"ProcExtPluginImportLocal":             "ext.pluginImportLocal",
+	"ProcExtPluginInstall":                 "ext.pluginInstall",
+	"ProcExtPluginRefreshCatalog":          "ext.pluginRefreshCatalog",
+	"ProcExtPluginToggle":                  "ext.pluginToggle",
+	"ProcExtPluginUninstall":               "ext.pluginUninstall",
 	"ProcExtSkillGet":                      "ext.skillGet",
 	"ProcExtSkillImport":                   "ext.skillImport",
 	"ProcExtSkillOpen":                     "ext.skillOpen",

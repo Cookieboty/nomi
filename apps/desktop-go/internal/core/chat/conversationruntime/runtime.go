@@ -83,7 +83,7 @@ type Capabilities struct {
 	Approval        bool
 	// Steer: a user message can join the running attempt (recorded as an
 	// interject) instead of waiting for the turn to end.
-	Steer           bool
+	Steer           bool `json:"Steer,omitempty"`
 	Attachments     bool
 	PermissionModes []string
 	Budget          ByteBudget

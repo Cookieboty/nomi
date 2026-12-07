@@ -16,7 +16,7 @@ import {
 } from '../../services/gatewayClient';
 import type { Protocol, ProviderPreset } from '../../services/providerClient';
 
-export type PresetGroup = 'vendor' | 'platform' | 'local';
+export type PresetGroup = 'sponsored' | 'vendor' | 'plugin' | 'local';
 
 const PROTOCOL_WIRE: Record<Protocol, Wire> = {
   anthropic: 'messages',
@@ -58,9 +58,11 @@ export const recommendedOf = (p: ProviderPreset | null): string[] =>
 export const groupOf = (p: ProviderPreset): PresetGroup =>
   !p.requiresApiKey && isPrivateUrl(p.baseURL)
     ? 'local'
-    : p.category === 'platform'
-      ? 'platform'
-      : 'vendor';
+    : p.sponsored || p.tier === 'sponsored'
+      ? 'sponsored'
+      : p.pluginId || p.tier === 'plugin' || p.category === 'platform'
+        ? 'plugin'
+        : 'vendor';
 
 /** 探测结果 → 模型行：有模型列表用列表，否则用预设推荐 + 测试模型 */
 export function modelRows(

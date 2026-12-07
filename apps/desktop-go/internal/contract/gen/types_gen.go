@@ -15145,6 +15145,473 @@ func (x ExtMigrateScanOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// ExtPluginCatalogOutputItemsItemKind 枚举：model-provider
+type ExtPluginCatalogOutputItemsItemKind = string
+
+const (
+	ExtPluginCatalogOutputItemsItemKindModelProvider ExtPluginCatalogOutputItemsItemKind = "model-provider"
+)
+
+// ExtPluginCatalogOutputItemsItemTier 枚举：official | verified | community | local
+type ExtPluginCatalogOutputItemsItemTier = string
+
+const (
+	ExtPluginCatalogOutputItemsItemTierOfficial  ExtPluginCatalogOutputItemsItemTier = "official"
+	ExtPluginCatalogOutputItemsItemTierVerified  ExtPluginCatalogOutputItemsItemTier = "verified"
+	ExtPluginCatalogOutputItemsItemTierCommunity ExtPluginCatalogOutputItemsItemTier = "community"
+	ExtPluginCatalogOutputItemsItemTierLocal     ExtPluginCatalogOutputItemsItemTier = "local"
+)
+
+type ExtPluginCatalogOutputItemsItem struct {
+	Id               string                              `json:"id"`
+	Kind             ExtPluginCatalogOutputItemsItemKind `json:"kind"`
+	Tier             ExtPluginCatalogOutputItemsItemTier `json:"tier"`
+	Source           string                              `json:"source"`
+	Name             string                              `json:"name"`
+	Description      string                              `json:"description"`
+	Hint             *string                             `json:"hint,omitempty"`
+	Version          string                              `json:"version"`
+	Author           string                              `json:"author"`
+	License          string                              `json:"license"`
+	Homepage         *string                             `json:"homepage,omitempty"`
+	Repo             *string                             `json:"repo,omitempty"`
+	Commit           *string                             `json:"commit,omitempty"`
+	IconSvg          *string                             `json:"iconSvg,omitempty"`
+	IconMono         bool                                `json:"iconMono"`
+	Keywords         []string                            `json:"keywords,omitempty"`
+	Installed        bool                                `json:"installed"`
+	Enabled          bool                                `json:"enabled"`
+	InstalledVersion *string                             `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                                `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *ExtPluginCatalogOutputItemsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginCatalogOutputItemsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginCatalogOutputItemsItem(p)
+	return nil
+}
+
+func (x ExtPluginCatalogOutputItemsItem) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginCatalogOutputItemsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginCatalogOutput struct {
+	Items      []ExtPluginCatalogOutputItemsItem `json:"items"`
+	FetchedAt  *float64                          `json:"fetchedAt,omitempty"`
+	CatalogUrl string                            `json:"catalogUrl"`
+	Extra      map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *ExtPluginCatalogOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginCatalogOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "items", "fetchedAt", "catalogUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginCatalogOutput(p)
+	return nil
+}
+
+func (x ExtPluginCatalogOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginCatalogOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ExtPluginImportLocalOutputKind 枚举：model-provider
+type ExtPluginImportLocalOutputKind = string
+
+const (
+	ExtPluginImportLocalOutputKindModelProvider ExtPluginImportLocalOutputKind = "model-provider"
+)
+
+// ExtPluginImportLocalOutputTier 枚举：official | verified | community | local
+type ExtPluginImportLocalOutputTier = string
+
+const (
+	ExtPluginImportLocalOutputTierOfficial  ExtPluginImportLocalOutputTier = "official"
+	ExtPluginImportLocalOutputTierVerified  ExtPluginImportLocalOutputTier = "verified"
+	ExtPluginImportLocalOutputTierCommunity ExtPluginImportLocalOutputTier = "community"
+	ExtPluginImportLocalOutputTierLocal     ExtPluginImportLocalOutputTier = "local"
+)
+
+type ExtPluginImportLocalOutput struct {
+	Id               string                         `json:"id"`
+	Kind             ExtPluginImportLocalOutputKind `json:"kind"`
+	Tier             ExtPluginImportLocalOutputTier `json:"tier"`
+	Source           string                         `json:"source"`
+	Name             string                         `json:"name"`
+	Description      string                         `json:"description"`
+	Hint             *string                        `json:"hint,omitempty"`
+	Version          string                         `json:"version"`
+	Author           string                         `json:"author"`
+	License          string                         `json:"license"`
+	Homepage         *string                        `json:"homepage,omitempty"`
+	Repo             *string                        `json:"repo,omitempty"`
+	Commit           *string                        `json:"commit,omitempty"`
+	IconSvg          *string                        `json:"iconSvg,omitempty"`
+	IconMono         bool                           `json:"iconMono"`
+	Keywords         []string                       `json:"keywords,omitempty"`
+	Installed        bool                           `json:"installed"`
+	Enabled          bool                           `json:"enabled"`
+	InstalledVersion *string                        `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                           `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *ExtPluginImportLocalOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginImportLocalOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginImportLocalOutput(p)
+	return nil
+}
+
+func (x ExtPluginImportLocalOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginImportLocalOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginInstallInput struct {
+	Id string `json:"id"`
+}
+
+// ExtPluginInstallOutputKind 枚举：model-provider
+type ExtPluginInstallOutputKind = string
+
+const (
+	ExtPluginInstallOutputKindModelProvider ExtPluginInstallOutputKind = "model-provider"
+)
+
+// ExtPluginInstallOutputTier 枚举：official | verified | community | local
+type ExtPluginInstallOutputTier = string
+
+const (
+	ExtPluginInstallOutputTierOfficial  ExtPluginInstallOutputTier = "official"
+	ExtPluginInstallOutputTierVerified  ExtPluginInstallOutputTier = "verified"
+	ExtPluginInstallOutputTierCommunity ExtPluginInstallOutputTier = "community"
+	ExtPluginInstallOutputTierLocal     ExtPluginInstallOutputTier = "local"
+)
+
+type ExtPluginInstallOutput struct {
+	Id               string                     `json:"id"`
+	Kind             ExtPluginInstallOutputKind `json:"kind"`
+	Tier             ExtPluginInstallOutputTier `json:"tier"`
+	Source           string                     `json:"source"`
+	Name             string                     `json:"name"`
+	Description      string                     `json:"description"`
+	Hint             *string                    `json:"hint,omitempty"`
+	Version          string                     `json:"version"`
+	Author           string                     `json:"author"`
+	License          string                     `json:"license"`
+	Homepage         *string                    `json:"homepage,omitempty"`
+	Repo             *string                    `json:"repo,omitempty"`
+	Commit           *string                    `json:"commit,omitempty"`
+	IconSvg          *string                    `json:"iconSvg,omitempty"`
+	IconMono         bool                       `json:"iconMono"`
+	Keywords         []string                   `json:"keywords,omitempty"`
+	Installed        bool                       `json:"installed"`
+	Enabled          bool                       `json:"enabled"`
+	InstalledVersion *string                    `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                       `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ExtPluginInstallOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginInstallOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginInstallOutput(p)
+	return nil
+}
+
+func (x ExtPluginInstallOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginInstallOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ExtPluginRefreshCatalogOutputItemsItemKind 枚举：model-provider
+type ExtPluginRefreshCatalogOutputItemsItemKind = string
+
+const (
+	ExtPluginRefreshCatalogOutputItemsItemKindModelProvider ExtPluginRefreshCatalogOutputItemsItemKind = "model-provider"
+)
+
+// ExtPluginRefreshCatalogOutputItemsItemTier 枚举：official | verified | community | local
+type ExtPluginRefreshCatalogOutputItemsItemTier = string
+
+const (
+	ExtPluginRefreshCatalogOutputItemsItemTierOfficial  ExtPluginRefreshCatalogOutputItemsItemTier = "official"
+	ExtPluginRefreshCatalogOutputItemsItemTierVerified  ExtPluginRefreshCatalogOutputItemsItemTier = "verified"
+	ExtPluginRefreshCatalogOutputItemsItemTierCommunity ExtPluginRefreshCatalogOutputItemsItemTier = "community"
+	ExtPluginRefreshCatalogOutputItemsItemTierLocal     ExtPluginRefreshCatalogOutputItemsItemTier = "local"
+)
+
+type ExtPluginRefreshCatalogOutputItemsItem struct {
+	Id               string                                     `json:"id"`
+	Kind             ExtPluginRefreshCatalogOutputItemsItemKind `json:"kind"`
+	Tier             ExtPluginRefreshCatalogOutputItemsItemTier `json:"tier"`
+	Source           string                                     `json:"source"`
+	Name             string                                     `json:"name"`
+	Description      string                                     `json:"description"`
+	Hint             *string                                    `json:"hint,omitempty"`
+	Version          string                                     `json:"version"`
+	Author           string                                     `json:"author"`
+	License          string                                     `json:"license"`
+	Homepage         *string                                    `json:"homepage,omitempty"`
+	Repo             *string                                    `json:"repo,omitempty"`
+	Commit           *string                                    `json:"commit,omitempty"`
+	IconSvg          *string                                    `json:"iconSvg,omitempty"`
+	IconMono         bool                                       `json:"iconMono"`
+	Keywords         []string                                   `json:"keywords,omitempty"`
+	Installed        bool                                       `json:"installed"`
+	Enabled          bool                                       `json:"enabled"`
+	InstalledVersion *string                                    `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                                       `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *ExtPluginRefreshCatalogOutputItemsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginRefreshCatalogOutputItemsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginRefreshCatalogOutputItemsItem(p)
+	return nil
+}
+
+func (x ExtPluginRefreshCatalogOutputItemsItem) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginRefreshCatalogOutputItemsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginRefreshCatalogOutput struct {
+	Items      []ExtPluginRefreshCatalogOutputItemsItem `json:"items"`
+	FetchedAt  *float64                                 `json:"fetchedAt,omitempty"`
+	CatalogUrl string                                   `json:"catalogUrl"`
+	Extra      map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *ExtPluginRefreshCatalogOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginRefreshCatalogOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "items", "fetchedAt", "catalogUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginRefreshCatalogOutput(p)
+	return nil
+}
+
+func (x ExtPluginRefreshCatalogOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginRefreshCatalogOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginToggleInput struct {
+	Id      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+type ExtPluginUninstallInput struct {
+	Id string `json:"id"`
+}
+
 type ExtSkillGetInput struct {
 	Name string `json:"name"`
 }
@@ -64055,6 +64522,30 @@ type ExtMigrateImportOutputT = ExtMigrateImportOutput
 // ExtMigrateScanInputT 是 ext.migrateScan 的入参
 type ExtMigrateScanInputT = ExtMigrateScanInput
 type ExtMigrateScanOutputT = ExtMigrateScanOutput
+
+// ExtPluginCatalogInputT 是 ext.pluginCatalog 的入参
+type ExtPluginCatalogInputT = any
+type ExtPluginCatalogOutputT = ExtPluginCatalogOutput
+
+// ExtPluginImportLocalInputT 是 ext.pluginImportLocal 的入参
+type ExtPluginImportLocalInputT = any
+type ExtPluginImportLocalOutputT = *ExtPluginImportLocalOutput
+
+// ExtPluginInstallInputT 是 ext.pluginInstall 的入参
+type ExtPluginInstallInputT = ExtPluginInstallInput
+type ExtPluginInstallOutputT = ExtPluginInstallOutput
+
+// ExtPluginRefreshCatalogInputT 是 ext.pluginRefreshCatalog 的入参
+type ExtPluginRefreshCatalogInputT = any
+type ExtPluginRefreshCatalogOutputT = ExtPluginRefreshCatalogOutput
+
+// ExtPluginToggleInputT 是 ext.pluginToggle 的入参
+type ExtPluginToggleInputT = ExtPluginToggleInput
+type ExtPluginToggleOutputT = bool
+
+// ExtPluginUninstallInputT 是 ext.pluginUninstall 的入参
+type ExtPluginUninstallInputT = ExtPluginUninstallInput
+type ExtPluginUninstallOutputT = bool
 
 // ExtSkillGetInputT 是 ext.skillGet 的入参
 type ExtSkillGetInputT = ExtSkillGetInput

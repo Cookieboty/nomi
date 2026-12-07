@@ -137,3 +137,34 @@ console.log(JSON.stringify({ r, posted }));
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestConsoleForwardingIncludesWebKitErrorMessage(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available")
+	}
+	harness := `
+const posted = [];
+globalThis.webkit = { messageHandlers: { external: { postMessage: (m) => posted.push(m) } } };
+globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
+` + consoleScript + `
+const err = new Error('managed authority corrupt');
+err.name = 'ContractError';
+err.code = 'INTERNAL';
+err.stack = 'fromErrorPayload@wails://localhost/chat/index.js:66:26';
+console.error('boot failed', err);
+console.log(posted[0]);
+`
+	out, err := exec.Command(node, "-e", harness).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	got := string(out)
+	if !strings.Contains(got, "ContractError [INTERNAL]: managed authority corrupt") {
+		t.Fatalf("missing WebKit error name/code/message: %s", got)
+	}
+	if !strings.Contains(got, "fromErrorPayload@wails://localhost/chat/index.js:66:26") {
+		t.Fatalf("missing stack frame: %s", got)
+	}
+}

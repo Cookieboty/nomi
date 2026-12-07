@@ -1,0 +1,52 @@
+{
+  "manifestVersion": 1,
+  "id": "amux",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "name": "Amux AI",
+  "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
+  "author": "Amux",
+  "license": "MIT",
+  "homepage": "https://amux.ai",
+  "locales": {
+    "zh": {
+      "name": "Amux AI",
+      "description": "Amux 多协议模型网关，兼容 Chat / Responses / Anthropic Messages。",
+      "hint": "amux.ai · 用「获取模型」选择（ID 形如 vendor/model）"
+    },
+    "en": {
+      "name": "Amux AI",
+      "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
+      "hint": "amux.ai · Use the model list to choose (IDs look like vendor/model)"
+    }
+  },
+  "icon": {
+    "file": "icon.svg",
+    "mono": true
+  },
+  "provider": {
+    "protocol": "openai-chat",
+    "baseURL": "https://gateway.amux.ai/v1",
+    "urls": {
+      "chat": "https://gateway.amux.ai/v1",
+      "responses": "https://gateway.amux.ai/v1",
+      "messages": "https://gateway.amux.ai/v1"
+    },
+    "requiresApiKey": true,
+    "modelsEndpoint": true,
+    "docsUrl": "https://amux.ai/api-reference",
+    "keywords": ["amux", "gateway"],
+    "defaultModel": "",
+    "models": [],
+    "hosts": ["gateway.amux.ai"],
+    "response": {
+      "keepAlive": [
+        { "field": "item_id", "equals": "SSE-Keep-Alive" },
+        { "field": "SSE-Keep-Alive", "equals": true }
+      ],
+      "events": {
+        "response.metadata": { "drop": true }
+      }
+    }
+  }
+}

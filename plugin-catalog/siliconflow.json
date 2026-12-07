@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "siliconflow",
+  "kind": "model-provider",
+  "tier": "verified",
+  "repo": "Cookieboty/nomi",
+  "builtinExamplePath": "examples/plugins/providers/siliconflow",
+  "path": "examples/plugins/providers/siliconflow",
+  "version": "1.0.0",
+  "name": "SiliconFlow",
+  "description": "High-throughput inference cloud for open-weight language and multimodal models.",
+  "locales": {
+    "zh": {
+      "name": "SiliconFlow 硅基流动",
+      "description": "高性能开源大模型推理平台。",
+      "hint": "siliconflow.cn · 用「获取模型」选择"
+    },
+    "en": {
+      "name": "SiliconFlow",
+      "description": "High-throughput inference cloud for open-weight language and multimodal models.",
+      "hint": "siliconflow.cn · Use the model list to choose"
+    }
+  },
+  "author": "SiliconFlow",
+  "license": "MIT",
+  "homepage": "https://siliconflow.cn",
+  "sha256": {
+    "nomi-plugin.json": "5cf428095e5f813ba4b61f2ac8d894d0298b271d9a11419fe2a63feb73a5d7c5",
+    "icon.svg": "cc48f8b846a956b4431aa5cc3134be69ad45065370d67e51bb472bff85c5f8fe"
+  }
+}

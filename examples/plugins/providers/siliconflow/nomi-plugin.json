@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 1,
+  "id": "siliconflow",
+  "kind": "model-provider",
+  "version": "1.0.0",
+  "name": "SiliconFlow",
+  "description": "High-throughput inference cloud for open-weight language and multimodal models.",
+  "author": "SiliconFlow",
+  "license": "MIT",
+  "homepage": "https://siliconflow.cn",
+  "locales": {
+    "zh": {
+      "name": "SiliconFlow 硅基流动",
+      "description": "高性能开源大模型推理平台。",
+      "hint": "siliconflow.cn · 用「获取模型」选择"
+    },
+    "en": {
+      "name": "SiliconFlow",
+      "description": "High-throughput inference cloud for open-weight language and multimodal models.",
+      "hint": "siliconflow.cn · Use the model list to choose"
+    }
+  },
+  "icon": {
+    "file": "icon.svg",
+    "mono": false
+  },
+  "provider": {
+    "protocol": "openai-chat",
+    "baseURL": "https://api.siliconflow.cn/v1",
+    "urls": {
+      "chat": "https://api.siliconflow.cn/v1"
+    },
+    "requiresApiKey": true,
+    "modelsEndpoint": true,
+    "apiKeyUrl": "https://cloud.siliconflow.cn/account/ak",
+    "docsUrl": "https://docs.siliconflow.cn/cn/userguide/capabilities/text-generation",
+    "keywords": ["硅基", "siliconcloud", "siliconflow"],
+    "defaultModel": "",
+    "models": [],
+    "hosts": ["api.siliconflow.cn"]
+  }
+}

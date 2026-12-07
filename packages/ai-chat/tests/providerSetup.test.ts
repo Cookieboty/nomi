@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { NON_CHAT, defaultEnabled, modelRows } from '../src/components/ModelsPage/providerSetup';
+import {
+  NON_CHAT,
+  defaultEnabled,
+  groupOf,
+  modelRows,
+} from '../src/components/ModelsPage/providerSetup';
 import type { DetectResult } from '../src/services/gatewayClient';
+import type { ProviderPreset } from '../src/services/providerClient';
+
+const mkPreset = (overrides: Partial<ProviderPreset>): ProviderPreset => ({
+  id: 'demo',
+  name: 'Demo',
+  category: 'vendor',
+  protocol: 'openai-chat',
+  baseURL: 'https://api.example.com/v1',
+  defaultModel: 'demo-1',
+  models: ['demo-1'],
+  requiresApiKey: true,
+  ...overrides,
+});
 
 describe('NON_CHAT & providerSetup', () => {
   it('excludes happyhorse and media generation models while keeping chat models', () => {
@@ -40,5 +58,25 @@ describe('NON_CHAT & providerSetup', () => {
     const enabled = defaultEnabled(rows);
     expect(enabled.has('happyhorse-1.0')).toBe(false);
     expect(enabled.has('kimi-k2.5')).toBe(true);
+  });
+
+  it('groups presets into sponsored, vendor, plugin, and local buckets', () => {
+    expect(
+      groupOf(
+        mkPreset({ id: 'ollama', baseURL: 'http://127.0.0.1:11434/v1', requiresApiKey: false }),
+      ),
+    ).toBe('local');
+    expect(groupOf(mkPreset({ id: 'acme', sponsored: true, tier: 'sponsored' }))).toBe('sponsored');
+    expect(
+      groupOf(
+        mkPreset({
+          id: 'openrouter',
+          category: 'platform',
+          tier: 'plugin',
+          pluginId: 'openrouter',
+        }),
+      ),
+    ).toBe('plugin');
+    expect(groupOf(mkPreset({ id: 'deepseek', category: 'vendor' }))).toBe('vendor');
   });
 });

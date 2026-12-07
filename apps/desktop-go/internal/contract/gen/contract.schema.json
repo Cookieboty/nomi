@@ -21805,6 +21805,514 @@
     "additionalProperties": {}
    }
   },
+  "ext.pluginCatalog": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "model-provider"
+         ]
+        },
+        "tier": {
+         "type": "string",
+         "enum": [
+          "official",
+          "verified",
+          "community",
+          "local"
+         ]
+        },
+        "source": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "hint": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "license": {
+         "type": "string"
+        },
+        "homepage": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "commit": {
+         "type": "string"
+        },
+        "iconSvg": {
+         "type": "string"
+        },
+        "iconMono": {
+         "type": "boolean"
+        },
+        "keywords": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "installed": {
+         "type": "boolean"
+        },
+        "enabled": {
+         "type": "boolean"
+        },
+        "installedVersion": {
+         "type": "string"
+        },
+        "updateAvailable": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "tier",
+        "source",
+        "name",
+        "description",
+        "version",
+        "author",
+        "license",
+        "iconMono",
+        "installed",
+        "enabled",
+        "updateAvailable"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "fetchedAt": {
+      "type": "number"
+     },
+     "catalogUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "catalogUrl"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginImportLocal": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "model-provider"
+        ]
+       },
+       "tier": {
+        "type": "string",
+        "enum": [
+         "official",
+         "verified",
+         "community",
+         "local"
+        ]
+       },
+       "source": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "hint": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       },
+       "author": {
+        "type": "string"
+       },
+       "license": {
+        "type": "string"
+       },
+       "homepage": {
+        "type": "string"
+       },
+       "repo": {
+        "type": "string"
+       },
+       "commit": {
+        "type": "string"
+       },
+       "iconSvg": {
+        "type": "string"
+       },
+       "iconMono": {
+        "type": "boolean"
+       },
+       "keywords": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "installed": {
+        "type": "boolean"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "installedVersion": {
+        "type": "string"
+       },
+       "updateAvailable": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id",
+       "kind",
+       "tier",
+       "source",
+       "name",
+       "description",
+       "version",
+       "author",
+       "license",
+       "iconMono",
+       "installed",
+       "enabled",
+       "updateAvailable"
+      ],
+      "additionalProperties": {}
+     },
+     {
+      "type": "null"
+     }
+    ]
+   }
+  },
+  "ext.pluginInstall": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "model-provider"
+      ]
+     },
+     "tier": {
+      "type": "string",
+      "enum": [
+       "official",
+       "verified",
+       "community",
+       "local"
+      ]
+     },
+     "source": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "hint": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "license": {
+      "type": "string"
+     },
+     "homepage": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "iconSvg": {
+      "type": "string"
+     },
+     "iconMono": {
+      "type": "boolean"
+     },
+     "keywords": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "installed": {
+      "type": "boolean"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "installedVersion": {
+      "type": "string"
+     },
+     "updateAvailable": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "tier",
+     "source",
+     "name",
+     "description",
+     "version",
+     "author",
+     "license",
+     "iconMono",
+     "installed",
+     "enabled",
+     "updateAvailable"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginRefreshCatalog": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "model-provider"
+         ]
+        },
+        "tier": {
+         "type": "string",
+         "enum": [
+          "official",
+          "verified",
+          "community",
+          "local"
+         ]
+        },
+        "source": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "hint": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "license": {
+         "type": "string"
+        },
+        "homepage": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "commit": {
+         "type": "string"
+        },
+        "iconSvg": {
+         "type": "string"
+        },
+        "iconMono": {
+         "type": "boolean"
+        },
+        "keywords": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "installed": {
+         "type": "boolean"
+        },
+        "enabled": {
+         "type": "boolean"
+        },
+        "installedVersion": {
+         "type": "string"
+        },
+        "updateAvailable": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "tier",
+        "source",
+        "name",
+        "description",
+        "version",
+        "author",
+        "license",
+        "iconMono",
+        "installed",
+        "enabled",
+        "updateAvailable"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "fetchedAt": {
+      "type": "number"
+     },
+     "catalogUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "catalogUrl"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginToggle": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "enabled"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
+   }
+  },
+  "ext.pluginUninstall": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
+   }
+  },
   "ext.skillGet": {
    "kind": "query",
    "dangerous": false,

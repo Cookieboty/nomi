@@ -38,32 +38,84 @@ type ManagedDocument struct {
 }
 
 func (s *Store) managedPath(id string) string { return filepath.Join(s.dir, "managed-v2", id+".json") }
+type rawManagedEnvelope struct {
+	Deleted  bool            `json:"Deleted,omitempty"`
+	Version  int             `json:"Version"`
+	Sequence uint64          `json:"Sequence"`
+	Meta     json.RawMessage `json:"Meta"`
+	State    json.RawMessage `json:"State"`
+	Legacy   json.RawMessage `json:"Legacy"`
+	Mappings json.RawMessage `json:"Mappings"`
+	Checksum string          `json:"Checksum"`
+}
+
 func documentSum(d ManagedDocument) string {
 	d.Checksum = ""
 	b, _ := json.Marshal(d)
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+func rawEnvelopeSum(b []byte) (string, bool) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var env rawManagedEnvelope
+	if err := dec.Decode(&env); err != nil || dec.More() {
+		return "", false
+	}
+	if len(env.Meta) == 0 {
+		env.Meta = json.RawMessage("null")
+	}
+	if len(env.State) == 0 {
+		env.State = json.RawMessage("null")
+	}
+	if len(env.Legacy) == 0 {
+		env.Legacy = json.RawMessage("null")
+	}
+	if len(env.Mappings) == 0 {
+		env.Mappings = json.RawMessage("null")
+	}
+	env.Checksum = ""
+	clean, err := json.Marshal(env)
+	if err != nil {
+		return "", false
+	}
+	sum := sha256.Sum256(clean)
+	return hex.EncodeToString(sum[:]), true
+}
+
+func verifyDocumentSum(b []byte, d ManagedDocument) bool {
+	if d.Checksum == "" {
+		return false
+	}
+	if d.Checksum == documentSum(d) {
+		return true
+	}
+	rawSum, ok := rawEnvelopeSum(b)
+	return ok && d.Checksum == rawSum
+}
+
 func readManaged(path string) (ManagedDocument, error) {
+	base := filepath.Base(path)
 	b, err := readRegularBounded(path, maxManagedBytes)
 	if errors.Is(err, ErrMigrationBlocked) {
-		return ManagedDocument{}, fmt.Errorf("%w: %v", ErrManagedCorrupt, err)
+		return ManagedDocument{}, fmt.Errorf("%s: %w: %v", base, ErrManagedCorrupt, err)
 	}
 	if err != nil {
 		return ManagedDocument{}, err
 	}
 	var d ManagedDocument
-	if json.Unmarshal(b, &d) != nil || d.Version != managedVersion || d.Sequence == 0 || d.Checksum != documentSum(d) {
-		return d, ErrManagedCorrupt
+	if err := json.Unmarshal(b, &d); err != nil || d.Version != managedVersion || d.Sequence == 0 || !verifyDocumentSum(b, d) {
+		return d, fmt.Errorf("%s: %w", base, ErrManagedCorrupt)
 	}
 	if _, id, err := normMeta(d.Meta, d.State.ConversationID); err != nil || id != d.State.ConversationID {
-		return d, ErrManagedCorrupt
+		return d, fmt.Errorf("%s: %w", base, ErrManagedCorrupt)
 	}
 	if err = cr.ValidateCheckpoint(d.State); err != nil {
-		return d, fmt.Errorf("%w: %v", ErrManagedCorrupt, err)
+		return d, fmt.Errorf("%s: %w: %v", base, ErrManagedCorrupt, err)
 	}
-	if filepath.Base(path) != d.State.ConversationID+".json" {
-		return d, ErrManagedCorrupt
+	if base != d.State.ConversationID+".json" {
+		return d, fmt.Errorf("%s: %w", base, ErrManagedCorrupt)
 	}
 	return d, nil
 }

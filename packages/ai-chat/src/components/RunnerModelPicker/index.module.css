@@ -169,22 +169,70 @@
   flex-direction: column;
   gap: var(--cd-space-2);
   padding: var(--cd-space-2);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-color-accent-strong);
   border-radius: var(--cd-radius-md);
   background: var(--cd-settings-card-bg);
 }
 
-.tpPickerBox[data-selected='true'] {
-  border-color: var(--cd-color-accent-strong);
-}
-
-.tpSelectedHead {
+.providerList {
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-2);
-  padding: var(--cd-space-2);
+  gap: var(--cd-space-1-5);
+}
+
+.chooseProviderHint {
+  margin: 0;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
   border-radius: var(--cd-radius-sm);
   background: var(--cd-panel-surface-sunken);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
+
+.tpPanelHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-panel-surface-sunken);
+}
+
+.tpPanelTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+
+.tpPanelTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noticeWarn,
+.noticeError {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border-radius: var(--cd-radius-sm);
+  font-size: var(--cd-font-size-xs);
+}
+
+.noticeWarn {
+  background: var(--cd-color-warning-soft);
+  color: var(--cd-color-warning);
+}
+
+.noticeError {
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger-text);
 }
 
 .tpSelectedBar {
@@ -248,9 +296,19 @@
 .footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: var(--cd-space-3);
   width: 100%;
+}
+
+.footerSummary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
 }
 
 .effortLabel {
