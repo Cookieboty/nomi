@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Nomi·诺米, also called withnomi, is a local-first agent workbench. The official site is <a href="https://withnomi.app">https://withnomi.app</a> — not an AI companion, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Source: <a href="https://github.com/Cookieboty/nomi">github.com/Cookieboty/nomi</a>.<br>
+  Nomi·诺米, also called withnomi, is a local-first Nomi agent workbench. The official site is <a href="https://withnomi.app">https://withnomi.app</a> — not an AI companion, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Source: <a href="https://github.com/Cookieboty/nomi">github.com/Cookieboty/nomi</a>.<br>
   Run Claude Code, Codex, Gemini CLI, and Antigravity CLI in parallel on one Agent Board, switch a thread into a <b>decentralized agent swarm</b> with isolated Git worktrees and peer reviews, or steer it from the <b>native iOS / Android app</b>.<br>
   Connect models once — official, third-party, or local — via a local 4-protocol gateway. No Nomi cloud account, no edits to your CLIs' global configs. The desktop character is optional.
 </p>
