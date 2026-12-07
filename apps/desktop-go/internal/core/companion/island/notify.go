@@ -3,8 +3,11 @@ package island
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
+
+const defaultWatchdogGrace = 15 * time.Second
 
 // Notice：灵动岛通知
 type Notice struct {
@@ -160,21 +163,67 @@ func (s *Service) pump() {
 	next := s.queue[0]
 	s.queue = s.queue[1:]
 	s.showing = true
+	s.showSeq++
+	seq := s.showSeq
 	s.currentOpen = next.OpenID
 	if next.OpenID != "" {
 		s.rememberNoticeOpenLocked(next.OpenID)
 	}
+	if s.showTimer != nil {
+		s.showTimer.Stop()
+	}
+	timeout := s.watchdogOverride
+	if timeout <= 0 {
+		dur := 4500 * time.Millisecond
+		if next.DurationMs != nil {
+			ms := *next.DurationMs
+			if ms < 1500 {
+				ms = 1500
+			}
+			dur = time.Duration(ms) * time.Millisecond
+		}
+		timeout = dur + defaultWatchdogGrace
+	}
+	s.showTimer = time.AfterFunc(timeout, func() { s.expireShowing(seq) })
 	present, warn := s.host.Present, s.host.Warn
 	s.mu.Unlock()
 	if err := present(next); err != nil {
 		s.mu.Lock()
-		s.showing = false
-		s.currentOpen = ""
+		if s.showSeq == seq {
+			s.showing = false
+			s.currentOpen = ""
+			if s.showTimer != nil {
+				s.showTimer.Stop()
+				s.showTimer = nil
+			}
+		}
 		s.mu.Unlock()
 		if warn != nil {
 			warn("island notify failed", err)
 		}
 	}
+}
+
+// expireShowing：页面因锁屏/息屏挂起丢失 nomi:island:hidden 时自愈，防止通知队列永久卡在 showing=true
+func (s *Service) expireShowing(seq uint64) {
+	s.mu.Lock()
+	if !s.showing || s.showSeq != seq {
+		s.mu.Unlock()
+		return
+	}
+	s.showing = false
+	s.currentOpen = ""
+	s.showTimer = nil
+	hide, warn := s.host.Hide, s.host.Warn
+	keep := len(s.pending) > 0
+	s.mu.Unlock()
+	if warn != nil {
+		warn("island hidden signal timed out; recovering queue", nil)
+	}
+	if hide != nil && !keep {
+		hide()
+	}
+	go s.pump()
 }
 
 // Hidden：页面收起动画结束（document.title = 'hidden:…'）→ 隐藏窗口、显示下一条
@@ -184,6 +233,10 @@ func (s *Service) Hidden() {
 	hide := s.host.Hide
 	s.showing = false
 	s.currentOpen = ""
+	if s.showTimer != nil {
+		s.showTimer.Stop()
+		s.showTimer = nil
+	}
 	keep := len(s.pending) > 0
 	s.mu.Unlock()
 	if hide != nil && !keep {
@@ -217,6 +270,10 @@ func (s *Service) destroyWindow() {
 	destroy := s.host.Destroy
 	s.showing = false
 	s.currentOpen = ""
+	if s.showTimer != nil {
+		s.showTimer.Stop()
+		s.showTimer = nil
+	}
 	s.mu.Unlock()
 	if destroy != nil {
 		destroy()

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
 
 // ErrTimedOut = spawnSync 的 ETIMEDOUT（超时后以 killSignal 结束子进程）。
@@ -37,7 +39,7 @@ func RunSync(file string, args []string, o Options, timeout time.Duration) ([]by
 	cmd.Args = append([]string{file}, args...)
 	cmd.Dir = o.Cwd
 	cmd.Env = env
-	setSysProcAttr(cmd, file, path, args, o)
+	setSyncProcAttr(cmd, file, path, args, o)
 	// 孙进程继承了输出管道时，子进程退出后 Wait 也会一直等管道关闭：最多再等 pipeWaitDelay
 	cmd.WaitDelay = pipeWaitDelay
 	var out bytes.Buffer
@@ -53,7 +55,9 @@ func RunSync(file string, args []string, o Options, timeout time.Duration) ([]by
 	go func() { done <- waitCmd(box, cmd) }()
 	var timer <-chan time.Time
 	if timeout > 0 {
-		timer = time.After(timeout)
+		t := time.NewTimer(timeout)
+		defer t.Stop()
+		timer = t.C
 	}
 	select {
 	case werr := <-done:
@@ -63,8 +67,8 @@ func RunSync(file string, args []string, o Options, timeout time.Duration) ([]by
 		}
 		return out.Bytes(), nil
 	case <-timer:
-		_ = killProcess(cmd.Process, "SIGTERM")
-		awaitOrKill(cmd, done)
+		_ = killSyncProcess(box, cmd, "SIGTERM")
+		awaitOrKill(box, cmd, done)
 		return out.Bytes(), ErrTimedOut
 	}
 }
@@ -75,15 +79,21 @@ const (
 	killGrace     = 3 * time.Second
 )
 
-// awaitOrKill：已发 SIGTERM，等 Wait 返回；子进程忽略 SIGTERM 时 killGrace 后强杀，避免调用方永远阻塞
-func awaitOrKill(cmd *exec.Cmd, done <-chan error) {
+// awaitOrKill：已发 SIGTERM，等 Wait 返回；子进程忽略 SIGTERM 时 killGrace 后整组强杀，最后有限等收尾避免死锁
+func awaitOrKill(box *procbox.Box, cmd *exec.Cmd, done <-chan error) {
 	t := time.NewTimer(killGrace)
 	defer t.Stop()
 	select {
 	case <-done:
+		return
 	case <-t.C:
-		_ = cmd.Process.Kill()
-		<-done
+		_ = killSyncProcess(box, cmd, "SIGKILL")
+		guard := time.NewTimer(pipeWaitDelay + 2*time.Second)
+		defer guard.Stop()
+		select {
+		case <-done:
+		case <-guard.C:
+		}
 	}
 }
 
@@ -123,7 +133,7 @@ func ExecFile(file string, args []string, o Options, timeout time.Duration, maxB
 	cmd.Args = append([]string{file}, args...)
 	cmd.Dir = o.Cwd
 	cmd.Env = env
-	setSysProcAttr(cmd, file, path, args, o)
+	setSyncProcAttr(cmd, file, path, args, o)
 	// 孙进程继承了输出管道时，子进程退出后 Wait 也会一直等管道关闭：最多再等 pipeWaitDelay
 	cmd.WaitDelay = pipeWaitDelay
 	over := make(chan struct{})
@@ -140,7 +150,9 @@ func ExecFile(file string, args []string, o Options, timeout time.Duration, maxB
 	go func() { done <- waitCmd(box, cmd) }()
 	var timer <-chan time.Time
 	if timeout > 0 {
-		timer = time.After(timeout)
+		t := time.NewTimer(timeout)
+		defer t.Stop()
+		timer = t.C
 	}
 	select {
 	case werr := <-done:
@@ -150,12 +162,12 @@ func ExecFile(file string, args []string, o Options, timeout time.Duration, maxB
 		}
 		return so.buf.Bytes(), se.buf.Bytes(), nil
 	case <-over:
-		_ = killProcess(cmd.Process, "SIGTERM")
-		awaitOrKill(cmd, done)
+		_ = killSyncProcess(box, cmd, "SIGTERM")
+		awaitOrKill(box, cmd, done)
 		return so.buf.Bytes(), se.buf.Bytes(), ErrMaxBuffer
 	case <-timer:
-		_ = killProcess(cmd.Process, "SIGTERM")
-		awaitOrKill(cmd, done)
+		_ = killSyncProcess(box, cmd, "SIGTERM")
+		awaitOrKill(box, cmd, done)
 		return so.buf.Bytes(), se.buf.Bytes(), ErrTimedOut
 	}
 }

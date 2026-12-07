@@ -74,7 +74,9 @@ func (b *capBuf) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// RunShellCommand = runShellCommand（非 Windows 独立进程组，超时 / 中止 SIGKILL 整组）
+const killWaitGrace = 2 * time.Second
+
+// RunShellCommand = runShellCommand（非 Windows 独立会话与进程组，超时 / 中止 SIGKILL 整组）
 func RunShellCommand(command string, o RunShellOpts) RunOutcome {
 	capN := o.Cap
 	if capN == 0 {
@@ -115,36 +117,62 @@ func RunShellCommand(command string, o RunShellOpts) RunOutcome {
 	defer closeShellBox(box)
 	done := make(chan error, 1)
 	go func() { done <- waitShellCmd(box, cmd) }()
-	timer := time.NewTimer(time.Duration(o.TimeoutMs) * time.Millisecond)
-	defer timer.Stop()
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	if o.TimeoutMs > 0 {
+		timer = time.NewTimer(time.Duration(o.TimeoutMs) * time.Millisecond)
+		defer timer.Stop()
+		timerC = timer.C
+	}
 	var abort <-chan struct{}
 	if o.Signal != nil {
 		abort = o.Signal.Done()
 	}
+	var killGuard *time.Timer
+	var killGuardC <-chan time.Time
+	armKillGuard := func() {
+		if killGuard == nil {
+			killGuard = time.NewTimer(cmd.WaitDelay + killWaitGrace)
+			killGuardC = killGuard.C
+		}
+	}
+	defer func() {
+		if killGuard != nil {
+			killGuard.Stop()
+		}
+	}()
 	var werr error
 loop:
 	for {
 		select {
 		case werr = <-done:
 			break loop
-		case <-timer.C:
+		case <-timerC:
+			timerC = nil
 			mu.Lock()
 			out.TimedOut = true
 			mu.Unlock()
 			killTree(box, cmd)
+			armKillGuard()
 		case <-abort:
+			abort = nil
 			mu.Lock()
 			out.Aborted = true
 			mu.Unlock()
-			abort = nil
 			killTree(box, cmd)
+			armKillGuard()
+		case <-killGuardC:
+			werr = errors.New("wait after kill timed out")
+			break loop
 		}
 	}
-	if st, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && exitSignal(st) != "" {
-		out.Signal = exitSignal(st)
-	} else if cmd.ProcessState != nil {
-		c := cmd.ProcessState.ExitCode()
-		out.ExitCode = &c
+	if cmd.ProcessState != nil {
+		if st, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && exitSignal(st) != "" {
+			out.Signal = exitSignal(st)
+		} else {
+			c := cmd.ProcessState.ExitCode()
+			out.ExitCode = &c
+		}
 	}
 	var ee *exec.ExitError
 	if werr != nil && !errors.As(werr, &ee) && !errors.Is(werr, io.EOF) {

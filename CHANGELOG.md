@@ -12,6 +12,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Fixes
 
 - **chat:** managed main Steer — honest insert/queue UX and queue-only fallback (#502 / 托管主对话运行中插入与排队提示) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+- **desktop:** prevent island freeze, restart deadlock, shell pipe hangs, and Windows console popups (#504, #505 / 稳定性与进程管理修复) (`@nomi-ai/contract` patch)
 - **mobile:** island completion/alert, FGS grace confirmation, notification action receiver
 
 ### Documentation

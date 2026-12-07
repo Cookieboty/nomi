@@ -6,8 +6,10 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 
+	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 )
 
@@ -365,4 +367,28 @@ func (b *PermissionBroker) reviewableBackground(i AuthorizeInput, autoJudge bool
 		return "", "", false
 	}
 	return parseCommandArgs(i.Args)
+}
+
+func (b *PermissionBroker) markCloudAcked(providerID string) {
+	b.mu.Lock()
+	if !slices.Contains(b.settings.CloudAcked, providerID) {
+		b.settings.CloudAcked = append(b.settings.CloudAcked, providerID)
+		b.saveLocked()
+	}
+	b.mu.Unlock()
+	b.notify()
+}
+
+func (b *PermissionBroker) checkSendBackground(run *BackgroundRun, p *Provider, signal context.Context, what string) string {
+	if run == nil || run.Ask == nil || (signal != nil && signal.Err() != nil) {
+		return "user_denied"
+	}
+	summary := tr.T("electron.common.will-be-sent-to-for-processing-ok", what, p.Name)
+	preview := tr.T("electron.common.this-is-the-first-time-local-will-be", what, p.Name, what)
+	ok := run.Ask("cloud_send_notice", summary, preview)
+	if !ok || (signal != nil && signal.Err() != nil) {
+		return "user_denied"
+	}
+	b.markCloudAcked(p.ID)
+	return ""
 }

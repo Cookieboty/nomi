@@ -28,6 +28,7 @@ type fakeHarness struct {
 	frozen   map[string]bool
 	canceled []string
 	onSend   func(tabID, prompt string)
+	sendErr  func(tabID, prompt string) error
 }
 
 func newFakeHarness() *fakeHarness {
@@ -52,8 +53,16 @@ func (f *fakeHarness) CreateTab(opts harness.CreateTabOpts) (*util.Obj, error) {
 
 func (f *fakeHarness) SendTab(id, prompt string) (*util.Obj, error) {
 	f.mu.Lock()
-	f.sends = append(f.sends, id+":"+prompt)
 	cb := f.onSend
+	errFn := f.sendErr
+	if errFn != nil {
+		f.mu.Unlock()
+		if err := errFn(id, prompt); err != nil {
+			return nil, err
+		}
+		f.mu.Lock()
+	}
+	f.sends = append(f.sends, id+":"+prompt)
 	f.mu.Unlock()
 	if cb != nil {
 		cb(id, prompt)
@@ -990,5 +999,203 @@ func TestJoinableRolePromptPersistenceAndLegacyMigration(t *testing.T) {
 	reEnabled, err := svcReloaded.SetJoinable("sec-auditor", true)
 	if err != nil || reEnabled.RolePrompt != wantRole {
 		t.Fatalf("expected re-enabled session to keep rolePrompt, got %+v err=%v", reEnabled, err)
+	}
+}
+
+func TestPostMessageReviewBounceReplaysAfterPreviousTurnStillRunning(t *testing.T) {
+	fh := newFakeHarness()
+	var raceOnce sync.Mutex
+	failNext := false
+	fh.sendErr = func(tabID, _ string) error {
+		raceOnce.Lock()
+		defer raceOnce.Unlock()
+		if failNext {
+			failNext = false
+			return errors.New("上一轮尚未结束")
+		}
+		return nil
+	}
+	svc := swarm.New(swarm.Deps{
+		Root:          t.TempDir(),
+		Harness:       fh,
+		Events:        &fakeEvents{},
+		InstalledCLIs: func() []string { return []string{"claude", "codex"} },
+		DefaultCwd:    func() string { return t.TempDir() },
+	})
+	sess, err := svc.Start(swarm.StartInput{ConversationID: "conv-505", Goal: "互审重放"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wImpl, err := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name: "impl", Role: "开发", WorkspaceMode: swarm.WorkspaceInherit, Brief: "实现",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wRev, err := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name: "rev", Role: "审查", WorkspaceMode: swarm.WorkspaceInherit, Brief: "审查",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && fh.sentCount() < 2 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	svc.OnTabFinished(wImpl.TabID, true, "done", "")
+	svc.OnTabFinished(wRev.TabID, true, "ready", "")
+
+	// 模拟 impl 调 report_done 后，在 tab 真正收尾前的瞬间被 rev 打回并命中 previous-turn-still-running
+	if _, err := svc.ReportDone(sess.ID, "impl", "初版好了", nil); err != nil {
+		t.Fatal(err)
+	}
+	raceOnce.Lock()
+	failNext = true
+	raceOnce.Unlock()
+	if _, err := svc.PostMessage(sess.ID, "rev", swarm.KindReview, "@impl 请修复空格问题", nil); err != nil {
+		t.Fatalf("PostMessage bounce failed: %v", err)
+	}
+
+	// 等异步 dispatchWorkerTurn 命中瞬时竞态：不能变成 WorkerError，也不能消耗 ReviewRound
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		cur := svc.Get(sess.ID)
+		if cur.Workers[0].Status == swarm.WorkerQueued {
+			break
+		}
+		if cur.Workers[0].Status == swarm.WorkerError {
+			t.Fatalf("transient race should not set WorkerError: %+v", cur.Workers[0])
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mid := svc.Get(sess.ID)
+	if mid.Workers[0].Status != swarm.WorkerQueued || mid.Workers[0].ReviewRound != 0 {
+		t.Fatalf("expected WorkerQueued and ReviewRound=0 before tab finish, got %+v", mid.Workers[0])
+	}
+
+	// tab 真正结束回调到达后，必须自动重放待发打回消息并正式计入 ReviewRound=1
+	before := fh.sentCount()
+	svc.OnTabFinished(wImpl.TabID, true, "turn finished", "")
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && fh.sentCount() <= before {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if fh.sentCount() <= before {
+		t.Fatal("expected pending bounce wakeup to replay after OnTabFinished")
+	}
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		after := svc.Get(sess.ID)
+		if after.Workers[0].Status == swarm.WorkerWorking && after.Workers[0].ReviewRound == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	after := svc.Get(sess.ID)
+	if after.Workers[0].Status != swarm.WorkerWorking || after.Workers[0].ReviewRound != 1 {
+		t.Fatalf("expected Working and ReviewRound=1 after replay, got %+v", after.Workers[0])
+	}
+}
+
+func TestPostMessageCanReviveErroredWorker(t *testing.T) {
+	fh := newFakeHarness()
+	svc := swarm.New(swarm.Deps{
+		Root:          t.TempDir(),
+		Harness:       fh,
+		Events:        &fakeEvents{},
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		DefaultCwd:    func() string { return t.TempDir() },
+	})
+	sess, _ := svc.Start(swarm.StartInput{ConversationID: "conv-revive", Goal: "复活错误成员"})
+	w, _ := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name: "coder", Role: "开发", WorkspaceMode: swarm.WorkspaceInherit, Brief: "干活",
+	})
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && fh.sentCount() < 1 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	svc.OnTabFinished(w.TabID, false, "", "process crashed")
+	if got := svc.Get(sess.ID).Workers[0]; got.Status != swarm.WorkerError || got.Error == "" {
+		t.Fatalf("expected WorkerError, got %+v", got)
+	}
+
+	before := fh.sentCount()
+	if _, err := svc.PostMessage(sess.ID, "coordinator", swarm.KindDecision, "@coder 重试一次", nil); err != nil {
+		t.Fatalf("revive PostMessage failed: %v", err)
+	}
+	deadline = time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && fh.sentCount() <= before {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if fh.sentCount() <= before {
+		t.Fatal("expected @coder to revive errored worker")
+	}
+	got := svc.Get(sess.ID).Workers[0]
+	if got.Status != swarm.WorkerWorking || got.Error != "" {
+		t.Fatalf("expected revived worker Working with empty error, got %+v", got)
+	}
+}
+
+func TestMergeWorktreesRefusesSilentDoneWhenDegradedAndDetectsSubrepoBranches(t *testing.T) {
+	wsRoot := t.TempDir() // 非 git 根目录
+	subRepo := filepath.Join(wsRoot, "demo")
+	if err := os.MkdirAll(subRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	initGitRepo(t, subRepo)
+	// 在子仓库创建一个未合入 main 的分支，模拟降级后成员自行切分支的场景
+	for _, args := range [][]string{
+		{"-C", subRepo, "checkout", "-b", "feat/priority"},
+		{"-C", subRepo, "commit", "--allow-empty", "-m", "feat: priority"},
+		{"-C", subRepo, "checkout", "-"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %s %v", args, out, err)
+		}
+	}
+
+	fh := newFakeHarness()
+	svc := swarm.New(swarm.Deps{
+		Root:          t.TempDir(),
+		Harness:       fh,
+		Events:        &fakeEvents{},
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		DefaultCwd:    func() string { return wsRoot },
+	})
+	sess, err := svc.Start(swarm.StartInput{ConversationID: "conv-504", Goal: "子仓库开发"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name: "impl", Role: "开发", WorkspaceMode: swarm.WorkspaceWorktree, Brief: "在 demo/ 开发",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.WorkspaceMode != swarm.WorkspaceInherit || !w.WorktreeDegraded || w.RequestedWorkspaceMode != swarm.WorkspaceWorktree {
+		t.Fatalf("expected degraded inherit worker, got %+v", w)
+	}
+	svc.OnTabFinished(w.TabID, true, "done", "")
+	_, _ = svc.ReportDone(sess.ID, "impl", "完成", nil)
+
+	// 降级成员被跳过且存在未合并分支时，普通 swarm_merge 绝不能静默返回 ok=true 并置 StatusDone
+	res, err := svc.MergeWorktrees(context.Background(), sess.ID)
+	if err != nil {
+		t.Fatalf("MergeWorktrees unexpected err: %v", err)
+	}
+	if res.Ok || res.MergeableWorkers != 0 || !slices.Contains(res.DegradedWorkers, "impl") || len(res.UnmergedHints) == 0 {
+		t.Fatalf("expected merge blocked with degraded/unmerged details, got %+v", res)
+	}
+	if cur := svc.Get(sess.ID); cur.Status == swarm.StatusDone {
+		t.Fatalf("swarm status must not become Done when degraded merge blocked, got %+v", cur)
+	}
+
+	// 用户或主控核实并显式传 Force:true 时方允许收口置 Done
+	forced, err := svc.MergeWorktreesWithOptions(context.Background(), sess.ID, swarm.MergeOptions{Force: true})
+	if err != nil || !forced.Ok {
+		t.Fatalf("expected forced merge to succeed, got %+v err=%v", forced, err)
+	}
+	if cur := svc.Get(sess.ID); cur.Status != swarm.StatusDone {
+		t.Fatalf("expected StatusDone after forced merge, got %s", cur.Status)
 	}
 }

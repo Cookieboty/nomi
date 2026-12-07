@@ -11,9 +11,11 @@ package bootstrap
 import (
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
@@ -46,8 +48,10 @@ type Options struct {
 }
 
 type bootstrapApp struct {
-	opts     Options
-	cleanups []func()
+	opts        Options
+	cleanupsMu  sync.Mutex
+	cleanupOnce sync.Once
+	cleanups    []func()
 
 	userData   string
 	home       string
@@ -80,17 +84,76 @@ type bootstrapApp struct {
 	shellPathMu    sync.Mutex
 	shellPathReady bool
 	onShellPath    []func()
+
+	handlersReady atomic.Bool
+	secretsReady  atomic.Bool
 }
 
+const defaultCleanupTimeout = 2500 * time.Millisecond
+
 func (a *bootstrapApp) addCleanup(fn func()) {
-	if fn != nil {
-		a.cleanups = append(a.cleanups, fn)
+	if fn == nil {
+		return
 	}
+	a.cleanupsMu.Lock()
+	a.cleanups = append(a.cleanups, fn)
+	a.cleanupsMu.Unlock()
 }
 
 func (a *bootstrapApp) runCleanups() {
-	for i := len(a.cleanups) - 1; i >= 0; i-- {
-		a.cleanups[i]()
+	a.runCleanupsBounded(defaultCleanupTimeout)
+}
+
+func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
+	a.cleanupOnce.Do(func() {
+		a.cleanupsMu.Lock()
+		cleanups := make([]func(), len(a.cleanups))
+		copy(cleanups, a.cleanups)
+		a.cleanupsMu.Unlock()
+
+		if len(cleanups) > 0 {
+			var wg sync.WaitGroup
+			for i := len(cleanups) - 1; i >= 0; i-- {
+				fn := cleanups[i]
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					defer func() {
+						if r := recover(); r != nil {
+							log.Printf("[bootstrap] cleanup panic: %v", r)
+						}
+					}()
+					fn()
+				}()
+			}
+			done := make(chan struct{})
+			go func() {
+				wg.Wait()
+				close(done)
+			}()
+			if timeout <= 0 {
+				<-done
+			} else {
+				select {
+				case <-done:
+				case <-time.After(timeout):
+					log.Printf("[bootstrap] cleanup timed out after %v", timeout)
+				}
+			}
+		}
+		if a.rootLog != nil {
+			a.rootLog.FlushSync()
+		}
+	})
+}
+
+func (a *bootstrapApp) bootTasksReady() bool {
+	return a.handlersReady.Load() && a.secretsReady.Load()
+}
+
+func (a *bootstrapApp) maybeWakeTasks() {
+	if a.bootTasksReady() && a.b8 != nil && a.b8.Tasks != nil {
+		go a.b8.Tasks.Runtime.Tick()
 	}
 }
 

@@ -297,4 +297,16 @@ describe('失败与重试（抽取失败、导入失败、完成三者分开）'
     expect(JSON.parse(storage.getItem('ai-chat:conversations')!)).toEqual([{ id: 'a', name: 'A' }]);
     expect(storage.getItem('ai-chat:conversation:a')).toBe('[]');
   });
+
+  it('prepareConversationStore 在 fetchLegacy 挂起超时时不阻断启动', async () => {
+    const kernel = createMemoryConversationKernel();
+    const res = await prepareConversationStore({
+      kernel,
+      storage: window.localStorage,
+      legacyTimeoutMs: 30,
+      fetchLegacy: () => new Promise<LegacyChatHistory>(() => undefined),
+    });
+    expect(res.ok).toBe(true);
+    expect(window.localStorage.getItem(LEGACY_IMPORT_MARKER)).toBeNull();
+  });
 });

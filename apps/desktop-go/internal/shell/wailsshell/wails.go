@@ -27,11 +27,12 @@ const AppID = hostports.AppID
 type Config = shell.Config
 
 type Wails struct {
-	app  *application.App
-	cfg  Config
-	mu   sync.Mutex
-	wins map[shell.WindowKind]*application.WebviewWindow
-	tray *application.SystemTray
+	app      *application.App
+	cfg      Config
+	mu       sync.Mutex
+	createMu sync.Mutex // 串行化窗口创建，避免并发 Show/Present 泄漏重复孤儿窗口；锁序始终 createMu -> mu
+	wins     map[shell.WindowKind]*application.WebviewWindow
+	tray     *application.SystemTray
 	// trayMenu：当前托盘菜单（重建后销毁旧的：Wails 的全局菜单项表与原生菜单项不会自己释放）
 	trayMenu *application.Menu
 	aot      map[shell.WindowKind]bool // SetAlwaysOnTop 记下的状态（重建时沿用）
@@ -112,7 +113,7 @@ func New(cfg Config) *Wails {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: singleInstanceID(),
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
-				w.reactivate()
+				go w.reactivate()
 				for _, a := range d.Args {
 					if cfg.OnURL != nil && len(a) > 5 && strings.EqualFold(a[:5], "nomi:") {
 						go cfg.OnURL(a)
@@ -299,10 +300,18 @@ func (w *Wails) Show(k shell.WindowKind) {
 		return
 	}
 	w.mu.Unlock()
+	w.createMu.Lock()
+	defer w.createMu.Unlock()
+	if existing := w.win(k); existing != nil {
+		existing.Show()
+		return
+	}
 	w.create(k, nil)
 }
 
 func (w *Wails) finishDeferred(k shell.WindowKind) {
+	w.createMu.Lock()
+	defer w.createMu.Unlock()
 	w.mu.Lock()
 	if !w.deferring[k] || w.wins[k] != nil {
 		delete(w.deferring, k)
@@ -520,7 +529,11 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	w.wins[k] = win
 	w.mu.Unlock()
 	if at != nil {
-		win.SetBounds(application.Rect{X: at.X, Y: at.Y, Width: at.Width, Height: at.Height})
+		if k == shell.Island {
+			setWindowBoundsNoAnimate(win, *at)
+		} else {
+			win.SetBounds(application.Rect{X: at.X, Y: at.Y, Width: at.Width, Height: at.Height})
+		}
 	}
 	w.fireCreated(win)
 	win.Show()
@@ -718,13 +731,16 @@ func (w *Wails) notify(k shell.WindowKind, event string) {
 }
 
 func (w *Wails) Recreate(k shell.WindowKind) {
+	w.createMu.Lock()
 	old := w.win(k)
 	if old == nil {
+		w.createMu.Unlock()
 		return
 	}
 	b := old.Bounds()
 	r := shell.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}
-	application.InvokeSync(func() { w.create(k, &r) })
+	w.create(k, &r)
+	w.createMu.Unlock()
 	// 新页面画出来前旧窗口留在原地，之后再关：只有一瞬间的替换，不露空
 	time.AfterFunc(700*time.Millisecond, func() {
 		application.InvokeSync(func() { old.Close() })
@@ -803,6 +819,10 @@ func (w *Wails) Bounds(k shell.WindowKind) (shell.Rect, bool) {
 
 func (w *Wails) SetBounds(k shell.WindowKind, r shell.Rect) {
 	if win := w.win(k); win != nil {
+		if k == shell.Island {
+			setWindowBoundsNoAnimate(win, r)
+			return
+		}
 		win.SetBounds(application.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: r.Height})
 	}
 }

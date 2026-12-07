@@ -60,11 +60,6 @@ func (s *Service) PostMessage(swarmID, from string, kind BoardKind, content stri
 		from = "user"
 	}
 
-	type wakeupTarget struct {
-		workerName string
-		tabID      string
-		prompt     string
-	}
 	var wakeups []wakeupTarget
 	var guardNotices []string
 	var snap *Session
@@ -101,7 +96,7 @@ func (s *Service) PostMessage(swarmID, from string, kind BoardKind, content stri
 				continue
 			}
 			w := &sess.Workers[idx]
-			if w.TabID == "" || (w.Status != WorkerWaiting && w.Status != WorkerDone) {
+			if w.TabID == "" || w.Status == WorkerStopped || w.Status == WorkerPaused {
 				continue
 			}
 			maxRounds := sess.MaxReviewRounds
@@ -123,16 +118,41 @@ func (s *Service) PostMessage(swarmID, from string, kind BoardKind, content stri
 				))
 				continue
 			}
-			if isReviewBounce {
-				w.ReviewRound++
+			prompt := formatWakeupPrompt(sess, w.Name, from, kind, text, seq)
+			// 成员仍在跑/排队（如刚 report_done 但 tab 尚未完全收尾）：排入待重放队列，避免与 Harness 竞态失败。
+			if w.Status == WorkerWorking || w.Status == WorkerQueued {
+				if s.pendingWakeups == nil {
+					s.pendingWakeups = map[string][]pendingWakeup{}
+				}
+				s.pendingWakeups[w.TabID] = append(s.pendingWakeups[w.TabID], pendingWakeup{
+					swarmID:        swarmID,
+					workerName:     w.Name,
+					tabID:          w.TabID,
+					from:           from,
+					kind:           kind,
+					content:        text,
+					prompt:         prompt,
+					postSeq:        seq,
+					isReviewBounce: isReviewBounce,
+				})
+				triggeredNames = append(triggeredNames, w.Name)
+				continue
 			}
+			// 先投递、后记账：ReviewRound++ 延后到 dispatchWorkerTurn 成功送达后执行；同时允许唤醒 WorkerError 成员以支持复活。
 			w.Status = WorkerWorking
+			w.Error = ""
 			w.UpdatedAt = now
 			triggeredNames = append(triggeredNames, w.Name)
 			wakeups = append(wakeups, wakeupTarget{
-				workerName: w.Name,
-				tabID:      w.TabID,
-				prompt:     formatWakeupPrompt(sess, w.Name, from, kind, text, seq),
+				swarmID:        swarmID,
+				workerName:     w.Name,
+				tabID:          w.TabID,
+				from:           from,
+				kind:           kind,
+				content:        text,
+				prompt:         prompt,
+				postSeq:        seq,
+				isReviewBounce: isReviewBounce,
 			})
 		}
 		if len(triggeredNames) > 0 {
@@ -161,7 +181,7 @@ func (s *Service) PostMessage(swarmID, from string, kind BoardKind, content stri
 	s.emitChanged(snap)
 	for _, w := range wakeups {
 		w := w
-		go s.dispatchWorkerTurn(swarmID, w.workerName, w.tabID, w.prompt)
+		go s.dispatchWorkerTurn(w)
 	}
 	cp := created
 	cp.Mentions = append([]string(nil), created.Mentions...)

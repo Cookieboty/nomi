@@ -908,9 +908,7 @@ func (r *Registry) Release(id string) error {
 		a.session.Interrupt("application owner released; no automatic replay")
 		_ = a.lease.Close()
 	}
-	for _, release := range hooks {
-		release(id)
-	}
+	releaseHooksParallel(id, hooks)
 	r.mu.Lock()
 	delete(r.releasing, id)
 	close(done)
@@ -959,9 +957,7 @@ func (r *Registry) Close() {
 	for _, cancel := range pendingCancels {
 		cancel()
 	}
-	for _, id := range ids {
-		_ = r.Release(id)
-	}
+	closeActorsBounded(ids, r.Release)
 }
 
 func (r *Registry) CancelTurn(ctx context.Context, id, turn string, before uint64) (cr.CancelResult, error) {
