@@ -2,7 +2,9 @@
  * 侧栏「按项目」分组：分组来自项目列表（没有会话的项目也显示），会话按 projectId 归进去——
  * Nomi 对话看会话自己的，CLI 会话看它的标签。没有项目（或项目已被移除）的会话放在「其他对话」里。
  * 分组按组内最近一次更新排序，没有会话的项目按它自己的更新时间。
- * 置顶不是单独的分类：置顶的会话留在自己的项目（或「其他对话」）里，排在该组最前面。
+ *
+ * 置顶的会话统一收进侧栏最上面的「已置顶」分区（按 pinnedAt 倒序），并从所属项目 /「其他对话」里
+ * 去掉（去重，不重复出现）；只有「已置顶」分区自己收起时才留在原来的组里，免得折叠的项目里找不到它。
  */
 import { useMemo } from 'react';
 
@@ -29,7 +31,7 @@ export interface ProjectGroup {
 
 /**
  * 置顶的会话排到最前（后置顶的在上，按 pinnedAt 倒序），其余保持原来的先后（最近更新在上）。
- * 稳定排序：没有置顶时原样返回同一个数组。分组前先排一次，每个组内就都是「置顶在前」。
+ * 稳定排序：没有置顶时原样返回同一个数组。
  */
 export function pinnedFirst<T extends Pick<Meta, 'pinnedAt'>>(items: readonly T[]): T[] {
   const pinned = items.filter((m) => m.pinnedAt);
@@ -39,8 +41,20 @@ export function pinnedFirst<T extends Pick<Meta, 'pinnedAt'>>(items: readonly T[
 }
 
 /**
- * items 已按 updatedAt 倒序（置顶的已由 pinnedFirst 排到最前）；projectOf 取会话的项目 id（没有返回 undefined）。
+ * 「已置顶」分区里的会话：所有置顶的会话，按 pinnedAt 倒序（后置顶的在上）。
+ * 结果只含置顶的；没有置顶时返回同一个空数组（引用稳定，调用方 memo 不白跑）。
+ */
+export function collectPinned<T extends Pick<Meta, 'pinnedAt'>>(items: readonly T[]): T[] {
+  const pinned = items.filter((m) => m.pinnedAt);
+  if (!pinned.length) return pinned as T[];
+  return pinned.sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0));
+}
+
+/**
+ * items 已按 updatedAt 倒序；projectOf 取会话的项目 id（没有返回 undefined）。
  * 返回的 groups 与 rest 内部都保持原来的先后顺序；置顶的项目排在最前（后置顶的在上）。
+ *
+ * pinnedInSection：置顶的会话已经在顶部「已置顶」分区里列过 —— 从项目组与「其他对话」里去掉（去重）
  */
 export function groupByProject(
   items: readonly Meta[],
@@ -51,6 +65,8 @@ export function groupByProject(
     pinnedProjects?: Readonly<Record<string, number>>;
     /** 过滤视图（CLI 模式按 agent 筛选）时把没会话的项目也隐藏掉 */
     dropEmpty?: boolean;
+    /** 置顶的会话已在顶部「已置顶」分区里显示：这里不再重复列 */
+    pinnedInSection?: boolean;
   },
 ): { groups: ProjectGroup[]; rest: Meta[] } {
   const byKey = new Map<string, ProjectGroup>();
@@ -66,12 +82,14 @@ export function groupByProject(
     });
   }
   const rest: Meta[] = [];
+  const dedupe = opts?.pinnedInSection === true;
   for (const m of items) {
     const g = byKey.get(projectOf(m) ?? '');
     if (!g) {
-      rest.push(m);
+      if (!(dedupe && m.pinnedAt)) rest.push(m);
       continue;
     }
+    if (dedupe && m.pinnedAt) continue;
     g.items.push(m);
     if (m.updatedAt > g.updatedAt) g.updatedAt = m.updatedAt;
   }
@@ -87,6 +105,7 @@ export function groupByProject(
     for (const g of byKey.values()) g.totalChats = g.items.length;
   }
   for (const g of byKey.values()) {
+    // 有会话时 g.updatedAt 已是组内最新；没有会话（或会话全在「已置顶」里）用全量视图的最新活动
     if (!g.items.length) g.updatedAt = allUpdatedAt.get(g.key) || g.project.updatedAt;
   }
   const groups = [...byKey.values()]
@@ -110,18 +129,22 @@ export function useProjectGrouping(
   pinnedProjects?: Readonly<Record<string, number>>,
   /** 过滤视图（CLI 模式按 agent 筛选）：没会话的项目不占位置 */
   dropEmpty = false,
-): { groups: ProjectGroup[]; rest: Meta[]; grouped: boolean } {
+  /** 置顶的会话已在顶部「已置顶」分区里显示：项目组与「其他对话」里不重复列 */
+  pinnedInSection = false,
+): { groups: ProjectGroup[]; rest: Meta[]; pinned: Meta[]; grouped: boolean } {
   const r = useMemo(
     () =>
       groupByProject(
         visible,
         projects,
         (m) => m.projectId ?? (m.tabId ? tabById.get(m.tabId)?.projectId : undefined),
-        { allItems, pinnedProjects, dropEmpty },
+        { allItems, pinnedProjects, dropEmpty, pinnedInSection },
       ),
-    [visible, projects, tabById, allItems, pinnedProjects, dropEmpty],
+    [visible, projects, tabById, allItems, pinnedProjects, dropEmpty, pinnedInSection],
   );
-  return { ...r, grouped: enabled };
+  // noUncheckedIndexedAccess：空视图时也返回同一份空数组，引用稳定
+  const pinned = useMemo(() => collectPinned(visible) ?? [], [visible]);
+  return { ...r, pinned, grouped: enabled };
 }
 
 /** 项目上的「新建」用哪个端：普通模式只有 Nomi；开发模式沿用该项目最近一个会话的端 */

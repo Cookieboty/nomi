@@ -11,6 +11,12 @@ import type { HistorySession } from '../../services/historyClient';
 import { updateManagedConversationMeta } from '../../services/managedMainChat';
 import { clearNomiAutoTitle } from '../../services/sessionTitle';
 import { cliTranscriptKey } from '../../services/transcriptView';
+import {
+  markOpenedRead,
+  persistUnreadMark,
+  type UnreadChannel,
+  type UnreadTarget,
+} from '../../services/unreadMarks';
 import type { ConversationBackend } from '../../types/chat';
 import { startSessionPaneDrag } from '../../utils/sessionPaneDrag';
 import {
@@ -44,6 +50,16 @@ function sessionKeyOfMeta(meta: Meta, tabs: readonly HarnessTabMeta[] | undefine
     });
   }
   return nomiSessionKey(meta.id);
+}
+
+/** 未读标记落在哪里：CLI 会话写在它的标签上，Nomi 对话写在会话元信息上 */
+function unreadTargetOf(meta: Meta): UnreadTarget {
+  return { id: meta.id, tabId: meta.tabId, backend: meta.tabId ? meta.backend : undefined };
+}
+
+/** 标签上现有的未读时间（打开会话时用它判断要不要清落盘标记） */
+function tabUnreadAtOf(meta: Meta, tabs: Tabs): number | undefined {
+  return meta.tabId ? tabs.state?.tabs.find((x) => x.id === meta.tabId)?.unreadAt : undefined;
 }
 
 interface SidebarSessionsOptions {
@@ -120,6 +136,8 @@ export function useSidebarSessions({
     openInFocus: onOpenInFocus,
     /** 共用的会话存储（已拆分时切会话前看左边是不是 Nomi 会话） */
     store: undefined as ConversationStore | undefined,
+    /** 未读标记落盘用的通道（存储 / 托管补丁 / 刷新） */
+    unread: undefined as UnreadChannel | undefined,
   });
 
   // 经 ref 调用：回调保持稳定，不让 ThreadItem 的 memo 失效
@@ -148,8 +166,16 @@ export function useSidebarSessions({
         list.find((x) => x.id === id) ?? (await ipc.listConversations()).find((x) => x.id === id);
       if (!meta) return;
       setCtx(null);
-      // 点开就是看过了：先把行首那个「已完成」点去掉（已经在看的会话不会重载历史）
+      // 点开就是看过了：先把完成点去掉（已经在看的会话不会重载历史），再清掉落盘的未读标记
       actions.clearDone?.(id);
+      const channel = latest.current.unread;
+      if (channel)
+        void markOpenedRead({
+          target: unreadTargetOf(meta),
+          now: Date.now(),
+          channel,
+          tabUnreadAt: tabUnreadAtOf(meta, tabs),
+        }).catch(() => undefined);
       focusPanelOn(meta, tabs);
 
       if (meta.backend !== 'nomi' && meta.tabId) {
@@ -218,6 +244,13 @@ export function useSidebarSessions({
       if (latest.current.onOpenOnSide) latest.current.onOpenOnSide(key, side);
       else if (side === 'right') latest.current.onOpenToSide?.(key);
       actions.clearDone?.(id);
+      if (latest.current.unread)
+        void markOpenedRead({
+          target: unreadTargetOf(meta),
+          now: Date.now(),
+          channel: latest.current.unread,
+          tabUnreadAt: tabUnreadAtOf(meta, tabs),
+        }).catch(() => undefined);
       if (meta.backend !== 'nomi' && meta.tabId) {
         await tabs.activate(meta.tabId).catch(() => undefined);
         await ipc.switchConversation(id).catch(() => undefined);
@@ -369,8 +402,54 @@ export function useSidebarSessions({
       onOpenOnSide,
       openInFocus: onOpenInFocus,
       store: ipc?.conversationStore?.(),
+      unread: (() => {
+        const store = ipc?.conversationStore?.();
+        return store
+          ? {
+              store,
+              api,
+              refreshManaged: (cid: string) => store.refreshManaged?.(cid),
+              tabMarkUnread: (input) => harnessClient.markTabUnread(input.id, input.unreadAt),
+            }
+          : undefined;
+      })(),
     };
   });
+
+  /**
+   * 手动「标记为未读 / 已读」（右键、「更多」菜单）：内存里立刻切，落盘的元信息异步写。
+   * 标未读后切走会话、重启应用都还在；点开这个会话或再点「标记为已读」才清掉。
+   */
+  const setUnread = useCallback(
+    async (id: string, unread: boolean) => {
+      setCtx(null);
+      const { list, tabs, unread: channel } = latest.current;
+      const meta = list.find((x) => x.id === id);
+      if (!meta) return;
+      const tab = meta.tabId ? tabs.state?.tabs.find((x) => x.id === meta.tabId) : undefined;
+      if (meta.tabId && !tab) return;
+      const memoryUnread = Boolean(actions.unreadConvos?.().includes(id));
+      const isTab = Boolean(meta.tabId);
+      if (!channel && !isTab) {
+        // 没有会话存储（独立渲染的侧栏 / 测试）：只改内存
+        actions.setUnread?.(id, unread);
+        return;
+      }
+      const changed = await persistUnreadMark({
+        target: unreadTargetOf(meta),
+        unread,
+        now: Date.now(),
+        // CLI 标签只需要写标签本身（没有会话存储也算已落盘）
+        channel: channel ?? { store: undefined, api },
+        memoryUnread,
+        tabUnreadAt: tab?.unreadAt,
+        markTabUnread: channel?.tabMarkUnread,
+      }).catch(() => false);
+      if (changed) actions.setUnread?.(id, unread);
+      refresh();
+    },
+    [actions, refresh, setCtx],
+  );
 
   // 行内仅保留置顶；归档与删除在更多菜单中操作。
   const togglePin = useCallback(
@@ -425,6 +504,7 @@ export function useSidebarSessions({
     commitRename,
     archiveItem,
     togglePin,
+    setUnread,
     openMore,
     onCtx,
     openToSide,

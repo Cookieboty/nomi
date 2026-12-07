@@ -140,6 +140,8 @@ export const selectBusyHere = (s: AiChatState) =>
 export const selectBusyConvos = (s: AiChatState) => s.busyConvos;
 /** 刚跑完一轮、还没进去看过的会话（侧栏行首的「完成」点） */
 export const selectDoneConvos = (s: AiChatState) => s.doneConvos;
+/** 手动「标记为未读」的会话（与 doneConvos 一起决定行上的未读） */
+export const selectUnreadConvos = (s: AiChatState) => s.unreadConvos;
 /** 最近一轮结束的结果（done / error / stopped） */
 export const selectConvoOutcomes = (s: AiChatState) => s.convoOutcomes;
 /** 有任意会话在流式生成 */

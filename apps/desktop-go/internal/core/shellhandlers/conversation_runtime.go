@@ -574,6 +574,7 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		var optFields struct {
 			PinnedAt        json.RawMessage `json:"pinnedAt"`
 			ArchivedAt      json.RawMessage `json:"archivedAt"`
+			UnreadAt        json.RawMessage `json:"unreadAt"`
 			ReasoningEffort json.RawMessage `json:"reasoningEffort"`
 			LongContext     json.RawMessage `json:"longContext"`
 		}
@@ -639,6 +640,10 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		if err != nil {
 			return nil, badInput(err)
 		}
+		unreadSet, unreadVal, err := parseOptTimestamp(optFields.UnreadAt)
+		if err != nil {
+			return nil, badInput(err)
+		}
 		effortSet, effortVal, err := parseOptString(optFields.ReasoningEffort)
 		if err != nil {
 			return nil, badInput(err)
@@ -654,6 +659,8 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 			PinnedAt:           pinVal,
 			ArchivedAtSet:      archSet,
 			ArchivedAt:         archVal,
+			UnreadAtSet:        unreadSet,
+			UnreadAt:           unreadVal,
 			ReasoningEffortSet: effortSet,
 			ReasoningEffort:    effortVal,
 			LongContextSet:     longSet,

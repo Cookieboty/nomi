@@ -96,6 +96,9 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	contract.CallTyped(r, gen.ProcHarnessTabRename, plainFn(func(in gen.HarnessTabRenameInputT) (gen.HarnessTabRenameOutputT, error) {
 		return contract.Transcode[gen.HarnessTabRenameOutputT](h().RenameTab(in.Id, in.Title))
 	}))
+	contract.CallTyped(r, gen.ProcHarnessTabMarkUnread, plainFn(func(in gen.HarnessTabMarkUnreadInputT) (gen.HarnessTabMarkUnreadOutputT, error) {
+		return contract.Transcode[gen.HarnessTabMarkUnreadOutputT](h().MarkTabUnread(in.Id, in.UnreadAt))
+	}))
 	contract.CallTyped(r, gen.ProcHarnessTabApplyAutoTitle, plainFn(func(in gen.HarnessTabApplyAutoTitleInputT) (gen.HarnessTabApplyAutoTitleOutputT, error) {
 		return transcodeNullable[gen.HarnessTabApplyAutoTitleOutput](h().ApplyAutoTitle(in.Id, in.Title))
 	}))

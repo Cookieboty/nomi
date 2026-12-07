@@ -1,6 +1,7 @@
 import { t, useLocale, usePresence } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { useAiChat } from '../../contexts/AiChatContext';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import {
   selectBusyConvos,
@@ -9,6 +10,7 @@ import {
   selectIpcClient,
   selectIsLoading,
   selectMessageCount,
+  selectUnreadConvos,
   useAiChatActions,
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
@@ -25,7 +27,7 @@ import {
 } from '../../services/conversationStore';
 import { MAIN_TAB_ID, harnessClient, type HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
-import { useProjects, type Project } from '../../services/projects';
+import { projectTitle, useProjects, type Project } from '../../services/projects';
 import { formatCombo, useShortcutBindings } from '../../services/shortcuts';
 import { type ConversationBackend } from '../../types/chat';
 import { CLI_BACKENDS } from '../../utils/endpointBadge';
@@ -48,9 +50,15 @@ import styles from './index.module.css';
 import { sameMetaList } from './listEquality';
 import { NewChatButton } from './NewChatButton';
 import { useProjectGrouping, pinnedFirst } from './projectGrouping';
-import { NewProjectButton, OrganizeMenu, SECTION_WORKSPACES } from './ProjectGroups';
+import {
+  NewProjectButton,
+  OrganizeMenu,
+  SECTION_PINNED,
+  SECTION_WORKSPACES,
+} from './ProjectGroups';
 import { useProjectPeekController } from './ProjectPeek';
 import quickStyles from './quickWorkbench.module.css';
+import rowsStyles from './rows.module.css';
 import { SearchIcon } from './searchSupport';
 import { useSessionPeekController } from './SessionPeek';
 import { SidebarOverlays } from './SidebarOverlays';
@@ -145,6 +153,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // Sidebar 是 React.memo，props 稳定时不随根组件重渲染：自己订阅语言，切换后文案才会刷新
   useLocale();
   const { actions } = useAiChatActions();
+  // 旧接口（测试里 mock 的 useAiChat）没有 unreadConvos：只读内存里的手动未读
+  const legacyState = useAiChat().state;
   const ipc = useAiChatSelector(selectIpcClient);
   const messageCount = useAiChatSelector(selectMessageCount);
   const isLoading = useAiChatSelector(selectIsLoading);
@@ -157,10 +167,24 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   // 刚跑完一轮、还没点进去看过的 Nomi 会话：只有 outcome === 'done' 才亮绿点，失败 / 停止显示各自状态
   const doneConvos = useAiChatSelector(selectDoneConvos);
   const convoOutcomes = useAiChatSelector(selectConvoOutcomes);
-  const doneIds = useMemo(
-    () => new Set((doneConvos ?? []).filter((id) => id !== '')),
-    [doneConvos],
+  // 手动「标记为未读」的会话：与刚跑完的完成点合起来就是行上的「未读」
+  const storeUnreadConvos = useAiChatSelector(selectUnreadConvos);
+  const unreadConvos = useMemo(
+    () => storeUnreadConvos ?? legacyState?.unreadConvos ?? [],
+    [storeUnreadConvos, legacyState],
   );
+  const unreadSet = useMemo(
+    () => new Set((unreadConvos ?? []).filter((id) => id !== '')),
+    [unreadConvos],
+  );
+  const doneIds = useMemo(
+    () => new Set([...(doneConvos ?? []), ...(unreadConvos ?? [])].filter((id) => id !== '')),
+    [doneConvos, unreadConvos],
+  );
+  /*
+   * 行的「最近一轮结果」：手动标未读的会话行改走未读（标题加粗 + 未读角标），
+   * 不再显示上一次的完成 / 出错 / 停止结果。
+   */
   const outcomes = useMemo(() => {
     const out: Record<string, ConvoOutcome> = {};
     for (const id of doneIds) out[id] = 'done';
@@ -169,8 +193,12 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         if (id !== '') out[id] = v;
       }
     }
+    if (unreadSet.size) {
+      for (const [id, v] of Object.entries(out))
+        if (unreadSet.has(id) && v !== 'done') delete out[id];
+    }
     return out;
-  }, [doneIds, convoOutcomes]);
+  }, [doneIds, convoOutcomes, unreadSet]);
   const tabs = useHarnessTabs();
   const swarmIndex = useSwarmIndex();
   const swarmJoinables = useSwarmJoinables();
@@ -351,7 +379,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     if (highlightBackend !== activeAgent) agentFilterOn(highlightBackend);
   }, [isDev, highlightId, highlightBackend, activeAgent, agentFilterOn]);
 
-  // 置顶不单独成组：置顶的会话排在所在项目（或「其他对话」、平铺列表）的最前面
+  // 置顶的会话统一收进顶部「已置顶」分区（projectGrouping 里按 pinnedAt 倒序、并从项目组去重）；
+  // 其余仍按最近更新排。「已置顶」分区收起时置顶的会话回到各组最前面，全折起来也能找到。
+  const pinnedOpen = !collapsedWorkspaces.includes(SECTION_PINNED);
   const ordered = useMemo(() => pinnedFirst(visible), [visible]);
   // 行标题左侧常驻的底座图标：整张列表一次算好，行组件只读自己那一条
   const backends = useRowBackends(ordered, store);
@@ -365,6 +395,30 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     pinnedProjects,
     // 每个 agent 的项目视图各自独立：名下没会话的项目不在这个视图里出现
     isDev,
+    // 去重：置顶的会话只出现在顶部「已置顶」里，不在项目组 /「其他对话」重复
+    pinnedOpen,
+  );
+  // 「已置顶」分区行上的项目名角标：会话自己 / 它的标签指向的项目（已移除的项目不标）
+  const projectNames = useMemo(() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    const out = new Map<string, string>();
+    for (const m of wsGroups.pinned) {
+      const pid = m.projectId ?? (m.tabId ? tabById.get(m.tabId)?.projectId : undefined);
+      const p = pid ? byId.get(pid) : undefined;
+      // 角标只要项目名本身（悬停提示里才带文件夹）
+      if (p) out.set(m.id, p.name || projectTitle(p).split('\n')[0]!);
+    }
+    return out;
+  }, [projects, wsGroups.pinned, tabById]);
+
+  // 这一行当前算不算未读（菜单里切换「标记为未读 / 已读」）：手动标未读、刚跑完待看、或标签上还留着完成点
+  const isUnread = useCallback(
+    (id: string) => {
+      if (unreadSet.has(id) || doneIds.has(id) || convoOutcomes?.[id] === 'done') return true;
+      const tabId = list.find((c) => c.id === id)?.tabId;
+      return Boolean(tabId && tabs.state?.tabs.find((x) => x.id === tabId)?.finished);
+    },
+    [unreadSet, doneIds, convoOutcomes, list, tabs.state],
   );
   // 图标条上每一枚的会话数（用过滤前的全量算，切视图时数字不跳）
   const agentCounts = useMemo(() => {
@@ -437,6 +491,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     commitRename,
     archiveItem,
     togglePin,
+    setUnread,
     openMore,
     onCtx,
     openToSide,
@@ -620,6 +675,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarms: swarmIndex,
       swarmJoinables,
       swarmInboxCounts,
+      projectNames,
     }),
     [
       ordered,
@@ -640,6 +696,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarmIndex,
       swarmJoinables,
       swarmInboxCounts,
+      projectNames,
     ],
   );
   // 收起退场动画（panelP.closing）期间，停靠面板保持宽位放推拉退场；浮层保持收起宽度。
@@ -659,7 +716,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       {/* 顶部胶囊：展开时与会话栏同宽、跟着拖动；收起时悬浮在左上角固定位置 */}
       {pill && (
         <div
-          className={styles.topPill}
+          className={rowsStyles.topPill}
           data-testid="sidebar-top-pill"
           data-collapsed={collapsedOnly || undefined}
         >
@@ -847,6 +904,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         onExportRequest={onExportRequest}
         startRename={startRename}
         togglePin={togglePin}
+        setUnread={(id, u) => void setUnread(id, u)}
+        isUnread={isUnread}
         closeItem={(m) => void closeItem(m)}
         archiveItem={(id) => void archiveItem(id)}
         removeItem={(id) => void removeItem(id)}

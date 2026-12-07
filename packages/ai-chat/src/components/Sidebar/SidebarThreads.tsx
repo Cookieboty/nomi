@@ -1,3 +1,4 @@
+import { t } from '@nomi-ai/ui';
 import React from 'react';
 import { List } from 'react-window';
 
@@ -7,7 +8,7 @@ import type { HistorySession } from '../../services/historyClient';
 
 import styles from './index.module.css';
 import { LocalHistorySection, SECTION_LOCAL_HISTORY } from './LocalHistorySection';
-import { ProjectGroups } from './ProjectGroups';
+import { PinnedSection, ProjectGroups, SECTION_PINNED } from './ProjectGroups';
 import { SectionHeader } from './SectionHeader';
 import { ThreadItem, VirtualRow, type VirtualProps } from './SidebarRows';
 import type { Meta } from './types';
@@ -16,7 +17,7 @@ type Groups = React.ComponentProps<typeof ProjectGroups>;
 
 interface SidebarThreadsProps {
   grouped: boolean;
-  wsGroups: Pick<Groups, 'groups' | 'rest'>;
+  wsGroups: Pick<Groups, 'groups' | 'rest'> & { pinned: readonly Meta[] };
   collapsedWorkspaces: readonly string[];
   onToggleCollapsed: Groups['onToggleCollapsed'];
   onNewIn: Groups['onNewIn'];
@@ -87,8 +88,34 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   onRefreshHistory,
 }) => {
   const histOpen = !collapsedWorkspaces.includes(SECTION_LOCAL_HISTORY);
+  // 顶部「已置顶」：两种布局（按项目 / 合并列表）都在最上面，按 pinnedAt 倒序集中列出
+  const pinnedOpen = !collapsedWorkspaces.includes(SECTION_PINNED);
+  const pinnedSection = (
+    <PinnedSection
+      pinned={wsGroups.pinned ?? []}
+      open={pinnedOpen}
+      activeId={activeId}
+      rows={rows}
+    />
+  );
+  const pinnedCount = wsGroups.pinned?.length ?? 0;
+  const pinnedToggle =
+    pinnedCount > 0 ? (
+      <SectionHeader
+        label={t('ui.knowledge-local.pinned-state')}
+        open={pinnedOpen}
+        onToggle={() => onToggleCollapsed(SECTION_PINNED, pinnedOpen)}
+        testId="pinned-section-toggle"
+      />
+    ) : null;
+  // 合并列表：置顶的会话已经在顶部「已置顶」里列过，不再在下面的平铺列表里重复
+  const pinnedIds = new Set(pinnedOpen ? (wsGroups.pinned ?? []).map((c) => c.id) : []);
+  const flatRows = pinnedIds.size ? ordered.filter((c) => !pinnedIds.has(c.id)) : ordered;
+  const flatRowProps = pinnedIds.size ? { ...rows, items: flatRows, current: activeId } : rows;
   return (
     <>
+      {pinnedToggle}
+      {pinnedSection}
       {grouped && (
         <ProjectGroups
           groups={wsGroups.groups}
@@ -117,9 +144,9 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
       )}
       {!grouped &&
         listOpen &&
-        ordered.length > 0 &&
-        ordered.length <= 100 &&
-        ordered.map((c) => (
+        flatRows.length > 0 &&
+        flatRows.length <= 100 &&
+        flatRows.map((c) => (
           <ThreadItem
             key={c.id}
             c={c}
@@ -143,7 +170,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
             unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
           />
         ))}
-      {!grouped && listOpen && ordered.length > 100 && (
+      {!grouped && listOpen && flatRows.length > 100 && (
         /*
          * 超长列表（> 100）交给 react-window 只渲染可视行。
          * 容器取「剩余高度」而不是 height:100%：上面还有分区标题等兄弟节点，
@@ -152,11 +179,11 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
          */
         <div className={styles.virtualHost} data-testid="conversation-list-virtual">
           <List
-            rowCount={ordered.length}
+            rowCount={flatRows.length}
             rowHeight={34}
             className={styles.virtualList}
             rowComponent={VirtualRow}
-            rowProps={rows}
+            rowProps={flatRowProps}
             style={{ height: '100%', width: '100%' }}
           />
         </div>

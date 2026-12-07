@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **sidebar:** global Pinned section, clearer live/unread states, manual mark read/unread (#503 / 侧栏全局「已置顶」分区、运行与未读状态更醒目、手动标记已读/未读) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
+
 ### Fixes
 
 - **chat:** managed main Steer — honest insert/queue UX and queue-only fallback (#502 / 托管主对话运行中插入与排队提示) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)

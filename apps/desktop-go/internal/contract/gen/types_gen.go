@@ -8805,6 +8805,7 @@ type ConversationsRuntimeUpdateMetaInput struct {
 	AutoTitle       *bool                                           `json:"autoTitle,omitempty"`
 	PinnedAt        *int64                                          `json:"pinnedAt,omitempty"`
 	ArchivedAt      *int64                                          `json:"archivedAt,omitempty"`
+	UnreadAt        *int64                                          `json:"unreadAt,omitempty"`
 	ReasoningEffort *string                                         `json:"reasoningEffort,omitempty"`
 	LongContext     *ConversationsRuntimeUpdateMetaInputLongContext `json:"longContext,omitempty"`
 }
@@ -27998,6 +27999,147 @@ func (x *HarnessTabLongContextOutput) UnmarshalJSON(data []byte) error {
 
 func (x HarnessTabLongContextOutput) MarshalJSON() ([]byte, error) {
 	type plain HarnessTabLongContextOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessTabMarkUnreadInput struct {
+	Id       string `json:"id"`
+	UnreadAt *int64 `json:"unreadAt,omitempty"`
+}
+
+// HarnessTabMarkUnreadOutputSandboxPendingItemKind 枚举：category | read | folder | file | protected
+type HarnessTabMarkUnreadOutputSandboxPendingItemKind = string
+
+const (
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindCategory  HarnessTabMarkUnreadOutputSandboxPendingItemKind = "category"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindRead      HarnessTabMarkUnreadOutputSandboxPendingItemKind = "read"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindFolder    HarnessTabMarkUnreadOutputSandboxPendingItemKind = "folder"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindFile      HarnessTabMarkUnreadOutputSandboxPendingItemKind = "file"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindProtected HarnessTabMarkUnreadOutputSandboxPendingItemKind = "protected"
+)
+
+// HarnessTabMarkUnreadOutputSandboxPendingItemOp 枚举：read | write
+type HarnessTabMarkUnreadOutputSandboxPendingItemOp = string
+
+const (
+	HarnessTabMarkUnreadOutputSandboxPendingItemOpRead  HarnessTabMarkUnreadOutputSandboxPendingItemOp = "read"
+	HarnessTabMarkUnreadOutputSandboxPendingItemOpWrite HarnessTabMarkUnreadOutputSandboxPendingItemOp = "write"
+)
+
+type HarnessTabMarkUnreadOutputSandboxPendingItem struct {
+	Id    string                                           `json:"id"`
+	Kind  HarnessTabMarkUnreadOutputSandboxPendingItemKind `json:"kind"`
+	Value string                                           `json:"value"`
+	Op    HarnessTabMarkUnreadOutputSandboxPendingItemOp   `json:"op"`
+	Path  string                                           `json:"path"`
+	At    float64                                          `json:"at"`
+	Extra map[string]json.RawMessage                       `json:"-"`
+}
+
+func (x *HarnessTabMarkUnreadOutputSandboxPendingItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessTabMarkUnreadOutputSandboxPendingItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "value", "op", "path", "at":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessTabMarkUnreadOutputSandboxPendingItem(p)
+	return nil
+}
+
+func (x HarnessTabMarkUnreadOutputSandboxPendingItem) MarshalJSON() ([]byte, error) {
+	type plain HarnessTabMarkUnreadOutputSandboxPendingItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessTabMarkUnreadOutput struct {
+	Id             string                                         `json:"id"`
+	Title          string                                         `json:"title"`
+	Backend        string                                         `json:"backend"`
+	Cwd            string                                         `json:"cwd"`
+	ProjectId      *string                                        `json:"projectId,omitempty"`
+	CliSessionId   *string                                        `json:"cliSessionId"`
+	Status         string                                         `json:"status"`
+	Unread         float64                                        `json:"unread"`
+	CreatedAt      float64                                        `json:"createdAt"`
+	UpdatedAt      float64                                        `json:"updatedAt"`
+	SandboxPending []HarnessTabMarkUnreadOutputSandboxPendingItem `json:"sandboxPending,omitempty"`
+	Extra          map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *HarnessTabMarkUnreadOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessTabMarkUnreadOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "title", "backend", "cwd", "projectId", "cliSessionId", "status", "unread", "createdAt", "updatedAt", "sandboxPending":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessTabMarkUnreadOutput(p)
+	return nil
+}
+
+func (x HarnessTabMarkUnreadOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessTabMarkUnreadOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -64277,6 +64419,10 @@ type HarnessTabEffortOutputT = HarnessTabEffortOutput
 // HarnessTabLongContextInputT 是 harness.tabLongContext 的入参
 type HarnessTabLongContextInputT = HarnessTabLongContextInput
 type HarnessTabLongContextOutputT = HarnessTabLongContextOutput
+
+// HarnessTabMarkUnreadInputT 是 harness.tabMarkUnread 的入参
+type HarnessTabMarkUnreadInputT = HarnessTabMarkUnreadInput
+type HarnessTabMarkUnreadOutputT = HarnessTabMarkUnreadOutput
 
 // HarnessTabMessagesInputT 是 harness.tabMessages 的入参
 type HarnessTabMessagesInputT = HarnessTabMessagesInput

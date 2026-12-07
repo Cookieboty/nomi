@@ -94,4 +94,15 @@ describe('doneConvos', () => {
     s = aiChatReducer(s, { type: 'SET_MESSAGES', payload: [], convoId: 'c2' });
     expect(s.convoOutcomes?.c2).toBeUndefined();
   });
+
+  it('重启后从会话元信息补回「刚完成」：#503 手动标未读 + 落盘的 unreadAt', () => {
+    const s = aiChatReducer(buildInitialState(), {
+      type: 'HYDRATE_UNREAD',
+      entries: [{ id: 'c1', kind: 'done' }],
+    });
+    expect(s.doneConvos).toEqual(['c1']);
+    // 补回来的和跑完一轮留下的走同一套：点进会话一起清
+    const opened = aiChatReducer(s, { type: 'SET_MESSAGES', payload: [], convoId: 'c1' });
+    expect(opened.doneConvos).toEqual([]);
+  });
 });

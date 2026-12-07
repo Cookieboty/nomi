@@ -110,6 +110,10 @@ interface SidebarOverlaysProps {
   onExportRequest?: (id: string) => void;
   startRename: (id: string) => void;
   togglePin: (id: string) => void;
+  /** 手动标记未读 / 已读（unread = 目标状态） */
+  setUnread: (id: string, unread: boolean) => void;
+  /** 这一行当前算不算未读（完成待看 / 手动标未读）：菜单里据此切换文案 */
+  isUnread: (id: string) => boolean;
   closeItem: (meta: Meta) => void;
   archiveItem: (id: string) => void;
   removeItem: (id: string) => void;
@@ -169,6 +173,8 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
   onExportRequest,
   startRename,
   togglePin,
+  setUnread,
+  isUnread,
   closeItem,
   archiveItem,
   removeItem,
@@ -229,6 +235,9 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
             onRename={() => startRename(ctx.id)}
             onPin={meta ? () => togglePin(ctx.id) : undefined}
             pinned={Boolean(meta?.pinnedAt)}
+            // 没有会话元信息（磁盘历史）时不给标记；委派出去的标签不进侧栏，自然也没有
+            onMarkUnread={meta ? (u) => setUnread(ctx.id, u) : undefined}
+            unread={meta ? isUnread(ctx.id) : false}
             onFork={
               meta && isInteractiveOnly(meta.backend) ? undefined : () => onForkRequest?.(ctx.id)
             }

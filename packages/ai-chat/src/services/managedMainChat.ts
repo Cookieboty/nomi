@@ -528,6 +528,8 @@ export async function updateManagedConversationMeta(
     autoTitle?: boolean;
     pinnedAt?: number | null;
     archivedAt?: number | null;
+    /** 未读时间；null = 标为已读（清掉） */
+    unreadAt?: number | null;
     reasoningEffort?: string | null;
     longContext?: { model: string; on: boolean; tokens?: number } | null;
   },

@@ -309,6 +309,8 @@ export const managedConversationProcedures = {
       autoTitle: z.boolean().optional(),
       pinnedAt: z.number().int().nonnegative().nullable().optional(),
       archivedAt: z.number().int().nonnegative().nullable().optional(),
+      /** 未读时间（侧栏手动标记 / 刚跑完一轮）；null = 标为已读 */
+      unreadAt: z.number().int().nonnegative().nullable().optional(),
       reasoningEffort: z.string().min(1).max(64).nullable().optional(),
       longContext: z
         .object({

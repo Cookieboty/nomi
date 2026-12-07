@@ -618,8 +618,14 @@ describe('侧栏悬浮蒙版：时间被遮住', () => {
     expect(sidebar).toMatch(
       /\.row:hover \.threadTime,[\s\S]*?\.row\[data-confirming\] \.threadTime \{[\s\S]*?opacity:\s*0;[\s\S]*?visibility:\s*hidden;/,
     );
-    // 进行中 / 排队只看行首状态点，状态文字只给读屏（.srOnly），没有 .threadLive 样式了
-    expect(sidebar).not.toContain('.threadLive');
+    // #503：进行中 / 排队的转圈、未读圆点这些行尾角标在 rows.module.css 里；
+    // 它们与时间 / rowActions 同一处，悬停时一起让位（index.module.css 保持只含 hover 让位的选择器）
+    const rowsCss = read('src/components/Sidebar/rows.module.css');
+    expect(rowsCss).toContain('.threadLiveBadge');
+    expect(rowsCss).toContain('.threadUnreadDot');
+    expect(sidebar).toMatch(
+      /\.row:hover \.threadLiveBadge,[\s\S]*?\.row:focus-within \.threadLiveBadge,[\s\S]*?visibility:\s*hidden;/,
+    );
     expect(ruleBody(sidebar, '.rowActions')).toMatch(/z-index:\s*1/);
     expect(ruleBody(sidebar, '.rowActions')).toMatch(/min-width:\s*0/);
     expect(ruleBody(sidebar, '.rowActions')).toContain('var(--cd-color-nav-bg) 100%');

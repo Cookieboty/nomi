@@ -27,6 +27,11 @@ export interface AiChatState {
    * 与 unread 不同：它不分前后台，正看着的会话跑完了也会亮一个，点进会话就消。
    */
   doneConvos: string[];
+  /**
+   * 手动「标记为未读」的会话（侧栏右键 /「更多」菜单）。行上一律显示未读（标题加粗 + 行尾角标），
+   * 点进会话或「标记为已读」时清除；同时落盘在元信息 `unreadAt` 上（services/unreadMarks）。
+   */
+  unreadConvos: string[];
   /** 最近一轮结束但尚未查看的会话结果（done / error / stopped），点进会话或开始新轮时清除 */
   convoOutcomes?: Record<string, ConvoOutcome>;
   error?: string;
@@ -54,6 +59,10 @@ export type AiChatAction =
   | { type: 'SET_IPC_CLIENT'; payload: IPCClient }
   /** 进过这个会话了：行首的「已完成 / 失败 / 已停止」状态点去摸 */
   | { type: 'CLEAR_DONE'; convoId: string }
+  /** 手动标记未读 / 已读（内存；落盘由 services/unreadMarks 负责） */
+  | { type: 'SET_UNREAD'; convoId: string; unread: boolean }
+  /** 从元信息补回未读（启动 / 别处标过）：done = 刚跑完一轮（带完成点），manual = 手动标未读 */
+  | { type: 'HYDRATE_UNREAD'; entries: ReadonlyArray<{ id: string; kind: 'done' | 'manual' }> }
   | { type: 'CLEAR_MESSAGES'; convoId?: string };
 
 export const errorMessage = (error: unknown): string =>
@@ -77,6 +86,7 @@ export const buildInitialState = (client?: ClientAIClient): AiChatState => ({
   busyConvos: [],
   streamingConvos: [],
   doneConvos: [],
+  unreadConvos: [],
   convoOutcomes: {},
   ipcClient: createIPCClient(client),
 });
@@ -141,12 +151,15 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
       const outcomes = state.convoOutcomes
         ? setOutcome(state.convoOutcomes, action.convoId, undefined)
         : undefined;
+      const manual = state.unreadConvos ?? [];
+      const unreadConvos = action.convoId ? manual.filter((id) => id !== action.convoId) : manual;
       return {
         ...state,
         messages: action.payload,
         ...('convoId' in action ? { viewConvoId: action.convoId } : {}),
-        // 进了这个会话就是看过了
+        // 进了这个会话就是看过了（完成点与手动未读一起清）
         doneConvos: seen,
+        unreadConvos,
         ...(outcomes ? { convoOutcomes: outcomes } : {}),
       };
     }
@@ -241,6 +254,35 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
         ...(hasOutcome ? { convoOutcomes: setOutcome(state.convoOutcomes, k, undefined) } : {}),
       };
     }
+    case 'SET_UNREAD': {
+      const k = convoKey(action.convoId);
+      const cur = state.unreadConvos ?? [];
+      const has = cur.includes(k);
+      if (has === action.unread) return state;
+      return {
+        ...state,
+        unreadConvos: action.unread ? [...cur, k] : cur.filter((id) => id !== k),
+      };
+    }
+    case 'HYDRATE_UNREAD': {
+      if (!action.entries.length) return state;
+      let done = state.doneConvos ?? [];
+      let manual = state.unreadConvos ?? [];
+      let changed = false;
+      for (const e of action.entries) {
+        if (!e.id) continue;
+        if (e.kind === 'done') {
+          if (!done.includes(e.id)) {
+            done = [...done, e.id];
+            changed = true;
+          }
+        } else if (!manual.includes(e.id)) {
+          manual = [...manual, e.id];
+          changed = true;
+        }
+      }
+      return changed ? { ...state, doneConvos: done, unreadConvos: manual } : state;
+    }
     case 'CLEAR_MESSAGES': {
       const nextOutcomes = state.convoOutcomes
         ? setOutcome(state.convoOutcomes, action.convoId, undefined)
@@ -252,6 +294,9 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
         doneConvos: action.convoId
           ? (state.doneConvos ?? []).filter((id) => id !== action.convoId)
           : (state.doneConvos ?? []),
+        unreadConvos: action.convoId
+          ? (state.unreadConvos ?? []).filter((id) => id !== action.convoId)
+          : (state.unreadConvos ?? []),
         ...(nextOutcomes ? { convoOutcomes: nextOutcomes } : {}),
       };
     }

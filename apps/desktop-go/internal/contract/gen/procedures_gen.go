@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 556：mutation 399 / query 152 / stream 5
+// 合计 557：mutation 400 / query 152 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -292,6 +292,7 @@ var Procedures = []Procedure{
 	{Name: "harness.tabCreate", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.tabEffort", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabLongContext", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.tabMarkUnread", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabMessages", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabModel", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabPermissionMode", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -963,6 +964,7 @@ var ProcHarnessTabContext = CallSpec[HarnessTabContextInputT, HarnessTabContextO
 var ProcHarnessTabCreate = CallSpec[HarnessTabCreateInputT, HarnessTabCreateOutputT]{Name: "harness.tabCreate"}
 var ProcHarnessTabEffort = CallSpec[HarnessTabEffortInputT, HarnessTabEffortOutputT]{Name: "harness.tabEffort"}
 var ProcHarnessTabLongContext = CallSpec[HarnessTabLongContextInputT, HarnessTabLongContextOutputT]{Name: "harness.tabLongContext"}
+var ProcHarnessTabMarkUnread = CallSpec[HarnessTabMarkUnreadInputT, HarnessTabMarkUnreadOutputT]{Name: "harness.tabMarkUnread"}
 var ProcHarnessTabMessages = CallSpec[HarnessTabMessagesInputT, HarnessTabMessagesOutputT]{Name: "harness.tabMessages"}
 var ProcHarnessTabModel = CallSpec[HarnessTabModelInputT, HarnessTabModelOutputT]{Name: "harness.tabModel"}
 var ProcHarnessTabPermissionMode = CallSpec[HarnessTabPermissionModeInputT, HarnessTabPermissionModeOutputT]{Name: "harness.tabPermissionMode"}
@@ -1522,6 +1524,7 @@ var SpecNames = map[string]string{
 	"ProcHarnessTabCreate":                 "harness.tabCreate",
 	"ProcHarnessTabEffort":                 "harness.tabEffort",
 	"ProcHarnessTabLongContext":            "harness.tabLongContext",
+	"ProcHarnessTabMarkUnread":             "harness.tabMarkUnread",
 	"ProcHarnessTabMessages":               "harness.tabMessages",
 	"ProcHarnessTabModel":                  "harness.tabModel",
 	"ProcHarnessTabPermissionMode":         "harness.tabPermissionMode",
