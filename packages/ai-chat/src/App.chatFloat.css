@@ -1,0 +1,103 @@
+/*
+ * 对话浮窗：文件区铺满（data-chat-covered）时主会话变成可移动浮窗，以及它的「极简态 / 展开态」。
+ *
+ * 从 App.css 拆出来：App.css 已到 1200 行的门禁上限（scripts/check-frontend-standards.mjs），
+ * 而这一段是自成一体的一个形态（只在 data-chat-covered 下生效），单独放更好找。
+ * 由 App.css 顶部的 @import 引进来（App.tsx / DetachedApp.tsx 两个入口共用）。
+ */
+
+/*
+ * 文件区拖到最左（比例 0，见 chatColumnWidth 的 CHAT_COL_RATIO_COVERED）：
+ * 旁栏铺满整个主区，对话列绝对值定位、变成可移动的浮窗（与原来文件预览全屏的浮窗一致）。
+ * 主对话在 `.session-panes` 里，所以浮窗外壳是它；收成按钮 / 展开的标记也在它上面。
+ */
+.main-content--with-changes[data-chat-covered] > .session-panes {
+  position: absolute;
+  inset-block-end: var(--cd-space-4);
+  inset-inline-start: 50%;
+  transform: translate(calc(-50% + var(--preview-chat-x, 0px)), var(--preview-chat-y, 0px));
+  width: min(40rem, calc(100% - var(--cd-space-8))) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto;
+  max-height: calc(100% - var(--cd-space-8));
+  z-index: var(--cd-z-chat-input);
+  border: 1px solid var(--cd-panel-border);
+  border-radius: var(--cd-radius-xl);
+  background: var(--cd-chat-popover-bg);
+  backdrop-filter: blur(var(--cd-space-3));
+  -webkit-backdrop-filter: blur(var(--cd-space-3));
+  box-shadow: var(--cd-shadow-lg);
+  overflow: hidden;
+}
+/* 收起成右下角的圆形按钮：浮窗外壳缩成圆，只剩里面那个 Nomi 按钮 */
+.main-content--with-changes[data-chat-covered] > .session-panes[data-preview-chat-min] {
+  inset-inline-start: auto;
+  inset-inline-end: var(--cd-space-5);
+  inset-block-end: var(--cd-space-5);
+  transform: none;
+  width: 3.25rem !important;
+  height: 3.25rem;
+  border-color: var(--cd-color-border);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-surface-raised);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.main-content--with-changes[data-chat-covered]
+  > .session-panes[data-preview-chat-min]
+  > [data-testid='session-pane'] {
+  display: none;
+}
+/* 浮窗顶栏贴在外壳顶上（标签 / 收起按钮都在这里） */
+.main-content--with-changes[data-chat-covered] > .session-panes > [data-preview-chat-header] {
+  flex: none;
+  padding-inline: var(--cd-space-2);
+}
+/* 展开：浮窗高度上限；会话头与待带入前文条不再占位，只留会话内容与输入框 */
+.main-content--with-changes[data-chat-covered] > .session-panes[data-preview-chat-open] {
+  height: min(70%, 48rem);
+}
+.main-content--with-changes[data-chat-covered]
+  > .session-panes:not([data-preview-chat-open])
+  .chat-column
+  > .chat-container,
+.main-content--with-changes[data-chat-covered]
+  > .session-panes
+  .chat-column
+  > [data-testid='chat-header'],
+.main-content--with-changes[data-chat-covered] > .session-panes .chat-column > .chat-session-bar {
+  display: none;
+}
+.main-content--with-changes[data-chat-covered] > .session-panes .chat-column .input-container {
+  flex: none;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/*
+ * 极简态（未展开）= 抬头 + 一行输入框，必须按内容堆叠。
+ *
+ * 陷阱：`.session-panes .chat-column` 是 `flex: 1 1 0`（正常态靠它充满分栏高度）。
+ * 浮窗外壳是 `height: auto`，此时子项的 flex-basis 0 会把行在主轴（高度）上的基准算成 0，
+ * 外壳高度就只剩抬头那一行；输入框确实渲染了，但超出外壳底边被 `overflow: hidden` 裁掉 ——
+ * 看上去就是「只有抬头、发不了消息，必须点展开」。
+ * 所以极简态把对话列改回按内容撑开（展开态仍要 flex: 1 填满浮窗，不动）。
+ */
+.main-content--with-changes[data-chat-covered]
+  > .session-panes:not([data-preview-chat-open])
+  :is(.chat-column, .session-pane-column) {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+}
+/* 并排拆分时外壳里还有一层 .session-pane，同样按内容排 */
+.main-content--with-changes[data-chat-covered]
+  > .session-panes:not([data-preview-chat-open])
+  > [data-testid='session-pane'] {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+}
