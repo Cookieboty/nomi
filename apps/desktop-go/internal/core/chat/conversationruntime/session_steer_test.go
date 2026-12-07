@@ -167,7 +167,7 @@ func TestSteerFencedByConcurrentCancel(t *testing.T) {
 	// must then NOT report acceptance, and the queue keeps the message.
 	s.mu.Lock()
 	s.pending = make(chan struct{})
-	pending := s.pending
+	pending, counted := s.pending, s.counted
 	s.mu.Unlock()
 	done := make(chan struct{})
 	var accepted bool
@@ -176,7 +176,7 @@ func TestSteerFencedByConcurrentCancel(t *testing.T) {
 		accepted, err = c.Steer(context.Background(), token, "迟到的插入")
 		close(done)
 	}()
-	awaitTest(t, s.counted) // in flight, owning the gate
+	awaitTest(t, counted) // in flight, owning the gate
 	c.mu.Lock()
 	a := c.active
 	c.generation++
