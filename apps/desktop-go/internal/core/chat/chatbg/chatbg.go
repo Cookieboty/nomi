@@ -39,7 +39,9 @@ type State struct {
 	Opacity  float64 `json:"opacity"`
 }
 
-var Default = State{ImageURL: nil, Blur: 0, Opacity: 0.5}
+// Default：首次启动 / Reset 的初始值。不模糊（0）+ 蒙版不透明度 45%，
+// 与内置预设图（assets/backgrounds/nomi-preset.jpg）搭配的一套。
+var Default = State{ImageURL: nil, Blur: 0, Opacity: 0.45}
 
 func clamp(n, lo, hi float64) float64 { return math.Min(hi, math.Max(lo, n)) }
 
