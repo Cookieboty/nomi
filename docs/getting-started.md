@@ -6,7 +6,7 @@
 
 ## 中文
 
-Nomi·诺米：让每一种 AI 能力，都为你所用。把 Claude Code、Codex 放到同一张看板上并行。模型只接一次，官方、第三方或本地都能用。不必绑定云账号，也不用改那些 CLI 的全局配置。桌面角色可选，不需要就关掉。
+Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为你所用。把 Claude Code、Codex 放到同一张看板上并行。模型只接一次，官方、第三方或本地都能用。不必绑定云账号，也不用改那些 CLI 的全局配置。桌面角色可选，不需要就关掉。这不是 AI 伴侣，也不是 nomi.ai、withnomi.com、withnomi.io 或 app.withnomi.ai。
 
 ### 安装
 
@@ -66,7 +66,7 @@ macOS 安装包已签名但尚未公证：若提示「已损坏」，先把 Nomi
 
 ## English
 
-Nomi: One place. Every AI capability. Run Claude Code and Codex in parallel on one board. Connect a model once — official APIs, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it.
+Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. The desktop character is optional. Turn it off if you don't want it. Source: https://github.com/Cookieboty/nomi.
 
 ### Install
 
