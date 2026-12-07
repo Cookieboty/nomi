@@ -31678,6 +31678,9 @@
      "url": {
       "type": "string"
      },
+     "nativeDrag": {
+      "type": "boolean"
+     },
      "reason": {
       "type": "string"
      }

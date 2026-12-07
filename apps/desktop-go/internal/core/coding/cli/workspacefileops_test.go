@@ -4,6 +4,7 @@ package cli
 // 重点守两条：路径必须在工作区内（与读写共用同一套守卫）、平台不支持要如实报 supported=false。
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,5 +118,20 @@ func TestClipboardWorkspaceFiles(t *testing.T) {
 	got = ClipboardWorkspaceFiles(root, []string{"src/a.ts"}, false)
 	if got.Get("supported") != false || got.Get("ok") != false {
 		t.Fatalf("unsupported: %v", got)
+	}
+
+	// 空路径 = 工作区目录本身（顶栏会话胶囊右键拷贝）
+	ClipboardFilesSupported = func() bool { return true }
+	put = nil
+	got = ClipboardWorkspaceFiles(root, []string{""}, false)
+	if got.Get("ok") != true || len(put) != 1 || put[0] != root {
+		t.Fatalf("empty path (workspace root): got=%v put=%v", got, put)
+	}
+
+	// 宿主调用返回 ErrUnsupported：如实报 supported=false
+	SetClipboardFiles = func([]string, bool) error { return errors.ErrUnsupported }
+	got = ClipboardWorkspaceFiles(root, []string{"src/a.ts"}, false)
+	if got.Get("supported") != false || got.Get("code") != "unsupported" {
+		t.Fatalf("runtime unsupported: %v", got)
 	}
 }

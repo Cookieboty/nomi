@@ -21,7 +21,7 @@ import {
   IconMessagePlus as MessagePlus,
   IconTrash as Trash,
 } from '@tabler/icons-react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { api } from '../../services/api';
 import { dispatchChatDropFilePath } from '../../utils/filePathDrag';
@@ -62,6 +62,25 @@ export const FileActionItems: React.FC<{
   // 这个平台能不能把文件放进剪贴板：一旦内核说不行就置灰，之后不再问
   const [clipboardUnsupported, setClipboardUnsupported] = useState(false);
   const [note, setNote] = useState('');
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleDone = (delayMs: number) => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onDone();
+    }, delayMs);
+  };
 
   const reveal = () => {
     // 路径交内核核对（必须在已知工作区内）；失败不弹错——菜单已经收起，再弹窗更吵
@@ -86,7 +105,7 @@ export const FileActionItems: React.FC<{
       }
       // 给一眼反馈再收起，避免「点了没反应」
       setNote(t('ui.file-menu.copied'));
-      window.setTimeout(onDone, 420);
+      scheduleDone(420);
     } catch {
       setNote(t('ui.file-menu.failed'));
     }
@@ -100,7 +119,8 @@ export const FileActionItems: React.FC<{
      * 目录没有行号概念，还是走 @ 路径（当目录上下文用）。
      */
     if (target.kind === 'dir') {
-      dispatchChatDropFilePath({ path: target.path, kind: target.kind });
+      // 空路径 = 工作区目录自己（例如顶栏会话胶囊），回落为 target.cwd 避免空路径被忽略
+      dispatchChatDropFilePath({ path: target.path || target.cwd, kind: target.kind });
     } else {
       dispatchFileReference(target.cwd, target.path, 'file');
     }
@@ -112,7 +132,7 @@ export const FileActionItems: React.FC<{
       ?.writeText(absolutePath(target.cwd, target.path))
       .catch(() => undefined);
     setNote(t('ui.file-menu.path-copied'));
-    window.setTimeout(onDone, 420);
+    scheduleDone(420);
   };
 
   const remove = async () => {
@@ -132,7 +152,7 @@ export const FileActionItems: React.FC<{
       }
       setNote(t('ui.file-menu.deleted', target.name));
       target.onDeleted?.(target.path);
-      window.setTimeout(onDone, 500);
+      scheduleDone(500);
     } catch {
       setNote(t('ui.file-menu.failed'));
     }

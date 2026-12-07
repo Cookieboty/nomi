@@ -62,6 +62,7 @@ static void nomiBeginFileDrag(void *nsWindowPtr, const char **paths, int n) {
 			[item setDraggingFrame:NSMakeRect(inView.x - 16 - offset, inView.y - 16 + offset, 32, 32)
 			              contents:icon];
 			[items addObject:item];
+			[item release];
 			[pb release];
 			made++;
 		}
@@ -114,6 +115,8 @@ import (
 	"errors"
 	"unsafe"
 )
+
+func supported() bool { return true }
 
 func begin(win unsafe.Pointer, paths []string) error {
 	n := len(paths)

@@ -31,13 +31,18 @@ export interface DragSource {
   mime: string;
 }
 
-function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const raw = atob(b64);
-  // 显式用 ArrayBuffer 建：直接 new Uint8Array(len) 的类型是 ArrayBufferLike，不能当 BlobPart
-  const buffer = new ArrayBuffer(raw.length);
-  const out = new Uint8Array(buffer);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
+/**
+ * 宿主是否支持原生文件拖出（process 级能力）：
+ * null = 尚未探测（首次按指针或拖出时由内核下发）；false = 不支持，dragstart 必须同步走网页拖拽。
+ */
+let knownNativeDrag: boolean | null = null;
+
+export function isNativeFileDragSupported(): boolean | null {
+  return knownNativeDrag;
+}
+
+export function setNativeFileDragSupported(supported: boolean | null): void {
+  knownNativeDrag = supported;
 }
 
 /**
@@ -53,6 +58,7 @@ export function prefetchDragFile(
     name?: string;
     mime?: string;
     url?: string;
+    nativeDrag?: boolean;
   } | null>,
   path: string,
 ): Promise<DragSource | null> {
@@ -66,6 +72,9 @@ export function prefetchDragFile(
   entry.task = (async () => {
     try {
       const res = await read(path);
+      if (typeof res?.nativeDrag === 'boolean') {
+        setNativeFileDragSupported(res.nativeDrag);
+      }
       if (!res?.ok || !res.url) return null;
       // DownloadURL 要绝对地址：能力 URL 是同源相对路径，拼一下
       const abs = new URL(res.url, window.location.href).href;

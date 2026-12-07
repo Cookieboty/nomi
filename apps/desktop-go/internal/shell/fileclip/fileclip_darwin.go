@@ -9,11 +9,11 @@ package fileclip
 #import <AppKit/AppKit.h>
 #include <stdlib.h>
 
-// nomiClipboardSetFiles：清空剪贴板后写入一组文件 URL。
+// nomiClipboardSetFilesMain：必须在主线程调用，清空剪贴板后写入一组文件 URL。
 // 用 writeObjects:（NSURL 走 public.file-url），访达 / 邮件 / 桌面都能接收。
 // cut=1 时再写一个私有类型做剪切标记（访达忽略，本应用自己认）。
 // 失败返回 strdup 的错误描述，成功返回 NULL。
-static char *nomiClipboardSetFiles(const char **paths, int n, int cut, const char *markerType) {
+static char *nomiClipboardSetFilesMain(const char **paths, int n, int cut, const char *markerType) {
 	@autoreleasepool {
 		NSPasteboard *pb = [NSPasteboard generalPasteboard];
 		[pb clearContents];
@@ -40,6 +40,17 @@ static char *nomiClipboardSetFiles(const char **paths, int n, int cut, const cha
 		return NULL;
 	}
 }
+
+static char *nomiClipboardSetFiles(const char **paths, int n, int cut, const char *markerType) {
+	if ([NSThread isMainThread]) {
+		return nomiClipboardSetFilesMain(paths, n, cut, markerType);
+	}
+	__block char *res = NULL;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		res = nomiClipboardSetFilesMain(paths, n, cut, markerType);
+	});
+	return res;
+}
 */
 import "C"
 
@@ -47,6 +58,8 @@ import (
 	"errors"
 	"unsafe"
 )
+
+func supported() bool { return true }
 
 func set(paths []string, cut bool) error {
 	n := len(paths)

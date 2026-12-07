@@ -5,6 +5,7 @@ package cli
 // 平台不支持时如实报 supported=false，让前端退回网页拖拽。
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -77,5 +78,12 @@ func TestBeginWorkspaceFileDrag(t *testing.T) {
 	got = BeginWorkspaceFileDrag(root, []string{"src/a.ts"})
 	if got.Get("ok") != false || got.Get("code") != "failed" {
 		t.Fatalf("failed: %v", got)
+	}
+
+	// 宿主运行时返回 ErrUnsupported：如实报 supported=false
+	BeginNativeFileDrag = func([]string) error { return errors.ErrUnsupported }
+	got = BeginWorkspaceFileDrag(root, []string{"src/a.ts"})
+	if got.Get("supported") != false || got.Get("code") != "unsupported" {
+		t.Fatalf("runtime unsupported: %v", got)
 	}
 }

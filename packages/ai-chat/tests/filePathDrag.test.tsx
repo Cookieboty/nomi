@@ -32,6 +32,7 @@ import {
   prefetchDragFile,
   previewEntryFilePath,
   resolveDragPath,
+  setNativeFileDragSupported,
   startFilePathDrag,
   takeDragFile,
   toFileUrl,
@@ -148,6 +149,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearDragFileCache();
+  setNativeFileDragSupported(null);
   clearFilePathDrag();
   cleanup();
   vi.clearAllMocks();
@@ -459,6 +462,50 @@ describe('tabs and file tree drag sources', () => {
       kind: 'file',
     });
     fireEvent.dragEnd(untrackedBtn);
+  });
+
+  it('nativeDrag 为 false 时 ChangeFileTree 在 dragstart 同步走网页拖拽（写 DownloadURL 与路径）', async () => {
+    const calls: FakeCall[] = [];
+    installFakeApi((name, input) => {
+      calls.push([name, input]);
+      if (name === 'harness.workspaceDragUrl') {
+        return {
+          ok: true,
+          name: 'App.tsx',
+          mime: 'text/plain',
+          url: '/__nomi/preview/tok-fallback',
+          nativeDrag: false,
+        };
+      }
+      throw new ContractError('NOT_FOUND', `no test handler for '${name}'`);
+    });
+
+    render(
+      <ChangeFileTree
+        nodes={[{ name: 'App.tsx', path: 'src/App.tsx', kind: 'file' }]}
+        active={null}
+        onPick={vi.fn()}
+        filter=""
+        baseCwd="/work/proj"
+      />,
+    );
+
+    const fileBtn = screen.getByText('App.tsx').closest('button')!;
+    fireEvent.pointerDown(fileBtn);
+    await waitFor(() => expect(takeDragFile('/work/proj/src/App.tsx')).not.toBeNull());
+
+    const dt = makeDataTransfer();
+    const dragEvent = createEvent.dragStart(fileBtn, { dataTransfer: dt });
+    fireEvent(fileBtn, dragEvent);
+
+    expect(dragEvent.defaultPrevented).toBe(false);
+    expect(dt.getData('DownloadURL')).toContain('text/plain:App.tsx:');
+    expect(JSON.parse(dt.getData(FILE_PATH_DRAG_MIME))).toEqual({
+      path: '/work/proj/src/App.tsx',
+      kind: 'file',
+    });
+    expect(calls.some(([proc]) => proc === 'harness.workspaceDragOut')).toBe(false);
+    fireEvent.dragEnd(fileBtn);
   });
 });
 

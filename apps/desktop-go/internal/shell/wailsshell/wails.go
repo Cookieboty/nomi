@@ -759,13 +759,16 @@ func (w *Wails) Reveal(k shell.WindowKind) {
 }
 
 // DragFiles：从这个窗口起一次**原生**文件拖拽（真实文件，带内容）。
-// 网页拖拽只能往系统粘贴板写字符串，访达会按文本建出空文件；真实文件必须走 AppKit 的拖拽会话。
+// 网页拖拽在受限 WebView 里无法直接向系统文件管理器交付真实文件，需由平台原生拖拽会话承接。
 func (w *Wails) DragFiles(k shell.WindowKind, paths []string) error {
+	if !filedrag.Supported() {
+		return filedrag.ErrUnsupported
+	}
 	win := w.win(k)
 	if win == nil {
 		return errors.New("no window")
 	}
-	return filedrag.Begin(win.NativeWindow(), paths)
+	return dispatchFileDrag(win, paths)
 }
 
 func (w *Wails) Hide(k shell.WindowKind) {

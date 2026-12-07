@@ -7,6 +7,7 @@ package cli
 // 两者都复用 ResolveInCwd 的路径守卫：只允许操作已知工作区之内的路径。
 
 import (
+	"errors"
 	"os"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -112,6 +113,9 @@ func BeginWorkspaceFileDrag(cwd string, paths []string) *util.Obj {
 			"reason", "no valid files")
 	}
 	if err := BeginNativeFileDrag(abs); err != nil {
+		if errors.Is(err, errors.ErrUnsupported) {
+			return util.NewObj("ok", false, "supported", false, "code", "unsupported", "reason", err.Error())
+		}
 		return util.NewObj("ok", false, "supported", true, "code", "failed", "reason", err.Error())
 	}
 	return util.NewObj("ok", true, "supported", true, "count", float64(len(abs)))
@@ -127,7 +131,15 @@ func ClipboardWorkspaceFiles(cwd string, paths []string, cut bool) *util.Obj {
 			"reason", "this platform cannot put files on the clipboard")
 	}
 	abs := make([]string, 0, len(paths))
+	root := resolveFrom(absOf("."), cwd)
 	for _, p := range paths {
+		// 空路径 = 工作区目录自己（例如顶栏会话胶囊右键「拷贝文件」），与 RevealWorkspacePath 对齐
+		if util.JSTrim(p) == "" {
+			if st, err := os.Stat(root); err == nil && st.IsDir() {
+				abs = append(abs, root)
+			}
+			continue
+		}
 		r := ResolveInCwd(cwd, p)
 		if r.code != "" {
 			continue
@@ -142,6 +154,10 @@ func ClipboardWorkspaceFiles(cwd string, paths []string, cut bool) *util.Obj {
 			"reason", "no valid files")
 	}
 	if err := SetClipboardFiles(abs, cut); err != nil {
+		if errors.Is(err, errors.ErrUnsupported) {
+			return util.NewObj("ok", false, "supported", false, "cut", cut, "code", "unsupported",
+				"reason", err.Error())
+		}
 		return util.NewObj("ok", false, "supported", true, "cut", cut, "code", "failed",
 			"reason", err.Error())
 	}

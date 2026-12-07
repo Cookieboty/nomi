@@ -28,6 +28,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/devviews"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/fileclip"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/filedrag"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/trash"
 )
 
@@ -173,7 +175,8 @@ func (a *bootstrapApp) initFoundation() {
 	cli.SetClipboardFiles = func(paths []string, cut bool) error {
 		return hostPorts{sh: &a.sh}.SetClipboardFiles(paths, cut)
 	}
-	// 原生文件拖出（拖到访达就是源文件）；外壳未就绪时直接报错过早，所以先判一下
+	cli.ClipboardFilesSupported = fileclip.Supported
+	// 原生文件拖出（拖到文件管理器就是源文件）；外壳未就绪或平台不支持时由 NativeFileDragSupported 如实反馈
 	cli.BeginNativeFileDrag = func(paths []string) error {
 		if a.sh == nil {
 			return errors.New("shell not ready")
@@ -183,6 +186,13 @@ func (a *bootstrapApp) initFoundation() {
 			return errors.New("host cannot drag files")
 		}
 		return d.DragFiles(shell.Chat, paths)
+	}
+	cli.NativeFileDragSupported = func() bool {
+		if !filedrag.Supported() || a.sh == nil {
+			return false
+		}
+		_, ok := a.sh.(shell.FileDragger)
+		return ok
 	}
 	// 文件列表右键菜单的「删除文件」：移到系统废纸篓（与素材库删除同一实现）
 	cli.TrashItem = trash.Item

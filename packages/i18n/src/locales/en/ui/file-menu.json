@@ -1,6 +1,6 @@
 {
   "ui.file-menu.add-to-chat": "Add to current chat",
-  "ui.file-menu.copied": "Copied — paste it in Finder",
+  "ui.file-menu.copied": "Copied — paste it into a folder",
   "ui.file-menu.copy": "Copy file",
   "ui.file-menu.copy-path": "Copy file path",
   "ui.file-menu.delete": "Delete file",
@@ -9,6 +9,6 @@
   "ui.file-menu.deleted": "Moved to Trash: {0}",
   "ui.file-menu.failed": "Couldn't do that",
   "ui.file-menu.path-copied": "File path copied",
-  "ui.file-menu.reveal": "Reveal in Finder",
+  "ui.file-menu.reveal": "Open file location",
   "ui.file-menu.unsupported": "This platform cannot put files on the clipboard"
 }

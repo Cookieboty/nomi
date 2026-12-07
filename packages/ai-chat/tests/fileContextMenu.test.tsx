@@ -164,7 +164,7 @@ describe('文件右键菜单', () => {
     expect(seen).toEqual([{ path: '/ws/src/a.ts', kind: 'file' }]);
   });
 
-  it('目录没有行号概念，还是走 @ 路径那条通道', () => {
+  it('目录没有行号概念，还是走 @ 路径那条通道（空路径回落为工作区 cwd）', () => {
     const seen: unknown[] = [];
     const onDrop = (event: Event) => seen.push((event as CustomEvent).detail);
     window.addEventListener(CHAT_DROP_FILE_PATH_EVENT, onDrop);
@@ -172,7 +172,7 @@ describe('文件右键菜单', () => {
     fireEvent.contextMenu(screen.getByTestId('row-dir'));
     fireEvent.click(screen.getByTestId('file-menu-add-to-chat'));
     window.removeEventListener(CHAT_DROP_FILE_PATH_EVENT, onDrop);
-    expect(seen).toEqual([{ path: '', kind: 'dir' }]);
+    expect(seen).toEqual([{ path: '/ws', kind: 'dir' }]);
   });
 
   it('目录也能右键：空路径表示工作区目录自己', async () => {

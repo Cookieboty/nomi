@@ -134,16 +134,16 @@ Nomi 可以把具体的开发、文档、审查、调研任务交给本机的 ag
 细节：
 
 - **删除**：只侧边文件列表有。顶栏、会话胶囊这些位置的右键对象是一个目录或「会话的工作区」，从这里删文件风险太大，所以统一不给。
-- **拷贝**：目录同样可拷。目前只有 macOS 实现了（NSPasteboard 文件 URL）；其它平台返回 `supported=false`，菜单项置灰而不是假装成功。
+- **拷贝**：目录同样可拷。macOS（NSPasteboard）、Windows（`CF_HDROP` + `Preferred DropEffect`）、Linux GTK3（`x-special/gnome-copied-files` + `text/uri-list`）均已实现；无图形壳环境返回 `supported=false`，菜单项置灰而不是假装成功。
   **「剪切」已下掉**：访达的「移动」是访达自己的内部状态，第三方应用做不成真正的剪切，粘出去仍然是复制一份；与拷贝重复的选项只是噪声。（内核的 `workspaceClipboardFiles` 还留着 `cut` 参数，将来真做「粘贴移动」时再用。）
 - 菜单自带提示条（抬头显示作用于哪个文件），并且**始终接管右键**（不让系统文字菜单出来）；列表里真的选中了文字时才退回浏览器自己的复制菜单。
 
 顶侧标签栏的右键菜单**只放标签操作**（关当前 / 全部 / 其他 / 左侧 / 右侧），文件类动作不往那里放：标签自身不一定有稳定的工作区路径（Diff 标签 / 还没保存的预览）。
 菜单抬头显示被右键的**标签文件名**，尺寸（内边距 / 行高 / 分隔线间距 / 最小宽度）与文件菜单一致，但不带菜单项图标。
 
-**拖到系统位置（复制）走原生拖拽**：文件行 `dragstart` 会 `preventDefault` 掉 HTML5 拖拽，改调 `harness.workspaceDragOut`，由宿主用 AppKit 的 `NSDraggingSession` + `NSPasteboardTypeFileURL` 起一次真拖拽，`NSDragOperationCopy`。拖到访达 / 桌面 / 邮件写出去的是**源文件本身**（复制一份，不会把工作区里的文件搬走）。
+**拖到系统位置（复制）走原生拖拽**：文件行 `dragstart` 会 `preventDefault` 掉 HTML5 拖拽，改调 `harness.workspaceDragOut`，由宿主按平台启动原生拖拽（macOS 用 AppKit `NSDraggingSession` + `NSPasteboardTypeFileURL`；Windows 用 OLE `DoDragDrop` + `CF_HDROP`；Linux GTK3 用 `gtk_drag_begin_with_coordinates` + `text/uri-list`），均为复制语义。拖到系统文件管理器 / 桌面 / 邮件写出去的是**源文件本身**（复制一份，不会把工作区里的文件搬走）。
 
-**为什么网页拖拽做不到**：WebKit 转交系统时只写字符串类型 —— 给 `text/plain`（绝对路径）时访达会按这段文本建一个「名字是路径、内容是空」的文件；`text/uri-list`（`file://`）也不会被当成文件；`File` 对象不会被写成磁盘文件；Chromium 的 `DownloadURL` 在 WebKit 根本不认。所以这三条只能当非 macOS 的兜底。
+**不支持原生拖拽时的同步兜底**：在 `pointerdown` 预取 `harness.workspaceDragUrl` 时内核会带回 `nativeDrag` 能力标记；若为 `false`（或前一次 `workspaceDragOut` 报 `supported=false`），`dragstart` 不再 `preventDefault`，而是同步走 `startFilePathDrag`（写 `DownloadURL` / `text/uri-list` 与应用内引用数据），避免异步回调里修改 `DataTransfer` 失效。
 
 代码类后缀（`.ts` / `.tsx` / `.go` …）的 MIME 被系统库认成 `video/mp2t` 之类的怪值，内核统一按纯文本给，拖出去的 TypeScript 不会被当成视频。
 

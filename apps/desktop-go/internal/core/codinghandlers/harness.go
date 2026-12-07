@@ -335,6 +335,7 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 			"name", filepath.Base(abs),
 			"mime", cli.MimeForFile(abs),
 			"url", url,
+			"nativeDrag", cli.NativeFileDragSupported(),
 		))
 	}))
 	// 拖到系统磁盘：起一次原生拖拽（真实文件，带内容）。网页拖拽在 WebKit 里做不到。

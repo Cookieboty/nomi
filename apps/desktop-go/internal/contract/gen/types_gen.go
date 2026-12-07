@@ -29542,13 +29542,14 @@ type HarnessWorkspaceDragUrlInput struct {
 }
 
 type HarnessWorkspaceDragUrlOutput struct {
-	Ok     bool                       `json:"ok"`
-	Code   *string                    `json:"code,omitempty"`
-	Name   *string                    `json:"name,omitempty"`
-	Mime   *string                    `json:"mime,omitempty"`
-	Url    *string                    `json:"url,omitempty"`
-	Reason *string                    `json:"reason,omitempty"`
-	Extra  map[string]json.RawMessage `json:"-"`
+	Ok         bool                       `json:"ok"`
+	Code       *string                    `json:"code,omitempty"`
+	Name       *string                    `json:"name,omitempty"`
+	Mime       *string                    `json:"mime,omitempty"`
+	Url        *string                    `json:"url,omitempty"`
+	NativeDrag *bool                      `json:"nativeDrag,omitempty"`
+	Reason     *string                    `json:"reason,omitempty"`
+	Extra      map[string]json.RawMessage `json:"-"`
 }
 
 func (x *HarnessWorkspaceDragUrlOutput) UnmarshalJSON(data []byte) error {
@@ -29564,7 +29565,7 @@ func (x *HarnessWorkspaceDragUrlOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "ok", "code", "name", "mime", "url", "reason":
+			case "ok", "code", "name", "mime", "url", "nativeDrag", "reason":
 				delete(raw, k)
 			}
 		}

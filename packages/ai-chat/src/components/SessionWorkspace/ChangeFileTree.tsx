@@ -11,8 +11,10 @@ import { api } from '../../services/api';
 import {
   clearDragFileCache,
   clearFilePathDrag,
+  isNativeFileDragSupported,
   prefetchDragFile,
   resolveDragPath,
+  setNativeFileDragSupported,
   startFilePathDrag,
   takeDragFile,
 } from '../../utils/filePathDrag';
@@ -186,30 +188,21 @@ export const ChangeFileTree: React.FC<{
                  * 文件转成引用胶囊，效果跟「添加到当前对话」一致。
                  */
                 const abs = resolveDragPath(fileDragPath, menuCwd);
-                if (menuCwd && abs) {
+                if (menuCwd && abs && isNativeFileDragSupported() !== false) {
                   event.preventDefault();
                   void api.harness
                     .workspaceDragOut({ cwd: menuCwd, paths: [abs] })
                     .then((res) => {
                       if (res?.supported === false) {
-                        // 非 macOS：没有原生拖出，退回网页拖拽（至少带上路径）
-                        startFilePathDrag(
-                          event.dataTransfer,
-                          { path: fileDragPath, kind: 'file' },
-                          { file: takeDragFile(fileDragPath) },
-                        );
+                        // 无原生拖出：记录平台能力，后续拖拽在 dragstart 同步走网页拖拽
+                        // （已 preventDefault 的本次拖拽无法异步补写 DataTransfer）
+                        setNativeFileDragSupported(false);
                       }
                     })
-                    .catch(() => {
-                      startFilePathDrag(
-                        event.dataTransfer,
-                        { path: fileDragPath, kind: 'file' },
-                        { file: takeDragFile(fileDragPath) },
-                      );
-                    });
+                    .catch(() => undefined);
                   return;
                 }
-                // 没有工作区上下文（极少数老会话）：老行为
+                // 已知不支持原生拖出（或没有工作区上下文）：不 preventDefault，同步走网页拖拽
                 startFilePathDrag(
                   event.dataTransfer,
                   { path: fileDragPath, kind: 'file' },
@@ -217,8 +210,8 @@ export const ChangeFileTree: React.FC<{
                 );
               }}
               /*
-               * 按下就预取一条能拖出去的源（只在退回网页拖拽时才用得上）。
-               * 留着是因为「原生拖出不可用」这条分支要立刻拿到结果，而 dragstart 里 await 不了。
+               * 按下就预取一条能拖出去的源（并在返回里带上 nativeDrag 能力标记）。
+               * dragstart 是同步事件，无法 await，所以必须在 pointerdown 提前拿到能力与 DownloadURL。
                */
               onPointerDown={() => {
                 if (!fileDragPath || !menuCwd) return;
@@ -232,6 +225,7 @@ export const ChangeFileTree: React.FC<{
                       name?: string;
                       mime?: string;
                       url?: string;
+                      nativeDrag?: boolean;
                     } | null>,
                   fileDragPath,
                 );

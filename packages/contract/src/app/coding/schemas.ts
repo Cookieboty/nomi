@@ -209,6 +209,8 @@ export const WorkspaceDragUrlResult = loose({
   mime: z.string().optional(),
   /** 同源相对地址（/__nomi/preview/<token>），前端拼成绝对 URL */
   url: z.string().optional(),
+  /** 宿主当前平台是否支持原生文件拖出；false 时前端同步退回网页拖拽 */
+  nativeDrag: z.boolean().optional(),
   reason: z.string().optional(),
 });
 

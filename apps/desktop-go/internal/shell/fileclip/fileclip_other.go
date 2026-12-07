@@ -1,8 +1,9 @@
-//go:build !darwin
+//go:build !darwin && !windows && !(linux && cgo)
 
 package fileclip
 
-// 非 macOS：暂时没有跨平台的「文件进剪贴板」实现。
-// 如实返回 ErrUnsupported，界面据此把「复制 / 剪切」置灰（而不是假装成功）。
-// 要加时按平台补 set()：Windows 走 CF_HDROP，Linux 走 x-special/gnome-copied-files。
+// 无原生图形壳构建（例如非 cgo Linux 或未知平台）：如实返回 ErrUnsupported，
+// 界面据此把「拷贝文件」置灰，而不是假装成功。
+func supported() bool { return false }
+
 func set([]string, bool) error { return ErrUnsupported }
