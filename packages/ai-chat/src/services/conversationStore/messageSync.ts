@@ -8,6 +8,11 @@ import type {
 } from '../conversationKernel';
 import { splitFileAttachments } from '../fileAttachments';
 
+import {
+  boundDisplayMessages,
+  DISPLAY_SESSION_LIMIT,
+  slimChatMessageForDisplay,
+} from './displayBounds';
 import type { ConversationMessageCache } from './messageCache';
 import {
   approxChars,
@@ -172,10 +177,24 @@ export class ConversationMessageSync {
       (!quiet && !this.host.kernel ? this.host.getMessages(id) : undefined);
     let preview: { preview?: string };
     if (cached) {
-      const next = [...cached, message].slice(-maxMessages);
-      const estimate = (this.host.cache.charsOf(id) ?? 2) + approxJsonLength(message) + 1;
+      // 内核写入仍用完整 message（含 steps）；缓存只留 display 瘦身 + 尾部窗口
+      const displayMsg = this.host.kernel ? slimChatMessageForDisplay(message) : message;
+      const merged = [...cached, displayMsg];
+      const bounded = this.host.kernel
+        ? boundDisplayMessages(merged, {
+            maxCount: Math.min(DISPLAY_SESSION_LIMIT, maxMessages),
+          })
+        : { messages: merged.slice(-maxMessages), dropped: 0, slimmed: false };
+      if (bounded.dropped > 0) this.earlier.set(id, true);
+      const next = bounded.messages;
+      const estimate = approxChars(next);
       this.host.cache.remember(id, next, estimate);
-      this.host.setCount(id, next.length);
+      // 条数以「已见窗口 + 丢掉的更早」为准：有 earlier 时至少不低于内核 count
+      // 有内核时 earlier 表示还有更早；count 仍反映「展示窗口长度」以外的总量（至少推进 +1）
+      this.host.setCount(
+        id,
+        this.hasEarlier(id) ? Math.max(this.host.getCount(id) + 1, next.length) : next.length,
+      );
       preview = this.host.updatePreview(id, next);
     } else {
       // 没加载的会话（在后台回复完、已被淘汰）：只追加，不读整段历史；预览只在还没有时补上
@@ -199,16 +218,25 @@ export class ConversationMessageSync {
 
   writeReplace(id: string, messages: ChatMessage[], updateMeta: boolean): void {
     this.host.assertWritable(id);
-    const next = messages.slice(-this.host.getMaxMessages());
-    this.host.cache.remember(id, next, approxChars(next));
-    this.host.setCount(id, next.length);
-    const preview = this.host.updatePreview(id, next);
+    const maxMessages = this.host.getMaxMessages();
+    // 持久化仍写完整近期历史；渲染缓存单独瘦身 + 裁窗，避免把 steps 又钉回当前会话
+    const forKernel = messages.slice(-maxMessages);
+    const bounded = this.host.kernel
+      ? boundDisplayMessages(forKernel, {
+          maxCount: Math.min(DISPLAY_SESSION_LIMIT, maxMessages),
+        })
+      : { messages: forKernel, dropped: 0, slimmed: false };
+    if (bounded.dropped > 0) this.earlier.set(id, true);
+    const forDisplay = bounded.messages;
+    this.host.cache.remember(id, forDisplay, approxChars(forDisplay));
+    this.host.setCount(id, Math.max(forKernel.length, this.host.getCount(id)));
+    const preview = this.host.updatePreview(id, forDisplay);
     const meta = updateMeta ? this.host.touchMeta(id) : this.host.getMeta(id);
     this.bump(id);
     this.host.queue.enqueue({
       kind: 'replace',
       id,
-      messages: next,
+      messages: forKernel,
       ...(meta ? { meta } : {}),
       ...preview,
     });
@@ -276,11 +304,13 @@ export class ConversationMessageSync {
       // 加载期间本地又写了：这次结果过期，重读（写入在队列里，下一轮先等它写完）
       if ((this.writes.get(id) ?? 0) !== before && attempt < 3) continue;
       // 写不进去、还排着的（flush 没等到）：叠上去，缓存里的就是内核写完之后会有的
-      const messages = this.host.queue.overlayPending(id, r.messages).slice(-maxMessages);
+      const overlay = this.host.queue.overlayPending(id, r.messages).slice(-maxMessages);
+      const bounded = boundDisplayMessages(overlay);
+      const messages = bounded.messages;
       const total = typeof r.total === 'number' ? r.total : messages.length;
       this.host.setCount(id, Math.max(total, messages.length));
-      this.earlier.set(id, Boolean(r.more || r.truncated));
-      this.host.cache.remember(id, messages, r.bytes ?? approxChars(messages));
+      this.earlier.set(id, Boolean(r.more || r.truncated || bounded.dropped > 0));
+      this.host.cache.remember(id, messages, approxChars(messages));
       return messages;
     }
   }
@@ -311,10 +341,16 @@ export class ConversationMessageSync {
     // 去重后拼到前面（游标偶发重叠）
     const seen = new Set(cached.map((m) => m.id));
     const prepend = earlier.filter((m) => !seen.has(m.id));
-    const next = [...prepend, ...cached].slice(-maxMessages);
-    const estimate =
-      (this.host.cache.charsOf(id) ?? approxChars(cached)) + (r.bytes ?? approxChars(prepend));
-    this.host.cache.remember(id, next, estimate);
+    const merged = [...prepend, ...cached];
+    // 向上翻页允许暂时超过会话窗口，但必须落在字节预算内；超出仍裁尾部之前的
+    const bounded = boundDisplayMessages(merged, {
+      maxCount: Math.max(merged.length, DISPLAY_PAGE_LIMIT),
+      maxBytes: DISPLAY_MAX_BYTES * 2,
+    });
+    // 用户主动往上翻：保留本次拼上的结果；若字节裁掉头部则 earlier 仍为 true
+    const next = bounded.dropped ? bounded.messages : merged.slice(-maxMessages);
+    if (bounded.dropped > 0) this.earlier.set(id, true);
+    this.host.cache.remember(id, next, approxChars(next));
     if (typeof r.total === 'number') this.host.setCount(id, r.total);
     return next;
   }

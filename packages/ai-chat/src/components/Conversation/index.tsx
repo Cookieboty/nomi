@@ -27,6 +27,7 @@ import {
   getConversationFontSize,
   subscribeConversationFontSize,
 } from '../../services/conversationFontSize';
+import { slimTraceForDisplay } from '../../services/conversationStore/displayBounds';
 import type { SwitchTip } from '../../services/modelSwitchTip';
 import type { TranscriptView } from '../../services/transcriptView';
 import type { SlashCard } from '../../slash/types';
@@ -618,10 +619,12 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   }, [start, hasEarlier, onFetchEarlier]);
 
   const liveTrace = live?.trace;
-  const liveEntries = useMemo(
-    () => (liveTrace?.length ? reduceTraceCached(liveTrace) : []),
-    [liveTrace],
-  );
+  const liveEntries = useMemo(() => {
+    if (!liveTrace?.length) return [];
+    // 直播轨迹也截断大字段，避免单步工具 I/O 撑爆主线程
+    const capped = slimTraceForDisplay(liveTrace) ?? liveTrace;
+    return reduceTraceCached(capped);
+  }, [liveTrace]);
   const liveItems = useMemo(
     () => (liveEntries.length ? buildTimeline(liveEntries, running) : []),
     [liveEntries, running],

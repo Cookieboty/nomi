@@ -14,6 +14,10 @@ import {
 import type { TablerIcon as IconGlyph } from '@tabler/icons-react';
 import React, { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  DISPLAY_SETTLED_TRACE_EVENTS,
+  slimTraceForDisplay,
+} from '../../services/conversationStore/displayBounds';
 import { joinFileAttachments, splitFileAttachments } from '../../services/fileAttachments';
 import { refLabel, useGatewayState } from '../../services/nomiModel';
 import type { ConvMessage } from '../../types/conversation';
@@ -230,8 +234,14 @@ export const AssistantBody: React.FC<{
   const fixedThought = hasFixedThoughtSummary(backend);
   const entries = useMemo(() => {
     // 已结束的一轮：旧消息里悬空的工具调用按已停止显示（不再一直转圈）
-    const all = trace?.length
-      ? reduceTraceCached(live ? trace : settleTrace(trace, t('ui.chat-settings.stopped')))
+    // 已结束消息截断轨迹事件数与大字段，避免长会话里每条助手消息都重算巨型时间线
+    const displayTrace = live
+      ? slimTraceForDisplay(trace)
+      : slimTraceForDisplay(trace, undefined, DISPLAY_SETTLED_TRACE_EVENTS);
+    const all = displayTrace?.length
+      ? reduceTraceCached(
+          live ? displayTrace : settleTrace(displayTrace, t('ui.chat-settings.stopped')),
+        )
       : legacyTools?.length
         ? entriesFromLegacyTools(legacyTools)
         : [];
@@ -525,8 +535,9 @@ export const AssistantMessage = memo(function AssistantMessage({
   const copyText = useMemo(() => {
     const raw = message.text || message.error || '';
     if (transcriptView !== 'minimal' || body || !message.text) return raw;
-    const entries = message.trace?.length
-      ? reduceTraceCached(settleTrace(message.trace, t('ui.chat-settings.stopped')))
+    const capped = slimTraceForDisplay(message.trace, undefined, DISPLAY_SETTLED_TRACE_EVENTS);
+    const entries = capped?.length
+      ? reduceTraceCached(settleTrace(capped, t('ui.chat-settings.stopped')))
       : message.legacyTools?.length
         ? entriesFromLegacyTools(message.legacyTools)
         : [];

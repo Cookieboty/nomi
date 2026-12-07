@@ -1,0 +1,108 @@
+/**
+ * 会话进行中的渲染侧边界：当前会话不能无限堆积完整 steps / 大段轨迹，
+ * 否则用着用着主线程与内存会被拖死（与首屏分页互补）。
+ */
+import type { ChatMessage } from '../../types/chat';
+import type { HarnessTraceEvent } from '../harnessClient';
+
+import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT, approxChars, approxJsonLength } from './types';
+
+/** 进行中会话在渲染进程里最多保留的消息条数（尾部窗口；更早的可再 load-earlier） */
+export const DISPLAY_SESSION_LIMIT = Math.max(DISPLAY_PAGE_LIMIT * 2, 80);
+
+/** display 轨迹里单个大字段最多保留的字符（与 Go displayTraceFieldMax 对齐量级） */
+export const DISPLAY_TRACE_FIELD_MAX = 2048;
+
+/** 已结束消息在界面上参与 reduce / 时间线的轨迹事件上限（超出保留尾部） */
+export const DISPLAY_SETTLED_TRACE_EVENTS = 120;
+
+function truncateText(s: string, max: number): string {
+  if (s.length <= max) return s;
+  return `${s.slice(0, max)}…`;
+}
+
+/** 截断轨迹事件里可能巨大的 input/output/detail 等字段（就地复制事件，不改动入参对象） */
+export function slimTraceForDisplay(
+  trace: readonly HarnessTraceEvent[] | undefined,
+  maxField = DISPLAY_TRACE_FIELD_MAX,
+  maxEvents?: number,
+): HarnessTraceEvent[] | undefined {
+  if (!trace?.length) return trace as HarnessTraceEvent[] | undefined;
+  const src =
+    maxEvents && trace.length > maxEvents ? trace.slice(trace.length - maxEvents) : [...trace];
+  let changed = src.length !== trace.length;
+  const out = src.map((ev) => {
+    let next: HarnessTraceEvent | undefined;
+    for (const key of ['input', 'output', 'detail', 'text', 'markdown'] as const) {
+      const v = (ev as Record<string, unknown>)[key];
+      if (typeof v !== 'string' || v.length <= maxField) continue;
+      if (!next) next = { ...ev };
+      (next as Record<string, unknown>)[key] = truncateText(v, maxField);
+      changed = true;
+    }
+    return next ?? ev;
+  });
+  return changed ? out : (trace as HarnessTraceEvent[]);
+}
+
+/**
+ * 渲染用消息：去掉 steps（发送时再取 full），并截断轨迹大字段。
+ * 不碰 content / id / role 等展示必需字段。
+ */
+export function slimChatMessageForDisplay(message: ChatMessage): ChatMessage {
+  const hasSteps = message.steps != null && message.steps !== '';
+  const slimTrace = slimTraceForDisplay(message.trace);
+  if (!hasSteps && slimTrace === message.trace) return message;
+  const next: ChatMessage = { ...message };
+  if (hasSteps) delete next.steps;
+  if (slimTrace !== message.trace) {
+    if (slimTrace) next.trace = slimTrace;
+    else delete next.trace;
+  }
+  return next;
+}
+
+export function slimChatMessagesForDisplay(messages: readonly ChatMessage[]): ChatMessage[] {
+  let changed = false;
+  const out = messages.map((m) => {
+    const s = slimChatMessageForDisplay(m);
+    if (s !== m) changed = true;
+    return s;
+  });
+  return changed ? out : (messages as ChatMessage[]);
+}
+
+/**
+ * 保留尾部窗口：条数与字节预算双约束。dropped > 0 时调用方应标记 hasEarlier。
+ */
+export function fitDisplayMessages(
+  messages: readonly ChatMessage[],
+  opts?: { maxCount?: number; maxBytes?: number },
+): { messages: ChatMessage[]; dropped: number } {
+  const maxCount = opts?.maxCount ?? DISPLAY_SESSION_LIMIT;
+  const maxBytes = opts?.maxBytes ?? DISPLAY_MAX_BYTES;
+  if (messages.length === 0) return { messages: messages as ChatMessage[], dropped: 0 };
+  let start = 0;
+  if (messages.length > maxCount) start = messages.length - maxCount;
+  let n = 0;
+  for (let i = start; i < messages.length; i++) n += approxJsonLength(messages[i]!) + 1;
+  while (start < messages.length - 1 && n > maxBytes) {
+    n -= approxJsonLength(messages[start]!) + 1;
+    start++;
+  }
+  if (start === 0) return { messages: messages as ChatMessage[], dropped: 0 };
+  return { messages: messages.slice(start) as ChatMessage[], dropped: start };
+}
+
+/** 瘦身 + 尾部裁剪（会话进行中写入缓存 / UI 状态时用） */
+export function boundDisplayMessages(
+  messages: readonly ChatMessage[],
+  opts?: { maxCount?: number; maxBytes?: number },
+): { messages: ChatMessage[]; dropped: number; slimmed: boolean } {
+  const slimmedList = slimChatMessagesForDisplay(messages);
+  const slimmed = slimmedList !== messages;
+  const fitted = fitDisplayMessages(slimmedList, opts);
+  return { messages: fitted.messages, dropped: fitted.dropped, slimmed };
+}
+
+export { approxChars, DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT };

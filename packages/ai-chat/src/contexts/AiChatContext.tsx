@@ -429,7 +429,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
   }, []);
 
   const hasEarlierChatHistory = useCallback(
-    () => Boolean(stateRef.current.ipcClient.hasEarlierChatHistory?.()),
+    () =>
+      Boolean(
+        stateRef.current.displayTruncated || stateRef.current.ipcClient.hasEarlierChatHistory?.(),
+      ),
     [],
   );
 

@@ -4,6 +4,12 @@
  */
 import type { ClientAIClient } from '@nomi-ai/ai-sdk-client';
 
+import {
+  boundDisplayMessages,
+  DISPLAY_SESSION_LIMIT,
+  slimChatMessageForDisplay,
+  slimChatMessagesForDisplay,
+} from '../services/conversationStore/displayBounds';
 import { createIPCClient } from '../services/IPCClient';
 import type { ChatConfig, ChatMessage } from '../types/chat';
 import type { IPCClient } from '../types/ipc';
@@ -38,6 +44,11 @@ export interface AiChatState {
   ipcClient: IPCClient;
   /** messages 当前展示的是哪个会话 */
   viewConvoId?: string;
+  /**
+   * 本会话展示列表因进行中边界裁掉过更早消息（与 store.hasEarlier 一起驱动「加载更早」）。
+   * 换会话 / 重新 loadChatHistory 时清掉。
+   */
+  displayTruncated?: boolean;
 }
 
 export type AiChatAction =
@@ -153,9 +164,12 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
         : undefined;
       const manual = state.unreadConvos ?? [];
       const unreadConvos = action.convoId ? manual.filter((id) => id !== action.convoId) : manual;
+      // 切换 / 重载 / 向上翻页：只瘦身，不按会话窗口再裁（否则 load-earlier 刚拼上的更早消息会被立刻丢掉）
+      const messages = slimChatMessagesForDisplay(action.payload);
       return {
         ...state,
-        messages: action.payload,
+        messages,
+        displayTruncated: undefined,
         ...('convoId' in action ? { viewConvoId: action.convoId } : {}),
         // 进了这个会话就是看过了（完成点与手动未读一起清）
         doneConvos: seen,
@@ -166,10 +180,19 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
     case 'ADD_MESSAGE': {
       // beforeId：插到指定消息之前（发送前压缩时，摘要卡不能排到刚发的新消息下面）
       const at = action.beforeId ? state.messages.findIndex((m) => m.id === action.beforeId) : -1;
-      if (at < 0) return { ...state, messages: [...state.messages, action.payload] };
-      const next = state.messages.slice();
-      next.splice(at, 0, action.payload);
-      return { ...state, messages: next };
+      const payload = slimChatMessageForDisplay(action.payload);
+      let merged: ChatMessage[];
+      if (at < 0) merged = [...state.messages, payload];
+      else {
+        merged = state.messages.slice();
+        merged.splice(at, 0, payload);
+      }
+      const bounded = boundDisplayMessages(merged);
+      return {
+        ...state,
+        messages: bounded.messages,
+        displayTruncated: state.displayTruncated || bounded.dropped > 0 || undefined,
+      };
     }
     case 'UPDATE_MESSAGE':
       return {
@@ -180,13 +203,26 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
       };
     case 'UPSERT_MESSAGES': {
       let messages = state.messages;
-      for (const m of action.payload) {
+      let touched = false;
+      for (const raw of action.payload) {
+        const m = slimChatMessageForDisplay(raw);
         const i = messages.findIndex((x) => x.id === m.id);
         if (i >= 0 && sameFields(messages[i]!, m)) continue; // unchanged: keep identity (memoized rows)
+        touched = true;
         messages =
           i < 0 ? [...messages, m] : messages.map((x, idx) => (idx === i ? { ...x, ...m } : x));
       }
-      return { ...state, messages };
+      if (!touched) return state;
+      // 流式帧很频繁：未超条数时只瘦身；超了再裁尾部窗口（字节预算在一轮结束时再收）
+      if (messages.length <= DISPLAY_SESSION_LIMIT) {
+        return { ...state, messages };
+      }
+      const bounded = boundDisplayMessages(messages);
+      return {
+        ...state,
+        messages: bounded.messages,
+        displayTruncated: true,
+      };
     }
     case 'SET_STREAMING': {
       const streamingConvos = toggleKey(state.streamingConvos, action.convoId, action.payload);
@@ -228,12 +264,22 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
       const nextOutcomes = outcome
         ? setOutcome(state.convoOutcomes ?? {}, action.convoId, outcome)
         : state.convoOutcomes;
+      // 一轮结束：按条数 + 字节预算收一次展示窗口（流式帧里只做条数快路径）
+      const sameView =
+        !action.convoId || state.viewConvoId === undefined || action.convoId === state.viewConvoId;
+      const bounded = sameView ? boundDisplayMessages(state.messages) : null;
       return {
         ...state,
         busyConvos: next,
         isLoading: next.length > 0,
         doneConvos,
         ...(nextOutcomes !== undefined ? { convoOutcomes: nextOutcomes } : {}),
+        ...(bounded
+          ? {
+              messages: bounded.messages,
+              displayTruncated: state.displayTruncated || bounded.dropped > 0 || undefined,
+            }
+          : {}),
       };
     }
     case 'SET_ERROR':
@@ -290,6 +336,7 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
       return {
         ...state,
         messages: [],
+        displayTruncated: undefined,
         ...('convoId' in action ? { viewConvoId: action.convoId } : {}),
         doneConvos: action.convoId
           ? (state.doneConvos ?? []).filter((id) => id !== action.convoId)
