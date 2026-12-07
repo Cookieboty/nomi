@@ -1,5 +1,21 @@
 # @nomi-ai/ui
 
+## 0.2.19
+
+### Patch Changes
+
+- 5b89e17: fix(ui): small controls style tweak for swarm/mobile surfaces (蜂群/手机相关控件样式微调)
+- Updated dependencies [7dabf29]
+- Updated dependencies [5b89e17]
+  - @nomi-ai/i18n@0.4.0
+
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies
+  - @nomi-ai/i18n@0.3.14
+
 ## 0.2.17
 
 ### Patch Changes

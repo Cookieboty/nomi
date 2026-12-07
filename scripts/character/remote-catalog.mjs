@@ -31,8 +31,15 @@ import { parseArgs } from 'node:util';
 import { loadPack, remoteFilesOf } from './pack.mjs';
 import { CHARACTERS_DIR } from './paths.mjs';
 
-export const DEFAULT_BASE_URL =
-  'https://github.com/Cookieboty/nomi/releases/download/characters';
+export const DEFAULT_BASE_URL = 'https://github.com/Cookieboty/nomi/releases/download/characters';
+
+/** Git LFS 指针文件的开头（没拉取 LFS 的 checkout 里大文件的内容）。与 character-contract 的 LFS_POINTER_PREFIX 一致 */
+export const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/';
+
+/** @param {Buffer} buf */
+export function isGitLfsPointer(buf) {
+  return buf.subarray(0, 64).toString('utf8').startsWith(LFS_POINTER_PREFIX);
+}
 
 /** @returns {Promise<{ catalog: object, files: Array<{ src: string, name: string }> }>} */
 export async function buildCatalog({
@@ -54,10 +61,12 @@ export async function buildCatalog({
     for (const { kind, rel } of remote) {
       const src = join(dir, ...rel.split('/'));
       const buf = readFileSync(src);
-      // 大文件走 Git LFS：没拉取时这里只是指针文本（CI checkout 要 lfs: true，本地 git lfs pull）
-      if (buf.subarray(0, 40).toString('utf8').startsWith('version https://git-lfs.github.com/')) {
+      // 大文件走 Git LFS：没拉取时这里只是指针文本。只有发布工作流（characters-publish.yml）需要 lfs: true；
+      // 日常 CI / 打包不拉 LFS，本地要发布时先 git lfs pull
+      if (isGitLfsPointer(buf)) {
         throw new Error(
-          `${src} is a Git LFS pointer; fetch LFS files first (checkout lfs: true / git lfs pull)`,
+          `${src} is a Git LFS pointer; fetch LFS files first (characters-publish checks out with ` +
+            `lfs: true; locally run git lfs pull)`,
         );
       }
       const sha256 = createHash('sha256').update(buf).digest('hex');

@@ -46,6 +46,17 @@ import {
   type PersonaData,
 } from './schemas';
 
+/**
+ * Git LFS 指针文件的开头：只拉取了 pointer 的 checkout 里，大文件（`.riv` 等）的内容就是这几行文本。
+ * 与 scripts/character/remote-catalog.mjs、Go `charcontract.LfsPointerPrefix` 保持一致。
+ */
+export const LFS_POINTER_PREFIX = 'version https://git-lfs.github.com/';
+
+/** 文本（或文件开头若干字节）是否是 Git LFS 指针 */
+export function isLfsPointerText(text: string | undefined): boolean {
+  return typeof text === 'string' && text.startsWith(LFS_POINTER_PREFIX);
+}
+
 /** 包的只读视图。路径一律是包内相对路径（`/` 分隔）。 */
 export interface PackSource {
   /** 包内全部文件 */
@@ -56,6 +67,11 @@ export interface PackSource {
   readText?(path: string): string | undefined;
   /** 文件大小（字节）；拿不到时返回 undefined，相关检查跳过 */
   sizeOf?(path: string): number | undefined;
+  /**
+   * 文件（或其开头若干字节）是否是 Git LFS 指针。不给时看 `readText` 的内容。
+   * 目录来源（`node.ts`）在文件很小时顺手读开头判断，所以没做 `git lfs pull` 的 checkout 也能认出来。
+   */
+  isLfsPointer?(path: string): boolean;
 }
 
 export type PackIssueCode =
@@ -165,7 +181,7 @@ export interface ValidatePackResult {
 }
 
 /** rive 文件小于这个字节数视为占位 / 损坏 */
-const MIN_RIVE_BYTES = 1000;
+export const MIN_RIVE_BYTES = 1000;
 
 type IssueSink = (
   severity: PackIssue['severity'],
@@ -209,6 +225,16 @@ function resolveStatic(files: Set<string>, declared: string | undefined): string
   }
   candidates.push('static/character.webp', 'static/character.png');
   return candidates.find((c): c is string => !!c && files.has(c)) ?? null;
+}
+
+/**
+ * 文件是否只是 Git LFS 指针。先问 `isLfsPointer`，再看 `readText` 的内容（指针都很小，文本来源里就是原文）。
+ * 只读很小的文件，避免把真二进制当文本读。
+ */
+function isLfsPointer(src: PackSource, rel: string, size: number | undefined): boolean {
+  if (src.isLfsPointer?.(rel)) return true;
+  if (size !== undefined && size > MIN_RIVE_BYTES) return false;
+  return isLfsPointerText(src.readText?.(rel));
 }
 
 function mappingTargets(value: string | string[]): string[] {
@@ -433,10 +459,27 @@ export function validatePack(src: PackSource, opts: ValidatePackOptions = {}): V
           `missing ${riveRel}`,
         );
       } else {
-        rive = riveRel;
         const size = src.sizeOf?.(riveRel);
-        if (size !== undefined && size <= MIN_RIVE_BYTES) {
-          sink('error', 'asset-too-small', riveRel, `rive file too small (${size} bytes)`);
+        const remote = !!assets.remote?.includes('rive');
+        if (isLfsPointer(src, riveRel, size)) {
+          // 没做 git lfs pull 的 checkout 里文件只是指针
+          if (remote) {
+            // 远程素材：与「本地没有」一样，运行时从 Release `characters` 下载
+            rive = riveRel;
+          } else {
+            sink(
+              'error',
+              mode === 'rive' ? 'asset-missing' : 'fallback-asset-missing',
+              riveRel,
+              `${riveRel} is a Git LFS pointer, not the asset; run git lfs pull` +
+                (mode === 'rive' ? '' : ' (or declare it in assets.remote)'),
+            );
+          }
+        } else {
+          rive = riveRel;
+          if (size !== undefined && size <= MIN_RIVE_BYTES) {
+            sink('error', 'asset-too-small', riveRel, `rive file too small (${size} bytes)`);
+          }
         }
       }
     }
@@ -734,6 +777,11 @@ export function createPackSource(
     sizeOf(path) {
       const n = normalizePackPath(path);
       return n ? sizes[n] : undefined;
+    },
+    isLfsPointer(path) {
+      const n = normalizePackPath(path);
+      const v = n ? map.get(n) : undefined;
+      return typeof v === 'string' && isLfsPointerText(v);
     },
   };
 }

@@ -11,7 +11,7 @@ describe('tool approval (ACP request_permission)', () => {
   beforeAll(async () => {
     e = await E2E.launch();
     await e.openGrok();
-    await e.setPermission(/^默认 · Default/);
+    await e.setPermission(/^默认/);
   });
   afterEach(async (ctx) => {
     if (ctx.task.result?.state === 'fail') await e?.dump(`approval-${ctx.task.name}`);
