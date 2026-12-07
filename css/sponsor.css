@@ -1,0 +1,356 @@
+/* Sponsor page — Warm Ink tokens from site.css */
+
+.sp-hero {
+  padding: 48px 0 28px;
+}
+
+.sp-hero-grid {
+  display: grid;
+  gap: 36px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .sp-hero-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    gap: 56px;
+    align-items: center;
+  }
+}
+
+.sp-hero h1 {
+  margin: 14px 0 0;
+  max-width: 14em;
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.sp-hero .lead {
+  max-width: 42em;
+}
+
+.sp-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.sp-head {
+  max-width: 40em;
+  margin-bottom: 32px;
+}
+
+.sp-head .h2 {
+  margin: 10px 0 0;
+}
+
+.sp-uses {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 800px) {
+  .sp-uses {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sp-use {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 22px 22px 24px;
+  min-height: 100%;
+}
+
+.sp-use-idx {
+  margin: 0 0 14px;
+  color: var(--accent);
+  font: 600 12px/1 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sp-use h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sp-use p {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+
+.sp-company-grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 800px) {
+  .sp-company-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sp-company {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  min-height: 112px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.sp-company:hover {
+  border-color: var(--line-warm);
+  transform: translateY(-1px);
+}
+
+.sp-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 760;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  flex: none;
+}
+
+.sp-logo.is-image {
+  background: #fff;
+  overflow: hidden;
+  padding: 0;
+}
+
+.sp-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-company h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sp-company p {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+.sp-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 560px;
+}
+
+.sp-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-height: 64px;
+}
+
+.sp-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+}
+
+.sp-avatar.is-photo {
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface-2);
+}
+
+.sp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sp-person strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sp-person span {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.sp-join {
+  display: grid;
+  gap: 22px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line-warm);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-glow);
+}
+
+@media (min-width: 800px) {
+  .sp-join {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.sp-join h2 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 730;
+  letter-spacing: -0.03em;
+}
+
+.sp-join p {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  max-width: 46em;
+}
+
+.sp-join-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sp-qr {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 26px 26px 24px;
+  text-align: center;
+}
+
+.sp-qr h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.sp-qr .sp-qr-lead {
+  margin: 0 0 18px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.sp-qr-frame {
+  display: block;
+  width: min(100%, 260px);
+  margin: 0 auto;
+  padding: 12px;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sp-qr-frame img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.sp-qr-quote {
+  margin: 18px 0 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.55;
+}
+
+.sp-qr-cap {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.sp-steps {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+@media (min-width: 800px) {
+  .sp-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.sp-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--orange-soft);
+  color: var(--accent);
+  font: 650 12px/1 var(--mono);
+}
+
+.sp-step-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px 20px 22px;
+}
+
+.sp-step-card p {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.sp-step-card h3 {
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

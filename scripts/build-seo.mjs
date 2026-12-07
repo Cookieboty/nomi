@@ -10,7 +10,7 @@ import { buildDocs, docFile, syncDocs } from "./docs.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const origin = "https://withnomi.app";
-const pages = ["index", "features", "download", "changelog", "privacy", "contributors"];
+const pages = ["index", "features", "download", "changelog", "privacy", "contributors", "sponsor"];
 const langs = ["en", "zh"];
 const hreflang = { zh: "zh-CN", en: "en" };
 const ogLocale = { zh: "zh_CN", en: "en_US" };
@@ -466,6 +466,7 @@ const redirectSpecs = [
   ["en/changelog.html", "../changelog.html", `${origin}/changelog.html`, "Nomi — Changelog", "en"],
   ["en/privacy.html", "../privacy.html", `${origin}/privacy.html`, "Nomi — Privacy", "en"],
   ["en/contributors.html", "../contributors.html", `${origin}/contributors.html`, "Nomi — Contributors", "en"],
+  ["en/sponsor.html", "../sponsor.html", `${origin}/sponsor.html`, "Nomi — Sponsors", "en"],
   ["en/docs.html", "../docs.html", `${origin}/docs.html`, "Nomi — Docs", "en"],
   ...docsByLang.en.pages
     .filter((p) => p.slug)
@@ -505,6 +506,7 @@ outputs["llms.txt"] = `# Nomi (诺米)
 - Changelog: ${origin}/changelog.html (${origin}/zh/changelog.html)
 - Privacy & Security: ${origin}/privacy.html (${origin}/zh/privacy.html)
 - Contributor cards: ${origin}/contributors.html (${origin}/zh/contributors.html)
+- Sponsors: ${origin}/sponsor.html (${origin}/zh/sponsor.html)
 
 ## Core Capabilities
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
