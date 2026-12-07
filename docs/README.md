@@ -6,7 +6,7 @@
 
 ## 中文
 
-Nomi·诺米（withnomi.app）：让每一种 AI 能力，都为你所用。把 Claude Code、Codex 放到同一张看板上并行。模型只接一次，官方、第三方或本地都能用。不必绑定云账号，也不用改那些 CLI 的全局配置。这不是 AI 伴侣聊天应用。
+Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为你所用。把 Claude Code、Codex 放到同一张看板上并行。模型只接一次，官方、第三方或本地都能用。不必绑定云账号，也不用改那些 CLI 的全局配置。这不是 AI 伴侣，也不是 nomi.ai、withnomi.com、withnomi.io 或 app.withnomi.ai。
 桌面应用（Go + Wails，`apps/desktop-go`）。Nomi 自己也属于 agent，桌面角色可选。界面是 React（`packages/`）。
 
 ### 开始
@@ -75,7 +75,7 @@ Nomi·诺米（withnomi.app）：让每一种 AI 能力，都为你所用。把 
 
 ## English
 
-Nomi (诺米) at withnomi.app is a local-first agent workbench, not an AI companion chat app. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config.
+Nomi·诺米 at https://withnomi.app is a local-first agent workbench, not an AI companion chat app, and not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Every AI capability, working for you. Run Claude Code and Codex in parallel on one board. Connect a model once — official, third-party, or local. No Nomi cloud account. No edits to those CLIs' global config. Source: https://github.com/Cookieboty/nomi.
 Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desktop character is optional. The UI is React (`packages/`). The pages below are written in Chinese.
 
 ### Getting started
