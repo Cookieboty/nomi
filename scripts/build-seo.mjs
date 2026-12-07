@@ -153,7 +153,10 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       url: `${origin}/`,
       name: brandId,
       alternateName,
-      description: disambiguation(lang),
+      description:
+        lang === "zh"
+          ? "让每一种 AI 能力，都为你所用。Nomi·诺米（withnomi.app）是本地优先的 Agent 工作台。"
+          : "Every AI capability, working for you. Nomi·诺米 (withnomi.app) is a local-first agent workbench.",
       inLanguage: ["en", "zh-CN"],
       publisher: { "@id": `${origin}/#organization` },
     },
