@@ -19,6 +19,7 @@ import {
 import { rootOf } from '../../utils/workspacePath';
 
 import { ChangeFileTree } from './ChangeFileTree';
+import treeStyles from './ChangeFileTree.module.css';
 import { useChangesUi } from './ChangesUiContext';
 import { LazyDiffBlock } from './LazyDiffBlock';
 import styles from './SessionWorkspace.module.css';
@@ -188,12 +189,13 @@ export const ChangesWorkbenchHost: React.FC<{
                 data-testid="wb-filter"
               />
             </label>
-            <div className={styles.wbTree} data-testid="wb-file-tree">
+            <div className={treeStyles.wbTree} data-testid="wb-file-tree">
               <ChangeFileTree
                 nodes={tree}
                 active={activeFile}
                 onPick={setActiveFile}
                 filter={filter}
+                baseCwd={cwd}
               />
             </div>
           </aside>
