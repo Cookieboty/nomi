@@ -41,3 +41,61 @@ func TestRunCleanupsBoundedRunsOnceAndHandlesTimeoutAndPanic(t *testing.T) {
 		t.Fatalf("second runCleanupsBounded executed again: normalCalls = %d, want 2", got)
 	}
 }
+
+func TestForceQuitWatchdogRunsCleanupAndExitsWhenStuck(t *testing.T) {
+	var cleaned atomic.Int32
+	var exits atomic.Int32
+	exitCodeCh := make(chan int, 2)
+
+	app := &bootstrapApp{
+		forceQuitDelay: 40 * time.Millisecond,
+		forceExitFn: func(code int) {
+			if cleaned.Load() != 1 {
+				t.Errorf("cleanup should finish before force exit, cleaned = %d", cleaned.Load())
+			}
+			exits.Add(1)
+			exitCodeCh <- code
+		},
+	}
+	app.addCleanup(func() {
+		cleaned.Add(1)
+	})
+
+	app.armForceQuitWatchdog()
+	app.armForceQuitWatchdog()
+
+	select {
+	case code := <-exitCodeCh:
+		if code != 0 {
+			t.Fatalf("forceExit code = %d, want 0", code)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("force quit watchdog did not trigger within 500ms")
+	}
+
+	time.Sleep(60 * time.Millisecond)
+	if got := exits.Load(); got != 1 {
+		t.Fatalf("exits = %d, want 1", got)
+	}
+	if got := cleaned.Load(); got != 1 {
+		t.Fatalf("cleaned = %d, want 1", got)
+	}
+}
+
+func TestCancelForceQuitWatchdogPreventsExit(t *testing.T) {
+	var exits atomic.Int32
+	app := &bootstrapApp{
+		forceQuitDelay: 40 * time.Millisecond,
+		forceExitFn: func(int) {
+			exits.Add(1)
+		},
+	}
+
+	app.armForceQuitWatchdog()
+	app.cancelForceQuitWatchdog()
+
+	time.Sleep(120 * time.Millisecond)
+	if got := exits.Load(); got != 0 {
+		t.Fatalf("exits = %d, want 0 after cancelForceQuitWatchdog", got)
+	}
+}

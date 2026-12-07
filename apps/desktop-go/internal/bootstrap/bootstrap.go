@@ -53,6 +53,12 @@ type bootstrapApp struct {
 	cleanupOnce sync.Once
 	cleanups    []func()
 
+	forceQuitMu    sync.Mutex
+	forceQuitTimer *time.Timer
+	forceQuitArmed bool
+	forceQuitDelay time.Duration
+	forceExitFn    func(int)
+
 	userData   string
 	home       string
 	assetsRoot string
@@ -89,7 +95,10 @@ type bootstrapApp struct {
 	secretsReady  atomic.Bool
 }
 
-const defaultCleanupTimeout = 2500 * time.Millisecond
+const (
+	defaultCleanupTimeout   = 2500 * time.Millisecond
+	defaultForceQuitTimeout = 6 * time.Second
+)
 
 func (a *bootstrapApp) addCleanup(fn func()) {
 	if fn == nil {
@@ -102,6 +111,41 @@ func (a *bootstrapApp) addCleanup(fn func()) {
 
 func (a *bootstrapApp) runCleanups() {
 	a.runCleanupsBounded(defaultCleanupTimeout)
+}
+
+// armForceQuitWatchdog 在触发退出时启动强制退出兜底：若主线程或 WebView 假死导致无法按期退出，
+// 超时后尝试有限清理并直接结束进程，避免僵尸单实例阻塞用户重新打开应用。
+func (a *bootstrapApp) armForceQuitWatchdog() {
+	a.forceQuitMu.Lock()
+	if a.forceQuitArmed {
+		a.forceQuitMu.Unlock()
+		return
+	}
+	a.forceQuitArmed = true
+	delay := a.forceQuitDelay
+	if delay <= 0 {
+		delay = defaultForceQuitTimeout
+	}
+	exitFn := a.forceExitFn
+	if exitFn == nil {
+		exitFn = os.Exit
+	}
+	a.forceQuitTimer = time.AfterFunc(delay, func() {
+		log.Printf("[bootstrap] shutdown watchdog timed out after %v; forcing exit", delay)
+		a.runCleanupsBounded(defaultCleanupTimeout)
+		exitFn(0)
+	})
+	a.forceQuitMu.Unlock()
+}
+
+func (a *bootstrapApp) cancelForceQuitWatchdog() {
+	a.forceQuitMu.Lock()
+	a.forceQuitArmed = true
+	if a.forceQuitTimer != nil {
+		a.forceQuitTimer.Stop()
+		a.forceQuitTimer = nil
+	}
+	a.forceQuitMu.Unlock()
 }
 
 func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {

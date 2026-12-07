@@ -72,6 +72,7 @@ func (a *bootstrapApp) runLifecycle() error {
 	var quitting atomic.Bool
 	quit := func() {
 		if quitting.CompareAndSwap(false, true) {
+			a.armForceQuitWatchdog()
 			a.sh.Quit()
 		}
 	}
@@ -118,6 +119,7 @@ func (a *bootstrapApp) runLifecycle() error {
 		// 退出：关窗之前先等对话窗口排着的会话写入落盘（最多 600ms；最近没写过的立刻返回），
 		// 再限时并发执行全部注册清理，避免在 macOS [NSApp terminate:] 直接 exit(0) 前卡死主线程或遗漏释放锁与子进程
 		OnShutdown: func() {
+			a.armForceQuitWatchdog()
 			if !a.bundle.ConversationWrites.WaitIdle(600*time.Millisecond, 150*time.Millisecond) {
 				log.Printf("[conversations] quit before pending writes finished")
 			}
@@ -302,7 +304,7 @@ func (a *bootstrapApp) runLifecycle() error {
 				w.Write([]byte(u + "\n"))
 				return
 			case "quit":
-				a.sh.Quit()
+				quit()
 			}
 			w.Write([]byte("ok\n"))
 		}))
@@ -354,5 +356,6 @@ func (a *bootstrapApp) runLifecycle() error {
 	// 紧急停止的系统级快捷键（在 Run 之前注册的，启动时由外壳绑定）
 	wireComputerHotkey(a.sh)
 	hostports.Stage("app-run")
+	defer a.cancelForceQuitWatchdog()
 	return a.sh.Run()
 }
