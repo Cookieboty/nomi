@@ -14,6 +14,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 - **chat:** managed main Steer — honest insert/queue UX and queue-only fallback (#502 / 托管主对话运行中插入与排队提示) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
 - **mobile:** island completion/alert, FGS grace confirmation, notification action receiver
 
+### Documentation
+
+- fix v2.5.15 relay pairing copy contradiction (#501)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.15
