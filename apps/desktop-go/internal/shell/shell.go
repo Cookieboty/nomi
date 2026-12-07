@@ -107,6 +107,13 @@ type HostEnv interface {
 	PrimaryDisplay() (bounds, work Rect, ok bool)
 }
 
+// FileDragger：从某个窗口起始一次**原生**文件拖拽（把真实文件拖到访达 / 桌面）。
+// 网页拖拽做不到这件事（WebKit 只往系统粘贴板写字符串，访达只能按文本建空文件），
+// 所以交给外壳用 NSDraggingSession 起拖。
+type FileDragger interface {
+	DragFiles(k WindowKind, paths []string) error
+}
+
 // Notifications：系统原生通知能力
 type Notifications interface {
 	NotifySupported() bool

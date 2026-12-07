@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 563：mutation 405 / query 153 / stream 5
+// 合计 568：mutation 410 / query 153 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -310,10 +310,15 @@ var Procedures = []Procedure{
 	{Name: "harness.tabSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabSteer", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.tabs", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "harness.workspaceClipboardFiles", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceDelete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceDragOut", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceDragUrl", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceGitCheckout", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceReveal", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceTrash", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceWrite", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "history.delete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "history.deleteTab", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -988,10 +993,15 @@ var ProcHarnessTabSend = CallSpec[HarnessTabSendInputT, HarnessTabSendOutputT]{N
 var ProcHarnessTabSource = CallSpec[HarnessTabSourceInputT, HarnessTabSourceOutputT]{Name: "harness.tabSource"}
 var ProcHarnessTabSteer = CallSpec[HarnessTabSteerInputT, HarnessTabSteerOutputT]{Name: "harness.tabSteer"}
 var ProcHarnessTabs = CallSpec[HarnessTabsInputT, HarnessTabsOutputT]{Name: "harness.tabs"}
+var ProcHarnessWorkspaceClipboardFiles = CallSpec[HarnessWorkspaceClipboardFilesInputT, HarnessWorkspaceClipboardFilesOutputT]{Name: "harness.workspaceClipboardFiles"}
 var ProcHarnessWorkspaceDelete = CallSpec[HarnessWorkspaceDeleteInputT, HarnessWorkspaceDeleteOutputT]{Name: "harness.workspaceDelete"}
+var ProcHarnessWorkspaceDragOut = CallSpec[HarnessWorkspaceDragOutInputT, HarnessWorkspaceDragOutOutputT]{Name: "harness.workspaceDragOut"}
+var ProcHarnessWorkspaceDragUrl = CallSpec[HarnessWorkspaceDragUrlInputT, HarnessWorkspaceDragUrlOutputT]{Name: "harness.workspaceDragUrl"}
 var ProcHarnessWorkspaceGitCheckout = CallSpec[HarnessWorkspaceGitCheckoutInputT, HarnessWorkspaceGitCheckoutOutputT]{Name: "harness.workspaceGitCheckout"}
 var ProcHarnessWorkspaceList = CallSpec[HarnessWorkspaceListInputT, HarnessWorkspaceListOutputT]{Name: "harness.workspaceList"}
 var ProcHarnessWorkspaceRead = CallSpec[HarnessWorkspaceReadInputT, HarnessWorkspaceReadOutputT]{Name: "harness.workspaceRead"}
+var ProcHarnessWorkspaceReveal = CallSpec[HarnessWorkspaceRevealInputT, HarnessWorkspaceRevealOutputT]{Name: "harness.workspaceReveal"}
+var ProcHarnessWorkspaceTrash = CallSpec[HarnessWorkspaceTrashInputT, HarnessWorkspaceTrashOutputT]{Name: "harness.workspaceTrash"}
 var ProcHarnessWorkspaceWrite = CallSpec[HarnessWorkspaceWriteInputT, HarnessWorkspaceWriteOutputT]{Name: "harness.workspaceWrite"}
 var ProcHistoryDelete = CallSpec[HistoryDeleteInputT, HistoryDeleteOutputT]{Name: "history.delete"}
 var ProcHistoryDeleteTab = CallSpec[HistoryDeleteTabInputT, HistoryDeleteTabOutputT]{Name: "history.deleteTab"}
@@ -1554,10 +1564,15 @@ var SpecNames = map[string]string{
 	"ProcHarnessTabSource":                 "harness.tabSource",
 	"ProcHarnessTabSteer":                  "harness.tabSteer",
 	"ProcHarnessTabs":                      "harness.tabs",
+	"ProcHarnessWorkspaceClipboardFiles":   "harness.workspaceClipboardFiles",
 	"ProcHarnessWorkspaceDelete":           "harness.workspaceDelete",
+	"ProcHarnessWorkspaceDragOut":          "harness.workspaceDragOut",
+	"ProcHarnessWorkspaceDragUrl":          "harness.workspaceDragUrl",
 	"ProcHarnessWorkspaceGitCheckout":      "harness.workspaceGitCheckout",
 	"ProcHarnessWorkspaceList":             "harness.workspaceList",
 	"ProcHarnessWorkspaceRead":             "harness.workspaceRead",
+	"ProcHarnessWorkspaceReveal":           "harness.workspaceReveal",
+	"ProcHarnessWorkspaceTrash":            "harness.workspaceTrash",
 	"ProcHarnessWorkspaceWrite":            "harness.workspaceWrite",
 	"ProcHistoryDelete":                    "history.delete",
 	"ProcHistoryDeleteTab":                 "history.deleteTab",

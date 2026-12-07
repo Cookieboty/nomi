@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Features
 
+- **harness:** 文件右键菜单统一（添加到当前对话 / 复制 / 删除只在侧边栏 / 复制文件地址 / 打开文件所在位置）；文件可拖到系统磁盘（新增 `workspaceDragOut` 原生拖拽与 `workspaceDragUrl` 兜底，以及 `workspaceReveal`、`workspaceClipboardFiles`、`workspaceTrash`）；去掉「剪切文件」文案 (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
 - **plugins:** move third-party model providers into plugin marketplace and add sponsored slots (新增插件市场架构、迁出三方聚合预设并支持赞助扩展位) (`@nomi-ai/contract` minor, `@nomi-ai/ui` minor, `@nomi-ai/i18n` minor)
 - **sidebar:** global Pinned section, clearer live/unread states, manual mark read/unread (#503 / 侧栏全局「已置顶」分区、运行与未读状态更醒目、手动标记已读/未读) (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
 

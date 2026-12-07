@@ -4,6 +4,7 @@ import electron_image_en from './locales/en/electron/image.json';
 import ui_chat_settings_en from './locales/en/ui/chat-settings.json';
 import ui_cli_monitor_en from './locales/en/ui/cli-monitor.json';
 import ui_devtools_en from './locales/en/ui/devtools.json';
+import ui_file_menu_en from './locales/en/ui/file-menu.json';
 import ui_foundation_en from './locales/en/ui/foundation.json';
 import ui_knowledge_local_en from './locales/en/ui/knowledge-local.json';
 import ui_mascot_theme_en from './locales/en/ui/mascot-theme.json';
@@ -22,6 +23,7 @@ import electron_image_zh from './locales/zh/electron/image.json';
 import ui_chat_settings_zh from './locales/zh/ui/chat-settings.json';
 import ui_cli_monitor_zh from './locales/zh/ui/cli-monitor.json';
 import ui_devtools_zh from './locales/zh/ui/devtools.json';
+import ui_file_menu_zh from './locales/zh/ui/file-menu.json';
 import ui_foundation_zh from './locales/zh/ui/foundation.json';
 import ui_knowledge_local_zh from './locales/zh/ui/knowledge-local.json';
 import ui_mascot_theme_zh from './locales/zh/ui/mascot-theme.json';
@@ -43,6 +45,7 @@ export const DICTIONARIES = {
     ui_chat_settings: ui_chat_settings_zh,
     ui_cli_monitor: ui_cli_monitor_zh,
     ui_devtools: ui_devtools_zh,
+    ui_file_menu: ui_file_menu_zh,
     ui_foundation: ui_foundation_zh,
     ui_knowledge_local: ui_knowledge_local_zh,
     ui_mascot_theme: ui_mascot_theme_zh,
@@ -63,6 +66,7 @@ export const DICTIONARIES = {
     ui_chat_settings: ui_chat_settings_en,
     ui_cli_monitor: ui_cli_monitor_en,
     ui_devtools: ui_devtools_en,
+    ui_file_menu: ui_file_menu_en,
     ui_foundation: ui_foundation_en,
     ui_knowledge_local: ui_knowledge_local_en,
     ui_mascot_theme: ui_mascot_theme_en,
@@ -2225,6 +2229,18 @@ export type TranslationKey =
   | 'ui.devtools.waterfall-mode-duration'
   | 'ui.devtools.waterfall-mode-time'
   | 'ui.devtools.zoom-fit'
+  | 'ui.file-menu.add-to-chat'
+  | 'ui.file-menu.copied'
+  | 'ui.file-menu.copy'
+  | 'ui.file-menu.copy-path'
+  | 'ui.file-menu.delete'
+  | 'ui.file-menu.delete-confirm'
+  | 'ui.file-menu.delete-confirm-title'
+  | 'ui.file-menu.deleted'
+  | 'ui.file-menu.failed'
+  | 'ui.file-menu.path-copied'
+  | 'ui.file-menu.reveal'
+  | 'ui.file-menu.unsupported'
   | 'ui.foundation.a-skill-is-a-skill-md-guide-the'
   | 'ui.foundation.action'
   | 'ui.foundation.activity-log'
@@ -4379,7 +4395,6 @@ export type TranslationKey =
   | 'ui.session-workspace.preview-tab-close'
   | 'ui.session-workspace.preview-tab-close-all'
   | 'ui.session-workspace.preview-tab-close-others'
-  | 'ui.session-workspace.preview-tab-copy-path'
   | 'ui.session-workspace.preview-title'
   | 'ui.session-workspace.preview-truncated'
   | 'ui.session-workspace.previous'

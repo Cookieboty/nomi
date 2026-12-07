@@ -375,6 +375,8 @@ export const SideTabStrip: React.FC<{
                   item.kind === 'file' && item.entryKey
                     ? (event) => {
                         event.preventDefault();
+                        // 清掉页面上残留的文字选区：菜单是玻璃底，蓝底会穿透显示在菜单文字下面
+                        window.getSelection()?.removeAllRanges();
                         const trigger =
                           event.currentTarget.querySelector<HTMLButtonElement>('[role="tab"]')!;
                         model.control.current?.openMenu({
@@ -387,6 +389,8 @@ export const SideTabStrip: React.FC<{
                     : item.kind !== 'main'
                       ? (event) => {
                           event.preventDefault();
+                          // 同上：不让文档里选中的文字以蓝底透到菜单上
+                          window.getSelection()?.removeAllRanges();
                           setTabMenu({ item, x: event.clientX, y: event.clientY });
                         }
                       : undefined

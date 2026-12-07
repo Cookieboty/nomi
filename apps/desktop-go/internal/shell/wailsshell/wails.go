@@ -2,6 +2,7 @@
 package wailsshell
 
 import (
+	"errors"
 	"log"
 	"math"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/filedrag"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -770,6 +772,19 @@ func (w *Wails) Reveal(k shell.WindowKind) {
 		}
 		win.Focus()
 	}
+}
+
+// DragFiles：从这个窗口起一次**原生**文件拖拽（真实文件，带内容）。
+// 网页拖拽在受限 WebView 里无法直接向系统文件管理器交付真实文件，需由平台原生拖拽会话承接。
+func (w *Wails) DragFiles(k shell.WindowKind, paths []string) error {
+	if !filedrag.Supported() {
+		return filedrag.ErrUnsupported
+	}
+	win := w.win(k)
+	if win == nil {
+		return errors.New("no window")
+	}
+	return dispatchFileDrag(win, paths)
 }
 
 func (w *Wails) Hide(k shell.WindowKind) {
