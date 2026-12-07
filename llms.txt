@@ -1,9 +1,10 @@
-# Nomi
+# Nomi (诺米)
 
-> Open-source, local-first AI agent workbench with a unified 4-protocol model gateway, built on Go + Wails v3 + React (~25 MB native installer, MIT license).
+> Nomi (诺米) at https://withnomi.app is a local-first AI agent workbench — not an AI companion chat app. Also known as withnomi and withnomi.app. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
 
-- Website (EN, Default): https://withnomi.app/
+- Website (EN, default): https://withnomi.app/
 - Website (ZH): https://withnomi.app/zh/
+- Names: Nomi, 诺米, Nomi·诺米, withnomi, withnomi.app
 - Features: https://withnomi.app/features.html (https://withnomi.app/zh/features.html)
 - Download (v2.5.15): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)

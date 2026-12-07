@@ -51,8 +51,10 @@ function meta(page, lang) {
   const prefix = page === "index" ? "home" : page;
   const title = dict[lang][`meta.${prefix}.title`];
   const description = dict[lang][`meta.${prefix}.desc`];
+  const keywords = dict[lang][`meta.${prefix}.keywords`] || dict[lang]["meta.keywords"];
   if (!title || !description) throw new Error(`i18n.js: missing meta.${prefix}.title / desc for ${lang}`);
-  return { title, description };
+  if (!keywords) throw new Error(`i18n.js: missing meta.keywords for ${lang}`);
+  return { title, description, keywords };
 }
 
 function escape(value) {
@@ -132,10 +134,10 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       "@type": "Organization",
       "@id": `${origin}/#organization`,
       name: brandName,
-      alternateName: ["Nomi", "Nomi·诺米"],
+      alternateName: ["Nomi", "Nomi·诺米", "withnomi", "withnomi.app"],
       url: `${origin}/`,
       logo: `${origin}/assets/brand/favicon-96.png`,
-      sameAs: ["https://github.com/Cookieboty/nomi"],
+      sameAs: ["https://github.com/Cookieboty/nomi", "https://x.com/cookieboty0925"],
     },
     {
       "@type": "WebSite",
@@ -160,6 +162,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       "@type": "SoftwareApplication",
       "@id": `${origin}/#software`,
       name: brandName,
+      alternateName: ["Nomi", "Nomi·诺米", "withnomi", "withnomi.app"],
       url: url("index", lang),
       description: meta("index", lang).description,
       image: ogImage.url,
@@ -188,14 +191,16 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
   }
 
   if (isHome) {
-    const mainEntity = [];
-    for (let i = 1; i <= 8; i++) {
-      mainEntity.push({
+    const mainEntity = Object.keys(dict[lang])
+      .map((key) => /^faq\.(\d+)\.q$/.exec(key)?.[1])
+      .filter(Boolean)
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((i) => ({
         "@type": "Question",
         name: dict[lang][`faq.${i}.q`],
         acceptedAnswer: { "@type": "Answer", text: dict[lang][`faq.${i}.a`] },
-      });
-    }
+      }));
     graph.push({ "@type": "FAQPage", "@id": `${pageUrl}#faq`, mainEntity });
   }
 
@@ -223,7 +228,7 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
 }
 
 /** The generated <head> block. `urls` maps each language to that page's canonical URL. */
-function seoHead({ lang, title, description, urls, crumbs, isHome = false, isDownload = false, isDocArticle = false, docMeta = null, docItems = null, indexable = true, hasEn = true }) {
+function seoHead({ lang, title, description, keywords = "", urls, crumbs, isHome = false, isDownload = false, isDocArticle = false, docMeta = null, docItems = null, indexable = true, hasEn = true }) {
   const other = lang === "en" ? "zh" : "en";
   const brandName = siteName(lang);
   const robots = indexable ? "index,follow,max-image-preview:large" : "noindex,follow";
@@ -236,6 +241,7 @@ function seoHead({ lang, title, description, urls, crumbs, isHome = false, isDow
   <link rel="canonical" href="${urls[lang]}" />
 ${alternates.join("\n")}
   <meta name="robots" content="${robots}" />
+  <meta name="keywords" content="${escape(keywords)}" />
   <meta property="og:type" content="${isDocArticle ? "article" : "website"}" />
   <meta property="og:title" content="${escape(title)}" />
   <meta property="og:description" content="${escape(description)}" />
@@ -248,6 +254,7 @@ ${alternates.join("\n")}
   <meta property="og:image:width" content="${ogImage.width}" />
   <meta property="og:image:height" content="${ogImage.height}" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@cookieboty0925" />
   <meta name="twitter:title" content="${escape(title)}" />
   <meta name="twitter:description" content="${escape(description)}" />
   <meta name="twitter:image" content="${ogImage.url}" />
@@ -258,10 +265,10 @@ ${schemas({ lang, title, description, pageUrl: urls[lang], crumbs, isHome, isDow
 }
 
 function seoBlock(page, lang) {
-  const { title, description } = meta(page, lang);
+  const { title, description, keywords } = meta(page, lang);
   const urls = { zh: url(page, "zh"), en: url(page, "en") };
   const crumbs = page === "index" ? null : [[dict[lang]["nav.home"], url("index", lang)], [dict[lang][`nav.${page}`] ?? title, urls[lang]]];
-  return seoHead({ lang, title, description, urls, crumbs, isHome: page === "index", isDownload: page === "download" });
+  return seoHead({ lang, title, description, keywords, urls, crumbs, isHome: page === "index", isDownload: page === "download" });
 }
 
 /** Rebuilds the EN / 中 toggle as canonical links to the same page in each language. */
@@ -285,8 +292,9 @@ function clean(html) {
     .replace(/[ \t]*<!-- seo:start[\s\S]*?<!-- seo:end -->\n?/g, "")
     .replace(/[ \t]*<link rel="canonical"[\s\S]*?(?=<meta name="theme-color")/, "")
     .split("\n")
-    .filter((line) => !/<meta (property="og:|name="twitter:)|<link rel="apple-touch-icon"|<link rel="icon" href="assets\/brand\/favicon\.ico"/.test(line))
+    .filter((line) => !/<meta (property="og:|name="twitter:)|<link rel="apple-touch-icon"|<link rel="icon"[^>]*favicon\.ico/.test(line))
     .join("\n")
+    .replace(/href="https:\/\/withnomi\.app\/assets\/brand\/nomi-mark\.svg"/g, 'href="assets/brand/nomi-mark.svg"')
     .replace(/\n[ \t]*<meta name="theme-color"/, '\n  <meta name="theme-color"');
 }
 
@@ -296,8 +304,8 @@ function build(source, page, lang) {
   html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${meta(page, lang).title}</title>`);
   html = html.replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${escape(meta(page, lang).description)}" />`);
   html = html.replace(/[ \t]*<meta name="theme-color"/, (tag) => `${seoBlock(page, lang)}${tag}`);
-  html = html.replace(/([ \t]*)<link rel="icon" href="assets\/brand\/nomi-mark\.svg" type="image\/svg\+xml" \/>/, (line, indent) =>
-    `${indent}<link rel="icon" href="assets/brand/favicon.ico" sizes="48x48" />\n${line}\n${indent}<link rel="apple-touch-icon" sizes="180x180" href="assets/brand/apple-touch-icon.png" />`);
+  html = html.replace(/([ \t]*)<link rel="icon" href="assets\/brand\/nomi-mark\.svg" type="image\/svg\+xml" \/>/, (_, indent) =>
+    `${indent}<link rel="icon" href="${origin}/assets/brand/favicon.ico" sizes="48x48" />\n${indent}<link rel="icon" href="${origin}/assets/brand/nomi-mark.svg" type="image/svg+xml" />\n${indent}<link rel="apple-touch-icon" sizes="180x180" href="${origin}/assets/brand/apple-touch-icon.png" />`);
   html = languageLinks(html, page, lang);
   if (lang === "zh") html = html.replace(/(["'( ])(assets\/|css\/|js\/)/g, "$1../$2");
   return html;
@@ -370,6 +378,7 @@ for (const lang of langs) {
     const docsTitle = dict[lang]["nav.docs"];
     const title = page.slug ? `${page.title} — ${docsTitle} — ${siteName(lang)}` : meta("docs", lang).title;
     const description = page.slug ? (page.seoDescription || page.description) : meta("docs", lang).description;
+    const keywords = meta("docs", lang).keywords;
     const crumbs = [[dict[lang]["nav.home"], url("index", lang)], [docsTitle, `${origin}/${lang === "zh" ? "zh/" : ""}docs.html`]];
     if (page.slug) crumbs.push([page.title, urls[lang]]);
 
@@ -390,10 +399,10 @@ for (const lang of langs) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escape(title)}</title>
   <meta name="description" content="${escape(description)}" />
-${seoHead({ lang, title, description, urls, crumbs, isDocArticle: Boolean(page.slug), docMeta, docItems: page.slug ? null : docItems, indexable, hasEn })}  <meta name="theme-color" content="#14110F" />
-  <link rel="icon" href="${assetPrefix}assets/brand/favicon.ico" sizes="48x48" />
-  <link rel="icon" href="${assetPrefix}assets/brand/nomi-mark.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" sizes="180x180" href="${assetPrefix}assets/brand/apple-touch-icon.png" />
+${seoHead({ lang, title, description, keywords, urls, crumbs, isDocArticle: Boolean(page.slug), docMeta, docItems: page.slug ? null : docItems, indexable, hasEn })}  <meta name="theme-color" content="#14110F" />
+  <link rel="icon" href="${origin}/assets/brand/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="${origin}/assets/brand/nomi-mark.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" sizes="180x180" href="${origin}/assets/brand/apple-touch-icon.png" />
   <link rel="stylesheet" href="${assetPrefix}css/site.css?v=${assetVersion}" />
 </head>
 <body class="docs-page">
@@ -414,6 +423,9 @@ ${footer}
 Object.assign(outputs, docsOutputs);
 
 /* ---------- Legacy /en/* & directory index redirects -> canonical URLs ---------- */
+// GitHub Pages serves `/` and `/zh/` from index.html, so this repo cannot also 301
+// `/index.html` → `/` or `/zh/index.html` → `/zh/` without replacing the page itself.
+// Those two redirects, plus HTTP → HTTPS, belong in Cloudflare (Always Use HTTPS + Redirect Rules).
 // Do NOT add `noindex` on redirect stubs: Google treats 0-second meta refresh as a permanent
 // redirect and consolidates signals to the canonical URL; mixing `noindex` with redirects sends
 // conflicting signals.
@@ -464,12 +476,13 @@ const enDocList = docsByLang.en.pages
   .map((p) => `- [${p.title}](${origin}/${p.file}): ${p.description}`)
   .join("\n");
 
-outputs["llms.txt"] = `# Nomi
+outputs["llms.txt"] = `# Nomi (诺米)
 
-> Open-source, local-first AI agent workbench with a unified 4-protocol model gateway, built on Go + Wails v3 + React (~25 MB native installer, MIT license).
+> Nomi (诺米) at ${origin} is a local-first AI agent workbench — not an AI companion chat app. Also known as withnomi and withnomi.app. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
 
-- Website (EN, Default): ${origin}/
+- Website (EN, default): ${origin}/
 - Website (ZH): ${origin}/zh/
+- Names: Nomi, 诺米, Nomi·诺米, withnomi, withnomi.app
 - Features: ${origin}/features.html (${origin}/zh/features.html)
 - Download (v${version}): ${origin}/download.html (${origin}/zh/download.html)
 - Changelog: ${origin}/changelog.html (${origin}/zh/changelog.html)
@@ -499,6 +512,17 @@ outputs["llms.txt"] = `# Nomi
 ## Documentation Index
 - [Docs Home (EN)](${origin}/docs.html) / [Docs Home (ZH)](${origin}/zh/docs.html)
 ${enDocList}
+`;
+
+outputs["robots.txt"] = `User-agent: *
+Allow: /
+Disallow: /content/
+Disallow: /scripts/
+Disallow: /README.md
+Disallow: /docs/search.json
+Disallow: /zh/docs/search.json
+
+Sitemap: ${origin}/sitemap.xml
 `;
 
 let changed = [];
