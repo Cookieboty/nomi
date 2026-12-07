@@ -2,7 +2,9 @@
 import type { ClientAIClient } from '@nomi-ai/ai-sdk-client';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import React from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { api } from '../src/services/api';
 
 import { AiChatContextProvider, useAiChat, type AiChatState } from '../src/contexts/AiChatContext';
 import { useChatSends } from '../src/contexts/useChatSends';
@@ -103,7 +105,8 @@ it('forwards encoded image attachments when active managed backend advertises at
       { mime: 'image/png', data: 'iVBOR' },
     ] as never);
   });
-  expect(fake.inputs('conversations.runtimeState')).toEqual([{ id: 'c' }]);
+  // 附件能力校验一次；发送前挂插入通道也会读一次 runtimeState（capabilities.steer）
+  expect(fake.inputs('conversations.runtimeState')).toEqual([{ id: 'c' }, { id: 'c' }]);
   expect(f.managed).toHaveBeenCalledWith(
     'c',
     'describe',
@@ -658,4 +661,162 @@ it('AiChatContext resendFrom routes managed edit and regenerate through managed 
     '翻译成英文',
     'answered:翻译成英文',
   ]);
+});
+
+describe('托管主对话插入（#502）', () => {
+  /** 托管发送保持运行中的 harness：managed 的 promise 不结束，本轮一直在跑 */
+  function runningSetup(runtimeState: (input: unknown) => unknown, delivered: string[] = []) {
+    const fake = installFakeApi({
+      'conversations.runtimeState': runtimeState,
+      'conversations.runtimeSteer': (input) => {
+        delivered.push((input as { text: string }).text);
+        return { accepted: true };
+      },
+    });
+    const managed = vi.fn(
+      (_id: string, _text: string, _u: unknown, _s?: AbortSignal) =>
+        new Promise<void>(() => undefined),
+    );
+    const client = {
+      ensureConversationId: () => 'c',
+      currentConversationId: () => 'c',
+      isManagedConversation: () => true,
+      conversationStore: () => ({ get: () => ({ id: 'c', backend: 'claude' }) }),
+      sendManagedConversation: managed,
+      getChatHistory: async () => [],
+      sendMessage: forbidden(),
+      sendStreamMessage: forbidden(),
+      steerManagedConversation: async (
+        id: string,
+        text: string,
+        turn: { token: unknown; mode?: 'steer' | 'queue' },
+      ) => {
+        const out = (await api.conversations.runtimeSteer({
+          id,
+          text,
+          token: turn.token as never,
+          ...(turn.mode ? { mode: turn.mode } : {}),
+        })) as { accepted: boolean };
+        return out.accepted === true;
+      },
+    } as unknown as IPCClient;
+    const dispatch = vi.fn();
+    const stateRef = { current: { ipcClient: client, messages: [], config: {} } as AiChatState };
+    const activeStream = { current: new Map() };
+    const hook = renderHook(() =>
+      useChatSends({
+        stateRef,
+        dispatch,
+        activeStream,
+        inflight: { current: new Map() },
+        steering: { current: new Map() },
+        maybeIngest: forbidden(),
+        notifyToolStart: vi.fn(),
+      }),
+    );
+    return { fake, hook, activeStream, dispatch };
+  }
+  const token = { conversationId: 'c', attemptId: 'a2', generation: 2 };
+
+  it('底座支持插入（capabilities.steer）：这一轮挂上 steer，交给 conversations.runtimeSteer', async () => {
+    const s = runningSetup((input) => {
+      const id = (input as { id?: string })?.id;
+      return { id, backend: 'claude', capabilities: { steer: true }, token };
+    });
+    let pending!: Promise<void>;
+    act(() => {
+      pending = s.hook.result.current.sendStreamMessage('跑一个长任务');
+    });
+    // 挂插入通道要先读一次 runtimeState：等它回来再插入
+    const stream = await vi.waitFor(() => {
+      const st = s.activeStream.current.get('c');
+      expect(st?.steer).toBeTypeOf('function');
+      return st!;
+    });
+    // 这就是待发列表经 steerStream 交出去的那条路：这一轮的 steer → 内核 runtimeSteer
+    let ok = false;
+    await act(async () => {
+      ok = (await stream.steer!('先看测试再改文档')) === true;
+    });
+    expect(ok).toBe(true);
+    expect(s.fake.inputs('conversations.runtimeSteer')).toEqual([
+      { id: 'c', token, text: '先看测试再改文档' },
+    ]);
+    // 轨迹里记一条 interject（模型会在下一个检查点看到它）
+    expect(stream.toolRunning?.()).toBe(false);
+    void pending;
+  });
+
+  it('底座不支持插入：不挂 steer（前端一律排队，不假标插入）', async () => {
+    const s = runningSetup((input) => {
+      const id = (input as { id?: string })?.id;
+      return { id, backend: 'antigravity', capabilities: { steer: false }, token };
+    });
+    act(() => {
+      void s.hook.result.current.sendStreamMessage('跑一个长任务');
+    });
+    await vi.waitFor(() =>
+      expect(s.fake.inputs('conversations.runtimeState').length).toBeGreaterThan(0),
+    );
+    await s.fake.settle();
+    const stream = s.activeStream.current.get('c');
+    expect(stream).toBeTruthy();
+    expect(stream?.steer).toBeUndefined();
+    expect(s.fake.inputs('conversations.runtimeSteer')).toEqual([]);
+  });
+
+  it('内核不受理（accepted=false）：steer 返回 false，调用方照常排队', async () => {
+    const fake = installFakeApi({
+      'conversations.runtimeState': (input) => ({
+        id: (input as { id?: string })?.id,
+        backend: 'claude',
+        capabilities: { steer: true },
+        token,
+      }),
+      'conversations.runtimeSteer': () => ({ accepted: false }),
+    });
+    const steerManaged = async (id: string, text: string) => {
+      const out = (await api.conversations.runtimeSteer({ id, text, token })) as {
+        accepted: boolean;
+      };
+      return out.accepted === true;
+    };
+    const client = {
+      ensureConversationId: () => 'c',
+      currentConversationId: () => 'c',
+      isManagedConversation: () => true,
+      conversationStore: () => ({ get: () => ({ id: 'c', backend: 'claude' }) }),
+      sendManagedConversation: () => new Promise<void>(() => undefined),
+      getChatHistory: async () => [],
+      sendMessage: forbidden(),
+      sendStreamMessage: forbidden(),
+      steerManagedConversation: steerManaged,
+    } as unknown as IPCClient;
+    const activeStream = { current: new Map() };
+    const hook = renderHook(() =>
+      useChatSends({
+        stateRef: { current: { ipcClient: client, messages: [], config: {} } as AiChatState },
+        dispatch: vi.fn(),
+        activeStream,
+        inflight: { current: new Map() },
+        steering: { current: new Map() },
+        maybeIngest: forbidden(),
+        notifyToolStart: vi.fn(),
+      }),
+    );
+    act(() => {
+      void hook.result.current.sendStreamMessage('跑一个长任务');
+    });
+    const stream = await vi.waitFor(() => {
+      const st = activeStream.current.get('c');
+      expect(st?.steer).toBeTypeOf('function');
+      return st!;
+    });
+    let ok = true;
+    await act(async () => {
+      ok = (await stream.steer!('插不进去')) === true;
+    });
+    expect(ok).toBe(false);
+    expect(fake.inputs('conversations.runtimeSteer')).toHaveLength(1);
+  });
 });

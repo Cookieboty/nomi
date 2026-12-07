@@ -53,6 +53,22 @@ describe('停止生成按钮', () => {
     expect(queryByTestId('stop-button')).toBeNull();
   });
 
+  it('底座声明能插入（steerable）：占位仍提示 Enter 插入，「排队」按钮按排队走', () => {
+    streaming = true;
+    const onQueue = vi.fn();
+    const { getByTestId } = render(
+      <MessageInput queue={{ onQueue, pending: 0, steerable: true }} />,
+    );
+    const input = getByTestId('chat-input') as HTMLTextAreaElement;
+    expect(input.placeholder).toContain('插入');
+    // 有字时「排队」与「插入本轮」并排（图标与可访问名一致）
+    fireEvent.change(input, { target: { value: '插入这句' } });
+    expect(getByTestId('queue-button')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '排这句' } });
+    fireEvent.click(getByTestId('queue-button'));
+    expect(onQueue).toHaveBeenLastCalledWith('排这句', { mode: 'queue' });
+  });
+
   it('被停止的消息显示灰色「已停止生成」', () => {
     const { getByTestId } = render(
       <NomiConversation
@@ -83,15 +99,19 @@ describe('运行中继续输入（排队）', () => {
     const input = getByTestId('chat-input') as HTMLTextAreaElement;
     expect(input.disabled).toBe(false);
     expect(input.placeholder).toContain('排队');
+    // 底座没声明能插入（capabilities.steer !== true）：占位只提排队，Enter 也排队（诚实降级）
+    expect(input.placeholder).toContain('不支持中途插入');
+    expect(input.placeholder).not.toContain('Enter 插入');
     fireEvent.change(input, { target: { value: '稍后做这个' } });
     // 有字时发送键是「排队」，没有停止键
     expect(getByTestId('queue-button')).toBeTruthy();
+    expect(() => getByTestId('insert-button')).toThrow();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onQueue).toHaveBeenCalledWith('稍后做这个', { mode: 'steer' });
     expect(input.value).toBe('');
   });
 
-  it('Ctrl / ⌘+Enter 排队到这一轮结束；Esc 在待发列表非空时停下来马上发', async () => {
+  it('Ctrl / ⌘+Enter 排队到这一轮结束；Esc 不再单按打断（停止并立即发送只走 PendingDock 按钮）', async () => {
     streaming = true;
     const onQueue = vi.fn();
     const onFlush = vi.fn();
@@ -103,9 +123,11 @@ describe('运行中继续输入（排队）', () => {
     // 列表为空：Esc 不打断这一轮
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(onFlush).not.toHaveBeenCalled();
+    // 焦点在输入框、待发列表非空：单按 Esc 也不打断（#502：避免误触中止长任务）
     rerender(<MessageInput queue={{ onQueue, onFlush, pending: 1 }} />);
     fireEvent.keyDown(getByTestId('chat-input'), { key: 'Escape' });
-    expect(onFlush).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(getByTestId('chat-input'), { key: 'Escape', shiftKey: true });
+    expect(onFlush).not.toHaveBeenCalled();
   });
 
   it('输入为空时发送键是停止；没传 queue 时忙碌禁用输入（原行为）', () => {

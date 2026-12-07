@@ -6080,6 +6080,7 @@ type ConversationsRuntimeAdoptOutputCapabilities struct {
 	Cancel          bool                                                `json:"cancel"`
 	Approval        bool                                                `json:"approval"`
 	Attachments     bool                                                `json:"attachments"`
+	Steer           *bool                                               `json:"steer,omitempty"`
 	PermissionModes []string                                            `json:"permissionModes"`
 	Degraded        []string                                            `json:"degraded"`
 	Bridges         *ConversationsRuntimeAdoptOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -6389,6 +6390,7 @@ type ConversationsRuntimeApproveOutputCapabilities struct {
 	Cancel          bool                                                  `json:"cancel"`
 	Approval        bool                                                  `json:"approval"`
 	Attachments     bool                                                  `json:"attachments"`
+	Steer           *bool                                                 `json:"steer,omitempty"`
 	PermissionModes []string                                              `json:"permissionModes"`
 	Degraded        []string                                              `json:"degraded"`
 	Bridges         *ConversationsRuntimeApproveOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -6690,6 +6692,7 @@ type ConversationsRuntimeCancelOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeCancelOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7162,6 +7165,7 @@ type ConversationsRuntimeEditOutputCapabilities struct {
 	Cancel          bool                                               `json:"cancel"`
 	Approval        bool                                               `json:"approval"`
 	Attachments     bool                                               `json:"attachments"`
+	Steer           *bool                                              `json:"steer,omitempty"`
 	PermissionModes []string                                           `json:"permissionModes"`
 	Degraded        []string                                           `json:"degraded"`
 	Bridges         *ConversationsRuntimeEditOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7477,6 +7481,7 @@ type ConversationsRuntimeResolveOutputCapabilities struct {
 	Cancel          bool                                                  `json:"cancel"`
 	Approval        bool                                                  `json:"approval"`
 	Attachments     bool                                                  `json:"attachments"`
+	Steer           *bool                                                 `json:"steer,omitempty"`
 	PermissionModes []string                                              `json:"permissionModes"`
 	Degraded        []string                                              `json:"degraded"`
 	Bridges         *ConversationsRuntimeResolveOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7778,6 +7783,7 @@ type ConversationsRuntimeRewindOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeRewindOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8078,6 +8084,7 @@ type ConversationsRuntimeSelectOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeSelectOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8393,6 +8400,7 @@ type ConversationsRuntimeStateOutputCapabilities struct {
 	Cancel          bool                                                `json:"cancel"`
 	Approval        bool                                                `json:"approval"`
 	Attachments     bool                                                `json:"attachments"`
+	Steer           *bool                                               `json:"steer,omitempty"`
 	PermissionModes []string                                            `json:"permissionModes"`
 	Degraded        []string                                            `json:"degraded"`
 	Bridges         *ConversationsRuntimeStateOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8429,6 +8437,31 @@ type ConversationsRuntimeStateOutput struct {
 	PendingSwitch   *ConversationsRuntimeStateOutputPendingSwitch        `json:"pendingSwitch,omitempty"`
 	LastSwitch      *ConversationsRuntimeStateOutputLastSwitch           `json:"lastSwitch,omitempty"`
 	Capabilities    ConversationsRuntimeStateOutputCapabilities          `json:"capabilities"`
+}
+
+type ConversationsRuntimeSteerInputToken struct {
+	ConversationId string `json:"conversationId"`
+	AttemptId      string `json:"attemptId"`
+	Generation     int64  `json:"generation"`
+}
+
+// ConversationsRuntimeSteerInputMode 枚举：steer | queue
+type ConversationsRuntimeSteerInputMode = string
+
+const (
+	ConversationsRuntimeSteerInputModeSteer ConversationsRuntimeSteerInputMode = "steer"
+	ConversationsRuntimeSteerInputModeQueue ConversationsRuntimeSteerInputMode = "queue"
+)
+
+type ConversationsRuntimeSteerInput struct {
+	Id    string                              `json:"id"`
+	Token ConversationsRuntimeSteerInputToken `json:"token"`
+	Text  string                              `json:"text"`
+	Mode  *ConversationsRuntimeSteerInputMode `json:"mode,omitempty"`
+}
+
+type ConversationsRuntimeSteerOutput struct {
+	Accepted bool `json:"accepted"`
 }
 
 // ConversationsRuntimeSwitchInputSource 枚举：local | official | thirdParty
@@ -8721,6 +8754,7 @@ type ConversationsRuntimeSwitchOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeSwitchOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -57792,6 +57826,7 @@ type EventConversationsRuntimeChangedCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *EventConversationsRuntimeChangedCapabilitiesBridges `json:"bridges,omitempty"`
@@ -63662,6 +63697,10 @@ type ConversationsRuntimeSendOutputT = ConversationsRuntimeSendOutput
 // ConversationsRuntimeStateInputT 是 conversations.runtimeState 的入参
 type ConversationsRuntimeStateInputT = ConversationsRuntimeStateInput
 type ConversationsRuntimeStateOutputT = ConversationsRuntimeStateOutput
+
+// ConversationsRuntimeSteerInputT 是 conversations.runtimeSteer 的入参
+type ConversationsRuntimeSteerInputT = ConversationsRuntimeSteerInput
+type ConversationsRuntimeSteerOutputT = ConversationsRuntimeSteerOutput
 
 // ConversationsRuntimeSwitchInputT 是 conversations.runtimeSwitch 的入参
 type ConversationsRuntimeSwitchInputT = ConversationsRuntimeSwitchInput

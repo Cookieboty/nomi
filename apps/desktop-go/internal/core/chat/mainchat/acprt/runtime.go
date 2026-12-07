@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
@@ -308,19 +310,27 @@ func (r *Runtime) Capabilities() cr.Capabilities {
 	if attachSupported {
 		attachState = cr.BridgeState{Status: "bridged", Detail: "Current-turn image attachments supported via ACP content blocks"}
 	}
+	// Standard ACP has no steering method; only a plugin that declares an
+	// interject extension method (SteerMethod) can join the running turn.
+	steerSupported := acpSteerMethod(r.config.BackendID) != ""
+	degraded := []string{
+		"Experimental official " + name + " ACP profile: executable present; version and login not probed",
+		"Warm-process resume or explicit ACP session/load; unproven cold resumes fail closed as unknown",
+		"No Nomi computer/MCP/persona/memory/knowledge/skills bridge",
+	}
+	if !steerSupported {
+		degraded = append(degraded, "Standard ACP has no steer method here; messages sent while running are queued until the turn ends")
+	}
 	return cr.Capabilities{
 		Resume:          true,
 		Cancel:          true,
 		Approval:        true,
+		Steer:           steerSupported,
 		Attachments:     attachSupported,
 		PermissionModes: PermissionModes(r.config.BackendID),
 		Budget:          cr.DefaultHandoffBudget,
 		RequestBudget:   cr.DefaultStreamRequestBudget,
-		Degraded: []string{
-			"Experimental official " + name + " ACP profile: executable present; version and login not probed",
-			"Warm-process resume or explicit ACP session/load; unproven cold resumes fail closed as unknown",
-			"No Nomi computer/MCP/persona/memory/knowledge/skills bridge",
-		},
+		Degraded:        degraded,
 		Bridges: &cr.CapabilityBridges{
 			Computer:    cr.BridgeState{Status: "unsupported", Detail: name + " ACP runs without Nomi computer-use tools"},
 			MCP:         cr.BridgeState{Status: "unsupported", Detail: "Strict empty MCP list; Nomi MCP servers not attached"},
@@ -1461,6 +1471,77 @@ func (r *Runtime) Approve(ctx context.Context, a cr.ApprovalDecision) error {
 	}
 	w.mu.Unlock()
 	return cr.ErrStaleEvent
+}
+
+// acpSteerMethod reports the plugin-declared interject extension method; an
+// empty value means standard ACP (no steering, never advertised).
+func acpSteerMethod(backendID string) string {
+	cap := builtin.Acp(backendID)
+	if cap == nil {
+		return ""
+	}
+	return strings.TrimSpace(cap.SteerMethod)
+}
+
+// Steer sends the plugin's interject extension method for the running turn.
+// Delivery evidence is the "interject" trace entry queued below.
+func (r *Runtime) Steer(ctx context.Context, token cr.AttemptToken, text string) (bool, error) {
+	return r.SteerWithOptions(ctx, token, text, cr.SteerOptions{})
+}
+
+// SteerWithOptions is Steer with intent: a silent injection joins the turn but
+// is not recorded as a user interject.
+func (r *Runtime) SteerWithOptions(ctx context.Context, token cr.AttemptToken, text string, opts cr.SteerOptions) (bool, error) {
+	if r == nil || ctx == nil || ctx.Err() != nil || strings.TrimSpace(text) == "" || !utf8.ValidString(text) {
+		return false, nil
+	}
+	if acpSteerMethod(r.config.BackendID) == "" {
+		return false, nil
+	}
+	r.mu.Lock()
+	closed := r.closed
+	w := r.worker
+	owns := r.token == token
+	r.mu.Unlock()
+	if closed || w == nil || !owns {
+		return false, nil
+	}
+	w.mu.Lock()
+	t := w.active
+	if w.failure != "" || w.stopped || t == nil || !t.started || t.terminal || t.request.Token != token || w.driver == nil || w.driver.Closed() {
+		w.mu.Unlock()
+		return false, nil
+	}
+	drv := w.driver
+	w.mu.Unlock()
+	p := drv.Steer(text)
+	if p == nil {
+		return false, nil
+	}
+	ok, err := p.Wait()
+	if err != nil || !ok {
+		return false, nil
+	}
+	if opts.Silent {
+		return true, nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.active != t || t.terminal || w.failure != "" {
+		return false, nil
+	}
+	tr := event(t, cr.EventTrace)
+	tr.Trace = &cr.TraceEntry{
+		ID:      "interject-" + strconv.FormatInt(time.Now().UnixMilli(), 36),
+		Kind:    "interject",
+		Summary: text,
+		Status:  "start",
+		At:      time.Now().UnixMilli(),
+	}
+	if failure := w.queueLocked(tr); failure != "" {
+		return false, errors.New(failure)
+	}
+	return true, nil
 }
 
 func (r *Runtime) close() {

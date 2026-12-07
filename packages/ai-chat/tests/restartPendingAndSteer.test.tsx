@@ -451,7 +451,9 @@ describe('Nomi 待发队列带图重启暂停与仅发文字恢复 (#395)', () =
     act(() => {
       hook2.result.current.sendTextOnly(hook2.result.current.items[0]!.id);
     });
-    expect(send2).toHaveBeenCalledWith('带着这张图分析', undefined);
+    await act(async () =>
+      vi.waitFor(() => expect(send2).toHaveBeenCalledWith('带着这张图分析', undefined)),
+    );
     await act(async () => {
       await again.persist('update', hook2.result.current.items);
     });

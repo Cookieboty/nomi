@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 555：mutation 398 / query 152 / stream 5
+// 合计 556：mutation 399 / query 152 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -147,6 +147,7 @@ var Procedures = []Procedure{
 	{Name: "conversations.runtimeSelect", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeSend", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeState", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.runtimeSteer", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeSwitch", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeUpdateMeta", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.setPointers", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -817,6 +818,7 @@ var ProcConversationsRuntimeRewind = CallSpec[ConversationsRuntimeRewindInputT, 
 var ProcConversationsRuntimeSelect = CallSpec[ConversationsRuntimeSelectInputT, ConversationsRuntimeSelectOutputT]{Name: "conversations.runtimeSelect"}
 var ProcConversationsRuntimeSend = CallSpec[ConversationsRuntimeSendInputT, ConversationsRuntimeSendOutputT]{Name: "conversations.runtimeSend"}
 var ProcConversationsRuntimeState = CallSpec[ConversationsRuntimeStateInputT, ConversationsRuntimeStateOutputT]{Name: "conversations.runtimeState"}
+var ProcConversationsRuntimeSteer = CallSpec[ConversationsRuntimeSteerInputT, ConversationsRuntimeSteerOutputT]{Name: "conversations.runtimeSteer"}
 var ProcConversationsRuntimeSwitch = CallSpec[ConversationsRuntimeSwitchInputT, ConversationsRuntimeSwitchOutputT]{Name: "conversations.runtimeSwitch"}
 var ProcConversationsRuntimeUpdateMeta = CallSpec[ConversationsRuntimeUpdateMetaInputT, ConversationsRuntimeUpdateMetaOutputT]{Name: "conversations.runtimeUpdateMeta"}
 var ProcConversationsSetPointers = CallSpec[ConversationsSetPointersInputT, ConversationsSetPointersOutputT]{Name: "conversations.setPointers"}
@@ -1375,6 +1377,7 @@ var SpecNames = map[string]string{
 	"ProcConversationsRuntimeSelect":       "conversations.runtimeSelect",
 	"ProcConversationsRuntimeSend":         "conversations.runtimeSend",
 	"ProcConversationsRuntimeState":        "conversations.runtimeState",
+	"ProcConversationsRuntimeSteer":        "conversations.runtimeSteer",
 	"ProcConversationsRuntimeSwitch":       "conversations.runtimeSwitch",
 	"ProcConversationsRuntimeUpdateMeta":   "conversations.runtimeUpdateMeta",
 	"ProcConversationsSetPointers":         "conversations.setPointers",

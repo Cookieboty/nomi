@@ -138,6 +138,8 @@ export const RuntimeState = z.object({
     cancel: z.boolean(),
     approval: z.boolean(),
     attachments: z.boolean(),
+    /** 一轮进行中插入（#502）；缺省按不支持处理 */
+    steer: z.boolean().optional(),
     permissionModes: z.array(z.string()),
     degraded: z.array(z.string()),
     bridges: CapabilityBridges.optional(),
@@ -253,6 +255,21 @@ export const managedConversationProcedures = {
       beforeGeneration: z.number().int().nonnegative().optional(),
     }),
     output: RuntimeState,
+    surfaces: chat,
+  },
+  /**
+   * 运行中插入一条用户消息（Enter /「插入」）。accepted=false：这一轮已经结束或后端不收，
+   * 调用方照常排队（绝不假装插进去了）；只有 capabilities.steer=true 的托管底座受理。
+   */
+  'conversations.runtimeSteer': {
+    kind: 'mutation',
+    input: id.extend({
+      token: RuntimeToken,
+      text: z.string().min(1).max(1048576),
+      /** queue：系统自己的状态注入（后台委派终态等）：照常交给这一轮，但不记成用户的「插入」 */
+      mode: z.enum(['steer', 'queue']).optional(),
+    }),
+    output: z.object({ accepted: z.boolean() }),
     surfaces: chat,
   },
   'conversations.runtimeApprove': {

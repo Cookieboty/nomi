@@ -11,6 +11,7 @@ import { maybeStartManagedSmartTitle } from '../../services/nomiSmartTitle';
 import { stopReplySpeech } from '../../services/replySpeech';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { ChatMessage } from '../../types/chat';
+import type { HarnessTraceEvent } from '../../services/harnessClient';
 import type { IPCClient } from '../../types/ipc';
 import {
   convoKey,
@@ -26,7 +27,7 @@ import {
   type ConversationTurn,
   type InflightTurn,
 } from '../chatTurn';
-import type { SteerLedger } from '../nomiSteer';
+import { attachSteer, type SteerLedger } from '../nomiSteer';
 
 let lastMessageId = 0;
 
@@ -175,7 +176,21 @@ export async function runManagedSend({
   }
 }
 
+/**
+ * 托管一轮的插入轨迹（reply 容器要用它把 interject 画进这一轮的轨迹）：
+ * 插入通道挂上后由 attachManagedSteer 写入；reply 每次刷新读末尾的 trace。
+ */
+const managedSteerTraces = new WeakMap<ActiveStream, HarnessTraceEvent[]>();
+
+export function managedSteerTrace(
+  stream: ActiveStream | undefined,
+): HarnessTraceEvent[] | undefined {
+  return stream ? managedSteerTraces.get(stream) : undefined;
+}
+
 export interface ManagedStreamSendParams {
+  /** 这一轮回复的轨迹（reply 容器持有）：托管下插入的内核轨迹也追加在这里 */
+  trace?: HarnessTraceEvent[];
   client: IPCClient;
   turn: ConversationTurn & { convoId: string };
   reqId: string;
@@ -188,6 +203,82 @@ export interface ManagedStreamSendParams {
   activeStream: MutableRefObject<Map<string, ActiveStream>>;
   inflight: MutableRefObject<Map<string, InflightTurn>>;
   markOwned: () => void;
+  /** 插入交给内核（IPCClient.steerManagedConversation）；不给时用 client 上的同名方法 */
+  steerManaged?: ManagedSteerDeliver;
+}
+
+/** 托管主对话插入通道的投递：交给内核这一轮（runtimeSteer），false = 交不出去（改为排队） */
+export type ManagedSteerDeliver = (
+  convoId: string,
+  text: string,
+  opts?: { silent?: boolean },
+) => Promise<boolean>;
+
+/**
+ * 给托管这一轮挂上插入通道（在 runtimeSend 之前，这一轮运行中随时可插入）：
+ * - 只有内核声明 capabilities.steer 且这一轮已有 attempt token 时才挂；
+ * - 不串行等待 runtimeState：查询在后台完成，成功且仍是同一路流时补挂；
+ * - 托管这一轮的轨迹由 reply 容器持有：insertSteerTrace 把 interject 追加进它的 trace。
+ */
+export function attachManagedSteer({
+  client,
+  convoId,
+  reqId,
+  controller,
+  activeStream,
+  steerManaged,
+  trace: hostTrace,
+}: {
+  client: IPCClient;
+  convoId: string;
+  reqId: string;
+  controller: AbortController;
+  activeStream: MutableRefObject<Map<string, ActiveStream>>;
+  steerManaged?: ManagedSteerDeliver;
+  /** 这一轮 reply 容器的轨迹：插入成功后追加 interject */
+  trace?: HarnessTraceEvent[];
+}): void {
+  if (!hasTransport() || typeof api.conversations?.runtimeSteer !== 'function') return;
+  const live = () => {
+    const stream = activeStream.current.get(convoKey(convoId));
+    return stream?.reqId === reqId && !stream.controller.signal.aborted ? stream : undefined;
+  };
+  if (!live()) return;
+  const trace: HarnessTraceEvent[] = hostTrace ?? [];
+  void api.conversations
+    .runtimeState({ id: convoId })
+    .then((state) => {
+      const token = state.token;
+      if (state.capabilities?.steer !== true || !token) return;
+      const target = live();
+      if (!target || target.steer) return;
+      const deliver: ManagedSteerDeliver =
+        steerManaged ??
+        (async (id, text, opts) => {
+          const out = await client.steerManagedConversation?.(id, text, {
+            token,
+            ...(opts?.silent ? { mode: 'queue' as const } : {}),
+          });
+          return out ?? false;
+        });
+      attachSteer(target, {
+        trace,
+        // 这一轮正文长度的快照：托管下由 reply 容器维护（见 setManagedSteerTextLength）
+        textLength: () => traceLengths.get(target)?.() ?? trace.length,
+        // attachSteer 的 deliver 第一个参数是这一轮的 reqId：托管下交给内核 session 自带的 token，
+        // 所以这里忽略它、按发起时的 convoId 投递（token 已确认是同一轮）
+        deliver: (_reqId, text, opts) => deliver(convoId, text, opts),
+        onChange: () => undefined,
+      });
+    })
+    .catch(() => undefined);
+}
+
+/** 每路流当前的正文长度（托管下 reply 容器每次刷新时更新；插入按发生先后进轨迹） */
+const traceLengths = new WeakMap<ActiveStream, () => number>();
+
+export function setManagedSteerTextLength(stream: ActiveStream, read: () => number): void {
+  traceLengths.set(stream, read);
 }
 
 /** 托管主对话的流式发送入口（含附件能力校验与 data URL 编码） */
@@ -204,6 +295,7 @@ export async function runManagedStreamSend({
   activeStream,
   inflight,
   markOwned,
+  steerManaged,
 }: ManagedStreamSendParams): Promise<void> {
   if (override) throw new Error(t('ui.chat-settings.managed-unsupported'));
   if (!client.sendManagedConversation) throw new Error(t('ui.chat-settings.managed-ingress'));
@@ -224,6 +316,16 @@ export async function runManagedStreamSend({
     reqId,
     convoId: turn.convoId,
     controller,
+  });
+  // 托管主对话「插入」：底座真的支持（capabilities.steer）才挂上通道 —— 交出去走 conversations.runtimeSteer，
+  // 内核把 interject 记进这一轮轨迹；不支持时 activeStream 没有 steer，前端一律按「排队」说话（不再假标插入）。
+  attachManagedSteer({
+    client,
+    convoId: turn.convoId,
+    reqId,
+    controller,
+    activeStream,
+    steerManaged,
   });
   markOwned();
   dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
@@ -283,6 +385,8 @@ export function useManagedResend({
           outcome = 'stopped';
           return;
         }
+        // 重发这一轮同样可以插入（与首次发送一致的通道：capabilities.steer 才挂上）
+        attachManagedSteer({ client, convoId: turn.convoId, reqId, controller, activeStream });
         await runManagedSend({
           client,
           turn: { ...turn, convoId: turn.convoId },

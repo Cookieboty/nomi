@@ -28,9 +28,10 @@ export interface MessageInputProps {
   /** 设置 busyOverride（CLI 标签）时始终使用这里的提示，不显示 Nomi 的模型提示 */
   placeholder?: string;
   /**
-   * 运行中也能继续输入（见 utils/pendingSends）：Enter 插入这一轮（mode steer），Ctrl/⌘+Enter 排队到
-   * 这一轮结束（mode queue），都先进输入框上方的待发列表；Esc 在待发列表非空时停止这一轮、合成一条马上发出。
-   * 输入为空时发送键变成「停止」。不传则保持原行为（运行中禁用输入）。
+   * 运行中也能继续输入（见 utils/pendingSends）：Enter 插入这一轮（mode steer，仅 steerable 时），
+   * Ctrl/⌘+Enter 与「排队」发送键排队到这一轮结束（mode queue），都先进输入框上方的待发列表；
+   * 打断并立即发送只在 PendingDock 的显式按钮上（Esc 不打断）。输入为空时发送键变成「停止」。
+   * 不传则保持原行为（运行中禁用输入）。
    */
   queue?: {
     onQueue: (
@@ -38,9 +39,15 @@ export interface MessageInputProps {
       opts?: { kb?: boolean; mode?: PendingMode; images?: ImageAttachment[]; imageOnly?: boolean },
     ) => void;
     onStop?: () => void;
-    /** 待发列表里有几条（Esc 据此决定要不要停下来马上发） */
+    /** 待发列表里有几条（仅供 PendingDock 等展示） */
     pending?: number;
+    /**
+     * 打断并立即发送（PendingDock 的显式按钮）。输入框里的 Esc 不再触发它：
+     * 单按 Esc 在焦点位于输入框、还有待发消息时误触打断长任务的代价太大。
+     */
     onFlush?: () => void;
+    /** 当前底座支持一轮中插入（capabilities.steer）；false 时不提「插入」，运行中一律排队 */
+    steerable?: boolean;
   };
   disabled?: boolean;
   /** Preview composer: one-line pill geometry, preserving the same mounted draft/queue. */

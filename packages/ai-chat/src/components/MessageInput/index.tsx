@@ -889,7 +889,10 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           }}
           placeholder={
             queue && busy
-              ? tr('ui.usage-tools.running-enter-inserts-ctrl-enter-queues')
+              ? queue.steerable
+                ? tr('ui.usage-tools.running-enter-inserts-ctrl-enter-queues')
+                : // 底座不支持插入（capabilities.steer !== true）：诚实提示只能排队
+                  tr('ui.usage-tools.running-queue-only')
               : busyOverride !== undefined
                 ? placeholder
                 : kbMode && kbAvailable
@@ -956,11 +959,18 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           contextModel={effectiveContextModel}
           canStop={canStop}
           stopFn={stopFn}
-          onSend={() => void handleSend()}
+          // 运行中（「排队」/「插入」）的发送键语义与图标一致：Agent 标签走 queue（Ctrl+Enter 同义），
+          // Nomi 主对话的支持插入时插入，否则也排队；从不按「插入」默认
+          onSend={() => void handleSend(queue ? 'queue' : undefined)}
           sendDisabled={
             isDisabled || (!linkedDraft.serialized.trim() && !images.length && !files.length)
           }
           queueActive={!!queue && busy}
+          canSteer={queue?.steerable === true}
+          onInsert={() => void handleSend('steer')}
+          onQueue={() => void handleSend('queue')}
+          // 只有运行中且带着待发列表（能真的排队）时，发送键才按「排队」走；CLI 标签没有列表时直接派发
+          queueUpCanQueue={!!queue && !busyOverride}
           busy={busy}
         />
       </div>

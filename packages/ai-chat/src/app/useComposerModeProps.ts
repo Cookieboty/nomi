@@ -21,6 +21,8 @@ export interface UseComposerModePropsOptions {
   nomiEmpty: boolean;
   queueProps: ReturnType<typeof useComposerPending>['queueProps'];
   setToast: (msg: string) => void;
+  /** 当前会话能不能「插入」（底座能力诚实化：false 时输入框只提示排队） */
+  steerable?: boolean;
 }
 
 export function useComposerModeProps({
@@ -30,6 +32,7 @@ export function useComposerModeProps({
   nomiEmpty,
   queueProps,
   setToast,
+  steerable = false,
 }: UseComposerModePropsOptions) {
   const cliActive = isDev && tabs.isCliTab ? tabs.activeTab : null;
   const cliTabId = cliActive?.id;
@@ -85,9 +88,11 @@ export function useComposerModeProps({
             imageUnsupportedReason: cliImages.reason,
             placeholder: cliPlaceholder,
             queue: queueProps,
+            steerable,
           }
         : {
             queue: queueProps,
+            steerable,
             // 空会话主对话：把「输入 / 查看命令 · 点击 + 添加更多」当缺省展示值
             ...(nomiEmpty
               ? {
@@ -106,6 +111,7 @@ export function useComposerModeProps({
       tabSend,
       setToast,
       queueProps,
+      steerable,
       nomiEmpty,
     ],
   );

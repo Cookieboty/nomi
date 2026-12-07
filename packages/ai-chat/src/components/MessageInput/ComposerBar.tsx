@@ -1,6 +1,7 @@
 import { t as tr, Icon } from '@nomi-ai/ui';
 import {
   IconArrowUp as ArrowUp,
+  IconCornerDownRight as CornerDownRight,
   IconBook2 as BookOpen,
   IconPlaylistAdd as ListPlus,
   IconSquare as Square,
@@ -58,6 +59,14 @@ interface ComposerBarProps {
   sendDisabled: boolean;
   queueActive: boolean;
   busy: boolean;
+  /** 运行中能不能插入（capabilities.steer）：不能时发送键只做「排队」，不说「插入」 */
+  canSteer?: boolean;
+  /** 显式的「插入本轮」动作（与「排队」并排，图标与可访问名一致） */
+  onInsert?: () => void;
+  /** 运行中发送键的「排队」动作（列表按钮，与 Ctrl/⌘+Enter 同义；不传时退回 onSend） */
+  onQueue?: () => void;
+  /** 运行中发送键能否真的进队列（CLI 标签没有待发列表时不进：直接派发） */
+  queueUpCanQueue?: boolean;
 }
 
 /** 输入框底部工具行：左边 ＋ / 知识库 / 委派 chip / 权限模式，右边模型、语音、上下文环、发送 / 停止 */
@@ -93,6 +102,10 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
   sendDisabled,
   queueActive,
   busy,
+  canSteer = false,
+  onInsert,
+  onQueue,
+  queueUpCanQueue = true,
 }) => (
   <div className={styles.composerBar} data-testid="composer-bar">
     <div className={styles.composerLeft} data-zone="left">
@@ -173,18 +186,32 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
         <ContextUsageBar messages={contextMessages ?? []} model={contextModel} tab={endpointTab} />
       ) : null}
       {canStop ? (
-        <button
-          type="button"
-          onClick={stopFn}
-          className={styles.sendButton}
-          aria-label={tr('ui.usage-tools.stop-generating')}
-          data-testid="stop-button"
-        >
-          <Icon icon={Square} />
-        </button>
+        <>
+          {queueActive && canSteer && onInsert && (
+            <button
+              type="button"
+              onClick={onInsert}
+              disabled={sendDisabled}
+              className={styles.sendButton}
+              aria-label={tr('ui.usage-tools.insert-into-this-run')}
+              data-testid="insert-button"
+            >
+              <Icon icon={CornerDownRight} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={stopFn}
+            className={styles.sendButton}
+            aria-label={tr('ui.usage-tools.stop-generating')}
+            data-testid="stop-button"
+          >
+            <Icon icon={Square} />
+          </button>
+        </>
       ) : (
         <button
-          onClick={onSend}
+          onClick={queueActive && onQueue && queueUpCanQueue ? onQueue : onSend}
           disabled={sendDisabled}
           className={styles.sendButton}
           aria-label={queueActive ? tr('ui.usage-tools.queue') : tr('ui.knowledge-local.send')}

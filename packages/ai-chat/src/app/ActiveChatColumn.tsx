@@ -296,6 +296,8 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             failedId={pending.failedId}
             onRetry={pending.onRetry}
             onSendTextOnly={pending.onSendTextOnly}
+            steerable={pending.steerable}
+            onToggleMode={pending.onToggleMode}
           />
           {/* 新会话：输入框上方的项目 · 分支，可以自由切换 */}
           <NewChatContext />

@@ -1,8 +1,9 @@
 /**
  * 输入框上方的待发列表：运行中发出、还没交出去的消息（见 utils/pendingSends）。
- * 每条标「插入」（Enter，下一步并进这一轮）或「排队」（Ctrl+Enter，这一轮结束后发出），
- * 可以撤回修改（文字退回输入框）或删除。
- * 自动发送失败的那条留在最前面，带可见的原因与「重试」按钮（图片一并保留，见 HarnessTabsContext）。
+ * 每条标「插入」（Enter，底座支持插入时这一步并进这一轮）或「排队」（Ctrl+Enter，这一轮结束后发出），
+ * 可以撤回修改（文字退回输入框）或删除；给了 onToggleMode 时还能在原地切换「插入 ↔ 排队」。
+ * 底座不支持插入（steerable=false）时一律显示「排队」，不假标「插入」。
+ * 自动发送失败的那条留在最前面，带可见的原因与「重试」按钮（图片一并保留）。
  */
 import { Icon, t, useLocale } from '@nomi-ai/ui';
 import {
@@ -28,6 +29,8 @@ export const PendingDock = memo(function PendingDock({
   failedId,
   onRetry,
   onSendTextOnly,
+  steerable = false,
+  onToggleMode,
 }: {
   items: readonly PendingSend[] | undefined;
   /** 撤回修改：文字与附图退回输入框，并从列表里移除 */
@@ -44,6 +47,10 @@ export const PendingDock = memo(function PendingDock({
   onRetry?: () => void;
   /** 重启后丢失图片的有文条目：仅发送文字 */
   onSendTextOnly?: (id: string) => void;
+  /** 当前底座支持插入（capabilities.steer）：否则一律标「排队」 */
+  steerable?: boolean;
+  /** 单条切换「插入 ↔ 排队」（只是排在队首的纯文本条目才切得回插入） */
+  onToggleMode?: (id: string, mode: 'steer' | 'queue') => void;
 }) {
   useLocale();
   // 词典没加载 / 查不到时 t() 原样返回 key（里面没有 {0}），原因插不进去：这时把原因补在后面，
@@ -123,6 +130,13 @@ export const PendingDock = memo(function PendingDock({
           const imgs = item.images;
           const first = imgs?.[0];
           const isMissing = Boolean(item.attachmentsMissing);
+          const mode = steerable ? item.mode : 'queue';
+          const canToggle =
+            !!onToggleMode &&
+            steerable &&
+            !isMissing &&
+            !item.images?.length &&
+            items[0]?.id === item.id;
           const isFailed =
             !isMissing &&
             Boolean(failure && (failedId ? item.id === failedId : item.id === items[0]?.id));
@@ -134,16 +148,35 @@ export const PendingDock = memo(function PendingDock({
             <li
               key={item.id}
               className={styles.item}
-              data-mode={item.mode}
+              data-mode={mode}
               data-state={isMissing ? 'attachments-missing' : isFailed ? 'failed' : undefined}
               data-testid="pending-item"
             >
-              <span className={styles.tag}>
-                <Icon icon={item.mode === 'steer' ? CornerDownRight : ListEnd} size={12} />
-                {item.mode === 'steer'
-                  ? t('ui.session-workspace.inserted')
-                  : t('ui.usage-tools.queued')}
-              </span>
+              {canToggle ? (
+                <button
+                  type="button"
+                  className={styles.tag}
+                  data-testid="pending-mode-toggle"
+                  aria-label={
+                    mode === 'steer'
+                      ? t('ui.session-workspace.pending-switch-to-queue')
+                      : t('ui.session-workspace.pending-switch-to-steer')
+                  }
+                  onClick={() => onToggleMode(item.id, mode === 'steer' ? 'queue' : 'steer')}
+                >
+                  <Icon icon={mode === 'steer' ? CornerDownRight : ListEnd} size={12} />
+                  {mode === 'steer'
+                    ? t('ui.session-workspace.inserted')
+                    : t('ui.usage-tools.queued')}
+                </button>
+              ) : (
+                <span className={styles.tag}>
+                  <Icon icon={mode === 'steer' ? CornerDownRight : ListEnd} size={12} />
+                  {mode === 'steer'
+                    ? t('ui.session-workspace.inserted')
+                    : t('ui.usage-tools.queued')}
+                </span>
+              )}
               {first && (
                 <span className={styles.images} data-testid="pending-images">
                   <img
@@ -180,7 +213,11 @@ export const PendingDock = memo(function PendingDock({
         })}
       </ul>
       <div className={styles.footer}>
-        <p className={styles.hint}>{t('ui.session-workspace.pending-hint')}</p>
+        <p className={styles.hint}>
+          {steerable
+            ? t('ui.session-workspace.pending-hint')
+            : t('ui.session-workspace.pending-hint-queue-only')}
+        </p>
         {onFlush && (
           <button
             type="button"

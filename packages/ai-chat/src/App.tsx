@@ -92,6 +92,7 @@ import {
 import { ResourceScopeProvider } from './contexts/ResourceContext';
 import { SelectionActionsContext } from './contexts/SelectionActionsContext';
 import { useSessionPanes } from './contexts/SessionPanesContext';
+import { useManagedSteerSupport } from './contexts/useManagedSteerSupport';
 import { useChatMode } from './hooks/useChatMode';
 import { useComposerPending } from './hooks/useComposerPending';
 import { useHarnessState } from './hooks/useHarnessState';
@@ -290,9 +291,20 @@ const AiChatContent: React.FC = () => {
     () => ({ store: ipcClient.conversationStore?.(), ipc: ipcClient }),
     [ipcClient],
   );
+  // 托管主对话的底座能不能插入（capabilities.steer）：能力未知 / 明确不支持时待发列表一律标「排队」
+  const pendingManagedRuntime = useManagedSteerSupport(pendingConvoId);
+  const pendingManaged = useMemo(
+    () => ({
+      hidden: Boolean(activeCliTab),
+      hosted: Boolean(pendingManagedRuntime?.hosted),
+      canSteer: pendingManagedRuntime?.canSteer === true,
+    }),
+    [pendingManagedRuntime, activeCliTab],
+  );
   const pending = useComposerPending(actions, busyHere, pendingConvoId, {
     convoId: pendingConvoId,
     source: pendingSource,
+    managed: pendingManaged,
   });
 
   const { enqueue } = pending.nomiQueue;
@@ -446,6 +458,7 @@ const AiChatContent: React.FC = () => {
     nomiEmpty,
     queueProps: pending.queueProps,
     setToast,
+    steerable: pending.steerable,
   });
 
   // 详情与文件栏开关：桌面应用在标题栏右侧，更多操作与详细程度归入左侧标题下拉

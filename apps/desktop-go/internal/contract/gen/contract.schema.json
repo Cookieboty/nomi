@@ -10094,6 +10094,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -10784,6 +10787,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -11444,6 +11450,9 @@
         "type": "boolean"
        },
        "attachments": {
+        "type": "boolean"
+       },
+       "steer": {
         "type": "boolean"
        },
        "permissionModes": {
@@ -12416,6 +12425,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -13113,6 +13125,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -13778,6 +13793,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -14436,6 +14454,9 @@
         "type": "boolean"
        },
        "attachments": {
+        "type": "boolean"
+       },
+       "steer": {
         "type": "boolean"
        },
        "permissionModes": {
@@ -15170,6 +15191,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -15367,6 +15391,75 @@
      "approvals",
      "recovery",
      "capabilities"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "conversations.runtimeSteer": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "token": {
+      "type": "object",
+      "properties": {
+       "conversationId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,128}$"
+       },
+       "attemptId": {
+        "type": "string"
+       },
+       "generation": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "conversationId",
+       "attemptId",
+       "generation"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1048576
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "steer",
+       "queue"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "token",
+     "text"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "accepted": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "accepted"
     ],
     "additionalProperties": false
    }
@@ -15882,6 +15975,9 @@
         "type": "boolean"
        },
        "attachments": {
+        "type": "boolean"
+       },
+       "steer": {
         "type": "boolean"
        },
        "permissionModes": {
@@ -54081,6 +54177,9 @@
        "type": "boolean"
       },
       "attachments": {
+       "type": "boolean"
+      },
+      "steer": {
        "type": "boolean"
       },
       "permissionModes": {
