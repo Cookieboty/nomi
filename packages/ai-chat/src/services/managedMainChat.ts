@@ -4,6 +4,7 @@ import { t } from '@nomi-ai/ui';
 import type { ChatMessage } from '../types/chat';
 import { normalizePlanEntries } from '../utils/toolTrace';
 
+import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types';
 import { stripInlineTextForPathAttachments } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
 
@@ -320,27 +321,34 @@ export async function sendManagedConversation(
       messages = baseMessages;
     } else if (isStreamingPhase) {
       if (!baseMessagesPromise) {
-        baseMessagesPromise = api.conversations.messages({ id }).then(
-          (res) => {
-            const fetched = res.messages as unknown as ChatMessage[];
-            if (baseMessagesPromise !== null) {
-              baseMessages = fetched;
+        baseMessagesPromise = api.conversations
+          .messages({ id, view: 'display', limit: DISPLAY_PAGE_LIMIT, maxBytes: DISPLAY_MAX_BYTES })
+          .then(
+            (res) => {
+              const fetched = res.messages as unknown as ChatMessage[];
+              if (baseMessagesPromise !== null) {
+                baseMessages = fetched;
+                baseMessagesPromise = null;
+              }
+              return fetched;
+            },
+            (err) => {
               baseMessagesPromise = null;
-            }
-            return fetched;
-          },
-          (err) => {
-            baseMessagesPromise = null;
-            throw err;
-          },
-        );
+              throw err;
+            },
+          );
       }
       messages = await baseMessagesPromise;
       if (own !== revision || settled) return;
     } else {
       baseMessages = null;
       baseMessagesPromise = null;
-      const result = await api.conversations.messages({ id });
+      const result = await api.conversations.messages({
+        id,
+        view: 'display',
+        limit: DISPLAY_PAGE_LIMIT,
+        maxBytes: DISPLAY_MAX_BYTES,
+      });
       if (own !== revision || settled) return;
       messages = result.messages as unknown as ChatMessage[];
     }
@@ -478,7 +486,12 @@ export async function rewindManagedConversation(
     messageId,
     expectedGeneration: initial.generation,
   });
-  const result = await api.conversations.messages({ id });
+  const result = await api.conversations.messages({
+    id,
+    view: 'display',
+    limit: DISPLAY_PAGE_LIMIT,
+    maxBytes: DISPLAY_MAX_BYTES,
+  });
   return result.messages as unknown as ChatMessage[];
 }
 

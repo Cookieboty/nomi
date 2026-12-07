@@ -24,6 +24,11 @@ export function createMemoryStorage(): KeyValueStorage & {
   };
 }
 
+/** 首屏只拉最近这么多条（display），再往上翻才继续向内核取 */
+export const DISPLAY_PAGE_LIMIT = 40;
+/** 首屏 / display 窗口的软字节预算（约 2.5 MiB），避免一次塞进近 16 MiB 的 WebSocket 帧 */
+export const DISPLAY_MAX_BYTES = Math.floor(2.5 * 1024 * 1024);
+
 export const PREVIEW_LEN = 300;
 
 export interface ConversationStoreOptions {

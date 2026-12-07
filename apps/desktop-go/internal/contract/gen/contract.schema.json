@@ -9472,6 +9472,26 @@
       "type": "integer",
       "exclusiveMinimum": 0,
       "maximum": 9007199254740991
+     },
+     "beforeId": {
+      "type": "string"
+     },
+     "beforeSeq": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "view": {
+      "type": "string",
+      "enum": [
+       "display",
+       "full"
+      ]
+     },
+     "maxBytes": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
      }
     },
     "required": [
@@ -9490,6 +9510,22 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+     },
+     "more": {
+      "type": "boolean"
+     },
+     "startSeq": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     },
+     "total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+     },
+     "truncated": {
+      "type": "boolean"
      }
     },
     "required": [

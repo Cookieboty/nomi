@@ -102,6 +102,8 @@ export interface AiChatActions {
   onNomiToolStart: ReturnType<typeof useNomiSteer>['onNomiToolStart'];
   askKnowledge: (content: string, override?: { history: ChatMessage[] }) => Promise<void>;
   loadChatHistory: () => Promise<void>;
+  loadEarlierChatHistory: () => Promise<void>;
+  hasEarlierChatHistory: () => boolean;
   clearChatHistory: () => Promise<void>;
   /** projectId：新 Nomi 对话的项目；缺省沿用当前 Nomi 对话的；notReuse：额外禁止复用的空对话 id */
   newConversation: (opts?: {
@@ -264,15 +266,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     dispatch({ type: 'SET_LOADING', payload: true, convoId: turn.convoId });
     let outcome: ConvoOutcome = 'done';
     try {
-      const r = await compactHistory(
-        s.ipcClient,
-        s.messages,
-        '',
-        turn,
-        true,
-        dispatch,
-        instructions,
-      );
+      const full =
+        (await s.ipcClient.getChatHistoryForSend?.(turn.convoId).catch(() => s.messages)) ??
+        s.messages;
+      const r = await compactHistory(s.ipcClient, full, '', turn, true, dispatch, instructions);
       if (r.error) {
         outcome = 'error';
         return { status: 'failed' as const, error: r.error };
@@ -431,6 +428,26 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     }
   }, []);
 
+  const hasEarlierChatHistory = useCallback(
+    () => Boolean(stateRef.current.ipcClient.hasEarlierChatHistory?.()),
+    [],
+  );
+
+  const loadEarlierChatHistory = useCallback(async () => {
+    const client = stateRef.current.ipcClient;
+    if (!client.loadEarlierChatHistory || !client.hasEarlierChatHistory?.()) return;
+    const my = ++historySeq.current;
+    try {
+      const history = await client.loadEarlierChatHistory();
+      if (my !== historySeq.current) return;
+      const convoId = client.currentConversationId?.();
+      dispatch({ type: 'SET_MESSAGES', payload: history, convoId });
+    } catch (error) {
+      if (my !== historySeq.current) return;
+      dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
+    }
+  }, []);
+
   // 清空对话历史
   const clearChatHistory = useCallback(async () => {
     historySeq.current++;
@@ -551,6 +568,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       onNomiToolStart,
       askKnowledge,
       loadChatHistory,
+      loadEarlierChatHistory,
+      hasEarlierChatHistory,
       clearChatHistory,
       newConversation,
       loadConfig,
@@ -574,6 +593,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       onNomiToolStart,
       askKnowledge,
       loadChatHistory,
+      loadEarlierChatHistory,
+      hasEarlierChatHistory,
       clearChatHistory,
       newConversation,
       loadConfig,

@@ -337,6 +337,10 @@ export interface ConversationViewProps {
   backend?: string;
   /** 前台长程 Nomi 对话流支持「主动转后台」时的回调 */
   onHandoffToBackground?: () => Promise<unknown> | void;
+  /** 内存窗口已到顶时，是否还有更早历史可向内核再取 */
+  hasEarlier?: boolean;
+  /** 向内核取更早一页（返回后父级更新 messages）；与 hasEarlier 配对 */
+  onFetchEarlier?: () => void | Promise<void>;
 }
 
 const ConversationInner: React.FC<ConversationViewProps> = ({
@@ -360,6 +364,8 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   sandboxRequests,
   backend,
   onHandoffToBackground,
+  hasEarlier = false,
+  onFetchEarlier,
 }) => {
   const fontSize = useSyncExternalStore(subscribeConversationFontSize, getConversationFontSize);
   const transcriptView = useTranscriptViewMode();
@@ -592,13 +598,24 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   );
 
   const loadEarlier = useCallback(() => {
-    if (start <= 0 || loadingEarlierRef.current) return;
+    if (loadingEarlierRef.current) return;
     const scroller = scrollRef.current;
     if (!scroller) return;
+    // 内存窗口还有更早：只扩大本地窗口
+    if (start > 0) {
+      anchorRef.current = followRef.current ? null : captureScrollAnchor(scroller);
+      loadingEarlierRef.current = true;
+      setExtra((value) => value + LOAD_MORE_STEP);
+      return;
+    }
+    // 已到缓存顶：向内核再取更早一页
+    if (!hasEarlier || !onFetchEarlier) return;
     anchorRef.current = followRef.current ? null : captureScrollAnchor(scroller);
     loadingEarlierRef.current = true;
-    setExtra((value) => value + LOAD_MORE_STEP);
-  }, [start]);
+    void Promise.resolve(onFetchEarlier()).finally(() => {
+      loadingEarlierRef.current = false;
+    });
+  }, [start, hasEarlier, onFetchEarlier]);
 
   const liveTrace = live?.trace;
   const liveEntries = useMemo(
@@ -653,7 +670,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
 
   // 顶部哨兵无感向上预加载：当首屏未填满视口+400px，或用户上滑接近顶部时自动展开更早历史
   useEffect(() => {
-    if (start <= 0 || start !== fullStart) return;
+    const canLocal = start > 0 && start === fullStart;
+    const canFetch = start <= 0 && start === fullStart && hasEarlier;
+    if (!canLocal && !canFetch) return;
     const scroller = scrollRef.current;
     const sentinel = topSentinelRef.current;
     if (!scroller || !sentinel || typeof IntersectionObserver === 'undefined') return;
@@ -669,7 +688,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     );
     io.observe(sentinel);
     return () => io.disconnect();
-  }, [start, fullStart, loadEarlier]);
+  }, [start, fullStart, loadEarlier, hasEarlier]);
 
   /** 上一次看到的滚动条与容器尺寸快照：区分主动滚动与内容高度缩小造成的被动 clamp */
   const lastTopRef = useRef(0);

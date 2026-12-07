@@ -155,12 +155,45 @@ export class SdkIPCClient implements IPCClient {
     extra?: string,
     images?: Array<{ mime: string; data: string }>,
     memory?: string,
+    conversationId?: string,
   ) {
     const { systemPrompt } = await this.getConfig();
     // 没有自定义时每轮现取内核的默认系统提示（换角色包 / 换界面语言即时生效）；用户自填的原样保留（含清空）
     const base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
     const sys = [base, extra].filter((s) => s && s.trim()).join('\n\n');
-    return buildProviderMessages(history, message, sys, images, memory);
+    // 首屏 display 去掉了 steps：发送前按会话再取 full，提示缓存才对得上
+    const sendHistory = await this.resolveSendHistory(history, conversationId);
+    return buildProviderMessages(sendHistory, message, sys, images, memory);
+  }
+
+  /**
+   * 发送用历史：优先内核 full（含 steps）；若调用方刻意截断（编辑重发），按末条 id 对齐裁切。
+   */
+  private async resolveSendHistory(
+    fallback: ChatMessage[],
+    conversationId?: string,
+  ): Promise<ChatMessage[]> {
+    const id = conversationId ?? this.currentConversationId();
+    if (!id) return fallback;
+    try {
+      const full = await this.store.loadMessagesForSend(id);
+      if (!full.length) return fallback;
+      if (!fallback.length) return full;
+      const last = fallback[fallback.length - 1];
+      // 编辑重发等：fallback 末条通常仍在 full 里 → 裁到同一终点，并带上更早的 full 前缀
+      const at = last ? full.findIndex((m) => m.id === last.id) : -1;
+      if (at >= 0) {
+        // fallback 可能短于 full（display 窗口）：用 full 前缀 + 终点
+        // fallback 若含未落盘的临时条，叠在终点之后
+        const head = full.slice(0, at + 1);
+        const tail = fallback.slice(fallback.findIndex((m) => m.id === last.id) + 1);
+        return tail.length ? [...head, ...tail] : head;
+      }
+      // 对不上 id（极少）：仍用 full，避免丢 steps
+      return full.length >= fallback.length ? full : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
   currentConversationId(): string | undefined {
@@ -196,7 +229,7 @@ export class SdkIPCClient implements IPCClient {
       const id = conversation?.id ?? this.currentConversationId();
       if (id && this.store.isManaged(id)) throw new Error(t('ui.chat-settings.managed-ingress'));
       const resp = await this.chat.sendMessage({
-        messages: await this.buildMessages(message, history, extraSystem, undefined, memory),
+        messages: await this.buildMessages(message, history, extraSystem, undefined, memory, id),
         ...(id ? { extra: { conversationId: id } } : {}),
       });
       return typeof resp?.content === 'string' ? resp.content : '';
@@ -248,6 +281,7 @@ export class SdkIPCClient implements IPCClient {
           extraSystem,
           images,
           streamOpts?.memory,
+          conversationId,
         ),
         ...(reqId ? { reqId } : {}),
         ...(conversationId
@@ -365,6 +399,21 @@ export class SdkIPCClient implements IPCClient {
   async getChatHistory(): Promise<ChatMessage[]> {
     // 没缓存的会话从内核读（不会把没加载的会话当成空的）
     return this.store.loadMessages();
+  }
+
+  /** 当前会话 display 窗口之上是否还有更早历史 */
+  hasEarlierChatHistory(): boolean {
+    return this.store.hasEarlierMessages();
+  }
+
+  /** 向上翻页：再取更早一页 display 消息 */
+  async loadEarlierChatHistory(): Promise<ChatMessage[]> {
+    return this.store.loadEarlierMessages();
+  }
+
+  /** 发送 / 压缩用的完整近期历史（含 steps） */
+  async getChatHistoryForSend(id?: string): Promise<ChatMessage[]> {
+    return this.store.loadMessagesForSend(id ?? this.currentConversationId());
   }
 
   async clearChatHistory(): Promise<void> {

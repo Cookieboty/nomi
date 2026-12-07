@@ -5618,15 +5618,31 @@ type ConversationsMarkMigratedInput struct {
 	Count int64 `json:"count"`
 }
 
+// ConversationsMessagesInputView 枚举：display | full
+type ConversationsMessagesInputView = string
+
+const (
+	ConversationsMessagesInputViewDisplay ConversationsMessagesInputView = "display"
+	ConversationsMessagesInputViewFull    ConversationsMessagesInputView = "full"
+)
+
 type ConversationsMessagesInput struct {
-	Id    string `json:"id"`
-	Limit *int64 `json:"limit,omitempty"`
+	Id        string                          `json:"id"`
+	Limit     *int64                          `json:"limit,omitempty"`
+	BeforeId  *string                         `json:"beforeId,omitempty"`
+	BeforeSeq *int64                          `json:"beforeSeq,omitempty"`
+	View      *ConversationsMessagesInputView `json:"view,omitempty"`
+	MaxBytes  *int64                          `json:"maxBytes,omitempty"`
 }
 
 type ConversationsMessagesOutput struct {
-	Messages []any                      `json:"messages"`
-	Bytes    *int64                     `json:"bytes,omitempty"`
-	Extra    map[string]json.RawMessage `json:"-"`
+	Messages  []any                      `json:"messages"`
+	Bytes     *int64                     `json:"bytes,omitempty"`
+	More      *bool                      `json:"more,omitempty"`
+	StartSeq  *int64                     `json:"startSeq,omitempty"`
+	Total     *int64                     `json:"total,omitempty"`
+	Truncated *bool                      `json:"truncated,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
 }
 
 func (x *ConversationsMessagesOutput) UnmarshalJSON(data []byte) error {
@@ -5642,7 +5658,7 @@ func (x *ConversationsMessagesOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "messages", "bytes":
+			case "messages", "bytes", "more", "startSeq", "total", "truncated":
 				delete(raw, k)
 			}
 		}

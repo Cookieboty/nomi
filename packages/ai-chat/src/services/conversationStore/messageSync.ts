@@ -12,6 +12,8 @@ import type { ConversationMessageCache } from './messageCache';
 import {
   approxChars,
   approxJsonLength,
+  DISPLAY_MAX_BYTES,
+  DISPLAY_PAGE_LIMIT,
   notifyConversationsChanged,
   PREVIEW_LEN,
   previewOf,
@@ -83,6 +85,9 @@ export class ConversationMessageSync {
   /** 每个会话本地写过几次：加载期间又写了就重新加载，不用过期的结果 */
   private readonly writes = new Map<string, number>();
   private readonly loads = new Map<string, Promise<ChatMessage[]>>();
+  /** 缓存窗口之上是否还有更早历史（首屏 display / 字节裁剪） */
+  private readonly earlier = new Map<string, boolean>();
+  private readonly earlierLoads = new Map<string, Promise<ChatMessage[]>>();
   private readonly host: MessageSyncHost;
 
   constructor(host: MessageSyncHost) {
@@ -91,6 +96,29 @@ export class ConversationMessageSync {
 
   bump(id: string): void {
     this.writes.set(id, (this.writes.get(id) ?? 0) + 1);
+  }
+
+  hasEarlier(id: string): boolean {
+    return this.earlier.get(id) === true;
+  }
+
+  /** 缓存被丢掉时清掉 earlier 标记（下次 load 会重算） */
+  forgetEarlier(id: string): void {
+    this.earlier.delete(id);
+  }
+
+  /**
+   * 向上翻页：按当前缓存首条 beforeId 再向内核取一页 display 消息并拼到前面。
+   * 没有 earlier 或缓存空时直接返回已有消息。
+   */
+  loadEarlier(id: string): Promise<ChatMessage[]> {
+    if (!id || !this.host.kernel) return Promise.resolve(this.host.getMessages(id));
+    if (!this.hasEarlier(id)) return Promise.resolve(this.host.getMessages(id));
+    const inflight = this.earlierLoads.get(id);
+    if (inflight) return inflight;
+    const p = this.fetchEarlier(id).finally(() => this.earlierLoads.delete(id));
+    this.earlierLoads.set(id, p);
+    return p;
   }
 
   /** 别的窗口写了：等自己的写完，重新取索引，丢掉变了的会话的缓存 */
@@ -109,9 +137,15 @@ export class ConversationMessageSync {
         return;
       }
       this.host.applySnapshot(s);
-      for (const id of ids) this.host.cache.forget(id);
+      for (const id of ids) {
+        this.host.cache.forget(id);
+        this.forgetEarlier(id);
+      }
       for (const id of [...this.host.cache.keys()]) {
-        if (!this.host.getMeta(id)) this.host.cache.forget(id);
+        if (!this.host.getMeta(id)) {
+          this.host.cache.forget(id);
+          this.forgetEarlier(id);
+        }
       }
       notifyConversationsChanged();
     } catch (e) {
@@ -230,7 +264,12 @@ export class ConversationMessageSync {
       await this.host.queue.flush();
       const before = this.writes.get(id) ?? 0;
       const maxMessages = this.host.getMaxMessages();
-      const r = await kernel.messages(id, maxMessages);
+      // 首屏：display 尾部窗口 + 字节预算，不把 steps / 大段轨迹一次塞进渲染进程
+      const r = await kernel.messages(id, {
+        limit: Math.min(DISPLAY_PAGE_LIMIT, maxMessages),
+        view: 'display',
+        maxBytes: DISPLAY_MAX_BYTES,
+      });
       const cached = this.host.cache.peek(id);
       if (cached) return this.host.cache.touch(id, cached);
       if (!this.host.getMeta(id)) return [];
@@ -238,9 +277,58 @@ export class ConversationMessageSync {
       if ((this.writes.get(id) ?? 0) !== before && attempt < 3) continue;
       // 写不进去、还排着的（flush 没等到）：叠上去，缓存里的就是内核写完之后会有的
       const messages = this.host.queue.overlayPending(id, r.messages).slice(-maxMessages);
-      this.host.setCount(id, messages.length);
+      const total = typeof r.total === 'number' ? r.total : messages.length;
+      this.host.setCount(id, Math.max(total, messages.length));
+      this.earlier.set(id, Boolean(r.more || r.truncated));
       this.host.cache.remember(id, messages, r.bytes ?? approxChars(messages));
       return messages;
     }
+  }
+
+  private async fetchEarlier(id: string): Promise<ChatMessage[]> {
+    const kernel = this.host.kernel!;
+    await this.host.queue.flush();
+    const cached = this.host.cache.peek(id) ?? [];
+    const first = cached[0];
+    if (!first) {
+      this.earlier.set(id, false);
+      return this.host.getMessages(id);
+    }
+    const maxMessages = this.host.getMaxMessages();
+    const r = await kernel.messages(id, {
+      limit: Math.min(DISPLAY_PAGE_LIMIT, maxMessages),
+      beforeId: first.id,
+      view: 'display',
+      maxBytes: DISPLAY_MAX_BYTES,
+    });
+    if (!this.host.getMeta(id)) return [];
+    const earlier = r.messages;
+    this.earlier.set(id, Boolean(r.more || r.truncated));
+    if (earlier.length === 0) {
+      this.earlier.set(id, false);
+      return this.host.cache.touch(id, cached);
+    }
+    // 去重后拼到前面（游标偶发重叠）
+    const seen = new Set(cached.map((m) => m.id));
+    const prepend = earlier.filter((m) => !seen.has(m.id));
+    const next = [...prepend, ...cached].slice(-maxMessages);
+    const estimate =
+      (this.host.cache.charsOf(id) ?? approxChars(cached)) + (r.bytes ?? approxChars(prepend));
+    this.host.cache.remember(id, next, estimate);
+    if (typeof r.total === 'number') this.host.setCount(id, r.total);
+    return next;
+  }
+
+  /** 发送 / 压缩：拉 full（含 steps），不走 display 瘦身 */
+  async loadFull(id: string): Promise<ChatMessage[]> {
+    const kernel = this.host.kernel;
+    if (!kernel) return this.host.getMessages(id);
+    await this.host.queue.flush();
+    const maxMessages = this.host.getMaxMessages();
+    const r = await kernel.messages(id, { limit: maxMessages, view: 'full' });
+    if (!this.host.getMeta(id)) return [];
+    const messages = this.host.queue.overlayPending(id, r.messages).slice(-maxMessages);
+    // 不覆盖 display 缓存（避免把大 steps 又塞回首屏缓存）；调用方只用返回值
+    return messages;
   }
 }

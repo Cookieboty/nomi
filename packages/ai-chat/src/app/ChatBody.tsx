@@ -269,6 +269,8 @@ export const ChatBody: React.FC<{
       cards={slash.cards}
       onDismissCard={slash.dismissCard}
       onHandoffToBackground={actions.handoffCurrentToBackground}
+      hasEarlier={actions.hasEarlierChatHistory()}
+      onFetchEarlier={actions.loadEarlierChatHistory}
     />
   );
 };
