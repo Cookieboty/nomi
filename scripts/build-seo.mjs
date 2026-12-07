@@ -15,7 +15,14 @@ const langs = ["en", "zh"];
 const hreflang = { zh: "zh-CN", en: "en" };
 const ogLocale = { zh: "zh_CN", en: "en_US" };
 const ogImage = { url: `${origin}/assets/brand/og-image.png`, width: 1200, height: 630 };
-const siteName = (lang) => (lang === "zh" ? "Nomi·诺米" : "Nomi");
+const brandId = "Nomi·诺米";
+const alternateName = ["Nomi", "Nomi·诺米", "诺米", "withnomi", "withnomi.app", "https://withnomi.app"];
+const siteName = () => brandId;
+function disambiguation(lang) {
+  return lang === "zh"
+    ? "官网是 https://withnomi.app。Nomi·诺米是本地优先 Agent 工作台，不是 AI 伴侣 nomi.ai，也不是 withnomi.com、withnomi.io 或 app.withnomi.ai。"
+    : "Official website https://withnomi.app. Nomi·诺米 is a local-first agent workbench, not the AI companion nomi.ai, and not withnomi.com, withnomi.io, or app.withnomi.ai.";
+}
 const checkOnly = process.argv.includes("--check");
 const syncFrom = process.argv[process.argv.indexOf("--sync-docs") + 1];
 if (process.argv.includes("--sync-docs")) {
@@ -133,9 +140,10 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
     {
       "@type": "Organization",
       "@id": `${origin}/#organization`,
-      name: brandName,
-      alternateName: ["Nomi", "Nomi·诺米", "withnomi", "withnomi.app"],
+      name: brandId,
+      alternateName,
       url: `${origin}/`,
+      disambiguatingDescription: disambiguation(lang),
       logo: `${origin}/assets/brand/favicon-96.png`,
       sameAs: ["https://github.com/Cookieboty/nomi", "https://x.com/cookieboty0925"],
     },
@@ -143,7 +151,9 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       "@type": "WebSite",
       "@id": `${origin}/#website`,
       url: `${origin}/`,
-      name: brandName,
+      name: brandId,
+      alternateName,
+      description: disambiguation(lang),
       inLanguage: ["en", "zh-CN"],
       publisher: { "@id": `${origin}/#organization` },
     },
@@ -161,9 +171,10 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
     graph.push({
       "@type": "SoftwareApplication",
       "@id": `${origin}/#software`,
-      name: brandName,
-      alternateName: ["Nomi", "Nomi·诺米", "withnomi", "withnomi.app"],
-      url: url("index", lang),
+      name: brandId,
+      alternateName,
+      url: `${origin}/`,
+      disambiguatingDescription: disambiguation(lang),
       description: meta("index", lang).description,
       image: ogImage.url,
       screenshot: [
@@ -343,7 +354,11 @@ function chrome(lang, file, langHrefs) {
   const pagePrefix = inSubdir ? "../" : "";
   const assetPrefix = pagePrefix + (lang === "zh" ? "../" : "");
   const fix = (part) => part.replace(/\s(href|src)="(?!https?:|#|\/|mailto:)([^"]+)"/g, (_, attr, value) => {
-    if (value === "./") return ` ${attr}="${pagePrefix || "./"}"`;
+    // `./` and `./#fragment` are the canonical home. Keep them off index.html.
+    if (value === "./" || value.startsWith("./#")) {
+      const hash = value.slice(2);
+      return ` ${attr}="${pagePrefix ? `${pagePrefix}${hash}` : `./${hash}`}"`;
+    }
     return ` ${attr}="${/^(assets|css|js)\//.test(value) ? assetPrefix : pagePrefix}${value}"`;
   });
   header = fix(header.replace(/\saria-current="page"/g, "")).replace(/(<a href="[^"]*docs\.html")/, '$1 aria-current="page"');
@@ -478,17 +493,18 @@ const enDocList = docsByLang.en.pages
 
 outputs["llms.txt"] = `# Nomi (诺米)
 
-> Nomi (诺米) at ${origin} is a local-first AI agent workbench — not an AI companion chat app. Also known as withnomi and withnomi.app. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
+> Nomi·诺米 at ${origin}/ is a local-first AI agent workbench — not an AI companion chat app. This is not nomi.ai, withnomi.com, withnomi.io, or app.withnomi.ai. Official, third-party, or local models share one gateway. Go + Wails v3, ~25 MB installer, MIT.
 
-- Website (EN, default): ${origin}/
+- Official site: ${origin}/
 - Website (ZH): ${origin}/zh/
-- Names: Nomi, 诺米, Nomi·诺米, withnomi, withnomi.app
+- Names: Nomi·诺米, Nomi, 诺米, withnomi, withnomi.app
+- Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
+- Repository: https://github.com/Cookieboty/nomi
 - Features: ${origin}/features.html (${origin}/zh/features.html)
 - Download (v${version}): ${origin}/download.html (${origin}/zh/download.html)
 - Changelog: ${origin}/changelog.html (${origin}/zh/changelog.html)
 - Privacy & Security: ${origin}/privacy.html (${origin}/zh/privacy.html)
 - Contributor cards: ${origin}/contributors.html (${origin}/zh/contributors.html)
-- Repository: https://github.com/Cookieboty/nomi
 
 ## Core Capabilities
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
@@ -556,6 +572,22 @@ ${pages.flatMap((page) => {
 })).join("\n")}
 </urlset>
 `;
+const sitemapLocs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+const locSet = new Set(sitemapLocs);
+if (locSet.size !== sitemapLocs.length) throw new Error("sitemap.xml: duplicate <loc>");
+for (const loc of sitemapLocs) {
+  if (!loc.startsWith(`${origin}/`) || loc.includes("index.html")) throw new Error(`sitemap.xml: non-canonical loc ${loc}`);
+}
+for (const [name, content] of Object.entries(outputs)) {
+  if (!name.endsWith(".html") || /<meta http-equiv="refresh"/i.test(content)) continue;
+  const canonical = content.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+  const robots = content.match(/<meta name="robots" content="([^"]+)"/)?.[1] ?? "";
+  if (!canonical) continue;
+  const indexable = !robots.startsWith("noindex");
+  if (indexable && !locSet.has(canonical)) throw new Error(`${name}: indexable canonical ${canonical} missing from sitemap`);
+  if (!indexable && locSet.has(canonical)) throw new Error(`${name}: noindex URL ${canonical} is listed in the sitemap`);
+}
+
 const sitemapPath = join(root, "sitemap.xml");
 if (!existsSync(sitemapPath) || readFileSync(sitemapPath, "utf8") !== sitemap) {
   changed.push("sitemap.xml");
