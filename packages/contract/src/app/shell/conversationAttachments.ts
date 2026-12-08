@@ -75,7 +75,8 @@ export const conversationAttachmentProcedures = {
     kind: 'mutation',
     surfaces: chat,
     dangerous: true,
-    input: z.void(),
+    // Destination is selected locally, never restored from archive metadata.
+    input: z.object({ projectId: z.string().max(200).optional() }),
     output: z.object({ ok: z.boolean(), id: z.string().optional() }),
   },
   'conversations.detachTab': {

@@ -9997,7 +9997,14 @@
     "chat"
    ],
    "input": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema"
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "maxLength": 200
+     }
+    }
    },
    "output": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

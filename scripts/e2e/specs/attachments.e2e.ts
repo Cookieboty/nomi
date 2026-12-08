@@ -66,6 +66,7 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
         id: 'attachment-e2e',
         name: 'Attachment E2E',
         backend: 'nomi',
+        projectId: 'archive-project-not-local',
         createdAt: 1,
         updatedAt: 1,
       },
@@ -216,7 +217,7 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     const zip = fs.readFileSync(path.join(e.sandbox.work, 'conversation.zip'));
     expect(zip.subarray(0, 2).toString()).toBe('PK');
     expect(zip.length).toBeGreaterThan(1000);
-    const imported = await c.conversations.importArchive();
+    const imported = await c.conversations.importArchive({});
     expect(imported.ok).toBe(true);
     importedId = imported.id!;
     expect(importedId).not.toBe('attachment-e2e');
@@ -226,6 +227,56 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     expect(
       (await c.conversations.attachmentRead({ id: importedId, attachmentId: fileId })).data,
     ).toBe(Buffer.from(CSV).toString('base64'));
+  });
+
+  it('imports from a project menu into that project, preserving the destination after restart', async () => {
+    const c = connection.client;
+    const primary = path.join(e.sandbox.work, 'import-target');
+    fs.mkdirSync(primary, { recursive: true });
+    const target = await c.project.create({ name: 'Import destination', primary });
+    // Keep the destination visible even in agent-filtered project lists.
+    await c.conversations.put({
+      meta: {
+        id: 'import-project-anchor',
+        name: 'Project anchor',
+        backend: 'nomi',
+        projectId: target.id,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+      messages: [{ id: 'anchor-u', role: 'user', content: 'anchor', timestamp: Date.now() }],
+    });
+    await e.selectAgentFilter('nomi');
+    const group = e.page.locator(`[data-testid="workspace-group"][data-project="${target.id}"]`);
+    await expect(group).toBeVisible();
+    await group.getByTestId('workspace-new-chat').click();
+    await e.page
+      .getByTestId('workspace-new-chat-menu')
+      .getByTestId('import-conversation-archive')
+      .click();
+    const importedRow = group
+      .locator('[data-testid="history-item"]')
+      .filter({ hasText: 'Attachment E2E' });
+    await expect(importedRow).toBeVisible();
+    const id = await importedRow.getAttribute('data-conversation-id');
+    expect(id).toBeTruthy();
+    await expect(e.page.getByTestId('workspace-new-chat-menu')).toBeHidden();
+    await expect(
+      e.page.getByTestId('workspace-recent').locator(`[data-conversation-id="${id}"]`),
+    ).toHaveCount(0);
+    expect(await c.conversations.attachments({ id: id! })).toHaveLength(2);
+    connection.close();
+    await e.stop();
+    await e.start();
+    connection = connectContract(e.app.chatPageUrl);
+    await e.selectAgentFilter('nomi');
+    await expect(
+      e.page.locator(
+        `[data-testid="workspace-group"][data-project="${target.id}"] [data-conversation-id="${id}"]`,
+      ),
+    ).toBeVisible();
+    // The extra import must not interfere with last-owner deletion checks below.
+    await connection.client.conversations.delete({ id: id! });
   });
 
   it('permanent deletion immediately removes exclusive resources, protects shared imports and survives restart', async () => {

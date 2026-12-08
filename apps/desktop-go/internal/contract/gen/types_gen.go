@@ -5770,6 +5770,10 @@ func (x ConversationsImportOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type ConversationsImportArchiveInput struct {
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
 type ConversationsImportArchiveOutput struct {
 	Ok bool    `json:"ok"`
 	Id *string `json:"id,omitempty"`
@@ -64751,7 +64755,7 @@ type ConversationsImportInputT = ConversationsImportInput
 type ConversationsImportOutputT = ConversationsImportOutput
 
 // ConversationsImportArchiveInputT 是 conversations.importArchive 的入参
-type ConversationsImportArchiveInputT = any
+type ConversationsImportArchiveInputT = ConversationsImportArchiveInput
 type ConversationsImportArchiveOutputT = ConversationsImportArchiveOutput
 
 // ConversationsMarkMigratedInputT 是 conversations.markMigrated 的入参

@@ -354,11 +354,18 @@ export function useAppCommands(opts: {
         label: 'ui.attachments.import-archive',
         group: 'ui.foundation.action',
         run: () => {
-          if (hasTransport())
-            void api.conversations
-              .importArchive()
-              .then(() => notifyConversationsChanged())
-              .catch((reason: unknown) => setToast(String(reason)));
+          if (!hasTransport()) return;
+          const projectId =
+            isDev && tabs.isCliTab
+              ? tabs.activeTab?.projectId
+              : ipcClient.conversationStore?.().get(ipcClient.currentConversationId?.() ?? '')
+                  ?.projectId;
+          void api.conversations
+            .importArchive({ projectId })
+            .then((result) => {
+              if (result.ok) notifyConversationsChanged();
+            })
+            .catch((reason: unknown) => setToast(String(reason)));
         },
       },
       {
@@ -393,7 +400,7 @@ export function useAppCommands(opts: {
         run: () => openSettings(sec.id),
       })),
     ],
-    [bindings, shortcutActions, openSettings, tabs, isDev, dispatchNomi, setToast],
+    [bindings, shortcutActions, openSettings, tabs, isDev, dispatchNomi, setToast, ipcClient],
   );
 
   return {

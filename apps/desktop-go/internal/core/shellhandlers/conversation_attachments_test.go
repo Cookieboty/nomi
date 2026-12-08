@@ -33,19 +33,48 @@ func TestConversationArchiveContractRoundtripAndMissingOriginal(t *testing.T) {
 		}
 		return f
 	}
-	invoke("conversations.put", `{"meta":{"id":"c","name":"archive","backend":"nomi"},"messages":[{"id":"u","role":"user","content":"hello"}]}`)
+	invoke("conversations.put", `{"meta":{"id":"c","name":"archive","backend":"nomi","projectId":"archive-project","cwd":"/never/restore"},"messages":[{"id":"u","role":"user","content":"hello"}]}`)
 	original := []byte("\xef\xbb\xbfcol\r\n42\r\n")
 	invoke("conversations.attachmentImport", `{"id":"c","name":"test.csv","source":"upload","data":"`+base64.StdEncoding.EncodeToString(original)+`"}`)
 	invoke("conversations.exportArchive", `{"id":"c","defaultName":"export.zip"}`)
 	if b, err := os.ReadFile(zipPath); err != nil || len(b) < 100 || string(b[:2]) != "PK" {
 		t.Fatal(err)
 	}
-	response := invoke("conversations.importArchive", `null`)
+	response := invoke("conversations.importArchive", `{}`)
 	var imported struct {
 		ID string `json:"id"`
 	}
 	if err := json.Unmarshal(response["output"], &imported); err != nil || imported.ID == "" || imported.ID == "c" {
 		t.Fatal(imported, err)
+	}
+	assertProject := func(id, want string) {
+		t.Helper()
+		raw, ok, err := bundle.Conversations.ConversationMeta(id)
+		if err != nil || !ok {
+			t.Fatalf("imported meta missing: %v", err)
+		}
+		var meta map[string]any
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			t.Fatal(err)
+		}
+		project, _ := meta["projectId"].(string)
+		if project != want {
+			t.Fatalf("project = %q, want %q", project, want)
+		}
+		if _, exists := meta["cwd"]; exists {
+			t.Fatal("archive restored a source workspace path")
+		}
+	}
+	assertProject(imported.ID, "")
+	for _, target := range []string{"local-project", "another-project", ""} {
+		response := invoke("conversations.importArchive", `{"projectId":"`+target+`"}`)
+		var result struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(response["output"], &result); err != nil || result.ID == "" {
+			t.Fatal(result, err)
+		}
+		assertProject(result.ID, target)
 	}
 	refs, err := bundle.Conversations.Assets().List(imported.ID)
 	if err != nil || len(refs) != 1 || refs[0].Source != "archive" {

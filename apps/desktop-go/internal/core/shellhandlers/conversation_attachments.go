@@ -200,7 +200,7 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		out.Path = &dest
 		return out, nil
 	})
-	contract.CallTyped(r, gen.ProcConversationsImportArchive, func(ctx context.Context, _ contract.Caller, _ gen.ConversationsImportArchiveInputT) (gen.ConversationsImportArchiveOutputT, error) {
+	contract.CallTyped(r, gen.ProcConversationsImportArchive, func(ctx context.Context, _ contract.Caller, in gen.ConversationsImportArchiveInputT) (gen.ConversationsImportArchiveOutputT, error) {
 		var out gen.ConversationsImportArchiveOutputT
 		if dlg.PickFile == nil {
 			return out, errors.New("file dialog unavailable")
@@ -244,6 +244,9 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		meta = clean
 		meta["id"] = id
 		meta["backend"] = "nomi"
+		if in.ProjectId != nil && *in.ProjectId != "" {
+			meta["projectId"] = *in.ProjectId
+		}
 		meta["messages"] = nil
 		// Rewrite only registered internal aliases, never arbitrary paths from text.
 		for i, raw := range a.Messages {

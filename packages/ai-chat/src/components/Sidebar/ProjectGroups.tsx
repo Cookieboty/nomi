@@ -345,6 +345,8 @@ export const ProjectGroups: React.FC<{
             bins={bins ?? {}}
             strictBins
             lastBackend={newMenuP.value.group.items[0]?.backend}
+            importProjectId={newMenuP.value.group.project.id}
+            onImported={() => setNewFor(null)}
             testId="workspace-new-chat-menu"
             presets={presets}
             gateway={gateway}

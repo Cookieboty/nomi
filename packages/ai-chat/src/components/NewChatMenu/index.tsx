@@ -43,6 +43,9 @@ export interface NewChatMenuProps {
   lastBackend?: ConversationBackend | null;
   /** 新会话的项目（没选 = 不指定）；不传时不显示项目选择（如侧栏「最近」：新会话不在任何项目里） */
   project?: { chosen: string | undefined; set: (projectId: string) => void };
+  /** 项目行菜单的固定导入目标；全局菜单使用 project.chosen。 */
+  importProjectId?: string;
+  onImported?: () => void;
   onPick: (b: ConversationBackend) => void;
   presets?: readonly RunnerPreset[];
   gateway?: GatewayState | null;
@@ -61,6 +64,8 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   strictBins,
   lastBackend,
   project,
+  importProjectId,
+  onImported,
   onPick,
   presets,
   gateway,
@@ -165,8 +170,13 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
           data-testid="import-conversation-archive"
           onClick={async () => {
             try {
-              const result = await api.conversations.importArchive();
-              if (result.ok) notifyConversationsChanged();
+              const result = await api.conversations.importArchive({
+                projectId: importProjectId ?? project?.chosen,
+              });
+              if (result.ok) {
+                notifyConversationsChanged();
+                onImported?.();
+              }
             } catch (error) {
               await confirmDialog({
                 title: t('ui.attachments.import-archive'),
