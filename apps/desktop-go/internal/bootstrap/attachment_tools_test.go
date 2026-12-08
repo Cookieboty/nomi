@@ -90,7 +90,7 @@ func TestConversationFilesUseExistingFilesystemTools(t *testing.T) {
 			if out.Get("ok") != true {
 				t.Fatal(name, u.Stringify(out))
 			}
-			if strings.Contains(u.Stringify(out), "/delivery/") {
+			if strings.Contains(filepath.ToSlash(u.Stringify(out)), "/delivery/") {
 				t.Fatal("leaked physical path", u.Stringify(out))
 			}
 		}
