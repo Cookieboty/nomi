@@ -39,6 +39,13 @@
     "keywords": ["openrouter", "aggregator", "gateway"],
     "defaultModel": "",
     "models": [],
-    "hosts": ["openrouter.ai"]
+    "hosts": ["openrouter.ai"],
+    "balance": {
+      "url": "https://openrouter.ai/api/v1/credits",
+      "mode": "subtract",
+      "totalPath": "data.total_credits",
+      "usedPath": "data.total_usage",
+      "currency": "USD"
+    }
   }
 }

@@ -436,6 +436,22 @@ export class ConversationStore {
     await this.sync.upsertAfter(message, id, afterId);
   }
 
+  /**
+   * 按 id 写入、排到 `beforeId` 那条前面（发送前压缩时，摘要卡需落盘到已存的用户消息之前）。
+   */
+  async upsertBefore(
+    message: ChatMessage,
+    id: string | undefined = this.currentId(),
+    beforeId?: string,
+  ): Promise<void> {
+    if (!id || !this.get(id)) return;
+    if (!beforeId) {
+      await this.upsert(message, id);
+      return;
+    }
+    await this.sync.upsertBefore(message, id, beforeId);
+  }
+
   /** 按 id 删掉一条（不存在什么都不做） */
   async removeMessage(messageId: string, id: string | undefined = this.currentId()): Promise<void> {
     if (!id || !this.get(id)) return;

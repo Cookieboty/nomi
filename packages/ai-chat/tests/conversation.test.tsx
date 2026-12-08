@@ -991,4 +991,23 @@ describe('PlanCard 与 update_steps 清单渲染', () => {
     expect(items).toHaveLength(2);
     expect(items.map((el) => el.getAttribute('data-status'))).toEqual(['completed', 'in_progress']);
   });
+
+  it('压缩上下文阶段隐藏「转后台」按钮，避免在主回复流尚未启动时误触发', () => {
+    const { getByTestId, queryByTestId } = render(
+      <ConversationView
+        scopeId="nomi-compact"
+        messages={[]}
+        live={{
+          text: '',
+          startedAt: Date.now() - 60_000,
+          status: { kind: 'compact', text: 'XY Mass 返回 502，1 秒后重连' },
+        }}
+        phase="running"
+        onHandoffToBackground={vi.fn()}
+      />,
+    );
+    expect(getByTestId('conv-status').getAttribute('data-kind')).toBe('compact');
+    expect(getByTestId('conv-status').textContent).toContain('XY Mass 返回 502');
+    expect(queryByTestId('conv-handoff-bg')).toBeNull();
+  });
 });

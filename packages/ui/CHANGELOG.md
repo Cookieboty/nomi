@@ -1,5 +1,14 @@
 # @nomi-ai/ui
 
+## 0.3.2
+
+### Patch Changes
+
+- 869506c: feat(contract,i18n,ui): add provider balance/discovery and compaction insert procedures, locales, and brand icon updates
+- Updated dependencies [869506c]
+- Updated dependencies
+  - @nomi-ai/i18n@0.5.2
+
 ## 0.3.1
 
 ### Patch Changes

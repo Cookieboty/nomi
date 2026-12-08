@@ -18,7 +18,7 @@ import { schedClient } from '../../services/schedClient';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { ChatMessage } from '../../types/chat';
 import type { IPCClient } from '../../types/ipc';
-import { closeOpenCalls } from '../../utils/toolTrace';
+import { appendTraceEvent, closeOpenCalls } from '../../utils/toolTrace';
 import {
   convoKey,
   errorMessage,
@@ -137,11 +137,13 @@ export async function runNomiStreamTurn({
       dispatch,
       undefined,
       userMessage.id,
+      controller.signal,
     );
+    if (controller.signal.aborted) return 'stopped';
     if (compacted.next) {
       history = compacted.next;
-      // 摘要存在了先存的用户消息后面：按 id 再存一次，让它回到摘要之后（下一轮的上下文从摘要往后取）
-      await saveUser('early', true);
+      // 未支持 saveBefore 时回退重存一次 userMessage，让它回到摘要之后
+      if (!compacted.savedBefore) await saveUser('early', true);
     }
   }
   // 万一起手时不在这个会话（或已被切回），补一次：按 id upsert，不会重复
@@ -235,10 +237,15 @@ export async function runNomiStreamTurn({
   // 流式 UI 更新按帧合批：一帧内到达的文本 / 工具事件只 dispatch 一次（逐 chunk dispatch 会让整条消息列表重渲染）
   let raf = 0;
   let timer = 0;
+  let traceVer = 0;
+  let traceSnapVer = -1;
   let traceSnap: HarnessTraceEvent[] | undefined;
   const traceNow = () => {
     if (!trace.length) return undefined;
-    if (traceSnap?.length !== trace.length) traceSnap = [...trace];
+    if (traceSnapVer !== traceVer) {
+      traceSnap = [...trace];
+      traceSnapVer = traceVer;
+    }
     return traceSnap;
   };
   const steerList = () => steering.current.get(turnKey);
@@ -356,7 +363,11 @@ export async function runNomiStreamTurn({
         onTrace: (ev) => {
           // 插入的消息到了回复的轨迹：补进对话记录的那条记成「已进回复」（结局时按 id 删掉）
           if (ev.type === 'interject') markSteerTraced(ev.text);
-          trace.push(ev.textAt === undefined ? { ...ev, textAt: accumulated.length } : ev);
+          appendTraceEvent(
+            trace,
+            ev.textAt === undefined ? { ...ev, textAt: accumulated.length } : ev,
+          );
+          traceVer += 1;
           scheduleUi();
           if (ev.type === 'tool' && ev.status === 'start') notifyToolStart(turnKey);
         },

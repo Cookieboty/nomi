@@ -53,6 +53,21 @@ type ModelMeta struct {
 	ToolCalling *bool  `json:"toolCalling,omitempty"`
 }
 
+type BalanceSpec struct {
+	URL          string            `json:"url"`
+	Method       string            `json:"method,omitempty"`
+	Auth         string            `json:"auth,omitempty"`
+	AuthHeader   string            `json:"authHeader,omitempty"`
+	Headers      map[string]string `json:"headers,omitempty"`
+	Mode         string            `json:"mode,omitempty"`
+	ValuePath    string            `json:"valuePath,omitempty"`
+	TotalPath    string            `json:"totalPath,omitempty"`
+	UsedPath     string            `json:"usedPath,omitempty"`
+	Currency     string            `json:"currency,omitempty"`
+	CurrencyPath string            `json:"currencyPath,omitempty"`
+	Scale        float64           `json:"scale,omitempty"`
+}
+
 type ProviderConfig struct {
 	Protocol       string            `json:"protocol,omitempty"`
 	BaseURL        string            `json:"baseURL,omitempty"`
@@ -69,6 +84,7 @@ type ProviderConfig struct {
 	Native         string            `json:"native,omitempty"`
 	Quirks         *u.Obj            `json:"quirks,omitempty"`
 	Response       *ResponseRules    `json:"response,omitempty"`
+	Balance        *BalanceSpec      `json:"balance,omitempty"`
 }
 
 type Manifest struct {

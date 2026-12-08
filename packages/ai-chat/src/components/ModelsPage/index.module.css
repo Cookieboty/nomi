@@ -124,39 +124,104 @@
   outline-offset: 1px;
 }
 
+.pageIntro {
+  margin: 0;
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-muted);
+  line-height: 1.5;
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+}
+
+.sectionHeadingGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  margin: 0;
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+}
+
+.sectionDesc {
+  margin: 0;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-subtle);
+  line-height: 1.5;
+}
+
+.providerGroupCard {
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-lg);
+  background: var(--cd-settings-card-bg);
+  box-shadow: var(--cd-prism-keycap-shadow);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.subPad {
+  margin: 0;
+  padding: var(--cd-space-3) var(--cd-space-4);
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-subtle);
+}
+
+.inlineFormPad {
+  padding: var(--cd-space-3) var(--cd-space-4) var(--cd-space-4);
+}
+
 /* ------------------------------ 供应商列表 ------------------------------ */
 
 .provider {
   border-top: 1px solid var(--cd-panel-border);
 }
 
-.provider:first-of-type {
+.provider:first-child {
   border-top: none;
 }
 
 .providerRow {
   display: flex;
   align-items: center;
+  padding-right: var(--cd-space-3);
 }
 
-/* 列表上的启用开关（原来的「⋯」与整行重复，去掉了）；停用的供应商变淡 */
+/* 列表上的启用开关；停用的供应商变淡 */
 .providerSwitch {
   display: inline-flex;
   flex: none;
   align-items: center;
-  margin-left: var(--cd-space-2);
+  margin-left: var(--cd-space-1-5);
 }
 .provider[data-off] .providerMain {
   opacity: 0.55;
 }
 
-/* 供应商排序：拖动手柄 + 序号（排在前面的优先，同一个模型回退时按这个顺序换供应商） */
+/* 供应商排序：拖动手柄 */
 .providerOrder {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--cd-space-0-5);
-  margin-right: var(--cd-space-2);
+  padding-left: var(--cd-space-1-5);
 }
 .providerGrip {
   display: inline-flex;
@@ -182,37 +247,24 @@
 .provider[data-dragging] {
   opacity: 0.4;
 }
-.providerRank {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--cd-control-h-2xs);
-  height: var(--cd-control-h-2xs);
-  border-radius: var(--cd-radius-full);
-  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 22%, transparent);
-  background: var(--cd-color-accent-soft);
-  color: var(--cd-color-accent-strong);
-  font-family: var(--cd-font-mono);
-  font-size: var(--cd-font-size-xs);
-  font-weight: var(--cd-font-weight-medium);
-}
 
 .providerMain {
   flex: 1;
   min-width: 0;
-  display: grid;
-  /* 名称 | 协议 | Key 与模型数 | 箭头：各行列宽固定，数字右对齐 */
-  grid-template-columns: minmax(9em, 1fr) minmax(0, auto) 132px 14px;
+  display: flex;
   align-items: center;
   gap: var(--cd-space-3);
-  min-height: var(--cd-control-h-md);
-  padding: var(--cd-space-1) var(--cd-space-2);
+  padding: var(--cd-space-3) var(--cd-space-3) var(--cd-space-3) var(--cd-space-4);
   border: none;
   border-radius: var(--cd-radius-md);
   background: transparent;
   color: var(--cd-color-text);
   text-align: left;
   cursor: pointer;
+}
+
+.providerOrder + .providerMain {
+  padding-left: var(--cd-space-2);
 }
 
 .providerMain:hover {
@@ -237,26 +289,152 @@
   }
 }
 
-.providerName {
+.providerIconBox {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--cd-space-2);
+  justify-content: center;
+  width: var(--cd-control-h-md);
+  height: var(--cd-control-h-md);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-panel-border);
+  background: var(--cd-panel-surface-sunken);
+  color: var(--cd-color-text-muted);
+}
+
+.providerTextCol {
+  flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.providerTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+}
+
+.providerSubRow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-subtle);
 }
 
 .providerLabel {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--cd-font-weight-medium);
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-bold);
 }
 
-.count {
-  justify-self: end;
+.providerBalanceWrap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cd-space-2);
+  color: var(--cd-color-text-subtle);
+}
+
+.providerBalance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
   font-size: var(--cd-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+  white-space: nowrap;
+}
+
+.providerBalance[data-status='none'],
+.providerBalance[data-status='unsupported'],
+.providerBalance[data-status='no_key'] {
+  color: var(--cd-color-text-subtle);
+}
+
+.discoveredRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-3) var(--cd-space-4);
+  border-top: 1px solid var(--cd-panel-border);
+}
+
+.discoveredRow:first-child {
+  border-top: none;
+}
+
+.relayRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-3) var(--cd-space-4);
+}
+
+.relayStatusCol {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
+
+.relayStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  font-weight: var(--cd-font-weight-medium);
+  white-space: nowrap;
+}
+
+.relayStatusBadge[data-state='running'] {
+  color: var(--cd-color-success);
+}
+
+.relayStatusBadge[data-state='starting'] {
+  color: var(--cd-color-warning);
+}
+
+.relayStatusBadge[data-state='failed'] {
+  color: var(--cd-color-danger-text);
+}
+
+.relayDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.relayRequests {
   font-variant-numeric: tabular-nums;
   color: var(--cd-color-text-subtle);
   white-space: nowrap;
+}
+
+.balanceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cd-space-2) var(--cd-space-3);
+}
+
+.balanceWide {
+  grid-column: 1 / -1;
+}
+
+.balanceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-2);
 }
 
 .warnDot {

@@ -4,6 +4,7 @@
  *   「新会话默认用」在「Agents」页各助手的详情里；
  * - 官方账号不在这里：仍在「Agents」页原位置（安装、账号也在那里）。
  */
+import { brand } from '@nomi-ai/types';
 import {
   BrandIcon,
   Button,
@@ -22,30 +23,38 @@ import {
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
   IconDownload as Download,
-  IconPackages as Boxes,
   IconInfoCircle as Info,
   IconPlus as Plus,
+  IconRefresh as RefreshCw,
   IconRoute as Waypoints,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CLI_KINDS, providerOfRef, type CliKind } from '../../services/cliSource';
 import {
   gatewayClient,
   WIRE_LABEL,
-  WIRES,
+  type BalanceResult,
   type ClientModels,
+  type DiscoveredProvider,
   type GatewayState,
   type ProviderView,
 } from '../../services/gatewayClient';
 import { pickerProviders, useGatewayState } from '../../services/nomiModel';
-import { providerDisplayName } from '../../services/providerClient';
+import {
+  providerClient,
+  providerDisplayName,
+  type ProviderPreset,
+} from '../../services/providerClient';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { confirmDialog, promptDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 import { linkCallErrorText, providerLinkClient } from '../ProviderLink/client';
 
+import { formatBalanceAmount, providerUsedBy, providerWireSummary } from './balanceFormat';
+import { DiscoveredProvidersSection } from './DiscoveredProvidersSection';
+import { GatewayRelayCard } from './GatewayRelayCard';
 import styles from './index.module.css';
 import { keyName, ProviderDetailDialog } from './ProviderDetailDialog';
 import { ProviderForm } from './ProviderForm';
@@ -113,9 +122,76 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
   const [openCli, setOpenCli] = useState<CliKind | 'nomi' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revokeSeen, setRevokeSeen] = useState(false);
+  const [presets, setPresets] = useState<ProviderPreset[]>([]);
+  const [balances, setBalances] = useState<Record<string, BalanceResult>>({});
+  const [refreshingBalances, setRefreshingBalances] = useState(false);
+  const [discovered, setDiscovered] = useState<DiscoveredProvider[]>([]);
+  const [importingId, setImportingId] = useState<string | null>(null);
+  const autoRefreshedRef = useRef(false);
 
   const providers = useMemo(() => state?.providers ?? [], [state]);
+  const presetsById = useMemo(() => new Map(presets.map((p) => [p.id, p])), [presets]);
   const picker = useMemo(() => pickerProviders(providers), [providers]);
+
+  useEffect(() => {
+    let alive = true;
+    void providerClient
+      .presets()
+      .then((list) => {
+        if (alive && Array.isArray(list)) setPresets(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!state) return;
+    let alive = true;
+    void gatewayClient
+      .discoverProviders()
+      .then((list) => {
+        if (alive && Array.isArray(list)) setDiscovered(list);
+      })
+      .catch(() => {});
+    if (state.providers.length > 0 && !autoRefreshedRef.current) {
+      autoRefreshedRef.current = true;
+      void gatewayClient
+        .refreshBalances(undefined, false)
+        .then((map) => {
+          if (alive && map) setBalances((prev) => ({ ...prev, ...map }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, [state]);
+
+  const onRefreshBalances = () => {
+    setRefreshingBalances(true);
+    setError(null);
+    void gatewayClient
+      .refreshBalances(undefined, true)
+      .then((map) => {
+        if (map) setBalances((prev) => ({ ...prev, ...map }));
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setRefreshingBalances(false));
+  };
+
+  const onImportDiscovered = (id: string) => {
+    setImportingId(id);
+    setError(null);
+    void gatewayClient
+      .importDiscovered(id)
+      .then(() => {
+        setDiscovered((prev) => prev.filter((item) => item.id !== id));
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setImportingId(null));
+  };
   const nomi = state?.clients.nomi?.models ?? {};
   // 与对话里的模型选择器同形：按供应商分标签、按厂商筛选 / 分组
   const common = { providers: picker, size: 'sm' as const, browse: true };
@@ -205,13 +281,13 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
           {error}
         </p>
       )}
+      <p className={styles.pageIntro}>{t('ui.models.providers-page-desc')}</p>
 
-      <section className={styles.card} aria-labelledby="models-providers">
-        <div className={styles.cardHeadRow}>
-          <h3 id="models-providers" className={styles.cardTitle}>
+      <section className={styles.sectionBlock} aria-labelledby="models-providers">
+        <div className={styles.sectionHeader}>
+          <h3 id="models-providers" className={styles.sectionTitle}>
             {onboarding && <span className={styles.stepNo}>1</span>}
-            <Icon icon={Boxes} size={16} />
-            {t('ui.models.third-party-providers')}
+            {t('ui.models.providers-section-title', String(providers.length))}
           </h3>
           <span className={styles.headActions}>
             <Tooltip content={t('ui.models.circuit-breaker-failover-hint')} placement="bottom">
@@ -226,6 +302,31 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
                 <span>{t('ui.models.circuit-breaker-failover')}</span>
               </label>
             </Tooltip>
+            {providers.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onRefreshBalances}
+                disabled={!state || refreshingBalances}
+                data-testid="refresh-balances"
+              >
+                <Icon icon={RefreshCw} size={14} />
+                {refreshingBalances
+                  ? t('ui.chat-settings.refreshing')
+                  : t('ui.models.refresh-balances')}
+              </Button>
+            )}
+            <Tooltip content={t('ui.provider-link.connect-hint')} placement="bottom">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void connectByAuthorization(setError)}
+                disabled={!state}
+                data-testid="connect-provider"
+              >
+                {t('ui.provider-link.connect')}
+              </Button>
+            </Tooltip>
             <Button
               size="sm"
               variant="secondary"
@@ -236,68 +337,74 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
               <Icon icon={Plus} size={14} />
               {t('ui.foundation.add')}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void connectByAuthorization(setError)}
-              disabled={!state}
-              title={t('ui.provider-link.connect-hint')}
-              data-testid="connect-provider"
-            >
-              {t('ui.provider-link.connect')}
-            </Button>
           </span>
         </div>
-        {state && !providers.length && (
-          <p className={styles.sub} data-testid="models-empty">
-            {t('ui.models.no-third-party-providers-yet-add-one-and')}
-          </p>
-        )}
-        {showForm && <ProviderForm idPrefix="models" onSaved={onSaved} />}
-        {sortable.length > 1 && (
-          <p className={styles.sub} data-testid="providers-order-hint">
-            {t(
-              state?.failoverEnabled
-                ? 'ui.models.provider-order-hint'
-                : 'ui.models.provider-order-hint-off',
-            )}
-          </p>
-        )}
-        {providers.map((p) => {
-          const i = sortable.findIndex((x) => x.id === p.id);
-          return (
-            <ProviderRow
-              key={p.id}
-              p={p}
-              onOpen={() => setEditing(p.id)}
-              onToggle={(on) => run(gatewayClient.setProviderEnabled(p.id, on))}
-              order={
-                i >= 0 && sortable.length > 1
-                  ? {
-                      index: i,
-                      dragging: dragging === p.id,
-                      onDragStart: () => setDragging(p.id),
-                      onDragEnd: () => setDragging(null),
-                      canDrop: () => dragging !== null,
-                      onDrop: () => {
-                        if (dragging)
-                          moveProvider(
-                            sortable.findIndex((x) => x.id === dragging),
-                            i,
-                          );
-                        setDragging(null);
-                      },
-                      onMove: (dir) => moveProvider(i, i + dir),
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
-        <span className={styles.srOnly} aria-live="polite">
-          {live}
-        </span>
+        <div className={styles.providerGroupCard}>
+          {state && !providers.length && (
+            <p className={styles.subPad} data-testid="models-empty">
+              {t('ui.models.no-third-party-providers-yet-add-one-and')}
+            </p>
+          )}
+          {showForm && (
+            <div className={styles.inlineFormPad}>
+              <ProviderForm idPrefix="models" onSaved={onSaved} />
+            </div>
+          )}
+          {sortable.length > 1 && (
+            <p className={styles.subPad} data-testid="providers-order-hint">
+              {t(
+                state?.failoverEnabled
+                  ? 'ui.models.provider-order-hint'
+                  : 'ui.models.provider-order-hint-off',
+              )}
+            </p>
+          )}
+          {providers.map((p) => {
+            const i = sortable.findIndex((x) => x.id === p.id);
+            return (
+              <ProviderRow
+                key={p.id}
+                p={p}
+                preset={p.presetId ? presetsById.get(p.presetId) : undefined}
+                clients={state?.clients}
+                balance={balances[p.id] ?? p.balanceCache}
+                onOpen={() => setEditing(p.id)}
+                onToggle={(on) => run(gatewayClient.setProviderEnabled(p.id, on))}
+                order={
+                  i >= 0 && sortable.length > 1
+                    ? {
+                        index: i,
+                        dragging: dragging === p.id,
+                        onDragStart: () => setDragging(p.id),
+                        onDragEnd: () => setDragging(null),
+                        canDrop: () => dragging !== null,
+                        onDrop: () => {
+                          if (dragging)
+                            moveProvider(
+                              sortable.findIndex((x) => x.id === dragging),
+                              i,
+                            );
+                          setDragging(null);
+                        },
+                        onMove: (dir) => moveProvider(i, i + dir),
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
+          <span className={styles.srOnly} aria-live="polite">
+            {live}
+          </span>
+        </div>
       </section>
+
+      <DiscoveredProvidersSection
+        items={discovered}
+        presetsById={presetsById}
+        busyId={importingId}
+        onImport={onImportDiscovered}
+      />
 
       {!hideAssignments && (
         <>
@@ -422,7 +529,13 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
         </>
       )}
 
-      <TerminalCommandsCard />
+      <GatewayRelayCard
+        status={status ?? { state: 'stopped' }}
+        todayRequests={state?.todayRequests}
+        onRetry={() => run(gatewayClient.retry())}
+      >
+        <TerminalCommandsCard />
+      </GatewayRelayCard>
 
       {adding && providers.length > 0 && (
         <ModalHostContext.Provider value={null}>
@@ -440,8 +553,22 @@ export const ModelsPage: React.FC<{ hideAssignments?: boolean }> = ({
 
       <ProviderDetailDialog
         provider={editingProvider}
+        preset={editingProvider?.presetId ? presetsById.get(editingProvider.presetId) : undefined}
+        balanceResult={
+          editingProvider
+            ? (balances[editingProvider.id] ?? editingProvider.balanceCache)
+            : undefined
+        }
         allowedPrivateHosts={state?.allowedPrivateHosts ?? []}
         onClose={() => setEditing(null)}
+        onSavedProvider={(id) => {
+          void gatewayClient
+            .refreshBalances(id, true)
+            .then((map) => {
+              if (map) setBalances((prev) => ({ ...prev, ...map }));
+            })
+            .catch(() => {});
+        }}
         onRemove={async (p) => {
           const ok = await confirmDialog({
             message: t('ui.models.delete-provider-and-all-its-keys', p.name),
@@ -633,6 +760,9 @@ const CliRow: React.FC<{
 
 const ProviderRow: React.FC<{
   p: ProviderView;
+  preset?: ProviderPreset;
+  clients?: GatewayState['clients'];
+  balance?: BalanceResult;
   onOpen: () => void;
   /** 拖动排序（只有两家以上可排序的供应商时才有） */
   order?: {
@@ -647,10 +777,9 @@ const ProviderRow: React.FC<{
   };
   /** 列表上直接启用 / 停用（环境变量供应商没有） */
   onToggle?: (enabled: boolean) => void;
-}> = ({ p, onOpen, order, onToggle }) => {
+}> = ({ p, preset, clients, balance, onOpen, order, onToggle }) => {
   const enabledCount = p.models.filter((x) => x.enabled).length;
   const fromEnv = p.source === 'env';
-  const wires = WIRES.filter((w) => p.detected?.[w]?.ok ?? Boolean(p.urls[w]));
   const fi = p.keys.findIndex((k) => k.enabled && (k.lastError || !k.decryptable));
   const failing = fi >= 0 ? p.keys[fi]! : undefined;
   const warning = failing
@@ -659,6 +788,18 @@ const ProviderRow: React.FC<{
       : t('ui.models.can-t-be-decrypted-please-enter-it-again', keyName(failing, fi))
     : undefined;
   const name = providerDisplayName(p.name);
+  const wireSummary = providerWireSummary(p, WIRE_LABEL, t('ui.providers-schedule.custom'));
+  const usedBy = providerUsedBy(p.id, clients, brand.appName);
+  const balanceText = formatBalanceAmount(balance);
+  const balanceHint =
+    balance?.status === 'error' && balance.error
+      ? t('ui.models.balance-error', balance.error)
+      : balance?.status === 'no_key'
+        ? t('ui.models.balance-no-key')
+        : balance?.status === 'unsupported'
+          ? t('ui.models.balance-unavailable')
+          : undefined;
+
   return (
     <div
       className={styles.provider}
@@ -707,9 +848,6 @@ const ProviderRow: React.FC<{
             >
               <Icon icon={GripVertical} size={14} />
             </button>
-            <span className={styles.providerRank} aria-hidden>
-              {order.index + 1}
-            </span>
           </span>
         )}
         <button
@@ -719,36 +857,68 @@ const ProviderRow: React.FC<{
           aria-haspopup="dialog"
           data-testid={`provider-open-${p.id}`}
         >
-          <span className={styles.providerName}>
-            <BrandIcon brand={p.presetId ?? p.id} name={p.name} size={20} />
-            <span className={styles.providerLabel}>{name}</span>
-            {warning && (
-              <span className={styles.warnDot} role="img" aria-label={warning}>
-                <Icon icon={AlertCircle} size={14} />
+          <span className={styles.providerIconBox} aria-hidden>
+            <BrandIcon
+              brand={preset?.icon ?? p.presetId ?? p.id}
+              name={p.name}
+              customSvg={preset?.iconSvg}
+              customMono={preset?.iconMono}
+              size={20}
+            />
+          </span>
+          <span className={styles.providerTextCol}>
+            <span className={styles.providerTitleRow}>
+              <span className={styles.providerLabel}>{name}</span>
+              {warning && (
+                <Tooltip content={warning} placement="top">
+                  <span className={styles.warnDot} role="img" aria-label={warning}>
+                    <Icon icon={AlertCircle} size={14} />
+                  </span>
+                </Tooltip>
+              )}
+              {fromEnv && (
+                <span className={styles.badgeMuted}>
+                  {t('ui.chat-settings.environment-variable')}
+                </span>
+              )}
+              {!p.enabled && (
+                <span className={styles.badgeMuted}>{t('ui.slash-commands.disabled')}</span>
+              )}
+            </span>
+            <span className={styles.providerSubRow}>
+              <span data-testid={`provider-wires-${p.id}`}>{wireSummary}</span>
+              <span> · {t('ui.models.models', String(enabledCount))}</span>
+              {p.keys.length > 1 && <span> · {t('ui.models.keys', String(p.keys.length))}</span>}
+              {usedBy.length > 0 && <span> · {t('ui.models.used-in', usedBy.join('、'))}</span>}
+            </span>
+          </span>
+          <span className={styles.providerBalanceWrap}>
+            {balanceHint ? (
+              <Tooltip content={balanceHint} placement="top">
+                <span
+                  className={styles.providerBalance}
+                  data-status={balance?.status ?? 'none'}
+                  data-testid={`provider-balance-${p.id}`}
+                >
+                  {balanceText}
+                  {balance?.status === 'error' && (
+                    <span className={styles.warnDot} aria-hidden>
+                      <Icon icon={AlertCircle} size={12} />
+                    </span>
+                  )}
+                </span>
+              </Tooltip>
+            ) : (
+              <span
+                className={styles.providerBalance}
+                data-status={balance?.status ?? 'none'}
+                data-testid={`provider-balance-${p.id}`}
+              >
+                {balanceText}
               </span>
             )}
-            {fromEnv && (
-              <span className={styles.badgeMuted}>
-                {t('ui.chat-settings.environment-variable')}
-              </span>
-            )}
-            {!p.enabled && (
-              <span className={styles.badgeMuted}>{t('ui.slash-commands.disabled')}</span>
-            )}
+            <Icon icon={ChevronRight} size={14} />
           </span>
-          {/* 协议：只显示几种（悬停看名字） */}
-          <span
-            className={styles.count}
-            title={wires.map((w) => WIRE_LABEL[w]).join(' · ')}
-            data-testid={`provider-wires-${p.id}`}
-          >
-            {wires.length ? t('ui.models.wires-count', String(wires.length)) : ''}
-          </span>
-          <span className={styles.count}>
-            {t('ui.models.keys', String(p.keys.length))} ·{' '}
-            {t('ui.models.models', String(enabledCount))}
-          </span>
-          <Icon icon={ChevronRight} size={14} />
         </button>
         {!fromEnv && onToggle && (
           <span className={styles.providerSwitch}>

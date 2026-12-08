@@ -159,6 +159,7 @@ export const APP_HIGH_FREQUENCY_EVENTS = [
  * 整份 git diff、工作区文件树——切到长会话、打开改动面板时整份深度遍历一遍并复制一份，代价明显。
  */
 export const APP_LARGE_RESULT_PROCEDURES = [
+  'conversations.messages',
   'harness.tabMessages',
   'harness.gitDiff',
   'harness.workspaceList',

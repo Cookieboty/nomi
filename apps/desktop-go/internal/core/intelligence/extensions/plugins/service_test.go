@@ -24,7 +24,7 @@ func cleanupPluginsRuntime(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
 		aiproviders.SetPluginPresets(nil)
-		for _, id := range []string{"openrouter", "siliconflow", "opencode-go", "amux", "routerone", "acme-local"} {
+		for _, id := range []string{"openrouter", "siliconflow", "opencode-go", "acme-local"} {
 			gwproviders.UnregisterProviderSpec("plugin:" + id)
 		}
 	})
@@ -35,48 +35,48 @@ func TestSeedInstallToggleUninstall(t *testing.T) {
 	svc := New(Deps{Root: t.TempDir(), Locale: func() string { return "zh-CN" }})
 
 	cat := svc.Catalog()
-	if len(cat.Items) < 5 {
-		t.Fatalf("expected >= 5 seed plugins, got %d", len(cat.Items))
+	if len(cat.Items) < 3 {
+		t.Fatalf("expected >= 3 seed plugins, got %d", len(cat.Items))
 	}
 
-	item, err := svc.Install(context.Background(), "routerone")
+	item, err := svc.Install(context.Background(), "opencode-go")
 	if err != nil {
-		t.Fatalf("Install routerone: %v", err)
+		t.Fatalf("Install opencode-go: %v", err)
 	}
 	if !item.Installed || !item.Enabled {
 		t.Fatalf("expected installed & enabled, got %+v", item)
 	}
-	if p := aiproviders.FindPreset("routerone"); p == nil || p.Get("tier") != "plugin" {
-		t.Fatalf("expected dynamic preset routerone, got %v", p)
+	if p := aiproviders.FindPreset("opencode-go"); p == nil || p.Get("tier") != "plugin" {
+		t.Fatalf("expected dynamic preset opencode-go, got %v", p)
 	}
-	spec := gwproviders.SpecOf(&config.RuntimeProvider{URLs: u.NewObj("chat", "https://gateway.routerone.ai/v1")}, "")
-	if spec.ID != "plugin:routerone" {
-		t.Fatalf("expected plugin:routerone gateway spec, got %q", spec.ID)
+	spec := gwproviders.SpecOf(&config.RuntimeProvider{URLs: u.NewObj("chat", "https://opencode.ai/inference/go/openai/v1")}, "")
+	if spec.ID != "plugin:opencode-go" {
+		t.Fatalf("expected plugin:opencode-go gateway spec, got %q", spec.ID)
 	}
 
 	// 停用后从预设和网关规格中摘除
-	if _, err := svc.Toggle("routerone", false); err != nil {
+	if _, err := svc.Toggle("opencode-go", false); err != nil {
 		t.Fatal(err)
 	}
-	if aiproviders.FindPreset("routerone") != nil {
+	if aiproviders.FindPreset("opencode-go") != nil {
 		t.Fatal("disabled plugin must be removed from FindPreset")
 	}
-	specAfterDisable := gwproviders.SpecOf(&config.RuntimeProvider{URLs: u.NewObj("chat", "https://gateway.routerone.ai/v1")}, "")
+	specAfterDisable := gwproviders.SpecOf(&config.RuntimeProvider{URLs: u.NewObj("chat", "https://opencode.ai/inference/go/openai/v1")}, "")
 	if specAfterDisable.ID != gwproviders.Generic.ID {
 		t.Fatalf("disabled plugin spec should unregister, got %q", specAfterDisable.ID)
 	}
 
 	// 重新启用后恢复，再卸载
-	if _, err := svc.Toggle("routerone", true); err != nil {
+	if _, err := svc.Toggle("opencode-go", true); err != nil {
 		t.Fatal(err)
 	}
-	if aiproviders.FindPreset("routerone") == nil {
+	if aiproviders.FindPreset("opencode-go") == nil {
 		t.Fatal("re-enabled plugin should restore preset")
 	}
-	if ok, err := svc.Uninstall("routerone"); err != nil || !ok {
+	if ok, err := svc.Uninstall("opencode-go"); err != nil || !ok {
 		t.Fatalf("Uninstall failed: ok=%v err=%v", ok, err)
 	}
-	if aiproviders.FindPreset("routerone") != nil {
+	if aiproviders.FindPreset("opencode-go") != nil {
 		t.Fatal("uninstalled plugin must not remain in FindPreset")
 	}
 }
@@ -239,17 +239,91 @@ func TestMigrateLegacyProviders(t *testing.T) {
 
 	stored := []any{
 		u.NewObj("id", "p1", "presetId", "openrouter", "urls", u.NewObj("chat", "https://openrouter.ai/api/v1")),
-		u.NewObj("id", "p2", "urls", u.NewObj("chat", "https://gateway.amux.ai/v1")),
-		u.NewObj("id", "p3", "presetId", "openai", "urls", u.NewObj("chat", "https://api.openai.com/v1")),
+		u.NewObj("id", "p2", "urls", u.NewObj("chat", "https://api.siliconflow.cn/v1")),
+		u.NewObj("id", "p3", "presetId", "amux", "urls", u.NewObj("chat", "https://gateway.amux.ai/v1")),
+		u.NewObj("id", "p4", "presetId", "openai", "urls", u.NewObj("chat", "https://api.openai.com/v1")),
 	}
 	if !svc.MigrateLegacyProviders(stored) {
-		t.Fatal("expected legacy migration to activate openrouter and amux")
+		t.Fatal("expected legacy migration to activate openrouter and siliconflow")
 	}
-	if aiproviders.FindPreset("openrouter") == nil || aiproviders.FindPreset("amux") == nil {
-		t.Fatal("expected openrouter and amux to be activated after legacy migration")
+	if aiproviders.FindPreset("openrouter") == nil || aiproviders.FindPreset("siliconflow") == nil {
+		t.Fatal("expected openrouter and siliconflow to be activated after legacy migration")
+	}
+	// amux 已内置，不再重复作为插件安装
+	for _, it := range svc.Catalog().Items {
+		if it.ID == "amux" || it.ID == "routerone" {
+			t.Fatalf("built-in platform %q must not appear in plugin catalog", it.ID)
+		}
 	}
 	// 幂等：第二次调用应不再执行
 	if svc.MigrateLegacyProviders(stored) {
 		t.Fatal("second migration call should be no-op")
+	}
+}
+
+func TestImportDirBalanceValidationAndPresetSync(t *testing.T) {
+	cleanupPluginsRuntime(t)
+	t.Cleanup(func() { gwproviders.UnregisterProviderSpec("plugin:acme-bal") })
+	svc := New(Deps{Root: t.TempDir()})
+
+	goodDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(goodDir, "nomi-plugin.json"), []byte(`{
+		"manifestVersion": 1,
+		"kind": "model-provider",
+		"id": "acme-bal",
+		"name": "Acme Balance",
+		"description": "Balance test",
+		"author": "Dev",
+		"license": "MIT",
+		"version": "1.0.0",
+		"provider": {
+			"protocol": "openai-chat",
+			"baseURL": "https://api.acme-bal.example.com/v1",
+			"urls": { "chat": "https://api.acme-bal.example.com/v1" },
+			"hosts": ["api.acme-bal.example.com"],
+			"balance": {
+				"url": "https://api.acme-bal.example.com/v1/credits",
+				"mode": "subtract",
+				"totalPath": "data.limit",
+				"usedPath": "data.usage",
+				"currency": "USD"
+			}
+		}
+	}`), 0o644)
+	if _, err := svc.ImportDir(goodDir); err != nil {
+		t.Fatalf("ImportDir with valid balance failed: %v", err)
+	}
+	preset := aiproviders.FindPreset("acme-bal")
+	if preset == nil {
+		t.Fatal("expected acme-bal in FindPreset")
+	}
+	bal, _ := preset.Get("balance").(*u.Obj)
+	if bal == nil || bal.Get("url") != "https://api.acme-bal.example.com/v1/credits" || bal.Get("mode") != "subtract" {
+		t.Fatalf("unexpected preset balance: %+v", bal)
+	}
+
+	badDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(badDir, "nomi-plugin.json"), []byte(`{
+		"manifestVersion": 1,
+		"kind": "model-provider",
+		"id": "acme-bal-bad",
+		"name": "Acme Bad Balance",
+		"description": "Balance test",
+		"author": "Dev",
+		"license": "MIT",
+		"version": "1.0.0",
+		"provider": {
+			"protocol": "openai-chat",
+			"baseURL": "https://api.acme-bal.example.com/v1",
+			"urls": { "chat": "https://api.acme-bal.example.com/v1" },
+			"hosts": ["api.acme-bal.example.com"],
+			"balance": {
+				"url": "http://api.acme-bal.example.com/credits",
+				"headers": { "Cookie": "bad=1" }
+			}
+		}
+	}`), 0o644)
+	if _, err := svc.ImportDir(badDir); err == nil {
+		t.Fatal("expected ImportDir with http/forbidden header balance to fail")
 	}
 }

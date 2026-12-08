@@ -27,7 +27,8 @@ const logger = createLogger('AiChat');
 const FALLBACK_SUMMARY_BUDGET = 96_000;
 
 export type CompactResult =
-  { next: ChatMessage[]; error?: undefined } | { next: null; error?: string };
+  | { next: ChatMessage[]; savedBefore?: boolean; error?: undefined }
+  | { next: null; error?: string };
 
 /**
  * 上下文压缩（services/compaction.ts）：把最近一次摘要之后的对话总结成摘要，作为一条
@@ -46,6 +47,8 @@ export async function compactHistory(
   instructions?: string,
   /** 插到这条消息之前：发送前压缩时，摘要卡要盖在刚发的新消息上方 */
   beforeId?: string,
+  /** 中止信号（如发送前压缩期间用户停止） */
+  signal?: AbortSignal,
 ): Promise<CompactResult> {
   if (!client.summarize) return { next: null };
   const convoId = turn.convoId ?? client.currentConversationId?.();
@@ -69,7 +72,10 @@ export async function compactHistory(
   if (turn.isActive()) dispatch({ type: 'ADD_MESSAGE', payload: pending, beforeId });
   try {
     const budget = (sumCtx ?? chatCtx)?.budget ?? FALLBACK_SUMMARY_BUDGET;
-    const raw = await client.summarize(compactionRequest(history, budget, instructions));
+    const raw = await client.summarize(compactionRequest(history, budget, instructions), signal);
+    if (signal?.aborted) {
+      throw new Error(t('ui.chat-settings.stopped'));
+    }
     if (!raw) throw new Error(t('ui.chat-settings.the-model-returned-an-empty-summary'));
     // 补回最近的文件 / 计划 / 技能（从工具记录里取，不靠模型记得）
     const restore = restoreBlock(history);
@@ -83,8 +89,10 @@ export async function compactHistory(
       ...(memory ? { memory } : {}),
     };
     if (turn.isActive()) dispatch({ type: 'UPSERT_MESSAGES', payload: [done] });
-    await turn.save(done);
-    return { next: [...history, done] };
+    const savedBefore = Boolean(beforeId && turn.saveBefore);
+    if (beforeId && turn.saveBefore) await turn.saveBefore(done, beforeId);
+    else await turn.save(done);
+    return { next: [...history, done], ...(savedBefore ? { savedBefore: true } : {}) };
   } catch (e) {
     const error = errorMessage(e);
     logger.warn('compaction failed', { error });

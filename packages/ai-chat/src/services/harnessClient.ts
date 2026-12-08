@@ -256,6 +256,8 @@ export type HarnessTraceEvent =
       text: string;
       parentId?: string;
       at?: number;
+      /** 碎片合并后记录末片到达时间（仅用于显示持续，不作为显式 endedAt）。 */
+      lastAt?: number;
       endedAt?: number;
       textAt?: number;
     }

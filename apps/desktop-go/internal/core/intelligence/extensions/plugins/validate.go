@@ -3,6 +3,7 @@ package plugins
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 
@@ -40,6 +41,8 @@ var reservedProviderIDs = map[string]bool{
 	"xai":          true,
 	"ollama":       true,
 	"lmstudio":     true,
+	"amux":         true,
+	"routerone":    true,
 	"nomi":         true,
 	"nomi-gateway": true,
 }
@@ -265,6 +268,66 @@ func ValidateManifest(m Manifest, svg string) error {
 				return fmt.Errorf("provider.quirks.sessionHeader: header %q is forbidden", sh)
 			}
 		}
+	}
+	if p.Balance != nil {
+		if err := validatePluginBalance(p.Balance); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validatePluginBalance(b *BalanceSpec) error {
+	if err := validatePublicHTTPS(b.URL, "provider.balance.url"); err != nil {
+		return err
+	}
+	if pu, _ := gwnet.ParseURL(b.URL); pu != nil && isOfficialHost(pu.Hostname()) {
+		return fmt.Errorf("provider.balance.url: cannot target official host %q", pu.Hostname())
+	}
+	method := strings.ToUpper(strings.TrimSpace(b.Method))
+	if method != "" && method != "GET" && method != "POST" {
+		return fmt.Errorf("provider.balance.method: unsupported %q", b.Method)
+	}
+	auth := strings.ToLower(strings.TrimSpace(b.Auth))
+	switch auth {
+	case "", "bearer", "x-api-key":
+	case "header":
+		san := config.SanitizeHeaderName(b.AuthHeader)
+		if san == "" {
+			return errors.New("provider.balance.authHeader: valid header name is required")
+		}
+		low := strings.ToLower(san)
+		if low == "host" || low == "cookie" || low == "set-cookie" || low == "content-length" || low == "transfer-encoding" || low == "connection" {
+			return fmt.Errorf("provider.balance.authHeader: header %q is forbidden", b.AuthHeader)
+		}
+	default:
+		return fmt.Errorf("provider.balance.auth: unsupported %q", b.Auth)
+	}
+	for k := range b.Headers {
+		san := config.SanitizeHeaderName(k)
+		if san == "" {
+			return fmt.Errorf("provider.balance.headers: invalid header %q", k)
+		}
+		if forbiddenHeaders[strings.ToLower(san)] {
+			return fmt.Errorf("provider.balance.headers: header %q is forbidden", k)
+		}
+	}
+	if b.Scale != 0 && (math.IsNaN(b.Scale) || math.IsInf(b.Scale, 0) || b.Scale <= 0) {
+		return errors.New("provider.balance.scale: must be a positive finite number")
+	}
+	mode := strings.ToLower(strings.TrimSpace(b.Mode))
+	switch mode {
+	case "", "field":
+		if strings.TrimSpace(b.ValuePath) == "" {
+			return errors.New("provider.balance.valuePath: required when mode=field")
+		}
+	case "subtract":
+		if strings.TrimSpace(b.TotalPath) == "" || strings.TrimSpace(b.UsedPath) == "" {
+			return errors.New("provider.balance.totalPath and usedPath: required when mode=subtract")
+		}
+	case "deepseek":
+	default:
+		return fmt.Errorf("provider.balance.mode: unsupported %q", b.Mode)
 	}
 	return nil
 }

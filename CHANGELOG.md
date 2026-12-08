@@ -5,18 +5,31 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.18
+
+## 2.5.18 — 2026-12-08
+
 ### Features
 
 - **chat:** persist immutable conversation file and image attachments, support scoped read/view tools and active image context, add full ZIP archive export/import, and clean exclusive resources on permanent conversation deletion with recoverable cleanup tasks. (`@nomi-ai/ai-chat` minor, `@nomi-ai/desktop-go` minor)
+- **contract,i18n,ui:** add provider balance/discovery and compaction insert procedures, locales, and brand icon updates (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
 - **contract:** add scoped conversation attachment upload, read, full ZIP archive, and cleanup procedures. (`@nomi-ai/contract` minor)
+- **models,chat,desktop-go:** add provider balance query and local config discovery, insert compaction before user turn, and prune pre-compaction steps (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 
 ### Fixes
 
+- **chat,desktop-go:** coalesce adjacent thinking trace fragments and defer hidden trace serialization on startup to prevent UI freeze (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/contract` patch)
 - **chat:** reuse existing filesystem tools for discovering and reading conversation attachments; keep view_image as the only attachment-specific model tool, preserving immutable snapshots and scoped cleanup. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/i18n` patch)
+
+### Performance
+
+- **contract:** add conversations.messages to APP_LARGE_RESULT_PROCEDURES for lean validation in production (`@nomi-ai/contract` patch)
 
 ### Maintenance
 

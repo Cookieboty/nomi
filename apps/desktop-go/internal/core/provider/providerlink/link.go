@@ -36,6 +36,7 @@ type Provider struct {
 	URLs     map[string]string `json:"urls"`
 	Key      string            `json:"key"`
 	Models   []string          `json:"models"`
+	Balance  map[string]any    `json:"balance,omitempty"`
 }
 
 // Manifest：`/.well-known/nomi-provider.json` 校验后的样子
@@ -45,6 +46,7 @@ type Manifest struct {
 	Homepage              string            `json:"homepage,omitempty"`
 	URLs                  map[string]string `json:"urls"`
 	Models                []string          `json:"models"`
+	Balance               map[string]any    `json:"balance,omitempty"`
 	AuthorizationEndpoint string            `json:"authorizationEndpoint"`
 	TokenEndpoint         string            `json:"tokenEndpoint"`
 }
@@ -241,13 +243,71 @@ func NormalizeProvider(raw any) Result[Provider] {
 	if key == "" {
 		return fail[Provider]("bad_key")
 	}
+	origins := make([]string, 0, len(urls))
+	for _, u := range urls {
+		origins = append(origins, u)
+	}
 	return ok(Provider{
 		Name:     name,
 		Homepage: CheckURL(o["homepage"]),
 		URLs:     urls,
 		Key:      key,
 		Models:   cleanModels(o["models"]),
+		Balance:  cleanBalance(o["balance"], origins),
 	})
+}
+
+func cleanBalance(raw any, allowedOrigins []string) map[string]any {
+	o, isObj := raw.(map[string]any)
+	if !isObj {
+		return nil
+	}
+	bu := CheckURL(o["url"])
+	if bu == "" {
+		return nil
+	}
+	originOK := false
+	for _, orig := range allowedOrigins {
+		if orig != "" && SameOrigin(bu, orig) {
+			originOK = true
+			break
+		}
+	}
+	if !originOK {
+		return nil
+	}
+	mode := strings.ToLower(strings.TrimFunc(strOf(o["mode"]), jsSpace))
+	if mode == "" {
+		mode = "field"
+	}
+	if mode != "field" && mode != "subtract" && mode != "deepseek" {
+		return nil
+	}
+	out := map[string]any{"url": bu, "mode": mode}
+	if m := strings.ToUpper(strings.TrimFunc(strOf(o["method"]), jsSpace)); m == "GET" || m == "POST" {
+		out["method"] = m
+	}
+	if a := strings.ToLower(strings.TrimFunc(strOf(o["auth"]), jsSpace)); a == "bearer" || a == "x-api-key" || a == "header" {
+		out["auth"] = a
+	}
+	if ah := strings.TrimFunc(strOf(o["authHeader"]), jsSpace); ah != "" {
+		out["authHeader"] = ah
+	}
+	for _, k := range []string{"valuePath", "totalPath", "usedPath", "currency", "currencyPath"} {
+		if v := strings.TrimFunc(strOf(o[k]), jsSpace); v != "" {
+			out[k] = v
+		}
+	}
+	if mode == "field" && out["valuePath"] == nil {
+		return nil
+	}
+	if mode == "subtract" && (out["totalPath"] == nil || out["usedPath"] == nil) {
+		return nil
+	}
+	if sc, ok := o["scale"].(float64); ok && sc > 0 {
+		out["scale"] = sc
+	}
+	return out
 }
 
 func decodeData(data string) (any, bool) {
@@ -359,12 +419,17 @@ func ParseManifest(raw any, issuer string) Result[Manifest] {
 		iu, _ := gwnet.ParseURL(issuer)
 		name = iu.Hostname()
 	}
+	origins := []string{issuer}
+	for _, u := range urls {
+		origins = append(origins, u)
+	}
 	return ok(Manifest{
 		Issuer:                issuer,
 		Name:                  name,
 		Homepage:              CheckURL(o["homepage"]),
 		URLs:                  urls,
 		Models:                cleanModels(o["models"]),
+		Balance:               cleanBalance(o["balance"], origins),
 		AuthorizationEndpoint: auth,
 		TokenEndpoint:         tok,
 	})
@@ -403,7 +468,17 @@ func ParseTokenResponse(raw any, m Manifest) Result[Provider] {
 	if name == "" {
 		name = m.Name
 	}
-	return ok(Provider{Name: name, Homepage: m.Homepage, URLs: urls, Key: key, Models: models})
+	bal := m.Balance
+	if v, has := o["balance"]; has {
+		origins := []string{m.Issuer}
+		for _, u := range urls {
+			origins = append(origins, u)
+		}
+		if cb := cleanBalance(v, origins); cb != nil {
+			bal = cb
+		}
+	}
+	return ok(Provider{Name: name, Homepage: m.Homepage, URLs: urls, Key: key, Models: models, Balance: bal})
 }
 
 // EncodeURIComponent 与 JS 的 encodeURIComponent 一致（两边拼出同一个串）

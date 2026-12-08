@@ -36,6 +36,8 @@ export interface ConversationTurn {
   persistsById?: boolean;
   /** 把先存的用户消息后面（这一轮的回复前）的内容按 id 写成一条用户消息（同 id 覆盖：不会多一条） */
   saveAfter?: (message: ChatMessage, afterId: string) => Promise<void>;
+  /** 按 id 把消息插在指定 `beforeId` 前面（例如发送前压缩将摘要插在已存用户消息前） */
+  saveBefore?: (message: ChatMessage, beforeId: string) => Promise<void>;
   /** 按 id 删掉一条（不存在的写错也忽略：删一条不存在的是空操作） */
   remove?: (id: string) => Promise<void>;
   /** 把已经交给这一轮的插入写进会话元信息（正常结束时清掉；中途重启后据此补成用户消息） */
@@ -62,6 +64,10 @@ function buildTurn(client: IPCClient, convoId: string | undefined): Conversation
     saveAfter:
       convoId && client.saveMessageAfterTo
         ? (message, afterId) => client.saveMessageAfterTo!(message, convoId!, afterId)
+        : undefined,
+    saveBefore:
+      convoId && client.saveMessageBeforeTo
+        ? (message, beforeId) => client.saveMessageBeforeTo!(message, convoId!, beforeId)
         : undefined,
     remove:
       convoId && client.removeMessageFrom

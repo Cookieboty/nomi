@@ -5925,6 +5925,65 @@ type ConversationsPutInput struct {
 	Preview  *string                   `json:"preview,omitempty"`
 }
 
+type ConversationsRemoveMessageInputMeta struct {
+	Id    string                     `json:"id"`
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConversationsRemoveMessageInputMeta) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConversationsRemoveMessageInputMeta
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConversationsRemoveMessageInputMeta(p)
+	return nil
+}
+
+func (x ConversationsRemoveMessageInputMeta) MarshalJSON() ([]byte, error) {
+	type plain ConversationsRemoveMessageInputMeta
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConversationsRemoveMessageInput struct {
+	Source    *string                              `json:"source,omitempty"`
+	Id        string                               `json:"id"`
+	MessageId string                               `json:"messageId"`
+	Meta      *ConversationsRemoveMessageInputMeta `json:"meta,omitempty"`
+	Preview   *string                              `json:"preview,omitempty"`
+}
+
 type ConversationsReplaceInputMeta struct {
 	Id    string                     `json:"id"`
 	Extra map[string]json.RawMessage `json:"-"`
@@ -9114,6 +9173,68 @@ func (x ConversationsStateOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type ConversationsUpsertMessageInputMeta struct {
+	Id    string                     `json:"id"`
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConversationsUpsertMessageInputMeta) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConversationsUpsertMessageInputMeta
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConversationsUpsertMessageInputMeta(p)
+	return nil
+}
+
+func (x ConversationsUpsertMessageInputMeta) MarshalJSON() ([]byte, error) {
+	type plain ConversationsUpsertMessageInputMeta
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConversationsUpsertMessageInput struct {
+	Source   *string                              `json:"source,omitempty"`
+	Id       string                               `json:"id"`
+	Message  any                                  `json:"message"`
+	AfterId  *string                              `json:"afterId,omitempty"`
+	BeforeId *string                              `json:"beforeId,omitempty"`
+	Meta     *ConversationsUpsertMessageInputMeta `json:"meta,omitempty"`
+	Preview  *string                              `json:"preview,omitempty"`
+	Max      *int64                               `json:"max,omitempty"`
 }
 
 type DelegateClearPinInput struct {
@@ -22145,6 +22266,387 @@ func (x GatewayDetectOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type GatewayDiscoverProvidersOutputItem struct {
+	Id            string                     `json:"id"`
+	DisplayName   string                     `json:"displayName"`
+	Client        string                     `json:"client"`
+	SourceFile    string                     `json:"sourceFile"`
+	SourceDetail  string                     `json:"sourceDetail"`
+	MatchedPreset *string                    `json:"matchedPreset,omitempty"`
+	MatchedName   *string                    `json:"matchedName,omitempty"`
+	Urls          map[string]string          `json:"urls"`
+	KeyMasked     string                     `json:"keyMasked"`
+	Models        []string                   `json:"models,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *GatewayDiscoverProvidersOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayDiscoverProvidersOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "displayName", "client", "sourceFile", "sourceDetail", "matchedPreset", "matchedName", "urls", "keyMasked", "models":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayDiscoverProvidersOutputItem(p)
+	return nil
+}
+
+func (x GatewayDiscoverProvidersOutputItem) MarshalJSON() ([]byte, error) {
+	type plain GatewayDiscoverProvidersOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type GatewayImportDiscoveredInput struct {
+	Id string `json:"id"`
+}
+
+type GatewayImportDiscoveredOutputKeysItem struct {
+	Id    string                     `json:"id"`
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputKeysItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayImportDiscoveredOutputKeysItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayImportDiscoveredOutputKeysItem(p)
+	return nil
+}
+
+func (x GatewayImportDiscoveredOutputKeysItem) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputKeysItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type GatewayImportDiscoveredOutputModelsItem struct {
+	Id    string                     `json:"id"`
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputModelsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayImportDiscoveredOutputModelsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayImportDiscoveredOutputModelsItem(p)
+	return nil
+}
+
+func (x GatewayImportDiscoveredOutputModelsItem) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputModelsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayImportDiscoveredOutputBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayImportDiscoveredOutputBalanceCacheStatus = string
+
+const (
+	GatewayImportDiscoveredOutputBalanceCacheStatusOk          GatewayImportDiscoveredOutputBalanceCacheStatus = "ok"
+	GatewayImportDiscoveredOutputBalanceCacheStatusUnsupported GatewayImportDiscoveredOutputBalanceCacheStatus = "unsupported"
+	GatewayImportDiscoveredOutputBalanceCacheStatusNoKey       GatewayImportDiscoveredOutputBalanceCacheStatus = "no_key"
+	GatewayImportDiscoveredOutputBalanceCacheStatusError       GatewayImportDiscoveredOutputBalanceCacheStatus = "error"
+)
+
+type GatewayImportDiscoveredOutputBalanceCache struct {
+	ProviderId string                                          `json:"providerId"`
+	Status     GatewayImportDiscoveredOutputBalanceCacheStatus `json:"status"`
+	Amount     *float64                                        `json:"amount,omitempty"`
+	Currency   *string                                         `json:"currency,omitempty"`
+	CheckedAt  float64                                         `json:"checkedAt"`
+	Error      *string                                         `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayImportDiscoveredOutputBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayImportDiscoveredOutputBalanceCache(p)
+	return nil
+}
+
+func (x GatewayImportDiscoveredOutputBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayImportDiscoveredOutputBalanceMethod 枚举：GET | POST
+type GatewayImportDiscoveredOutputBalanceMethod = string
+
+const (
+	GatewayImportDiscoveredOutputBalanceMethodGET  GatewayImportDiscoveredOutputBalanceMethod = "GET"
+	GatewayImportDiscoveredOutputBalanceMethodPOST GatewayImportDiscoveredOutputBalanceMethod = "POST"
+)
+
+// GatewayImportDiscoveredOutputBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayImportDiscoveredOutputBalanceAuth = string
+
+const (
+	GatewayImportDiscoveredOutputBalanceAuthBearer  GatewayImportDiscoveredOutputBalanceAuth = "bearer"
+	GatewayImportDiscoveredOutputBalanceAuthXApiKey GatewayImportDiscoveredOutputBalanceAuth = "x-api-key"
+	GatewayImportDiscoveredOutputBalanceAuthHeader  GatewayImportDiscoveredOutputBalanceAuth = "header"
+	GatewayImportDiscoveredOutputBalanceAuthNone    GatewayImportDiscoveredOutputBalanceAuth = "none"
+)
+
+// GatewayImportDiscoveredOutputBalanceMode 枚举：field | subtract | deepseek
+type GatewayImportDiscoveredOutputBalanceMode = string
+
+const (
+	GatewayImportDiscoveredOutputBalanceModeField    GatewayImportDiscoveredOutputBalanceMode = "field"
+	GatewayImportDiscoveredOutputBalanceModeSubtract GatewayImportDiscoveredOutputBalanceMode = "subtract"
+	GatewayImportDiscoveredOutputBalanceModeDeepseek GatewayImportDiscoveredOutputBalanceMode = "deepseek"
+)
+
+type GatewayImportDiscoveredOutputBalance struct {
+	Url          string                                      `json:"url"`
+	Method       *GatewayImportDiscoveredOutputBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayImportDiscoveredOutputBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                     `json:"authHeader,omitempty"`
+	Headers      map[string]string                           `json:"headers,omitempty"`
+	Mode         *GatewayImportDiscoveredOutputBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                     `json:"valuePath,omitempty"`
+	TotalPath    *string                                     `json:"totalPath,omitempty"`
+	UsedPath     *string                                     `json:"usedPath,omitempty"`
+	Currency     *string                                     `json:"currency,omitempty"`
+	CurrencyPath *string                                     `json:"currencyPath,omitempty"`
+	Scale        *float64                                    `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                  `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutputBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayImportDiscoveredOutputBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayImportDiscoveredOutputBalance(p)
+	return nil
+}
+
+func (x GatewayImportDiscoveredOutputBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutputBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type GatewayImportDiscoveredOutput struct {
+	Id               string                                     `json:"id"`
+	Name             string                                     `json:"name"`
+	Enabled          bool                                       `json:"enabled"`
+	Urls             map[string]string                          `json:"urls"`
+	Keys             []GatewayImportDiscoveredOutputKeysItem    `json:"keys"`
+	Models           []GatewayImportDiscoveredOutputModelsItem  `json:"models"`
+	BalanceSupported *bool                                      `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                    `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayImportDiscoveredOutputBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayImportDiscoveredOutputBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *GatewayImportDiscoveredOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayImportDiscoveredOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayImportDiscoveredOutput(p)
+	return nil
+}
+
+func (x GatewayImportDiscoveredOutput) MarshalJSON() ([]byte, error) {
+	type plain GatewayImportDiscoveredOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 // GatewayNomiContextInputRole 枚举：chat | agent-tools | summary
 type GatewayNomiContextInputRole = string
 
@@ -22318,14 +22820,173 @@ func (x GatewayPrivacyAddAllowOutputProvidersItemModelsItem) MarshalJSON() ([]by
 	return json.Marshal(m)
 }
 
+// GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatusOk          GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatusUnsupported GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatusNoKey       GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                      `json:"providerId"`
+	Status     GatewayPrivacyAddAllowOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                                    `json:"amount,omitempty"`
+	Currency   *string                                                     `json:"currency,omitempty"`
+	CheckedAt  float64                                                     `json:"checkedAt"`
+	Error      *string                                                     `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                                  `json:"-"`
+}
+
+func (x *GatewayPrivacyAddAllowOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyAddAllowOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyAddAllowOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayPrivacyAddAllowOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyAddAllowOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceMethodGET  GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod = "GET"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceMethodPOST GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceAuthBearer  GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = "bearer"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceAuthXApiKey GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceAuthHeader  GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = "header"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceAuthNone    GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayPrivacyAddAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeField    GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "field"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeSubtract GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "subtract"
+	GatewayPrivacyAddAllowOutputProvidersItemBalanceModeDeepseek GatewayPrivacyAddAllowOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayPrivacyAddAllowOutputProvidersItemBalance struct {
+	Url          string                                                  `json:"url"`
+	Method       *GatewayPrivacyAddAllowOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayPrivacyAddAllowOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                                 `json:"authHeader,omitempty"`
+	Headers      map[string]string                                       `json:"headers,omitempty"`
+	Mode         *GatewayPrivacyAddAllowOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                                 `json:"valuePath,omitempty"`
+	TotalPath    *string                                                 `json:"totalPath,omitempty"`
+	UsedPath     *string                                                 `json:"usedPath,omitempty"`
+	Currency     *string                                                 `json:"currency,omitempty"`
+	CurrencyPath *string                                                 `json:"currencyPath,omitempty"`
+	Scale        *float64                                                `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                              `json:"-"`
+}
+
+func (x *GatewayPrivacyAddAllowOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyAddAllowOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyAddAllowOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayPrivacyAddAllowOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyAddAllowOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayPrivacyAddAllowOutputProvidersItem struct {
-	Id      string                                                `json:"id"`
-	Name    string                                                `json:"name"`
-	Enabled bool                                                  `json:"enabled"`
-	Urls    map[string]string                                     `json:"urls"`
-	Keys    []GatewayPrivacyAddAllowOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayPrivacyAddAllowOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                            `json:"-"`
+	Id               string                                                 `json:"id"`
+	Name             string                                                 `json:"name"`
+	Enabled          bool                                                   `json:"enabled"`
+	Urls             map[string]string                                      `json:"urls"`
+	Keys             []GatewayPrivacyAddAllowOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayPrivacyAddAllowOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                                  `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                                `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayPrivacyAddAllowOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayPrivacyAddAllowOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                             `json:"-"`
 }
 
 func (x *GatewayPrivacyAddAllowOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -22341,7 +23002,7 @@ func (x *GatewayPrivacyAddAllowOutputProvidersItem) UnmarshalJSON(data []byte) e
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -22431,6 +23092,7 @@ type GatewayPrivacyAddAllowOutput struct {
 	Clients             map[string]GatewayPrivacyAddAllowOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                            `json:"allowedPrivateHosts"`
 	Port                float64                                             `json:"port"`
+	TodayRequests       *float64                                            `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                          `json:"-"`
 }
 
@@ -22447,7 +23109,7 @@ func (x *GatewayPrivacyAddAllowOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -22587,14 +23249,173 @@ func (x GatewayPrivacyAddSecretOutputProvidersItemModelsItem) MarshalJSON() ([]b
 	return json.Marshal(m)
 }
 
+// GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatusOk          GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatusUnsupported GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatusNoKey       GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                       `json:"providerId"`
+	Status     GatewayPrivacyAddSecretOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                                     `json:"amount,omitempty"`
+	Currency   *string                                                      `json:"currency,omitempty"`
+	CheckedAt  float64                                                      `json:"checkedAt"`
+	Error      *string                                                      `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                                   `json:"-"`
+}
+
+func (x *GatewayPrivacyAddSecretOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyAddSecretOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyAddSecretOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayPrivacyAddSecretOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyAddSecretOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceMethodGET  GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod = "GET"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceMethodPOST GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceAuthBearer  GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = "bearer"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceAuthXApiKey GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceAuthHeader  GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = "header"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceAuthNone    GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayPrivacyAddSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeField    GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "field"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeSubtract GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "subtract"
+	GatewayPrivacyAddSecretOutputProvidersItemBalanceModeDeepseek GatewayPrivacyAddSecretOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayPrivacyAddSecretOutputProvidersItemBalance struct {
+	Url          string                                                   `json:"url"`
+	Method       *GatewayPrivacyAddSecretOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayPrivacyAddSecretOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                                  `json:"authHeader,omitempty"`
+	Headers      map[string]string                                        `json:"headers,omitempty"`
+	Mode         *GatewayPrivacyAddSecretOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                                  `json:"valuePath,omitempty"`
+	TotalPath    *string                                                  `json:"totalPath,omitempty"`
+	UsedPath     *string                                                  `json:"usedPath,omitempty"`
+	Currency     *string                                                  `json:"currency,omitempty"`
+	CurrencyPath *string                                                  `json:"currencyPath,omitempty"`
+	Scale        *float64                                                 `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                               `json:"-"`
+}
+
+func (x *GatewayPrivacyAddSecretOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyAddSecretOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyAddSecretOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayPrivacyAddSecretOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyAddSecretOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayPrivacyAddSecretOutputProvidersItem struct {
-	Id      string                                                 `json:"id"`
-	Name    string                                                 `json:"name"`
-	Enabled bool                                                   `json:"enabled"`
-	Urls    map[string]string                                      `json:"urls"`
-	Keys    []GatewayPrivacyAddSecretOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayPrivacyAddSecretOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                             `json:"-"`
+	Id               string                                                  `json:"id"`
+	Name             string                                                  `json:"name"`
+	Enabled          bool                                                    `json:"enabled"`
+	Urls             map[string]string                                       `json:"urls"`
+	Keys             []GatewayPrivacyAddSecretOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayPrivacyAddSecretOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                                   `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                                 `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayPrivacyAddSecretOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayPrivacyAddSecretOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                              `json:"-"`
 }
 
 func (x *GatewayPrivacyAddSecretOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -22610,7 +23431,7 @@ func (x *GatewayPrivacyAddSecretOutputProvidersItem) UnmarshalJSON(data []byte) 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -22700,6 +23521,7 @@ type GatewayPrivacyAddSecretOutput struct {
 	Clients             map[string]GatewayPrivacyAddSecretOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                             `json:"allowedPrivateHosts"`
 	Port                float64                                              `json:"port"`
+	TodayRequests       *float64                                             `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                           `json:"-"`
 }
 
@@ -22716,7 +23538,7 @@ func (x *GatewayPrivacyAddSecretOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -23021,14 +23843,173 @@ func (x GatewayPrivacyRemoveAllowOutputProvidersItemModelsItem) MarshalJSON() ([
 	return json.Marshal(m)
 }
 
+// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatusOk          GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatusUnsupported GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatusNoKey       GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                         `json:"providerId"`
+	Status     GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                                       `json:"amount,omitempty"`
+	Currency   *string                                                        `json:"currency,omitempty"`
+	CheckedAt  float64                                                        `json:"checkedAt"`
+	Error      *string                                                        `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                                     `json:"-"`
+}
+
+func (x *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethodGET  GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod = "GET"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethodPOST GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuthBearer  GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = "bearer"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuthXApiKey GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuthHeader  GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = "header"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuthNone    GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeField    GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "field"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeSubtract GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "subtract"
+	GatewayPrivacyRemoveAllowOutputProvidersItemBalanceModeDeepseek GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayPrivacyRemoveAllowOutputProvidersItemBalance struct {
+	Url          string                                                     `json:"url"`
+	Method       *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                                    `json:"authHeader,omitempty"`
+	Headers      map[string]string                                          `json:"headers,omitempty"`
+	Mode         *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                                    `json:"valuePath,omitempty"`
+	TotalPath    *string                                                    `json:"totalPath,omitempty"`
+	UsedPath     *string                                                    `json:"usedPath,omitempty"`
+	Currency     *string                                                    `json:"currency,omitempty"`
+	CurrencyPath *string                                                    `json:"currencyPath,omitempty"`
+	Scale        *float64                                                   `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                                 `json:"-"`
+}
+
+func (x *GatewayPrivacyRemoveAllowOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyRemoveAllowOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayPrivacyRemoveAllowOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyRemoveAllowOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayPrivacyRemoveAllowOutputProvidersItem struct {
-	Id      string                                                   `json:"id"`
-	Name    string                                                   `json:"name"`
-	Enabled bool                                                     `json:"enabled"`
-	Urls    map[string]string                                        `json:"urls"`
-	Keys    []GatewayPrivacyRemoveAllowOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayPrivacyRemoveAllowOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                               `json:"-"`
+	Id               string                                                    `json:"id"`
+	Name             string                                                    `json:"name"`
+	Enabled          bool                                                      `json:"enabled"`
+	Urls             map[string]string                                         `json:"urls"`
+	Keys             []GatewayPrivacyRemoveAllowOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayPrivacyRemoveAllowOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                                     `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                                   `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayPrivacyRemoveAllowOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayPrivacyRemoveAllowOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                                `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveAllowOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -23044,7 +24025,7 @@ func (x *GatewayPrivacyRemoveAllowOutputProvidersItem) UnmarshalJSON(data []byte
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -23134,6 +24115,7 @@ type GatewayPrivacyRemoveAllowOutput struct {
 	Clients             map[string]GatewayPrivacyRemoveAllowOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                               `json:"allowedPrivateHosts"`
 	Port                float64                                                `json:"port"`
+	TodayRequests       *float64                                               `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                             `json:"-"`
 }
 
@@ -23150,7 +24132,7 @@ func (x *GatewayPrivacyRemoveAllowOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -23289,14 +24271,173 @@ func (x GatewayPrivacyRemoveSecretOutputProvidersItemModelsItem) MarshalJSON() (
 	return json.Marshal(m)
 }
 
+// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatusOk          GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatusUnsupported GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatusNoKey       GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatusError       GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                          `json:"providerId"`
+	Status     GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                                        `json:"amount,omitempty"`
+	Currency   *string                                                         `json:"currency,omitempty"`
+	CheckedAt  float64                                                         `json:"checkedAt"`
+	Error      *string                                                         `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                                      `json:"-"`
+}
+
+func (x *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethodGET  GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod = "GET"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethodPOST GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuthBearer  GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = "bearer"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuthXApiKey GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuthHeader  GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = "header"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuthNone    GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeField    GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "field"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeSubtract GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "subtract"
+	GatewayPrivacyRemoveSecretOutputProvidersItemBalanceModeDeepseek GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayPrivacyRemoveSecretOutputProvidersItemBalance struct {
+	Url          string                                                      `json:"url"`
+	Method       *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                                     `json:"authHeader,omitempty"`
+	Headers      map[string]string                                           `json:"headers,omitempty"`
+	Mode         *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                                     `json:"valuePath,omitempty"`
+	TotalPath    *string                                                     `json:"totalPath,omitempty"`
+	UsedPath     *string                                                     `json:"usedPath,omitempty"`
+	Currency     *string                                                     `json:"currency,omitempty"`
+	CurrencyPath *string                                                     `json:"currencyPath,omitempty"`
+	Scale        *float64                                                    `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                                  `json:"-"`
+}
+
+func (x *GatewayPrivacyRemoveSecretOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacyRemoveSecretOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayPrivacyRemoveSecretOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacyRemoveSecretOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayPrivacyRemoveSecretOutputProvidersItem struct {
-	Id      string                                                    `json:"id"`
-	Name    string                                                    `json:"name"`
-	Enabled bool                                                      `json:"enabled"`
-	Urls    map[string]string                                         `json:"urls"`
-	Keys    []GatewayPrivacyRemoveSecretOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayPrivacyRemoveSecretOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                                `json:"-"`
+	Id               string                                                     `json:"id"`
+	Name             string                                                     `json:"name"`
+	Enabled          bool                                                       `json:"enabled"`
+	Urls             map[string]string                                          `json:"urls"`
+	Keys             []GatewayPrivacyRemoveSecretOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayPrivacyRemoveSecretOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                                      `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                                    `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayPrivacyRemoveSecretOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayPrivacyRemoveSecretOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                                 `json:"-"`
 }
 
 func (x *GatewayPrivacyRemoveSecretOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -23312,7 +24453,7 @@ func (x *GatewayPrivacyRemoveSecretOutputProvidersItem) UnmarshalJSON(data []byt
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -23402,6 +24543,7 @@ type GatewayPrivacyRemoveSecretOutput struct {
 	Clients             map[string]GatewayPrivacyRemoveSecretOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                                `json:"allowedPrivateHosts"`
 	Port                float64                                                 `json:"port"`
+	TodayRequests       *float64                                                `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                              `json:"-"`
 }
 
@@ -23418,7 +24560,7 @@ func (x *GatewayPrivacyRemoveSecretOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -23558,14 +24700,173 @@ func (x GatewayPrivacySetActionOutputProvidersItemModelsItem) MarshalJSON() ([]b
 	return json.Marshal(m)
 }
 
+// GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatusOk          GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatusUnsupported GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatusNoKey       GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatusError       GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayPrivacySetActionOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                       `json:"providerId"`
+	Status     GatewayPrivacySetActionOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                                     `json:"amount,omitempty"`
+	Currency   *string                                                      `json:"currency,omitempty"`
+	CheckedAt  float64                                                      `json:"checkedAt"`
+	Error      *string                                                      `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                                   `json:"-"`
+}
+
+func (x *GatewayPrivacySetActionOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacySetActionOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacySetActionOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayPrivacySetActionOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacySetActionOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayPrivacySetActionOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayPrivacySetActionOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayPrivacySetActionOutputProvidersItemBalanceMethodGET  GatewayPrivacySetActionOutputProvidersItemBalanceMethod = "GET"
+	GatewayPrivacySetActionOutputProvidersItemBalanceMethodPOST GatewayPrivacySetActionOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayPrivacySetActionOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayPrivacySetActionOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayPrivacySetActionOutputProvidersItemBalanceAuthBearer  GatewayPrivacySetActionOutputProvidersItemBalanceAuth = "bearer"
+	GatewayPrivacySetActionOutputProvidersItemBalanceAuthXApiKey GatewayPrivacySetActionOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayPrivacySetActionOutputProvidersItemBalanceAuthHeader  GatewayPrivacySetActionOutputProvidersItemBalanceAuth = "header"
+	GatewayPrivacySetActionOutputProvidersItemBalanceAuthNone    GatewayPrivacySetActionOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayPrivacySetActionOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayPrivacySetActionOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayPrivacySetActionOutputProvidersItemBalanceModeField    GatewayPrivacySetActionOutputProvidersItemBalanceMode = "field"
+	GatewayPrivacySetActionOutputProvidersItemBalanceModeSubtract GatewayPrivacySetActionOutputProvidersItemBalanceMode = "subtract"
+	GatewayPrivacySetActionOutputProvidersItemBalanceModeDeepseek GatewayPrivacySetActionOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayPrivacySetActionOutputProvidersItemBalance struct {
+	Url          string                                                   `json:"url"`
+	Method       *GatewayPrivacySetActionOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayPrivacySetActionOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                                  `json:"authHeader,omitempty"`
+	Headers      map[string]string                                        `json:"headers,omitempty"`
+	Mode         *GatewayPrivacySetActionOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                                  `json:"valuePath,omitempty"`
+	TotalPath    *string                                                  `json:"totalPath,omitempty"`
+	UsedPath     *string                                                  `json:"usedPath,omitempty"`
+	Currency     *string                                                  `json:"currency,omitempty"`
+	CurrencyPath *string                                                  `json:"currencyPath,omitempty"`
+	Scale        *float64                                                 `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                               `json:"-"`
+}
+
+func (x *GatewayPrivacySetActionOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayPrivacySetActionOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayPrivacySetActionOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayPrivacySetActionOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayPrivacySetActionOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayPrivacySetActionOutputProvidersItem struct {
-	Id      string                                                 `json:"id"`
-	Name    string                                                 `json:"name"`
-	Enabled bool                                                   `json:"enabled"`
-	Urls    map[string]string                                      `json:"urls"`
-	Keys    []GatewayPrivacySetActionOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayPrivacySetActionOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                             `json:"-"`
+	Id               string                                                  `json:"id"`
+	Name             string                                                  `json:"name"`
+	Enabled          bool                                                    `json:"enabled"`
+	Urls             map[string]string                                       `json:"urls"`
+	Keys             []GatewayPrivacySetActionOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayPrivacySetActionOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                                   `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                                 `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayPrivacySetActionOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayPrivacySetActionOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                              `json:"-"`
 }
 
 func (x *GatewayPrivacySetActionOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -23581,7 +24882,7 @@ func (x *GatewayPrivacySetActionOutputProvidersItem) UnmarshalJSON(data []byte) 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -23671,6 +24972,7 @@ type GatewayPrivacySetActionOutput struct {
 	Clients             map[string]GatewayPrivacySetActionOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                             `json:"allowedPrivateHosts"`
 	Port                float64                                              `json:"port"`
+	TodayRequests       *float64                                             `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                           `json:"-"`
 }
 
@@ -23687,7 +24989,7 @@ func (x *GatewayPrivacySetActionOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -23701,6 +25003,77 @@ func (x *GatewayPrivacySetActionOutput) UnmarshalJSON(data []byte) error {
 
 func (x GatewayPrivacySetActionOutput) MarshalJSON() ([]byte, error) {
 	type plain GatewayPrivacySetActionOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type GatewayRefreshBalancesInput struct {
+	ProviderId *string `json:"providerId,omitempty"`
+	Force      *bool   `json:"force,omitempty"`
+}
+
+// GatewayRefreshBalancesOutputValueStatus 枚举：ok | unsupported | no_key | error
+type GatewayRefreshBalancesOutputValueStatus = string
+
+const (
+	GatewayRefreshBalancesOutputValueStatusOk          GatewayRefreshBalancesOutputValueStatus = "ok"
+	GatewayRefreshBalancesOutputValueStatusUnsupported GatewayRefreshBalancesOutputValueStatus = "unsupported"
+	GatewayRefreshBalancesOutputValueStatusNoKey       GatewayRefreshBalancesOutputValueStatus = "no_key"
+	GatewayRefreshBalancesOutputValueStatusError       GatewayRefreshBalancesOutputValueStatus = "error"
+)
+
+type GatewayRefreshBalancesOutputValue struct {
+	ProviderId string                                  `json:"providerId"`
+	Status     GatewayRefreshBalancesOutputValueStatus `json:"status"`
+	Amount     *float64                                `json:"amount,omitempty"`
+	Currency   *string                                 `json:"currency,omitempty"`
+	CheckedAt  float64                                 `json:"checkedAt"`
+	Error      *string                                 `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *GatewayRefreshBalancesOutputValue) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayRefreshBalancesOutputValue
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayRefreshBalancesOutputValue(p)
+	return nil
+}
+
+func (x GatewayRefreshBalancesOutputValue) MarshalJSON() ([]byte, error) {
+	type plain GatewayRefreshBalancesOutputValue
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -23913,14 +25286,173 @@ func (x GatewaySetOptionsOutputProvidersItemModelsItem) MarshalJSON() ([]byte, e
 	return json.Marshal(m)
 }
 
+// GatewaySetOptionsOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewaySetOptionsOutputProvidersItemBalanceCacheStatusOk          GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewaySetOptionsOutputProvidersItemBalanceCacheStatusUnsupported GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewaySetOptionsOutputProvidersItemBalanceCacheStatusNoKey       GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewaySetOptionsOutputProvidersItemBalanceCacheStatusError       GatewaySetOptionsOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewaySetOptionsOutputProvidersItemBalanceCache struct {
+	ProviderId string                                                 `json:"providerId"`
+	Status     GatewaySetOptionsOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                               `json:"amount,omitempty"`
+	Currency   *string                                                `json:"currency,omitempty"`
+	CheckedAt  float64                                                `json:"checkedAt"`
+	Error      *string                                                `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                             `json:"-"`
+}
+
+func (x *GatewaySetOptionsOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewaySetOptionsOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewaySetOptionsOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewaySetOptionsOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewaySetOptionsOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewaySetOptionsOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewaySetOptionsOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewaySetOptionsOutputProvidersItemBalanceMethodGET  GatewaySetOptionsOutputProvidersItemBalanceMethod = "GET"
+	GatewaySetOptionsOutputProvidersItemBalanceMethodPOST GatewaySetOptionsOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewaySetOptionsOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewaySetOptionsOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewaySetOptionsOutputProvidersItemBalanceAuthBearer  GatewaySetOptionsOutputProvidersItemBalanceAuth = "bearer"
+	GatewaySetOptionsOutputProvidersItemBalanceAuthXApiKey GatewaySetOptionsOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewaySetOptionsOutputProvidersItemBalanceAuthHeader  GatewaySetOptionsOutputProvidersItemBalanceAuth = "header"
+	GatewaySetOptionsOutputProvidersItemBalanceAuthNone    GatewaySetOptionsOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewaySetOptionsOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewaySetOptionsOutputProvidersItemBalanceMode = string
+
+const (
+	GatewaySetOptionsOutputProvidersItemBalanceModeField    GatewaySetOptionsOutputProvidersItemBalanceMode = "field"
+	GatewaySetOptionsOutputProvidersItemBalanceModeSubtract GatewaySetOptionsOutputProvidersItemBalanceMode = "subtract"
+	GatewaySetOptionsOutputProvidersItemBalanceModeDeepseek GatewaySetOptionsOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewaySetOptionsOutputProvidersItemBalance struct {
+	Url          string                                             `json:"url"`
+	Method       *GatewaySetOptionsOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewaySetOptionsOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                            `json:"authHeader,omitempty"`
+	Headers      map[string]string                                  `json:"headers,omitempty"`
+	Mode         *GatewaySetOptionsOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                            `json:"valuePath,omitempty"`
+	TotalPath    *string                                            `json:"totalPath,omitempty"`
+	UsedPath     *string                                            `json:"usedPath,omitempty"`
+	Currency     *string                                            `json:"currency,omitempty"`
+	CurrencyPath *string                                            `json:"currencyPath,omitempty"`
+	Scale        *float64                                           `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                         `json:"-"`
+}
+
+func (x *GatewaySetOptionsOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewaySetOptionsOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewaySetOptionsOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewaySetOptionsOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewaySetOptionsOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewaySetOptionsOutputProvidersItem struct {
-	Id      string                                           `json:"id"`
-	Name    string                                           `json:"name"`
-	Enabled bool                                             `json:"enabled"`
-	Urls    map[string]string                                `json:"urls"`
-	Keys    []GatewaySetOptionsOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewaySetOptionsOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                       `json:"-"`
+	Id               string                                            `json:"id"`
+	Name             string                                            `json:"name"`
+	Enabled          bool                                              `json:"enabled"`
+	Urls             map[string]string                                 `json:"urls"`
+	Keys             []GatewaySetOptionsOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewaySetOptionsOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                             `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                           `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewaySetOptionsOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewaySetOptionsOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                        `json:"-"`
 }
 
 func (x *GatewaySetOptionsOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -23936,7 +25468,7 @@ func (x *GatewaySetOptionsOutputProvidersItem) UnmarshalJSON(data []byte) error 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -24026,6 +25558,7 @@ type GatewaySetOptionsOutput struct {
 	Clients             map[string]GatewaySetOptionsOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                       `json:"allowedPrivateHosts"`
 	Port                float64                                        `json:"port"`
+	TodayRequests       *float64                                       `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                     `json:"-"`
 }
 
@@ -24042,7 +25575,7 @@ func (x *GatewaySetOptionsOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -24182,14 +25715,173 @@ func (x GatewayStateOutputProvidersItemModelsItem) MarshalJSON() ([]byte, error)
 	return json.Marshal(m)
 }
 
+// GatewayStateOutputProvidersItemBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayStateOutputProvidersItemBalanceCacheStatus = string
+
+const (
+	GatewayStateOutputProvidersItemBalanceCacheStatusOk          GatewayStateOutputProvidersItemBalanceCacheStatus = "ok"
+	GatewayStateOutputProvidersItemBalanceCacheStatusUnsupported GatewayStateOutputProvidersItemBalanceCacheStatus = "unsupported"
+	GatewayStateOutputProvidersItemBalanceCacheStatusNoKey       GatewayStateOutputProvidersItemBalanceCacheStatus = "no_key"
+	GatewayStateOutputProvidersItemBalanceCacheStatusError       GatewayStateOutputProvidersItemBalanceCacheStatus = "error"
+)
+
+type GatewayStateOutputProvidersItemBalanceCache struct {
+	ProviderId string                                            `json:"providerId"`
+	Status     GatewayStateOutputProvidersItemBalanceCacheStatus `json:"status"`
+	Amount     *float64                                          `json:"amount,omitempty"`
+	Currency   *string                                           `json:"currency,omitempty"`
+	CheckedAt  float64                                           `json:"checkedAt"`
+	Error      *string                                           `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                        `json:"-"`
+}
+
+func (x *GatewayStateOutputProvidersItemBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayStateOutputProvidersItemBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayStateOutputProvidersItemBalanceCache(p)
+	return nil
+}
+
+func (x GatewayStateOutputProvidersItemBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayStateOutputProvidersItemBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayStateOutputProvidersItemBalanceMethod 枚举：GET | POST
+type GatewayStateOutputProvidersItemBalanceMethod = string
+
+const (
+	GatewayStateOutputProvidersItemBalanceMethodGET  GatewayStateOutputProvidersItemBalanceMethod = "GET"
+	GatewayStateOutputProvidersItemBalanceMethodPOST GatewayStateOutputProvidersItemBalanceMethod = "POST"
+)
+
+// GatewayStateOutputProvidersItemBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayStateOutputProvidersItemBalanceAuth = string
+
+const (
+	GatewayStateOutputProvidersItemBalanceAuthBearer  GatewayStateOutputProvidersItemBalanceAuth = "bearer"
+	GatewayStateOutputProvidersItemBalanceAuthXApiKey GatewayStateOutputProvidersItemBalanceAuth = "x-api-key"
+	GatewayStateOutputProvidersItemBalanceAuthHeader  GatewayStateOutputProvidersItemBalanceAuth = "header"
+	GatewayStateOutputProvidersItemBalanceAuthNone    GatewayStateOutputProvidersItemBalanceAuth = "none"
+)
+
+// GatewayStateOutputProvidersItemBalanceMode 枚举：field | subtract | deepseek
+type GatewayStateOutputProvidersItemBalanceMode = string
+
+const (
+	GatewayStateOutputProvidersItemBalanceModeField    GatewayStateOutputProvidersItemBalanceMode = "field"
+	GatewayStateOutputProvidersItemBalanceModeSubtract GatewayStateOutputProvidersItemBalanceMode = "subtract"
+	GatewayStateOutputProvidersItemBalanceModeDeepseek GatewayStateOutputProvidersItemBalanceMode = "deepseek"
+)
+
+type GatewayStateOutputProvidersItemBalance struct {
+	Url          string                                        `json:"url"`
+	Method       *GatewayStateOutputProvidersItemBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayStateOutputProvidersItemBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                       `json:"authHeader,omitempty"`
+	Headers      map[string]string                             `json:"headers,omitempty"`
+	Mode         *GatewayStateOutputProvidersItemBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                       `json:"valuePath,omitempty"`
+	TotalPath    *string                                       `json:"totalPath,omitempty"`
+	UsedPath     *string                                       `json:"usedPath,omitempty"`
+	Currency     *string                                       `json:"currency,omitempty"`
+	CurrencyPath *string                                       `json:"currencyPath,omitempty"`
+	Scale        *float64                                      `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                    `json:"-"`
+}
+
+func (x *GatewayStateOutputProvidersItemBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayStateOutputProvidersItemBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayStateOutputProvidersItemBalance(p)
+	return nil
+}
+
+func (x GatewayStateOutputProvidersItemBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayStateOutputProvidersItemBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayStateOutputProvidersItem struct {
-	Id      string                                      `json:"id"`
-	Name    string                                      `json:"name"`
-	Enabled bool                                        `json:"enabled"`
-	Urls    map[string]string                           `json:"urls"`
-	Keys    []GatewayStateOutputProvidersItemKeysItem   `json:"keys"`
-	Models  []GatewayStateOutputProvidersItemModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage                  `json:"-"`
+	Id               string                                       `json:"id"`
+	Name             string                                       `json:"name"`
+	Enabled          bool                                         `json:"enabled"`
+	Urls             map[string]string                            `json:"urls"`
+	Keys             []GatewayStateOutputProvidersItemKeysItem    `json:"keys"`
+	Models           []GatewayStateOutputProvidersItemModelsItem  `json:"models"`
+	BalanceSupported *bool                                        `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                      `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayStateOutputProvidersItemBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayStateOutputProvidersItemBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage                   `json:"-"`
 }
 
 func (x *GatewayStateOutputProvidersItem) UnmarshalJSON(data []byte) error {
@@ -24205,7 +25897,7 @@ func (x *GatewayStateOutputProvidersItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -24295,6 +25987,7 @@ type GatewayStateOutput struct {
 	Clients             map[string]GatewayStateOutputClientsValue `json:"clients"`
 	AllowedPrivateHosts []string                                  `json:"allowedPrivateHosts"`
 	Port                float64                                   `json:"port"`
+	TodayRequests       *float64                                  `json:"todayRequests,omitempty"`
 	Extra               map[string]json.RawMessage                `json:"-"`
 }
 
@@ -24311,7 +26004,7 @@ func (x *GatewayStateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "providers", "clients", "allowedPrivateHosts", "port":
+			case "status", "providers", "clients", "allowedPrivateHosts", "port", "todayRequests":
 				delete(raw, k)
 			}
 		}
@@ -24460,6 +26153,214 @@ func (x *GatewayTerminalStateOutput) UnmarshalJSON(data []byte) error {
 
 func (x GatewayTerminalStateOutput) MarshalJSON() ([]byte, error) {
 	type plain GatewayTerminalStateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayTestBalanceInputBalanceMethod 枚举：GET | POST
+type GatewayTestBalanceInputBalanceMethod = string
+
+const (
+	GatewayTestBalanceInputBalanceMethodGET  GatewayTestBalanceInputBalanceMethod = "GET"
+	GatewayTestBalanceInputBalanceMethodPOST GatewayTestBalanceInputBalanceMethod = "POST"
+)
+
+// GatewayTestBalanceInputBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayTestBalanceInputBalanceAuth = string
+
+const (
+	GatewayTestBalanceInputBalanceAuthBearer  GatewayTestBalanceInputBalanceAuth = "bearer"
+	GatewayTestBalanceInputBalanceAuthXApiKey GatewayTestBalanceInputBalanceAuth = "x-api-key"
+	GatewayTestBalanceInputBalanceAuthHeader  GatewayTestBalanceInputBalanceAuth = "header"
+	GatewayTestBalanceInputBalanceAuthNone    GatewayTestBalanceInputBalanceAuth = "none"
+)
+
+// GatewayTestBalanceInputBalanceMode 枚举：field | subtract | deepseek
+type GatewayTestBalanceInputBalanceMode = string
+
+const (
+	GatewayTestBalanceInputBalanceModeField    GatewayTestBalanceInputBalanceMode = "field"
+	GatewayTestBalanceInputBalanceModeSubtract GatewayTestBalanceInputBalanceMode = "subtract"
+	GatewayTestBalanceInputBalanceModeDeepseek GatewayTestBalanceInputBalanceMode = "deepseek"
+)
+
+type GatewayTestBalanceInputBalance struct {
+	Url          string                                `json:"url"`
+	Method       *GatewayTestBalanceInputBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayTestBalanceInputBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                               `json:"authHeader,omitempty"`
+	Headers      map[string]string                     `json:"headers,omitempty"`
+	Mode         *GatewayTestBalanceInputBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                               `json:"valuePath,omitempty"`
+	TotalPath    *string                               `json:"totalPath,omitempty"`
+	UsedPath     *string                               `json:"usedPath,omitempty"`
+	Currency     *string                               `json:"currency,omitempty"`
+	CurrencyPath *string                               `json:"currencyPath,omitempty"`
+	Scale        *float64                              `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *GatewayTestBalanceInputBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayTestBalanceInputBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayTestBalanceInputBalance(p)
+	return nil
+}
+
+func (x GatewayTestBalanceInputBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayTestBalanceInputBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type GatewayTestBalanceInput struct {
+	ProviderId *string                        `json:"providerId,omitempty"`
+	Key        *string                        `json:"key,omitempty"`
+	Balance    GatewayTestBalanceInputBalance `json:"balance"`
+	Extra      map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *GatewayTestBalanceInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayTestBalanceInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "key", "balance":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayTestBalanceInput(p)
+	return nil
+}
+
+func (x GatewayTestBalanceInput) MarshalJSON() ([]byte, error) {
+	type plain GatewayTestBalanceInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayTestBalanceOutputStatus 枚举：ok | unsupported | no_key | error
+type GatewayTestBalanceOutputStatus = string
+
+const (
+	GatewayTestBalanceOutputStatusOk          GatewayTestBalanceOutputStatus = "ok"
+	GatewayTestBalanceOutputStatusUnsupported GatewayTestBalanceOutputStatus = "unsupported"
+	GatewayTestBalanceOutputStatusNoKey       GatewayTestBalanceOutputStatus = "no_key"
+	GatewayTestBalanceOutputStatusError       GatewayTestBalanceOutputStatus = "error"
+)
+
+type GatewayTestBalanceOutput struct {
+	ProviderId string                         `json:"providerId"`
+	Status     GatewayTestBalanceOutputStatus `json:"status"`
+	Amount     *float64                       `json:"amount,omitempty"`
+	Currency   *string                        `json:"currency,omitempty"`
+	CheckedAt  float64                        `json:"checkedAt"`
+	Error      *string                        `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *GatewayTestBalanceOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayTestBalanceOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayTestBalanceOutput(p)
+	return nil
+}
+
+func (x GatewayTestBalanceOutput) MarshalJSON() ([]byte, error) {
+	type plain GatewayTestBalanceOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -24723,6 +26624,95 @@ func (x GatewayUpsertProviderInputDetectedValue) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// GatewayUpsertProviderInputBalanceMethod 枚举：GET | POST
+type GatewayUpsertProviderInputBalanceMethod = string
+
+const (
+	GatewayUpsertProviderInputBalanceMethodGET  GatewayUpsertProviderInputBalanceMethod = "GET"
+	GatewayUpsertProviderInputBalanceMethodPOST GatewayUpsertProviderInputBalanceMethod = "POST"
+)
+
+// GatewayUpsertProviderInputBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayUpsertProviderInputBalanceAuth = string
+
+const (
+	GatewayUpsertProviderInputBalanceAuthBearer  GatewayUpsertProviderInputBalanceAuth = "bearer"
+	GatewayUpsertProviderInputBalanceAuthXApiKey GatewayUpsertProviderInputBalanceAuth = "x-api-key"
+	GatewayUpsertProviderInputBalanceAuthHeader  GatewayUpsertProviderInputBalanceAuth = "header"
+	GatewayUpsertProviderInputBalanceAuthNone    GatewayUpsertProviderInputBalanceAuth = "none"
+)
+
+// GatewayUpsertProviderInputBalanceMode 枚举：field | subtract | deepseek
+type GatewayUpsertProviderInputBalanceMode = string
+
+const (
+	GatewayUpsertProviderInputBalanceModeField    GatewayUpsertProviderInputBalanceMode = "field"
+	GatewayUpsertProviderInputBalanceModeSubtract GatewayUpsertProviderInputBalanceMode = "subtract"
+	GatewayUpsertProviderInputBalanceModeDeepseek GatewayUpsertProviderInputBalanceMode = "deepseek"
+)
+
+type GatewayUpsertProviderInputBalance struct {
+	Url          string                                   `json:"url"`
+	Method       *GatewayUpsertProviderInputBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayUpsertProviderInputBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                  `json:"authHeader,omitempty"`
+	Headers      map[string]string                        `json:"headers,omitempty"`
+	Mode         *GatewayUpsertProviderInputBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                  `json:"valuePath,omitempty"`
+	TotalPath    *string                                  `json:"totalPath,omitempty"`
+	UsedPath     *string                                  `json:"usedPath,omitempty"`
+	Currency     *string                                  `json:"currency,omitempty"`
+	CurrencyPath *string                                  `json:"currencyPath,omitempty"`
+	Scale        *float64                                 `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *GatewayUpsertProviderInputBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayUpsertProviderInputBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayUpsertProviderInputBalance(p)
+	return nil
+}
+
+func (x GatewayUpsertProviderInputBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayUpsertProviderInputBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayUpsertProviderInput struct {
 	Id        *string                                            `json:"id,omitempty"`
 	Name      string                                             `json:"name"`
@@ -24737,6 +26727,7 @@ type GatewayUpsertProviderInput struct {
 	UserAgent *string                                            `json:"userAgent,omitempty"`
 	Detected  map[string]GatewayUpsertProviderInputDetectedValue `json:"detected,omitempty"`
 	Quirks    any                                                `json:"quirks,omitempty"`
+	Balance   *GatewayUpsertProviderInputBalance                 `json:"balance,omitempty"`
 	Extra     map[string]json.RawMessage                         `json:"-"`
 }
 
@@ -24753,7 +26744,7 @@ func (x *GatewayUpsertProviderInput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "presetId", "enabled", "urls", "newKeys", "keys", "models", "modelMap", "headers", "userAgent", "detected", "quirks":
+			case "id", "name", "presetId", "enabled", "urls", "newKeys", "keys", "models", "modelMap", "headers", "userAgent", "detected", "quirks", "balance":
 				delete(raw, k)
 			}
 		}
@@ -24888,14 +26879,173 @@ func (x GatewayUpsertProviderOutputModelsItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// GatewayUpsertProviderOutputBalanceCacheStatus 枚举：ok | unsupported | no_key | error
+type GatewayUpsertProviderOutputBalanceCacheStatus = string
+
+const (
+	GatewayUpsertProviderOutputBalanceCacheStatusOk          GatewayUpsertProviderOutputBalanceCacheStatus = "ok"
+	GatewayUpsertProviderOutputBalanceCacheStatusUnsupported GatewayUpsertProviderOutputBalanceCacheStatus = "unsupported"
+	GatewayUpsertProviderOutputBalanceCacheStatusNoKey       GatewayUpsertProviderOutputBalanceCacheStatus = "no_key"
+	GatewayUpsertProviderOutputBalanceCacheStatusError       GatewayUpsertProviderOutputBalanceCacheStatus = "error"
+)
+
+type GatewayUpsertProviderOutputBalanceCache struct {
+	ProviderId string                                        `json:"providerId"`
+	Status     GatewayUpsertProviderOutputBalanceCacheStatus `json:"status"`
+	Amount     *float64                                      `json:"amount,omitempty"`
+	Currency   *string                                       `json:"currency,omitempty"`
+	CheckedAt  float64                                       `json:"checkedAt"`
+	Error      *string                                       `json:"error,omitempty"`
+	Extra      map[string]json.RawMessage                    `json:"-"`
+}
+
+func (x *GatewayUpsertProviderOutputBalanceCache) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayUpsertProviderOutputBalanceCache
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "providerId", "status", "amount", "currency", "checkedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayUpsertProviderOutputBalanceCache(p)
+	return nil
+}
+
+func (x GatewayUpsertProviderOutputBalanceCache) MarshalJSON() ([]byte, error) {
+	type plain GatewayUpsertProviderOutputBalanceCache
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// GatewayUpsertProviderOutputBalanceMethod 枚举：GET | POST
+type GatewayUpsertProviderOutputBalanceMethod = string
+
+const (
+	GatewayUpsertProviderOutputBalanceMethodGET  GatewayUpsertProviderOutputBalanceMethod = "GET"
+	GatewayUpsertProviderOutputBalanceMethodPOST GatewayUpsertProviderOutputBalanceMethod = "POST"
+)
+
+// GatewayUpsertProviderOutputBalanceAuth 枚举：bearer | x-api-key | header | none
+type GatewayUpsertProviderOutputBalanceAuth = string
+
+const (
+	GatewayUpsertProviderOutputBalanceAuthBearer  GatewayUpsertProviderOutputBalanceAuth = "bearer"
+	GatewayUpsertProviderOutputBalanceAuthXApiKey GatewayUpsertProviderOutputBalanceAuth = "x-api-key"
+	GatewayUpsertProviderOutputBalanceAuthHeader  GatewayUpsertProviderOutputBalanceAuth = "header"
+	GatewayUpsertProviderOutputBalanceAuthNone    GatewayUpsertProviderOutputBalanceAuth = "none"
+)
+
+// GatewayUpsertProviderOutputBalanceMode 枚举：field | subtract | deepseek
+type GatewayUpsertProviderOutputBalanceMode = string
+
+const (
+	GatewayUpsertProviderOutputBalanceModeField    GatewayUpsertProviderOutputBalanceMode = "field"
+	GatewayUpsertProviderOutputBalanceModeSubtract GatewayUpsertProviderOutputBalanceMode = "subtract"
+	GatewayUpsertProviderOutputBalanceModeDeepseek GatewayUpsertProviderOutputBalanceMode = "deepseek"
+)
+
+type GatewayUpsertProviderOutputBalance struct {
+	Url          string                                    `json:"url"`
+	Method       *GatewayUpsertProviderOutputBalanceMethod `json:"method,omitempty"`
+	Auth         *GatewayUpsertProviderOutputBalanceAuth   `json:"auth,omitempty"`
+	AuthHeader   *string                                   `json:"authHeader,omitempty"`
+	Headers      map[string]string                         `json:"headers,omitempty"`
+	Mode         *GatewayUpsertProviderOutputBalanceMode   `json:"mode,omitempty"`
+	ValuePath    *string                                   `json:"valuePath,omitempty"`
+	TotalPath    *string                                   `json:"totalPath,omitempty"`
+	UsedPath     *string                                   `json:"usedPath,omitempty"`
+	Currency     *string                                   `json:"currency,omitempty"`
+	CurrencyPath *string                                   `json:"currencyPath,omitempty"`
+	Scale        *float64                                  `json:"scale,omitempty"`
+	Extra        map[string]json.RawMessage                `json:"-"`
+}
+
+func (x *GatewayUpsertProviderOutputBalance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain GatewayUpsertProviderOutputBalance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "url", "method", "auth", "authHeader", "headers", "mode", "valuePath", "totalPath", "usedPath", "currency", "currencyPath", "scale":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = GatewayUpsertProviderOutputBalance(p)
+	return nil
+}
+
+func (x GatewayUpsertProviderOutputBalance) MarshalJSON() ([]byte, error) {
+	type plain GatewayUpsertProviderOutputBalance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type GatewayUpsertProviderOutput struct {
-	Id      string                                  `json:"id"`
-	Name    string                                  `json:"name"`
-	Enabled bool                                    `json:"enabled"`
-	Urls    map[string]string                       `json:"urls"`
-	Keys    []GatewayUpsertProviderOutputKeysItem   `json:"keys"`
-	Models  []GatewayUpsertProviderOutputModelsItem `json:"models"`
-	Extra   map[string]json.RawMessage              `json:"-"`
+	Id               string                                   `json:"id"`
+	Name             string                                   `json:"name"`
+	Enabled          bool                                     `json:"enabled"`
+	Urls             map[string]string                        `json:"urls"`
+	Keys             []GatewayUpsertProviderOutputKeysItem    `json:"keys"`
+	Models           []GatewayUpsertProviderOutputModelsItem  `json:"models"`
+	BalanceSupported *bool                                    `json:"balanceSupported,omitempty"`
+	BalanceSource    *string                                  `json:"balanceSource,omitempty"`
+	BalanceCache     *GatewayUpsertProviderOutputBalanceCache `json:"balanceCache,omitempty"`
+	Balance          *GatewayUpsertProviderOutputBalance      `json:"balance,omitempty"`
+	Extra            map[string]json.RawMessage               `json:"-"`
 }
 
 func (x *GatewayUpsertProviderOutput) UnmarshalJSON(data []byte) error {
@@ -24911,7 +27061,7 @@ func (x *GatewayUpsertProviderOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "enabled", "urls", "keys", "models":
+			case "id", "name", "enabled", "urls", "keys", "models", "balanceSupported", "balanceSource", "balanceCache", "balance":
 				delete(raw, k)
 			}
 		}
@@ -64797,6 +66947,10 @@ type ConversationsMessagesOutputT = ConversationsMessagesOutput
 type ConversationsPutInputT = ConversationsPutInput
 type ConversationsPutOutputT = any
 
+// ConversationsRemoveMessageInputT 是 conversations.removeMessage 的入参
+type ConversationsRemoveMessageInputT = ConversationsRemoveMessageInput
+type ConversationsRemoveMessageOutputT = any
+
 // ConversationsReplaceInputT 是 conversations.replace 的入参
 type ConversationsReplaceInputT = ConversationsReplaceInput
 type ConversationsReplaceOutputT = any
@@ -64864,6 +67018,10 @@ type ConversationsSetPointersOutputT = any
 // ConversationsStateInputT 是 conversations.state 的入参
 type ConversationsStateInputT = any
 type ConversationsStateOutputT = ConversationsStateOutput
+
+// ConversationsUpsertMessageInputT 是 conversations.upsertMessage 的入参
+type ConversationsUpsertMessageInputT = ConversationsUpsertMessageInput
+type ConversationsUpsertMessageOutputT = any
 
 // DelegateClearPinInputT 是 delegate.clearPin 的入参
 type DelegateClearPinInputT = DelegateClearPinInput
@@ -65161,6 +67319,14 @@ type GatewayConfirmPrivateHostOutputT = any
 type GatewayDetectInputT = GatewayDetectInput
 type GatewayDetectOutputT = GatewayDetectOutput
 
+// GatewayDiscoverProvidersInputT 是 gateway.discoverProviders 的入参
+type GatewayDiscoverProvidersInputT = any
+type GatewayDiscoverProvidersOutputT = []GatewayDiscoverProvidersOutputItem
+
+// GatewayImportDiscoveredInputT 是 gateway.importDiscovered 的入参
+type GatewayImportDiscoveredInputT = GatewayImportDiscoveredInput
+type GatewayImportDiscoveredOutputT = GatewayImportDiscoveredOutput
+
 // GatewayNomiContextInputT 是 gateway.nomiContext 的入参
 type GatewayNomiContextInputT = GatewayNomiContextInput
 type GatewayNomiContextOutputT = *GatewayNomiContextOutput
@@ -65196,6 +67362,10 @@ type GatewayPrivacyRemoveSecretOutputT = GatewayPrivacyRemoveSecretOutput
 // GatewayPrivacySetActionInputT 是 gateway.privacySetAction 的入参
 type GatewayPrivacySetActionInputT = GatewayPrivacySetActionInput
 type GatewayPrivacySetActionOutputT = GatewayPrivacySetActionOutput
+
+// GatewayRefreshBalancesInputT 是 gateway.refreshBalances 的入参
+type GatewayRefreshBalancesInputT = GatewayRefreshBalancesInput
+type GatewayRefreshBalancesOutputT = map[string]GatewayRefreshBalancesOutputValue
 
 // GatewayRemoveProviderInputT 是 gateway.removeProvider 的入参
 type GatewayRemoveProviderInputT = GatewayRemoveProviderInput
@@ -65236,6 +67406,10 @@ type GatewayTerminalSetOutputT = GatewayTerminalSetOutput
 // GatewayTerminalStateInputT 是 gateway.terminalState 的入参
 type GatewayTerminalStateInputT = any
 type GatewayTerminalStateOutputT = GatewayTerminalStateOutput
+
+// GatewayTestBalanceInputT 是 gateway.testBalance 的入参
+type GatewayTestBalanceInputT = GatewayTestBalanceInput
+type GatewayTestBalanceOutputT = GatewayTestBalanceOutput
 
 // GatewayUpsertProviderInputT 是 gateway.upsertProvider 的入参
 type GatewayUpsertProviderInputT = GatewayUpsertProviderInput

@@ -26,16 +26,24 @@ function deferred<T>() {
 }
 
 function fakeClient() {
-  // 摘要走 chat.sendMessage({ role: 'summary' })：这里把它挂住，模拟压缩要跑几十秒
+  // 摘要走 chat.stream({ role: 'summary' })：这里把它挂住，模拟压缩要跑几十秒
   const summarizeGate = deferred<{ content: string }>();
-  const sendMessage = vi.fn(() => summarizeGate.promise);
+  const summarizeStream = vi.fn(() =>
+    (async function* () {
+      const res = await summarizeGate.promise;
+      yield { type: 'delta', content: res.content };
+      yield { type: 'done' };
+    })(),
+  );
+  const sendMessage = vi.fn(async () => ({ content: '标题' }));
   const chat = {
     agentStream() {
       return (async function* () {
         yield { type: 'delta', content: 'ok' };
       })();
     },
-    stream() {
+    stream(opts?: { role?: string }) {
+      if (opts?.role === 'summary') return summarizeStream();
       throw new Error('stream() should not be used when agentStream exists');
     },
     sendMessage,
@@ -46,7 +54,7 @@ function fakeClient() {
     memory: { userProfile: { get: () => undefined, set: vi.fn() } },
     dispose: vi.fn(),
   };
-  return { client: client as unknown as ClientAIClient, sendMessage, summarizeGate };
+  return { client: client as unknown as ClientAIClient, summarizeStream, summarizeGate };
 }
 
 function mount(client: ClientAIClient) {
@@ -118,7 +126,7 @@ describe('压缩期间用户消息先上屏', () => {
     });
 
     // 压缩真的在跑（摘要模型还没回），而那句话已经上屏
-    expect(f.sendMessage).toHaveBeenCalledTimes(1);
+    expect(f.summarizeStream).toHaveBeenCalledTimes(1);
     expect(ref.api.state.messages.map((m) => m.content).at(-1)).toBe('压缩时发的话');
     expect(ref.api.state.messages.map((m) => m.role)).toContain('user');
     expect(ref.api.state.isLoading).toBe(true);

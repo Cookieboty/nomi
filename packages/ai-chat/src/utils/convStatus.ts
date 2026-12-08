@@ -78,7 +78,11 @@ export function deriveStatus(args: {
       ...(st.text ? { detail: st.text } : {}),
     };
   if (st?.kind === 'compact')
-    return { kind: 'compact', label: t('ui.usage-tools.compacting-context') };
+    return {
+      kind: 'compact',
+      label: t('ui.usage-tools.compacting-context'),
+      ...(st.text ? { detail: st.text } : {}),
+    };
   if (st?.kind === 'retry')
     return {
       kind: 'retry',

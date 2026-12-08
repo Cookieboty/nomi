@@ -1,8 +1,10 @@
 package contract_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -308,5 +310,69 @@ func TestWSStalledClientDoesNotBlockEmitOrHealthyClient(t *testing.T) {
 		if _, _, err := stalled.Read(drainCtx); err != nil {
 			break
 		}
+	}
+}
+
+// syncLogBuf：给 log.SetOutput 用的线程安全缓冲（WS 服务端在别的 goroutine 写日志）。
+type syncLogBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (w *syncLogBuf) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+func (w *syncLogBuf) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.String()
+}
+
+// 单帧超过 ReadLimit 时记录 [ws] read failed 日志并关闭连接，便于现场排查
+func TestWSReadLimitLogsAndCloses(t *testing.T) {
+	var buf syncLogBuf
+	oldWriter := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(oldWriter) })
+
+	r := contract.NewRouter()
+	procs.Install(r)
+	s := &contract.WSServer{
+		Router:       r,
+		Origins:      map[string]bool{testOrigin: true},
+		PingInterval: -1,
+		ReadLimit:    256,
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	tok, revoke := s.Issue("chat")
+	t.Cleanup(revoke)
+	c, code := dial(t, s, testOrigin, tok, "chat")
+	if c == nil {
+		t.Fatalf("dial failed: %d", code)
+	}
+	defer c.CloseNow()
+
+	oversized := `{"t":"req","id":"big","kind":"call","name":"meta.version","input":{"pad":"` + strings.Repeat("a", 512) + `"}}`
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = c.Write(ctx, websocket.MessageText, []byte(oversized))
+	if _, _, err := c.Read(ctx); err == nil {
+		t.Fatal("expected connection close on oversized frame")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		got := buf.String()
+		if strings.Contains(got, "[ws] read failed (surface=chat):") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected [ws] read failed log, got %q", got)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

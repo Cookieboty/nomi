@@ -1,10 +1,11 @@
 import { createLogger } from '@nomi-ai/ui';
 
 import type { ChatMessage } from '../../types/chat';
-import type {
-  ConversationKernel,
-  ConversationMeta,
-  ConversationSnapshot,
+import {
+  applyUpsertMessageToList,
+  type ConversationKernel,
+  type ConversationMeta,
+  type ConversationSnapshot,
 } from '../conversationKernel';
 import { splitFileAttachments } from '../fileAttachments';
 
@@ -263,6 +264,69 @@ export class ConversationMessageSync {
     }
   }
 
+  private updateDisplayCacheAfterSingleMutation(
+    id: string,
+    nextRaw: ChatMessage[],
+    countDelta: number,
+  ): { preview?: string } {
+    const maxMessages = this.host.getMaxMessages();
+    const bounded = this.host.kernel
+      ? boundDisplayMessages(nextRaw, {
+          maxCount: Math.min(DISPLAY_SESSION_LIMIT, maxMessages),
+        })
+      : { messages: nextRaw.slice(-maxMessages), dropped: 0, slimmed: false };
+    if (bounded.dropped > 0) this.earlier.set(id, true);
+    const next = bounded.messages;
+    this.host.cache.remember(id, next, approxChars(next));
+    if (this.hasEarlier(id)) {
+      this.host.setCount(
+        id,
+        Math.max(0, Math.max(this.host.getCount(id) + countDelta, next.length)),
+      );
+    } else {
+      this.host.setCount(id, next.length);
+    }
+    return this.host.updatePreview(id, next);
+  }
+
+  private enqueueSingleUpsert(
+    id: string,
+    message: ChatMessage,
+    cached: readonly ChatMessage[] | undefined,
+    opts?: { afterId?: string; beforeId?: string; updateMeta?: boolean },
+  ): void {
+    const maxMessages = this.host.getMaxMessages();
+    let preview: { preview?: string };
+    if (cached) {
+      const same = (m: ChatMessage) => m.id === message.id && m.role === message.role;
+      const existed = Boolean(message.id && cached.some(same));
+      const displayMsg = this.host.kernel ? slimChatMessageForDisplay(message) : message;
+      const merged = applyUpsertMessageToList(cached, displayMsg, {
+        afterId: opts?.afterId,
+        beforeId: opts?.beforeId,
+      });
+      preview = this.updateDisplayCacheAfterSingleMutation(id, merged, existed ? 0 : 1);
+    } else {
+      this.host.setCount(id, Math.min(maxMessages, this.host.getCount(id) + 1));
+      preview =
+        opts?.updateMeta && !this.host.hasPreview(id) && message.role === 'user'
+          ? this.host.updatePreview(id, [message])
+          : {};
+    }
+    const meta = opts?.updateMeta ? this.host.touchMeta(id, message) : this.host.getMeta(id);
+    this.bump(id);
+    this.host.queue.enqueue({
+      kind: 'upsert',
+      id,
+      message,
+      ...(opts?.afterId ? { afterId: opts.afterId } : {}),
+      ...(opts?.beforeId ? { beforeId: opts.beforeId } : {}),
+      ...(meta ? { meta } : {}),
+      ...preview,
+      max: maxMessages,
+    });
+  }
+
   async upsert(message: ChatMessage, id: string): Promise<void> {
     this.host.assertWritable(id);
     const cached = await this.cachedOrLoaded(id);
@@ -273,7 +337,12 @@ export class ConversationMessageSync {
       this.writeAppend(message, id, false);
       return;
     }
-    // 有内核时必须先拉完整历史再做整份 replace，避免用瘦身/截断后的缓存覆盖掉 steps 与更早历史。
+    // 内核支持单条增量 upsertMessage 时直接原地修改并入队 1 条消息，不再触发整包 replace！
+    if (this.host.kernel?.upsertMessage) {
+      this.enqueueSingleUpsert(id, message, cached, { updateMeta: true });
+      return;
+    }
+    // 旧内核 / 测试桩兜底：先拉完整历史再做整份 replace
     const base = this.host.kernel ? await this.loadFullForMutation(id) : cached;
     if (!base || !this.host.getMeta(id)) return;
     this.writeReplace(id, [...base.filter((m) => !same(m)), message], true);
@@ -288,6 +357,10 @@ export class ConversationMessageSync {
       this.writeAppend(message, id, true);
       return;
     }
+    if (this.host.kernel?.upsertMessage) {
+      this.enqueueSingleUpsert(id, message, cached, { afterId, updateMeta: false });
+      return;
+    }
     if (!this.host.kernel) {
       this.writeReplace(id, plan.messages, false);
       return;
@@ -297,6 +370,23 @@ export class ConversationMessageSync {
     const fullPlan = computeUpsertAfter(full, message, afterId);
     if (fullPlan.mode === 'append') this.writeAppend(message, id, true);
     else this.writeReplace(id, fullPlan.messages, false);
+  }
+
+  async upsertBefore(message: ChatMessage, id: string, beforeId: string): Promise<void> {
+    this.host.assertWritable(id);
+    const cached = await this.cachedOrLoaded(id);
+    if (!cached || !this.host.getMeta(id)) return;
+    if (this.host.kernel?.upsertMessage) {
+      this.enqueueSingleUpsert(id, message, cached, { beforeId, updateMeta: false });
+      return;
+    }
+    if (!this.host.kernel) {
+      this.writeReplace(id, applyUpsertMessageToList(cached, message, { beforeId }), false);
+      return;
+    }
+    const full = await this.loadFullForMutation(id);
+    if (!full || !this.host.getMeta(id)) return;
+    this.writeReplace(id, applyUpsertMessageToList(full, message, { beforeId }), false);
   }
 
   async removeMessage(messageId: string, id: string): Promise<void> {
@@ -309,6 +399,21 @@ export class ConversationMessageSync {
       return;
     }
     if (!this.hasEarlier(id) && !cached.some((m) => m.id === messageId)) return;
+    if (this.host.kernel.removeMessage) {
+      const next = cached.filter((m) => m.id !== messageId);
+      const removedDelta = next.length - cached.length;
+      const preview = this.updateDisplayCacheAfterSingleMutation(id, next, removedDelta);
+      const meta = this.host.getMeta(id);
+      this.bump(id);
+      this.host.queue.enqueue({
+        kind: 'remove',
+        id,
+        messageId,
+        ...(meta ? { meta } : {}),
+        ...preview,
+      });
+      return;
+    }
     const full = await this.loadFullForMutation(id);
     if (!full || !this.host.getMeta(id)) return;
     const next = full.filter((m) => m.id !== messageId);

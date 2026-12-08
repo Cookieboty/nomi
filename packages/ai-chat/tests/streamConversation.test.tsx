@@ -8,7 +8,7 @@ import { AiChatContextProvider, useAiChat } from '../src/contexts/AiChatContext'
 import { selectBusyHere, selectStreamingHere } from '../src/contexts/aiChatStore';
 import { INTERRUPTED_REPLY_PREFIX } from '../src/contexts/chatTurn';
 import { bindNextDelegateConversation, setNextDelegate } from '../src/services/delegateClient';
-import { type SdkIPCClient } from '../src/services/IPCClient';
+import { SdkIPCClient } from '../src/services/IPCClient';
 import { nomiLive, settledNomiMessages } from '../src/utils/convAdapters';
 
 import type { ApiMockState } from './helpers/knowledgeApi';
@@ -729,5 +729,41 @@ describe('/agent 钉住后的发送', () => {
     expect(assistant?.content ?? '').toBe('');
     expect(assistant?.error).toContain('没有派出去');
     expect(ref.api.state.messages.find((m) => m.role === 'user')?.delegateTo).toBeUndefined();
+  });
+
+  it('SdkIPCClient.summarize 优先走 chat.stream({ role: summary }) 并在无 stream 时回退 sendMessage', async () => {
+    const streamCalls: unknown[] = [];
+    const sendCalls: unknown[] = [];
+    const ipc = new SdkIPCClient({
+      chat: {
+        stream(opts: unknown) {
+          streamCalls.push(opts);
+          return (async function* () {
+            yield { type: 'delta', content: '摘要前段 ' };
+            yield { type: 'delta', content: '摘要后段' };
+            yield { type: 'done' };
+          })();
+        },
+        sendMessage: vi.fn(),
+        abort: vi.fn(),
+      },
+      memory: { userProfile: { get: () => undefined, set: vi.fn() } },
+    } as unknown as ClientAIClient);
+    const out = await ipc.summarize([{ role: 'user', content: 'hi' }]);
+    expect(out).toBe('摘要前段 摘要后段');
+    expect(streamCalls[0]).toMatchObject({ role: 'summary' });
+
+    const fallbackIpc = new SdkIPCClient({
+      chat: {
+        sendMessage: async (opts: unknown) => {
+          sendCalls.push(opts);
+          return { content: '  FALLBACK  ' };
+        },
+        abort: vi.fn(),
+      },
+      memory: { userProfile: { get: () => undefined, set: vi.fn() } },
+    } as unknown as ClientAIClient);
+    expect(await fallbackIpc.summarize([{ role: 'user', content: 'hi' }])).toBe('FALLBACK');
+    expect(sendCalls[0]).toMatchObject({ role: 'summary' });
   });
 });

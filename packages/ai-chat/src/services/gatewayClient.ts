@@ -9,6 +9,47 @@ import type { NomiContextInfo } from './compaction';
 export type Wire = 'messages' | 'responses' | 'chat' | 'gemini';
 export type ClientId = 'nomi' | BuiltinCliId;
 
+export type BalanceMethod = 'GET' | 'POST';
+export type BalanceAuth = 'bearer' | 'x-api-key' | 'header' | 'none';
+export type BalanceMode = 'field' | 'subtract' | 'deepseek';
+
+export interface BalanceSpec {
+  url: string;
+  method?: BalanceMethod;
+  auth?: BalanceAuth;
+  authHeader?: string;
+  headers?: Record<string, string>;
+  mode?: BalanceMode;
+  valuePath?: string;
+  totalPath?: string;
+  usedPath?: string;
+  currency?: string;
+  currencyPath?: string;
+  scale?: number;
+}
+
+export interface BalanceResult {
+  providerId: string;
+  status: 'ok' | 'unsupported' | 'no_key' | 'error';
+  amount?: number;
+  currency?: string;
+  checkedAt: number;
+  error?: string;
+}
+
+export interface DiscoveredProvider {
+  id: string;
+  displayName: string;
+  client: string;
+  sourceFile: string;
+  sourceDetail: string;
+  matchedPreset?: string;
+  matchedName?: string;
+  urls: Partial<Record<Wire, string>>;
+  keyMasked: string;
+  models?: string[];
+}
+
 /** 网关的重连 / 换供应商通知（同一家重连时 provider === previous） */
 export interface GatewayRetrying {
   client: string;
@@ -132,6 +173,10 @@ export interface ProviderView {
   modelMap?: Array<{ from: string; to: string }>;
   /** 运行时学到的状态 */
   learned?: LearnedState;
+  balanceSupported?: boolean;
+  balanceSource?: string;
+  balanceCache?: BalanceResult;
+  balance?: BalanceSpec;
   createdAt: number;
   updatedAt: number;
 }
@@ -227,6 +272,7 @@ export interface GatewayState {
   catalog?: { models: number; version: string; synced: boolean };
   /** 这次启动撤销旧版本全局配置的结果（第 7 步） */
   legacyRevoke?: { revoked: string[]; failed: Array<{ kind: string; error: string }> };
+  todayRequests?: number;
 }
 
 export interface ProviderInput {
@@ -269,6 +315,7 @@ export interface ProviderInput {
     sessionHeader?: string;
     extraBody?: Partial<Record<Wire, Record<string, unknown>>>;
   };
+  balance?: BalanceSpec | null;
 }
 
 export interface ProbeLine {
@@ -419,6 +466,17 @@ export const gatewayClient = {
   ) => call<void>(() => api.gateway.setAssignment({ client, patch })),
   resetToken: (client: ClientId) => call<void>(() => api.gateway.resetToken({ client })),
   clearLearned: (providerId: string) => call<void>(() => api.gateway.clearLearned({ providerId })),
+  refreshBalances: (providerId?: string, force?: boolean) =>
+    call<Record<string, BalanceResult>>(() =>
+      api.gateway.refreshBalances({
+        ...(providerId ? { providerId } : {}),
+        ...(force !== undefined ? { force } : {}),
+      }),
+    ),
+  testBalance: (input: { providerId?: string; key?: string; balance: BalanceSpec }) =>
+    call<BalanceResult>(() => api.gateway.testBalance(input)),
+  discoverProviders: () => call<DiscoveredProvider[]>(() => api.gateway.discoverProviders()),
+  importDiscovered: (id: string) => call<ProviderView>(() => api.gateway.importDiscovered({ id })),
   confirmPrivateHost: (hostPort: string) =>
     call<void>(() => api.gateway.confirmPrivateHost({ hostPort })),
   retry: () => call<void>(() => api.gateway.retry()),

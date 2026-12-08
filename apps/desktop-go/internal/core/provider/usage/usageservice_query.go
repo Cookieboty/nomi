@@ -362,3 +362,19 @@ func EndpointSourceOf(source string) string {
 	}
 	return "nomi"
 }
+
+// TodayGatewayRequests 返回今日（本地零点起）经由统一网关（via == "gateway"）的请求条数。
+func (s *UsageService) TodayGatewayRequests() int {
+	if s == nil || s.Ledger == nil {
+		return 0
+	}
+	now := s.now()
+	today := RangeOf("today", now)
+	count := 0
+	for _, r := range s.Ledger.Range(today.From, today.To) {
+		if r != nil && r.Via == "gateway" {
+			count++
+		}
+	}
+	return count
+}

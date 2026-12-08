@@ -10179,6 +10179,54 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
+  "conversations.removeMessage": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "source": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "messageId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "meta": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,128}$"
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": {}
+     },
+     "preview": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "messageId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
   "conversations.replace": {
    "kind": "mutation",
    "dangerous": false,
@@ -17041,6 +17089,64 @@
      "migrated"
     ],
     "additionalProperties": {}
+   }
+  },
+  "conversations.upsertMessage": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "source": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "message": {},
+     "afterId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "beforeId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "meta": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,128}$"
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "additionalProperties": {}
+     },
+     "preview": {
+      "type": "string"
+     },
+     "max": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "id",
+     "message"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
   "delegate.clearPin": {
@@ -26159,6 +26265,259 @@
     "additionalProperties": {}
    }
   },
+  "gateway.discoverProviders": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "displayName": {
+       "type": "string"
+      },
+      "client": {
+       "type": "string"
+      },
+      "sourceFile": {
+       "type": "string"
+      },
+      "sourceDetail": {
+       "type": "string"
+      },
+      "matchedPreset": {
+       "type": "string"
+      },
+      "matchedName": {
+       "type": "string"
+      },
+      "urls": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "keyMasked": {
+       "type": "string"
+      },
+      "models": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "id",
+      "displayName",
+      "client",
+      "sourceFile",
+      "sourceDetail",
+      "urls",
+      "keyMasked"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "gateway.importDiscovered": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "urls": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "keys": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "models": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "balanceSupported": {
+      "type": "boolean"
+     },
+     "balanceSource": {
+      "type": "string"
+     },
+     "balanceCache": {
+      "type": "object",
+      "properties": {
+       "providerId": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "ok",
+         "unsupported",
+         "no_key",
+         "error"
+        ]
+       },
+       "amount": {
+        "type": "number"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "checkedAt": {
+        "type": "number"
+       },
+       "error": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "providerId",
+       "status",
+       "checkedAt"
+      ],
+      "additionalProperties": {}
+     },
+     "balance": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       },
+       "method": {
+        "type": "string",
+        "enum": [
+         "GET",
+         "POST"
+        ]
+       },
+       "auth": {
+        "type": "string",
+        "enum": [
+         "bearer",
+         "x-api-key",
+         "header",
+         "none"
+        ]
+       },
+       "authHeader": {
+        "type": "string"
+       },
+       "headers": {
+        "type": "object",
+        "propertyNames": {
+         "type": "string"
+        },
+        "additionalProperties": {
+         "type": "string"
+        }
+       },
+       "mode": {
+        "type": "string",
+        "enum": [
+         "field",
+         "subtract",
+         "deepseek"
+        ]
+       },
+       "valuePath": {
+        "type": "string"
+       },
+       "totalPath": {
+        "type": "string"
+       },
+       "usedPath": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "currencyPath": {
+        "type": "string"
+       },
+       "scale": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "enabled",
+     "urls",
+     "keys",
+     "models"
+    ],
+    "additionalProperties": {}
+   }
+  },
   "gateway.nomiContext": {
    "kind": "query",
    "dangerous": false,
@@ -26393,6 +26752,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -26429,6 +26895,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -26586,6 +27055,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -26622,6 +27198,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -26888,6 +27467,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -26924,6 +27610,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -27077,6 +27766,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -27113,6 +27909,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -27270,6 +28069,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -27307,6 +28213,9 @@
      },
      "port": {
       "type": "number"
+     },
+     "todayRequests": {
+      "type": "number"
      }
     },
     "required": [
@@ -27317,6 +28226,65 @@
      "port"
     ],
     "additionalProperties": {}
+   }
+  },
+  "gateway.refreshBalances": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "providerId": {
+      "type": "string"
+     },
+     "force": {
+      "type": "boolean"
+     }
+    }
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+     "type": "string"
+    },
+    "additionalProperties": {
+     "type": "object",
+     "properties": {
+      "providerId": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "ok",
+        "unsupported",
+        "no_key",
+        "error"
+       ]
+      },
+      "amount": {
+       "type": "number"
+      },
+      "currency": {
+       "type": "string"
+      },
+      "checkedAt": {
+       "type": "number"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "providerId",
+      "status",
+      "checkedAt"
+     ],
+     "additionalProperties": {}
+    }
    }
   },
   "gateway.removeProvider": {
@@ -27605,6 +28573,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -27641,6 +28716,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -27809,6 +28887,113 @@
           ],
           "additionalProperties": {}
          }
+        },
+        "balanceSupported": {
+         "type": "boolean"
+        },
+        "balanceSource": {
+         "type": "string"
+        },
+        "balanceCache": {
+         "type": "object",
+         "properties": {
+          "providerId": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "ok",
+            "unsupported",
+            "no_key",
+            "error"
+           ]
+          },
+          "amount": {
+           "type": "number"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "checkedAt": {
+           "type": "number"
+          },
+          "error": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "providerId",
+          "status",
+          "checkedAt"
+         ],
+         "additionalProperties": {}
+        },
+        "balance": {
+         "type": "object",
+         "properties": {
+          "url": {
+           "type": "string"
+          },
+          "method": {
+           "type": "string",
+           "enum": [
+            "GET",
+            "POST"
+           ]
+          },
+          "auth": {
+           "type": "string",
+           "enum": [
+            "bearer",
+            "x-api-key",
+            "header",
+            "none"
+           ]
+          },
+          "authHeader": {
+           "type": "string"
+          },
+          "headers": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "mode": {
+           "type": "string",
+           "enum": [
+            "field",
+            "subtract",
+            "deepseek"
+           ]
+          },
+          "valuePath": {
+           "type": "string"
+          },
+          "totalPath": {
+           "type": "string"
+          },
+          "usedPath": {
+           "type": "string"
+          },
+          "currency": {
+           "type": "string"
+          },
+          "currencyPath": {
+           "type": "string"
+          },
+          "scale": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "additionalProperties": {}
         }
        },
        "required": [
@@ -27845,6 +29030,9 @@
       }
      },
      "port": {
+      "type": "number"
+     },
+     "todayRequests": {
       "type": "number"
      }
     },
@@ -27974,6 +29162,129 @@
      "rcFiles",
      "pathSupported",
      "commands"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "gateway.testBalance": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "providerId": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "balance": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       },
+       "method": {
+        "type": "string",
+        "enum": [
+         "GET",
+         "POST"
+        ]
+       },
+       "auth": {
+        "type": "string",
+        "enum": [
+         "bearer",
+         "x-api-key",
+         "header",
+         "none"
+        ]
+       },
+       "authHeader": {
+        "type": "string"
+       },
+       "headers": {
+        "type": "object",
+        "propertyNames": {
+         "type": "string"
+        },
+        "additionalProperties": {
+         "type": "string"
+        }
+       },
+       "mode": {
+        "type": "string",
+        "enum": [
+         "field",
+         "subtract",
+         "deepseek"
+        ]
+       },
+       "valuePath": {
+        "type": "string"
+       },
+       "totalPath": {
+        "type": "string"
+       },
+       "usedPath": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "currencyPath": {
+        "type": "string"
+       },
+       "scale": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "required": [
+     "balance"
+    ],
+    "additionalProperties": {}
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "providerId": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "ok",
+       "unsupported",
+       "no_key",
+       "error"
+      ]
+     },
+     "amount": {
+      "type": "number"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "checkedAt": {
+      "type": "number"
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "providerId",
+     "status",
+     "checkedAt"
     ],
     "additionalProperties": {}
    }
@@ -28180,7 +29491,80 @@
        "additionalProperties": {}
       }
      },
-     "quirks": {}
+     "quirks": {},
+     "balance": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "url": {
+          "type": "string"
+         },
+         "method": {
+          "type": "string",
+          "enum": [
+           "GET",
+           "POST"
+          ]
+         },
+         "auth": {
+          "type": "string",
+          "enum": [
+           "bearer",
+           "x-api-key",
+           "header",
+           "none"
+          ]
+         },
+         "authHeader": {
+          "type": "string"
+         },
+         "headers": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "type": "string"
+          }
+         },
+         "mode": {
+          "type": "string",
+          "enum": [
+           "field",
+           "subtract",
+           "deepseek"
+          ]
+         },
+         "valuePath": {
+          "type": "string"
+         },
+         "totalPath": {
+          "type": "string"
+         },
+         "usedPath": {
+          "type": "string"
+         },
+         "currency": {
+          "type": "string"
+         },
+         "currencyPath": {
+          "type": "string"
+         },
+         "scale": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "url"
+        ],
+        "additionalProperties": {}
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
     },
     "required": [
      "name",
@@ -28239,6 +29623,113 @@
        ],
        "additionalProperties": {}
       }
+     },
+     "balanceSupported": {
+      "type": "boolean"
+     },
+     "balanceSource": {
+      "type": "string"
+     },
+     "balanceCache": {
+      "type": "object",
+      "properties": {
+       "providerId": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "ok",
+         "unsupported",
+         "no_key",
+         "error"
+        ]
+       },
+       "amount": {
+        "type": "number"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "checkedAt": {
+        "type": "number"
+       },
+       "error": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "providerId",
+       "status",
+       "checkedAt"
+      ],
+      "additionalProperties": {}
+     },
+     "balance": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       },
+       "method": {
+        "type": "string",
+        "enum": [
+         "GET",
+         "POST"
+        ]
+       },
+       "auth": {
+        "type": "string",
+        "enum": [
+         "bearer",
+         "x-api-key",
+         "header",
+         "none"
+        ]
+       },
+       "authHeader": {
+        "type": "string"
+       },
+       "headers": {
+        "type": "object",
+        "propertyNames": {
+         "type": "string"
+        },
+        "additionalProperties": {
+         "type": "string"
+        }
+       },
+       "mode": {
+        "type": "string",
+        "enum": [
+         "field",
+         "subtract",
+         "deepseek"
+        ]
+       },
+       "valuePath": {
+        "type": "string"
+       },
+       "totalPath": {
+        "type": "string"
+       },
+       "usedPath": {
+        "type": "string"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "currencyPath": {
+        "type": "string"
+       },
+       "scale": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "additionalProperties": {}
      }
     },
     "required": [

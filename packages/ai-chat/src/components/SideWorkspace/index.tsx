@@ -499,7 +499,12 @@ export const SideWorkspace: React.FC<{
   const resource = useResourceContext();
   const orderedKeys = useMemo(() => model.items.map((i) => i.key), [model.items]);
   const tabMotion = useDirectionalTabMotion(orderedKeys, model.stripActive);
-  const changesCount = useMemo(() => aggregateSessionChanges(messages).length, [messages]);
+  const showNewTabChangesCount =
+    model.open && model.pages.some((p) => p.kind === 'new-tab' && model.active === pageKey(p));
+  const changesCount = useMemo(
+    () => (showNewTabChangesCount ? aggregateSessionChanges(messages).length : 0),
+    [showNewTabChangesCount, messages],
+  );
   if (!model.mounted && !model.open && !closing)
     return <CenterChangesHost messages={messages} cwd={cwd} roots={roots} mode="slot" />;
   const filesActive = model.active === FILES_SIDE_TAB || model.active === OPEN_FILE_SIDE_TAB;

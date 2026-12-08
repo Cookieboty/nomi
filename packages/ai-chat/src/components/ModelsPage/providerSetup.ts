@@ -16,7 +16,7 @@ import {
 } from '../../services/gatewayClient';
 import type { Protocol, ProviderPreset } from '../../services/providerClient';
 
-export type PresetGroup = 'sponsored' | 'vendor' | 'plugin' | 'local';
+export type PresetGroup = 'sponsored' | 'vendor' | 'platform' | 'plugin' | 'local';
 
 const PROTOCOL_WIRE: Record<Protocol, Wire> = {
   anthropic: 'messages',
@@ -60,9 +60,11 @@ export const groupOf = (p: ProviderPreset): PresetGroup =>
     ? 'local'
     : p.sponsored || p.tier === 'sponsored'
       ? 'sponsored'
-      : p.pluginId || p.tier === 'plugin' || p.category === 'platform'
+      : p.pluginId || p.tier === 'plugin'
         ? 'plugin'
-        : 'vendor';
+        : p.category === 'platform'
+          ? 'platform'
+          : 'vendor';
 
 /** 探测结果 → 模型行：有模型列表用列表，否则用预设推荐 + 测试模型 */
 export function modelRows(

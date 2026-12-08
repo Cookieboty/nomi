@@ -222,4 +222,25 @@ describe('createWebSocketClientTransport', () => {
       );
     }
   });
+
+  it('rejects oversized frames with BAD_REQUEST without disconnecting', async () => {
+    const pair = fakeSocketPair({ accept: true });
+    const transport = createWebSocketClientTransport({
+      url: 'ws://127.0.0.1:1',
+      token,
+      maxFrameBytes: 128,
+      createSocket: pair.createSocket,
+    });
+    const api = createClient(testContract, transport, { handshake: 'off' });
+    await transport.ready;
+    const sentBefore = pair.sent.length;
+    const iter = api.chat.stream({ prompt: 'x'.repeat(256) })[Symbol.asyncIterator]();
+    await expect(iter.next()).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(pair.sent.length).toBe(sentBefore);
+    expect(transport.status).toBe('open');
+    await expect(api.sessions.list()).resolves.toEqual([{ id: 's1', title: 'Hello' }]);
+    transport.close();
+  });
 });

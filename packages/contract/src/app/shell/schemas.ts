@@ -192,6 +192,58 @@ export const GatewayStatus = z.union([
   loose({ state: z.literal('failed'), error: z.string() }),
 ]);
 
+export const GatewayBalanceSpec = loose({
+  url: z.string(),
+  method: z.enum(['GET', 'POST']).optional(),
+  auth: z.enum(['bearer', 'x-api-key', 'header', 'none']).optional(),
+  authHeader: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  mode: z.enum(['field', 'subtract', 'deepseek']).optional(),
+  valuePath: z.string().optional(),
+  totalPath: z.string().optional(),
+  usedPath: z.string().optional(),
+  currency: z.string().optional(),
+  currencyPath: z.string().optional(),
+  scale: z.number().optional(),
+});
+
+export const GatewayBalanceResult = loose({
+  providerId: z.string(),
+  status: z.enum(['ok', 'unsupported', 'no_key', 'error']),
+  amount: z.number().optional(),
+  currency: z.string().optional(),
+  checkedAt: z.number(),
+  error: z.string().optional(),
+});
+
+export const GatewayDiscoveredProvider = loose({
+  id: z.string(),
+  displayName: z.string(),
+  client: z.string(),
+  sourceFile: z.string(),
+  sourceDetail: z.string(),
+  matchedPreset: z.string().optional(),
+  matchedName: z.string().optional(),
+  urls: WireUrls,
+  keyMasked: z.string(),
+  models: z.array(z.string()).optional(),
+});
+
+export const GatewayRefreshBalancesInput = z.object({
+  providerId: z.string().optional(),
+  force: z.boolean().optional(),
+});
+
+export const GatewayTestBalanceInput = loose({
+  providerId: z.string().optional(),
+  key: z.string().optional(),
+  balance: GatewayBalanceSpec,
+});
+
+export const GatewayImportDiscoveredInput = z.object({
+  id: z.string(),
+});
+
 export const GatewayProviderView = loose({
   id: z.string(),
   name: z.string(),
@@ -199,6 +251,10 @@ export const GatewayProviderView = loose({
   urls: WireUrls,
   keys: z.array(loose({ id: z.string() })),
   models: z.array(loose({ id: z.string() })),
+  balanceSupported: z.boolean().optional(),
+  balanceSource: z.string().optional(),
+  balanceCache: GatewayBalanceResult.optional(),
+  balance: GatewayBalanceSpec.optional(),
 });
 
 export const GatewayState = loose({
@@ -207,6 +263,7 @@ export const GatewayState = loose({
   clients: z.partialRecord(z.string(), loose({ models: opaqueObject })),
   allowedPrivateHosts: z.array(z.string()),
   port: z.number(),
+  todayRequests: z.number().optional(),
 });
 
 /** Nomi 对话的上下文预算（core gateway/nomiContext.ts） */
@@ -270,6 +327,7 @@ export const GatewayProviderInput = loose({
   userAgent: z.string().optional(),
   detected: z.partialRecord(Wire, loose({ ok: z.boolean(), at: z.number() })).optional(),
   quirks: opaqueObject.optional(),
+  balance: GatewayBalanceSpec.nullable().optional(),
 });
 
 export const GatewayDetectInput = z.object({
@@ -932,6 +990,25 @@ export const ConversationsReplaceInput = z.object({
   source: ConversationSource,
   id: ConversationId,
   messages: ConversationMessages,
+  meta: ConversationMetaWire.optional(),
+  preview: z.string().optional(),
+});
+/** 单条写入或更新消息（可插在指定消息前/后，避免整包 replace） */
+export const ConversationsUpsertMessageInput = z.object({
+  source: ConversationSource,
+  id: ConversationId,
+  message: opaqueObject,
+  afterId: z.string().min(1).optional(),
+  beforeId: z.string().min(1).optional(),
+  meta: ConversationMetaWire.optional(),
+  preview: z.string().optional(),
+  max: z.number().int().positive().optional(),
+});
+/** 按消息 id 删除单条消息 */
+export const ConversationsRemoveMessageInput = z.object({
+  source: ConversationSource,
+  id: ConversationId,
+  messageId: z.string().min(1),
   meta: ConversationMetaWire.optional(),
   preview: z.string().optional(),
 });

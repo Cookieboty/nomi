@@ -73,6 +73,21 @@ export interface ConversationKernel {
     meta?: ConversationMeta;
     preview?: string;
   }): Promise<void>;
+  upsertMessage?(input: {
+    id: string;
+    message: ChatMessage;
+    afterId?: string;
+    beforeId?: string;
+    meta?: ConversationMeta;
+    preview?: string;
+    max?: number;
+  }): Promise<void>;
+  removeMessage?(input: {
+    id: string;
+    messageId: string;
+    meta?: ConversationMeta;
+    preview?: string;
+  }): Promise<void>;
   put(input: { meta: ConversationMeta; messages?: ChatMessage[]; preview?: string }): Promise<void>;
   remove(id: string): Promise<void>;
   detachTab?(id: string): Promise<void>;
@@ -177,6 +192,12 @@ export function createContractConversationKernel(
     async replace(input) {
       await c.replace({ source, ...input } as never);
     },
+    async upsertMessage(input) {
+      await c.upsertMessage({ source, ...input } as never);
+    },
+    async removeMessage(input) {
+      await c.removeMessage({ source, ...input } as never);
+    },
     async put(input) {
       await c.put({ source, ...input } as never);
     },
@@ -206,6 +227,49 @@ export function createContractConversationKernel(
 
 /** 一条消息 / 元信息按 JSON 存一份（与内核一样：不共享引用，存进去的就是取出来的） */
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+const isValidCompactionMsg = (m: ChatMessage): boolean =>
+  m.origin === 'compaction' && m.content.trim().length > 0;
+
+function stripSteps(m: ChatMessage): ChatMessage {
+  if (!('steps' in m) || m.steps === undefined) return m;
+  const next = { ...m } as ChatMessage & { steps?: string };
+  delete next.steps;
+  return next;
+}
+
+/** 按 id+role 去重并插在 beforeId / afterId（或末尾），可选剥离压缩前旧 steps 与 max 截断 */
+export function applyUpsertMessageToList(
+  list: readonly ChatMessage[],
+  message: ChatMessage,
+  opts?: { afterId?: string; beforeId?: string; max?: number; pruneCompactionSteps?: boolean },
+): ChatMessage[] {
+  const filtered = message.id
+    ? list.filter((m) => !(m.id === message.id && m.role === message.role))
+    : [...list];
+  let insertAt = filtered.length;
+  if (opts?.beforeId) {
+    for (let i = filtered.length - 1; i >= 0; i--) {
+      if (filtered[i]!.id === opts.beforeId) {
+        insertAt = i;
+        break;
+      }
+    }
+  } else if (opts?.afterId) {
+    for (let i = filtered.length - 1; i >= 0; i--) {
+      if (filtered[i]!.id === opts.afterId) {
+        insertAt = i + 1;
+        break;
+      }
+    }
+  }
+  const head =
+    opts?.pruneCompactionSteps && isValidCompactionMsg(message) && insertAt > 0
+      ? filtered.slice(0, insertAt).map(stripSteps)
+      : filtered.slice(0, insertAt);
+  const next = [...head, message, ...filtered.slice(insertAt)];
+  return opts?.max && opts.max > 0 && next.length > opts.max ? next.slice(-opts.max) : next;
+}
 
 /**
  * 内存里的「内核」：测试与浏览器预览用。语义照内核（convstore）：新建的排在末尾、
@@ -334,7 +398,20 @@ export function createMemoryConversationKernel(
     async append({ id, messages, meta, preview, max }) {
       check('append', id);
       need(id);
-      let next = [...(data.messages.get(id) ?? []), ...clone(messages)];
+      const added = clone(messages);
+      let next = [...(data.messages.get(id) ?? []), ...added];
+      const lastValidCompIdx = (() => {
+        for (let i = next.length - 1; i >= 0; i--) {
+          if (isValidCompactionMsg(next[i]!)) return i;
+        }
+        return -1;
+      })();
+      if (added.some(isValidCompactionMsg) && lastValidCompIdx > 0) {
+        next = [
+          ...next.slice(0, lastValidCompIdx).map(stripSteps),
+          ...next.slice(lastValidCompIdx),
+        ];
+      }
       if (max && next.length > max) next = next.slice(-max);
       data.messages.set(id, next);
       if (meta) data.metas.set(id, clone(meta));
@@ -345,6 +422,30 @@ export function createMemoryConversationKernel(
       check('replace', id);
       need(id);
       data.messages.set(id, clone(messages));
+      if (meta) data.metas.set(id, clone(meta));
+      if (preview !== undefined) data.previews[id] = preview;
+      emit([id], !!meta);
+    },
+    async upsertMessage({ id, message, afterId, beforeId, meta, preview, max }) {
+      check('upsertMessage', id);
+      need(id);
+      const next = applyUpsertMessageToList(data.messages.get(id) ?? [], clone(message), {
+        afterId,
+        beforeId,
+        max,
+        pruneCompactionSteps: true,
+      });
+      data.messages.set(id, next);
+      if (meta) data.metas.set(id, clone(meta));
+      if (preview !== undefined) data.previews[id] = preview;
+      emit([id], !!meta);
+    },
+    async removeMessage({ id, messageId, meta, preview }) {
+      check('removeMessage', id);
+      need(id);
+      const cur = data.messages.get(id) ?? [];
+      const next = cur.filter((m) => m.id !== messageId);
+      data.messages.set(id, next);
       if (meta) data.metas.set(id, clone(meta));
       if (preview !== undefined) data.previews[id] = preview;
       emit([id], !!meta);

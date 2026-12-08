@@ -169,7 +169,16 @@ function inferMainEndpoint(
   return { name: ENDPOINT_NAME.nomi, backend: 'nomi' };
 }
 
-export function useTraceData(target: TraceTarget): LoadedTraceState {
+export interface UseTraceDataOptions {
+  /** 仅在「原始事件」视图可见时才序列化整包 rawJson */
+  includeRawJson?: boolean;
+  /** 面板处于隐藏保活且尚未打开过时跳过后台查询与大图构建 */
+  paused?: boolean;
+}
+
+export function useTraceData(target: TraceTarget, opts?: UseTraceDataOptions): LoadedTraceState {
+  const includeRawJson = opts?.includeRawJson === true;
+  const paused = opts?.paused === true;
   const harnessTabs = useHarnessTabs();
   const allTabs = harnessTabs.state?.tabs;
   const lookups = useMemo(() => resolveTabLookups(allTabs), [allTabs]);
@@ -256,7 +265,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
 
   // 阶段 1：如果是 task 入口，先加载任务执行记录（Nomi 含 trace+live，CLI 优先取存活 tab 消息）
   useEffect(() => {
-    if (targetKind !== 'task' || !taskId || !taskKind) return;
+    if (paused || targetKind !== 'task' || !taskId || !taskKind) return;
     let alive = true;
     const loadTask = async () => {
       setLoadingDetails(true);
@@ -305,6 +314,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
       alive = false;
     };
   }, [
+    paused,
     targetKind,
     taskId,
     taskUpdatedAt,
@@ -315,8 +325,15 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
   ]);
 
   // 阶段 2：加载子代理标签、子任务与网关请求 / 子进程收发
-  const scan = useMemo(() => scanDelegateIds(baseMessages), [baseMessages]);
+  const scan = useMemo(
+    () =>
+      paused
+        ? { pendingDelegateTaskIds: [], nomiTaskIds: [], directTabIds: [] }
+        : scanDelegateIds(baseMessages),
+    [paused, baseMessages],
+  );
   const mainSpan = useMemo(() => {
+    if (paused) return { from: 0, to: 0 };
     let min = Number.POSITIVE_INFINITY;
     let max = Number.NEGATIVE_INFINITY;
     for (const m of baseMessages) {
@@ -329,7 +346,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
       return { from: 0, to: 0 };
     }
     return { from: min, to: Math.max(max, min) };
-  }, [baseMessages, sessionLiveStartedAt]);
+  }, [paused, baseMessages, sessionLiveStartedAt]);
 
   // 注意：relatedTasks 会随 useTasks 更新，稳定 key 以避免无谓重复请求
   const relatedTaskIdsKey = useMemo(
@@ -346,6 +363,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
   const targetMessage = target.kind === 'turn' ? target.message : null;
 
   useEffect(() => {
+    if (paused) return;
     let alive = true;
 
     const loadDetails = async () => {
@@ -596,6 +614,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
     // relatedTasksRef 内容由 relatedTaskIdsKey 精确覆盖
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    paused,
     targetKind,
     baseMessages,
     scan,
@@ -617,6 +636,23 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
           : targetTitle;
     const subtitle =
       targetKind === 'turn' ? targetModel : targetKind === 'session' ? ep.name : targetGoal;
+
+    if (paused) {
+      return buildTraceDocument({
+        scope: targetKind,
+        title,
+        subtitle,
+        mainLaneName: ep.name,
+        mainBackend: ep.backend,
+        messages: [],
+        requests: [],
+        subTabs: {},
+        subTasks: {},
+        delegateResults: {},
+        tabLookupByCallId: {},
+        tabLookupByTaskId: {},
+      });
+    }
 
     return buildTraceDocument({
       scope: targetKind,
@@ -640,6 +676,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
       journal: taskJournal,
     });
   }, [
+    paused,
     effectiveSource,
     allTabs,
     taskObj,
@@ -665,6 +702,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
   ]);
 
   const rawJson = useMemo(() => {
+    if (!includeRawJson) return '';
     if (targetKind === 'turn' && targetMessage) {
       const m = targetMessage;
       return JSON.stringify(
@@ -710,6 +748,7 @@ export function useTraceData(target: TraceTarget): LoadedTraceState {
       2,
     );
   }, [
+    includeRawJson,
     targetKind,
     targetMessage,
     targetTitle,

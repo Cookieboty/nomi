@@ -166,6 +166,26 @@ export const shellProcedures = {
     input: z.object({ providerId: z.string() }),
     output: v,
   },
+  'gateway.refreshBalances': {
+    kind: 'mutation',
+    input: S.GatewayRefreshBalancesInput,
+    output: z.record(z.string(), S.GatewayBalanceResult),
+  },
+  'gateway.testBalance': {
+    kind: 'mutation',
+    input: S.GatewayTestBalanceInput,
+    output: S.GatewayBalanceResult,
+  },
+  'gateway.discoverProviders': {
+    kind: 'query',
+    input: v,
+    output: z.array(S.GatewayDiscoveredProvider),
+  },
+  'gateway.importDiscovered': {
+    kind: 'mutation',
+    input: S.GatewayImportDiscoveredInput,
+    output: S.GatewayProviderView,
+  },
   /** 用户确认后才允许网关访问本机 / 局域网地址 */
   'gateway.confirmPrivateHost': {
     kind: 'mutation',
@@ -405,6 +425,20 @@ export const shellProcedures = {
   'conversations.replace': {
     kind: 'mutation',
     input: S.ConversationsReplaceInput,
+    output: v,
+    surfaces: CHAT,
+  },
+  /** 单条写入 / 原地更新消息（可插在 beforeId / afterId 位置） */
+  'conversations.upsertMessage': {
+    kind: 'mutation',
+    input: S.ConversationsUpsertMessageInput,
+    output: v,
+    surfaces: CHAT,
+  },
+  /** 按消息 id 删除单条消息 */
+  'conversations.removeMessage': {
+    kind: 'mutation',
+    input: S.ConversationsRemoveMessageInput,
     output: v,
     surfaces: CHAT,
   },

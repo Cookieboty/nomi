@@ -1,6 +1,7 @@
 import { syncRuntimeBrandIcons, t } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
+import type { BalanceSpec } from './gatewayClient';
 import { onChatNav } from './pendingNav';
 /**
  * 旧 `ai:providers:*` 垫片（应用契约 `providers.*`）：只剩预设列表（添加第三方供应商时选）和只读状态 /
@@ -42,6 +43,7 @@ export interface ProviderPreset {
   locales?: Record<string, { name?: string; description?: string; hint?: string }>;
   /** 统一网关：每种协议一个地址 */
   urls?: Partial<Record<'messages' | 'responses' | 'chat' | 'gemini', string>>;
+  balance?: BalanceSpec;
   /** 主力模型的元数据 */
   modelMeta?: Array<{
     id: string;

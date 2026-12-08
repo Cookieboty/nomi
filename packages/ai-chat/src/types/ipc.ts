@@ -64,6 +64,7 @@ export interface IPCClient {
   /** 上下文压缩：用 summary 角色的模型生成摘要（可选：测试桩 / 旧实现没有时不压缩） */
   summarize?(
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+    signal?: AbortSignal,
   ): Promise<string>;
   /** 短补全：按 chat 路由（当前已选 Nomi 模型），用于会话标题等后台短提示 */
   completeChatText?(
@@ -122,6 +123,12 @@ export interface IPCClient {
    * 用户在一轮中途插入的消息（已交给模型）用它补进对话记录：回复结束前应用被重启时它们还在。
    */
   saveMessageAfterTo?(message: ChatMessage, conversationId: string, afterId: string): Promise<void>;
+  /** 把一条消息按 id 写进指定会话、排在 `beforeId` 那条前面（如发送前压缩摘要插到用户消息之前） */
+  saveMessageBeforeTo?(
+    message: ChatMessage,
+    conversationId: string,
+    beforeId: string,
+  ): Promise<void>;
   /** 按 id 删掉指定会话里的一条（不存在就什么都不做）：插入的消息这一轮结束、进了回复的轨迹后删掉 */
   removeMessageFrom?(messageId: string, conversationId: string): Promise<void>;
   /**

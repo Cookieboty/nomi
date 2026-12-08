@@ -3,7 +3,7 @@
  * Electron IPC、MessagePort、WebSocket、in-process 都用它，线协议只在这里解释一次（客户端侧）。
  */
 
-import { abortedError, ContractError, fromErrorPayload } from './errors';
+import { abortedError, ContractError, fromErrorPayload, isContractError } from './errors';
 import { leanValidation } from './leanValidation';
 import { serverFrameSchema, type ClientFrame, type ServerFrame } from './protocol';
 import { PushStream } from './stream';
@@ -73,6 +73,10 @@ export function createFrameClientTransport(
     if (closed) return;
     const onFail = (err: unknown) => {
       if (!id) return;
+      if (isContractError(err) && err.code !== 'TRANSPORT') {
+        settleError(id, err);
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
       settleError(id, new ContractError('TRANSPORT', `Failed to send frame: ${message}`));
     };

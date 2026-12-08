@@ -20,6 +20,8 @@ export const RESERVED_PROVIDER_IDS = new Set([
   'xai',
   'ollama',
   'lmstudio',
+  'amux',
+  'routerone',
   'nomi',
   'nomi-gateway',
 ]);
@@ -274,6 +276,80 @@ export function validateManifest(manifest, { svgText } = {}) {
         errors.push('provider.quirks.sessionHeader: invalid HTTP header name');
       } else if (FORBIDDEN_SESSION_HEADERS.has(sh.toLowerCase())) {
         errors.push(`provider.quirks.sessionHeader: header ${JSON.stringify(sh)} is forbidden`);
+      }
+    }
+  }
+  if (p.balance !== undefined) {
+    const b = p.balance;
+    if (!b || typeof b !== 'object' || Array.isArray(b)) {
+      errors.push('provider.balance: must be an object');
+    } else {
+      const urlErr = validateHttpsUrl(b.url, 'provider.balance.url');
+      if (urlErr) errors.push(urlErr);
+      else if (hostMatchesOfficial(new URL(b.url).hostname)) {
+        errors.push('provider.balance.url: cannot target official built-in host');
+      }
+      if (b.method !== undefined && b.method !== 'GET' && b.method !== 'POST') {
+        errors.push(`provider.balance.method: unsupported ${JSON.stringify(b.method)}`);
+      }
+      if (
+        b.auth !== undefined &&
+        b.auth !== 'bearer' &&
+        b.auth !== 'x-api-key' &&
+        b.auth !== 'header'
+      ) {
+        errors.push(`provider.balance.auth: unsupported ${JSON.stringify(b.auth)}`);
+      }
+      if (b.auth === 'header') {
+        if (typeof b.authHeader !== 'string' || !HEADER_NAME_RE.test(b.authHeader)) {
+          errors.push('provider.balance.authHeader: valid header name is required');
+        } else if (
+          new Set([
+            'host',
+            'cookie',
+            'set-cookie',
+            'content-length',
+            'transfer-encoding',
+            'connection',
+          ]).has(b.authHeader.toLowerCase())
+        ) {
+          errors.push(
+            `provider.balance.authHeader: header ${JSON.stringify(b.authHeader)} is forbidden`,
+          );
+        }
+      }
+      if (b.headers !== undefined) {
+        if (!b.headers || typeof b.headers !== 'object' || Array.isArray(b.headers)) {
+          errors.push('provider.balance.headers: must be an object');
+        } else {
+          for (const k of Object.keys(b.headers)) {
+            if (!HEADER_NAME_RE.test(k)) {
+              errors.push(`provider.balance.headers: invalid header ${JSON.stringify(k)}`);
+            } else if (FORBIDDEN_SESSION_HEADERS.has(k.toLowerCase())) {
+              errors.push(`provider.balance.headers: header ${JSON.stringify(k)} is forbidden`);
+            }
+          }
+        }
+      }
+      if (
+        b.scale !== undefined &&
+        (typeof b.scale !== 'number' || !Number.isFinite(b.scale) || b.scale <= 0)
+      ) {
+        errors.push('provider.balance.scale: must be a positive finite number');
+      }
+      const mode = b.mode ?? 'field';
+      if (mode !== 'field' && mode !== 'subtract' && mode !== 'deepseek') {
+        errors.push(`provider.balance.mode: unsupported ${JSON.stringify(b.mode)}`);
+      } else if (mode === 'field' && (typeof b.valuePath !== 'string' || !b.valuePath.trim())) {
+        errors.push('provider.balance.valuePath: required when mode=field');
+      } else if (
+        mode === 'subtract' &&
+        (typeof b.totalPath !== 'string' ||
+          !b.totalPath.trim() ||
+          typeof b.usedPath !== 'string' ||
+          !b.usedPath.trim())
+      ) {
+        errors.push('provider.balance.totalPath and usedPath: required when mode=subtract');
       }
     }
   }

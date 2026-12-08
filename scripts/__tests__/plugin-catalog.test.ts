@@ -31,11 +31,11 @@ const validManifest = () => ({
 describe('plugin-catalog & validation', () => {
   it('verifies all checked-in catalog entries and seed_catalog.json', async () => {
     const res = await checkCatalogRepo();
-    expect(res.count).toBeGreaterThanOrEqual(5);
+    expect(res.count).toBeGreaterThanOrEqual(3);
 
     const seed = await buildSeedCatalog();
     const ids = seed.plugins.map((p) => p.id).sort();
-    expect(ids).toEqual(['amux', 'opencode-go', 'openrouter', 'routerone', 'siliconflow']);
+    expect(ids).toEqual(['opencode-go', 'openrouter', 'siliconflow']);
 
     const seedFile = JSON.parse(
       fs.readFileSync(

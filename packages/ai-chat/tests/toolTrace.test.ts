@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { HarnessTraceEvent } from '../src/services/harnessClient';
 import { diffAllAdded, diffStrings, parsePatch } from '../src/utils/lineDiff';
 import {
+  appendTraceEvent,
   buildTimeline,
   callDuration,
   classifyTool,
   closeOpenCalls,
+  coalesceTraceEvents,
   commandOf,
   describeCall,
   DIFF_CACHE_MAX,
@@ -764,5 +766,74 @@ describe('ACP plan events and todo tool extraction', () => {
         }),
       ).target,
     ).toBe('Protocol Researcher');
+  });
+});
+
+describe('thinking 碎片合并（appendTraceEvent / coalesceTraceEvents）', () => {
+  const th = (
+    text: string,
+    at?: number,
+    opts?: { parentId?: string; textAt?: number; endedAt?: number },
+  ): HarnessTraceEvent => ({
+    type: 'thinking',
+    text,
+    ...(at !== undefined ? { at } : {}),
+    ...(opts?.parentId !== undefined ? { parentId: opts.parentId } : {}),
+    ...(opts?.textAt !== undefined ? { textAt: opts.textAt } : {}),
+    ...(opts?.endedAt !== undefined ? { endedAt: opts.endedAt } : {}),
+  });
+
+  it('appendTraceEvent 合并同段主代理与子代理 thinking，不跨段误合并', () => {
+    const list: HarnessTraceEvent[] = [];
+    appendTraceEvent(list, th('A', 1000, { textAt: 0 }));
+    appendTraceEvent(list, th('B', 1500));
+    appendTraceEvent(list, { type: 'tool', name: 'Read', status: 'start', id: 't1', at: 1600 });
+    appendTraceEvent(list, th('C', 1700, { parentId: 'sub-1', textAt: 0 }));
+    appendTraceEvent(list, th('D', 1800, { parentId: 'sub-1', textAt: 0 }));
+    appendTraceEvent(list, th('E', 1900, { parentId: 'sub-2', textAt: 0 }));
+    appendTraceEvent(list, th('F', 2000, { parentId: 'sub-2', textAt: 10 }));
+
+    expect(list).toHaveLength(5);
+    expect(list[0]).toMatchObject({
+      type: 'thinking',
+      text: 'AB',
+      at: 1000,
+      lastAt: 1500,
+      textAt: 0,
+    });
+    expect('endedAt' in list[0]!).toBe(false);
+    expect(list[2]).toMatchObject({
+      type: 'thinking',
+      text: 'CD',
+      parentId: 'sub-1',
+      at: 1700,
+      lastAt: 1800,
+    });
+    expect(list[3]).toMatchObject({ type: 'thinking', text: 'E', parentId: 'sub-2', textAt: 0 });
+    expect(list[4]).toMatchObject({ type: 'thinking', text: 'F', parentId: 'sub-2', textAt: 10 });
+  });
+
+  it('coalesceTraceEvents 严格保留时间轴 explicitEnd 语义（思考结束于下一步开始）', () => {
+    const coalesced = coalesceTraceEvents([
+      th('a', 1000),
+      th('b', 1500),
+      { type: 'tool', name: 'grep', status: 'start', id: 'g1', at: 4000 },
+    ]);
+    expect(coalesced).toHaveLength(2);
+    const items = buildTimeline(reduceTrace(coalesced));
+    expect(items[0]).toMatchObject({ type: 'thinking', startedAt: 1000, endedAt: 4000 });
+
+    const tailOnly = coalesceTraceEvents([th('x', 1000), th('y', 1500)]);
+    const tailItems = buildTimeline(reduceTrace(tailOnly));
+    expect(tailItems[0]).toMatchObject({ type: 'thinking', startedAt: 1000, endedAt: 1500 });
+  });
+
+  it('coalesceTraceEvents 在无可合并碎片时零分配返回原引用', () => {
+    const clean: HarnessTraceEvent[] = [
+      th('one', 1000),
+      { type: 'tool', name: 'Read', status: 'done', id: 'r1', at: 1500 },
+      th('two', 2000),
+    ];
+    expect(coalesceTraceEvents(clean)).toBe(clean);
   });
 });

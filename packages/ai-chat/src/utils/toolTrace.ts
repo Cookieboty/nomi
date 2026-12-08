@@ -26,7 +26,9 @@ export {
   type FileDiff,
 } from './toolTrace/diff';
 export {
+  appendTraceEvent,
   closeOpenCalls,
+  coalesceTraceEvents,
   entriesFromLegacyTools,
   generatedImagesInTrace,
   reduceTrace,

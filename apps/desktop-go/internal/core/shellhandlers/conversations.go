@@ -304,6 +304,53 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		emit(strVal(in.Source), len(meta) > 0, in.Id)
 		return nil, nil
 	})
+	contract.CallTyped(r, gen.ProcConversationsUpsertMessage, func(_ context.Context, _ contract.Caller, in gen.ConversationsUpsertMessageInputT) (gen.ConversationsUpsertMessageOutputT, error) {
+		w.begin()
+		defer w.end()
+		msg, err := json.Marshal(in.Message)
+		if err != nil {
+			return nil, badInput(err)
+		}
+		var meta json.RawMessage
+		if in.Meta != nil {
+			if meta, err = json.Marshal(in.Meta); err != nil {
+				return nil, badInput(err)
+			}
+		}
+		maxN := 0
+		if in.Max != nil {
+			maxN = int(*in.Max)
+		}
+		if err := s.UpsertMessage(convstore.UpsertMessageInput{
+			ID:       in.Id,
+			Message:  msg,
+			AfterID:  strVal(in.AfterId),
+			BeforeID: strVal(in.BeforeId),
+			Meta:     meta,
+			Preview:  in.Preview,
+			Max:      maxN,
+		}); err != nil {
+			return nil, fail(err)
+		}
+		emit(strVal(in.Source), len(meta) > 0, in.Id)
+		return nil, nil
+	})
+	contract.CallTyped(r, gen.ProcConversationsRemoveMessage, func(_ context.Context, _ contract.Caller, in gen.ConversationsRemoveMessageInputT) (gen.ConversationsRemoveMessageOutputT, error) {
+		w.begin()
+		defer w.end()
+		var meta json.RawMessage
+		if in.Meta != nil {
+			var err error
+			if meta, err = json.Marshal(in.Meta); err != nil {
+				return nil, badInput(err)
+			}
+		}
+		if err := s.RemoveMessage(in.Id, in.MessageId, meta, in.Preview); err != nil {
+			return nil, fail(err)
+		}
+		emit(strVal(in.Source), len(meta) > 0, in.Id)
+		return nil, nil
+	})
 	contract.CallTyped(r, gen.ProcConversationsPut, func(_ context.Context, _ contract.Caller, in gen.ConversationsPutInputT) (gen.ConversationsPutOutputT, error) {
 		w.begin()
 		defer w.end()

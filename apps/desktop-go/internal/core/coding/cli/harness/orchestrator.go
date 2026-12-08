@@ -1329,6 +1329,7 @@ func (o *Orchestrator) readMessagesFile(id string) []*util.Obj {
 			}
 		}
 	}
+	compactMessageListTraces(list)
 	return list
 }
 

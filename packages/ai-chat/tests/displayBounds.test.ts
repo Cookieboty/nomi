@@ -4,12 +4,14 @@ import { aiChatReducer, buildInitialState } from '../src/contexts/aiChatState';
 import { createMemoryConversationKernel } from '../src/services/conversationKernel';
 import { ConversationStore } from '../src/services/conversationStore';
 import {
-  boundDisplayMessages,
+  DISPLAY_CACHE_TRACE_EVENTS,
   DISPLAY_SESSION_LIMIT,
+  DISPLAY_SETTLED_TRACE_EVENTS,
   fitDisplayMessages,
   slimChatMessageForDisplay,
   slimTraceForDisplay,
 } from '../src/services/conversationStore/displayBounds';
+import type { HarnessTraceEvent } from '../src/services/harnessClient';
 import type { ChatMessage } from '../src/types/chat';
 
 const msg = (i: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -99,5 +101,30 @@ describe('displayBounds：进行中会话边界', () => {
     const capped = slimTraceForDisplay(trace, 100, 10);
     expect(capped).toHaveLength(10);
     expect(capped?.[0]?.name).toBe('t40');
+  });
+
+  it('先合并两万条 thinking 碎片再截尾，前置工具调用不会被碎片挤掉', () => {
+    const trace: HarnessTraceEvent[] = [
+      { type: 'tool', name: 'Read', status: 'done', id: 'keep-tool', at: 500, input: 'a.ts' },
+      ...Array.from({ length: 20_000 }, (_, i) => ({
+        type: 'thinking' as const,
+        text: '思',
+        at: 1000 + i,
+      })),
+    ];
+    const slimMsg = slimChatMessageForDisplay(msg(1, { trace }));
+    expect(slimMsg.trace).toHaveLength(2);
+    expect(slimMsg.trace?.length).toBeLessThanOrEqual(DISPLAY_CACHE_TRACE_EVENTS);
+    expect(slimMsg.trace?.[0]).toMatchObject({ type: 'tool', id: 'keep-tool' });
+    expect(slimMsg.trace?.[1]?.type).toBe('thinking');
+    if (slimMsg.trace?.[1]?.type === 'thinking') {
+      expect(slimMsg.trace[1].text.length).toBeLessThanOrEqual(2048 + 1);
+      expect(slimMsg.trace[1].at).toBe(1000);
+      expect(slimMsg.trace[1].lastAt).toBe(20_999);
+    }
+
+    const settled = slimTraceForDisplay(trace, undefined, DISPLAY_SETTLED_TRACE_EVENTS);
+    expect(settled).toHaveLength(2);
+    expect(settled?.[0]).toMatchObject({ type: 'tool', id: 'keep-tool' });
   });
 });

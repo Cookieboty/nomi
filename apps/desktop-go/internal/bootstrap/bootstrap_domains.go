@@ -122,6 +122,7 @@ func (a *bootstrapApp) initDomains() {
 		OnUsage:        qualityOnUsage,
 		// longContextPrice = usage.longContextPrice（UsageService 晚绑定）
 		LongContextPrice: usageLongContextPrice,
+		TodayRequests:    usageTodayGatewayRequests,
 		// 请求正文追踪目录：跟随诊断日志开关（GatewayRequestLog 晚绑定；没接上时不追踪）
 		TraceDir: func() string {
 			if l := gatewayRequestsRef.Load(); l != nil {
