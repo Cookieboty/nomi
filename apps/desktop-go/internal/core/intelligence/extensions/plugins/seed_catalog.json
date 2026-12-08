@@ -67,10 +67,20 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://opencode.ai/console",
           "docsUrl": "https://opencode.ai/docs/console/go",
-          "keywords": ["opencode", "go", "zen"],
+          "keywords": [
+            "opencode",
+            "go",
+            "zen"
+          ],
           "defaultModel": "",
-          "models": ["kimi-k3", "glm-5.3", "minimax-m3"],
-          "hosts": ["opencode.ai"],
+          "models": [
+            "kimi-k3",
+            "glm-5.3",
+            "minimax-m3"
+          ],
+          "hosts": [
+            "opencode.ai"
+          ],
           "quirks": {
             "sessionHeader": "x-opencode-session"
           }
@@ -143,10 +153,16 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://openrouter.ai/keys",
           "docsUrl": "https://openrouter.ai/docs/api/api-reference/models/get-models",
-          "keywords": ["openrouter", "aggregator", "gateway"],
+          "keywords": [
+            "openrouter",
+            "aggregator",
+            "gateway"
+          ],
           "defaultModel": "",
           "models": [],
-          "hosts": ["openrouter.ai"],
+          "hosts": [
+            "openrouter.ai"
+          ],
           "balance": {
             "url": "https://openrouter.ai/api/v1/credits",
             "mode": "subtract",
@@ -221,10 +237,16 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://cloud.siliconflow.cn/account/ak",
           "docsUrl": "https://docs.siliconflow.cn/cn/userguide/capabilities/text-generation",
-          "keywords": ["硅基", "siliconcloud", "siliconflow"],
+          "keywords": [
+            "硅基",
+            "siliconcloud",
+            "siliconflow"
+          ],
           "defaultModel": "",
           "models": [],
-          "hosts": ["api.siliconflow.cn"],
+          "hosts": [
+            "api.siliconflow.cn"
+          ],
           "balance": {
             "url": "https://api.siliconflow.cn/v1/user/info",
             "mode": "field",
