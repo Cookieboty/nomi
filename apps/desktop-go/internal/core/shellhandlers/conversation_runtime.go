@@ -63,6 +63,62 @@ func runtimeFail(err error) error {
 	}
 	return &contract.Error{Code: code, Message: err.Error()}
 }
+
+// staleSendRuntime 是发送自愈用到的 Registry 子集（便于测试注入）。
+type staleSendRuntime interface {
+	State(id string) (cr.SessionState, error)
+	Resolve(id, decision string, confirm bool, expected *uint64) error
+	Switch(ctx context.Context, id string, opts mainchat.SwitchOptions) (cr.SwitchOutcome, error)
+	Send(ctx context.Context, id string, req cr.Request, expected uint64) (cr.AttemptToken, error)
+}
+
+// sendWithStaleHeal 在发送遇到 ErrStaleBinding 时按当前配置重新选择一次再重发：
+// 原生底座升级（可执行文件变化）或旧版本重启丢失启动参数后，持久化绑定与当前目标身份
+// 不一致，直接 fail-closed 会让这条会话再也发不出去。与手机端发送用的策略一致：
+// 可安全放弃的中断态先 abandon，再同底座重新选择（按当前配置重建绑定并交接历史），
+// 只重试一次；仍然失败时返回第一次的错误。
+func sendWithStaleHeal(ctx context.Context, r staleSendRuntime, id string, req cr.Request, expected uint64) (cr.AttemptToken, error) {
+	token, err := r.Send(ctx, id, req, expected)
+	if !errors.Is(err, cr.ErrStaleBinding) {
+		return token, err
+	}
+	st, stErr := r.State(id)
+	if stErr != nil || st.Backend == "" || st.Backend == "api" {
+		return token, err
+	}
+	gen := st.Generation
+	if staleSendAutoAbandonable(st) && r.Resolve(id, "abandon", true, &gen) == nil {
+		if next, e := r.State(id); e == nil {
+			st, gen = next, next.Generation
+		}
+	}
+	if _, swErr := r.Switch(ctx, id, mainchat.SwitchOptions{
+		Backend: st.Backend, Confirm: true, ConfirmUnsafe: true, ExpectedGeneration: &gen,
+	}); swErr != nil {
+		return token, err
+	}
+	next, nextErr := r.State(id)
+	if nextErr != nil {
+		return token, err
+	}
+	return r.Send(ctx, id, req, next.Generation)
+}
+
+// staleSendAutoAbandonable 与手机端发送前的清理条件一致：没有待确认的恢复/审批，处于
+// 可安全放弃的失败或中断态。
+func staleSendAutoAbandonable(st cr.SessionState) bool {
+	if st.PendingSwitch != nil || len(st.Approvals) > 0 || st.Work.PendingApprovals > 0 {
+		return false
+	}
+	if st.Phase == cr.PhaseFailed && st.Recovery.Kind == "" {
+		return true
+	}
+	if st.Phase == cr.PhaseUncertain && st.Recovery.Kind != cr.RecoveryUnknown {
+		return true
+	}
+	return st.Phase == cr.PhaseCanceled && st.Recovery.Kind == cr.RecoveryUnknown
+}
+
 func runtimeToken(t cr.AttemptToken) map[string]any {
 	return map[string]any{"conversationId": t.ConversationID, "attemptId": t.AttemptID, "generation": t.Generation}
 }
@@ -461,7 +517,7 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		if in.ExpectedGeneration < 0 {
 			return gen.ConversationsRuntimeSendOutputT{}, badInput(errors.New("generation must be non-negative"))
 		}
-		token, err := registry.Send(ctx, in.Id, cr.Request{
+		token, err := sendWithStaleHeal(ctx, registry, in.Id, cr.Request{
 			MessageID: in.MessageId,
 			TurnID:    in.TurnId,
 			Text:      in.Text,

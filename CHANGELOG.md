@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
+- **chat:** 发送遇到失效绑定时自动重新绑定一次 (`@nomi-ai/desktop-go` patch)
 - **chat:** 重启后还原托管会话的长上下文设置，避免绑定失效 (`@nomi-ai/desktop-go` patch)
 
 ### Maintenance
