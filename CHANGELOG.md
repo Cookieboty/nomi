@@ -7,9 +7,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
-- **chat:** 会话恢复待确认时显示「需要先确认会话恢复方式」而不是未知错误 (`@nomi-ai/ai-sdk-client` patch, `@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+- **chat:** 会话恢复待确认时返回 RUNTIME_UNRESOLVED 并展示恢复提示 (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** 发送遇到失效绑定时自动重新绑定一次 (`@nomi-ai/desktop-go` patch)
 - **chat:** 托管主对话禁用子代理 / 工作流 / 后台任务工具，模型不再因派出子代理而整轮失败 (`@nomi-ai/desktop-go` patch)
+- **chat:** 新增 E_RUNTIME_UNRESOLVED 提示，恢复待确认时不再显示未知错误 (`@nomi-ai/ai-sdk-client` patch)
 - **chat:** 重启后还原托管会话的长上下文设置，避免绑定失效 (`@nomi-ai/desktop-go` patch)
 
 ### Maintenance
