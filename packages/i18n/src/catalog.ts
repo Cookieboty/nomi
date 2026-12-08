@@ -1657,6 +1657,7 @@ export type TranslationKey =
   | 'ui.chat-settings.managed-error-busy'
   | 'ui.chat-settings.managed-error-stale'
   | 'ui.chat-settings.managed-error-unavailable'
+  | 'ui.chat-settings.managed-error-unresolved'
   | 'ui.chat-settings.managed-error-request-too-large-title'
   | 'ui.chat-settings.managed-error-request-too-large'
   | 'ui.chat-settings.managed-error-request-too-large-generic'

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 )
@@ -101,5 +102,17 @@ func TestSendWithStaleHealSkipsAPI(t *testing.T) {
 	_, err := sendWithStaleHeal(context.Background(), f, "c", cr.Request{Text: "hi"}, 5)
 	if !errors.Is(err, cr.ErrStaleBinding) || f.switched {
 		t.Fatalf("err = %v switched=%v", err, f.switched)
+	}
+}
+
+func TestSendFailMapsUnknownStateToUnresolved(t *testing.T) {
+	err := sendFail(cr.ErrUnknownState)
+	var ce *contract.Error
+	if !errors.As(err, &ce) || ce.Code != "RUNTIME_UNRESOLVED" {
+		t.Fatalf("expected RUNTIME_UNRESOLVED, got %+v", err)
+	}
+	// 其他契约路径（如取消）保持原映射，不随发送路径一起改。
+	if err := runtimeFail(cr.ErrUnknownState); !errors.As(err, &ce) || ce.Code != "RUNTIME_FAILED" {
+		t.Fatalf("runtimeFail changed unexpectedly: %+v", err)
 	}
 }

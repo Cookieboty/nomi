@@ -64,6 +64,10 @@ const HINT_TEXT: Partial<Record<SDKErrorCode, { title: string; description: stri
     title: '消息内容过长',
     description: '当前单条消息超出了该运行时的传输上限，请精简内容或分段发送。',
   },
+  [SDKErrorCodes.E_RUNTIME_UNRESOLVED]: {
+    title: '需要先确认会话恢复方式',
+    description: '本次没有发送请求：需要先确认如何恢复上一个会话。',
+  },
   [SDKErrorCodes.SEAM_NOT_INJECTED]: {
     title: '依赖未注入',
     description: '缺少对应的运行时依赖（如 ASR / TTS），请确认 Provider 挂载或稍后再试。',

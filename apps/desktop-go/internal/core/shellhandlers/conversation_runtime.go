@@ -119,6 +119,16 @@ func staleSendAutoAbandonable(st cr.SessionState) bool {
 	return st.Phase == cr.PhaseCanceled && st.Recovery.Kind == cr.RecoveryUnknown
 }
 
+// sendFail：发送路径的错误映射。未知恢复状态（binding state unknown; caller must resolve）
+// 与 ErrUnresolved 同义——本次没有发送、需要调用方先做恢复决策，统一给 RUNTIME_UNRESOLVED，
+// 客户端据此显示「先确认恢复方式」而不是「发生了未知错误」。其他路径保持原映射。
+func sendFail(err error) error {
+	if errors.Is(err, cr.ErrUnknownState) {
+		return &contract.Error{Code: "RUNTIME_UNRESOLVED", Message: err.Error()}
+	}
+	return runtimeFail(err)
+}
+
 func runtimeToken(t cr.AttemptToken) map[string]any {
 	return map[string]any{"conversationId": t.ConversationID, "attemptId": t.AttemptID, "generation": t.Generation}
 }
@@ -525,7 +535,7 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 			Retry:     boolVal(in.Retry),
 		}, uint64(in.ExpectedGeneration))
 		if err != nil {
-			return gen.ConversationsRuntimeSendOutputT{}, runtimeFail(err)
+			return gen.ConversationsRuntimeSendOutputT{}, sendFail(err)
 		}
 		return contract.Transcode[gen.ConversationsRuntimeSendOutputT](runtimeToken(token))
 	})
