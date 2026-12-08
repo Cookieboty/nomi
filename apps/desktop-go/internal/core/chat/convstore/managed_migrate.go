@@ -50,6 +50,9 @@ func (s *Store) AdoptManaged(id string) (MigrationReport, error) {
 		return report, err
 	}
 	defer done()
+	if err := s.notDeleted(id); err != nil {
+		return report, err
+	}
 	if d, err := readManaged(s.managedPath(id)); err == nil {
 		if d.Deleted {
 			return report, ErrNotFound

@@ -10,8 +10,13 @@ describe('tool approval (ACP request_permission)', () => {
   let e: E2E;
   beforeAll(async () => {
     e = await E2E.launch();
-    await e.openGrok();
-    await e.setPermission(/^默认/);
+    try {
+      await e.openGrok();
+      await e.setPermission(/^默认/);
+    } catch (error) {
+      await e.dump('approval-setup');
+      throw error;
+    }
   });
   afterEach(async (ctx) => {
     if (ctx.task.result?.state === 'fail') await e?.dump(`approval-${ctx.task.name}`);

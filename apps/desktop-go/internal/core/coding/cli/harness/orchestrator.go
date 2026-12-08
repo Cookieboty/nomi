@@ -52,24 +52,27 @@ type QualitySink interface{ AddCli(record *util.Obj) }
 
 // Deps = HarnessOrchestrator 构造参数 d。可选数值用指针（nil = 缺省）。
 type Deps struct {
-	ImageStore             *cli.MessageImageStore
-	Root                   string
-	Logger                 Logger
-	Home                   string
-	DefaultCwd             string
-	LegacyDefaultCwd       string
-	Gateway                ports.HarnessGateway
-	Accounts               ports.HarnessOfficialAccounts
-	Quality                QualitySink
-	Ports                  Ports
-	IdleReclaimMs          *float64
-	GeminiPromptIdleMs     *float64
-	ClaudeControlTimeoutMs *float64
-	ClaudeInterruptGraceMs *float64
-	PrewarmClaude          bool
-	GrokAcp                bool
-	CodexAppServer         bool
-	Complete               CompleteFn
+	PrepareAttachmentPayload  func(tabID, text string) (string, error)
+	BeginConversationJournal  func(tabID string, messages []*util.Obj, complete bool) error
+	RecordConversationMessage func(tabID string, message *util.Obj) error
+	ImageStore                *cli.MessageImageStore
+	Root                      string
+	Logger                    Logger
+	Home                      string
+	DefaultCwd                string
+	LegacyDefaultCwd          string
+	Gateway                   ports.HarnessGateway
+	Accounts                  ports.HarnessOfficialAccounts
+	Quality                   QualitySink
+	Ports                     Ports
+	IdleReclaimMs             *float64
+	GeminiPromptIdleMs        *float64
+	ClaudeControlTimeoutMs    *float64
+	ClaudeInterruptGraceMs    *float64
+	PrewarmClaude             bool
+	GrokAcp                   bool
+	CodexAppServer            bool
+	Complete                  CompleteFn
 	// ClaudeConfigDir observes the actual configuration root reported by an official CLI launch.
 	ClaudeConfigDir func(dir string)
 	// CwdCheck：工作目录策略（不能过宽、不能在受保护文件夹里）；返回不能用的原因，"" = 能用。nil = 只查目录存在
@@ -1507,21 +1510,6 @@ func (o *Orchestrator) requireTab(id string) *util.Obj {
 }
 
 // ───────────────────────── 事件 ─────────────────────────
-
-func (o *Orchestrator) post(channel string, payload any) {
-	o.eventBatcher.Flush()
-	o.broadcast(channel, payload)
-}
-
-func (o *Orchestrator) broadcast(channel string, payload any) {
-	o.mu.Lock()
-	ae := o.appEvents
-	disposed := o.disposed
-	o.mu.Unlock()
-	if !disposed && ae != nil {
-		ae.Publish(channel, payload, "chat")
-	}
-}
 
 // AttachEvents = attachEvents(events)。
 func (o *Orchestrator) AttachEvents(ev AppEvents) {

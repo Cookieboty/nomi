@@ -253,9 +253,20 @@ func (r *Registry) target(id, name string) (cr.Target, error) {
 	if src, ok := t.Runtime.(sessionModelSource); ok {
 		src.SetModelHandler(func(model, effort string) { r.applyRuntimeModel(id, model, effort) })
 	}
+	var preparePayload func(string) (string, error)
+	if name != "api" {
+		preparePayload = func(text string) (string, error) { return r.store.Assets().DeliveryPayload(id, text) }
+	}
 	rawRuntime := t.Runtime
 	t.Runtime = &observedRuntime{
-		Runtime:      rawRuntime,
+		Runtime:        rawRuntime,
+		preparePayload: preparePayload,
+		prepareImages: func(images []string) ([]string, error) {
+			if name == "api" {
+				return images, nil
+			}
+			return resolveCLIImages(r.store.Assets(), id, images)
+		},
 		notify:       func() { r.changed(id) },
 		streamNotify: func() { r.streamChanged(id) },
 		onCompleted:  func(e cr.Event) { r.syncTurnCompletedMeta(id, rawRuntime, e) },
@@ -784,6 +795,19 @@ func (r *Registry) Send(ctx context.Context, id string, request cr.Request, expe
 		}
 	}
 
+	if len(request.Images) > 0 {
+		if !a.session.State().Capabilities.Attachments {
+			return cr.AttemptToken{}, cr.ErrBadEdit
+		}
+		images, notes, err := r.snapshotImages(id, request.Images)
+		if err != nil {
+			return cr.AttemptToken{}, err
+		}
+		request.Images = images
+		if !strings.Contains(request.Text, "[Original image attachments") {
+			request.Text += "\n\n[Original image attachments — use view_image with attachment_id: " + strings.Join(notes, "; ") + "]"
+		}
+	}
 	token, err := a.session.StartAt(a.ctx, request, expected)
 	if err == nil {
 		r.syncTurnStartedMeta(id, a, request.Text)
@@ -878,95 +902,6 @@ func (r *Registry) Rewind(id, message string, expected *uint64) error {
 	r.changed(id)
 	return nil
 }
-func (r *Registry) Release(id string) error {
-	r.mu.Lock()
-	if done := r.releasing[id]; done != nil {
-		r.mu.Unlock()
-		<-done
-		return nil
-	}
-	a := r.actors[id]
-	if a == nil {
-		r.mu.Unlock()
-		return nil
-	}
-	done := make(chan struct{})
-	r.releasing[id] = done
-	delete(r.actors, id)
-	delete(r.autoTitles, id)
-	delete(r.titleGens, id)
-	delete(r.liveModes, id)
-	lookupEntry, hasLookup := r.titleLookups[id]
-	if hasLookup {
-		delete(r.titleLookups, id)
-	}
-	hooks := []func(string){}
-	for _, release := range r.releases {
-		if release != nil {
-			hooks = append(hooks, release)
-		}
-	}
-	r.mu.Unlock()
-	if hasLookup && lookupEntry.cancel != nil {
-		lookupEntry.cancel()
-	}
-	if a != nil {
-		a.cancel()
-		a.session.Interrupt("application owner released; no automatic replay")
-		_ = a.lease.Close()
-	}
-	releaseHooksParallel(id, hooks)
-	r.mu.Lock()
-	delete(r.releasing, id)
-	close(done)
-	r.mu.Unlock()
-	return nil
-}
-func (r *Registry) Delete(id string) error {
-	a, err := r.get(id)
-	if err != nil {
-		return err
-	}
-	if err = a.session.Retire(a.lease.Retire); err != nil {
-		return err
-	}
-	r.mu.Lock()
-	delete(r.autoTitles, id)
-	delete(r.titleGens, id)
-	r.mu.Unlock()
-	r.cancelTitleLookup(id)
-	_ = r.Release(id)
-	r.changed(id)
-	return nil
-}
-func (r *Registry) Close() {
-	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return
-	}
-	r.closed = true
-	ids := []string{}
-	for id := range r.actors {
-		ids = append(ids, id)
-	}
-	for id := range r.releasing {
-		ids = append(ids, id)
-	}
-	var pendingCancels []context.CancelFunc
-	for id, entry := range r.titleLookups {
-		if entry.cancel != nil {
-			pendingCancels = append(pendingCancels, entry.cancel)
-		}
-		delete(r.titleLookups, id)
-	}
-	r.mu.Unlock()
-	for _, cancel := range pendingCancels {
-		cancel()
-	}
-	closeActorsBounded(ids, r.Release)
-}
-
 func (r *Registry) CancelTurn(ctx context.Context, id, turn string, before uint64) (cr.CancelResult, error) {
 	a, err := r.get(id)
 	if err != nil {

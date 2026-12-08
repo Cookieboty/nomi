@@ -212,19 +212,14 @@ func TestManagedIPCAdmissionApprovalCancelAndLateEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireOK(t, c.call("conversations.runtimeApprove", fmt.Sprintf(`{"id":"c","token":{"conversationId":"c","attemptId":%q,"generation":%d},"approvalId":"p","allow":false}`, request.Token.AttemptID, request.Token.Generation)))
-	if got := c.call("conversations.delete", `{"id":"c"}`); got.T != "err" {
-		t.Fatal("deleted active work")
-	}
-	requireOK(t, c.call("conversations.runtimeCancel", `{"id":"c"}`))
-	before, _ := s.ReadManaged("c")
+	requireOK(t, c.call("conversations.delete", `{"id":"c"}`))
 	e.Kind = cr.EventDelivered
 	e.Delivery = cr.Delivery{PlanID: request.Plan.ID, NativeSessionID: request.NativeSessionID, Kind: cr.DeliveredFull}
 	if err := emit(e); err == nil {
-		t.Fatal("canceled ACK accepted")
+		t.Fatal("deleted actor accepted late event")
 	}
-	after, _ := s.ReadManaged("c")
-	if before.Checksum != after.Checksum {
-		t.Fatal("late event mutated disk through observer")
+	if _, err := s.ReadManaged("c"); err == nil {
+		t.Fatal("permanent delete retained managed payload")
 	}
 	requireOK(t, c.call("conversations.delete", `{"id":"c"}`))
 	state, err := s.State()
@@ -655,8 +650,8 @@ func TestManagedIPCParityMetadataAbandonImagesAndConfig(t *testing.T) {
 
 	// Send fails after submit -> exposes failedRequest -> abandon clears to idle.
 	apiFake.hold = true
-	requireOK(t, c.call("conversations.runtimeSend", fmt.Sprintf(`{"id":"c","messageId":"img-ok","turnId":"t-ok","text":"see","images":["data:image/png;base64,BBB"],"expectedGeneration":%d}`, swState.Generation)))
-	if len(apiFake.call(0).Images) != 1 || apiFake.call(0).Images[0] != "data:image/png;base64,BBB" {
+	requireOK(t, c.call("conversations.runtimeSend", fmt.Sprintf(`{"id":"c","messageId":"img-ok","turnId":"t-ok","text":"see","images":["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="],"expectedGeneration":%d}`, swState.Generation)))
+	if len(apiFake.call(0).Images) != 1 || !strings.HasPrefix(apiFake.call(0).Images[0], "conversation-attachment:") {
 		t.Fatalf("wired image lost before adapter: %+v", apiFake.call(0).Images)
 	}
 	tok := cr.AttemptToken{ConversationID: "c", AttemptID: fmt.Sprintf("a%d", swState.Generation+1), Generation: swState.Generation + 1}

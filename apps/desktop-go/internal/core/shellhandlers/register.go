@@ -3,18 +3,20 @@ package shellhandlers
 
 import (
 	"context"
+	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/onboarding"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/settings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/theme"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 )
 
 type Deps struct {
@@ -82,11 +84,21 @@ func Install(d Deps) *Bundle {
 
 	InstallMigration(r, d.UserData)
 	b.Conversations = convstore.New(d.UserData)
+	if err := resumeConversationDeletes(b.Conversations); err != nil {
+		log.Printf("[conversations] cleanup pending: %v", err)
+	}
+	if err := b.Conversations.ResumeArchiveImports(); err != nil {
+		log.Printf("[conversations] archive rollback pending: %v", err)
+	}
+	if _, err := b.Conversations.Assets().CollectOrphans(time.Now(), 7*24*time.Hour); err != nil {
+		log.Printf("[conversation-assets] orphan cleanup pending: %v", err)
+	}
 	b.RuntimeListeners = &RuntimeListeners{}
 	b.ConvListeners = &ConversationListeners{}
 	b.ConversationRuntime = InstallConversationRuntimeWith(r, b.Conversations, b.RuntimeListeners)
 	b.ConversationWrites = InstallConversationsWith(r, b.Conversations, b.ConvListeners, b.ConversationRuntime)
 	installConversationExport(r, d.ThemeDialogs)
+	installConversationAttachments(r, b.Conversations, d.ThemeDialogs)
 
 	contract.CallTyped(r, gen.ProcThemeGet, func(context.Context, contract.Caller, gen.ThemeGetInputT) (gen.ThemeGetOutputT, error) {
 		return contract.Transcode[gen.ThemeGetOutputT](b.Theme.Get())

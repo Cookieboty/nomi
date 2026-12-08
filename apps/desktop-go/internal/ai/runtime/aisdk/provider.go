@@ -15,10 +15,8 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
-	aimodel "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers/protocol"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/modelid"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/models"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -222,6 +220,9 @@ func withRedacted(c *llm.ChatUsage, redacted int) *llm.ChatUsage {
 
 // StringifyToolOutput：stringifyToolOutput（max 6000，按 UTF-16 码元截断）
 func StringifyToolOutput(v any, max int) *string {
+	if image, ok := v.(tools.ImageResult); ok {
+		v = u.NewObj("attachmentId", image.AttachmentID, "mime", image.MIME, "description", image.Description)
+	}
 	if v == nil {
 		return nil
 	}
@@ -675,6 +676,11 @@ func (p *Provider) toolsFor(defs []tools.Definition, r *llm.ChatRequest) []Tool 
 	turn := tools.Turn{UserText: userText, ConvoText: ConversationText(r.Messages), Cwd: cwd, ConversationID: conv}
 	out := []Tool{}
 	for _, d := range defs {
+		if d.Name == "view_image" && p.opts.ImageCapability != nil {
+			if known := p.opts.ImageCapability(p.resolveModel(r)); known != nil && !*known {
+				continue
+			}
+		}
 		if d.RequiresWorkspace && cwd == "" {
 			continue
 		}
@@ -707,6 +713,9 @@ func (p *Provider) toolsFor(defs []tools.Definition, r *llm.ChatRequest) []Tool 
 					return res, err
 				}
 				// 大段输出先暂存，模型看开头和结尾、需要时分页读（spill.go）
+				if _, ok := res.(tools.ImageResult); ok {
+					return res, nil
+				}
 				return spillOutput(d.Name, spillKey, res), nil
 			},
 		})
@@ -744,53 +753,6 @@ func (p *Provider) Chat(ctx context.Context, r *llm.ChatRequest) (*llm.ChatRespo
 
 func (p *Provider) Stream(ctx context.Context, r *llm.ChatRequest, emit func(llm.ChatChunk)) error {
 	return p.runStream(ctx, r, nil, false, emit)
-}
-
-func (p *Provider) params(r *llm.ChatRequest, ts []Tool, hasTools bool) *TextParams {
-	instr, msgs := SplitPrompt(r.Messages)
-	// 前几轮工具记录里的思考内容：OpenAI 兼容协议会作为 reasoning_content 每轮全量重发、按输入计费，
-	// 对这一轮没有用（DeepSeek / Kimi 等只要求同一轮工具循环里带回）。Anthropic 由上游自己剥掉、不计入上下文，
-	// 原样保留（剥了反而改变前缀、断缓存）
-	if p.protocol() != "anthropic" {
-		msgs = DropHistoryReasoning(msgs)
-	}
-	modelID := p.resolveModel(r)
-	think := p.thinkingOptions()
-	var level string
-	if p.ID == gatewayProviderID {
-		// 网关才有用户保存的 like / efforts，档位交给它按真实模型对象规范化（#362）
-		level = models.GatewayRequestLevel(requestEffort(r))
-	} else {
-		level = models.ResolveRequestLevel(modelID, requestEffort(r))
-	}
-	if level != "" {
-		// 这一轮的档位覆盖供应商上的总开关，避免再写死 medium / 2048。
-		think = nil
-	}
-	tp := &TextParams{
-		Model: p.modelFactory(modelID), Instructions: instr, Messages: msgs,
-		Temperature: r.Temperature, TopP: r.TopP, MaxOutputTokens: r.MaxTokens,
-		ProviderOptions: p.cacheOptions(think, r), MaxRetries: p.opts.MaxRetries,
-		CacheBreakpoints: p.protocol() == "anthropic",
-	}
-	if level != "" {
-		if p.ID == gatewayProviderID {
-			// 本机网关按模型能力改写成上游参数。请求体里不带推理字段，避免不支持的模型 400。
-			tp.Headers = []aimodel.Header{aimodel.H(models.ReasoningEffortHeader, level)}
-		} else {
-			direct := models.DirectOptions(p.protocol(), p.ID, modelID, level)
-			tp.ProviderOptions = p.cacheOptions(direct, r)
-			tp.Reasoning = models.CallReasoning(p.protocol(), level)
-		}
-	}
-	if hasTools {
-		tp.Tools, tp.HasTools = ts, true
-		tp.StepCount = DefaultMaxSteps
-		if p.opts.MaxSteps != nil {
-			tp.StepCount = *p.opts.MaxSteps
-		}
-	}
-	return tp
 }
 
 func (p *Provider) runChat(ctx context.Context, r *llm.ChatRequest, ts []Tool, hasTools bool) (*llm.ChatResponse, error) {

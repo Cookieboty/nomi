@@ -15,6 +15,8 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { NewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
+import { api, hasTransport } from '../../services/api';
+import { notifyConversationsChanged } from '../../services/conversationStore';
 import {
   formatRunnerSummary,
   presetDisplayLabel,
@@ -23,6 +25,7 @@ import {
 import type { GatewayState } from '../../services/gatewayClient';
 import type { ConversationBackend } from '../../types/chat';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 import { ProjectPicker } from '../ProjectPicker';
 
@@ -45,6 +48,8 @@ export interface NewChatMenuProps {
   lastBackend?: ConversationBackend | null;
   /** 新会话的项目（没选 = 不指定）；不传时不显示项目选择（如侧栏「最近」：新会话不在任何项目里） */
   project?: { chosen: string | undefined; set: (projectId: string) => void };
+  importProjectId?: string;
+  onImported?: () => void;
   onPick: (b: ConversationBackend) => void;
   presets?: readonly RunnerPreset[];
   gateway?: GatewayState | null;
@@ -65,6 +70,8 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   strictBins,
   lastBackend,
   project,
+  importProjectId,
+  onImported,
   onPick,
   presets,
   gateway,
@@ -307,6 +314,32 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               </span>
             </button>
           ))}
+          {hasTransport() && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.item}
+              data-testid="import-conversation-archive"
+              onClick={async () => {
+                try {
+                  const result = await api.conversations.importArchive({
+                    projectId: importProjectId ?? project?.chosen,
+                  });
+                  if (result.ok) {
+                    notifyConversationsChanged();
+                    onImported?.();
+                  }
+                } catch (error) {
+                  await confirmDialog({
+                    title: t('ui.attachments.import-archive'),
+                    message: String(error),
+                  });
+                }
+              }}
+            >
+              <span className={styles.name}>{t('ui.attachments.import-archive')}</span>
+            </button>
+          )}
           {project && (
             <div className={styles.ws}>
               <ProjectPicker

@@ -28,8 +28,8 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aifacade"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -65,10 +65,12 @@ type ImageDeps struct {
 	// ImageAuto：当前的图片模型是不是自动匹配来的（结果里标出来）
 	ImageAuto func() bool
 	// OnGenerated：生成了一张图（素材库记下模型 / 提示词 / 画幅 / 改图来源 / 参考图 / 会话）
-	OnGenerated func(file string, meta GeneratedMeta)
-	Client      *http.Client
-	Sleep       func(time.Duration)
-	Now         func() time.Time
+	OnGenerated           func(file string, meta GeneratedMeta)
+	BeforePublish         func(file string, meta GeneratedMeta) error
+	ReadConversationImage func(context.Context, string, string) (string, media.Ref, error)
+	Client                *http.Client
+	Sleep                 func(time.Duration)
+	Now                   func() time.Time
 	// LookupAll：下载图片 URL 前的解析（测试注入）；nil = 系统解析
 	LookupAll security.LookupAll
 }
@@ -351,6 +353,16 @@ func (d ImageDeps) readAsset(ref string) (string, media.Ref, error) {
 	return filepath.Base(p), media.Ref{Mime: mime, B64: base64.StdEncoding.EncodeToString(b)}, nil
 }
 
+func (d ImageDeps) readConversationImage(ctx context.Context, conversation, ref string) (string, media.Ref, error) {
+	if strings.HasPrefix(ref, "chat-asset://attachments/") {
+		if d.ReadConversationImage == nil {
+			return "", media.Ref{}, errors.New("conversation image resolver unavailable")
+		}
+		return d.ReadConversationImage(ctx, conversation, ref)
+	}
+	return d.readAsset(ref)
+}
+
 // GenerateAsset = generateImageAsset：生成一张图并存进素材库（对话的 image_generate 与「重新生成」共用）。
 // EditFrom = 改图；References = 参考图生成（素材库里的图片从本地读出来，只发给图片模型，不进对话上下文）
 func (d ImageDeps) GenerateAsset(ctx context.Context, req GenerateReq) (GenerateResult, error) {
@@ -371,7 +383,7 @@ func (d ImageDeps) GenerateAsset(ctx context.Context, req GenerateReq) (Generate
 	refMode, editedFrom := "", ""
 	var references []string
 	if req.EditFrom != "" {
-		f, r, err := d.readAsset(req.EditFrom)
+		f, r, err := d.readConversationImage(ctx, req.ConversationID, req.EditFrom)
 		if err != nil {
 			return GenerateResult{}, err
 		}
@@ -382,7 +394,7 @@ func (d ImageDeps) GenerateAsset(ctx context.Context, req GenerateReq) (Generate
 			list = list[:MaxReferences]
 		}
 		for _, x := range list {
-			f, r, err := d.readAsset(x)
+			f, r, err := d.readConversationImage(ctx, req.ConversationID, x)
 			if err != nil {
 				return GenerateResult{}, err
 			}
@@ -423,13 +435,21 @@ func (d ImageDeps) GenerateAsset(ctx context.Context, req GenerateReq) (Generate
 	if err := os.WriteFile(filepath.Join(d.ImagesDir, file), b, 0o600); err != nil {
 		return GenerateResult{}, err
 	}
-	if d.OnGenerated != nil {
+	if d.OnGenerated != nil || d.BeforePublish != nil {
 		meta := GeneratedMeta{Model: t.access.Info.ID + "/" + t.model, Prompt: req.Prompt, EditedFrom: editedFrom,
 			References: references, ConversationID: req.ConversationID}
 		if aspect != "auto" {
 			meta.Aspect = aspect
 		}
-		d.OnGenerated(file, meta)
+		if d.BeforePublish != nil {
+			if err := d.BeforePublish(file, meta); err != nil {
+				_ = os.Remove(filepath.Join(d.ImagesDir, file))
+				return GenerateResult{}, err
+			}
+		}
+		if d.OnGenerated != nil {
+			d.OnGenerated(file, meta)
+		}
 	}
 	return GenerateResult{File: file, URL: "chat-asset://images/" + file, Model: t.model, Provider: t.access.Info.ID,
 		Adapter: t.endpoint.Adapter.ID, RevisedPrompt: revised, Retries: retries}, nil

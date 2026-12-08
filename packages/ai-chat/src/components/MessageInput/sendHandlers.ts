@@ -1,6 +1,7 @@
 import { createLogger, t as tr } from '@nomi-ai/ui';
 
 import type { AiChatActionsValue } from '../../contexts/AiChatContext';
+import { persistComposerAttachments } from '../../services/conversationAttachments';
 import { joinFileAttachments, type FileAttachment } from '../../services/fileAttachments';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { SlashCommand } from '../../slash/types';
@@ -10,6 +11,7 @@ const log = createLogger('message-input');
 type PendingMode = 'steer' | 'queue';
 
 interface SendContext {
+  conversationId?: () => string | undefined;
   actions: AiChatActionsValue['actions'];
   onBeforeSend?: () => boolean;
   onSend?: (text: string, images?: ImageAttachment[]) => void | Promise<void>;
@@ -69,9 +71,17 @@ export function createSendHandler(
     if (ctx.onBeforeSend && !ctx.onBeforeSend()) return;
 
     // 文件附件拼在正文末尾，随文字一起走（排队也带上）
-    const sendFiles = files;
+    let prepared = { files, images, imageNote: '' };
+    try {
+      if (files.length || images.length)
+        prepared = await persistComposerAttachments(ctx.conversationId?.(), files, images);
+    } catch (error) {
+      ctx.setImgErr(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    const sendFiles = prepared.files;
     const typed = trimmedMessage;
-    trimmedMessage = joinFileAttachments(trimmedMessage, sendFiles);
+    trimmedMessage = joinFileAttachments(trimmedMessage, sendFiles) + prepared.imageNote;
 
     if (ctx.busy) {
       if (images.length && ctx.imageCapability === 'none') {
@@ -90,7 +100,7 @@ export function createSendHandler(
           imageOnly?: boolean;
         } = { mode };
         if (images.length) {
-          opts.images = images;
+          opts.images = prepared.images;
           if (!hasUserText) opts.imageOnly = true;
         } else if (ctx.kbMode && ctx.kbAvailable) {
           // 入队时冻结知识库模式：排队期间切换开关不改变这条消息的去向
@@ -103,7 +113,7 @@ export function createSendHandler(
       return;
     }
 
-    const sendImages = images;
+    const sendImages = prepared.images;
 
     try {
       ctx.clearActive();
@@ -117,11 +127,11 @@ export function createSendHandler(
         ctx.setFiles(sendFiles);
         ctx.setMessage(typed);
       } else if (sendImages.length && ctx.onSend && ctx.busyOverride !== undefined) {
-        ctx.onSend(trimmedMessage, sendImages);
+        await ctx.onSend(trimmedMessage, sendImages);
       } else if (sendImages.length) {
         await ctx.actions.sendStreamMessage(trimmedMessage, sendImages);
       } else if (ctx.onSend) {
-        ctx.onSend(trimmedMessage);
+        await ctx.onSend(trimmedMessage);
       } else if (ctx.kbMode && ctx.kbAvailable) {
         await ctx.actions.askKnowledge(trimmedMessage);
       } else {
@@ -130,6 +140,10 @@ export function createSendHandler(
       }
     } catch (error) {
       log.error('发送消息失败:', error);
+      ctx.setImages(images);
+      ctx.setFiles(files);
+      ctx.setMessage(typed);
+      ctx.setImgErr(error instanceof Error ? error.message : String(error));
     }
   };
 }

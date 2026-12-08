@@ -387,7 +387,11 @@ export async function runManagedStreamSend({
         t('ui.chat-settings.managed-attachments-unsupported', runtime.backend || 'runtime'),
       );
     }
-    encodedImages = images.map((img) => `data:${img.mime};base64,${img.data}`);
+    encodedImages = images.map((img) =>
+      img.data.startsWith('conversation-attachment:')
+        ? img.data
+        : `data:${img.mime};base64,${img.data}`,
+    );
   }
 
   activeStream.current.set(convoKey(turn.convoId), {

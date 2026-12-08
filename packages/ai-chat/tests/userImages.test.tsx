@@ -94,7 +94,7 @@ describe('importChatImages', () => {
     source: 'paste',
   });
 
-  it('逐张存到本地，返回地址；存不进去的是空串（不挡发送）', async () => {
+  it('逐张保存原图；保存失败必须拒绝而不是发送丢失原件的消息', async () => {
     const calls: unknown[] = [];
     installFakeApi({
       'chatAssets.import': (input: { data: string }) => {
@@ -103,8 +103,9 @@ describe('importChatImages', () => {
         return { file: 'user-x.png', url: 'chat-asset://images/user-x.png' };
       },
     });
-    const urls = await importChatImages([img('a'), { ...img('b'), data: 'BAD' }], 'c1');
-    expect(urls).toEqual(['chat-asset://images/user-x.png', '']);
+    await expect(importChatImages([img('a'), { ...img('b'), data: 'BAD' }], 'c1')).rejects.toThrow(
+      'bad',
+    );
     expect(calls[0]).toEqual({ mime: 'image/png', data: 'AAAA', conversationId: 'c1' });
   });
 });

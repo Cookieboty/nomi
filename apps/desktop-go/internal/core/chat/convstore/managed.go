@@ -38,6 +38,7 @@ type ManagedDocument struct {
 }
 
 func (s *Store) managedPath(id string) string { return filepath.Join(s.dir, "managed-v2", id+".json") }
+
 type rawManagedEnvelope struct {
 	Deleted  bool            `json:"Deleted,omitempty"`
 	Version  int             `json:"Version"`
@@ -149,6 +150,10 @@ func (s *Store) OpenManaged(id string) (*ManagedLease, error) {
 		return nil, err
 	}
 	defer done()
+	if err := s.notDeleted(id); err != nil {
+		unlock()
+		return nil, err
+	}
 	path := s.managedPath(id)
 	d, err := readManaged(path)
 	if err != nil {
@@ -195,6 +200,11 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 		return err
 	}
 	defer done()
+	if !deleted {
+		if err := l.store.notDeleted(l.id); err != nil {
+			return err
+		}
+	}
 	path := l.store.managedPath(l.id)
 	var old ManagedDocument
 	if fp, ok := statFingerprint(path); ok && l.lastDoc != nil && fp == l.lastFP && l.lastDoc.Sequence == l.sequence {
@@ -266,6 +276,9 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 		return err
 	}
 	defer done()
+	if err = l.store.notDeleted(l.id); err != nil {
+		return err
+	}
 	path := l.store.managedPath(l.id)
 	var old ManagedDocument
 	if fp, ok := statFingerprint(path); ok && l.lastDoc != nil && fp == l.lastFP && l.lastDoc.Sequence == l.sequence {

@@ -23,6 +23,7 @@ package convstore
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
@@ -112,8 +114,11 @@ type State struct {
 
 // Store：并发安全（一把锁，所有文件操作在锁内做）
 type Store struct {
-	dir string
-	now func() time.Time
+	opMu       sync.Mutex
+	operations map[string]map[*context.CancelFunc]bool
+	assets     *convassets.Store
+	dir        string
+	now        func() time.Time
 
 	mu           sync.Mutex
 	loaded       bool
@@ -126,7 +131,7 @@ type Store struct {
 }
 
 func New(userData string) *Store {
-	return &Store{dir: filepath.Join(userData, Dir), now: time.Now, writeFile: utils.WritePrivateFileAtomic}
+	return &Store{assets: convassets.New(userData), dir: filepath.Join(userData, Dir), now: time.Now, writeFile: utils.WritePrivateFileAtomic}
 }
 
 func (s *Store) msgPath(id string) string {
@@ -240,6 +245,12 @@ func (s *Store) rebuildFromMessages() (int, error) {
 		id, ok := strings.CutSuffix(name, ".jsonl")
 		if !ok || de.IsDir() || !ValidID(id) {
 			continue
+		}
+		if err := s.notDeleted(id); err != nil {
+			if errors.Is(err, ErrDeleted) {
+				continue
+			}
+			return 0, err
 		}
 		files++
 		msgs, err := readLines(s.msgPath(id))
@@ -418,6 +429,12 @@ func (s *Store) State() (State, error) {
 	}
 	for _, e := range s.doc.Conversations {
 		id := metaID(e.Meta)
+		if err := s.notDeleted(id); err != nil {
+			if errors.Is(err, ErrDeleted) {
+				continue
+			}
+			return State{}, err
+		}
 		st.Conversations = append(st.Conversations, append(json.RawMessage(nil), e.Meta...))
 		st.Counts[id] = e.Count
 		if p, ok := s.previews[id]; ok {
@@ -438,6 +455,9 @@ func (s *Store) ConversationMeta(id string) (json.RawMessage, bool, error) {
 	}
 	defer done()
 	if ValidID(id) {
+		if err := s.notDeleted(id); err != nil {
+			return nil, false, err
+		}
 		sum, err := s.readManagedSummaryLocked(s.managedPath(id))
 		if err == nil {
 			if sum.deleted {
@@ -461,6 +481,11 @@ func (s *Store) ConversationMeta(id string) (json.RawMessage, bool, error) {
 
 // Messages 读一个会话的消息（limit > 0 时只要最后 limit 条）。坏行（写了一半）跳过。
 func (s *Store) Messages(id string, limit int) ([]json.RawMessage, error) {
+	if ValidID(id) {
+		if err := s.notDeleted(id); err != nil {
+			return nil, ErrNotFound
+		}
+	}
 	if !ValidID(id) {
 		return nil, ErrBadID
 	}

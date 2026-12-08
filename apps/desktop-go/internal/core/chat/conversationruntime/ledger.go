@@ -34,6 +34,7 @@ type Entry struct {
 	Role          string       `json:"role"` // "user" or "assistant"
 	Origin        string       `json:"origin"`
 	Text          string       `json:"text"`
+	Images        []string     `json:"images,omitempty"`
 	Attachments   []string     `json:"attachments,omitempty"`
 	Model         string       `json:"model,omitempty"`
 	Effort        string       `json:"effort,omitempty"`
@@ -162,6 +163,7 @@ func (l *Ledger) Len() int {
 
 func copyEntry(e Entry) Entry {
 	e.Raw = append([]byte(nil), e.Raw...)
+	e.Images = append([]string(nil), e.Images...)
 	if e.Attachments != nil {
 		e.Attachments = append([]string(nil), e.Attachments...)
 	}

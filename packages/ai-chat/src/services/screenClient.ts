@@ -5,8 +5,11 @@ import { api, hasTransport } from './api';
 
 export interface ImageAttachment {
   id: string;
+  attachmentId?: string;
+  originalData?: string;
+  originalName?: string;
   mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
-  /** base64，不含 data: 前缀 */
+  /** 草稿为不含 data: 前缀的 base64；保存后为 conversation-attachment:<id> */
   data: string;
   width: number;
   height: number;
@@ -59,6 +62,9 @@ export async function attachmentFromDataUrl(
   const thumb = draw(img, 240, 0.7);
   return {
     id: newId(),
+    originalData: /^data:image\/(png|jpeg|webp|gif);base64,/.test(url)
+      ? url.slice(url.indexOf(',') + 1)
+      : undefined,
     mime: 'image/jpeg',
     data: full.url.slice(full.url.indexOf(',') + 1),
     width: full.w,
@@ -72,7 +78,7 @@ export const MAX_ATTACHMENTS = 4;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 export async function attachmentFromFile(f: File): Promise<ImageAttachment> {
-  if (!/^image\/(png|jpeg|webp|gif|bmp)$/.test(f.type))
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type))
     throw new Error(t('ui.chat-settings.unsupported-image-format', f.type || f.name));
   if (f.size > MAX_FILE_BYTES) throw new Error(t('ui.chat-settings.image-too-large-max-20-mb'));
   const url = await new Promise<string>((resolve, reject) => {
@@ -81,7 +87,9 @@ export async function attachmentFromFile(f: File): Promise<ImageAttachment> {
     r.onerror = () => reject(new Error(t('ui.chat-settings.failed-to-read-image')));
     r.readAsDataURL(f);
   });
-  return attachmentFromDataUrl(url, 'paste');
+  const attachment = await attachmentFromDataUrl(url, 'file');
+  attachment.originalName = f.name;
+  return attachment;
 }
 
 export const screenClient = {

@@ -48,6 +48,9 @@ type SaveFileFilter = shell.FileFilter
 
 // SaveFile = dialogs.saveFile；取消 → ""
 func (w *Wails) SaveFile(title, defaultPath string, filters []SaveFileFilter) (string, error) {
+	if v, ok := testPreset("NOMI_TEST_SAVE_FILE"); ok {
+		return v, nil
+	}
 	opts := &application.SaveFileDialogOptions{Title: title, CanCreateDirectories: true}
 	if defaultPath != "" {
 		opts.Filename = defaultPath

@@ -6,6 +6,7 @@ import { IconMinus as Minus, IconPlus as Plus, IconX as X } from '@tabler/icons-
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { hostAssetUrl } from '../../services/api';
 import type { ImageAttachment } from '../../services/screenClient';
 
 import styles from './ImageLightbox.module.css';
@@ -29,7 +30,13 @@ export const ImageLightbox: React.FC<{ image: ImageAttachment; onClose: () => vo
       onClick={onClose}
     >
       <img
-        src={`data:${image.mime};base64,${image.data}`}
+        src={
+          image.thumb.startsWith('chat-asset://')
+            ? hostAssetUrl(image.thumb)
+            : image.data.startsWith('conversation-attachment:')
+              ? image.thumb
+              : `data:${image.mime};base64,${image.data}`
+        }
         alt={t('ui.knowledge-local.attached-image')}
         className={styles.image}
         style={{ transform: `scale(${zoom})`, transition: 'transform 0.15s ease' }}

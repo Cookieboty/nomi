@@ -3,7 +3,7 @@
  * 标签切换 Ctrl+Tab、Mod+1…9）与 ⌘K 命令面板。分叉的目标选择框与命令面板由调用方渲染。
  */
 import { t } from '@nomi-ai/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { PaletteCommand } from '../components/CommandPalette';
 import { DISPATCH_CLIS } from '../components/DispatchCli';
@@ -68,8 +68,10 @@ export function useAppCommands(opts: {
   const [forkTarget, setForkTarget] = useState<ForkTarget | null>(null);
   const closeFork = useCallback(() => setForkTarget(null), []);
   const [exportTarget, setExportTarget] = useState<{ id: string; title: string } | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const closeExport = useCallback(() => {
+    exportAbort.current?.abort();
     if (!exportBusy) setExportTarget(null);
   }, [exportBusy]);
   // 切到普通模式时关掉分叉弹窗（目标端可能已不可选；渲染期根据 isDev 变化重置，避免 effect 内 setState 级联渲染）
@@ -200,8 +202,10 @@ export function useAppCommands(opts: {
       const store = ipcClient.conversationStore?.();
       if (!store) return;
       setExportBusy(true);
+      const controller = new AbortController();
+      exportAbort.current = controller;
       try {
-        const res = await exportConversation(store, exportTarget.id, opts);
+        const res = await exportConversation(store, exportTarget.id, opts, controller.signal);
         setExportTarget(null);
         if (res.ok) {
           setToast(
@@ -215,6 +219,7 @@ export function useAppCommands(opts: {
         const emptyMsg = t('ui.cli-monitor.export-conversation-empty');
         setToast(msg === emptyMsg ? msg : t('ui.knowledge-local.export-failed', msg));
       } finally {
+        exportAbort.current = null;
         setExportBusy(false);
       }
     },
@@ -345,6 +350,25 @@ export function useAppCommands(opts: {
         },
       },
       {
+        id: 'import-conversation-archive',
+        label: 'ui.attachments.import-archive',
+        group: 'ui.foundation.action',
+        run: () => {
+          if (!hasTransport()) return;
+          const projectId =
+            isDev && tabs.isCliTab
+              ? tabs.activeTab?.projectId
+              : ipcClient.conversationStore?.().get(ipcClient.currentConversationId?.() ?? '')
+                  ?.projectId;
+          void api.conversations
+            .importArchive({ projectId })
+            .then((result) => {
+              if (result.ok) notifyConversationsChanged();
+            })
+            .catch((reason: unknown) => setToast(String(reason)));
+        },
+      },
+      {
         id: 'add-provider',
         label: 'ui.foundation.palette-add-provider',
         group: 'ui.foundation.action',
@@ -376,7 +400,7 @@ export function useAppCommands(opts: {
         run: () => openSettings(sec.id),
       })),
     ],
-    [bindings, shortcutActions, openSettings, tabs, isDev, dispatchNomi],
+    [bindings, shortcutActions, openSettings, tabs, isDev, dispatchNomi, setToast, ipcClient],
   );
 
   return {

@@ -45,6 +45,7 @@ import {
   toggleAgentInStrip,
   type AgentLive,
 } from './agentStrip';
+import { ConversationCleanupNotice } from './ConversationCleanupNotice';
 import { SIDEBAR_ICONS } from './icons';
 import styles from './index.module.css';
 import { sameMetaList } from './listEquality';
@@ -751,6 +752,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           data-closing={panelP.closing || undefined}
           aria-hidden={panelP.closing || undefined}
         >
+          <ConversationCleanupNotice />
           {/* 顶行：新对话在左，搜索在右；整理与新建项目在「项目」标题右侧 */}
           <div className={styles.top}>
             {newBtn}

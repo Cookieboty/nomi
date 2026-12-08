@@ -2,7 +2,12 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aisdk"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
 	"log"
 	"os"
 	"path/filepath"
@@ -96,7 +101,7 @@ func (a *bootstrapApp) initDomains() {
 		MemoryFacade: aiMemory(&a.aiFacade),
 		Confirm:      knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 	})
-	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB)
+	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets())
 	a.addCleanup(closeContextMcp)
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
@@ -154,6 +159,14 @@ func (a *bootstrapApp) initDomains() {
 		}
 		return &aiproviders.GatewayResolution{BaseURL: r.BaseURL, Token: r.Token, Model: r.Model, Protocol: r.Protocol,
 			Receiver: tools.ToolCallProvider{ID: r.ReceiverID, BaseURL: r.ReceiverBaseURL}, Client: r.Client}, ""
+	}, func(opts *aisdk.Options) {
+		opts.ResolveAttachment = a.bundle.Conversations.Assets().ResolveImage
+		opts.ImageCapability = func(model string) *bool {
+			if meta := a.gatewaySvc.ModelMetaOf(model, nil); meta != nil {
+				return meta.Vision
+			}
+			return gwstore.ResolveModelMeta(nil, model, nil, nil).Vision
+		}
 	})
 	a.providerSvc = providerSvc
 	if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
@@ -181,6 +194,20 @@ func (a *bootstrapApp) initDomains() {
 	// MCP 工具在异步 connect 后才注册，排在这些之后
 	// Nomi 生图（对话的 image_generate 与素材库的「重新生成」共用一套依赖）
 	imgDeps := imageToolDeps(a.gatewaySvc, filepath.Join(a.userData, "chat", "images"), a.chatAssetsLib)
+	imgDeps.ReadConversationImage = func(ctx context.Context, conversation, ref string) (string, media.Ref, error) {
+		mime, b, err := a.bundle.Conversations.Assets().ResolveImage(ctx, conversation, ref)
+		if err != nil {
+			return "", media.Ref{}, err
+		}
+		return ref, media.Ref{Mime: mime, B64: base64.StdEncoding.EncodeToString(b)}, nil
+	}
+	imgDeps.BeforePublish = func(file string, m igtools.GeneratedMeta) error {
+		if m.ConversationID == "" {
+			return nil
+		}
+		_, _, err := a.bundle.Conversations.Assets().ResolveReference(m.ConversationID, "chat-asset://images/"+file)
+		return err
+	}
 	computerGW = a.gatewaySvc
 	a.chatAssetsLib.SetGenerate(func(req chatassets.GenerateReq) (string, error) {
 		r, err := imgDeps.GenerateAsset(context.Background(), igtools.GenerateReq{Prompt: req.Prompt, Aspect: req.Aspect,
@@ -189,7 +216,10 @@ func (a *bootstrapApp) initDomains() {
 	})
 	wireAskUser(a.router)
 	registerIgTools(a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
-		imgDeps, a.b8.Tasks, a.b8.Conns)
+		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
+	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
+		a.toolRegistry.Register(def)
+	}
 	mcpLog := mcpLogger{}
 	mcpSvc := mcpbridge.New(mcpbridge.Options{
 		GetRegistry: func() tools.Registry { return a.toolRegistry },
@@ -218,7 +248,7 @@ func (a *bootstrapApp) initDomains() {
 			}
 			return resp.Content, nil
 		}))
-	a.chatHandlers = airouter.New(airouter.Options{IsManaged: a.bundle.Conversations.IsManaged, Chat: chatFacade, Logger: deps.StdLogger{Prefix: "[ai-runtime]"},
+	a.chatHandlers = airouter.New(airouter.Options{ActiveImages: a.bundle.Conversations.ActiveImages, IsManaged: a.bundle.Conversations.IsManaged, Chat: chatFacade, Logger: deps.StdLogger{Prefix: "[ai-runtime]"},
 		ProjectForConversation: func(id string) string { return mainchathost.ConversationProjectID(a.bundle.Conversations, id) },
 		BeforeTurnCapture:      captureConvCheckpoint,
 		ManagedConfig: func(id string) airouter.ManagedAPIConfig {
@@ -274,7 +304,56 @@ func (a *bootstrapApp) initDomains() {
 	a.bundle.ConversationRuntime.Register("api", a.chatHandlers.ManagedAgentTarget)
 	a.addCleanup(a.bundle.ConversationRuntime.Close)
 	computerChats = a.chatHandlers
+	shellhandlers.BeforeConversationArchive = func(id string) error {
+		meta, ok, err := a.bundle.Conversations.ConversationMeta(id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return convstore.ErrNotFound
+		}
+		var m struct {
+			TabID string `json:"tabId"`
+		}
+		if err = json.Unmarshal(meta, &m); err != nil {
+			return err
+		}
+		if m.TabID != "" && harnessOrch != nil {
+			tabs, _ := harnessOrch.ListTabs().Get("tabs").([]any)
+			for _, value := range tabs {
+				if tab, ok := value.(*util.Obj); ok && tab.Get("id") == m.TabID {
+					if status, _ := tab.Get("status").(string); status == "running" || status == "queued" {
+						return errors.New("conversation_busy: stop generation before full export")
+					}
+				}
+			}
+			for _, tab := range harnessOrch.TabMessages(m.TabID) {
+				if err = a.bundle.Conversations.RecordNativeMessage(m.TabID, []byte(util.Stringify(tab))); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	shellhandlers.OnConversationResourcesDeleted = func(id string) error { return a.chatAssetsLib.PruneMissing() }
 	shellhandlers.OnConversationDeleted = func(id string) {
+		if tabID, err := a.bundle.Conversations.DeletedTab(id); err == nil && tabID != "" {
+			if contextMcpSrv != nil {
+				contextMcpSrv.Revoke(tabID)
+			}
+			if harnessOrch != nil {
+				tabs, _ := harnessOrch.ListTabs().Get("tabs").([]any)
+				for _, v := range tabs {
+					if tab, ok := v.(*util.Obj); ok && tab.Get("id") == tabID {
+						harnessOrch.CloseTab(tabID)
+						break
+					}
+				}
+			}
+		}
+		if contextMcpSrv != nil {
+			contextMcpSrv.Revoke("mainchat:" + id)
+		}
 		a.chatHandlers.AbortConversation(id)
 		if askBroker != nil {
 			askBroker.CancelConversation(id)

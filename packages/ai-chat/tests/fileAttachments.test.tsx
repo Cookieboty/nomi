@@ -145,7 +145,7 @@ describe('拖入文件', () => {
 describe('宿主拖入的文件（Go 版 macOS / Linux：只有路径与临时地址）', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('小文本经临时地址读出内容；大文件只发路径、不去读', async () => {
+  it('小文本内联；大文件也保留原始字节快照但不内联', async () => {
     const fetched: string[] = [];
     vi.stubGlobal('fetch', async (u: string) => {
       fetched.push(u);
@@ -171,7 +171,8 @@ describe('宿主拖入的文件（Go 版 macOS / Linux：只有路径与临时�
     });
     expect(big).toMatchObject({ name: 'video.mov', path: '/Users/me/video.mov' });
     expect(big.text).toBeUndefined();
-    expect(fetched).toEqual(['/__nomi/drop/a']);
+    expect(big.data).toBe(btoa('hello'));
+    expect(fetched).toEqual(['/__nomi/drop/a', '/__nomi/drop/b']);
   });
 
   it('按扩展名认图片', () => {

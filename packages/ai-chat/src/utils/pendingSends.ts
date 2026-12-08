@@ -16,6 +16,7 @@ export type PendingMode = 'steer' | 'queue';
 
 /** 待发消息附带的图片（兼容 ImageAttachment 与 HarnessImageInput） */
 export interface PendingImage {
+  attachmentId?: string;
   id?: string;
   mime: string;
   data: string;

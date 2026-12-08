@@ -510,7 +510,7 @@ func (w *worker) lineLocked(line string, _ bool) (bool, string) {
 		}
 		var content string
 		if j.UUID == t.uuid && len(j.Message) > 0 && json.Unmarshal(j.Message, &msg) == nil &&
-			json.Unmarshal(msg.Content, &content) == nil && content == t.request.Plan.Payload {
+			json.Unmarshal(msg.Content, &content) == nil && content == t.request.Payload() {
 			t.echoed = true
 			if fd := w.ackLocked(); fd != "" {
 				return true, fd

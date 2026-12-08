@@ -1,8 +1,8 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"fmt"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mascothandlers"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/agents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
@@ -19,6 +20,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/terminal"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/codinghandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mascothandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/quality"
@@ -170,7 +172,29 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			return login
 		},
 	})
+	journal := convstore.New(userData)
 	o = harness.New(harness.Deps{
+		BeginConversationJournal: func(tabID string, messages []*util.Obj, complete bool) error {
+			rows := make([]json.RawMessage, 0, len(messages))
+			for _, m := range messages {
+				rows = append(rows, json.RawMessage(util.Stringify(m)))
+			}
+			return journal.BeginNativeJournal(tabID, rows, complete)
+		},
+		RecordConversationMessage: func(tabID string, message *util.Obj) error {
+			return journal.RecordNativeMessage(tabID, []byte(util.Stringify(message)))
+		},
+		PrepareAttachmentPayload: func(tabID, text string) (string, error) {
+			if !strings.Contains(text, `path="attachment:`) {
+				return text, nil
+			}
+			store := convstore.New(userData)
+			id, err := store.ConversationForTab(tabID)
+			if err != nil {
+				return "", err
+			}
+			return store.Assets().DeliveryPayload(id, text)
+		},
 		ImageStore: &cli.MessageImageStore{ChatRoot: filepath.Join(userData, "chat"), DirOK: cliImageDirectoryAllowed},
 		Accounts:   accPort,
 		Gateway:    gatewayPort(gw),
@@ -193,9 +217,11 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			r := projs.Roots(id)
 			return r.Primary, r.Extra
 		},
-		InProject:          projs.Contains,
-		ComputerMcp:        computerMcpLaunch,
-		ContextMcp:         contextMcpLaunch,
+		InProject:   projs.Contains,
+		ComputerMcp: computerMcpLaunch,
+		ContextMcp: func(tabID, label string, readOnly bool) *harness.McpLaunch {
+			return contextMcpLaunchWith(tabID, label, readOnly, true)
+		},
 		SwarmMcp:           swarmMcpLaunch,
 		BeforeTurnSnapshot: captureTabCheckpoint,
 		CloseTabCleanup:    cleanupTabCheckpoint,

@@ -78,9 +78,9 @@ type CapabilityBridges struct {
 }
 
 type Capabilities struct {
-	Resume          bool
-	Cancel          bool
-	Approval        bool
+	Resume   bool
+	Cancel   bool
+	Approval bool
 	// Steer: a user message can join the running attempt (recorded as an
 	// interject) instead of waiting for the turn to end.
 	Steer           bool `json:"Steer,omitempty"`
@@ -158,10 +158,19 @@ type RecoveryResult struct {
 }
 
 type RuntimeRequest struct {
+	// WirePayload is an ephemeral adapter projection, never part of the sealed ledger plan.
+	WirePayload     *string
 	Token           AttemptToken
 	NativeSessionID string
 	Plan            Plan // Send ONLY Plan.Payload, never another copy of RequestBody.
 	Images          []string
+}
+
+func (r RuntimeRequest) Payload() string {
+	if r.WirePayload != nil {
+		return *r.WirePayload
+	}
+	return r.Plan.Payload
 }
 
 type SubmitKind string

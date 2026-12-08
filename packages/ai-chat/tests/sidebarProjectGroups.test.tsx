@@ -96,6 +96,7 @@ const hist = {
 type Input = {
   id?: string;
   backend?: string;
+  projectId?: string;
   sessionId?: string;
   options?: { offset?: number; limit?: number };
 };
@@ -137,6 +138,7 @@ function mockIpc() {
       const b = input?.backend;
       return { items: b === 'codex' ? [hist] : [], nextOffset: null, hasMore: false };
     }
+    if (ch === 'conversations.importArchive') return { ok: true, id: 'imported' };
     if (ch === 'history.open') return { ok: true };
     if (ch === 'history.delete') return { ok: true, removed: 1 };
     return {};
@@ -356,6 +358,20 @@ describe('sidebar project groups', () => {
     const other = r.getByTestId('workspace-recent');
     expect(within(other).queryByTestId('new-chat')).toBeNull();
     expect(other.textContent).toContain('其他对话');
+  });
+
+  it('项目菜单导入 ZIP 使用该项目，而不是归档或当前会话的项目，并在成功后关闭菜单', async () => {
+    const r = mount();
+    const app = (await r.findAllByTestId('workspace-group')).find(
+      (g) => g.dataset.project === 'p_app',
+    )!;
+    fireEvent.click(within(app).getByTestId('workspace-new-chat'));
+    const menu = await r.findByTestId('workspace-new-chat-menu');
+    fireEvent.click(within(menu).getByTestId('import-conversation-archive'));
+    await waitFor(() =>
+      expect(calls).toContainEqual(['conversations.importArchive', { projectId: 'p_app' }]),
+    );
+    await waitFor(() => expect(r.queryByTestId('workspace-new-chat-menu')).toBeNull());
   });
 
   it('新建失败时提示原因，不再静默', async () => {
