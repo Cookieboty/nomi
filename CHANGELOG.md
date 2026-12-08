@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **chat:** 重启后还原托管会话的长上下文设置，避免绑定失效 (`@nomi-ai/desktop-go` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.16
