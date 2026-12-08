@@ -166,7 +166,9 @@ func (m *ChatModel) getArgs(o llm.CallOptions) (*args, error) {
 	}
 	b.Set("reasoning_effort", effort)
 	b.Set("verbosity", orUndef(opts.Get("textVerbosity")))
-	msgs, err := convertMessages(o.Prompt, metadataKey)
+	// reasoning_effort 有值 = 这一轮已开启思考；思考模式下带 tool_calls 的 assistant 必须回传
+	// reasoning_content（空也写），否则 thinking 系上游会 400。
+	msgs, err := convertMessages(o.Prompt, metadataKey, effort != util.Undefined)
 	if err != nil {
 		return nil, err
 	}
