@@ -94,7 +94,9 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
   // 布局按「命中的轮次集合」而不是 filter 对象重算：搜索框每敲一个字 filter 都是新对象，
   // 而命中轮次往往不变（同一个词的多一个字母），布局没必要跟着重排。
   const visibleTurnKey =
-    filter.active && filter.visibleTurnIds ? [...filter.visibleTurnIds].sort().join('\u0000') : '';
+    filter.active && filter.visibleTurnIds
+      ? [...filter.visibleTurnIds].sort().join('\u0000')
+      : null;
 
   const layout = useMemo(
     () =>
@@ -104,7 +106,13 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
         collapsedAgents,
         expandedClusters,
         showRequests,
-        ...(visibleTurnKey ? { visibleTurnIds: new Set(visibleTurnKey.split('\u0000')) } : {}),
+        ...(visibleTurnKey !== null
+          ? {
+              visibleTurnIds: visibleTurnKey
+                ? new Set(visibleTurnKey.split('\u0000'))
+                : new Set<string>(),
+            }
+          : {}),
       }),
     [
       doc,
