@@ -5,6 +5,14 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **chat,desktop-go:** coalesce adjacent thinking trace fragments and defer hidden trace serialization on startup to prevent UI freeze (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+
+### Performance
+
+- **contract:** add conversations.messages to APP_LARGE_RESULT_PROCEDURES for lean validation in production (`@nomi-ai/contract` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.17

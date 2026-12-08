@@ -109,13 +109,20 @@ export function previewOf(messages: readonly ChatMessage[]): string {
   return splitFileAttachments(text).text.slice(0, PREVIEW_LEN);
 }
 
-/** 一条消息的 JSON 长度（缓存字符预算的估算；只序列化这一条，不是整段历史） */
+const jsonLengthCache = new WeakMap<ChatMessage, number>();
+
+/** 一条消息的 JSON 长度（缓存字符预算的估算；按对象引用缓存，避免同一帧重复序列化） */
 export function approxJsonLength(message: ChatMessage): number {
+  const hit = jsonLengthCache.get(message);
+  if (hit !== undefined) return hit;
+  let len: number;
   try {
-    return JSON.stringify(message).length;
+    len = JSON.stringify(message).length;
   } catch {
-    return 2;
+    len = 2;
   }
+  jsonLengthCache.set(message, len);
+  return len;
 }
 
 export function approxChars(messages: readonly ChatMessage[]): number {

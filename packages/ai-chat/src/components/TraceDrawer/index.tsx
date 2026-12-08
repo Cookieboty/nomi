@@ -174,14 +174,21 @@ export const TraceWorkbench: React.FC<TraceWorkbenchProps> = ({
   hidden = false,
   onTitleChange,
 }) => {
+  const [view, setView] = useState<View>('graph');
+  const [everVisible, setEverVisible] = useState(!hidden);
+  if (!hidden && !everVisible) {
+    setEverVisible(true);
+  }
+
   const { doc, source, requests, reqError, proc, procError, loadingDetails, rawJson } =
-    useTraceData(target);
+    useTraceData(target, {
+      includeRawJson: view === 'raw' && !hidden,
+      paused: !everVisible,
+    });
 
   useEffect(() => {
     onTitleChange?.(doc.title);
   }, [doc.title, onTitleChange]);
-
-  const [view, setView] = useState<View>('graph');
   const [searchQuery, setSearchQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<TraceKindFilter>('all');
   const [laneFilter, setLaneFilter] = useState<string>('all');

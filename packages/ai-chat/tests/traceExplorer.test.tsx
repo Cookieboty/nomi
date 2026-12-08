@@ -20,7 +20,7 @@ import {
 import { WorkspacePanesProvider } from '../src/components/SubagentPane';
 import { TaskDetail } from '../src/components/Tasks/TaskDetail';
 import { TitlebarPanelsProvider } from '../src/components/TitleBar/panels';
-import { TraceDrawer, TraceModal } from '../src/components/TraceDrawer';
+import { TraceDrawer, TraceModal, TraceWorkbench } from '../src/components/TraceDrawer';
 import { HarnessTabsProvider } from '../src/contexts/HarnessTabsContext';
 import { ResourceScopeProvider } from '../src/contexts/ResourceContext';
 import type { HarnessTabMeta, HarnessTabsState } from '../src/services/harnessClient';
@@ -1058,5 +1058,69 @@ describe('会话工作区 Tabs 内打开运行轨迹（不以弹窗遮罩误触�
       expect(screen.getByTestId('trace-search-count').textContent).toContain('无匹配结果');
       expect(screen.queryAllByTestId('trace-graph-node')).toHaveLength(0);
     });
+  });
+
+  it('隐藏保活挂载 TraceWorkbench 时跳过巨型 rawJson 序列化与后台查询，切到原始事件视图再计算', async () => {
+    const bigSessionMsgs: ConvMessage[] = [
+      { id: 'u-big', role: 'user', text: '分析历史', at: T0 },
+      {
+        id: 'a-big',
+        role: 'assistant',
+        text: '完成',
+        at: T0 + 1000,
+        trace: [
+          {
+            type: 'thinking',
+            text: '唯一标记_RAW_JSON_SENTINEL',
+            at: T0 + 200,
+          },
+        ],
+      },
+    ];
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    const { rerender } = render(
+      <HarnessTabsProvider>
+        <TraceWorkbench
+          target={{
+            kind: 'session',
+            title: '长会话轨迹',
+            messages: bigSessionMsgs,
+            source: { kind: 'nomi' },
+          }}
+          embedded
+          hidden
+        />
+      </HarnessTabsProvider>,
+    );
+    await act(() => fake.settle());
+
+    const serializedRawWhenHidden = stringifySpy.mock.calls.some(
+      (args) =>
+        args[1] === null &&
+        args[2] === 2 &&
+        typeof args[0] === 'object' &&
+        args[0] !== null &&
+        'scope' in (args[0] as Record<string, unknown>),
+    );
+    expect(serializedRawWhenHidden).toBe(false);
+
+    rerender(
+      <HarnessTabsProvider>
+        <TraceWorkbench
+          target={{
+            kind: 'session',
+            title: '长会话轨迹',
+            messages: bigSessionMsgs,
+            source: { kind: 'nomi' },
+          }}
+          embedded
+          hidden={false}
+        />
+      </HarnessTabsProvider>,
+    );
+    await act(() => fake.settle());
+
+    fireEvent.click(screen.getByRole('tab', { name: '原始事件' }));
+    expect(screen.getByTestId('trace-raw').textContent).toContain('唯一标记_RAW_JSON_SENTINEL');
   });
 });

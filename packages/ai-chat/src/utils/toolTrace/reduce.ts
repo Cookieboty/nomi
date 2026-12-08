@@ -5,6 +5,121 @@ import type { HarnessTraceEvent } from '../../services/harnessClient';
 
 import type { ToolCall, TraceEntry } from './types';
 
+type ThinkingTraceEvent = Extract<HarnessTraceEvent, { type: 'thinking' }>;
+
+function canMergeThinking(
+  prev: HarnessTraceEvent | undefined,
+  ev: ThinkingTraceEvent,
+): prev is ThinkingTraceEvent {
+  return (
+    prev?.type === 'thinking' &&
+    (prev.parentId ?? '') === (ev.parentId ?? '') &&
+    (prev.textAt ?? 0) === (ev.textAt ?? 0)
+  );
+}
+
+function mergeThinkingPair(prev: ThinkingTraceEvent, ev: ThinkingTraceEvent): ThinkingTraceEvent {
+  const { lastAt: prevLastAt, ...rest } = prev;
+  const at = prev.at ?? ev.at;
+  const explicitEndedAt = ev.endedAt ?? prev.endedAt;
+  const tailAt = ev.lastAt ?? ev.at ?? prevLastAt;
+  const lastAt =
+    explicitEndedAt === undefined && tailAt !== undefined && tailAt !== at ? tailAt : undefined;
+  return {
+    ...rest,
+    text: `${prev.text}${ev.text}`,
+    ...(at !== undefined ? { at } : {}),
+    ...(explicitEndedAt !== undefined ? { endedAt: explicitEndedAt } : {}),
+    ...(lastAt !== undefined ? { lastAt } : {}),
+  };
+}
+
+/**
+ * 向轨迹事件列表追加事件：相邻同段（同 parentId 与 textAt）的 thinking 碎片原地合并，
+ * 避免流式思考逐 token 累积成数千个独立对象撑爆记录与内存。
+ */
+export function appendTraceEvent(list: HarnessTraceEvent[], ev: HarnessTraceEvent): void {
+  const prev = list[list.length - 1];
+  if (ev.type === 'thinking' && canMergeThinking(prev, ev)) {
+    list[list.length - 1] = mergeThinkingPair(prev, ev);
+    return;
+  }
+  list.push(ev);
+}
+
+/**
+ * 批量合并轨迹中的相邻同段 thinking 碎片（无碎片时零分配返回原数组引用）。
+ * 使用分段文本数组一次性 join，避免数十万碎片拼接时产生深层字符串拼接开销。
+ */
+export function coalesceTraceEvents(trace: readonly HarnessTraceEvent[]): HarnessTraceEvent[] {
+  if (trace.length < 2) return trace as HarnessTraceEvent[];
+  let hasAdjacent = false;
+  for (let i = 1; i < trace.length; i++) {
+    const cur = trace[i]!;
+    if (cur.type === 'thinking' && canMergeThinking(trace[i - 1], cur)) {
+      hasAdjacent = true;
+      break;
+    }
+  }
+  if (!hasAdjacent) return trace as HarnessTraceEvent[];
+
+  const out: HarnessTraceEvent[] = [];
+  let runHead: ThinkingTraceEvent | null = null;
+  let runTexts: string[] = [];
+  let runAt: number | undefined;
+  let runExplicitEnd: number | undefined;
+  let runTailAt: number | undefined;
+
+  const flushRun = () => {
+    if (!runHead) return;
+    if (runTexts.length === 1) {
+      out.push(runHead);
+    } else {
+      const { lastAt: _prevLast, ...rest } = runHead;
+      const lastAt =
+        runExplicitEnd === undefined && runTailAt !== undefined && runTailAt !== runAt
+          ? runTailAt
+          : undefined;
+      out.push({
+        ...rest,
+        text: runTexts.join(''),
+        ...(runAt !== undefined ? { at: runAt } : {}),
+        ...(runExplicitEnd !== undefined ? { endedAt: runExplicitEnd } : {}),
+        ...(lastAt !== undefined ? { lastAt } : {}),
+      });
+    }
+    runHead = null;
+    runTexts = [];
+    runAt = undefined;
+    runExplicitEnd = undefined;
+    runTailAt = undefined;
+  };
+
+  for (const ev of trace) {
+    if (ev.type !== 'thinking') {
+      flushRun();
+      out.push(ev);
+      continue;
+    }
+    if (runHead && canMergeThinking(runHead, ev)) {
+      runTexts.push(ev.text);
+      if (runAt === undefined && ev.at !== undefined) runAt = ev.at;
+      if (ev.endedAt !== undefined) runExplicitEnd = ev.endedAt;
+      const tail = ev.lastAt ?? ev.at;
+      if (tail !== undefined) runTailAt = tail;
+      continue;
+    }
+    flushRun();
+    runHead = ev;
+    runTexts = [ev.text];
+    runAt = ev.at;
+    runExplicitEnd = ev.endedAt;
+    runTailAt = ev.lastAt ?? ev.at;
+  }
+  flushRun();
+  return out;
+}
+
 // ───────────────────────── 事件 → 调用 ─────────────────────────
 
 /** reduceTrace 的中间状态：可以接着往后折叠新事件（见 reduceTraceCached） */
@@ -87,7 +202,7 @@ function foldTrace(
         const th = owned && !owned.has(last) ? own({ ...last }) : last;
         entries[entries.length - 1] = th;
         th.text += ev.text;
-        const end = ev.endedAt ?? ev.at;
+        const end = ev.endedAt ?? ev.lastAt ?? ev.at;
         if (end !== undefined) th.lastAt = end;
         if (ev.endedAt !== undefined) th.explicitEnd = ev.endedAt;
       } else
@@ -97,7 +212,7 @@ function foldTrace(
             id: `th-${st.seq++}`,
             text: ev.text,
             at: ev.at,
-            lastAt: ev.endedAt ?? ev.at,
+            lastAt: ev.endedAt ?? ev.lastAt ?? ev.at,
             ...(ev.endedAt !== undefined ? { explicitEnd: ev.endedAt } : {}),
             ...(ev.textAt !== undefined ? { textAt: ev.textAt } : {}),
           }),

@@ -18,7 +18,7 @@ import { schedClient } from '../../services/schedClient';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { ChatMessage } from '../../types/chat';
 import type { IPCClient } from '../../types/ipc';
-import { closeOpenCalls } from '../../utils/toolTrace';
+import { appendTraceEvent, closeOpenCalls } from '../../utils/toolTrace';
 import {
   convoKey,
   errorMessage,
@@ -235,10 +235,15 @@ export async function runNomiStreamTurn({
   // 流式 UI 更新按帧合批：一帧内到达的文本 / 工具事件只 dispatch 一次（逐 chunk dispatch 会让整条消息列表重渲染）
   let raf = 0;
   let timer = 0;
+  let traceVer = 0;
+  let traceSnapVer = -1;
   let traceSnap: HarnessTraceEvent[] | undefined;
   const traceNow = () => {
     if (!trace.length) return undefined;
-    if (traceSnap?.length !== trace.length) traceSnap = [...trace];
+    if (traceSnapVer !== traceVer) {
+      traceSnap = [...trace];
+      traceSnapVer = traceVer;
+    }
     return traceSnap;
   };
   const steerList = () => steering.current.get(turnKey);
@@ -356,7 +361,11 @@ export async function runNomiStreamTurn({
         onTrace: (ev) => {
           // 插入的消息到了回复的轨迹：补进对话记录的那条记成「已进回复」（结局时按 id 删掉）
           if (ev.type === 'interject') markSteerTraced(ev.text);
-          trace.push(ev.textAt === undefined ? { ...ev, textAt: accumulated.length } : ev);
+          appendTraceEvent(
+            trace,
+            ev.textAt === undefined ? { ...ev, textAt: accumulated.length } : ev,
+          );
+          traceVer += 1;
           scheduleUi();
           if (ev.type === 'tool' && ev.status === 'start') notifyToolStart(turnKey);
         },

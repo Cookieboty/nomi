@@ -911,7 +911,7 @@ func (o *Orchestrator) emitEvent(tabID string, ev *util.Obj) {
 	if part != nil {
 		part.text, part.breaks, outgoing = cli.FoldAssistantEvent(part.text, part.breaks, ev)
 		if t := outgoing.Get("type"); t == "tool" || t == "thinking" || t == "interject" || t == "agent-text" || t == "agent-input" || t == "plan" {
-			part.events = append(part.events, outgoing)
+			part.events = appendPartTraceEvent(part.events, outgoing)
 		}
 	}
 	if outgoing.Get("type") == "permission" {

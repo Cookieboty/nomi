@@ -3,6 +3,7 @@
  * 否则用着用着主线程与内存会被拖死（与首屏分页互补）。
  */
 import type { ChatMessage } from '../../types/chat';
+import { coalesceTraceEvents } from '../../utils/toolTrace';
 import type { HarnessTraceEvent } from '../harnessClient';
 
 import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT, approxChars, approxJsonLength } from './types';
@@ -13,6 +14,9 @@ export const DISPLAY_SESSION_LIMIT = Math.max(DISPLAY_PAGE_LIMIT * 2, 80);
 /** display 轨迹里单个大字段最多保留的字符（与 Go displayTraceFieldMax 对齐量级） */
 export const DISPLAY_TRACE_FIELD_MAX = 2048;
 
+/** 存入渲染侧缓存的单条消息最大轨迹事件数（先合并相邻 thinking 碎片后再截尾） */
+export const DISPLAY_CACHE_TRACE_EVENTS = 1000;
+
 /** 已结束消息在界面上参与 reduce / 时间线的轨迹事件上限（超出保留尾部） */
 export const DISPLAY_SETTLED_TRACE_EVENTS = 120;
 
@@ -21,16 +25,22 @@ function truncateText(s: string, max: number): string {
   return `${s.slice(0, max)}…`;
 }
 
-/** 截断轨迹事件里可能巨大的 input/output/detail 等字段（就地复制事件，不改动入参对象） */
+/**
+ * 合并相邻同段 thinking 碎片、按 maxEvents 取尾，并截断轨迹事件里可能巨大的字段
+ * （就地复制需要修改的事件，不改动入参对象）。
+ */
 export function slimTraceForDisplay(
   trace: readonly HarnessTraceEvent[] | undefined,
   maxField = DISPLAY_TRACE_FIELD_MAX,
   maxEvents?: number,
 ): HarnessTraceEvent[] | undefined {
   if (!trace?.length) return trace as HarnessTraceEvent[] | undefined;
+  const coalesced = coalesceTraceEvents(trace);
   const src =
-    maxEvents && trace.length > maxEvents ? trace.slice(trace.length - maxEvents) : [...trace];
-  let changed = src.length !== trace.length;
+    maxEvents && coalesced.length > maxEvents
+      ? coalesced.slice(coalesced.length - maxEvents)
+      : coalesced;
+  let changed = coalesced !== trace || src.length !== coalesced.length;
   const out = src.map((ev) => {
     let next: HarnessTraceEvent | undefined;
     for (const key of ['input', 'output', 'detail', 'text', 'markdown'] as const) {
@@ -46,12 +56,16 @@ export function slimTraceForDisplay(
 }
 
 /**
- * 渲染用消息：去掉 steps（发送时再取 full），并截断轨迹大字段。
+ * 渲染用消息：去掉 steps（发送时再取 full），并合并、限量与截断轨迹大字段。
  * 不碰 content / id / role 等展示必需字段。
  */
 export function slimChatMessageForDisplay(message: ChatMessage): ChatMessage {
   const hasSteps = message.steps != null && message.steps !== '';
-  const slimTrace = slimTraceForDisplay(message.trace);
+  const slimTrace = slimTraceForDisplay(
+    message.trace,
+    DISPLAY_TRACE_FIELD_MAX,
+    DISPLAY_CACHE_TRACE_EVENTS,
+  );
   if (!hasSteps && slimTrace === message.trace) return message;
   const next: ChatMessage = { ...message };
   if (hasSteps) delete next.steps;
