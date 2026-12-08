@@ -8,6 +8,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Fixes
 
 - **chat:** 发送遇到失效绑定时自动重新绑定一次 (`@nomi-ai/desktop-go` patch)
+- **chat:** 托管主对话禁用子代理 / 工作流 / 后台任务工具，模型不再因派出子代理而整轮失败 (`@nomi-ai/desktop-go` patch)
 - **chat:** 重启后还原托管会话的长上下文设置，避免绑定失效 (`@nomi-ai/desktop-go` patch)
 
 ### Maintenance
