@@ -209,6 +209,9 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		if err != nil || src == "" {
 			return out, err
 		}
+		if !strings.EqualFold(filepath.Ext(src), ".zip") {
+			return out, &contract.Error{Code: "BAD_INPUT", Message: i18n.T("ui.attachments.zip-only")}
+		}
 		f, err := os.Open(src)
 		if err != nil {
 			return out, err

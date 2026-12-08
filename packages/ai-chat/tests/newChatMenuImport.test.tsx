@@ -35,6 +35,7 @@ describe('ZIP import destination', () => {
         onPick={vi.fn()}
       />,
     );
+    expect(r.getByTestId('import-conversation-archive').textContent).toBe('导入会话（ZIP）');
     fireEvent.click(r.getByTestId('import-conversation-archive'));
     await waitFor(() => expect(onImported).toHaveBeenCalledOnce());
     expect(backend.inputs('conversations.importArchive')).toEqual([

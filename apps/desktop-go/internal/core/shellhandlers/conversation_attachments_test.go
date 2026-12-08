@@ -16,10 +16,16 @@ import (
 func TestConversationArchiveContractRoundtripAndMissingOriginal(t *testing.T) {
 	dir := t.TempDir()
 	zipPath := filepath.Join(t.TempDir(), "export.zip")
+	pickPath := zipPath
 	r := contract.NewRouter()
 	bundle := shellhandlers.Install(shellhandlers.Deps{UserData: dir, Router: r, ThemeDialogs: shellhandlers.ThemeDialogs{
 		SaveFile: func(_, _, _ string, _ []string) (string, error) { return zipPath, nil },
-		PickFile: func(_, _ string, _ []string) (string, error) { return zipPath, nil },
+		PickFile: func(_ string, filter string, exts []string) (string, error) {
+			if filter != "ZIP" || len(exts) != 1 || exts[0] != "zip" {
+				t.Fatalf("archive picker must only offer ZIP: %q %v", filter, exts)
+			}
+			return pickPath, nil
+		},
 	}})
 	procs.Install(r)
 	ch := make(chan contract.ServerFrame, 32)
@@ -38,6 +44,25 @@ func TestConversationArchiveContractRoundtripAndMissingOriginal(t *testing.T) {
 	invoke("conversations.attachmentImport", `{"id":"c","name":"test.csv","source":"upload","data":"`+base64.StdEncoding.EncodeToString(original)+`"}`)
 	invoke("conversations.exportArchive", `{"id":"c","defaultName":"export.zip"}`)
 	if b, err := os.ReadFile(zipPath); err != nil || len(b) < 100 || string(b[:2]) != "PK" {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".json", ".md", ".txt", ".zip.txt", ""} {
+		pickPath = filepath.Join(t.TempDir(), "not-a-zip"+ext)
+		failed := call(t, session, ch, "conversations.importArchive", `{}`)
+		if string(failed["t"]) != `"err"` {
+			t.Fatalf("non-ZIP selection accepted: %s", pickPath)
+		}
+		var detail struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(failed["error"], &detail); err != nil || detail.Code != "BAD_INPUT" {
+			t.Fatalf("must reject extension before opening file: %s", failed["error"])
+		}
+	}
+	pickPath = filepath.Join(t.TempDir(), "UPPERCASE.ZIP")
+	if data, err := os.ReadFile(zipPath); err != nil {
+		t.Fatal(err)
+	} else if err := os.WriteFile(pickPath, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	response := invoke("conversations.importArchive", `{}`)
