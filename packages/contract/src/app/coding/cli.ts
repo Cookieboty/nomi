@@ -50,6 +50,7 @@ export const cliProcedures = {
     output: z.object({
       kind: cliKind,
       loggedIn: z.boolean(),
+      state: z.enum(['official', 'third_party', 'none', 'unknown']).optional(),
       canLogin: z.boolean(),
       canLogout: z.boolean(),
       detail: z.string().optional(),

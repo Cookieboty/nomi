@@ -3,9 +3,12 @@ import { isBuiltinCliId, type BuiltinCliId } from '@nomi-ai/cli-catalog';
 import { api, hasTransport } from './api';
 import type { LoginState } from './cliAccountClient';
 
+export type LocalAuthState = 'official' | 'third_party' | 'none' | 'unknown';
+
 export interface LocalAuthStatus {
   kind: string;
   loggedIn: boolean;
+  state?: LocalAuthState;
   canLogin: boolean;
   canLogout: boolean;
   detail?: string;

@@ -10,6 +10,7 @@ import (
 
 var (
 	silentAcpAuthMethodRe      = regexp.MustCompile("(?i)^(?:cached[_-]?token|oauth|api[_-]?key|env[_-]?key|deployment(?:[_-]?key)?|token)$")
+	apiKeyAcpAuthMethodRe      = regexp.MustCompile("(?i)^(?:api[_-]?key|env[_-]?key|deployment(?:[_-]?key)?|token)$")
 	cachedTokenAcpAuthRe       = regexp.MustCompile("(?i)^cached[_-]?token$")
 	personalOAuthAcpAuthRe     = regexp.MustCompile("(?i)^oauth[_-]?personal$")
 	browserOAuthAcpAuthRe      = regexp.MustCompile("(?i)^oauth[_-]")
@@ -62,6 +63,12 @@ func isExplicitInteractiveAuthMethod(m acpAuthMethod) bool {
 		return true
 	}
 	return explicitInteractiveAuthRe.MatchString(m.id)
+}
+
+// IsApiKeyAcpAuthMethod reports whether an ACP silent auth methodId uses API key/env credentials
+// rather than an official OAuth / cached official session.
+func IsApiKeyAcpAuthMethod(methodID string) bool {
+	return apiKeyAcpAuthMethodRe.MatchString(strings.TrimSpace(methodID))
 }
 
 // SelectSilentAcpAuthMethod selects an authentication methodId that can complete

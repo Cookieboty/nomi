@@ -350,5 +350,9 @@
   "ui.cli-monitor.fleet-swarms-multi-nomi": "{0} superagents linked",
   "ui.cli-monitor.fleet-swarms-joinables-title": "Standby joinable chats ({0})",
   "ui.cli-monitor.fleet-dev-demo-on": "Demo topology: On",
-  "ui.cli-monitor.fleet-dev-demo-off": "Demo topology: Off"
+  "ui.cli-monitor.fleet-dev-demo-off": "Demo topology: Off",
+  "ui.cli-monitor.new-chat-customize-items": "Customize items",
+  "ui.cli-monitor.new-chat-hidden-uninstalled": "{0} uninstalled hidden",
+  "ui.cli-monitor.new-chat-hide-uninstalled": "Hide uninstalled CLIs",
+  "ui.cli-monitor.new-chat-toggle-backend": "Toggle {0}"
 }

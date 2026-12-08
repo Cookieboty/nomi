@@ -3404,12 +3404,23 @@ type CliLocalAuthStatusInput struct {
 	Probe *bool  `json:"probe,omitempty"`
 }
 
+// CliLocalAuthStatusOutputState 枚举：official | third_party | none | unknown
+type CliLocalAuthStatusOutputState = string
+
+const (
+	CliLocalAuthStatusOutputStateOfficial   CliLocalAuthStatusOutputState = "official"
+	CliLocalAuthStatusOutputStateThirdParty CliLocalAuthStatusOutputState = "third_party"
+	CliLocalAuthStatusOutputStateNone       CliLocalAuthStatusOutputState = "none"
+	CliLocalAuthStatusOutputStateUnknown    CliLocalAuthStatusOutputState = "unknown"
+)
+
 type CliLocalAuthStatusOutput struct {
-	Kind      string  `json:"kind"`
-	LoggedIn  bool    `json:"loggedIn"`
-	CanLogin  bool    `json:"canLogin"`
-	CanLogout bool    `json:"canLogout"`
-	Detail    *string `json:"detail,omitempty"`
+	Kind      string                         `json:"kind"`
+	LoggedIn  bool                           `json:"loggedIn"`
+	State     *CliLocalAuthStatusOutputState `json:"state,omitempty"`
+	CanLogin  bool                           `json:"canLogin"`
+	CanLogout bool                           `json:"canLogout"`
+	Detail    *string                        `json:"detail,omitempty"`
 }
 
 type CliRegistryOutputPluginsItem struct {

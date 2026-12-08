@@ -5,10 +5,16 @@
  * 「桌面权限」= 文件夹授权、工具权限、云端与仅本地开关与操作记录（桌面能力面板）；
  * 「数据导出」= 把本机数据打成 zip。
  */
-import { Button, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
-import React, { useSyncExternalStore } from 'react';
+import { Button, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import React, { useState, useSyncExternalStore } from 'react';
 
-import { useAiChatActions } from '../../contexts/aiChatStore';
+import {
+  selectIpcClient,
+  selectMessageCount,
+  selectViewConvoId,
+  useAiChatActions,
+  useAiChatSelector,
+} from '../../contexts/aiChatStore';
 import { getSmartTitle, setSmartTitle, subscribeSmartTitle } from '../../services/chatPrefs';
 import { confirmDialog } from '../ConfirmDialog';
 import { LocalPanel } from '../lazyPanels';
@@ -39,113 +45,186 @@ const SmartTitleRow: React.FC = () => {
   );
 };
 
+const ClearCurrentChatRow: React.FC = () => {
+  const { actions, store } = useAiChatActions();
+  const messageCount = useAiChatSelector(selectMessageCount);
+  const viewConvoId = useAiChatSelector(selectViewConvoId);
+  const ipcClient = useAiChatSelector(selectIpcClient);
+  const [clearing, setClearing] = useState(false);
+  const [feedbackState, setFeedbackState] = useState<{
+    convoId: string | undefined;
+    tone: 'success' | 'info' | 'danger';
+    text: string;
+  } | null>(null);
+
+  const feedback = feedbackState && feedbackState.convoId === viewConvoId ? feedbackState : null;
+
+  const convoName = viewConvoId
+    ? ipcClient?.conversationStore?.()?.get(viewConvoId)?.name?.trim()
+    : '';
+
+  const handleClear = async () => {
+    if (clearing) return;
+    const targetConvoId = viewConvoId;
+    if (messageCount === 0) {
+      setFeedbackState({
+        convoId: targetConvoId,
+        tone: 'info',
+        text: t('ui.chat-settings.clear-current-chat-empty'),
+      });
+      return;
+    }
+
+    const message = convoName
+      ? t('ui.chat-settings.clear-current-chat-confirm-named', convoName, String(messageCount))
+      : t('ui.chat-settings.clear-current-chat-confirm-count', String(messageCount));
+
+    const ok = await confirmDialog({
+      title: t('ui.chat-settings.clear-current-conversation'),
+      message,
+      confirmLabel: t('ui.knowledge-local.clear'),
+      danger: true,
+    });
+    if (!ok) return;
+
+    setClearing(true);
+    setFeedbackState(null);
+    const beforeCount = messageCount;
+    try {
+      await actions.clearChatHistory();
+      const err = store.get().error;
+      if (err) {
+        setFeedbackState({
+          convoId: targetConvoId,
+          tone: 'danger',
+          text: t('ui.chat-settings.clear-current-chat-failed', err),
+        });
+      } else {
+        setFeedbackState({
+          convoId: targetConvoId,
+          tone: 'success',
+          text: t('ui.chat-settings.clear-current-chat-done', String(beforeCount)),
+        });
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      setFeedbackState({
+        convoId: targetConvoId,
+        tone: 'danger',
+        text: t('ui.chat-settings.clear-current-chat-failed', msg),
+      });
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingRow
+        title={t('ui.chat-settings.clear-current-conversation')}
+        description={t('ui.knowledge-local.deletes-only-the-current-chat-s-messages-other')}
+      >
+        <Button
+          size="sm"
+          variant="danger"
+          disabled={clearing}
+          data-testid="privacy-clear-chat"
+          onClick={() => void handleClear()}
+        >
+          {clearing ? t('ui.chat-settings.clearing') : t('ui.knowledge-local.clear')}
+        </Button>
+      </SettingRow>
+      {feedback && (
+        <Notice tone={feedback.tone} data-testid="privacy-clear-result">
+          {feedback.text}
+        </Notice>
+      )}
+    </>
+  );
+};
+
 export const PrivacySection: React.FC<{
   tab: PrivacyTab;
   onTab: (tab: PrivacyTab) => void;
   /** 跳到别的分区（可带标签） */
   go: (section: SettingsSection, tab?: SettingsTab) => void;
-}> = ({ tab, onTab, go }) => {
-  const { actions } = useAiChatActions();
-  return (
-    <SectionPage
-      testId="settings-privacy-page"
-      tabsLabel="ui.chat-settings.privacy-and-permissions-sections"
-      tabs={SECTION_TABS.privacy}
-      value={tab}
-      onChange={onTab}
-    >
-      {tab === 'data' ? (
-        <div className={styles.groups} data-testid="settings-privacy">
-          <SettingsGroup
-            title={t('ui.knowledge-local.your-data-stays-on-this-device')}
-            description={t('ui.knowledge-local.nomi-doesn-t-sync-to-the-cloud-jump')}
+}> = ({ tab, onTab, go }) => (
+  <SectionPage
+    testId="settings-privacy-page"
+    tabsLabel="ui.chat-settings.privacy-and-permissions-sections"
+    tabs={SECTION_TABS.privacy}
+    value={tab}
+    onChange={onTab}
+  >
+    {tab === 'data' ? (
+      <div className={styles.groups} data-testid="settings-privacy">
+        <SettingsGroup
+          title={t('ui.knowledge-local.your-data-stays-on-this-device')}
+          description={t('ui.knowledge-local.nomi-doesn-t-sync-to-the-cloud-jump')}
+        >
+          <SettingRow
+            title={t('ui.knowledge-local.chats-and-memory')}
+            description={t('ui.knowledge-local.chats-memories-and-the-knowledge-base-index-are')}
           >
-            <SettingRow
-              title={t('ui.knowledge-local.chats-and-memory')}
-              description={t('ui.knowledge-local.chats-memories-and-the-knowledge-base-index-are')}
+            <Button size="sm" onClick={() => go('knowledge', 'memory')}>
+              {t('ui.chat-settings.manage-memory')}
+            </Button>
+          </SettingRow>
+          <SettingRow
+            title={t('ui.chat-settings.outbound-protection')}
+            description={t(
+              'ui.chat-settings.keys-in-chats-files-and-command-output-become-placeholders',
+            )}
+          >
+            <Button size="sm" data-testid="privacy-go-outbound" onClick={() => onTab('outbound')}>
+              {t('ui.mascot-theme.go-to-settings')}
+            </Button>
+          </SettingRow>
+          <SmartTitleRow />
+          <SettingRow
+            title={t('ui.knowledge-local.desktop-files')}
+            description={t('ui.knowledge-local.each-folder-must-be-authorized-every-action-is')}
+          >
+            <Button
+              size="sm"
+              data-testid="privacy-go-nomi-tools"
+              onClick={() => go('nomi', 'tools')}
             >
-              <Button size="sm" onClick={() => go('knowledge', 'memory')}>
-                {t('ui.chat-settings.manage-memory')}
-              </Button>
-            </SettingRow>
-            <SettingRow
-              title={t('ui.chat-settings.outbound-protection')}
-              description={t(
-                'ui.chat-settings.keys-in-chats-files-and-command-output-become-placeholders',
-              )}
-            >
-              <Button size="sm" data-testid="privacy-go-outbound" onClick={() => onTab('outbound')}>
-                {t('ui.mascot-theme.go-to-settings')}
-              </Button>
-            </SettingRow>
-            <SmartTitleRow />
-            <SettingRow
-              title={t('ui.knowledge-local.desktop-files')}
-              description={t('ui.knowledge-local.each-folder-must-be-authorized-every-action-is')}
-            >
-              <Button
-                size="sm"
-                data-testid="privacy-go-nomi-tools"
-                onClick={() => go('nomi', 'tools')}
-              >
-                {t('ui.chat-settings.folder-grants-activity-log')}
-              </Button>
-            </SettingRow>
-            <SettingRow
-              title={t('ui.usage-tools.usage-cost')}
-              description={t('ui.usage-tools.token-usage-and-cost-statistics-stay-on-this')}
-            >
-              <Button size="sm" data-testid="privacy-usage" onClick={() => go('usage')}>
-                {t('ui.usage-tools.usage-privacy-settings')}
-              </Button>
-            </SettingRow>
-            <SettingRow
-              title={t('ui.providers-schedule.coding-agents')}
-              description={t('ui.chat-settings.coding-agent-progress-only-reads-local-logs-status')}
-            />
-          </SettingsGroup>
-          <SettingsGroup title={t('ui.knowledge-local.export-clear')}>
-            <SettingRow
-              title={t('ui.chat-settings.export-local-data')}
-              description={t('ui.knowledge-local.pack-chats-memories-schedules-and-more-into-a')}
-            >
-              <Button size="sm" data-testid="privacy-export" onClick={() => onTab('export')}>
-                {t('ui.knowledge-local.export')}
-              </Button>
-            </SettingRow>
-            <SettingRow
-              title={t('ui.chat-settings.clear-current-conversation')}
-              description={t('ui.knowledge-local.deletes-only-the-current-chat-s-messages-other')}
-            >
-              <Button
-                size="sm"
-                variant="danger"
-                data-testid="privacy-clear-chat"
-                onClick={async () => {
-                  if (
-                    await confirmDialog({
-                      message: t(
-                        'ui.chat-settings.clear-messages-in-the-current-conversation-other-conversations',
-                      ),
-                      danger: true,
-                    })
-                  )
-                    void actions.clearChatHistory();
-                }}
-              >
-                {t('ui.knowledge-local.clear')}
-              </Button>
-            </SettingRow>
-          </SettingsGroup>
-          <DiagnosticsSettings />
-        </div>
-      ) : tab === 'outbound' ? (
-        <div className={styles.groups} data-testid="settings-outbound">
-          <PrivacyModeSettings />
-        </div>
-      ) : (
-        <LocalPanel key="export" isVisible onClose={noop} tabs={['export']} />
-      )}
-    </SectionPage>
-  );
-};
+              {t('ui.chat-settings.folder-grants-activity-log')}
+            </Button>
+          </SettingRow>
+          <SettingRow
+            title={t('ui.usage-tools.usage-cost')}
+            description={t('ui.usage-tools.token-usage-and-cost-statistics-stay-on-this')}
+          >
+            <Button size="sm" data-testid="privacy-usage" onClick={() => go('usage')}>
+              {t('ui.usage-tools.usage-privacy-settings')}
+            </Button>
+          </SettingRow>
+          <SettingRow
+            title={t('ui.providers-schedule.coding-agents')}
+            description={t('ui.chat-settings.coding-agent-progress-only-reads-local-logs-status')}
+          />
+        </SettingsGroup>
+        <SettingsGroup title={t('ui.knowledge-local.export-clear')}>
+          <SettingRow
+            title={t('ui.chat-settings.export-local-data')}
+            description={t('ui.knowledge-local.pack-chats-memories-schedules-and-more-into-a')}
+          >
+            <Button size="sm" data-testid="privacy-export" onClick={() => onTab('export')}>
+              {t('ui.knowledge-local.export')}
+            </Button>
+          </SettingRow>
+          <ClearCurrentChatRow />
+        </SettingsGroup>
+        <DiagnosticsSettings />
+      </div>
+    ) : tab === 'outbound' ? (
+      <div className={styles.groups} data-testid="settings-outbound">
+        <PrivacyModeSettings />
+      </div>
+    ) : (
+      <LocalPanel key="export" isVisible onClose={noop} tabs={['export']} />
+    )}
+  </SectionPage>
+);
