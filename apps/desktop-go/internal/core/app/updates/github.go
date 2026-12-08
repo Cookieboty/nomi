@@ -345,12 +345,13 @@ func installerCommand(p string, runAfter bool) error {
 	case runtime.GOOS == "darwin":
 		return exec.Command("open", p).Start()
 	case runtime.GOOS == "windows":
-		// 静默覆盖安装（安装器先结束正在运行的 Nomi、沿用原目录与卸载项）；--force-run：装完启动
+		// 静默覆盖安装（安装器先结束正在运行的 Nomi、沿用原目录与卸载项）；--force-run：装完启动。
+		// 必须脱离 Nomi 进程树启动，否则安装器里若再带 taskkill /T 会连坐自杀（electron-builder #5445）。
 		args := []string{"/S", "--updated"}
 		if runAfter {
 			args = append(args, "--force-run")
 		}
-		return exec.Command(p, args...).Start()
+		return startWindowsInstaller(p, args)
 	case strings.HasSuffix(p, ".AppImage") && os.Getenv("APPIMAGE") != "":
 		cur := os.Getenv("APPIMAGE")
 		b, err := os.ReadFile(p)
