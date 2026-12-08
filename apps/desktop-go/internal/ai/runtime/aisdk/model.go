@@ -190,6 +190,13 @@ func partToLLM(o *u.Obj) llm.Part {
 	}
 	if out := objOf(o.Get("output")); out != nil {
 		p.Output = &llm.ToolResultOutput{Type: strOf(out.Get("type")), Value: out.Get("value"), ProviderOptions: objOf(out.Get("providerOptions"))}
+		if content, ok := out.Get("content").([]any); ok {
+			for _, c := range content {
+				if part := objOf(c); part != nil {
+					p.Output.Content = append(p.Output.Content, partToLLM(part))
+				}
+			}
+		}
 	}
 	return p
 }

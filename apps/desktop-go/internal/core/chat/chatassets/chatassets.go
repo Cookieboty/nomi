@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
@@ -415,4 +416,35 @@ func (l *Library) Reveal(file string) bool {
 	}
 	l.d.ShowItemInFolder(p)
 	return true
+}
+
+// PruneMissing removes metadata for physically removed conversation resources.
+// No filesystem source outside the managed image directory is ever touched.
+func (l *Library) PruneMissing() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all := l.readMeta()
+	changed := false
+	for file := range all {
+		if !assetFile.MatchString(file) {
+			continue
+		}
+		_, err := os.Lstat(filepath.Join(l.imagesDir(), file))
+		if os.IsNotExist(err) {
+			delete(all, file)
+			changed = true
+		} else if err != nil {
+			return err
+		}
+	}
+	if changed {
+		b, err := json.Marshal(all)
+		if err != nil {
+			return err
+		}
+		if err = utils.WritePrivateFileAtomic(l.metaFile(), b); err != nil {
+			return err
+		}
+	}
+	return nil
 }

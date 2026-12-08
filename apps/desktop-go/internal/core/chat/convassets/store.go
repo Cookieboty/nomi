@@ -54,6 +54,12 @@ type Store struct {
 }
 
 func New(userData string) *Store {
+	if real, err := filepath.EvalSymlinks(userData); err == nil {
+		userData = real
+	}
+	if abs, err := filepath.Abs(userData); err == nil {
+		userData = abs
+	}
 	s := &Store{root: filepath.Join(userData, "conversation-assets"), state: index{Version: 1, References: map[string][]Attachment{}, Deleted: map[string]bool{}}}
 	return s
 }
@@ -96,7 +102,7 @@ func atomicWrite(path string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	return publish(f.Name(), path)
 }
 func (s *Store) save() error {
 	b, e := json.Marshal(s.state)
@@ -141,9 +147,10 @@ func (s *Store) importLocked(conversation, message, name, source string, b []byt
 	}
 	name = cleanName(name)
 	hash := digest(b)
+	id := digest([]byte(conversation + "\x00" + message + "\x00" + name + "\x00" + hash))[:24]
 	refs := s.state.References[conversation]
 	for _, a := range refs {
-		if a.SHA256 == hash && a.MessageID == message && a.Name == name {
+		if a.ID == id {
 			if _, e := s.readLocked(a); e != nil {
 				return Attachment{}, e
 			}
@@ -166,7 +173,6 @@ func (s *Store) importLocked(conversation, message, name, source string, b []byt
 		return Attachment{}, errors.New("invalid_image")
 	}
 	// A stable opaque identifier scoped to a conversation; no filesystem path is exposed.
-	id := digest([]byte(conversation + "\x00" + message + "\x00" + name + "\x00" + hash))[:24]
 	a := Attachment{ID: id, AssetID: hash, Kind: kind, Name: name, MIME: mt, Size: int64(len(b)), SHA256: hash, MessageID: message, Source: source, CreatedAt: time.Now().UnixMilli()}
 	path, _ := s.file(hash)
 	if old, e := readObject(path); e == nil {
@@ -328,4 +334,33 @@ func validatePayload(a Attachment, b []byte) error {
 		return ErrIntegrity
 	}
 	return nil
+}
+
+// Share unions owned references when reopening the same native history. It does
+// not authorize any new source path; all bytes must already exist in the store.
+func (s *Store) Share(from, to string) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err = s.check(from); err != nil {
+		return err
+	}
+	if err = s.check(to); err != nil {
+		return err
+	}
+	refs := append([]Attachment{}, s.state.References[to]...)
+	ids := map[string]bool{}
+	for _, a := range refs {
+		ids[a.ID] = true
+	}
+	for _, a := range s.state.References[from] {
+		if !ids[a.ID] {
+			refs = append(refs, a)
+			ids[a.ID] = true
+		}
+	}
+	s.state.References[to] = refs
+	return s.save()
 }

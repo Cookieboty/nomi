@@ -3,6 +3,7 @@ package compatible
 import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+	"strings"
 )
 
 // meta is getOpenAIMetadata: providerOptions.openaiCompatible ?? {}.
@@ -119,6 +120,8 @@ func contentPart(p llm.Part) (*util.Obj, error) {
 // (supportsMultiPartToolContent false).
 func convertMessages(prompt []llm.Message, key string) ([]any, error) {
 	out := []any{}
+	pending := map[string]bool{}
+	var media []any
 	for _, msg := range prompt {
 		md := meta(msg.ProviderOptions)
 		switch msg.Role {
@@ -148,6 +151,7 @@ func convertMessages(prompt []llm.Message, key string) ([]any, error) {
 				case "reasoning":
 					reasoning += p.Text
 				case "tool-call":
+					pending[p.ToolCallID] = true
 					var sigv any
 					if o, ok := get(p.ProviderOptions, key).(*util.Obj); ok {
 						sigv = o.Get("thoughtSignature")
@@ -194,6 +198,20 @@ func convertMessages(prompt []llm.Message, key string) ([]any, error) {
 				switch p.Output.Type {
 				case "text", "error-text":
 					cv = p.Output.Value
+				case "content":
+					var text []string
+					for _, part := range p.Output.Content {
+						if part.Type == "text" {
+							text = append(text, part.Text)
+							continue
+						}
+						c, err := contentPart(part)
+						if err != nil {
+							return nil, err
+						}
+						media = append(media, c)
+					}
+					cv = strings.Join(text, "\n")
 				case "execution-denied":
 					if p.Output.Reason != nil {
 						cv = *p.Output.Reason
@@ -204,7 +222,14 @@ func convertMessages(prompt []llm.Message, key string) ([]any, error) {
 					cv = util.Stringify(p.Output.Value)
 				}
 				out = append(out, spread(util.NewObj("role", "tool", "tool_call_id", p.ToolCallID, "content", cv), meta(p.ProviderOptions)))
+				delete(pending, p.ToolCallID)
 			}
+		}
+		// Chat Completions cannot carry images in role=tool. Project them only
+		// AFTER every tool_call_id has a result. This message exists on the wire only.
+		if len(pending) == 0 && len(media) > 0 {
+			out = append(out, util.NewObj("role", "user", "content", media))
+			media = nil
 		}
 	}
 	return out, nil

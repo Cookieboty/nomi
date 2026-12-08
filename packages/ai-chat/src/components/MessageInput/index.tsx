@@ -391,6 +391,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const handleSend = createSendHandler(
     {
       actions,
+      conversationId: () => viewConvoId ?? chatStore.get()?.ipcClient?.ensureConversationId?.(),
       onBeforeSend,
       onSend,
       busyOverride,

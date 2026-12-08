@@ -211,18 +211,22 @@ func (a *bootstrapApp) initFoundation() {
 			return p
 		},
 	})
+	if err := a.chatAssetsLib.PruneMissing(); err != nil {
+		log.Printf("[chat-assets] metadata cleanup pending: %v", err)
+	}
 	a.mascotCtl = mascothandlers.Install(mascothandlers.Deps{
-		Dev:        os.Getenv(devviews.Env) != "",
-		ChatAssets: a.chatAssetsLib,
-		Assets:     assetsSvc,
-		Persona:    a.personaSvc,
-		T:          func(k string) string { return i18n.T(k) },
-		ChatBg:     chatBgSvc,
-		Router:     a.router,
-		Config:     a.bundle.Config,
-		Settings:   a.bundle.Settings,
-		Character:  a.charSvc,
-		Island:     a.isl,
+		Dev:                os.Getenv(devviews.Env) != "",
+		ChatAssets:         a.chatAssetsLib,
+		ConversationAssets: a.bundle.Conversations.Assets(),
+		Assets:             assetsSvc,
+		Persona:            a.personaSvc,
+		T:                  func(k string) string { return i18n.T(k) },
+		ChatBg:             chatBgSvc,
+		Router:             a.router,
+		Config:             a.bundle.Config,
+		Settings:           a.bundle.Settings,
+		Character:          a.charSvc,
+		Island:             a.isl,
 		Geometry: func() shell.Geometry {
 			g, _ := a.sh.(shell.Geometry)
 			return g

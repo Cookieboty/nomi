@@ -9295,6 +9295,436 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
+  "conversations.attachmentImport": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 512
+     },
+     "data": {
+      "type": "string",
+      "maxLength": 1400000
+     },
+     "source": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "data",
+     "source"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "assetId": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "file",
+       "image"
+      ]
+     },
+     "name": {
+      "type": "string"
+     },
+     "mime": {
+      "type": "string"
+     },
+     "size": {
+      "type": "number"
+     },
+     "sha256": {
+      "type": "string"
+     },
+     "messageId": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "assetId",
+     "kind",
+     "name",
+     "mime",
+     "size",
+     "sha256",
+     "source",
+     "createdAt"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "conversations.attachmentRead": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "attachmentId": {
+      "type": "string",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id",
+     "attachmentId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "attachment": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "assetId": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "file",
+         "image"
+        ]
+       },
+       "name": {
+        "type": "string"
+       },
+       "mime": {
+        "type": "string"
+       },
+       "size": {
+        "type": "number"
+       },
+       "sha256": {
+        "type": "string"
+       },
+       "messageId": {
+        "type": "string"
+       },
+       "source": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "id",
+       "assetId",
+       "kind",
+       "name",
+       "mime",
+       "size",
+       "sha256",
+       "source",
+       "createdAt"
+      ],
+      "additionalProperties": false
+     },
+     "data": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "attachment",
+     "data"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "conversations.attachmentSaveAs": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "attachmentId": {
+      "type": "string",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id",
+     "attachmentId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "conversations.attachmentUpload": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "uploadId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 512
+     },
+     "source": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 52428800
+     },
+     "final": {
+      "type": "boolean"
+     },
+     "data": {
+      "type": "string",
+      "maxLength": 1400000
+     }
+    },
+    "required": [
+     "id",
+     "uploadId",
+     "name",
+     "source",
+     "offset",
+     "final",
+     "data"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "assetId": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "file",
+         "image"
+        ]
+       },
+       "name": {
+        "type": "string"
+       },
+       "mime": {
+        "type": "string"
+       },
+       "size": {
+        "type": "number"
+       },
+       "sha256": {
+        "type": "string"
+       },
+       "messageId": {
+        "type": "string"
+       },
+       "source": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "id",
+       "assetId",
+       "kind",
+       "name",
+       "mime",
+       "size",
+       "sha256",
+       "source",
+       "createdAt"
+      ],
+      "additionalProperties": false
+     },
+     {
+      "type": "null"
+     }
+    ]
+   }
+  },
+  "conversations.attachments": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "assetId": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "file",
+        "image"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "mime": {
+       "type": "string"
+      },
+      "size": {
+       "type": "number"
+      },
+      "sha256": {
+       "type": "string"
+      },
+      "messageId": {
+       "type": "string"
+      },
+      "source": {
+       "type": "string"
+      },
+      "createdAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "id",
+      "assetId",
+      "kind",
+      "name",
+      "mime",
+      "size",
+      "sha256",
+      "source",
+      "createdAt"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "conversations.attachmentsFork": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "to": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
   "conversations.delete": {
    "kind": "mutation",
    "dangerous": false,
@@ -9320,6 +9750,136 @@
    },
    "output": {
     "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
+  "conversations.deletionStatus": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string"
+   }
+  },
+  "conversations.deletionTasks": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,128}$"
+      },
+      "status": {
+       "type": "string"
+      },
+      "removed": {
+       "type": "number"
+      },
+      "retainedShared": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "id",
+      "status",
+      "removed",
+      "retainedShared"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "conversations.detachTab": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "source": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
+  "conversations.exportArchive": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "defaultName": {
+      "type": "string",
+      "maxLength": 512
+     }
+    },
+    "required": [
+     "id",
+     "defaultName"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
    }
   },
   "conversations.exportFile": {
@@ -9428,6 +9988,32 @@
      "imported"
     ],
     "additionalProperties": {}
+   }
+  },
+  "conversations.importArchive": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
    }
   },
   "conversations.markMigrated": {

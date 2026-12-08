@@ -41,6 +41,27 @@ func (s *Store) Delete(conversation string) (DeleteResult, error) {
 			}
 		}
 	}
+	sharedAliases := map[string]bool{}
+	for c, refs := range s.state.References {
+		if c != conversation {
+			for _, a := range refs {
+				sharedAliases[a.Source] = true
+			}
+		}
+	}
+	for _, a := range s.state.References[conversation] {
+		if !sharedAliases[a.Source] {
+			if err := s.removeLegacyImage(a); err != nil {
+				return out, err
+			}
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(s.root, "uploads", conversation)); err != nil {
+		return out, err
+	}
+	if err := os.RemoveAll(filepath.Join(s.root, "delivery", conversation)); err != nil {
+		return out, err
+	}
 	done := map[string]bool{}
 	for _, a := range s.state.References[conversation] {
 		if done[a.AssetID] {
@@ -128,7 +149,8 @@ func (s *Store) CollectOrphans(now time.Time, grace time.Duration) (int, error) 
 	}
 	entries, e := os.ReadDir(filepath.Join(s.root, "objects"))
 	if os.IsNotExist(e) {
-		return 0, nil
+		entries = nil
+		e = nil
 	}
 	if e != nil {
 		return 0, e
@@ -151,5 +173,62 @@ func (s *Store) CollectOrphans(now time.Time, grace time.Duration) (int, error) 
 		}
 		removed++
 	}
+	if err := s.collectUploads(now, grace); err != nil {
+		return removed, err
+	}
 	return removed, nil
+}
+func (s *Store) collectUploads(now time.Time, grace time.Duration) error {
+	root := filepath.Join(s.root, "uploads")
+	conversations, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, c := range conversations {
+		if !c.IsDir() || !validID.MatchString(c.Name()) {
+			continue
+		}
+		base := filepath.Join(root, c.Name())
+		uploads, err := os.ReadDir(base)
+		if err != nil {
+			return err
+		}
+		for _, u := range uploads {
+			if !u.IsDir() || !validID.MatchString(u.Name()) {
+				continue
+			}
+			dir := filepath.Join(base, u.Name())
+			real, err := filepath.EvalSymlinks(dir)
+			if err != nil || real != dir {
+				return ErrIntegrity
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				return err
+			}
+			info, err := u.Info()
+			if err != nil {
+				return err
+			}
+			latest := info.ModTime()
+			for _, e := range entries {
+				i, err := e.Info()
+				if err != nil {
+					return err
+				}
+				if i.ModTime().After(latest) {
+					latest = i.ModTime()
+				}
+			}
+			if now.Sub(latest) >= grace {
+				if err = os.RemoveAll(dir); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }

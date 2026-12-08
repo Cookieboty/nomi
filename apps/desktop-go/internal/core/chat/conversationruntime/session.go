@@ -455,7 +455,7 @@ func (c *Session) beginLocked(ctx context.Context, r Request, queued bool) (*act
 		return nil, &ErrBudget{Need: jsonLen(r.Text), Limit: reqLimit, What: "current request"}
 	}
 	if _, ok := c.ledger.Latest(r.MessageID); !ok {
-		if _, err := c.ledger.Append(Entry{ID: r.MessageID, TurnID: r.TurnID, Role: "user", Origin: "user", Timestamp: time.Now().UnixMilli(), Text: r.Text}); err != nil {
+		if _, err := c.ledger.Append(Entry{ID: r.MessageID, TurnID: r.TurnID, Role: "user", Origin: "user", Timestamp: time.Now().UnixMilli(), Text: r.Text, Images: append([]string(nil), r.Images...)}); err != nil {
 			return nil, err
 		}
 	}

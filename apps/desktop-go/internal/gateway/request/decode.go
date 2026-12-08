@@ -392,9 +392,13 @@ func DecodeResponses(body any) *ir.Request {
 			}
 			pushMessage(&messages, "assistant", []ir.Part{p})
 		case "function_call_output", "custom_tool_call_output":
-			pushMessage(&messages, "user", []ir.Part{{
-				Kind: "tool_result", CallID: sp(cid(it.Get("call_id"))), Text: sp(outputToText(it.Get("output"))),
-			}})
+			part := ir.Part{Kind: "tool_result", CallID: sp(cid(it.Get("call_id"))), Text: sp(outputToText(it.Get("output")))}
+			for _, content := range responsesContent(it.Get("output")) {
+				if content.Kind == "image" {
+					part.Images = append(part.Images, content)
+				}
+			}
+			pushMessage(&messages, "user", []ir.Part{part})
 		case "reasoning":
 			var ss []string
 			for _, s := range u.AsArr(it.Get("summary")) {

@@ -1,0 +1,64 @@
+package shellhandlers_test
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procs"
+)
+
+func TestConversationArchiveContractRoundtripAndMissingOriginal(t *testing.T) {
+	dir := t.TempDir()
+	zipPath := filepath.Join(t.TempDir(), "export.zip")
+	r := contract.NewRouter()
+	bundle := shellhandlers.Install(shellhandlers.Deps{UserData: dir, Router: r, ThemeDialogs: shellhandlers.ThemeDialogs{
+		SaveFile: func(_, _, _ string, _ []string) (string, error) { return zipPath, nil },
+		PickFile: func(_, _ string, _ []string) (string, error) { return zipPath, nil },
+	}})
+	procs.Install(r)
+	ch := make(chan contract.ServerFrame, 32)
+	session := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
+	defer session.Close()
+	invoke := func(name, in string) map[string]json.RawMessage {
+		t.Helper()
+		f := call(t, session, ch, name, in)
+		if string(f["t"]) != `"res"` {
+			t.Fatalf("%s: %s", name, f["error"])
+		}
+		return f
+	}
+	invoke("conversations.put", `{"meta":{"id":"c","name":"archive","backend":"nomi"},"messages":[{"id":"u","role":"user","content":"hello"}]}`)
+	original := []byte("\xef\xbb\xbfcol\r\n42\r\n")
+	invoke("conversations.attachmentImport", `{"id":"c","name":"test.csv","source":"upload","data":"`+base64.StdEncoding.EncodeToString(original)+`"}`)
+	invoke("conversations.exportArchive", `{"id":"c","defaultName":"export.zip"}`)
+	if b, err := os.ReadFile(zipPath); err != nil || len(b) < 100 || string(b[:2]) != "PK" {
+		t.Fatal(err)
+	}
+	response := invoke("conversations.importArchive", `null`)
+	var imported struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(response["output"], &imported); err != nil || imported.ID == "" || imported.ID == "c" {
+		t.Fatal(imported, err)
+	}
+	refs, err := bundle.Conversations.Assets().List(imported.ID)
+	if err != nil || len(refs) != 1 || refs[0].Source != "archive" {
+		t.Fatal(refs, err)
+	}
+	invoke("conversations.delete", `{"id":"c"}`)
+	_, bytes, err := bundle.Conversations.Assets().Read(imported.ID, refs[0].ID)
+	if err != nil || string(bytes) != string(original) {
+		t.Fatal(string(bytes), err)
+	}
+	invoke("conversations.put", `{"meta":{"id":"missing","backend":"nomi"},"messages":[{"id":"u","role":"user","content":"<attached-file name=\"lost.txt\" path=\"/never/read/me\" />"}]}`)
+	failed := call(t, session, ch, "conversations.exportArchive", `{"id":"missing","defaultName":"bad.zip"}`)
+	if string(failed["t"]) != `"err"` {
+		t.Fatal("path-only export silently succeeded")
+	}
+}

@@ -521,7 +521,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	drv = w.driver
 	w.mu.Unlock()
 
-	payload := q.Plan.Payload
+	payload := q.Payload()
 	if builtin.InteractiveOnly(r.config.BackendID) {
 		payload = q.Plan.RequestBody
 	}

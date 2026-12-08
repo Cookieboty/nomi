@@ -78,8 +78,9 @@ describe('useSendQueue', () => {
 
 describe('useSendQueue 越过旧行为（#502）', () => {
   it('队列里已有待发项时新消息不越队：Enter 也按排队进，之后的插入排在它们后面', async () => {
-    const send = vi.fn();
-    const order: string[] = [];
+    // Keep the first delivery in flight. An immediately resolved mock can
+    // legitimately drain all three items before waitFor polls on a busy CI host.
+    const send = vi.fn(() => new Promise<void>(() => {}));
     const { result, rerender } = renderHook(({ busy }) => useSendQueue(busy, send), {
       initialProps: { busy: true },
     });
@@ -92,7 +93,6 @@ describe('useSendQueue 越过旧行为（#502）', () => {
       ['最后说的', 'queue'],
     ]);
     rerender({ busy: false });
-    await act(async () => vi.waitFor(() => expect(order.length).toBe(0)));
     await act(async () => vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1)));
     expect(send).toHaveBeenNthCalledWith(1, '先排的', undefined);
   });

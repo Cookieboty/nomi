@@ -5,6 +5,11 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **chat:** persist immutable conversation file and image attachments, support scoped read/view tools and active image context, add full ZIP archive export/import, and clean exclusive resources on permanent conversation deletion with recoverable cleanup tasks. (`@nomi-ai/ai-chat` minor, `@nomi-ai/desktop-go` minor)
+- **contract:** add scoped conversation attachment upload, read, full ZIP archive, and cleanup procedures. (`@nomi-ai/contract` minor)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.16

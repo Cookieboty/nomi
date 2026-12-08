@@ -1,23 +1,26 @@
 /**
- * 拖入 / 粘贴的非图片文件附件：小文本文件连内容一起发，其余只发本机路径（模型 / agent 用工具去读）。
+ * 拖入 / 粘贴的非图片文件附件：所有文件先保存不可变原件；小文本同时内联，其余通过会话附件工具重读。
  * 附件按 <attached-file> 块拼在消息正文末尾，随正文走完所有通道（Nomi / agents / 持久化），
  * 显示时再从正文里拆出来画成卡片，所以不需要在消息结构里另加字段。
  * 路径经 `services/api` 的 hostPathForFile（宿主从原生拖放事件 / 剪贴板里拿）取；浏览器预览里拿不到路径。
  */
 import { hostPathForFile, type HostDroppedFile } from './api';
+import { bytesBase64 } from './conversationAttachments';
 
 export interface FileAttachment {
   id: string;
   name: string;
-  /** 本机绝对路径；拿不到时为空 */
+  /** 发送前为源路径，保存后为 attachment:<id>，不以历史路径授权文件访问 */
   path: string;
   size: number;
   /** 文本内容；二进制或太大的文件没有 */
   text?: string;
+  /** Original bytes, kept only in the unsent composer draft. */
+  data?: string;
 }
 
 export const MAX_FILE_ATTACHMENTS = 10;
-/** 超过这个大小只发路径，不把内容塞进上下文 */
+/** 超过这个大小不内联；原件仍完整保存，按附件 ID 重读 */
 export const MAX_TEXT_BYTES = 200 * 1024;
 
 /**
@@ -61,9 +64,17 @@ async function readText(f: File): Promise<string | undefined> {
 
 /** 既没路径也读不出文本的文件（浏览器里拖入的二进制）发了也没用，返回 null */
 export async function fileAttachmentFrom(f: File): Promise<FileAttachment | null> {
-  const [path, text] = await Promise.all([pathOf(f), readText(f)]);
+  if (f.size > 50 * 1024 * 1024) return null;
+  const [path, text, buf] = await Promise.all([pathOf(f), readText(f), f.arrayBuffer()]);
   if (!path && text === undefined) return null;
-  return { id: newId(), name: f.name, path, size: f.size, ...(text !== undefined && { text }) };
+  return {
+    id: newId(),
+    name: f.name,
+    path,
+    size: f.size,
+    data: bytesBase64(new Uint8Array(buf)),
+    ...(text !== undefined && { text }),
+  };
 }
 
 /** 「黏贴文本-20261207-153012.txt」：名字带时间，一份一份不重名 */
@@ -112,14 +123,14 @@ export async function fetchHostFile(f: HostDroppedFile): Promise<File | null> {
  * 小文件经临时地址读出文本（规则同 fileAttachmentFrom）
  */
 export async function fileAttachmentFromHost(f: HostDroppedFile): Promise<FileAttachment> {
-  const small = f.url && (f.size ?? Infinity) <= MAX_TEXT_BYTES;
-  const file = small ? await fetchHostFile(f) : null;
-  const text = file ? await readText(file) : undefined;
+  const file = f.url && (f.size ?? 0) <= 50 * 1024 * 1024 ? await fetchHostFile(f) : null;
+  const text = file && (f.size ?? file.size) <= MAX_TEXT_BYTES ? await readText(file) : undefined;
   return {
     id: newId(),
     name: f.name,
     path: f.path,
     size: f.size ?? file?.size ?? 0,
+    ...(file ? { data: bytesBase64(new Uint8Array(await file.arrayBuffer())) } : {}),
     ...(text !== undefined && { text }),
   };
 }
@@ -161,7 +172,7 @@ const BLOCK = new RegExp(
 export function stripInlineTextForPathAttachments(full: string): string {
   if (!full.includes(`<${TAG} `)) return full;
   return full.replace(BLOCK, (match, name: string, path: string | undefined) => {
-    if (!path) return match;
+    if (!path || path.startsWith('attachment:')) return match;
     return `<${TAG} name="${name}" path="${path}" />`;
   });
 }

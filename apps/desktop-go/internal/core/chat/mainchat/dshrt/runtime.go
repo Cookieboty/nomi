@@ -216,17 +216,17 @@ func execEnv(cfg Config) []string {
 
 func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
 	cfg := r.config
-	args := append(append([]string{"--profile", "headless"}, cfg.ExtraArgs...), "--json", leadSpace(q.Plan.Payload))
+	args := append(append([]string{"--profile", "headless"}, cfg.ExtraArgs...), "--json", leadSpace(q.Payload()))
 	env := execEnv(cfg)
 	var w *worker
 	events := make(chan cr.Event, 512)
 	doneCh := make(chan error, 1)
 
 	var (
-		text            string
-		completed       bool
-		exitCode        *int
-		procErr         error
+		text              string
+		completed         bool
+		exitCode          *int
+		procErr           error
 		streamMu          sync.Mutex
 		pendingText       string
 		pendingThinking   string

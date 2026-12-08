@@ -11,6 +11,8 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useRef } from 'react';
 
+import { api, hasTransport } from '../../services/api';
+import { notifyConversationsChanged } from '../../services/conversationStore';
 import {
   formatRunnerSummary,
   presetDisplayLabel,
@@ -19,6 +21,7 @@ import {
 import type { GatewayState } from '../../services/gatewayClient';
 import type { ConversationBackend } from '../../types/chat';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 import { ProjectPicker } from '../ProjectPicker';
 
@@ -154,6 +157,27 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
           </span>
         </button>
       ))}
+      {hasTransport() && (
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          data-testid="import-conversation-archive"
+          onClick={async () => {
+            try {
+              const result = await api.conversations.importArchive();
+              if (result.ok) notifyConversationsChanged();
+            } catch (error) {
+              await confirmDialog({
+                title: t('ui.attachments.import-archive'),
+                message: String(error),
+              });
+            }
+          }}
+        >
+          <span className={styles.name}>{t('ui.attachments.import-archive')}</span>
+        </button>
+      )}
       {project && (
         <div className={styles.ws}>
           <ProjectPicker value={project.chosen} onChange={project.set} testId={workspaceTestId} />

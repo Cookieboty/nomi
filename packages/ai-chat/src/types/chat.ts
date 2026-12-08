@@ -66,13 +66,13 @@ export interface ChatMessage {
    * 对话里用「已编辑 N 个文件」卡片打开每个文件的 Diff（services/delegateChanges.ts）
    */
   delegateChanges?: DelegateChanges;
-  /** 用户消息附带的图片：只保存缩略图（原图只随本轮发送，不进历史） */
+  /** 用户消息附带的图片：保存显示信息与 scoped 原件引用，原始字节保存在会话附件库 */
   images?: Array<{
     thumb: string;
     width: number;
     height: number;
     source?: string;
-    /** 原图存在本地聊天目录后的地址（chat-asset://images/user-…，不进素材库）：可放大、复制，模型改图 / 参考时引用 */
+    /** 原件地址（chat-asset://attachments/<conversation>/<id>）；兼容旧 images/user- 地址 */
     url?: string;
   }>;
   /**

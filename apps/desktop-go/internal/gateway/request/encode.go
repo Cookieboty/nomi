@@ -308,11 +308,15 @@ func EncodeResponses(r *ir.Request, model *string) *u.Obj {
 				}
 			case p.Kind == "tool_result":
 				flush()
-				input = append(input, u.NewObj("type", "function_call_output", "call_id", deref(p.CallID, ""),
-					"output", deref(p.Text, "")))
-				for _, img := range p.Images {
-					parts = append(parts, u.NewObj("type", "input_image", "image_url", dataURLOf(img)))
+				var output any = deref(p.Text, "")
+				if len(p.Images) > 0 {
+					content := []any{u.NewObj("type", "input_text", "text", deref(p.Text, ""))}
+					for _, img := range p.Images {
+						content = append(content, u.NewObj("type", "input_image", "image_url", dataURLOf(img)))
+					}
+					output = content
 				}
+				input = append(input, u.NewObj("type", "function_call_output", "call_id", deref(p.CallID, ""), "output", output))
 			}
 		}
 		flush()

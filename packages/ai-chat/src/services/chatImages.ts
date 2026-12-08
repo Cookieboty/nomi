@@ -1,8 +1,6 @@
 /**
- * 用户发的图片原图存到本地（chatAssets.import，文件名前缀 user-）：消息里记下 chat-asset 地址，气泡里可
- * 放大看原图、复制、「以此修改 / 作为参考」；地址也附在发给模型的消息里，Nomi 改图 / 参考时交给 image_generate。
- * 素材库只收生成的图片，这些原图不进素材库列表（文件仍在 userData/chat/images）。
- * 存不进去不挡发送：这张图照常发给模型，只是消息里没有原图地址。
+ * 新消息使用会话附件原件的 scoped URL；旧原图地址保留兼容。
+ * 原件保存失败必须拒绝发送，不能把没有可恢复原件的记录当成成功。
  */
 import { createLogger } from '@nomi-ai/ui';
 
@@ -17,7 +15,7 @@ const log = createLogger('chat-images');
 type ImportMime = ImageAttachment['mime'];
 const IMPORT_MIMES = new Set<string>(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
-/** 返回与 images 一一对应的地址（存不进去的是空串） */
+/** 返回与 images 一一对应的地址；桌面保存失败抛错 */
 export async function importChatImages(
   images: readonly Pick<PendingImage, 'mime' | 'data'>[],
   conversationId: string | undefined,
@@ -26,6 +24,9 @@ export async function importChatImages(
   return Promise.all(
     images.map(async (i) => {
       if (!IMPORT_MIMES.has(i.mime)) return '';
+      if (i.data.startsWith('conversation-attachment:') && conversationId) {
+        return `chat-asset://attachments/${conversationId}/${i.data.slice('conversation-attachment:'.length)}`;
+      }
       try {
         const r = await api.chatAssets.import({
           mime: i.mime as ImportMime,
@@ -35,7 +36,7 @@ export async function importChatImages(
         return typeof r?.url === 'string' ? r.url : '';
       } catch (e) {
         log.warn('图片没能存到本地', e);
-        return '';
+        throw e;
       }
     }),
   );
@@ -47,10 +48,21 @@ export async function ensureHarnessImages(
   conversationId?: string,
 ): Promise<HarnessImageInput[]> {
   if (!images.length) return [];
-  const missing = images.filter((i) => !i.url);
+  const hydrated = await Promise.all(
+    images.map(async (i) => {
+      if (!i.data.startsWith('conversation-attachment:')) return i;
+      if (!conversationId) throw new Error('conversation_required');
+      const result = await api.conversations.attachmentRead({
+        id: conversationId,
+        attachmentId: i.data.slice('conversation-attachment:'.length),
+      });
+      return { ...i, data: result.data, mime: result.attachment.mime };
+    }),
+  );
+  const missing = hydrated.filter((i) => !i.url);
   const imported = missing.length ? await importChatImages(missing, conversationId) : [];
   let cursor = 0;
-  return images.map((i) => {
+  return hydrated.map((i) => {
     const url = i.url || imported[cursor++] || '';
     return {
       mime: i.mime,

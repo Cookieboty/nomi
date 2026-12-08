@@ -11,7 +11,7 @@ import { api, hasTransport } from './api';
 import type { ConversationStore } from './conversationStore';
 import { harnessClient, type HarnessTraceEvent, type HarnessUsage } from './harnessClient';
 
-export type ExportFormat = 'md' | 'json';
+export type ExportFormat = 'md' | 'json' | 'zip';
 
 export interface ExportOptions {
   format: ExportFormat;
@@ -382,6 +382,7 @@ export async function saveExportFile(
   format: ExportFormat,
   content: string,
 ): Promise<ExportConversationResult> {
+  if (format === 'zip') throw new Error(t('ui.attachments.desktop-required'));
   if (hasTransport()) {
     const res = await api.conversations.exportFile({ defaultName: fileName, format, content });
     return {
@@ -408,7 +409,20 @@ export async function exportConversation(
   store: ConversationStore,
   sourceId: string,
   opts: ExportOptions,
+  signal?: AbortSignal,
 ): Promise<ExportConversationResult> {
+  if (opts.format === 'zip') {
+    if (!hasTransport()) throw new Error(t('ui.attachments.desktop-required'));
+    await store.flush();
+    const meta = store.get(sourceId);
+    if (!meta) throw new Error(t('ui.cli-monitor.conversation-not-found'));
+    const fileName = buildExportFileName(meta.name, 'zip');
+    const res = await api.conversations.exportArchive(
+      { id: sourceId, defaultName: fileName },
+      { signal },
+    );
+    return { ...res, fileName };
+  }
   const source = await loadExportSource(store, sourceId);
   if (source.messages.length === 0) {
     throw new Error(t('ui.cli-monitor.export-conversation-empty'));

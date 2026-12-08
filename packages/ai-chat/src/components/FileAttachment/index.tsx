@@ -1,32 +1,86 @@
 /**
  * 文件附件卡片：图标 + 文件名（悬停看完整路径），点开弹窗预览文本内容；输入框与已发送消息共用。
  */
-import { Icon, Modal, t } from '@nomi-ai/ui';
+import { Button, Icon, Modal, t } from '@nomi-ai/ui';
 import { IconFile as FileIcon, IconFileText as FileText, IconX as X } from '@tabler/icons-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useResourceContext } from '../../contexts/ResourceContext';
+import { api } from '../../services/api';
 import type { FileAttachment } from '../../services/fileAttachments';
 
 import styles from './index.module.css';
 
-const FilePreview: React.FC<{ file: FileAttachment; onClose: () => void }> = ({ file, onClose }) =>
-  // 挂到 body：消息气泡的 backdrop-filter 会让 fixed 定位的弹层错位
-  createPortal(
+const FilePreview: React.FC<{ file: FileAttachment; onClose: () => void }> = ({
+  file,
+  onClose,
+}) => {
+  const resource = useResourceContext();
+  const [text, setText] = useState(file.text);
+  const [error, setError] = useState('');
+  const [conversationId, setConversationId] = useState<string>();
+  const attachmentId = file.path.startsWith('attachment:') ? file.path.slice(11) : undefined;
+  useEffect(() => {
+    let disposed = false;
+    const scope = resource?.scope.id;
+    if (!attachmentId || !scope) return;
+    void (async () => {
+      let id: string | undefined;
+      if (scope.startsWith('nomi:')) id = scope.slice(5);
+      else if (scope.startsWith('cli:')) {
+        const state = await api.conversations.state();
+        id = state.conversations.find((m) => m.tabId === scope.slice(4))?.id as string | undefined;
+      }
+      if (!id || disposed) return;
+      setConversationId(id);
+      if (file.text !== undefined) return;
+      const r = await api.conversations.attachmentRead({ id, attachmentId });
+      const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0));
+      if (bytes.length <= 1024 * 1024) {
+        const value = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        if (!value.includes('\0') && !disposed) setText(value);
+      }
+    })().catch((e) => {
+      if (!disposed) setError(String(e));
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [attachmentId, file.text, resource?.scope.id]);
+  return createPortal(
     <Modal open onClose={onClose} title={file.name} size="lg" data-testid="file-preview">
       <div className={styles.previewBody}>
         {file.path && <div className={styles.previewPath}>{file.path}</div>}
-        {file.text !== undefined ? (
-          <pre className={styles.previewText}>{file.text}</pre>
+        {text !== undefined ? (
+          <pre className={styles.previewText}>{text}</pre>
         ) : (
           <div className={styles.previewNote}>
             {t('ui.knowledge-local.file-sent-as-path-no-preview')}
+          </div>
+        )}
+        {conversationId && attachmentId && (
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void api.conversations
+                .attachmentSaveAs({ id: conversationId, attachmentId })
+                .catch((e) => setError(String(e)))
+            }
+          >
+            {t('ui.attachments.save-original')}
+          </Button>
+        )}
+        {error && (
+          <div role="status" className={styles.previewNote}>
+            {error}
           </div>
         )}
       </div>
     </Modal>,
     document.body,
   );
+};
 
 export const FileChip: React.FC<{ file: FileAttachment; onRemove?: () => void }> = ({
   file,

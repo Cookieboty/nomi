@@ -6,12 +6,12 @@ import { t } from '@nomi-ai/ui';
 import { useCallback, type Dispatch, type MutableRefObject } from 'react';
 
 import { api, hasTransport } from '../../services/api';
+import type { HarnessTraceEvent } from '../../services/harnessClient';
 import { createManagedMessageId } from '../../services/managedMainChat';
 import { maybeStartManagedSmartTitle } from '../../services/nomiSmartTitle';
 import { stopReplySpeech } from '../../services/replySpeech';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { ChatMessage } from '../../types/chat';
-import type { HarnessTraceEvent } from '../../services/harnessClient';
 import type { IPCClient } from '../../types/ipc';
 import {
   convoKey,
@@ -309,7 +309,11 @@ export async function runManagedStreamSend({
         t('ui.chat-settings.managed-attachments-unsupported', runtime.backend || 'runtime'),
       );
     }
-    encodedImages = images.map((img) => `data:${img.mime};base64,${img.data}`);
+    encodedImages = images.map((img) =>
+      img.data.startsWith('conversation-attachment:')
+        ? img.data
+        : `data:${img.mime};base64,${img.data}`,
+    );
   }
 
   activeStream.current.set(convoKey(turn.convoId), {

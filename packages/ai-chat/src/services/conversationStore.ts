@@ -452,7 +452,7 @@ export class ConversationStore {
   /** 删除与某 CLI 标签绑定的侧栏项（不关标签本身） */
   removeByTabId(tabId: string): void {
     const hit = this.findByTabId(tabId);
-    if (hit) this.delete(hit.id);
+    if (hit) this.delete(hit.id, true);
   }
 
   /**
@@ -533,7 +533,7 @@ export class ConversationStore {
     notifyConversationsChanged();
   }
 
-  delete(id: string): void {
+  delete(id: string, detach = false): void {
     clearNomiAutoTitle(id);
     const { remaining, removed, shouldMoveCurrent, nextActive } = planDelete(
       this.index,
@@ -545,7 +545,13 @@ export class ConversationStore {
     this.counts.delete(id);
     delete this.previews[id];
     this.sync.bump(id);
-    if (removed) this.queue.enqueue({ kind: 'call', name: 'delete', id, run: (k) => k.remove(id) });
+    if (removed)
+      this.queue.enqueue({
+        kind: 'call',
+        name: 'delete',
+        id,
+        run: (k) => (detach && k.detachTab ? k.detachTab(id) : k.remove(id)),
+      });
     if (shouldMoveCurrent) this.activateNext(nextActive);
     // 侧栏刷新 + App 丢掉该会话私有 composer 草稿（nomi:/tab:）
     if (removed) {

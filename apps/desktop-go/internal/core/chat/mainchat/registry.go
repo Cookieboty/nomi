@@ -253,9 +253,20 @@ func (r *Registry) target(id, name string) (cr.Target, error) {
 	if src, ok := t.Runtime.(sessionModelSource); ok {
 		src.SetModelHandler(func(model, effort string) { r.applyRuntimeModel(id, model, effort) })
 	}
+	var preparePayload func(string) (string, error)
+	if name != "api" {
+		preparePayload = func(text string) (string, error) { return r.store.Assets().DeliveryPayload(id, text) }
+	}
 	rawRuntime := t.Runtime
 	t.Runtime = &observedRuntime{
-		Runtime:      rawRuntime,
+		Runtime:        rawRuntime,
+		preparePayload: preparePayload,
+		prepareImages: func(images []string) ([]string, error) {
+			if name == "api" {
+				return images, nil
+			}
+			return resolveCLIImages(r.store.Assets(), id, images)
+		},
 		notify:       func() { r.changed(id) },
 		streamNotify: func() { r.streamChanged(id) },
 		onCompleted:  func(e cr.Event) { r.syncTurnCompletedMeta(id, rawRuntime, e) },
@@ -777,6 +788,19 @@ func (r *Registry) Send(ctx context.Context, id string, request cr.Request, expe
 		}
 	}
 
+	if len(request.Images) > 0 {
+		if !a.session.State().Capabilities.Attachments {
+			return cr.AttemptToken{}, cr.ErrBadEdit
+		}
+		images, notes, err := r.snapshotImages(id, request.Images)
+		if err != nil {
+			return cr.AttemptToken{}, err
+		}
+		request.Images = images
+		if !strings.Contains(request.Text, "[Original image attachments") {
+			request.Text += "\n\n[Original image attachments — use view_image with attachment_id: " + strings.Join(notes, "; ") + "]"
+		}
+	}
 	token, err := a.session.StartAt(a.ctx, request, expected)
 	if err == nil {
 		r.syncTurnStartedMeta(id, a, request.Text)
@@ -918,20 +942,23 @@ func (r *Registry) Release(id string) error {
 func (r *Registry) Delete(id string) error {
 	a, err := r.get(id)
 	if err != nil {
+		if errors.Is(err, convstore.ErrDeleted) || errors.Is(err, convstore.ErrNotFound) {
+			return r.Release(id)
+		}
 		return err
 	}
-	if err = a.session.Retire(a.lease.Retire); err != nil {
-		return err
-	}
+	// Permanent deletion cancels the actor instead of requiring an idle conversation.
+	a.cancel()
+	a.session.Interrupt("conversation permanently deleted")
 	r.mu.Lock()
 	delete(r.autoTitles, id)
 	delete(r.titleGens, id)
+	delete(r.configs, id)
 	r.mu.Unlock()
 	r.cancelTitleLookup(id)
-	_ = r.Release(id)
-	r.changed(id)
-	return nil
+	return r.Release(id)
 }
+
 func (r *Registry) Close() {
 	r.mu.Lock()
 	if r.closed {

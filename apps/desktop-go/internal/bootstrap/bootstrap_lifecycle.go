@@ -108,6 +108,9 @@ func (a *bootstrapApp) runLifecycle() error {
 	viewsMW := a.previewResources.Wrap(devViewsMiddleware(viewPageMiddleware(assets, drops.Middleware(islandPageMiddleware(a.isl, builtinPackMiddleware(a.charSvc, assetproto.Middleware(map[string]func(http.ResponseWriter, string){
 		// registerChatAssetProtocol：用户图片在 userData/chat，预设在应用资源
 		assetproto.ChatAssetScheme: func(w http.ResponseWriter, u string) {
+			if a.bundle.Conversations.Assets().Serve(w, u) {
+				return
+			}
 			assetproto.ServeChatAsset(w, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
 		},
 		// registerCharacterPackProtocol(protocol, () => this.resolved.root)

@@ -51,6 +51,7 @@ export interface ConversationKernel {
   }): Promise<void>;
   put(input: { meta: ConversationMeta; messages?: ChatMessage[]; preview?: string }): Promise<void>;
   remove(id: string): Promise<void>;
+  detachTab?(id: string): Promise<void>;
   /** undefined = 不变，null = 清空 */
   setPointers(input: { current?: string | null; lastNomi?: string | null }): Promise<void>;
   importConversation(input: {
@@ -140,6 +141,9 @@ export function createContractConversationKernel(
     },
     async remove(id) {
       await c.delete({ source, id });
+    },
+    async detachTab(id) {
+      await c.detachTab({ source, id });
     },
     async setPointers(input) {
       await c.setPointers({ source, ...input });

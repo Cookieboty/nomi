@@ -97,7 +97,7 @@ func (s *Store) Export(ctx context.Context, w io.Writer, conversation string, me
 	if len(preflight)+4 > MaxArchiveEntries {
 		return errors.New("too_many_archive_entries")
 	}
-	z := zip.NewWriter(&archiveBudgetWriter{w: w})
+	z := zip.NewWriter(&archiveBudgetWriter{w: w, ctx: ctx})
 	var expanded int64
 	write := func(name string, b []byte) error {
 		expanded += int64(len(b))
@@ -153,6 +153,15 @@ func (s *Store) Export(ctx context.Context, w io.Writer, conversation string, me
 				fmt.Fprintf(&md, "%s[%s](%s)\n\n", prefix, label, objectEntry(r))
 			}
 		}
+	}
+	md.WriteString("## Original attachments\n\n")
+	for _, r := range refs {
+		label := strings.NewReplacer("[", "\\[", "]", "\\]", "\n", " ").Replace(r.Name)
+		prefix := ""
+		if r.Kind == "image" {
+			prefix = "!"
+		}
+		fmt.Fprintf(&md, "%s[%s](%s)\n\n", prefix, label, objectEntry(r))
 	}
 	if e = write("transcript.md", []byte(md.String())); e != nil {
 		return e
@@ -360,11 +369,17 @@ func validateMessages(messages []json.RawMessage) error {
 // Bound the actual compressed output as well as each expanded entry so every
 // successful package is acceptable to the decoder's declared resource limits.
 type archiveBudgetWriter struct {
-	w io.Writer
-	n int64
+	ctx context.Context
+	w   io.Writer
+	n   int64
 }
 
 func (w *archiveBudgetWriter) Write(b []byte) (int, error) {
+	if w.ctx != nil {
+		if err := w.ctx.Err(); err != nil {
+			return 0, err
+		}
+	}
 	if int64(len(b)) > MaxArchiveBytes-w.n {
 		return 0, errors.New("archive_too_large")
 	}

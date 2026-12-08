@@ -183,7 +183,7 @@
   "ui.cli-monitor.show-n-more": "Show {0} more",
   "ui.cli-monitor.archive-chat": "Archive",
   "ui.cli-monitor.delete-permanently": "Delete permanently",
-  "ui.cli-monitor.delete-chat-permanently-confirm": "Permanently delete “{0}” and its messages? Any reply in progress will be stopped first. This cannot be undone.",
+  "ui.cli-monitor.delete-chat-permanently-confirm": "Permanently delete “{0}”, its chat records and exclusive files and images? Active replies will stop. Resources shared by other conversations, external source files and saved exports are not affected. This cannot be undone.",
   "ui.cli-monitor.chat-archived": "Archived “{0}”. Find it in Settings → Nomi → Archived chats",
   "ui.cli-monitor.search-workspaces": "Search workspaces",
   "ui.cli-monitor.organize-sidebar": "Organize sidebar",
@@ -350,5 +350,14 @@
   "ui.cli-monitor.fleet-swarms-multi-nomi": "{0} superagents linked",
   "ui.cli-monitor.fleet-swarms-joinables-title": "Standby joinable chats ({0})",
   "ui.cli-monitor.fleet-dev-demo-on": "Demo topology: On",
-  "ui.cli-monitor.fleet-dev-demo-off": "Demo topology: Off"
+  "ui.cli-monitor.fleet-dev-demo-off": "Demo topology: Off",
+  "ui.attachments.conversation-required": "Create a conversation before sending attachments",
+  "ui.attachments.original-unavailable": "Original file unavailable: {0}. Please attach it again.",
+  "ui.attachments.desktop-required": "Full ZIP export requires the desktop app",
+  "ui.attachments.full-zip": "Full archive (.zip)",
+  "ui.attachments.full-zip-desc": "All chat records, original images and files. Contains private data; missing resources fail export.",
+  "ui.attachments.import-archive": "Import conversation ZIP archive",
+  "ui.attachments.cleanup-pending": "Resource cleanup is pending for {0} conversations.",
+  "ui.attachments.retry-cleanup": "Retry cleanup",
+  "ui.attachments.save-original": "Save original as"
 }

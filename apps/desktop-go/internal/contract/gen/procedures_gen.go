@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 568：mutation 410 / query 153 / stream 5
+// 合计 579：mutation 417 / query 157 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -129,9 +129,20 @@ var Procedures = []Procedure{
 	{Name: "connections.rebind", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "connections.remove", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "conversations.append", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachmentImport", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachmentRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachmentSaveAs", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachmentUpload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachments", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.attachmentsFork", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.delete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.deletionStatus", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.deletionTasks", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.detachTab", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.exportArchive", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.exportFile", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.import", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.importArchive", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.markMigrated", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.messages", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.put", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -812,9 +823,20 @@ var ProcConnectionsList = CallSpec[ConnectionsListInputT, ConnectionsListOutputT
 var ProcConnectionsRebind = CallSpec[ConnectionsRebindInputT, ConnectionsRebindOutputT]{Name: "connections.rebind"}
 var ProcConnectionsRemove = CallSpec[ConnectionsRemoveInputT, ConnectionsRemoveOutputT]{Name: "connections.remove"}
 var ProcConversationsAppend = CallSpec[ConversationsAppendInputT, ConversationsAppendOutputT]{Name: "conversations.append"}
+var ProcConversationsAttachmentImport = CallSpec[ConversationsAttachmentImportInputT, ConversationsAttachmentImportOutputT]{Name: "conversations.attachmentImport"}
+var ProcConversationsAttachmentRead = CallSpec[ConversationsAttachmentReadInputT, ConversationsAttachmentReadOutputT]{Name: "conversations.attachmentRead"}
+var ProcConversationsAttachmentSaveAs = CallSpec[ConversationsAttachmentSaveAsInputT, ConversationsAttachmentSaveAsOutputT]{Name: "conversations.attachmentSaveAs"}
+var ProcConversationsAttachmentUpload = CallSpec[ConversationsAttachmentUploadInputT, ConversationsAttachmentUploadOutputT]{Name: "conversations.attachmentUpload"}
+var ProcConversationsAttachments = CallSpec[ConversationsAttachmentsInputT, ConversationsAttachmentsOutputT]{Name: "conversations.attachments"}
+var ProcConversationsAttachmentsFork = CallSpec[ConversationsAttachmentsForkInputT, ConversationsAttachmentsForkOutputT]{Name: "conversations.attachmentsFork"}
 var ProcConversationsDelete = CallSpec[ConversationsDeleteInputT, ConversationsDeleteOutputT]{Name: "conversations.delete"}
+var ProcConversationsDeletionStatus = CallSpec[ConversationsDeletionStatusInputT, ConversationsDeletionStatusOutputT]{Name: "conversations.deletionStatus"}
+var ProcConversationsDeletionTasks = CallSpec[ConversationsDeletionTasksInputT, ConversationsDeletionTasksOutputT]{Name: "conversations.deletionTasks"}
+var ProcConversationsDetachTab = CallSpec[ConversationsDetachTabInputT, ConversationsDetachTabOutputT]{Name: "conversations.detachTab"}
+var ProcConversationsExportArchive = CallSpec[ConversationsExportArchiveInputT, ConversationsExportArchiveOutputT]{Name: "conversations.exportArchive"}
 var ProcConversationsExportFile = CallSpec[ConversationsExportFileInputT, ConversationsExportFileOutputT]{Name: "conversations.exportFile"}
 var ProcConversationsImport = CallSpec[ConversationsImportInputT, ConversationsImportOutputT]{Name: "conversations.import"}
+var ProcConversationsImportArchive = CallSpec[ConversationsImportArchiveInputT, ConversationsImportArchiveOutputT]{Name: "conversations.importArchive"}
 var ProcConversationsMarkMigrated = CallSpec[ConversationsMarkMigratedInputT, ConversationsMarkMigratedOutputT]{Name: "conversations.markMigrated"}
 var ProcConversationsMessages = CallSpec[ConversationsMessagesInputT, ConversationsMessagesOutputT]{Name: "conversations.messages"}
 var ProcConversationsPut = CallSpec[ConversationsPutInputT, ConversationsPutOutputT]{Name: "conversations.put"}
@@ -1383,9 +1405,20 @@ var SpecNames = map[string]string{
 	"ProcConnectionsRebind":                "connections.rebind",
 	"ProcConnectionsRemove":                "connections.remove",
 	"ProcConversationsAppend":              "conversations.append",
+	"ProcConversationsAttachmentImport":    "conversations.attachmentImport",
+	"ProcConversationsAttachmentRead":      "conversations.attachmentRead",
+	"ProcConversationsAttachmentSaveAs":    "conversations.attachmentSaveAs",
+	"ProcConversationsAttachmentUpload":    "conversations.attachmentUpload",
+	"ProcConversationsAttachments":         "conversations.attachments",
+	"ProcConversationsAttachmentsFork":     "conversations.attachmentsFork",
 	"ProcConversationsDelete":              "conversations.delete",
+	"ProcConversationsDeletionStatus":      "conversations.deletionStatus",
+	"ProcConversationsDeletionTasks":       "conversations.deletionTasks",
+	"ProcConversationsDetachTab":           "conversations.detachTab",
+	"ProcConversationsExportArchive":       "conversations.exportArchive",
 	"ProcConversationsExportFile":          "conversations.exportFile",
 	"ProcConversationsImport":              "conversations.import",
+	"ProcConversationsImportArchive":       "conversations.importArchive",
 	"ProcConversationsMarkMigrated":        "conversations.markMigrated",
 	"ProcConversationsMessages":            "conversations.messages",
 	"ProcConversationsPut":                 "conversations.put",

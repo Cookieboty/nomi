@@ -449,7 +449,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	drv = w.driver
 	w.mu.Unlock()
 
-	p := drv.Send(clisdk.TurnInput{Text: q.Plan.Payload})
+	p := drv.Send(clisdk.TurnInput{Text: q.Payload()})
 	if p == nil {
 		w.mu.Lock()
 		if w.active == t {

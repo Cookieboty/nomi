@@ -143,8 +143,13 @@ export class E2E {
   /** 从「新建会话」菜单新建一个 Grok 会话（先进入 CLI 模式再从菜单选 Grok） */
   async openGrok(): Promise<void> {
     await this.waitSplash();
+    await expect(this.page.getByTestId('mode-switch')).toBeVisible();
     await this.enterCliMode();
-    await this.page.getByRole('button', { name: '新建会话' }).click();
+    // CLI presence arrives asynchronously at startup; data-mode alone can
+    // precede the Sidebar's React subscription. Wait for the actual menu affordance.
+    const newChat = this.page.getByRole('button', { name: '新建会话' });
+    await expect(newChat).toHaveAttribute('aria-haspopup', 'menu');
+    await newChat.click();
     await this.page.getByTestId('new-chat-grok').click();
     await expect(this.page.getByRole('button', { name: /^权限模式/ }).first()).toBeVisible();
   }
@@ -189,7 +194,11 @@ export class E2E {
           .filter((id): id is string => Boolean(id)),
       ),
     );
-    await this.page.getByRole('button', { name: '新建会话' }).click();
+    // CLI presence arrives asynchronously at startup; data-mode alone can
+    // precede the Sidebar's React subscription. Wait for the actual menu affordance.
+    const newChat = this.page.getByRole('button', { name: '新建会话' });
+    await expect(newChat).toHaveAttribute('aria-haspopup', 'menu');
+    await newChat.click();
     await this.page.getByTestId('new-chat-grok').click();
     // 新会话出现在侧栏（「Grok 2」这类默认名），用 conversationId 识别新增行并打开它
     await expect(grokRows).toHaveCount(beforeCount + 1);

@@ -1,6 +1,6 @@
-// Package convassets provides the storage foundation for conversation-owned
-// immutable attachments. It is not yet wired into the production composer,
-// model runtime, export UI or conversation delete operation.
+// Package convassets provides conversation-owned immutable attachments, scoped
+// readback tools and ZIP containers used by the composer, model/CLI delivery,
+// export/import UI and permanent deletion lifecycle.
 //
 // Ownership is represented by per-conversation references. Physical objects are
 // addressed by SHA-256 and never selected using a path from message text. All

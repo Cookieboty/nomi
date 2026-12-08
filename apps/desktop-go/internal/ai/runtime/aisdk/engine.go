@@ -2,6 +2,7 @@ package aisdk
 
 import (
 	"context"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/llm"
 	"math"
 	"regexp"
@@ -82,6 +83,12 @@ func toJSONValue(v any) any {
 
 // createToolModelOutput for errorMode none / text.
 func toolModelOutput(output any, isError bool) *u.Obj {
+	if image, ok := output.(tools.ImageResult); ok && !isError {
+		return u.NewObj("type", "content", "content", []any{
+			u.NewObj("type", "text", "text", image.Description),
+			u.NewObj("type", "file", "mediaType", image.MIME, "data", u.NewObj("type", "data", "data", AttachmentPrefix+image.AttachmentID)),
+		})
+	}
 	if isError {
 		return u.NewObj("type", "error-text", "value", GetErrorMessage(output))
 	}

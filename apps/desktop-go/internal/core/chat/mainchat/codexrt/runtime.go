@@ -330,7 +330,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 		startedAt:  time.Now(),
 	}
 	cliMode := toCliPermissionMode(effectivePermissionMode(r.config.PermissionMode))
-	payload := q.Plan.Payload
+	payload := q.Payload()
 	if cliMode == "plan" && codex.Permissions.PlanPrefix != "" {
 		payload = codex.Permissions.PlanPrefix + payload
 	}

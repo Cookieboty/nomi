@@ -1,5 +1,9 @@
 # Nomi 会话附件与图片上下文：基于 Codex 机制的完整闭环设计
 
+> 实现已接入生产入口。实际数据布局、能力限制、旧历史兼容边界与验收说明见
+> [会话附件开发文档](../../development/conversation-attachments.md) 和
+> [实现验收清单](../plans/2026-12-08-conversation-attachments.md)。
+
 - 日期：2026-12-08。
 - 状态：已开始实现；附件资产基础包已有代码与测试，应用入口和完整闭环尚未接通，不能视为功能已上线。
 - 分支：`feat/conversation-attachment-context-design`。
