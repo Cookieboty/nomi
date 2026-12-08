@@ -2,21 +2,37 @@ package conversationruntime
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 )
+
+type handoffCancelSpec struct {
+	taskID            string
+	fallbackReplyText string
+}
 
 // Cancel fences events BEFORE asking the runtime to stop. A timeout, unsupported
 // cancel or unproven background termination leaves the session uncertain. A
 // later explicit Cancel can resolve stop, but never automatically retries a turn.
 func (c *Session) Cancel(ctx context.Context) (CancelResult, error) {
-	return c.cancelTurn(ctx, "", nil)
+	return c.cancelTurnWithHandoff(ctx, "", nil, nil)
 }
 func (c *Session) CancelTurn(ctx context.Context, turn string, before uint64) (CancelResult, error) {
-	return c.cancelTurn(ctx, turn, &before)
+	return c.cancelTurnWithHandoff(ctx, turn, &before, nil)
 }
-func (c *Session) cancelTurn(ctx context.Context, turn string, before *uint64) (CancelResult, error) {
-	if ctx == nil {
+
+// CancelForHandoff cancels the active attempt and records the assistant entry with
+// handoffTaskId (preserving any partial output and trace) once cancellation is proven.
+func (c *Session) CancelForHandoff(ctx context.Context, taskID, fallbackReplyText string) (CancelResult, error) {
+	return c.cancelTurnWithHandoff(ctx, "", nil, &handoffCancelSpec{
+		taskID:            strings.TrimSpace(taskID),
+		fallbackReplyText: fallbackReplyText,
+	})
+}
+
+func (c *Session) cancelTurnWithHandoff(ctx context.Context, turn string, before *uint64, handoff *handoffCancelSpec) (CancelResult, error) {
+	if ctx == nil || (handoff != nil && handoff.taskID == "") {
 		return CancelResult{}, ErrBadEdit
 	}
 	c.mu.Lock()
@@ -48,6 +64,9 @@ func (c *Session) cancelTurn(ctx context.Context, turn string, before *uint64) (
 	}
 	if c.idleLocked(true) {
 		c.mu.Unlock()
+		if handoff != nil {
+			return CancelResult{}, ErrUnknownEntry
+		}
 		return CancelResult{Kind: CancelStopped, Work: Activity{Known: true}, Detail: "already quiescent"}, nil
 	}
 	if c.storageErr != nil {
@@ -80,16 +99,19 @@ func (c *Session) cancelTurn(ctx context.Context, turn string, before *uint64) (
 	result := CancelResult{Kind: CancelUnknown, Detail: "runtime cannot prove cancellation"}
 	if a.caps.Cancel && a.target.Runtime != nil {
 		if err := gate(ctx, a); err != nil {
-			c.finishCancel(a, round, result)
+			c.finishCancel(a, round, result, handoff)
 			return result, err
 		}
 		result = a.target.Runtime.Cancel(ctx, a.token)
 		ungate(a)
 	}
-	if err := c.finishCancel(a, round, result); err != nil {
+	if err := c.finishCancel(a, round, result, handoff); err != nil {
 		return result, err
 	}
 	if interrupted {
+		if handoff != nil && result.Kind == CancelStopped && result.Work.Idle() {
+			return result, nil
+		}
 		return result, ErrUnknownState
 	}
 	return result, nil
@@ -135,7 +157,53 @@ func (c *Session) persistCanceledPartialLocked(a *activeAttempt) error {
 	return err
 }
 
-func (c *Session) finishCancel(a *activeAttempt, round uint64, r CancelResult) error {
+func (c *Session) persistHandoffPartialLocked(a *activeAttempt, handoff *handoffCancelSpec) error {
+	if a == nil || a.replyID == "" || handoff == nil || handoff.taskID == "" {
+		return nil
+	}
+	if _, exists := c.ledger.Latest(a.replyID); exists {
+		return nil
+	}
+	raw, err := json.Marshal(map[string]string{"handoffTaskId": handoff.taskID})
+	if err != nil {
+		return err
+	}
+	partialText := a.text
+	if partialText == "" {
+		partialText = a.streamText
+	}
+	if partialText == "" {
+		partialText = handoff.fallbackReplyText
+	}
+	now := time.Now().UnixMilli()
+	var durationMs int64
+	if a.startedAt > 0 {
+		if d := now - a.startedAt; d > 0 {
+			durationMs = d
+		}
+	}
+	model, effort, respModel, usage := c.resolveAttemptMetaLocked(a, "", "", "", nil)
+	traceOut := buildAttemptTrace(a, now)
+	_, err = c.ledger.Append(Entry{
+		ID:            a.replyID,
+		TurnID:        a.request.TurnID,
+		Role:          "assistant",
+		Origin:        a.target.Identity.DriverID,
+		Timestamp:     now,
+		Text:          partialText,
+		Model:         model,
+		Effort:        effort,
+		ResponseModel: respModel,
+		DurationMs:    durationMs,
+		Usage:         usage,
+		Trace:         traceOut,
+		Stopped:       false,
+		Raw:           raw,
+	})
+	return err
+}
+
+func (c *Session) finishCancel(a *activeAttempt, round uint64, r CancelResult, handoff *handoffCancelSpec) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.active != a || c.cancelRound != round {
@@ -147,7 +215,11 @@ func (c *Session) finishCancel(a *activeAttempt, round uint64, r CancelResult) e
 		_ = c.persistLocked()
 		return ErrUnknownState
 	}
-	if err := c.persistCanceledPartialLocked(a); err != nil {
+	if handoff != nil && handoff.taskID != "" {
+		if err := c.persistHandoffPartialLocked(a, handoff); err != nil {
+			return err
+		}
+	} else if err := c.persistCanceledPartialLocked(a); err != nil {
 		return err
 	}
 	a.phase, a.detail = PhaseCanceled, r.Detail

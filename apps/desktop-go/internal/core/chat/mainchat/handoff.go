@@ -1,6 +1,7 @@
 package mainchat
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,4 +137,54 @@ func recordedHandoff(entries []cr.Entry, rec HandoffRecord) (string, bool, error
 		return "", false, ErrHandoffConflict
 	}
 	return payload.HandoffTaskID, true, nil
+}
+
+// HandoffActive snapshots an active (preparing/running) managed turn, lets the
+// caller create & enqueue the background task first, and only then cancels the
+// foreground attempt while persisting the assistant entry with handoffTaskId.
+//
+// active=false means no turn is currently active on this conversation (callers
+// fall back to the non-active path without writing managed records).
+func (r *Registry) HandoffActive(
+	ctx context.Context,
+	id, fallbackReplyText string,
+	create func(cr.ActiveHandoffInfo) (string, error),
+) (taskID string, created, active bool, err error) {
+	if create == nil {
+		return "", false, false, cr.ErrBadEdit
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	a, err := r.get(id)
+	if err != nil {
+		return "", false, false, err
+	}
+	snap := a.session.ActiveHandoffSnapshot()
+	if !snap.Active {
+		return "", false, false, nil
+	}
+	if a.session.NeedsRuntime() {
+		name := a.session.Checkpoint().Selected.Identity.DriverID
+		t, e := r.target(id, name)
+		if e != nil {
+			return "", false, true, e
+		}
+		if e = a.session.Reattach(t); e != nil {
+			return "", false, true, e
+		}
+	}
+	taskID, err = create(snap)
+	if err != nil {
+		return "", false, true, err
+	}
+	if strings.TrimSpace(taskID) == "" {
+		return "", false, true, fmt.Errorf("%w: empty task id", cr.ErrBadEdit)
+	}
+	_, err = a.session.CancelForHandoff(ctx, taskID, fallbackReplyText)
+	r.changed(id)
+	if err != nil {
+		return taskID, true, true, err
+	}
+	return taskID, true, true, nil
 }

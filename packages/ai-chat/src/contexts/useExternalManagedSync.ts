@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject } from 'react';
 
 import { api, hasTransport } from '../services/api';
+import { isCompaction } from '../services/compaction';
+import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from '../services/conversationStore/types';
 import {
   isActiveManagedPhase,
   projectManagedDraftMessage,
@@ -26,6 +28,7 @@ interface ExternalRun {
   rev: number;
   baseMessages: ChatMessage[] | null;
   basePromise: Promise<ChatMessage[]> | null;
+  latestState?: ManagedRuntimeState;
   controller: AbortController;
 }
 
@@ -95,14 +98,50 @@ export function useExternalManagedSync({
             rev: 0,
             baseMessages: null,
             basePromise: null,
+            latestState: state,
             controller,
           };
           externalRuns.current.set(id, run);
+          const meta = ipcClient.conversationStore?.()?.get(id);
+          const projectId =
+            typeof meta?.projectId === 'string' && meta.projectId ? meta.projectId : undefined;
           activeStream.current.set(key, {
             reqId,
             convoId: id,
+            ...(projectId ? { projectId } : {}),
             controller,
             external: true,
+            getHandoffSnapshot: () => {
+              const msgs = run?.baseMessages ?? [];
+              let userIdx = -1;
+              for (let i = msgs.length - 1; i >= 0; i--) {
+                if (msgs[i]!.role === 'user') {
+                  userIdx = i;
+                  break;
+                }
+              }
+              const histEnd = userIdx >= 0 ? userIdx : msgs.length;
+              const historyContext = msgs
+                .slice(0, histEnd)
+                .filter((m) => !isCompaction(m) && !m.hidden && m.content.trim())
+                .slice(-4)
+                .map((m) => `${m.role}: ${m.content.slice(0, 300)}`)
+                .join('\n');
+              const progressSummary = (run?.latestState?.trace ?? [])
+                .filter(
+                  (tr) => !['thinking', 'plan', 'plan-removed', 'interject'].includes(tr.kind),
+                )
+                .slice(-15)
+                .map(
+                  (tr) => `${tr.tool || tr.summary || tr.kind || 'tool'}(${tr.status || 'start'})`,
+                )
+                .join(' -> ');
+              return {
+                partialContent: run?.latestState?.partial ?? '',
+                progressSummary,
+                historyContext,
+              };
+            },
           });
           dispatch({ type: 'SET_LOADING', payload: true, convoId: id });
           dispatch({ type: 'SET_STREAMING', payload: true, convoId: id });
@@ -112,26 +151,36 @@ export function useExternalManagedSync({
             ?.catch(() => undefined);
         } else {
           run.generation = state.generation ?? run.generation;
+          run.latestState = state;
         }
 
         const rev = ++run.rev;
         let baseMessages = run.baseMessages;
         if (baseMessages === null) {
           if (!run.basePromise) {
-            run.basePromise = api.conversations.messages({ id }).then(
-              (res) => {
-                const fetched = (res.messages ?? []) as unknown as ChatMessage[];
-                if (run && externalRuns.current.get(id) === run) {
-                  run.baseMessages = fetched;
-                  run.basePromise = null;
-                }
-                return fetched;
-              },
-              () => {
-                if (run) run.basePromise = null;
-                return [] as ChatMessage[];
-              },
-            );
+            run.basePromise = api.conversations
+              .messages({
+                id,
+                view: 'display',
+                limit: DISPLAY_PAGE_LIMIT,
+                maxBytes: DISPLAY_MAX_BYTES,
+              })
+              .then(
+                (res) => {
+                  const fetched = (res.messages ?? []) as unknown as ChatMessage[];
+                  const hasEarlier = Boolean(res.more || res.truncated);
+                  ipcClient.conversationStore?.()?.setEarlierHint?.(id, hasEarlier);
+                  if (run && externalRuns.current.get(id) === run) {
+                    run.baseMessages = fetched;
+                    run.basePromise = null;
+                  }
+                  return fetched;
+                },
+                () => {
+                  if (run) run.basePromise = null;
+                  return [] as ChatMessage[];
+                },
+              );
           }
           baseMessages = await run.basePromise;
           if (!alive() || externalRuns.current.get(id) !== run || run.rev !== rev) return;
@@ -150,6 +199,7 @@ export function useExternalManagedSync({
             type: 'SET_MESSAGES',
             payload: draft ? [...baseMessages, draft] : baseMessages,
             convoId: id,
+            hasEarlier: ipcClient.hasEarlierChatHistory?.() ?? false,
           });
         }
         return;
@@ -177,13 +227,18 @@ export function useExternalManagedSync({
           void loadHistoryRef.current();
           return;
         }
-        const res = await api.conversations.messages({ id }).catch(() => null);
+        const res = await api.conversations
+          .messages({ id, view: 'display', limit: DISPLAY_PAGE_LIMIT, maxBytes: DISPLAY_MAX_BYTES })
+          .catch(() => null);
         if (!alive() || ipcClient.currentConversationId?.() !== id) return;
         if (res && Array.isArray(res.messages)) {
+          const hasEarlier = Boolean(res.more || res.truncated);
+          ipcClient.conversationStore?.()?.setEarlierHint?.(id, hasEarlier);
           dispatch({
             type: 'SET_MESSAGES',
             payload: res.messages as unknown as ChatMessage[],
             convoId: id,
+            hasEarlier,
           });
         } else {
           void loadHistoryRef.current();

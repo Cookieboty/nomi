@@ -223,7 +223,7 @@ func registerTasks(r *contract.Router, sv Services) {
 	}))
 	// 转后台：先让后台接管（任务落盘、附图写入、启动态落盘、合法排队），只有接管成功后
 	// 才中止前台这一轮（AbortChatReq）；失败把 HandoffError.Code 映射给视图，前台流不动（#413 / #414）
-	contract.CallTyped(r, gen.ProcTasksHandoffFromChat, callSvc[tasks.Service, gen.TasksHandoffFromChatInputT, gen.TasksHandoffFromChatOutputT](sv.Tasks, "tasks", func(_ context.Context, s *tasks.Service, in gen.TasksHandoffFromChatInputT) (gen.TasksHandoffFromChatOutputT, error) {
+	contract.CallTyped(r, gen.ProcTasksHandoffFromChat, callSvc[tasks.Service, gen.TasksHandoffFromChatInputT, gen.TasksHandoffFromChatOutputT](sv.Tasks, "tasks", func(ctx context.Context, s *tasks.Service, in gen.TasksHandoffFromChatInputT) (gen.TasksHandoffFromChatOutputT, error) {
 		reqID := derefStr(in.ReqId)
 		projectID := derefStr(in.ProjectId)
 		var cwd string
@@ -249,9 +249,17 @@ func registerTasks(r *contract.Router, sv Services) {
 			Images:          imgs,
 		}
 		// 直接发后台任务（没有进行中的一轮）且来源会话由内核托管：记录由内核写（视图写会被拒）。
-		// 进行中的一轮转后台（有 reqId）不走这里：托管会话的那一轮属于底座，搬不走
 		if reqID == "" && sv.ManagedHandoff != nil {
 			if task, handled, err := managedHandoff(s, sv.ManagedHandoff, derefStr(in.MessageId), hin); handled {
+				if err != nil {
+					return gen.TasksHandoffFromChatOutput{}, err
+				}
+				return contract.Transcode[gen.TasksHandoffFromChatOutputT](task)
+			}
+		}
+		// 进行中的一轮转后台（有 reqId）且来源会话由内核托管：先按快照建后台任务，再取消当前托管轮次并写带 handoffTaskId 的回复。
+		if reqID != "" && sv.ManagedInFlightHandoff != nil {
+			if task, handled, err := managedInFlightHandoff(ctx, s, sv.ManagedInFlightHandoff, hin); handled {
 				if err != nil {
 					return gen.TasksHandoffFromChatOutput{}, err
 				}

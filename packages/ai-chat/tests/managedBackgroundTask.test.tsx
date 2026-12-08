@@ -5,7 +5,9 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatState } from '../src/contexts/AiChatContext';
+import type { ActiveStream } from '../src/contexts/chatTurn';
 import { useBackgroundHandoff } from '../src/contexts/sends/backgroundHandoff';
+import { buildManagedHandoffSnapshot } from '../src/contexts/sends/managedSend';
 import type { ChatMessage } from '../src/types/chat';
 import type { IPCClient } from '../src/types/ipc';
 
@@ -26,7 +28,12 @@ const forbidden = () =>
 
 const prior: ChatMessage = { id: 'old', role: 'assistant', content: 'earlier', timestamp: 1 };
 
-function setup(opts: { managed: boolean; authoritative?: ChatMessage[] }) {
+function setup(opts: {
+  managed: boolean;
+  authoritative?: ChatMessage[];
+  messages?: ChatMessage[];
+  activeStream?: Map<string, ActiveStream>;
+}) {
   const refreshManaged = vi.fn(async () => undefined);
   const getChatHistory = vi.fn(async () => opts.authoritative ?? [prior]);
   const save = opts.managed ? forbidden() : vi.fn(async () => undefined);
@@ -36,7 +43,7 @@ function setup(opts: { managed: boolean; authoritative?: ChatMessage[] }) {
     isManagedConversation: () => opts.managed,
     conversationStore: () => ({
       get: () => ({ id: 'c', backend: 'nomi', projectId: 'p1' }),
-      getMessages: () => [prior],
+      getMessages: () => opts.messages ?? [prior],
       refreshManaged,
     }),
     getChatHistory,
@@ -44,11 +51,12 @@ function setup(opts: { managed: boolean; authoritative?: ChatMessage[] }) {
     saveMessageTo: save,
   } as unknown as IPCClient;
   const dispatch = vi.fn();
-  const stateRef = { current: { ipcClient: client, messages: [prior], config: {} } as AiChatState };
-  const hook = renderHook(() =>
-    useBackgroundHandoff({ stateRef, dispatch, activeStream: { current: new Map() } }),
-  );
-  return { hook, dispatch, save, refreshManaged, getChatHistory };
+  const stateRef = {
+    current: { ipcClient: client, messages: opts.messages ?? [prior], config: {} } as AiChatState,
+  };
+  const activeStream = { current: opts.activeStream ?? new Map<string, ActiveStream>() };
+  const hook = renderHook(() => useBackgroundHandoff({ stateRef, dispatch, activeStream }));
+  return { hook, dispatch, save, refreshManaged, getChatHistory, activeStream };
 }
 
 const actions = (dispatch: ReturnType<typeof vi.fn>, type: string) =>
@@ -137,5 +145,122 @@ describe('托管会话（CLI 底座）发后台任务', () => {
     expect(saved.some((m) => m.role === 'user' && m.content === '普通会话')).toBe(true);
     expect(saved.some((m) => m.role === 'assistant' && m.handoffTaskId === 't_plain')).toBe(true);
     expect(f.refreshManaged).not.toHaveBeenCalled();
+  });
+});
+
+describe('托管会话（CLI / API 底座）运行中转后台', () => {
+  it('成功接管：发 tasks.handoffFromChat（含快照与 reqId），不调用 controller.abort()，刷新托管缓存', async () => {
+    const fake = installFakeApi({ 'tasks.handoffFromChat': () => ({ id: 't_in_flight' }) });
+    const controller = new AbortController();
+    const abortSpy = vi.spyOn(controller, 'abort');
+    const messages: ChatMessage[] = [
+      prior,
+      { id: 'u_now', role: 'user', content: '分析当前项目', timestamp: 2 },
+      {
+        id: 'draft_1',
+        role: 'assistant',
+        content: '已经查到核心模块',
+        timestamp: 2,
+        trace: [{ type: 'tool', id: 'tc1', name: 'fs_search', status: 'done' }],
+      },
+    ];
+    const map = new Map<string, ActiveStream>([
+      [
+        'c',
+        {
+          reqId: 'req_m1',
+          convoId: 'c',
+          projectId: 'p1',
+          userGoal: '分析当前项目',
+          controller,
+          getHandoffSnapshot: () => buildManagedHandoffSnapshot(messages, '分析当前项目'),
+        },
+      ],
+    ]);
+    const f = setup({ managed: true, messages, activeStream: map });
+
+    let id: string | null = null;
+    await act(async () => {
+      id = await f.hook.result.current.handoffCurrentToBackground();
+    });
+    expect(id).toBe('t_in_flight');
+    expect(abortSpy).not.toHaveBeenCalled();
+    expect(f.refreshManaged).toHaveBeenCalledWith('c');
+    expect(f.save).not.toHaveBeenCalled();
+    const inputs = fake.inputs('tasks.handoffFromChat') as Array<Record<string, unknown>>;
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({
+      reqId: 'req_m1',
+      conversationId: 'c',
+      projectId: 'p1',
+      userGoal: '分析当前项目',
+      partialContent: '已经查到核心模块',
+      progressSummary: 'fs_search(done)',
+      historyContext: 'assistant: earlier',
+    });
+  });
+
+  it('接管失败：保留前台流并给出错误提示，不调用 controller.abort()', async () => {
+    installFakeApi({
+      'tasks.handoffFromChat': () => {
+        throw new ContractError('TASKS_STORAGE_ERROR', 'storage unavailable');
+      },
+    });
+    const controller = new AbortController();
+    const abortSpy = vi.spyOn(controller, 'abort');
+    const map = new Map<string, ActiveStream>([
+      [
+        'c',
+        {
+          reqId: 'req_fail',
+          convoId: 'c',
+          userGoal: '分析项目',
+          controller,
+        },
+      ],
+    ]);
+    const f = setup({ managed: true, activeStream: map });
+
+    let id: string | null = 'unset';
+    await act(async () => {
+      id = await f.hook.result.current.handoffCurrentToBackground();
+    });
+    expect(id).toBeNull();
+    expect(abortSpy).not.toHaveBeenCalled();
+    expect(actions(f.dispatch, 'SET_ERROR').at(-1)?.payload).toBe(
+      t('ui.providers-schedule.task-handoff-failed-kept-foreground', 'storage unavailable'),
+    );
+  });
+
+  it('超长 userGoal 与 partialContent 自动按契约上限截断', async () => {
+    const fake = installFakeApi({ 'tasks.handoffFromChat': () => ({ id: 't_clip' }) });
+    const controller = new AbortController();
+    const longGoal = 'G'.repeat(9500);
+    const longPartial = `${'A'.repeat(5000)}${'B'.repeat(20000)}`;
+    const map = new Map<string, ActiveStream>([
+      [
+        'c',
+        {
+          reqId: 'req_clip',
+          convoId: 'c',
+          userGoal: longGoal,
+          controller,
+          getHandoffSnapshot: () => ({
+            partialContent: longPartial,
+            progressSummary: '',
+            historyContext: '',
+          }),
+        },
+      ],
+    ]);
+    const f = setup({ managed: true, activeStream: map });
+
+    await act(async () => {
+      await f.hook.result.current.handoffCurrentToBackground();
+    });
+    const input = fake.inputs('tasks.handoffFromChat')[0] as Record<string, string>;
+    expect(input.userGoal).toHaveLength(8000);
+    expect(input.partialContent).toHaveLength(20000);
+    expect(input.partialContent).toBe('B'.repeat(20000));
   });
 });

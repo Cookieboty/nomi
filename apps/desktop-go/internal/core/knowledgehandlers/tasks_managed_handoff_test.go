@@ -71,9 +71,10 @@ func newManagedHandoffEnv(t *testing.T) *managedHandoffEnv {
 	}
 	r := contract.NewRouter()
 	registerTasks(r, Services{
-		Tasks:          func() *tasks.Service { return svc },
-		AbortChatReq:   func(string) {},
-		ManagedHandoff: shellhandlers.ManagedHandoffRecorder(reg),
+		Tasks:                  func() *tasks.Service { return svc },
+		AbortChatReq:           func(string) {},
+		ManagedHandoff:         shellhandlers.ManagedHandoffRecorder(reg),
+		ManagedInFlightHandoff: shellhandlers.ManagedInFlightHandoffRecorder(reg),
 	})
 	return &managedHandoffEnv{svc: svc, store: s, reg: reg, r: r}
 }
@@ -173,5 +174,98 @@ func TestManagedHandoffWithdrawsTaskWhenRecordFails(t *testing.T) {
 	rec := e.svc.Runtime.Get(made)
 	if rec == nil || rec.Task.Status != tasks.StatusCancelled {
 		t.Fatalf("task must be withdrawn, got %+v", rec)
+	}
+}
+
+type cancellableCLI struct {
+	hangCLI
+	cancelCount int
+}
+
+func (c *cancellableCLI) Capabilities() cr.Capabilities {
+	return cr.Capabilities{Cancel: true, PermissionModes: []string{"ask"}, Budget: 4096}
+}
+func (c *cancellableCLI) Cancel(context.Context, cr.AttemptToken) cr.CancelResult {
+	c.cancelCount++
+	return cr.CancelResult{Kind: cr.CancelStopped, Work: cr.Activity{Known: true}}
+}
+
+// 托管会话（无论 CLI 还是 API 底座）进行中转后台（有 reqId）：先建后台任务，再原子取消当前托管轮次并写带 handoffTaskId 的回复
+func TestHandoffFromChatManagedInFlightCancelsAndRecordsCard(t *testing.T) {
+	e := newManagedHandoffEnv(t)
+	cli := &cancellableCLI{}
+	e.reg.Register("codex", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  cli,
+			Identity: cr.NativeIdentity{DriverID: "codex", Transport: "fake", DriverVersion: "1", ResumeProtocol: "none", Executable: "codex", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if _, err := e.store.Put(json.RawMessage(`{"id":"c_live","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.reg.Adopt("c_live", "codex", true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.reg.State("c_live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.reg.Send(context.Background(), "c_live", cr.Request{MessageID: "u_live", TurnID: "t_live", Text: "正在运行的长任务"}, st.Generation); err != nil {
+		t.Fatal(err)
+	}
+
+	task := callOK[tasks.Task](t, e.r, "tasks.handoffFromChat", `{"reqId":"req_live_1","conversationId":"c_live","userGoal":"正在运行的长任务"}`)
+	if task.ID == "" || task.Origin.Via == nil || *task.Origin.Via != "handoff" || task.Executor.Kind != "nomi" {
+		t.Fatalf("unexpected in-flight handoff task: %+v", task)
+	}
+	if cli.cancelCount != 1 {
+		t.Fatalf("expected managed attempt cancel once, got %d", cli.cancelCount)
+	}
+	after, err := e.reg.State("c_live")
+	if err != nil || after.Phase != cr.PhaseCanceled {
+		t.Fatalf("managed session must transition to canceled after handoff: st=%+v err=%v", after, err)
+	}
+	msgs := e.messages(t, "c_live")
+	if len(msgs) != 2 || msgs[0]["id"] != "u_live" || msgs[1]["role"] != "assistant" || msgs[1]["handoffTaskId"] != task.ID || msgs[1]["content"] == "" {
+		t.Fatalf("expected user + handoffTaskId assistant card in managed messages, got %+v", msgs)
+	}
+}
+
+// 托管会话进行中转后台时，若后台建任务失败（如校验失败/图片不可用），绝不能取消正在跑的托管轮次
+func TestHandoffFromChatManagedInFlightCreateFailureKeepsRunning(t *testing.T) {
+	e := newManagedHandoffEnv(t)
+	cli := &cancellableCLI{}
+	e.reg.Register("codex", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  cli,
+			Identity: cr.NativeIdentity{DriverID: "codex", Transport: "fake", DriverVersion: "1", ResumeProtocol: "none", Executable: "codex", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if _, err := e.store.Put(json.RawMessage(`{"id":"c_fail","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.reg.Adopt("c_fail", "codex", true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.reg.State("c_fail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.reg.Send(context.Background(), "c_fail", cr.Request{MessageID: "u_fail", TurnID: "t_fail", Text: "保留前台"}, st.Generation); err != nil {
+		t.Fatal(err)
+	}
+
+	fr := callRouter(t, e.r, "tasks.handoffFromChat", `{"reqId":"req_fail_1","conversationId":"c_fail","userGoal":"看图","images":[{"mime":"image/png","data":"not-base64!!!"}]}`)
+	if fr.T != "err" || fr.Error == nil || fr.Error.Code != "TASKS_IMAGE_UNAVAILABLE" {
+		t.Fatalf("expected TASKS_IMAGE_UNAVAILABLE, got %+v", fr)
+	}
+	if cli.cancelCount != 0 {
+		t.Fatalf("failed handoff must not cancel running managed turn, cancelCount=%d", cli.cancelCount)
+	}
+	after, err := e.reg.State("c_fail")
+	if err != nil || after.Phase != cr.PhaseRunning {
+		t.Fatalf("managed session must remain running after failed handoff, got phase=%s err=%v", after.Phase, err)
 	}
 }

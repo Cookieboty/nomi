@@ -405,6 +405,7 @@ export const tasksApi = {
     partialContent?: string;
     progressSummary?: string;
     historyContext?: string;
+    images?: Array<{ mime: string; data: string }>;
   }) => api.tasks.handoffFromChat(input) as unknown as Promise<Task>,
   /** 正在跑的这次执行的实时事件 */
   onLive: (fn: (payload: TaskLivePayload) => void) =>

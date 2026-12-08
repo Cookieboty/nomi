@@ -53,10 +53,16 @@ describe('Sidebar running dot', () => {
     await waitFor(() => expect(row('chat')).toBeTruthy());
 
     expect(row('chat').querySelector('[data-live="running"]')).toBeTruthy();
+    // 仅保留行尾状态角标，不再渲染行首重复状态圆点
+    expect(row('chat').querySelectorAll('[data-live]')).toHaveLength(1);
+    expect(
+      row('chat').querySelector('[data-testid="thread-live"]')?.getAttribute('data-live'),
+    ).toBe('running');
     // 读屏也能读到「进行中」
     expect(row('chat').querySelector('[data-testid="thread-live"]')!.textContent).toBe('进行中');
     // 没在回复的会话不画点
     expect(row('idle').querySelector('[data-live="running"]')).toBeNull();
+    expect(row('idle').querySelectorAll('[data-live]')).toHaveLength(0);
   });
 
   it('Nomi rows show the done dot for a turn that just finished', async () => {

@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -436,30 +437,33 @@ func appendSystemBlock(options map[string]any, marker, block string) {
 	options["messages"] = append([]any{map[string]any{"role": "system", "content": block}}, msgs...)
 }
 
-// applySwarmCoordinatorHint 在对话存在活跃蜂群或启用「可被蜂群角色提示词」时向 system prompt 追加对应协作指令（不修改既有 dispatch-hint.golden）。
-func applySwarmCoordinatorHint(options map[string]any, convID string) {
+const (
+	swarmRoleMarker  = "【可被蜂群角色提示词】"
+	swarmCoordMarker = "【蜂群主控模式已启用】"
+)
+
+func buildSwarmHints(convID string) (roleHint, coordHint string) {
 	if convID == "" {
-		return
+		return "", ""
 	}
 	svc := swarmSvcRef.Load()
 	if svc == nil {
-		return
+		return "", ""
 	}
 	if rp := svc.JoinableRolePrompt(convID); rp != "" {
-		roleHint := fmt.Sprintf(
-			"【可被蜂群角色提示词】\n%s\n\n"+
+		roleHint = fmt.Sprintf(
+			swarmRoleMarker+"\n%s\n\n"+
 				"当本对话作为同工作区专职/待命角色被其他主 Nomi 蜂群通过交接（handoff）或通知唤醒时，"+
 				"请严格遵循上述角色定位、专注范围与交付标准推进工作；完成后如需回传结论或继续下游移交，可调用 `swarm_notify_nomi` 或 `swarm_handoff_nomi`。",
 			rp,
 		)
-		appendSystemBlock(options, "【可被蜂群角色提示词】", roleHint)
 	}
 	if !svc.HasActiveForConversation(convID) {
-		return
+		return roleHint, ""
 	}
 	sess := svc.GetByConversation(convID)
 	if sess == nil {
-		return
+		return roleHint, ""
 	}
 	pref := "无需手工挑选 CLI：请根据子任务 `kind`（coding/review/research/prd）与 `complexity`（complex/simple）调用 `swarm_add_worker`，由 Nomi 自动按任务复杂度路由最佳 CLI 与模型。"
 	if len(sess.PreferredRunners) > 0 {
@@ -524,8 +528,8 @@ func applySwarmCoordinatorHint(options map[string]any, convID string) {
 	if len(workerLines) > 0 {
 		workerSection = strings.Join(workerLines, "\n")
 	}
-	hint := fmt.Sprintf(
-		"【蜂群主控模式已启用】\n"+
+	coordHint = fmt.Sprintf(
+		swarmCoordMarker+"\n"+
 			"- 蜂群 ID：%s · 标题：%s\n"+
 			"- 总目标：%s\n"+
 			"- 成员路由策略：%s%s\n"+
@@ -537,5 +541,52 @@ func applySwarmCoordinatorHint(options map[string]any, convID string) {
 			"4. 所有 worktree 成员完成并通过审查后，调用 `swarm_merge` 收口合并回主工作区，再向用户汇总最终结论。",
 		sess.ID, sess.Title, sess.Goal, pref, peerSection, workerSection,
 	)
-	appendSystemBlock(options, "【蜂群主控模式已启用】", hint)
+	return roleHint, coordHint
+}
+
+// applySwarmCoordinatorHint 在对话存在活跃蜂群或启用「可被蜂群角色提示词」时向 system prompt 追加对应协作指令（不修改既有 dispatch-hint.golden）。
+func applySwarmCoordinatorHint(options map[string]any, convID string) {
+	roleHint, coordHint := buildSwarmHints(convID)
+	if roleHint != "" {
+		appendSystemBlock(options, swarmRoleMarker, roleHint)
+	}
+	if coordHint != "" {
+		appendSystemBlock(options, swarmCoordMarker, coordHint)
+	}
+}
+
+func appendMessageSystemBlock(msgs []llm.ChatMessage, marker, block string) []llm.ChatMessage {
+	if block == "" {
+		return msgs
+	}
+	for i := range msgs {
+		if msgs[i].Role != "system" {
+			continue
+		}
+		if marker == "" || !strings.Contains(msgs[i].Content, marker) {
+			if msgs[i].Content != "" {
+				msgs[i].Content += "\n\n" + block
+			} else {
+				msgs[i].Content = block
+			}
+		}
+		return msgs
+	}
+	return append([]llm.ChatMessage{{Role: "system", Content: block}}, msgs...)
+}
+
+// applySwarmCoordinatorHintToMessages 为后台 Nomi 执行器消息列表注入蜂群主控上下文提示。
+func applySwarmCoordinatorHintToMessages(msgs []llm.ChatMessage, convID string) []llm.ChatMessage {
+	roleHint, coordHint := buildSwarmHints(convID)
+	if roleHint == "" && coordHint == "" {
+		return msgs
+	}
+	out := append([]llm.ChatMessage(nil), msgs...)
+	if roleHint != "" {
+		out = appendMessageSystemBlock(out, swarmRoleMarker, roleHint)
+	}
+	if coordHint != "" {
+		out = appendMessageSystemBlock(out, swarmCoordMarker, coordHint)
+	}
+	return out
 }
