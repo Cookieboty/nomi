@@ -39,6 +39,12 @@ export interface TraceGraphProps {
 const MIN_SCALE = 0.4;
 const MAX_SCALE = 1.5;
 
+// 长会话（几千个节点、几万个 DOM 元素）里全量渲染会把主线程钉死：
+// 搜索框每敲一个字都要重新 diff 整张图。超过下面这个规模时只渲染「当前视口内」的
+// 节点与连线，拖到新位置时再按需出现（小会话不受影响，行为与以前完全一致）。
+const VIRTUALIZE_ABOVE = 800;
+const VIEWPORT_MARGIN = 320;
+
 export const TraceGraph: React.FC<TraceGraphProps> = ({
   doc,
   filter,
@@ -54,6 +60,19 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
   const [collapsedTurns, setCollapsedTurns] = useState<Set<string>>(() => new Set());
   const [collapsedAgents, setCollapsedAgents] = useState<Set<string>>(() => new Set());
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(() => new Set());
+  // 视口尺寸（虚拟化用）：ResizeObserver 不可用时回退到 fit 时的默认尺寸
+  const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const read = () => setViewSize({ w: vp.clientWidth, h: vp.clientHeight });
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(read);
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, []);
 
   const [scale, setScale] = useState(1);
   const [pan, setPan] = useState({ x: 16, y: 16 });
@@ -72,6 +91,11 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
     [doc],
   );
 
+  // 布局按「命中的轮次集合」而不是 filter 对象重算：搜索框每敲一个字 filter 都是新对象，
+  // 而命中轮次往往不变（同一个词的多一个字母），布局没必要跟着重排。
+  const visibleTurnKey =
+    filter.active && filter.visibleTurnIds ? [...filter.visibleTurnIds].sort().join('\u0000') : '';
+
   const layout = useMemo(
     () =>
       buildGraphLayout(doc, {
@@ -80,10 +104,54 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
         collapsedAgents,
         expandedClusters,
         showRequests,
-        ...(filter.active ? { visibleTurnIds: filter.visibleTurnIds } : {}),
+        ...(visibleTurnKey ? { visibleTurnIds: new Set(visibleTurnKey.split('\u0000')) } : {}),
       }),
-    [doc, compactTools, collapsedTurns, collapsedAgents, expandedClusters, showRequests, filter],
+    [
+      doc,
+      compactTools,
+      collapsedTurns,
+      collapsedAgents,
+      expandedClusters,
+      showRequests,
+      visibleTurnKey,
+    ],
   );
+
+  // 长会话只渲染视口内的节点与连线：把 pan/scale 换算回布局坐标系，
+  // 取一块略大于视口的矩形（VIEWPORT_MARGIN 预留拖动余量）。
+  // 量化到 80px 的网格，拖动时不会每个像素都重算一遍。
+  const virtualization = layout.nodes.length > VIRTUALIZE_ABOVE;
+  const windowKey = virtualization
+    ? [
+        Math.round(-pan.x / scale / 80),
+        Math.round(-pan.y / scale / 80),
+        Math.round((viewSize.w || 840) / scale / 80),
+        Math.round((viewSize.h || 620) / scale / 80),
+      ].join(',')
+    : '';
+
+  const { renderNodes, renderEdges } = useMemo(() => {
+    if (!virtualization) return { renderNodes: layout.nodes, renderEdges: layout.edges };
+    const [gx, gy, gw, gh] = windowKey.split(',').map(Number) as [number, number, number, number];
+    const x0 = gx * 80 - VIEWPORT_MARGIN;
+    const y0 = gy * 80 - VIEWPORT_MARGIN;
+    const x1 = (gx + gw) * 80 + VIEWPORT_MARGIN;
+    const y1 = (gy + gh) * 80 + VIEWPORT_MARGIN;
+    const nodes = layout.nodes.filter(
+      (ln) => ln.x + ln.width >= x0 && ln.x <= x1 && ln.y + ln.height >= y0 && ln.y <= y1,
+    );
+    const keep = new Set(nodes.map((ln) => ln.id));
+    // 选中的 / 命中的节点如果落在视口外，也带上（否则跳转后看不到高亮）
+    if (selectedId) {
+      const sel = layout.nodeById[selectedId];
+      if (sel && !keep.has(sel.id)) {
+        nodes.push(sel);
+        keep.add(sel.id);
+      }
+    }
+    const edges = layout.edges.filter((e) => keep.has(e.fromId) && keep.has(e.toId));
+    return { renderNodes: nodes, renderEdges: edges };
+  }, [virtualization, windowKey, layout, selectedId]);
 
   const fitToView = useCallback(() => {
     const vp = viewportRef.current;
@@ -295,10 +363,25 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
               <Icon icon={ZoomIn} size={14} />
             </button>
           </Tooltip>
-          <Button size="sm" variant="ghost" onClick={fitToView} data-testid="graph-zoom-fit">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => fitToView()}
+            data-testid="graph-zoom-fit"
+          >
             <Icon icon={FitIcon} size={13} />
             {t('ui.devtools.zoom-fit')}
           </Button>
+          {virtualization && (
+            <span
+              className={styles.muted}
+              data-testid="graph-virtualized"
+              data-render-count={renderNodes.length}
+              data-node-count={layout.nodes.length}
+            >
+              {t('ui.devtools.trace-virtualized', String(renderNodes.length))}
+            </span>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -503,7 +586,7 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
             height={layout.height}
             aria-hidden
           >
-            {layout.edges.map((edge) => {
+            {renderEdges.map((edge) => {
               const linked =
                 selectedId !== null && (edge.fromId === selectedId || edge.toId === selectedId);
               return (
@@ -520,7 +603,7 @@ export const TraceGraph: React.FC<TraceGraphProps> = ({
           </svg>
 
           {/* 节点卡片层 */}
-          {layout.nodes.map((ln: LayoutNode) => {
+          {renderNodes.map((ln: LayoutNode) => {
             if (ln.kind === 'cluster' && ln.cluster) {
               const c = ln.cluster;
               const hasMatch = filter.active && c.nodeIds.some((id) => filter.matchedIds.has(id));

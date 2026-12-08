@@ -122,6 +122,7 @@
   "ui.devtools.tool-distribution": "工具调用分布",
   "ui.devtools.total-time": "总耗时",
   "ui.devtools.trace-graph": "轨迹图",
+  "ui.devtools.trace-virtualized": "长会话：只渲染视口内的 {0} 个节点，拖动查看其余",
   "ui.devtools.triggered-actions": "触发的操作",
   "ui.devtools.turn-n": "第 {0} 轮",
   "ui.devtools.turns-count": "轮次",

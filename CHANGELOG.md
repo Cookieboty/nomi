@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
+- **ai-chat:** 运行轨迹视口虚拟化新增 `ui.devtools.trace-virtualized`（长会话搜索不再卡） (`@nomi-ai/i18n` patch)
 - **chat:** 会话恢复待确认时返回 RUNTIME_UNRESOLVED 并展示恢复提示 (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** 侧栏项目树里的会话行增加左侧间距 (`@nomi-ai/ai-chat` patch)
 - **chat:** 发送遇到失效绑定时自动重新绑定一次 (`@nomi-ai/desktop-go` patch)

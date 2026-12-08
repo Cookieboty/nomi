@@ -2215,6 +2215,7 @@ export type TranslationKey =
   | 'ui.devtools.tool-distribution'
   | 'ui.devtools.total-time'
   | 'ui.devtools.trace-graph'
+  | 'ui.devtools.trace-virtualized'
   | 'ui.devtools.triggered-actions'
   | 'ui.devtools.turn-n'
   | 'ui.devtools.turns-count'

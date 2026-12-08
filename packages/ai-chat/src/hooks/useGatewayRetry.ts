@@ -33,7 +33,10 @@ export function useGatewayRetry(running: boolean): ConvLive['status'] | undefine
   useEffect(() => {
     if (!running) return;
     const off = gatewayClient.onRetrying((e) => {
-      if (e.client === 'nomi') setEv(e);
+      // 压缩、记忆召回、标题补全这些后台请求与主对话共用 client=nomi；
+      // 它们的重连不代表这一轮在重试，不能抢状态行。
+      if (e.client !== 'nomi' || e.scope === 'helper') return;
+      setEv(e);
     });
     return () => {
       off();
@@ -46,9 +49,13 @@ export function useGatewayRetry(running: boolean): ConvLive['status'] | undefine
 /** Nomi 这一轮的实时状态 + 网关重连提示（还没出字、也没有工具调用时才显示） */
 export function useLiveWithGatewayRetry(raw: ConvLive | undefined): ConvLive | undefined {
   const waiting = !!raw && !raw.text && !raw.trace?.length;
-  const retry = useGatewayRetry(waiting);
+  // 正在压缩上下文时不拿重连提示盖掉压缩文案：压缩请求（role=summary）和主对话共用
+  // client=nomi 的 gateway.retrying 事件，盖上去就变成「请求失败，正在重试」，
+  // 用户会以为对话挂了，实际只是在压缩。
+  const compacting = raw?.status?.kind === 'compact';
+  const retry = useGatewayRetry(waiting && !compacting);
   return useMemo(
-    () => (raw && retry && waiting ? { ...raw, status: retry } : raw),
-    [raw, retry, waiting],
+    () => (raw && retry && waiting && !compacting ? { ...raw, status: retry } : raw),
+    [raw, retry, waiting, compacting],
   );
 }

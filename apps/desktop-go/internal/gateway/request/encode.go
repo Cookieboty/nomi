@@ -179,7 +179,11 @@ func EncodeChat(r *ir.Request, model *string, opts EncodeOptions) *u.Obj {
 						th.WriteString(*p.Text)
 					}
 				}
-				if th.Len() > 0 {
+				// 带 tool_calls 的 assistant 必须回传 reasoning_content：DeepSeek / Kimi / GLM
+				// 在 thinking 模式下做的是「字段存在性」校验，而有些步本来就没有思考内容
+				// （断流重试、自动续轮、上游没返回 reasoning）。这时候也要回传空串，
+				// 否则整轮请求会被 400 拒掉（The reasoning_content ... must be passed back）。
+				if th.Len() > 0 || len(toolCalls) > 0 {
 					msg.Set("reasoning_content", th.String())
 				}
 			}
