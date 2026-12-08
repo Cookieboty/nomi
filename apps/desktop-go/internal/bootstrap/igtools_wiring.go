@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
@@ -91,7 +92,7 @@ var delegateToolNames = []string{"delegate_to_cli", "delegate_to_nomi", "delegat
 // registerIgTools = createIgPluginHost 的插件顺序：ToolsBuiltin → UserPreferenceMemory → CompanionTools → DesktopTools
 func registerIgTools(r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
 	kb *knowledge.Service, mem *memory.Service, ext *extensions.Service, d *desktop.Service,
-	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service) {
+	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string) {
 	defs := igtools.BuiltinTools(igtools.Env{})
 	// 多步任务的计划清单（长任务自动续轮时靠它记住做到哪）
 	defs = append(defs, igtools.PlanTool())
@@ -106,6 +107,7 @@ func registerIgTools(r tools.Registry, profile *aifacade.ProfileStore, fac **aif
 	if d != nil {
 		broker := d.Broker
 		deps := igtools.DeskDepsFor(d, func() []string { return desktopShellEnv(broker) })
+		deps.ConversationFiles = conversationFiles(userData, assets)
 		if computerSvc != nil {
 			deps.Computer = computerSvc
 			deps.ComputerVision = computerVision
@@ -174,13 +176,24 @@ func registerIgTools(r tools.Registry, profile *aifacade.ProfileStore, fac **aif
 	}
 	// 按需提供：对话里没提到的工具组（提醒、浏览器、文件…）不发给模型
 	for _, def := range defs {
-		r.Register(igtools.WithGate(def))
+		def = igtools.WithGate(def)
+		if isConversationFileTool(def.Name) {
+			gate := def.Relevant
+			def.Relevant = func(turn tools.Turn) bool {
+				if gate == nil || gate(turn) {
+					return true
+				}
+				refs, err := assets.List(turn.ConversationID)
+				return err == nil && len(refs) > 0
+			}
+		}
+		r.Register(def)
 	}
 }
 
 // externalReadTools：输出来自用户以外来源（过往对话摘要、第三方技能包）的工具。kb_search、文件 / 浏览器工具
 // 自己在工具体里标记；MCP 工具在 extensions.withConfirm 里标记。
-var externalReadTools = map[string]bool{"memory_search": true, "skill_load": true, "skill_read_file": true, "task_recall": true, "conversation_attachments": true, "read_attachment": true, "view_image": true}
+var externalReadTools = map[string]bool{"memory_search": true, "skill_load": true, "skill_read_file": true, "task_recall": true, "view_image": true}
 
 // markExternalReads：这些工具成功返回后把本轮标为读过外部内容（命令自动审核据此不放行中风险命令）
 func markExternalReads(defs []tools.Definition, mark func(context.Context)) []tools.Definition {
@@ -248,4 +261,12 @@ func imageToolDeps(gw *gwstore.Service, imagesDir string, lib *chatassets.Librar
 		},
 		ImagesDir: imagesDir,
 	}
+}
+
+func isConversationFileTool(name string) bool {
+	switch name {
+	case "fs_list", "fs_stat", "fs_search", "fs_read_text", "fs_summarize":
+		return true
+	}
+	return false
 }

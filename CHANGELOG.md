@@ -13,6 +13,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Fixes
 
 - **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch, `@nomi-ai/contract` patch)
+- **chat:** reuse existing filesystem tools for discovering and reading conversation attachments; keep view_image as the only attachment-specific model tool, preserving immutable snapshots and scoped cleanup. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
 - **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch, `@nomi-ai/i18n` patch)
 
 ### Maintenance

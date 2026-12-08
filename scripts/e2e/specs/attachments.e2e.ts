@@ -21,6 +21,29 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
   let fileId = '';
   let importedId = '';
   let nextTool: { name: string; arguments: string } | undefined;
+  async function readWithExistingTool(id: string, name: string, args: Record<string, unknown>) {
+    nextTool = { name, arguments: JSON.stringify(args) };
+    for await (const _ of connection.client.ai.chat.agentStream({
+      provider: 'openai',
+      model: 'attachment-test',
+      context: false,
+      extra: { conversationId: id },
+      messages: [
+        {
+          role: 'user',
+          content: 'Re-read the original files and screenshot from this conversation',
+        },
+      ],
+    })) {
+      /* consume the actual provider tool loop */
+    }
+    const request = requests.at(-1)!;
+    const wire = JSON.stringify(request);
+    expect(wire).toContain('attachment-call');
+    expect(wire).not.toContain('"read_attachment"');
+    expect(wire).not.toContain('"conversation_attachments"');
+    return wire;
+  }
   beforeAll(async () => {
     server = http.createServer(async (req, res) => {
       let body = '';
@@ -134,7 +157,10 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     expect(wire).toContain('attachment-call');
     expect(wire).toContain(`data:image/png;base64,${PNG}`);
     expect(wire).not.toContain('conversation-attachment:');
-    nextTool = { name: 'read_attachment', arguments: JSON.stringify({ attachment_id: fileId }) };
+    nextTool = {
+      name: 'fs_read_text',
+      arguments: JSON.stringify({ path: `attachment:${fileId}` }),
+    };
     for await (const _ of c.ai.chat.agentStream({
       ...options,
       messages: [{ role: 'user', content: 'Read the original CSV attachment' }],
@@ -229,6 +255,25 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     ).toBe(Buffer.from(CSV).toString('base64'));
   });
 
+  it('re-reads imported originals through fs_list, fs_search, fs_read_text and view_image', async () => {
+    const list = await readWithExistingTool(importedId, 'fs_list', { path: 'attachment:' });
+    expect(list).toContain(`attachment:${fileId}`);
+    expect(list).toContain(`attachment:${imageId}`);
+    expect(
+      await readWithExistingTool(importedId, 'fs_search', {
+        root: 'attachment:',
+        name: '*.csv',
+        contains: '42',
+      }),
+    ).toContain(`attachment:${fileId}`);
+    expect(
+      await readWithExistingTool(importedId, 'fs_read_text', { path: `attachment:${fileId}` }),
+    ).toContain('原件,42');
+    expect(
+      await readWithExistingTool(importedId, 'view_image', { path: `attachment:${imageId}` }),
+    ).toContain(`data:image/png;base64,${PNG}`);
+  });
+
   it('imports from a project menu into that project, preserving the destination after restart', async () => {
     const c = connection.client;
     const primary = path.join(e.sandbox.work, 'import-target');
@@ -275,6 +320,12 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
         `[data-testid="workspace-group"][data-project="${target.id}"] [data-conversation-id="${id}"]`,
       ),
     ).toBeVisible();
+    expect(
+      await readWithExistingTool(id!, 'fs_read_text', { path: `attachment:${fileId}` }),
+    ).toContain('原件,42');
+    expect(
+      await readWithExistingTool(id!, 'view_image', { path: `attachment:${imageId}` }),
+    ).toContain(`data:image/png;base64,${PNG}`);
     // The extra import must not interfere with last-owner deletion checks below.
     await connection.client.conversations.delete({ id: id! });
   });

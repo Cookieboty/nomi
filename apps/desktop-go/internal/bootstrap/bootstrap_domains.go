@@ -215,7 +215,7 @@ func (a *bootstrapApp) initDomains() {
 	})
 	wireAskUser(a.router)
 	registerIgTools(a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
-		imgDeps, a.b8.Tasks, a.b8.Conns)
+		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
@@ -17,17 +18,7 @@ import (
 // Attachment paths use the same live project/granted-directory policy as fs_read_text.
 // Never derive filesystem authority from message text, exports or a model's cwd.
 func attachmentToolOptions(userData string, d *desktop.Service) convassets.ToolOptions {
-	return convassets.ToolOptions{RefreshIndex: func(ctx context.Context, id string) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		store := convstore.New(userData)
-		rows, err := store.Messages(id, 0)
-		if err != nil {
-			return err
-		}
-		return store.Assets().AssociateMessages(id, rows)
-	}, ReadPath: func(ctx context.Context, ec tools.ExecContext, path string) (string, []byte, error) {
+	return convassets.ToolOptions{ReadPath: func(ctx context.Context, ec tools.ExecContext, path string) (string, []byte, error) {
 		if d == nil || d.Broker == nil {
 			return "", nil, errors.New("permission_denied")
 		}
@@ -74,4 +65,44 @@ func attachmentToolOptions(userData string, d *desktop.Service) convassets.ToolO
 		}
 		return filepath.Base(g.Real), b, ctx.Err()
 	}}
+}
+
+// Adapt storage ownership to the existing filesystem tools. No parser, paging
+// format or new model-facing read tool is introduced here.
+func conversationFiles(userData string, store *convassets.Store) *igtools.ConversationFiles {
+	return &igtools.ConversationFiles{
+		List: func(ctx context.Context, ec tools.ExecContext) ([]igtools.ConversationFile, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			rows, err := convstore.New(userData).Messages(ec.ConversationID, 0)
+			if err != nil {
+				return nil, err
+			}
+			if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
+				return nil, err
+			}
+			refs, err := store.List(ec.ConversationID)
+			if err != nil {
+				return nil, err
+			}
+			files := make([]igtools.ConversationFile, 0, len(refs))
+			for _, a := range refs {
+				files = append(files, igtools.ConversationFile{Path: "attachment:" + a.ID, Name: a.Name, ID: a.ID, Kind: a.Kind, MIME: a.MIME, Source: a.Source, MessageID: a.MessageID, Size: a.Size, CreatedAt: a.CreatedAt})
+			}
+			return files, ctx.Err()
+		},
+		Resolve: func(ctx context.Context, ec tools.ExecContext, ref string) (igtools.ReadFile, bool, error) {
+			a, path, handled, err := store.FilePath(ec.ConversationID, ref)
+			if !handled || err != nil {
+				return igtools.ReadFile{}, handled, err
+			}
+			return igtools.ReadFile{Path: path, Reference: "attachment:" + a.ID, Verify: func() error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return store.VerifyFile(ec.ConversationID, a.ID, path)
+			}}, true, nil
+		},
+	}
 }

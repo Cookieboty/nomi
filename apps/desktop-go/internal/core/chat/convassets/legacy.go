@@ -94,7 +94,7 @@ func (s *Store) Materialize(conversation, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	p := filepath.Join(s.root, "delivery", conversation, id, found.Name)
+	p := s.deliveryPath(conversation, *found)
 	// atomicWrite replaces a malicious leaf rather than following it.
 	dir := filepath.Dir(p)
 	if err = os.MkdirAll(dir, 0700); err != nil {
