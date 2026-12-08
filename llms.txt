@@ -12,6 +12,7 @@
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)
 - Privacy & Security: https://withnomi.app/privacy.html (https://withnomi.app/zh/privacy.html)
 - Contributor cards: https://withnomi.app/contributors.html (https://withnomi.app/zh/contributors.html)
+- Sponsors: https://withnomi.app/sponsor.html (https://withnomi.app/zh/sponsor.html)
 
 ## Core Capabilities
 - **Parallel Agent Board**: Monitor Nomi chats, background sub-tasks, dispatched agents, and external terminal/IDE sessions (read-only) in one place, with automatic memory-pressure pause & resume.
