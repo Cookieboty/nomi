@@ -92,6 +92,19 @@ describe('对话浮窗：极简态（抬头 + 一行输入框）', () => {
     // 只有主动收起（Esc 到最后一档 / 点收起按钮）才写记忆
     expect(hook).toContain('setMinimized(true)');
   });
+
+  it('极简态允许变更摘要 pill 悬浮在浮窗外壳正上方外部', () => {
+    expect(
+      ruleBody(
+        '.main-content--with-changes[data-chat-covered] > .session-panes:not([data-preview-chat-open]):not([data-preview-chat-min])',
+      ),
+    ).toContain('overflow: visible');
+    const pillRule = ruleBody(
+      '.main-content--with-changes[data-chat-covered] > .session-panes > .preview-chat-changes-pill',
+    );
+    expect(pillRule).toContain('position: absolute');
+    expect(pillRule).toContain('inset-block-end: calc(100% + var(--cd-space-2))');
+  });
 });
 
 describe('顶栏会话标题：侧边铺满时全局居中', () => {

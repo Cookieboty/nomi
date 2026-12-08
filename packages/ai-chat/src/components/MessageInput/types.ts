@@ -54,6 +54,8 @@ export interface MessageInputProps {
   compact?: boolean;
   /** Integrated preview window: shared composer with no nested card or focus ring. */
   floating?: boolean;
+  /** 浮窗极简态由浮窗外部承接变更摘要 pill，不在输入栏内重复渲染 */
+  hideChangesPill?: boolean;
   onProvidersClick?: () => void;
   onDesktopClick?: () => void;
   /** 打开「知识 · 记忆 · 日程」快速视图 */

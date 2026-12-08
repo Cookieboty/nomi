@@ -53,7 +53,7 @@ import {
   SessionDropZoneOverlay,
 } from './components/SessionPane/SessionDragOverlay';
 import { SplitTitleBarPanes } from './components/SessionPane/SplitTitleBar';
-import { useChangesUi } from './components/SessionWorkspace';
+import { ComposerChangesPill, useChangesUi } from './components/SessionWorkspace';
 import { SettingsModal } from './components/SettingsView/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import {
@@ -584,6 +584,12 @@ const AiChatContent: React.FC = () => {
     tabOf: paneTabOf,
   });
   const splitTitleBar = titleBar && paneLayout.split && !mainHidden && mainShown;
+  const composerContextMessages = tabs.isCliTab ? cliContextMessages : nomiMessages;
+  const hasActiveColumn = paneLayout.columns.some(
+    (column) => column.focus && !(paneLayout.split && column.key === null),
+  );
+  const floatCompactChangesPill =
+    centerCovered && !floatChat.minimized && !floatChat.expanded && hasActiveColumn;
   const splitter = (
     <div
       key="session-pane-splitter"
@@ -733,6 +739,15 @@ const AiChatContent: React.FC = () => {
                     }}
                     {...(centerCovered ? floatChat.events : {})}
                   >
+                    {/* 极简浮窗态：把「N 个文件已更改」放到浮窗卡片正上方外部，不夹在顶栏与输入栏之间 */}
+                    {floatCompactChangesPill && composerContextMessages.length > 0 ? (
+                      <div
+                        className="preview-chat-changes-pill"
+                        data-testid="preview-chat-changes-pill"
+                      >
+                        <ComposerChangesPill messages={composerContextMessages} />
+                      </div>
+                    ) : null}
                     {/* 文件区覆盖对话区时：浮窗顶栏（会话切换 / 收起 / 拖动） */}
                     {centerCovered ? floatChat.header : null}
                     {paneLayout.columns.map((column, index) => {
@@ -800,7 +815,11 @@ const AiChatContent: React.FC = () => {
                                 paneLayout.split ? 'var(--cd-chat-col-min-split)' : undefined
                               }
                             >
-                              <PaneChatColumnBody view={view} paneId={column.paneId} />
+                              <PaneChatColumnBody
+                                view={view}
+                                paneId={column.paneId}
+                                hideChangesPill={centerCovered && !floatChat.expanded}
+                              />
                             </ChatColumn>
                           )}
                         </PaneSessionView>

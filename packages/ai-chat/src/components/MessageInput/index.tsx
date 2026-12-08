@@ -117,6 +117,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   disabled = false,
   compact = false,
   floating = false,
+  hideChangesPill = false,
   onProvidersClick,
   onDesktopClick,
   onHubClick,
@@ -857,7 +858,9 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       {viewing && images.some((x) => x.id === viewing.id) && (
         <ImageLightbox image={viewing} onClose={closeViewer} />
       )}
-      {contextMessages?.length ? <ComposerChangesPill messages={contextMessages} /> : null}
+      {!hideChangesPill && contextMessages?.length ? (
+        <ComposerChangesPill messages={contextMessages} />
+      ) : null}
       <div
         className={`${styles.inputWrapper} ${compact ? styles.compact : ''} ${floating ? styles.floating : ''} ${multiline ? styles.multiline : ''} ${dragOver || pathDragOver ? styles.dragOver : ''}`}
         data-compact={compact || undefined}
