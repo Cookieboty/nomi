@@ -7204,6 +7204,15 @@
      "loggedIn": {
       "type": "boolean"
      },
+     "state": {
+      "type": "string",
+      "enum": [
+       "official",
+       "third_party",
+       "none",
+       "unknown"
+      ]
+     },
      "canLogin": {
       "type": "boolean"
      },

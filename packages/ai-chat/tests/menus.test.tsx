@@ -374,7 +374,7 @@ describe('one conversation context menu', () => {
 });
 
 describe('one "new" menu', () => {
-  it('the sidebar new menu lists every endpoint (names, 未安装)', async () => {
+  it('the sidebar new menu hides uninstalled endpoints by default and can reveal them via customize', async () => {
     // 新建按钮（含选项目的菜单）在合并列表的标题上；按项目分组时侧栏标题上没有新建
     setGroupByWorkspace(false);
     mockIpc();
@@ -391,11 +391,19 @@ describe('one "new" menu', () => {
     // 菜单挂在 body 上贴着按钮右侧，不在会话列表（滚动容器）里：不会被裁掉、也不会撑出横向滚动
     expect(r.getByTestId('conversation-list').contains(sideMenu)).toBe(false);
     expect(sideMenu.closest('[data-testid="sidebar-popover"]')).toBeTruthy();
-    // 同样的名称；未安装的端点置灰（dsh 在侧栏里未探测到）
+    // 默认隐藏未安装的 CLI（dsh 未探测到），已安装的正常展示
     expect(r.getByTestId('new-chat-claude').textContent).toBe('Claude Code');
     expect(r.getByTestId('new-chat-codex').textContent).toBe('Codex');
+    expect(r.queryByTestId('new-chat-dsh')).toBeNull();
+    expect(r.getByTestId('new-chat-hidden-count').textContent).toContain('未安装');
+    expect(r.getByTestId('new-chat-project')).toBeTruthy();
+
+    // 点开自定义显示项关闭「隐藏未安装的 CLI」后，未安装 CLI 出现并置灰提示未安装
+    fireEvent.click(r.getByTestId('new-chat-customize-toggle'));
+    fireEvent.click(await waitFor(() => r.getByTestId('new-chat-hide-uninstalled')));
+    fireEvent.click(r.getByTestId('new-chat-customize-done'));
+    await waitFor(() => expect(r.getByTestId('new-chat-dsh')).toBeTruthy());
     expect((r.getByTestId('new-chat-dsh') as HTMLButtonElement).disabled).toBe(true);
     expect(r.getByTestId('new-chat-dsh').textContent).toContain('未安装');
-    expect(r.getByTestId('new-chat-project')).toBeTruthy();
   });
 });

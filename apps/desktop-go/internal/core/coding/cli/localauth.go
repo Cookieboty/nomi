@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -243,45 +245,199 @@ func lastNonEmptyLines(raw string, limit int) string {
 	return util.JSTrim(strings.Join(lines, "\n"))
 }
 
+func localAuthStatusObj(kind, state string, canLogin, canLogout bool, detail string) *util.Obj {
+	out := util.NewObj(
+		"kind", kind,
+		"loggedIn", state == LocalAuthStateOfficial,
+		"state", state,
+		"canLogin", canLogin,
+		"canLogout", canLogout,
+	)
+	if detail != "" {
+		out.Set("detail", detail)
+	}
+	return out
+}
+
+func currentProcessEnvMap() map[string]string {
+	envObj := usage.ProcessEnv()
+	out := map[string]string{}
+	for _, k := range envObj.Keys() {
+		if s, ok := envObj.Get(k).(string); ok {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+func isOfficialGoogleHost(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" {
+		return false
+	}
+	return host == "googleapis.com" ||
+		strings.HasSuffix(host, ".googleapis.com") ||
+		host == "google.com" ||
+		strings.HasSuffix(host, ".google.com") ||
+		host == "antigravity.google"
+}
+
+func hasThirdPartyEnvConfig(env map[string]string) bool {
+	for _, k := range []string{
+		"ANTIGRAVITY_API_KEY",
+		"ANTIGRAVITY_BASE_URL",
+		"ANTIGRAVITY_API_BASE",
+		"ANTIGRAVITY_API_BASE_URL",
+		"ANTIGRAVITY_ENDPOINT",
+		"ANTIGRAVITY_API_URL",
+	} {
+		if strings.TrimSpace(env[k]) != "" {
+			return true
+		}
+	}
+	for _, k := range []string{"GOOGLE_GEMINI_BASE_URL", "GEMINI_API_BASE_URL"} {
+		v := strings.TrimSpace(env[k])
+		if v != "" && !isOfficialGoogleHost(v) {
+			return true
+		}
+	}
+	return false
+}
+
+func isThirdPartyAuthType(raw string) bool {
+	low := strings.ToLower(strings.TrimSpace(raw))
+	switch low {
+	case "api_key", "api-key", "gemini-api-key", "custom", "third_party", "third-party", "openai", "anthropic", "proxy", "cc-switch":
+		return true
+	default:
+		return false
+	}
+}
+
+func inspectSettingsObjForThirdParty(obj map[string]any) bool {
+	if len(obj) == 0 {
+		return false
+	}
+	for _, key := range []string{"selectedType", "selectedAuthType", "authType", "authMode", "provider"} {
+		if s, ok := obj[key].(string); ok && isThirdPartyAuthType(s) {
+			return true
+		}
+	}
+	for _, key := range []string{"apiKey", "api_key", "authToken", "auth_token"} {
+		if s, ok := obj[key].(string); ok && strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	for _, key := range []string{"baseUrl", "base_url", "apiBase", "api_base", "apiBaseUrl", "api_base_url", "apiUrl", "api_url", "endpoint"} {
+		if s, ok := obj[key].(string); ok {
+			v := strings.TrimSpace(s)
+			if v != "" && !isOfficialGoogleHost(v) {
+				return true
+			}
+		}
+	}
+	if envRaw, ok := obj["env"].(map[string]any); ok {
+		envSub := map[string]string{}
+		for k, v := range envRaw {
+			if s, ok := v.(string); ok {
+				envSub[k] = s
+			}
+		}
+		if hasThirdPartyEnvConfig(envSub) {
+			return true
+		}
+	}
+	for _, subKey := range []string{"security", "auth", "api", "provider", "model"} {
+		if sub, ok := obj[subKey].(map[string]any); ok {
+			if inspectSettingsObjForThirdParty(sub) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DetectAntigravityThirdPartyConfig reports whether public Antigravity settings files or
+// process environment variables configure a third-party API endpoint or API key.
+// Never reads jetski_state.pbtxt and never logs or returns any credential value.
+func DetectAntigravityThirdPartyConfig(homeDir string, env map[string]string) bool {
+	if env == nil {
+		env = currentProcessEnvMap()
+	}
+	if hasThirdPartyEnvConfig(env) {
+		return true
+	}
+	if strings.TrimSpace(homeDir) == "" {
+		homeDir = usage.Homedir()
+	}
+	var paths []string
+	if customHome := strings.TrimSpace(env["ANTIGRAVITY_CLI_HOME"]); customHome != "" {
+		paths = append(paths, filepath.Join(customHome, "settings.json"))
+	}
+	if strings.TrimSpace(homeDir) != "" {
+		paths = append(paths,
+			filepath.Join(homeDir, ".gemini", "antigravity-cli", "settings.json"),
+			filepath.Join(homeDir, ".gemini", "antigravity", "settings.json"),
+		)
+	}
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var doc map[string]any
+		if json.Unmarshal(b, &doc) != nil {
+			continue
+		}
+		if inspectSettingsObjForThirdParty(doc) {
+			return true
+		}
+	}
+	return false
+}
+
 // Status reports official sign-in status for kind; when probe=true, runs ACP initialize + session/new to verify real auth state.
 func (s *LocalAuthService) Status(kind string, probe bool) (*util.Obj, error) {
 	if !LocalAuthSupported(kind) {
-		return util.NewObj(
-			"kind", kind,
-			"loggedIn", false,
-			"canLogin", false,
-			"canLogout", false,
-		), nil
+		return localAuthStatusObj(kind, LocalAuthStateNone, false, false, ""), nil
 	}
 	bin := s.resolveBin(kind)
 	if bin == "" {
-		return util.NewObj(
-			"kind", kind,
-			"loggedIn", false,
-			"canLogin", false,
-			"canLogout", false,
-			"detail", i18n.T("electron.common.isn-t-installed-yet-install-it-first", builtin.DisplayName(kind)),
+		return localAuthStatusObj(
+			kind,
+			LocalAuthStateUnknown,
+			false,
+			false,
+			i18n.T("electron.common.isn-t-installed-yet-install-it-first", builtin.DisplayName(kind)),
 		), nil
 	}
+	detectFallbackState := func() string {
+		if st, ok := CachedLocalAuthState(kind); ok && st != "" {
+			return st
+		}
+		if loggedIn, ok := CachedLocalAuth(kind); ok {
+			if loggedIn {
+				return LocalAuthStateOfficial
+			}
+			return LocalAuthStateNone
+		}
+		if kind == "antigravity" && DetectAntigravityThirdPartyConfig("", nil) {
+			return LocalAuthStateThirdParty
+		}
+		return LocalAuthStateUnknown
+	}
 	if !probe {
-		loggedIn := DetectLocalLogin(kind, "")
-		return util.NewObj(
-			"kind", kind,
-			"loggedIn", loggedIn,
-			"canLogin", true,
-			"canLogout", true,
-		), nil
+		return localAuthStatusObj(kind, detectFallbackState(), true, true, ""), nil
 	}
 
 	s.mu.Lock()
 	if s.disposed {
 		s.mu.Unlock()
-		return util.NewObj(
-			"kind", kind,
-			"loggedIn", DetectLocalLogin(kind, ""),
-			"canLogin", true,
-			"canLogout", true,
-		), nil
+		return localAuthStatusObj(kind, detectFallbackState(), true, true, ""), nil
 	}
 	gen := s.probeGen[kind]
 	if existing := s.inflight[kind]; existing != nil && existing.gen == gen {
@@ -316,60 +472,62 @@ func (s *LocalAuthService) Status(kind string, probe bool) (*util.Obj, error) {
 	}()
 
 	prevEffective := DetectLocalLogin(kind, "")
-	cachedVal, hadCached := CachedLocalAuth(kind)
+	hasThirdParty := kind == "antigravity" && DetectAntigravityThirdPartyConfig("", nil)
 
 	probeRes, probeErr := s.probeACP(kind, bin)
 	if probeErr == nil {
+		state := LocalAuthStateNone
+		if probeRes.loggedIn && !probeRes.interactiveOnly {
+			if drivers.IsApiKeyAcpAuthMethod(probeRes.authMethod) || hasThirdParty {
+				state = LocalAuthStateThirdParty
+			} else {
+				state = LocalAuthStateOfficial
+			}
+		} else if hasThirdParty {
+			state = LocalAuthStateThirdParty
+		}
+		isOfficial := state == LocalAuthStateOfficial
 		if s.getGen(kind) == gen {
-			SetLocalAuthCache(kind, probeRes.loggedIn)
-			if probeRes.loggedIn && probeRes.session != nil && s.d.OnSessionCatalog != nil && !s.isDisposed() {
+			SetLocalAuthStateCache(kind, state)
+			if isOfficial && probeRes.session != nil && s.d.OnSessionCatalog != nil && !s.isDisposed() {
 				if cat := ParseAcpSessionCatalog(kind, probeRes.session); cat != nil {
 					if models, _ := cat.Get("models").([]any); len(models) > 0 {
 						s.d.OnSessionCatalog(kind, cat)
 					}
 				}
 			}
-			if prevEffective != probeRes.loggedIn {
+			if prevEffective != isOfficial {
 				s.emitChanged(kind)
 			}
 		}
-		out = util.NewObj(
-			"kind", kind,
-			"loggedIn", probeRes.loggedIn,
-			"canLogin", true,
-			"canLogout", true,
-		)
+		out = localAuthStatusObj(kind, state, true, true, "")
 		return out, nil
 	}
 
 	if localAuthRequiredRe.MatchString(probeErr.Error()) {
+		state := LocalAuthStateNone
+		if hasThirdParty {
+			state = LocalAuthStateThirdParty
+		}
 		if s.getGen(kind) == gen {
-			SetLocalAuthCache(kind, false)
+			SetLocalAuthStateCache(kind, state)
 			if prevEffective {
 				s.emitChanged(kind)
 			}
 		}
-		out = util.NewObj(
-			"kind", kind,
-			"loggedIn", false,
-			"canLogin", true,
-			"canLogout", true,
-		)
+		out = localAuthStatusObj(kind, state, true, true, "")
 		return out, nil
 	}
 
-	// Transient error (timeout / network / unexpected exit): preserve any cached true state and fall back cleanly.
-	fallback := prevEffective
-	if hadCached && cachedVal {
-		fallback = true
+	// Transient error (timeout / network / unexpected exit / upgrade incompatibility):
+	// do not report stale official login or false not-signed-in; mark unknown instead.
+	if s.getGen(kind) == gen {
+		SetLocalAuthStateCache(kind, LocalAuthStateUnknown)
+		if prevEffective {
+			s.emitChanged(kind)
+		}
 	}
-	out = util.NewObj(
-		"kind", kind,
-		"loggedIn", fallback,
-		"canLogin", true,
-		"canLogout", true,
-		"detail", rpc.InnermostMessage(probeErr.Error()),
-	)
+	out = localAuthStatusObj(kind, LocalAuthStateUnknown, true, true, rpc.InnermostMessage(probeErr.Error()))
 	return out, nil
 }
 
@@ -401,8 +559,10 @@ func supportsAcpLogout(initResult any) bool {
 }
 
 type acpProbeResult struct {
-	loggedIn bool
-	session  *util.Obj
+	loggedIn        bool
+	interactiveOnly bool
+	authMethod      string
+	session         *util.Obj
 }
 
 func (s *LocalAuthService) probeACP(kind, bin string) (acpProbeResult, error) {
@@ -438,9 +598,10 @@ func (s *LocalAuthService) probeACP(kind, bin string) (acpProbeResult, error) {
 				return
 			}
 			if drivers.IsInteractiveOnlyAcpAuth(initV) {
-				done(acpProbeResult{loggedIn: false})
+				done(acpProbeResult{loggedIn: false, interactiveOnly: true})
 				return
 			}
+			methodID := drivers.SelectSilentAcpAuthMethod(initV)
 			if err := drivers.AuthenticateSilent(conn, initV, opts); err != nil {
 				fail(err)
 				return
@@ -455,7 +616,7 @@ func (s *LocalAuthService) probeACP(kind, bin string) (acpProbeResult, error) {
 				closeMs := 1_500
 				_, _ = conn.Request("session/close", util.NewObj("sessionId", sid), rpc.RequestOptions{TimeoutMs: &closeMs}).Wait()
 			}
-			done(acpProbeResult{loggedIn: true, session: session})
+			done(acpProbeResult{loggedIn: true, authMethod: methodID, session: session})
 		}()
 	})
 }
@@ -816,7 +977,11 @@ func (s *LocalAuthService) Logout(kind string) (*util.Obj, error) {
 		return nil, err
 	}
 	s.bumpGen(kind)
-	SetLocalAuthCache(kind, false)
+	if kind == "antigravity" && DetectAntigravityThirdPartyConfig("", nil) {
+		SetLocalAuthStateCache(kind, LocalAuthStateThirdParty)
+	} else {
+		SetLocalAuthStateCache(kind, LocalAuthStateNone)
+	}
 	s.emitChanged(kind)
 	return util.NewObj("loggedIn", false), nil
 }

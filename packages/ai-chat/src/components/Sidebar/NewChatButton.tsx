@@ -1,6 +1,7 @@
 import { Icon } from '@nomi-ai/ui';
 import React from 'react';
 
+import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
@@ -43,6 +44,7 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
 }) => {
   const presets = useDelegatePresets(!!menuP.value);
   const gateway = useGatewayState();
+  const menuPrefs = useNewChatMenuPrefs();
   return (
     <div className={styles.newWrap} ref={menuRef}>
       <button
@@ -71,6 +73,7 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
             presets={presets}
             gateway={gateway}
             onPickPreset={onPickPreset}
+            customization={menuPrefs}
           />
         </AnchoredPopover>
       )}
