@@ -1,8 +1,8 @@
 /**
  * Restart-to-update control: visible only when an update is downloaded and ready to install.
- * Used in the title bar (outside Settings) and in the settings nav footer.
+ * Used in the title bar only.
  */
-import { Button, Icon, t, useLocale } from '@nomi-ai/ui';
+import { Icon, t, useLocale } from '@nomi-ai/ui';
 import { IconRefresh as RefreshCw } from '@tabler/icons-react';
 import React, { useCallback, useState } from 'react';
 
@@ -12,10 +12,8 @@ import { useUpdateState } from '../SettingsView/UpdateSettings';
 import styles from './index.module.css';
 
 export interface RestartUpdateButtonProps {
-  /** Compact icon-only look (collapsed sidebar / collapsed settings nav). */
-  collapsed?: boolean;
   /** Visual placement for styling hooks / tests. */
-  placement: 'titlebar' | 'settings-nav';
+  placement?: 'titlebar';
   className?: string;
 }
 
@@ -30,8 +28,7 @@ export function isUpdateReadyToInstall(status: string | undefined): boolean {
 }
 
 export const RestartUpdateButton: React.FC<RestartUpdateButtonProps> = ({
-  collapsed = false,
-  placement,
+  placement: _placement = 'titlebar',
   className,
 }) => {
   useLocale();
@@ -56,44 +53,19 @@ export const RestartUpdateButton: React.FC<RestartUpdateButtonProps> = ({
 
   if (!api || !ready) return null;
 
-  if (placement === 'titlebar') {
-    const version = state?.availableVersion;
-    return (
-      <button
-        type="button"
-        className={[styles.titlebarBtn, 'cd-motion-pop', className].filter(Boolean).join(' ')}
-        onClick={onClick}
-        disabled={busy}
-        // 版本号进无障碍名，不用原生 title（图标按钮不加悬停提示，见 docs/development/frontend-standards.md）
-        aria-label={version ? `${label} · v${version}` : label}
-        data-testid="restart-update-titlebar"
-      >
-        <Icon icon={RefreshCw} size={14} />
-        <span>{label}</span>
-      </button>
-    );
-  }
-
+  const version = state?.availableVersion;
   return (
-    <div
-      className={[styles.navWrap, collapsed ? styles.navCollapsed : '', className]
-        .filter(Boolean)
-        .join(' ')}
-      data-testid="restart-update-settings-wrap"
+    <button
+      type="button"
+      className={[styles.titlebarBtn, 'cd-motion-pop', className].filter(Boolean).join(' ')}
+      onClick={onClick}
+      disabled={busy}
+      // 版本号进无障碍名，不用原生 title（图标按钮不加悬停提示，见 docs/development/frontend-standards.md）
+      aria-label={version ? `${label} · v${version}` : label}
+      data-testid="restart-update-titlebar"
     >
-      <Button
-        type="button"
-        variant="primary"
-        size="sm"
-        disabled={busy}
-        onClick={onClick}
-        data-testid="restart-update-settings"
-        aria-label={label}
-        className={styles.navBtn}
-      >
-        <Icon icon={RefreshCw} size={14} />
-        {!collapsed && <span>{label}</span>}
-      </Button>
-    </div>
+      <Icon icon={RefreshCw} size={14} />
+      <span>{label}</span>
+    </button>
   );
 };

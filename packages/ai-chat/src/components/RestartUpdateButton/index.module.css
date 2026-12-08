@@ -28,27 +28,3 @@
   opacity: 0.6;
   cursor: default;
 }
-
-.navWrap {
-  margin-top: auto;
-  padding-top: var(--cd-space-2);
-  border-top: 1px solid var(--cd-panel-border);
-  flex: none;
-}
-.navCollapsed {
-  display: flex;
-  justify-content: center;
-}
-.navBtn {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--cd-space-2);
-}
-.navCollapsed .navBtn {
-  width: auto;
-  min-width: var(--cd-control-h-ms);
-  padding-left: var(--cd-space-2);
-  padding-right: var(--cd-space-2);
-}

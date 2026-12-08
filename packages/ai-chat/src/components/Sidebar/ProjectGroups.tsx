@@ -14,6 +14,7 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useRef, useState } from 'react';
 
+import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
@@ -205,6 +206,7 @@ export const ProjectGroups: React.FC<{
   const newMenuP = usePresence(canPickBackend ? newFor : null);
   const presets = useDelegatePresets(!!newMenuP.value);
   const gateway = useGatewayState();
+  const menuPrefs = useNewChatMenuPrefs();
   const newPopRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -351,6 +353,7 @@ export const ProjectGroups: React.FC<{
             testId="workspace-new-chat-menu"
             presets={presets}
             gateway={gateway}
+            customization={menuPrefs}
             onPickPreset={(p) => {
               const target = newMenuP.value!.group;
               setNewFor(null);

@@ -360,7 +360,7 @@
 }
 .thread {
   display: grid;
-  grid-template-columns: 8px 14px minmax(0, 1fr) auto;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   column-gap: var(--cd-space-2);
   align-items: center;
   padding: var(--cd-space-2) 10px;
@@ -371,66 +371,9 @@
   background: var(--sb-selected-bg);
   color: var(--cd-color-text);
 }
-/* 项目树里的会话行：在树形缩进之外再让一点左内边距，行首状态点 / 底座图标不贴住导引线 */
+/* 项目树里的会话行：在树形缩进之外再让一点左内边距，行首底座图标不贴住导引线 */
 .thread[data-layout][data-in-tree] {
   padding-inline-start: calc(10px + var(--cd-space-1-5));
-}
-/* 状态点是绝对定位、默认贴着行首 2px；树内行也往里让，与左侧边框留出间距
-   （点 6px，从 6px 起，底座图标列从 16px 开始，两者之间仍留 4px） */
-.thread[data-in-tree][data-layout] .dot {
-  left: calc(var(--cd-space-1) + 2px);
-}
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: transparent;
-}
-.dot[data-live='running'] {
-  background: var(--cd-color-accent);
-  box-shadow: 0 0 0 3px var(--cd-color-accent-soft);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-.dot[data-live='queued'] {
-  background: var(--cd-color-warning);
-}
-.dot[data-live='unread'] {
-  background: var(--cd-color-success);
-}
-/* 刚跑完一轮（还没点进去看）：比 unread 醒目的实心点 + 光环，点一下会话就消失 */
-.dot[data-live='done'] {
-  background: var(--cd-color-success);
-  box-shadow: 0 0 0 3px var(--cd-color-success-soft);
-  animation: doneIn 0.28s var(--cd-ease-out);
-}
-@keyframes doneIn {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot[data-live='done'] {
-    animation: none;
-  }
-}
-.dot[data-live='error'] {
-  background: var(--cd-color-danger);
-}
-.dot[data-live='stopped'] {
-  background: var(--cd-color-text-subtle);
-}
-.dot[data-live='dormant'] {
-  box-shadow: inset 0 0 0 1.5px var(--cd-color-border-strong);
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.55;
-  }
 }
 .threadName {
   overflow: hidden;
@@ -537,7 +480,7 @@
   position: relative;
   z-index: 0;
   width: 100%;
-  grid-template-columns: 8px 14px minmax(0, 1fr) auto;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
   background: transparent;
 }
 .row .thread:hover {
@@ -547,11 +490,17 @@
 .row .threadActive {
   background: transparent;
 }
+.row:has(.thread[data-live='running']),
+.row:has(.thread[data-live='queued']) {
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 55%, transparent);
+}
 .row:hover,
 .row:focus-within {
   background: var(--cd-color-nav-bg);
 }
-.row[data-active] {
+.row[data-active],
+.row[data-active]:has(.thread[data-live='running']),
+.row[data-active]:has(.thread[data-live='queued']) {
   /* Codex 式：选中只用浅色圆角底，不加左侧强调条；标题加一档字重，辅以细腻切面光泽 */
   background: var(--sb-selected-bg);
   color: var(--cd-color-text);
@@ -559,7 +508,11 @@
     var(--cd-facet-highlight),
     inset 0 0 0 1px var(--cd-facet-border);
 }
-.row[data-active] .threadName {
+.row .thread[data-unread] .threadName {
+  font-weight: 600;
+}
+.row[data-active] .threadName,
+.row[data-active] .thread[data-unread] .threadName {
   font-weight: var(--cd-font-weight-medium);
 }
 .rowActions {
@@ -672,18 +625,6 @@
   }
 }
 
-/* 空闲但还有后台子代理 / 后台任务：强调色空心圆环（docs/development/coding-agents.md） */
-.dot[data-live='background'] {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--cd-color-accent);
-  animation: pulse 2.4s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot[data-live='background'] {
-    animation: none;
-  }
-}
-
 .srOnly {
   position: absolute;
   width: 1px;
@@ -755,7 +696,7 @@
   background: color-mix(in srgb, var(--cd-color-accent-strong) 55%, transparent);
 }
 
-/* Codex 式紧凑行（侧栏会话列表）：32 高，标题直接起头；状态点压在行首内边距里，不占一列 */
+/* Codex 式紧凑行（侧栏会话列表）：32 高，标题直接起头 */
 .thread[data-layout] {
   position: relative;
   height: var(--cd-control-h-ms);
@@ -770,14 +711,6 @@
 .thread[data-layout='plain'],
 .row .thread[data-layout='plain'] {
   grid-template-columns: minmax(0, 1fr) auto;
-}
-.thread[data-layout] .dot {
-  position: absolute;
-  left: 2px;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  margin-top: -3px;
 }
 /* 分区标题（Codex 式）：灰色小字 + 后面的「>」，展开时转向下；整行可点，hover 文字变深 */
 .secHead {

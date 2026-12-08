@@ -480,19 +480,40 @@ func hasNonEmptyJSONFile(path string) bool {
 	return len(doc) > 0
 }
 
+const (
+	LocalAuthStateOfficial   = "official"
+	LocalAuthStateThirdParty = "third_party"
+	LocalAuthStateNone       = "none"
+	LocalAuthStateUnknown    = "unknown"
+)
+
 var localAuthCache struct {
 	sync.RWMutex
 	m map[string]bool
+	s map[string]string
 }
 
 // SetLocalAuthCache records the verified local sign-in state for a CLI kind.
 func SetLocalAuthCache(kind string, loggedIn bool) {
+	state := LocalAuthStateNone
+	if loggedIn {
+		state = LocalAuthStateOfficial
+	}
+	SetLocalAuthStateCache(kind, state)
+}
+
+// SetLocalAuthStateCache records the verified four-state local auth status for a CLI kind.
+func SetLocalAuthStateCache(kind, state string) {
 	localAuthCache.Lock()
 	defer localAuthCache.Unlock()
 	if localAuthCache.m == nil {
 		localAuthCache.m = map[string]bool{}
 	}
-	localAuthCache.m[kind] = loggedIn
+	if localAuthCache.s == nil {
+		localAuthCache.s = map[string]string{}
+	}
+	localAuthCache.s[kind] = state
+	localAuthCache.m[kind] = state == LocalAuthStateOfficial
 }
 
 // ClearLocalAuthCache drops the cached local sign-in state for a CLI kind (or all kinds if empty).
@@ -501,9 +522,11 @@ func ClearLocalAuthCache(kind string) {
 	defer localAuthCache.Unlock()
 	if kind == "" {
 		localAuthCache.m = nil
+		localAuthCache.s = nil
 		return
 	}
 	delete(localAuthCache.m, kind)
+	delete(localAuthCache.s, kind)
 }
 
 // CachedLocalAuth returns the cached local sign-in state for a CLI kind if present.
@@ -511,6 +534,14 @@ func CachedLocalAuth(kind string) (bool, bool) {
 	localAuthCache.RLock()
 	defer localAuthCache.RUnlock()
 	v, ok := localAuthCache.m[kind]
+	return v, ok
+}
+
+// CachedLocalAuthState returns the cached four-state local auth status for a CLI kind if present.
+func CachedLocalAuthState(kind string) (string, bool) {
+	localAuthCache.RLock()
+	defer localAuthCache.RUnlock()
+	v, ok := localAuthCache.s[kind]
 	return v, ok
 }
 

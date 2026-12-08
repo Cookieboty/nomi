@@ -471,3 +471,128 @@ func TestLocalAuthServicePopulatesSessionCatalogOnProbe(t *testing.T) {
 		t.Fatalf("expected aggregated antigravity model catalog, got %s", str)
 	}
 }
+
+func TestDetectAntigravityThirdPartyConfig(t *testing.T) {
+	home := t.TempDir()
+	agyDir := filepath.Join(home, ".gemini", "antigravity")
+	if err := os.MkdirAll(agyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// jetski_state.pbtxt 绝不能触发判定
+	_ = os.WriteFile(filepath.Join(agyDir, "jetski_state.pbtxt"), []byte("active_user: \"u@example.com\"\n"), 0o600)
+	if DetectAntigravityThirdPartyConfig(home, map[string]string{}) {
+		t.Fatal("jetski_state.pbtxt alone must not be detected as third-party config")
+	}
+
+	// 官方地址不算第三方
+	settingsPath := filepath.Join(agyDir, "settings.json")
+	_ = os.WriteFile(settingsPath, []byte(`{"api":{"baseUrl":"https://generativelanguage.googleapis.com"}}`), 0o600)
+	if DetectAntigravityThirdPartyConfig(home, map[string]string{}) {
+		t.Fatal("official googleapis host must not be marked as third_party")
+	}
+
+	// 第三方代理地址应命中
+	_ = os.WriteFile(settingsPath, []byte(`{"security":{"auth":{"selectedType":"gemini-api-key"}},"api":{"baseUrl":"https://proxy.example.com/v1"}}`), 0o600)
+	if !DetectAntigravityThirdPartyConfig(home, map[string]string{}) {
+		t.Fatal("third-party settings.json should be detected")
+	}
+
+	// 环境变量命中
+	if !DetectAntigravityThirdPartyConfig(t.TempDir(), map[string]string{"ANTIGRAVITY_API_KEY": "sk-test"}) {
+		t.Fatal("ANTIGRAVITY_API_KEY should be detected as third-party config")
+	}
+	if DetectAntigravityThirdPartyConfig(t.TempDir(), map[string]string{"GOOGLE_GEMINI_BASE_URL": "https://generativelanguage.googleapis.com"}) {
+		t.Fatal("official GOOGLE_GEMINI_BASE_URL should not be treated as third-party")
+	}
+}
+
+func TestLocalAuthServiceFourStates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell mock required")
+	}
+	ClearLocalAuthCache("")
+	t.Cleanup(func() { ClearLocalAuthCache("") })
+
+	binPath, stateFile, _ := writeMockAgyBinary(t)
+	t.Setenv("MOCK_AGY_STATE", stateFile)
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cliHome := filepath.Join(home, "agy-cli-home")
+	if err := os.MkdirAll(cliHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ANTIGRAVITY_CLI_HOME", cliHome)
+
+	svc := NewLocalAuthService(LocalAuthDeps{
+		ResolveBin: func(kind string) string {
+			if kind == "antigravity" {
+				return binPath
+			}
+			return ""
+		},
+		TimeoutMs: 5_000,
+		ProbeMs:   2_500,
+	})
+	defer svc.Dispose()
+
+	// 1. 无缓存且未探测时：Status(_, false) 返回 unknown
+	st0, err := svc.Status("antigravity", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st0.Get("state") != LocalAuthStateUnknown || st0.Get("loggedIn") != false {
+		t.Fatalf("unprobed status = %s, want state=unknown loggedIn=false", util.Stringify(st0))
+	}
+
+	// 2. 配置第三方 API（如 CC Switch settings.json）时，即便 session/new 返回成功也不能判 official
+	_ = os.WriteFile(stateFile, []byte(`{"loggedIn":true,"loginMode":"ok"}`), 0o600)
+	_ = os.WriteFile(filepath.Join(cliHome, "settings.json"), []byte(`{"baseUrl":"https://relay.example.com","apiKey":"sk-abc"}`), 0o600)
+	stTP, err := svc.Status("antigravity", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stTP.Get("state") != LocalAuthStateThirdParty || stTP.Get("loggedIn") != false {
+		t.Fatalf("third-party status = %s, want state=third_party loggedIn=false", util.Stringify(stTP))
+	}
+
+	// 3. 移除第三方配置且官方 session/new 成功 -> official
+	_ = os.Remove(filepath.Join(cliHome, "settings.json"))
+	stOfficial, err := svc.Status("antigravity", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stOfficial.Get("state") != LocalAuthStateOfficial || stOfficial.Get("loggedIn") != true {
+		t.Fatalf("official status = %s, want state=official loggedIn=true", util.Stringify(stOfficial))
+	}
+
+	// 4. 即使此前缓存为 official，若探针遇到非 auth_required 的异常错误（如二进制作废/退出/超时）-> unknown
+	svcBroken := NewLocalAuthService(LocalAuthDeps{
+		ResolveBin: func(kind string) string {
+			if kind == "antigravity" {
+				return "/nonexistent/agy-broken-bin"
+			}
+			return ""
+		},
+		TimeoutMs: 5_000,
+		ProbeMs:   400,
+	})
+	defer svcBroken.Dispose()
+	stErr, err := svcBroken.Status("antigravity", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stErr.Get("state") != LocalAuthStateUnknown || stErr.Get("loggedIn") != false {
+		t.Fatalf("transient probe error status = %s, want state=unknown loggedIn=false", util.Stringify(stErr))
+	}
+
+	// 5. 未登录（session/new 返回 auth_required 且无第三方配置）-> none
+	_ = os.WriteFile(stateFile, []byte(`{"loggedIn":false,"loginMode":"ok"}`), 0o600)
+	stNone, err := svc.Status("antigravity", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stNone.Get("state") != LocalAuthStateNone || stNone.Get("loggedIn") != false {
+		t.Fatalf("none status = %s, want state=none loggedIn=false", util.Stringify(stNone))
+	}
+}

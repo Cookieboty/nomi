@@ -441,6 +441,11 @@ type GatewayRoute interface {
 	Resolve(role string) *GatewayResolution
 }
 
+// GatewayRouteWithReason：可选扩展，网关路由解析失败时返回人类可读原因
+type GatewayRouteWithReason interface {
+	ResolveWithReason(role string) (*GatewayResolution, string)
+}
+
 // RoutedRegistryOptions：RoutedRegistryOptions
 type RoutedRegistryOptions struct {
 	Store        *Store
@@ -590,33 +595,51 @@ func (r *RoutedLLMRegistry) gatewayProvider(g *GatewayResolution) (blm.LLMProvid
 	return tp, nil
 }
 
-// ResolveProvider：resolve(role)；nil = undefined。网关 provider 构造抛错时 panic
-func (r *RoutedLLMRegistry) ResolveProvider(role string) *ResolvedProvider {
+// HasGateway 报告是否由网关接管模型路由；接管时路由失败绝不回退到环境变量里的 ollama 等兜底供应商。
+func (r *RoutedLLMRegistry) HasGateway() bool {
+	return r.opts.Gateway != nil
+}
+
+// ResolveProviderWithReason：resolve(role)；网关接管且解析失败时返回 nil 与具体原因。
+func (r *RoutedLLMRegistry) ResolveProviderWithReason(role string) (*ResolvedProvider, string) {
 	if role == "" {
 		role = "chat"
 	}
 	if r.opts.OverrideID != "" {
 		if p := r.Get(r.opts.OverrideID); p != nil {
-			return &ResolvedProvider{Provider: p}
+			return &ResolvedProvider{Provider: p}, ""
 		}
 	}
 	if r.opts.Gateway != nil {
-		if g := r.opts.Gateway.Resolve(role); g != nil {
+		var g *GatewayResolution
+		var reason string
+		if wr, ok := r.opts.Gateway.(GatewayRouteWithReason); ok {
+			g, reason = wr.ResolveWithReason(role)
+		} else {
+			g = r.opts.Gateway.Resolve(role)
+		}
+		if g != nil {
 			p, err := r.gatewayProvider(g)
 			if err != nil {
 				panic(err)
 			}
 			m := g.Model
-			return &ResolvedProvider{Provider: p, Model: &m}
+			return &ResolvedProvider{Provider: p, Model: &m}, ""
 		}
-		return nil
+		return nil, reason
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if fb := append(r.env.values(), r.extra.values()...); len(fb) > 0 {
-		return &ResolvedProvider{Provider: fb[0]}
+		return &ResolvedProvider{Provider: fb[0]}, ""
 	}
-	return nil
+	return nil, ""
+}
+
+// ResolveProvider：resolve(role)；nil = undefined。网关 provider 构造抛错时 panic
+func (r *RoutedLLMRegistry) ResolveProvider(role string) *ResolvedProvider {
+	res, _ := r.ResolveProviderWithReason(role)
+	return res
 }
 
 // Resolve：RoutedRegistry（ProviderService 用的子集）

@@ -71,6 +71,11 @@ type Registry interface {
 	Resolve(role string) (blm.LLMProvider, *string, bool)
 }
 
+// StrictResolver：可选扩展。strict=true 表示网关已接管路由，Resolve 失败绝不回退到 List()[0]（避免静默落到内置 ollama）。
+type StrictResolver interface {
+	ResolveStrict(role string) (p blm.LLMProvider, model *string, ok bool, strict bool, reason string)
+}
+
 // Deps = SdkContext 中 ChatFacade 用到的部分
 type Deps struct {
 	LLM   func() Registry       // ctx.inject(LLMRegistryKey)，nil = 未注入
@@ -169,6 +174,18 @@ func (c *Chat) pick(o *ChatStreamOptions, defRole string) (*picked, error) {
 	role := defRole
 	if o.Role != nil {
 		role = *o.Role
+	}
+	if sr, ok := reg.(StrictResolver); ok {
+		if p, m, resolved, strict, reason := sr.ResolveStrict(role); resolved {
+			return &picked{p, m}, nil
+		} else if strict {
+			msg := strings.TrimSpace(reason)
+			if msg == "" {
+				msg = "Nomi 网关：当前未配置可用的模型，请在设置中检查供应商与模型配置"
+			}
+			log.Printf("[ai-runtime] gateway route unavailable (role=%s): %s", role, msg)
+			return nil, &Error{Code: "IPC_ERROR", Msg: msg}
+		}
 	}
 	if p, m, ok := reg.Resolve(role); ok {
 		return &picked{p, m}, nil

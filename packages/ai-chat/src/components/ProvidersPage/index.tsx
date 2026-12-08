@@ -13,7 +13,7 @@
  */
 import { Button, Notice, t, Tabs } from '@nomi-ai/ui';
 import { IconAdjustments as Settings2 } from '@tabler/icons-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { useProviderEndpoint } from '../../hooks/useProviderEndpoint';
 import { isCliKind, type CliKind } from '../../services/cliSource';
@@ -39,8 +39,32 @@ const CLIS = CONVERSATION_BACKENDS.filter((b): b is CliKind => b !== 'nomi');
 
 /** 左栏的一项：内置助手、通用（旧版本的「外部 CLI」已移除，存下的选中值落到第一个助手） */
 type Item = CliKind | 'general';
-const ITEMS: Item[] = [...CLIS, 'general'];
 const isItem = (v: string): v is Item => v === 'general' || isCliKind(v);
+
+/**
+ * 按安装状态稳定排序：已安装（有可执行路径）排在前面，未安装或未报告的排在后面，
+ * 各自保持默认相对顺序；探测尚未返回时维持原顺序。
+ */
+export function sortClisByInstalled(
+  clis: readonly CliKind[],
+  infos: readonly CliInstallInfo[] | null,
+): CliKind[] {
+  if (!infos || infos.length === 0) return [...clis];
+  const installed = new Set<CliKind>();
+  for (const info of infos) {
+    if (info.path && isCliKind(info.kind)) {
+      installed.add(info.kind);
+    }
+  }
+  if (installed.size === 0) return [...clis];
+  const head: CliKind[] = [];
+  const tail: CliKind[] = [];
+  for (const cli of clis) {
+    if (installed.has(cli)) head.push(cli);
+    else tail.push(cli);
+  }
+  return [...head, ...tail];
+}
 
 /** plain：只是一行说明，不带状态点 */
 type Tone = 'ok' | 'warn' | 'off' | 'plain';
@@ -53,19 +77,21 @@ export const ProvidersPage: React.FC<{
 }> = ({ onOpenedTab, onOpenNotify, onOpenModels, hideViewTabs = false }) => {
   const [ep, setEp] = useProviderEndpoint();
   const cliOk = harnessClient.available();
-  // 「监视与会话」时记住上次看的那一项；旧的「nomi」等选中值落到第一个助手
-  const [lastItem, setLastItem] = useState<Item>(() => (isItem(ep) ? ep : CLIS[0]!));
-  const item: Item = isItem(ep) ? ep : lastItem;
+  // 左栏的安装状态：复用「版本」分组的 cliUpdateClient.inspect（只读，不触发联网检查）
+  const [infos, setInfos] = useState<CliInstallInfo[] | null>(() => cliUpdateClient.cached());
+  const orderedClis = useMemo(() => sortClisByInstalled(CLIS, infos), [infos]);
+  const orderedItems = useMemo<Item[]>(() => [...orderedClis, 'general'], [orderedClis]);
+  // 「监视与会话」或历史无效值时：用户主动点过的项优先，否则落到排在第一的已安装助手
+  const [pickedItem, setPickedItem] = useState<Item | null>(() => (isItem(ep) ? ep : null));
+  const item: Item = isItem(ep) ? ep : (pickedItem ?? orderedClis[0] ?? CLIS[0]!);
   const view = hideViewTabs ? 'assistants' : ep === 'monitor' ? ep : 'assistants';
   const pick = (k: Item) => {
-    setLastItem(k);
+    setPickedItem(k);
     setEp(k);
   };
   const runtime = useCliEnvironment();
   const envBad = envHasProblem(runtime.env);
 
-  // 左栏的安装状态：复用「版本」分组的 cliUpdateClient.inspect（只读，不触发联网检查）
-  const [infos, setInfos] = useState<CliInstallInfo[] | null>(() => cliUpdateClient.cached());
   useEffect(() => {
     if (!cliUpdateClient.available()) return;
     let alive = true;
@@ -104,8 +130,8 @@ export const ProvidersPage: React.FC<{
 
   // 竖排列表：上下键切换（窄窗口横排时左右键也行），Home / End 到头尾
   const onKey = (e: React.KeyboardEvent) => {
-    const i = ITEMS.indexOf(item);
-    const n = ITEMS.length;
+    const i = orderedItems.indexOf(item);
+    const n = orderedItems.length;
     const next =
       e.key === 'ArrowDown' || e.key === 'ArrowRight'
         ? (i + 1) % n
@@ -118,11 +144,11 @@ export const ProvidersPage: React.FC<{
               : -1;
     if (next < 0) return;
     e.preventDefault();
-    pick(ITEMS[next]!);
+    pick(orderedItems[next]!);
     // 焦点跟着选中项走（roving tabindex）
     requestAnimationFrame(() =>
       document
-        .querySelector<HTMLElement>(`[data-testid="providers-endpoint-${ITEMS[next]}"]`)
+        .querySelector<HTMLElement>(`[data-testid="providers-endpoint-${orderedItems[next]}"]`)
         ?.focus(),
     );
   };
@@ -231,7 +257,7 @@ export const ProvidersPage: React.FC<{
               data-testid="providers-endpoint-tabs"
               onKeyDown={onKey}
             >
-              {CLIS.map((b) =>
+              {orderedClis.map((b) =>
                 navButton(
                   b,
                   <EndpointIcon backend={b} size={20} decorative />,

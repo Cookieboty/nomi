@@ -41,6 +41,7 @@ export interface WriteQueueHost {
   getMeta(id: string): ConversationMeta | undefined;
   getCachedMessages(id: string): ChatMessage[] | undefined;
   getPreview(id: string): string | undefined;
+  getMaxMessages?(): number;
   onManagedWriteError(id: string): void;
   onDrainComplete(): void;
   onRefreshNeeded(ids: string[]): void;
@@ -183,9 +184,10 @@ export class ConversationWriteQueue {
     const id = opId(op);
     // 整份重写这个会话（会话不在 / 重试追加）
     let resync = false;
+    let missingInKernel = false;
     for (let attempt = 0; ; attempt++) {
       try {
-        if (resync && id) await this.resync(kernel, op, id);
+        if (resync && id) await this.resync(kernel, op, id, missingInKernel);
         else await this.send(kernel, op);
         return true;
       } catch (e) {
@@ -200,6 +202,7 @@ export class ConversationWriteQueue {
           // 内核里没有（新建没写成 / 索引重建过）：按内存里的重新建一份
           log.warn('conversation missing in the kernel, re-creating it', { name, id });
           resync = true;
+          missingInKernel = true;
           attempt--;
           continue;
         }
@@ -251,18 +254,60 @@ export class ConversationWriteQueue {
    * 排着的追加 / 替换都已包含在内，写成后去掉——只去掉这些（按对象认），put 等待期间新排进来的照常写；
    * 它们被封住，新的追加不会合并进去跟着被去掉。没缓存时只能写这一条带的消息（内核里本来就没有更早的）。
    */
-  private async resync(kernel: ConversationKernel, op: WriteOp, id: string): Promise<void> {
+  private async resync(
+    kernel: ConversationKernel,
+    op: WriteOp,
+    id: string,
+    missingInKernel = false,
+  ): Promise<void> {
     if (op.kind === 'call') return void (await op.run(kernel));
     const meta = this.host.getMeta(id);
     if (!meta) return;
     const cached = this.host.getCachedMessages(id);
-    const fallback = op.kind === 'append' || op.kind === 'replace' ? op.messages : undefined;
-    const messages = cached ? [...cached] : fallback;
-    const preview = this.host.getPreview(id) ?? (messages ? previewOf(messages) : undefined);
-    const covered = cached
-      ? this.ops.filter((o) => (o.kind === 'append' || o.kind === 'replace') && o.id === id)
-      : [];
+    const maxMessages = this.host.getMaxMessages?.() ?? 1000;
+    // 缓存只有瘦身/截断的 display 视图：只要内核里还在，先取 full 再叠加待写入队列，绝不拿残缺缓存覆盖 steps 与更早历史。
+    let kernelFull: ChatMessage[] | undefined;
+    if (!missingInKernel && op.kind !== 'replace') {
+      try {
+        const res = await kernel.messages(id, { limit: maxMessages, view: 'full' });
+        if (res.messages.length > 0 || !cached?.length) {
+          kernelFull = res.messages;
+        }
+      } catch (e) {
+        if (!isConversationNotFound(e)) throw e;
+      }
+    }
+    const covered =
+      cached || kernelFull !== undefined
+        ? this.ops.filter((o) => (o.kind === 'append' || o.kind === 'replace') && o.id === id)
+        : [];
     for (const o of covered) this.sealed.add(o);
+
+    const mergeOps = (base: ChatMessage[], list: readonly WriteOp[]): ChatMessage[] => {
+      let out = [...base];
+      for (const item of list) {
+        if (item.kind === 'replace') {
+          out = [...item.messages];
+        } else if (item.kind === 'append') {
+          for (const msg of item.messages) {
+            if (!out.some((x) => x.id === msg.id && x.role === msg.role)) out.push(msg);
+          }
+        }
+      }
+      return out.slice(-maxMessages);
+    };
+
+    let messages: ChatMessage[] | undefined;
+    if (op.kind === 'replace') {
+      messages = mergeOps(op.messages, covered);
+    } else if (kernelFull !== undefined) {
+      messages = mergeOps(kernelFull, [op, ...covered]);
+    } else if (cached) {
+      messages = [...cached];
+    } else if (op.kind === 'append') {
+      messages = [...op.messages];
+    }
+    const preview = this.host.getPreview(id) ?? (messages ? previewOf(messages) : undefined);
     try {
       await kernel.put({
         meta,

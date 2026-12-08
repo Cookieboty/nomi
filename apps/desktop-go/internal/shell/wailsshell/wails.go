@@ -983,6 +983,8 @@ func windowsOptions() application.WindowsOptions {
 	opts := application.WindowsOptions{DisableQuitOnLastWindowClosed: true}
 	if hostports.Development {
 		opts.WebviewUserDataPath = filepath.Join(hostports.DefaultPaths().UserData(), "webview")
+		// WebView2 启动时会清掉环境变量里的远程调试覆盖；开发版显式打开调试端口便于查卡顿。
+		opts.AdditionalBrowserArgs = append(opts.AdditionalBrowserArgs, "--remote-debugging-port=9222")
 	}
 	return opts
 }

@@ -7,15 +7,15 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/knowledge"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/memory"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/schedule"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 )
 
@@ -84,6 +84,8 @@ type Bundle struct {
 	ResolveWorkspace func(projectID any) (cwd string, paths []string)
 	// ManagedHandoff：main 在会话运行时就绪后接上（托管会话里发后台任务由内核写记录）
 	ManagedHandoff ManagedHandoffFunc
+	// ManagedInFlightHandoff：main 在会话运行时就绪后接上（托管会话进行中转后台由内核接管取消与写记录）
+	ManagedInFlightHandoff ManagedInFlightHandoffFunc
 
 	kbMu        sync.Mutex
 	kbListeners map[int]func()
@@ -166,8 +168,8 @@ func Wire(d WireDeps) *Bundle {
 		d.Desktop.Notify(deps.Notice{Kind: "reminder", Status: "attention", Title: title, Text: text, Body: text, OpenID: openID})
 	}
 	b.Tasks = tasks.NewService(tasks.ServiceDeps{Root: ud("tasks"), Log: deps.StdLogger{Prefix: "[tasks]"}, Emit: d.Router.Emit, T: d.T,
-		Notify:     func(title, text string) { notifyTask("", title, text) },
-		NotifyTask: notifyTask,
+		Notify:          func(title, text string) { notifyTask("", title, text) },
+		NotifyTask:      notifyTask,
 		LegacyReminders: d.LegacyReminders,
 		QuietUntil: func() *int64 {
 			if !b.Sched.IsQuiet() {
@@ -209,6 +211,12 @@ func Wire(d WireDeps) *Bundle {
 				return "", false, false, nil
 			}
 			return b.ManagedHandoff(convID, messageID, userGoal, replyText, create)
+		},
+		ManagedInFlightHandoff: func(ctx context.Context, convID, fallbackReplyText string, create func(userGoal, partialContent, progressSummary, historyContext string) (string, error)) (string, bool, bool, error) {
+			if b.ManagedInFlightHandoff == nil {
+				return "", false, false, nil
+			}
+			return b.ManagedInFlightHandoff(ctx, convID, fallbackReplyText, create)
 		},
 		KB: func() *knowledge.Service { return b.KB }, Mem: func() *memory.Service { return b.Mem },
 		Sched: func() *schedule.Service { return b.Sched }, Local: func() *local.Service { return b.Local },

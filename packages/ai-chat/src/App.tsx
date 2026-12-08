@@ -29,7 +29,7 @@ import { StartupReady } from './components/BrandIntro/StartupReady';
 import { ChatBackgroundLayer } from './components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FileMenuProvider } from './components/FileContextMenu';
-import { prefetchPanels, SettingsView } from './components/lazyPanels';
+import { prefetchPanels } from './components/lazyPanels';
 import { MobileAppButton } from './components/MobileAppButton';
 import { ModeSwitch } from './components/ModeSwitch';
 import { onboardingClient } from './components/Onboarding/client';
@@ -53,7 +53,8 @@ import {
   SessionDropZoneOverlay,
 } from './components/SessionPane/SessionDragOverlay';
 import { SplitTitleBarPanes } from './components/SessionPane/SplitTitleBar';
-import { useChangesUi } from './components/SessionWorkspace';
+import { ComposerChangesPill, useChangesUi } from './components/SessionWorkspace';
+import { SettingsModal } from './components/SettingsView/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import {
   SideSplitHandle,
@@ -378,7 +379,7 @@ const AiChatContent: React.FC = () => {
   const mainPages = useMainPages(
     () => panels.openSettings('knowledge', 'schedule'),
     closeSettings,
-    !!panels.settings,
+    false,
     paneActions,
   );
   const { openPage, leave: leavePage, openTask } = mainPages;
@@ -428,8 +429,8 @@ const AiChatContent: React.FC = () => {
   );
   const setHostSuspended = pane?.setHostSuspended;
   useEffect(() => {
-    setHostSuspended?.(mainHidden || !!panels.settings);
-  }, [setHostSuspended, mainHidden, panels.settings]);
+    setHostSuspended?.(mainHidden);
+  }, [setHostSuspended, mainHidden]);
   // 灵动岛上点「打开」/ 点某一条：跳到任务详情 / agent 标签 / 主对话（含指定会话）
   useIslandOpenItem(openIslandTask, leaveSettingsPage, openIslandConversation, openIslandTab);
   // 「回到原会话」：切到预览所属的那个 Nomi 会话；预览就属于当前会话（只是工作区换了）或不是 Nomi 会话时，
@@ -481,9 +482,10 @@ const AiChatContent: React.FC = () => {
       <button
         type="button"
         className="app-titlebar-toggle"
-        // 在整页（设置 / 任务 / 素材库）里：先回到对话，再按状态开合会话栏
+        // 在整页（任务 / 素材库）里回到对话；设置弹窗打开时先关闭弹窗
         onClick={() => {
-          if (panels.settings || mainHidden) leaveSettingsPage();
+          if (panels.settings) closeSettings();
+          else if (mainHidden) leavePage();
           else panels.toggleSidebar();
         }}
         aria-label={sidebarToggleLabels(panels.sidebarCollapsed).label}
@@ -581,8 +583,13 @@ const AiChatContent: React.FC = () => {
     singlePaneWithSide: centerOpen && !sideMax,
     tabOf: paneTabOf,
   });
-  const splitTitleBar =
-    titleBar && paneLayout.split && !panels.settings && !mainHidden && mainShown;
+  const splitTitleBar = titleBar && paneLayout.split && !mainHidden && mainShown;
+  const composerContextMessages = tabs.isCliTab ? cliContextMessages : nomiMessages;
+  const hasActiveColumn = paneLayout.columns.some(
+    (column) => column.focus && !(paneLayout.split && column.key === null),
+  );
+  const floatCompactChangesPill =
+    centerCovered && !floatChat.minimized && !floatChat.expanded && hasActiveColumn;
   const splitter = (
     <div
       key="session-pane-splitter"
@@ -620,16 +627,14 @@ const AiChatContent: React.FC = () => {
               centerTitle={sideMax || centerCovered}
               lead={titleBar ? sidebarLead : undefined}
               /* layoutKey 带上模式：切 Agents / CLI 时顶栏重挂一次（main 新增的模式语义） */
-              layoutKey={`${panels.settings}:${openPage}:${sideMax}:${sideSplit}:${centerCovered}:${details?.visible}:${paneLayout.split}:${hasAgents}:${uiMode}`}
+              layoutKey={`${openPage}:${sideMax}:${sideSplit}:${centerCovered}:${details?.visible}:${paneLayout.split}:${hasAgents}:${uiMode}`}
               onToggleSidebar={panels.toggleSidebar}
               title={
-                panels.settings ? null : (
-                  <TitleBarTitle
-                    page={openPage}
-                    onFork={commands.onForkRequest}
-                    onExport={commands.onExportRequest}
-                  />
-                )
+                <TitleBarTitle
+                  page={openPage}
+                  onFork={commands.onForkRequest}
+                  onExport={commands.onExportRequest}
+                />
               }
               splitTitle={
                 splitTitleBar ? (
@@ -653,18 +658,15 @@ const AiChatContent: React.FC = () => {
               trailing={
                 titleBar ? (
                   <>
-                    {/* 更新已下载好：设置页外在标题栏提示「重启更新」（设置页里在导航底部） */}
-                    {!panels.settings && <RestartUpdateButton placement="titlebar" />}
-                    {!panels.settings &&
-                      !mainHidden &&
-                      titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
+                    {/* 更新已下载好：在标题栏提示「重启更新」 */}
+                    <RestartUpdateButton placement="titlebar" />
+                    {!mainHidden && titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
                   </>
                 ) : undefined
               }
             />
             <Sidebar
               collapsed={panels.sidebarCollapsed}
-              panelHidden={!!panels.settings}
               pill={titleBar ? undefined : sidebarLead}
               onToggle={panels.toggleSidebar}
               onNewChat={handleNewChat}
@@ -672,7 +674,7 @@ const AiChatContent: React.FC = () => {
               onExportRequest={commands.onExportRequest}
               onNotice={setToast}
               onOpenSettings={panels.openSettings}
-              pageOpen={mainHidden || !!panels.settings}
+              pageOpen={mainHidden}
               onLeavePage={leaveSettingsPage}
               onOpenTask={mainPages.openTask}
               onOpenAsset={mainPages.openAsset}
@@ -684,8 +686,8 @@ const AiChatContent: React.FC = () => {
 
             {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}
             <div className="workspace-card" data-testid="workspace-card" data-aura={auraPhase}>
-              {/* 会话内容保活：设置只替换展示区域，草稿、滚动与订阅保留。 */}
-              <div className={panels.settings ? 'chat-keepalive-hidden' : 'chat-keepalive'}>
+              {/* 会话内容保活：整页（任务 / 素材库 / 看板）切换时草稿、滚动与订阅保留。 */}
+              <div className="chat-keepalive">
                 {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
                 <div
                   ref={mainContentRef}
@@ -711,7 +713,7 @@ const AiChatContent: React.FC = () => {
                     <SideTabStrip
                       model={side}
                       columnMessages={rail.messages}
-                      actionsInTitlebar={!panels.settings && !mainHidden}
+                      actionsInTitlebar={!mainHidden}
                     />
                   )}
                   {/* 主区里的会话：单面板时就是原来那一列；「向右打开」后左右并排，中间可拖（App.css 的 .session-panes）。
@@ -737,6 +739,15 @@ const AiChatContent: React.FC = () => {
                     }}
                     {...(centerCovered ? floatChat.events : {})}
                   >
+                    {/* 极简浮窗态：把「N 个文件已更改」放到浮窗卡片正上方外部，不夹在顶栏与输入栏之间 */}
+                    {floatCompactChangesPill && composerContextMessages.length > 0 ? (
+                      <div
+                        className="preview-chat-changes-pill"
+                        data-testid="preview-chat-changes-pill"
+                      >
+                        <ComposerChangesPill messages={composerContextMessages} />
+                      </div>
+                    ) : null}
                     {/* 文件区覆盖对话区时：浮窗顶栏（会话切换 / 收起 / 拖动） */}
                     {centerCovered ? floatChat.header : null}
                     {paneLayout.columns.map((column, index) => {
@@ -804,7 +815,11 @@ const AiChatContent: React.FC = () => {
                                 paneLayout.split ? 'var(--cd-chat-col-min-split)' : undefined
                               }
                             >
-                              <PaneChatColumnBody view={view} paneId={column.paneId} />
+                              <PaneChatColumnBody
+                                view={view}
+                                paneId={column.paneId}
+                                hideChangesPill={centerCovered && !floatChat.expanded}
+                              />
                             </ChatColumn>
                           )}
                         </PaneSessionView>
@@ -862,7 +877,7 @@ const AiChatContent: React.FC = () => {
                         projectPrimary={rail.projectPrimary}
                         busy={rail.busy}
                         actions={paneActions}
-                        showStrip={!sideMax && !centerP.closing && !panels.settings && !mainHidden}
+                        showStrip={!sideMax && !centerP.closing && !mainHidden}
                         closing={centerP.closing}
                       />
                     </>
@@ -885,18 +900,14 @@ const AiChatContent: React.FC = () => {
                 {/* 整页（素材库 / 任务 / Agent 看板）：替换对话区（对话区只隐藏不卸载），侧栏保持 */}
                 {mainPages.pages}
               </div>
-              {panels.settings && (
-                <div className="settings-workspace" data-testid="settings-workspace">
-                  <SettingsView
-                    section={panels.settings}
-                    deepLink={panels.settingsLink}
-                    onSection={panels.setSettings}
-                    onClose={panels.closeSettings}
-                    collapsed={panels.sidebarCollapsed}
-                  />
-                </div>
-              )}
             </div>
+
+            <SettingsModal
+              section={panels.settings}
+              deepLink={panels.settingsLink}
+              onSection={panels.setSettings}
+              onClose={panels.closeSettings}
+            />
 
             <AppOverlays
               panels={panels}

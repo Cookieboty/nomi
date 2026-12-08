@@ -213,6 +213,9 @@ export function setProjectPinned(projectId: string, pinned: boolean, ts = Date.n
 //     Nomi 常驻第一枚、不写进这份列表也能在，取数见 components/Sidebar/agentStrip.ts）。收起一枚 = 从这份列表里去掉。
 const AGENT_FILTER_KEY = 'ai-chat:sidebarAgentFilter';
 const AGENT_ORDER_KEY = 'ai-chat:sidebarAgentOrder';
+const NEW_CHAT_HIDE_UNINSTALLED_KEY = 'ai-chat:newChatHideUninstalled';
+const NEW_CHAT_BACKENDS_KEY = 'ai-chat:newChatBackends';
+const newChatMenuSubs = new Set<Listener>();
 
 const readJson = <T>(key: string, fallback: T): T => {
   try {
@@ -493,4 +496,73 @@ export function clearManagedDefaultRuntime(): void {
 export function subscribeManagedDefaultRuntime(fn: Listener): () => void {
   managedDefaultSubs.add(fn);
   return () => void managedDefaultSubs.delete(fn);
+}
+
+// ───── 新建对话菜单：隐藏未安装 CLI 与自定义显示项 ─────
+const newChatBackendsCache: { raw: string | null; value: readonly ConversationBackend[] | null } = {
+  raw: null,
+  value: null,
+};
+
+/** 新建对话菜单是否隐藏未安装的 CLI（默认开） */
+export function getNewChatHideUninstalled(): boolean {
+  return read(NEW_CHAT_HIDE_UNINSTALLED_KEY, ['on', 'off'] as const, 'on') === 'on';
+}
+
+export function setNewChatHideUninstalled(hide: boolean): void {
+  write(NEW_CHAT_HIDE_UNINSTALLED_KEY, hide ? 'on' : 'off');
+  newChatMenuSubs.forEach((fn) => fn());
+}
+
+/**
+ * 新建对话菜单自定义 CLI 显示项与顺序：
+ * - `null` = 自动（遵循侧边栏排序与默认列表）
+ * - 数组（含空数组 `[]`）= 用户自定义勾选且排序的 CLI 列表
+ */
+export function getNewChatBackends(): readonly ConversationBackend[] | null {
+  let raw: string | null = null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      raw = window.localStorage.getItem(NEW_CHAT_BACKENDS_KEY);
+    }
+  } catch {
+    raw = null;
+  }
+  if (raw === newChatBackendsCache.raw) return newChatBackendsCache.value;
+  let value: readonly ConversationBackend[] | null = null;
+  try {
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(parsed)) {
+      value = agentsOnly(parsed);
+    }
+  } catch {
+    value = null;
+  }
+  newChatBackendsCache.raw = raw;
+  newChatBackendsCache.value = value;
+  return value;
+}
+
+export function setNewChatBackends(backends: readonly ConversationBackend[] | null): void {
+  if (backends === null) {
+    write(NEW_CHAT_BACKENDS_KEY, 'null');
+  } else {
+    write(NEW_CHAT_BACKENDS_KEY, JSON.stringify(agentsOnly(backends)));
+  }
+  newChatMenuSubs.forEach((fn) => fn());
+}
+
+export function resetNewChatMenuPrefs(): void {
+  try {
+    window.localStorage?.removeItem(NEW_CHAT_HIDE_UNINSTALLED_KEY);
+    window.localStorage?.removeItem(NEW_CHAT_BACKENDS_KEY);
+  } catch {
+    /* ignore */
+  }
+  newChatMenuSubs.forEach((fn) => fn());
+}
+
+export function subscribeNewChatMenuPrefs(fn: Listener): () => void {
+  newChatMenuSubs.add(fn);
+  return () => void newChatMenuSubs.delete(fn);
 }

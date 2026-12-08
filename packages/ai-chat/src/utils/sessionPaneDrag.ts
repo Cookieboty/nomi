@@ -100,7 +100,7 @@ function hitTestSessionPanes(
 ): SessionPaneSide | null {
   if (typeof document === 'undefined') return null;
   const host = document.querySelector<HTMLElement>('[data-testid="session-panes"]');
-  if (!host || host.hidden || host.closest('[hidden], .chat-keepalive-hidden')) return null;
+  if (!host || host.hidden || host.closest('[hidden]')) return null;
   const side = resolveDropSideAtPoint(clientX, clientY, host.getBoundingClientRect());
   if (!side) return null;
   return canDrop(side) ? side : null;

@@ -27,6 +27,7 @@ import {
   getConversationFontSize,
   subscribeConversationFontSize,
 } from '../../services/conversationFontSize';
+import { slimTraceForDisplay } from '../../services/conversationStore/displayBounds';
 import type { SwitchTip } from '../../services/modelSwitchTip';
 import type { TranscriptView } from '../../services/transcriptView';
 import type { SlashCard } from '../../slash/types';
@@ -337,6 +338,10 @@ export interface ConversationViewProps {
   backend?: string;
   /** 前台长程 Nomi 对话流支持「主动转后台」时的回调 */
   onHandoffToBackground?: () => Promise<unknown> | void;
+  /** 内存窗口已到顶时，是否还有更早历史可向内核再取 */
+  hasEarlier?: boolean;
+  /** 向内核取更早一页（返回后父级更新 messages）；与 hasEarlier 配对 */
+  onFetchEarlier?: () => void | Promise<void>;
 }
 
 const ConversationInner: React.FC<ConversationViewProps> = ({
@@ -360,6 +365,8 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   sandboxRequests,
   backend,
   onHandoffToBackground,
+  hasEarlier = false,
+  onFetchEarlier,
 }) => {
   const fontSize = useSyncExternalStore(subscribeConversationFontSize, getConversationFontSize);
   const transcriptView = useTranscriptViewMode();
@@ -426,13 +433,24 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     };
     resetEager = eagerCount !== INITIAL_RENDER || extra !== 0;
   } else {
+    const shiftedIdx =
+      windowAnchor.floorId !== null ? messages.findIndex((m) => m.id === windowAnchor.floorId) : -1;
+    const prepended = shiftedIdx > windowAnchor.floor;
     const truncated =
-      messages.length < windowAnchor.len ||
-      (windowAnchor.floorId !== null && messages[windowAnchor.floor]?.id !== windowAnchor.floorId);
-    const nextFloor = truncated ? snappedRawFull : Math.min(windowAnchor.floor, snappedRawFull);
+      !prepended &&
+      (messages.length < windowAnchor.len ||
+        (windowAnchor.floorId !== null &&
+          messages[windowAnchor.floor]?.id !== windowAnchor.floorId));
+    const nextFloor = prepended
+      ? windowAnchor.floor === 0
+        ? 0
+        : Math.min(shiftedIdx, snappedRawFull)
+      : truncated
+        ? snappedRawFull
+        : Math.min(windowAnchor.floor, snappedRawFull);
     const reachedFloor =
       snapStartToTurn(messages, Math.max(nextFloor, messages.length - eagerCount)) <= nextFloor;
-    const nextStaged = truncated ? true : windowAnchor.staged || reachedFloor;
+    const nextStaged = prepended || truncated ? true : windowAnchor.staged || reachedFloor;
     const nextFloorId = messages[nextFloor]?.id ?? null;
     if (
       nextFloor !== windowAnchor.floor ||
@@ -513,6 +531,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   const anchorRef = useRef<ScrollAnchor | null>(null);
   const topSentinelRef = useRef<HTMLButtonElement | null>(null);
   const prevStartRef = useRef(start);
+  const firstMessageId = messages[0]?.id ?? null;
+  const messageCount = messages.length;
+  const prevFirstIdRef = useRef<string | null>(firstMessageId);
   const loadingEarlierRef = useRef(false);
   const [visibleTurns, setVisibleTurns] = useState<ReadonlySet<number>>(new Set());
   const [pendingTurn, setPendingTurn] = useState<number | null>(null);
@@ -592,19 +613,35 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   );
 
   const loadEarlier = useCallback(() => {
-    if (start <= 0 || loadingEarlierRef.current) return;
+    if (loadingEarlierRef.current) return;
     const scroller = scrollRef.current;
     if (!scroller) return;
+    // 内存窗口还有更早：只扩大本地窗口
+    if (start > 0) {
+      anchorRef.current = followRef.current ? null : captureScrollAnchor(scroller);
+      loadingEarlierRef.current = true;
+      setExtra((value) => value + LOAD_MORE_STEP);
+      return;
+    }
+    // 已到缓存顶：向内核再取更早一页
+    if (!hasEarlier || !onFetchEarlier) return;
+    const beforeFirstId = prevFirstIdRef.current;
     anchorRef.current = followRef.current ? null : captureScrollAnchor(scroller);
     loadingEarlierRef.current = true;
-    setExtra((value) => value + LOAD_MORE_STEP);
-  }, [start]);
+    void Promise.resolve(onFetchEarlier()).finally(() => {
+      if (prevFirstIdRef.current === beforeFirstId) {
+        loadingEarlierRef.current = false;
+      }
+    });
+  }, [start, hasEarlier, onFetchEarlier]);
 
   const liveTrace = live?.trace;
-  const liveEntries = useMemo(
-    () => (liveTrace?.length ? reduceTraceCached(liveTrace) : []),
-    [liveTrace],
-  );
+  const liveEntries = useMemo(() => {
+    if (!liveTrace?.length) return [];
+    // 直播轨迹也截断大字段，避免单步工具 I/O 撑爆主线程
+    const capped = slimTraceForDisplay(liveTrace) ?? liveTrace;
+    return reduceTraceCached(capped);
+  }, [liveTrace]);
   const liveItems = useMemo(
     () => (liveEntries.length ? buildTimeline(liveEntries, running) : []),
     [liveEntries, running],
@@ -653,7 +690,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
 
   // 顶部哨兵无感向上预加载：当首屏未填满视口+400px，或用户上滑接近顶部时自动展开更早历史
   useEffect(() => {
-    if (start <= 0 || start !== fullStart) return;
+    const canLocal = start > 0 && start === fullStart;
+    const canFetch = start <= 0 && start === fullStart && hasEarlier;
+    if (!canLocal && !canFetch) return;
     const scroller = scrollRef.current;
     const sentinel = topSentinelRef.current;
     if (!scroller || !sentinel || typeof IntersectionObserver === 'undefined') return;
@@ -669,7 +708,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     );
     io.observe(sentinel);
     return () => io.disconnect();
-  }, [start, fullStart, loadEarlier]);
+  }, [start, fullStart, loadEarlier, hasEarlier]);
 
   /** 上一次看到的滚动条与容器尺寸快照：区分主动滚动与内容高度缩小造成的被动 clamp */
   const lastTopRef = useRef(0);
@@ -689,25 +728,42 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   // 顶部窗口向前扩开（分批补齐或自动/手动加载更早消息）后保持阅读位置或同步贴底
   useLayoutEffect(() => {
     const prevStart = prevStartRef.current;
+    const prevFirstId = prevFirstIdRef.current;
+    const prepended =
+      prevFirstId !== null &&
+      firstMessageId !== prevFirstId &&
+      messages.some((m, idx) => idx > 0 && m.id === prevFirstId);
     prevStartRef.current = start;
+    prevFirstIdRef.current = firstMessageId;
     const el = scrollRef.current;
     const anchor = anchorRef.current;
     anchorRef.current = null;
     loadingEarlierRef.current = false;
-    if (!el || start >= prevStart) return;
+    if (!el || (start >= prevStart && !prepended)) return;
     if (followRef.current) {
       scrollToBottom();
       return;
     }
     if (!anchor) return;
     let adjusted = false;
-    if (anchor.turnIndex !== null) {
-      const target = el.querySelector<HTMLElement>(
+    let target: HTMLElement | null = null;
+    if (anchor.turnKey) {
+      for (const node of el.querySelectorAll<HTMLElement>('[data-testid="conv-turn"]')) {
+        if (node.dataset.turnKey === anchor.turnKey) {
+          target = node;
+          break;
+        }
+      }
+    }
+    if (!target && anchor.turnIndex !== null) {
+      target = el.querySelector<HTMLElement>(
         `[data-testid="conv-turn"][data-turn-index="${anchor.turnIndex}"]`,
       );
+    }
+    if (target) {
       const box = el.getBoundingClientRect();
-      const rect = target?.getBoundingClientRect();
-      if (rect && rect.height > 0) {
+      const rect = target.getBoundingClientRect();
+      if (rect.height > 0) {
         const delta = rect.top - box.top - anchor.offsetTop;
         if (Math.abs(delta) > 0.5) el.scrollTop += delta;
         adjusted = true;
@@ -720,7 +776,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     lastTopRef.current = el.scrollTop;
     lastScrollHeightRef.current = el.scrollHeight;
     lastClientHeightRef.current = el.clientHeight;
-  }, [start, extra, scrollToBottom]);
+  }, [start, extra, firstMessageId, messageCount, scrollToBottom, messages]);
 
   // 滚轮 / 触控板往上：立即停止跟随（不等 scroll 事件，避免同一帧里的增长又把视口拉回底部）
   const onWheel = useCallback((e: React.WheelEvent) => {
@@ -930,7 +986,8 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
           data-testid="conv-scroll"
         >
           <div className={styles.inner} ref={innerRef}>
-            {start > 0 && start === fullStart && (
+            {((start > 0 && start === fullStart) ||
+              (start === 0 && start === fullStart && hasEarlier)) && (
               <button
                 ref={topSentinelRef}
                 type="button"
@@ -941,7 +998,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
                 }}
               >
                 <Icon icon={ChevronsUp} size={14} />
-                {t('ui.usage-tools.show-earlier-messages', start)}
+                {start > 0
+                  ? t('ui.usage-tools.show-earlier-messages', start)
+                  : t('ui.usage-tools.load-earlier-messages')}
               </button>
             )}
             {start === 0 && renderCards(cardPlan.head)}
@@ -956,6 +1015,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
                   }
                   data-testid="conv-turn"
                   data-turn-index={allTurnIndexByMessage.get(turn.messages[0]?.id ?? turn.key) ?? i}
+                  data-turn-key={turn.key}
                 >
                   {turn.messages.map((m) => (
                     <React.Fragment key={m.id}>

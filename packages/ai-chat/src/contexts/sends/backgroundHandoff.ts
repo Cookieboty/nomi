@@ -19,6 +19,21 @@ import { openTurn, userMessageSaver, type ConversationTurn } from '../chatTurn';
 
 import { nextMessageId, type SendsOptions } from './managedSend';
 
+const MAX_HANDOFF_GOAL = 8000;
+const MAX_HANDOFF_PARTIAL = 20000;
+const MAX_HANDOFF_PROGRESS = 8000;
+const MAX_HANDOFF_HISTORY = 12000;
+
+function clipHead(s: string | undefined, max: number): string {
+  if (!s) return '';
+  return s.length > max ? s.slice(0, max) : s;
+}
+
+function clipTail(s: string | undefined, max: number): string {
+  if (!s) return '';
+  return s.length > max ? s.slice(s.length - max) : s;
+}
+
 /** 前台流转后台与直接派发后台任务 */
 export function useBackgroundHandoff({
   stateRef,
@@ -27,48 +42,71 @@ export function useBackgroundHandoff({
 }: Pick<SendsOptions, 'stateRef' | 'dispatch' | 'activeStream'>) {
   /**
    * 前台长程对话主动转后台：把用户这一轮的原图、已生成的部分与进度交给后台任务（tasks.handoffFromChat）。
-   * 只有后台**真的接管了**（拿到 task.id）才中止前台这一轮；存储失败 / 图片不可用 / 这一轮已结束等
-   * 情况前台照常继续已输出的内容，这里只给出明确提示（返回 null，界面据此不停流）。
+   * 无论底层是非托管 Nomi、托管 API 还是托管 CLI 底座，均由后台先接管（拿到 task.id）后再中止前台这一轮：
+   * - 非托管：本地调用 stream.controller.abort() 并由 nomiStreamTurn 写回任务卡；
+   * - 托管：内核在 tasks.handoffFromChat 中已完成原子取消并落盘带 handoffTaskId 的回复，视图仅刷新缓存，不二次发 runtimeCancel。
    * 同一轮（reqId）重复点击只接管一次：成功复用同一个任务 id，失败复用同一次失败结果，不再重发。
    */
   const handoffCurrentToBackground = useCallback(async (): Promise<string | null> => {
     const s = stateRef.current;
-    if (s.ipcClient.isManagedConversation?.(s.ipcClient.currentConversationId?.() ?? ''))
-      return null;
-    const key = convoKey(s.ipcClient.currentConversationId?.());
+    const currentId = s.ipcClient.currentConversationId?.();
+    const key = convoKey(currentId);
     const stream = activeStream.current.get(key);
     // 没有进行中的这一轮（已结束 / 期间切了会话）：没有可接管的内容，也不停任何东西
     if (!stream || stream.controller.signal.aborted) return null;
     if (!stream.handoffPromise) {
       const run = async (): Promise<string | null> => {
         const snap = stream.getHandoffSnapshot?.();
+        const convoId = stream.convoId ?? currentId ?? 'default';
+        const isManaged = Boolean(
+          stream.convoId && s.ipcClient.isManagedConversation?.(stream.convoId),
+        );
+        let fallbackGoal = stream.userGoal?.trim() ?? '';
+        if (!fallbackGoal) {
+          const latestUser = [...s.messages].reverse().find((m) => m.role === 'user');
+          fallbackGoal = latestUser?.content?.trim() ?? '';
+        }
+        const userGoal = clipHead(
+          fallbackGoal || t('ui.providers-schedule.task-origin-handoff'),
+          MAX_HANDOFF_GOAL,
+        );
+        const partialContent = clipTail(snap?.partialContent, MAX_HANDOFF_PARTIAL);
+        const progressSummary = clipHead(snap?.progressSummary, MAX_HANDOFF_PROGRESS);
+        const historyContext = clipHead(snap?.historyContext, MAX_HANDOFF_HISTORY);
         try {
           const task = await tasksApi.handoffFromChat({
             reqId: stream.reqId,
-            conversationId: stream.convoId ?? 'default',
+            conversationId: convoId,
             ...(stream.projectId ? { projectId: stream.projectId } : {}),
-            userGoal: stream.userGoal ?? '',
-            ...(snap?.partialContent ? { partialContent: snap.partialContent } : {}),
-            ...(snap?.progressSummary ? { progressSummary: snap.progressSummary } : {}),
-            ...(snap?.historyContext ? { historyContext: snap.historyContext } : {}),
+            userGoal,
+            ...(partialContent ? { partialContent } : {}),
+            ...(progressSummary ? { progressSummary } : {}),
+            ...(historyContext ? { historyContext } : {}),
             ...(snap?.images?.length ? { images: snap.images } : {}),
           });
           const taskId = typeof task?.id === 'string' && task.id ? task.id : null;
           if (!taskId) throw new Error(t('ui.providers-schedule.task-handoff-failed-to-take-over'));
-          // 接管成功：才中止前台这一轮（内核建好任务后已自己中止上游；这里让本地循环立即退出）。
-          // 只有 task.id 不算数——抛错 / 没返回 id 的都走下面的失败分支，前台照常继续
-          stream.controller.abort();
+          // 接管成功：非托管会话立即中止本地流；托管会话已由内核原子取消并写回任务卡，仅刷新托管视图缓存
+          if (isManaged) {
+            if (stream.convoId) {
+              void s.ipcClient
+                .conversationStore?.()
+                ?.refreshManaged?.(stream.convoId)
+                ?.catch(() => undefined);
+            }
+          } else {
+            stream.controller.abort();
+          }
           return taskId;
         } catch (err) {
           // 没接管成：前台流保留已输出的内容，只提示失败原因
-          if (!stream.controller.signal.aborted)
+          if (!stream.controller.signal.aborted) {
+            const msg = isManaged ? formatManagedRuntimeError(err) : errorMessage(err);
             dispatch({
               type: 'SET_ERROR',
-              payload: t(
-                'ui.providers-schedule.task-handoff-failed-kept-foreground',
-                errorMessage(err),
-              ),
+              payload: t('ui.providers-schedule.task-handoff-failed-kept-foreground', msg),
             });
+          }
           return null;
         }
       };

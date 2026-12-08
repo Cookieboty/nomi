@@ -138,3 +138,93 @@ func validateExternalEntry(e Entry) error {
 	}
 	return nil
 }
+
+// ActiveHandoffInfo captures an active managed turn's user goal, partial output,
+// recent tool progress and short conversation history for foreground-to-background handoff.
+type ActiveHandoffInfo struct {
+	Active          bool
+	ReplyID         string
+	TurnID          string
+	UserMessageID   string
+	UserGoal        string
+	PartialContent  string
+	ProgressSummary string
+	HistoryContext  string
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 || len(s) <= max {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
+}
+
+// ActiveHandoffSnapshot returns a snapshot of the currently running/preparing turn
+// when the session is eligible for in-flight background handoff.
+func (c *Session) ActiveHandoffSnapshot() ActiveHandoffInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	a := c.active
+	if a == nil || (a.phase != PhasePreparing && a.phase != PhaseRunning) {
+		return ActiveHandoffInfo{}
+	}
+	partial := a.text
+	if partial == "" {
+		partial = a.streamText
+	}
+	var toolParts []string
+	for _, tr := range a.trace {
+		switch tr.Kind {
+		case "thinking", "plan", "plan-removed", "interject":
+			continue
+		}
+		name := strings.TrimSpace(tr.Tool)
+		if name == "" {
+			name = strings.TrimSpace(tr.Summary)
+		}
+		if name == "" {
+			name = strings.TrimSpace(tr.Kind)
+		}
+		if name == "" {
+			name = "tool"
+		}
+		status := strings.TrimSpace(tr.Status)
+		if status == "" {
+			status = "start"
+		}
+		toolParts = append(toolParts, name+"("+status+")")
+	}
+	if len(toolParts) > 15 {
+		toolParts = toolParts[len(toolParts)-15:]
+	}
+	var histLines []string
+	for _, e := range c.ledger.Snapshot() {
+		if e.Tombstone || e.ID == a.request.MessageID || e.ID == a.replyID {
+			continue
+		}
+		if e.Role != "user" && e.Role != "assistant" {
+			continue
+		}
+		if strings.TrimSpace(e.Text) == "" {
+			continue
+		}
+		histLines = append(histLines, e.Role+": "+truncateRunes(e.Text, 300))
+	}
+	if len(histLines) > 4 {
+		histLines = histLines[len(histLines)-4:]
+	}
+	return ActiveHandoffInfo{
+		Active:          true,
+		ReplyID:         a.replyID,
+		TurnID:          a.request.TurnID,
+		UserMessageID:   a.request.MessageID,
+		UserGoal:        a.request.Text,
+		PartialContent:  partial,
+		ProgressSummary: strings.Join(toolParts, " -> "),
+		HistoryContext:  strings.Join(histLines, "\n"),
+	}
+}

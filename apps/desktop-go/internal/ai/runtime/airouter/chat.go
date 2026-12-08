@@ -422,6 +422,15 @@ func (r Routed) Resolve(role string) (blm.LLMProvider, *string, bool) {
 	return res.Provider, res.Model, true
 }
 
+// ResolveStrict：网关已接管时禁止上层回退到环境变量中的 ollama 等兜底供应商，并透传失败原因。
+func (r Routed) ResolveStrict(role string) (blm.LLMProvider, *string, bool, bool, string) {
+	res, reason := r.R.ResolveProviderWithReason(role)
+	if res == nil {
+		return nil, nil, false, r.R.HasGateway(), reason
+	}
+	return res.Provider, res.Model, true, r.R.HasGateway(), ""
+}
+
 // AIEvents = AI_EVENTS 中 chat 门面发出的部分（session/assistant-message → message:complete）
 func PublishAssistantMessage(emit func(event string, data any)) func(string, *u.Obj) {
 	return func(ev string, payload *u.Obj) {

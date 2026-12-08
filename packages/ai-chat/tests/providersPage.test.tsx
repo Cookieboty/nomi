@@ -438,4 +438,93 @@ describe('ProvidersPage', () => {
     await waitFor(() => expect(calls).toContain('cliUpdate.preview'));
     await waitFor(() => expect(calls).toContain('cliUpdate.run'));
   });
+
+  it('左栏优先显示已安装的 CLI（保持各自相对顺序），未指定有效项时默认选中首个已安装 CLI 且键盘按重排顺序切换', async () => {
+    installFakeApi(async (ch: string) => {
+      if (ch === 'cliAccount.list') return [];
+      if (ch === 'cliUpdate.inspect')
+        return [
+          { kind: 'claude', path: null, version: null },
+          { kind: 'codex', path: null, version: null },
+          { kind: 'gemini', path: '/usr/bin/gemini', version: '1.0.0' },
+          { kind: 'antigravity', path: '/usr/bin/agy', version: '2.0.0' },
+        ];
+      if (ch === 'cliUpdate.environment')
+        return {
+          nodeVersion: '22.12.0',
+          nodePath: '/usr/bin/node',
+          npmPath: '/npm',
+          requirements: [],
+        };
+      return {};
+    });
+    localStorage.setItem('ai-chat:providerEndpoint', 'nomi');
+    const r = render(<ProvidersPage onOpenModels={vi.fn()} />);
+
+    await waitFor(() => {
+      const tabs = [...r.getByTestId('providers-endpoint-tabs').querySelectorAll('[role=tab]')];
+      expect(tabs.map((b) => b.getAttribute('data-testid'))).toEqual([
+        'providers-endpoint-gemini',
+        'providers-endpoint-antigravity',
+        'providers-endpoint-claude',
+        'providers-endpoint-codex',
+        'providers-endpoint-dsh',
+        'providers-endpoint-grok',
+        'providers-endpoint-kimi',
+        'providers-endpoint-minimax',
+        'providers-endpoint-general',
+      ]);
+    });
+    expect(r.getByTestId('providers-section-gemini')).toBeTruthy();
+
+    fireEvent.keyDown(r.getByTestId('providers-endpoint-tabs'), { key: 'ArrowDown' });
+    await waitFor(() => expect(r.getByTestId('providers-section-antigravity')).toBeTruthy());
+  });
+
+  it('CLI 安装状态变化后左栏自动重排，同时保持当前已选中的 tab', async () => {
+    const fake = installFakeApi(async (ch: string) => {
+      if (ch === 'cliAccount.list') return [];
+      if (ch === 'cliUpdate.inspect')
+        return [
+          { kind: 'claude', path: null, version: null },
+          { kind: 'codex', path: null, version: null },
+          { kind: 'gemini', path: '/usr/bin/gemini', version: '1.0.0' },
+        ];
+      if (ch === 'cliUpdate.environment')
+        return {
+          nodeVersion: '22.12.0',
+          nodePath: '/usr/bin/node',
+          npmPath: '/npm',
+          requirements: [],
+        };
+      return {};
+    });
+    localStorage.setItem('ai-chat:providerEndpoint', 'codex');
+    const r = render(<ProvidersPage onOpenModels={vi.fn()} />);
+
+    await waitFor(() => {
+      const first = r.getByTestId('providers-endpoint-tabs').querySelector('[role=tab]');
+      expect(first?.getAttribute('data-testid')).toBe('providers-endpoint-gemini');
+    });
+    expect(r.getByTestId('providers-section-codex')).toBeTruthy();
+
+    await fake.emit('cliUpdate.event', {
+      kind: 'inspect',
+      phase: 'updated',
+      rows: [
+        { kind: 'claude', path: null, version: null },
+        { kind: 'codex', path: '/usr/bin/codex', version: '0.5.0' },
+        { kind: 'gemini', path: '/usr/bin/gemini', version: '1.0.0' },
+      ],
+    });
+
+    await waitFor(() => {
+      const tabs = [...r.getByTestId('providers-endpoint-tabs').querySelectorAll('[role=tab]')];
+      expect(tabs.slice(0, 2).map((b) => b.getAttribute('data-testid'))).toEqual([
+        'providers-endpoint-codex',
+        'providers-endpoint-gemini',
+      ]);
+    });
+    expect(r.getByTestId('providers-section-codex')).toBeTruthy();
+  });
 });

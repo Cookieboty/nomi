@@ -3,6 +3,7 @@ package gwstore
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -82,5 +83,39 @@ func TestServiceRuntimeStartsGateway(t *testing.T) {
 	}
 	if stSub.Get("subrequestRouting") != false || rcSub.Get("subrequestRouting") != false {
 		t.Fatalf("expected subrequestRouting=false in state and runtimeConfig, got state=%v rc=%v", stSub.Get("subrequestRouting"), rcSub.Get("subrequestRouting"))
+	}
+}
+
+func TestNomiRouteWithReasonExplainsFailures(t *testing.T) {
+	ud := t.TempDir()
+	s := newTestGateway(t, ud)
+	defer s.Dispose()
+
+	// 1. 尚未分配模型
+	if r, reason := s.NomiRouteWithReason("chat"); r != nil || !strings.Contains(reason, "尚未给 Nomi 分配可用模型") {
+		t.Fatalf("expected unassigned model reason, got r=%+v reason=%q", r, reason)
+	}
+
+	// 2. 分配了一个已停用的供应商：返回具体原因「已停用」
+	res, err := s.UpsertProvider(mustObj(t, `{"name":"Amux AI","enabled":false,"urls":{"chat":"https://amux.example.com/v1"},"newKeys":[{"value":"sk-amux-123"}],"models":[{"id":"gpt-6.2-sol","enabled":true}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := res.Get("id").(string)
+	// 先激活 Endpoint token 以便绕过未启动/无 token 分支，再断言模型路由失败原因
+	_ = s.Endpoint("nomi")
+	if err := s.SetAssignment("nomi", mustObj(t, `{"models":{"main":"`+pid+`/gpt-6.2-sol"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if r, reason := s.NomiRouteWithReason("chat"); r != nil || !strings.Contains(reason, "已停用") {
+		t.Fatalf("expected disabled provider reason, got r=%+v reason=%q", r, reason)
+	}
+
+	// 3. 启用供应商但移除所有协议地址：返回具体原因「没有可用的 Key 或协议地址」
+	if _, err := s.UpsertProvider(mustObj(t, `{"id":"`+pid+`","name":"Amux AI","enabled":true,"urls":{"chat":""},"models":[{"id":"gpt-6.2-sol","enabled":true}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if r, reason := s.NomiRouteWithReason("chat"); r != nil || !strings.Contains(reason, "没有可用的 Key 或协议地址") {
+		t.Fatalf("expected no usable key/url reason, got r=%+v reason=%q", r, reason)
 	}
 }

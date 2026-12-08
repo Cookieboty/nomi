@@ -122,6 +122,7 @@
   "ui.usage-tools.let-gemini-trust-this-folder": "让 Gemini 信任这个文件夹？",
   "ui.usage-tools.let-me-think": "让我想想…",
   "ui.usage-tools.list": "列出",
+  "ui.usage-tools.load-earlier-messages": "加载更早的消息",
   "ui.usage-tools.local-data-is-still-fresh-so-the-official": "{0}：本机数据还很新，没有拉起官方 CLI。",
   "ui.usage-tools.long-window": "长周期窗口",
   "ui.usage-tools.long-window-short": "长周期",

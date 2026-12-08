@@ -350,5 +350,9 @@
   "ui.cli-monitor.fleet-swarms-multi-nomi": "{0} 主 Nomi 协同",
   "ui.cli-monitor.fleet-swarms-joinables-title": "待命可被蜂群对话（{0}）",
   "ui.cli-monitor.fleet-dev-demo-on": "演示拓扑：开",
-  "ui.cli-monitor.fleet-dev-demo-off": "演示拓扑：关"
+  "ui.cli-monitor.fleet-dev-demo-off": "演示拓扑：关",
+  "ui.cli-monitor.new-chat-customize-items": "自定义显示项",
+  "ui.cli-monitor.new-chat-hidden-uninstalled": "已隐藏 {0} 个未安装",
+  "ui.cli-monitor.new-chat-hide-uninstalled": "隐藏未安装的 CLI",
+  "ui.cli-monitor.new-chat-toggle-backend": "切换显示 {0}"
 }

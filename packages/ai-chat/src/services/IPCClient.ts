@@ -116,6 +116,37 @@ const systemPromptFromCore: SystemPromptGetter = async () => {
   }
 };
 
+/**
+ * 将前端传入的发送历史对齐到内核完整历史（含 steps）：
+ * - 空数组视为显式清空/首条编辑重发，原样返回 `[]`；
+ * - 从后往前找最后一个在 `full` 里命中的消息作为锚点，前面补齐更早的 `full`（含 steps），后面保留尚未落盘的临时消息。
+ */
+export function alignSendHistoryWithFull(
+  fallback: ChatMessage[],
+  full: ChatMessage[],
+): ChatMessage[] {
+  if (!fallback.length) return [];
+  if (!full.length) return fallback;
+  let fullAt = -1;
+  let fallbackAt = -1;
+  for (let i = fallback.length - 1; i >= 0; i--) {
+    const mid = fallback[i]?.id;
+    if (!mid) continue;
+    const idx = full.findIndex((m) => m.id === mid);
+    if (idx >= 0) {
+      fullAt = idx;
+      fallbackAt = i;
+      break;
+    }
+  }
+  if (fullAt >= 0) {
+    const head = full.slice(0, fullAt + 1);
+    const tail = fallback.slice(fallbackAt + 1);
+    return tail.length ? [...head, ...tail] : head;
+  }
+  return fallback;
+}
+
 export class SdkIPCClient implements IPCClient {
   private readonly client: ClientAIClient;
   private readonly owned: boolean;
@@ -155,12 +186,33 @@ export class SdkIPCClient implements IPCClient {
     extra?: string,
     images?: Array<{ mime: string; data: string }>,
     memory?: string,
+    conversationId?: string,
   ) {
     const { systemPrompt } = await this.getConfig();
     // 没有自定义时每轮现取内核的默认系统提示（换角色包 / 换界面语言即时生效）；用户自填的原样保留（含清空）
     const base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
     const sys = [base, extra].filter((s) => s && s.trim()).join('\n\n');
-    return buildProviderMessages(history, message, sys, images, memory);
+    // 首屏 display 去掉了 steps：发送前按会话再取 full，提示缓存才对得上
+    const sendHistory = await this.resolveSendHistory(history, conversationId);
+    return buildProviderMessages(sendHistory, message, sys, images, memory);
+  }
+
+  /**
+   * 发送用历史：优先内核 full（含 steps）；若调用方刻意截断（编辑重发），按锚点 id 对齐裁切。
+   */
+  private async resolveSendHistory(
+    fallback: ChatMessage[],
+    conversationId?: string,
+  ): Promise<ChatMessage[]> {
+    if (!fallback.length) return [];
+    const id = conversationId ?? this.currentConversationId();
+    if (!id) return fallback;
+    try {
+      const full = await this.store.loadMessagesForSend(id);
+      return alignSendHistoryWithFull(fallback, full);
+    } catch {
+      return fallback;
+    }
   }
 
   currentConversationId(): string | undefined {
@@ -196,7 +248,7 @@ export class SdkIPCClient implements IPCClient {
       const id = conversation?.id ?? this.currentConversationId();
       if (id && this.store.isManaged(id)) throw new Error(t('ui.chat-settings.managed-ingress'));
       const resp = await this.chat.sendMessage({
-        messages: await this.buildMessages(message, history, extraSystem, undefined, memory),
+        messages: await this.buildMessages(message, history, extraSystem, undefined, memory, id),
         ...(id ? { extra: { conversationId: id } } : {}),
       });
       return typeof resp?.content === 'string' ? resp.content : '';
@@ -248,6 +300,7 @@ export class SdkIPCClient implements IPCClient {
           extraSystem,
           images,
           streamOpts?.memory,
+          conversationId,
         ),
         ...(reqId ? { reqId } : {}),
         ...(conversationId
@@ -367,6 +420,24 @@ export class SdkIPCClient implements IPCClient {
     return this.store.loadMessages();
   }
 
+  /** 当前会话 display 窗口之上是否还有更早历史 */
+  hasEarlierChatHistory(): boolean {
+    return this.store.hasEarlierMessages();
+  }
+
+  /** 向上翻页：再取更早一页 display 消息 */
+  async loadEarlierChatHistory(
+    beforeId?: string,
+    currentMessages?: readonly ChatMessage[],
+  ): Promise<ChatMessage[]> {
+    return this.store.loadEarlierMessages(undefined, { beforeId, currentMessages });
+  }
+
+  /** 发送 / 压缩用的完整近期历史（含 steps） */
+  async getChatHistoryForSend(id?: string): Promise<ChatMessage[]> {
+    return this.store.loadMessagesForSend(id ?? this.currentConversationId());
+  }
+
   async clearChatHistory(): Promise<void> {
     this.store.clear();
   }
@@ -379,10 +450,17 @@ export class SdkIPCClient implements IPCClient {
   isManagedConversation(id: string): boolean {
     return this.store.isManaged(id);
   }
-  async rewindManagedConversation(id: string, messageId: string): Promise<ChatMessage[]> {
+  async rewindManagedConversation(
+    id: string,
+    messageId: string,
+    onWindowMeta?: (meta: { hasEarlier: boolean }) => void,
+  ): Promise<ChatMessage[]> {
     await this.store.flush();
     try {
-      return await rewindManaged(api, id, messageId);
+      return await rewindManaged(api, id, messageId, (meta) => {
+        this.store.setEarlierHint(id, meta.hasEarlier);
+        onWindowMeta?.(meta);
+      });
     } finally {
       await this.store.refreshManaged(id);
     }
@@ -396,7 +474,14 @@ export class SdkIPCClient implements IPCClient {
   ): Promise<void> {
     await this.store.flush();
     try {
-      await sendManaged(api, id, text, onUpdate, signal, options);
+      const wrappedOptions: ManagedSendOptions = {
+        ...options,
+        onWindowMeta: (meta) => {
+          this.store.setEarlierHint(id, meta.hasEarlier);
+          options?.onWindowMeta?.(meta);
+        },
+      };
+      await sendManaged(api, id, text, onUpdate, signal, wrappedOptions);
     } finally {
       await this.store.refreshManaged(id);
     }

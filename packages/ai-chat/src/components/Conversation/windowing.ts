@@ -91,6 +91,7 @@ export function extraToReachMessage(
 
 export interface ScrollAnchor {
   turnIndex: string | null;
+  turnKey?: string | null;
   offsetTop: number;
   scrollHeight: number;
 }
@@ -105,10 +106,11 @@ export function captureScrollAnchor(scroller: HTMLElement): ScrollAnchor {
     if (rect.bottom > box.top + 1) {
       return {
         turnIndex: el.dataset.turnIndex ?? null,
+        turnKey: el.dataset.turnKey ?? null,
         offsetTop: rect.top - box.top,
         scrollHeight: scroller.scrollHeight,
       };
     }
   }
-  return { turnIndex: null, offsetTop: 0, scrollHeight: scroller.scrollHeight };
+  return { turnIndex: null, turnKey: null, offsetTop: 0, scrollHeight: scroller.scrollHeight };
 }

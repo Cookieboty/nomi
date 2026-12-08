@@ -113,39 +113,53 @@ it('recomputes titlebar boundaries from real panel sizes after a resize', () => 
   expect(bar.style.getPropertyValue('--titlebar-files-left')).toBe('900px');
 });
 
-it('aligns the title after the lazy settings panel mounts', async () => {
+it('keeps titlebar boundaries anchored to workspace panels even when a modal mounts on body', async () => {
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return [this.getBoundingClientRect()] as unknown as DOMRectList;
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const id = this.dataset.testid;
+    const left = id === 'sidebar-panel' ? 52 : 312;
+    const right = id === 'sidebar-panel' ? 312 : 1200;
+    return {
+      x: left,
+      y: 38,
+      left,
+      right,
+      top: 38,
+      bottom: 800,
+      width: right - left,
+      height: 762,
+      toJSON: () => ({}),
+    };
+  });
   const r = render(
     <div className="ai-chat-app">
       <AppTitleBar sidebarCollapsed={false} onToggleSidebar={() => {}} />
+      <div data-testid="sidebar-panel" />
+      <div data-testid="workspace-card">
+        <div data-testid="chat-column" />
+      </div>
     </div>,
   );
-  const overlay = document.createElement('div');
-  overlay.className = 'settings-workspace';
+  const bar = r.getByTestId('app-titlebar');
+  expect(bar.style.getPropertyValue('--titlebar-main-left')).toBe('312px');
+
+  const modalOverlay = document.createElement('div');
+  modalOverlay.dataset.testid = 'settings-modal-overlay';
   const settings = document.createElement('div');
   settings.dataset.testid = 'settings-view';
-  const main = document.createElement('main');
-  const rect = {
-    left: 248,
-    right: 1200,
-    width: 952,
-    top: 38,
-    bottom: 800,
-    height: 762,
-    x: 248,
-    y: 38,
-    toJSON: () => ({}),
-  };
-  main.getBoundingClientRect = () => rect;
-  main.getClientRects = () => [rect] as unknown as DOMRectList;
-  settings.append(main);
-  overlay.append(settings);
+  modalOverlay.append(settings);
   await act(async () => {
-    r.container.querySelector('.ai-chat-app')!.append(overlay);
+    document.body.append(modalOverlay);
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  expect(r.getByTestId('app-titlebar').style.getPropertyValue('--titlebar-main-left')).toBe(
-    '248px',
-  );
+  expect(bar.style.getPropertyValue('--titlebar-main-left')).toBe('312px');
+  modalOverlay.remove();
 });
 
 it('keeps session controls above the chat when the files rail opens or closes', () => {

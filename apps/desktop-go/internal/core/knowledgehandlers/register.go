@@ -10,8 +10,8 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/knowledge"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
@@ -101,10 +101,16 @@ type Services struct {
 	// ManagedHandoff：来源会话由内核托管（单写者）时，由内核把「用户目标 + 任务卡」两条记录写进会话
 	// （先预留空闲会话再调 create 建任务，忙则不建）；handled=false 表示不是托管会话，照旧由视图写
 	ManagedHandoff ManagedHandoffFunc
+	// ManagedInFlightHandoff：托管会话有一轮正在进行中时的「前台转后台」：先按快照创建后台任务，
+	// 成功后再取消当前托管轮次并将带 handoffTaskId 的助手回复写入托管会话；handled=false 表示非托管或无进行中轮次
+	ManagedInFlightHandoff ManagedInFlightHandoffFunc
 }
 
 // ManagedHandoffFunc：见 Services.ManagedHandoff。create 的错误原样返回；created 表示 create 已建好任务
 type ManagedHandoffFunc func(convID, messageID, userGoal, replyText string, create func() (string, error)) (taskID string, created, handled bool, err error)
+
+// ManagedInFlightHandoffFunc：见 Services.ManagedInFlightHandoff。
+type ManagedInFlightHandoffFunc func(ctx context.Context, convID, fallbackReplyText string, create func(userGoal, partialContent, progressSummary, historyContext string) (string, error)) (taskID string, created, handled bool, err error)
 
 func unavailable(name string) error {
 	return &contract.Error{Code: "UNAVAILABLE", Message: "Service '" + name + "' is not available"}

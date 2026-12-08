@@ -4,7 +4,7 @@ import { useLayoutEffect, type RefObject } from 'react';
 export const LAYOUT_SETTLED_EVENT = 'nomi:layout-settled';
 
 const LAYOUT_PANEL_SELECTOR =
-  '[data-testid="chat-sidebar"], [data-testid="sidebar-panel"]:not([data-floating]), [data-testid="workspace-card"], [data-testid="session-panes"], [data-testid="session-pane"], [data-testid="chat-column"], [data-testid="side-workspace"], [data-testid="files-rail"], [data-testid="settings-view"], [data-testid="settings-nav"], .settings-workspace, .main-content';
+  '[data-testid="chat-sidebar"], [data-testid="sidebar-panel"]:not([data-floating]), [data-testid="workspace-card"], [data-testid="session-panes"], [data-testid="session-pane"], [data-testid="chat-column"], [data-testid="side-workspace"], [data-testid="files-rail"], .main-content';
 
 const IGNORED_SUBTREE_SELECTOR =
   '.chat-container, .input-container, [data-testid="conversation-list"], [data-testid="sidebar-panel"][data-floating], [data-testid="app-titlebar"], [data-testid="session-pane-body"]';
@@ -78,8 +78,6 @@ export function usePanelColumns(ref: RefObject<HTMLDivElement | null>, key: stri
       // 悬停弹出的浮层（data-floating）覆盖在对话区之上，不占用文档流宽度，不能作为停靠边界推右标题栏
       const rawPanel = queryVisibleOrFirst('sidebar-panel');
       const panel = rawPanel && !rawPanel.hasAttribute('data-floating') ? rawPanel : null;
-      const settingsNav = queryVisibleOrFirst('settings-nav');
-      const settingsMain = app.querySelector<HTMLElement>('.settings-workspace main');
       // 文件栏开关与工作区操作按钮绝对定位在标题栏右端，单独量出总宽度供左侧让位
       const railToggle = bar.querySelector<HTMLElement>('.app-titlebar-rail-toggle');
       // 会话标题要在整条顶栏里绝对居中：量出左侧工具组右边缘与右侧操作区宽度，
@@ -96,8 +94,6 @@ export function usePanelColumns(ref: RefObject<HTMLDivElement | null>, key: stri
         center,
         files,
         panel,
-        settingsNav,
-        settingsMain,
         railToggle,
         lead,
         actions,
@@ -108,13 +104,12 @@ export function usePanelColumns(ref: RefObject<HTMLDivElement | null>, key: stri
       const visibleRect = (el: HTMLElement | null) =>
         el && !el.hidden && el.getClientRects().length ? el.getBoundingClientRect() : null;
       const chatCovered = Boolean(chat?.closest('[data-chat-covered]'));
-      const settings = visibleRect(settingsMain);
-      const bounds = settings ?? visibleRect(card);
-      const main = settings ?? (chatCovered ? null : visibleRect(chat)) ?? bounds;
+      const bounds = visibleRect(card);
+      const main = (chatCovered ? null : visibleRect(chat)) ?? bounds;
       if (!main || !bounds) return;
       const middle = visibleRect(center);
       const right = visibleRect(files);
-      const panelEdge = visibleRect(settingsNav)?.right ?? visibleRect(panel)?.right ?? bounds.left;
+      const panelEdge = visibleRect(panel)?.right ?? bounds.left;
       // 主会话标题左边界绝不越过侧栏右边缘或对话卡片左边缘（防动画首帧或 transform 负偏移越界）
       const mainLeft = Math.max(main.left, bounds.left, panelEdge);
       const centerLeft = middle ? Math.max(middle.left, bounds.left) : main.right;

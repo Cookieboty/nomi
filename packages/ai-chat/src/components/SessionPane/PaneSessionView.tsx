@@ -239,7 +239,8 @@ const PaneNomiConversation: React.FC<{
 export const PaneChatColumnBody: React.FC<{
   view: PaneSessionViewValue;
   paneId: string;
-}> = React.memo(function PaneChatColumnBody({ view, paneId }) {
+  hideChangesPill?: boolean;
+}> = React.memo(function PaneChatColumnBody({ view, paneId, hideChangesPill }) {
   const core = useHarnessTabsCore();
   const harness = useHarnessTabs();
   const drafts = useSessionComposerDrafts();
@@ -332,6 +333,7 @@ export const PaneChatColumnBody: React.FC<{
         <footer className="input-container session-pane-footer" inert>
           <MessageInput
             disabled
+            hideChangesPill={hideChangesPill}
             cwd={paneCwd ?? undefined}
             roots={paneRoots ?? undefined}
             endpointTab={view.cliTabId ? (tab ?? null) : null}

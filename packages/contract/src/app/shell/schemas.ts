@@ -888,15 +888,35 @@ export const ConversationsState = loose({
   /** 是否已从视图旧的 localStorage 导入过 */
   migrated: z.boolean(),
 });
+export const ConversationsMessagesView = z.enum(['display', 'full']);
 export const ConversationsMessagesInput = z.object({
   id: ConversationId,
-  /** 只要最后这么多条（默认全部） */
+  /** 只要最后这么多条（默认全部）；与 beforeId / beforeSeq 一起时取该游标之前的窗口 */
   limit: z.number().int().positive().optional(),
+  /** 向上翻页：只要这条 id 之前的消息（优先于 beforeSeq） */
+  beforeId: z.string().optional(),
+  /** 向上翻页：只要这个 1-based 序号之前的消息 */
+  beforeSeq: z.number().int().positive().optional(),
+  /**
+   * display：给首屏 / 列表用，去掉 steps、截断轨迹里的大段 input/output（界面不需要 steps）；
+   * full：原样（发送 / 压缩时再取，带上 steps 才能命中提示缓存）。默认 full，兼容旧调用方。
+   */
+  view: ConversationsMessagesView.optional(),
+  /** 软字节预算：从窗口头部丢掉更早的消息直到不超过；至少留 1 条 */
+  maxBytes: z.number().int().positive().optional(),
 });
 export const ConversationsMessages = loose({
   messages: ConversationMessages,
   /** 这些消息的 JSON 大小（字节；视图的消息缓存按它算预算，不用再序列化一遍） */
   bytes: z.number().int().nonnegative().optional(),
+  /** 是否还有更早的历史（相对本次返回的窗口） */
+  more: z.boolean().optional(),
+  /** 窗口首条的 1-based 序号 */
+  startSeq: z.number().int().positive().optional(),
+  /** 会话总条数 */
+  total: z.number().int().nonnegative().optional(),
+  /** 因 maxBytes 从窗口头部裁掉过消息 */
+  truncated: z.boolean().optional(),
 });
 export const ConversationsAppendInput = z.object({
   source: ConversationSource,

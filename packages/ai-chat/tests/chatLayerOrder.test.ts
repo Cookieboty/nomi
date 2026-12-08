@@ -280,9 +280,13 @@ describe('全局背景层', () => {
   });
 
   it('设置、标题栏、引导和共享弹层使用全局面板背景，保留基础主题色板', () => {
-    expect(ruleBody(app, 'html[data-chat-bg] .settings-workspace')).toMatch(
-      /background:\s*transparent/,
-    );
+    const settingsModal = read('src/components/SettingsView/SettingsModal.module.css');
+    expect(ruleBody(settingsModal, '.overlay')).toContain('background: var(--cd-color-overlay)');
+    expect(ruleBody(settingsModal, '.overlay')).not.toContain('backdrop-filter');
+    expect(ruleBody(settingsModal, '.overlay')).not.toMatch(/(^|[;\s])animation\s*:/);
+    expect(ruleBody(settingsModal, '.dialog')).toContain('background: var(--cd-modal-bg)');
+    expect(ruleBody(settingsModal, '.dialog')).toContain('var(--cd-overlay-blur');
+    expect(ruleBody(settingsModal, '.dialog')).not.toMatch(/(^|[;\s])animation\s*:/);
     expect(ruleBody(app, 'html[data-platform] .app-titlebar')).toContain('background: transparent');
     const settings = read('src/components/SettingsView/index.module.css');
     expect(ruleBody(settings, '.nav')).toContain('background: transparent');
@@ -505,6 +509,7 @@ describe('全局背景层', () => {
   it('设置页中性背景接入透明令牌，共享菜单使用深透明浮层', () => {
     for (const file of [
       'SettingsView/index.module.css',
+      'SettingsView/SettingsModal.module.css',
       'SettingsView/GeneralHero.module.css',
       'SettingsView/SectionPage.module.css',
       'ModelsPage/index.module.css',

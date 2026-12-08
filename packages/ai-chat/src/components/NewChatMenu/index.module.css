@@ -61,6 +61,133 @@
   background: var(--cd-color-border);
   margin: var(--cd-space-1) var(--cd-space-1);
 }
+.customizeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-0-5) var(--cd-space-1);
+}
+.customizeToggleBtn,
+.customizeDoneBtn,
+.customizeResetBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  border: none;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  padding: var(--cd-space-1) var(--cd-space-1-5);
+  min-height: var(--cd-control-h-xs);
+}
+.customizeToggleBtn:hover,
+.customizeToggleBtn:focus-visible,
+.customizeDoneBtn:hover,
+.customizeDoneBtn:focus-visible,
+.customizeResetBtn:hover,
+.customizeResetBtn:focus-visible {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+  outline: none;
+}
+.customizePanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  min-width: 240px;
+}
+.customizeHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-0-5) var(--cd-space-1);
+}
+.customizeTitle {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+.customizeDoneBtn {
+  color: var(--cd-color-accent-strong);
+  font-weight: var(--cd-font-weight-medium);
+}
+.customizeSwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-1) var(--cd-space-1-5);
+}
+.customizeSwitchLabel {
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text);
+}
+.customizeList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-0-5);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.customizeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-0-5) var(--cd-space-1);
+  border-radius: var(--cd-radius-sm);
+}
+.customizeRow:hover {
+  background: var(--cd-color-hover);
+}
+.customizeCheckLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text);
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+.customizeOrderBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-0-5);
+}
+.orderBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cd-control-h-xs);
+  height: var(--cd-control-h-xs);
+  border: none;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+.orderBtn:hover:not(:disabled),
+.orderBtn:focus-visible {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+  outline: none;
+}
+.orderBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.customizeFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--cd-space-0-5);
+}
 
 /* 自定义背景图：新建会话菜单浮在内容之上，用二级（浮层）档，避免透出下层文字。 */
 :global(html[data-chat-bg]) .menu {
