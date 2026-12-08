@@ -158,8 +158,12 @@ export function nomiLive(messages: readonly ChatMessage[], running: boolean): Co
     }
   }
   if (!last) return { text: '', startedAt: lastUser?.timestamp ?? Date.now() };
+  // 正在压缩上下文：占位消息还没有正文。这期间状态行要显示「正在压缩上下文…」，
+  // 而不是拿去被网关的重连事件覆盖成「请求失败，正在重试」（压缩请求走的是同一个 client）。
+  const compacting = last.origin === 'compaction' && !last.content;
   return {
     text: last.content ?? '',
+    ...(compacting ? { status: { kind: 'compact' as const } } : {}),
     ...(last.thinking !== undefined ? { thinking: last.thinking } : {}),
     ...(last.trace ? { trace: last.trace } : {}),
     startedAt: lastUser?.timestamp ?? last.timestamp,
@@ -176,7 +180,8 @@ export function sameLive(a: ConvLive | undefined, b: ConvLive | undefined): bool
     a.trace === b.trace &&
     a.thinking === b.thinking &&
     a.startedAt === b.startedAt &&
-    a.firstEventAt === b.firstEventAt
+    a.firstEventAt === b.firstEventAt &&
+    a.status?.kind === b.status?.kind
   );
 }
 

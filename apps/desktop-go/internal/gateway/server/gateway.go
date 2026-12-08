@@ -62,6 +62,8 @@ type Logger interface {
 }
 
 // RetryEvent = RetryEvent：让客户端在等待时知道正在重连（同一家，provider == previous）或换供应商。
+// Scope 区分这一轮主对话（turn）与后台辅助请求（helper：压缩 / 记忆召回 / 标题补全等）——
+// 两者共用同一个 client，不区分的话辅助请求的重连会被界面当成主对话在重试。
 type RetryEvent struct {
 	Client   string `json:"client"`
 	Provider string `json:"provider"`
@@ -69,6 +71,8 @@ type RetryEvent struct {
 	Status   int    `json:"status,omitempty"`
 	Attempt  int    `json:"attempt"`
 	WaitMs   int    `json:"waitMs,omitempty"`
+	Scope    string `json:"scope,omitempty"`
+	ReqID    string `json:"reqId,omitempty"`
 }
 
 func (g *GatewayServer) notifyRetry(e RetryEvent) {
@@ -1252,6 +1256,13 @@ func (g *GatewayServer) proxy(req *http.Request, res *gwRes, cfg *config.Gateway
 	}
 	keyRetries := map[string]int{}
 	providerFails := map[string]int{}
+	// 这一轮的 id 与请求性质：后台辅助请求（压缩 / 记忆召回 / 标题补全）与主对话共用 client，
+	// 界面靠 scope 区分，否则辅助请求的重连会被当成「这一轮在重试」。
+	retryTurn := modelid.TurnOf(req.Header.Get(modelid.TurnHeader))
+	retryScope := "turn"
+	if isSubrequest {
+		retryScope = "helper"
+	}
 	retryBase := float64(RetryBaseDelayMs)
 	if b := upstream.ResolveRetryBaseMs(g.hooks.TimeoutHooks); b != nil {
 		retryBase = *b
@@ -1271,7 +1282,7 @@ func (g *GatewayServer) proxy(req *http.Request, res *gwRes, cfg *config.Gateway
 		// 上一次失败了、这次换了一家：告诉客户端正在切换（同一家的重连在退避前已经通知过）
 		if last != nil && last.kind == "failed" && last.cand != nil && last.cand.Provider.ID != c.Provider.ID {
 			g.notifyRetry(RetryEvent{Client: client, Provider: c.Provider.Name, Previous: last.cand.Provider.Name,
-				Status: failedStatus(last), Attempt: attempts + 1})
+				Status: failedStatus(last), Attempt: attempts + 1, Scope: retryScope, ReqID: retryTurn})
 		}
 		peeked := false
 		if g.privacy.Applies(cfg, c) {
@@ -1484,7 +1495,7 @@ func (g *GatewayServer) proxy(req *http.Request, res *gwRes, cfg *config.Gateway
 			}
 			if NowMs()+wait-startedAt < budget {
 				g.notifyRetry(RetryEvent{Client: client, Provider: c.Provider.Name, Previous: c.Provider.Name,
-					Status: failedStatus(last), Attempt: attempts + 1, WaitMs: int(wait)})
+					Status: failedStatus(last), Attempt: attempts + 1, WaitMs: int(wait), Scope: retryScope, ReqID: retryTurn})
 			}
 			if NowMs()+wait-startedAt < budget && waitRetry(abortCtx, wait, tick) {
 				queue = append([]*cand.Candidate{c}, queue...)

@@ -17,6 +17,10 @@ export interface GatewayRetrying {
   status?: number;
   attempt: number;
   waitMs?: number;
+  /** 这次请求属于哪类：turn = 主对话那一轮；helper = 后台辅助请求（压缩、记忆召回、标题补全等） */
+  scope?: 'turn' | 'helper';
+  /** 请求 id（主对话是这一轮的 reqId；辅助请求可能是压缩请求自己的 id） */
+  reqId?: string;
 }
 
 export const WIRES: readonly Wire[] = ['messages', 'responses', 'chat', 'gemini'];
