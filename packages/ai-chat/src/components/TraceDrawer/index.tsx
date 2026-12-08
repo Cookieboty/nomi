@@ -13,7 +13,7 @@ import {
   IconSearch as SearchIcon,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { CliRecord, CliRecordsResult } from '../../services/diagnosticsClient';
 import type { QualityRequestItem } from '../../services/qualityClient';
@@ -195,65 +195,68 @@ export const TraceWorkbench: React.FC<TraceWorkbenchProps> = ({
   });
   const searchRef = useRef<HTMLInputElement>(null);
 
+  // 输入框回显用即时值，过滤用延迟值：长会话里每次击键都要过一遍几千个节点，
+  // 延迟过滤让打字始终保持跟手（React 会在空闲时再算）。
+  const deferredQuery = useDeferredValue(searchQuery);
   const filterResult = useMemo(
     () =>
       filterTraceDocument(doc, {
-        query: searchQuery,
+        query: deferredQuery,
         kind: kindFilter,
         laneId: laneFilter,
         model: modelFilter,
       }),
-    [doc, searchQuery, kindFilter, laneFilter, modelFilter],
+    [doc, deferredQuery, kindFilter, laneFilter, modelFilter],
   );
 
-  const applyFilterReset = useCallback(
-    (nextQuery: string, nextKind: TraceKindFilter, nextLane: string, nextModel: string) => {
-      const res = filterTraceDocument(doc, {
-        query: nextQuery,
-        kind: nextKind,
-        laneId: nextLane,
-        model: nextModel,
-      });
-      setMatchCursor(0);
-      if (res.active && res.orderedMatches.length > 0) {
-        const first = res.orderedMatches[0]!;
-        setSelectedId(first);
-        setFocusState((s) => ({ id: first, nonce: s.nonce + 1 }));
-      }
-    },
-    [doc],
-  );
+  // 筛选条件变化时把游标归零。这里不再顺手 setSelectedId + setFocusState：
+  // 那是每击键一次的全图居中 + 展开动作，长会话里正是它把输入卡死的。
+  const applyFilterReset = useCallback(() => {
+    setMatchCursor(0);
+  }, []);
+
+  // 从「没有筛选」变成「有命中」的那一刻，自动定位到第一个命中（只跳一次，敲字不再抖）
+  const wasFilteringRef = useRef(false);
+  useEffect(() => {
+    const active = filterResult.active;
+    if (active && !wasFilteringRef.current && filterResult.orderedMatches.length > 0) {
+      const first = filterResult.orderedMatches[0]!;
+      setSelectedId(first);
+      setFocusState((s) => ({ id: first, nonce: s.nonce + 1 }));
+    }
+    wasFilteringRef.current = active;
+  }, [filterResult]);
 
   const updateSearchQuery = useCallback(
     (next: string) => {
       setSearchQuery(next);
-      applyFilterReset(next, kindFilter, laneFilter, modelFilter);
+      applyFilterReset();
     },
-    [applyFilterReset, kindFilter, laneFilter, modelFilter],
+    [applyFilterReset],
   );
 
   const updateKindFilter = useCallback(
     (next: TraceKindFilter) => {
       setKindFilter(next);
-      applyFilterReset(searchQuery, next, laneFilter, modelFilter);
+      applyFilterReset();
     },
-    [applyFilterReset, searchQuery, laneFilter, modelFilter],
+    [applyFilterReset],
   );
 
   const updateLaneFilter = useCallback(
     (next: string) => {
       setLaneFilter(next);
-      applyFilterReset(searchQuery, kindFilter, next, modelFilter);
+      applyFilterReset();
     },
-    [applyFilterReset, searchQuery, kindFilter, modelFilter],
+    [applyFilterReset],
   );
 
   const updateModelFilter = useCallback(
     (next: string) => {
       setModelFilter(next);
-      applyFilterReset(searchQuery, kindFilter, laneFilter, next);
+      applyFilterReset();
     },
-    [applyFilterReset, searchQuery, kindFilter, laneFilter],
+    [applyFilterReset],
   );
 
   const jumpMatch = useCallback(
@@ -299,9 +302,9 @@ export const TraceWorkbench: React.FC<TraceWorkbenchProps> = ({
     (term: string) => {
       setSearchQuery(term);
       setKindFilter('all');
-      applyFilterReset(term, 'all', laneFilter, modelFilter);
+      applyFilterReset();
     },
-    [applyFilterReset, laneFilter, modelFilter],
+    [applyFilterReset],
   );
 
   const tabId = source.kind === 'cli' ? source.tabId : null;

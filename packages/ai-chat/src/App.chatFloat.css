@@ -101,3 +101,26 @@
   height: auto;
   min-height: 0;
 }
+/*
+ * 极简态（未展开且未最小化）：浮窗外壳充当输入卡片，允许「N 个文件已更改」pill 悬浮在浮窗正上方外部
+ * （同时也避免输入栏向上弹出的菜单 / 面板被裁切）。展开态与最小化态仍保持 overflow: hidden 裁圆角。
+ */
+.main-content--with-changes[data-chat-covered]
+  > .session-panes:not([data-preview-chat-open]):not([data-preview-chat-min]) {
+  overflow: visible;
+}
+.main-content--with-changes[data-chat-covered] > .session-panes > .preview-chat-changes-pill {
+  position: absolute;
+  inset-block-end: calc(100% + var(--cd-space-2));
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.main-content--with-changes[data-chat-covered] > .session-panes > .preview-chat-changes-pill:empty {
+  display: none;
+}
+.main-content--with-changes[data-chat-covered] > .session-panes > .preview-chat-changes-pill > * {
+  pointer-events: auto;
+  margin-bottom: 0;
+}

@@ -42,25 +42,12 @@
 }
 /* 图片主题也不再给胶囊上玻璃：这一排按钮属于顶栏，透出底图即可（用户明确要求去掉这层毛玻璃） */
 
-/* 行状态：运行中 / 未读·已完成 / 出错（#503）。状态不再只靠行首那枚 6px 小点：
-   运行中 / 排队 —— 整行轻微高亮 + 行尾转圈 / 「排队中」角标；
-   未读 —— 标题加粗（600）+ 行尾高对比度未读圆点；
+/* 行状态：运行中 / 未读·已完成 / 出错（#503）。状态统一在行尾角标呈现，
+   行高亮与未读加粗由 index.module.css 的 .row / .thread 控制：
+   运行中 / 排队 —— 行尾转圈 / 「排队中」角标；
+   未读 —— 行尾高对比度未读圆点；
    出错 —— 红色警示角标；已停止 —— 灰色小字样（与「完成」区分开）。
    角标与会话行的操作按钮在同一个位置：悬停 / 键盘焦点时一起让位。 */
-.row:has(.dot[data-live='running']),
-.row:has(.dot[data-live='queued']) {
-  background: color-mix(in srgb, var(--cd-color-accent-soft) 55%, transparent);
-}
-.row[data-active]:has(.dot[data-live='running']),
-.row[data-active]:has(.dot[data-live='queued']) {
-  background: var(--sb-selected-bg);
-}
-.row .thread[data-unread] .threadName {
-  font-weight: 600;
-}
-.row[data-active] .thread[data-unread] .threadName {
-  font-weight: var(--cd-font-weight-medium);
-}
 .threadMain {
   display: flex;
   align-items: center;
@@ -138,7 +125,7 @@
   background: var(--cd-color-nav-bg);
   color: var(--cd-color-text-muted);
 }
-/* 未读：高对比度实心圆点（带一圈浅底光环），比原来的小点大得多 */
+/* 未读：高对比度实心圆点（带一圈浅底光环） */
 .threadUnreadDot {
   width: 8px;
   height: 8px;
@@ -146,6 +133,16 @@
   background: var(--cd-color-accent-strong);
   box-shadow: 0 0 0 2px var(--cd-color-accent-soft);
   animation: doneIn 0.28s var(--cd-ease-out);
+}
+@keyframes doneIn {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .threadLiveBadge .spinner,

@@ -115,6 +115,7 @@ export class ConversationStore {
         getMeta: (id) => this.get(id),
         getCachedMessages: (id) => this.cache.peek(id),
         getPreview: (id) => this.previews[id],
+        getMaxMessages: () => this.maxMessages,
         onManagedWriteError: (id) => {
           this.managed.add(id);
           this.cache.forget(id);
@@ -130,7 +131,10 @@ export class ConversationStore {
         enabled: !!this.kernel,
         currentId: () => this.currentId(),
         isPending: (id) => this.queue.pendingFor(id),
-        onEvict: (id, messages) => void this.counts.set(id, messages.length),
+        onEvict: (id, messages) => {
+          this.counts.set(id, messages.length);
+          this.sync.forgetEarlier(id);
+        },
       },
     });
     this.sync = new ConversationMessageSync({
@@ -200,6 +204,7 @@ export class ConversationStore {
 
   /** Drop the in-memory message caches (the index stays). */
   invalidate(): void {
+    for (const id of [...this.cache.keys()]) this.sync.forgetEarlier(id);
     this.cache.clear();
   }
 
@@ -355,6 +360,34 @@ export class ConversationStore {
   /** 加载一个会话的消息（已缓存的直接返回；同一会话并发加载只发一次） */
   loadMessages(id: string | undefined = this.currentId()): Promise<ChatMessage[]> {
     return this.sync.load(id);
+  }
+
+  /** 当前缓存窗口之上是否还有更早历史（首屏 display 分页） */
+  hasEarlierMessages(id: string | undefined = this.currentId()): boolean {
+    return !!id && this.sync.hasEarlier(id);
+  }
+
+  /** 同步托管会话窗口返回的 hasEarlier 状态 */
+  setEarlierHint(id: string | undefined, value: boolean): void {
+    if (id) this.sync.setEarlier(id, value);
+  }
+
+  /** 向上翻页：向内核再取更早一页 display 消息并拼进缓存 */
+  loadEarlierMessages(
+    id: string | undefined = this.currentId(),
+    opts?: { beforeId?: string; currentMessages?: readonly ChatMessage[] },
+  ): Promise<ChatMessage[]> {
+    if (!id) return Promise.resolve([]);
+    return this.sync.loadEarlier(id, opts);
+  }
+
+  /**
+   * 发送 / 压缩用：向内核取 full（含 steps），不写入 display 缓存。
+   * 短会话与旧行为一致（拿到完整近期历史）。
+   */
+  loadMessagesForSend(id: string | undefined = this.currentId()): Promise<ChatMessage[]> {
+    if (!id) return Promise.resolve([]);
+    return this.sync.loadFull(id);
   }
 
   /** 侧栏搜索用：第一条用户消息的前若干字（内核随索引给的预览；没有时从已加载的消息算）。 */

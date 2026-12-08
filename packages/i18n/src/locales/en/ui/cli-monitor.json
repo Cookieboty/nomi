@@ -183,7 +183,7 @@
   "ui.cli-monitor.show-n-more": "Show {0} more",
   "ui.cli-monitor.archive-chat": "Archive",
   "ui.cli-monitor.delete-permanently": "Delete permanently",
-  "ui.cli-monitor.delete-chat-permanently-confirm": "Permanently delete “{0}”, its chat records and exclusive files and images? Active replies will stop. Resources shared by other conversations, external source files and saved exports are not affected. This cannot be undone.",
+  "ui.cli-monitor.delete-chat-permanently-confirm": "Permanently delete “{0}” and its messages? Any reply in progress will be stopped first. This cannot be undone.",
   "ui.cli-monitor.chat-archived": "Archived “{0}”. Find it in Settings → Nomi → Archived chats",
   "ui.cli-monitor.search-workspaces": "Search workspaces",
   "ui.cli-monitor.organize-sidebar": "Organize sidebar",
@@ -360,5 +360,9 @@
   "ui.attachments.zip-only": "Only ZIP files can be imported",
   "ui.attachments.cleanup-pending": "Resource cleanup is pending for {0} conversations.",
   "ui.attachments.retry-cleanup": "Retry cleanup",
-  "ui.attachments.save-original": "Save original as"
+  "ui.attachments.save-original": "Save original as",
+  "ui.cli-monitor.new-chat-customize-items": "Customize items",
+  "ui.cli-monitor.new-chat-hidden-uninstalled": "{0} uninstalled hidden",
+  "ui.cli-monitor.new-chat-hide-uninstalled": "Hide uninstalled CLIs",
+  "ui.cli-monitor.new-chat-toggle-backend": "Toggle {0}"
 }

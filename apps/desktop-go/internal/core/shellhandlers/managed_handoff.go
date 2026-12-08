@@ -1,6 +1,9 @@
 package shellhandlers
 
 import (
+	"context"
+
+	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 )
 
@@ -27,6 +30,32 @@ func ManagedHandoffRecorder(r *mainchat.Registry) func(convID, messageID, userGo
 			createErr = err
 			return id, err
 		})
+		if err != nil {
+			if createErr != nil && err == createErr {
+				return "", false, true, err
+			}
+			return taskID, created, true, runtimeFail(err)
+		}
+		return taskID, created, true, nil
+	}
+}
+
+// ManagedInFlightHandoffRecorder adapts the main-chat registry for in-flight
+// foreground-to-background handoff (reqId != "") in a kernel-managed conversation.
+func ManagedInFlightHandoffRecorder(r *mainchat.Registry) func(ctx context.Context, convID, fallbackReplyText string, create func(userGoal, partialContent, progressSummary, historyContext string) (string, error)) (taskID string, created, handled bool, err error) {
+	return func(ctx context.Context, convID, fallbackReplyText string, create func(userGoal, partialContent, progressSummary, historyContext string) (string, error)) (string, bool, bool, error) {
+		if r == nil || !r.IsManaged(convID) {
+			return "", false, false, nil
+		}
+		var createErr error
+		taskID, created, active, err := r.HandoffActive(ctx, convID, fallbackReplyText, func(info cr.ActiveHandoffInfo) (string, error) {
+			id, err := create(info.UserGoal, info.PartialContent, info.ProgressSummary, info.HistoryContext)
+			createErr = err
+			return id, err
+		})
+		if !active {
+			return "", false, false, nil
+		}
 		if err != nil {
 			if createErr != nil && err == createErr {
 				return "", false, true, err

@@ -121,24 +121,55 @@ func (s secretBoxStorage) DecryptString(buf []byte) (string, error) {
 // NomiRouteFunc：services.gateway()?.nomiRoute(role) ?? null（nil 函数 = 网关不可用）
 type NomiRouteFunc func(role string) *providers.GatewayResolution
 
-type gatewayRoute struct{ f NomiRouteFunc }
+// NomiRouteWithReasonFunc：解析 Nomi 网关路由并在失败时返回可读原因
+type NomiRouteWithReasonFunc func(role string) (*providers.GatewayResolution, string)
+
+type gatewayRoute struct {
+	f       NomiRouteFunc
+	fReason NomiRouteWithReasonFunc
+}
 
 func (g gatewayRoute) Resolve(role string) *providers.GatewayResolution {
-	if g.f == nil {
-		return nil
+	r, _ := g.ResolveWithReason(role)
+	return r
+}
+
+func (g gatewayRoute) ResolveWithReason(role string) (*providers.GatewayResolution, string) {
+	if g.fReason != nil {
+		return g.fReason(role)
 	}
-	return g.f(role)
+	if g.f == nil {
+		return nil, ""
+	}
+	return g.f(role), ""
 }
 
 // NewProviderService：ProviderStore + ProviderService + RoutedLLMRegistry
 // （AiSdkLLMProvidersPlugin：env providers、store、gateway 路由；registry 经 getRegistry 交给 ProviderService）
 func NewProviderService(box SecretBoxLike, env map[string]string, onCall func(any)) *providers.Service {
-	svc, _ := NewProviderRuntime(box, env, onCall, nil)
+	svc, _ := newProviderRuntime(box, env, onCall, nil)
 	return svc
 }
 
 // NewProviderRuntime：同 NewProviderService，并返回 registry（chat procs 用）
 func NewProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteFunc, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
+	var gw providers.GatewayRoute
+	if nomiRoute != nil {
+		gw = gatewayRoute{f: nomiRoute}
+	}
+	return newProviderRuntime(box, env, onCall, gw, configure...)
+}
+
+// NewProviderRuntimeWithReason：同 NewProviderRuntime，支持返回网关路由失败的具体原因
+func NewProviderRuntimeWithReason(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteWithReasonFunc, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
+	var gw providers.GatewayRoute
+	if nomiRoute != nil {
+		gw = gatewayRoute{fReason: nomiRoute}
+	}
+	return newProviderRuntime(box, env, onCall, gw, configure...)
+}
+
+func newProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), gw providers.GatewayRoute, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
 	var cipher providers.SecretCipher = providers.PlaintextCipher
 	if box != nil {
 		cipher = providers.CreateSafeStorageCipher(secretBoxStorage{box})
@@ -164,7 +195,7 @@ func NewProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(an
 		Store:        store,
 		Factory:      factory,
 		EnvProviders: envProviders,
-		Gateway:      gatewayRoute{nomiRoute},
+		Gateway:      gw,
 		OverrideID:   runtimeOverride(env),
 		OnError:      func(msg string, err error) { log.Printf("[ai-runtime] %s %v", msg, err) },
 		OnCall: func(e *u.Obj) {

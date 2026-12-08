@@ -191,6 +191,8 @@ const ThreadItemImpl: React.FC<{
   pinnedSection?: boolean;
   /** 这一行所在项目名（「已置顶」分区的角标用） */
   projectName?: string;
+  /** 项目树里的会话行：左侧让出一点内边距，行首状态点 / 底座图标不贴住树形导引线 */
+  tree?: boolean;
   style?: React.CSSProperties;
 }> = ({
   c,
@@ -214,6 +216,7 @@ const ThreadItemImpl: React.FC<{
   unreadSwarmNotifyCount = 0,
   pinnedSection = false,
   projectName,
+  tree = false,
   style,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
@@ -226,8 +229,6 @@ const ThreadItemImpl: React.FC<{
   // 「已置顶」分区里有项目名角标：前面不再画底座图标，把位置让给角标（否则一行两个图标）
   const showLeadIcon = Boolean(leadBackend) && !(pinnedSection && projectName);
   const layout = showLeadIcon ? 'icon' : 'plain';
-  // 状态点不占列：压在行首内边距里，只有运行 / 新结果 / 出错时才看得见
-  const lead = <span className={styles.dot} data-live={live || undefined} aria-hidden />;
   const unread = isUnreadLive(live);
   const badge = liveBadge(live);
   const labels = badge ? badgeLabels() : undefined;
@@ -269,10 +270,10 @@ const ThreadItemImpl: React.FC<{
         className={cls}
         style={style}
         data-layout={layout}
+        data-in-tree={tree || undefined}
         data-testid="history-item"
         data-backend={c.backend}
       >
-        {lead}
         {showLeadIcon ? <LeadBackendIcon backend={leadBackend} /> : null}
         <input
           className={styles.renameInput}
@@ -316,13 +317,13 @@ const ThreadItemImpl: React.FC<{
           onCtx(c.id, e);
         }}
         data-layout={layout}
+        data-in-tree={tree || undefined}
         data-testid="history-item"
         data-backend={c.backend}
         data-conversation-id={c.id}
         data-live={live || undefined}
         data-unread={unread || undefined}
       >
-        {lead}
         {showLeadIcon ? <LeadBackendIcon backend={leadBackend} /> : null}
         <span className={rowStyles.threadMain}>
           {projectBadge}
@@ -526,8 +527,7 @@ export const HistoryRow: React.FC<{
           onMenu(e.clientX, e.clientY);
         }}
       >
-        <span className={styles.dot} aria-hidden />
-        {/* 标签放在标题格里：行是 4 列网格，多一个子元素会把时间挤到第二行 */}
+        {/* 标签放在标题格里 */}
         <span className={styles.histTitle}>
           <span
             className={styles.threadName}

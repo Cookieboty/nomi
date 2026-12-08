@@ -1,9 +1,13 @@
 package mainchat
 
 import (
+	"context"
+	"errors"
 	"log"
 	"sync"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 )
 
 var closeWaitTimeout = 1500 * time.Millisecond
@@ -56,4 +60,96 @@ func closeActorsBounded(ids []string, release func(string) error) {
 	case <-time.After(timeout):
 		log.Printf("[mainchat] close timed out after %v with %d actors", timeout, len(ids))
 	}
+}
+
+func (r *Registry) Release(id string) error {
+	r.mu.Lock()
+	if done := r.releasing[id]; done != nil {
+		r.mu.Unlock()
+		<-done
+		return nil
+	}
+	a := r.actors[id]
+	if a == nil {
+		r.mu.Unlock()
+		return nil
+	}
+	done := make(chan struct{})
+	r.releasing[id] = done
+	delete(r.actors, id)
+	delete(r.autoTitles, id)
+	delete(r.titleGens, id)
+	delete(r.liveModes, id)
+	lookupEntry, hasLookup := r.titleLookups[id]
+	if hasLookup {
+		delete(r.titleLookups, id)
+	}
+	hooks := []func(string){}
+	for _, release := range r.releases {
+		if release != nil {
+			hooks = append(hooks, release)
+		}
+	}
+	r.mu.Unlock()
+	if hasLookup && lookupEntry.cancel != nil {
+		lookupEntry.cancel()
+	}
+	if a != nil {
+		a.cancel()
+		a.session.Interrupt("application owner released; no automatic replay")
+		_ = a.lease.Close()
+	}
+	releaseHooksParallel(id, hooks)
+	r.mu.Lock()
+	delete(r.releasing, id)
+	close(done)
+	r.mu.Unlock()
+	return nil
+}
+func (r *Registry) Delete(id string) error {
+	a, err := r.get(id)
+	if err != nil {
+		if errors.Is(err, convstore.ErrDeleted) || errors.Is(err, convstore.ErrNotFound) {
+			return r.Release(id)
+		}
+		return err
+	}
+	// Permanent deletion cancels the actor instead of requiring an idle conversation.
+	a.cancel()
+	a.session.Interrupt("conversation permanently deleted")
+	r.mu.Lock()
+	delete(r.autoTitles, id)
+	delete(r.titleGens, id)
+	delete(r.configs, id)
+	r.mu.Unlock()
+	r.cancelTitleLookup(id)
+	return r.Release(id)
+}
+
+func (r *Registry) Close() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
+	ids := []string{}
+	for id := range r.actors {
+		ids = append(ids, id)
+	}
+	for id := range r.releasing {
+		ids = append(ids, id)
+	}
+	var pendingCancels []context.CancelFunc
+	for id, entry := range r.titleLookups {
+		if entry.cancel != nil {
+			pendingCancels = append(pendingCancels, entry.cancel)
+		}
+		delete(r.titleLookups, id)
+	}
+	r.mu.Unlock()
+	for _, cancel := range pendingCancels {
+		cancel()
+	}
+	closeActorsBounded(ids, r.Release)
 }

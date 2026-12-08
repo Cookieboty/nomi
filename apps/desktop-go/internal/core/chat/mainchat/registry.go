@@ -340,13 +340,20 @@ func (r *Registry) get(id string) (*actor, error) {
 			if model == "cli-default" {
 				model = ""
 			}
-			r.configs[id][drv] = RuntimeConfig{
+			cfg := RuntimeConfig{
 				Source:         src,
 				Model:          model,
 				AccountID:      accID,
 				PermissionMode: cp.Selected.Env.PermissionMode,
 				Effort:         cp.Selected.Effort,
 			}
+			// 长上下文 / 上下文窗口也参与原生启动身份（LaunchFingerprint 里的 on/off 与上限）。
+			// 不还原的话，重启后目标身份与持久化的绑定对不上，发送与重试都会被 fail-closed 拒绝。
+			// 会话 meta 里本来存着 longContext（按模型绑定），同一模型就按它还原。
+			if model != "" && r.store != nil {
+				restoreLongContext(&cfg, r.store, id, model)
+			}
+			r.configs[id][drv] = cfg
 		}
 	}
 	return a, nil
@@ -895,98 +902,6 @@ func (r *Registry) Rewind(id, message string, expected *uint64) error {
 	r.changed(id)
 	return nil
 }
-func (r *Registry) Release(id string) error {
-	r.mu.Lock()
-	if done := r.releasing[id]; done != nil {
-		r.mu.Unlock()
-		<-done
-		return nil
-	}
-	a := r.actors[id]
-	if a == nil {
-		r.mu.Unlock()
-		return nil
-	}
-	done := make(chan struct{})
-	r.releasing[id] = done
-	delete(r.actors, id)
-	delete(r.autoTitles, id)
-	delete(r.titleGens, id)
-	delete(r.liveModes, id)
-	lookupEntry, hasLookup := r.titleLookups[id]
-	if hasLookup {
-		delete(r.titleLookups, id)
-	}
-	hooks := []func(string){}
-	for _, release := range r.releases {
-		if release != nil {
-			hooks = append(hooks, release)
-		}
-	}
-	r.mu.Unlock()
-	if hasLookup && lookupEntry.cancel != nil {
-		lookupEntry.cancel()
-	}
-	if a != nil {
-		a.cancel()
-		a.session.Interrupt("application owner released; no automatic replay")
-		_ = a.lease.Close()
-	}
-	releaseHooksParallel(id, hooks)
-	r.mu.Lock()
-	delete(r.releasing, id)
-	close(done)
-	r.mu.Unlock()
-	return nil
-}
-func (r *Registry) Delete(id string) error {
-	a, err := r.get(id)
-	if err != nil {
-		if errors.Is(err, convstore.ErrDeleted) || errors.Is(err, convstore.ErrNotFound) {
-			return r.Release(id)
-		}
-		return err
-	}
-	// Permanent deletion cancels the actor instead of requiring an idle conversation.
-	a.cancel()
-	a.session.Interrupt("conversation permanently deleted")
-	r.mu.Lock()
-	delete(r.autoTitles, id)
-	delete(r.titleGens, id)
-	delete(r.configs, id)
-	r.mu.Unlock()
-	r.cancelTitleLookup(id)
-	return r.Release(id)
-}
-
-func (r *Registry) Close() {
-	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return
-	}
-	r.closed = true
-	ids := []string{}
-	for id := range r.actors {
-		ids = append(ids, id)
-	}
-	for id := range r.releasing {
-		ids = append(ids, id)
-	}
-	var pendingCancels []context.CancelFunc
-	for id, entry := range r.titleLookups {
-		if entry.cancel != nil {
-			pendingCancels = append(pendingCancels, entry.cancel)
-		}
-		delete(r.titleLookups, id)
-	}
-	r.mu.Unlock()
-	for _, cancel := range pendingCancels {
-		cancel()
-	}
-	closeActorsBounded(ids, r.Release)
-}
-
 func (r *Registry) CancelTurn(ctx context.Context, id, turn string, before uint64) (cr.CancelResult, error) {
 	a, err := r.get(id)
 	if err != nil {

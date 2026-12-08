@@ -55,16 +55,19 @@ afterEach(() => {
 });
 
 /** 假内核：本机登录状态（其余过程给空对象） */
-function setupLocalAuth(loggedIn: boolean) {
+function setupLocalAuth(
+  loggedIn: boolean,
+  extra?: Partial<{ state: 'official' | 'third_party' | 'none' | 'unknown'; detail: string }>,
+) {
   installFakeApi(async (name: string, input?: { kind?: string }) => {
     if (name === 'cli.localAuthStatus')
-      return { kind: input?.kind, loggedIn, canLogin: true, canLogout: true };
+      return { kind: input?.kind, loggedIn, canLogin: true, canLogout: true, ...extra };
     return {};
   });
 }
 
 describe('CliLocalAuthCard 按能力位显示', () => {
-  it('antigravity 已登录但缓存未命中时：探测期间显示检测中，不误闪未登录，完成后显示已登录', async () => {
+  it('antigravity 已登录但缓存未命中时：探测期间显示检测中，不误闪未登录，完成后显示已登录官方账号', async () => {
     let resolveProbe!: (v: unknown) => void;
     const probePromise = new Promise((resolve) => {
       resolveProbe = resolve;
@@ -72,7 +75,13 @@ describe('CliLocalAuthCard 按能力位显示', () => {
     installFakeApi(async (name: string, input?: { kind?: string; probe?: boolean }) => {
       if (name === 'cli.localAuthStatus') {
         if (input?.probe) return probePromise;
-        return { kind: input?.kind, loggedIn: false, canLogin: true, canLogout: true };
+        return {
+          kind: input?.kind,
+          loggedIn: false,
+          state: 'unknown',
+          canLogin: true,
+          canLogout: true,
+        };
       }
       return {};
     });
@@ -84,19 +93,29 @@ describe('CliLocalAuthCard 按能力位显示', () => {
     });
     expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('检测中…');
 
-    resolveProbe({ kind: 'antigravity', loggedIn: true, canLogin: true, canLogout: true });
+    resolveProbe({
+      kind: 'antigravity',
+      loggedIn: true,
+      state: 'official',
+      canLogin: true,
+      canLogout: true,
+    });
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录官方账号'),
+    );
+    expect(r.getByTestId('cli-local-auth-status-badge').getAttribute('data-state')).toBe(
+      'official',
     );
     expect(r.getByTestId('cli-local-auth-logout')).toBeTruthy();
   });
 
-  it('antigravity 未登录时：自动探测完成后显示未登录，点击刷新可再次发起探针', async () => {
-    setupLocalAuth(false);
+  it('antigravity 未登录时：自动探测完成后显示尚未登录或配置，点击刷新可再次发起探针', async () => {
+    setupLocalAuth(false, { state: 'none' });
     const r = render(<CliLocalAuthCard kind="antigravity" />);
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('未登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('尚未登录或配置'),
     );
+    expect(r.getByTestId('cli-local-auth-status-badge').getAttribute('data-state')).toBe('none');
     expect(r.getByTestId('cli-local-auth-login')).toBeTruthy();
     expect(r.queryByTestId('cli-local-auth-logout')).toBeNull();
     expect(calls).toContain('cli.localAuthStatus:antigravity:0');
@@ -109,6 +128,32 @@ describe('CliLocalAuthCard 按能力位显示', () => {
         probeCallsBefore + 1,
       ),
     );
+  });
+
+  it('antigravity 配置了第三方 API 时：展示已配置第三方 API 与说明，不误显已登录官方账号或退出按钮', async () => {
+    setupLocalAuth(false, { state: 'third_party' });
+    const r = render(<CliLocalAuthCard kind="antigravity" />);
+    await waitFor(() =>
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已配置第三方 API'),
+    );
+    expect(r.getByTestId('cli-local-auth-status-badge').getAttribute('data-state')).toBe(
+      'third_party',
+    );
+    expect(r.getByTestId('cli-local-only-antigravity').textContent).toContain('第三方 API');
+    expect(r.queryByTestId('cli-local-auth-logout')).toBeNull();
+  });
+
+  it('antigravity 探针无法确认状态时：展示暂时无法判断登录状态及原因提示', async () => {
+    setupLocalAuth(false, { state: 'unknown', detail: 'timed out after 15000ms' });
+    const r = render(<CliLocalAuthCard kind="antigravity" />);
+    await waitFor(() =>
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('暂时无法判断登录状态'),
+    );
+    expect(r.getByTestId('cli-local-auth-status-badge').getAttribute('data-state')).toBe('unknown');
+    expect(r.getByTestId('cli-local-only-antigravity').textContent).toContain(
+      'timed out after 15000ms',
+    );
+    expect(r.queryByTestId('cli-local-auth-logout')).toBeNull();
   });
 
   it('没有 localAuth 能力的 CLI（claude）：只说明用本机登录，不渲染登录 / 退出，也不问内核', async () => {
@@ -139,7 +184,7 @@ describe('CliLocalAuthCard 按能力位显示', () => {
 
     const r = render(<CliLocalAuthCard kind="antigravity" />);
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录官方账号'),
     );
 
     fireEvent.click(r.getByTestId('cli-local-auth-logout'));
@@ -150,14 +195,14 @@ describe('CliLocalAuthCard 按能力位显示', () => {
     fireEvent.click(screen.getByTestId('confirm-dialog-cancel'));
     await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
     expect(calls.filter((c) => c.startsWith('cli.localAuthLogout:'))).toEqual([]);
-    expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录');
+    expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录官方账号');
 
     fireEvent.click(r.getByTestId('cli-local-auth-logout'));
     await screen.findByTestId('confirm-dialog');
     fireEvent.click(screen.getByTestId('confirm-dialog-ok'));
     await waitFor(() => expect(calls).toContain('cli.localAuthLogout:antigravity'));
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('未登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('尚未登录或配置'),
     );
   });
 
@@ -175,7 +220,7 @@ describe('CliLocalAuthCard 按能力位显示', () => {
 
     const r = render(<CliLocalAuthCard kind="antigravity" />);
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('未登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('尚未登录或配置'),
     );
 
     fireEvent.click(r.getByTestId('cli-local-auth-login'));
@@ -200,7 +245,7 @@ describe('CliLocalAuthCard 按能力位显示', () => {
     });
     await waitFor(() => expect(screen.getByTestId('cli-local-auth-login-done')).toBeTruthy());
     await waitFor(() =>
-      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录'),
+      expect(r.getByTestId('cli-local-auth-status-badge').textContent).toBe('已登录官方账号'),
     );
   });
 });

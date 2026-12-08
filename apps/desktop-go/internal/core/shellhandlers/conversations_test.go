@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -221,5 +222,96 @@ func TestConversationWritesWaitIdle(t *testing.T) {
 	var nilW *shellhandlers.ConversationWrites
 	if !nilW.WaitIdle(time.Second, time.Second) {
 		t.Fatal("nil tracker")
+	}
+}
+
+func TestConversationsMessagesDisplayWindowAndByteBudget(t *testing.T) {
+	r := contract.NewRouter()
+	shellhandlers.InstallConversations(r, convstore.New(t.TempDir()))
+	ch := make(chan contract.ServerFrame, 64)
+	s := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
+	defer s.Close()
+	c := &convSession{t: t, s: s, ch: ch}
+
+	if f := c.call("conversations.put", `{"source":"w1","meta":{"id":"c1","name":"A"}}`); f.T != "res" {
+		t.Fatalf("put: %+v", f)
+	}
+	// 塞 5 条：带 steps 的助手消息应在 display 里被剥掉
+	msgs := make([]map[string]any, 0, 5)
+	for i := 1; i <= 5; i++ {
+		role := "user"
+		if i%2 == 0 {
+			role = "assistant"
+		}
+		m := map[string]any{"id": fmt.Sprintf("m%d", i), "role": role, "content": strings.Repeat("x", 40)}
+		if role == "assistant" {
+			m["steps"] = `[{"role":"assistant","content":"tool-loop"}]`
+		}
+		msgs = append(msgs, m)
+	}
+	payload, _ := json.Marshal(map[string]any{"source": "w1", "id": "c1", "messages": msgs})
+	if f := c.call("conversations.replace", string(payload)); f.T != "res" {
+		// replace may need different shape — fall back to append one by one
+		t.Logf("replace failed (%+v), appending", f)
+		for _, m := range msgs {
+			b, _ := json.Marshal(map[string]any{"source": "w1", "id": "c1", "messages": []any{m}})
+			if ff := c.call("conversations.append", string(b)); ff.T != "res" {
+				t.Fatalf("append: %+v", ff)
+			}
+		}
+	}
+
+	f := c.call("conversations.messages", `{"id":"c1","limit":2,"view":"display"}`)
+	b, _ := json.Marshal(f.Output)
+	var got struct {
+		Messages  []map[string]any `json:"messages"`
+		More      bool             `json:"more"`
+		Total     int              `json:"total"`
+		StartSeq  int              `json:"startSeq"`
+		Truncated bool             `json:"truncated"`
+	}
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("decode: %v %s", err, b)
+	}
+	if len(got.Messages) != 2 {
+		t.Fatalf("want 2 msgs, got %s", b)
+	}
+	if !got.More || got.Total != 5 || got.StartSeq != 4 {
+		t.Fatalf("window meta: %s", b)
+	}
+	for _, m := range got.Messages {
+		if _, ok := m["steps"]; ok {
+			t.Fatalf("display must strip steps: %s", b)
+		}
+	}
+
+	// full 仍带 steps
+	f = c.call("conversations.messages", `{"id":"c1","limit":2,"view":"full"}`)
+	b, _ = json.Marshal(f.Output)
+	_ = json.Unmarshal(b, &got)
+	foundSteps := false
+	for _, m := range got.Messages {
+		if _, ok := m["steps"]; ok {
+			foundSteps = true
+		}
+	}
+	if !foundSteps {
+		t.Fatalf("full view should keep steps: %s", b)
+	}
+
+	// beforeId 向上翻页
+	f = c.call("conversations.messages", `{"id":"c1","limit":2,"beforeId":"m4","view":"display"}`)
+	b, _ = json.Marshal(f.Output)
+	_ = json.Unmarshal(b, &got)
+	if len(got.Messages) != 2 || got.Messages[0]["id"] != "m2" || got.Messages[1]["id"] != "m3" {
+		t.Fatalf("beforeId window: %s", b)
+	}
+
+	// 极小 maxBytes：从头部裁，标记 truncated + more
+	f = c.call("conversations.messages", `{"id":"c1","limit":5,"view":"display","maxBytes":80}`)
+	b, _ = json.Marshal(f.Output)
+	_ = json.Unmarshal(b, &got)
+	if !got.More || !got.Truncated || len(got.Messages) < 1 {
+		t.Fatalf("byte budget: %s", b)
 	}
 }

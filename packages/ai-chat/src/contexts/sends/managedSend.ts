@@ -6,6 +6,7 @@ import { t } from '@nomi-ai/ui';
 import { useCallback, type Dispatch, type MutableRefObject } from 'react';
 
 import { api, hasTransport } from '../../services/api';
+import { isCompaction } from '../../services/compaction';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
 import { createManagedMessageId } from '../../services/managedMainChat';
 import { maybeStartManagedSmartTitle } from '../../services/nomiSmartTitle';
@@ -25,6 +26,7 @@ import {
   openTurn,
   type ActiveStream,
   type ConversationTurn,
+  type HandoffSnapshot,
   type InflightTurn,
 } from '../chatTurn';
 import { attachSteer, type SteerLedger } from '../nomiSteer';
@@ -126,11 +128,13 @@ export async function runManagedSend({
       type: 'SET_MESSAGES',
       payload: [...baseMessages, optimisticUser],
       convoId: turn.convoId,
+      hasEarlier: stateRef.current.hasEarlier,
     });
   }
   void maybeStartManagedSmartTitle(client, turn.convoId, content);
 
   let authoritativeReceived = false;
+  let windowHasEarlier = Boolean(stateRef.current.hasEarlier);
   const onUpdate = (messages: ChatMessage[]): void => {
     authoritativeReceived = true;
     if (inflight.current.get(turnKey)?.reqId === reqId) {
@@ -142,7 +146,12 @@ export async function runManagedSend({
       }
     }
     if (turn.isActive()) {
-      dispatch({ type: 'SET_MESSAGES', payload: messages, convoId: turn.convoId });
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload: messages,
+        convoId: turn.convoId,
+        hasEarlier: windowHasEarlier,
+      });
     }
   };
 
@@ -150,6 +159,9 @@ export async function runManagedSend({
     await client.sendManagedConversation(turn.convoId, content, onUpdate, signal, {
       messageId,
       ...(encodedImages?.length ? { images: encodedImages } : {}),
+      onWindowMeta: (meta) => {
+        windowHasEarlier = meta.hasEarlier;
+      },
     });
   } catch (err) {
     if (inflight.current.get(turnKey)?.reqId === reqId) {
@@ -165,7 +177,12 @@ export async function runManagedSend({
         }
       }
       if (turn.isActive()) {
-        dispatch({ type: 'SET_MESSAGES', payload: reconciled, convoId: turn.convoId });
+        dispatch({
+          type: 'SET_MESSAGES',
+          payload: reconciled,
+          convoId: turn.convoId,
+          hasEarlier: client.hasEarlierChatHistory?.() ?? false,
+        });
       }
     }
     throw err;
@@ -281,6 +298,67 @@ export function setManagedSteerTextLength(stream: ActiveStream, read: () => numb
   traceLengths.set(stream, read);
 }
 
+const MAX_HANDOFF_IMAGES = 8;
+const HANDOFF_IMAGE_MIMES = new Set<string>(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+/** 为托管会话构建转后台时的上下文快照（已生成的局部回复、工具进度、近期历史与原图） */
+export function buildManagedHandoffSnapshot(
+  messages: readonly ChatMessage[],
+  userGoal: string,
+  images?: ImageAttachment[],
+): HandoffSnapshot {
+  let draftIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.id.startsWith('draft_')) {
+      draftIdx = i;
+      break;
+    }
+    if (m.role === 'assistant' && !m.stopped && !m.error && m.durationMs === undefined) {
+      draftIdx = i;
+      break;
+    }
+  }
+  const draft = draftIdx >= 0 ? messages[draftIdx] : undefined;
+  let currentUserIdx = -1;
+  for (let i = (draftIdx >= 0 ? draftIdx : messages.length) - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user' && (!userGoal || m.content === userGoal)) {
+      currentUserIdx = i;
+      break;
+    }
+  }
+  const historyEnd =
+    currentUserIdx >= 0 ? currentUserIdx : draftIdx >= 0 ? draftIdx : messages.length;
+  const historyContext = messages
+    .slice(0, historyEnd)
+    .filter((m) => !isCompaction(m) && !m.hidden && m.content.trim())
+    .slice(-4)
+    .map((m) => `${m.role}: ${m.content.slice(0, 300)}`)
+    .join('\n');
+  const progressSummary = (draft?.trace ?? [])
+    .filter((x) => x.type === 'tool')
+    .slice(-15)
+    .map((x) => `${x.name ?? 'tool'}(${x.status ?? 'start'})`)
+    .join(' -> ');
+  const handoffImages = (images ?? [])
+    .slice(0, MAX_HANDOFF_IMAGES)
+    .filter(
+      (i): i is ImageAttachment & { data: string } =>
+        typeof i.data === 'string' &&
+        i.data.length > 0 &&
+        !!i.mime &&
+        HANDOFF_IMAGE_MIMES.has(i.mime),
+    )
+    .map((i) => ({ mime: i.mime, data: i.data }));
+  return {
+    partialContent: draft?.content ?? '',
+    progressSummary,
+    historyContext,
+    ...(handoffImages.length ? { images: handoffImages } : {}),
+  };
+}
+
 /** 托管主对话的流式发送入口（含附件能力校验与 data URL 编码） */
 export async function runManagedStreamSend({
   client,
@@ -319,7 +397,11 @@ export async function runManagedStreamSend({
   activeStream.current.set(convoKey(turn.convoId), {
     reqId,
     convoId: turn.convoId,
+    ...(turn.projectId ? { projectId: turn.projectId } : {}),
+    userGoal: content,
     controller,
+    getHandoffSnapshot: () =>
+      buildManagedHandoffSnapshot(stateRef.current.messages, content, images),
   });
   // 托管主对话「插入」：底座真的支持（capabilities.steer）才挂上通道 —— 交出去走 conversations.runtimeSteer，
   // 内核把 interject 记进这一轮轨迹；不支持时 activeStream 没有 steer，前端一律按「排队」说话（不再假标插入）。
@@ -377,13 +459,28 @@ export function useManagedResend({
         activeStream.current.set(convoKey(turn.convoId), {
           reqId,
           convoId: turn.convoId,
+          ...(turn.projectId ? { projectId: turn.projectId } : {}),
+          userGoal: content,
           controller,
+          getHandoffSnapshot: () => buildManagedHandoffSnapshot(stateRef.current.messages, content),
         });
         owned = true;
         dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
-        const rewound = await client.rewindManagedConversation(turn.convoId, userMessageId);
+        let rewoundHasEarlier = false;
+        const rewound = await client.rewindManagedConversation(
+          turn.convoId,
+          userMessageId,
+          (meta) => {
+            rewoundHasEarlier = meta.hasEarlier;
+          },
+        );
         if (turn.isActive()) {
-          dispatch({ type: 'SET_MESSAGES', payload: rewound, convoId: turn.convoId });
+          dispatch({
+            type: 'SET_MESSAGES',
+            payload: rewound,
+            convoId: turn.convoId,
+            hasEarlier: rewoundHasEarlier,
+          });
         }
         if (controller.signal.aborted) {
           outcome = 'stopped';

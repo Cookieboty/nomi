@@ -22,6 +22,7 @@ import { cliAccountClient } from '../../services/cliAccountClient';
 import {
   cliLocalAuthClient,
   type LocalAuthEvent,
+  type LocalAuthState,
   type LocalAuthStatus,
 } from '../../services/cliLocalAuthClient';
 import type { CliKind } from '../../services/cliSource';
@@ -309,6 +310,7 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
       setStatus((prev) => ({
         kind,
         loggedIn: false,
+        state: 'none',
         canLogin: prev?.canLogin ?? true,
         canLogout: prev?.canLogout ?? true,
       }));
@@ -320,26 +322,44 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
     }
   };
 
-  const loggedIn = status?.loggedIn === true;
+  const effectiveState: LocalAuthState | null = status
+    ? (status.state ?? (status.loggedIn ? 'official' : 'none'))
+    : null;
+  const isOfficial = effectiveState === 'official';
   const canLogin = status?.canLogin ?? false;
   const canLogout = status?.canLogout ?? false;
 
   const badge =
-    probing && !loggedIn ? (
-      <Badge tone="neutral" data-testid="cli-local-auth-status-badge">
+    probing && !isOfficial ? (
+      <Badge tone="neutral" data-state="checking" data-testid="cli-local-auth-status-badge">
         {t('ui.voice-mascot.checking')}
       </Badge>
-    ) : status ? (
-      loggedIn ? (
-        <Badge tone="success" data-testid="cli-local-auth-status-badge">
-          {t('ui.models.local-auth-signed-in')}
-        </Badge>
-      ) : (
-        <Badge tone="warning" data-testid="cli-local-auth-status-badge">
-          {t('ui.models.not-signed-in')}
-        </Badge>
-      )
+    ) : effectiveState === 'official' ? (
+      <Badge tone="success" data-state="official" data-testid="cli-local-auth-status-badge">
+        {t('ui.models.local-auth-signed-in')}
+      </Badge>
+    ) : effectiveState === 'third_party' ? (
+      <Badge tone="accent" data-state="third_party" data-testid="cli-local-auth-status-badge">
+        {t('ui.models.local-auth-third-party')}
+      </Badge>
+    ) : effectiveState === 'unknown' ? (
+      <Badge tone="neutral" data-state="unknown" data-testid="cli-local-auth-status-badge">
+        {t('ui.models.local-auth-unknown')}
+      </Badge>
+    ) : effectiveState === 'none' ? (
+      <Badge tone="warning" data-state="none" data-testid="cli-local-auth-status-badge">
+        {t('ui.models.local-auth-none')}
+      </Badge>
     ) : null;
+
+  const rowDescription = isOfficial
+    ? undefined
+    : status?.detail ||
+      (effectiveState === 'third_party'
+        ? t('ui.models.local-auth-third-party-desc', name)
+        : effectiveState === 'unknown'
+          ? t('ui.models.local-auth-unknown-desc')
+          : undefined);
 
   return (
     <SettingsGroup
@@ -360,7 +380,7 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
             {badge}
           </span>
         }
-        description={!loggedIn && status?.detail ? status.detail : undefined}
+        description={rowDescription}
       >
         <Button
           size="sm"
@@ -378,18 +398,18 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
         {canLogin && (
           <Button
             size="sm"
-            variant={loggedIn ? 'secondary' : 'primary'}
+            variant={isOfficial ? 'secondary' : 'primary'}
             disabled={!!busyAction || loginBusy}
             data-testid="cli-local-auth-login"
             onClick={startLogin}
           >
             <Icon icon={LogIn} size={14} />
-            {loggedIn
+            {isOfficial
               ? t('ui.providers-schedule.sign-in-again-action')
               : t('ui.providers-schedule.sign-in')}
           </Button>
         )}
-        {loggedIn && canLogout && (
+        {isOfficial && canLogout && (
           <Button
             size="sm"
             variant="ghost"
@@ -404,7 +424,7 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
           </Button>
         )}
       </SettingRow>
-      {loggedIn && <InlineAccountQuota kind={kind} />}
+      {isOfficial && <InlineAccountQuota kind={kind} />}
       {login && (
         <ModalHostContext.Provider value={null}>
           <LocalAuthLoginDialog

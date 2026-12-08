@@ -5,6 +5,7 @@
 import { t } from '@nomi-ai/ui';
 import { useCallback } from 'react';
 
+import { api, hasTransport } from '../services/api';
 import { importChatImages } from '../services/chatImages';
 import { clearTurnPin } from '../services/delegateClient';
 import { nomiModelLabel } from '../services/nomiModel';
@@ -87,6 +88,19 @@ export function useChatSends(options: SendsOptions) {
         dispatch({ type: 'SET_LOADING', payload: true, convoId: turn.convoId });
         dispatch({ type: 'SET_ERROR', payload: undefined });
         if (turn.convoId && managed) {
+          // 托管态下若已切回 Nomi API 底座且开启了蜂群模式，发送前同样激活蜂群
+          const swarmPin = resolveSwarmPin(turn.convoId, bgFollow);
+          if (swarmPin && hasTransport() && typeof api.conversations?.runtimeState === 'function') {
+            const rt = await api.conversations.runtimeState({ id: turn.convoId }).catch(() => null);
+            if (rt?.backend === 'api') {
+              await activateSwarmBeforeTurn({
+                convoId: turn.convoId,
+                projectId: turn.projectId,
+                goal: content,
+                pin: swarmPin,
+              });
+            }
+          }
           await runManagedStreamSend({
             client,
             turn: { ...turn, convoId: turn.convoId },

@@ -240,6 +240,15 @@ describe('sidebar project groups', () => {
     expect(groups.map((g) => g.getAttribute('data-project'))).toEqual(['p_app']);
     const app = groups[0]!;
     expect(names(app)).toHaveLength(5);
+    // 项目树里的会话行带 data-in-tree（左侧多让一点内边距）；「其他对话」里的行没有
+    for (const row of within(app).getAllByTestId('conversation-row')) {
+      expect(row.querySelector('[data-in-tree]')).toBeTruthy();
+    }
+    for (const row of within(r.getByTestId('workspace-recent')).getAllByTestId(
+      'conversation-row',
+    )) {
+      expect(row.querySelector('[data-in-tree]')).toBeNull();
+    }
     // 分页：按钮写还剩几条；每点一次多 5 条，全部显示后变成「收起」
     expect(within(app).getByTestId('workspace-show-more').textContent).toBe('再显示 2 条');
     fireEvent.click(within(app).getByTestId('workspace-show-more'));

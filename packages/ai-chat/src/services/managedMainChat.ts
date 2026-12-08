@@ -4,6 +4,7 @@ import { t } from '@nomi-ai/ui';
 import type { ChatMessage } from '../types/chat';
 import { normalizePlanEntries } from '../utils/toolTrace';
 
+import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types';
 import { stripInlineTextForPathAttachments } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
 
@@ -14,6 +15,7 @@ export type ManagedSendOptions = {
   messageId?: string;
   turnId?: string;
   retry?: { messageId: string; turnId: string };
+  onWindowMeta?: (meta: { hasEarlier: boolean }) => void;
 };
 
 export function createManagedMessageId(): string {
@@ -46,6 +48,16 @@ function isRequestTooLargeError(err: unknown): boolean {
   );
 }
 
+function isRuntimeUnresolvedError(err: unknown): boolean {
+  const code = errorCodeOf(err);
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'RUNTIME_UNRESOLVED' ||
+    msg.includes('RUNTIME_UNRESOLVED') ||
+    msg.includes('binding state unknown')
+  );
+}
+
 export function formatManagedRuntimeError(err: unknown): string {
   const code = errorCodeOf(err);
   const msg = err instanceof Error ? err.message : String(err);
@@ -57,6 +69,9 @@ export function formatManagedRuntimeError(err: unknown): string {
   }
   if (code === 'RUNTIME_UNAVAILABLE' || msg.includes('RUNTIME_UNAVAILABLE')) {
     return t('ui.chat-settings.managed-error-unavailable');
+  }
+  if (isRuntimeUnresolvedError(err)) {
+    return t('ui.chat-settings.managed-error-unresolved');
   }
   if (isRequestTooLargeError(err)) {
     const m = RUNTIME_BUDGET_RE.exec(msg);
@@ -83,6 +98,13 @@ export function wrapManagedSendError(err: unknown): Error {
       hint: 'dismiss',
       cause: err,
     });
+  }
+  if (isRuntimeUnresolvedError(err)) {
+    return new SDKError(
+      SDKErrorCodes.E_RUNTIME_UNRESOLVED,
+      t('ui.chat-settings.managed-error-unresolved'),
+      { retryable: false, hint: 'dismiss', cause: err },
+    );
   }
   return err instanceof Error ? err : new Error(String(err));
 }
@@ -320,28 +342,37 @@ export async function sendManagedConversation(
       messages = baseMessages;
     } else if (isStreamingPhase) {
       if (!baseMessagesPromise) {
-        baseMessagesPromise = api.conversations.messages({ id }).then(
-          (res) => {
-            const fetched = res.messages as unknown as ChatMessage[];
-            if (baseMessagesPromise !== null) {
-              baseMessages = fetched;
+        baseMessagesPromise = api.conversations
+          .messages({ id, view: 'display', limit: DISPLAY_PAGE_LIMIT, maxBytes: DISPLAY_MAX_BYTES })
+          .then(
+            (res) => {
+              options?.onWindowMeta?.({ hasEarlier: Boolean(res.more || res.truncated) });
+              const fetched = res.messages as unknown as ChatMessage[];
+              if (baseMessagesPromise !== null) {
+                baseMessages = fetched;
+                baseMessagesPromise = null;
+              }
+              return fetched;
+            },
+            (err) => {
               baseMessagesPromise = null;
-            }
-            return fetched;
-          },
-          (err) => {
-            baseMessagesPromise = null;
-            throw err;
-          },
-        );
+              throw err;
+            },
+          );
       }
       messages = await baseMessagesPromise;
       if (own !== revision || settled) return;
     } else {
       baseMessages = null;
       baseMessagesPromise = null;
-      const result = await api.conversations.messages({ id });
+      const result = await api.conversations.messages({
+        id,
+        view: 'display',
+        limit: DISPLAY_PAGE_LIMIT,
+        maxBytes: DISPLAY_MAX_BYTES,
+      });
       if (own !== revision || settled) return;
+      options?.onWindowMeta?.({ hasEarlier: Boolean(result.more || result.truncated) });
       messages = result.messages as unknown as ChatMessage[];
     }
     const draft = projectManagedDraftMessage(state, draftStartedAt || Date.now());
@@ -463,6 +494,7 @@ export async function rewindManagedConversation(
   api: Port,
   id: string,
   messageId: string,
+  onWindowMeta?: (meta: { hasEarlier: boolean }) => void,
 ): Promise<ChatMessage[]> {
   let initial = await api.conversations.runtimeState({ id });
   if (isAutoAbandonableState(initial) && typeof api.conversations.runtimeResolve === 'function') {
@@ -478,7 +510,13 @@ export async function rewindManagedConversation(
     messageId,
     expectedGeneration: initial.generation,
   });
-  const result = await api.conversations.messages({ id });
+  const result = await api.conversations.messages({
+    id,
+    view: 'display',
+    limit: DISPLAY_PAGE_LIMIT,
+    maxBytes: DISPLAY_MAX_BYTES,
+  });
+  onWindowMeta?.({ hasEarlier: Boolean(result.more || result.truncated) });
   return result.messages as unknown as ChatMessage[];
 }
 

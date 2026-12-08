@@ -32,10 +32,34 @@ export interface ConversationsChangedEvent {
 }
 
 /** 写入方标记：内核放进 `conversations.changed`，本窗口据此忽略自己写的 */
+/** conversations.messages 查询：首屏 display 窗口 / 向上翻页 / 发送用 full */
+export type ConversationMessagesQuery = {
+  limit?: number;
+  beforeId?: string;
+  beforeSeq?: number;
+  view?: 'display' | 'full';
+  maxBytes?: number;
+};
+
+export type ConversationMessagesPage = {
+  messages: ChatMessage[];
+  bytes?: number;
+  more?: boolean;
+  startSeq?: number;
+  total?: number;
+  truncated?: boolean;
+};
+
 export interface ConversationKernel {
   state(): Promise<ConversationSnapshot>;
-  /** bytes：消息的 JSON 大小（缓存预算用；内核给不出时省略） */
-  messages(id: string, limit?: number): Promise<{ messages: ChatMessage[]; bytes?: number }>;
+  /**
+   * 读消息。limit 数字 = 只要最后这么多条（兼容旧调用）；
+   * 对象可带 view / beforeId / maxBytes（首屏 display、向上翻页、发送 full）。
+   */
+  messages(
+    id: string,
+    limitOrQuery?: number | ConversationMessagesQuery,
+  ): Promise<ConversationMessagesPage>;
   append(input: {
     id: string;
     messages: ChatMessage[];
@@ -123,11 +147,28 @@ export function createContractConversationKernel(
         ...(s.managed ? { managed: s.managed } : {}),
       };
     },
-    async messages(id, limit) {
-      const r = await c.messages({ id, ...(limit ? { limit } : {}) });
+    async messages(id, limitOrQuery) {
+      const q =
+        typeof limitOrQuery === 'number'
+          ? limitOrQuery > 0
+            ? { limit: limitOrQuery }
+            : {}
+          : (limitOrQuery ?? {});
+      const r = await c.messages({
+        id,
+        ...(q.limit ? { limit: q.limit } : {}),
+        ...(q.beforeId ? { beforeId: q.beforeId } : {}),
+        ...(q.beforeSeq ? { beforeSeq: q.beforeSeq } : {}),
+        ...(q.view ? { view: q.view } : {}),
+        ...(q.maxBytes ? { maxBytes: q.maxBytes } : {}),
+      });
       return {
         messages: r.messages as unknown as ChatMessage[],
         ...(typeof r.bytes === 'number' ? { bytes: r.bytes } : {}),
+        ...(typeof r.more === 'boolean' ? { more: r.more } : {}),
+        ...(typeof r.startSeq === 'number' ? { startSeq: r.startSeq } : {}),
+        ...(typeof r.total === 'number' ? { total: r.total } : {}),
+        ...(typeof r.truncated === 'boolean' ? { truncated: r.truncated } : {}),
       };
     },
     async append(input) {
@@ -241,11 +282,54 @@ export function createMemoryConversationKernel(
         migrated: data.migrated !== undefined,
       });
     },
-    async messages(id, limit) {
+    async messages(id, limitOrQuery) {
       check('messages', id);
+      const q =
+        typeof limitOrQuery === 'number'
+          ? limitOrQuery > 0
+            ? { limit: limitOrQuery }
+            : {}
+          : (limitOrQuery ?? {});
       const list = data.metas.has(id) ? (data.messages.get(id) ?? []) : [];
-      const messages = clone(limit && list.length > limit ? list.slice(-limit) : list);
-      return { messages, bytes: JSON.stringify(messages).length };
+      let end = list.length;
+      if (q.beforeId) {
+        const at = list.findIndex((m) => m.id === q.beforeId);
+        if (at >= 0) end = at;
+      } else if (q.beforeSeq && q.beforeSeq > 0) {
+        end = Math.min(end, q.beforeSeq - 1);
+      }
+      const limit = q.limit && q.limit > 0 ? q.limit : 0;
+      const start = limit > 0 && end > limit ? end - limit : 0;
+      let messages = clone(list.slice(start, end));
+      if (q.view === 'display') {
+        messages = messages.map((m) => {
+          if (!('steps' in m) && !(m as { trace?: unknown }).trace) return m;
+          const next = { ...m } as ChatMessage & { steps?: string };
+          delete next.steps;
+          return next;
+        });
+      }
+      let truncated = false;
+      if (q.maxBytes && q.maxBytes > 0) {
+        let n = JSON.stringify(messages).length;
+        while (messages.length > 1 && n > q.maxBytes) {
+          messages = messages.slice(1);
+          truncated = true;
+          n = JSON.stringify(messages).length;
+        }
+      }
+      const dropped = truncated
+        ? Math.max(0, (limit > 0 ? end - start : end) - messages.length)
+        : 0;
+      const more = start > 0 || truncated;
+      return {
+        messages,
+        bytes: JSON.stringify(messages).length,
+        more,
+        ...(messages.length ? { startSeq: start + 1 + dropped } : {}),
+        total: list.length,
+        ...(truncated ? { truncated: true } : {}),
+      };
     },
     async append({ id, messages, meta, preview, max }) {
       check('append', id);

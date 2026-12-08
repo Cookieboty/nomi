@@ -333,6 +333,25 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       ? list.find((x) => x.tabId === activeTabId)?.id
       : current;
   const rowActiveId = pageOpen ? undefined : highlightId;
+  // 当前打开着的会话跑完一轮不亮「完成」点（人就在这个会话里，不需要再提示）；
+  // 手动「标记为未读」的仍按未读显示。
+  const viewingAutoDone =
+    rowActiveId &&
+    !unreadSet.has(rowActiveId) &&
+    (doneIds.has(rowActiveId) || convoOutcomes?.[rowActiveId] === 'done')
+      ? rowActiveId
+      : '';
+  const rowDoneIds = useMemo(
+    () =>
+      viewingAutoDone ? new Set([...doneIds].filter((id) => id !== viewingAutoDone)) : doneIds,
+    [doneIds, viewingAutoDone],
+  );
+  const rowOutcomes = useMemo(() => {
+    if (!viewingAutoDone || outcomes[viewingAutoDone] !== 'done') return outcomes;
+    const next = { ...outcomes };
+    delete next[viewingAutoDone];
+    return next;
+  }, [outcomes, viewingAutoDone]);
   // 每一行实际使用的 agent 底座（Nomi 对话可能被托管成 Claude Code / Codex…）：行标题左边常驻的图标
   const store = ipc?.conversationStore?.();
   // 会话面板左边缘拖到底（比最小宽度还窄）直接收起：与小房子 / 顶栏开关同一个状态
@@ -662,8 +681,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       current: highlightId,
       tabById,
       runningIds,
-      doneIds,
-      outcomes,
+      doneIds: rowDoneIds,
+      outcomes: rowOutcomes,
       open,
       onCtx,
       renamingId,
@@ -683,8 +702,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       highlightId,
       tabById,
       runningIds,
-      doneIds,
-      outcomes,
+      rowDoneIds,
+      rowOutcomes,
       open,
       onCtx,
       renamingId,

@@ -899,3 +899,45 @@ it('deduplicates concurrent base message fetches during initial running bursts a
     client.close();
   }
 });
+
+it('binding state unknown（需要确认恢复）转换为友好提示，不再显示发生了未知错误', async () => {
+  const client = createTestClient(
+    appContract,
+    {
+      'conversations.runtimeState': () => ({ ...base, backend: 'claude' }),
+      'conversations.messages': () => ({ messages, bytes: 1 }),
+      'conversations.runtimeSend': () => {
+        const err = new Error('conversationruntime: binding state unknown; caller must resolve');
+        err.name = 'ContractError';
+        (err as { code?: string }).code = 'RUNTIME_UNRESOLVED';
+        throw err;
+      },
+    } as never,
+    { caller: { surface: 'chat', trusted: true } },
+  );
+
+  try {
+    let caught: unknown;
+    try {
+      await sendManagedConversation(client.api, 'c', '继续', vi.fn());
+    } catch (e) {
+      caught = e;
+    }
+    const hint = toErrorHint(caught);
+    expect(hint.code).toBe(SDKErrorCodes.E_RUNTIME_UNRESOLVED);
+    expect(hint.title).toBe('需要先确认会话恢复方式');
+    expect(hint.description).not.toContain('conversationruntime');
+    expect(
+      formatManagedRuntimeError(
+        Object.assign(
+          new Error('conversationruntime: binding state unknown; caller must resolve'),
+          {
+            code: 'RUNTIME_UNRESOLVED',
+          },
+        ),
+      ),
+    ).toContain('需要先确认如何恢复上一个会话');
+  } finally {
+    client.close();
+  }
+});

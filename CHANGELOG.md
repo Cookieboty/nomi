@@ -12,13 +12,40 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
-- **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch, `@nomi-ai/contract` patch)
+- **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+- **chat:** import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context. (`@nomi-ai/contract` patch)
 - **chat:** reuse existing filesystem tools for discovering and reading conversation attachments; keep view_image as the only attachment-specific model tool, preserving immutable snapshots and scoped cleanup. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
-- **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch, `@nomi-ai/i18n` patch)
+- **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+- **chat:** shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections. (`@nomi-ai/i18n` patch)
+
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.17
+
+## 2.5.17 — 2026-12-08
+
+### Fixes
+
+- **ai-chat:** 运行轨迹视口虚拟化新增 `ui.devtools.trace-virtualized`（长会话搜索不再卡） (`@nomi-ai/i18n` patch)
+- **chat:** 会话恢复待确认时返回 RUNTIME_UNRESOLVED 并展示恢复提示 (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+- **chat:** 侧栏项目树里的会话行增加左侧间距 (`@nomi-ai/ai-chat` patch)
+- **chat:** 发送遇到失效绑定时自动重新绑定一次 (`@nomi-ai/desktop-go` patch)
+- **chat:** 当前打开的会话跑完一轮不再显示「完成」点 (`@nomi-ai/ai-chat` patch)
+- **chat:** 托管主对话禁用子代理 / 工作流 / 后台任务工具，模型不再因派出子代理而整轮失败 (`@nomi-ai/desktop-go` patch)
+- **chat:** 新增 E_RUNTIME_UNRESOLVED 提示，恢复待确认时不再显示未知错误 (`@nomi-ai/ai-sdk-client` patch)
+- **chat:** 重启后还原托管会话的长上下文设置，避免绑定失效 (`@nomi-ai/desktop-go` patch)
 
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.16
+
+### Other
+
+- 修复 Nomi 全底座与蜂群模式转后台、会话历史分页与全量对齐、网关路由失败静默回退 ollama 报 404 问题；精简侧栏会话状态点，并以全屏弹窗打开设置。另修 #521 清空当前对话确认与结果反馈、#522 Agents 侧栏已安装 CLI 优先排序、#523 Antigravity 登录态区分、#524 新建对话菜单默认隐藏未安装 CLI 并支持自定义显示项。 (`@nomi-ai/ai-chat` patch)
+- 修复 Nomi 全底座与蜂群模式转后台、会话历史分页与全量对齐、网关路由失败静默回退 ollama 报 404 问题；精简侧栏会话状态点，并以全屏弹窗打开设置。另补 #521 清空当前对话确认与结果提示、#523 Antigravity 官方/第三方/未配置/未知登录态文案与契约字段、#524 新建对话菜单隐藏未安装 CLI 相关文案。 (`@nomi-ai/i18n` patch, `@nomi-ai/contract` patch)
+- 进行中会话限制展示窗口与轨迹体积，避免用着用着内存与主线程被拖死。 (`@nomi-ai/ai-chat` patch)
+- 首屏分页加载会话消息（display 瘦身 + 字节预算），向上翻页真实拉取更早历史；发送/压缩再取 full（含 steps）。 (`@nomi-ai/ai-chat` patch)
+- 首屏分页加载会话消息（display 瘦身 + 字节预算），向上翻页真实拉取更早历史；发送/压缩再取 full（含 steps）。 (`@nomi-ai/contract` patch)
 
 ## 2.5.16 — 2026-12-07
 

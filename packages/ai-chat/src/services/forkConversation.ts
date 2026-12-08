@@ -48,8 +48,8 @@ async function loadSourceMessages(
     }));
     return { meta, messages };
   }
-  // 没缓存的会话从内核读（不能当成空的去复制）
-  return { meta, messages: await store.loadMessages(sourceId) };
+  // 没缓存的会话从内核读完整历史（不能拿首屏裁剪窗口去分叉）
+  return { meta, messages: await store.loadMessagesForSend(sourceId) };
 }
 
 export interface ForkOptions {

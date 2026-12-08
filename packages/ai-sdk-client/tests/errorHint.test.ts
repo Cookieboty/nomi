@@ -66,3 +66,13 @@ describe('P9-4 toErrorHint', () => {
     expect(h.code).toBe(SDKErrorCodes.IPC_ERROR);
   });
 });
+
+describe('E_RUNTIME_UNRESOLVED', () => {
+  it('显示会话恢复提示，而不是默认的未知错误', () => {
+    const hint = toErrorHint(
+      new SDKError(SDKErrorCodes.E_RUNTIME_UNRESOLVED, 'choose how to resume'),
+    );
+    expect(hint.title).toBe('需要先确认会话恢复方式');
+    expect(hint.description).toBe('choose how to resume');
+  });
+});

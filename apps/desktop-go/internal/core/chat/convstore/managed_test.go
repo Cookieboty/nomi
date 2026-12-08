@@ -810,3 +810,47 @@ func TestManagedReadCompatibleAcrossCapabilityFieldEvolution(t *testing.T) {
 		t.Fatalf("tampered legacy State should fail with ErrManagedCorrupt, got %v", err)
 	}
 }
+
+func TestManagedProjectionHandoffCancelPreservesMetadataAndTaskCard(t *testing.T) {
+	_, s, _, c, f := diskFixture(t)
+	startDisk(t, c)
+	r := f.call(t, 0)
+	ackDisk(t, c, r)
+
+	p0 := 0
+	tc := diskEvent(r, cr.EventTrace)
+	tc.Trace = &cr.TraceEntry{ID: "tc_h", Kind: "tool", Tool: "fs_read_text", Summary: "Read config", Status: "completed", At: 100, EndedAt: 200, TextAt: &p0}
+	if err := c.AcceptRuntimeEvent(tc); err != nil {
+		t.Fatal(err)
+	}
+	ev := diskEvent(r, cr.EventStream)
+	ev.Text = "partial output before handoff"
+	if err := c.AcceptRuntimeEvent(ev); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CancelForHandoff(context.Background(), "task_h1", "fallback"); err != nil {
+		t.Fatalf("CancelForHandoff failed: %v", err)
+	}
+
+	msgs, err := s.Messages("c", 0)
+	if err != nil || len(msgs) != 3 {
+		t.Fatalf("Messages = %d %v", len(msgs), err)
+	}
+	var last map[string]any
+	if err := json.Unmarshal(msgs[len(msgs)-1], &last); err != nil {
+		t.Fatal(err)
+	}
+	if last["role"] != "assistant" || last["content"] != "partial output before handoff" || last["handoffTaskId"] != "task_h1" {
+		t.Fatalf("projected handoff card missing fields: %v", last)
+	}
+	if last["runtimeBackend"] != "fake" || last["modelId"] != "fake-model" {
+		t.Fatalf("projected handoff backend/model missing: %v", last)
+	}
+	if _, hasStopped := last["stopped"]; hasStopped {
+		t.Fatalf("handoff entry must not carry stopped=true: %v", last)
+	}
+	tr, _ := last["trace"].([]any)
+	if len(tr) != 1 {
+		t.Fatalf("projected handoff trace len = %d, want 1 (%v)", len(tr), tr)
+	}
+}

@@ -5,6 +5,7 @@ import { t } from '@nomi-ai/ui';
 import { useCallback } from 'react';
 
 import { injectedMemoryIds } from '../../services/compaction';
+import { alignSendHistoryWithFull } from '../../services/IPCClient';
 import { kbClient } from '../../services/kbClient';
 import { memoryContext } from '../../services/memClient';
 import { nomiModelLabel } from '../../services/nomiModel';
@@ -48,7 +49,11 @@ export function usePlainSends({ stateRef, dispatch, inflight, maybeIngest }: Sen
           modelId: nomiModelLabel(),
         };
         // 本轮之前的会话消息作为多轮上下文（state.messages 尚未包含本轮 userMessage）
-        const history = s.messages;
+        let history = s.messages;
+        if (history.length > 0 && turn.convoId && s.ipcClient.getChatHistoryForSend) {
+          const full = await s.ipcClient.getChatHistoryForSend(turn.convoId).catch(() => null);
+          if (full?.length) history = alignSendHistoryWithFull(history, full);
+        }
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });
         // 用户消息先落盘（不等这一轮结束）：中途重启也不丢
         const user = userMessageSaver(turn, userMessage);

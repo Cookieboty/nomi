@@ -193,16 +193,66 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		if in.Limit != nil {
 			limit = int(*in.Limit)
 		}
-		msgs, err := s.Messages(in.Id, limit)
+		beforeID := ""
+		if in.BeforeId != nil {
+			beforeID = *in.BeforeId
+		}
+		beforeSeq := 0
+		if in.BeforeSeq != nil {
+			beforeSeq = int(*in.BeforeSeq)
+		}
+		view := "full"
+		if in.View != nil && *in.View != "" {
+			view = *in.View
+		}
+		maxBytes := 0
+		if in.MaxBytes != nil {
+			maxBytes = int(*in.MaxBytes)
+		}
+		// 有 limit / 向上游标时走 MessagesWindow（尾部窗口或 before 之前的一页）；否则整份 Messages。
+		var msgs []json.RawMessage
+		var startSeq, total int
+		var more bool
+		var err error
+		if limit > 0 || beforeID != "" || beforeSeq > 0 {
+			msgs, startSeq, more, total, err = s.MessagesWindow(in.Id, beforeSeq, beforeID, limit)
+		} else {
+			msgs, err = s.Messages(in.Id, 0)
+			total = len(msgs)
+			startSeq = 1
+			if total == 0 {
+				startSeq = 0
+			}
+		}
 		if err != nil {
 			log.Printf("[conversations] messages(%s) failed: %v", in.Id, err)
 			return gen.ConversationsMessagesOutputT{}, fail(err)
 		}
-		n := 0
-		for _, m := range msgs {
-			n += len(m) + 1
+		msgs = slimMessagesForView(msgs, view)
+		var truncated bool
+		var dropped int
+		msgs, dropped, truncated = fitMessageBytes(msgs, maxBytes)
+		if truncated {
+			more = true
+			if startSeq > 0 {
+				startSeq += dropped
+			}
 		}
-		out, err := contract.Transcode[gen.ConversationsMessagesOutputT](map[string]any{"messages": msgs, "bytes": n})
+		n := messageBytes(msgs)
+		payload := map[string]any{"messages": msgs, "bytes": n}
+		if total > 0 || len(msgs) == 0 {
+			payload["total"] = total
+		}
+		if startSeq > 0 {
+			payload["startSeq"] = startSeq
+		}
+		if more || truncated {
+			payload["more"] = true
+		}
+		if truncated {
+			payload["truncated"] = true
+		}
+		out, err := contract.Transcode[gen.ConversationsMessagesOutputT](payload)
 		if err != nil {
 			return gen.ConversationsMessagesOutputT{}, err
 		}

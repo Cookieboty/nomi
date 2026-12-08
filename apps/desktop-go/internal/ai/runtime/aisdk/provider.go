@@ -60,35 +60,6 @@ const (
 
 var imageMime = regexp.MustCompile(`^image/(png|jpeg|webp|gif)$`)
 
-// DropHistoryReasoning：历史消息（都是之前几轮的）里助手消息的 reasoning 部分去掉；不改原对象，没有时原样返回
-func DropHistoryReasoning(msgs []*u.Obj) []*u.Obj {
-	var out []*u.Obj
-	for i, m := range msgs {
-		parts, ok := m.Get("content").([]any)
-		if !ok || m.Get("role") != "assistant" {
-			continue
-		}
-		kept := make([]any, 0, len(parts))
-		for _, x := range parts {
-			if o, ok := x.(*u.Obj); ok && o.Get("type") == "reasoning" {
-				continue
-			}
-			kept = append(kept, x)
-		}
-		if len(kept) == len(parts) {
-			continue
-		}
-		if out == nil {
-			out = append([]*u.Obj{}, msgs...)
-		}
-		out[i] = m.Clone().Set("content", kept)
-	}
-	if out == nil {
-		return msgs
-	}
-	return out
-}
-
 // SplitPrompt：splitPrompt
 func SplitPrompt(messages []llm.ChatMessage) (*string, []*u.Obj) {
 	var systems []string

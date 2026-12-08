@@ -315,6 +315,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             disabled={sendMismatch}
             floating={covered}
             compact={covered}
+            hideChangesPill={covered && !floatExpanded}
             cwd={rail.cwd ?? undefined}
             roots={rail.roots}
             endpointTab={splitPanes ? activeCliTab : undefined}

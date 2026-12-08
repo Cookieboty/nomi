@@ -307,4 +307,40 @@ describe('会话历史与任务完成滚动稳定性', () => {
       HTMLElement.prototype.scrollIntoView = saved;
     }
   });
+
+  it('当 start === 0 但 hasEarlier === true 时渲染加载更早按钮，点击触发 onFetchEarlier 且新消息立即可见', async () => {
+    const initial = makeConvTurns(3, 'early');
+    const onFetchEarlier = vi.fn();
+    const { container, findByTestId, rerender } = render(
+      <ConversationView
+        scopeId="kernel-load-earlier"
+        messages={initial}
+        phase="idle"
+        transcriptView="minimal"
+        hasEarlier
+        onFetchEarlier={onFetchEarlier}
+      />,
+    );
+
+    const btn = await findByTestId('conv-load-earlier');
+    fireEvent.click(btn);
+    expect(onFetchEarlier).toHaveBeenCalledTimes(1);
+
+    const prepended = [...makeConvTurns(2, 'older'), ...initial];
+    rerender(
+      <ConversationView
+        scopeId="kernel-load-earlier"
+        messages={prepended}
+        phase="idle"
+        transcriptView="minimal"
+        hasEarlier={false}
+        onFetchEarlier={onFetchEarlier}
+      />,
+    );
+
+    const turns = [...container.querySelectorAll('[data-testid="conv-turn"]')];
+    expect(turns).toHaveLength(5);
+    expect(turns[0]?.getAttribute('data-turn-key')).toBeTruthy();
+    expect(container.querySelector('[data-testid="conv-load-earlier"]')).toBeNull();
+  });
 });

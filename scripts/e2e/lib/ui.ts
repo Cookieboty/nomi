@@ -151,7 +151,12 @@ export class E2E {
     await expect(newChat).toHaveAttribute('aria-haspopup', 'menu');
     await newChat.click();
     await this.page.getByTestId('new-chat-grok').click();
-    await expect(this.page.getByRole('button', { name: /^权限模式/ }).first()).toBeVisible();
+    // The previous Nomi composer also has a permission button. Wait until the
+    // selected CLI composer replaces it before interacting with its controls.
+    await expect(
+      this.panel().getByRole('heading', { name: /^Grok( \d+)? · 新会话$/ }),
+    ).toBeVisible();
+    await expect(this.page.getByRole('button', { name: /^权限模式/ }).first()).toBeEnabled();
   }
 
   /** 切到侧栏左列的指定 agent 视图（已在对应视图或无筛选列时不点） */

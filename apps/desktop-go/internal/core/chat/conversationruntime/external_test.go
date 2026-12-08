@@ -1,8 +1,10 @@
 package conversationruntime
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -125,5 +127,62 @@ func TestExternalAppendPersistFailureRollsBackAndHalts(t *testing.T) {
 	}
 	if _, err := c.ReserveExternalAppend(); err == nil {
 		t.Fatal("halted session must refuse further appends")
+	}
+}
+
+func TestActiveHandoffSnapshotAndCancelForHandoff(t *testing.T) {
+	claude := newFakeRuntime("claude")
+	c := testSession(t, claude, []Entry{
+		{ID: "h1", TurnID: "th", Role: "user", Origin: "user", Text: "earlier question"},
+		{ID: "h2", TurnID: "th", Role: "assistant", Origin: "claude", Text: "earlier answer"},
+	})
+	if snap := c.ActiveHandoffSnapshot(); snap.Active {
+		t.Fatalf("idle session must not report active handoff: %+v", snap)
+	}
+
+	sendFake(t, c, "refactor auth module")
+	r := claude.call(t, 0)
+	if err := c.AcceptRuntimeEvent(Event{Token: r.request.Token, NativeSessionID: r.request.NativeSessionID, Kind: EventDelivered, Delivery: Delivery{PlanID: r.request.Plan.ID, NativeSessionID: r.request.NativeSessionID, Kind: DeliveredFull}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AcceptRuntimeEvent(Event{Token: r.request.Token, NativeSessionID: r.request.NativeSessionID, Kind: EventTrace, Trace: &TraceEntry{ID: "tc1", Kind: "tool", Tool: "fs_read_text", Status: "completed", At: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AcceptRuntimeEvent(Event{Token: r.request.Token, NativeSessionID: r.request.NativeSessionID, Kind: EventStream, Text: "partial analysis"}); err != nil {
+		t.Fatal(err)
+	}
+
+	snap := c.ActiveHandoffSnapshot()
+	if !snap.Active || snap.UserGoal != "request refactor auth module" || snap.PartialContent != "partial analysis" {
+		t.Fatalf("unexpected active snapshot: %+v", snap)
+	}
+	if !strings.Contains(snap.ProgressSummary, "fs_read_text(completed)") {
+		t.Fatalf("expected tool progress in snapshot, got %q", snap.ProgressSummary)
+	}
+	if !strings.Contains(snap.HistoryContext, "user: earlier question") || !strings.Contains(snap.HistoryContext, "assistant: earlier answer") {
+		t.Fatalf("expected history context in snapshot, got %q", snap.HistoryContext)
+	}
+
+	res, err := c.CancelForHandoff(context.Background(), "task_bg_1", "fallback moved")
+	if err != nil || res.Kind != CancelStopped {
+		t.Fatalf("CancelForHandoff failed: res=%+v err=%v", res, err)
+	}
+	msgs := c.Messages()
+	last := msgs[len(msgs)-1]
+	if last.Role != "assistant" || last.Text != "partial analysis" || last.Stopped || string(last.Raw) != `{"handoffTaskId":"task_bg_1"}` || len(last.Trace) != 1 {
+		t.Fatalf("unexpected persisted handoff entry: %+v", last)
+	}
+
+	// Zero partial output falls back to fallbackReplyText so the task card always renders.
+	sendFake(t, c, "second turn")
+	_ = claude.call(t, 1)
+	res2, err := c.CancelForHandoff(context.Background(), "task_bg_2", "moved to background")
+	if err != nil || res2.Kind != CancelStopped {
+		t.Fatalf("CancelForHandoff zero-output failed: res=%+v err=%v", res2, err)
+	}
+	msgs2 := c.Messages()
+	last2 := msgs2[len(msgs2)-1]
+	if last2.Role != "assistant" || last2.Text != "moved to background" || last2.Stopped || string(last2.Raw) != `{"handoffTaskId":"task_bg_2"}` {
+		t.Fatalf("unexpected zero-output handoff entry: %+v", last2)
 	}
 }

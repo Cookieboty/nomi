@@ -1,10 +1,12 @@
 package knowledgehandlers
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"log"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
@@ -65,4 +67,56 @@ func newHandoffMessageID() string {
 	var b [12]byte
 	_, _ = rand.Read(b[:])
 	return "bg_" + hex.EncodeToString(b[:])
+}
+
+// managedInFlightHandoff：托管会话正在运行一轮时的主动转后台（有 reqId）。
+// 先读取托管运行时中的活动快照并建好后台任务，再取消当前托管轮次并把带 handoffTaskId 的回复落盘。
+func managedInFlightHandoff(ctx context.Context, s *tasks.Service, record ManagedInFlightHandoffFunc, hin tasks.HandoffInput) (tasks.Task, bool, error) {
+	if record == nil {
+		return tasks.Task{}, false, nil
+	}
+	var task tasks.Task
+	taskID, created, handled, err := record(ctx, hin.ConversationID,
+		i18n.T("ui.providers-schedule.task-handoff-initial-reply"),
+		func(userGoal, partialContent, progressSummary, historyContext string) (string, error) {
+			merged := hin
+			if strings.TrimSpace(merged.UserGoal) == "" {
+				merged.UserGoal = userGoal
+			}
+			if strings.TrimSpace(merged.PartialContent) == "" {
+				merged.PartialContent = partialContent
+			}
+			if strings.TrimSpace(merged.ProgressSummary) == "" {
+				merged.ProgressSummary = progressSummary
+			}
+			if strings.TrimSpace(merged.HistoryContext) == "" {
+				merged.HistoryContext = historyContext
+			}
+			t, cerr := s.CreateHandoff(merged)
+			if cerr != nil {
+				return "", cerr
+			}
+			task = t
+			return t.ID, nil
+		})
+	if !handled {
+		return tasks.Task{}, false, nil
+	}
+	if err != nil {
+		if created && taskID != "" {
+			if res, cerr := s.Command(taskID, tasks.Command{Type: "cancel"}); cerr != nil || !res.OK {
+				log.Printf("[tasks] WARN managed in-flight handoff withdraw %s: %v %+v", taskID, cerr, res)
+			}
+		}
+		var he *tasks.HandoffError
+		if errors.As(err, &he) {
+			return tasks.Task{}, true, handoffErr(err)
+		}
+		var ce *contract.Error
+		if errors.As(err, &ce) {
+			return tasks.Task{}, true, err
+		}
+		return tasks.Task{}, true, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+	}
+	return task, true, nil
 }

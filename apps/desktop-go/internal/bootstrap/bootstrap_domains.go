@@ -151,13 +151,13 @@ func (a *bootstrapApp) initDomains() {
 		})
 	a.router.GateBefore(secretGatedPrefixes, secretGate.Wait)
 	a.addCleanup(a.gatewaySvc.Dispose)
-	providerSvc, llmRegistry := shellhandlers.NewProviderRuntime(providerBox, processEnv(), nomiUsageRecorder(), func(role string) *aiproviders.GatewayResolution {
-		r := a.gatewaySvc.NomiRoute(role)
+	providerSvc, llmRegistry := shellhandlers.NewProviderRuntimeWithReason(providerBox, processEnv(), nomiUsageRecorder(), func(role string) (*aiproviders.GatewayResolution, string) {
+		r, reason := a.gatewaySvc.NomiRouteWithReason(role)
 		if r == nil {
-			return nil
+			return nil, reason
 		}
 		return &aiproviders.GatewayResolution{BaseURL: r.BaseURL, Token: r.Token, Model: r.Model, Protocol: r.Protocol,
-			Receiver: tools.ToolCallProvider{ID: r.ReceiverID, BaseURL: r.ReceiverBaseURL}, Client: r.Client}
+			Receiver: tools.ToolCallProvider{ID: r.ReceiverID, BaseURL: r.ReceiverBaseURL}, Client: r.Client}, ""
 	}, func(opts *aisdk.Options) {
 		opts.ResolveAttachment = a.bundle.Conversations.Assets().ResolveImage
 		opts.ImageCapability = func(model string) *bool {
@@ -377,6 +377,9 @@ func (a *bootstrapApp) initDomains() {
 					role = sidechat.ModelRolePrefix + tm
 				}
 			}
+			if conv, _ := extra["conversationId"].(string); conv != "" {
+				msgs = applySwarmCoordinatorHintToMessages(msgs, conv)
+			}
 			o := &facade.ChatStreamOptions{Role: &role, Messages: msgs, Signal: ctx.Done(), Tools: toolNames, Quiet: true, Extra: extra}
 			// reqId 与 taskModel 不是给工具的上下文：剔除后再往下传
 			if id, ok := extra["reqId"].(string); ok && id != "" {
@@ -517,8 +520,9 @@ func (a *bootstrapApp) initDomains() {
 	registerTaskSources(a.b8)
 	a.b8.ApplyWorktree = taskApplyWorktree(a.desktopSvc)
 	a.b8.AbortChatReq = a.chatHandlers.Abort
-	// 托管会话（内核单写者）里直接发后台任务：两条会话记录由内核写
+	// 托管会话（内核单写者）里直接发后台任务 / 进行中转后台：由内核原子取消并写入任务卡记录
 	a.b8.ManagedHandoff = shellhandlers.ManagedHandoffRecorder(a.bundle.ConversationRuntime)
+	a.b8.ManagedInFlightHandoff = shellhandlers.ManagedInFlightHandoffRecorder(a.bundle.ConversationRuntime)
 	a.b8.ResolveWorkspace = func(projectID any) (string, []string) {
 		ws := a.desktopSvc.Broker.WorkspaceOf(projectID)
 		return ws.Primary, ws.Roots()

@@ -118,7 +118,28 @@ func contentPart(p llm.Part) (*util.Obj, error) {
 
 // convertMessages is convertToOpenAICompatibleChatMessages
 // (supportsMultiPartToolContent false).
-func convertMessages(prompt []llm.Message, key string) ([]any, error) {
+// hasReasoning：这轮 prompt 里是否出现过助手侧的思考内容。
+// 用来判定当前模型是否处于 thinking 模式（“必须回传 reasoning_content”）。
+func hasReasoning(prompt []llm.Message) bool {
+	for _, msg := range prompt {
+		if msg.Role != "assistant" {
+			continue
+		}
+		for _, p := range msg.Parts {
+			if p.Type == "reasoning" || p.Type == "reasoning-file" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func convertMessages(prompt []llm.Message, key string, thinking bool) ([]any, error) {
+	// thinking 模式（reasoning_effort 已生效，或历史里出现过思考内容）下，上游对带 tool_calls 的
+	// assistant 做「reasoning_content 字段存在性」校验：某一步本来没有思考内容也要回传空串，
+	// 否则整轮请求会被 400 拒掉（The `reasoning_content` ... must be passed back to the API）。
+	// 非 thinking 模型既不会带 reasoning_effort、历史里也不会有 reasoning 片段，因此不会误加这个字段。
+	passback := thinking || hasReasoning(prompt)
 	out := []any{}
 	pending := map[string]bool{}
 	var media []any
@@ -182,6 +203,8 @@ func convertMessages(prompt []llm.Message, key string) ([]any, error) {
 			}
 			if reasoning != "" {
 				a.Set("reasoning_content", reasoning)
+			} else if passback && len(calls) > 0 {
+				a.Set("reasoning_content", "")
 			}
 			if len(calls) > 0 {
 				a.Set("tool_calls", calls)

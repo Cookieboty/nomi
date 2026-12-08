@@ -43,6 +43,37 @@ describe('ZIP import destination', () => {
     ]);
   });
 
+  it('keeps ZIP import and its destination after customizing visible backends', async () => {
+    const backend = installFakeApi({
+      'conversations.importArchive': () => ({ ok: true, id: 'imported' }),
+    });
+    const onImported = vi.fn();
+    const r = render(
+      <NewChatMenu
+        backends={['nomi', 'codex']}
+        bins={{ codex: '/usr/bin/codex' }}
+        importProjectId="menu-project"
+        onImported={onImported}
+        onPick={vi.fn()}
+        customization={{
+          hideUninstalled: true,
+          onHideUninstalledChange: vi.fn(),
+          customBackends: null,
+          onCustomBackendsChange: vi.fn(),
+          onReset: vi.fn(),
+          sidebarAgentOrder: null,
+        }}
+      />,
+    );
+    fireEvent.click(r.getByTestId('new-chat-customize-toggle'));
+    expect(r.getByTestId('new-chat-customize-panel')).toBeTruthy();
+    expect(r.queryByTestId('import-conversation-archive')).toBeNull();
+    fireEvent.click(r.getByTestId('new-chat-customize-done'));
+    fireEvent.click(r.getByTestId('import-conversation-archive'));
+    await waitFor(() => expect(onImported).toHaveBeenCalledOnce());
+    expect(backend.inputs('conversations.importArchive')).toEqual([{ projectId: 'menu-project' }]);
+  });
+
   it('does not close the menu when the file dialog is cancelled', async () => {
     const backend = installFakeApi({ 'conversations.importArchive': () => ({ ok: false }) });
     const onImported = vi.fn();

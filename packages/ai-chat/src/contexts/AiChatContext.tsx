@@ -102,6 +102,8 @@ export interface AiChatActions {
   onNomiToolStart: ReturnType<typeof useNomiSteer>['onNomiToolStart'];
   askKnowledge: (content: string, override?: { history: ChatMessage[] }) => Promise<void>;
   loadChatHistory: () => Promise<void>;
+  loadEarlierChatHistory: () => Promise<void>;
+  hasEarlierChatHistory: () => boolean;
   clearChatHistory: () => Promise<void>;
   /** projectId：新 Nomi 对话的项目；缺省沿用当前 Nomi 对话的；notReuse：额外禁止复用的空对话 id */
   newConversation: (opts?: {
@@ -246,10 +248,23 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         await resendManagedMessage(userMessageId, body);
         return;
       }
-      const kept = s.messages.slice(0, idx);
+      let kept = s.messages.slice(0, idx);
       const store = s.ipcClient.conversationStore?.();
+      if (convoId && s.ipcClient.getChatHistoryForSend) {
+        const full = await s.ipcClient.getChatHistoryForSend(convoId).catch(() => null);
+        if (full?.length) {
+          const fullIdx = full.findIndex((m) => m.id === userMessageId && m.role === 'user');
+          if (fullIdx >= 0) kept = full.slice(0, fullIdx);
+        }
+      }
       if (store && convoId) store.setMessages(convoId, kept);
-      dispatch({ type: 'SET_MESSAGES', payload: kept });
+      const displayKept = store && convoId ? store.getMessages(convoId) : kept;
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload: displayKept,
+        convoId,
+        hasEarlier: s.ipcClient.hasEarlierChatHistory?.() ?? false,
+      });
       // 知识库问答的消息重新生成 / 编辑重发时仍走带引用的问答，不能无提示降级成普通对话
       if (target.kb) await askKnowledge(body, { history: kept });
       else await sendStreamMessage(body, undefined, { history: kept });
@@ -264,15 +279,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     dispatch({ type: 'SET_LOADING', payload: true, convoId: turn.convoId });
     let outcome: ConvoOutcome = 'done';
     try {
-      const r = await compactHistory(
-        s.ipcClient,
-        s.messages,
-        '',
-        turn,
-        true,
-        dispatch,
-        instructions,
-      );
+      const full =
+        (await s.ipcClient.getChatHistoryForSend?.(turn.convoId).catch(() => s.messages)) ??
+        s.messages;
+      const r = await compactHistory(s.ipcClient, full, '', turn, true, dispatch, instructions);
       if (r.error) {
         outcome = 'error';
         return { status: 'failed' as const, error: r.error };
@@ -421,13 +431,52 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         : live
           ? recovered
           : withInterruptedReply(recovered);
-      dispatch({ type: 'SET_MESSAGES', payload, convoId });
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload,
+        convoId,
+        hasEarlier: client.hasEarlierChatHistory?.() ?? false,
+      });
     } catch (error) {
       if (my !== historySeq.current) return;
       dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
     } finally {
       // 最新的一次加载结束就报完成；期间若被新建 / 清空会话打断（historySeq 变了）也要报，否则开屏一直等
       if (myLoad === historyLoadSeq.current) startupBrandIntro.taskDone('nomi');
+    }
+  }, []);
+
+  const hasEarlierChatHistory = useCallback(
+    () =>
+      Boolean(
+        stateRef.current.displayTruncated ||
+        stateRef.current.hasEarlier ||
+        stateRef.current.ipcClient.hasEarlierChatHistory?.(),
+      ),
+    [],
+  );
+
+  const loadEarlierChatHistory = useCallback(async () => {
+    const s = stateRef.current;
+    const client = s.ipcClient;
+    const canLoad = Boolean(s.displayTruncated || s.hasEarlier || client.hasEarlierChatHistory?.());
+    if (!client.loadEarlierChatHistory || !canLoad) return;
+    const my = ++historySeq.current;
+    const currentMsgs = s.messages;
+    const oldestId = currentMsgs[0]?.id;
+    try {
+      const history = await client.loadEarlierChatHistory(oldestId, currentMsgs);
+      if (my !== historySeq.current) return;
+      const convoId = client.currentConversationId?.();
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload: history,
+        convoId,
+        hasEarlier: client.hasEarlierChatHistory?.() ?? false,
+      });
+    } catch (error) {
+      if (my !== historySeq.current) return;
+      dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
     }
   }, []);
 
@@ -551,6 +600,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       onNomiToolStart,
       askKnowledge,
       loadChatHistory,
+      loadEarlierChatHistory,
+      hasEarlierChatHistory,
       clearChatHistory,
       newConversation,
       loadConfig,
@@ -574,6 +625,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       onNomiToolStart,
       askKnowledge,
       loadChatHistory,
+      loadEarlierChatHistory,
+      hasEarlierChatHistory,
       clearChatHistory,
       newConversation,
       loadConfig,

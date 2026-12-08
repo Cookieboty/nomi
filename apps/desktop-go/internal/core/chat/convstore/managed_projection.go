@@ -70,8 +70,8 @@ func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
 		if e.Timestamp != 0 {
 			obj["timestamp"], _ = json.Marshal(e.Timestamp)
 		}
-		if e.Role == "assistant" && len(e.Raw) == 0 {
-			if e.Origin != "" {
+		if e.Role == "assistant" && (len(e.Raw) == 0 || e.Origin != "legacy-api") {
+			if e.Origin != "" && e.Origin != "background-task" && e.Origin != "legacy-api" {
 				if _, has := obj["runtimeBackend"]; !has {
 					obj["runtimeBackend"], _ = json.Marshal(e.Origin)
 				}
