@@ -191,6 +191,8 @@ const ThreadItemImpl: React.FC<{
   pinnedSection?: boolean;
   /** 这一行所在项目名（「已置顶」分区的角标用） */
   projectName?: string;
+  /** 项目树里的会话行：左侧让出一点内边距，行首状态点 / 底座图标不贴住树形导引线 */
+  tree?: boolean;
   style?: React.CSSProperties;
 }> = ({
   c,
@@ -214,6 +216,7 @@ const ThreadItemImpl: React.FC<{
   unreadSwarmNotifyCount = 0,
   pinnedSection = false,
   projectName,
+  tree = false,
   style,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
@@ -267,6 +270,7 @@ const ThreadItemImpl: React.FC<{
         className={cls}
         style={style}
         data-layout={layout}
+        data-in-tree={tree || undefined}
         data-testid="history-item"
         data-backend={c.backend}
       >
@@ -313,6 +317,7 @@ const ThreadItemImpl: React.FC<{
           onCtx(c.id, e);
         }}
         data-layout={layout}
+        data-in-tree={tree || undefined}
         data-testid="history-item"
         data-backend={c.backend}
         data-conversation-id={c.id}

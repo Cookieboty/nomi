@@ -371,6 +371,10 @@
   background: var(--sb-selected-bg);
   color: var(--cd-color-text);
 }
+/* 项目树里的会话行：在树形缩进之外再让一点左内边距，行首底座图标不贴住导引线 */
+.thread[data-layout][data-in-tree] {
+  padding-inline-start: calc(10px + var(--cd-space-1-5));
+}
 .threadName {
   overflow: hidden;
   text-overflow: ellipsis;

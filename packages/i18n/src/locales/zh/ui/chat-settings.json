@@ -905,6 +905,7 @@
   "ui.chat-settings.managed-error-busy": "当前会话正在执行或等待确认，请稍后再操作。",
   "ui.chat-settings.managed-error-stale": "运行时状态已更新，请刷新后重试刚才的操作。",
   "ui.chat-settings.managed-error-unavailable": "目标后端当前不可用，请检查配置或可执行文件。",
+  "ui.chat-settings.managed-error-unresolved": "需要先确认如何恢复上一个会话，本次没有发送请求。请按提示选择恢复方式后再发送。",
   "ui.chat-settings.managed-error-request-too-large-title": "消息内容过长",
   "ui.chat-settings.managed-error-request-too-large": "当前消息（{0}）超出了该运行时的单次传输上限（{1}），请精简内容、拆分成多条发送，或改用文件路径引用大文件。",
   "ui.chat-settings.managed-error-request-too-large-generic": "当前单条消息超出了该运行时的传输上限，请精简内容或分段发送。",

@@ -370,7 +370,7 @@ const maxGoFileLines = 1000
 // legacyGoFileSizeLimits 为存量超大 Go 文件的 shrink-only 棘轮上限表（只减不增）。
 // 新建文件或已拆至 ≤ 1000 行的文件均不得再入表；存量文件回落至 ≤ 1000 行后必须立即移出本表。
 var legacyGoFileSizeLimits = map[string]int{
-	"internal/gateway/server/gateway.go":                      2347,
+	"internal/gateway/server/gateway.go":                      2329,
 	"internal/core/intelligence/tasks/runtime.go":             1964,
 	"internal/core/intelligence/extensions/service.go":        1776,
 	"internal/core/coding/cli/accounts/accountservice.go":     1704,
@@ -393,7 +393,7 @@ var legacyGoFileSizeLimits = map[string]int{
 	"internal/core/coding/cli/harness/orchestrator_send.go":   1164,
 	"internal/core/coding/cli/gitops.go":                      1149,
 	"internal/core/intelligence/memory/service.go":            1148,
-	"internal/ai/runtime/aisdk/provider.go":                   1130,
+	"internal/ai/runtime/aisdk/provider.go":                   1101,
 	"internal/ai/runtime/igtools/deskfs.go":                   1054,
 	"internal/core/intelligence/tasks/executor_cli.go":        1042,
 	"internal/core/workspace/desktop/desktop_service.go":      1039,

@@ -122,6 +122,7 @@
   "ui.devtools.tool-distribution": "Tool distribution",
   "ui.devtools.total-time": "Total time",
   "ui.devtools.trace-graph": "Trajectory graph",
+  "ui.devtools.trace-virtualized": "Large session: rendering only the {0} nodes in view — drag to see the rest",
   "ui.devtools.triggered-actions": "Triggered actions",
   "ui.devtools.turn-n": "Turn {0}",
   "ui.devtools.turns-count": "Turns",

@@ -329,13 +329,20 @@ func (r *Registry) get(id string) (*actor, error) {
 			if model == "cli-default" {
 				model = ""
 			}
-			r.configs[id][drv] = RuntimeConfig{
+			cfg := RuntimeConfig{
 				Source:         src,
 				Model:          model,
 				AccountID:      accID,
 				PermissionMode: cp.Selected.Env.PermissionMode,
 				Effort:         cp.Selected.Effort,
 			}
+			// 长上下文 / 上下文窗口也参与原生启动身份（LaunchFingerprint 里的 on/off 与上限）。
+			// 不还原的话，重启后目标身份与持久化的绑定对不上，发送与重试都会被 fail-closed 拒绝。
+			// 会话 meta 里本来存着 longContext（按模型绑定），同一模型就按它还原。
+			if model != "" && r.store != nil {
+				restoreLongContext(&cfg, r.store, id, model)
+			}
+			r.configs[id][drv] = cfg
 		}
 	}
 	return a, nil

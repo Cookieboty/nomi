@@ -77,9 +77,8 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 		for _, m := range mcpList {
 			args = append(args, "--allowedTools", "mcp__"+m.Name)
 		}
-	} else {
-		args = append(args, "--disallowedTools", "mcp__*")
 	}
+	args = append(args, "--disallowedTools", disallowedNativeTools(len(mcpList) > 0))
 	stripped := map[string]bool{}
 	for _, k := range cfg.StripEnv {
 		stripped[k] = true
@@ -352,6 +351,20 @@ func isAllowedClaudeNativeMode(requested, reported string) bool {
 	reqRank, ok1 := claudeNativeModeRank(requested)
 	repRank, ok2 := claudeNativeModeRank(reported)
 	return ok1 && ok2 && repRank <= reqRank
+}
+
+// disallowedNativeTools：托管主对话不桥接子代理 / 工作流（子代理与后台任务事件一律
+// fail closed，整轮会被拒）。直接从工具列表里拿掉会启动它们的工具，让模型自己用
+// Bash / Read 完成任务，而不是先派出子代理再让这一轮失败。没桥接 MCP 时连 mcp__* 一起禁用。
+func disallowedNativeTools(mcpBridged bool) string {
+	disallowed := []string{
+		"Task", "Workflow", "ListAgents", "SendMessage", "TaskStop",
+		"Monitor", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
+	}
+	if !mcpBridged {
+		disallowed = append(disallowed, "mcp__*")
+	}
+	return strings.Join(disallowed, ",")
 }
 
 // acceptForegroundBashTaskLocked tracks foreground local_bash task events within an active non-terminal turn.

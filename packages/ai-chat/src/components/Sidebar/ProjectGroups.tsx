@@ -43,7 +43,9 @@ export const Rows: React.FC<{
   rows: VirtualProps;
   /** 「已置顶」分区里的行：行尾略过图钉，标题前带项目名角标 */
   pinnedSection?: boolean;
-}> = ({ items, activeId, rows, pinnedSection = false }) => (
+  /** 项目树里的会话行：左侧多让一点内边距（树形缩进之外） */
+  tree?: boolean;
+}> = ({ items, activeId, rows, pinnedSection = false, tree = false }) => (
   <>
     {items.map((c) => (
       <ThreadItem
@@ -68,6 +70,7 @@ export const Rows: React.FC<{
         joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
         unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
         pinnedSection={pinnedSection}
+        tree={tree}
         projectName={pinnedSection ? rows.projectNames?.get(c.id) : undefined}
       />
     ))}
@@ -321,7 +324,7 @@ export const ProjectGroups: React.FC<{
               </div>
               {!isCollapsed && (
                 <div className={ws.wsItems}>
-                  <Rows items={shown} activeId={activeId} rows={rows} />
+                  <Rows items={shown} activeId={activeId} rows={rows} tree />
                   {g.items.length > WORKSPACE_PREVIEW && (
                     <MoreToggle
                       shown={count}

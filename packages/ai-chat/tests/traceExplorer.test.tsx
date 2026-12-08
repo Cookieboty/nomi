@@ -1034,4 +1034,29 @@ describe('会话工作区 Tabs 内打开运行轨迹（不以弹窗遮罩误触�
     fireEvent.click(screen.getByTestId('trace-drawer-overlay'));
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('轨迹搜索无命中时不回退渲染全部节点', async () => {
+    render(
+      <HarnessTabsProvider>
+        <TraceDrawer
+          message={turnMessage}
+          source={{ kind: 'nomi' }}
+          userPrompt="帮我修改 auth.ts 并跑测试"
+          onClose={vi.fn()}
+        />
+      </HarnessTabsProvider>,
+    );
+    await act(() => fake.settle());
+
+    expect(screen.getAllByTestId('trace-graph-node').length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByTestId('trace-search-input'), {
+      target: { value: 'unlikely_zero_match_keyword_xyz' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('trace-search-count').textContent).toContain('无匹配结果');
+      expect(screen.queryAllByTestId('trace-graph-node')).toHaveLength(0);
+    });
+  });
 });
