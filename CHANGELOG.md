@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **ai-chat:** 运行轨迹视口虚拟化新增 `ui.devtools.trace-virtualized`（长会话搜索不再卡） (`@nomi-ai/i18n` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.16

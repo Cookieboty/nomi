@@ -61,35 +61,6 @@ type Logger interface {
 	Warn(msg string, d any)
 }
 
-// RetryEvent = RetryEvent：让客户端在等待时知道正在重连（同一家，provider == previous）或换供应商。
-// Scope 区分这一轮主对话（turn）与后台辅助请求（helper：压缩 / 记忆召回 / 标题补全等）——
-// 两者共用同一个 client，不区分的话辅助请求的重连会被界面当成主对话在重试。
-type RetryEvent struct {
-	Client   string `json:"client"`
-	Provider string `json:"provider"`
-	Previous string `json:"previous"`
-	Status   int    `json:"status,omitempty"`
-	Attempt  int    `json:"attempt"`
-	WaitMs   int    `json:"waitMs,omitempty"`
-	Scope    string `json:"scope,omitempty"`
-	ReqID    string `json:"reqId,omitempty"`
-}
-
-func (g *GatewayServer) notifyRetry(e RetryEvent) {
-	if g.hooks.OnRetry == nil {
-		return
-	}
-	defer func() { _ = recover() }()
-	g.hooks.OnRetry(e)
-}
-
-func failedStatus(a *attemptT) int {
-	if a.upstreamStatus != nil {
-		return *a.upstreamStatus
-	}
-	return a.status
-}
-
 // GatewayHooks are the host callbacks. Usage events are the JS UsageEvent objects
 // (ordered keys).
 type GatewayHooks struct {
