@@ -77,12 +77,14 @@ LangString StUninstalling ${LANG_SIMPCHINESE} "正在移除 ${PRODUCT}…"
 !macroend
 
 !macro KillApp
-  DetailPrint "$(StClosing)"
-  ; 与 electron-builder 的 CHECK_APP_RUNNING 一样：只结束当前用户的 Nomi.exe。
-  ; taskkill 结束了进程才返回 0（没有匹配的进程是 128）：只在真的结束了进程时等它释放文件
-  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /F /T /IM "${EXE}" /FI "USERNAME eq %USERNAME%"`
+  ; 只结束当前用户的 Nomi.exe。不要加 /T：应用内更新时 Setup 是 Nomi 的子进程，
+  ; taskkill /T 会杀进程树并连坐自杀安装器（同 electron-builder #5445；/FI 挡不住 /T）。
+  ; 退出码 0 = 真的结束了进程（128 = 没有匹配）：仅此时提示「正在关闭」并稍等文件释放。
+  ; 首次安装 / 未在运行时不要显示「正在关闭运行中的 Nomi…」。
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /F /IM "${EXE}" /FI "USERNAME eq %USERNAME%"`
   Pop $R2
   ${If} $R2 == 0
+    DetailPrint "$(StClosing)"
     Sleep 500
   ${EndIf}
 !macroend

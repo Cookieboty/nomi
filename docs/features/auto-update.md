@@ -22,4 +22,5 @@
 - macOS 原地替换（`swap_unix.go`）：zip 解压到 Nomi.app 旁边的隐藏暂存目录，校验签名有效、Bundle ID 一致、与当前应用同一个 Team ID，
   然后由一个独立的小脚本等 Nomi 退出、把新 Nomi.app 换进原位置（换失败就恢复旧的）并重新打开。
 - Windows 以 `/S --updated --force-run` 运行 NSIS 安装器（`packaging/windows/installer.nsi`）。
+  安装器只用 `taskkill /F /IM` 结束当前用户的 `Nomi.exe`，**不要**加 `/T`（应用内更新时 Setup 是 Nomi 的子进程，`/T` 会杀进程树并连坐自杀安装器，同 electron-builder #5445）。应用侧启动 Setup 时也会放入新进程组，脱离 Nomi 进程树。
 - 代码：`apps/desktop-go/internal/core/app/updates`（`service.go` 检查时机与状态，`github.go` 下载与安装，`releasenotes.go` 更新说明）；清单由 `apps/desktop-go/packaging/update-manifest.py` 生成。发布流程见 [发布](../RELEASE.md)。
