@@ -1,5 +1,17 @@
 # @nomi-ai/contract
 
+## 0.7.0
+
+### Minor Changes
+
+- 8468513: feat(contract): add scoped conversation attachment upload, read, full ZIP archive, and cleanup procedures.
+
+### Patch Changes
+
+- 2d77716: perf(contract): add conversations.messages to APP_LARGE_RESULT_PROCEDURES for lean validation in production
+- fix(chat): import conversation ZIP archives into the project selected at the import entry point instead of losing the workspace context.
+- 869506c: feat(contract,i18n,ui): add provider balance/discovery and compaction insert procedures, locales, and brand icon updates
+
 ## 0.6.1
 
 ### Patch Changes

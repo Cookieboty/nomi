@@ -1,5 +1,12 @@
 # @nomi-ai/i18n
 
+## 0.5.2
+
+### Patch Changes
+
+- 869506c: feat(contract,i18n,ui): add provider balance/discovery and compaction insert procedures, locales, and brand icon updates
+- fix(chat): shorten the conversation import label to “Import conversation (ZIP)” and reject non-ZIP selections.
+
 ## 0.5.1
 
 ### Patch Changes
