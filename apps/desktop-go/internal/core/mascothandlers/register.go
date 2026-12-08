@@ -16,16 +16,17 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/settings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatbg"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatnav"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/mascot"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/settings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
 
@@ -41,7 +42,8 @@ type Deps struct {
 	Persona *persona.Service
 	ChatBg  *chatbg.Service
 	// ChatAssets：素材库（chatAssets.*；nil = UNAVAILABLE）
-	ChatAssets *chatassets.Library
+	ChatAssets         *chatassets.Library
+	ConversationAssets *convassets.Store
 	// Assets：当前角色包的远程素材（character.assets / ensureAssets；切到 rive 时开始准备）
 	Assets *characterassets.Service
 	// Geometry 返回外壳几何能力（外壳在 Install 之后才建，故用函数）；nil = 尚不可用
@@ -507,6 +509,11 @@ func Install(d Deps) *Controller {
 		it, err := d.ChatAssets.ImportImage(chatassets.ImportReq{Mime: in.Mime, Data: in.Data, ConversationID: convID})
 		if err != nil {
 			return gen.ChatAssetsImportOutput{}, err
+		}
+		if convID != "" && d.ConversationAssets != nil {
+			if _, _, err := d.ConversationAssets.ResolveReference(convID, it.URL); err != nil {
+				return gen.ChatAssetsImportOutputT{}, err
+			}
 		}
 		return contract.Transcode[gen.ChatAssetsImportOutputT](it)
 	})

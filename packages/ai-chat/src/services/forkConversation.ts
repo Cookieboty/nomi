@@ -184,6 +184,10 @@ export async function forkSameBackend(
       updatedAt: tab.updatedAt,
       cliSessionId: tab.cliSessionId ?? undefined,
     });
+    if (hasTransport()) {
+      await store.flush();
+      await api.conversations.attachmentsFork({ from: sourceId, to: created.id });
+    }
     store.switchTo(created.id);
     notifyConversationsChanged();
     return {
@@ -205,6 +209,29 @@ export async function forkSameBackend(
       ...(meta.reasoningEffort ? { reasoningEffort: meta.reasoningEffort } : {}),
       ...(meta.longContext ? { longContext: meta.longContext } : {}),
     });
+  }
+  if (hasTransport()) {
+    await store.flush();
+    await api.conversations.attachmentsFork({ from: sourceId, to: forked.id });
+    const copied = store.getMessages(forked.id).map((message) => ({
+      ...message,
+      content: message.content
+        .split(`chat-asset://attachments/${sourceId}/`)
+        .join(`chat-asset://attachments/${forked.id}/`),
+      ...(message.images
+        ? {
+            images: message.images.map((image) => ({
+              ...image,
+              url: image.url?.replace(
+                `chat-asset://attachments/${sourceId}/`,
+                `chat-asset://attachments/${forked.id}/`,
+              ),
+            })),
+          }
+        : {}),
+    }));
+    store.setMessages(forked.id, copied);
+    await store.flush();
   }
   if (harnessClient.available()) {
     await harnessClient.activateTab(MAIN_TAB_ID).catch(() => undefined);
@@ -261,6 +288,10 @@ export async function forkCrossBackend(
       updatedAt: tab.updatedAt,
       cliSessionId: tab.cliSessionId ?? undefined,
     });
+    if (hasTransport()) {
+      await store.flush();
+      await api.conversations.attachmentsFork({ from: sourceId, to: created.id });
+    }
     store.switchTo(created.id);
     notifyConversationsChanged();
     return {
@@ -278,6 +309,29 @@ export async function forkCrossBackend(
     messages: compact,
     ...(projectOf ? { projectId: projectOf } : {}),
   });
+  if (hasTransport()) {
+    await store.flush();
+    await api.conversations.attachmentsFork({ from: sourceId, to: forked.id });
+    const copied = store.getMessages(forked.id).map((message) => ({
+      ...message,
+      content: message.content
+        .split(`chat-asset://attachments/${sourceId}/`)
+        .join(`chat-asset://attachments/${forked.id}/`),
+      ...(message.images
+        ? {
+            images: message.images.map((image) => ({
+              ...image,
+              url: image.url?.replace(
+                `chat-asset://attachments/${sourceId}/`,
+                `chat-asset://attachments/${forked.id}/`,
+              ),
+            })),
+          }
+        : {}),
+    }));
+    store.setMessages(forked.id, copied);
+    await store.flush();
+  }
   if (harnessClient.available()) {
     await harnessClient.activateTab(MAIN_TAB_ID).catch(() => undefined);
   }

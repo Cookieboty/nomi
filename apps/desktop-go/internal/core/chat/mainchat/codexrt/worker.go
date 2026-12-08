@@ -424,7 +424,7 @@ func (w *worker) inspectItem(phase string, item drivers.Json) {
 		switch typ {
 		case "userMessage":
 			if phase == "completed" {
-				if text, ok := item.Get("text").(string); ok && text == w.active.request.Plan.Payload {
+				if text, ok := item.Get("text").(string); ok && text == w.active.request.Payload() {
 					w.active.echoed = true
 				}
 			}

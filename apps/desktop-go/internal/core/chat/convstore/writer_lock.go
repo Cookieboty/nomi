@@ -72,6 +72,9 @@ func (s *Store) lockStore() (func(), error) {
 	return func() { s.mu.Unlock(); unlock() }, nil
 }
 func (s *Store) legacyWritable(id string) error {
+	if err := s.notDeleted(id); err != nil {
+		return err
+	}
 	_, err := os.Lstat(s.managedPath(id))
 	if err == nil {
 		return ErrManaged

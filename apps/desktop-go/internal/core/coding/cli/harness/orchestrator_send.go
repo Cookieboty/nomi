@@ -268,6 +268,13 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 				o.flushChanged(*bgEff)
 			}
 		}()
+		if o.d.PrepareAttachmentPayload != nil {
+			projected, err := o.d.PrepareAttachmentPayload(id, toCli)
+			if err != nil {
+				return nil, o.turnFailed(id, current, err, modelOf, quality, startedAt)
+			}
+			toCli = projected
+		}
 		result, err := o.runTurn(currentSnap, backend, toCli, abort, normalized, stageDir, userMessageID)
 		if err == nil {
 			return o.turnOk(id, tabPtr, current, backend, runCwd, result, servedRef, stored, modelOf, quality, startedAt), nil

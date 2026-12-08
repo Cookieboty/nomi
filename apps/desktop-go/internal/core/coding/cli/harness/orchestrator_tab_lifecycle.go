@@ -441,6 +441,11 @@ func (o *Orchestrator) CreateTabWithOpts(opts CreateTabOpts) *util.Obj {
 	if recentPayload != "" {
 		o.writeRecentFile(recentPayload)
 	}
+	if o.d.BeginConversationJournal != nil {
+		if err := o.d.BeginConversationJournal(id, seeded, opts.CliSessionID == ""); err != nil {
+			o.d.Logger.Warn("conversation journal initialization failed", err)
+		}
+	}
 	o.flushChanged(eff)
 	o.prewarm(id)
 	return res

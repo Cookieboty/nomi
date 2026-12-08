@@ -5444,9 +5444,165 @@ type ConversationsAppendInput struct {
 	Max      *int64                        `json:"max,omitempty"`
 }
 
+type ConversationsAttachmentImportInput struct {
+	Id     string `json:"id"`
+	Name   string `json:"name"`
+	Data   string `json:"data"`
+	Source string `json:"source"`
+}
+
+// ConversationsAttachmentImportOutputKind 枚举：file | image
+type ConversationsAttachmentImportOutputKind = string
+
+const (
+	ConversationsAttachmentImportOutputKindFile  ConversationsAttachmentImportOutputKind = "file"
+	ConversationsAttachmentImportOutputKindImage ConversationsAttachmentImportOutputKind = "image"
+)
+
+type ConversationsAttachmentImportOutput struct {
+	Id        string                                  `json:"id"`
+	AssetId   string                                  `json:"assetId"`
+	Kind      ConversationsAttachmentImportOutputKind `json:"kind"`
+	Name      string                                  `json:"name"`
+	Mime      string                                  `json:"mime"`
+	Size      float64                                 `json:"size"`
+	Sha256    string                                  `json:"sha256"`
+	MessageId *string                                 `json:"messageId,omitempty"`
+	Source    string                                  `json:"source"`
+	CreatedAt float64                                 `json:"createdAt"`
+}
+
+type ConversationsAttachmentReadInput struct {
+	Id           string `json:"id"`
+	AttachmentId string `json:"attachmentId"`
+}
+
+// ConversationsAttachmentReadOutputAttachmentKind 枚举：file | image
+type ConversationsAttachmentReadOutputAttachmentKind = string
+
+const (
+	ConversationsAttachmentReadOutputAttachmentKindFile  ConversationsAttachmentReadOutputAttachmentKind = "file"
+	ConversationsAttachmentReadOutputAttachmentKindImage ConversationsAttachmentReadOutputAttachmentKind = "image"
+)
+
+type ConversationsAttachmentReadOutputAttachment struct {
+	Id        string                                          `json:"id"`
+	AssetId   string                                          `json:"assetId"`
+	Kind      ConversationsAttachmentReadOutputAttachmentKind `json:"kind"`
+	Name      string                                          `json:"name"`
+	Mime      string                                          `json:"mime"`
+	Size      float64                                         `json:"size"`
+	Sha256    string                                          `json:"sha256"`
+	MessageId *string                                         `json:"messageId,omitempty"`
+	Source    string                                          `json:"source"`
+	CreatedAt float64                                         `json:"createdAt"`
+}
+
+type ConversationsAttachmentReadOutput struct {
+	Attachment ConversationsAttachmentReadOutputAttachment `json:"attachment"`
+	Data       string                                      `json:"data"`
+}
+
+type ConversationsAttachmentSaveAsInput struct {
+	Id           string `json:"id"`
+	AttachmentId string `json:"attachmentId"`
+}
+
+type ConversationsAttachmentSaveAsOutput struct {
+	Ok   bool    `json:"ok"`
+	Path *string `json:"path,omitempty"`
+}
+
+type ConversationsAttachmentUploadInput struct {
+	Id       string `json:"id"`
+	UploadId string `json:"uploadId"`
+	Name     string `json:"name"`
+	Source   string `json:"source"`
+	Offset   int64  `json:"offset"`
+	Final    bool   `json:"final"`
+	Data     string `json:"data"`
+}
+
+// ConversationsAttachmentUploadOutputKind 枚举：file | image
+type ConversationsAttachmentUploadOutputKind = string
+
+const (
+	ConversationsAttachmentUploadOutputKindFile  ConversationsAttachmentUploadOutputKind = "file"
+	ConversationsAttachmentUploadOutputKindImage ConversationsAttachmentUploadOutputKind = "image"
+)
+
+type ConversationsAttachmentUploadOutput struct {
+	Id        string                                  `json:"id"`
+	AssetId   string                                  `json:"assetId"`
+	Kind      ConversationsAttachmentUploadOutputKind `json:"kind"`
+	Name      string                                  `json:"name"`
+	Mime      string                                  `json:"mime"`
+	Size      float64                                 `json:"size"`
+	Sha256    string                                  `json:"sha256"`
+	MessageId *string                                 `json:"messageId,omitempty"`
+	Source    string                                  `json:"source"`
+	CreatedAt float64                                 `json:"createdAt"`
+}
+
+type ConversationsAttachmentsInput struct {
+	Id string `json:"id"`
+}
+
+// ConversationsAttachmentsOutputItemKind 枚举：file | image
+type ConversationsAttachmentsOutputItemKind = string
+
+const (
+	ConversationsAttachmentsOutputItemKindFile  ConversationsAttachmentsOutputItemKind = "file"
+	ConversationsAttachmentsOutputItemKindImage ConversationsAttachmentsOutputItemKind = "image"
+)
+
+type ConversationsAttachmentsOutputItem struct {
+	Id        string                                 `json:"id"`
+	AssetId   string                                 `json:"assetId"`
+	Kind      ConversationsAttachmentsOutputItemKind `json:"kind"`
+	Name      string                                 `json:"name"`
+	Mime      string                                 `json:"mime"`
+	Size      float64                                `json:"size"`
+	Sha256    string                                 `json:"sha256"`
+	MessageId *string                                `json:"messageId,omitempty"`
+	Source    string                                 `json:"source"`
+	CreatedAt float64                                `json:"createdAt"`
+}
+
+type ConversationsAttachmentsForkInput struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 type ConversationsDeleteInput struct {
 	Source *string `json:"source,omitempty"`
 	Id     string  `json:"id"`
+}
+
+type ConversationsDeletionStatusInput struct {
+	Id string `json:"id"`
+}
+
+type ConversationsDeletionTasksOutputItem struct {
+	Id             string  `json:"id"`
+	Status         string  `json:"status"`
+	Removed        float64 `json:"removed"`
+	RetainedShared float64 `json:"retainedShared"`
+}
+
+type ConversationsDetachTabInput struct {
+	Id     string  `json:"id"`
+	Source *string `json:"source,omitempty"`
+}
+
+type ConversationsExportArchiveInput struct {
+	Id          string `json:"id"`
+	DefaultName string `json:"defaultName"`
+}
+
+type ConversationsExportArchiveOutput struct {
+	Ok   bool    `json:"ok"`
+	Path *string `json:"path,omitempty"`
 }
 
 // ConversationsExportFileInputFormat 枚举：md | json
@@ -5623,6 +5779,15 @@ func (x ConversationsImportOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type ConversationsImportArchiveInput struct {
+	ProjectId *string `json:"projectId,omitempty"`
+}
+
+type ConversationsImportArchiveOutput struct {
+	Ok bool    `json:"ok"`
+	Id *string `json:"id,omitempty"`
 }
 
 type ConversationsMarkMigratedInput struct {
@@ -64564,9 +64729,49 @@ type ConnectionsRemoveOutputT = bool
 type ConversationsAppendInputT = ConversationsAppendInput
 type ConversationsAppendOutputT = any
 
+// ConversationsAttachmentImportInputT 是 conversations.attachmentImport 的入参
+type ConversationsAttachmentImportInputT = ConversationsAttachmentImportInput
+type ConversationsAttachmentImportOutputT = ConversationsAttachmentImportOutput
+
+// ConversationsAttachmentReadInputT 是 conversations.attachmentRead 的入参
+type ConversationsAttachmentReadInputT = ConversationsAttachmentReadInput
+type ConversationsAttachmentReadOutputT = ConversationsAttachmentReadOutput
+
+// ConversationsAttachmentSaveAsInputT 是 conversations.attachmentSaveAs 的入参
+type ConversationsAttachmentSaveAsInputT = ConversationsAttachmentSaveAsInput
+type ConversationsAttachmentSaveAsOutputT = ConversationsAttachmentSaveAsOutput
+
+// ConversationsAttachmentUploadInputT 是 conversations.attachmentUpload 的入参
+type ConversationsAttachmentUploadInputT = ConversationsAttachmentUploadInput
+type ConversationsAttachmentUploadOutputT = *ConversationsAttachmentUploadOutput
+
+// ConversationsAttachmentsInputT 是 conversations.attachments 的入参
+type ConversationsAttachmentsInputT = ConversationsAttachmentsInput
+type ConversationsAttachmentsOutputT = []ConversationsAttachmentsOutputItem
+
+// ConversationsAttachmentsForkInputT 是 conversations.attachmentsFork 的入参
+type ConversationsAttachmentsForkInputT = ConversationsAttachmentsForkInput
+type ConversationsAttachmentsForkOutputT = any
+
 // ConversationsDeleteInputT 是 conversations.delete 的入参
 type ConversationsDeleteInputT = ConversationsDeleteInput
 type ConversationsDeleteOutputT = any
+
+// ConversationsDeletionStatusInputT 是 conversations.deletionStatus 的入参
+type ConversationsDeletionStatusInputT = ConversationsDeletionStatusInput
+type ConversationsDeletionStatusOutputT = string
+
+// ConversationsDeletionTasksInputT 是 conversations.deletionTasks 的入参
+type ConversationsDeletionTasksInputT = any
+type ConversationsDeletionTasksOutputT = []ConversationsDeletionTasksOutputItem
+
+// ConversationsDetachTabInputT 是 conversations.detachTab 的入参
+type ConversationsDetachTabInputT = ConversationsDetachTabInput
+type ConversationsDetachTabOutputT = any
+
+// ConversationsExportArchiveInputT 是 conversations.exportArchive 的入参
+type ConversationsExportArchiveInputT = ConversationsExportArchiveInput
+type ConversationsExportArchiveOutputT = ConversationsExportArchiveOutput
 
 // ConversationsExportFileInputT 是 conversations.exportFile 的入参
 type ConversationsExportFileInputT = ConversationsExportFileInput
@@ -64575,6 +64780,10 @@ type ConversationsExportFileOutputT = ConversationsExportFileOutput
 // ConversationsImportInputT 是 conversations.import 的入参
 type ConversationsImportInputT = ConversationsImportInput
 type ConversationsImportOutputT = ConversationsImportOutput
+
+// ConversationsImportArchiveInputT 是 conversations.importArchive 的入参
+type ConversationsImportArchiveInputT = ConversationsImportArchiveInput
+type ConversationsImportArchiveOutputT = ConversationsImportArchiveOutput
 
 // ConversationsMarkMigratedInputT 是 conversations.markMigrated 的入参
 type ConversationsMarkMigratedInputT = ConversationsMarkMigratedInput

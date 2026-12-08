@@ -16,6 +16,8 @@ import (
 )
 
 // OnConversationDeleted：会话删掉时收起还挂着的提问、中止这一轮（main 里接上）
+var OnConversationResourcesDeleted func(string) error
+
 var OnConversationDeleted func(id string)
 
 // ConversationWrites 记会话写入的进行情况：退出前（宿主的 OnShutdown）用 WaitIdle 等对话窗口排着的
@@ -313,6 +315,9 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		if err != nil {
 			return nil, badInput(err)
 		}
+		if err := s.RestoreNativeAttachments(meta); err != nil {
+			return nil, fail(err)
+		}
 		id, err := s.Put(meta, msgs, in.Preview)
 		if err != nil {
 			return nil, fail(err)
@@ -323,17 +328,40 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 	contract.CallTyped(r, gen.ProcConversationsDelete, func(_ context.Context, _ contract.Caller, in gen.ConversationsDeleteInputT) (gen.ConversationsDeleteOutputT, error) {
 		w.begin()
 		defer w.end()
-		err := s.Delete(in.Id)
-		if errors.Is(err, convstore.ErrManaged) && len(runtimes) > 0 {
-			err = runtimes[0].Delete(in.Id)
-			if err != nil {
-				return nil, runtimeFail(err)
-			}
-		} else if err != nil {
+		if err := s.ReconcileLegacyImages(); err != nil {
 			return nil, fail(err)
 		}
+		if err := s.BeginDelete(in.Id); err != nil {
+			return nil, fail(err)
+		}
+		emit(strVal(in.Source), true, in.Id)
 		if OnConversationDeleted != nil {
 			OnConversationDeleted(in.Id)
+		}
+		// The asset fence also rejects late uploads and generated-image callbacks.
+		result, err := s.Assets().Delete(in.Id)
+		if recordErr := s.RecordAssetCleanup(in.Id, result); recordErr != nil {
+			return nil, fail(recordErr)
+		}
+		if err != nil {
+			return nil, fail(err)
+		}
+		if len(runtimes) > 0 {
+			err := runtimes[0].Delete(in.Id)
+			if err != nil && !errors.Is(err, convstore.ErrNotFound) && !errors.Is(err, convstore.ErrDeleted) {
+				return nil, runtimeFail(err)
+			}
+		}
+		if err := s.PurgeDeleted(in.Id); err != nil {
+			return nil, fail(err)
+		}
+		if OnConversationResourcesDeleted != nil {
+			if err := OnConversationResourcesDeleted(in.Id); err != nil {
+				return nil, fail(err)
+			}
+		}
+		if err := s.FinishDelete(in.Id); err != nil {
+			return nil, fail(err)
 		}
 		emit(strVal(in.Source), true, in.Id)
 		return nil, nil

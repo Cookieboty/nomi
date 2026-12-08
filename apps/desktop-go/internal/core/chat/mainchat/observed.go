@@ -13,9 +13,11 @@ const streamNotifyInterval = 50 * time.Millisecond
 
 type observedRuntime struct {
 	cr.Runtime
-	notify       func()
-	streamNotify func()
-	onCompleted  func(cr.Event)
+	notify         func()
+	streamNotify   func()
+	onCompleted    func(cr.Event)
+	preparePayload func(string) (string, error)
+	prepareImages  func([]string) ([]string, error)
 
 	mu         sync.Mutex
 	lastStream time.Time
@@ -24,6 +26,20 @@ type observedRuntime struct {
 }
 
 func (o *observedRuntime) Start(ctx context.Context, request cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
+	if o.preparePayload != nil {
+		payload, err := o.preparePayload(request.Plan.Payload)
+		if err != nil {
+			return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: err.Error()}
+		}
+		request.WirePayload = &payload
+	}
+	if o.prepareImages != nil {
+		images, err := o.prepareImages(request.Images)
+		if err != nil {
+			return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: err.Error()}
+		}
+		request.Images = images
+	}
 	res := o.Runtime.Start(ctx, request, func(e cr.Event) error {
 		err := accept(e)
 		if err == nil {

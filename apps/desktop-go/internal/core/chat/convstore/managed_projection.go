@@ -2,6 +2,7 @@ package convstore
 
 import (
 	"encoding/json"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,19 @@ func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
 		obj["id"], _ = json.Marshal(e.ID)
 		obj["role"], _ = json.Marshal(e.Role)
 		obj["content"], _ = json.Marshal(e.Text)
+		if len(e.Images) > 0 {
+			images := []map[string]any{}
+			for _, ref := range e.Images {
+				if strings.HasPrefix(ref, "conversation-attachment:") {
+					id := strings.TrimPrefix(ref, "conversation-attachment:")
+					url := convassets.URL(d.State.ConversationID, id)
+					images = append(images, map[string]any{"url": url, "thumb": url, "width": 0, "height": 0})
+				}
+			}
+			if len(images) > 0 {
+				obj["images"], _ = json.Marshal(images)
+			}
+		}
 		if e.Timestamp != 0 {
 			obj["timestamp"], _ = json.Marshal(e.Timestamp)
 		}
@@ -374,7 +388,7 @@ func (s *Store) overlayManaged(st *State) error {
 			return err
 		}
 		id := sum.id
-		if sum.deleted {
+		if sum.deleted || s.notDeleted(id) != nil {
 			kept := st.Conversations[:0]
 			for _, m := range st.Conversations {
 				if metaID(m) != id {

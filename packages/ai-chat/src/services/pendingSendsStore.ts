@@ -16,7 +16,7 @@
  * 不当成没发出去的话（再次发送会把同一句话发两遍）。
  */
 import type { IPCClient } from '../types/ipc';
-import type { PendingSend } from '../utils/pendingSends';
+import type { PendingImage, PendingSend } from '../utils/pendingSends';
 
 import type { ConversationStore } from './conversationStore';
 
@@ -33,6 +33,7 @@ export interface StoredPendingSend {
    * 只要入队时带图，写盘即标「附件缺失」，重启恢复后暂停自动发出，避免把残缺话语当原消息发送。
    */
   attachmentsMissing?: true;
+  images?: PendingImage[];
   /** 仅贴图片、用户未写文字时入队：落盘正文为空，撤回时不把系统默认提示句回填到输入框 */
   imageOnly?: true;
 }
@@ -102,9 +103,20 @@ export function storedPendingSends(
   const out: StoredPendingSend[] = [];
   for (const i of items) {
     const rawText = i.text.trim();
-    const missing = Boolean(i.images?.length || i.attachmentsMissing);
+    const persistentImages = (i.images ?? [])
+      .filter((image) => image.attachmentId && /^[a-f0-9]{24}$/.test(image.attachmentId))
+      .map((image) => ({
+        attachmentId: image.attachmentId,
+        mime: image.mime,
+        data: `conversation-attachment:${image.attachmentId}`,
+        ...(image.width !== undefined ? { width: image.width } : {}),
+        ...(image.height !== undefined ? { height: image.height } : {}),
+      }));
+    const missing = Boolean(
+      i.attachmentsMissing || (i.images?.length && persistentImages.length !== i.images.length),
+    );
     const isImageOnly = Boolean(i.imageOnly || (!rawText && missing));
-    if (!rawText && !missing) continue;
+    if (!rawText && !missing && !persistentImages.length) continue;
     const text = isImageOnly
       ? ''
       : rawText.length > STORED_PENDING_TEXT_MAX
@@ -116,6 +128,7 @@ export function storedPendingSends(
       text,
       mode: i.mode,
       ...pickKb(i),
+      ...(persistentImages.length ? { images: persistentImages } : {}),
       ...(old?.sent && old.text === text ? { sent: true as const } : {}),
       ...(missing ? { attachmentsMissing: true as const } : {}),
       ...(isImageOnly && missing ? { imageOnly: true as const } : {}),
@@ -133,13 +146,36 @@ export function readStoredPendingSends(raw: unknown): StoredPendingSend[] {
     if (!v || typeof v !== 'object') continue;
     const r = v as Record<string, unknown>;
     if (typeof r.id !== 'string' || !r.id || typeof r.text !== 'string') continue;
-    const missing = r.attachmentsMissing === true;
+    const images = Array.isArray(r.images)
+      ? r.images.flatMap((raw) => {
+          if (!raw || typeof raw !== 'object') return [];
+          const im = raw as Record<string, unknown>;
+          if (
+            typeof im.attachmentId !== 'string' ||
+            !/^[a-f0-9]{24}$/.test(im.attachmentId) ||
+            typeof im.mime !== 'string' ||
+            !/^image\/(png|jpeg|gif|webp)$/.test(im.mime)
+          )
+            return [];
+          return [
+            {
+              attachmentId: im.attachmentId,
+              mime: im.mime,
+              data: `conversation-attachment:${im.attachmentId}`,
+            },
+          ];
+        })
+      : [];
+    const missing =
+      r.attachmentsMissing === true ||
+      (Array.isArray(r.images) && images.length !== r.images.length);
     const imageOnly = r.imageOnly === true;
-    if (!r.text.trim() && !missing) continue;
+    if (!r.text.trim() && !missing && !images.length) continue;
     out.push({
       id: r.id,
       text: r.text,
       mode: r.mode === 'steer' ? 'steer' : 'queue',
+      ...(images.length ? { images } : {}),
       ...(r.kb === true ? { kb: true } : {}),
       ...(r.sent === true ? { sent: true } : {}),
       ...(missing ? { attachmentsMissing: true } : {}),

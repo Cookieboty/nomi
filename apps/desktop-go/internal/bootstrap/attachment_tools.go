@@ -1,0 +1,108 @@
+package bootstrap
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+)
+
+// Attachment paths use the same live project/granted-directory policy as fs_read_text.
+// Never derive filesystem authority from message text, exports or a model's cwd.
+func attachmentToolOptions(userData string, d *desktop.Service) convassets.ToolOptions {
+	return convassets.ToolOptions{ReadPath: func(ctx context.Context, ec tools.ExecContext, path string) (string, []byte, error) {
+		if d == nil || d.Broker == nil {
+			return "", nil, errors.New("permission_denied")
+		}
+		meta, ok, err := convstore.New(userData).ConversationMeta(ec.ConversationID)
+		if err != nil || !ok {
+			return "", nil, convassets.ErrNotFound
+		}
+		var m struct {
+			ProjectID string `json:"projectId"`
+		}
+		if err = json.Unmarshal(meta, &m); err != nil {
+			return "", nil, err
+		}
+		ws := d.Broker.WorkspaceOf(m.ProjectID)
+		g := d.Broker.Guard(path, "read", false)
+		if !ws.Empty() {
+			g, _ = d.Broker.GuardWorkspaceOrGranted(ws, path, "read", false)
+		}
+		if !g.OK || !d.Broker.WithinTaskPaths(ctx, g.Real) {
+			return "", nil, errors.New("permission_denied")
+		}
+		if err = tools.CheckDataSend(ctx, ec.Provider); err != nil {
+			return "", nil, err
+		}
+		f, err := os.Open(g.Real)
+		if err != nil {
+			return "", nil, err
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return "", nil, err
+		}
+		ls, err := os.Lstat(g.Real)
+		if err != nil {
+			return "", nil, err
+		}
+		if !st.Mode().IsRegular() || ls.Mode()&os.ModeSymlink != 0 || !os.SameFile(st, ls) || st.Size() > convassets.MaxBytes {
+			return "", nil, convassets.ErrIntegrity
+		}
+		b := make([]byte, st.Size())
+		if _, err = io.ReadFull(f, b); err != nil {
+			return "", nil, err
+		}
+		return filepath.Base(g.Real), b, ctx.Err()
+	}}
+}
+
+// Adapt storage ownership to the existing filesystem tools. No parser, paging
+// format or new model-facing read tool is introduced here.
+func conversationFiles(userData string, store *convassets.Store) *igtools.ConversationFiles {
+	return &igtools.ConversationFiles{
+		List: func(ctx context.Context, ec tools.ExecContext) ([]igtools.ConversationFile, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			rows, err := convstore.New(userData).Messages(ec.ConversationID, 0)
+			if err != nil {
+				return nil, err
+			}
+			if err = store.AssociateMessages(ec.ConversationID, rows); err != nil {
+				return nil, err
+			}
+			refs, err := store.List(ec.ConversationID)
+			if err != nil {
+				return nil, err
+			}
+			files := make([]igtools.ConversationFile, 0, len(refs))
+			for _, a := range refs {
+				files = append(files, igtools.ConversationFile{Path: "attachment:" + a.ID, Name: a.Name, ID: a.ID, Kind: a.Kind, MIME: a.MIME, Source: a.Source, MessageID: a.MessageID, Size: a.Size, CreatedAt: a.CreatedAt})
+			}
+			return files, ctx.Err()
+		},
+		Resolve: func(ctx context.Context, ec tools.ExecContext, ref string) (igtools.ReadFile, bool, error) {
+			a, path, handled, err := store.FilePath(ec.ConversationID, ref)
+			if !handled || err != nil {
+				return igtools.ReadFile{}, handled, err
+			}
+			return igtools.ReadFile{Path: path, Reference: "attachment:" + a.ID, Verify: func() error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				return store.VerifyFile(ec.ConversationID, a.ID, path)
+			}}, true, nil
+		},
+	}
+}

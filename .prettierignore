@@ -28,3 +28,6 @@ apps/desktop-go/internal/core/coding/terminal/nomi-runner.cjs
 scripts/parity/**
 scripts/go-pdfjs/**
 scripts/go-contract/gen.mjs
+
+# 插件 seed 由 JSON.stringify 生成，校验要求与生成器字节一致
+apps/desktop-go/internal/core/intelligence/extensions/plugins/seed_catalog.json

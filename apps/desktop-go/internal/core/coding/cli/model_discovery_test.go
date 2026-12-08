@@ -18,6 +18,7 @@ type fakeStdin struct {
 	onWrite func(chunk string)
 	onEnd   func()
 	closed  bool
+	tail    chan struct{}
 }
 
 func (s *fakeStdin) Writable() bool {
@@ -28,15 +29,25 @@ func (s *fakeStdin) Writable() bool {
 
 func (s *fakeStdin) Write(chunk string) bool {
 	s.mu.Lock()
-	closed := s.closed
-	cb := s.onWrite
-	s.mu.Unlock()
-	if closed {
+	if s.closed {
+		s.mu.Unlock()
 		return false
 	}
-	if cb != nil {
-		go cb(chunk)
-	}
+	cb, previous := s.onWrite, s.tail
+	next := make(chan struct{})
+	s.tail = next
+	s.mu.Unlock()
+	// Real stdin preserves write order. Independent goroutines did not, causing
+	// initialized to arrive after model/list and producing a flaky false failure.
+	go func() {
+		if previous != nil {
+			<-previous
+		}
+		defer close(next)
+		if cb != nil {
+			cb(chunk)
+		}
+	}()
 	return true
 }
 

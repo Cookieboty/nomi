@@ -1,5 +1,5 @@
 /**
- * 导出对话弹窗：选择 Markdown / JSON 格式及附加信息开关。
+ * 导出对话弹窗：选择 Markdown / JSON 普通导出或包含全部原件的 ZIP 归档。
  */
 import { Button, Icon, Modal, t, useLocale } from '@nomi-ai/ui';
 import {
@@ -34,7 +34,7 @@ function readPrefs(): ExportPrefs {
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<ExportPrefs>;
     return {
-      format: parsed.format === 'json' ? 'json' : 'md',
+      format: parsed.format === 'zip' ? 'zip' : parsed.format === 'json' ? 'json' : 'md',
       includeTrace: Boolean(parsed.includeTrace),
       includeMeta: parsed.includeMeta !== false,
     };
@@ -102,12 +102,12 @@ export const ExportConversationDialog: React.FC<{
   return (
     <Modal
       open
-      onClose={busy ? () => undefined : onClose}
+      onClose={onClose}
       title={t('ui.cli-monitor.export-conversation')}
       data-testid="export-conversation-dialog"
       footer={
         <div className={styles.actions}>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose}>
             {t('ui.foundation.cancel')}
           </Button>
           <Button
@@ -131,13 +131,14 @@ export const ExportConversationDialog: React.FC<{
       >
         {option('md', 'Markdown (.md)', t('ui.cli-monitor.export-format-md-desc'), FileText)}
         {option('json', 'JSON (.json)', t('ui.cli-monitor.export-format-json-desc'), Braces)}
+        {option('zip', t('ui.attachments.full-zip'), t('ui.attachments.full-zip-desc'), Braces)}
       </div>
       <div className={styles.options}>
         <label className={styles.optionRow}>
           <input
             type="checkbox"
             checked={prefs.includeTrace}
-            disabled={busy}
+            disabled={busy || prefs.format === 'zip'}
             data-testid="export-include-trace"
             onChange={(e) => update({ includeTrace: e.target.checked })}
           />
@@ -147,7 +148,7 @@ export const ExportConversationDialog: React.FC<{
           <input
             type="checkbox"
             checked={prefs.includeMeta}
-            disabled={busy}
+            disabled={busy || prefs.format === 'zip'}
             data-testid="export-include-meta"
             onChange={(e) => update({ includeMeta: e.target.checked })}
           />

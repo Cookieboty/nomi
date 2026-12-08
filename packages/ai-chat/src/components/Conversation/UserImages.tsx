@@ -34,6 +34,7 @@ export const UserImages: React.FC<{ images: Img[] }> = ({ images }) => {
   const [note, setNote] = useState('');
   const { fillComposer } = useChangesUi();
   const file = open?.url ? assetFileOf(open.url) : null;
+  const attachment = open?.url?.match(/^chat-asset:\/\/attachments\/([^/]+)\/([a-f0-9]{24})$/);
   const src = open ? (open.url ? hostAssetUrl(open.url) : open.thumb) : '';
   const close = () => {
     setIndex(null);
@@ -95,15 +96,20 @@ export const UserImages: React.FC<{ images: Img[] }> = ({ images }) => {
             )
           }
           download={
-            file ? (
+            file || attachment ? (
               <button
                 type="button"
                 aria-label={t('ui.knowledge-local.download')}
                 data-testid="image-lightbox-download"
                 onClick={() =>
-                  void api.chatAssets
-                    .saveAs({ file })
-                    .catch((error: unknown) => setNote(String(error)))
+                  void (
+                    attachment
+                      ? api.conversations.attachmentSaveAs({
+                          id: attachment[1]!,
+                          attachmentId: attachment[2]!,
+                        })
+                      : api.chatAssets.saveAs({ file: file! })
+                  ).catch((error: unknown) => setNote(String(error)))
                 }
               >
                 <Icon icon={Download} size={16} />

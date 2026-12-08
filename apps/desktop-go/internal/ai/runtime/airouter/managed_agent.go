@@ -120,7 +120,7 @@ func (m *managedAgent) Capabilities() cr.Capabilities {
 			Memory:      cr.BridgeState{Status: "native", Detail: "Nomi conversation memory remains enabled"},
 			Knowledge:   cr.BridgeState{Status: "native", Detail: "Nomi knowledge base retrieval remains enabled"},
 			Skills:      cr.BridgeState{Status: "native", Detail: "Configured Nomi skills remain enabled"},
-			Attachments: cr.BridgeState{Status: "bridged", Detail: "Current-turn image attachments supported; historical images do not migrate across backends"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "Immutable conversation images; active history is resent, compacted originals remain available through attachment tools"},
 		},
 	}
 }
@@ -190,7 +190,18 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 			extra["contextTokens"] = *liveCfg.ContextTokens
 		}
 		userMsg := map[string]any{"role": "user", "content": r.Plan.Payload}
-		if imgs := decodeManagedImages(r.Images); len(imgs) > 0 {
+		imgs := decodeManagedImages(r.Images)
+		if m.h.o.ActiveImages != nil {
+			active, err := m.h.o.ActiveImages(m.convID)
+			if err != nil {
+				e := event(cr.EventFailed)
+				e.Detail = err.Error()
+				_ = accept(e)
+				return
+			}
+			imgs = mergeManagedImages(active, imgs)
+		}
+		if len(imgs) > 0 {
 			userMsg["images"] = imgs
 		}
 		options := map[string]any{
@@ -569,6 +580,10 @@ func decodeManagedImages(raw []string) []blm.ChatImage {
 	out := make([]blm.ChatImage, 0, len(raw))
 	for _, entry := range raw {
 		s := strings.TrimSpace(entry)
+		if strings.HasPrefix(s, "conversation-attachment:") {
+			out = append(out, blm.ChatImage{Mime: "image/jpeg", Data: s})
+			continue
+		}
 		if strings.HasPrefix(s, "{") {
 			var img blm.ChatImage
 			if json.Unmarshal([]byte(s), &img) == nil && img.Mime != "" && img.Data != nil {

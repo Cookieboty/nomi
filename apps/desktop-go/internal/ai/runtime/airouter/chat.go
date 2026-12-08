@@ -27,6 +27,7 @@ type Logger interface{ Warn(msg string, data ...any) }
 
 // Options = AiRouterOptions（chat 部分）
 type Options struct {
+	ActiveImages           func(string) ([]blm.ChatImage, error)
 	Chat                   *facade.Chat
 	Logger                 Logger
 	PrepareChat            PrepareChat

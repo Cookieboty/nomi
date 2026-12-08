@@ -26,6 +26,7 @@ import { z } from 'zod';
 import type { EventMap, ProcedureMap } from '../contract';
 
 import * as BW from './shell/browserWindow';
+import { conversationAttachmentProcedures } from './shell/conversationAttachments';
 import { managedConversationProcedures, RuntimeState } from './shell/managedConversations';
 import * as S from './shell/schemas';
 import * as ST from './shell/sideTerminal';
@@ -39,6 +40,7 @@ const CHAT_AND_SETTINGS = ['chat', 'settings'] as const;
 
 export const shellProcedures = {
   ...managedConversationProcedures,
+  ...conversationAttachmentProcedures,
   // ---- theme（ThemeService）----
   'theme.get': { kind: 'query', input: v, output: S.ThemeState },
   'theme.set': { kind: 'mutation', input: S.ThemeSetInput, output: S.ThemeState },

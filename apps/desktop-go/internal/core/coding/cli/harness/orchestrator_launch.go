@@ -623,7 +623,11 @@ func (o *Orchestrator) prewarm(id string) {
 				var ua *acpUnavailableError
 				if errors.As(err, &ua) {
 					o.mu.Lock()
-					o.live.grokAcpUnavailable = true
+					// Closing/replacing an empty prewarmed tab can terminate startup.
+					// That is not evidence that ACP is unavailable for every other tab.
+					if !o.disposed && o.tabLocked(id) != nil {
+						o.live.grokAcpUnavailable = true
+					}
 					o.mu.Unlock()
 				}
 				o.d.Logger.Info("harness acp prewarm skipped", util.NewObj("backend", backend, "error", jsErrString(err)))

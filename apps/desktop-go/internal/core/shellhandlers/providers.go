@@ -152,33 +152,39 @@ func NewProviderService(box SecretBoxLike, env map[string]string, onCall func(an
 }
 
 // NewProviderRuntime：同 NewProviderService，并返回 registry（chat procs 用）
-func NewProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteFunc) (*providers.Service, *providers.RoutedLLMRegistry) {
+func NewProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteFunc, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
 	var gw providers.GatewayRoute
 	if nomiRoute != nil {
 		gw = gatewayRoute{f: nomiRoute}
 	}
-	return newProviderRuntime(box, env, onCall, gw)
+	return newProviderRuntime(box, env, onCall, gw, configure...)
 }
 
 // NewProviderRuntimeWithReason：同 NewProviderRuntime，支持返回网关路由失败的具体原因
-func NewProviderRuntimeWithReason(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteWithReasonFunc) (*providers.Service, *providers.RoutedLLMRegistry) {
+func NewProviderRuntimeWithReason(box SecretBoxLike, env map[string]string, onCall func(any), nomiRoute NomiRouteWithReasonFunc, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
 	var gw providers.GatewayRoute
 	if nomiRoute != nil {
 		gw = gatewayRoute{fReason: nomiRoute}
 	}
-	return newProviderRuntime(box, env, onCall, gw)
+	return newProviderRuntime(box, env, onCall, gw, configure...)
 }
 
-func newProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), gw providers.GatewayRoute) (*providers.Service, *providers.RoutedLLMRegistry) {
+func newProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(any), gw providers.GatewayRoute, configure ...func(*aisdk.Options)) (*providers.Service, *providers.RoutedLLMRegistry) {
 	var cipher providers.SecretCipher = providers.PlaintextCipher
 	if box != nil {
 		cipher = providers.CreateSafeStorageCipher(secretBoxStorage{box})
 	}
 	store := providers.NewStore(providers.StoreOptions{Cipher: cipher, OnCall: onCall})
+	factory := func(opts aisdk.Options) (blm.LLMProvider, error) {
+		for _, modify := range configure {
+			modify(&opts)
+		}
+		return aisdk.NewProvider(opts, nil)
+	}
 	entries := runtimeEntries(env)
 	var envProviders []blm.LLMProvider
 	for _, e := range entries {
-		p, err := aisdk.NewProvider(aisdk.EnvProviderConfig(e), nil)
+		p, err := factory(aisdk.EnvProviderConfig(e))
 		if err != nil {
 			log.Printf("[ai-runtime] register provider failed: %s %v", e.ID, err)
 			continue
@@ -187,6 +193,7 @@ func newProviderRuntime(box SecretBoxLike, env map[string]string, onCall func(an
 	}
 	registry := providers.NewRoutedLLMRegistry(providers.RoutedRegistryOptions{
 		Store:        store,
+		Factory:      factory,
 		EnvProviders: envProviders,
 		Gateway:      gw,
 		OverrideID:   runtimeOverride(env),

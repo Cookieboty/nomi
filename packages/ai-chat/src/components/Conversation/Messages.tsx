@@ -384,7 +384,13 @@ export const UserMessage = memo(function UserMessage({
   useLocale();
   // 文件附件块从正文里拆出来画成卡片；编辑只改文字，重发时附件原样带上
   const { text: bodyText, files } = useMemo(
-    () => splitFileAttachments(message.text),
+    () =>
+      splitFileAttachments(
+        message.text.replace(
+          /\n*\[Original image attachments — use view_image with attachment_id: [^\]]*\]/g,
+          '',
+        ),
+      ),
     [message.text],
   );
   const [editing, setEditing] = useState(false);

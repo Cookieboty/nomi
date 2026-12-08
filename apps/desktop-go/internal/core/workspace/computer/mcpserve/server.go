@@ -460,7 +460,7 @@ func (s *Server) handle(sess *session, req rpcReq) (any, *rpcErr) {
 			return toolResult(u.NewObj("ok", false, "error", u.NewObj("code", "stopped",
 				"message", "用户按了紧急停止：这一轮不要再操作桌面，停下来等用户的新指示")), true), nil
 		}
-		out, err := def.Execute(ctx, in, tools.ExecContext{ToolCallID: "mcp-" + randHex(6)})
+		out, err := def.Execute(ctx, in, tools.ExecContext{ToolCallID: "mcp-" + randHex(6), ConversationID: tools.ConversationFrom(ctx)})
 		s.mu.Lock()
 		sess.inflight--
 		sess.lastCall = time.Now()
@@ -477,6 +477,11 @@ func (s *Server) handle(sess *session, req rpcReq) (any, *rpcErr) {
 	return nil, &rpcErr{-32601, "method not found: " + req.Method}
 }
 
+type ContentResult struct{ Content []any }
+
 func toolResult(v any, isErr bool) map[string]any {
+	if content, ok := v.(ContentResult); ok {
+		return map[string]any{"content": content.Content, "isError": isErr}
+	}
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": u.Stringify(v)}}, "isError": isErr}
 }

@@ -12,16 +12,18 @@ import (
 
 // Options：AiSdkLlmProviderOptions 中与配置相关的字段（指针 = 可为 undefined）
 type Options struct {
-	ID             string
-	Protocol       string
-	BaseURL        string
-	FullURL        *bool
-	APIKey         string
-	DefaultModel   string
-	RequiresAPIKey *bool
-	ModelMap       []any
-	Thinking       *bool
-	UserAgent      string
+	ResolveAttachment AttachmentResolver
+	ImageCapability   func(model string) *bool
+	ID                string
+	Protocol          string
+	BaseURL           string
+	FullURL           *bool
+	APIKey            string
+	DefaultModel      string
+	RequiresAPIKey    *bool
+	ModelMap          []any
+	Thinking          *bool
+	UserAgent         string
 	// ExactUserAgent：在不改变自定义 UserAgent / Headers 的前提下覆盖最终 HTTP User-Agent（不附带 ai-sdk 后缀）
 	ExactUserAgent string
 	Headers        any
