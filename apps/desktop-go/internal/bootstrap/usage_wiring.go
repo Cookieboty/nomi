@@ -73,6 +73,14 @@ func usageLongContextPrice(model string) *usage.LongContextPriceInfo {
 	return nil
 }
 
+// usageTodayGatewayRequests = 今日经由本机网关转发的请求数（晚绑定读取）
+func usageTodayGatewayRequests() int {
+	if s := usageRef.Load(); s != nil {
+		return s.TodayGatewayRequests()
+	}
+	return 0
+}
+
 // usageForgetAccountQuota = accounts.onDefaultChanged 里的 usage.forgetAccountQuota(kind)（持锁调用）
 func usageForgetAccountQuota(kind string) {
 	if s := usageRef.Load(); s != nil {

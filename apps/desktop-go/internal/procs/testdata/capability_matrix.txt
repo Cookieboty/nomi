@@ -2,7 +2,7 @@
 # 列：状态(IMPL=已注册处理器 / STUB=procs.Install 补的 UNAVAILABLE 桩)  kind  过程名。
 # 规则：STUB 集合只减不增（shrink-only）；新增契约过程必须在 Go 端实现，禁止新增桩。
 # 更新：go test ./internal/procs/ -run TestCapabilityMatrix -update
-# 合计 568：已实现 568，桩 0。
+# 合计 574：已实现 574，桩 0。
 
 [agents] 已实现 3 / 桩 0
 IMPL	mutation	agents.scan
@@ -143,7 +143,7 @@ IMPL	query	connections.list
 IMPL	mutation	connections.rebind
 IMPL	mutation	connections.remove
 
-[conversations] 已实现 24 / 桩 0
+[conversations] 已实现 26 / 桩 0
 IMPL	mutation	conversations.append
 IMPL	mutation	conversations.delete
 IMPL	mutation	conversations.exportFile
@@ -151,6 +151,7 @@ IMPL	mutation	conversations.import
 IMPL	mutation	conversations.markMigrated
 IMPL	query	conversations.messages
 IMPL	mutation	conversations.put
+IMPL	mutation	conversations.removeMessage
 IMPL	mutation	conversations.replace
 IMPL	mutation	conversations.runtimeAdopt
 IMPL	mutation	conversations.runtimeApprove
@@ -168,6 +169,7 @@ IMPL	mutation	conversations.runtimeSwitch
 IMPL	mutation	conversations.runtimeUpdateMeta
 IMPL	mutation	conversations.setPointers
 IMPL	query	conversations.state
+IMPL	mutation	conversations.upsertMessage
 
 [delegate] 已实现 6 / 桩 0
 IMPL	mutation	delegate.clearPin
@@ -249,11 +251,13 @@ IMPL	mutation	fleet.setAutoPause
 IMPL	mutation	fleet.setPolicy
 IMPL	query	fleet.state
 
-[gateway] 已实现 24 / 桩 0
+[gateway] 已实现 28 / 桩 0
 IMPL	query	gateway.catalogModels
 IMPL	mutation	gateway.clearLearned
 IMPL	mutation	gateway.confirmPrivateHost
 IMPL	mutation	gateway.detect
+IMPL	query	gateway.discoverProviders
+IMPL	mutation	gateway.importDiscovered
 IMPL	query	gateway.nomiContext
 IMPL	mutation	gateway.privacyAddAllow
 IMPL	mutation	gateway.privacyAddSecret
@@ -263,6 +267,7 @@ IMPL	query	gateway.privacyPreview
 IMPL	mutation	gateway.privacyRemoveAllow
 IMPL	mutation	gateway.privacyRemoveSecret
 IMPL	mutation	gateway.privacySetAction
+IMPL	mutation	gateway.refreshBalances
 IMPL	mutation	gateway.removeProvider
 IMPL	mutation	gateway.reorderProviders
 IMPL	mutation	gateway.resetToken
@@ -273,6 +278,7 @@ IMPL	mutation	gateway.setProviderEnabled
 IMPL	query	gateway.state
 IMPL	mutation	gateway.terminalSet
 IMPL	query	gateway.terminalState
+IMPL	mutation	gateway.testBalance
 IMPL	mutation	gateway.upsertProvider
 
 [harness] 已实现 74 / 桩 0

@@ -134,15 +134,22 @@ func (s *Service) ImportLinkedProvider(p providerlink.Provider) (*u.Obj, bool, e
 				urls.Set(w, v)
 			}
 		}
-		view, err := s.UpsertProvider(u.NewObj(
+		in := u.NewObj(
 			"name", p.Name,
 			"urls", urls,
 			"newKeys", []any{u.NewObj("value", p.Key)},
 			"models", modelObjs(p.Models),
-		))
+		)
+		if len(p.Balance) > 0 {
+			in.Set("balance", p.Balance)
+		}
+		view, err := s.UpsertProvider(in)
 		return view, false, err
 	}
 	in := u.NewObj("id", prevID, "name", prevName, "urls", urls, "models", models)
+	if len(p.Balance) > 0 {
+		in.Set("balance", p.Balance)
+	}
 	if models == nil {
 		in.Set("models", []any{})
 	}

@@ -38,6 +38,22 @@ func TestSlimMessagesForViewFullPassthrough(t *testing.T) {
 	}
 }
 
+func TestSlimMessagesForViewFullPrunesStepsBeforeLastValidCompaction(t *testing.T) {
+	raw := []json.RawMessage{
+		json.RawMessage(`{"id":"a1","role":"assistant","content":"old","steps":"old-steps"}`),
+		json.RawMessage(`{"id":"c1","role":"assistant","origin":"compaction","content":"summary ok"}`),
+		json.RawMessage(`{"id":"c2","role":"assistant","origin":"compaction","content":"","error":"failed"}`),
+		json.RawMessage(`{"id":"a2","role":"assistant","content":"new","steps":"keep-steps"}`),
+	}
+	out := slimMessagesForView(raw, "full")
+	if strings.Contains(string(out[0]), `"steps"`) {
+		t.Fatalf("expected steps before last valid compaction to be pruned, got %s", out[0])
+	}
+	if !strings.Contains(string(out[3]), `"steps":"keep-steps"`) {
+		t.Fatalf("expected steps after last valid compaction to remain, got %s", out[3])
+	}
+}
+
 func TestFitMessageBytesDropsFromHead(t *testing.T) {
 	msgs := []json.RawMessage{
 		json.RawMessage(`{"id":"1","content":"` + strings.Repeat("a", 100) + `"}`),

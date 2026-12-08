@@ -5,6 +5,11 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **contract,i18n,ui:** add provider balance/discovery and compaction insert procedures, locales, and brand icon updates (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+- **models,chat,desktop-go:** add provider balance query and local config discovery, insert compaction before user turn, and prune pre-compaction steps (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)
+
 ### Fixes
 
 - **chat,desktop-go:** coalesce adjacent thinking trace fragments and defer hidden trace serialization on startup to prevent UI freeze (`@nomi-ai/ai-chat` patch, `@nomi-ai/desktop-go` patch)

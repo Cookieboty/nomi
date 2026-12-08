@@ -53,10 +53,18 @@ my-provider-plugin/
     "keywords": ["relay", "multi-model"],
     "defaultModel": "gpt-4o",
     "models": ["gpt-4o"],
-    "hosts": ["api.example.com"]
+    "hosts": ["api.example.com"],
+    "balance": {
+      "url": "https://api.example.com/v1/credits",
+      "mode": "field",
+      "valuePath": "data.available_balance",
+      "currency": "USD"
+    }
   }
 }
 ```
+
+可选 `provider.balance` 支持 `mode` 为 `"field"`（读取 `valuePath`）、`"subtract"`（`totalPath - usedPath`）或 `"deepseek"`（读取 `balance_infos`），并支持 `method`（`GET`/`POST`）、`auth`（`bearer`/`x-api-key`/`header` + `authHeader`）、`currency`/`currencyPath`、`scale`。`balance.url` 必须为公网 `https://`，且不得指向官方厂商域名。
 
 ### 字段与安全约束
 

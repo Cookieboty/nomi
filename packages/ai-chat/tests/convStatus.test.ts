@@ -181,4 +181,15 @@ describe('fixedMode 固定焦点状态', () => {
     expect(perm.kind).toBe('permission');
     expect(perm.fixed).toBeUndefined();
   });
+
+  it('压缩中保留 compact 种类并在网关 502 重试时附上重试详情', () => {
+    const st = deriveStatus({
+      phase: 'running',
+      live: { text: '', status: { kind: 'compact', text: 'XY Mass 返回 502，1 秒后重连' } },
+      items: [],
+    })!;
+    expect(st.kind).toBe('compact');
+    expect(st.label).toContain('压缩');
+    expect(st.detail).toBe('XY Mass 返回 502，1 秒后重连');
+  });
 });

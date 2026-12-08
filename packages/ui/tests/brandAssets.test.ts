@@ -16,9 +16,9 @@ describe('shared brand assets', () => {
     }
   });
 
-  it('excludes third-party relay icons moved out to provider plugins', () => {
-    expect(BRAND_ICONS.amux).toBeUndefined();
-    expect(BRAND_ICONS.routerone).toBeUndefined();
+  it('includes amux and routerone built-in brand icons', () => {
+    expect(BRAND_ICONS.amux?.svg).toContain('<svg');
+    expect(BRAND_ICONS.routerone?.svg).toContain('<svg');
   });
 
   it('ships the same product artwork in the chat and standalone island', () => {

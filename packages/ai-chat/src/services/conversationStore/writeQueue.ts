@@ -2,6 +2,7 @@ import { createLogger } from '@nomi-ai/ui';
 
 import type { ChatMessage } from '../../types/chat';
 import {
+  applyUpsertMessageToList,
   isConversationNotFound,
   isManagedWriteError,
   isPermanentWriteError,
@@ -27,6 +28,23 @@ export type WriteOp =
       kind: 'replace';
       id: string;
       messages: ChatMessage[];
+      meta?: ConversationMeta;
+      preview?: string;
+    }
+  | {
+      kind: 'upsert';
+      id: string;
+      message: ChatMessage;
+      afterId?: string;
+      beforeId?: string;
+      meta?: ConversationMeta;
+      preview?: string;
+      max?: number;
+    }
+  | {
+      kind: 'remove';
+      id: string;
+      messageId: string;
       meta?: ConversationMeta;
       preview?: string;
     }
@@ -107,13 +125,22 @@ export class ConversationWriteQueue {
     return this.ops.some((op) => opId(op) === id);
   }
 
-  /** 把尚未落盘的 replace / append 叠到从内核读出的历史消息上 */
+  /** 把尚未落盘的 replace / append / upsert / remove 叠到从内核读出的历史消息上 */
   overlayPending(id: string, loaded: ChatMessage[]): ChatMessage[] {
     let out = loaded;
     for (const op of this.inflight ? [this.inflight, ...this.ops] : this.ops) {
       if (opId(op) !== id) continue;
       if (op.kind === 'replace') out = [...op.messages];
       else if (op.kind === 'append') out = [...out, ...op.messages];
+      else if (op.kind === 'upsert') {
+        out = applyUpsertMessageToList(out, op.message, {
+          afterId: op.afterId,
+          beforeId: op.beforeId,
+          max: op.max,
+        });
+      } else if (op.kind === 'remove') {
+        out = out.filter((m) => m.id !== op.messageId);
+      }
     }
     return out;
   }
@@ -241,6 +268,18 @@ export class ConversationWriteQueue {
     } else if (op.kind === 'replace') {
       const { kind: _k, ...input } = op;
       await kernel.replace(input);
+    } else if (op.kind === 'upsert') {
+      if (!kernel.upsertMessage) {
+        throw new Error('kernel does not implement upsertMessage');
+      }
+      const { kind: _k, ...input } = op;
+      await kernel.upsertMessage(input);
+    } else if (op.kind === 'remove') {
+      if (!kernel.removeMessage) {
+        throw new Error('kernel does not implement removeMessage');
+      }
+      const { kind: _k, ...input } = op;
+      await kernel.removeMessage(input);
     } else if (op.kind === 'pointers') {
       const { kind: _k, ...input } = op;
       await kernel.setPointers(input);
@@ -279,7 +318,14 @@ export class ConversationWriteQueue {
     }
     const covered =
       cached || kernelFull !== undefined
-        ? this.ops.filter((o) => (o.kind === 'append' || o.kind === 'replace') && o.id === id)
+        ? this.ops.filter(
+            (o) =>
+              (o.kind === 'append' ||
+                o.kind === 'replace' ||
+                o.kind === 'upsert' ||
+                o.kind === 'remove') &&
+              o.id === id,
+          )
         : [];
     for (const o of covered) this.sealed.add(o);
 
@@ -292,6 +338,15 @@ export class ConversationWriteQueue {
           for (const msg of item.messages) {
             if (!out.some((x) => x.id === msg.id && x.role === msg.role)) out.push(msg);
           }
+        } else if (item.kind === 'upsert') {
+          out = applyUpsertMessageToList(out, item.message, {
+            afterId: item.afterId,
+            beforeId: item.beforeId,
+            max: item.max,
+            pruneCompactionSteps: true,
+          });
+        } else if (item.kind === 'remove') {
+          out = out.filter((x) => x.id !== item.messageId);
         }
       }
       return out.slice(-maxMessages);
@@ -306,6 +361,10 @@ export class ConversationWriteQueue {
       messages = [...cached];
     } else if (op.kind === 'append') {
       messages = [...op.messages];
+    } else if (op.kind === 'upsert') {
+      messages = [op.message];
+    } else if (op.kind === 'remove') {
+      messages = [];
     }
     const preview = this.host.getPreview(id) ?? (messages ? previewOf(messages) : undefined);
     try {

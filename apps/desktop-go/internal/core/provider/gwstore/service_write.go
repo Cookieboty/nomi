@@ -191,6 +191,7 @@ func (s *Service) state() *u.Obj {
 				v.Set("learned", l)
 			}
 		}
+		s.attachProviderBalanceView(v, p)
 		provs = append(provs, v)
 	}
 	for _, p := range s.envViews() {
@@ -202,6 +203,7 @@ func (s *Service) state() *u.Obj {
 			ms = append(ms, s.withEffective(m, meta))
 		}
 		p.Set("models", ms)
+		s.attachProviderBalanceView(p, p)
 		provs = append(provs, p)
 	}
 	clients := u.NewObj()
@@ -280,6 +282,7 @@ func (s *Service) state() *u.Obj {
 	if s.rt.legacyRevoke != nil {
 		out.Set("legacyRevoke", s.rt.legacyRevoke)
 	}
+	out.Set("todayRequests", s.todayRequestsCount())
 	return out
 }
 
@@ -515,6 +518,10 @@ func (s *Service) UpsertProvider(input *u.Obj) (*u.Obj, error) {
 		if u.Truthy(input.Get(f)) {
 			p.Set(f, input.Get(f))
 		}
+	}
+	if berr := s.applyInputBalance(p, input, id); berr != nil {
+		s.unlock()
+		return nil, berr
 	}
 	if prev != nil && prev.Has("createdAt") && prev.Get("createdAt") != nil && prev.Get("createdAt") != u.Undefined {
 		p.Set("createdAt", prev.Get("createdAt"))

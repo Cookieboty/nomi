@@ -246,3 +246,51 @@ func TestAssertPublicCodes(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 }
+
+func TestBalanceCleanAndPassThrough(t *testing.T) {
+	h := newHarness(nil, nil)
+	// 同源 balance 应透传保存
+	h.svc.Receive(importURL(map[string]any{
+		"name": "SameOrigin",
+		"urls": map[string]any{"chat": "https://api.example.com/v1"},
+		"key":  "sk-1234567890",
+		"balance": map[string]any{
+			"url":       "https://api.example.com/v1/balance",
+			"mode":      "field",
+			"valuePath": "data.balance",
+			"currency":  "CNY",
+		},
+	}))
+	list := h.svc.List()
+	if len(list) != 1 {
+		t.Fatalf("expected 1 offer, got %+v", list)
+	}
+	if _, err := h.svc.Accept(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.gw.saved) != 1 || h.gw.saved[0].Balance == nil || h.gw.saved[0].Balance["url"] != "https://api.example.com/v1/balance" {
+		t.Fatalf("expected balance pass-through, got %+v", h.gw.saved)
+	}
+
+	// 跨域 balance 应被过滤置空而不阻断导入
+	h.svc.Receive(importURL(map[string]any{
+		"name": "CrossOrigin",
+		"urls": map[string]any{"chat": "https://api.example.com/v1"},
+		"key":  "sk-abcdef123456",
+		"balance": map[string]any{
+			"url":       "https://evil.example.net/v1/balance",
+			"mode":      "field",
+			"valuePath": "balance",
+		},
+	}))
+	list = h.svc.List()
+	if len(list) != 1 {
+		t.Fatalf("expected 1 offer, got %+v", list)
+	}
+	if _, err := h.svc.Accept(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.gw.saved) != 2 || h.gw.saved[1].Balance != nil {
+		t.Fatalf("expected cross-origin balance stripped, got %+v", h.gw.saved[1].Balance)
+	}
+}

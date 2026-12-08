@@ -137,11 +137,13 @@ export async function runNomiStreamTurn({
       dispatch,
       undefined,
       userMessage.id,
+      controller.signal,
     );
+    if (controller.signal.aborted) return 'stopped';
     if (compacted.next) {
       history = compacted.next;
-      // 摘要存在了先存的用户消息后面：按 id 再存一次，让它回到摘要之后（下一轮的上下文从摘要往后取）
-      await saveUser('early', true);
+      // 未支持 saveBefore 时回退重存一次 userMessage，让它回到摘要之后
+      if (!compacted.savedBefore) await saveUser('early', true);
     }
   }
   // 万一起手时不在这个会话（或已被切回），补一次：按 id upsert，不会重复

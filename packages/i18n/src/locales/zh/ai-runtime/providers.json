@@ -17,12 +17,16 @@
   "ai-runtime.providers.preset-doubao": "火山方舟 豆包",
   "ai-runtime.providers.preset-minimax": "MiniMax",
   "ai-runtime.providers.preset-xai": "xAI Grok",
+  "ai-runtime.providers.preset-amux": "Amux AI",
+  "ai-runtime.providers.preset-routerone": "RouterOne",
   "ai-runtime.providers.preset-ollama": "Ollama（本地）",
   "ai-runtime.providers.preset-lmstudio": "LM Studio（本地）",
   "ai-runtime.providers.hint-custom": "手动填写请求地址和 API Key",
   "ai-runtime.providers.hint-gemini": "aistudio.google.com · OpenAI 兼容端点",
   "ai-runtime.providers.hint-qwen": "请把 {WorkspaceId} 换成你的业务空间 ID",
   "ai-runtime.providers.hint-coding-plan": "编程套餐专用 Key",
+  "ai-runtime.providers.hint-amux": "amux.ai · 用「获取模型」选择（ID 形如 vendor/model）",
+  "ai-runtime.providers.hint-routerone": "routerone.ai · 用「获取模型」选择（ID 形如 vendor/model）",
   "ai-runtime.providers.hint-ollama": "本地服务 · 用「获取模型」列出已下载的模型",
   "ai-runtime.providers.hint-lmstudio": "本地服务 · 用「获取模型」列出已加载的模型"
 }

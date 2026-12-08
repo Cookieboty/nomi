@@ -95,7 +95,14 @@ export function tabLiveToConv(l: TabLive | undefined): ConvLive | undefined {
 const isVisibleChat = (m: ChatMessage): boolean => m.role !== 'system' && !m.hidden;
 
 const isStreamingAssistant = (m: ChatMessage): boolean =>
-  m.role === 'assistant' && !m.error && !m.stopped && m.durationMs === undefined;
+  m.role === 'assistant' &&
+  m.origin !== 'compaction' &&
+  !m.error &&
+  !m.stopped &&
+  m.durationMs === undefined;
+
+const isPendingCompaction = (m: ChatMessage): boolean =>
+  m.origin === 'compaction' && !m.error && !m.content.trim();
 
 /**
  * 找到正在流式中的主回复索引；跳过已完成的后台委派结果消息（delegate-*），
@@ -157,17 +164,30 @@ export function nomiLive(messages: readonly ChatMessage[], running: boolean): Co
       break;
     }
   }
-  if (!last) return { text: '', startedAt: lastUser?.timestamp ?? Date.now() };
-  // 正在压缩上下文：占位消息还没有正文。这期间状态行要显示「正在压缩上下文…」，
-  // 而不是拿去被网关的重连事件覆盖成「请求失败，正在重试」（压缩请求走的是同一个 client）。
-  const compacting = last.origin === 'compaction' && !last.content;
+  let compacting: ChatMessage | undefined;
+  if (!last || (!last.content && !last.trace?.length)) {
+    const start = Math.max(0, list.length - 3);
+    for (let i = list.length - 1; i >= start; i--) {
+      if (isPendingCompaction(list[i]!)) {
+        compacting = list[i];
+        break;
+      }
+    }
+  }
+  if (!last) {
+    return {
+      text: '',
+      startedAt: compacting?.timestamp ?? lastUser?.timestamp ?? Date.now(),
+      ...(compacting ? { status: { kind: 'compact' as const } } : {}),
+    };
+  }
   return {
     text: last.content ?? '',
-    ...(compacting ? { status: { kind: 'compact' as const } } : {}),
     ...(last.thinking !== undefined ? { thinking: last.thinking } : {}),
     ...(last.trace ? { trace: last.trace } : {}),
     startedAt: lastUser?.timestamp ?? last.timestamp,
     ...(last.content || last.trace?.length ? { firstEventAt: last.timestamp } : {}),
+    ...(compacting ? { status: { kind: 'compact' as const } } : {}),
   };
 }
 
@@ -181,7 +201,8 @@ export function sameLive(a: ConvLive | undefined, b: ConvLive | undefined): bool
     a.thinking === b.thinking &&
     a.startedAt === b.startedAt &&
     a.firstEventAt === b.firstEventAt &&
-    a.status?.kind === b.status?.kind
+    a.status?.kind === b.status?.kind &&
+    a.status?.text === b.status?.text
   );
 }
 
@@ -189,8 +210,15 @@ export function sameLive(a: ConvLive | undefined, b: ConvLive | undefined): bool
 export function nomiConvMessages(settled: readonly ChatMessage[]): ConvMessage[] {
   const conv: ConvMessage[] = [];
   for (const m of settled) {
-    // 没有内容也没出错的助手占位（流以空结果结束）不渲染
-    if (m.role === 'assistant' && !m.error && !m.stopped && !m.content?.trim() && !m.trace?.length)
+    // 没有内容也没出错的助手占位（流以空结果结束）不渲染；进行中的压缩分隔线保留渲染
+    if (
+      m.role === 'assistant' &&
+      m.origin !== 'compaction' &&
+      !m.error &&
+      !m.stopped &&
+      !m.content?.trim() &&
+      !m.trace?.length
+    )
       continue;
     const c = fromChatMessage(m);
     if (c) conv.push(c);

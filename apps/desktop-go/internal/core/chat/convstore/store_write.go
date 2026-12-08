@@ -55,13 +55,31 @@ func (s *Store) Append(in AppendInput) error {
 	// 追加成两份。内存里的索引已更新，下一次写入时一起落盘；条数读消息时以文件为准。
 	e := &s.doc.Conversations[i]
 	e.Count += len(in.Messages)
-	if in.Max > 0 && e.Count > in.Max+trimSlack(in.Max) {
+	hasCompaction := false
+	for _, m := range in.Messages {
+		if isValidCompactionMsg(m) {
+			hasCompaction = true
+			break
+		}
+	}
+	needTrim := in.Max > 0 && e.Count > in.Max+trimSlack(in.Max)
+	if needTrim || hasCompaction {
 		if msgs, err := readLines(path); err == nil {
-			if len(msgs) > in.Max {
-				msgs = msgs[len(msgs)-in.Max:]
+			rewritten := false
+			if hasCompaction {
+				if stripped, changed := StripStepsBeforeLastCompaction(msgs); changed {
+					msgs = stripped
+					rewritten = true
+				}
 			}
-			if b, err := encodeLines(msgs); err == nil && utils.WritePrivateFileAtomic(path, b) == nil {
-				e.Count = len(msgs)
+			if in.Max > 0 && len(msgs) > in.Max {
+				msgs = msgs[len(msgs)-in.Max:]
+				rewritten = true
+			}
+			if rewritten {
+				if b, err := encodeLines(msgs); err == nil && utils.WritePrivateFileAtomic(path, b) == nil {
+					e.Count = len(msgs)
+				}
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -17,9 +18,10 @@ import (
 )
 
 const (
-	defaultWSWriteTimeout  = 10 * time.Second
-	defaultWSPingInterval  = 30 * time.Second
-	defaultWSSendQueueSize = 512
+	defaultWSWriteTimeout        = 10 * time.Second
+	defaultWSPingInterval        = 30 * time.Second
+	defaultWSSendQueueSize       = 512
+	defaultWSReadLimit     int64 = 64 << 20
 )
 
 // callerSeq：每条连接一个调用方 id（契约 caller.id）
@@ -49,6 +51,8 @@ type WSServer struct {
 	PingInterval time.Duration
 	// SendQueueSize：单连接异步发送队列容量（零值取 defaultWSSendQueueSize）；满则主动断开卡死连接。
 	SendQueueSize int
+	// ReadLimit：单帧读取上限（字节，零值取 defaultWSReadLimit）。
+	ReadLimit int64
 
 	mu     sync.Mutex
 	grants map[string]*wsGrant // token → 窗口身份
@@ -164,7 +168,11 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.CloseNow()
-	c.SetReadLimit(16 << 20)
+	readLimit := s.ReadLimit
+	if readLimit <= 0 {
+		readLimit = defaultWSReadLimit
+	}
+	c.SetReadLimit(readLimit)
 
 	writeTimeout := s.WriteTimeout
 	if writeTimeout <= 0 {
@@ -255,10 +263,21 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 	for {
 		typ, b, err := c.Read(ctx)
 		if err != nil {
+			if ctx.Err() == nil && !isNormalWSClose(err) {
+				log.Printf("[ws] read failed (surface=%s): %v; closing connection", g.surface, err)
+			}
 			return
 		}
 		if typ == websocket.MessageText {
 			sess.Handle(b)
 		}
 	}
+}
+
+func isNormalWSClose(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	st := websocket.CloseStatus(err)
+	return st == websocket.StatusNormalClosure || st == websocket.StatusGoingAway
 }

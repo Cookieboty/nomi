@@ -36,6 +36,8 @@ import {
   isPrivateUrl,
   WIRE_LABEL,
   WIRES,
+  type BalanceResult,
+  type BalanceSpec,
   type GatewayModel,
   type LearnedState,
   type ProviderInput,
@@ -43,12 +45,13 @@ import {
   type StoredProbe,
   type Wire,
 } from '../../services/gatewayClient';
-import { providerDisplayName } from '../../services/providerClient';
+import { providerDisplayName, type ProviderPreset } from '../../services/providerClient';
 import { isImeComposing } from '../../utils/keyboard';
 import { confirmDialog } from '../ConfirmDialog';
 
 import styles from './index.module.css';
 import { ModelDetailPanel, userLimit } from './ModelDetailPanel';
+import { ProviderBalanceSection } from './ProviderBalanceSection';
 import { ProviderKeysSection } from './ProviderKeysSection';
 import { ProviderModelsPanel } from './ProviderModelsPanel';
 import { NON_CHAT, storedProbes } from './providerSetup';
@@ -100,9 +103,33 @@ interface Draft {
   /** 用户填的 Base URL（原样保存、原样显示） */
   baseUrl: string;
   detected?: Partial<Record<Wire, StoredProbe>>;
+  balance: BalanceSpec | null;
+  balanceTouched: boolean;
 }
 
-const initDraft = (p: ProviderView): Draft => ({
+const cleanBalanceForPayload = (spec: BalanceSpec | null): BalanceSpec | null => {
+  if (!spec || !spec.url.trim()) return null;
+  return {
+    url: spec.url.trim(),
+    ...(spec.method ? { method: spec.method } : {}),
+    ...(spec.auth ? { auth: spec.auth } : {}),
+    ...(spec.auth === 'header' && spec.authHeader?.trim()
+      ? { authHeader: spec.authHeader.trim() }
+      : {}),
+    ...(spec.headers && Object.keys(spec.headers).length ? { headers: spec.headers } : {}),
+    ...(spec.mode ? { mode: spec.mode } : {}),
+    ...(spec.valuePath?.trim() ? { valuePath: spec.valuePath.trim() } : {}),
+    ...(spec.totalPath?.trim() ? { totalPath: spec.totalPath.trim() } : {}),
+    ...(spec.usedPath?.trim() ? { usedPath: spec.usedPath.trim() } : {}),
+    ...(spec.currency?.trim() ? { currency: spec.currency.trim() } : {}),
+    ...(spec.currencyPath?.trim() ? { currencyPath: spec.currencyPath.trim() } : {}),
+    ...(typeof spec.scale === 'number' && Number.isFinite(spec.scale) && spec.scale > 0
+      ? { scale: spec.scale }
+      : {}),
+  };
+};
+
+const initDraft = (p: ProviderView, preset?: ProviderPreset): Draft => ({
   name: providerDisplayName(p.name),
   keys: p.keys.map((k) => ({
     id: k.id,
@@ -127,6 +154,8 @@ const initDraft = (p: ProviderView): Draft => ({
     p.urls.gemini ??
     ''
   ).trim(),
+  balance: p.balance ? { ...p.balance } : preset?.balance ? { ...preset.balance } : null,
+  balanceTouched: false,
 });
 
 /** 草稿 → upsert-provider 的参数（也用来判断有没有改动） */
@@ -187,6 +216,7 @@ export function buildPayload(p: ProviderView, d: Draft): ProviderInput {
     userAgent: d.userAgent.trim(),
     baseUrl: d.baseUrl.trim(),
     ...(d.detected ? { detected: d.detected } : {}),
+    ...(d.balanceTouched ? { balance: cleanBalanceForPayload(d.balance) } : {}),
   };
 }
 
@@ -209,9 +239,12 @@ const splitKeys = (text: string): string[] => [
 
 interface Props {
   provider: ProviderView | null;
+  preset?: ProviderPreset;
+  balanceResult?: BalanceResult;
   allowedPrivateHosts: string[];
   onClose: () => void;
   onRemove: (p: ProviderView) => void;
+  onSavedProvider?: (id: string) => void;
 }
 
 /** 关闭即卸载：每次打开都从保存的状态重新开始草稿 */
@@ -224,9 +257,12 @@ let tmpSeq = 0;
 
 const ProviderDetail: React.FC<Props & { provider: ProviderView }> = ({
   provider,
+  preset,
+  balanceResult,
   allowedPrivateHosts,
   onClose,
   onRemove,
+  onSavedProvider,
 }) => {
   /** 已保存的状态：不关弹窗的保存（更换 Key 时回车）后换成保存结果，草稿从它重新开始 */
   const [p, setP] = useState(provider);
@@ -237,7 +273,7 @@ const ProviderDetail: React.FC<Props & { provider: ProviderView }> = ({
     setP(provider);
   }
   const readOnly = p.source === 'env';
-  const [initial, setInitial] = useState(() => initDraft(p));
+  const [initial, setInitial] = useState(() => initDraft(p, preset));
   const [d, setD] = useState<Draft>(initial);
   const [keysText, setKeysText] = useState('');
   const [advanced, setAdvanced] = useState(false);
@@ -512,8 +548,11 @@ const ProviderDetail: React.FC<Props & { provider: ProviderView }> = ({
     try {
       // 填了 Key 没点「添加」就保存：一起存上，不悄悄丢掉
       const savedView = await gatewayClient.upsertProvider(buildPayload(p, withTypedKeys(cur)));
+      if (savedView?.id) {
+        onSavedProvider?.(savedView.id);
+      }
       if (opts.keepOpen && savedView?.id) {
-        const next = initDraft(savedView);
+        const next = initDraft(savedView, preset);
         setP(savedView);
         setInitial(next);
         setD(next);
@@ -708,6 +747,19 @@ const ProviderDetail: React.FC<Props & { provider: ProviderView }> = ({
               onRemove={removeModel}
             />
           </div>
+
+          <ProviderBalanceSection
+            providerId={p.id}
+            readOnly={readOnly}
+            value={d.balance}
+            hasCustom={Boolean(p.balance)}
+            source={
+              d.balanceTouched ? (d.balance?.url.trim() ? 'custom' : undefined) : p.balanceSource
+            }
+            currentResult={balanceResult}
+            freshKey={d.keys.map((k) => freshValue(k)).find(Boolean) ?? splitKeys(keysText)[0]}
+            onChange={(next) => patch({ balance: next, balanceTouched: true })}
+          />
 
           {/* ---------------- 更多设置：请求头、User-Agent、其它模型映射、自动学到的 ---------------- */}
           <section className={styles.section}>

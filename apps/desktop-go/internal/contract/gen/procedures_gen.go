@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 568：mutation 410 / query 153 / stream 5
+// 合计 574：mutation 415 / query 154 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -135,6 +135,7 @@ var Procedures = []Procedure{
 	{Name: "conversations.markMigrated", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.messages", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.put", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.removeMessage", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.replace", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeAdopt", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeApprove", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -152,6 +153,7 @@ var Procedures = []Procedure{
 	{Name: "conversations.runtimeUpdateMeta", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.setPointers", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.state", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.upsertMessage", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "delegate.clearPin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "delegate.dispatch", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "delegate.pin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -226,6 +228,8 @@ var Procedures = []Procedure{
 	{Name: "gateway.clearLearned", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.confirmPrivateHost", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "gateway.detect", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "gateway.discoverProviders", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "gateway.importDiscovered", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.nomiContext", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.privacyAddAllow", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.privacyAddSecret", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -235,6 +239,7 @@ var Procedures = []Procedure{
 	{Name: "gateway.privacyRemoveAllow", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.privacyRemoveSecret", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.privacySetAction", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "gateway.refreshBalances", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.removeProvider", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.reorderProviders", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.resetToken", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -245,6 +250,7 @@ var Procedures = []Procedure{
 	{Name: "gateway.state", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.terminalSet", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.terminalState", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "gateway.testBalance", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "gateway.upsertProvider", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "harness.geminiTrustFolder", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.gitBranch", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -818,6 +824,7 @@ var ProcConversationsImport = CallSpec[ConversationsImportInputT, ConversationsI
 var ProcConversationsMarkMigrated = CallSpec[ConversationsMarkMigratedInputT, ConversationsMarkMigratedOutputT]{Name: "conversations.markMigrated"}
 var ProcConversationsMessages = CallSpec[ConversationsMessagesInputT, ConversationsMessagesOutputT]{Name: "conversations.messages"}
 var ProcConversationsPut = CallSpec[ConversationsPutInputT, ConversationsPutOutputT]{Name: "conversations.put"}
+var ProcConversationsRemoveMessage = CallSpec[ConversationsRemoveMessageInputT, ConversationsRemoveMessageOutputT]{Name: "conversations.removeMessage"}
 var ProcConversationsReplace = CallSpec[ConversationsReplaceInputT, ConversationsReplaceOutputT]{Name: "conversations.replace"}
 var ProcConversationsRuntimeAdopt = CallSpec[ConversationsRuntimeAdoptInputT, ConversationsRuntimeAdoptOutputT]{Name: "conversations.runtimeAdopt"}
 var ProcConversationsRuntimeApprove = CallSpec[ConversationsRuntimeApproveInputT, ConversationsRuntimeApproveOutputT]{Name: "conversations.runtimeApprove"}
@@ -835,6 +842,7 @@ var ProcConversationsRuntimeSwitch = CallSpec[ConversationsRuntimeSwitchInputT, 
 var ProcConversationsRuntimeUpdateMeta = CallSpec[ConversationsRuntimeUpdateMetaInputT, ConversationsRuntimeUpdateMetaOutputT]{Name: "conversations.runtimeUpdateMeta"}
 var ProcConversationsSetPointers = CallSpec[ConversationsSetPointersInputT, ConversationsSetPointersOutputT]{Name: "conversations.setPointers"}
 var ProcConversationsState = CallSpec[ConversationsStateInputT, ConversationsStateOutputT]{Name: "conversations.state"}
+var ProcConversationsUpsertMessage = CallSpec[ConversationsUpsertMessageInputT, ConversationsUpsertMessageOutputT]{Name: "conversations.upsertMessage"}
 var ProcDelegateClearPin = CallSpec[DelegateClearPinInputT, DelegateClearPinOutputT]{Name: "delegate.clearPin"}
 var ProcDelegateDispatch = CallSpec[DelegateDispatchInputT, DelegateDispatchOutputT]{Name: "delegate.dispatch"}
 var ProcDelegatePin = CallSpec[DelegatePinInputT, DelegatePinOutputT]{Name: "delegate.pin"}
@@ -909,6 +917,8 @@ var ProcGatewayCatalogModels = CallSpec[GatewayCatalogModelsInputT, GatewayCatal
 var ProcGatewayClearLearned = CallSpec[GatewayClearLearnedInputT, GatewayClearLearnedOutputT]{Name: "gateway.clearLearned"}
 var ProcGatewayConfirmPrivateHost = CallSpec[GatewayConfirmPrivateHostInputT, GatewayConfirmPrivateHostOutputT]{Name: "gateway.confirmPrivateHost"}
 var ProcGatewayDetect = CallSpec[GatewayDetectInputT, GatewayDetectOutputT]{Name: "gateway.detect"}
+var ProcGatewayDiscoverProviders = CallSpec[GatewayDiscoverProvidersInputT, GatewayDiscoverProvidersOutputT]{Name: "gateway.discoverProviders"}
+var ProcGatewayImportDiscovered = CallSpec[GatewayImportDiscoveredInputT, GatewayImportDiscoveredOutputT]{Name: "gateway.importDiscovered"}
 var ProcGatewayNomiContext = CallSpec[GatewayNomiContextInputT, GatewayNomiContextOutputT]{Name: "gateway.nomiContext"}
 var ProcGatewayPrivacyAddAllow = CallSpec[GatewayPrivacyAddAllowInputT, GatewayPrivacyAddAllowOutputT]{Name: "gateway.privacyAddAllow"}
 var ProcGatewayPrivacyAddSecret = CallSpec[GatewayPrivacyAddSecretInputT, GatewayPrivacyAddSecretOutputT]{Name: "gateway.privacyAddSecret"}
@@ -918,6 +928,7 @@ var ProcGatewayPrivacyPreview = CallSpec[GatewayPrivacyPreviewInputT, GatewayPri
 var ProcGatewayPrivacyRemoveAllow = CallSpec[GatewayPrivacyRemoveAllowInputT, GatewayPrivacyRemoveAllowOutputT]{Name: "gateway.privacyRemoveAllow"}
 var ProcGatewayPrivacyRemoveSecret = CallSpec[GatewayPrivacyRemoveSecretInputT, GatewayPrivacyRemoveSecretOutputT]{Name: "gateway.privacyRemoveSecret"}
 var ProcGatewayPrivacySetAction = CallSpec[GatewayPrivacySetActionInputT, GatewayPrivacySetActionOutputT]{Name: "gateway.privacySetAction"}
+var ProcGatewayRefreshBalances = CallSpec[GatewayRefreshBalancesInputT, GatewayRefreshBalancesOutputT]{Name: "gateway.refreshBalances"}
 var ProcGatewayRemoveProvider = CallSpec[GatewayRemoveProviderInputT, GatewayRemoveProviderOutputT]{Name: "gateway.removeProvider"}
 var ProcGatewayReorderProviders = CallSpec[GatewayReorderProvidersInputT, GatewayReorderProvidersOutputT]{Name: "gateway.reorderProviders"}
 var ProcGatewayResetToken = CallSpec[GatewayResetTokenInputT, GatewayResetTokenOutputT]{Name: "gateway.resetToken"}
@@ -928,6 +939,7 @@ var ProcGatewaySetProviderEnabled = CallSpec[GatewaySetProviderEnabledInputT, Ga
 var ProcGatewayState = CallSpec[GatewayStateInputT, GatewayStateOutputT]{Name: "gateway.state"}
 var ProcGatewayTerminalSet = CallSpec[GatewayTerminalSetInputT, GatewayTerminalSetOutputT]{Name: "gateway.terminalSet"}
 var ProcGatewayTerminalState = CallSpec[GatewayTerminalStateInputT, GatewayTerminalStateOutputT]{Name: "gateway.terminalState"}
+var ProcGatewayTestBalance = CallSpec[GatewayTestBalanceInputT, GatewayTestBalanceOutputT]{Name: "gateway.testBalance"}
 var ProcGatewayUpsertProvider = CallSpec[GatewayUpsertProviderInputT, GatewayUpsertProviderOutputT]{Name: "gateway.upsertProvider"}
 var ProcHarnessGeminiTrustFolder = CallSpec[HarnessGeminiTrustFolderInputT, HarnessGeminiTrustFolderOutputT]{Name: "harness.geminiTrustFolder"}
 var ProcHarnessGitBranch = CallSpec[HarnessGitBranchInputT, HarnessGitBranchOutputT]{Name: "harness.gitBranch"}
@@ -1389,6 +1401,7 @@ var SpecNames = map[string]string{
 	"ProcConversationsMarkMigrated":        "conversations.markMigrated",
 	"ProcConversationsMessages":            "conversations.messages",
 	"ProcConversationsPut":                 "conversations.put",
+	"ProcConversationsRemoveMessage":       "conversations.removeMessage",
 	"ProcConversationsReplace":             "conversations.replace",
 	"ProcConversationsRuntimeAdopt":        "conversations.runtimeAdopt",
 	"ProcConversationsRuntimeApprove":      "conversations.runtimeApprove",
@@ -1406,6 +1419,7 @@ var SpecNames = map[string]string{
 	"ProcConversationsRuntimeUpdateMeta":   "conversations.runtimeUpdateMeta",
 	"ProcConversationsSetPointers":         "conversations.setPointers",
 	"ProcConversationsState":               "conversations.state",
+	"ProcConversationsUpsertMessage":       "conversations.upsertMessage",
 	"ProcDelegateClearPin":                 "delegate.clearPin",
 	"ProcDelegateDispatch":                 "delegate.dispatch",
 	"ProcDelegatePin":                      "delegate.pin",
@@ -1480,6 +1494,8 @@ var SpecNames = map[string]string{
 	"ProcGatewayClearLearned":              "gateway.clearLearned",
 	"ProcGatewayConfirmPrivateHost":        "gateway.confirmPrivateHost",
 	"ProcGatewayDetect":                    "gateway.detect",
+	"ProcGatewayDiscoverProviders":         "gateway.discoverProviders",
+	"ProcGatewayImportDiscovered":          "gateway.importDiscovered",
 	"ProcGatewayNomiContext":               "gateway.nomiContext",
 	"ProcGatewayPrivacyAddAllow":           "gateway.privacyAddAllow",
 	"ProcGatewayPrivacyAddSecret":          "gateway.privacyAddSecret",
@@ -1489,6 +1505,7 @@ var SpecNames = map[string]string{
 	"ProcGatewayPrivacyRemoveAllow":        "gateway.privacyRemoveAllow",
 	"ProcGatewayPrivacyRemoveSecret":       "gateway.privacyRemoveSecret",
 	"ProcGatewayPrivacySetAction":          "gateway.privacySetAction",
+	"ProcGatewayRefreshBalances":           "gateway.refreshBalances",
 	"ProcGatewayRemoveProvider":            "gateway.removeProvider",
 	"ProcGatewayReorderProviders":          "gateway.reorderProviders",
 	"ProcGatewayResetToken":                "gateway.resetToken",
@@ -1499,6 +1516,7 @@ var SpecNames = map[string]string{
 	"ProcGatewayState":                     "gateway.state",
 	"ProcGatewayTerminalSet":               "gateway.terminalSet",
 	"ProcGatewayTerminalState":             "gateway.terminalState",
+	"ProcGatewayTestBalance":               "gateway.testBalance",
 	"ProcGatewayUpsertProvider":            "gateway.upsertProvider",
 	"ProcHarnessGeminiTrustFolder":         "harness.geminiTrustFolder",
 	"ProcHarnessGitBranch":                 "harness.gitBranch",

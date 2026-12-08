@@ -2,100 +2,6 @@
   "schemaVersion": 1,
   "plugins": [
     {
-      "id": "amux",
-      "kind": "model-provider",
-      "tier": "verified",
-      "repo": "Cookieboty/nomi",
-      "commit": "",
-      "path": "examples/plugins/providers/amux",
-      "version": "1.0.0",
-      "name": "Amux AI",
-      "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-      "locales": {
-        "zh": {
-          "name": "Amux AI",
-          "description": "Amux 多协议模型网关，兼容 Chat / Responses / Anthropic Messages。",
-          "hint": "amux.ai · 用「获取模型」选择（ID 形如 vendor/model）"
-        },
-        "en": {
-          "name": "Amux AI",
-          "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-          "hint": "amux.ai · Use the model list to choose (IDs look like vendor/model)"
-        }
-      },
-      "author": "Amux",
-      "license": "MIT",
-      "homepage": "https://amux.ai",
-      "iconSvg": "<svg fill=\"currentColor\" viewBox=\"4 -3 120 120\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M4 96 C4 96, 24 12, 64 12 C104 12, 124 96, 124 96 Q124 102, 118 102 C94 102, 92 64, 64 64 C36 64, 34 102, 10 102 Q4 102, 4 96 Z\"></path></svg>\n",
-      "iconMono": true,
-      "bundleSha256": "58d88a50cbefb83997b655f02bd386b81887c757c7b0e859cd65c1246c2932d5",
-      "manifest": {
-        "manifestVersion": 1,
-        "id": "amux",
-        "kind": "model-provider",
-        "version": "1.0.0",
-        "name": "Amux AI",
-        "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-        "author": "Amux",
-        "license": "MIT",
-        "homepage": "https://amux.ai",
-        "locales": {
-          "zh": {
-            "name": "Amux AI",
-            "description": "Amux 多协议模型网关，兼容 Chat / Responses / Anthropic Messages。",
-            "hint": "amux.ai · 用「获取模型」选择（ID 形如 vendor/model）"
-          },
-          "en": {
-            "name": "Amux AI",
-            "description": "Amux unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-            "hint": "amux.ai · Use the model list to choose (IDs look like vendor/model)"
-          }
-        },
-        "icon": {
-          "file": "icon.svg",
-          "mono": true
-        },
-        "provider": {
-          "protocol": "openai-chat",
-          "baseURL": "https://gateway.amux.ai/v1",
-          "urls": {
-            "chat": "https://gateway.amux.ai/v1",
-            "responses": "https://gateway.amux.ai/v1",
-            "messages": "https://gateway.amux.ai/v1"
-          },
-          "requiresApiKey": true,
-          "modelsEndpoint": true,
-          "docsUrl": "https://amux.ai/api-reference",
-          "keywords": [
-            "amux",
-            "gateway"
-          ],
-          "defaultModel": "",
-          "models": [],
-          "hosts": [
-            "gateway.amux.ai"
-          ],
-          "response": {
-            "keepAlive": [
-              {
-                "field": "item_id",
-                "equals": "SSE-Keep-Alive"
-              },
-              {
-                "field": "SSE-Keep-Alive",
-                "equals": true
-              }
-            ],
-            "events": {
-              "response.metadata": {
-                "drop": true
-              }
-            }
-          }
-        }
-      }
-    },
-    {
       "id": "opencode-go",
       "kind": "model-provider",
       "tier": "verified",
@@ -161,20 +67,10 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://opencode.ai/console",
           "docsUrl": "https://opencode.ai/docs/console/go",
-          "keywords": [
-            "opencode",
-            "go",
-            "zen"
-          ],
+          "keywords": ["opencode", "go", "zen"],
           "defaultModel": "",
-          "models": [
-            "kimi-k3",
-            "glm-5.3",
-            "minimax-m3"
-          ],
-          "hosts": [
-            "opencode.ai"
-          ],
+          "models": ["kimi-k3", "glm-5.3", "minimax-m3"],
+          "hosts": ["opencode.ai"],
           "quirks": {
             "sessionHeader": "x-opencode-session"
           }
@@ -208,7 +104,7 @@
       "homepage": "https://openrouter.ai",
       "iconSvg": "<svg fill=\"currentColor\" fill-rule=\"evenodd\" viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z\"></path></svg>\n",
       "iconMono": true,
-      "bundleSha256": "96e9e1f7afb9baa02855579fb50c7c84a0ee1af4173d54dcd0af794e86666d8f",
+      "bundleSha256": "cc2780a49b522a87878f90d361a6dccb8cbfa3b8c94287e774cbee9b2dd130f4",
       "manifest": {
         "manifestVersion": 1,
         "id": "openrouter",
@@ -247,112 +143,16 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://openrouter.ai/keys",
           "docsUrl": "https://openrouter.ai/docs/api/api-reference/models/get-models",
-          "keywords": [
-            "openrouter",
-            "aggregator",
-            "gateway"
-          ],
+          "keywords": ["openrouter", "aggregator", "gateway"],
           "defaultModel": "",
           "models": [],
-          "hosts": [
-            "openrouter.ai"
-          ]
-        }
-      }
-    },
-    {
-      "id": "routerone",
-      "kind": "model-provider",
-      "tier": "verified",
-      "repo": "Cookieboty/nomi",
-      "commit": "",
-      "path": "examples/plugins/providers/routerone",
-      "version": "1.0.0",
-      "name": "RouterOne",
-      "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-      "locales": {
-        "zh": {
-          "name": "RouterOne",
-          "description": "RouterOne 多协议模型网关，支持 Chat / Responses / Anthropic Messages。",
-          "hint": "routerone.ai · 用「获取模型」选择（ID 形如 vendor/model）"
-        },
-        "en": {
-          "name": "RouterOne",
-          "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-          "hint": "routerone.ai · Use the model list to choose (IDs look like vendor/model)"
-        }
-      },
-      "author": "RouterOne",
-      "license": "MIT",
-      "homepage": "https://routerone.ai",
-      "iconSvg": "<svg fill=\"currentColor\" viewBox=\"15.6175 14.946 570.054 570.054\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" d=\"M53.684 16.796C51.32 19.409 51.047 515.964 53.408 517.924C54.469 518.805 99.053 519.143 234.158 519.296L413.5 519.5L413.764 552.25C413.924 572.12 414.402 585 414.979 585C416.047 585 418.231 583.177 436 567.45C442.875 561.365 455.925 549.899 465 541.97C474.075 534.041 481.725 527.316 482 527.027C482.275 526.737 486.322 523.125 490.994 519C495.666 514.875 501.291 509.873 503.494 507.884C512.608 499.657 535.862 479.06 542.797 473.072L550.242 466.643L541.371 458.134C522.18 439.724 481.723 400.73 467.009 386.459C458.479 378.186 444.75 364.941 436.5 357.025C428.25 349.11 420.469 341.591 419.21 340.317C417.95 339.042 416.487 338 415.96 338C415.372 338 414.983 348.366 414.956 364.75L414.911 391.5L408.815 385C405.462 381.425 392.128 366.8 379.183 352.5C366.239 338.2 354.803 325.672 353.77 324.661C350.928 321.877 351.658 320.767 358 318.233C370.836 313.103 374.799 311.287 381.519 307.458C453.856 266.235 477.417 171.392 434.174 95.5C414.127 60.317 379.194 33.159 339.5 21.898C315.88 15.196 324.912 15.581 183.434 15.242C59.615 14.946 55.313 14.997 53.684 16.796ZM165.743 123.188C164.079 124.43 163.999 131.983 164.243 265.5L164.5 406.5L231.25 406.757C272.369 406.915 298 406.654 298 406.075C298 405.559 294.288 400.758 289.75 395.407C285.212 390.056 277.9 381.315 273.5 375.982C269.1 370.65 261.91 362.06 257.523 356.893C253.135 351.727 248.635 346.409 247.523 345.075C246.41 343.741 243.475 340.364 241 337.571C238.525 334.777 234.758 330.356 232.63 327.746L228.759 323L221.334 323C214.784 323 213.62 322.711 211.455 320.545L209 318.091L209 276.045C209 235.333 209.063 233.937 211 232C212.935 230.065 214.333 230 254.042 230C303.275 230 309.702 229.142 321.477 221.002C336.701 210.479 344.265 196.113 344.38 177.5C344.54 151.633 329.614 131.799 304.437 124.42C296.476 122.087 168.737 120.952 165.743 123.188Z\"></path></svg>\n",
-      "iconMono": true,
-      "bundleSha256": "552ef76543f282ae0b7d8fae68da5e68271507cb43e31d0c9cd49d05da8a56db",
-      "manifest": {
-        "manifestVersion": 1,
-        "id": "routerone",
-        "kind": "model-provider",
-        "version": "1.0.0",
-        "name": "RouterOne",
-        "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-        "author": "RouterOne",
-        "license": "MIT",
-        "homepage": "https://routerone.ai",
-        "locales": {
-          "zh": {
-            "name": "RouterOne",
-            "description": "RouterOne 多协议模型网关，支持 Chat / Responses / Anthropic Messages。",
-            "hint": "routerone.ai · 用「获取模型」选择（ID 形如 vendor/model）"
-          },
-          "en": {
-            "name": "RouterOne",
-            "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
-            "hint": "routerone.ai · Use the model list to choose (IDs look like vendor/model)"
-          }
-        },
-        "icon": {
-          "file": "icon.svg",
-          "mono": true
-        },
-        "provider": {
-          "protocol": "openai-chat",
-          "baseURL": "https://gateway.routerone.ai/v1",
-          "urls": {
-            "chat": "https://gateway.routerone.ai/v1",
-            "responses": "https://gateway.routerone.ai/v1",
-            "messages": "https://gateway.routerone.ai"
-          },
-          "requiresApiKey": true,
-          "modelsEndpoint": true,
-          "apiKeyUrl": "https://routerone.ai/keys",
-          "docsUrl": "https://routerone.ai/api-reference",
-          "keywords": [
-            "routerone",
-            "router one",
-            "routerone.ai",
-            "gateway"
-          ],
-          "defaultModel": "",
-          "models": [],
-          "hosts": [
-            "gateway.routerone.ai"
-          ],
-          "response": {
-            "keepAlive": [
-              {
-                "field": "item_id",
-                "equals": "SSE-Keep-Alive"
-              },
-              {
-                "field": "SSE-Keep-Alive",
-                "equals": true
-              }
-            ],
-            "events": {
-              "response.metadata": {
-                "drop": true
-              }
-            }
+          "hosts": ["openrouter.ai"],
+          "balance": {
+            "url": "https://openrouter.ai/api/v1/credits",
+            "mode": "subtract",
+            "totalPath": "data.total_credits",
+            "usedPath": "data.total_usage",
+            "currency": "USD"
           }
         }
       }
@@ -384,7 +184,7 @@
       "homepage": "https://siliconflow.cn",
       "iconSvg": "<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path clip-rule=\"evenodd\" d=\"M22.956 6.521H12.522c-.577 0-1.044.468-1.044 1.044v3.13c0 .577-.466 1.044-1.043 1.044H1.044c-.577 0-1.044.467-1.044 1.044v4.174C0 17.533.467 18 1.044 18h10.434c.577 0 1.044-.467 1.044-1.043v-3.13c0-.578.466-1.044 1.043-1.044h9.391c.577 0 1.044-.467 1.044-1.044V7.565c0-.576-.467-1.044-1.044-1.044z\" fill=\"#6E29F6\" fill-rule=\"evenodd\"></path></svg>\n",
       "iconMono": false,
-      "bundleSha256": "ba38c07d3c6ecffe76a4aa0d90d48debe4242375b28fe6eb20f9333945d330c5",
+      "bundleSha256": "ebe44d408f7322a97b9339265b812cd03eece6c8b3d31fce4635ee8b6b924758",
       "manifest": {
         "manifestVersion": 1,
         "id": "siliconflow",
@@ -421,16 +221,16 @@
           "modelsEndpoint": true,
           "apiKeyUrl": "https://cloud.siliconflow.cn/account/ak",
           "docsUrl": "https://docs.siliconflow.cn/cn/userguide/capabilities/text-generation",
-          "keywords": [
-            "硅基",
-            "siliconcloud",
-            "siliconflow"
-          ],
+          "keywords": ["硅基", "siliconcloud", "siliconflow"],
           "defaultModel": "",
           "models": [],
-          "hosts": [
-            "api.siliconflow.cn"
-          ]
+          "hosts": ["api.siliconflow.cn"],
+          "balance": {
+            "url": "https://api.siliconflow.cn/v1/user/info",
+            "mode": "field",
+            "valuePath": "data.totalBalance",
+            "currency": "CNY"
+          }
         }
       }
     }

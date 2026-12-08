@@ -11,13 +11,14 @@ import (
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-// PresetDeps：GatewayStore 的 presetQuirks / presetModels（nil = 未注入，可选依赖）
+// PresetDeps：GatewayStore 的 presetQuirks / presetModels / presetBalance（nil = 未注入，可选依赖）
 type PresetDeps struct {
-	Quirks func(presetID any) *u.Obj
-	Models func(presetID any) []any
+	Quirks  func(presetID any) *u.Obj
+	Models  func(presetID any) []any
+	Balance func(presetID any) *u.Obj
 }
 
-// FindPresetDeps：findPreset(id)?.quirks / findPreset(id)?.modelMeta
+// FindPresetDeps：findPreset(id)?.quirks / findPreset(id)?.modelMeta / findPreset(id)?.balance
 func FindPresetDeps() PresetDeps {
 	return PresetDeps{
 		Quirks: func(id any) *u.Obj {
@@ -30,6 +31,12 @@ func FindPresetDeps() PresetDeps {
 			if p := providers.FindPreset(id); p != nil {
 				a, _ := p.Get("modelMeta").([]any)
 				return a
+			}
+			return nil
+		},
+		Balance: func(id any) *u.Obj {
+			if p := providers.FindPreset(id); p != nil {
+				return asObj(p.Get("balance"))
 			}
 			return nil
 		},

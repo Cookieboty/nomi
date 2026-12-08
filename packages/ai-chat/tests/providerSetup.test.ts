@@ -60,13 +60,15 @@ describe('NON_CHAT & providerSetup', () => {
     expect(enabled.has('kimi-k2.5')).toBe(true);
   });
 
-  it('groups presets into sponsored, vendor, plugin, and local buckets', () => {
+  it('groups presets into sponsored, vendor, platform, plugin, and local buckets', () => {
     expect(
       groupOf(
         mkPreset({ id: 'ollama', baseURL: 'http://127.0.0.1:11434/v1', requiresApiKey: false }),
       ),
     ).toBe('local');
     expect(groupOf(mkPreset({ id: 'acme', sponsored: true, tier: 'sponsored' }))).toBe('sponsored');
+    expect(groupOf(mkPreset({ id: 'amux', category: 'platform' }))).toBe('platform');
+    expect(groupOf(mkPreset({ id: 'routerone', category: 'platform' }))).toBe('platform');
     expect(
       groupOf(
         mkPreset({

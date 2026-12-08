@@ -44,9 +44,12 @@ describe('BrandIcon inline：和文字排在一行的小图标', () => {
   it('支持通过 customSvg 与运行时注册渲染安全插件 SVG，并拦截危险脚本', async () => {
     const { isSafeBrandSvg, hasBrandIcon, syncRuntimeBrandIcons } =
       await import('../src/BrandIcon');
-    expect(isSafeBrandSvg('<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>')).toBe(
-      true,
-    );
+    expect(
+      isSafeBrandSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',
+      ),
+    ).toBe(true);
+    expect(isSafeBrandSvg('<svg><image href="https://evil.example.com/x.png"/></svg>')).toBe(false);
     expect(isSafeBrandSvg('<svg><script>alert(1)</script></svg>')).toBe(false);
     expect(isSafeBrandSvg('<svg onload="alert(1)"><path d="M0 0"/></svg>')).toBe(false);
 
@@ -54,22 +57,27 @@ describe('BrandIcon inline：和文字排在一行的小图标', () => {
       <BrandIcon
         brand="my-plugin"
         name="My Plugin"
-        customSvg='<svg viewBox="0 0 24 24"><rect width="24" height="24"/></svg>'
+        customSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>'
       />,
     );
     expect(container.querySelector('.cd-brand__glyph')).toBeTruthy();
 
+    const { container: amuxTile } = render(<BrandIcon brand="amux" name="Amux AI" />);
+    expect(amuxTile.querySelector('.cd-brand__glyph')).toBeTruthy();
+    const { container: routeroneTile } = render(<BrandIcon brand="routerone" name="RouterOne" />);
+    expect(routeroneTile.querySelector('.cd-brand__glyph')).toBeTruthy();
+
     syncRuntimeBrandIcons([
       {
-        brand: 'amux',
+        brand: 'custom-runtime-plug',
         svg: '<svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>',
         mono: true,
       },
     ]);
-    expect(hasBrandIcon('amux')).toBe(true);
-    const { container: c2 } = render(<BrandIcon brand="amux" name="Amux" />);
+    expect(hasBrandIcon('custom-runtime-plug')).toBe(true);
+    const { container: c2 } = render(<BrandIcon brand="custom-runtime-plug" name="Custom Plug" />);
     expect(c2.querySelector('.cd-brand__glyph')).toBeTruthy();
     syncRuntimeBrandIcons([]);
-    expect(hasBrandIcon('amux')).toBe(false);
+    expect(hasBrandIcon('custom-runtime-plug')).toBe(false);
   });
 });

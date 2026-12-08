@@ -25,7 +25,7 @@
   "license": "MIT",
   "homepage": "https://openrouter.ai",
   "sha256": {
-    "nomi-plugin.json": "75ce20ffe296872fa1440981e45d1da0db753ac80089cd36f7bf7248d4357352",
+    "nomi-plugin.json": "50e232de92456c739f76fb1bb1854d542096b5fd911b61923f205547949f26a0",
     "icon.svg": "08afdb5da1840f7e380015d311101529c5d541384e8d4f6dacd7f4444f10e950"
   }
 }

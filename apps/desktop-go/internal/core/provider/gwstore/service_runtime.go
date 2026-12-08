@@ -35,6 +35,7 @@ type EnvProvider struct {
 // RuntimeDeps = GatewayServiceDeps 中运行时相关的部分
 type RuntimeDeps struct {
 	Root           string
+	Home           string
 	Port           *int
 	Lazy           bool
 	Env            map[string]string
@@ -50,6 +51,10 @@ type RuntimeDeps struct {
 	LongContextPrice func(model string) *usage.LongContextPriceInfo
 	// Detect = detectImpl ?? detect（nil = 不探测，wire-suspect 不学）
 	Detect DetectFunc
+	// BalanceFetch = 余额拉取 HTTP 实现（nil = 默认带网络守卫的 UpstreamFetch）
+	BalanceFetch gwnet.UpstreamFetch
+	// TodayRequests = 今日经由本机网关转发的请求数（nil = 0）
+	TodayRequests func() int
 	// WriteCatalog = writeCatalog（测试注入：模型目录的原子写；nil = utils.WritePrivateFileAtomic）
 	WriteCatalog func(file string, data []byte) error
 }
@@ -66,6 +71,13 @@ type runtimeState struct {
 	tabs         *TabTokens
 	legacyRevoke *u.Obj
 	mu           sync.Mutex // 存储写入串行
+	// 余额查询缓存（TTL 5 分钟）与 singleflight
+	balanceMu       sync.Mutex
+	balances        map[string]BalanceResult
+	balanceInflight map[string]*balanceFlight
+	// 外部配置文件扫描到的待导入服务商暂存（仅存内存，不落盘，不给视图返回明文 Key）
+	discoverMu sync.Mutex
+	discovered map[string]discoveredSecret
 	// 模型目录同步（#185）：catalogMu 串行后台写；catalogSeq 每次同步递增，catalogDone 是已落盘的最大序号
 	catalogMu   sync.Mutex
 	catalogSeq  atomic.Uint64
@@ -75,7 +87,14 @@ type runtimeState struct {
 
 // AttachRuntime：GatewayService 构造里的 GatewayProcess 接线（init 之前调用）
 func (s *Service) AttachRuntime(d RuntimeDeps) {
-	rt := &runtimeState{d: d, listeners: map[int]func(){}, learnGen: map[string]int{}}
+	rt := &runtimeState{
+		d:               d,
+		listeners:       map[int]func(){},
+		learnGen:        map[string]int{},
+		balances:        map[string]BalanceResult{},
+		balanceInflight: map[string]*balanceFlight{},
+		discovered:      map[string]discoveredSecret{},
+	}
 	s.rt = rt
 	if d.Process != nil {
 		rt.proc = d.Process

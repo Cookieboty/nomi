@@ -120,15 +120,31 @@ func SetPluginPresets(list []*u.Obj) {
 	pluginMu.Unlock()
 }
 
-// ProviderPresets：PROVIDER_PRESETS（内置官方 + 赞助扩展位 + 已启用市场插件，只读）。
+// ProviderPresets：PROVIDER_PRESETS（内置官方 + 赞助扩展位 + 已启用市场插件，只读；按 id 去重且内置优先）。
 func ProviderPresets() []*u.Obj {
 	b := BuiltinPresets()
 	sp := SponsoredPresets()
 	pl := PluginPresets()
 	out := make([]*u.Obj, 0, len(b)+len(sp)+len(pl))
-	out = append(out, b...)
-	out = append(out, sp...)
-	out = append(out, pl...)
+	seen := make(map[string]bool, len(b)+len(sp)+len(pl))
+	appendUnique := func(list []*u.Obj) {
+		for _, item := range list {
+			if item == nil {
+				continue
+			}
+			id, _ := item.Get("id").(string)
+			if id != "" {
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+			}
+			out = append(out, item)
+		}
+	}
+	appendUnique(b)
+	appendUnique(sp)
+	appendUnique(pl)
 	return out
 }
 

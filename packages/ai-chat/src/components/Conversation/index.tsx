@@ -914,6 +914,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   const handoffForceShow = liveItems.length > 0 || !!live?.trace?.some((x) => x.type === 'tool');
   const handoffBlocked =
     !running ||
+    status?.kind === 'compact' ||
     status?.kind === 'permission' ||
     status?.kind === 'blocked' ||
     status?.kind === 'queued';

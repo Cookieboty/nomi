@@ -42,6 +42,7 @@ interface SdkChatOptions {
   provider?: string;
   model?: string;
   messages: ProviderMessage[];
+  signal?: AbortSignal;
   /** 透传至 ChatRequest.extra（如 conversationId，#116） */
   extra?: Record<string, unknown>;
   /** 按角色路由（chat / agent-tools / summary） */
@@ -223,10 +224,48 @@ export class SdkIPCClient implements IPCClient {
     }
   }
 
-  /** 上下文压缩：用 summary 角色的模型生成摘要（单次请求，不走工具循环） */
-  async summarize(messages: ProviderMessage[]): Promise<string> {
-    const resp = await this.chat.sendMessage({ messages, role: 'summary' });
-    return typeof resp?.content === 'string' ? resp.content.trim() : '';
+  /** 上下文压缩：用 summary 角色的模型流式生成摘要（避免长摘要非流式等待触发 60s 502），无 stream 能力时退回非流式 */
+  async summarize(messages: ProviderMessage[], signal?: AbortSignal): Promise<string> {
+    if (typeof this.chat.stream !== 'function') {
+      const resp = await this.chat.sendMessage({ messages, role: 'summary' });
+      return typeof resp?.content === 'string' ? resp.content.trim() : '';
+    }
+    const reqId = `sum_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const iterable = this.chat.stream({
+      reqId,
+      messages,
+      role: 'summary',
+      ...(signal ? { signal } : {}),
+    });
+    const it = iterable[Symbol.asyncIterator]();
+    let out = '';
+    let onAbort: (() => void) | undefined;
+    const aborted = new Promise<'aborted'>((resolve) => {
+      onAbort = () => {
+        this.abortStream(reqId);
+        resolve('aborted');
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      for (;;) {
+        const r = await (signal ? Promise.race([it.next(), aborted]) : it.next());
+        if (r === 'aborted' || signal?.aborted) break;
+        if (r.done) break;
+        const chunk = r.value;
+        if (!chunk || typeof chunk !== 'object') continue;
+        const c = chunk as SdkChatChunk;
+        if (c.type === 'delta' && typeof (c as { content?: string }).content === 'string') {
+          out += (c as { content: string }).content;
+        } else if (c.type === 'error') {
+          throw new Error((c as { error: string }).error);
+        }
+      }
+      return out.trim();
+    } finally {
+      if (onAbort) signal?.removeEventListener('abort', onAbort);
+      void Promise.resolve(it.return?.()).catch(() => undefined);
+    }
   }
 
   /** 短补全：走 chat 路由（当前已选模型），不进工具循环 */
@@ -506,6 +545,15 @@ export class SdkIPCClient implements IPCClient {
   ): Promise<void> {
     if (!this.nomiTargetExists(conversationId)) return;
     await this.store.upsertAfter(message, conversationId, afterId);
+  }
+
+  async saveMessageBeforeTo(
+    message: ChatMessage,
+    conversationId: string,
+    beforeId: string,
+  ): Promise<void> {
+    if (!this.nomiTargetExists(conversationId)) return;
+    await this.store.upsertBefore(message, conversationId, beforeId);
   }
 
   async removeMessageFrom(messageId: string, conversationId: string): Promise<void> {

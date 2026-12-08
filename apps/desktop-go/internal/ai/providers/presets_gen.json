@@ -131,6 +131,10 @@
     "quirks": {
       "reasoningPassback": true
     },
+    "balance": {
+      "url": "https://api.deepseek.com/user/balance",
+      "mode": "deepseek"
+    },
     "checkedAt": "2026-10-21"
   },
   {
@@ -191,6 +195,12 @@
         "frequency_penalty"
       ],
       "reasoningPassback": true
+    },
+    "balance": {
+      "url": "https://api.moonshot.cn/v1/users/me/balance",
+      "mode": "field",
+      "valuePath": "data.available_balance",
+      "currency": "CNY"
     },
     "checkedAt": "2026-10-21"
   },
@@ -505,6 +515,61 @@
       "chat": "https://api.x.ai/v1"
     },
     "checkedAt": "2026-10-21"
+  },
+  {
+    "id": "amux",
+    "name": "ai-runtime.providers.preset-amux",
+    "category": "platform",
+    "protocol": "openai-chat",
+    "baseURL": "https://gateway.amux.ai/v1",
+    "urls": {
+      "chat": "https://gateway.amux.ai/v1",
+      "responses": "https://gateway.amux.ai/v1",
+      "messages": "https://gateway.amux.ai/v1"
+    },
+    "defaultModel": "",
+    "models": [],
+    "requiresApiKey": true,
+    "websiteUrl": "https://amux.ai",
+    "docsUrl": "https://amux.ai/api-reference",
+    "modelsEndpoint": true,
+    "verified": true,
+    "checkedAt": "2026-10-12",
+    "icon": "amux",
+    "keywords": [
+      "amux",
+      "gateway"
+    ],
+    "hint": "ai-runtime.providers.hint-amux"
+  },
+  {
+    "id": "routerone",
+    "name": "ai-runtime.providers.preset-routerone",
+    "category": "platform",
+    "protocol": "openai-chat",
+    "baseURL": "https://gateway.routerone.ai/v1",
+    "urls": {
+      "chat": "https://gateway.routerone.ai/v1",
+      "responses": "https://gateway.routerone.ai/v1",
+      "messages": "https://gateway.routerone.ai"
+    },
+    "defaultModel": "",
+    "models": [],
+    "requiresApiKey": true,
+    "websiteUrl": "https://routerone.ai",
+    "apiKeyUrl": "https://routerone.ai/keys",
+    "docsUrl": "https://routerone.ai/api-reference",
+    "modelsEndpoint": true,
+    "verified": true,
+    "checkedAt": "2026-11-29",
+    "icon": "routerone",
+    "keywords": [
+      "routerone",
+      "router one",
+      "routerone.ai",
+      "gateway"
+    ],
+    "hint": "ai-runtime.providers.hint-routerone"
   },
   {
     "id": "ollama",

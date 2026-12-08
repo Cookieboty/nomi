@@ -385,7 +385,7 @@ func (s *Service) syncRuntimeLocked() {
 	for _, id := range ids {
 		rec := s.state.Installed[id]
 		b, ok := s.bundles[id]
-		if rec == nil || !ok || !rec.Enabled {
+		if reservedProviderIDs[id] || rec == nil || !ok || !rec.Enabled {
 			gwproviders.UnregisterProviderSpec("plugin:" + id)
 			continue
 		}
@@ -563,6 +563,47 @@ func bundleToPresetObj(b BundlePayload, lang string) *u.Obj {
 	}
 	if p.Quirks != nil {
 		o.Set("quirks", p.Quirks.Clone())
+	}
+	if p.Balance != nil {
+		bo := u.NewObj("url", p.Balance.URL)
+		if p.Balance.Method != "" {
+			bo.Set("method", p.Balance.Method)
+		}
+		if p.Balance.Auth != "" {
+			bo.Set("auth", p.Balance.Auth)
+		}
+		if p.Balance.AuthHeader != "" {
+			bo.Set("authHeader", p.Balance.AuthHeader)
+		}
+		if len(p.Balance.Headers) > 0 {
+			hs := u.NewObj()
+			for k, v := range p.Balance.Headers {
+				hs.Set(k, v)
+			}
+			bo.Set("headers", hs)
+		}
+		if p.Balance.Mode != "" {
+			bo.Set("mode", p.Balance.Mode)
+		}
+		if p.Balance.ValuePath != "" {
+			bo.Set("valuePath", p.Balance.ValuePath)
+		}
+		if p.Balance.TotalPath != "" {
+			bo.Set("totalPath", p.Balance.TotalPath)
+		}
+		if p.Balance.UsedPath != "" {
+			bo.Set("usedPath", p.Balance.UsedPath)
+		}
+		if p.Balance.Currency != "" {
+			bo.Set("currency", p.Balance.Currency)
+		}
+		if p.Balance.CurrencyPath != "" {
+			bo.Set("currencyPath", p.Balance.CurrencyPath)
+		}
+		if p.Balance.Scale != 0 {
+			bo.Set("scale", p.Balance.Scale)
+		}
+		o.Set("balance", bo)
 	}
 	if len(p.ModelMeta) > 0 {
 		mm := make([]any, 0, len(p.ModelMeta))

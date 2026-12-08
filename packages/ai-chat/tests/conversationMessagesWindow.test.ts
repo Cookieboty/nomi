@@ -1,3 +1,4 @@
+import { ContractError } from '@nomi-ai/contract';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryConversationKernel } from '../src/services/conversationKernel';
@@ -153,5 +154,80 @@ describe('会话消息首屏分页与 display/full', () => {
     expect(aligned.map((m) => m.id)).toEqual(['m0', 'm1', 'm2', 'm3', 'temp-99']);
     expect((aligned[1] as { steps?: string }).steps).toContain('step-1');
     expect(aligned[4]?.content).toBe('unsaved');
+  });
+
+  it('长会话单条更新/锚点插入/删除走 upsertMessage/removeMessage（不触发 replace），压缩插到 userMessage 前并剥离旧 steps', async () => {
+    const kernel = createMemoryConversationKernel();
+    const store = new ConversationStore({ kernel, retryDelays: [1], stalledRetryMs: 60_000 });
+    const id = store.create('incremental').id;
+    await store.flush();
+    await kernel.replace({ id, messages: Array.from({ length: 90 }, (_, i) => msg(i)) });
+    store.invalidate();
+    await store.loadMessages(id);
+    kernel.calls.length = 0;
+
+    await store.upsert(msg(88, { role: 'user', content: 'with-mem' }), id);
+    store.append(
+      msg(90, {
+        role: 'assistant',
+        content: 'new-reply',
+        steps: JSON.stringify([{ role: 'assistant', content: 'step-90' }]),
+      }),
+      id,
+    );
+    await store.upsertBefore(
+      msg(900, { id: 'compact-1', role: 'assistant', origin: 'compaction', content: 'SUMMARY' }),
+      id,
+      'm88',
+    );
+    await store.upsertAfter(msg(901, { id: 'steer-1', role: 'user', content: 'steer' }), id, 'm87');
+    await store.removeMessage('steer-1', id);
+    await store.flush();
+
+    expect(kernel.calls).not.toContain('replace');
+    expect(kernel.calls).toContain('upsertMessage');
+    expect(kernel.calls).toContain('removeMessage');
+
+    const full = await store.loadMessagesForSend(id);
+    const compIdx = full.findIndex((m) => m.id === 'compact-1');
+    const u88Idx = full.findIndex((m) => m.id === 'm88');
+    expect(compIdx).toBeGreaterThan(0);
+    expect(u88Idx).toBe(compIdx + 1);
+    expect((full[1] as { steps?: string }).steps).toBeUndefined();
+    expect((full.find((m) => m.id === 'm90') as { steps?: string }).steps).toContain('step-90');
+  });
+
+  it('upsertMessage 遇到瞬时传输错误直接重发单条不退化为 put；BAD_REQUEST 立即放弃不卡队列', async () => {
+    const kernel = createMemoryConversationKernel();
+    const store = new ConversationStore({ kernel, retryDelays: [1], stalledRetryMs: 60_000 });
+    const id = store.create('retry-policy').id;
+    store.append(msg(0, { content: 'q0' }), id);
+    await store.flush();
+    kernel.calls.length = 0;
+
+    let transientOnce = true;
+    kernel.failNext = (name) => {
+      if (name === 'upsertMessage' && transientOnce) {
+        transientOnce = false;
+        return new ContractError('TRANSPORT', 'WebSocket connection lost');
+      }
+      return false;
+    };
+    await store.upsert(msg(0, { content: 'q0-updated' }), id);
+    await store.flush();
+    expect(kernel.calls.filter((c) => c === 'upsertMessage')).toHaveLength(2);
+    expect(kernel.calls).not.toContain('put');
+    expect(kernel.data.messages.get(id)?.[0]?.content).toBe('q0-updated');
+
+    // BAD_REQUEST（例如前端拦截超限帧）不重试直接放弃，且不阻塞后续写入
+    kernel.calls.length = 0;
+    kernel.failNext = (name) =>
+      name === 'upsertMessage' ? new ContractError('BAD_REQUEST', 'frame too large') : false;
+    await store.upsert(msg(0, { content: 'oversized' }), id);
+    store.append(msg(2, { content: 'q2-still-works' }), id);
+    await store.flush();
+    expect(kernel.calls.filter((c) => c === 'upsertMessage')).toHaveLength(1);
+    expect(kernel.data.messages.get(id)?.at(-1)?.content).toBe('q2-still-works');
+    store.dispose();
   });
 });

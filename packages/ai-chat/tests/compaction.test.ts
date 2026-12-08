@@ -14,6 +14,7 @@ import { gatewayClient } from '../src/services/gatewayClient';
 import { buildProviderMessages } from '../src/services/history';
 import type { ChatMessage } from '../src/types/chat';
 import type { IPCClient } from '../src/types/ipc';
+import { nomiConvMessages, nomiLive, settledNomiMessages } from '../src/utils/convAdapters';
 
 const msg = (
   id: string,
@@ -242,5 +243,52 @@ describe('compactHistory', () => {
     expect(r.next).toBeNull();
     expect(r.error).toBeTruthy();
     expect(saved).toEqual([]);
+  });
+
+  it('uses turn.saveBefore when beforeId is given and reports compact status without dropping CompactionNote', async () => {
+    vi.spyOn(gatewayClient, 'nomiContext').mockResolvedValue(ctx);
+    const summarize = vi.fn(async () => 'SUMMARY_BEFORE');
+    const saved: ChatMessage[] = [];
+    const savedBeforeCalls: Array<{ msg: ChatMessage; beforeId: string }> = [];
+    const r = await compactHistory(
+      { summarize } as unknown as IPCClient,
+      convo(6, 200),
+      'next q',
+      {
+        ...turn(saved),
+        saveBefore: async (m, beforeId) => {
+          savedBeforeCalls.push({ msg: m, beforeId });
+        },
+      },
+      false,
+      () => {},
+      undefined,
+      'u-next',
+    );
+    expect(r.savedBefore).toBe(true);
+    expect(saved).toEqual([]);
+    expect(savedBeforeCalls[0]).toMatchObject({
+      beforeId: 'u-next',
+      msg: { origin: 'compaction', content: 'SUMMARY_BEFORE' },
+    });
+
+    // 手动 /compact 与发送前压缩进行中：CompactionNote 不被摘除，nomiLive 返回 compact 状态
+    const pendingCompact: ChatMessage = {
+      id: 'compact-pending',
+      role: 'assistant',
+      origin: 'compaction',
+      content: '',
+      timestamp: 999,
+    };
+    const manualList = [...convo(2), pendingCompact];
+    expect(settledNomiMessages(manualList, true).map((m) => m.id)).toContain('compact-pending');
+    expect(nomiConvMessages(settledNomiMessages(manualList, true)).map((m) => m.id)).toContain(
+      'compact-pending',
+    );
+    expect(nomiLive(manualList, true)).toMatchObject({
+      text: '',
+      startedAt: 999,
+      status: { kind: 'compact' },
+    });
   });
 });

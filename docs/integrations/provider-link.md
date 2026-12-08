@@ -32,6 +32,13 @@ nomi://provider/import?v=1&data=<base64url(UTF-8 JSON)>
   },
   "key": "sk-…", // 必填
   "models": ["claude-sonnet-5-5", "gpt-5"], // 可选：预填的模型
+  "balance": {
+    // 可选：纯声明式余额接口（url 须为公网 https 且与 urls 同源）
+    "url": "https://api.example.com/v1/balance",
+    "mode": "field",
+    "valuePath": "data.balance",
+    "currency": "USD",
+  },
 }
 ```
 
@@ -57,6 +64,12 @@ nomi://provider/import?v=1&data={base64 of {"name":"Example AI","baseUrl":"{addr
      "homepage": "https://example.com",
      "urls": { "chat": "https://api.example.com/v1", "messages": "https://api.example.com" },
      "models": ["…"], // 可选
+     "balance": {
+       "url": "https://api.example.com/v1/balance",
+       "mode": "field",
+       "valuePath": "data.balance",
+       "currency": "USD",
+     }, // 可选，须与 issuer 或 urls 同源
      "authorization_endpoint": "https://example.com/nomi/authorize",
      "token_endpoint": "https://example.com/api/nomi/token",
    }

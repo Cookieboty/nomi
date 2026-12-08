@@ -17,12 +17,16 @@
   "ai-runtime.providers.preset-doubao": "Doubao (Volcengine Ark)",
   "ai-runtime.providers.preset-minimax": "MiniMax",
   "ai-runtime.providers.preset-xai": "xAI Grok",
+  "ai-runtime.providers.preset-amux": "Amux AI",
+  "ai-runtime.providers.preset-routerone": "RouterOne",
   "ai-runtime.providers.preset-ollama": "Ollama (local)",
   "ai-runtime.providers.preset-lmstudio": "LM Studio (local)",
   "ai-runtime.providers.hint-custom": "Fill in the request URL and API key manually",
   "ai-runtime.providers.hint-gemini": "aistudio.google.com · OpenAI-compatible endpoint",
   "ai-runtime.providers.hint-qwen": "Replace {WorkspaceId} with your workspace ID",
   "ai-runtime.providers.hint-coding-plan": "Dedicated key for the coding plan",
+  "ai-runtime.providers.hint-amux": "amux.ai · Use the model list to choose (IDs look like vendor/model)",
+  "ai-runtime.providers.hint-routerone": "routerone.ai · Use the model list to choose (IDs look like vendor/model)",
   "ai-runtime.providers.hint-ollama": "Local service · use the model list to show downloaded models",
   "ai-runtime.providers.hint-lmstudio": "Local service · use the model list to show loaded models"
 }

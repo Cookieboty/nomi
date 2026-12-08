@@ -57,6 +57,7 @@ func gwOut[Out any](v any, err error) (Out, error) {
 var GatewayProcedures = []string{
 	"gateway.state", "gateway.catalogModels", "gateway.nomiContext", "gateway.detect", "gateway.retry", "gateway.upsertProvider", "gateway.removeProvider", "gateway.reorderProviders", "gateway.setProviderEnabled",
 	"gateway.setAssignment", "gateway.setOptions", "gateway.resetToken", "gateway.clearLearned",
+	"gateway.refreshBalances", "gateway.testBalance", "gateway.discoverProviders", "gateway.importDiscovered",
 	"gateway.confirmPrivateHost", "gateway.privacyPreview", "gateway.privacyLog", "gateway.privacyClearLog",
 	"gateway.privacyAddAllow", "gateway.privacyRemoveAllow", "gateway.privacyAddSecret",
 	"gateway.privacyRemoveSecret", "gateway.privacySetAction",
@@ -209,6 +210,56 @@ func InstallGateway(r *contract.Router, svc *gwstore.Service) {
 			return nil, err
 		}
 		return nil, g.ClearLearned(in.ProviderId)
+	})
+	contract.CallTyped(r, gen.ProcGatewayRefreshBalances, func(ctx context.Context, _ contract.Caller, in gen.GatewayRefreshBalancesInputT) (gen.GatewayRefreshBalancesOutputT, error) {
+		g, err := gwNeed(svc)
+		if err != nil {
+			return nil, err
+		}
+		res := g.RefreshBalances(ctx, strVal(in.ProviderId), boolVal(in.Force))
+		out, err := contract.Transcode[gen.GatewayRefreshBalancesOutputT](res)
+		if err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = gen.GatewayRefreshBalancesOutputT{}
+		}
+		return out, nil
+	})
+	contract.CallTypedWithRaw(r, gen.ProcGatewayTestBalance, func(ctx context.Context, _ contract.Caller, _ gen.GatewayTestBalanceInputT, raw json.RawMessage) (gen.GatewayTestBalanceOutputT, error) {
+		g, err := gwNeed(svc)
+		if err != nil {
+			return gen.GatewayTestBalanceOutputT{}, err
+		}
+		inObj, err := parseObj(raw)
+		if err != nil {
+			return gen.GatewayTestBalanceOutputT{}, err
+		}
+		return gwOut[gen.GatewayTestBalanceOutputT](g.TestBalance(ctx, inObj))
+	})
+	contract.CallTyped(r, gen.ProcGatewayDiscoverProviders, func(context.Context, contract.Caller, gen.GatewayDiscoverProvidersInputT) (gen.GatewayDiscoverProvidersOutputT, error) {
+		g, err := gwNeed(svc)
+		if err != nil {
+			return nil, err
+		}
+		out, err := contract.Transcode[gen.GatewayDiscoverProvidersOutputT](g.DiscoverProviders())
+		if err != nil {
+			return nil, err
+		}
+		return contract.NonNilSlice(out), nil
+	})
+	contract.CallTyped(r, gen.ProcGatewayImportDiscovered, func(_ context.Context, _ contract.Caller, in gen.GatewayImportDiscoveredInputT) (gen.GatewayImportDiscoveredOutputT, error) {
+		g, err := gwNeed(svc)
+		if err != nil {
+			return gen.GatewayImportDiscoveredOutputT{}, err
+		}
+		out, err := gwOut[gen.GatewayImportDiscoveredOutputT](g.ImportDiscovered(in.Id))
+		if err != nil {
+			return gen.GatewayImportDiscoveredOutputT{}, err
+		}
+		out.Keys = contract.NonNilSlice(out.Keys)
+		out.Models = contract.NonNilSlice(out.Models)
+		return out, nil
 	})
 	contract.CallTyped(r, gen.ProcGatewayConfirmPrivateHost, func(_ context.Context, _ contract.Caller, in gen.GatewayConfirmPrivateHostInputT) (gen.GatewayConfirmPrivateHostOutputT, error) {
 		g, err := gwNeed(svc)

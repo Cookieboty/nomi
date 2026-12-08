@@ -29,7 +29,7 @@ export interface BrandIconProps {
 const RUNTIME_BRAND_ICONS = new Map<string, { svg: string; mono: boolean }>();
 
 const SAFE_SVG_FORBIDDEN_RE =
-  /<\s*(script|foreignObject|iframe|object|embed|style|link|meta|base|animate|animateTransform|set)\b|\bon[a-z]+\s*=|javascript:|data:|https?:\/\//i;
+  /<\s*(script|foreignObject|iframe|object|embed|style|link|meta|base|animate|animateTransform|set)\b|\bon[a-z]+\s*=|javascript:|data:|https?:\/\/(?!www\.w3\.org\/2000\/svg\b)/i;
 
 /** 校验动态插件 SVG 是否为纯矢量且不含脚本、事件或外链。 */
 export function isSafeBrandSvg(svg: string): boolean {

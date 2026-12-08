@@ -1,8 +1,10 @@
 package contract_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -308,5 +310,42 @@ func TestWSStalledClientDoesNotBlockEmitOrHealthyClient(t *testing.T) {
 		if _, _, err := stalled.Read(drainCtx); err != nil {
 			break
 		}
+	}
+}
+
+// 单帧超过 ReadLimit 时记录 [ws] read failed 日志并关闭连接，便于现场排查
+func TestWSReadLimitLogsAndCloses(t *testing.T) {
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(oldWriter) })
+
+	r := contract.NewRouter()
+	procs.Install(r)
+	s := &contract.WSServer{
+		Router:       r,
+		Origins:      map[string]bool{testOrigin: true},
+		PingInterval: -1,
+		ReadLimit:    256,
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := s.Issue("chat")
+	c, code := dial(t, s, testOrigin, tok, "chat")
+	if c == nil {
+		t.Fatalf("dial failed: %d", code)
+	}
+	defer c.CloseNow()
+
+	oversized := `{"t":"req","id":"big","kind":"call","name":"meta.version","input":{"pad":"` + strings.Repeat("a", 512) + `"}}`
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = c.Write(ctx, websocket.MessageText, []byte(oversized))
+	if _, _, err := c.Read(ctx); err == nil {
+		t.Fatal("expected connection close on oversized frame")
+	}
+	if !strings.Contains(buf.String(), "[ws] read failed (surface=chat):") {
+		t.Fatalf("expected [ws] read failed log, got %q", buf.String())
 	}
 }

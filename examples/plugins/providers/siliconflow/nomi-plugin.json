@@ -37,6 +37,12 @@
     "keywords": ["硅基", "siliconcloud", "siliconflow"],
     "defaultModel": "",
     "models": [],
-    "hosts": ["api.siliconflow.cn"]
+    "hosts": ["api.siliconflow.cn"],
+    "balance": {
+      "url": "https://api.siliconflow.cn/v1/user/info",
+      "mode": "field",
+      "valuePath": "data.totalBalance",
+      "currency": "CNY"
+    }
   }
 }

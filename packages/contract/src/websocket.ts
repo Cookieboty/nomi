@@ -61,6 +61,8 @@ export interface WebSocketClientOptions {
   reconnect?: boolean | { initialDelayMs?: number; maxDelayMs?: number };
   /** 首次握手超时（ms，默认 10_000；<= 0 关闭） */
   connectTimeoutMs?: number;
+  /** 单帧文本最大字节数（默认 60 MiB，略低于 Go 端 64 MiB 限制；<= 0 关闭） */
+  maxFrameBytes?: number;
   /** 连接状态变化（视图可据此提示「正在重连」） */
   onStatus?: (status: WebSocketClientStatus) => void;
 }
@@ -76,6 +78,8 @@ export interface WebSocketClientTransport extends FrameClientTransport {
 
 const DEFAULT_RECONNECT = { initialDelayMs: 250, maxDelayMs: 10_000 };
 const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_FRAME_BYTES = 60 * 1024 * 1024;
+const utf8Encoder = new TextEncoder();
 
 function defaultFactory(url: string, protocols: string[]): WebSocketLike {
   const Ctor = (globalThis as { WebSocket?: new (u: string, p: string[]) => WebSocketLike })
@@ -113,6 +117,7 @@ export function createWebSocketClientTransport(
         };
 
   const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+  const maxFrameBytes = options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
   const queue: string[] = [];
   const listeners = new Set<(frame: unknown) => void>();
   let status: WebSocketClientTransport['status'] = 'connecting';
@@ -148,6 +153,15 @@ export function createWebSocketClientTransport(
     {
       send(frame: ClientFrame) {
         const text = encodeWireFrame(frame);
+        if (maxFrameBytes > 0 && text.length * 3 > maxFrameBytes) {
+          const bytes = utf8Encoder.encode(text).byteLength;
+          if (bytes > maxFrameBytes) {
+            throw new ContractError(
+              'BAD_REQUEST',
+              `WebSocket frame size (${bytes} bytes) exceeds limit (${maxFrameBytes} bytes)`,
+            );
+          }
+        }
         if (socket.readyState === OPEN) socket.send(text);
         else if (socket.readyState === CONNECTING) queue.push(text);
         else if (status === 'reconnecting') {

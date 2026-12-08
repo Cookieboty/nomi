@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 )
 
 // displayTraceFieldMax：display / 发送前轨迹瘦身时，工具 input/output 等大字段最多保留这么多 rune。
@@ -14,10 +16,14 @@ const displayTraceFieldMax = 2048
 // displayMaxTraceEvents：display 视图下单条消息合并相邻思考碎片后最多保留的尾部轨迹事件数。
 const displayMaxTraceEvents = 1000
 
-// slimMessagesForView：display 去掉 steps 并截断轨迹大字段；full 原样。
+// slimMessagesForView：display 去掉 steps 并截断轨迹大字段；full 对最近一次有效压缩之前剥离旧 steps（当前窗口仍保留完整 steps）。
 func slimMessagesForView(msgs []json.RawMessage, view string) []json.RawMessage {
-	if view != "display" || len(msgs) == 0 {
+	if len(msgs) == 0 {
 		return msgs
+	}
+	if view != "display" {
+		out, _ := convstore.StripStepsBeforeLastCompaction(msgs)
+		return out
 	}
 	out := make([]json.RawMessage, len(msgs))
 	for i, m := range msgs {
