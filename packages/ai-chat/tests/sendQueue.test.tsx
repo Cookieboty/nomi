@@ -78,8 +78,13 @@ describe('useSendQueue', () => {
 
 describe('useSendQueue 越过旧行为（#502）', () => {
   it('队列里已有待发项时新消息不越队：Enter 也按排队进，之后的插入排在它们后面', async () => {
-    const send = vi.fn();
-    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const send = vi.fn(
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+        }),
+    );
     const { result, rerender } = renderHook(({ busy }) => useSendQueue(busy, send), {
       initialProps: { busy: true },
     });
@@ -91,9 +96,13 @@ describe('useSendQueue 越过旧行为（#502）', () => {
       ['后说的', 'queue'],
       ['最后说的', 'queue'],
     ]);
+    // send 挂起直到 release：忙碌态仍为 false 时也不会连发下一条（与上一个用例同一保底）
     rerender({ busy: false });
-    await act(async () => vi.waitFor(() => expect(order.length).toBe(0)));
     await act(async () => vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1)));
     expect(send).toHaveBeenNthCalledWith(1, '先排的', undefined);
+    expect(result.current.items.map((i) => i.text)).toEqual(['后说的', '最后说的']);
+    await act(async () => {
+      release();
+    });
   });
 });
