@@ -1,5 +1,12 @@
 # @nomi-ai/i18n
 
+## 0.5.1
+
+### Patch Changes
+
+- 47754c7: fix(ai-chat): 运行轨迹视口虚拟化新增 `ui.devtools.trace-virtualized`（长会话搜索不再卡）
+- dad5a76: 修复 Nomi 全底座与蜂群模式转后台、会话历史分页与全量对齐、网关路由失败静默回退 ollama 报 404 问题；精简侧栏会话状态点，并以全屏弹窗打开设置。另补 #521 清空当前对话确认与结果提示、#523 Antigravity 官方/第三方/未配置/未知登录态文案与契约字段、#524 新建对话菜单隐藏未安装 CLI 相关文案。
+
 ## 0.5.0
 
 ### Minor Changes
