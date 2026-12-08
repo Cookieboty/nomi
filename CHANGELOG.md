@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **chat:** 侧栏项目树里的会话行增加左内边距 (`@nomi-ai/ai-chat` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.16
