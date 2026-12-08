@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppEntries } from '../src/components/AppEntries';
 import { RestartUpdateButton, isUpdateReadyToInstall } from '../src/components/RestartUpdateButton';
+import { SettingsView } from '../src/components/SettingsView';
 import type { UpdateState } from '../src/components/SettingsView/UpdateSettings';
+import { AiChatContextProvider } from '../src/contexts/AiChatContext';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
@@ -73,11 +75,15 @@ describe('RestartUpdateButton', () => {
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
   });
 
-  it('settings-nav: shows only when downloaded', async () => {
+  it('settings-nav no longer renders a duplicate restart button (keeps About install button)', async () => {
     mockUpdates({ ...base, status: 'downloaded', availableVersion: '2.0.5' });
-    render(<RestartUpdateButton placement="settings-nav" collapsed={false} />);
-    const btn = await screen.findByTestId('restart-update-settings');
-    expect(btn.textContent).toContain('重启更新');
+    render(
+      <AiChatContextProvider>
+        <SettingsView section="about" onSection={vi.fn()} onClose={vi.fn()} />
+      </AiChatContextProvider>,
+    );
+    expect(await screen.findByTestId('updates-install')).toBeTruthy();
+    expect(screen.queryByTestId('restart-update-settings')).toBeNull();
   });
 });
 

@@ -80,24 +80,9 @@ html[data-chat-bg] .ai-chat-app {
   background: transparent;
 }
 
-/* 会话与功能页保活；设置在同一张内容卡片里展示，左侧应用导航始终可用。 */
+/* 会话与功能页保活。 */
 .chat-keepalive {
   display: contents;
-}
-.chat-keepalive-hidden {
-  display: none;
-}
-.settings-workspace {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  background: transparent;
-  overflow: hidden;
-}
-
-html[data-chat-bg] .settings-workspace {
-  background: transparent;
 }
 
 html[data-chat-bg] .ai-chat-app::before {

@@ -13,7 +13,6 @@ import { AiSettingsSection } from '../AiSettingsSection';
 import { AppIcon } from '../AppIcons';
 import { ConnectionsPanel, ExtensionsPanel, QualityPanel, UsagePanel } from '../lazyPanels';
 import { onboardingClient } from '../Onboarding/client';
-import { RestartUpdateButton } from '../RestartUpdateButton';
 
 import { AboutSection } from './AboutSection';
 import { AppIconSettings } from './AppIconSettings';
@@ -70,6 +69,8 @@ interface Props {
   deepLink?: { tab?: SettingsTab };
   /** 左侧导航收起成图标（与对话侧栏同一个状态：标题栏按钮 / Ctrl+B 切换） */
   collapsed?: boolean;
+  /** 是否在按下 Esc 时关闭设置（嵌在 SettingsModal 里时由外层焦点陷阱统一接管） */
+  closeOnEscape?: boolean;
 }
 
 type TabState = Partial<Record<keyof typeof SECTION_TABS, string>>;
@@ -80,6 +81,7 @@ export const SettingsView: React.FC<Props> = ({
   onClose,
   deepLink,
   collapsed = false,
+  closeOnEscape = true,
 }) => {
   const normalized = normalizeSettingsTarget(rawSection, deepLink?.tab);
   const section = normalized.section;
@@ -123,13 +125,14 @@ export const SettingsView: React.FC<Props> = ({
   // 每个分区都有统一页头（标题 + 说明），内嵌面板自己的标题只留给读屏
   const inline = useMemo(() => ({ mode: 'inline' as const, hideTitle: true }), []);
   useEffect(() => {
+    if (!closeOnEscape) return undefined;
     const onKey = (e: KeyboardEvent) => {
       // 子对话框打开时 Esc 交给它
       if (e.key === 'Escape' && !document.querySelector('.cd-modal-overlay')) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [closeOnEscape, onClose]);
 
   const noop = () => undefined;
   const current = SETTINGS_SECTIONS.find((s) => s.id === section) ?? SETTINGS_SECTIONS[0]!;
@@ -312,7 +315,6 @@ export const SettingsView: React.FC<Props> = ({
               ))}
           </div>
         ))}
-        <RestartUpdateButton placement="settings-nav" collapsed={collapsed} />
       </nav>
       <main className={styles.content} aria-label={t(current.label)}>
         <div className={styles.inner}>
