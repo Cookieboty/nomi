@@ -14,14 +14,35 @@ import { PREVIEW_CHAT_DISMISS, PREVIEW_CHAT_OPEN } from './dismiss';
 
 import { PreviewChat } from './index';
 
-/** 输入框里没有草稿（点别处收成按钮时不丢用户写了一半的话） */
-const draftEmpty = (column: HTMLElement) =>
-  !column.querySelector<HTMLTextAreaElement>('.input-container textarea')?.value.trim();
+/** 收起状态（右下角按钮）记在这里：用户收起了就一直收起，展开了就一直是展开的 */
+const MINIMIZED_KEY = 'ai-chat:previewChatMinimized';
+function readStoredMinimized(): boolean {
+  try {
+    return window.localStorage?.getItem(MINIMIZED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function storeMinimized(value: boolean): void {
+  try {
+    if (value) window.localStorage?.setItem(MINIMIZED_KEY, '1');
+    else window.localStorage?.removeItem(MINIMIZED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 /**
  * Positions the existing chat column; it never creates a second conversation/composer.
- * 文档全屏时默认收成右下角的按钮（minimized），点按钮或选区菜单「问助手」展开；
- * Esc 逐级收起：会话内容 → 输入框 → 按钮；点别处时，输入框是空的才收成按钮。
+ *
+ * 三档形态：
+ * - **极简（默认）**：抬头 + 一行紧凑输入框（`expanded=false, minimized=false`）；
+ * - 展开：抬头 + 会话正文 + 输入框（`expanded=true`）；
+ * - 收起：右下角圆形按钮（`minimized=true`）——**只在用户自己收起时才会出现**。
+ *
+ * 收起与否存在 localStorage：用户的选法记下来，之后进出侧边多少次都沿用（不会每次进入都重新收成按钮）。
+ * Esc 逐级收起：会话正文 → 输入框 → 按钮（算用户主动收起，会记住）；
+ * 点文档 / 编辑区只把正文收回极简形态，不再自动收成按钮。
  *
  * `opts.onSelected` / `opts.workspaceCwd` 只在主窗口里用文件区覆盖对话区（data-chat-covered）时给：
  * 那时对话列是浮窗，需要它的「切到另一个会话」下拉；预览要是给到了，浮窗顶栏就显示它。
@@ -33,14 +54,19 @@ export function usePreviewChatWindow(
   workspaceCwd?: string | null,
 ) {
   const [expanded, setExpanded] = useState(false);
-  const [minimized, setMinimized] = useState(true);
-  // 每次进入文档全屏都从按钮开始
+  // 默认展开（极简形态）；只有用户自己收起过才从按钮开始
+  const [minimized, setMinimizedState] = useState(readStoredMinimized);
+  const setMinimized = useCallback((next: boolean) => {
+    setMinimizedState(next);
+    storeMinimized(next);
+  }, []);
+  // 每次进入只把正文收回极简形态；收起与否沿用用户上次的选法
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) {
     setWasActive(active);
     if (active) {
-      setMinimized(true);
       setExpanded(false);
+      setMinimizedState(readStoredMinimized());
     }
   }
   const [focusComposer, setFocusComposer] = useState(0);
@@ -74,7 +100,7 @@ export function usePreviewChatWindow(
       )
         return;
       setExpanded(false);
-      if (draftEmpty(column)) setMinimized(true);
+      // 点别处只收回正文，不再自动收成按钮（除非用户自己点了收起）
     };
     const open = () => {
       setMinimized(false);
@@ -88,7 +114,7 @@ export function usePreviewChatWindow(
       window.removeEventListener('pointerdown', outside);
       window.removeEventListener(PREVIEW_CHAT_OPEN, open);
     };
-  }, [active, expanded, minimized]);
+  }, [active, expanded, minimized, setMinimized]);
   // 展开后把焦点放进输入框（选区菜单填进来的内容接着写）
   useEffect(() => {
     if (!focusComposer || minimized) return;

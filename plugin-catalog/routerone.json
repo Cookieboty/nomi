@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "routerone",
+  "kind": "model-provider",
+  "tier": "verified",
+  "repo": "Cookieboty/nomi",
+  "builtinExamplePath": "examples/plugins/providers/routerone",
+  "path": "examples/plugins/providers/routerone",
+  "version": "1.0.0",
+  "name": "RouterOne",
+  "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
+  "locales": {
+    "zh": {
+      "name": "RouterOne",
+      "description": "RouterOne 多协议模型网关，支持 Chat / Responses / Anthropic Messages。",
+      "hint": "routerone.ai · 用「获取模型」选择（ID 形如 vendor/model）"
+    },
+    "en": {
+      "name": "RouterOne",
+      "description": "RouterOne unified model gateway supporting Chat, Responses, and Anthropic Messages protocols.",
+      "hint": "routerone.ai · Use the model list to choose (IDs look like vendor/model)"
+    }
+  },
+  "author": "RouterOne",
+  "license": "MIT",
+  "homepage": "https://routerone.ai",
+  "sha256": {
+    "nomi-plugin.json": "9d266127a28003476bf571c1986e0e0faa3df37ce03d47488f00b25a086b0117",
+    "icon.svg": "1ad2f401024bdeb004e1ae7fe45e014dc579fd7f67059ccffefaf1b381b6c9ab"
+  }
+}

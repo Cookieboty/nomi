@@ -106,8 +106,11 @@ type Worker struct {
 	AccountID       string        `json:"accountId,omitempty"`
 	Model           string        `json:"model,omitempty"`
 	ReasoningEffort string        `json:"reasoningEffort,omitempty"`
-	WorkspaceMode   WorkspaceMode `json:"workspaceMode"`
-	Status        WorkerStatus  `json:"status"`
+	WorkspaceMode          WorkspaceMode `json:"workspaceMode"`
+	RequestedWorkspaceMode WorkspaceMode `json:"requestedWorkspaceMode,omitempty"`
+	WorktreeDegraded       bool          `json:"worktreeDegraded,omitempty"`
+	DegradeReason          string        `json:"degradeReason,omitempty"`
+	Status                 WorkerStatus  `json:"status"`
 	TabID         string        `json:"tabId,omitempty"`
 	TaskID        string        `json:"taskId,omitempty"`
 	WorktreePath  string        `json:"worktreePath,omitempty"`
@@ -268,14 +271,22 @@ type Proposal struct {
 	CreatedAt        int64            `json:"createdAt"`
 }
 
+type MergeOptions struct {
+	Force bool `json:"force,omitempty"`
+}
+
 type MergeResult struct {
-	Ok              bool     `json:"ok"`
-	SwarmID         string   `json:"swarmId"`
-	MergedFiles     []string `json:"mergedFiles"`
-	ConflictedFiles []string `json:"conflictedFiles"`
-	CheckpointID    string   `json:"checkpointId,omitempty"`
-	Summary         string   `json:"summary"`
-	Error           string   `json:"error,omitempty"`
+	Ok               bool     `json:"ok"`
+	SwarmID          string   `json:"swarmId"`
+	MergedFiles      []string `json:"mergedFiles"`
+	ConflictedFiles  []string `json:"conflictedFiles"`
+	MergeableWorkers int      `json:"mergeableWorkers"`
+	SkippedWorkers   []string `json:"skippedWorkers,omitempty"`
+	DegradedWorkers  []string `json:"degradedWorkers,omitempty"`
+	UnmergedHints    []string `json:"unmergedHints,omitempty"`
+	CheckpointID     string   `json:"checkpointId,omitempty"`
+	Summary          string   `json:"summary"`
+	Error            string   `json:"error,omitempty"`
 }
 
 type LinkedPeer struct {

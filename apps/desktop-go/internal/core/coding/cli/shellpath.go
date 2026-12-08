@@ -66,6 +66,7 @@ func readLoginShellPath(shell string, args []string, timeoutMs int) string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, args...)
+	hideWindow(cmd)
 	env := usage.ProcessEnv()
 	env.Set("DISABLE_AUTO_UPDATE", "true")
 	env.Set("ZSH_DISABLE_COMPFIX", "true")

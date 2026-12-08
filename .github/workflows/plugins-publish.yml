@@ -1,0 +1,46 @@
+name: plugins-publish
+
+# 第三方供应商插件市场索引与 bundle 发布到预发布 GitHub Release `plugins`：
+# 客户端刷新插件市场时读 releases/download/plugins/catalog.json，按 sha256 校验并下载 bundle。
+# `plugins` 必须是预发布、不能是 latest：Go 更新器读 releases/latest/download/latest-go.json。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugin-catalog/**'
+      - 'examples/plugins/**'
+      - 'scripts/plugins/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugins-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify plugin catalog
+        run: pnpm plugins:check
+      - name: Build catalog & bundles
+        run: node scripts/plugins/build-catalog.mjs --out out
+      - name: Upload to the plugins prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view plugins >/dev/null 2>&1; then
+            gh release create plugins --prerelease --latest=false --title "Plugin marketplace catalog" \
+              --notes "Remote plugin marketplace catalog and verified bundles. Not an app release."
+          fi
+          gh release upload plugins out/*.json --clobber
+          gh release view plugins --json isPrerelease,assets --jq '"prerelease=\(.isPrerelease)", (.assets[].name)'

@@ -168,6 +168,8 @@ export type ManagedRuntimeView = {
     cancel: boolean;
     approval: boolean;
     attachments: boolean;
+    /** 一轮进行中插入（#502）：缺省 / 不确定一律按不支持处理，界面只标「排队」 */
+    steer?: boolean;
     permissionModes: string[];
     degraded: string[];
     bridges?: CapabilityBridgesView;

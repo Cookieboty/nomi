@@ -1,5 +1,30 @@
 # @nomi-ai/i18n
 
+## 0.5.0
+
+### Minor Changes
+
+- 942bfc7: feat(plugins): move third-party model providers into plugin marketplace and add sponsored slots (新增插件市场架构、迁出三方聚合预设并支持赞助扩展位)
+
+  Moves third-party multi-model platforms (`openrouter`, `siliconflow`, `opencode-go`, `amux`, `routerone`) out of built-in presets into a declarative Plugin Marketplace (`plugin-catalog/` + `examples/plugins/providers/`) with SHA256/40-char commit verification, local developer directory import, automatic legacy user migration on startup, and reviewed sponsored provider slots (`sponsored_gen.json`). Built-in presets now focus exclusively on official first-party vendors, local runtimes, and custom endpoints.
+
+  借鉴 Hermes `plugin-catalog` 设计将第三方聚合供应商迁入通用插件市场（新增扩展面板「插件市场」Tab 与添加供应商直达弹窗），支持 40 位 Commit SHA 锁定及 SHA256 校验安装、本地目录导入调试与升级老用户自动激活迁移；内置预设仅保留官方厂商、本地服务及带有效期与角标的付费赞助扩展位。
+
+### Patch Changes
+
+- 5d4cf35: feat(harness): 文件右键菜单统一（添加到当前对话 / 复制 / 删除只在侧边栏 / 复制文件地址 / 打开文件所在位置）；文件可拖到系统磁盘（新增 `workspaceDragOut` 原生拖拽与 `workspaceDragUrl` 兜底，以及 `workspaceReveal`、`workspaceClipboardFiles`、`workspaceTrash`）；去掉「剪切文件」文案
+- 2350f3b: fix(chat): managed main Steer — honest insert/queue UX and queue-only fallback (#502 / 托管主对话运行中插入与排队提示)
+
+  Adds `capabilities.steer` and the `conversations.runtimeSteer` procedure so the view can insert a message into a running managed turn (Enter) while Ctrl/⌘+Enter still queues until the turn ends. Backends that cannot take a mid-turn insert report `capabilities.steer` as unsupported, the composer then honestly shows queue-only copy and sends as a queue instead of pretending the message was inserted; `accepted: false` (turn already finished / backend refuses) also falls back to queueing. Pending messages can switch between queue and insert, and stopping to send now uses the explicit "Stop and send now" control instead of Esc. Updates the pending/steer copy in both languages.
+
+  新增 `capabilities.steer` 与 `conversations.runtimeSteer` 契约：托管的进行中主对话可以用 Enter 插入一条消息，Ctrl/⌘+Enter 仍按排队处理到本轮结束。不支持中途插入的底座会如实显示「仅排队」提示并按排队发送，不假装插进去了；返回 `accepted: false`（本轮已结束或后端不收）同样回退为排队。待发消息可在排队与插入之间切换，打断本轮改用「停止并立即发送」按钮而不是 Esc。同步更新中英文提示文案。
+
+- 576c7db: feat(sidebar): global Pinned section, clearer live/unread states, manual mark read/unread (#503 / 侧栏全局「已置顶」分区、运行与未读状态更醒目、手动标记已读/未读)
+
+  Adds `harness.tabMarkUnread` and an `unreadAt` field on `conversations.runtimeUpdateMeta` so a conversation's unread state is stored in its metadata (CLI tab or Nomi conversation) instead of only in memory: manual "Mark as unread / read" now survives switching conversations and restarting the app, and is cleared when the conversation is opened. Pinned conversations are collected into a collapsible "Pinned" section at the top of the sidebar (sorted by pin time, deduplicated from their project groups, with a project-name badge), running / queued rows show a spinner and row highlight, unread rows get a bold title and an end-of-row dot, and errors get a high-contrast warning badge. Adds the "Mark as unread" / "Mark as read" strings in both languages.
+
+  新增 `harness.tabMarkUnread` 与 `conversations.runtimeUpdateMeta` 的 `unreadAt`：会话未读状态写进元信息（CLI 标签或 Nomi 对话），不再只在内存里。手动「标记为未读 / 已读」切走会话、重启应用都还在，点开会话时清掉。置顶的会话集中到侧栏顶部可折叠的「已置顶」分区（按置顶时间排序、从项目组去重、带项目名角标）；运行中 / 排队显示转圈与行高亮，未读标题加粗并在行尾显示圆点，出错显示高对比度警示角标。中英文同步新增「标记为未读 / 标记为已读」。
+
 ## 0.4.0
 
 ### Minor Changes

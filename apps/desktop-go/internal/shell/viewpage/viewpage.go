@@ -50,13 +50,24 @@ const LogPrefix = "nomi:log:"
 // ConnectSrc：Go 宿主额外放行的 connect-src
 const ConnectSrc = "ws://127.0.0.1:*"
 
-const consoleTag = `<script>(() => {
+const consoleScript = `(() => {
   const post = (m) => { try { (window.webkit && webkit.messageHandlers.external || window.chrome && chrome.webview).postMessage('` + LogPrefix + `' + m); } catch (e) {} };
-  const str = (a) => a.map((x) => x instanceof Error ? (x.stack || x.message) : typeof x === 'object' ? (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })() : String(x)).join(' ');
+  const errStr = (x) => {
+    const name = (x && x.name) || 'Error';
+    const code = x && typeof x.code === 'string' && x.code ? ' [' + x.code + ']' : '';
+    const msg = x && x.message ? String(x.message) : '';
+    const head = name + code + (msg ? ': ' + msg : '');
+    const st = x && x.stack ? String(x.stack) : '';
+    if (!st) return head;
+    return msg && st.includes(msg) ? (code && !st.includes(code) ? head + '\n' + st : st) : head + '\n' + st;
+  };
+  const str = (a) => a.map((x) => x instanceof Error ? errStr(x) : typeof x === 'object' ? (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })() : String(x)).join(' ');
   for (const k of ['error', 'warn', 'info', 'log', 'debug']) { const f = console[k].bind(console); console[k] = (...a) => { post(k + ' ' + str(a)); f(...a); }; }
-  addEventListener('error', (e) => post('uncaught ' + (e.error && e.error.stack || e.message) + (e.filename ? ' @' + e.filename + ':' + e.lineno : '')));
+  addEventListener('error', (e) => post('uncaught ' + (e.error ? errStr(e.error) : e.message) + (e.filename ? ' @' + e.filename + ':' + e.lineno : '')));
   addEventListener('unhandledrejection', (e) => post('unhandled ' + str([e.reason])));
-})();</script>`
+})();`
+
+const consoleTag = `<script>` + consoleScript + `</script>`
 
 // Patch 改写视图页面；dev 时插入报错转发。已改写过的页面原样返回
 func Patch(html []byte, dev bool) []byte {

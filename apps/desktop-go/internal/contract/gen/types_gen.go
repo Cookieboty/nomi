@@ -6080,6 +6080,7 @@ type ConversationsRuntimeAdoptOutputCapabilities struct {
 	Cancel          bool                                                `json:"cancel"`
 	Approval        bool                                                `json:"approval"`
 	Attachments     bool                                                `json:"attachments"`
+	Steer           *bool                                               `json:"steer,omitempty"`
 	PermissionModes []string                                            `json:"permissionModes"`
 	Degraded        []string                                            `json:"degraded"`
 	Bridges         *ConversationsRuntimeAdoptOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -6389,6 +6390,7 @@ type ConversationsRuntimeApproveOutputCapabilities struct {
 	Cancel          bool                                                  `json:"cancel"`
 	Approval        bool                                                  `json:"approval"`
 	Attachments     bool                                                  `json:"attachments"`
+	Steer           *bool                                                 `json:"steer,omitempty"`
 	PermissionModes []string                                              `json:"permissionModes"`
 	Degraded        []string                                              `json:"degraded"`
 	Bridges         *ConversationsRuntimeApproveOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -6690,6 +6692,7 @@ type ConversationsRuntimeCancelOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeCancelOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7162,6 +7165,7 @@ type ConversationsRuntimeEditOutputCapabilities struct {
 	Cancel          bool                                               `json:"cancel"`
 	Approval        bool                                               `json:"approval"`
 	Attachments     bool                                               `json:"attachments"`
+	Steer           *bool                                              `json:"steer,omitempty"`
 	PermissionModes []string                                           `json:"permissionModes"`
 	Degraded        []string                                           `json:"degraded"`
 	Bridges         *ConversationsRuntimeEditOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7477,6 +7481,7 @@ type ConversationsRuntimeResolveOutputCapabilities struct {
 	Cancel          bool                                                  `json:"cancel"`
 	Approval        bool                                                  `json:"approval"`
 	Attachments     bool                                                  `json:"attachments"`
+	Steer           *bool                                                 `json:"steer,omitempty"`
 	PermissionModes []string                                              `json:"permissionModes"`
 	Degraded        []string                                              `json:"degraded"`
 	Bridges         *ConversationsRuntimeResolveOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -7778,6 +7783,7 @@ type ConversationsRuntimeRewindOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeRewindOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8078,6 +8084,7 @@ type ConversationsRuntimeSelectOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeSelectOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8393,6 +8400,7 @@ type ConversationsRuntimeStateOutputCapabilities struct {
 	Cancel          bool                                                `json:"cancel"`
 	Approval        bool                                                `json:"approval"`
 	Attachments     bool                                                `json:"attachments"`
+	Steer           *bool                                               `json:"steer,omitempty"`
 	PermissionModes []string                                            `json:"permissionModes"`
 	Degraded        []string                                            `json:"degraded"`
 	Bridges         *ConversationsRuntimeStateOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8429,6 +8437,31 @@ type ConversationsRuntimeStateOutput struct {
 	PendingSwitch   *ConversationsRuntimeStateOutputPendingSwitch        `json:"pendingSwitch,omitempty"`
 	LastSwitch      *ConversationsRuntimeStateOutputLastSwitch           `json:"lastSwitch,omitempty"`
 	Capabilities    ConversationsRuntimeStateOutputCapabilities          `json:"capabilities"`
+}
+
+type ConversationsRuntimeSteerInputToken struct {
+	ConversationId string `json:"conversationId"`
+	AttemptId      string `json:"attemptId"`
+	Generation     int64  `json:"generation"`
+}
+
+// ConversationsRuntimeSteerInputMode 枚举：steer | queue
+type ConversationsRuntimeSteerInputMode = string
+
+const (
+	ConversationsRuntimeSteerInputModeSteer ConversationsRuntimeSteerInputMode = "steer"
+	ConversationsRuntimeSteerInputModeQueue ConversationsRuntimeSteerInputMode = "queue"
+)
+
+type ConversationsRuntimeSteerInput struct {
+	Id    string                              `json:"id"`
+	Token ConversationsRuntimeSteerInputToken `json:"token"`
+	Text  string                              `json:"text"`
+	Mode  *ConversationsRuntimeSteerInputMode `json:"mode,omitempty"`
+}
+
+type ConversationsRuntimeSteerOutput struct {
+	Accepted bool `json:"accepted"`
 }
 
 // ConversationsRuntimeSwitchInputSource 枚举：local | official | thirdParty
@@ -8721,6 +8754,7 @@ type ConversationsRuntimeSwitchOutputCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *ConversationsRuntimeSwitchOutputCapabilitiesBridges `json:"bridges,omitempty"`
@@ -8771,6 +8805,7 @@ type ConversationsRuntimeUpdateMetaInput struct {
 	AutoTitle       *bool                                           `json:"autoTitle,omitempty"`
 	PinnedAt        *int64                                          `json:"pinnedAt,omitempty"`
 	ArchivedAt      *int64                                          `json:"archivedAt,omitempty"`
+	UnreadAt        *int64                                          `json:"unreadAt,omitempty"`
 	ReasoningEffort *string                                         `json:"reasoningEffort,omitempty"`
 	LongContext     *ConversationsRuntimeUpdateMetaInputLongContext `json:"longContext,omitempty"`
 }
@@ -15108,6 +15143,473 @@ func (x ExtMigrateScanOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+// ExtPluginCatalogOutputItemsItemKind 枚举：model-provider
+type ExtPluginCatalogOutputItemsItemKind = string
+
+const (
+	ExtPluginCatalogOutputItemsItemKindModelProvider ExtPluginCatalogOutputItemsItemKind = "model-provider"
+)
+
+// ExtPluginCatalogOutputItemsItemTier 枚举：official | verified | community | local
+type ExtPluginCatalogOutputItemsItemTier = string
+
+const (
+	ExtPluginCatalogOutputItemsItemTierOfficial  ExtPluginCatalogOutputItemsItemTier = "official"
+	ExtPluginCatalogOutputItemsItemTierVerified  ExtPluginCatalogOutputItemsItemTier = "verified"
+	ExtPluginCatalogOutputItemsItemTierCommunity ExtPluginCatalogOutputItemsItemTier = "community"
+	ExtPluginCatalogOutputItemsItemTierLocal     ExtPluginCatalogOutputItemsItemTier = "local"
+)
+
+type ExtPluginCatalogOutputItemsItem struct {
+	Id               string                              `json:"id"`
+	Kind             ExtPluginCatalogOutputItemsItemKind `json:"kind"`
+	Tier             ExtPluginCatalogOutputItemsItemTier `json:"tier"`
+	Source           string                              `json:"source"`
+	Name             string                              `json:"name"`
+	Description      string                              `json:"description"`
+	Hint             *string                             `json:"hint,omitempty"`
+	Version          string                              `json:"version"`
+	Author           string                              `json:"author"`
+	License          string                              `json:"license"`
+	Homepage         *string                             `json:"homepage,omitempty"`
+	Repo             *string                             `json:"repo,omitempty"`
+	Commit           *string                             `json:"commit,omitempty"`
+	IconSvg          *string                             `json:"iconSvg,omitempty"`
+	IconMono         bool                                `json:"iconMono"`
+	Keywords         []string                            `json:"keywords,omitempty"`
+	Installed        bool                                `json:"installed"`
+	Enabled          bool                                `json:"enabled"`
+	InstalledVersion *string                             `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                                `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *ExtPluginCatalogOutputItemsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginCatalogOutputItemsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginCatalogOutputItemsItem(p)
+	return nil
+}
+
+func (x ExtPluginCatalogOutputItemsItem) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginCatalogOutputItemsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginCatalogOutput struct {
+	Items      []ExtPluginCatalogOutputItemsItem `json:"items"`
+	FetchedAt  *float64                          `json:"fetchedAt,omitempty"`
+	CatalogUrl string                            `json:"catalogUrl"`
+	Extra      map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *ExtPluginCatalogOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginCatalogOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "items", "fetchedAt", "catalogUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginCatalogOutput(p)
+	return nil
+}
+
+func (x ExtPluginCatalogOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginCatalogOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ExtPluginImportLocalOutputKind 枚举：model-provider
+type ExtPluginImportLocalOutputKind = string
+
+const (
+	ExtPluginImportLocalOutputKindModelProvider ExtPluginImportLocalOutputKind = "model-provider"
+)
+
+// ExtPluginImportLocalOutputTier 枚举：official | verified | community | local
+type ExtPluginImportLocalOutputTier = string
+
+const (
+	ExtPluginImportLocalOutputTierOfficial  ExtPluginImportLocalOutputTier = "official"
+	ExtPluginImportLocalOutputTierVerified  ExtPluginImportLocalOutputTier = "verified"
+	ExtPluginImportLocalOutputTierCommunity ExtPluginImportLocalOutputTier = "community"
+	ExtPluginImportLocalOutputTierLocal     ExtPluginImportLocalOutputTier = "local"
+)
+
+type ExtPluginImportLocalOutput struct {
+	Id               string                         `json:"id"`
+	Kind             ExtPluginImportLocalOutputKind `json:"kind"`
+	Tier             ExtPluginImportLocalOutputTier `json:"tier"`
+	Source           string                         `json:"source"`
+	Name             string                         `json:"name"`
+	Description      string                         `json:"description"`
+	Hint             *string                        `json:"hint,omitempty"`
+	Version          string                         `json:"version"`
+	Author           string                         `json:"author"`
+	License          string                         `json:"license"`
+	Homepage         *string                        `json:"homepage,omitempty"`
+	Repo             *string                        `json:"repo,omitempty"`
+	Commit           *string                        `json:"commit,omitempty"`
+	IconSvg          *string                        `json:"iconSvg,omitempty"`
+	IconMono         bool                           `json:"iconMono"`
+	Keywords         []string                       `json:"keywords,omitempty"`
+	Installed        bool                           `json:"installed"`
+	Enabled          bool                           `json:"enabled"`
+	InstalledVersion *string                        `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                           `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *ExtPluginImportLocalOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginImportLocalOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginImportLocalOutput(p)
+	return nil
+}
+
+func (x ExtPluginImportLocalOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginImportLocalOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginInstallInput struct {
+	Id string `json:"id"`
+}
+
+// ExtPluginInstallOutputKind 枚举：model-provider
+type ExtPluginInstallOutputKind = string
+
+const (
+	ExtPluginInstallOutputKindModelProvider ExtPluginInstallOutputKind = "model-provider"
+)
+
+// ExtPluginInstallOutputTier 枚举：official | verified | community | local
+type ExtPluginInstallOutputTier = string
+
+const (
+	ExtPluginInstallOutputTierOfficial  ExtPluginInstallOutputTier = "official"
+	ExtPluginInstallOutputTierVerified  ExtPluginInstallOutputTier = "verified"
+	ExtPluginInstallOutputTierCommunity ExtPluginInstallOutputTier = "community"
+	ExtPluginInstallOutputTierLocal     ExtPluginInstallOutputTier = "local"
+)
+
+type ExtPluginInstallOutput struct {
+	Id               string                     `json:"id"`
+	Kind             ExtPluginInstallOutputKind `json:"kind"`
+	Tier             ExtPluginInstallOutputTier `json:"tier"`
+	Source           string                     `json:"source"`
+	Name             string                     `json:"name"`
+	Description      string                     `json:"description"`
+	Hint             *string                    `json:"hint,omitempty"`
+	Version          string                     `json:"version"`
+	Author           string                     `json:"author"`
+	License          string                     `json:"license"`
+	Homepage         *string                    `json:"homepage,omitempty"`
+	Repo             *string                    `json:"repo,omitempty"`
+	Commit           *string                    `json:"commit,omitempty"`
+	IconSvg          *string                    `json:"iconSvg,omitempty"`
+	IconMono         bool                       `json:"iconMono"`
+	Keywords         []string                   `json:"keywords,omitempty"`
+	Installed        bool                       `json:"installed"`
+	Enabled          bool                       `json:"enabled"`
+	InstalledVersion *string                    `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                       `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ExtPluginInstallOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginInstallOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginInstallOutput(p)
+	return nil
+}
+
+func (x ExtPluginInstallOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginInstallOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ExtPluginRefreshCatalogOutputItemsItemKind 枚举：model-provider
+type ExtPluginRefreshCatalogOutputItemsItemKind = string
+
+const (
+	ExtPluginRefreshCatalogOutputItemsItemKindModelProvider ExtPluginRefreshCatalogOutputItemsItemKind = "model-provider"
+)
+
+// ExtPluginRefreshCatalogOutputItemsItemTier 枚举：official | verified | community | local
+type ExtPluginRefreshCatalogOutputItemsItemTier = string
+
+const (
+	ExtPluginRefreshCatalogOutputItemsItemTierOfficial  ExtPluginRefreshCatalogOutputItemsItemTier = "official"
+	ExtPluginRefreshCatalogOutputItemsItemTierVerified  ExtPluginRefreshCatalogOutputItemsItemTier = "verified"
+	ExtPluginRefreshCatalogOutputItemsItemTierCommunity ExtPluginRefreshCatalogOutputItemsItemTier = "community"
+	ExtPluginRefreshCatalogOutputItemsItemTierLocal     ExtPluginRefreshCatalogOutputItemsItemTier = "local"
+)
+
+type ExtPluginRefreshCatalogOutputItemsItem struct {
+	Id               string                                     `json:"id"`
+	Kind             ExtPluginRefreshCatalogOutputItemsItemKind `json:"kind"`
+	Tier             ExtPluginRefreshCatalogOutputItemsItemTier `json:"tier"`
+	Source           string                                     `json:"source"`
+	Name             string                                     `json:"name"`
+	Description      string                                     `json:"description"`
+	Hint             *string                                    `json:"hint,omitempty"`
+	Version          string                                     `json:"version"`
+	Author           string                                     `json:"author"`
+	License          string                                     `json:"license"`
+	Homepage         *string                                    `json:"homepage,omitempty"`
+	Repo             *string                                    `json:"repo,omitempty"`
+	Commit           *string                                    `json:"commit,omitempty"`
+	IconSvg          *string                                    `json:"iconSvg,omitempty"`
+	IconMono         bool                                       `json:"iconMono"`
+	Keywords         []string                                   `json:"keywords,omitempty"`
+	Installed        bool                                       `json:"installed"`
+	Enabled          bool                                       `json:"enabled"`
+	InstalledVersion *string                                    `json:"installedVersion,omitempty"`
+	UpdateAvailable  bool                                       `json:"updateAvailable"`
+	Extra            map[string]json.RawMessage                 `json:"-"`
+}
+
+func (x *ExtPluginRefreshCatalogOutputItemsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginRefreshCatalogOutputItemsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "tier", "source", "name", "description", "hint", "version", "author", "license", "homepage", "repo", "commit", "iconSvg", "iconMono", "keywords", "installed", "enabled", "installedVersion", "updateAvailable":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginRefreshCatalogOutputItemsItem(p)
+	return nil
+}
+
+func (x ExtPluginRefreshCatalogOutputItemsItem) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginRefreshCatalogOutputItemsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginRefreshCatalogOutput struct {
+	Items      []ExtPluginRefreshCatalogOutputItemsItem `json:"items"`
+	FetchedAt  *float64                                 `json:"fetchedAt,omitempty"`
+	CatalogUrl string                                   `json:"catalogUrl"`
+	Extra      map[string]json.RawMessage               `json:"-"`
+}
+
+func (x *ExtPluginRefreshCatalogOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ExtPluginRefreshCatalogOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "items", "fetchedAt", "catalogUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ExtPluginRefreshCatalogOutput(p)
+	return nil
+}
+
+func (x ExtPluginRefreshCatalogOutput) MarshalJSON() ([]byte, error) {
+	type plain ExtPluginRefreshCatalogOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ExtPluginToggleInput struct {
+	Id      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+type ExtPluginUninstallInput struct {
+	Id string `json:"id"`
 }
 
 type ExtSkillGetInput struct {
@@ -27983,6 +28485,147 @@ func (x HarnessTabLongContextOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type HarnessTabMarkUnreadInput struct {
+	Id       string `json:"id"`
+	UnreadAt *int64 `json:"unreadAt,omitempty"`
+}
+
+// HarnessTabMarkUnreadOutputSandboxPendingItemKind 枚举：category | read | folder | file | protected
+type HarnessTabMarkUnreadOutputSandboxPendingItemKind = string
+
+const (
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindCategory  HarnessTabMarkUnreadOutputSandboxPendingItemKind = "category"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindRead      HarnessTabMarkUnreadOutputSandboxPendingItemKind = "read"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindFolder    HarnessTabMarkUnreadOutputSandboxPendingItemKind = "folder"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindFile      HarnessTabMarkUnreadOutputSandboxPendingItemKind = "file"
+	HarnessTabMarkUnreadOutputSandboxPendingItemKindProtected HarnessTabMarkUnreadOutputSandboxPendingItemKind = "protected"
+)
+
+// HarnessTabMarkUnreadOutputSandboxPendingItemOp 枚举：read | write
+type HarnessTabMarkUnreadOutputSandboxPendingItemOp = string
+
+const (
+	HarnessTabMarkUnreadOutputSandboxPendingItemOpRead  HarnessTabMarkUnreadOutputSandboxPendingItemOp = "read"
+	HarnessTabMarkUnreadOutputSandboxPendingItemOpWrite HarnessTabMarkUnreadOutputSandboxPendingItemOp = "write"
+)
+
+type HarnessTabMarkUnreadOutputSandboxPendingItem struct {
+	Id    string                                           `json:"id"`
+	Kind  HarnessTabMarkUnreadOutputSandboxPendingItemKind `json:"kind"`
+	Value string                                           `json:"value"`
+	Op    HarnessTabMarkUnreadOutputSandboxPendingItemOp   `json:"op"`
+	Path  string                                           `json:"path"`
+	At    float64                                          `json:"at"`
+	Extra map[string]json.RawMessage                       `json:"-"`
+}
+
+func (x *HarnessTabMarkUnreadOutputSandboxPendingItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessTabMarkUnreadOutputSandboxPendingItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "kind", "value", "op", "path", "at":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessTabMarkUnreadOutputSandboxPendingItem(p)
+	return nil
+}
+
+func (x HarnessTabMarkUnreadOutputSandboxPendingItem) MarshalJSON() ([]byte, error) {
+	type plain HarnessTabMarkUnreadOutputSandboxPendingItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessTabMarkUnreadOutput struct {
+	Id             string                                         `json:"id"`
+	Title          string                                         `json:"title"`
+	Backend        string                                         `json:"backend"`
+	Cwd            string                                         `json:"cwd"`
+	ProjectId      *string                                        `json:"projectId,omitempty"`
+	CliSessionId   *string                                        `json:"cliSessionId"`
+	Status         string                                         `json:"status"`
+	Unread         float64                                        `json:"unread"`
+	CreatedAt      float64                                        `json:"createdAt"`
+	UpdatedAt      float64                                        `json:"updatedAt"`
+	SandboxPending []HarnessTabMarkUnreadOutputSandboxPendingItem `json:"sandboxPending,omitempty"`
+	Extra          map[string]json.RawMessage                     `json:"-"`
+}
+
+func (x *HarnessTabMarkUnreadOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessTabMarkUnreadOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "title", "backend", "cwd", "projectId", "cliSessionId", "status", "unread", "createdAt", "updatedAt", "sandboxPending":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessTabMarkUnreadOutput(p)
+	return nil
+}
+
+func (x HarnessTabMarkUnreadOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessTabMarkUnreadOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type HarnessTabMessagesInput struct {
 	Id string `json:"id"`
 }
@@ -29357,6 +30000,68 @@ func (x HarnessTabsOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type HarnessWorkspaceClipboardFilesInput struct {
+	Cwd   string   `json:"cwd"`
+	Paths []string `json:"paths"`
+	Cut   *bool    `json:"cut,omitempty"`
+}
+
+type HarnessWorkspaceClipboardFilesOutput struct {
+	Ok        bool                       `json:"ok"`
+	Code      *string                    `json:"code,omitempty"`
+	Supported bool                       `json:"supported"`
+	Count     *float64                   `json:"count,omitempty"`
+	Cut       *bool                      `json:"cut,omitempty"`
+	Reason    *string                    `json:"reason,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceClipboardFilesOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceClipboardFilesOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "supported", "count", "cut", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceClipboardFilesOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceClipboardFilesOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceClipboardFilesOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type HarnessWorkspaceDeleteInput struct {
 	Cwd  string `json:"cwd"`
 	Path string `json:"path"`
@@ -29395,6 +30100,128 @@ func (x *HarnessWorkspaceDeleteOutput) UnmarshalJSON(data []byte) error {
 
 func (x HarnessWorkspaceDeleteOutput) MarshalJSON() ([]byte, error) {
 	type plain HarnessWorkspaceDeleteOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceDragOutInput struct {
+	Cwd   string   `json:"cwd"`
+	Paths []string `json:"paths"`
+}
+
+type HarnessWorkspaceDragOutOutput struct {
+	Ok        bool                       `json:"ok"`
+	Code      *string                    `json:"code,omitempty"`
+	Supported bool                       `json:"supported"`
+	Count     *float64                   `json:"count,omitempty"`
+	Reason    *string                    `json:"reason,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceDragOutOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceDragOutOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "supported", "count", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceDragOutOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceDragOutOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceDragOutOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceDragUrlInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceDragUrlOutput struct {
+	Ok         bool                       `json:"ok"`
+	Code       *string                    `json:"code,omitempty"`
+	Name       *string                    `json:"name,omitempty"`
+	Mime       *string                    `json:"mime,omitempty"`
+	Url        *string                    `json:"url,omitempty"`
+	NativeDrag *bool                      `json:"nativeDrag,omitempty"`
+	Reason     *string                    `json:"reason,omitempty"`
+	Extra      map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceDragUrlOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceDragUrlOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "name", "mime", "url", "nativeDrag", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceDragUrlOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceDragUrlOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceDragUrlOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -29565,6 +30392,124 @@ func (x *HarnessWorkspaceReadOutput) UnmarshalJSON(data []byte) error {
 
 func (x HarnessWorkspaceReadOutput) MarshalJSON() ([]byte, error) {
 	type plain HarnessWorkspaceReadOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceRevealInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceRevealOutput struct {
+	Ok     bool                       `json:"ok"`
+	Code   *string                    `json:"code,omitempty"`
+	Path   *string                    `json:"path,omitempty"`
+	Reason *string                    `json:"reason,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceRevealOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceRevealOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "path", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceRevealOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceRevealOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceRevealOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type HarnessWorkspaceTrashInput struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path"`
+}
+
+type HarnessWorkspaceTrashOutput struct {
+	Ok     bool                       `json:"ok"`
+	Code   *string                    `json:"code,omitempty"`
+	Path   *string                    `json:"path,omitempty"`
+	Reason *string                    `json:"reason,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *HarnessWorkspaceTrashOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain HarnessWorkspaceTrashOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "code", "path", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = HarnessWorkspaceTrashOutput(p)
+	return nil
+}
+
+func (x HarnessWorkspaceTrashOutput) MarshalJSON() ([]byte, error) {
+	type plain HarnessWorkspaceTrashOutput
 	b, err := json.Marshal(plain(x))
 	if err != nil || len(x.Extra) == 0 {
 		return b, err
@@ -57792,6 +58737,7 @@ type EventConversationsRuntimeChangedCapabilities struct {
 	Cancel          bool                                                 `json:"cancel"`
 	Approval        bool                                                 `json:"approval"`
 	Attachments     bool                                                 `json:"attachments"`
+	Steer           *bool                                                `json:"steer,omitempty"`
 	PermissionModes []string                                             `json:"permissionModes"`
 	Degraded        []string                                             `json:"degraded"`
 	Bridges         *EventConversationsRuntimeChangedCapabilitiesBridges `json:"bridges,omitempty"`
@@ -63663,6 +64609,10 @@ type ConversationsRuntimeSendOutputT = ConversationsRuntimeSendOutput
 type ConversationsRuntimeStateInputT = ConversationsRuntimeStateInput
 type ConversationsRuntimeStateOutputT = ConversationsRuntimeStateOutput
 
+// ConversationsRuntimeSteerInputT 是 conversations.runtimeSteer 的入参
+type ConversationsRuntimeSteerInputT = ConversationsRuntimeSteerInput
+type ConversationsRuntimeSteerOutputT = ConversationsRuntimeSteerOutput
+
 // ConversationsRuntimeSwitchInputT 是 conversations.runtimeSwitch 的入参
 type ConversationsRuntimeSwitchInputT = ConversationsRuntimeSwitchInput
 type ConversationsRuntimeSwitchOutputT = ConversationsRuntimeSwitchOutput
@@ -63874,6 +64824,30 @@ type ExtMigrateImportOutputT = ExtMigrateImportOutput
 // ExtMigrateScanInputT 是 ext.migrateScan 的入参
 type ExtMigrateScanInputT = ExtMigrateScanInput
 type ExtMigrateScanOutputT = ExtMigrateScanOutput
+
+// ExtPluginCatalogInputT 是 ext.pluginCatalog 的入参
+type ExtPluginCatalogInputT = any
+type ExtPluginCatalogOutputT = ExtPluginCatalogOutput
+
+// ExtPluginImportLocalInputT 是 ext.pluginImportLocal 的入参
+type ExtPluginImportLocalInputT = any
+type ExtPluginImportLocalOutputT = *ExtPluginImportLocalOutput
+
+// ExtPluginInstallInputT 是 ext.pluginInstall 的入参
+type ExtPluginInstallInputT = ExtPluginInstallInput
+type ExtPluginInstallOutputT = ExtPluginInstallOutput
+
+// ExtPluginRefreshCatalogInputT 是 ext.pluginRefreshCatalog 的入参
+type ExtPluginRefreshCatalogInputT = any
+type ExtPluginRefreshCatalogOutputT = ExtPluginRefreshCatalogOutput
+
+// ExtPluginToggleInputT 是 ext.pluginToggle 的入参
+type ExtPluginToggleInputT = ExtPluginToggleInput
+type ExtPluginToggleOutputT = bool
+
+// ExtPluginUninstallInputT 是 ext.pluginUninstall 的入参
+type ExtPluginUninstallInputT = ExtPluginUninstallInput
+type ExtPluginUninstallOutputT = bool
 
 // ExtSkillGetInputT 是 ext.skillGet 的入参
 type ExtSkillGetInputT = ExtSkillGetInput
@@ -64239,6 +65213,10 @@ type HarnessTabEffortOutputT = HarnessTabEffortOutput
 type HarnessTabLongContextInputT = HarnessTabLongContextInput
 type HarnessTabLongContextOutputT = HarnessTabLongContextOutput
 
+// HarnessTabMarkUnreadInputT 是 harness.tabMarkUnread 的入参
+type HarnessTabMarkUnreadInputT = HarnessTabMarkUnreadInput
+type HarnessTabMarkUnreadOutputT = HarnessTabMarkUnreadOutput
+
 // HarnessTabMessagesInputT 是 harness.tabMessages 的入参
 type HarnessTabMessagesInputT = HarnessTabMessagesInput
 type HarnessTabMessagesOutputT = []HarnessTabMessagesOutputItem
@@ -64283,9 +65261,21 @@ type HarnessTabSteerOutputT = bool
 type HarnessTabsInputT = any
 type HarnessTabsOutputT = HarnessTabsOutput
 
+// HarnessWorkspaceClipboardFilesInputT 是 harness.workspaceClipboardFiles 的入参
+type HarnessWorkspaceClipboardFilesInputT = HarnessWorkspaceClipboardFilesInput
+type HarnessWorkspaceClipboardFilesOutputT = HarnessWorkspaceClipboardFilesOutput
+
 // HarnessWorkspaceDeleteInputT 是 harness.workspaceDelete 的入参
 type HarnessWorkspaceDeleteInputT = HarnessWorkspaceDeleteInput
 type HarnessWorkspaceDeleteOutputT = HarnessWorkspaceDeleteOutput
+
+// HarnessWorkspaceDragOutInputT 是 harness.workspaceDragOut 的入参
+type HarnessWorkspaceDragOutInputT = HarnessWorkspaceDragOutInput
+type HarnessWorkspaceDragOutOutputT = HarnessWorkspaceDragOutOutput
+
+// HarnessWorkspaceDragUrlInputT 是 harness.workspaceDragUrl 的入参
+type HarnessWorkspaceDragUrlInputT = HarnessWorkspaceDragUrlInput
+type HarnessWorkspaceDragUrlOutputT = HarnessWorkspaceDragUrlOutput
 
 // HarnessWorkspaceGitCheckoutInputT 是 harness.workspaceGitCheckout 的入参
 type HarnessWorkspaceGitCheckoutInputT = HarnessWorkspaceGitCheckoutInput
@@ -64298,6 +65288,14 @@ type HarnessWorkspaceListOutputT = HarnessWorkspaceListOutput
 // HarnessWorkspaceReadInputT 是 harness.workspaceRead 的入参
 type HarnessWorkspaceReadInputT = HarnessWorkspaceReadInput
 type HarnessWorkspaceReadOutputT = HarnessWorkspaceReadOutput
+
+// HarnessWorkspaceRevealInputT 是 harness.workspaceReveal 的入参
+type HarnessWorkspaceRevealInputT = HarnessWorkspaceRevealInput
+type HarnessWorkspaceRevealOutputT = HarnessWorkspaceRevealOutput
+
+// HarnessWorkspaceTrashInputT 是 harness.workspaceTrash 的入参
+type HarnessWorkspaceTrashInputT = HarnessWorkspaceTrashInput
+type HarnessWorkspaceTrashOutputT = HarnessWorkspaceTrashOutput
 
 // HarnessWorkspaceWriteInputT 是 harness.workspaceWrite 的入参
 type HarnessWorkspaceWriteInputT = HarnessWorkspaceWriteInput

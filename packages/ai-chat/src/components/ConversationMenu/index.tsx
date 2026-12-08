@@ -23,6 +23,9 @@ export interface ConversationMenuProps {
   /** 置顶 / 取消置顶（pinned 为当前状态） */
   onPin?: () => void;
   pinned?: boolean;
+  /** 未读 / 已读切换（unread 为当前状态）：右键与「更多」菜单里都有 */
+  onMarkUnread?: (unread: boolean) => void;
+  unread?: boolean;
   onFork?: () => void;
   onExport?: () => void;
   onClose?: () => void;
@@ -50,6 +53,8 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
   onRename,
   onPin,
   pinned,
+  onMarkUnread,
+  unread = false,
   onFork,
   onExport,
   onClose,
@@ -128,7 +133,7 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
       : onOpenToSide
         ? 300
         : 260;
-  const menuHeight = baseMenuHeight + (onExport ? 36 : 0);
+  const menuHeight = baseMenuHeight + (onExport ? 36 : 0) + (onMarkUnread ? 36 : 0);
   const top = Math.max(4, Math.min(y, window.innerHeight - menuHeight));
 
   return (
@@ -185,6 +190,17 @@ export const ConversationMenu: React.FC<ConversationMenuProps> = ({
           data-testid="conversation-pin"
         >
           {pinned ? t('ui.knowledge-local.unpin') : t('ui.cli-monitor.pin-chat')}
+        </button>
+      )}
+      {onMarkUnread && (
+        <button
+          type="button"
+          role="menuitem"
+          className={styles.item}
+          onClick={act(() => onMarkUnread(!unread))}
+          data-testid="conversation-mark-unread"
+        >
+          {unread ? t('ui.cli-monitor.mark-read') : t('ui.cli-monitor.mark-unread')}
         </button>
       )}
       {onFork && (

@@ -226,7 +226,7 @@ describe('sidebar row actions', () => {
     expect(screen.queryByTestId('session-peek-rename-input')).toBeNull();
   });
 
-  it('置顶按钮：置顶 / 取消置顶；置顶的会话排在所在列表最前，没有单独的「置顶」分组', async () => {
+  it('置顶按钮：置顶 / 取消置顶；置顶的会话集中到顶部「已置顶」分区（不再重复列在下面）', async () => {
     const r = mount();
     await waitFor(() => r.getAllByTestId('history-item'));
     fireEvent.click(within(row(r, 'n2')).getByTestId('row-pin'));
@@ -235,7 +235,12 @@ describe('sidebar row actions', () => {
     convs = convs.map((c) => (c.id === 'n2' ? { ...c, pinnedAt: now } : c));
     const again = mount();
     await waitFor(() => again.getAllByTestId('history-item'));
-    expect(again.queryByTestId('pinned-section')).toBeNull();
+    // #503：置顶的会话进了顶部「已置顶」分区（在「项目」/「其他对话」里不再重复）
+    const pinned = await again.findByTestId('pinned-section');
+    expect(again.getByTestId('pinned-section-toggle').getAttribute('aria-expanded')).toBe('true');
+    // 分区里就是这一条（这里只有 n1 / n2 两个 Nomi 会话）
+    expect(within(pinned).getAllByTestId('conversation-row')).toHaveLength(1);
+    expect(within(pinned).getByTestId('conversation-row').getAttribute('data-pinned')).toBe('true');
     expect(row(again, 'n2').getAttribute('data-pinned')).toBe('true');
     const btn = within(row(again, 'n2')).getByTestId('row-pin');
     expect(btn.getAttribute('aria-label')).toBe('取消置顶');

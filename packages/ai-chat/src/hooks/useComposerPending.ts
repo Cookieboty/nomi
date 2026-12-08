@@ -1,7 +1,7 @@
 /**
- * 输入框上方待发列表的接线（App 用）：Nomi 主对话的待发列表（插入走 ai.chat.steer）、
- * 当前会话（Nomi / agent 标签）该显示哪份列表，以及撤回修改 / 删除 / Esc 合成发送。
- * 规则见 utils/pendingSends。
+ * 输入框上方待发列表的接线（App 用）：Nomi 主对话的待发列表（插入走托管 runtimeSteer / Nomi steer）、
+ * 当前会话（Nomi / agent 标签）该显示哪份列表，以及撤回修改 / 删除 / 停止并立即发送。
+ * 规则见 utils/pendingSends：底座不支持插入（capabilities.steer !== true）时一律排队、诚实标注。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -14,6 +14,7 @@ import {
   type PendingSource,
 } from '../services/pendingSendsStore';
 import type { ImageAttachment } from '../services/screenClient';
+import { canSteer } from '../utils/cliCaps';
 import { toImageAttachments, type PendingMode, type PendingSend } from '../utils/pendingSends';
 
 import { useSendQueue, type QueueOpts, type SteerChannel } from './useSendQueue';
@@ -60,20 +61,39 @@ export function useComposerPending(
   busyHere: boolean,
   resetKey?: string,
   /** 待发列表存在哪个 Nomi 会话里 + 读 / 写它的来源（换会话时换） */
-  pendingTarget?: { convoId: string | undefined; source: NomiActions['pendingSource'] },
+  pendingTarget?: {
+    convoId: string | undefined;
+    source: NomiActions['pendingSource'];
+    /** 当前 Nomi 会话的托管底座（hidden = 不归托管管）；hosted = 托管对话，以 capabilities.steer 为准 */
+    managed?: { hidden?: boolean; hosted?: boolean; canSteer?: boolean };
+  },
 ) {
   const tabs = useHarnessTabsCore();
   const { fillComposer } = useChangesUi();
-  const steer = useMemo<SteerChannel>(
-    () => ({
-      deliver: actions.steerStream,
-      toolRunning: actions.nomiToolRunning,
-      onToolStart: actions.onNomiToolStart,
-      stop: actions.stopGeneration,
-    }),
-    [actions.steerStream, actions.nomiToolRunning, actions.onNomiToolStart, actions.stopGeneration],
-  );
   const cli = tabs.isCliTab && tabs.activeTab ? tabs.activeTab.id : null;
+  // Nomi 主对话能不能插入：托管底座看 capabilities.steer（Claude / Codex 等），
+  // Nomi 原生对话本身支持；能力未知 / 明确不支持时一律按排队处理，不假标「插入」。
+  const nomiSteerable =
+    !cli && (pendingTarget?.managed?.hosted ? pendingTarget.managed.canSteer === true : true);
+  // 插入通道只给支持插入的 Nomi 对话：不支持时不给（useSendQueue 一律排队，不再传非空 steer 对象）
+  const steer = useMemo<SteerChannel | undefined>(
+    () =>
+      nomiSteerable
+        ? {
+            deliver: actions.steerStream,
+            toolRunning: actions.nomiToolRunning,
+            onToolStart: actions.onNomiToolStart,
+            stop: actions.stopGeneration,
+          }
+        : undefined,
+    [
+      nomiSteerable,
+      actions.steerStream,
+      actions.nomiToolRunning,
+      actions.onNomiToolStart,
+      actions.stopGeneration,
+    ],
+  );
   // Nomi 待发持久化组只绑定 Nomi 会话，绝不传入 tab:<cli>
   const nomiStoreKey =
     !cli && pendingTarget?.convoId ? pendingKey('nomi', pendingTarget.convoId) : undefined;
@@ -96,6 +116,7 @@ export function useComposerPending(
     cli ? undefined : resetKey,
     steer,
     pendingStore,
+    nomiSteerable,
   );
   const items: readonly PendingSend[] | undefined = cli ? tabs.queues[cli] : nomiQueue.items;
   const { removePending, sendPendingTextOnly } = tabs;
@@ -121,13 +142,17 @@ export function useComposerPending(
     },
     [cli, sendPendingTextOnly, sendNomiTextOnly],
   );
-  // 输入框的运行中发送：Enter 插入 / Ctrl+Enter 排队 / Esc 停下来马上发（agent 标签与 Nomi 各走各的列表）
+  // 输入框的运行中发送：Enter 插入（底座支持时）/ Ctrl+Enter 或发送按钮排队 /
+  // PendingDock「停止并立即发送」（agent 标签与 Nomi 各走各的列表）
   const { send: tabSend, cancel: tabCancel, flushPending } = tabs;
-  const { enqueue, flush } = nomiQueue;
+  const { enqueue, flush, setMode, retryFailed: retryNomiFailed } = nomiQueue;
+  const cliTab = tabs.activeTab;
   const count = items?.length ?? 0;
   const hasMissing = Boolean(items?.some((i) => i.attachmentsMissing));
-  const cliBusy =
-    !!cli && (tabs.activeTab?.status === 'running' || tabs.activeTab?.status === 'queued');
+  const cliBusy = !!cli && (cliTab?.status === 'running' || cliTab?.status === 'queued');
+  // 当前会话能不能「插入」（输入框占位、发送按钮、PendingDock 标签都按这个走）：
+  // agent 标签看内置插件清单的 capabilities.steer（与 harnessPendingQueue 同一判定），Nomi 对话看托管底座
+  const steerable = cli ? canSteer(cliTab?.backend) : nomiSteerable;
   const canFlush = (cli ? cliBusy : busyHere) && !hasMissing;
   const onFlush = useCallback(() => {
     if (cli) void flushPending();
@@ -144,17 +169,21 @@ export function useComposerPending(
             onStop: (): void => void tabCancel(),
             pending: count,
             onFlush: (): void => void flushPending(),
+            steerable,
           }
-        : { onQueue: enqueue, pending: count, onFlush: flush },
-    [cli, tabSend, tabCancel, flushPending, enqueue, flush, count],
+        : { onQueue: enqueue, pending: count, onFlush: flush, steerable },
+    [cli, tabSend, tabCancel, flushPending, enqueue, flush, count, steerable],
   );
-  // agent 标签自动发送失败的可见提示与「重试」（Nomi 主对话的发送失败另有通道，不在这里）
-  const failure = cli ? tabs.sendFails[cli]?.message : undefined;
-  const failedText = cli ? tabs.sendFails[cli]?.item.text : undefined;
-  const failedId = cli ? tabs.sendFails[cli]?.item.id : undefined;
+  // 自动发送失败的可见提示与「重试」（agent 标签与 Nomi 主对话同一套保底：留队首、不自动重试）
+  const failure = cli ? tabs.sendFails[cli]?.message : nomiQueue.failure?.message;
+  const failedText = cli ? tabs.sendFails[cli]?.item.text : nomiQueue.failure?.text;
+  const failedId = cli ? tabs.sendFails[cli]?.item.id : nomiQueue.failure?.id;
   const onRetry = useCallback(() => {
     if (cli) tabs.retryFailedSend(cli);
-  }, [cli, tabs]);
+    else retryNomiFailed();
+  }, [cli, tabs, retryNomiFailed]);
+  // PendingDock 单条切换「插入 ↔ 排队」：agent 标签的队列归 HarnessTabsContext，这里只给 Nomi 生效
+  const onToggleMode = cli ? undefined : setMode;
   const inFlightId = cli ? tabs.inFlight[cli] : undefined;
   return {
     nomiQueue,
@@ -169,6 +198,8 @@ export function useComposerPending(
     failedText,
     failedId,
     onRetry,
+    onToggleMode,
+    steerable,
     inFlightId,
   };
 }

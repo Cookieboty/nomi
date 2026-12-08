@@ -31,6 +31,10 @@ func TestFinishLeavesDoneDotUntilOpened(t *testing.T) {
 	if jsToNumber(o.tab(id).Get("unread")) != 0 {
 		t.Fatal("进过会话后未读也应该清零")
 	}
+	// 手动标为未读（unreadAt）同样是「进过就看过」：点开清掉
+	if o.tab(id).Get("unreadAt") != nil {
+		t.Fatal("进过会话后 unreadAt 应该消失")
+	}
 
 	// 失败不留完成点：上一次的标记要被清掉，不能挂着骗人
 	o.finish(o.tab(id), true, "done", nil)

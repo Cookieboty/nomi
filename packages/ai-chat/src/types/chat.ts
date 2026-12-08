@@ -130,8 +130,13 @@ export interface ChatSession {
   projectId?: string;
   /** 归档时间：归档的对话不在侧栏显示，可在「设置 → Nomi → 已归档的对话」里恢复或删除 */
   archivedAt?: number;
-  /** 置顶时间：置顶的会话在侧栏最上面的「置顶」里，按置顶先后排 */
+  /** 置顶时间：置顶的会话在侧栏最上面的「已置顶」里，按置顶先后排 */
   pinnedAt?: number;
+  /**
+   * 未读时间（只在元信息里落盘）：刚跑完一轮（侧栏标「已完成」）或手动「标记为未读」时写上。
+   * 切走会话、重启应用都还在；点开这个会话或「标记为已读」时清掉。见 services/unreadMarks。
+   */
+  unreadAt?: number;
   /** 迁移时换了 id 的会话（旧 id 不能当文件名）：原来的 id */
   legacyId?: string;
   /** 内核按消息文件重建索引时找回的会话（元信息是按消息补的） */

@@ -117,7 +117,17 @@ func (p *NoopPorts) OpenPath(path string) string {
 	return ""
 }
 func (p *NoopPorts) ShowItemInFolder(path string) { p.Opened = append(p.Opened, "reveal:"+path) }
-func (p *NoopPorts) IdleSeconds() int             { return p.Idle }
+func (p *NoopPorts) SetClipboardFiles(paths []string, cut bool) error {
+	for _, path := range paths {
+		tag := "copy:"
+		if cut {
+			tag = "cut:"
+		}
+		p.Opened = append(p.Opened, tag+path)
+	}
+	return nil
+}
+func (p *NoopPorts) IdleSeconds() int { return p.Idle }
 
 // Recorder：记录发布的事件（测试用）
 type Recorder struct {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -82,6 +83,8 @@ type Options struct {
 	// RequireInferenceOK 要求收到 2xx 最小有效推理响应才标为可用，不把 HTTP 400 JSON 错误当作协议可用。
 	// 配置了 SessionHeader 时自动启用。
 	RequireInferenceOK  bool
+	Headers             map[string]string
+	UserAgent           string
 	TimeoutMs           int
 	Concurrency         int
 	FetchImpl           gwnet.UpstreamFetch
@@ -256,6 +259,28 @@ func authHeaders(wire, auth, key string) http.Header {
 	return h
 }
 
+func applyRequestHeaders(h http.Header, key, sessionHeader, probeSession string, o *Options) {
+	if o != nil {
+		if ua := strings.TrimSpace(o.UserAgent); ua != "" {
+			h.Set("User-Agent", ua)
+		}
+		for k, v := range o.Headers {
+			name := gwcfg.SanitizeHeaderName(k)
+			if name == "" {
+				continue
+			}
+			// 已有探测 Key 时不覆盖鉴权头
+			if key != "" && (strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "x-api-key") || strings.EqualFold(name, "x-goog-api-key")) {
+				continue
+			}
+			h.Set(name, v)
+		}
+	}
+	if sessionHeader != "" && probeSession != "" {
+		h.Set(sessionHeader, probeSession)
+	}
+}
+
 func looksLikeParamError(text string) bool {
 	v, err := u.ParseString(text)
 	if err != nil {
@@ -368,6 +393,44 @@ type listed struct {
 	auth   string
 }
 
+func withListCursor(baseURL, param, val string) string {
+	pu, err := url.Parse(baseURL)
+	if err != nil {
+		return baseURL
+	}
+	q := pu.Query()
+	q.Set(param, val)
+	pu.RawQuery = q.Encode()
+	return pu.String()
+}
+
+func nextListCursor(j *u.Obj, lastID string) (param, val string, ok bool) {
+	if j == nil {
+		return "", "", false
+	}
+	if s, ok := j.Get("next_page_token").(string); ok && s != "" {
+		return "pageToken", s, true
+	}
+	if s, ok := j.Get("nextPageToken").(string); ok && s != "" {
+		return "pageToken", s, true
+	}
+	if s, ok := j.Get("nextCursor").(string); ok && s != "" {
+		return "cursor", s, true
+	}
+	if s, ok := j.Get("next_cursor").(string); ok && s != "" {
+		return "cursor", s, true
+	}
+	if hasMore, _ := j.Get("has_more").(bool); hasMore {
+		if s, ok := j.Get("last_id").(string); ok && s != "" {
+			return "after", s, true
+		}
+		if lastID != "" {
+			return "after", lastID, true
+		}
+	}
+	return "", "", false
+}
+
 func listModels(o *Options, key, sessionHeader, probeSession string) listed {
 	base := o.base("chat")
 	if !o.Bases.Has("chat") || o.Bases.Get("chat") == nil {
@@ -376,84 +439,116 @@ func listModels(o *Options, key, sessionHeader, probeSession string) listed {
 	if base == "" {
 		return listed{}
 	}
-	url := trailing.ReplaceAllString(base, "") + "/models"
-	if guarded(url, o) != "" {
+	baseModelsURL := trailing.ReplaceAllString(base, "") + "/models"
+	if guarded(baseModelsURL, o) != "" {
 		return listed{}
 	}
 	for _, auth := range []string{"bearer", "x-api-key"} {
-		r, ok := func() (listed, bool) {
-			ctx, cancel := context.WithTimeout(context.Background(), o.timeout())
-			defer cancel()
-			req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-			if err != nil {
-				return listed{}, false
-			}
-			req.Header = authHeaders("chat", auth, key)
-			if sessionHeader != "" && probeSession != "" {
-				req.Header[sessionHeader] = []string{probeSession}
-			}
-			res, err := o.fetch()(req)
-			if err != nil {
-				return listed{}, false
-			}
-			defer res.Body.Close()
-			if res.StatusCode < 200 || res.StatusCode > 299 {
-				return listed{}, false
-			}
-			b, err := io.ReadAll(res.Body)
-			if err != nil {
-				return listed{}, false
-			}
-			v, err := u.Parse(b)
-			if err != nil {
-				return listed{}, false
-			}
-			j, _ := v.(*u.Obj)
-			if v == nil {
-				return listed{}, false // null.data → TypeError
-			}
-			var items any
-			if j != nil {
-				items = j.Get("data")
-				if items == nil {
-					items = j.Get("models")
+		out := listed{models: []string{}, auth: auth}
+		lim := u.NewObj()
+		seenModel := map[string]bool{}
+		seenCursor := map[string]bool{}
+		reqURL := baseModelsURL
+		firstOK := false
+
+		for page := 0; page < 5; page++ {
+			pageResult, lastID, param, cursorVal, hasNext, ok := func(targetURL string) (listed, string, string, string, bool, bool) {
+				ctx, cancel := context.WithTimeout(context.Background(), o.timeout())
+				defer cancel()
+				req, err := http.NewRequestWithContext(ctx, "GET", targetURL, nil)
+				if err != nil {
+					return listed{}, "", "", "", false, false
 				}
-			}
-			out := listed{models: []string{}, auth: auth}
-			lim := u.NewObj()
-			arr, isArr := items.([]any)
-			if items != nil && !isArr {
-				return listed{}, false // for..of 非可迭代 → TypeError
-			}
-			for _, it := range arr {
-				m, _ := it.(*u.Obj)
-				if m == nil {
-					if it == nil {
-						return listed{}, false
+				req.Header = authHeaders("chat", auth, key)
+				applyRequestHeaders(req.Header, key, sessionHeader, probeSession, o)
+				res, err := o.fetch()(req)
+				if err != nil {
+					return listed{}, "", "", "", false, false
+				}
+				defer res.Body.Close()
+				if res.StatusCode < 200 || res.StatusCode > 299 {
+					return listed{}, "", "", "", false, false
+				}
+				b, err := io.ReadAll(res.Body)
+				if err != nil {
+					return listed{}, "", "", "", false, false
+				}
+				v, err := u.Parse(b)
+				if err != nil {
+					return listed{}, "", "", "", false, false
+				}
+				j, _ := v.(*u.Obj)
+				if v == nil {
+					return listed{}, "", "", "", false, false // null.data → TypeError
+				}
+				var items any
+				if j != nil {
+					items = j.Get("data")
+					if items == nil {
+						items = j.Get("models")
 					}
-					continue
 				}
-				id := ""
-				if s, ok := m.Get("id").(string); ok {
-					id = s
-				} else if s, ok := m.Get("name").(string); ok {
-					id = reModelsPrefix.ReplaceAllString(s, "")
+				pageOut := listed{models: []string{}, limits: u.NewObj()}
+				arr, isArr := items.([]any)
+				if items != nil && !isArr {
+					return listed{}, "", "", "", false, false // for..of 非可迭代 → TypeError
 				}
-				if id == "" {
-					continue
+				last := ""
+				for _, it := range arr {
+					m, _ := it.(*u.Obj)
+					if m == nil {
+						if it == nil {
+							return listed{}, "", "", "", false, false
+						}
+						continue
+					}
+					id := ""
+					if s, ok := m.Get("id").(string); ok {
+						id = s
+					} else if s, ok := m.Get("slug").(string); ok {
+						id = s
+					} else if s, ok := m.Get("name").(string); ok {
+						id = reModelsPrefix.ReplaceAllString(s, "")
+					}
+					if id == "" {
+						continue
+					}
+					last = id
+					pageOut.models = append(pageOut.models, id)
+					if l := ListedLimits(m); l != nil {
+						pageOut.limits.Set(id, l)
+					}
 				}
-				out.models = append(out.models, id)
-				if l := ListedLimits(m); l != nil {
-					lim.Set(id, l)
+				p, cv, hn := nextListCursor(j, last)
+				return pageOut, last, p, cv, hn, true
+			}(reqURL)
+			if !ok {
+				break
+			}
+			firstOK = true
+			_ = lastID
+			for _, id := range pageResult.models {
+				if !seenModel[id] {
+					seenModel[id] = true
+					out.models = append(out.models, id)
 				}
 			}
+			if pageResult.limits != nil {
+				for _, id := range pageResult.limits.Keys() {
+					lim.Set(id, pageResult.limits.Get(id))
+				}
+			}
+			if !hasNext || seenCursor[param+"="+cursorVal] {
+				break
+			}
+			seenCursor[param+"="+cursorVal] = true
+			reqURL = withListCursor(baseModelsURL, param, cursorVal)
+		}
+		if firstOK {
 			if lim.Len() > 0 {
 				out.limits = lim
 			}
-			return out, true
-		}()
-		if ok {
-			return r
+			return out
 		}
 	}
 	return listed{}
@@ -482,9 +577,7 @@ func probeWire(wire, base string, key Key, model, auth, sessionHeader, probeSess
 			return result{}, err
 		}
 		req.Header = authHeaders(wire, style, key.Value)
-		if sessionHeader != "" && probeSession != "" {
-			req.Header[sessionHeader] = []string{probeSession}
-		}
+		applyRequestHeaders(req.Header, key.Value, sessionHeader, probeSession, o)
 		res, err := o.fetch()(req)
 		if err != nil {
 			return result{}, err

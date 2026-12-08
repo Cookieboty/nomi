@@ -57,7 +57,16 @@ export const UserImages: React.FC<{ images: Img[] }> = ({ images }) => {
             aria-label={t('ui.usage-tools.view-full-image')}
             data-testid="message-image"
           >
-            <img src={im.thumb} alt={altOf(im)} className={styles.thumb} />
+            {/* src 直接用原图（有的话）：WebKit 原生右键菜单的「Copy Image」复制的就是
+                img 当前加载的图片，用缩略图会复制出缩略图。缩略图只在没有原图（早期消息）时当兜底。
+                显示尺寸由 CSS 固定，解码按显示尺寸渲染；懒加载避免一屏几十张时拖慢首屏。 */}
+            <img
+              src={im.url ? hostAssetUrl(im.url) : im.thumb}
+              alt={altOf(im)}
+              className={styles.thumb}
+              loading="lazy"
+              decoding="async"
+            />
           </button>
         ))}
       </div>

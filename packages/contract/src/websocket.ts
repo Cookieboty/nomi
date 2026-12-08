@@ -59,6 +59,8 @@ export interface WebSocketClientOptions {
   logger?: ContractLogger;
   /** 连上过之后断线时重连（默认开）；`false` 关掉，断开即关闭传输 */
   reconnect?: boolean | { initialDelayMs?: number; maxDelayMs?: number };
+  /** 首次握手超时（ms，默认 10_000；<= 0 关闭） */
+  connectTimeoutMs?: number;
   /** 连接状态变化（视图可据此提示「正在重连」） */
   onStatus?: (status: WebSocketClientStatus) => void;
 }
@@ -73,6 +75,7 @@ export interface WebSocketClientTransport extends FrameClientTransport {
 }
 
 const DEFAULT_RECONNECT = { initialDelayMs: 250, maxDelayMs: 10_000 };
+const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 
 function defaultFactory(url: string, protocols: string[]): WebSocketLike {
   const Ctor = (globalThis as { WebSocket?: new (u: string, p: string[]) => WebSocketLike })
@@ -109,6 +112,7 @@ export function createWebSocketClientTransport(
           ...(typeof options.reconnect === 'object' ? options.reconnect : {}),
         };
 
+  const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   const queue: string[] = [];
   const listeners = new Set<(frame: unknown) => void>();
   let status: WebSocketClientTransport['status'] = 'connecting';
@@ -116,6 +120,13 @@ export function createWebSocketClientTransport(
   let userClosed = false;
   let attempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearConnectTimer = (): void => {
+    if (connectTimer) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+  };
   let resolveReady!: () => void;
   let rejectReady!: (err: unknown) => void;
   const ready = new Promise<void>((resolve, reject) => {
@@ -160,6 +171,7 @@ export function createWebSocketClientTransport(
       if (!userClosed) connect();
     }, delay);
   };
+  const baseClose = transport.close;
 
   const connect = (): void => {
     let sock: WebSocketLike;
@@ -173,9 +185,34 @@ export function createWebSocketClientTransport(
     }
     socket = sock;
     let down = false;
+    clearConnectTimer();
+
+    const failInitialConnect = (reason: string): void => {
+      down = true;
+      queue.length = 0;
+      clearConnectTimer();
+      rejectReady(new ContractError('TRANSPORT', reason));
+      setStatus('closed');
+      baseClose();
+    };
+
+    if (!everOpened && connectTimeoutMs > 0) {
+      connectTimer = setTimeout(() => {
+        connectTimer = null;
+        if (down || sock !== socket || userClosed || everOpened) return;
+        options.logger?.warn('[contract] WebSocket initial handshake timed out');
+        failInitialConnect(`WebSocket connection timed out after ${connectTimeoutMs}ms`);
+        try {
+          sock.close(4000, 'connect timeout');
+        } catch {
+          // 已关闭
+        }
+      }, connectTimeoutMs);
+    }
 
     sock.addEventListener('open', () => {
       if (sock !== socket || userClosed) return;
+      clearConnectTimer();
       attempt = 0;
       if (!everOpened) {
         everOpened = true;
@@ -207,13 +244,14 @@ export function createWebSocketClientTransport(
       if (down || sock !== socket) return;
       down = true;
       queue.length = 0;
+      clearConnectTimer();
       if (userClosed) return;
       if (!everOpened || !backoff) {
         if (!everOpened) {
           rejectReady(new ContractError('TRANSPORT', 'WebSocket connection was refused or closed'));
         }
         setStatus('closed');
-        transport.close();
+        baseClose();
         return;
       }
       if (status === 'open')
@@ -229,14 +267,14 @@ export function createWebSocketClientTransport(
 
   connect();
 
-  const close = transport.close;
   const out = Object.assign(transport, {
     ready,
     close(): void {
       if (userClosed) return;
       // 先发 unsub（连接还开着时），再断开
-      close();
+      baseClose();
       userClosed = true;
+      clearConnectTimer();
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = null;
       setStatus('closed');

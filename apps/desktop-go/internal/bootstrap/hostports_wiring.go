@@ -7,6 +7,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/fileclip"
 )
 
 // hostPorts：对话框 / shell / 电源等宿主端口，外壳晚于服务创建，按需取 shell 端口接口
@@ -89,6 +90,11 @@ func (p hostPorts) ShowItemInFolder(path string) {
 	if e := p.env(); e != nil {
 		e.ShowItemInFolder(path)
 	}
+}
+
+// SetClipboardFiles：把文件本身写进系统剪贴板（文件列表 / 顶栏右键菜单的复制、剪切）
+func (p hostPorts) SetClipboardFiles(paths []string, cut bool) error {
+	return fileclip.Set(paths, cut)
 }
 
 func (p hostPorts) IdleSeconds() int { return hostports.IdleSeconds() }

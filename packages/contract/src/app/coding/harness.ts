@@ -152,6 +152,16 @@ export const harnessSessionProcedures = {
     input: z.object({ id: z.string(), title: z.string() }),
     output: HarnessTabMeta,
   },
+  /** 侧栏「标记为未读 / 已读」：unreadAt 有值 = 标未读；null / 省略 = 标已读 */
+  'harness.tabMarkUnread': {
+    kind: 'mutation',
+    surfaces: ['chat'],
+    input: z.object({
+      id: z.string(),
+      unreadAt: z.number().int().nonnegative().nullable().optional(),
+    }),
+    output: HarnessTabMeta,
+  },
   'harness.tabApplyAutoTitle': {
     kind: 'mutation',
     surfaces: ['chat'],

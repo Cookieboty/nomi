@@ -140,12 +140,13 @@ class _NomiAppState extends State<NomiApp> {
         (_) => _onLink(_handledInitial!),
       );
     }
-    // Background keeps a grace window (and Android foreground service) before pausing.
+    // Keep-alive is driven only by pause/resume (M1). Hide/show only gates the island
+    // workbench-visible bit so control-center peeks do not start/stop the FGS.
     _life = AppLifecycleListener(
-      onHide: () => unawaited(_keepAlive.onAppPause()),
+      onHide: () => _liveActivity.setWorkbenchVisible(false),
+      onShow: () => _liveActivity.setWorkbenchVisible(true),
       onPause: () => unawaited(_keepAlive.onAppPause()),
       onResume: () => unawaited(_keepAlive.onAppResume()),
-      onShow: () => _liveActivity.setWorkbenchVisible(true),
     );
   }
 

@@ -11,8 +11,15 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
+)
+
+const (
+	defaultWSWriteTimeout  = 10 * time.Second
+	defaultWSPingInterval  = 30 * time.Second
+	defaultWSSendQueueSize = 512
 )
 
 // callerSeq：每条连接一个调用方 id（契约 caller.id）
@@ -35,6 +42,13 @@ type WSServer struct {
 	Origins map[string]bool
 	URL     string
 	ln      net.Listener
+
+	// WriteTimeout：单帧写入 / Ping 超时（零值取 defaultWSWriteTimeout）；防止慢/挂起连接无限阻塞广播。
+	WriteTimeout time.Duration
+	// PingInterval：空闲心跳周期（零值取 defaultWSPingInterval；负值禁用心跳）。
+	PingInterval time.Duration
+	// SendQueueSize：单连接异步发送队列容量（零值取 defaultWSSendQueueSize）；满则主动断开卡死连接。
+	SendQueueSize int
 
 	mu     sync.Mutex
 	grants map[string]*wsGrant // token → 窗口身份
@@ -151,15 +165,91 @@ func (s *WSServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.CloseNow()
 	c.SetReadLimit(16 << 20)
-	var mu sync.Mutex
+
+	writeTimeout := s.WriteTimeout
+	if writeTimeout <= 0 {
+		writeTimeout = defaultWSWriteTimeout
+	}
+	qSize := s.SendQueueSize
+	if qSize <= 0 {
+		qSize = defaultWSSendQueueSize
+	}
+	pingInterval := s.PingInterval
+	if pingInterval == 0 {
+		pingInterval = defaultWSPingInterval
+	}
+
+	// 不 close(sendCh)，只靠 ctx.Done() 退出 writer，避免并发 Router.Emit 往已关闭 channel 发送 panic。
+	sendCh := make(chan []byte, qSize)
+	var writerWG sync.WaitGroup
+	writerWG.Add(1)
+	go func() {
+		defer writerWG.Done()
+		var pingC <-chan time.Time
+		if pingInterval > 0 {
+			tk := time.NewTicker(pingInterval)
+			defer tk.Stop()
+			pingC = tk.C
+		}
+		writeFrame := func(b []byte) bool {
+			wctx, wcancel := context.WithTimeout(ctx, writeTimeout)
+			err := c.Write(wctx, websocket.MessageText, b)
+			wcancel()
+			if err != nil {
+				log.Printf("[ws] write failed (surface=%s): %v; closing connection", g.surface, err)
+				cancel()
+				return false
+			}
+			return true
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case b := <-sendCh:
+				if !writeFrame(b) {
+					return
+				}
+			case <-pingC:
+				// 优先把积压在队列里的帧发完
+				select {
+				case b := <-sendCh:
+					if !writeFrame(b) {
+						return
+					}
+					continue
+				default:
+				}
+				pctx, pcancel := context.WithTimeout(ctx, writeTimeout)
+				err := c.Ping(pctx)
+				pcancel()
+				if err != nil {
+					log.Printf("[ws] ping failed (surface=%s): %v; closing connection", g.surface, err)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	defer func() {
+		cancel()
+		c.CloseNow()
+		writerWG.Wait()
+	}()
+
 	sess := s.Router.NewSession(ctx, Caller{Surface: g.surface, ID: int(callerSeq.Add(1)), Done: ctx.Done()}, func(f ServerFrame) {
 		b, err := EncodeWire(f)
 		if err != nil {
 			return
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		_ = c.Write(ctx, websocket.MessageText, b)
+		select {
+		case <-ctx.Done():
+			return
+		case sendCh <- b:
+		default:
+			log.Printf("[ws] send queue full (surface=%s, cap=%d); closing stalled connection", g.surface, qSize)
+			cancel()
+		}
 	})
 	defer sess.Close()
 	for {

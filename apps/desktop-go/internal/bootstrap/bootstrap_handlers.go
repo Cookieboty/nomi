@@ -234,7 +234,7 @@ func (a *bootstrapApp) initHandlers() {
 		return resp.Content, nil
 	}))
 	a.addCleanup(wireAgents(a.router, a.userData, a.desktopSvc))
-	a.addCleanup(wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry))
+	a.addCleanup(wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
 	a.addCleanup(wireIslandPending(a.isl, islandPendingSources{orch: harnessOrch, tasks: a.b8.Tasks, desktop: a.desktopSvc,
 		open:   func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
 		screen: func() island.Screen { return islandScreenOf(a.sh) }}))
@@ -311,4 +311,6 @@ func (a *bootstrapApp) initHandlers() {
 		log.Printf("[mobilecp] start failed: %v", err)
 	}
 	a.addCleanup(phoneCtl.Stop)
+	a.handlersReady.Store(true)
+	a.maybeWakeTasks()
 }

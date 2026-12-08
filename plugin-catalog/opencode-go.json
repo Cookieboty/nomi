@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "opencode-go",
+  "kind": "model-provider",
+  "tier": "verified",
+  "repo": "Cookieboty/nomi",
+  "builtinExamplePath": "examples/plugins/providers/opencode-go",
+  "path": "examples/plugins/providers/opencode-go",
+  "version": "1.0.0",
+  "name": "OpenCode Go",
+  "description": "OpenCode Go subscription inference endpoint supporting Chat, Responses, and Anthropic Messages.",
+  "locales": {
+    "zh": {
+      "name": "OpenCode Go",
+      "description": "OpenCode Go 订阅推理端点，支持 Chat / Responses / Messages。",
+      "hint": "opencode.ai/console · 需订阅 OpenCode Go，用「获取模型」选择"
+    },
+    "en": {
+      "name": "OpenCode Go",
+      "description": "OpenCode Go subscription inference endpoint supporting Chat, Responses, and Anthropic Messages.",
+      "hint": "opencode.ai/console · Requires an OpenCode Go subscription; use the model list to choose"
+    }
+  },
+  "author": "OpenCode",
+  "license": "MIT",
+  "homepage": "https://opencode.ai/console/go",
+  "sha256": {
+    "nomi-plugin.json": "585c42f91cbedc54d0bfb70762def619caea7c54fe86b36bff62e05b9c0ca922",
+    "icon.svg": "85147dcec9b62195bb2dd69e9f8e83798e0e0d1d3b495ea5dd4585ec247f795e"
+  }
+}

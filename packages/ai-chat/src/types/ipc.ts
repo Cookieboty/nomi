@@ -78,6 +78,19 @@ export interface IPCClient {
   abortStream?(reqId: string): void;
   /** 一轮进行中插入用户消息（下一步并进上下文）；请求已结束 / 不能插入时 false */
   steerStream?(reqId: string, text: string): Promise<boolean>;
+  /**
+   * 托管主对话一轮进行中插入（conversations.runtimeSteer）：交给这一轮，成功后在轨迹里记 interject。
+   * 不归这一轮（已结束 / 代次变了）/ 底座不支持（capabilities.steer !== true）时 false，调用方改为排队。
+   */
+  steerManagedConversation?(
+    convoId: string,
+    text: string,
+    turn: {
+      token: { conversationId: string; attemptId: string; generation: number };
+      /** queue：系统自己的状态注入——照常交给这一轮，但不记成用户的「插入」（不进轨迹 / 不补成用户消息） */
+      mode?: 'steer' | 'queue';
+    },
+  ): Promise<boolean>;
   /** 当前会话 id（长期记忆按会话摘要） */
   currentConversationId?(): string | undefined;
   /** 当前会话的消息 */

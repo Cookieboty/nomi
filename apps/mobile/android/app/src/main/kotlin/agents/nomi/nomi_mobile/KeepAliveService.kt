@@ -158,10 +158,16 @@ class KeepAliveService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Desktop ShouldShow: only actionable (approval) may become Live Updates / 流体云.
+            // Desktop ShouldShow surfaces: actionable, alert, completion (never pure progress).
             // running + keepalive stay on the keep-alive channel as plain ongoing FGS notices.
-            val useLiveUpdates = isApproval
-            val channelId = if (useLiveUpdates) CHANNEL_LIVE_UPDATES else CHANNEL_KEEPALIVE
+            val isAlert = status == "failed" || status == "error"
+            val isCompletion = status == "done"
+            val useLiveUpdates = isApproval || isAlert || isCompletion
+            val channelId = when {
+                isApproval || isAlert -> CHANNEL_APPROVAL
+                useLiveUpdates -> CHANNEL_LIVE_UPDATES
+                else -> CHANNEL_KEEPALIVE
+            }
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Notification.Builder(context, channelId)
             } else {
@@ -173,6 +179,8 @@ class KeepAliveService : Service() {
             val shortChip = when {
                 badge.isNotBlank() -> badge.trim().take(7)
                 isApproval -> "待确认"
+                isAlert -> "失败"
+                isCompletion -> "完成"
                 isKeepAlive -> "连接中"
                 else -> "运行中"
             }
@@ -193,7 +201,7 @@ class KeepAliveService : Service() {
                 .setCategory(
                     when {
                         isKeepAlive -> Notification.CATEGORY_SERVICE
-                        isApproval -> Notification.CATEGORY_STATUS
+                        isApproval || isAlert || isCompletion -> Notification.CATEGORY_STATUS
                         else -> Notification.CATEGORY_SERVICE
                     }
                 )
@@ -302,10 +310,15 @@ class KeepAliveService : Service() {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager? ?: return false
             val status = (args["status"] as? String) ?: "running"
             val isApproval = status == "waitingApproval" || status == "approval"
-            val channelId = if (isApproval) CHANNEL_LIVE_UPDATES else CHANNEL_KEEPALIVE
+            val isIsland = isApproval || status == "done" || status == "failed" || status == "error"
+            val channelId = when {
+                isApproval || status == "failed" || status == "error" -> CHANNEL_APPROVAL
+                isIsland -> CHANNEL_LIVE_UPDATES
+                else -> CHANNEL_KEEPALIVE
+            }
             val notification = buildLiveNotification(context, args)
             mgr.notify(NOTIF_ID, notification)
-            if (isApproval) {
+            if (isIsland) {
                 logPromotedStatus(context, notification, channelId)
             }
             return true
@@ -366,8 +379,20 @@ class KeepAliveService : Service() {
         }
         ensureNotificationChannels(this)
         val args = if (intent == null || (intent.action.isNullOrEmpty() && intent.extras == null)) {
-            // System restarted a sticky service; reuse the last notification payload.
-            lastArgs.ifEmpty { mapOf("status" to "keepalive") }
+            // START_STICKY after process death: native FGS only — Dart/WebSocket are NOT
+            // restored here (architectural limit B1). Do not claim the relay is alive.
+            val base = lastArgs.ifEmpty {
+                mapOf(
+                    "status" to "keepalive",
+                    "sessionTitle" to "Nomi",
+                    "stepSummary" to "Open Nomi to reconnect",
+                )
+            }
+            base.toMutableMap().apply {
+                put("stepSummary", "Open Nomi to reconnect")
+                if ((this["sessionTitle"] as? String).isNullOrBlank()) put("sessionTitle", "Nomi")
+                if ((this["status"] as? String).isNullOrBlank()) put("status", "keepalive")
+            }
         } else {
             mapOf<String, Any?>(
                 "status" to (intent.getStringExtra(EXTRA_STATUS) ?: (lastArgs["status"] as? String) ?: "keepalive"),

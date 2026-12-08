@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
@@ -644,13 +645,13 @@ func (e *cliExecutor) start(ctx AttemptContext, p *cliPrep) {
 	delete(e.preparing, t.ID)
 	e.runs[t.ID] = run
 	e.mu.Unlock()
-	usageReported := false
+	var usageReported atomic.Bool
 	off := h.OnEvent(func(ev CliTabEvent) {
 		if ev.TabID != tabID {
 			return
 		}
 		if ev.Usage != nil {
-			usageReported = true
+			usageReported.Store(true)
 			rep.Usage(*ev.Usage)
 			return
 		}
@@ -726,7 +727,7 @@ func (e *cliExecutor) start(ctx AttemptContext, p *cliPrep) {
 	} else {
 		u.CostKnown = ptr(false)
 	}
-	if !usageReported {
+	if !usageReported.Load() {
 		rep.Usage(u)
 	}
 	parsed := e.d.ParseReport(r.Text)

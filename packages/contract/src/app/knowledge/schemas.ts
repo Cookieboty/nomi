@@ -463,3 +463,35 @@ export const MigrateImportResult = z.looseObject({
   skipped: z.array(z.looseObject({ key: str, name: str })),
   failed: z.array(z.looseObject({ key: str, name: str, error: str })),
 });
+
+export const PluginTier = z.enum(['official', 'verified', 'community', 'local']);
+export const PluginKind = z.enum(['model-provider']);
+
+export const PluginCatalogItem = z.looseObject({
+  id: str,
+  kind: PluginKind,
+  tier: PluginTier,
+  source: str,
+  name: str,
+  description: str,
+  hint: str.optional(),
+  version: str,
+  author: str,
+  license: str,
+  homepage: str.optional(),
+  repo: str.optional(),
+  commit: str.optional(),
+  iconSvg: str.optional(),
+  iconMono: bool,
+  keywords: z.array(str).optional(),
+  installed: bool,
+  enabled: bool,
+  installedVersion: str.optional(),
+  updateAvailable: bool,
+});
+
+export const PluginCatalogState = z.looseObject({
+  items: z.array(PluginCatalogItem),
+  fetchedAt: num.optional(),
+  catalogUrl: str,
+});

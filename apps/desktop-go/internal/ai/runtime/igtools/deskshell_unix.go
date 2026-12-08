@@ -11,7 +11,8 @@ import (
 )
 
 func setProcAttrs(cmd *exec.Cmd, _ ShellSpec, _ string) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Setsid 新建会话并成为进程组长：兼容 kill(-pid) 杀整组，且脱离控制终端防止读 /dev/tty 触发 SIGTTIN 挂起。
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
 
 func startShellCmd(cmd *exec.Cmd) (*procbox.Box, error) {

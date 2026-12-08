@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -24,7 +25,7 @@ type Options struct {
 	Env []string // nil = 继承 process.env
 	// WindowsVerbatimArguments：参数原样拼进命令行（cmd.exe /d /s /c "..."）
 	Verbatim bool
-	// Detached（Unix：新进程组 setsid；Windows：DETACHED_PROCESS）
+	// Detached（Unix：新进程组 setsid；Windows：CREATE_NEW_PROCESS_GROUP，保持 CREATE_NO_WINDOW 避免孙进程弹出控制台）
 	Detached bool
 	// Stdio "ignore" 的流（0/1/2）
 	IgnoreStdin, IgnoreStdout, IgnoreStderr bool
@@ -45,13 +46,18 @@ type SpawnError struct {
 
 func (e *SpawnError) Error() string { return e.Syscall + " " + e.Path + " " + e.Code }
 
+// spawnPipeDrainTimeout：主进程退出后最多等待残留输出管道排空的时间，超时主动关闭读端以防孙进程占住 fd 假死。
+var spawnPipeDrainTimeout = 2 * time.Second
+
 // Stdin = child.stdin（Writable）。
 type Stdin struct {
-	c        *Child
-	w        io.WriteCloser
-	writable bool
-	mu       sync.Mutex
-	queue    chan []byte
+	c          *Child
+	w          io.WriteCloser
+	writable   bool
+	closed     bool
+	closeWOnce sync.Once
+	mu         sync.Mutex
+	queue      chan []byte
 	// OnWrite：诊断记录（cliTrace.tap 改写 stdin.write）在写入前看到每个块
 	OnWrite func(chunk string)
 }
@@ -66,7 +72,26 @@ func (s *Stdin) Writable() bool {
 	return w
 }
 
-// Write 异步写（不阻塞调用方；EPIPE 等错误被吞）。
+func (s *Stdin) closeWriter() {
+	if s == nil {
+		return
+	}
+	s.closeWOnce.Do(func() {
+		if s.w != nil {
+			_ = s.w.Close()
+		}
+	})
+}
+
+func (s *Stdin) closeQueueLocked() {
+	s.writable = false
+	if !s.closed && s.queue != nil {
+		s.closed = true
+		close(s.queue)
+	}
+}
+
+// Write 异步写（不阻塞调用方；队列满说明子进程已无力消费，断开 stdin 避免持锁死锁）。
 func (s *Stdin) Write(chunk string) bool {
 	if s != nil && s.OnWrite != nil {
 		s.OnWrite(chunk)
@@ -75,13 +100,20 @@ func (s *Stdin) Write(chunk string) bool {
 		return false
 	}
 	s.mu.Lock()
-	if !s.writable {
+	if !s.writable || s.closed || s.queue == nil {
 		s.mu.Unlock()
 		return false
 	}
-	s.queue <- []byte(chunk)
-	s.mu.Unlock()
-	return true
+	select {
+	case s.queue <- []byte(chunk):
+		s.mu.Unlock()
+		return true
+	default:
+		s.closeQueueLocked()
+		s.mu.Unlock()
+		s.closeWriter()
+		return false
+	}
 }
 
 // End = stdin.end()：写完排队的数据后关闭。
@@ -90,13 +122,17 @@ func (s *Stdin) End() {
 		return
 	}
 	s.mu.Lock()
-	if !s.writable {
-		s.mu.Unlock()
+	s.closeQueueLocked()
+	s.mu.Unlock()
+}
+
+// Abort 立即中止 stdin 写入并关闭底层写端，避免子进程退出后写协程卡死在管道写上。
+func (s *Stdin) Abort() {
+	if s == nil {
 		return
 	}
-	s.writable = false
-	close(s.queue)
-	s.mu.Unlock()
+	s.End()
+	s.closeWriter()
 }
 
 // Child = ChildProcess。全部回调均以原生并发安全方式派发。
@@ -298,15 +334,41 @@ func Spawn(file string, args []string, o Options) *Child {
 		}
 	}
 	var stdinW io.WriteCloser
-	var stdoutR, stderrR io.ReadCloser
+	var stdoutR, stdoutW, stderrR, stderrW *os.File
+	closeWriteEnds := func() {
+		if stdoutW != nil {
+			_ = stdoutW.Close()
+			stdoutW = nil
+		}
+		if stderrW != nil {
+			_ = stderrW.Close()
+			stderrW = nil
+		}
+	}
+	closeAllPipes := func() {
+		if stdinW != nil {
+			_ = stdinW.Close()
+			stdinW = nil
+		}
+		closeWriteEnds()
+		if stdoutR != nil {
+			_ = stdoutR.Close()
+			stdoutR = nil
+		}
+		if stderrR != nil {
+			_ = stderrR.Close()
+			stderrR = nil
+		}
+	}
 	buildCmd := func() (*exec.Cmd, error) {
+		closeAllPipes()
 		cmd := exec.Command(path, args...)
 		cmd.Args = append([]string{file}, args...)
 		cmd.Dir = o.Cwd
 		cmd.Env = env
 		setSysProcAttr(cmd, file, path, args, o)
 		var inW io.WriteCloser
-		var outR, errR io.ReadCloser
+		var outR, outW, errR, errW *os.File
 		var err error
 		if !o.IgnoreStdin {
 			if inW, err = cmd.StdinPipe(); err != nil {
@@ -314,40 +376,36 @@ func Spawn(file string, args []string, o Options) *Child {
 			}
 		}
 		if !o.IgnoreStdout {
-			if outR, err = cmd.StdoutPipe(); err != nil {
+			if outR, outW, err = os.Pipe(); err != nil {
 				if inW != nil {
 					_ = inW.Close()
 				}
 				return nil, err
 			}
+			cmd.Stdout = outW
 		}
 		if !o.IgnoreStderr {
-			if errR, err = cmd.StderrPipe(); err != nil {
+			if errR, errW, err = os.Pipe(); err != nil {
 				if inW != nil {
 					_ = inW.Close()
 				}
 				if outR != nil {
 					_ = outR.Close()
+					_ = outW.Close()
 				}
 				return nil, err
 			}
+			cmd.Stderr = errW
 		}
-		stdinW, stdoutR, stderrR = inW, outR, errR
+		stdinW, stdoutR, stdoutW, stderrR, stderrW = inW, outR, outW, errR, errW
 		return cmd, nil
 	}
 	cmd, box, err := startChildCmd(buildCmd)
 	if err != nil {
-		if stdinW != nil {
-			_ = stdinW.Close()
-		}
-		if stdoutR != nil {
-			_ = stdoutR.Close()
-		}
-		if stderrR != nil {
-			_ = stderrR.Close()
-		}
+		closeAllPipes()
 		return fail(errnoOf(err), codeOf(err))
 	}
+	closeWriteEnds()
 	c.cmd = cmd
 	c.box = box
 	c.Pid = cmd.Process.Pid
@@ -363,7 +421,7 @@ func Spawn(file string, args []string, o Options) *Child {
 					broken = true // EPIPE：吞掉 stdin 的 error
 				}
 			}
-			_ = stdinW.Close()
+			c.Stdin.closeWriter()
 		}()
 	}
 	var wg sync.WaitGroup
@@ -397,8 +455,38 @@ func Spawn(file string, args []string, o Options) *Child {
 		go pump(stderrR, func() []func(string) { return cloneFns(&c.mu, &c.onStderr) }, nil)
 	}
 	go func() {
-		wg.Wait()
 		werr := waitCmd(c.box, cmd)
+		pipesDone := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(pipesDone)
+		}()
+		if drain := spawnPipeDrainTimeout; drain <= 0 {
+			<-pipesDone
+		} else {
+			timer := time.NewTimer(drain)
+			select {
+			case <-pipesDone:
+				timer.Stop()
+			case <-timer.C:
+				if stdoutR != nil {
+					_ = stdoutR.Close()
+				}
+				if stderrR != nil {
+					_ = stderrR.Close()
+				}
+				select {
+				case <-pipesDone:
+				case <-time.After(500 * time.Millisecond):
+				}
+			}
+		}
+		if stdoutR != nil {
+			_ = stdoutR.Close()
+		}
+		if stderrR != nil {
+			_ = stderrR.Close()
+		}
 		c.mu.Lock()
 		ts := c.termSignal
 		code, sig := exitStatus(cmd, werr, ts)
@@ -408,7 +496,7 @@ func Spawn(file string, args []string, o Options) *Child {
 		c.closeFired = true
 		releaseCmdBox(c.box, cmd)
 		c.mu.Unlock()
-		c.Stdin.End()
+		c.Stdin.Abort()
 		dispatchExit(cloneFns(&c.mu, &c.onExit), code, sig)
 		dispatchExit(cloneFns(&c.mu, &c.onClose), code, sig)
 	}()

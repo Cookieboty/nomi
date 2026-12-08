@@ -4,6 +4,7 @@ import electron_image_en from './locales/en/electron/image.json';
 import ui_chat_settings_en from './locales/en/ui/chat-settings.json';
 import ui_cli_monitor_en from './locales/en/ui/cli-monitor.json';
 import ui_devtools_en from './locales/en/ui/devtools.json';
+import ui_file_menu_en from './locales/en/ui/file-menu.json';
 import ui_foundation_en from './locales/en/ui/foundation.json';
 import ui_knowledge_local_en from './locales/en/ui/knowledge-local.json';
 import ui_mascot_theme_en from './locales/en/ui/mascot-theme.json';
@@ -22,6 +23,7 @@ import electron_image_zh from './locales/zh/electron/image.json';
 import ui_chat_settings_zh from './locales/zh/ui/chat-settings.json';
 import ui_cli_monitor_zh from './locales/zh/ui/cli-monitor.json';
 import ui_devtools_zh from './locales/zh/ui/devtools.json';
+import ui_file_menu_zh from './locales/zh/ui/file-menu.json';
 import ui_foundation_zh from './locales/zh/ui/foundation.json';
 import ui_knowledge_local_zh from './locales/zh/ui/knowledge-local.json';
 import ui_mascot_theme_zh from './locales/zh/ui/mascot-theme.json';
@@ -43,6 +45,7 @@ export const DICTIONARIES = {
     ui_chat_settings: ui_chat_settings_zh,
     ui_cli_monitor: ui_cli_monitor_zh,
     ui_devtools: ui_devtools_zh,
+    ui_file_menu: ui_file_menu_zh,
     ui_foundation: ui_foundation_zh,
     ui_knowledge_local: ui_knowledge_local_zh,
     ui_mascot_theme: ui_mascot_theme_zh,
@@ -63,6 +66,7 @@ export const DICTIONARIES = {
     ui_chat_settings: ui_chat_settings_en,
     ui_cli_monitor: ui_cli_monitor_en,
     ui_devtools: ui_devtools_en,
+    ui_file_menu: ui_file_menu_en,
     ui_foundation: ui_foundation_en,
     ui_knowledge_local: ui_knowledge_local_en,
     ui_mascot_theme: ui_mascot_theme_en,
@@ -97,21 +101,12 @@ export type TranslationKey =
   | 'ai-runtime.providers.preset-doubao'
   | 'ai-runtime.providers.preset-minimax'
   | 'ai-runtime.providers.preset-xai'
-  | 'ai-runtime.providers.preset-openrouter'
-  | 'ai-runtime.providers.preset-opencode-go'
-  | 'ai-runtime.providers.preset-siliconflow'
-  | 'ai-runtime.providers.preset-amux'
-  | 'ai-runtime.providers.preset-routerone'
   | 'ai-runtime.providers.preset-ollama'
   | 'ai-runtime.providers.preset-lmstudio'
   | 'ai-runtime.providers.hint-custom'
   | 'ai-runtime.providers.hint-gemini'
   | 'ai-runtime.providers.hint-qwen'
   | 'ai-runtime.providers.hint-coding-plan'
-  | 'ai-runtime.providers.hint-openrouter'
-  | 'ai-runtime.providers.hint-opencode-go'
-  | 'ai-runtime.providers.hint-amux'
-  | 'ai-runtime.providers.hint-routerone'
   | 'ai-runtime.providers.hint-ollama'
   | 'ai-runtime.providers.hint-lmstudio'
   | 'electron.common.a-one-sentence-fact-about-the-user-that'
@@ -1181,7 +1176,7 @@ export type TranslationKey =
   | 'ui.chat-settings.mobile-relay-url-invalid'
   | 'ui.chat-settings.mobile-relay-url-label'
   | 'ui.chat-settings.mobile-topbar-android-only'
-  | 'ui.chat-settings.mobile-topbar-click-hint'
+  | 'ui.chat-settings.mobile-topbar-open-experimental'
   | 'ui.chat-settings.mobile-topbar-label'
   | 'ui.chat-settings.mobile-topbar-open-release'
   | 'ui.chat-settings.mobile-topbar-qr-alt'
@@ -1937,6 +1932,9 @@ export type TranslationKey =
   | 'ui.cli-monitor.no-matching-tasks'
   | 'ui.cli-monitor.no-matching-assets'
   | 'ui.cli-monitor.pin-chat'
+  | 'ui.cli-monitor.unread-state'
+  | 'ui.cli-monitor.mark-read'
+  | 'ui.cli-monitor.mark-unread'
   | 'ui.cli-monitor.delegated-by-nomi'
   | 'ui.cli-monitor.fleet'
   | 'ui.cli-monitor.fleet-board'
@@ -2232,6 +2230,18 @@ export type TranslationKey =
   | 'ui.devtools.waterfall-mode-duration'
   | 'ui.devtools.waterfall-mode-time'
   | 'ui.devtools.zoom-fit'
+  | 'ui.file-menu.add-to-chat'
+  | 'ui.file-menu.copied'
+  | 'ui.file-menu.copy'
+  | 'ui.file-menu.copy-path'
+  | 'ui.file-menu.delete'
+  | 'ui.file-menu.delete-confirm'
+  | 'ui.file-menu.delete-confirm-title'
+  | 'ui.file-menu.deleted'
+  | 'ui.file-menu.failed'
+  | 'ui.file-menu.path-copied'
+  | 'ui.file-menu.reveal'
+  | 'ui.file-menu.unsupported'
   | 'ui.foundation.a-skill-is-a-skill-md-guide-the'
   | 'ui.foundation.action'
   | 'ui.foundation.activity-log'
@@ -2576,6 +2586,24 @@ export type TranslationKey =
   | 'ui.foundation.mode-switch-to-agents-aria'
   | 'ui.foundation.mode-switch-hint'
   | 'ui.foundation.mode-switch-hint-dismiss'
+  | 'ui.foundation.plugin-marketplace'
+  | 'ui.foundation.plugin-marketplace-hint'
+  | 'ui.foundation.plugin-search-placeholder'
+  | 'ui.foundation.plugin-filter-aria'
+  | 'ui.foundation.plugin-filter-all'
+  | 'ui.foundation.plugin-filter-installed'
+  | 'ui.foundation.plugin-import-local'
+  | 'ui.foundation.plugin-refresh'
+  | 'ui.foundation.plugin-submit-guide'
+  | 'ui.foundation.plugin-empty-title'
+  | 'ui.foundation.plugin-empty-hint'
+  | 'ui.foundation.plugin-homepage'
+  | 'ui.foundation.plugin-toggle-aria'
+  | 'ui.foundation.plugin-uninstall-title'
+  | 'ui.foundation.plugin-uninstall-confirm'
+  | 'ui.foundation.plugin-uninstall'
+  | 'ui.foundation.plugin-tier-verified'
+  | 'ui.foundation.plugin-tier-community'
   | 'ui.knowledge-local.8000-ctrl-s-to-save'
   | 'ui.knowledge-local.about-me'
   | 'ui.knowledge-local.accept-license-and-download'
@@ -3521,8 +3549,10 @@ export type TranslationKey =
   | 'ui.models.preset-group-custom'
   | 'ui.models.preset-group-custom-hint'
   | 'ui.models.preset-group-local-hint'
-  | 'ui.models.preset-group-platform'
-  | 'ui.models.preset-group-platform-hint'
+  | 'ui.models.preset-group-sponsored'
+  | 'ui.models.preset-group-sponsored-hint'
+  | 'ui.models.preset-group-plugin'
+  | 'ui.models.preset-group-plugin-hint'
   | 'ui.models.preset-group-vendor'
   | 'ui.models.preset-group-vendor-hint'
   | 'ui.models.primary-key'
@@ -3618,6 +3648,15 @@ export type TranslationKey =
   | 'ui.models.runner-picker-official-account-label'
   | 'ui.models.runner-picker-local-label'
   | 'ui.models.runner-picker-default-model'
+  | 'ui.models.runner-picker-choose-provider'
+  | 'ui.models.runner-picker-provider-models-count'
+  | 'ui.models.runner-picker-provider-models-title'
+  | 'ui.models.runner-picker-provider-no-models'
+  | 'ui.models.runner-picker-provider-unavailable'
+  | 'ui.models.runner-picker-model-unavailable'
+  | 'ui.models.runner-picker-gateway-unavailable'
+  | 'ui.models.runner-picker-select-model-hint'
+  | 'ui.models.runner-picker-summary-prefix'
   | 'ui.models.new-chat-by-preset'
   | 'ui.models.quick-switch-preset'
   | 'ui.models.quota-fallback-continue'
@@ -3653,6 +3692,9 @@ export type TranslationKey =
   | 'ui.models.context-standard-mark'
   | 'ui.models.context-over-max-disabled'
   | 'ui.models.context-slider-standard-hint'
+  | 'ui.models.sponsored-badge'
+  | 'ui.models.browse-plugin-marketplace'
+  | 'ui.models.plugin-submit-guide'
   | 'ui.provider-link.authorize-hint'
   | 'ui.provider-link.authorize-title'
   | 'ui.provider-link.connect'
@@ -4267,6 +4309,9 @@ export type TranslationKey =
   | 'ui.session-workspace.pending-send-image-only-missing'
   | 'ui.session-workspace.pending-send-text-only'
   | 'ui.session-workspace.pending-hint'
+  | 'ui.session-workspace.pending-hint-queue-only'
+  | 'ui.session-workspace.pending-switch-to-queue'
+  | 'ui.session-workspace.pending-switch-to-steer'
   | 'ui.session-workspace.pending-messages'
   | 'ui.session-workspace.follow-up-added-after-restart'
   | 'ui.session-workspace.permission-reply-failed'
@@ -4351,7 +4396,6 @@ export type TranslationKey =
   | 'ui.session-workspace.preview-tab-close'
   | 'ui.session-workspace.preview-tab-close-all'
   | 'ui.session-workspace.preview-tab-close-others'
-  | 'ui.session-workspace.preview-tab-copy-path'
   | 'ui.session-workspace.preview-title'
   | 'ui.session-workspace.preview-truncated'
   | 'ui.session-workspace.previous'
@@ -4963,6 +5007,7 @@ export type TranslationKey =
   | 'ui.usage-tools.ran-commands'
   | 'ui.usage-tools.rank-by'
   | 'ui.usage-tools.read-local-coding-tool-session-logs'
+  | 'ui.usage-tools.insert-into-this-run'
   | 'ui.usage-tools.record-retention'
   | 'ui.usage-tools.record-token-usage'
   | 'ui.usage-tools.records'
@@ -4990,6 +5035,7 @@ export type TranslationKey =
   | 'ui.usage-tools.run-command'
   | 'ui.usage-tools.running-commands'
   | 'ui.usage-tools.running-enter-inserts-ctrl-enter-queues'
+  | 'ui.usage-tools.running-queue-only'
   | 'ui.usage-tools.save-prices'
   | 'ui.usage-tools.scan-local-logs-now'
   | 'ui.usage-tools.search-the-web'

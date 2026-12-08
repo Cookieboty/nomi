@@ -522,6 +522,17 @@ export class ConversationStore {
     notifyConversationsChanged();
   }
 
+  /**
+   * 未读 / 已读（落盘在元信息 `unreadAt` 上）：标未读时写上时间，标已读时删掉。
+   * 不改更新时间（未读不算一次活动）。已经是这个状态时什么都不做（不排队落盘）。
+   */
+  setUnread(id: string, unread: boolean): void {
+    const meta = this.get(id);
+    if (!meta || Boolean(meta.unreadAt) === unread) return;
+    this.updateMeta(id, { unreadAt: unread ? this.now() : undefined, updatedAt: meta.updatedAt });
+    notifyConversationsChanged();
+  }
+
   delete(id: string): void {
     clearNomiAutoTitle(id);
     const { remaining, removed, shouldMoveCurrent, nextActive } = planDelete(

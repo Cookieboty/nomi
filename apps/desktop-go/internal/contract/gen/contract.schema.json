@@ -10094,6 +10094,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -10784,6 +10787,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -11444,6 +11450,9 @@
         "type": "boolean"
        },
        "attachments": {
+        "type": "boolean"
+       },
+       "steer": {
         "type": "boolean"
        },
        "permissionModes": {
@@ -12416,6 +12425,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -13113,6 +13125,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -13778,6 +13793,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -14436,6 +14454,9 @@
         "type": "boolean"
        },
        "attachments": {
+        "type": "boolean"
+       },
+       "steer": {
         "type": "boolean"
        },
        "permissionModes": {
@@ -15170,6 +15191,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -15367,6 +15391,75 @@
      "approvals",
      "recovery",
      "capabilities"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "conversations.runtimeSteer": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+     },
+     "token": {
+      "type": "object",
+      "properties": {
+       "conversationId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,128}$"
+       },
+       "attemptId": {
+        "type": "string"
+       },
+       "generation": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       }
+      },
+      "required": [
+       "conversationId",
+       "attemptId",
+       "generation"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1048576
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "steer",
+       "queue"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "token",
+     "text"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "accepted": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "accepted"
     ],
     "additionalProperties": false
    }
@@ -15884,6 +15977,9 @@
        "attachments": {
         "type": "boolean"
        },
+       "steer": {
+        "type": "boolean"
+       },
        "permissionModes": {
         "type": "array",
         "items": {
@@ -16120,6 +16216,18 @@
       ]
      },
      "archivedAt": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unreadAt": {
       "anyOf": [
        {
         "type": "integer",
@@ -21695,6 +21803,514 @@
      "skills"
     ],
     "additionalProperties": {}
+   }
+  },
+  "ext.pluginCatalog": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "model-provider"
+         ]
+        },
+        "tier": {
+         "type": "string",
+         "enum": [
+          "official",
+          "verified",
+          "community",
+          "local"
+         ]
+        },
+        "source": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "hint": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "license": {
+         "type": "string"
+        },
+        "homepage": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "commit": {
+         "type": "string"
+        },
+        "iconSvg": {
+         "type": "string"
+        },
+        "iconMono": {
+         "type": "boolean"
+        },
+        "keywords": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "installed": {
+         "type": "boolean"
+        },
+        "enabled": {
+         "type": "boolean"
+        },
+        "installedVersion": {
+         "type": "string"
+        },
+        "updateAvailable": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "tier",
+        "source",
+        "name",
+        "description",
+        "version",
+        "author",
+        "license",
+        "iconMono",
+        "installed",
+        "enabled",
+        "updateAvailable"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "fetchedAt": {
+      "type": "number"
+     },
+     "catalogUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "catalogUrl"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginImportLocal": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "model-provider"
+        ]
+       },
+       "tier": {
+        "type": "string",
+        "enum": [
+         "official",
+         "verified",
+         "community",
+         "local"
+        ]
+       },
+       "source": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "hint": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       },
+       "author": {
+        "type": "string"
+       },
+       "license": {
+        "type": "string"
+       },
+       "homepage": {
+        "type": "string"
+       },
+       "repo": {
+        "type": "string"
+       },
+       "commit": {
+        "type": "string"
+       },
+       "iconSvg": {
+        "type": "string"
+       },
+       "iconMono": {
+        "type": "boolean"
+       },
+       "keywords": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "installed": {
+        "type": "boolean"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "installedVersion": {
+        "type": "string"
+       },
+       "updateAvailable": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id",
+       "kind",
+       "tier",
+       "source",
+       "name",
+       "description",
+       "version",
+       "author",
+       "license",
+       "iconMono",
+       "installed",
+       "enabled",
+       "updateAvailable"
+      ],
+      "additionalProperties": {}
+     },
+     {
+      "type": "null"
+     }
+    ]
+   }
+  },
+  "ext.pluginInstall": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "model-provider"
+      ]
+     },
+     "tier": {
+      "type": "string",
+      "enum": [
+       "official",
+       "verified",
+       "community",
+       "local"
+      ]
+     },
+     "source": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "hint": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "author": {
+      "type": "string"
+     },
+     "license": {
+      "type": "string"
+     },
+     "homepage": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "iconSvg": {
+      "type": "string"
+     },
+     "iconMono": {
+      "type": "boolean"
+     },
+     "keywords": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "installed": {
+      "type": "boolean"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "installedVersion": {
+      "type": "string"
+     },
+     "updateAvailable": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "tier",
+     "source",
+     "name",
+     "description",
+     "version",
+     "author",
+     "license",
+     "iconMono",
+     "installed",
+     "enabled",
+     "updateAvailable"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginRefreshCatalog": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "model-provider"
+         ]
+        },
+        "tier": {
+         "type": "string",
+         "enum": [
+          "official",
+          "verified",
+          "community",
+          "local"
+         ]
+        },
+        "source": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        },
+        "hint": {
+         "type": "string"
+        },
+        "version": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "license": {
+         "type": "string"
+        },
+        "homepage": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "commit": {
+         "type": "string"
+        },
+        "iconSvg": {
+         "type": "string"
+        },
+        "iconMono": {
+         "type": "boolean"
+        },
+        "keywords": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "installed": {
+         "type": "boolean"
+        },
+        "enabled": {
+         "type": "boolean"
+        },
+        "installedVersion": {
+         "type": "string"
+        },
+        "updateAvailable": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "tier",
+        "source",
+        "name",
+        "description",
+        "version",
+        "author",
+        "license",
+        "iconMono",
+        "installed",
+        "enabled",
+        "updateAvailable"
+       ],
+       "additionalProperties": {}
+      }
+     },
+     "fetchedAt": {
+      "type": "number"
+     },
+     "catalogUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "items",
+     "catalogUrl"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "ext.pluginToggle": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "enabled"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
+   }
+  },
+  "ext.pluginUninstall": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
    }
   },
   "ext.skillGet": {
@@ -30331,6 +30947,134 @@
     "additionalProperties": {}
    }
   },
+  "harness.tabMarkUnread": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "unreadAt": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "backend": {
+      "type": "string"
+     },
+     "cwd": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "cliSessionId": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "status": {
+      "type": "string"
+     },
+     "unread": {
+      "type": "number"
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     },
+     "sandboxPending": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "category",
+          "read",
+          "folder",
+          "file",
+          "protected"
+         ]
+        },
+        "value": {
+         "type": "string"
+        },
+        "op": {
+         "type": "string",
+         "enum": [
+          "read",
+          "write"
+         ]
+        },
+        "path": {
+         "type": "string"
+        },
+        "at": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "kind",
+        "value",
+        "op",
+        "path",
+        "at"
+       ],
+       "additionalProperties": {}
+      }
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "backend",
+     "cwd",
+     "cliSessionId",
+     "status",
+     "unread",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": {}
+   }
+  },
   "harness.tabMessages": {
    "kind": "query",
    "dangerous": false,
@@ -31484,6 +32228,66 @@
     "additionalProperties": {}
    }
   },
+  "harness.workspaceClipboardFiles": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "paths": {
+      "minItems": 1,
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "cut": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "cwd",
+     "paths"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "code": {
+      "type": "string"
+     },
+     "supported": {
+      "type": "boolean"
+     },
+     "count": {
+      "type": "number"
+     },
+     "cut": {
+      "type": "boolean"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok",
+     "supported"
+    ],
+    "additionalProperties": {}
+   }
+  },
   "harness.workspaceDelete": {
    "kind": "mutation",
    "dangerous": true,
@@ -31514,6 +32318,114 @@
       "type": "boolean"
      },
      "code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "harness.workspaceDragOut": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "paths": {
+      "minItems": 1,
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "cwd",
+     "paths"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "code": {
+      "type": "string"
+     },
+     "supported": {
+      "type": "boolean"
+     },
+     "count": {
+      "type": "number"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok",
+     "supported"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "harness.workspaceDragUrl": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "cwd",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "code": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "mime": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "nativeDrag": {
+      "type": "boolean"
+     },
+     "reason": {
       "type": "string"
      }
     },
@@ -31627,6 +32539,96 @@
       "type": "boolean"
      },
      "code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "harness.workspaceReveal": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "cwd",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "code": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "harness.workspaceTrash": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "cwd": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "cwd",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "code": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     },
+     "reason": {
       "type": "string"
      }
     },
@@ -54081,6 +55083,9 @@
        "type": "boolean"
       },
       "attachments": {
+       "type": "boolean"
+      },
+      "steer": {
        "type": "boolean"
       },
       "permissionModes": {

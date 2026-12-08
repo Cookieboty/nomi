@@ -27,6 +27,32 @@ type SwitchAwareRuntime interface {
 	Teardown(context.Context) error
 }
 
+// SteerableRuntime may be implemented by runtimes whose native protocol lets a
+// user message join the attempt that is already running (Claude Code inner
+// queue, Codex turn/steer, ACP plugins declaring an interject method). It is
+// optional and only honored when Capabilities.Steer is true; the bool reports
+// whether the native side accepted the message into THIS attempt. A false
+// result is a safe fallback to queueing, never a hidden retry.
+// silent marks product status injections (delegation results): they reach the
+// turn like any other message but are never recorded as a user interject.
+type SteerableRuntime interface {
+	Steer(ctx context.Context, token AttemptToken, text string) (bool, error)
+}
+
+// SteerOptions carries non-default steering intent for adapters implementing
+// SteerableRuntimeWithOptions.
+type SteerOptions struct {
+	// Silent: a product status injection, not something the user typed. The
+	// message still joins the turn, but no "interject" trace entry is recorded.
+	Silent bool
+}
+
+// SteerableRuntimeWithOptions is the optional extended form: adapters that can
+// distinguish silent injections implement it (and are then called through it).
+type SteerableRuntimeWithOptions interface {
+	SteerWithOptions(ctx context.Context, token AttemptToken, text string, opts SteerOptions) (bool, error)
+}
+
 type SwitchOutcome struct {
 	FromBackend      string   `json:"fromBackend"`
 	ToBackend        string   `json:"toBackend"`
@@ -55,6 +81,9 @@ type Capabilities struct {
 	Resume          bool
 	Cancel          bool
 	Approval        bool
+	// Steer: a user message can join the running attempt (recorded as an
+	// interject) instead of waiting for the turn to end.
+	Steer           bool `json:"Steer,omitempty"`
 	Attachments     bool
 	PermissionModes []string
 	Budget          ByteBudget

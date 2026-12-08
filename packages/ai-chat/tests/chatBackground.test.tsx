@@ -67,7 +67,7 @@ afterEach(async () => {
 
 describe('chatBackground', () => {
   it('state only carries image / blur / opacity', () => {
-    expect(DEFAULT_CHAT_BG).toEqual({ imageUrl: null, blur: 0, opacity: 0.5 });
+    expect(DEFAULT_CHAT_BG).toEqual({ imageUrl: null, blur: 0, opacity: 0.45 });
     expect(Object.keys(DEFAULT_CHAT_BG).sort()).toEqual(['blur', 'imageUrl', 'opacity']);
     expect(sanitizeChatBg({ mode: 'solid', solidColor: '#123456', blurCenter: 3 })).toEqual(
       DEFAULT_CHAT_BG,
@@ -316,7 +316,7 @@ describe('chatBackground', () => {
     fireEvent.click(view.getByTestId('chat-bg-reset'));
     await waitFor(() => expect(getChatBackground()).toEqual(PRESET));
     expect(view.getByTestId('chat-bg-blur')).toHaveProperty('value', '0');
-    expect(view.getByTestId('chat-bg-opacity')).toHaveProperty('value', '50');
+    expect(view.getByTestId('chat-bg-opacity')).toHaveProperty('value', '45');
     unsubscribe();
   });
 

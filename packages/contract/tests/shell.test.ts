@@ -135,6 +135,8 @@ describe('shell · 过程表', () => {
       'conversations.runtimeRewind': 'mutation surfaces=chat dangerous',
       'conversations.runtimeRelease': 'mutation surfaces=chat',
       'conversations.runtimeUpdateMeta': 'mutation surfaces=chat',
+      // #502（托管主对话运行中插入）：表里此前漏了这一条
+      'conversations.runtimeSteer': 'mutation surfaces=chat',
       'conversations.messages': 'query surfaces=chat',
       'conversations.append': 'mutation surfaces=chat',
       'conversations.replace': 'mutation surfaces=chat',

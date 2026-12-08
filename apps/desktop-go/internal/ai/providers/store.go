@@ -76,6 +76,14 @@ func notify(ls []func()) {
 	}
 }
 
+// Notify 主动触发变更监听（供动态插件预设更新后广播 providers.changed）。
+func (s *Store) Notify() {
+	s.mu.Lock()
+	ls := s.snapshotListenersLocked()
+	s.mu.Unlock()
+	notify(ls)
+}
+
 // OnChange：onChange(listener) → unsubscribe
 func (s *Store) OnChange(l func()) func() {
 	s.mu.Lock()

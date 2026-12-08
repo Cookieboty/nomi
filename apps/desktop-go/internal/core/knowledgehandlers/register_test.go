@@ -47,12 +47,12 @@ func callOK[Out any](t *testing.T, r *contract.Router, name, inputJSON string) O
 	return out
 }
 
-func TestInstallCovers114(t *testing.T) {
+func TestInstallCovers120(t *testing.T) {
 	r := contract.NewRouter()
 	n := Install(r, Services{})
 	reg := r.Registered()
-	if n != 114 || len(reg) != 114 {
-		t.Fatalf("got n=%d len=%d, want 114", n, len(reg))
+	if n != 120 || len(reg) != 120 {
+		t.Fatalf("got n=%d len=%d, want 120", n, len(reg))
 	}
 	counts := map[string]int{}
 	for name, kind := range reg {
@@ -68,7 +68,7 @@ func TestInstallCovers114(t *testing.T) {
 		}
 	}
 	core := counts["kb"] + counts["mem"] + counts["sched"] + counts["local"] + counts["hub"] + counts["ext"]
-	if core != 77 || counts["tasks"] != 31 || counts["connections"] != 6 {
+	if core != 83 || counts["tasks"] != 31 || counts["connections"] != 6 {
 		t.Fatalf("unexpected counts: core=%d tasks=%d connections=%d (%v)", core, counts["tasks"], counts["connections"], counts)
 	}
 }
@@ -92,5 +92,14 @@ func TestErrorCodeMapping(t *testing.T) {
 	}
 	if got := ErrorCode("KB", &knowledge.KbError{Code: "weird"}); got == "KB_WEIRD" {
 		t.Fatal("undeclared code must not map")
+	}
+}
+
+func TestPluginProceduresRegistered(t *testing.T) {
+	r := contract.NewRouter()
+	Install(r, Services{})
+	fr := callRouter(t, r, "ext.pluginCatalog", `{}`)
+	if fr.T != "err" || fr.Error == nil || fr.Error.Code != "UNAVAILABLE" {
+		t.Fatalf("expected UNAVAILABLE when ext service missing, got %+v", fr)
 	}
 }

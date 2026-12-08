@@ -1,0 +1,87 @@
+/*
+ * 侧边 / 全屏审查的文件树（.wbTree*）：从 SessionWorkspace.module.css 抽出来，
+ * 那份已到 1200 行的门禁上限（scripts/check-frontend-standards.mjs），
+ * 而这段是自成一体的一个形态（树 + 行 + 选中描边），规则与顺序保持原样。
+ * 用到的组件：ChangeFileTree（行 / 目录 / 图标）、ChangesWorkbench（滚动容器）。
+ */
+
+.wbTree {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 12px;
+}
+.wbTreeDirHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: var(--cd-color-text-muted, #888);
+  cursor: pointer;
+  /* 文件树与侧栏会话列表同档：14px / 22px */
+  font-size: var(--cd-font-size-md);
+  line-height: var(--cd-line-height-md);
+  padding: var(--cd-space-0-5) var(--cd-space-2);
+  text-align: left;
+}
+.wbTreeFileRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+/* 被 .gitignore 忽略的文件 / 目录：照常展示，置灰区分 */
+.wbTreeDir[data-ignored] > .wbTreeDirHead,
+.wbTreeFileRow[data-ignored] .wbTreeFile {
+  opacity: 0.55;
+}
+/* 行壳不再铺底：选中态交给 .wbTreeFile 的描边 */
+.wbTreeFileRow[data-active] {
+  background: none;
+}
+/*
+ * 选中的文件：用**描边**标记，不铺背景色（背景块在图片主题 / 玻璃底栏上会掀起整行颜色）。
+ * 基础态就带 1px 透明边：选中时只改 border-color，不跳行高。
+ */
+.wbTreeFile {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--cd-radius-sm);
+  color: var(--cd-color-text, #eee);
+  cursor: pointer;
+  font-size: var(--cd-font-size-md);
+  line-height: var(--cd-line-height-md);
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-0-5) var(--cd-space-2);
+  text-align: left;
+}
+.wbTreeFile:hover {
+  background: color-mix(in srgb, var(--cd-color-accent, #5b8def) 10%, transparent);
+}
+.wbTreeFile[data-active] {
+  background: none;
+  border-color: color-mix(in srgb, var(--cd-color-text, #eee) 26%, transparent);
+  color: var(--cd-color-text);
+}
+.wbFileIcon {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+.wbFileName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wbDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cd-color-accent-strong, #5b8def);
+  flex-shrink: 0;
+}

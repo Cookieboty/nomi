@@ -48,8 +48,10 @@ import { confirmDialog } from '../ConfirmDialog';
 import styles from './index.module.css';
 import { McpHeaderRows } from './McpHeaderRows';
 import { MigrateDialog } from './MigrateDialog';
+import { PluginMarketplaceTab } from './PluginMarketplaceTab';
 
-type Tab = 'mcp' | 'skills';
+export type ExtensionTab = 'mcp' | 'skills' | 'plugins';
+type Tab = ExtensionTab;
 // 渲染时再翻译（模块加载时调用 t() 会固定在当时的语言）
 const trustOptions = () =>
   (Object.keys(TRUST_LABEL) as Trust[]).map((v) => ({
@@ -116,11 +118,12 @@ const fromPreset = (p: McpPreset): Draft => ({
   url: p.server.url ?? '',
 });
 
-export const ExtensionsPanel: React.FC<{ isVisible: boolean; onClose: () => void }> = ({
-  isVisible,
-  onClose,
-}) => {
-  const [tab, setTab] = useState<Tab>('mcp');
+export const ExtensionsPanel: React.FC<{
+  isVisible: boolean;
+  onClose: () => void;
+  initialTab?: ExtensionTab;
+}> = ({ isVisible, onClose, initialTab }) => {
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'mcp');
   const [list, setList] = useState<McpList | null>(null);
   const [skills, setSkills] = useState<SkillInfo[] | null>(null);
   const [err, setErr] = useState('');
@@ -145,18 +148,29 @@ export const ExtensionsPanel: React.FC<{ isVisible: boolean; onClose: () => void
   }, []);
   useEffect(() => {
     if (!isVisible) return;
+    if (initialTab) {
+      // 由外部指定默认子页签
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTab(initialTab);
+    }
     // 面板可见时初次拉取 + 订阅后端变更：属于外部数据同步，豁免 set-state-in-effect
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     void load();
     return extClient.onChanged(() => void load());
-  }, [isVisible, load]);
+  }, [isVisible, initialTab, load]);
   useEffect(() => {
     if (!isVisible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === '1' || e.key === '2')) {
+      if (e.altKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
         e.preventDefault();
-        setTab(e.key === '1' ? 'mcp' : 'skills');
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !draft && !skill) {
+        setTab(e.key === '1' ? 'mcp' : e.key === '2' ? 'skills' : 'plugins');
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'n' &&
+        !draft &&
+        !skill &&
+        tab !== 'plugins'
+      ) {
         e.preventDefault();
         if (tab === 'mcp') setDraft(emptyDraft());
         else setSkill({ meta: { name: '', description: '' }, body: '', files: [] });
@@ -253,6 +267,11 @@ export const ExtensionsPanel: React.FC<{ isVisible: boolean; onClose: () => void
               value: 'skills',
               label: tr('ui.foundation.skills', skills?.length ? ` · ${skills.length}` : ''),
             },
+            {
+              value: 'plugins',
+              label: tr('ui.foundation.plugin-marketplace'),
+              testId: 'ext-tab-plugins',
+            },
           ]}
           value={tab}
           onChange={setTab}
@@ -260,7 +279,8 @@ export const ExtensionsPanel: React.FC<{ isVisible: boolean; onClose: () => void
         />
         <div className={`${styles.stack} ${styles.scroll}`}>
           {err && <ErrorState detail={err} onRetry={() => void load()} data-testid="panel-error" />}
-          {!list && !err && <LoadingState rows={3} />}
+          {!list && !err && tab !== 'plugins' && <LoadingState rows={3} />}
+          {tab === 'plugins' && <PluginMarketplaceTab />}
 
           {list && tab === 'mcp' && (
             <div className={styles.stack}>

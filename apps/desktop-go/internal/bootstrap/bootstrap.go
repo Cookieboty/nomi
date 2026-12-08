@@ -11,9 +11,11 @@ package bootstrap
 import (
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	aiproviders "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/providers"
@@ -46,8 +48,16 @@ type Options struct {
 }
 
 type bootstrapApp struct {
-	opts     Options
-	cleanups []func()
+	opts        Options
+	cleanupsMu  sync.Mutex
+	cleanupOnce sync.Once
+	cleanups    []func()
+
+	forceQuitMu    sync.Mutex
+	forceQuitTimer *time.Timer
+	forceQuitArmed bool
+	forceQuitDelay time.Duration
+	forceExitFn    func(int)
 
 	userData   string
 	home       string
@@ -80,17 +90,114 @@ type bootstrapApp struct {
 	shellPathMu    sync.Mutex
 	shellPathReady bool
 	onShellPath    []func()
+
+	handlersReady atomic.Bool
+	secretsReady  atomic.Bool
 }
 
+const (
+	defaultCleanupTimeout   = 2500 * time.Millisecond
+	defaultForceQuitTimeout = 6 * time.Second
+)
+
 func (a *bootstrapApp) addCleanup(fn func()) {
-	if fn != nil {
-		a.cleanups = append(a.cleanups, fn)
+	if fn == nil {
+		return
 	}
+	a.cleanupsMu.Lock()
+	a.cleanups = append(a.cleanups, fn)
+	a.cleanupsMu.Unlock()
 }
 
 func (a *bootstrapApp) runCleanups() {
-	for i := len(a.cleanups) - 1; i >= 0; i-- {
-		a.cleanups[i]()
+	a.runCleanupsBounded(defaultCleanupTimeout)
+}
+
+// armForceQuitWatchdog 在触发退出时启动强制退出兜底：若主线程或 WebView 假死导致无法按期退出，
+// 超时后尝试有限清理并直接结束进程，避免僵尸单实例阻塞用户重新打开应用。
+func (a *bootstrapApp) armForceQuitWatchdog() {
+	a.forceQuitMu.Lock()
+	if a.forceQuitArmed {
+		a.forceQuitMu.Unlock()
+		return
+	}
+	a.forceQuitArmed = true
+	delay := a.forceQuitDelay
+	if delay <= 0 {
+		delay = defaultForceQuitTimeout
+	}
+	exitFn := a.forceExitFn
+	if exitFn == nil {
+		exitFn = os.Exit
+	}
+	a.forceQuitTimer = time.AfterFunc(delay, func() {
+		log.Printf("[bootstrap] shutdown watchdog timed out after %v; forcing exit", delay)
+		a.runCleanupsBounded(defaultCleanupTimeout)
+		exitFn(0)
+	})
+	a.forceQuitMu.Unlock()
+}
+
+func (a *bootstrapApp) cancelForceQuitWatchdog() {
+	a.forceQuitMu.Lock()
+	a.forceQuitArmed = true
+	if a.forceQuitTimer != nil {
+		a.forceQuitTimer.Stop()
+		a.forceQuitTimer = nil
+	}
+	a.forceQuitMu.Unlock()
+}
+
+func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
+	a.cleanupOnce.Do(func() {
+		a.cleanupsMu.Lock()
+		cleanups := make([]func(), len(a.cleanups))
+		copy(cleanups, a.cleanups)
+		a.cleanupsMu.Unlock()
+
+		if len(cleanups) > 0 {
+			var wg sync.WaitGroup
+			for i := len(cleanups) - 1; i >= 0; i-- {
+				fn := cleanups[i]
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					defer func() {
+						if r := recover(); r != nil {
+							log.Printf("[bootstrap] cleanup panic: %v", r)
+						}
+					}()
+					fn()
+				}()
+			}
+			done := make(chan struct{})
+			go func() {
+				wg.Wait()
+				close(done)
+			}()
+			if timeout <= 0 {
+				<-done
+			} else {
+				select {
+				case <-done:
+				case <-time.After(timeout):
+					log.Printf("[bootstrap] cleanup timed out after %v", timeout)
+				}
+			}
+		}
+		if a.rootLog != nil {
+			a.rootLog.FlushSync()
+		}
+	})
+}
+
+func (a *bootstrapApp) bootTasksReady() bool {
+	return a.handlersReady.Load() && a.secretsReady.Load()
+}
+
+func (a *bootstrapApp) maybeWakeTasks() {
+	if a.bootTasksReady() && a.b8 != nil && a.b8.Tasks != nil {
+		go a.b8.Tasks.Runtime.Tick()
 	}
 }
 

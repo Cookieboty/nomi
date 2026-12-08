@@ -1061,27 +1061,6 @@ func (o *Orchestrator) syncAcpOverrides(tab *util.Obj, live *acpLiveSession) *ut
 	})
 }
 
-func (o *Orchestrator) cancelAcpTurn(live *acpLiveSession) {
-	o.mu.Lock()
-	var tabID string
-	for id, gl := range o.live.acp {
-		if gl == live {
-			tabID = id
-			break
-		}
-	}
-	perms := live.takePermsLocked()
-	o.mu.Unlock()
-	// Interrupt 会把还没答的提问直接拒绝掉；先按协议写回取消，卡片也收起来
-	if o.OnQuestionsCleared != nil && tabID != "" {
-		o.OnQuestionsCleared(tabID)
-	}
-	live.driver.Interrupt()
-	for _, fn := range perms {
-		fn()
-	}
-}
-
 func (o *Orchestrator) collectTeardownAcpLiveLocked(tabID string, act *teardownActions) {
 	live := o.live.acp[tabID]
 	if live == nil {

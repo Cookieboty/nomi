@@ -1128,6 +1128,9 @@ func (b *PermissionBroker) CheckSend(p *Provider, signal context.Context, what s
 	if acked {
 		return ""
 	}
+	if run := BackgroundFrom(signal); run != nil {
+		return b.checkSendBackground(run, p, signal, what)
+	}
 	preview := tr.T("electron.common.this-is-the-first-time-local-will-be", what, p.Name, what)
 	args := NewOMap()
 	args.Set("provider", p.Name)
@@ -1135,11 +1138,7 @@ func (b *PermissionBroker) CheckSend(p *Provider, signal context.Context, what s
 	if d != "allowed" {
 		return "user_denied"
 	}
-	b.mu.Lock()
-	b.settings.CloudAcked = append(b.settings.CloudAcked, p.ID)
-	b.saveLocked()
-	b.mu.Unlock()
-	b.notify()
+	b.markCloudAcked(p.ID)
 	return ""
 }
 

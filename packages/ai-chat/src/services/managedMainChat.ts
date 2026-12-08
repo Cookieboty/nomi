@@ -482,6 +482,30 @@ export async function rewindManagedConversation(
   return result.messages as unknown as ChatMessage[];
 }
 
+/**
+ * 运行中插入（Enter /「插入」）：交给这一轮（conversations.runtimeSteer）。成功才算交付；
+ * 这一轮已结束 / 代次变了 / 底座不支持时返回 false，调用方照常排队（绝不假装插进去了）。
+ */
+export async function steerManagedConversation(
+  api: Pick<AppClient, 'conversations'>,
+  id: string,
+  text: string,
+  token: { conversationId: string; attemptId: string; generation: number },
+  mode?: 'steer' | 'queue',
+): Promise<boolean> {
+  try {
+    const out = await api.conversations.runtimeSteer({
+      id,
+      token,
+      text,
+      ...(mode ? { mode } : {}),
+    });
+    return out.accepted === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function switchManagedRuntime(
   api: Pick<AppClient, 'conversations'>,
   input: Parameters<Port['conversations']['runtimeSwitch']>[0],
@@ -504,6 +528,8 @@ export async function updateManagedConversationMeta(
     autoTitle?: boolean;
     pinnedAt?: number | null;
     archivedAt?: number | null;
+    /** 未读时间；null = 标为已读（清掉） */
+    unreadAt?: number | null;
     reasoningEffort?: string | null;
     longContext?: { model: string; on: boolean; tokens?: number } | null;
   },

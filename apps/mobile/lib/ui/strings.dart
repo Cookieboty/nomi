@@ -501,7 +501,7 @@ class S {
   String get liveUpdatesReadySub => _t('系统已允许实况胶囊显示（已关闭重复应用内状态条）', 'System live capsule enabled (in-app duplicate hidden)');
   String get liveUpdatesPermissionSub => _t('未授予通知或实况权限，点击开启以启用系统流体云', 'Notification or promoted permission missing; tap to enable');
   String get backgroundKeepAlive => _t('后台保活（防止切换后断连）', 'Background keep-alive');
-  String get backgroundKeepAliveReadySub => _t('已加入不受电池优化限制，切后台可稳定保持中继连接', 'Battery optimization ignored for stable relay in background');
+  String get backgroundKeepAliveReadySub => _t('已加入不受电池优化限制，切后台会尽量保持连接（进程被杀后需重新打开 App 或依赖推送）', 'Battery optimization ignored; background keep-alive is best-effort (reopen app or use push after process death)');
   String get backgroundKeepAliveNeedsSub => _t('系统省电策略可能会冻结后台联网，点击允许后台不受限运行', 'Battery restriction may freeze relay in background; tap to allow');
   String get keepAliveDialogTitle => _t('开启后台保活', 'Keep connection alive in background');
   String get keepAliveDialogIntro => _t(
@@ -522,6 +522,8 @@ class S {
   String get statusNeedsSetup => _t('去开启', 'Enable');
   String get islandApprovalPending => _t('待确认操作', 'Action pending');
   String get islandRunning => _t('正在执行', 'Running');
+  String get islandDone => _t('本轮已完成', 'Turn finished');
+  String get islandFailed => _t('任务失败', 'Task failed');
   String get islandQuickApprove => _t('批准', 'Approve');
   String get quickApproveDone => _t('已通过远程通知批准操作', 'Approved from quick action');
   String get quickRejectDone => _t('已通过远程通知拒绝操作', 'Rejected from quick action');

@@ -124,13 +124,17 @@ class BackgroundKeepAliveController {
     if (_isAndroid) {
       // Start FGS immediately — do NOT await capability refresh first.
       // ColorOS/MIUI can freeze the process within ~5s; delaying start was a regression.
+      // H1: never cancel grace / mark running solely because startForegroundService was
+      // requested — only a real start (STARTED callback or isForegroundServiceRunning).
       if (!_androidFgRunning) {
-        final started = await _startAndroidForegroundService();
+        final requested = await _startAndroidForegroundService();
         if (_disposed || !_inBackground) {
-          if (started) unawaited(_stopAndroidForegroundService());
+          if (requested || _androidFgRunning) unawaited(_stopAndroidForegroundService());
           return;
         }
-        _androidFgRunning = started;
+        if (requested) {
+          await _confirmAndroidForegroundRunning();
+        }
       }
       // Refresh battery bit in the background; re-evaluate grace when it arrives.
       unawaited(_refreshBatteryAndReconcileGrace());
@@ -139,6 +143,7 @@ class BackgroundKeepAliveController {
         _graceTimer = null;
         return;
       }
+      // Keep grace as fallback while FGS is still promoting (or if start was denied).
       _startGraceTimer();
       return;
     }
@@ -262,25 +267,19 @@ class BackgroundKeepAliveController {
     }
 
     if (_isAndroid) {
-      if (_hasActiveSession && _graceTimer != null) {
-        _graceTimer?.cancel();
-        _graceTimer = null;
-        if (!_androidFgRunning) {
-          unawaited(_startAndroidForegroundService().then((started) {
-            if (started && _inBackground && !_disposed) {
-              _androidFgRunning = true;
-            }
-          }));
+      if (_hasActiveSession) {
+        if (_androidFgRunning) {
+          _graceTimer?.cancel();
+          _graceTimer = null;
+        } else {
+          // Request FGS but keep (or restart) grace until promotion is confirmed (H1/H2).
+          unawaited(_requestAndroidForegroundOrGrace());
         }
       } else if (!_hasActiveSession && _graceTimer == null && _canKeepAlive) {
         if (_shouldPersistAndroidIdleKeepAlive) {
           // Stay connected: user opted out of battery optimization.
           if (!_androidFgRunning) {
-            unawaited(_startAndroidForegroundService().then((started) {
-              if (started && _inBackground && !_disposed) {
-                _androidFgRunning = true;
-              }
-            }));
+            unawaited(_requestAndroidForegroundOrGrace(persistIdle: true));
           }
           return;
         }
@@ -339,6 +338,34 @@ class BackgroundKeepAliveController {
   Future<bool> _startAndroidForegroundService() =>
       _invokeBool('startForegroundService', _currentForegroundArgs());
 
+  /// True only when the native service has already called startForeground.
+  Future<bool> _confirmAndroidForegroundRunning() async {
+    final running = await _invokeBool('isForegroundServiceRunning');
+    if (running) _androidFgRunning = true;
+    return running;
+  }
+
+  /// Request FGS; on hard failure immediately (re)start grace. Do not mark running
+  /// until confirmed — STARTED callback may arrive later.
+  Future<void> _requestAndroidForegroundOrGrace({bool persistIdle = false}) async {
+    if (_disposed || !_inBackground) return;
+    if (_graceTimer == null) _startGraceTimer();
+    final requested = await _startAndroidForegroundService();
+    if (_disposed || !_inBackground) return;
+    if (!requested) {
+      // H2: start denied — ensure grace is armed.
+      if (_graceTimer == null) _startGraceTimer();
+      return;
+    }
+    if (await _confirmAndroidForegroundRunning()) {
+      if (_hasActiveSession || persistIdle || _shouldPersistAndroidIdleKeepAlive) {
+        _graceTimer?.cancel();
+        _graceTimer = null;
+      }
+    }
+    // else: leave grace running until onForegroundServiceStarted / Failed
+  }
+
   Future<void> _stopAndroidForegroundService() async {
     _androidFgRunning = false;
     await _invokeBool('stopForegroundService');
@@ -364,6 +391,10 @@ class BackgroundKeepAliveController {
     if (_disposed) return null;
     if (call.method == 'onForegroundServiceStarted') {
       _androidFgRunning = true;
+      if (_inBackground && _canKeepAlive && (_hasActiveSession || _shouldPersistAndroidIdleKeepAlive)) {
+        _graceTimer?.cancel();
+        _graceTimer = null;
+      }
       return null;
     }
     if (call.method == 'onForegroundServiceFailed') {

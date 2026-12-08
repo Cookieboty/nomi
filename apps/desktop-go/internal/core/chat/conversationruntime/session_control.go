@@ -2,6 +2,7 @@ package conversationruntime
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -154,6 +155,89 @@ func (c *Session) finishCancel(a *activeAttempt, round uint64, r CancelResult) e
 	a.thinkingActive = false
 	c.work = r.Work
 	return c.persistLocked()
+}
+
+// Steer hands one user message to the running attempt; accepted tells the
+// product whether the native side took it (false = keep it for the queue).
+// Only a runtime that ADVERTISES Steer through Capabilities and implements
+// SteerableRuntime may receive it. Delivery evidence is a native 'started'
+// trace entry (kind "interject") that the adapter records once the protocol
+// accepted the message. A failed request is retryable (same text); it never
+// turns the attempt uncertain, because no user turn was submitted.
+//
+// The attempt-coordination gate is held too, so a concurrent Cancel cannot
+// race it: cancellation always either runs before (steer refused as stale) or
+// after (the accepted steer is fenced and reported as not accepted).
+func (c *Session) Steer(ctx context.Context, token AttemptToken, text string) (bool, error) {
+	return c.SteerWithOptions(ctx, token, text, SteerOptions{})
+}
+
+// SteerWithOptions is Steer with intent (see SteerableRuntimeWithOptions).
+func (c *Session) SteerWithOptions(ctx context.Context, token AttemptToken, text string, opts SteerOptions) (bool, error) {
+	if ctx == nil || strings.TrimSpace(text) == "" || !utf8OK(text) {
+		return false, ErrBadEdit
+	}
+	c.mu.Lock()
+	c.refreshLocked()
+	a := c.active
+	if a == nil || !c.ownerLocked(a) || a.token != token || a.phase != PhaseRunning {
+		c.mu.Unlock()
+		return false, ErrStaleEvent
+	}
+	if !c.steerableLocked(token) {
+		c.mu.Unlock()
+		return false, ErrPermission
+	}
+	c.mu.Unlock()
+	if err := gate(ctx, a); err != nil {
+		return false, err
+	}
+	defer ungate(a)
+	// The attempt may have ended / changed generation while the gate was
+	// waiting: never inject into a turn this token no longer owns.
+	c.mu.Lock()
+	c.refreshLocked()
+	if !c.steerableLocked(token) {
+		c.mu.Unlock()
+		return false, ErrStaleEvent
+	}
+	rt := a.target.Runtime
+	c.mu.Unlock()
+	operationCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(a.ctx, cancel)
+	var accepted bool
+	var err error
+	if ext, ok := rt.(SteerableRuntimeWithOptions); ok {
+		accepted, err = ext.SteerWithOptions(operationCtx, token, text, opts)
+	} else {
+		accepted, err = rt.(SteerableRuntime).Steer(operationCtx, token, text)
+	}
+	stop()
+	cancel()
+	if err != nil || !accepted {
+		// No durable transition: nothing was submitted for a new turn.
+		return false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.ownerLocked(a) || a.phase != PhaseRunning || !c.steerableLocked(token) {
+		return false, ErrStaleEvent
+	}
+	if err := c.persistLocked(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// steerableLocked: the active attempt belongs to token, is running, and its
+// runtime advertised the optional steering capability.
+func (c *Session) steerableLocked(token AttemptToken) bool {
+	a := c.active
+	if a == nil || !c.ownerLocked(a) || a.token != token || a.phase != PhaseRunning || !a.caps.Steer {
+		return false
+	}
+	_, ok := a.target.Runtime.(SteerableRuntime)
+	return ok
 }
 
 // Approve routes only an explicit decision on the active generation. No

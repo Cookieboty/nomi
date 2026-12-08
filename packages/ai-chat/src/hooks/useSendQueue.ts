@@ -1,8 +1,12 @@
 /**
  * Nomi 主对话的待发列表（agent 标签的在 HarnessTabsContext 里按标签维护），规则见 utils/pendingSends：
- * - 插入（steer）：等到安全点交给这一轮（下一个工具开始，或入列时正好有工具在跑）；交不出去改为排队；
+ * - 插入（steer，仅 canSteer 时）：确认后立即交给这一轮（短防抖，给用户一个撤回窗口），后端自带缓冲
+ *   （Nomi 原生收件箱 / Claude WriteUser 队列 / Codex turn/steer）会在下一个检查点接管；工具开始仍会
+ *   顺手再试一次（不是唯一的投递时机）。交不出去改为排队。
  * - 排队（queue）：空闲后按顺序自动发送；这一轮结束时还没交出去的插入消息也照此发出；
- * - flush（Esc）：停止这一轮，把整个列表合成一条马上发出。
+ * - 队列里已有待发项时，新消息不越队当插入（和 harnessPendingQueue 一致），按先后排；
+ * - 自动发送失败：那一条留在队首、给出可见原因与「重试」，不自动重试也不循环（见 pendingDockFailure）；
+ * - flush（PendingDock 的「停止并立即发送」）：停止这一轮，把整个列表合成一条马上发出。
  * 列表同时存进会话（services/pendingSendsStore）：应用在这一轮中途重启（如更新）后恢复，不悄悄丢；
  * 交出去 / 删除 / 撤回 / 合成之后同步改存下的那份。
  */
@@ -11,7 +15,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   mergeRestoredPending,
-  storedPendingSends,
   type PendingSendStore,
   type StoredPendingSend,
 } from '../services/pendingSendsStore';
@@ -29,11 +32,17 @@ import {
 /** Nomi 单轮最多带 6 张图（与 Go 侧 aisdk/provider.go maxImages 一致） */
 const NOMI_FLUSH_MAX_IMAGES = 6;
 
+/**
+ * 确认插入后多久真正投递：给用户一个撤回 / 删掉的窗口；后端自带缓冲，不必等工具开始
+ * （Claude Code 内部队列、Codex turn/steer、Nomi 原生收件箱都会在下一个检查点接管）。
+ */
+export const STEER_DELIVER_DELAY_MS = 400;
+
 /** 入队时冻结的发送意图：之后切换模式不改变已排队消息的去向 */
 export interface QueueOpts {
   /** 知识库问答：出队时走 askKnowledge 而不是普通对话 */
   kb?: boolean;
-  /** Enter = 插入（默认），Ctrl+Enter = 排队 */
+  /** Enter = 插入（支持时），Ctrl+Enter / 发送按钮 = 排队 */
   mode?: PendingMode;
   /** 随消息排队的图片附件 */
   images?: readonly PendingImage[];
@@ -47,10 +56,17 @@ export interface SteerChannel {
   deliver: (text: string) => Promise<boolean>;
   /** 现在有没结束的工具调用 */
   toolRunning: () => boolean;
-  /** 工具开始时通知；返回取消函数 */
+  /** 工具开始时通知；返回取消函数（额外的投递时机，不是唯一时机） */
   onToolStart: (fn: () => void) => () => void;
   /** 停止这一轮 */
   stop: () => void;
+}
+
+/** 自动发送失败的那一条（留在队首，等用户「重试」或手动再发；不自动重试） */
+export interface SendFailure {
+  id: string;
+  text: string;
+  message: string;
 }
 
 /** 把存的（启动前的 / 内核里已有的）和当前列表合并，去掉重复 */
@@ -72,16 +88,23 @@ export function useSendQueue(
   steer?: SteerChannel,
   /** 存下的那份（没有 = 只在内存里） */
   store?: PendingSendStore,
+  /** 这一轮能不能插入（后端 capabilities.steer；false / 缺省 = 一律排队，诚实标注） */
+  canSteer = false,
 ) {
   const [items, setItems] = useState<PendingSend[]>(() =>
     mergeStored([], store?.read(resetKey) ?? []),
   );
+  const [failure, setFailure] = useState<SendFailure | undefined>(undefined);
+  const failureRef = useRef<SendFailure | undefined>(undefined);
   const itemsRef = useRef(items);
   const sendRef = useRef(send);
   const steerRef = useRef(steer);
+  const canSteerRef = useRef(canSteer);
   /** 这个会话存下的那份（持久化只写它） */
   const keyRef = useRef(resetKey);
   const storeRef = useRef(store);
+  /** 插入投递的防抖计时器（确认后短窗口内撤回就不用投递） */
+  const steerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /**
    * 存下的那份变了（读回 / 交付 / 合成 / 卸下）：换一种写法再写一次（见 pendingSendsStore）。
    * 同步结果（测试 / 浏览器预览）就地吞掉；写失败也不挡发送（下一次改再写）
@@ -95,6 +118,8 @@ export function useSendQueue(
   }, []);
   sendRef.current = send;
   steerRef.current = steer;
+  canSteerRef.current = canSteer;
+  failureRef.current = failure;
   /** 换成另一个会话 / 标签的组（第一次挂上也算）时读回：内核（或本地）里存下的那份并进当前列表 */
   const adoptStore = useCallback((next: PendingSendStore | undefined) => {
     storeRef.current = next;
@@ -118,6 +143,11 @@ export function useSendQueue(
   const queueGen = useRef(0);
   useEffect(() => {
     queueGen.current += 1;
+    setFailure(undefined);
+    if (steerTimer.current !== undefined) {
+      clearTimeout(steerTimer.current);
+      steerTimer.current = undefined;
+    }
   }, [resetKey]);
   /** 已派发但还没观察到进入忙碌态：防止状态更新前重复派发 */
   const inflight = useRef(false);
@@ -144,10 +174,10 @@ export function useSendQueue(
     }
   }
 
-  /** 把列表里的插入消息合成一条交给这一轮；交不出去的改为排队 */
+  /** 把列表里可插入的纯文本消息合成一条交给这一轮；交不出去的改为排队 */
   const deliver = useCallback(async () => {
     const ch = steerRef.current;
-    if (!ch || delivering.current) return;
+    if (!ch || !canSteerRef.current || delivering.current) return;
     const { steer: picked } = takeSteer(itemsRef.current);
     if (!picked.length) return;
     delivering.current = true;
@@ -170,7 +200,25 @@ export function useSendQueue(
     }
   }, [commit, persistNow]);
 
-  // 工具开始：交付等着的插入消息
+  /** 排一次插入投递（短防抖：撤回 / 删掉后就不再投递） */
+  const scheduleDeliver = useCallback(() => {
+    if (steerTimer.current !== undefined) clearTimeout(steerTimer.current);
+    steerTimer.current = setTimeout(() => {
+      steerTimer.current = undefined;
+      void deliver();
+    }, STEER_DELIVER_DELAY_MS);
+  }, [deliver]);
+
+  // 卸下时清掉还没触发的投递（存下的那份里有它们，重启后按排队恢复）
+  useEffect(
+    () => () => {
+      if (steerTimer.current !== undefined) clearTimeout(steerTimer.current);
+      steerTimer.current = undefined;
+    },
+    [],
+  );
+
+  // 工具开始：顺手再投一次等着的插入消息（后端本身不用等工具开始，这只是额外的安全点）
   useEffect(() => {
     if (!steer) return;
     return steer.onToolStart(() => void deliver());
@@ -184,9 +232,12 @@ export function useSendQueue(
     if (!items.length || inflight.current || delivering.current) return;
     // 重启后图片附件丢失的条目暂停自动发送：等用户重新附上、删除或明确选择「仅发文字」
     if (items[0]?.attachmentsMissing) return;
+    // 自动发送失败的那条停在队首：等用户「重试」或手动再发，不自动重试、不循环
+    if (failureRef.current && failureRef.current.id === items[0]?.id) return;
     inflight.current = true;
     const [next, ...rest] = items;
-    // 自动发出的：存下的那份去掉它，并记下「这一轮收到了」（见 pendingSendsStore.settle）
+    // 自动发出的：存下的那份去掉它，并记下「这一轮收到了」（见 pendingSendsStore.settle）；
+    // 发送失败时整条放回队首并给出可见原因（对齐 harnessPendingQueue 的保底）
     commit(rest);
     void persistNow('deliver');
     const sendOpts: QueueOpts | undefined = next!.images?.length
@@ -198,17 +249,40 @@ export function useSendQueue(
       !next!.text.trim() && next!.images?.length
         ? tr('ui.knowledge-local.please-take-a-look-at-this-image')
         : next!.text;
-    void Promise.resolve(sendRef.current(sendText, sendOpts)).finally(() => {
-      inflight.current = false;
-      setTick((n) => n + 1);
-    });
-  }, [busy, items, tick, commit, persistNow]);
+    window.setTimeout(() => {
+      void Promise.resolve()
+        .then(() => sendRef.current(sendText, sendOpts))
+        .then(
+          () => undefined,
+          (err: unknown) => {
+            // 保持队首：失败的那条放回最前，给出原因（可见提示 + 重试）
+            const back = itemsRef.current.some((i) => i.id === next!.id);
+            if (!back) commit([next!, ...itemsRef.current], false);
+            setFailure({
+              id: next!.id,
+              text: sendText,
+              message: err instanceof Error ? err.message : String(err),
+            });
+            storeRef.current?.save(keyRef.current, itemsRef.current);
+            void persistNow('update');
+          },
+        )
+        .finally(() => {
+          inflight.current = false;
+          setTick((n) => n + 1);
+        });
+    }, 0);
+  }, [busy, items, tick, commit, persistNow, failure]);
 
   const enqueue = useCallback(
     (text: string, opts?: QueueOpts) => {
       const hasImages = !!opts?.images?.length;
+      // 队列里已有待发项 / 自动发送失败还没处理：新消息不越队当插入（按先后排）
+      const waiting = itemsRef.current.length > 0 || inflight.current;
       const mode: PendingMode =
-        hasImages || opts?.mode === 'queue' || !steerRef.current ? 'queue' : 'steer';
+        hasImages || opts?.mode === 'queue' || !steerRef.current || !canSteerRef.current || waiting
+          ? 'queue'
+          : 'steer';
       const item: PendingSend = {
         id: newPendingId(),
         text,
@@ -221,18 +295,43 @@ export function useSendQueue(
       };
       commit([...itemsRef.current, item]);
       void persistNow('update');
-      // 正好有工具在跑：现在交出去，这个工具的结果回给模型时一起带上
-      if (mode === 'steer' && steerRef.current?.toolRunning()) void deliver();
+      // 支持插入的底座自带缓冲：确认后（短防抖）就投递，不等下一个工具开始；正好有工具在跑也尽快交出去
+      if (mode === 'steer') scheduleDeliver();
     },
-    [deliver, commit, persistNow],
+    [scheduleDeliver, commit, persistNow],
   );
   const remove = useCallback(
     (id: string) => {
       if (!itemsRef.current.some((i) => i.id === id)) return;
+      if (failure?.id === id) setFailure(undefined);
       commit(itemsRef.current.filter((i) => i.id !== id));
       void persistNow('update');
     },
-    [commit, persistNow],
+    [commit, persistNow, failure],
+  );
+  /** 单条切换「插入 ↔ 排队」（PendingDock）：只有底座支持插入时才切回插入；排在别的条目后面也不越队 */
+  const setMode = useCallback(
+    (id: string, mode: PendingMode) => {
+      const cur = itemsRef.current;
+      const idx = cur.findIndex((i) => i.id === id);
+      if (idx < 0) return;
+      const target = cur[idx]!;
+      const nextMode: PendingMode =
+        mode === 'steer' &&
+        canSteerRef.current &&
+        steerRef.current &&
+        idx === 0 &&
+        !target.images?.length &&
+        !target.attachmentsMissing
+          ? 'steer'
+          : 'queue';
+      if (target.mode === nextMode) return;
+      const next = cur.map((i) => (i.id === id ? { ...i, mode: nextMode } : i));
+      commit(next);
+      void persistNow('update');
+      if (nextMode === 'steer') scheduleDeliver();
+    },
+    [commit, persistNow, scheduleDeliver],
   );
   /** 重启后丢失图片的有文条目：用户确认「仅发文字」后清掉缺失标记，恢复队列自动发送 */
   const sendTextOnly = useCallback(
@@ -251,10 +350,20 @@ export function useSendQueue(
     },
     [commit, persistNow],
   );
-  /** Esc / 停止并发送：停止这一轮，整个列表合成并按图片上限分批，停下后马上发出 */
+  /** 自动发送失败后「重试」：撤掉失败提示，让队列自动发送再看一次队首（不循环：再失败仍停在队首） */
+  const retryFailed = useCallback(() => {
+    setFailure(undefined);
+    setTick((n) => n + 1);
+  }, []);
+  /** PendingDock「停止并立即发送」：停止这一轮，整个列表合成并按图片上限分批，停下后马上发出 */
   const flush = useCallback(() => {
     const all = itemsRef.current;
     if (!all.length || all.some((i) => i.attachmentsMissing)) return false;
+    if (steerTimer.current !== undefined) {
+      clearTimeout(steerTimer.current);
+      steerTimer.current = undefined;
+    }
+    setFailure(undefined);
     commit(mergePendingBatches(all, NOMI_FLUSH_MAX_IMAGES));
     void persistNow('update');
     steerRef.current?.stop();
@@ -264,5 +373,15 @@ export function useSendQueue(
   // 之后再换这个组件时（新的一个）按组键读回
   const unload = useCallback(() => void persistNow('unload'), [persistNow]);
   useEffect(() => unload, [unload]);
-  return { items, enqueue, remove, sendTextOnly, flush, unload };
+  return {
+    items,
+    enqueue,
+    remove,
+    setMode,
+    retryFailed,
+    failure,
+    sendTextOnly,
+    flush,
+    unload,
+  };
 }

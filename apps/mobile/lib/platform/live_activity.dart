@@ -30,7 +30,7 @@ class LiveIslandState {
   });
 
   final bool active;
-  final String status; // 'waitingApproval' | 'running' | 'idle'
+  final String status; // waitingApproval | done | error | failed | …
   final String sessionId;
   final String sessionTitle;
   final String backend;
@@ -99,7 +99,8 @@ class LiveActivityController {
     MethodChannel? channel,
   }) : _channel = channel ?? const MethodChannel('nomi/live_activity') {
     _channel.setMethodCallHandler(_handleCall);
-    client.changed.listen(_recompute);
+    _snapshotStatuses();
+    client.changed.listen(_onClientChanged);
     prefs.changed.listen(_recompute);
     _recompute();
     unawaited(refreshCapabilities());
@@ -134,6 +135,14 @@ class LiveActivityController {
   String? _observedStreamId;
   bool _wasActiveOnPlatform = false;
   bool _disposed = false;
+
+  /// Turn-finished events have no lasting session status on mobile (idle ≠ done).
+  /// Keep a short-lived completion candidate so the island can mirror desktop
+  /// ClassCompletion while the workbench is hidden / unfocused.
+  static const _completionTtl = Duration(seconds: 60);
+  final Map<String, _TransientIsland> _transients = {};
+  final Map<String, String> _lastStatuses = {};
+  Timer? _transientTimer;
 
   void setActiveSession(String? sessionId) {
     final normalized = (sessionId ?? '').isEmpty ? null : sessionId;
@@ -311,85 +320,217 @@ class LiveActivityController {
     }
   }
 
+  void _snapshotStatuses() {
+    _lastStatuses
+      ..clear()
+      ..addEntries(client.sessions.map((s) => MapEntry(s.id, s.status)));
+  }
+
+  void _onClientChanged() {
+    if (_disposed) return;
+    final prev = Map<String, String>.from(_lastStatuses);
+    _snapshotStatuses();
+    final now = DateTime.now();
+    for (final s in client.sessions) {
+      final was = prev[s.id];
+      if (was == SessionStatus.running &&
+          s.status == SessionStatus.idle &&
+          !s.needsYou) {
+        // Desktop ClassCompletion (turn finished). Session status itself is idle;
+        // surface as status=done for the island TTL window.
+        _transients[s.id] = _TransientIsland(
+          classification: IslandClass.completion,
+          status: 'done',
+          title: s.title,
+          backend: s.backend,
+          expiresAt: now.add(_completionTtl),
+        );
+      }
+      if (s.status == SessionStatus.error || s.status == 'failed') {
+        _transients[s.id] = _TransientIsland(
+          classification: IslandClass.alert,
+          status: s.status == SessionStatus.error ? 'error' : 'failed',
+          title: s.title,
+          backend: s.backend,
+          expiresAt: now.add(_completionTtl),
+        );
+      }
+    }
+    _purgeTransients(now);
+    _scheduleTransientExpiry();
+    _recompute();
+  }
+
+  void _purgeTransients(DateTime now) {
+    _transients.removeWhere((_, t) => !t.expiresAt.isAfter(now));
+  }
+
+  void _scheduleTransientExpiry() {
+    _transientTimer?.cancel();
+    _transientTimer = null;
+    if (_transients.isEmpty) return;
+    final next = _transients.values.map((t) => t.expiresAt).reduce((a, b) => a.isBefore(b) ? a : b);
+    final wait = next.difference(DateTime.now());
+    _transientTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (_disposed) return;
+      _purgeTransients(DateTime.now());
+      _scheduleTransientExpiry();
+      _recompute(forcePlatform: true);
+    });
+  }
+
   LiveIslandState _computeState() {
     if (!prefs.liveIsland || client.phase == Phase.loading || client.phase == Phase.unpaired) {
       return LiveIslandState.empty;
     }
     final list = client.sessions;
-    if (list.isEmpty) return LiveIslandState.empty;
-
-    final approvals = list.where((x) => x.needsYou).toList();
     final running = list.where((x) => x.status == SessionStatus.running && !x.needsYou).toList();
-    // Desktop ClassProgress never surfaces on the island; only actionable (and alerts) do
-    // while the workbench is visible, and non-progress classes when it is hidden.
-    // Running-only therefore never becomes Live Updates / Dynamic Island / 流体云 content.
-    if (approvals.isEmpty) {
-      return LiveIslandState.empty;
-    }
+    final approvals = list.where((x) => x.needsYou).toList();
+    final now = DateTime.now();
+    _purgeTransients(now);
 
-    // Pick the first approval that ShouldShow allows under the current screen.
-    SessionSummary? target;
+    // Priority mirrors urgency: actionable → alert → completion. Never progress.
+    // Gate each candidate with desktop ShouldShow.
+    ({
+      IslandClass classification,
+      String status,
+      String sessionId,
+      SessionSummary? session,
+      _TransientIsland? transient,
+    })? picked;
+
     for (final s in approvals) {
-      final ok = shouldShowIsland(
+      if (shouldShowIsland(
         classification: IslandClass.actionable,
         sessionId: s.id,
         screen: _screen,
-      );
-      if (ok) {
-        target = s;
+      )) {
+        picked = (
+          classification: IslandClass.actionable,
+          status: SessionStatus.waitingApproval,
+          sessionId: s.id,
+          session: s,
+          transient: null,
+        );
         break;
       }
     }
-    if (target == null) {
-      return LiveIslandState.empty;
+
+    if (picked == null) {
+      for (final s in list.where((x) => x.status == SessionStatus.error || x.status == 'failed')) {
+        final c = classifyIsland(status: s.status);
+        if (shouldShowIsland(classification: c, sessionId: s.id, screen: _screen)) {
+          picked = (
+            classification: c,
+            status: s.status,
+            sessionId: s.id,
+            session: s,
+            transient: null,
+          );
+          break;
+        }
+      }
     }
 
+    if (picked == null) {
+      final entries = _transients.entries.toList()
+        ..sort((a, b) => b.value.expiresAt.compareTo(a.value.expiresAt));
+      for (final e in entries) {
+        if (e.value.classification == IslandClass.actionable) continue;
+        if (!shouldShowIsland(
+          classification: e.value.classification,
+          sessionId: e.key,
+          screen: _screen,
+        )) {
+          continue;
+        }
+        SessionSummary? session;
+        for (final s in list) {
+          if (s.id == e.key) {
+            session = s;
+            break;
+          }
+        }
+        picked = (
+          classification: e.value.classification,
+          status: e.value.status,
+          sessionId: e.key,
+          session: session,
+          transient: e.value,
+        );
+        break;
+      }
+    }
+
+    if (picked == null) return LiveIslandState.empty;
+
+    final target = picked.session;
+    final sessionId = picked.sessionId;
+    final title = (target?.title.isNotEmpty ?? false)
+        ? target!.title
+        : (picked.transient?.title ?? '');
+    final backend = (target?.backend.isNotEmpty ?? false)
+        ? target!.backend
+        : (picked.transient?.backend ?? '');
+
     var step = '';
-    var canQuick = true;
-    final open = client.open;
-    if (open != null && open.id == target.id) {
-      if (open.approvals.isNotEmpty) {
-        final ap = open.approvals.first;
-        canQuick = ap.id != 'pending-plan' && (!ap.isPlan || ap.canApprovePlan);
-        step = ap.toolName.isNotEmpty ? ap.toolName : ap.summary;
-      } else if (open.messages.isNotEmpty) {
-        for (var i = open.messages.length - 1; i >= 0; i--) {
-          final m = open.messages[i];
-          if (m.trace.isNotEmpty) {
-            final lastTrace = m.trace.last;
-            step = lastTrace.title.isNotEmpty ? lastTrace.title : lastTrace.name;
-            if (step.isNotEmpty) break;
-          }
-          if (m.role == 'tool' && m.text.isNotEmpty) {
-            step = m.text.split('\n').first.trim();
-            break;
-          }
-          if (m.role == 'assistant' && m.text.trim().isNotEmpty) {
-            step = m.text.trim().split('\n').first.trim();
-            break;
+    var canQuick = false;
+    if (picked.classification == IslandClass.actionable && target != null) {
+      canQuick = true;
+      final open = client.open;
+      if (open != null && open.id == target.id) {
+        if (open.approvals.isNotEmpty) {
+          final ap = open.approvals.first;
+          canQuick = ap.id != 'pending-plan' && (!ap.isPlan || ap.canApprovePlan);
+          step = ap.toolName.isNotEmpty ? ap.toolName : ap.summary;
+        } else if (open.messages.isNotEmpty) {
+          for (var i = open.messages.length - 1; i >= 0; i--) {
+            final m = open.messages[i];
+            if (m.trace.isNotEmpty) {
+              final lastTrace = m.trace.last;
+              step = lastTrace.title.isNotEmpty ? lastTrace.title : lastTrace.name;
+              if (step.isNotEmpty) break;
+            }
+            if (m.role == 'tool' && m.text.isNotEmpty) {
+              step = m.text.split('\n').first.trim();
+              break;
+            }
+            if (m.role == 'assistant' && m.text.trim().isNotEmpty) {
+              step = m.text.trim().split('\n').first.trim();
+              break;
+            }
           }
         }
       }
     }
 
     final isEn = prefs.language == 'en';
-    final badge = approvals.length > 1
-        ? (isEn ? 'Approve · ${approvals.length}' : '待确认 · ${approvals.length}')
-        : (isEn ? 'Approve' : '待确认');
+    final badge = switch (picked.classification) {
+      IslandClass.actionable => approvals.length > 1
+          ? (isEn ? 'Approve · ${approvals.length}' : '待确认 · ${approvals.length}')
+          : (isEn ? 'Approve' : '待确认'),
+      IslandClass.alert => isEn ? 'Failed' : '失败',
+      IslandClass.completion => isEn ? 'Done' : '完成',
+      IslandClass.progress || IslandClass.other => '',
+    };
+
     final host = client.conn?.hostname ?? '';
+    final updatedAt = target != null && target.updatedAt > 0
+        ? target.updatedAt
+        : DateTime.now().millisecondsSinceEpoch;
     return LiveIslandState(
       active: true,
-      status: SessionStatus.waitingApproval,
-      sessionId: target.id,
-      sessionTitle: target.title,
-      backend: target.backend,
+      status: picked.status,
+      sessionId: sessionId,
+      sessionTitle: title,
+      backend: backend,
       hostName: host,
       stepSummary: step.length > 80 ? '${step.substring(0, 77)}…' : step,
       runningCount: running.length,
       approvalCount: approvals.length,
       canQuickApprove: canQuick,
       badgeText: badge,
-      updatedAtMs: target.updatedAt > 0 ? target.updatedAt : DateTime.now().millisecondsSinceEpoch,
+      updatedAtMs: updatedAt,
     );
   }
 
@@ -434,7 +575,9 @@ class LiveActivityController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    client.changed.unlisten(_recompute);
+    _transientTimer?.cancel();
+    _transientTimer = null;
+    client.changed.unlisten(_onClientChanged);
     prefs.changed.unlisten(_recompute);
     try {
       _channel.setMethodCallHandler(null);
@@ -442,4 +585,20 @@ class LiveActivityController {
       // Ignore cleanup errors.
     }
   }
+}
+
+class _TransientIsland {
+  const _TransientIsland({
+    required this.classification,
+    required this.status,
+    required this.title,
+    required this.backend,
+    required this.expiresAt,
+  });
+
+  final IslandClass classification;
+  final String status;
+  final String title;
+  final String backend;
+  final DateTime expiresAt;
 }

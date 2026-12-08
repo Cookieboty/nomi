@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -244,5 +245,68 @@ func TestWSEventsFollowTokenSurface(t *testing.T) {
 	}
 	if f, err := recv(t, mascot, 200*time.Millisecond); err == nil {
 		t.Fatalf("mascot got a chat-only event: %+v", f)
+	}
+}
+
+// 慢/挂起连接（不读帧导致写队列满或写超时）不能阻塞 Router.Emit 与其它健康连接的 RPC（如切换会话）
+func TestWSStalledClientDoesNotBlockEmitOrHealthyClient(t *testing.T) {
+	r := contract.NewRouter()
+	r.Call("diagnostics.get", func(_ context.Context, c contract.Caller, _ json.RawMessage) (any, error) {
+		return c.Surface, nil
+	})
+	procs.Install(r)
+	s := &contract.WSServer{
+		Router:        r,
+		Origins:       map[string]bool{testOrigin: true},
+		WriteTimeout:  100 * time.Millisecond,
+		PingInterval:  -1,
+		SendQueueSize: 4,
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stalledTok, _ := s.Issue("mascot")
+	healthyTok, _ := s.Issue("chat")
+
+	stalled, code := dial(t, s, testOrigin, stalledTok, "mascot")
+	if stalled == nil {
+		t.Fatalf("stalled dial: %d", code)
+	}
+	healthy, code := dial(t, s, testOrigin, healthyTok, "chat")
+	if healthy == nil {
+		t.Fatalf("healthy dial: %d", code)
+	}
+
+	send(t, stalled, `{"t":"sub","event":"desktop.summary"}`)
+	if f := call(t, stalled, "s1", "meta.version"); f.T != "res" {
+		t.Fatalf("stalled sync: %+v", f)
+	}
+	// 停止读取 stalled 连接，向其持续广播超过 SendQueueSize（+ 大载荷尽快打满队列/触发满队断开）
+	payload := strings.Repeat("x", 1024)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 64; i++ {
+			r.EmitTo("desktop.summary", map[string]any{"i": i, "p": payload}, "")
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(1 * time.Second):
+		t.Fatal("Router.EmitTo blocked by stalled client")
+	}
+
+	// 健康连接的 RPC（模拟切换会话读取）仍能立即响应
+	if f := call(t, healthy, "h1", "diagnostics.get"); f.T != "res" || f.Output != "chat" {
+		t.Fatalf("healthy client blocked or failed: %+v", f)
+	}
+
+	// 慢连接应已被服务端主动断开（队列满）
+	drainCtx, drainCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer drainCancel()
+	for {
+		if _, _, err := stalled.Read(drainCtx); err != nil {
+			break
+		}
 	}
 }

@@ -33,9 +33,9 @@ async function open() {
   fireEvent.click(screen.getByTestId('fixture-open'));
   await screen.findByTestId('preview-markdown');
   fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'End' });
-  // 文档全屏时对话默认收成右下角的按钮，点开才是输入框
-  fireEvent.click(await screen.findByTestId('preview-chat-pill'));
+  // 进入文档全屏默认就是「极简对话框 + 抬头」，不用再先点右下角按钮
   await screen.findByTestId('preview-chat-header');
+  await screen.findByTestId('chat-input');
 }
 describe('preview focus chat window', () => {
   it('uses the same conversation and input nodes across collapse, expansion and returning to side preview', async () => {
@@ -325,32 +325,50 @@ describe('preview focus chat window', () => {
     await waitFor(() => expect(screen.queryByTestId('resource-preview')).toBeNull());
   });
 
-  it('starts as a bottom-right button; opening keeps the same composer', async () => {
+  it('进入专注模式默认就是极简对话框（抬头 + 输入框），收起与否按用户的选法沿用', async () => {
     render(<fixture.App />);
     fireEvent.click(screen.getByTestId('fixture-open'));
     await screen.findByTestId('preview-markdown');
     fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'End' });
-    const pill = await screen.findByTestId('preview-chat-pill');
+    // 默认可见：抬头 + 一行紧凑输入框，不是右下角按钮
+    const header = await screen.findByTestId('preview-chat-header');
+    expect(header).toBeTruthy();
+    expect(screen.queryByTestId('preview-chat-pill')).toBeNull();
     const column = screen.getByTestId('chat-column');
-    expect(column.hasAttribute('data-preview-chat-min')).toBe(true);
-    expect(screen.queryByTestId('preview-chat-header')).toBeNull();
-    // 输入框还挂着（藏起来），草稿不丢
-    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
-    fireEvent.click(pill);
     expect(column.hasAttribute('data-preview-chat-min')).toBe(false);
-    await waitFor(() => expect(document.activeElement).toBe(input));
-    fireEvent.change(input, { target: { value: '草稿' } });
-    // 有草稿时点文档不收起；收成按钮后草稿还在
+    // 默认不展开会话正文，直接就能发消息
+    expect(column.hasAttribute('data-preview-chat-open')).toBe(false);
+    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('');
+
+    // 点文档只收回正文，不再自动收成按钮（即使草稿是空的）
     fireEvent.pointerDown(screen.getByTestId('preview-markdown'), { button: 0 });
     expect(column.hasAttribute('data-preview-chat-min')).toBe(false);
+    expect(screen.getByTestId('preview-chat-header')).toBe(header);
+
+    // 自己收起才变成右下角按钮，并且记住这个选择
     fireEvent.click(screen.getByTestId('preview-chat-minimize'));
     expect(column.hasAttribute('data-preview-chat-min')).toBe(true);
-    expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe('草稿');
-    // 空草稿时点文档收成按钮
+    expect(localStorage.getItem('ai-chat:previewChatMinimized')).toBe('1');
+
+    // 退出专注模式再进来：沿用「收起」，还是按钮
+    fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'Home' });
+    await waitFor(() => expect(screen.queryByTestId('preview-chat-header')).toBeNull());
+    fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'End' });
+    await screen.findByTestId('preview-chat-pill');
+    expect(screen.queryByTestId('preview-chat-header')).toBeNull();
+
+    // 点按钮展开后，这个「展开」也会被记住：再进出多少次都是展开的
     fireEvent.click(screen.getByTestId('preview-chat-pill'));
-    fireEvent.change(input, { target: { value: '' } });
-    fireEvent.pointerDown(screen.getByTestId('preview-markdown'), { button: 0 });
-    expect(column.hasAttribute('data-preview-chat-min')).toBe(true);
+    await screen.findByTestId('preview-chat-header');
+    expect(localStorage.getItem('ai-chat:previewChatMinimized')).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'Home' });
+    await waitFor(() => expect(screen.queryByTestId('preview-chat-header')).toBeNull());
+    fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'End' });
+    await screen.findByTestId('preview-chat-header');
+    expect(screen.queryByTestId('preview-chat-pill')).toBeNull();
+    // 输入框还是同一个节点，草稿不丢
+    expect(screen.getByTestId('chat-input')).toBe(input);
   });
 
   it('opens the selection menu after selecting text and asks in the opened chat', async () => {
@@ -358,7 +376,7 @@ describe('preview focus chat window', () => {
     fireEvent.click(screen.getByTestId('fixture-open'));
     const doc = await screen.findByTestId('preview-markdown');
     fireEvent.keyDown(screen.getByTestId('resource-preview-splitter'), { key: 'End' });
-    await screen.findByTestId('preview-chat-pill');
+    await screen.findByTestId('preview-chat-header');
     const paragraph = doc.querySelector('p')!;
     const range = document.createRange();
     range.selectNodeContents(paragraph);

@@ -821,6 +821,36 @@ func (r *Registry) ApproveDetail(ctx context.Context, id string, token cr.Attemp
 	r.changed(id)
 	return err
 }
+
+// Steer injects one user message into the attempt that is running right now
+// (Enter /「插入」). Accepted=false means the message must be queued instead:
+// the backend does not advertise steer, the attempt already ended, or the
+// native protocol refused it. The trail (interject) and the runtime push are
+// produced by the observed runtime, exactly like other runtime mutations.
+func (r *Registry) Steer(ctx context.Context, id string, token cr.AttemptToken, text string) (bool, error) {
+	return r.SteerWithOptions(ctx, id, token, text, cr.SteerOptions{})
+}
+
+// SteerWithOptions is Steer with intent (silent injections are not interjects).
+func (r *Registry) SteerWithOptions(ctx context.Context, id string, token cr.AttemptToken, text string, opts cr.SteerOptions) (bool, error) {
+	if ctx == nil || ctx.Err() != nil || strings.TrimSpace(text) == "" {
+		return false, cr.ErrBadEdit
+	}
+	a, err := r.get(id)
+	if err != nil {
+		return false, err
+	}
+	if !a.session.State().Capabilities.Steer {
+		return false, cr.ErrPermission
+	}
+	accepted, err := a.session.SteerWithOptions(ctx, token, text, opts)
+	if err != nil {
+		return false, err
+	}
+	r.changed(id)
+	return accepted, nil
+}
+
 func (r *Registry) Edit(id, message, text string) error {
 	a, err := r.get(id)
 	if err != nil {
@@ -878,9 +908,7 @@ func (r *Registry) Release(id string) error {
 		a.session.Interrupt("application owner released; no automatic replay")
 		_ = a.lease.Close()
 	}
-	for _, release := range hooks {
-		release(id)
-	}
+	releaseHooksParallel(id, hooks)
 	r.mu.Lock()
 	delete(r.releasing, id)
 	close(done)
@@ -929,9 +957,7 @@ func (r *Registry) Close() {
 	for _, cancel := range pendingCancels {
 		cancel()
 	}
-	for _, id := range ids {
-		_ = r.Release(id)
-	}
+	closeActorsBounded(ids, r.Release)
 }
 
 func (r *Registry) CancelTurn(ctx context.Context, id, turn string, before uint64) (cr.CancelResult, error) {

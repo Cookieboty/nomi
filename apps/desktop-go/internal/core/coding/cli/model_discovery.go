@@ -276,6 +276,90 @@ func readCodexCache(deps ModelDiscoveryDeps) *util.Obj {
 	return cat
 }
 
+var codexAppServerModelArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "app-server"}
+
+func discoverCodexAppServer(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error) {
+	child, err := mdSpawn(deps, "codex", codexAppServerModelArgs)
+	if err != nil {
+		return nil, err
+	}
+	stderr := mdStderrTail(child)
+	return withTimeout(child, timeoutMs, func(done func(*util.Obj), fail func(error)) {
+		var bufMu sync.Mutex
+		buf := ""
+		listReqID := 2
+		pages := 0
+		var allItems []any
+
+		sendList := func(cursor string) {
+			params := util.NewObj("includeHidden", false)
+			if cursor != "" {
+				params.Set("cursor", cursor)
+			}
+			child.Stdin().Write(util.Stringify(util.NewObj("jsonrpc", "2.0", "id", float64(listReqID), "method", "model/list", "params", params)) + "\n")
+		}
+
+		child.OnStdout(func(c string) {
+			bufMu.Lock()
+			buf += c
+			lines := strings.Split(buf, "\n")
+			buf = lines[len(lines)-1]
+			bufMu.Unlock()
+			for _, line := range lines[:len(lines)-1] {
+				v, err := util.ParseString(strings.TrimSpace(line))
+				if err != nil {
+					continue
+				}
+				j := sh.AsObj(v)
+				idF, ok := j.Get("id").(float64)
+				if !ok {
+					continue
+				}
+				id := int(idF)
+				if errVal := j.Get("error"); errVal != nil && errVal != util.Undefined {
+					msg := "codex app-server error"
+					if eo := sh.AsObj(errVal); !sh.IsUndef(eo.Get("message")) {
+						msg = util.JSString(eo.Get("message"))
+					}
+					fail(errors.New(msg))
+					return
+				}
+				if id == 1 {
+					child.Stdin().Write(util.Stringify(util.NewObj("jsonrpc", "2.0", "method", "initialized")) + "\n")
+					sendList("")
+					continue
+				}
+				if id != listReqID {
+					continue
+				}
+				res := sh.AsObj(j.Get("result"))
+				data, _ := res.Get("data").([]any)
+				allItems = append(allItems, data...)
+				pages++
+				nextCursor, _ := res.Get("nextCursor").(string)
+				if nextCursor != "" && pages < 10 {
+					listReqID++
+					sendList(nextCursor)
+					continue
+				}
+				model, effort := readCodexConfigDefaults(deps.CodexConfigPath)
+				cat := codexp.ParseModels(util.NewObj("data", allItems), model, effort)
+				if models, _ := cat.Get("models").([]any); len(models) == 0 {
+					fail(errors.New("codex app-server model/list: empty"))
+					return
+				}
+				done(cat)
+				return
+			}
+		})
+		child.OnClose(func(code *int, _ string) {
+			fail(errors.New(orStr(stderr(), "codex app-server exited ("+exitStr(code)+")")))
+		})
+		initParams := util.NewObj("clientInfo", util.NewObj("name", "nomi_models", "title", "Nomi", "version", "1.0.0"))
+		child.Stdin().Write(util.Stringify(util.NewObj("jsonrpc", "2.0", "id", float64(1), "method", "initialize", "params", initParams)) + "\n")
+	})
+}
+
 func discoverCodexCLI(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error) {
 	child, err := mdSpawn(deps, "codex", []string{"debug", "models"})
 	if err != nil {
@@ -311,14 +395,28 @@ func discoverCodexCLI(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error)
 }
 
 func discoverCodex(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error) {
-	cat, err := discoverCodexCLI(deps, timeoutMs)
+	appTimeout := timeoutMs
+	if appTimeout > 12_000 {
+		appTimeout = 12_000
+	}
+	cat, err := discoverCodexAppServer(deps, appTimeout)
 	if err == nil {
 		return cat, nil
 	}
-	if !strings.Contains(err.Error(), "CLI not found") {
-		if cached := readCodexCache(deps); cached != nil {
-			return cached, nil
-		}
+	if strings.Contains(err.Error(), "CLI not found") {
+		return nil, err
+	}
+	cliTimeout := timeoutMs
+	if cliTimeout > 10_000 {
+		cliTimeout = 10_000
+	}
+	if cliCat, cliErr := discoverCodexCLI(deps, cliTimeout); cliErr == nil {
+		return cliCat, nil
+	} else if !strings.Contains(cliErr.Error(), "CLI not found") {
+		err = cliErr
+	}
+	if cached := readCodexCache(deps); cached != nil {
+		return cached, nil
 	}
 	return nil, err
 }

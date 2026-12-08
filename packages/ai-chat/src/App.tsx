@@ -28,6 +28,7 @@ import { useSplitWidths } from './app/useSplitWidths';
 import { StartupReady } from './components/BrandIntro/StartupReady';
 import { ChatBackgroundLayer } from './components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FileMenuProvider } from './components/FileContextMenu';
 import { prefetchPanels, SettingsView } from './components/lazyPanels';
 import { MobileAppButton } from './components/MobileAppButton';
 import { ModeSwitch } from './components/ModeSwitch';
@@ -92,6 +93,7 @@ import {
 import { ResourceScopeProvider } from './contexts/ResourceContext';
 import { SelectionActionsContext } from './contexts/SelectionActionsContext';
 import { useSessionPanes } from './contexts/SessionPanesContext';
+import { useManagedSteerSupport } from './contexts/useManagedSteerSupport';
 import { useChatMode } from './hooks/useChatMode';
 import { useComposerPending } from './hooks/useComposerPending';
 import { useHarnessState } from './hooks/useHarnessState';
@@ -290,9 +292,20 @@ const AiChatContent: React.FC = () => {
     () => ({ store: ipcClient.conversationStore?.(), ipc: ipcClient }),
     [ipcClient],
   );
+  // 托管主对话的底座能不能插入（capabilities.steer）：能力未知 / 明确不支持时待发列表一律标「排队」
+  const pendingManagedRuntime = useManagedSteerSupport(pendingConvoId);
+  const pendingManaged = useMemo(
+    () => ({
+      hidden: Boolean(activeCliTab),
+      hosted: Boolean(pendingManagedRuntime?.hosted),
+      canSteer: pendingManagedRuntime?.canSteer === true,
+    }),
+    [pendingManagedRuntime, activeCliTab],
+  );
   const pending = useComposerPending(actions, busyHere, pendingConvoId, {
     convoId: pendingConvoId,
     source: pendingSource,
+    managed: pendingManaged,
   });
 
   const { enqueue } = pending.nomiQueue;
@@ -446,6 +459,7 @@ const AiChatContent: React.FC = () => {
     nomiEmpty,
     queueProps: pending.queueProps,
     setToast,
+    steerable: pending.steerable,
   });
 
   // 详情与文件栏开关：桌面应用在标题栏右侧，更多操作与详细程度归入左侧标题下拉
@@ -590,300 +604,311 @@ const AiChatContent: React.FC = () => {
   return (
     <SelectionActionsContext.Provider value={selectionActions}>
       <ResourceScopeProvider value={resourcePreview.value}>
-        <SelectionToolbar />
-        <div className="ai-chat-app">
-          <ChatBackgroundLayer />
-          <StartupReady />
-          <AppTitleBar
-            sidebarCollapsed={panels.sidebarCollapsed}
-            /* 顶栏只留会话标题与右侧的工具：标签栏（文件栏）排在会话标题下方自成一行（二级栏目），
-               右栏工具在面板自己头上；两者都不再 portal 进顶栏，顶栏也就不会和会话标题挤在一起。 */
-            filesOpen={false}
-            centerOpen={false}
-            lead={titleBar ? sidebarLead : undefined}
-            /* layoutKey 带上模式：切 Agents / CLI 时顶栏重挂一次（main 新增的模式语义） */
-            layoutKey={`${panels.settings}:${openPage}:${sideMax}:${sideSplit}:${centerCovered}:${details?.visible}:${paneLayout.split}:${hasAgents}:${uiMode}`}
-            onToggleSidebar={panels.toggleSidebar}
-            title={
-              panels.settings ? null : (
-                <TitleBarTitle
-                  page={openPage}
-                  onFork={commands.onForkRequest}
-                  onExport={commands.onExportRequest}
-                />
-              )
-            }
-            splitTitle={
-              splitTitleBar ? (
-                <SplitTitleBarPanes
-                  tabOf={paneLayout.tabOf}
-                  workspace={
-                    pane
-                      ? {
-                          open: side.open,
-                          focusedChangesCount,
-                          onToggleFocused: toggleSidePane,
-                          onOpenForPane: openSidePaneForPane,
-                        }
-                      : null
-                  }
-                  onFork={commands.onForkRequest}
-                  onExport={commands.onExportRequest}
-                />
-              ) : undefined
-            }
-            trailing={
-              titleBar ? (
-                <>
-                  {/* 更新已下载好：设置页外在标题栏提示「重启更新」（设置页里在导航底部） */}
-                  {!panels.settings && <RestartUpdateButton placement="titlebar" />}
-                  {!panels.settings &&
-                    !mainHidden &&
-                    titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
-                </>
-              ) : undefined
-            }
-          />
-          <Sidebar
-            collapsed={panels.sidebarCollapsed}
-            panelHidden={!!panels.settings}
-            pill={titleBar ? undefined : sidebarLead}
-            onToggle={panels.toggleSidebar}
-            onNewChat={handleNewChat}
-            onForkRequest={commands.onForkRequest}
-            onExportRequest={commands.onExportRequest}
-            onNotice={setToast}
-            onOpenSettings={panels.openSettings}
-            pageOpen={mainHidden || !!panels.settings}
-            onLeavePage={leaveSettingsPage}
-            onOpenTask={mainPages.openTask}
-            onOpenAsset={mainPages.openAsset}
-            onOpenToSide={sessionPanes?.openToSide}
-            onOpenOnSide={sessionPanes?.openOnSide}
-            onOpenInFocus={sessionPanes?.openSessionInFocus}
-            quickNav={mainPages.quickNav}
-          />
-
-          {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}
-          <div className="workspace-card" data-testid="workspace-card" data-aura={auraPhase}>
-            {/* 会话内容保活：设置只替换展示区域，草稿、滚动与订阅保留。 */}
-            <div className={panels.settings ? 'chat-keepalive-hidden' : 'chat-keepalive'}>
-              {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
-              <div
-                ref={mainContentRef}
-                className={`main-content${centerRendered ? ' main-content--with-changes' : ''}${sideMax ? ' main-content--side-max' : ''}${sideSplit ? ' main-content--side-split' : ''}`}
-                data-with-changes={centerOpen ? 'true' : undefined}
-                data-chat-covered={centerCovered ? 'true' : undefined}
-                data-side-max={sideMax ? 'true' : undefined}
-                data-side-main={sideMax && !sideSplit && mainShown ? 'true' : undefined}
-                style={
-                  sideSplit
-                    ? ({ '--side-split': `${side.splitRatio * 100}%` } as React.CSSProperties)
-                    : centerRendered && !sideMax
-                      ? ({
-                          '--chat-col-grow': centerCovered ? 0 : split.chatColumn.ratio,
-                          '--side-pane-grow': centerCovered ? 1 : 1 - split.chatColumn.ratio,
-                        } as React.CSSProperties)
-                      : undefined
-                }
-                hidden={mainHidden}
-              >
-                {/* 铺满时标签栏在整个对话区顶上，主会话是第一个标签（不能关） */}
-                {sideMax && (
-                  <SideTabStrip
-                    model={side}
-                    columnMessages={rail.messages}
-                    actionsInTitlebar={!panels.settings && !mainHidden}
+        {/* 文件右键菜单（文件列表 / 顶栏共用）：全应用只挂一次浮层 */}
+        <FileMenuProvider>
+          <SelectionToolbar />
+          <div className="ai-chat-app">
+            <ChatBackgroundLayer />
+            <StartupReady />
+            <AppTitleBar
+              sidebarCollapsed={panels.sidebarCollapsed}
+              /* 顶栏只留会话标题与右侧的工具：标签栏（文件栏）排在会话标题下方自成一行（二级栏目），
+                 右栏工具在面板自己头上；两者都不再 portal 进顶栏，顶栏也就不会和会话标题挤在一起。 */
+              filesOpen={false}
+              centerOpen={false}
+              /* 侧边铺满 / 对话被文档覆盖时没有「主会话列」可对齐，会话标题改为整条顶栏居中 */
+              centerTitle={sideMax || centerCovered}
+              lead={titleBar ? sidebarLead : undefined}
+              /* layoutKey 带上模式：切 Agents / CLI 时顶栏重挂一次（main 新增的模式语义） */
+              layoutKey={`${panels.settings}:${openPage}:${sideMax}:${sideSplit}:${centerCovered}:${details?.visible}:${paneLayout.split}:${hasAgents}:${uiMode}`}
+              onToggleSidebar={panels.toggleSidebar}
+              title={
+                panels.settings ? null : (
+                  <TitleBarTitle
+                    page={openPage}
+                    onFork={commands.onForkRequest}
+                    onExport={commands.onExportRequest}
                   />
-                )}
-                {/* 主区里的会话：单面板时就是原来那一列；「向右打开」后左右并排，中间可拖（App.css 的 .session-panes）。
+                )
+              }
+              splitTitle={
+                splitTitleBar ? (
+                  <SplitTitleBarPanes
+                    tabOf={paneLayout.tabOf}
+                    workspace={
+                      pane
+                        ? {
+                            open: side.open,
+                            focusedChangesCount,
+                            onToggleFocused: toggleSidePane,
+                            onOpenForPane: openSidePaneForPane,
+                          }
+                        : null
+                    }
+                    onFork={commands.onForkRequest}
+                    onExport={commands.onExportRequest}
+                  />
+                ) : undefined
+              }
+              trailing={
+                titleBar ? (
+                  <>
+                    {/* 更新已下载好：设置页外在标题栏提示「重启更新」（设置页里在导航底部） */}
+                    {!panels.settings && <RestartUpdateButton placement="titlebar" />}
+                    {!panels.settings &&
+                      !mainHidden &&
+                      titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
+                  </>
+                ) : undefined
+              }
+            />
+            <Sidebar
+              collapsed={panels.sidebarCollapsed}
+              panelHidden={!!panels.settings}
+              pill={titleBar ? undefined : sidebarLead}
+              onToggle={panels.toggleSidebar}
+              onNewChat={handleNewChat}
+              onForkRequest={commands.onForkRequest}
+              onExportRequest={commands.onExportRequest}
+              onNotice={setToast}
+              onOpenSettings={panels.openSettings}
+              pageOpen={mainHidden || !!panels.settings}
+              onLeavePage={leaveSettingsPage}
+              onOpenTask={mainPages.openTask}
+              onOpenAsset={mainPages.openAsset}
+              onOpenToSide={sessionPanes?.openToSide}
+              onOpenOnSide={sessionPanes?.openOnSide}
+              onOpenInFocus={sessionPanes?.openSessionInFocus}
+              quickNav={mainPages.quickNav}
+            />
+
+            {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}
+            <div className="workspace-card" data-testid="workspace-card" data-aura={auraPhase}>
+              {/* 会话内容保活：设置只替换展示区域，草稿、滚动与订阅保留。 */}
+              <div className={panels.settings ? 'chat-keepalive-hidden' : 'chat-keepalive'}>
+                {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
+                <div
+                  ref={mainContentRef}
+                  className={`main-content${centerRendered ? ' main-content--with-changes' : ''}${sideMax ? ' main-content--side-max' : ''}${sideSplit ? ' main-content--side-split' : ''}`}
+                  data-with-changes={centerOpen ? 'true' : undefined}
+                  data-chat-covered={centerCovered ? 'true' : undefined}
+                  data-side-max={sideMax ? 'true' : undefined}
+                  data-side-main={sideMax && !sideSplit && mainShown ? 'true' : undefined}
+                  style={
+                    sideSplit
+                      ? ({ '--side-split': `${side.splitRatio * 100}%` } as React.CSSProperties)
+                      : centerRendered && !sideMax
+                        ? ({
+                            '--chat-col-grow': centerCovered ? 0 : split.chatColumn.ratio,
+                            '--side-pane-grow': centerCovered ? 1 : 1 - split.chatColumn.ratio,
+                          } as React.CSSProperties)
+                        : undefined
+                  }
+                  hidden={mainHidden}
+                >
+                  {/* 铺满时标签栏在整个对话区顶上，主会话是第一个标签（不能关） */}
+                  {sideMax && (
+                    <SideTabStrip
+                      model={side}
+                      columnMessages={rail.messages}
+                      actionsInTitlebar={!panels.settings && !mainHidden}
+                    />
+                  )}
+                  {/* 主区里的会话：单面板时就是原来那一列；「向右打开」后左右并排，中间可拖（App.css 的 .session-panes）。
                     DOM 严格按左→右：pane-a、分割线、pane-b（焦点在右边时也不换顺序，否则视觉左右反了）。
                     并排不换掉任何一边的会话，也不影响右边唯一的工作区。 */}
-                <div
-                  className={`session-panes${paneLayout.split ? ' session-panes--split' : ''}`}
-                  data-testid="session-panes"
-                  data-split={paneLayout.split ? 'true' : undefined}
-                  data-with-changes={paneLayout.withSidePane ? 'true' : undefined}
-                  data-preview-chat-min={centerCovered && floatChat.minimized ? 'true' : undefined}
-                  data-preview-chat-open={centerCovered && floatChat.expanded ? 'true' : undefined}
-                  hidden={!mainShown && !centerCovered}
-                  ref={centerCovered ? floatChat.ref : undefined}
-                  style={{
-                    ...paneLayout.style,
-                    ...(centerCovered ? floatChat.style : {}),
-                    ...(paneLayout.withSidePane ? { minWidth: 'var(--cd-chat-col-min)' } : {}),
-                  }}
-                  {...(centerCovered ? floatChat.events : {})}
-                >
-                  {/* 文件区覆盖对话区时：浮窗顶栏（会话切换 / 收起 / 拖动） */}
-                  {centerCovered ? floatChat.header : null}
-                  {paneLayout.columns.map((column, index) => {
-                    const focused = column.focus;
-                    const isEmptySplitPane = paneLayout.split && column.key === null;
-                    // 焦点面板 = 「当前会话」：就是 App 原来那一列（对话头、前文条、会话详情、授权卡、输入框、
-                    // 回到预览所在会话的提示都只在这里）；非焦点面板按它自己绑定的会话只读展示；
-                    // 拆分出的空面板单独展示占位提示，不重复渲染原会话也不留白。
-                    const body = isEmptySplitPane ? (
-                      <EmptySessionPane
-                        paneId={column.paneId}
-                        onNewChat={() => void handleNewChat()}
-                      />
-                    ) : focused ? (
-                      <ActiveChatColumn
-                        key="chat-column"
-                        hidden={!mainShown && !centerCovered}
-                        withSidePane={paneLayout.withSidePane}
-                        splitPanes={paneLayout.split}
-                        mainShown={mainShown}
-                        mainHidden={mainHidden}
-                        titleBar={titleBar}
-                        sessionTools={sessionTools}
-                        isDev={isDev}
-                        tabs={tabs}
-                        sessionKey={sessionKey}
-                        nomiSessionId={nomiSessionId}
-                        activeCliTab={activeCliTab}
-                        rail={rail}
-                        cliConvMessages={cliConvMessages}
-                        nomiMessages={nomiMessages}
-                        liveContext={liveContext}
-                        cliContextMessages={cliContextMessages}
-                        slash={slash}
-                        slashBackend={slashBackend}
-                        commands={commands}
-                        pending={pending}
-                        composerRef={resourcePreview.composerRef}
-                        sendBlocked={resourcePreview.sendBlocked}
-                        sendMismatch={resourcePreview.sendMismatch}
-                        returnToPreviewScope={returnToPreviewScope}
-                        composerFill={composerFill}
-                        drafts={drafts}
-                        focusedPaneDraftKey={focusedPaneDraftKey}
-                        panels={panels}
-                        chatEmpty={chatEmpty}
-                        nomiEmpty={nomiEmpty}
-                        cliEmpty={cliEmpty}
-                        cliActive={cliActive}
-                        cliReadiness={cliReadiness}
-                        inputModeProps={inputModeProps}
-                        setToast={setToast}
-                        covered={centerCovered}
-                        floatMinimized={floatChat.minimized}
-                        floatExpanded={floatChat.expanded}
-                      />
-                    ) : (
-                      <PaneSessionView sessionKey={column.key}>
-                        {(view) => (
-                          <ChatColumn
-                            hidden={!mainShown}
-                            empty={!view.hasMessages && mainShown}
-                            withSidePane={paneLayout.withSidePane}
-                            minWidth={paneLayout.split ? 'var(--cd-chat-col-min-split)' : undefined}
-                          >
-                            <PaneChatColumnBody view={view} paneId={column.paneId} />
-                          </ChatColumn>
-                        )}
-                      </PaneSessionView>
-                    );
-                    return (
-                      <React.Fragment key={column.paneId}>
-                        {index > 0 && paneLayout.split && splitter}
-                        <SessionPane
+                  <div
+                    className={`session-panes${paneLayout.split ? ' session-panes--split' : ''}`}
+                    data-testid="session-panes"
+                    data-split={paneLayout.split ? 'true' : undefined}
+                    data-with-changes={paneLayout.withSidePane ? 'true' : undefined}
+                    data-preview-chat-min={
+                      centerCovered && floatChat.minimized ? 'true' : undefined
+                    }
+                    data-preview-chat-open={
+                      centerCovered && floatChat.expanded ? 'true' : undefined
+                    }
+                    hidden={!mainShown && !centerCovered}
+                    ref={centerCovered ? floatChat.ref : undefined}
+                    style={{
+                      ...paneLayout.style,
+                      ...(centerCovered ? floatChat.style : {}),
+                      ...(paneLayout.withSidePane ? { minWidth: 'var(--cd-chat-col-min)' } : {}),
+                    }}
+                    {...(centerCovered ? floatChat.events : {})}
+                  >
+                    {/* 文件区覆盖对话区时：浮窗顶栏（会话切换 / 收起 / 拖动） */}
+                    {centerCovered ? floatChat.header : null}
+                    {paneLayout.columns.map((column, index) => {
+                      const focused = column.focus;
+                      const isEmptySplitPane = paneLayout.split && column.key === null;
+                      // 焦点面板 = 「当前会话」：就是 App 原来那一列（对话头、前文条、会话详情、授权卡、输入框、
+                      // 回到预览所在会话的提示都只在这里）；非焦点面板按它自己绑定的会话只读展示；
+                      // 拆分出的空面板单独展示占位提示，不重复渲染原会话也不留白。
+                      const body = isEmptySplitPane ? (
+                        <EmptySessionPane
                           paneId={column.paneId}
-                          index={index}
-                          header={paneLayout.split && !titleBar}
-                          tabOf={paneLayout.tabOf}
-                        >
-                          {body}
-                        </SessionPane>
-                      </React.Fragment>
-                    );
-                  })}
-                  <SessionDropZoneOverlay />
-                </div>
-
-                {sideSplit && (
-                  <SideSplitHandle ratio={side.splitRatio} onRatio={side.setSplitRatio} />
-                )}
-                {resourcePreview.overlays}
-                {centerRendered ? (
-                  <>
-                    <div
-                      hidden={sideMax || centerP.closing}
-                      className="center-changes-splitter"
-                      data-testid="center-changes-splitter"
-                      role="separator"
-                      aria-orientation="vertical"
-                      aria-valuenow={Math.round(
-                        (centerCovered ? CHAT_COL_RATIO_COVERED : split.chatColumn.ratio) * 100,
-                      )}
-                      aria-valuemin={Math.round(CHAT_COL_RATIO_COVERED * 100)}
-                      aria-valuemax={Math.round(CHAT_COL_RATIO_MAX * 100)}
-                      onPointerDown={(ev) =>
-                        split.chatColumn.onPointerDown(
-                          ev,
-                          // 往右拖到旁栏比阈值还窄：收起整栏（与文件列表拖隐同一套手感）
-                          () => pane?.hidePane?.(),
-                        )
-                      }
-                      onDoubleClick={split.chatColumn.onDoubleClick}
-                      title={t('ui.session-workspace.drag-to-resize-chat-and-diff-double-click')}
-                    />
-                    <SideWorkspace
-                      model={side}
-                      messages={rail.messages}
-                      cwd={rail.cwd}
-                      roots={rail.roots}
-                      projectId={rail.projectId}
-                      projectPrimary={rail.projectPrimary}
-                      busy={rail.busy}
-                      actions={paneActions}
-                      showStrip={!sideMax && !centerP.closing && !panels.settings && !mainHidden}
-                      closing={centerP.closing}
-                    />
-                  </>
-                ) : side.mounted ? (
-                  <div hidden>
-                    <SideWorkspace
-                      model={side}
-                      messages={rail.messages}
-                      cwd={rail.cwd}
-                      roots={rail.roots}
-                      projectId={rail.projectId}
-                      projectPrimary={rail.projectPrimary}
-                      busy={rail.busy}
-                      actions={paneActions}
-                      showStrip={false}
-                    />
+                          onNewChat={() => void handleNewChat()}
+                        />
+                      ) : focused ? (
+                        <ActiveChatColumn
+                          key="chat-column"
+                          hidden={!mainShown && !centerCovered}
+                          withSidePane={paneLayout.withSidePane}
+                          splitPanes={paneLayout.split}
+                          mainShown={mainShown}
+                          mainHidden={mainHidden}
+                          titleBar={titleBar}
+                          sessionTools={sessionTools}
+                          isDev={isDev}
+                          tabs={tabs}
+                          sessionKey={sessionKey}
+                          nomiSessionId={nomiSessionId}
+                          activeCliTab={activeCliTab}
+                          rail={rail}
+                          cliConvMessages={cliConvMessages}
+                          nomiMessages={nomiMessages}
+                          liveContext={liveContext}
+                          cliContextMessages={cliContextMessages}
+                          slash={slash}
+                          slashBackend={slashBackend}
+                          commands={commands}
+                          pending={pending}
+                          composerRef={resourcePreview.composerRef}
+                          sendBlocked={resourcePreview.sendBlocked}
+                          sendMismatch={resourcePreview.sendMismatch}
+                          returnToPreviewScope={returnToPreviewScope}
+                          composerFill={composerFill}
+                          drafts={drafts}
+                          focusedPaneDraftKey={focusedPaneDraftKey}
+                          panels={panels}
+                          chatEmpty={chatEmpty}
+                          nomiEmpty={nomiEmpty}
+                          cliEmpty={cliEmpty}
+                          cliActive={cliActive}
+                          cliReadiness={cliReadiness}
+                          inputModeProps={inputModeProps}
+                          setToast={setToast}
+                          covered={centerCovered}
+                          floatMinimized={floatChat.minimized}
+                          floatExpanded={floatChat.expanded}
+                        />
+                      ) : (
+                        <PaneSessionView sessionKey={column.key}>
+                          {(view) => (
+                            <ChatColumn
+                              hidden={!mainShown}
+                              empty={!view.hasMessages && mainShown}
+                              withSidePane={paneLayout.withSidePane}
+                              minWidth={
+                                paneLayout.split ? 'var(--cd-chat-col-min-split)' : undefined
+                              }
+                            >
+                              <PaneChatColumnBody view={view} paneId={column.paneId} />
+                            </ChatColumn>
+                          )}
+                        </PaneSessionView>
+                      );
+                      return (
+                        <React.Fragment key={column.paneId}>
+                          {index > 0 && paneLayout.split && splitter}
+                          <SessionPane
+                            paneId={column.paneId}
+                            index={index}
+                            header={paneLayout.split && !titleBar}
+                            tabOf={paneLayout.tabOf}
+                          >
+                            {body}
+                          </SessionPane>
+                        </React.Fragment>
+                      );
+                    })}
+                    <SessionDropZoneOverlay />
                   </div>
-                ) : null}
-              </div>
-              {/* 整页（素材库 / 任务 / Agent 看板）：替换对话区（对话区只隐藏不卸载），侧栏保持 */}
-              {mainPages.pages}
-            </div>
-            {panels.settings && (
-              <div className="settings-workspace" data-testid="settings-workspace">
-                <SettingsView
-                  section={panels.settings}
-                  deepLink={panels.settingsLink}
-                  onSection={panels.setSettings}
-                  onClose={panels.closeSettings}
-                  collapsed={panels.sidebarCollapsed}
-                />
-              </div>
-            )}
-          </div>
 
-          <AppOverlays
-            panels={panels}
-            commands={commands}
-            slash={slash}
-            slashBackend={slashBackend}
-            slashCwd={slashCwd}
-            toast={toast}
-          />
-          <SessionDragGhost />
-        </div>
+                  {sideSplit && (
+                    <SideSplitHandle ratio={side.splitRatio} onRatio={side.setSplitRatio} />
+                  )}
+                  {resourcePreview.overlays}
+                  {centerRendered ? (
+                    <>
+                      <div
+                        hidden={sideMax || centerP.closing}
+                        className="center-changes-splitter"
+                        data-testid="center-changes-splitter"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-valuenow={Math.round(
+                          (centerCovered ? CHAT_COL_RATIO_COVERED : split.chatColumn.ratio) * 100,
+                        )}
+                        aria-valuemin={Math.round(CHAT_COL_RATIO_COVERED * 100)}
+                        aria-valuemax={Math.round(CHAT_COL_RATIO_MAX * 100)}
+                        onPointerDown={(ev) =>
+                          split.chatColumn.onPointerDown(
+                            ev,
+                            // 往右拖到旁栏比阈值还窄：收起整栏（与文件列表拖隐同一套手感）
+                            () => pane?.hidePane?.(),
+                          )
+                        }
+                        onDoubleClick={split.chatColumn.onDoubleClick}
+                        title={t('ui.session-workspace.drag-to-resize-chat-and-diff-double-click')}
+                      />
+                      <SideWorkspace
+                        model={side}
+                        messages={rail.messages}
+                        cwd={rail.cwd}
+                        roots={rail.roots}
+                        projectId={rail.projectId}
+                        projectPrimary={rail.projectPrimary}
+                        busy={rail.busy}
+                        actions={paneActions}
+                        showStrip={!sideMax && !centerP.closing && !panels.settings && !mainHidden}
+                        closing={centerP.closing}
+                      />
+                    </>
+                  ) : side.mounted ? (
+                    <div hidden>
+                      <SideWorkspace
+                        model={side}
+                        messages={rail.messages}
+                        cwd={rail.cwd}
+                        roots={rail.roots}
+                        projectId={rail.projectId}
+                        projectPrimary={rail.projectPrimary}
+                        busy={rail.busy}
+                        actions={paneActions}
+                        showStrip={false}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+                {/* 整页（素材库 / 任务 / Agent 看板）：替换对话区（对话区只隐藏不卸载），侧栏保持 */}
+                {mainPages.pages}
+              </div>
+              {panels.settings && (
+                <div className="settings-workspace" data-testid="settings-workspace">
+                  <SettingsView
+                    section={panels.settings}
+                    deepLink={panels.settingsLink}
+                    onSection={panels.setSettings}
+                    onClose={panels.closeSettings}
+                    collapsed={panels.sidebarCollapsed}
+                  />
+                </div>
+              )}
+            </div>
+
+            <AppOverlays
+              panels={panels}
+              commands={commands}
+              slash={slash}
+              slashBackend={slashBackend}
+              slashCwd={slashCwd}
+              toast={toast}
+            />
+            <SessionDragGhost />
+          </div>
+        </FileMenuProvider>
       </ResourceScopeProvider>
     </SelectionActionsContext.Provider>
   );

@@ -66,7 +66,10 @@ describe('MobileAppButton', () => {
     expect(link.getAttribute('href')).toBe('https://github.com/Cookieboty/nomi/releases/latest');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noreferrer');
-    expect(popover.textContent).toContain('点击图标前往实验性功能');
+
+    const settingsBtn = screen.getByTestId('mobile-app-open-settings');
+    expect(settingsBtn.textContent).toContain('前往实验性功能');
+    expect(popover.contains(settingsBtn)).toBe(true);
   });
 
   it('鼠标从按钮移入浮层保持展开，移出浮层延迟后关闭', () => {
@@ -109,6 +112,18 @@ describe('MobileAppButton', () => {
     expect(screen.queryByTestId('mobile-app-popover')).not.toBeNull();
 
     fireEvent.click(btn);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('mobile-app-popover')).toBeNull();
+  });
+
+  it('点击浮层内的前往实验性功能按钮关闭浮层并调用 onOpenSettings', () => {
+    const onOpenSettings = vi.fn();
+    render(<MobileAppButton onOpenSettings={onOpenSettings} />);
+
+    fireEvent.mouseEnter(screen.getByTestId('mobile-app-button'));
+    const settingsBtn = screen.getByTestId('mobile-app-open-settings');
+    fireEvent.click(settingsBtn);
+
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('mobile-app-popover')).toBeNull();
   });

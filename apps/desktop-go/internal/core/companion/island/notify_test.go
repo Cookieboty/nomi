@@ -171,3 +171,32 @@ func TestIslandNoticeOpenTarget(t *testing.T) {
 		t.Fatalf("Opened() without showing notice should open chat, got %d", got)
 	}
 }
+
+func TestIslandWatchdogRecoversLostHidden(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "island.json"), "darwin")
+	s.watchdogOverride = 40 * time.Millisecond
+	r := &recHost{}
+	s.SetHost(r.host())
+
+	if !s.Notify(Notice{Kind: "agent", Title: "first"}, false) {
+		t.Fatal("first notify rejected")
+	}
+	if !s.Notify(Notice{Kind: "info", Title: "second"}, false) {
+		t.Fatal("second notify rejected")
+	}
+	// 不调用 s.Hidden()，模拟息屏/WebView 挂起丢失 hidden 信号；watchdog 到期后应自动推进第二条
+	waitFor(t, func() bool { return len(r.shownTitles()) == 2 })
+	if got := strings.Join(r.shownTitles(), ","); got != "first,second" {
+		t.Fatalf("expected watchdog to advance queue, got %s", got)
+	}
+	// 第二条再次不回 Hidden()，到期后应调用 Hide 归位且之后仍可继续弹出
+	waitFor(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.hidden >= 2
+	})
+	if !s.Notify(Notice{Kind: "message", Title: "third"}, false) {
+		t.Fatal("third notify rejected")
+	}
+	waitFor(t, func() bool { return len(r.shownTitles()) == 3 })
+}

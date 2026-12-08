@@ -533,3 +533,40 @@ func TestBackgroundTrustedRunAfterMarkReadAllowsCommands(t *testing.T) {
 		t.Fatalf("asked=%v, want 3 safety asks", asked)
 	}
 }
+
+func TestCheckSendBackgroundRoutesThroughRunAsk(t *testing.T) {
+	b, ui, _ := reviewBroker(t, nil)
+	p := &Provider{ID: "cloud-bg", Name: "CloudBG", Local: false}
+
+	var askedTool string
+	denyCtx := WithBackground(context.Background(), &BackgroundRun{
+		Level: 3,
+		Ask: func(tool, _, _ string) bool {
+			askedTool = tool
+			return false
+		},
+	})
+	if res := b.CheckSend(p, denyCtx, ""); res != "user_denied" {
+		t.Fatalf("denied CheckSend = %q, want user_denied", res)
+	}
+	if askedTool != "cloud_send_notice" || len(ui.seen) != 0 {
+		t.Fatalf("askedTool=%q ui.seen=%v", askedTool, ui.seen)
+	}
+
+	allowCtx := WithBackground(context.Background(), &BackgroundRun{
+		Level: 3,
+		Ask: func(tool, _, _ string) bool {
+			askedTool = tool
+			return true
+		},
+	})
+	if res := b.CheckSend(p, allowCtx, ""); res != "" {
+		t.Fatalf("allowed CheckSend = %q, want empty", res)
+	}
+	if len(ui.seen) != 0 {
+		t.Fatalf("background CheckSend unexpectedly invoked foreground UI: %v", ui.seen)
+	}
+	if res := b.CheckSend(p, allowCtx, ""); res != "" {
+		t.Fatalf("acked CheckSend = %q, want empty", res)
+	}
+}

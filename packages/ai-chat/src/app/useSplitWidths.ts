@@ -175,7 +175,23 @@ function useChatColumnSplit(onCovered?: () => void): SplitRatio {
     const chatMin = parseMin(chatEl);
     const sideMin = parseMin(wsEl);
     const minR = Math.max(CHAT_COL_RATIO_MIN, Math.min(0.5, chatMin / avail));
-    const maxR = Math.min(CHAT_COL_RATIO_MAX, Math.max(0.5, 1 - sideMin / avail));
+    // 往右拖到旁栏比阈值还窄 → 松手收起整栏（与文件列表拖隐同一套手感）
+    const canCollapse = !!onCollapse;
+    /*
+     * 旁栏能正常显示内容的最窄宽度：低于它 tab 栏与卡片就挤爆了。
+     * 能收起时，这条线同时是「正常分栏上界」和「收起线」—— 两者必须合一，否则中间会留一段陷阱：
+     * 侧栏在「96px ~ 自身最小宽度」之间松手，既没到收起线、又超过正常上界，
+     * 只能被 onEnd 弹回最小宽度（用户看到的「拖窄了一松手又弹回来」）。
+     * 文档目录（DocumentOutline）不会回弹就是因为它的宽度上限（480）远大于用户会拖到的范围，
+     * 收起线（96）与上限之间没有这条缝。
+     */
+    const sideFloor = Math.max(SIDE_PANE_COLLAPSE_PX, sideMin);
+    const collapseLine = canCollapse ? Math.min(1, 1 - sideFloor / avail) : Infinity;
+    // 能收起：上界交给 collapseLine（真实像素口径，不再被 CHAT_COL_RATIO_MAX 夹出一个中间地带）；
+    // 不能收起（普通分栏）：保持原来的比例上界。
+    const maxR = canCollapse
+      ? collapseLine
+      : Math.min(CHAT_COL_RATIO_MAX, Math.max(0.5, 1 - sideMin / avail));
     const savedRatio = ratio;
     // 收起前的比例：只记住合法区间的正常比例，退场动画期间再次按下不污染它
     if (savedRatio > 0 && savedRatio <= maxR) remembered.current = savedRatio;
@@ -198,9 +214,6 @@ function useChatColumnSplit(onCovered?: () => void): SplitRatio {
       : CHAT_COL_RATIO_COVER_SNAP;
     let coveredHit = false;
     let fired = false;
-    // 往右拖到旁栏比阈值还窄 → 松手收起整栏（与文件列表拖隐同一套手感）
-    const canCollapse = !!onCollapse;
-    const collapseLine = canCollapse ? 1 - SIDE_PANE_COLLAPSE_PX / avail : Infinity;
     let collapsing = false;
     // 拖动中允许比例越过旁栏最小宽度一直压到 1（旁栏视觉上收窄到 0），
     // 不能收起时就钳在 maxR（普通分栏）。
@@ -245,13 +258,16 @@ function useChatColumnSplit(onCovered?: () => void): SplitRatio {
       } else {
         delete host.dataset.coverArmed;
       }
-      // 往右：越过旁栏最小宽度即解除 min-width 限制（避免 300px→96px 闪跳）；到达收起线亮预告
-      collapsing = canCollapse && next >= collapseLine;
-      if (canCollapse && next > maxR) {
-        host.dataset.sideNarrow = 'true';
-      } else {
-        delete host.dataset.sideNarrow;
-      }
+      collapsing = canCollapse && next > collapseLine;
+      /*
+       * 能收起时**全程**解除旁栏的 min-width，而不是越过最小宽度才解除。
+       * 不然拖动中侧栏会先在最小宽度（比如 360px）卡住一段，过了收起线再突然开始跟手变窄 ——
+       * 那一下就是「不丝滑」。文档目录的 rail 没有这道钳制，所以从头到尾跟手。
+       * 松手时由 onEnd 决定去留：窄于最小宽度（含 96px 以内）就收起，否则停在原处。
+       * 不能收起（普通分栏）时才按老规矩：越过最小宽度才解除，好让 onEnd 把它弹回上界。
+       */
+      if (canCollapse || next > maxR) host.dataset.sideNarrow = 'true';
+      else delete host.dataset.sideNarrow;
       if (collapsing) {
         host.dataset.sideArmed = 'true';
       } else {
@@ -293,13 +309,20 @@ function useChatColumnSplit(onCovered?: () => void): SplitRatio {
         // 先清再 apply 就等于白清（松手后分隔条一直亮着）。
         delete host.dataset.coverArmed;
         delete host.dataset.sideArmed;
-        delete host.dataset.sideNarrow;
+        /*
+         * sideNarrow（解除旁栏 min-width）要留到两个分支都判完再清：
+         * 收起时如果先把它删了，min-width 会立刻回来、把刚拖到 200px 的旁栏一把捋回 360px，
+         * 然后才滑走 —— 就是「松手后先鼓一下再消失」。收起分支直接 return，不动它。
+         */
+        const releasedNarrow = () => delete host.dataset.sideNarrow;
         if (cancelled) {
+          releasedNarrow();
           if (!fired) setRatio(savedRatio);
           return;
         }
         if (coveredHit) {
           // 已经铺满（或旧行为的覆盖态）：不要再写一个被压窄的比例进设置
+          releasedNarrow();
           if (!fired) {
             setRatio(savedRatio);
             onCovered?.();
@@ -307,12 +330,15 @@ function useChatColumnSplit(onCovered?: () => void): SplitRatio {
           return;
         }
         if (collapsing && onCollapse) {
-          // 拖到旁栏比阈值还窄：收起整栏。**不**还原比例——此时旁栏已收起，
-          // 先还原再隐藏就是「先弹回全宽再滑走」；下次展开时由 restore() 回到 remembered。
+          // 拖到旁栏比阈值还窄：收起整栏。**不**还原比例、也不恢复 min-width——
+          // 此时旁栏已收起，先还原再隐藏就是「先弹回全宽再滑走」；
+          // 下次展开时由 restore() 回到 remembered，那时的宽度远大于最小宽度，不需要这个标记。
           onCollapse();
           return;
         }
-        // 越过旁栏最小宽度但没到收起线（或本来就不能收起）：回到容许上界
+        releasedNarrow();
+        // 越过旁栏最小宽度：能收起时这里已经走上面的 collapse 分支（maxR 与 collapseLine 合一），
+        // 只剩普通分栏（不传 onCollapse）会走到这里，回到容许上限。
         if (current > maxR) {
           const back = Math.round(maxR * 10000) / 10000;
           setRatio(back);

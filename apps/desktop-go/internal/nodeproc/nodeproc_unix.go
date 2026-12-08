@@ -71,6 +71,15 @@ func setSysProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options) 
 	}
 }
 
+func setSyncProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options) {
+	// 同步命令同样独立成组并脱离控制终端，超时时能整组回收孙进程并避免 SIGTTIN。
+	if o.Detached {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		return
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
 func errnoOf(err error) int {
 	var en syscall.Errno
 	if errors.As(err, &en) {
@@ -144,6 +153,20 @@ func killProcess(p *os.Process, signal string) error {
 		return errors.New("unknown signal")
 	}
 	return p.Signal(s)
+}
+
+func killSyncProcess(_ *procbox.Box, cmd *exec.Cmd, signal string) error {
+	if cmd == nil || cmd.Process == nil {
+		return nil
+	}
+	s, ok := sigByName[signal]
+	if !ok {
+		return errors.New("unknown signal")
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, s); err == nil {
+		return nil
+	}
+	return cmd.Process.Signal(s)
 }
 
 // KillPid = process.kill(pid, signal)。

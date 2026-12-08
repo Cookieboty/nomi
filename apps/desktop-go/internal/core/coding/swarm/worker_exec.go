@@ -311,23 +311,39 @@ func (s *Service) AddWorker(ctx context.Context, swarmID string, in AddWorkerInp
 			mode = WorkspaceWorktree
 		}
 	}
+	requestedMode := mode
 	workCwd := sourceCwd
-	var worktreePath, gitRoot, branch string
-	if mode == WorkspaceWorktree && sourceCwd != "" {
-		taskKey := fmt.Sprintf("swarm-%s-%s", shortID(swarmID), name)
-		iso, isoErr := delegate.PrepareWorktreeAtHead(sourceCwd, taskKey, "蜂群成员 "+name+" 的隔离 worktree：")
-		if isoErr == nil && iso != nil {
-			workCwd = iso.Cwd
-			gitRoot = iso.GitRoot
-			if iso.Kind == delegate.IsoWorktree {
-				worktreePath = iso.WorktreePath
-				branch = iso.BaseBranch
-			} else {
-				// 非 git 仓库或空仓库无法建立 worktree，降级记录为 inherit
-				mode = WorkspaceInherit
-			}
-		} else {
+	var worktreePath, gitRoot, branch, degradeReason string
+	worktreeDegraded := false
+	if mode == WorkspaceWorktree {
+		if sourceCwd == "" {
 			mode = WorkspaceInherit
+			worktreeDegraded = true
+			degradeReason = "未解析到可用项目工作目录"
+		} else {
+			taskKey := fmt.Sprintf("swarm-%s-%s", shortID(swarmID), name)
+			iso, isoErr := delegate.PrepareWorktreeAtHead(sourceCwd, taskKey, "蜂群成员 "+name+" 的隔离 worktree：")
+			if isoErr == nil && iso != nil {
+				workCwd = iso.Cwd
+				gitRoot = iso.GitRoot
+				if iso.Kind == delegate.IsoWorktree {
+					worktreePath = iso.WorktreePath
+					branch = iso.BaseBranch
+				} else {
+					// 非 git 仓库或空仓库无法建立 worktree，降级记录为 inherit
+					mode = WorkspaceInherit
+					worktreeDegraded = true
+					degradeReason = "源目录不是可隔离的 Git 仓库"
+				}
+			} else {
+				mode = WorkspaceInherit
+				worktreeDegraded = true
+				if isoErr != nil {
+					degradeReason = isoErr.Error()
+				} else {
+					degradeReason = "创建隔离 worktree 失败"
+				}
+			}
 		}
 	}
 
@@ -379,23 +395,26 @@ func (s *Service) AddWorker(ctx context.Context, swarmID string, in AddWorkerInp
 
 	now := s.nowMs()
 	worker := Worker{
-		Name:            name,
-		Role:            role,
-		CLI:             cliID,
-		Source:          spec.Source,
-		AccountID:       spec.AccountID,
-		Model:           model,
-		ReasoningEffort: spec.ReasoningEffort,
-		WorkspaceMode:   mode,
-		Status:          WorkerWorking,
-		TabID:           tabID,
-		WorktreePath:    worktreePath,
-		SourceCwd:       sourceCwd,
-		GitRoot:         gitRoot,
-		Branch:          branch,
-		Brief:           brief,
-		ChangedFiles:    []string{},
-		UpdatedAt:       now,
+		Name:                   name,
+		Role:                   role,
+		CLI:                    cliID,
+		Source:                 spec.Source,
+		AccountID:              spec.AccountID,
+		Model:                  model,
+		ReasoningEffort:        spec.ReasoningEffort,
+		WorkspaceMode:          mode,
+		RequestedWorkspaceMode: requestedMode,
+		WorktreeDegraded:       worktreeDegraded,
+		DegradeReason:          degradeReason,
+		Status:                 WorkerWorking,
+		TabID:                  tabID,
+		WorktreePath:           worktreePath,
+		SourceCwd:              sourceCwd,
+		GitRoot:                gitRoot,
+		Branch:                 branch,
+		Brief:                  brief,
+		ChangedFiles:           []string{},
+		UpdatedAt:              now,
 	}
 
 	cliModelLabel := cliID
@@ -423,6 +442,18 @@ func (s *Service) AddWorker(ctx context.Context, swarmID string, in AddWorkerInp
 		Content:          fmt.Sprintf("已指派 @%s（%s · %s · %s）：%s", name, role, cliModelLabel, mode, brief),
 		CreatedAt:        now,
 	})
+	if worktreeDegraded {
+		sess.Board = append(sess.Board, BoardPost{
+			ID:        clisdk.RandomUUID(),
+			Seq:       len(sess.Board) + 1,
+			SwarmID:   swarmID,
+			From:      "system",
+			Mentions:  []string{"coordinator"},
+			Kind:      KindSystem,
+			Content:   fmt.Sprintf("成员 @%s 无法创建隔离 worktree（%s），已降级为 inherit，其改动不会被 swarm_merge 自动合并。", name, degradeReason),
+			CreatedAt: now,
+		})
+	}
 	sess.UpdatedAt = now
 	s.persistLocked(sess)
 	snap := cloneSession(sess)
@@ -430,14 +461,19 @@ func (s *Service) AddWorker(ctx context.Context, swarmID string, in AddWorkerInp
 
 	s.emitChanged(snap)
 
-	prompt := buildWorkerInitialPrompt(title, goal, name, role, mode, brief, peers)
-	go s.dispatchWorkerTurn(swarmID, name, tabID, prompt)
+	prompt := buildWorkerInitialPrompt(title, goal, name, role, mode, worktreeDegraded, brief, peers)
+	go s.dispatchWorkerTurn(wakeupTarget{
+		swarmID:    swarmID,
+		workerName: name,
+		tabID:      tabID,
+		prompt:     prompt,
+	})
 
 	cp := worker
 	return &cp, nil
 }
 
-func buildWorkerInitialPrompt(title, goal, name, role, mode, brief string, peers []string) string {
+func buildWorkerInitialPrompt(title, goal, name, role, mode string, worktreeDegraded bool, brief string, peers []string) string {
 	peerText := "暂无其他成员"
 	if len(peers) > 0 {
 		peerText = strings.Join(peers, "、")
@@ -445,6 +481,8 @@ func buildWorkerInitialPrompt(title, goal, name, role, mode, brief string, peers
 	modeNote := "你当前直接在项目主目录中运行，如为只读审查请不要修改代码。"
 	if mode == WorkspaceWorktree {
 		modeNote = "你当前运行在独立的 Git Worktree 隔离目录中，可放心编辑并运行测试，最终由主控统一合并。"
+	} else if worktreeDegraded {
+		modeNote = "注意：由于源工作目录无法直接建立根级 worktree，你已被降级为 inherit（共享工作区）。请勿在子目录自行创建未跟踪的 git worktree；若你在子仓库另开了分支，务必在汇报中写明仓库路径与分支名。"
 	}
 	return fmt.Sprintf(
 		"你正在参与 Nomi 蜂群协作「%s」。\n"+
@@ -459,41 +497,6 @@ func buildWorkerInitialPrompt(title, goal, name, role, mode, brief string, peers
 			"3. 完成全部负责部分后，务必调用 `swarm_report_done` 提交清晰总结与改动文件列表（不要空口汇报）。",
 		title, name, role, peerText, goal, modeNote, brief,
 	)
-}
-
-func (s *Service) dispatchWorkerTurn(swarmID, workerName, tabID, prompt string) {
-	if s.d.Harness == nil || tabID == "" {
-		return
-	}
-	_, err := s.d.Harness.SendTab(tabID, prompt)
-	if err == nil {
-		return
-	}
-	s.mu.Lock()
-	sess := s.sessions[swarmID]
-	if sess == nil {
-		s.mu.Unlock()
-		return
-	}
-	idx := workerIndexLocked(sess, workerName)
-	if idx >= 0 {
-		now := s.nowMs()
-		w := &sess.Workers[idx]
-		if w.Status == WorkerWorking {
-			if strings.Contains(strings.ToLower(err.Error()), "stopped") {
-				w.Status = WorkerStopped
-			} else {
-				w.Status = WorkerError
-				w.Error = err.Error()
-			}
-			w.UpdatedAt = now
-			sess.UpdatedAt = now
-			s.persistLocked(sess)
-		}
-	}
-	snap := cloneSession(sess)
-	s.mu.Unlock()
-	s.emitChanged(snap)
 }
 
 // OnTabFinished 监听 Harness 轮次结束事件，自动刷新蜂群成员状态、轮次、用量、改动文件及兜底消息板汇报。
@@ -612,6 +615,7 @@ func (s *Service) OnTabFinished(tabID string, ok bool, text, errText string) {
 	snap := s.snapshotWithOverlapsLocked(sess)
 	s.mu.Unlock()
 	s.emitChanged(snap)
+	s.drainPendingWakeup(tabID)
 }
 
 func recomputeSessionUsageLocked(sess *Session) {
@@ -781,6 +785,7 @@ func (s *Service) Stop(swarmID, workerName string) (*Session, error) {
 		if w.TabID != "" {
 			cancelTabs = append(cancelTabs, w.TabID)
 			revokeTabs = append(revokeTabs, w.TabID)
+			s.clearTabWakeupsLocked(w.TabID)
 		}
 		w.Status = WorkerStopped
 		w.UpdatedAt = now
@@ -797,6 +802,7 @@ func (s *Service) Stop(swarmID, workerName string) (*Session, error) {
 	} else {
 		sess.Status = StatusStopped
 		sess.EndedAt = &now
+		s.clearSessionWakeupsLocked(sess)
 		for i := range sess.Workers {
 			w := &sess.Workers[i]
 			if w.TabID != "" {

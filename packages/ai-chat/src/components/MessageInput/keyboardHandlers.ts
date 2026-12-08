@@ -37,6 +37,7 @@ interface KeyboardHandlerContext {
   message: string;
   hasReferences?: boolean;
   busy: boolean;
+  /** 运行中的待发列表：Esc 不再用它打断（见下方 Escape 处理） */
   queue?: { onFlush?: () => void; pending?: number };
   handleSend: (mode?: 'steer' | 'queue') => void | Promise<void>;
   /** 按键时再读最新的消息（渲染期的快照可能还没有刚发出的那条） */
@@ -193,12 +194,8 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
       return;
     }
 
-    // Esc: 停止并发送排队消息
-    if (e.key === 'Escape' && ctx.busy && ctx.queue?.onFlush && (ctx.queue.pending ?? 0) > 0) {
-      e.preventDefault();
-      ctx.queue.onFlush();
-      return;
-    }
+    // Esc 不再「停止并立即发送」：焦点在输入框、待发列表非空时单按 Esc 打断长任务代价太大，
+    // 也容易和「Esc 退焦点 / 关浮层」冲突。停下并马上发只在 PendingDock 的显式按钮上。
 
     // Enter 发送
     if (e.key === 'Enter' && !e.shiftKey) {

@@ -5,14 +5,17 @@
  * 本机 / 局域网地址要先确认才会被访问：本地服务预设自动确认，自定义地址弹窗确认。
  * 可一次填多个 Key（空格、逗号或换行分隔），依次成为主 Key 与备用 Key。
  */
-import { BrandIcon, Button, FormField, Icon, Input, t } from '@nomi-ai/ui';
+import { BrandIcon, Button, FormField, Icon, Input, Modal, t } from '@nomi-ai/ui';
 import {
   IconArrowLeft as ArrowLeft,
+  IconExternalLink as ExternalLink,
   IconGlobe as Globe,
   IconLoader2 as Loader2,
+  IconPuzzle as Puzzle,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { extClient } from '../../services/extClient';
 import {
   gatewayClient,
   hostPortOf,
@@ -28,6 +31,7 @@ import {
 } from '../../services/providerClient';
 import { isImeComposing } from '../../utils/keyboard';
 import { confirmDialog } from '../ConfirmDialog';
+import { PluginMarketplaceTab } from '../ExtensionsPanel/PluginMarketplaceTab';
 
 import styles from './ProviderForm.module.css';
 import {
@@ -39,17 +43,25 @@ import {
   saveDetectedProvider,
 } from './providerSetup';
 
-/** 第一步的分组：官方厂商（模型厂商自己的 API / 套餐）、三方平台（聚合）、本地服务；「其他」是自定义地址 */
+const PLUGIN_GUIDE_URL =
+  'https://github.com/Cookieboty/nomi/blob/main/docs/integrations/provider-plugins.md';
+
+/** 第一步的分组：付费赞助位、官方厂商、已安装插件、本地服务；「其他」包含插件市场与自定义地址 */
 const GROUPS = [
+  {
+    id: 'sponsored',
+    label: 'ui.models.preset-group-sponsored',
+    hint: 'ui.models.preset-group-sponsored-hint',
+  },
   {
     id: 'vendor',
     label: 'ui.models.preset-group-vendor',
     hint: 'ui.models.preset-group-vendor-hint',
   },
   {
-    id: 'platform',
-    label: 'ui.models.preset-group-platform',
-    hint: 'ui.models.preset-group-platform-hint',
+    id: 'plugin',
+    label: 'ui.models.preset-group-plugin',
+    hint: 'ui.models.preset-group-plugin-hint',
   },
   { id: 'local', label: 'ui.providers-schedule.local', hint: 'ui.models.preset-group-local-hint' },
 ] as const;
@@ -75,8 +87,17 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
   const [reasons, setReasons] = useState<string[]>([]);
   /** 可选：/models 失败时用于探测与待保存模型（#161） */
   const [testModel, setTestModel] = useState('');
+  const [marketOpen, setMarketOpen] = useState(false);
   /** 取消 / 卸载时递增，作废进行中的 detect（#162） */
   const opGen = useRef(0);
+
+  const reloadPresets = useCallback(() => {
+    if (!providerClientAvailable()) return;
+    providerClient
+      .presets()
+      .then((ps) => setPresets(ps.filter((p) => p.category !== 'custom')))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!providerClientAvailable()) return;
@@ -85,11 +106,15 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
       .presets()
       .then((ps) => alive && setPresets(ps.filter((p) => p.category !== 'custom')))
       .catch(() => undefined);
+    const offExt = extClient.onChanged(reloadPresets);
+    const offProv = providerClient.onChanged(reloadPresets);
     return () => {
       alive = false;
       opGen.current += 1;
+      offExt();
+      offProv();
     };
-  }, []);
+  }, [reloadPresets]);
 
   const ordered = useMemo(
     () =>
@@ -205,7 +230,14 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
             {custom ? (
               <Icon icon={Globe} size={18} />
             ) : (
-              <BrandIcon brand={preset.icon ?? preset.id} name={preset.name} size={20} inline />
+              <BrandIcon
+                brand={preset.icon ?? preset.id}
+                name={preset.name}
+                customSvg={preset.iconSvg}
+                customMono={preset.iconMono}
+                size={20}
+                inline
+              />
             )}
             {custom ? t('ui.models.custom-address') : preset.name}
           </span>
@@ -300,21 +332,36 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
       </div>
     );
 
-  // 第一步：按官方厂商 / 三方平台 / 本地 / 其他分组的紧凑宫格
-  const card = (p: ProviderPreset) => (
-    <button
-      key={p.id}
-      type="button"
-      className={styles.card}
-      data-testid={`${idPrefix}-preset-${p.id}`}
-      onClick={() => choose(p)}
-    >
-      <span className={styles.cardIcon} aria-hidden>
-        <BrandIcon brand={p.icon ?? p.id} name={p.name} size={20} inline />
-      </span>
-      <span className={styles.cardName}>{p.name}</span>
-    </button>
-  );
+  // 第一步：按赞助 / 官方厂商 / 已安装插件 / 本地 / 其他分组的紧凑宫格
+  const card = (p: ProviderPreset) => {
+    const isSponsored = Boolean(p.sponsored || p.tier === 'sponsored');
+    return (
+      <button
+        key={p.id}
+        type="button"
+        className={styles.card}
+        data-testid={`${idPrefix}-preset-${p.id}`}
+        onClick={() => choose(p)}
+      >
+        <span className={styles.cardIcon} aria-hidden>
+          <BrandIcon
+            brand={p.icon ?? p.id}
+            name={p.name}
+            customSvg={p.iconSvg}
+            customMono={p.iconMono}
+            size={20}
+            inline
+          />
+        </span>
+        <span className={styles.cardName}>{p.name}</span>
+        {isSponsored && (
+          <span className={styles.sponsorBadge}>
+            {p.sponsorBadge ? t(p.sponsorBadge) : t('ui.models.sponsored-badge')}
+          </span>
+        )}
+      </button>
+    );
+  };
   return (
     <div className={styles.root} data-testid={`${idPrefix}-provider-picker`}>
       {GROUPS.map((g) => {
@@ -339,6 +386,17 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
           <button
             type="button"
             className={styles.card}
+            data-testid={`${idPrefix}-open-marketplace`}
+            onClick={() => setMarketOpen(true)}
+          >
+            <span className={styles.cardIcon} aria-hidden>
+              <Icon icon={Puzzle} size={17} />
+            </span>
+            <span className={styles.cardName}>{t('ui.models.browse-plugin-marketplace')}</span>
+          </button>
+          <button
+            type="button"
+            className={styles.card}
             data-testid={`${idPrefix}-preset-custom`}
             onClick={() => choose(null)}
           >
@@ -349,7 +407,26 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
           </button>
         </div>
       </section>
+      <a
+        className={styles.marketFooterLink}
+        href={PLUGIN_GUIDE_URL}
+        target="_blank"
+        rel="noreferrer"
+        data-testid={`${idPrefix}-plugin-submit-link`}
+      >
+        {t('ui.models.plugin-submit-guide')}
+        <Icon icon={ExternalLink} size={12} />
+      </a>
       {cancel && <div className={styles.actions}>{cancel}</div>}
+      <Modal
+        open={marketOpen}
+        onClose={() => setMarketOpen(false)}
+        title={t('ui.foundation.plugin-marketplace')}
+        size="lg"
+        bodyClassName={styles.marketBody}
+      >
+        {marketOpen && <PluginMarketplaceTab onPluginChanged={reloadPresets} />}
+      </Modal>
     </div>
   );
 };

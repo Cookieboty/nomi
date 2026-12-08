@@ -847,6 +847,21 @@ func TestManagedTitleLifecycleModelAndMetaPatch(t *testing.T) {
 		t.Fatalf("archivedAt not cleared: %v", meta)
 	}
 
+	// Manually marked unread (#503): unreadAt persists, null clears it, neither bumps updatedAt.
+	requireOK(t, c.call("conversations.runtimeUpdateMeta", `{"id":"c","unreadAt":777000}`))
+	meta = readMeta()
+	if meta["unreadAt"] != float64(777000) {
+		t.Fatalf("unreadAt missing: %v", meta)
+	}
+	requireOK(t, c.call("conversations.runtimeUpdateMeta", `{"id":"c","unreadAt":null}`))
+	meta = readMeta()
+	if _, has := meta["unreadAt"]; has {
+		t.Fatalf("unreadAt not cleared: %v", meta)
+	}
+	if meta["updatedAt"] != updatedAfterTurn {
+		t.Fatalf("unreadAt patch altered updatedAt: %v (want %v)", meta["updatedAt"], updatedAfterTurn)
+	}
+
 	// Update and clear reasoningEffort / longContext on managed conversation without bumping updatedAt.
 	if bad := c.call("conversations.runtimeUpdateMeta", `{"id":"c","reasoningEffort":"   "}`); bad.T != "err" || bad.Error.Code != "BAD_INPUT" {
 		t.Fatalf("expected BAD_INPUT on blank reasoningEffort, got %+v", bad)

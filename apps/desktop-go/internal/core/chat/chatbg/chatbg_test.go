@@ -45,7 +45,7 @@ func TestServiceFlow(t *testing.T) {
 			}
 			return []string{pick}, nil
 		}}, func(k string) string { return k }, func(State) { events++ })
-	if g := s.Get(); g.ImageURL == nil || *g.ImageURL != PresetURL || g.Blur != 0 || g.Opacity != 0.5 {
+	if g := s.Get(); g.ImageURL == nil || *g.ImageURL != PresetURL || g.Blur != 0 || g.Opacity != 0.45 {
 		t.Fatalf("%+v", g)
 	}
 	st, err := s.Set(json.RawMessage(`{"blur":100,"opacity":0,"imageUrl":"chat-asset://images/panel-bg.missing.png"}`))
@@ -82,7 +82,7 @@ func TestServiceFlow(t *testing.T) {
 	if _, err := s.Reset(); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Get(); got.Blur != 0 || got.Opacity != 0.5 {
+	if got := s.Get(); got.Blur != 0 || got.Opacity != 0.45 {
 		t.Fatal(got)
 	}
 	if ents, _ := os.ReadDir(filepath.Join(ud, "chat", "images")); len(ents) != 0 || *s.Get().ImageURL != PresetURL {

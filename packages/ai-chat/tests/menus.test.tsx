@@ -152,10 +152,12 @@ describe('one conversation context menu', () => {
     await waitFor(() => expect(r.getAllByTestId('history-item')).toHaveLength(1));
     fireEvent.contextMenu(r.getAllByTestId('history-item')[0]!);
     const m = r.getByTestId('conversation-context-menu');
-    expect(m.querySelectorAll('[role=menuitem]').length).toBe(5);
+    expect(m.querySelectorAll('[role=menuitem]').length).toBe(6);
     for (const id of [
       'conversation-rename',
       'conversation-pin',
+      // #503：手动标未读 / 已读（按当前状态切换文案）
+      'conversation-mark-unread',
       'fork-same',
       'conversation-close',
       'conversation-delete',

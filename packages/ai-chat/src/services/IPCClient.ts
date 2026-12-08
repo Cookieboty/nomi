@@ -18,6 +18,7 @@ import { nomiContextTokensOverride, nomiLongContextOverride } from './longContex
 import {
   rewindManagedConversation as rewindManaged,
   sendManagedConversation as sendManaged,
+  steerManagedConversation as steerManaged,
   type ManagedSendOptions,
 } from './managedMainChat';
 import { currentNomiThinking } from './thinkingDepth';
@@ -340,6 +341,17 @@ export class SdkIPCClient implements IPCClient {
       log.warn('steer failed', e);
       return false;
     }
+  }
+
+  async steerManagedConversation(
+    convoId: string,
+    text: string,
+    turn: {
+      token: { conversationId: string; attemptId: string; generation: number };
+      mode?: 'steer' | 'queue';
+    },
+  ): Promise<boolean> {
+    return steerManaged(api, convoId, text, turn.token, turn.mode);
   }
 
   abortStream(reqId: string): void {

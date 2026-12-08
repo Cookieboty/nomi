@@ -503,7 +503,8 @@ describe('TaskSideDrawer 与任务模型切换', () => {
     // lockCli=true 时不展示左侧 CLI 列表
     expect(screen.queryByTestId('runner-picker-clis')).toBeNull();
 
-    // 选择第三方源中的 GLM 5.3 并确认
+    // 先选择第三方供应商再选择 GLM 5.3 并确认
+    fireEvent.click(await screen.findByTestId('runner-picker-tp-provider-maas'));
     fireEvent.click(await screen.findByTestId('runner-picker-tp-maas/glm-5.3'));
     fireEvent.click(screen.getByTestId('runner-picker-confirm'));
 

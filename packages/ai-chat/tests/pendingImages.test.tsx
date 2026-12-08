@@ -49,11 +49,12 @@ describe('运行中带图片发送与撤回回填', () => {
     dropImage();
     await waitFor(() => expect(r.getByTestId('attach-open')).toBeTruthy());
     fireEvent.change(input, { target: { value: '请帮我看下这个' } });
+    // 「排队」按钮（ListPlus）按排队走，与可访问名一致（#502：不再默认插入）
     fireEvent.click(r.getByTestId('queue-button'));
 
     await waitFor(() =>
       expect(onQueue).toHaveBeenCalledWith('请帮我看下这个', {
-        mode: 'steer',
+        mode: 'queue',
         images: [fakeImg],
       }),
     );
@@ -93,7 +94,7 @@ describe('运行中带图片发送与撤回回填', () => {
     fireEvent.click(r.getByTestId('queue-button'));
     await waitFor(() =>
       expect(onQueue).toHaveBeenCalledWith('请看看这张图片。', {
-        mode: 'steer',
+        mode: 'queue',
         images: [fakeImg],
         imageOnly: true,
       }),

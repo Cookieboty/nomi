@@ -3,12 +3,13 @@
  * 对话列是 inline-size 容器（App.css `.chat-column { container: … / inline-size }`），
  * 宽度不能靠内容撑开——写成 width: auto 时按钮宽度是 0、整个看不见。happy-dom 不排版，这里守住样式本身。
  */
-import fs from 'node:fs';
-
 import { repoPath } from '@nomi-ai/repo-paths';
 import { describe, expect, it } from 'vitest';
 
-const css = fs.readFileSync(repoPath('packages/ai-chat/src/App.css'), 'utf8');
+import { readCssWithImports } from './lib/appCss';
+
+// 对话浮窗那段样式已拆到 App.chatFloat.css（App.css 顶部 @import），一起读
+const css = readCssWithImports(repoPath('packages/ai-chat/src/App.css'));
 
 /** 取第一段以 selector 开头、到下一个右花括号为止的声明 */
 const declarationsFor = (selector: string) => {

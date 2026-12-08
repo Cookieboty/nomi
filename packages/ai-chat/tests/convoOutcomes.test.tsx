@@ -137,4 +137,25 @@ describe('Nomi 发送结局 outcome (#408)', () => {
     expect(ui.ref.api.state.doneConvos).toEqual([id]);
     expect(ui.ref.api.state.convoOutcomes?.[id]).toBe('done');
   });
+
+  it('跑完一轮留下的完成点写进会话元信息（重启后从元信息补回来）', async () => {
+    const kernel = createMemoryConversationKernel();
+    await prepareConversationStore({ kernel });
+    const ui = mountClient('ok');
+    await tick();
+    const ipc = ui.ref.api.state.ipcClient as SdkIPCClient;
+    const id = ipc.conversationStore().create().id;
+    ipc.conversationStore().switchTo(id);
+    await act(async () => {
+      await ui.ref.api.actions.loadChatHistory();
+    });
+
+    await act(async () => {
+      await ui.ref.api.actions.sendStreamMessage('正常问答');
+    });
+    expect(ui.ref.api.state.doneConvos).toEqual([id]);
+    // #503：完成点落盘在 unreadAt 上（重启后侧栏照样显示未读）
+    await tick();
+    expect(ipc.conversationStore().get(id)?.unreadAt).toBeGreaterThan(0);
+  });
 });

@@ -21,7 +21,8 @@ export interface ComposerReferenceLinksProps {
   busy?: boolean;
   queue?: { onFlush?: () => void; pending?: number };
   onSend?: (mode?: 'steer' | 'queue') => void | Promise<void>;
-  onPasteFiles?: (files: File[]) => boolean;
+  /** 粘贴：先给附件（文件优先），没文件再给纯文本；返回 true = 已处理，调用方 preventDefault */
+  onPaste?: (payload: { files: File[]; text: string }) => boolean;
   segmentRefs?: React.MutableRefObject<Map<number, HTMLTextAreaElement>>;
   onSegmentCursor?: (cursor: DraftInsertCursor) => void;
 }
@@ -35,7 +36,8 @@ interface StreamSegmentInputProps {
   queue?: { onFlush?: () => void; pending?: number };
   onChange: (next: string) => void;
   onSend?: (mode?: 'steer' | 'queue') => void | Promise<void>;
-  onPasteFiles?: (files: File[]) => boolean;
+  /** 粘贴：先给附件（文件优先），没文件再给纯文本；返回 true = 已处理，调用方 preventDefault */
+  onPaste?: (payload: { files: File[]; text: string }) => boolean;
   segmentRefs?: React.MutableRefObject<Map<number, HTMLTextAreaElement>>;
   onSegmentCursor?: (cursor: DraftInsertCursor) => void;
   onFocusChange?: (focused: boolean) => void;
@@ -55,7 +57,7 @@ const StreamSegmentInput: React.FC<StreamSegmentInputProps> = ({
   queue,
   onChange,
   onSend,
-  onPasteFiles,
+  onPaste,
   segmentRefs,
   onSegmentCursor,
   onFocusChange,
@@ -136,11 +138,7 @@ const StreamSegmentInput: React.FC<StreamSegmentInputProps> = ({
       return;
     }
 
-    if (e.key === 'Escape' && busy && queue?.onFlush && (queue.pending ?? 0) > 0) {
-      e.preventDefault();
-      queue.onFlush();
-      return;
-    }
+    // Esc 不打断这一轮（见 keyboardHandlers）：停下并马上发只在 PendingDock 的显式按钮上。
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -183,7 +181,9 @@ const StreamSegmentInput: React.FC<StreamSegmentInputProps> = ({
         onFocusChange?.(false);
       }}
       onPaste={(e) => {
-        if (onPasteFiles?.(Array.from(e.clipboardData.files))) e.preventDefault();
+        const files = Array.from(e.clipboardData.files);
+        const text = e.clipboardData.getData('text/plain');
+        if (onPaste?.({ files, text })) e.preventDefault();
       }}
     />
   );
@@ -244,7 +244,7 @@ export function ComposerReferenceLinks({
   busy = false,
   queue,
   onSend,
-  onPasteFiles,
+  onPaste,
   segmentRefs,
   onSegmentCursor,
 }: ComposerReferenceLinksProps) {
@@ -296,7 +296,7 @@ export function ComposerReferenceLinks({
             queue={queue}
             onChange={(next) => draft.setSegmentText(0, next)}
             onSend={onSend}
-            onPasteFiles={onPasteFiles}
+            onPaste={onPaste}
             segmentRefs={segmentRefs}
             onSegmentCursor={onSegmentCursor}
             onFocusChange={setEditingHead}
@@ -330,7 +330,7 @@ export function ComposerReferenceLinks({
                   queue={queue}
                   onChange={(next) => draft.setSegmentText(idx + 1, next)}
                   onSend={onSend}
-                  onPasteFiles={onPasteFiles}
+                  onPaste={onPaste}
                   segmentRefs={segmentRefs}
                   onSegmentCursor={onSegmentCursor}
                   testId="composer-quote-comment"

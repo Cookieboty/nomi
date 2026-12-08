@@ -42,6 +42,40 @@ func RegisterProviderSpec(s *Spec) {
 	generation.Add(1)
 }
 
+func isProtectedBuiltinSpecID(id string) bool {
+	if id == "" || id == Generic.ID {
+		return true
+	}
+	for _, s := range BuiltinSpecs {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// UnregisterProviderSpec 注销由插件或赞助位动态注册的 Spec；内置官方 Spec 受保护不可注销。
+func UnregisterProviderSpec(id string) {
+	if isProtectedBuiltinSpecID(id) {
+		return
+	}
+	regMu.Lock()
+	if _, ok := registry[id]; ok {
+		delete(registry, id)
+		filtered := regOrder[:0:0]
+		for _, cur := range regOrder {
+			if cur != id {
+				filtered = append(filtered, cur)
+			}
+		}
+		regOrder = filtered
+		regMu.Unlock()
+		generation.Add(1)
+		return
+	}
+	regMu.Unlock()
+}
+
 // ProviderSpecByID is providerSpecById.
 func ProviderSpecByID(id string) *Spec {
 	regMu.RLock()

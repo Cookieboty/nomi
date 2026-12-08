@@ -41,6 +41,13 @@ func NewService(opts ServiceOptions) *Service { return &Service{opts: opts} }
 // OnChange：onChange(listener)
 func (s *Service) OnChange(l func()) func() { return s.opts.Store.OnChange(l) }
 
+// NotifyChanged 主动广播预设或状态变更事件。
+func (s *Service) NotifyChanged() {
+	if s.opts.Store != nil {
+		s.opts.Store.Notify()
+	}
+}
+
 // Presets：PROVIDER_PRESETS
 func (s *Service) Presets() []any {
 	out := []any{}

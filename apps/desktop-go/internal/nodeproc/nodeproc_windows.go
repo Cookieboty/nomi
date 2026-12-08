@@ -124,7 +124,6 @@ func QuoteArg(s string) string {
 }
 
 const createNoWindow = 0x08000000
-const detachedProcess = 0x00000008
 
 func setSysProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options) {
 	parts := make([]string, 0, len(args)+1)
@@ -139,9 +138,15 @@ func setSysProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options) 
 	}
 	attr := &syscall.SysProcAttr{CmdLine: strings.Join(parts, " "), HideWindow: true, CreationFlags: createNoWindow}
 	if o.Detached {
-		attr.CreationFlags |= detachedProcess | syscall.CREATE_NEW_PROCESS_GROUP
+		// Windows 上 CREATE_NO_WINDOW 与 DETACHED_PROCESS 互斥，不能叠加 DETACHED_PROCESS，
+		// 否则子进程（CLI）失去隐藏控制台，其调用的所有工具孙进程都会弹出可见终端窗口。
+		attr.CreationFlags |= syscall.CREATE_NEW_PROCESS_GROUP
 	}
 	cmd.SysProcAttr = attr
+}
+
+func setSyncProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options) {
+	setSysProcAttr(cmd, file, path, args, o)
 }
 
 func errnoOf(err error) int {
@@ -238,6 +243,18 @@ func killProcess(p *os.Process, signal string) error {
 		return syscall.TerminateProcess(h, 1)
 	}
 	return errors.New("ENOSYS")
+}
+
+func killSyncProcess(box *procbox.Box, cmd *exec.Cmd, signal string) error {
+	if box != nil {
+		if err := box.Terminate(); err == nil {
+			return nil
+		}
+	}
+	if cmd == nil || cmd.Process == nil {
+		return nil
+	}
+	return killProcess(cmd.Process, signal)
 }
 
 // KillPid = process.kill(pid, signal)。

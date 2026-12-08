@@ -25,7 +25,7 @@ describe('useSendQueue', () => {
     expect(result.current.items.map((i) => i.text)).toEqual(['一', '二']);
 
     rerender({ busy: false });
-    expect(sent).toEqual(['一']);
+    await act(async () => vi.waitFor(() => expect(sent).toEqual(['一'])));
     expect(result.current.items.map((i) => i.text)).toEqual(['二']);
     // 状态还没变忙碌时不会提前派发第二条
     rerender({ busy: false });
@@ -36,7 +36,7 @@ describe('useSendQueue', () => {
       release();
     });
     rerender({ busy: false });
-    expect(sent).toEqual(['一', '二']);
+    await act(async () => vi.waitFor(() => expect(sent).toEqual(['一', '二'])));
     expect(result.current.items.map((i) => i.text)).toEqual([]);
   });
 
@@ -54,7 +54,7 @@ describe('useSendQueue', () => {
     expect(result.current.items.map((i) => i.text)).toEqual([]);
   });
 
-  it('入队时冻结知识库意图：出队按原意图发送，普通消息不带 kb 标记（#37）', () => {
+  it('入队时冻结知识库意图：出队按原意图发送，普通消息不带 kb 标记（#37）', async () => {
     const send = vi.fn();
     const { result, rerender } = renderHook(({ busy }) => useSendQueue(busy, send), {
       initialProps: { busy: true },
@@ -65,9 +65,35 @@ describe('useSendQueue', () => {
     });
     expect(result.current.items.map((i) => i.text)).toEqual(['问知识库', '普通问题']);
     rerender({ busy: false });
-    expect(send).toHaveBeenNthCalledWith(1, '问知识库', { kb: true });
+    await act(async () =>
+      vi.waitFor(() => expect(send).toHaveBeenCalledWith('问知识库', { kb: true })),
+    );
     rerender({ busy: true });
     rerender({ busy: false });
-    expect(send).toHaveBeenNthCalledWith(2, '普通问题', undefined);
+    await act(async () =>
+      vi.waitFor(() => expect(send).toHaveBeenCalledWith('普通问题', undefined)),
+    );
+  });
+});
+
+describe('useSendQueue 越过旧行为（#502）', () => {
+  it('队列里已有待发项时新消息不越队：Enter 也按排队进，之后的插入排在它们后面', async () => {
+    const send = vi.fn();
+    const order: string[] = [];
+    const { result, rerender } = renderHook(({ busy }) => useSendQueue(busy, send), {
+      initialProps: { busy: true },
+    });
+    act(() => result.current.enqueue('先排的', { mode: 'queue' }));
+    act(() => result.current.enqueue('后说的'));
+    act(() => result.current.enqueue('最后说的'));
+    expect(result.current.items.map((i) => [i.text, i.mode])).toEqual([
+      ['先排的', 'queue'],
+      ['后说的', 'queue'],
+      ['最后说的', 'queue'],
+    ]);
+    rerender({ busy: false });
+    await act(async () => vi.waitFor(() => expect(order.length).toBe(0)));
+    await act(async () => vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1)));
+    expect(send).toHaveBeenNthCalledWith(1, '先排的', undefined);
   });
 });

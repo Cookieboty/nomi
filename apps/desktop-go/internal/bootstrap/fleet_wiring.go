@@ -35,7 +35,7 @@ func fleetHolding() bool {
 	return s != nil && s.Holding()
 }
 
-func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chats *airouter.Handlers, reg tools.Registry) func() {
+func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chats *airouter.Handlers, reg tools.Registry, bootReady func() bool) func() {
 	o := harnessOrch
 	// 调度策略：持续任务与委派的同时运行上限（装配时先设一次，之后换策略时马上再排一次队）
 	var policyLive atomic.Bool
@@ -192,7 +192,12 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 	codinghandlers.RegisterFleet(router, func() codinghandlers.Fleet { return s })
 	// 内存紧张时，agent 与后台 Nomi 的任务先排着；不再紧张时马上再排一次队
 	if ts != nil {
-		ts.Runtime.SetAdmit(s.Admit)
+		ts.Runtime.SetAdmit(func(t tasks.Task) bool {
+			if bootReady != nil && !bootReady() {
+				return false
+			}
+			return s.Admit(t)
+		})
 		ts.Runtime.SetHoldReason(s.HoldReason)
 		s.SetOnRelease(func() { go ts.Runtime.Tick() })
 	}

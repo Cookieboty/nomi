@@ -116,6 +116,12 @@ exports[`knowledge 契约 > 过程名 / kind / surfaces / dangerous 1`] = `
   "ext.skillsContext query *",
   "ext.migrateScan mutation *",
   "ext.migrateImport mutation *",
+  "ext.pluginCatalog query *",
+  "ext.pluginRefreshCatalog mutation *",
+  "ext.pluginInstall mutation *",
+  "ext.pluginImportLocal mutation *",
+  "ext.pluginToggle mutation *",
+  "ext.pluginUninstall mutation *",
 ]
 `;
 

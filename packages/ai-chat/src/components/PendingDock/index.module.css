@@ -234,3 +234,25 @@
   backdrop-filter: var(--cd-overlay-blur);
   -webkit-backdrop-filter: var(--cd-overlay-blur);
 }
+
+/* 可切换「插入 ↔ 排队」的标签：按钮也走 tag 外观，hover 才提示可点 */
+button.tag {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  color: inherit;
+}
+
+button.tag:hover {
+  color: var(--cd-color-text);
+}
+
+button.tag:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--cd-radius-xs);
+}

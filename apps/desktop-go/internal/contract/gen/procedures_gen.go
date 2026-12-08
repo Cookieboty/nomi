@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 555：mutation 398 / query 152 / stream 5
+// 合计 568：mutation 410 / query 153 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -147,6 +147,7 @@ var Procedures = []Procedure{
 	{Name: "conversations.runtimeSelect", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeSend", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeState", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "conversations.runtimeSteer", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeSwitch", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "conversations.runtimeUpdateMeta", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.setPointers", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -200,6 +201,12 @@ var Procedures = []Procedure{
 	{Name: "ext.mcpUpsert", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ext.migrateImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.migrateScan", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginCatalog", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginImportLocal", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginInstall", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginRefreshCatalog", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginToggle", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.pluginUninstall", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillGet", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillOpen", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -291,6 +298,7 @@ var Procedures = []Procedure{
 	{Name: "harness.tabCreate", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.tabEffort", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabLongContext", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.tabMarkUnread", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabMessages", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabModel", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabPermissionMode", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -302,10 +310,15 @@ var Procedures = []Procedure{
 	{Name: "harness.tabSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.tabSteer", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.tabs", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "harness.workspaceClipboardFiles", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceDelete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceDragOut", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceDragUrl", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceGitCheckout", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceReveal", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "harness.workspaceTrash", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.workspaceWrite", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "history.delete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "history.deleteTab", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -817,6 +830,7 @@ var ProcConversationsRuntimeRewind = CallSpec[ConversationsRuntimeRewindInputT, 
 var ProcConversationsRuntimeSelect = CallSpec[ConversationsRuntimeSelectInputT, ConversationsRuntimeSelectOutputT]{Name: "conversations.runtimeSelect"}
 var ProcConversationsRuntimeSend = CallSpec[ConversationsRuntimeSendInputT, ConversationsRuntimeSendOutputT]{Name: "conversations.runtimeSend"}
 var ProcConversationsRuntimeState = CallSpec[ConversationsRuntimeStateInputT, ConversationsRuntimeStateOutputT]{Name: "conversations.runtimeState"}
+var ProcConversationsRuntimeSteer = CallSpec[ConversationsRuntimeSteerInputT, ConversationsRuntimeSteerOutputT]{Name: "conversations.runtimeSteer"}
 var ProcConversationsRuntimeSwitch = CallSpec[ConversationsRuntimeSwitchInputT, ConversationsRuntimeSwitchOutputT]{Name: "conversations.runtimeSwitch"}
 var ProcConversationsRuntimeUpdateMeta = CallSpec[ConversationsRuntimeUpdateMetaInputT, ConversationsRuntimeUpdateMetaOutputT]{Name: "conversations.runtimeUpdateMeta"}
 var ProcConversationsSetPointers = CallSpec[ConversationsSetPointersInputT, ConversationsSetPointersOutputT]{Name: "conversations.setPointers"}
@@ -870,6 +884,12 @@ var ProcExtMcpToggle = CallSpec[ExtMcpToggleInputT, ExtMcpToggleOutputT]{Name: "
 var ProcExtMcpUpsert = CallSpec[ExtMcpUpsertInputT, ExtMcpUpsertOutputT]{Name: "ext.mcpUpsert"}
 var ProcExtMigrateImport = CallSpec[ExtMigrateImportInputT, ExtMigrateImportOutputT]{Name: "ext.migrateImport"}
 var ProcExtMigrateScan = CallSpec[ExtMigrateScanInputT, ExtMigrateScanOutputT]{Name: "ext.migrateScan"}
+var ProcExtPluginCatalog = CallSpec[ExtPluginCatalogInputT, ExtPluginCatalogOutputT]{Name: "ext.pluginCatalog"}
+var ProcExtPluginImportLocal = CallSpec[ExtPluginImportLocalInputT, ExtPluginImportLocalOutputT]{Name: "ext.pluginImportLocal"}
+var ProcExtPluginInstall = CallSpec[ExtPluginInstallInputT, ExtPluginInstallOutputT]{Name: "ext.pluginInstall"}
+var ProcExtPluginRefreshCatalog = CallSpec[ExtPluginRefreshCatalogInputT, ExtPluginRefreshCatalogOutputT]{Name: "ext.pluginRefreshCatalog"}
+var ProcExtPluginToggle = CallSpec[ExtPluginToggleInputT, ExtPluginToggleOutputT]{Name: "ext.pluginToggle"}
+var ProcExtPluginUninstall = CallSpec[ExtPluginUninstallInputT, ExtPluginUninstallOutputT]{Name: "ext.pluginUninstall"}
 var ProcExtSkillGet = CallSpec[ExtSkillGetInputT, ExtSkillGetOutputT]{Name: "ext.skillGet"}
 var ProcExtSkillImport = CallSpec[ExtSkillImportInputT, ExtSkillImportOutputT]{Name: "ext.skillImport"}
 var ProcExtSkillOpen = CallSpec[ExtSkillOpenInputT, ExtSkillOpenOutputT]{Name: "ext.skillOpen"}
@@ -961,6 +981,7 @@ var ProcHarnessTabContext = CallSpec[HarnessTabContextInputT, HarnessTabContextO
 var ProcHarnessTabCreate = CallSpec[HarnessTabCreateInputT, HarnessTabCreateOutputT]{Name: "harness.tabCreate"}
 var ProcHarnessTabEffort = CallSpec[HarnessTabEffortInputT, HarnessTabEffortOutputT]{Name: "harness.tabEffort"}
 var ProcHarnessTabLongContext = CallSpec[HarnessTabLongContextInputT, HarnessTabLongContextOutputT]{Name: "harness.tabLongContext"}
+var ProcHarnessTabMarkUnread = CallSpec[HarnessTabMarkUnreadInputT, HarnessTabMarkUnreadOutputT]{Name: "harness.tabMarkUnread"}
 var ProcHarnessTabMessages = CallSpec[HarnessTabMessagesInputT, HarnessTabMessagesOutputT]{Name: "harness.tabMessages"}
 var ProcHarnessTabModel = CallSpec[HarnessTabModelInputT, HarnessTabModelOutputT]{Name: "harness.tabModel"}
 var ProcHarnessTabPermissionMode = CallSpec[HarnessTabPermissionModeInputT, HarnessTabPermissionModeOutputT]{Name: "harness.tabPermissionMode"}
@@ -972,10 +993,15 @@ var ProcHarnessTabSend = CallSpec[HarnessTabSendInputT, HarnessTabSendOutputT]{N
 var ProcHarnessTabSource = CallSpec[HarnessTabSourceInputT, HarnessTabSourceOutputT]{Name: "harness.tabSource"}
 var ProcHarnessTabSteer = CallSpec[HarnessTabSteerInputT, HarnessTabSteerOutputT]{Name: "harness.tabSteer"}
 var ProcHarnessTabs = CallSpec[HarnessTabsInputT, HarnessTabsOutputT]{Name: "harness.tabs"}
+var ProcHarnessWorkspaceClipboardFiles = CallSpec[HarnessWorkspaceClipboardFilesInputT, HarnessWorkspaceClipboardFilesOutputT]{Name: "harness.workspaceClipboardFiles"}
 var ProcHarnessWorkspaceDelete = CallSpec[HarnessWorkspaceDeleteInputT, HarnessWorkspaceDeleteOutputT]{Name: "harness.workspaceDelete"}
+var ProcHarnessWorkspaceDragOut = CallSpec[HarnessWorkspaceDragOutInputT, HarnessWorkspaceDragOutOutputT]{Name: "harness.workspaceDragOut"}
+var ProcHarnessWorkspaceDragUrl = CallSpec[HarnessWorkspaceDragUrlInputT, HarnessWorkspaceDragUrlOutputT]{Name: "harness.workspaceDragUrl"}
 var ProcHarnessWorkspaceGitCheckout = CallSpec[HarnessWorkspaceGitCheckoutInputT, HarnessWorkspaceGitCheckoutOutputT]{Name: "harness.workspaceGitCheckout"}
 var ProcHarnessWorkspaceList = CallSpec[HarnessWorkspaceListInputT, HarnessWorkspaceListOutputT]{Name: "harness.workspaceList"}
 var ProcHarnessWorkspaceRead = CallSpec[HarnessWorkspaceReadInputT, HarnessWorkspaceReadOutputT]{Name: "harness.workspaceRead"}
+var ProcHarnessWorkspaceReveal = CallSpec[HarnessWorkspaceRevealInputT, HarnessWorkspaceRevealOutputT]{Name: "harness.workspaceReveal"}
+var ProcHarnessWorkspaceTrash = CallSpec[HarnessWorkspaceTrashInputT, HarnessWorkspaceTrashOutputT]{Name: "harness.workspaceTrash"}
 var ProcHarnessWorkspaceWrite = CallSpec[HarnessWorkspaceWriteInputT, HarnessWorkspaceWriteOutputT]{Name: "harness.workspaceWrite"}
 var ProcHistoryDelete = CallSpec[HistoryDeleteInputT, HistoryDeleteOutputT]{Name: "history.delete"}
 var ProcHistoryDeleteTab = CallSpec[HistoryDeleteTabInputT, HistoryDeleteTabOutputT]{Name: "history.deleteTab"}
@@ -1375,6 +1401,7 @@ var SpecNames = map[string]string{
 	"ProcConversationsRuntimeSelect":       "conversations.runtimeSelect",
 	"ProcConversationsRuntimeSend":         "conversations.runtimeSend",
 	"ProcConversationsRuntimeState":        "conversations.runtimeState",
+	"ProcConversationsRuntimeSteer":        "conversations.runtimeSteer",
 	"ProcConversationsRuntimeSwitch":       "conversations.runtimeSwitch",
 	"ProcConversationsRuntimeUpdateMeta":   "conversations.runtimeUpdateMeta",
 	"ProcConversationsSetPointers":         "conversations.setPointers",
@@ -1428,6 +1455,12 @@ var SpecNames = map[string]string{
 	"ProcExtMcpUpsert":                     "ext.mcpUpsert",
 	"ProcExtMigrateImport":                 "ext.migrateImport",
 	"ProcExtMigrateScan":                   "ext.migrateScan",
+	"ProcExtPluginCatalog":                 "ext.pluginCatalog",
+	"ProcExtPluginImportLocal":             "ext.pluginImportLocal",
+	"ProcExtPluginInstall":                 "ext.pluginInstall",
+	"ProcExtPluginRefreshCatalog":          "ext.pluginRefreshCatalog",
+	"ProcExtPluginToggle":                  "ext.pluginToggle",
+	"ProcExtPluginUninstall":               "ext.pluginUninstall",
 	"ProcExtSkillGet":                      "ext.skillGet",
 	"ProcExtSkillImport":                   "ext.skillImport",
 	"ProcExtSkillOpen":                     "ext.skillOpen",
@@ -1519,6 +1552,7 @@ var SpecNames = map[string]string{
 	"ProcHarnessTabCreate":                 "harness.tabCreate",
 	"ProcHarnessTabEffort":                 "harness.tabEffort",
 	"ProcHarnessTabLongContext":            "harness.tabLongContext",
+	"ProcHarnessTabMarkUnread":             "harness.tabMarkUnread",
 	"ProcHarnessTabMessages":               "harness.tabMessages",
 	"ProcHarnessTabModel":                  "harness.tabModel",
 	"ProcHarnessTabPermissionMode":         "harness.tabPermissionMode",
@@ -1530,10 +1564,15 @@ var SpecNames = map[string]string{
 	"ProcHarnessTabSource":                 "harness.tabSource",
 	"ProcHarnessTabSteer":                  "harness.tabSteer",
 	"ProcHarnessTabs":                      "harness.tabs",
+	"ProcHarnessWorkspaceClipboardFiles":   "harness.workspaceClipboardFiles",
 	"ProcHarnessWorkspaceDelete":           "harness.workspaceDelete",
+	"ProcHarnessWorkspaceDragOut":          "harness.workspaceDragOut",
+	"ProcHarnessWorkspaceDragUrl":          "harness.workspaceDragUrl",
 	"ProcHarnessWorkspaceGitCheckout":      "harness.workspaceGitCheckout",
 	"ProcHarnessWorkspaceList":             "harness.workspaceList",
 	"ProcHarnessWorkspaceRead":             "harness.workspaceRead",
+	"ProcHarnessWorkspaceReveal":           "harness.workspaceReveal",
+	"ProcHarnessWorkspaceTrash":            "harness.workspaceTrash",
 	"ProcHarnessWorkspaceWrite":            "harness.workspaceWrite",
 	"ProcHistoryDelete":                    "history.delete",
 	"ProcHistoryDeleteTab":                 "history.deleteTab",

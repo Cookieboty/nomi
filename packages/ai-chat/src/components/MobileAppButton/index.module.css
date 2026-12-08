@@ -117,11 +117,8 @@
   outline-offset: 2px;
 }
 
-.hint {
-  margin: 0;
-  font-size: var(--cd-font-size-xs);
-  color: var(--cd-color-text-subtle);
-  line-height: 1.35;
+.settingsBtn {
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
