@@ -457,7 +457,7 @@
 /* ---------- 区块头部 ---------- */
 .sp-head {
   max-width: 42em;
-  margin-bottom: 34px;
+  margin-bottom: 28px;
 }
 
 .sp-head .h2 {
@@ -760,84 +760,7 @@
   line-height: 1.65;
 }
 
-/* ---------- 如何上墙 3 步工程管线 ---------- */
-.sp-steps {
-  position: relative;
-  display: grid;
-  gap: 16px;
-}
-
-@media (min-width: 800px) {
-  .sp-steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .sp-steps::before {
-    content: "";
-    position: absolute;
-    left: 16%;
-    right: 16%;
-    top: 34px;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      rgba(251, 148, 102, 0.12),
-      rgba(251, 148, 102, 0.52) 50%,
-      rgba(251, 148, 102, 0.12)
-    );
-    pointer-events: none;
-    z-index: 0;
-  }
-}
-
-.sp-step-card {
-  z-index: 1;
-  background: rgba(34, 28, 24, 0.9);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 22px 22px 24px;
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-
-.sp-step-card:hover {
-  border-color: var(--line-warm);
-  transform: translateY(-2px);
-}
-
-.sp-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line-warm);
-  border-radius: 999px;
-  background: var(--orange-soft);
-  color: var(--accent);
-  font: 650 11.5px/1 var(--mono);
-  letter-spacing: 0.05em;
-}
-
-.sp-step-card h3 {
-  margin: 14px 0 0;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.sp-step-card p {
-  margin: 10px 0 0;
-  color: var(--ink-2);
-  font-size: 14.5px;
-  line-height: 1.65;
-}
-
 /* ---------- 加入致谢墙终端横幅 ---------- */
-.sp-join-section {
-  padding-top: 0;
-}
-
 .sp-join {
   display: grid;
   gap: 24px;
@@ -881,37 +804,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-/* ---------- FAQ 精密编号增强 ---------- */
-.sp-faq-list {
-  counter-reset: sp-faq;
-}
-
-.sp-faq-list .faq-item {
-  position: relative;
-  counter-increment: sp-faq;
-}
-
-.sp-faq-list .faq-item[open] {
-  box-shadow: inset 3px 0 0 var(--orange);
-}
-
-.sp-faq-list .faq-item summary::before {
-  content: "0" counter(sp-faq);
-  flex: none;
-  color: var(--accent);
-  font: 600 12.5px/1 var(--mono);
-  letter-spacing: 0.04em;
-  opacity: 0.88;
-}
-
-.sp-faq-list .faq-item summary {
-  justify-content: flex-start;
-}
-
-.sp-faq-list .faq-item summary::after {
-  margin-left: auto;
 }
 
 /* ---------- 微信赞赏码放大灯箱 ---------- */
@@ -1016,7 +908,6 @@
   .sp-ext,
   .sp-person,
   .sp-use,
-  .sp-step-card,
   .sp-qr-modal {
     transition: none !important;
   }
