@@ -406,6 +406,11 @@ func (s *Service) gatewayConfig(st *Store) *config.GatewayConfig {
 }
 
 func (s *Service) nomiPick(role string) *nomiPicked {
+	p, _ := s.nomiPickWithReason(role)
+	return p
+}
+
+func (s *Service) nomiPickWithReason(role string) (*nomiPicked, string) {
 	// 锁外读（#195）：分配与运行配置取自同一个已发布快照，不与 setAssignment / resetToken 并发读写 map
 	st := s.Store.View()
 	ms := asObj(objGet(st.Snapshot(), "clients", "nomi", "models"))
@@ -420,7 +425,7 @@ func (s *Service) nomiPick(role string) *nomiPicked {
 		}
 	}
 	if main == "" {
-		return nil
+		return nil, "Nomi 网关：当前尚未给 Nomi 分配可用模型，请在设置中选择模型"
 	}
 	ref := ""
 	switch role {
@@ -438,9 +443,12 @@ func (s *Service) nomiPick(role string) *nomiPicked {
 	if ref == "" {
 		ref = main
 	}
-	picked := route.PreferredWire(cfg, "nomi", ref)
+	picked, reason := route.PreferredWireWithReason(cfg, "nomi", ref)
 	if picked == nil || len(picked.Upstreams) == 0 {
-		return nil
+		if reason == "" {
+			reason = "Nomi 网关：模型 `" + ref + "` 当前没有可用的上游通道"
+		}
+		return nil, reason
 	}
 	recv := picked.Upstreams[0]
 	for _, up := range picked.Upstreams {
@@ -449,15 +457,32 @@ func (s *Service) nomiPick(role string) *nomiPicked {
 			break
 		}
 	}
-	return &nomiPicked{picked, recv}
+	return &nomiPicked{picked, recv}, ""
 }
 
-// NomiRoute = nomiRoute(role)：网关没在运行或没配模型时 nil
-func (s *Service) NomiRoute(role string) *NomiRoute {
+// NomiRouteWithReason = nomiRoute(role)：不可用或没配模型时返回 nil 与具体失败原因，并记录诊断日志
+func (s *Service) NomiRouteWithReason(role string) (*NomiRoute, string) {
 	ep := s.address("nomi", false)
-	picked := s.nomiPick(role)
-	if ep == nil || picked == nil {
-		return nil
+	if ep == nil {
+		var reason string
+		if token, ok := s.Store.View().ClientToken("nomi"); !ok || token == "" {
+			reason = "Nomi 网关：本地客户端令牌缺失或无法解密，请重新配置或重启应用"
+		} else if st := s.rt.proc.GetStatus(); st.State == "failed" && st.Error != "" {
+			reason = "Nomi 网关启动失败：" + st.Error
+		} else {
+			reason = i18n.T("electron.common.ai-service-not-ready")
+		}
+		if s.logger != nil {
+			s.logger.Warn("nomiRoute unavailable", role+": "+reason)
+		}
+		return nil, reason
+	}
+	picked, reason := s.nomiPickWithReason(role)
+	if picked == nil {
+		if s.logger != nil {
+			s.logger.Warn("nomiRoute pick failed", role+": "+reason)
+		}
+		return nil, reason
 	}
 	r := &NomiRoute{Token: ep.Token, Model: picked.PublicModel, ReceiverID: picked.receiver.ProviderID,
 		ReceiverBaseURL: picked.receiver.URL, Client: s.rt.httpc}
@@ -469,6 +494,12 @@ func (s *Service) NomiRoute(role string) *NomiRoute {
 	default:
 		r.BaseURL, r.Protocol = ep.URL+"/v1", "openai-chat"
 	}
+	return r, ""
+}
+
+// NomiRoute = nomiRoute(role)：网关没在运行或没配模型时 nil
+func (s *Service) NomiRoute(role string) *NomiRoute {
+	r, _ := s.NomiRouteWithReason(role)
 	return r
 }
 

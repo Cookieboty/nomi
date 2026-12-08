@@ -95,6 +95,16 @@ type gw struct{ r *GatewayResolution }
 
 func (g gw) Resolve(string) *GatewayResolution { return g.r }
 
+type gwWithReason struct {
+	r      *GatewayResolution
+	reason string
+}
+
+func (g gwWithReason) Resolve(string) *GatewayResolution { return g.r }
+func (g gwWithReason) ResolveWithReason(string) (*GatewayResolution, string) {
+	return g.r, g.reason
+}
+
 func TestResolveOrder(t *testing.T) {
 	env1, env2 := &fakeProv{id: "e1"}, &fakeProv{id: "e2"}
 	r := NewRoutedLLMRegistry(RoutedRegistryOptions{EnvProviders: []blm.LLMProvider{env1, env2}})
@@ -127,5 +137,18 @@ func TestResolveOrder(t *testing.T) {
 	r4.ResolveProvider("chat")
 	if built != 2 {
 		t.Fatalf("sig change must rebuild: %d", built)
+	}
+	if r.HasGateway() {
+		t.Fatal("r without Gateway must report HasGateway()=false")
+	}
+	r5 := NewRoutedLLMRegistry(RoutedRegistryOptions{
+		EnvProviders: []blm.LLMProvider{env1},
+		Gateway:      gwWithReason{reason: "Nomi 网关：供应商「Amux AI」已停用"},
+	})
+	if !r5.HasGateway() {
+		t.Fatal("r5 with Gateway must report HasGateway()=true")
+	}
+	if got, reason := r5.ResolveProviderWithReason("chat"); got != nil || reason != "Nomi 网关：供应商「Amux AI」已停用" {
+		t.Fatalf("ResolveProviderWithReason got=%v reason=%q", got, reason)
 	}
 }

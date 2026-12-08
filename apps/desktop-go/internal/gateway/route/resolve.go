@@ -440,16 +440,16 @@ type Preferred struct {
 	Upstreams         []Upstream
 }
 
-// PreferredWire is preferredWire (nil = null).
-func PreferredWire(cfg *config.GatewayConfig, client, ref string) *Preferred {
+// PreferredWireWithReason 与 PreferredWire 相同，但失败时额外返回人类可读的路由拒绝原因。
+func PreferredWireWithReason(cfg *config.GatewayConfig, client, ref string) (*Preferred, string) {
 	r := ResolveCandidates(cfg, client, ref, "", nil)
 	if !r.OK {
-		return nil
+		return nil, r.Message
 	}
 	c := r.Candidates[0]
 	routed := ResolveCandidates(cfg, client, ref, c.Wire, nil)
 	if !routed.OK {
-		return nil
+		return nil, routed.Message
 	}
 	ups := []Upstream{}
 	add := func(x *cand.Candidate, url string) {
@@ -469,5 +469,11 @@ func PreferredWire(cfg *config.GatewayConfig, client, ref string) *Preferred {
 			}
 		}
 	}
-	return &Preferred{Wire: c.Wire, PublicModel: c.PublicModel, Upstreams: ups}
+	return &Preferred{Wire: c.Wire, PublicModel: c.PublicModel, Upstreams: ups}, ""
+}
+
+// PreferredWire is preferredWire (nil = null).
+func PreferredWire(cfg *config.GatewayConfig, client, ref string) *Preferred {
+	p, _ := PreferredWireWithReason(cfg, client, ref)
+	return p
 }
