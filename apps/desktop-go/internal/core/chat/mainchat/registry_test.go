@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"slices"
@@ -377,5 +378,77 @@ func TestManagedLongContextSwitchAndReset(t *testing.T) {
 	}
 	if got := r.ConfigFor("c-lc", "claude").LongContext; got != nil {
 		t.Fatalf("expected LongContext=nil after default reset, got %v", *got)
+	}
+}
+
+func TestReopenRestoresLongContextIdentity(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	s := convstore.New(t.TempDir())
+	if _, err := s.Put(json.RawMessage(`{"id":"c-reopen-lc","backend":"nomi","longContext":{"model":"p/m1","on":true,"tokens":1048576}}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	register := func(r *Registry) {
+		r.Register("claude", func(id string) (cr.Target, error) {
+			cfg := r.ConfigFor(id, "claude")
+			lc := "default"
+			if cfg.LongContext != nil {
+				if *cfg.LongContext {
+					lc = "on"
+				} else {
+					lc = "off"
+				}
+			}
+			if cfg.ContextLimit != nil && *cfg.ContextLimit > 0 {
+				lc = fmt.Sprintf("%s:%.0f", lc, *cfg.ContextLimit)
+			}
+			return cr.Target{
+				Runtime: &modeStubRuntime{modes: []string{"ask"}},
+				Identity: cr.NativeIdentity{
+					DriverID: "claude", Transport: "fake", DriverVersion: "1", ResumeProtocol: "none",
+					Executable: "claude", Source: cfg.Source, ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws",
+					ConfigGen: 1, LaunchFingerprint: "lc:" + lc,
+				},
+				Env: cr.CompatibilityKey{Model: cfg.Model, PermissionMode: "ask"},
+			}, nil
+		})
+	}
+	r1 := New(s, nil)
+	register(r1)
+	if err := r1.AdoptWithOptions("c-reopen-lc", "claude", true, SwitchOptions{Source: "thirdParty", Model: "p/m1"}); err != nil {
+		t.Fatal(err)
+	}
+	limit := 1048576.0
+	if _, err := r1.Switch(context.Background(), "c-reopen-lc", SwitchOptions{
+		Backend: "claude", LongContext: "on", ContextLimit: &limit, Confirm: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r1.Close()
+
+	// 模拟重启：新的 Registry 从同一份托管存储打开会话，配置应还原成持久化时的样子。
+	r2 := New(s, nil)
+	defer r2.Close()
+	register(r2)
+	a, err := r2.get("c-reopen-lc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := r2.ConfigFor("c-reopen-lc", "claude")
+	if cfg.LongContext == nil || !*cfg.LongContext {
+		t.Fatalf("LongContext not restored: %+v", cfg)
+	}
+	if cfg.ContextLimit == nil || *cfg.ContextLimit != limit {
+		t.Fatalf("ContextLimit not restored: %+v", cfg)
+	}
+	// Send 的守卫：目标身份必须与持久化的选择一致（修复前这里会不匹配）。
+	cp := a.session.Checkpoint()
+	t2, err := r2.target("c-reopen-lc", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp.Selected.Identity.Key(cp.Selected.Env) != t2.Identity.Key(t2.Env) {
+		t.Fatalf("identity mismatch after reopen: selected=%s target=%s", cp.Selected.Identity.Key(cp.Selected.Env), t2.Identity.Key(t2.Env))
 	}
 }

@@ -46,6 +46,16 @@ function isRequestTooLargeError(err: unknown): boolean {
   );
 }
 
+function isRuntimeUnresolvedError(err: unknown): boolean {
+  const code = errorCodeOf(err);
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'RUNTIME_UNRESOLVED' ||
+    msg.includes('RUNTIME_UNRESOLVED') ||
+    msg.includes('binding state unknown')
+  );
+}
+
 export function formatManagedRuntimeError(err: unknown): string {
   const code = errorCodeOf(err);
   const msg = err instanceof Error ? err.message : String(err);
@@ -57,6 +67,9 @@ export function formatManagedRuntimeError(err: unknown): string {
   }
   if (code === 'RUNTIME_UNAVAILABLE' || msg.includes('RUNTIME_UNAVAILABLE')) {
     return t('ui.chat-settings.managed-error-unavailable');
+  }
+  if (isRuntimeUnresolvedError(err)) {
+    return t('ui.chat-settings.managed-error-unresolved');
   }
   if (isRequestTooLargeError(err)) {
     const m = RUNTIME_BUDGET_RE.exec(msg);
@@ -83,6 +96,13 @@ export function wrapManagedSendError(err: unknown): Error {
       hint: 'dismiss',
       cause: err,
     });
+  }
+  if (isRuntimeUnresolvedError(err)) {
+    return new SDKError(
+      SDKErrorCodes.E_RUNTIME_UNRESOLVED,
+      t('ui.chat-settings.managed-error-unresolved'),
+      { retryable: false, hint: 'dismiss', cause: err },
+    );
   }
   return err instanceof Error ? err : new Error(String(err));
 }
