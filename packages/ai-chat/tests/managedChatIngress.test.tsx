@@ -4,10 +4,9 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { api } from '../src/services/api';
-
 import { AiChatContextProvider, useAiChat, type AiChatState } from '../src/contexts/AiChatContext';
 import { useChatSends } from '../src/contexts/useChatSends';
+import { api } from '../src/services/api';
 import type { ChatMessage } from '../src/types/chat';
 import type { IPCClient } from '../src/types/ipc';
 
@@ -115,6 +114,7 @@ it('forwards encoded image attachments when active managed backend advertises at
     {
       images: ['data:image/png;base64,iVBOR'],
       messageId: expect.any(String),
+      onWindowMeta: expect.any(Function),
     },
   );
   expect(f.dispatch.mock.calls.filter(([a]) => a.type === 'SET_ERROR' && a.payload)).toHaveLength(
@@ -212,6 +212,7 @@ it('immediately renders optimistic user message before managed runtime responds 
     type: 'SET_MESSAGES',
     payload: canonical,
     convoId: 'c',
+    hasEarlier: false,
   });
 
   await act(async () => {
@@ -374,6 +375,7 @@ it.each(['sendMessage', 'sendStreamMessage'] as const)(
       type: 'SET_MESSAGES',
       convoId: 'c',
       payload: [canonical],
+      hasEarlier: false,
     });
   },
 );
@@ -491,6 +493,7 @@ it('resendManagedMessage rewinds via managed ingress without writing legacy stor
     type: 'SET_MESSAGES',
     payload: [keptFirst, keptReply],
     convoId: 'c',
+    hasEarlier: false,
   });
   expect(messageSets[1]).toMatchObject({
     type: 'SET_MESSAGES',
@@ -634,7 +637,7 @@ it('AiChatContext resendFrom routes managed edit and regenerate through managed 
   });
   expect(storeSetMessagesForbidden).not.toHaveBeenCalled();
   expect(sendStreamForbidden).not.toHaveBeenCalled();
-  expect(rewindManagedConversation).toHaveBeenCalledWith('c_managed', 'u2');
+  expect(rewindManagedConversation).toHaveBeenCalledWith('c_managed', 'u2', expect.any(Function));
   expect(sendManagedConversation).toHaveBeenCalledWith(
     'c_managed',
     '翻译成英文',
@@ -654,7 +657,11 @@ it('AiChatContext resendFrom routes managed edit and regenerate through managed 
   await act(async () => {
     await api.actions.resendFrom(latestUserId);
   });
-  expect(rewindManagedConversation).toHaveBeenLastCalledWith('c_managed', latestUserId);
+  expect(rewindManagedConversation).toHaveBeenLastCalledWith(
+    'c_managed',
+    latestUserId,
+    expect.any(Function),
+  );
   expect(api.state.messages.map((m) => m.content)).toEqual([
     'first',
     'reply1',
