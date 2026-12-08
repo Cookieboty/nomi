@@ -11,7 +11,9 @@ import { splitFileAttachments } from '../fileAttachments';
 import {
   boundDisplayMessages,
   DISPLAY_SESSION_LIMIT,
+  fitDisplayMessages,
   slimChatMessageForDisplay,
+  slimChatMessagesForDisplay,
 } from './displayBounds';
 import type { ConversationMessageCache } from './messageCache';
 import {
@@ -112,16 +114,26 @@ export class ConversationMessageSync {
     this.earlier.delete(id);
   }
 
+  /** 允许外部同步（如托管主对话窗口分页返回）更新 earlier 标记 */
+  setEarlier(id: string, value: boolean): void {
+    this.earlier.set(id, value);
+  }
+
   /**
-   * 向上翻页：按当前缓存首条 beforeId 再向内核取一页 display 消息并拼到前面。
-   * 没有 earlier 或缓存空时直接返回已有消息。
+   * 向上翻页：按当前缓存首条 beforeId（或显式游标）再向内核取一页 display 消息并拼到前面。
+   * 没有 earlier 且未传入显式游标时直接返回已有消息。
    */
-  loadEarlier(id: string): Promise<ChatMessage[]> {
+  loadEarlier(
+    id: string,
+    opts?: { beforeId?: string; currentMessages?: readonly ChatMessage[] },
+  ): Promise<ChatMessage[]> {
     if (!id || !this.host.kernel) return Promise.resolve(this.host.getMessages(id));
-    if (!this.hasEarlier(id)) return Promise.resolve(this.host.getMessages(id));
+    if (!this.hasEarlier(id) && !opts?.beforeId) {
+      return Promise.resolve(this.host.getMessages(id));
+    }
     const inflight = this.earlierLoads.get(id);
     if (inflight) return inflight;
-    const p = this.fetchEarlier(id).finally(() => this.earlierLoads.delete(id));
+    const p = this.fetchEarlier(id, opts).finally(() => this.earlierLoads.delete(id));
     this.earlierLoads.set(id, p);
     return p;
   }
@@ -226,10 +238,10 @@ export class ConversationMessageSync {
           maxCount: Math.min(DISPLAY_SESSION_LIMIT, maxMessages),
         })
       : { messages: forKernel, dropped: 0, slimmed: false };
-    if (bounded.dropped > 0) this.earlier.set(id, true);
+    this.earlier.set(id, bounded.dropped > 0);
     const forDisplay = bounded.messages;
     this.host.cache.remember(id, forDisplay, approxChars(forDisplay));
-    this.host.setCount(id, Math.max(forKernel.length, this.host.getCount(id)));
+    this.host.setCount(id, forKernel.length);
     const preview = this.host.updatePreview(id, forDisplay);
     const meta = updateMeta ? this.host.touchMeta(id) : this.host.getMeta(id);
     this.bump(id);
@@ -242,17 +254,29 @@ export class ConversationMessageSync {
     });
   }
 
+  private async loadFullForMutation(id: string): Promise<ChatMessage[] | undefined> {
+    if (!this.host.kernel) return this.host.cache.peek(id) ?? this.host.getMessages(id);
+    try {
+      return await this.loadFull(id);
+    } catch {
+      return undefined;
+    }
+  }
+
   async upsert(message: ChatMessage, id: string): Promise<void> {
     this.host.assertWritable(id);
     const cached = await this.cachedOrLoaded(id);
     if (!this.host.getMeta(id)) return;
     // id 与角色都相同才算同一条（id 取自时间戳，相邻两条的 id 偶尔会撞上）
     const same = (m: ChatMessage) => m.id === message.id && m.role === message.role;
-    if (cached?.some(same)) {
-      this.writeReplace(id, [...cached.filter((m) => !same(m)), message], true);
+    if (!cached?.some(same)) {
+      this.writeAppend(message, id, false);
       return;
     }
-    this.writeAppend(message, id, false);
+    // 有内核时必须先拉完整历史再做整份 replace，避免用瘦身/截断后的缓存覆盖掉 steps 与更早历史。
+    const base = this.host.kernel ? await this.loadFullForMutation(id) : cached;
+    if (!base || !this.host.getMeta(id)) return;
+    this.writeReplace(id, [...base.filter((m) => !same(m)), message], true);
   }
 
   async upsertAfter(message: ChatMessage, id: string, afterId?: string): Promise<void> {
@@ -260,16 +284,35 @@ export class ConversationMessageSync {
     const cached = await this.cachedOrLoaded(id);
     if (!cached || !this.host.getMeta(id)) return;
     const plan = computeUpsertAfter(cached, message, afterId);
-    if (plan.mode === 'append') this.writeAppend(message, id, true);
-    else this.writeReplace(id, plan.messages, false);
+    if (plan.mode === 'append') {
+      this.writeAppend(message, id, true);
+      return;
+    }
+    if (!this.host.kernel) {
+      this.writeReplace(id, plan.messages, false);
+      return;
+    }
+    const full = await this.loadFullForMutation(id);
+    if (!full || !this.host.getMeta(id)) return;
+    const fullPlan = computeUpsertAfter(full, message, afterId);
+    if (fullPlan.mode === 'append') this.writeAppend(message, id, true);
+    else this.writeReplace(id, fullPlan.messages, false);
   }
 
   async removeMessage(messageId: string, id: string): Promise<void> {
     this.host.assertWritable(id);
     const cached = await this.cachedOrLoaded(id);
     if (!cached || !this.host.getMeta(id)) return;
-    const next = cached.filter((m) => m.id !== messageId);
-    if (next.length === cached.length) return;
+    if (!this.host.kernel) {
+      const next = cached.filter((m) => m.id !== messageId);
+      if (next.length !== cached.length) this.writeReplace(id, next, false);
+      return;
+    }
+    if (!this.hasEarlier(id) && !cached.some((m) => m.id === messageId)) return;
+    const full = await this.loadFullForMutation(id);
+    if (!full || !this.host.getMeta(id)) return;
+    const next = full.filter((m) => m.id !== messageId);
+    if (next.length === full.length) return;
     this.writeReplace(id, next, false);
   }
 
@@ -315,41 +358,53 @@ export class ConversationMessageSync {
     }
   }
 
-  private async fetchEarlier(id: string): Promise<ChatMessage[]> {
+  private async fetchEarlier(
+    id: string,
+    opts?: { beforeId?: string; currentMessages?: readonly ChatMessage[] },
+  ): Promise<ChatMessage[]> {
     const kernel = this.host.kernel!;
     await this.host.queue.flush();
-    const cached = this.host.cache.peek(id) ?? [];
-    const first = cached[0];
-    if (!first) {
+    const cached = this.host.cache.peek(id);
+    const base =
+      opts?.currentMessages?.length &&
+      (!cached?.length || (opts.beforeId && cached[0]?.id !== opts.beforeId))
+        ? slimChatMessagesForDisplay(opts.currentMessages)
+        : (cached ?? []);
+    const cursorId = opts?.beforeId || base[0]?.id;
+    if (!cursorId) {
       this.earlier.set(id, false);
-      return this.host.getMessages(id);
+      return base;
     }
     const maxMessages = this.host.getMaxMessages();
     const r = await kernel.messages(id, {
       limit: Math.min(DISPLAY_PAGE_LIMIT, maxMessages),
-      beforeId: first.id,
+      beforeId: cursorId,
       view: 'display',
       maxBytes: DISPLAY_MAX_BYTES,
     });
     if (!this.host.getMeta(id)) return [];
     const earlier = r.messages;
-    this.earlier.set(id, Boolean(r.more || r.truncated));
     if (earlier.length === 0) {
       this.earlier.set(id, false);
-      return this.host.cache.touch(id, cached);
+      return cached ? this.host.cache.touch(id, base) : base;
     }
     // 去重后拼到前面（游标偶发重叠）
-    const seen = new Set(cached.map((m) => m.id));
+    const seen = new Set(base.map((m) => m.id));
     const prepend = earlier.filter((m) => !seen.has(m.id));
-    const merged = [...prepend, ...cached];
-    // 向上翻页允许暂时超过会话窗口，但必须落在字节预算内；超出仍裁尾部之前的
-    const bounded = boundDisplayMessages(merged, {
-      maxCount: Math.max(merged.length, DISPLAY_PAGE_LIMIT),
-      maxBytes: DISPLAY_MAX_BYTES * 2,
+    if (prepend.length === 0) {
+      this.earlier.set(id, false);
+      return cached ? this.host.cache.touch(id, base) : base;
+    }
+    const merged = [...prepend, ...base];
+    const capped = merged.slice(-maxMessages);
+    // 向上翻页允许超出首屏单页预算；设较高渲染硬上限，且避免把刚拉回的 prepend 裁光导致死循环
+    const fitted = fitDisplayMessages(capped, {
+      maxCount: capped.length,
+      maxBytes: DISPLAY_MAX_BYTES * 4,
     });
-    // 用户主动往上翻：保留本次拼上的结果；若字节裁掉头部则 earlier 仍为 true
-    const next = bounded.dropped ? bounded.messages : merged.slice(-maxMessages);
-    if (bounded.dropped > 0) this.earlier.set(id, true);
+    const next = fitted.messages;
+    const stalledAtCursor = next[0]?.id === cursorId;
+    this.earlier.set(id, stalledAtCursor ? false : Boolean(r.more || r.truncated));
     this.host.cache.remember(id, next, approxChars(next));
     if (typeof r.total === 'number') this.host.setCount(id, r.total);
     return next;

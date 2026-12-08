@@ -433,13 +433,24 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     };
     resetEager = eagerCount !== INITIAL_RENDER || extra !== 0;
   } else {
+    const shiftedIdx =
+      windowAnchor.floorId !== null ? messages.findIndex((m) => m.id === windowAnchor.floorId) : -1;
+    const prepended = shiftedIdx > windowAnchor.floor;
     const truncated =
-      messages.length < windowAnchor.len ||
-      (windowAnchor.floorId !== null && messages[windowAnchor.floor]?.id !== windowAnchor.floorId);
-    const nextFloor = truncated ? snappedRawFull : Math.min(windowAnchor.floor, snappedRawFull);
+      !prepended &&
+      (messages.length < windowAnchor.len ||
+        (windowAnchor.floorId !== null &&
+          messages[windowAnchor.floor]?.id !== windowAnchor.floorId));
+    const nextFloor = prepended
+      ? windowAnchor.floor === 0
+        ? 0
+        : Math.min(shiftedIdx, snappedRawFull)
+      : truncated
+        ? snappedRawFull
+        : Math.min(windowAnchor.floor, snappedRawFull);
     const reachedFloor =
       snapStartToTurn(messages, Math.max(nextFloor, messages.length - eagerCount)) <= nextFloor;
-    const nextStaged = truncated ? true : windowAnchor.staged || reachedFloor;
+    const nextStaged = prepended || truncated ? true : windowAnchor.staged || reachedFloor;
     const nextFloorId = messages[nextFloor]?.id ?? null;
     if (
       nextFloor !== windowAnchor.floor ||
@@ -520,6 +531,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   const anchorRef = useRef<ScrollAnchor | null>(null);
   const topSentinelRef = useRef<HTMLButtonElement | null>(null);
   const prevStartRef = useRef(start);
+  const firstMessageId = messages[0]?.id ?? null;
+  const messageCount = messages.length;
+  const prevFirstIdRef = useRef<string | null>(firstMessageId);
   const loadingEarlierRef = useRef(false);
   const [visibleTurns, setVisibleTurns] = useState<ReadonlySet<number>>(new Set());
   const [pendingTurn, setPendingTurn] = useState<number | null>(null);
@@ -611,10 +625,13 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     }
     // 已到缓存顶：向内核再取更早一页
     if (!hasEarlier || !onFetchEarlier) return;
+    const beforeFirstId = prevFirstIdRef.current;
     anchorRef.current = followRef.current ? null : captureScrollAnchor(scroller);
     loadingEarlierRef.current = true;
     void Promise.resolve(onFetchEarlier()).finally(() => {
-      loadingEarlierRef.current = false;
+      if (prevFirstIdRef.current === beforeFirstId) {
+        loadingEarlierRef.current = false;
+      }
     });
   }, [start, hasEarlier, onFetchEarlier]);
 
@@ -711,25 +728,42 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
   // 顶部窗口向前扩开（分批补齐或自动/手动加载更早消息）后保持阅读位置或同步贴底
   useLayoutEffect(() => {
     const prevStart = prevStartRef.current;
+    const prevFirstId = prevFirstIdRef.current;
+    const prepended =
+      prevFirstId !== null &&
+      firstMessageId !== prevFirstId &&
+      messages.some((m, idx) => idx > 0 && m.id === prevFirstId);
     prevStartRef.current = start;
+    prevFirstIdRef.current = firstMessageId;
     const el = scrollRef.current;
     const anchor = anchorRef.current;
     anchorRef.current = null;
     loadingEarlierRef.current = false;
-    if (!el || start >= prevStart) return;
+    if (!el || (start >= prevStart && !prepended)) return;
     if (followRef.current) {
       scrollToBottom();
       return;
     }
     if (!anchor) return;
     let adjusted = false;
-    if (anchor.turnIndex !== null) {
-      const target = el.querySelector<HTMLElement>(
+    let target: HTMLElement | null = null;
+    if (anchor.turnKey) {
+      for (const node of el.querySelectorAll<HTMLElement>('[data-testid="conv-turn"]')) {
+        if (node.dataset.turnKey === anchor.turnKey) {
+          target = node;
+          break;
+        }
+      }
+    }
+    if (!target && anchor.turnIndex !== null) {
+      target = el.querySelector<HTMLElement>(
         `[data-testid="conv-turn"][data-turn-index="${anchor.turnIndex}"]`,
       );
+    }
+    if (target) {
       const box = el.getBoundingClientRect();
-      const rect = target?.getBoundingClientRect();
-      if (rect && rect.height > 0) {
+      const rect = target.getBoundingClientRect();
+      if (rect.height > 0) {
         const delta = rect.top - box.top - anchor.offsetTop;
         if (Math.abs(delta) > 0.5) el.scrollTop += delta;
         adjusted = true;
@@ -742,7 +776,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
     lastTopRef.current = el.scrollTop;
     lastScrollHeightRef.current = el.scrollHeight;
     lastClientHeightRef.current = el.clientHeight;
-  }, [start, extra, scrollToBottom]);
+  }, [start, extra, firstMessageId, messageCount, scrollToBottom, messages]);
 
   // 滚轮 / 触控板往上：立即停止跟随（不等 scroll 事件，避免同一帧里的增长又把视口拉回底部）
   const onWheel = useCallback((e: React.WheelEvent) => {
@@ -952,7 +986,8 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
           data-testid="conv-scroll"
         >
           <div className={styles.inner} ref={innerRef}>
-            {start > 0 && start === fullStart && (
+            {((start > 0 && start === fullStart) ||
+              (start === 0 && start === fullStart && hasEarlier)) && (
               <button
                 ref={topSentinelRef}
                 type="button"
@@ -963,7 +998,9 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
                 }}
               >
                 <Icon icon={ChevronsUp} size={14} />
-                {t('ui.usage-tools.show-earlier-messages', start)}
+                {start > 0
+                  ? t('ui.usage-tools.show-earlier-messages', start)
+                  : t('ui.usage-tools.load-earlier-messages')}
               </button>
             )}
             {start === 0 && renderCards(cardPlan.head)}
@@ -978,6 +1015,7 @@ const ConversationInner: React.FC<ConversationViewProps> = ({
                   }
                   data-testid="conv-turn"
                   data-turn-index={allTurnIndexByMessage.get(turn.messages[0]?.id ?? turn.key) ?? i}
+                  data-turn-key={turn.key}
                 >
                   {turn.messages.map((m) => (
                     <React.Fragment key={m.id}>

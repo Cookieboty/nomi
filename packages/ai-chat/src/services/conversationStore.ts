@@ -115,6 +115,7 @@ export class ConversationStore {
         getMeta: (id) => this.get(id),
         getCachedMessages: (id) => this.cache.peek(id),
         getPreview: (id) => this.previews[id],
+        getMaxMessages: () => this.maxMessages,
         onManagedWriteError: (id) => {
           this.managed.add(id);
           this.cache.forget(id);
@@ -366,10 +367,18 @@ export class ConversationStore {
     return !!id && this.sync.hasEarlier(id);
   }
 
+  /** 同步托管会话窗口返回的 hasEarlier 状态 */
+  setEarlierHint(id: string | undefined, value: boolean): void {
+    if (id) this.sync.setEarlier(id, value);
+  }
+
   /** 向上翻页：向内核再取更早一页 display 消息并拼进缓存 */
-  loadEarlierMessages(id: string | undefined = this.currentId()): Promise<ChatMessage[]> {
+  loadEarlierMessages(
+    id: string | undefined = this.currentId(),
+    opts?: { beforeId?: string; currentMessages?: readonly ChatMessage[] },
+  ): Promise<ChatMessage[]> {
     if (!id) return Promise.resolve([]);
-    return this.sync.loadEarlier(id);
+    return this.sync.loadEarlier(id, opts);
   }
 
   /**

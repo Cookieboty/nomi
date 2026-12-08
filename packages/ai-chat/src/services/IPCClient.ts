@@ -116,6 +116,37 @@ const systemPromptFromCore: SystemPromptGetter = async () => {
   }
 };
 
+/**
+ * 将前端传入的发送历史对齐到内核完整历史（含 steps）：
+ * - 空数组视为显式清空/首条编辑重发，原样返回 `[]`；
+ * - 从后往前找最后一个在 `full` 里命中的消息作为锚点，前面补齐更早的 `full`（含 steps），后面保留尚未落盘的临时消息。
+ */
+export function alignSendHistoryWithFull(
+  fallback: ChatMessage[],
+  full: ChatMessage[],
+): ChatMessage[] {
+  if (!fallback.length) return [];
+  if (!full.length) return fallback;
+  let fullAt = -1;
+  let fallbackAt = -1;
+  for (let i = fallback.length - 1; i >= 0; i--) {
+    const mid = fallback[i]?.id;
+    if (!mid) continue;
+    const idx = full.findIndex((m) => m.id === mid);
+    if (idx >= 0) {
+      fullAt = idx;
+      fallbackAt = i;
+      break;
+    }
+  }
+  if (fullAt >= 0) {
+    const head = full.slice(0, fullAt + 1);
+    const tail = fallback.slice(fallbackAt + 1);
+    return tail.length ? [...head, ...tail] : head;
+  }
+  return fallback;
+}
+
 export class SdkIPCClient implements IPCClient {
   private readonly client: ClientAIClient;
   private readonly owned: boolean;
@@ -167,30 +198,18 @@ export class SdkIPCClient implements IPCClient {
   }
 
   /**
-   * 发送用历史：优先内核 full（含 steps）；若调用方刻意截断（编辑重发），按末条 id 对齐裁切。
+   * 发送用历史：优先内核 full（含 steps）；若调用方刻意截断（编辑重发），按锚点 id 对齐裁切。
    */
   private async resolveSendHistory(
     fallback: ChatMessage[],
     conversationId?: string,
   ): Promise<ChatMessage[]> {
+    if (!fallback.length) return [];
     const id = conversationId ?? this.currentConversationId();
     if (!id) return fallback;
     try {
       const full = await this.store.loadMessagesForSend(id);
-      if (!full.length) return fallback;
-      if (!fallback.length) return full;
-      const last = fallback[fallback.length - 1];
-      // 编辑重发等：fallback 末条通常仍在 full 里 → 裁到同一终点，并带上更早的 full 前缀
-      const at = last ? full.findIndex((m) => m.id === last.id) : -1;
-      if (at >= 0) {
-        // fallback 可能短于 full（display 窗口）：用 full 前缀 + 终点
-        // fallback 若含未落盘的临时条，叠在终点之后
-        const head = full.slice(0, at + 1);
-        const tail = fallback.slice(fallback.findIndex((m) => m.id === last.id) + 1);
-        return tail.length ? [...head, ...tail] : head;
-      }
-      // 对不上 id（极少）：仍用 full，避免丢 steps
-      return full.length >= fallback.length ? full : fallback;
+      return alignSendHistoryWithFull(fallback, full);
     } catch {
       return fallback;
     }
@@ -407,8 +426,11 @@ export class SdkIPCClient implements IPCClient {
   }
 
   /** 向上翻页：再取更早一页 display 消息 */
-  async loadEarlierChatHistory(): Promise<ChatMessage[]> {
-    return this.store.loadEarlierMessages();
+  async loadEarlierChatHistory(
+    beforeId?: string,
+    currentMessages?: readonly ChatMessage[],
+  ): Promise<ChatMessage[]> {
+    return this.store.loadEarlierMessages(undefined, { beforeId, currentMessages });
   }
 
   /** 发送 / 压缩用的完整近期历史（含 steps） */
@@ -428,10 +450,17 @@ export class SdkIPCClient implements IPCClient {
   isManagedConversation(id: string): boolean {
     return this.store.isManaged(id);
   }
-  async rewindManagedConversation(id: string, messageId: string): Promise<ChatMessage[]> {
+  async rewindManagedConversation(
+    id: string,
+    messageId: string,
+    onWindowMeta?: (meta: { hasEarlier: boolean }) => void,
+  ): Promise<ChatMessage[]> {
     await this.store.flush();
     try {
-      return await rewindManaged(api, id, messageId);
+      return await rewindManaged(api, id, messageId, (meta) => {
+        this.store.setEarlierHint(id, meta.hasEarlier);
+        onWindowMeta?.(meta);
+      });
     } finally {
       await this.store.refreshManaged(id);
     }
@@ -445,7 +474,14 @@ export class SdkIPCClient implements IPCClient {
   ): Promise<void> {
     await this.store.flush();
     try {
-      await sendManaged(api, id, text, onUpdate, signal, options);
+      const wrappedOptions: ManagedSendOptions = {
+        ...options,
+        onWindowMeta: (meta) => {
+          this.store.setEarlierHint(id, meta.hasEarlier);
+          options?.onWindowMeta?.(meta);
+        },
+      };
+      await sendManaged(api, id, text, onUpdate, signal, wrappedOptions);
     } finally {
       await this.store.refreshManaged(id);
     }

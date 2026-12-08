@@ -122,6 +122,7 @@
   "ui.usage-tools.let-gemini-trust-this-folder": "Let Gemini trust this folder?",
   "ui.usage-tools.let-me-think": "Let me think…",
   "ui.usage-tools.list": "List",
+  "ui.usage-tools.load-earlier-messages": "Load earlier messages",
   "ui.usage-tools.local-data-is-still-fresh-so-the-official": "{0}: local data is still fresh, so the official CLI was not started.",
   "ui.usage-tools.long-window": "Long window",
   "ui.usage-tools.long-window-short": "Long window",

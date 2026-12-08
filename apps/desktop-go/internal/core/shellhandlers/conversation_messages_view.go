@@ -90,7 +90,7 @@ func fitMessageBytes(msgs []json.RawMessage, maxBytes int) (out []json.RawMessag
 		n -= len(msgs[start]) + 1
 		start++
 	}
-	return msgs[start:], start, true
+	return msgs[start:], start, start > 0
 }
 
 func messageBytes(msgs []json.RawMessage) int {
@@ -100,4 +100,3 @@ func messageBytes(msgs []json.RawMessage) int {
 	}
 	return n
 }
-

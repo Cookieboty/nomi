@@ -34,7 +34,11 @@ export interface StreamSendOptions {
 
 export interface IPCClient {
   isManagedConversation?(id: string): boolean;
-  rewindManagedConversation?(id: string, messageId: string): Promise<ChatMessage[]>;
+  rewindManagedConversation?(
+    id: string,
+    messageId: string,
+    onWindowMeta?: (meta: { hasEarlier: boolean }) => void,
+  ): Promise<ChatMessage[]>;
   sendManagedConversation?(
     id: string,
     text: string,
@@ -45,6 +49,7 @@ export interface IPCClient {
       messageId?: string;
       turnId?: string;
       retry?: { messageId: string; turnId: string };
+      onWindowMeta?: (meta: { hasEarlier: boolean }) => void;
     },
   ): Promise<void>;
   // 消息相关：history 为本轮之前的会话消息，与本轮输入一起发给模型（多轮上下文）
@@ -95,6 +100,15 @@ export interface IPCClient {
   currentConversationId?(): string | undefined;
   /** 当前会话的消息 */
   getChatHistory(): Promise<ChatMessage[]>;
+  /** 当前会话展示窗口之上是否还有更早历史 */
+  hasEarlierChatHistory?(): boolean;
+  /** 向上翻页：向内核再取更早一页 display 消息（可指定当前最早消息 id 作为游标） */
+  loadEarlierChatHistory?(
+    beforeId?: string,
+    currentMessages?: readonly ChatMessage[],
+  ): Promise<ChatMessage[]>;
+  /** 发送 / 压缩用的完整近期历史（含 steps，不覆盖展示缓存） */
+  getChatHistoryForSend?(id?: string): Promise<ChatMessage[]>;
   /** 清空当前会话 */
   clearChatHistory(): Promise<void>;
   saveMessage(message: ChatMessage): Promise<void>;

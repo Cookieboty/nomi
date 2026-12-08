@@ -9,6 +9,7 @@ import { injectedMemoryIds, isCompaction } from '../../services/compaction';
 import { extClient } from '../../services/extClient';
 import type { HarnessTraceEvent, HarnessUsage } from '../../services/harnessClient';
 import { imageLinksNote, STEER_TAG } from '../../services/history';
+import { alignSendHistoryWithFull } from '../../services/IPCClient';
 import { memoryContext } from '../../services/memClient';
 import { nomiModelLabel, servedModelLabel } from '../../services/nomiModel';
 import { maybeStartNomiSmartTitle } from '../../services/nomiSmartTitle';
@@ -119,6 +120,11 @@ export async function runNomiStreamTurn({
   markOwned,
 }: NomiStreamTurnParams): Promise<ConvoOutcome> {
   let history = initialHistory;
+  // 展示窗口去掉了 steps 且可能截断了更早消息：自动压缩与记忆去重必须基于内核完整历史
+  if (history.length > 0 && turn.convoId && client.getChatHistoryForSend) {
+    const full = await client.getChatHistoryForSend(turn.convoId).catch(() => null);
+    if (full?.length) history = alignSendHistoryWithFull(history, full);
+  }
   // Nomi 对话：这一轮的上下文快到模型输入预算的 95% 时，先把较早的对话压缩成摘要。
   // 摘要要跑一次模型（几十秒），所以用户消息已经先上屏了，摘要卡插到它上方。
   {

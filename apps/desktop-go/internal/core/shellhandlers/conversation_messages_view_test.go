@@ -69,3 +69,11 @@ func TestFitMessageBytesNoopWhenUnderBudget(t *testing.T) {
 		t.Fatalf("unexpected: trunc=%v dropped=%d len=%d", truncated, dropped, len(out))
 	}
 }
+
+func TestFitMessageBytesSingleOversizeDoesNotTruncate(t *testing.T) {
+	msgs := []json.RawMessage{json.RawMessage(`{"id":"1","content":"` + strings.Repeat("a", 500) + `"}`)}
+	out, dropped, truncated := fitMessageBytes(msgs, 80)
+	if truncated || dropped != 0 || len(out) != 1 {
+		t.Fatalf("single oversize message should remain without truncated/dropped: trunc=%v dropped=%d len=%d", truncated, dropped, len(out))
+	}
+}

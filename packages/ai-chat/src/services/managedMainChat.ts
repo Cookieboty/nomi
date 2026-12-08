@@ -15,6 +15,7 @@ export type ManagedSendOptions = {
   messageId?: string;
   turnId?: string;
   retry?: { messageId: string; turnId: string };
+  onWindowMeta?: (meta: { hasEarlier: boolean }) => void;
 };
 
 export function createManagedMessageId(): string {
@@ -325,6 +326,7 @@ export async function sendManagedConversation(
           .messages({ id, view: 'display', limit: DISPLAY_PAGE_LIMIT, maxBytes: DISPLAY_MAX_BYTES })
           .then(
             (res) => {
+              options?.onWindowMeta?.({ hasEarlier: Boolean(res.more || res.truncated) });
               const fetched = res.messages as unknown as ChatMessage[];
               if (baseMessagesPromise !== null) {
                 baseMessages = fetched;
@@ -350,6 +352,7 @@ export async function sendManagedConversation(
         maxBytes: DISPLAY_MAX_BYTES,
       });
       if (own !== revision || settled) return;
+      options?.onWindowMeta?.({ hasEarlier: Boolean(result.more || result.truncated) });
       messages = result.messages as unknown as ChatMessage[];
     }
     const draft = projectManagedDraftMessage(state, draftStartedAt || Date.now());
@@ -471,6 +474,7 @@ export async function rewindManagedConversation(
   api: Port,
   id: string,
   messageId: string,
+  onWindowMeta?: (meta: { hasEarlier: boolean }) => void,
 ): Promise<ChatMessage[]> {
   let initial = await api.conversations.runtimeState({ id });
   if (isAutoAbandonableState(initial) && typeof api.conversations.runtimeResolve === 'function') {
@@ -492,6 +496,7 @@ export async function rewindManagedConversation(
     limit: DISPLAY_PAGE_LIMIT,
     maxBytes: DISPLAY_MAX_BYTES,
   });
+  onWindowMeta?.({ hasEarlier: Boolean(result.more || result.truncated) });
   return result.messages as unknown as ChatMessage[];
 }
 

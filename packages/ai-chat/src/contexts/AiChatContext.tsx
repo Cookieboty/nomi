@@ -248,10 +248,23 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         await resendManagedMessage(userMessageId, body);
         return;
       }
-      const kept = s.messages.slice(0, idx);
+      let kept = s.messages.slice(0, idx);
       const store = s.ipcClient.conversationStore?.();
+      if (convoId && s.ipcClient.getChatHistoryForSend) {
+        const full = await s.ipcClient.getChatHistoryForSend(convoId).catch(() => null);
+        if (full?.length) {
+          const fullIdx = full.findIndex((m) => m.id === userMessageId && m.role === 'user');
+          if (fullIdx >= 0) kept = full.slice(0, fullIdx);
+        }
+      }
       if (store && convoId) store.setMessages(convoId, kept);
-      dispatch({ type: 'SET_MESSAGES', payload: kept });
+      const displayKept = store && convoId ? store.getMessages(convoId) : kept;
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload: displayKept,
+        convoId,
+        hasEarlier: s.ipcClient.hasEarlierChatHistory?.() ?? false,
+      });
       // 知识库问答的消息重新生成 / 编辑重发时仍走带引用的问答，不能无提示降级成普通对话
       if (target.kb) await askKnowledge(body, { history: kept });
       else await sendStreamMessage(body, undefined, { history: kept });
@@ -418,7 +431,12 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         : live
           ? recovered
           : withInterruptedReply(recovered);
-      dispatch({ type: 'SET_MESSAGES', payload, convoId });
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload,
+        convoId,
+        hasEarlier: client.hasEarlierChatHistory?.() ?? false,
+      });
     } catch (error) {
       if (my !== historySeq.current) return;
       dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
@@ -431,20 +449,31 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
   const hasEarlierChatHistory = useCallback(
     () =>
       Boolean(
-        stateRef.current.displayTruncated || stateRef.current.ipcClient.hasEarlierChatHistory?.(),
+        stateRef.current.displayTruncated ||
+        stateRef.current.hasEarlier ||
+        stateRef.current.ipcClient.hasEarlierChatHistory?.(),
       ),
     [],
   );
 
   const loadEarlierChatHistory = useCallback(async () => {
-    const client = stateRef.current.ipcClient;
-    if (!client.loadEarlierChatHistory || !client.hasEarlierChatHistory?.()) return;
+    const s = stateRef.current;
+    const client = s.ipcClient;
+    const canLoad = Boolean(s.displayTruncated || s.hasEarlier || client.hasEarlierChatHistory?.());
+    if (!client.loadEarlierChatHistory || !canLoad) return;
     const my = ++historySeq.current;
+    const currentMsgs = s.messages;
+    const oldestId = currentMsgs[0]?.id;
     try {
-      const history = await client.loadEarlierChatHistory();
+      const history = await client.loadEarlierChatHistory(oldestId, currentMsgs);
       if (my !== historySeq.current) return;
       const convoId = client.currentConversationId?.();
-      dispatch({ type: 'SET_MESSAGES', payload: history, convoId });
+      dispatch({
+        type: 'SET_MESSAGES',
+        payload: history,
+        convoId,
+        hasEarlier: client.hasEarlierChatHistory?.() ?? false,
+      });
     } catch (error) {
       if (my !== historySeq.current) return;
       dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });

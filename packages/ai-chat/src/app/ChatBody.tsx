@@ -40,6 +40,7 @@ import { nomiLive, sameLive } from '../utils/convAdapters';
 
 // 回复中只看当前展示的会话：切到别的会话时，那个会话的最后一条回复不能被当成「进行中」
 const selectNomiLive = (s: AiChatState) => nomiLive(s.messages, selectBusyHere(s));
+const selectHasEarlier = (s: AiChatState) => Boolean(s.displayTruncated || s.hasEarlier);
 
 /** 结合面板托管运行时与网关状态，计算「中途换底座 / 换模型」弱提示 */
 export function useNomiModelSwitchTip(messages: readonly ConvMessage[]) {
@@ -227,6 +228,7 @@ export const ChatBody: React.FC<{
   const busyHere = useAiChatSelector(selectBusyHere);
   const firstMessageId = useAiChatSelector(selectFirstMessageId);
   const viewConvoId = useAiChatSelector(selectViewConvoId);
+  const hasEarlier = useAiChatSelector(selectHasEarlier);
   const onRestoreCheckpoint = useMemo(() => {
     if (!viewConvoId || !workspaceCwd) return undefined;
     return (messageId: string) => {
@@ -269,7 +271,7 @@ export const ChatBody: React.FC<{
       cards={slash.cards}
       onDismissCard={slash.dismissCard}
       onHandoffToBackground={actions.handoffCurrentToBackground}
-      hasEarlier={actions.hasEarlierChatHistory()}
+      hasEarlier={hasEarlier}
       onFetchEarlier={actions.loadEarlierChatHistory}
     />
   );

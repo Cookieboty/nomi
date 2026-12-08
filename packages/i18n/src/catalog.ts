@@ -4940,6 +4940,7 @@ export type TranslationKey =
   | 'ui.usage-tools.let-gemini-trust-this-folder'
   | 'ui.usage-tools.let-me-think'
   | 'ui.usage-tools.list'
+  | 'ui.usage-tools.load-earlier-messages'
   | 'ui.usage-tools.local-data-is-still-fresh-so-the-official'
   | 'ui.usage-tools.long-window'
   | 'ui.usage-tools.long-window-short'

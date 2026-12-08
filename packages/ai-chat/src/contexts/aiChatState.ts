@@ -45,15 +45,17 @@ export interface AiChatState {
   /** messages 当前展示的是哪个会话 */
   viewConvoId?: string;
   /**
-   * 本会话展示列表因进行中边界裁掉过更早消息（与 store.hasEarlier 一起驱动「加载更早」）。
+   * 本会话展示列表因进行中边界裁掉过更早消息（与 hasEarlier 一起驱动「加载更早」）。
    * 换会话 / 重新 loadChatHistory 时清掉。
    */
   displayTruncated?: boolean;
+  /** 内核窗口之上是否还有更早历史（响应式同步给界面，避免 render 阶段读 ref） */
+  hasEarlier?: boolean;
 }
 
 export type AiChatAction =
   /** convoId：这批消息属于哪个会话（切换会话时带上；不带则沿用当前展示的会话） */
-  | { type: 'SET_MESSAGES'; payload: ChatMessage[]; convoId?: string }
+  | { type: 'SET_MESSAGES'; payload: ChatMessage[]; convoId?: string; hasEarlier?: boolean }
   | {
       type: 'ADD_MESSAGE';
       payload: ChatMessage;
@@ -170,6 +172,7 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
         ...state,
         messages,
         displayTruncated: undefined,
+        hasEarlier: action.hasEarlier ?? false,
         ...('convoId' in action ? { viewConvoId: action.convoId } : {}),
         // 进了这个会话就是看过了（完成点与手动未读一起清）
         doneConvos: seen,
@@ -337,6 +340,7 @@ export function aiChatReducer(state: AiChatState, action: AiChatAction): AiChatS
         ...state,
         messages: [],
         displayTruncated: undefined,
+        hasEarlier: false,
         ...('convoId' in action ? { viewConvoId: action.convoId } : {}),
         doneConvos: action.convoId
           ? (state.doneConvos ?? []).filter((id) => id !== action.convoId)
