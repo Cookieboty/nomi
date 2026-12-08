@@ -7,7 +7,8 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
-- **chat:** 侧栏项目树里的会话行增加左内边距 (`@nomi-ai/ai-chat` patch)
+- **chat:** 侧栏项目树里的会话行增加左侧间距 (`@nomi-ai/ai-chat` patch)
+- **chat:** 当前打开的会话跑完一轮不再显示「完成」点 (`@nomi-ai/ai-chat` patch)
 
 ### Maintenance
 

@@ -76,6 +76,28 @@ describe('Sidebar running dot', () => {
     busy.done.length = 0;
   });
 
+  it('当前打开着的会话跑完一轮不亮完成点，别的会话照常亮', async () => {
+    // 让「chat」（当前打开的会话）不再运行，只标记为刚跑完
+    const savedIds = [...busy.ids];
+    busy.ids.length = 0;
+    busy.done.push('chat', 'idle');
+    const view = render(
+      <Sidebar collapsed={false} onToggle={() => undefined} onNewChat={() => undefined} />,
+    );
+    const row = (id: string) =>
+      view.container.querySelector(`[data-conversation-id="${id}"]`) as HTMLElement;
+    await waitFor(() => expect(row('chat')).toBeTruthy());
+
+    // 人就在这个会话里：不显示完成点 / 已完成角标
+    expect(row('chat').querySelector('[data-live="done"]')).toBeNull();
+    expect(row('chat').querySelector('[data-testid="thread-live"]')).toBeNull();
+    // 其他会话的完成点不受影响
+    expect(row('idle').querySelector('[data-live="done"]')).toBeTruthy();
+
+    busy.done.length = 0;
+    busy.ids.push(...savedIds);
+  });
+
   it('Nomi 失败与主动停止渲染 error / stopped 点而不渲染 done 绿点 (#408)', async () => {
     busy.outcomes.idle = 'error';
     const r1 = render(
