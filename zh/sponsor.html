@@ -110,7 +110,7 @@
   <link rel="icon" href="https://withnomi.app/assets/brand/nomi-mark.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" sizes="180x180" href="https://withnomi.app/assets/brand/apple-touch-icon.png" />
   <link rel="stylesheet" href="../css/site.css?v=20261207a" />
-  <link rel="stylesheet" href="../css/sponsor.css?v=20261208a" />
+  <link rel="stylesheet" href="../css/sponsor.css?v=20261208b" />
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="s.skip">跳到正文</a>
@@ -139,85 +139,73 @@
     </div>
   </header>
   <main id="main">
-    <section class="sp-hero">
+    <section class="sp-hero" aria-labelledby="sp-hero-title">
       <div class="wrap sp-hero-grid">
-        <div>
+        <div class="sp-hero-copy">
           <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.eyebrow">开源 · 自愿支持</span></span>
-          <h1 data-i18n="sponsor.title">支持 Nomi</h1>
-          <p class="lead" data-i18n="sponsor.lead">Nomi 桌面端与移动端均为 MIT 开源，并且坚持本地优先。如果你愿意支持这个项目，欢迎成为赞助者。本页是致谢墙，分为<strong>个人赞助者</strong>与<strong>企业合作商</strong>，不展示金额。</p>
+          <h1 id="sp-hero-title" data-i18n="sponsor.title">支持 Nomi</h1>
+          <p class="lead" data-i18n-html="sponsor.lead">Nomi 桌面端与移动端均为 MIT 开源，并且坚持本地优先。如果你愿意支持这个项目，欢迎成为赞助者。本页是致谢墙，分为<strong>个人赞助者</strong>与<strong>企业合作商</strong>，不展示金额。</p>
+
+          <div class="sp-telemetry">
+            <div class="sp-stat-card">
+              <strong>02</strong>
+              <span data-i18n="sponsor.stat.orgs">企业合作商</span>
+            </div>
+            <div class="sp-stat-card">
+              <strong>02</strong>
+              <span data-i18n="sponsor.stat.people">个人赞助者</span>
+            </div>
+            <div class="sp-stat-card">
+              <strong>MIT</strong>
+              <span data-i18n="sponsor.stat.license">开源 · 本地优先</span>
+            </div>
+          </div>
+
           <div class="sp-hero-actions">
             <a class="btn btn-primary" href="#orgs" data-i18n="sponsor.cta.orgs">企业合作商</a>
             <a class="btn btn-ghost" href="#people" data-i18n="sponsor.cta.people">个人赞助者</a>
+            <a class="btn btn-ghost" href="#how" data-i18n="sponsor.cta.how">如何上墙</a>
           </div>
         </div>
-        <aside class="sp-qr">
-          <h2 data-i18n="sponsor.qr.title">微信赞赏</h2>
-          <p class="sp-qr-lead" data-i18n="sponsor.qr.lead">用微信扫码即可支持。本页致谢墙不展示金额。</p>
-          <picture>
-            <source srcset="../assets/sponsor/qr-tip.webp" type="image/webp">
-            <img class="sp-qr-frame" src="../assets/sponsor/qr-tip.png" width="432" height="432" alt="言萧凡的微信赞赏码" data-i18n-alt="sponsor.qr.alt">
-          </picture>
-          <p class="sp-qr-quote" data-i18n="sponsor.qr.quote">“感谢支持，我会继续努力哒！”</p>
-          <p class="sp-qr-cap" data-i18n="sponsor.qr.cap">微信赞赏码 · 言萧凡</p>
+
+        <aside class="sp-terminal sp-spotlight" aria-labelledby="sp-qr-title">
+          <div class="sp-term-bar">
+            <span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="sp-term-path">NOMI://TIP.WECHAT</span>
+            <span class="sp-term-status"><span class="sp-live-dot" aria-hidden="true"></span><span data-i18n="sponsor.qr.status">扫码支持</span></span>
+          </div>
+          <div class="sp-term-body">
+            <h2 id="sp-qr-title" data-i18n="sponsor.qr.title">微信赞赏</h2>
+            <p class="sp-qr-lead" data-i18n="sponsor.qr.lead">用微信扫码即可支持。本页致谢墙不展示金额。</p>
+            <button type="button" class="sp-qr-stage" data-qr-zoom aria-label="点击放大赞赏码" data-i18n-aria-label="sponsor.qr.zoom">
+              <span class="sp-qr-corner sp-qr-corner--tl" aria-hidden="true"></span>
+              <span class="sp-qr-corner sp-qr-corner--tr" aria-hidden="true"></span>
+              <span class="sp-qr-corner sp-qr-corner--bl" aria-hidden="true"></span>
+              <span class="sp-qr-corner sp-qr-corner--br" aria-hidden="true"></span>
+              <span class="sp-qr-scanline" aria-hidden="true"></span>
+              <span class="sp-qr-frame">
+                <picture>
+                  <source srcset="../assets/sponsor/qr-tip.webp" type="image/webp">
+                  <img src="../assets/sponsor/qr-tip.png" width="432" height="432" alt="言萧凡的微信赞赏码" data-i18n-alt="sponsor.qr.alt">
+                </picture>
+              </span>
+            </button>
+            <p class="sp-qr-zoom-hint">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
+              <span data-i18n="sponsor.qr.zoom">点击放大赞赏码</span>
+            </p>
+            <p class="sp-qr-quote" data-i18n="sponsor.qr.quote">“感谢支持，我会继续努力哒！”</p>
+            <div class="sp-term-foot">
+              <span class="sp-qr-cap" data-i18n="sponsor.qr.cap">微信赞赏码 · 言萧凡</span>
+              <span class="sp-qr-badge" data-i18n="sponsor.qr.badge">自愿赞赏 · 不公布金额</span>
+            </div>
+            <span class="sr-only" data-qr-close-text data-i18n="sponsor.qr.close">关闭赞赏码放大视图</span>
+          </div>
         </aside>
       </div>
     </section>
 
-    <section class="section" style="padding-top:12px;padding-bottom:0">
-      <div class="wrap">
-        <div class="sp-head">
-          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.list.eyebrow">如何上墙</span></span>
-          <h2 class="h2" data-i18n="sponsor.list.title">如何出现在名单上</h2>
-          <p class="lead" data-i18n="sponsor.list.lead">赞赏之后，把希望展示的名称发给我们——也可以要求匿名。企业合作商还可提供标志和官网。</p>
-        </div>
-        <div class="sp-steps">
-          <article class="sp-step-card">
-            <span class="sp-step">1</span>
-            <h3 data-i18n="sponsor.list.1.title">扫码支持</h3>
-            <p data-i18n="sponsor.list.1.body">使用上方的微信赞赏码即可。</p>
-          </article>
-          <article class="sp-step-card">
-            <span class="sp-step">2</span>
-            <h3 data-i18n="sponsor.list.2.title">留下展示名称</h3>
-            <p data-i18n="sponsor.list.2.body">通过微信用户群或 GitHub Issues 联系我们，留下名称、GitHub 用户名或标志，并说明希望出现在个人还是企业名单。</p>
-          </article>
-          <article class="sp-step-card">
-            <span class="sp-step">3</span>
-            <h3 data-i18n="sponsor.list.3.title">确认后上墙</h3>
-            <p data-i18n="sponsor.list.3.body">确认后会出现在本页。不会公布金额。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" style="padding-top:12px">
-      <div class="wrap">
-        <div class="sp-head">
-          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.use.eyebrow">支持会用于何处</span></span>
-          <h2 class="h2" data-i18n="sponsor.use.title">赞助会帮到什么</h2>
-          <p class="lead" data-i18n="sponsor.use.lead">支持让项目保持独立与持续维护。这里只说明方向，不是账单明细，也不与任何金额绑定。</p>
-        </div>
-        <div class="sp-uses">
-          <article class="sp-use">
-            <p class="sp-use-idx" data-i18n="sponsor.use.1.idx">01 / 工程</p>
-            <h3 data-i18n="sponsor.use.1.title">开发与发布</h3>
-            <p data-i18n="sponsor.use.1.body">桌面端与移动端的持续开发、CI，以及每次版本发布。</p>
-          </article>
-          <article class="sp-use">
-            <p class="sp-use-idx" data-i18n="sponsor.use.2.idx">02 / 签名</p>
-            <h3 data-i18n="sponsor.use.2.title">证书与真机</h3>
-            <p data-i18n="sponsor.use.2.body">代码签名、开发者账号，以及 macOS、Windows、Linux、Android、iOS 真机测试。</p>
-          </article>
-          <article class="sp-use">
-            <p class="sp-use-idx" data-i18n="sponsor.use.3.idx">03 / 社区</p>
-            <h3 data-i18n="sponsor.use.3.title">文档、官网与支持</h3>
-            <p data-i18n="sponsor.use.3.body">维护文档、withnomi.app 与社区支持，让项目随规模增长仍保持可用。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-alt" id="orgs">
+    <section class="section section-elev" id="orgs">
       <div class="wrap">
         <div class="sp-head">
           <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.orgs.eyebrow">企业</span></span>
@@ -225,18 +213,32 @@
           <p class="lead" data-i18n="sponsor.orgs.lead">支持 Nomi 的公司与团队可以在此展示名称、标志和官网。是否出现在首页可另行商量——同样不展示金额。</p>
         </div>
         <div class="sp-company-grid">
-          <a class="sp-company" href="https://amux.ai" target="_blank" rel="noopener noreferrer">
-            <div class="sp-logo is-image"><picture><source srcset="../assets/sponsor/logo-amux.webp" type="image/webp"><img src="../assets/sponsor/logo-amux.png" width="72" height="72" alt="Amux AI"></picture></div>
-            <div>
-              <h3>Amux AI</h3>
-              <p>amux.ai</p>
+          <a class="sp-company sp-spotlight" href="https://amux.ai" target="_blank" rel="noopener noreferrer">
+            <div class="sp-company-top">
+              <span class="sp-node-id">PARTNER // 01</span>
+              <span class="sp-chip" data-i18n="sponsor.org.tag">企业合作商</span>
+              <svg class="sp-ext" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+            </div>
+            <div class="sp-company-main">
+              <div class="sp-logo is-image"><picture><source srcset="../assets/sponsor/logo-amux.webp" type="image/webp"><img src="../assets/sponsor/logo-amux.png" width="72" height="72" alt="Amux AI"></picture></div>
+              <div class="sp-company-info">
+                <h3>Amux AI</h3>
+                <p class="sp-domain">amux.ai</p>
+              </div>
             </div>
           </a>
-          <a class="sp-company" href="https://routerone.ai" target="_blank" rel="noopener noreferrer">
-            <div class="sp-logo is-image"><picture><source srcset="../assets/sponsor/logo-routerone.webp" type="image/webp"><img src="../assets/sponsor/logo-routerone.png" width="72" height="72" alt="RouterOne"></picture></div>
-            <div>
-              <h3>RouterOne</h3>
-              <p>routerone.ai</p>
+          <a class="sp-company sp-spotlight" href="https://routerone.ai" target="_blank" rel="noopener noreferrer">
+            <div class="sp-company-top">
+              <span class="sp-node-id">PARTNER // 02</span>
+              <span class="sp-chip" data-i18n="sponsor.org.tag">企业合作商</span>
+              <svg class="sp-ext" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
+            </div>
+            <div class="sp-company-main">
+              <div class="sp-logo is-image"><picture><source srcset="../assets/sponsor/logo-routerone.webp" type="image/webp"><img src="../assets/sponsor/logo-routerone.png" width="72" height="72" alt="RouterOne"></picture></div>
+              <div class="sp-company-info">
+                <h3>RouterOne</h3>
+                <p class="sp-domain">routerone.ai</p>
+              </div>
             </div>
           </a>
         </div>
@@ -251,16 +253,97 @@
           <p class="lead" data-i18n="sponsor.people.lead">按你选择的名称或 GitHub 用户名列出，也可以匿名。名单不按金额排序。</p>
         </div>
         <div class="sp-people">
-          <div class="sp-person"><div class="sp-avatar is-photo"><picture><source srcset="../assets/sponsor/avatar-xuzihe.webp" type="image/webp"><img src="../assets/sponsor/avatar-xuzihe.jpg" width="40" height="40" alt="许子禾"></picture></div><div><strong>许子禾</strong></div></div>
-          <div class="sp-person"><div class="sp-avatar is-photo"><picture><source srcset="../assets/sponsor/avatar-chuxin.webp" type="image/webp"><img src="../assets/sponsor/avatar-chuxin.jpg" width="40" height="40" alt="初心"></picture></div><div><strong>初心</strong></div></div>
+          <article class="sp-person sp-spotlight">
+            <div class="sp-avatar-ring">
+              <div class="sp-avatar is-photo"><picture><source srcset="../assets/sponsor/avatar-xuzihe.webp" type="image/webp"><img src="../assets/sponsor/avatar-xuzihe.jpg" width="48" height="48" alt="许子禾"></picture></div>
+            </div>
+            <div class="sp-person-info">
+              <strong>许子禾</strong>
+              <span class="sp-person-role" data-i18n="sponsor.person.tag">个人赞助者</span>
+            </div>
+            <span class="sp-person-id"><i class="sp-person-dot" aria-hidden="true"></i>#01</span>
+          </article>
+          <article class="sp-person sp-spotlight">
+            <div class="sp-avatar-ring">
+              <div class="sp-avatar is-photo"><picture><source srcset="../assets/sponsor/avatar-chuxin.webp" type="image/webp"><img src="../assets/sponsor/avatar-chuxin.jpg" width="48" height="48" alt="初心"></picture></div>
+            </div>
+            <div class="sp-person-info">
+              <strong>初心</strong>
+              <span class="sp-person-role" data-i18n="sponsor.person.tag">个人赞助者</span>
+            </div>
+            <span class="sp-person-id"><i class="sp-person-dot" aria-hidden="true"></i>#02</span>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="section" style="padding-top:0">
+    <section class="section section-elev" id="where">
       <div class="wrap">
-        <div class="sp-join">
-          <div>
+        <div class="sp-head">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.use.eyebrow">支持会用于何处</span></span>
+          <h2 class="h2" data-i18n="sponsor.use.title">赞助会帮到什么</h2>
+          <p class="lead" data-i18n="sponsor.use.lead">支持让项目保持独立与持续维护。这里只说明方向，不是账单明细，也不与任何金额绑定。</p>
+        </div>
+        <div class="sp-uses">
+          <article class="sp-use sp-spotlight">
+            <div class="sp-use-head">
+              <span class="sp-use-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+              <p class="sp-use-idx" data-i18n="sponsor.use.1.idx">01 / 工程</p>
+            </div>
+            <h3 data-i18n="sponsor.use.1.title">开发与发布</h3>
+            <p data-i18n="sponsor.use.1.body">桌面端与移动端的持续开发、CI，以及每次版本发布。</p>
+          </article>
+          <article class="sp-use sp-spotlight">
+            <div class="sp-use-head">
+              <span class="sp-use-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <p class="sp-use-idx" data-i18n="sponsor.use.2.idx">02 / 签名</p>
+            </div>
+            <h3 data-i18n="sponsor.use.2.title">证书与真机</h3>
+            <p data-i18n="sponsor.use.2.body">代码签名、开发者账号，以及 macOS、Windows、Linux、Android、iOS 真机测试。</p>
+          </article>
+          <article class="sp-use sp-spotlight">
+            <div class="sp-use-head">
+              <span class="sp-use-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg></span>
+              <p class="sp-use-idx" data-i18n="sponsor.use.3.idx">03 / 社区</p>
+            </div>
+            <h3 data-i18n="sponsor.use.3.title">文档、官网与支持</h3>
+            <p data-i18n="sponsor.use.3.body">维护文档、withnomi.app 与社区支持，让项目随规模增长仍保持可用。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="sp-head">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.list.eyebrow">如何上墙</span></span>
+          <h2 class="h2" data-i18n="sponsor.list.title">如何出现在名单上</h2>
+          <p class="lead" data-i18n="sponsor.list.lead">赞赏之后，把希望展示的名称发给我们——也可以要求匿名。企业合作商还可提供标志和官网。</p>
+        </div>
+        <div class="sp-steps">
+          <article class="sp-step-card sp-spotlight">
+            <span class="sp-step">STEP 01</span>
+            <h3 data-i18n="sponsor.list.1.title">扫码支持</h3>
+            <p data-i18n="sponsor.list.1.body">使用上方的微信赞赏码即可。</p>
+          </article>
+          <article class="sp-step-card sp-spotlight">
+            <span class="sp-step">STEP 02</span>
+            <h3 data-i18n="sponsor.list.2.title">留下展示名称</h3>
+            <p data-i18n="sponsor.list.2.body">通过微信用户群或 GitHub Issues 联系我们，留下名称、GitHub 用户名或标志，并说明希望出现在个人还是企业名单。</p>
+          </article>
+          <article class="sp-step-card sp-spotlight">
+            <span class="sp-step">STEP 03</span>
+            <h3 data-i18n="sponsor.list.3.title">确认后上墙</h3>
+            <p data-i18n="sponsor.list.3.body">确认后会出现在本页。不会公布金额。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section sp-join-section">
+      <div class="wrap">
+        <div class="sp-join sp-spotlight">
+          <div class="sp-join-copy">
             <h2 data-i18n="sponsor.join.title">想出现在这份名单上？</h2>
             <p data-i18n="sponsor.join.body">准备好时随时联系我们。本页始终是致谢名单，不是价目表；也不同于记录代码与 Issue 贡献的贡献者页。</p>
           </div>
@@ -272,13 +355,13 @@
       </div>
     </section>
 
-    <section class="section section-alt" id="faq">
+    <section class="section section-elev" id="faq">
       <div class="wrap">
         <div class="sp-head">
           <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-i18n="sponsor.faq.eyebrow">常见问题</span></span>
           <h2 class="h2" data-i18n="sponsor.faq.title">常见问题</h2>
         </div>
-        <div class="faq-list">
+        <div class="faq-list sp-faq-list">
           <details class="faq-item" open>
             <summary data-i18n="sponsor.faq.1.q">为什么不展示金额？</summary>
             <p data-i18n="sponsor.faq.1.a">这是致谢墙，不是排行榜。个人和企业都按自己选择的名称出现，页面上不会公布赞助数字。</p>
@@ -349,5 +432,6 @@
     </div>
   </footer>
   <script src="../js/site.js?v=20261206a" defer></script>
+  <script src="../js/sponsor.js?v=20261208b" defer></script>
 </body>
 </html>
