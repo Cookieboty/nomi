@@ -2,12 +2,14 @@ package convstore
 
 import (
 	"encoding/json"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 )
 
@@ -304,27 +306,66 @@ type managedSummary struct {
 	preview    string
 }
 
-func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
-	fp, fpOK := statFingerprint(path)
-	if fpOK && s.managedCache != nil {
-		if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
-			return cached, nil
+func hasCanceledTail(d ManagedDocument, latest map[string]int, indexes []int) bool {
+	a := d.State.Active
+	if a == nil || a.Phase != cr.PhaseCanceled || a.Request.MessageID == "" || a.ReplyID == "" || len(indexes) == 0 {
+		return false
+	}
+	if _, hasReply := latest[a.ReplyID]; hasReply {
+		return false
+	}
+	lastEntry := d.State.History[indexes[len(indexes)-1]]
+	return lastEntry.Role == "user" && lastEntry.ID == a.Request.MessageID
+}
+
+// summarizeManagedHistory 仅依据 History 与 Active 直接计算条数及首条用户消息前 300 字符预览，
+// 避免冷启动索引阶段对全部历史消息及数千条 TraceEntry 做无谓的全量 JSON 编解码。
+func summarizeManagedHistory(d ManagedDocument) (count int, preview string, hasPreview bool, err error) {
+	latest := make(map[string]int, len(d.State.History))
+	for i, e := range d.State.History {
+		latest[e.ID] = i
+	}
+	indexes := make([]int, 0, len(latest))
+	for _, i := range latest {
+		if !d.State.History[i].Tombstone {
+			indexes = append(indexes, i)
 		}
 	}
-	d, err := readManaged(path)
-	if err != nil {
-		if s.managedCache != nil {
-			delete(s.managedCache, path)
+	sort.Slice(indexes, func(i, j int) bool { return d.State.History[indexes[i]].Order < d.State.History[indexes[j]].Order })
+	for _, i := range indexes {
+		e := d.State.History[i]
+		if len(e.Raw) > 0 {
+			var obj map[string]json.RawMessage
+			if json.Unmarshal(e.Raw, &obj) != nil {
+				return 0, "", false, ErrManagedCorrupt
+			}
 		}
-		return managedSummary{}, err
 	}
+	count = len(indexes)
+	if hasCanceledTail(d, latest, indexes) {
+		count++
+	}
+	for _, i := range indexes {
+		e := d.State.History[i]
+		if e.Role == "user" {
+			r := []rune(e.Text)
+			if len(r) > 300 {
+				r = r[:300]
+			}
+			return count, string(r), true, nil
+		}
+	}
+	return count, "", false, nil
+}
+
+func buildManagedSummary(fp fileFingerprint, d ManagedDocument) (managedSummary, error) {
 	sum := managedSummary{
 		fp:      fp,
 		deleted: d.Deleted,
 		id:      d.State.ConversationID,
 	}
 	if !d.Deleted {
-		messages, err := projectManaged(d, 0)
+		count, preview, hasPreview, err := summarizeManagedHistory(d)
 		if err != nil {
 			return managedSummary{}, err
 		}
@@ -333,25 +374,48 @@ func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
 			return managedSummary{}, err
 		}
 		sum.meta = meta
-		sum.count = len(messages)
-		for _, message := range messages {
-			var e struct {
-				Role string `json:"role"`
-				Text string `json:"content"`
-			}
-			if json.Unmarshal(message, &e) != nil {
-				return managedSummary{}, ErrManagedCorrupt
-			}
-			if e.Role == "user" {
-				r := []rune(e.Text)
-				if len(r) > 300 {
-					r = r[:300]
-				}
-				sum.hasPreview = true
-				sum.preview = string(r)
-				break
-			}
+		sum.count = count
+		sum.hasPreview = hasPreview
+		sum.preview = preview
+	}
+	return sum, nil
+}
+
+func (s *Store) putManagedSummaryCacheLocked(path string, fp fileFingerprint, d ManagedDocument) {
+	sum, err := buildManagedSummary(fp, d)
+	if err != nil {
+		if s.managedCache != nil {
+			delete(s.managedCache, path)
 		}
+		return
+	}
+	if s.managedCache == nil {
+		s.managedCache = map[string]managedSummary{}
+	}
+	s.managedCache[path] = sum
+}
+
+func readManagedSummaryFromDisk(path string, fp fileFingerprint) (managedSummary, error) {
+	d, err := readManaged(path)
+	if err != nil {
+		return managedSummary{}, err
+	}
+	return buildManagedSummary(fp, d)
+}
+
+func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
+	fp, fpOK := statFingerprint(path)
+	if fpOK && s.managedCache != nil {
+		if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
+			return cached, nil
+		}
+	}
+	sum, err := readManagedSummaryFromDisk(path, fp)
+	if err != nil {
+		if s.managedCache != nil {
+			delete(s.managedCache, path)
+		}
+		return managedSummary{}, err
 	}
 	if fpOK {
 		if s.managedCache == nil {
@@ -376,17 +440,83 @@ func (s *Store) overlayManaged(st *State) error {
 	for i, meta := range st.Conversations {
 		pos[metaID(meta)] = i
 	}
+	paths := make([]string, 0, len(entries))
 	seenPaths := make(map[string]struct{}, len(entries))
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".json") || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
+		paths = append(paths, path)
 		seenPaths[path] = struct{}{}
-		sum, err := s.readManagedSummaryLocked(path)
-		if err != nil {
-			return err
+	}
+	type pathSlot struct {
+		path string
+		fp   fileFingerprint
+		fpOK bool
+		sum  managedSummary
+		hit  bool
+		err  error
+	}
+	slots := make([]pathSlot, len(paths))
+	missIdx := make([]int, 0, len(paths))
+	for i, path := range paths {
+		fp, fpOK := statFingerprint(path)
+		slots[i] = pathSlot{path: path, fp: fp, fpOK: fpOK}
+		if fpOK && s.managedCache != nil {
+			if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
+				slots[i].sum = cached
+				slots[i].hit = true
+				continue
+			}
 		}
+		missIdx = append(missIdx, i)
+	}
+	if len(missIdx) == 1 {
+		i := missIdx[0]
+		slots[i].sum, slots[i].err = readManagedSummaryFromDisk(slots[i].path, slots[i].fp)
+	} else if len(missIdx) > 1 {
+		workers := runtime.GOMAXPROCS(0)
+		if workers > 4 {
+			workers = 4
+		}
+		if workers < 2 {
+			workers = 2
+		}
+		if workers > len(missIdx) {
+			workers = len(missIdx)
+		}
+		jobs := make(chan int, len(missIdx))
+		for _, idx := range missIdx {
+			jobs <- idx
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for w := 0; w < workers; w++ {
+			go func() {
+				defer wg.Done()
+				for idx := range jobs {
+					slots[idx].sum, slots[idx].err = readManagedSummaryFromDisk(slots[idx].path, slots[idx].fp)
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	for _, slot := range slots {
+		if slot.err != nil {
+			if s.managedCache != nil {
+				delete(s.managedCache, slot.path)
+			}
+			return slot.err
+		}
+		if !slot.hit && slot.fpOK {
+			if s.managedCache == nil {
+				s.managedCache = map[string]managedSummary{}
+			}
+			s.managedCache[slot.path] = slot.sum
+		}
+		sum := slot.sum
 		id := sum.id
 		if sum.deleted || s.notDeleted(id) != nil {
 			kept := st.Conversations[:0]

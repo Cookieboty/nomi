@@ -139,7 +139,16 @@ export const ManagedRuntimeProvider: React.FC<{
           return;
         }
       }
-      const next = await fetchManagedView(conversationId);
+      const st = ipcStoreRef.current;
+      let knownManaged: boolean | undefined;
+      if (conversationId && typeof st?.isManaged === 'function') {
+        const val = st.isManaged(conversationId);
+        // 仅真实 ConversationStore（含 list 方法，维护权威 managed 集合）或明确已托管为 true 时跳过 state() 查重
+        if (val || typeof st.list === 'function') {
+          knownManaged = val;
+        }
+      }
+      const next = await fetchManagedView(conversationId, knownManaged);
       if (!mountedRef.current || reqId !== seqRef.current || epoch !== sessionEpochRef.current) {
         return;
       }

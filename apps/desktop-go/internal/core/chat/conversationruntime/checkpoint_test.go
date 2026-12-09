@@ -145,3 +145,83 @@ func TestLegacyCheckpointInheritsStreamRequestBudgetOnReattach(t *testing.T) {
 		t.Fatalf("upgraded runtime after Reattach should accept 123KB prompt, got %v", err)
 	}
 }
+
+func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Attachments = true
+	f.caps.Bridges = &CapabilityBridges{
+		Computer: BridgeState{Status: "native"}, MCP: BridgeState{Status: "native"},
+		Persona: BridgeState{Status: "native"}, Memory: BridgeState{Status: "native"},
+		Knowledge: BridgeState{Status: "native"}, Skills: BridgeState{Status: "native"},
+		Attachments: BridgeState{Status: "bridged"},
+	}
+	c := testSession(t, f, []Entry{{
+		ID:     "old",
+		Role:   "user",
+		Text:   "original",
+		Images: []string{"img-1"},
+		Trace:  []TraceEntry{{ID: "tr1", Kind: "tool", Tool: "Bash", Output: "ok", At: 1}},
+	}})
+	sendFake(t, c, "first")
+	f.call(t, 0).complete(t, "answer", Activity{Known: true})
+
+	// 再篡改一条未交付消息使得下一轮 delta Plan.Selections 非空，从而覆盖 Plan.Selections 深拷贝隔离验证
+	expectErrIs(t, c.Edit("old", "edited original"), nil)
+
+	// Hold second turn so Active holds live Request / Plan / ApprovalDetails, plus a Queued request
+	tok, err := c.StartAt(context.Background(), Request{MessageID: "m-act", TurnID: "t-act", Text: "act", Images: []string{"act-img"}}, c.State().Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := f.call(t, 1)
+	expectErrIs(t, call.deliver(), nil)
+	ev := call.event(EventApproval)
+	ev.ApprovalID = "ap-1"
+	ev.ApprovalInfo = &ApprovalInfo{
+		ID:      "ap-1",
+		Tool:    "Bash",
+		Options: []ApprovalOption{{ID: "allow", Name: "Allow"}},
+	}
+	expectErrIs(t, call.emit(ev), nil)
+	expectErrIs(t, c.Enqueue(Request{MessageID: "q1", TurnID: "qt1", Text: "queued", Images: []string{"q-img"}}), nil)
+	_ = tok
+
+	cp := c.Checkpoint()
+	if cp.Active == nil || cp.Active.Plan.seal == "" || len(cp.Active.ApprovalDetails) == 0 || len(cp.Active.Plan.Selections) == 0 {
+		t.Fatalf("expected active turn with sealed plan, selections, and approval details: %+v", cp.Active)
+	}
+
+	restored, err := restoreCheckpoint(cp, false)
+	expectErrIs(t, err, nil)
+
+	// 恶意原地篡改传入 Checkpoint 的切片和 map
+	cp.History[0].Images[0] = "mutated-img"
+	cp.History[0].Trace[0].Output = "mutated-output"
+	cp.Queue[0].Images[0] = "mutated-q"
+	cp.Active.Request.Images[0] = "mutated-act"
+	cp.Active.Approvals[0] = "mutated-ap"
+	cp.Active.ApprovalDetails[0].Options[0].Name = "Mutated"
+	cp.Active.Plan.Selections[0].Ranges[0].End = 99
+	if len(cp.Bindings) > 0 && len(cp.Bindings[0].Coverage.Delivered) > 0 {
+		cp.Bindings[0].Coverage.Delivered["extra"] = RevisionDigest{Rev: 1, Digest: "bad"}
+	}
+
+	got := restored.Checkpoint()
+	if got.History[0].Images[0] != "img-1" || got.History[0].Trace[0].Output != "ok" {
+		t.Fatalf("History slices aliased caller: %+v", got.History[0])
+	}
+	if got.Queue[0].Images[0] != "q-img" || got.Active.Request.Images[0] != "act-img" {
+		t.Fatalf("Queue or Active.Request slices aliased caller")
+	}
+	if got.Active.Approvals[0] != "ap-1" || got.Active.ApprovalDetails[0].Options[0].Name != "Allow" {
+		t.Fatalf("Approval slices aliased caller: %+v", got.Active.ApprovalDetails)
+	}
+	if len(got.Active.Plan.Selections) == 0 || got.Active.Plan.Selections[0].Ranges[0].End == 99 || got.Active.Plan.seal != "" || got.Active.Plan.Lineage != nil {
+		t.Fatalf("Plan not isolated or seal/Lineage leaked: %+v", got.Active.Plan)
+	}
+	if len(got.Bindings) > 0 {
+		if _, ok := got.Bindings[0].Coverage.Delivered["extra"]; ok {
+			t.Fatalf("Binding delivered map aliased caller")
+		}
+	}
+}

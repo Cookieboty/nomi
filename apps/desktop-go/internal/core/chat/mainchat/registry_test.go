@@ -8,6 +8,7 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -450,5 +451,75 @@ func TestReopenRestoresLongContextIdentity(t *testing.T) {
 	}
 	if cp.Selected.Identity.Key(cp.Selected.Env) != t2.Identity.Key(t2.Env) {
 		t.Fatalf("identity mismatch after reopen: selected=%s target=%s", cp.Selected.Identity.Key(cp.Selected.Env), t2.Identity.Key(t2.Env))
+	}
+}
+
+func TestRegistryConcurrentGetStateSingleflightAndCloseSafety(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	s := convstore.New(t.TempDir())
+	ids := make([]string, 8)
+	for i := range ids {
+		id := fmt.Sprintf("conc-%d", i)
+		ids[i] = id
+		if _, err := s.Put(json.RawMessage(fmt.Sprintf(`{"id":%q,"backend":"nomi"}`, id)), nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.AdoptManaged(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r := New(s, nil)
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+	// 多 goroutine 同时并发读取不同会话和同一会话（触发 singleflight + 跨会话并行 OpenManaged）
+	for round := 0; round < 4; round++ {
+		for _, id := range ids {
+			convID := id
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				st, err := r.State(convID)
+				if err != nil {
+					errs <- err
+					return
+				}
+				if st.ConversationID != convID {
+					errs <- fmt.Errorf("got id %q, want %q", st.ConversationID, convID)
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent State failed: %v", err)
+	}
+
+	// 并发 Release 一半、Close 整体并验证新 Registry 可立刻重开同一批会话（无残留文件锁）
+	var closeWG sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		convID := ids[i]
+		closeWG.Add(1)
+		go func() {
+			defer closeWG.Done()
+			_ = r.Release(convID)
+		}()
+	}
+	closeWG.Add(1)
+	go func() {
+		defer closeWG.Done()
+		r.Close()
+	}()
+	closeWG.Wait()
+
+	r2 := New(s, nil)
+	defer r2.Close()
+	for _, id := range ids {
+		if _, err := r2.State(id); err != nil {
+			t.Fatalf("reopen after Close failed for %s: %v", id, err)
+		}
 	}
 }

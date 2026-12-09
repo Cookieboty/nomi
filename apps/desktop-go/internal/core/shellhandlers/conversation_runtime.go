@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -132,6 +133,92 @@ func sendFail(err error) error {
 func runtimeToken(t cr.AttemptToken) map[string]any {
 	return map[string]any{"conversationId": t.ConversationID, "attemptId": t.AttemptID, "generation": t.Generation}
 }
+
+const (
+	displayRuntimeTraceFieldMax = 4096
+	displayRuntimePlanMarkMax   = 8192
+	displayRuntimeThinkingMax   = 16384
+)
+
+func truncateRunes(s string, max int) (string, bool) {
+	if max <= 0 || len(s) <= max {
+		return s, false
+	}
+	if utf8.RuneCountInString(s) <= max {
+		return s, false
+	}
+	r := []rune(s)
+	return string(r[:max]) + "…", true
+}
+
+func slimRuntimePlanDetail(detail string) (string, bool) {
+	if len(detail) <= displayRuntimeTraceFieldMax*4 {
+		return detail, false
+	}
+	var obj map[string]any
+	if json.Unmarshal([]byte(detail), &obj) != nil || obj == nil {
+		return detail, false
+	}
+	md, ok := obj["markdown"].(string)
+	if !ok {
+		return detail, false
+	}
+	trimmed, changed := truncateRunes(md, displayRuntimePlanMarkMax)
+	if !changed {
+		return detail, false
+	}
+	obj["markdown"] = trimmed
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return detail, false
+	}
+	return string(b), true
+}
+
+// slimRuntimeTraceForDisplay 在构造 RuntimeView（含 runtimeState 与 runtimeChanged）前截断巨型
+// Detail / Output / plan markdown 字段，避免数十 MB JSON 撑爆 WebSocket 与单线程 WebContent，
+// 同时绝不修改底层 cr.Session 持久化的 Trace 原值，也不破坏 Kind=="plan" 的合法 JSON 结构。
+func slimRuntimeTraceForDisplay(entries []cr.TraceEntry) []cr.TraceEntry {
+	if len(entries) == 0 {
+		return entries
+	}
+	var out []cr.TraceEntry
+	for i, tr := range entries {
+		orig := tr
+		changed := false
+		if tr.Kind == "plan" {
+			if nextDetail, ok := slimRuntimePlanDetail(tr.Detail); ok {
+				tr.Detail = nextDetail
+				changed = true
+			}
+		} else {
+			if nextDetail, ok := truncateRunes(tr.Detail, displayRuntimeTraceFieldMax); ok {
+				tr.Detail = nextDetail
+				changed = true
+			}
+			if nextOut, ok := truncateRunes(tr.Output, displayRuntimeTraceFieldMax); ok {
+				tr.Output = nextOut
+				changed = true
+			}
+		}
+		if !changed {
+			if out != nil {
+				out[i] = orig
+			}
+			continue
+		}
+		if out == nil {
+			out = make([]cr.TraceEntry, len(entries))
+			copy(out[:i], entries[:i])
+		}
+		out[i] = tr
+	}
+	if out == nil {
+		return entries
+	}
+	return out
+}
+
 func RuntimeView(r *mainchat.Registry, id string) (any, error) {
 	s, err := r.State(id)
 	if err != nil {
@@ -170,10 +257,14 @@ func RuntimeView(r *mainchat.Registry, id string) (any, error) {
 		out["approvalDetails"] = s.ApprovalDetails
 	}
 	if len(s.Trace) > 0 {
-		out["trace"] = s.Trace
+		out["trace"] = slimRuntimeTraceForDisplay(s.Trace)
 	}
 	if s.Thinking != "" {
-		out["thinking"] = s.Thinking
+		if trimmed, changed := truncateRunes(s.Thinking, displayRuntimeThinkingMax); changed {
+			out["thinking"] = trimmed
+		} else {
+			out["thinking"] = s.Thinking
+		}
 	}
 	if s.ThinkingActive {
 		out["thinkingActive"] = true

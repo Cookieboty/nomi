@@ -63,48 +63,55 @@ func closeActorsBounded(ids []string, release func(string) error) {
 }
 
 func (r *Registry) Release(id string) error {
-	r.mu.Lock()
-	if done := r.releasing[id]; done != nil {
-		r.mu.Unlock()
-		<-done
-		return nil
-	}
-	a := r.actors[id]
-	if a == nil {
-		r.mu.Unlock()
-		return nil
-	}
-	done := make(chan struct{})
-	r.releasing[id] = done
-	delete(r.actors, id)
-	delete(r.autoTitles, id)
-	delete(r.titleGens, id)
-	delete(r.liveModes, id)
-	lookupEntry, hasLookup := r.titleLookups[id]
-	if hasLookup {
-		delete(r.titleLookups, id)
-	}
-	hooks := []func(string){}
-	for _, release := range r.releases {
-		if release != nil {
-			hooks = append(hooks, release)
+	for {
+		r.mu.Lock()
+		if done := r.releasing[id]; done != nil {
+			r.mu.Unlock()
+			<-done
+			return nil
 		}
+		if wait := r.loading[id]; wait != nil {
+			r.mu.Unlock()
+			<-wait
+			continue
+		}
+		a := r.actors[id]
+		if a == nil {
+			r.mu.Unlock()
+			return nil
+		}
+		done := make(chan struct{})
+		r.releasing[id] = done
+		delete(r.actors, id)
+		delete(r.autoTitles, id)
+		delete(r.titleGens, id)
+		delete(r.liveModes, id)
+		lookupEntry, hasLookup := r.titleLookups[id]
+		if hasLookup {
+			delete(r.titleLookups, id)
+		}
+		hooks := []func(string){}
+		for _, release := range r.releases {
+			if release != nil {
+				hooks = append(hooks, release)
+			}
+		}
+		r.mu.Unlock()
+		if hasLookup && lookupEntry.cancel != nil {
+			lookupEntry.cancel()
+		}
+		if a != nil {
+			a.cancel()
+			a.session.Interrupt("application owner released; no automatic replay")
+			_ = a.lease.Close()
+		}
+		releaseHooksParallel(id, hooks)
+		r.mu.Lock()
+		delete(r.releasing, id)
+		close(done)
+		r.mu.Unlock()
+		return nil
 	}
-	r.mu.Unlock()
-	if hasLookup && lookupEntry.cancel != nil {
-		lookupEntry.cancel()
-	}
-	if a != nil {
-		a.cancel()
-		a.session.Interrupt("application owner released; no automatic replay")
-		_ = a.lease.Close()
-	}
-	releaseHooksParallel(id, hooks)
-	r.mu.Lock()
-	delete(r.releasing, id)
-	close(done)
-	r.mu.Unlock()
-	return nil
 }
 func (r *Registry) Delete(id string) error {
 	a, err := r.get(id)
@@ -140,6 +147,12 @@ func (r *Registry) Close() {
 	for id := range r.releasing {
 		ids = append(ids, id)
 	}
+	var loadingWaits []chan struct{}
+	for _, wait := range r.loading {
+		if wait != nil {
+			loadingWaits = append(loadingWaits, wait)
+		}
+	}
 	var pendingCancels []context.CancelFunc
 	for id, entry := range r.titleLookups {
 		if entry.cancel != nil {
@@ -148,6 +161,9 @@ func (r *Registry) Close() {
 		delete(r.titleLookups, id)
 	}
 	r.mu.Unlock()
+	for _, wait := range loadingWaits {
+		<-wait
+	}
 	for _, cancel := range pendingCancels {
 		cancel()
 	}

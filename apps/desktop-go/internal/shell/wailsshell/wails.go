@@ -58,8 +58,9 @@ type Wails struct {
 }
 
 type pageLoad struct {
-	done bool
-	fns  []func()
+	done   bool
+	navSeq uint64
+	fns    []func()
 }
 
 func New(cfg Config) *Wails {
@@ -351,7 +352,12 @@ func (w *Wails) ShowOnceLoaded(k shell.WindowKind) func(fn func()) {
 func (w *Wails) pageLoaded(win *application.WebviewWindow) {
 	w.mu.Lock()
 	pl := w.loads[win]
-	if pl == nil || pl.done {
+	if pl == nil {
+		w.mu.Unlock()
+		return
+	}
+	pl.navSeq++
+	if pl.done {
 		w.mu.Unlock()
 		return
 	}
@@ -363,6 +369,15 @@ func (w *Wails) pageLoaded(win *application.WebviewWindow) {
 	for _, fn := range fns {
 		go fn()
 	}
+}
+
+func (w *Wails) navSeq(win *application.WebviewWindow) uint64 {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if pl := w.loads[win]; pl != nil {
+		return pl.navSeq
+	}
+	return 0
 }
 
 // create 新建窗口；at 非空时先隐藏建好、挪到 at 再显示（重建用，避免先在默认位置闪一下）
@@ -476,18 +491,23 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	if goruntime.GOOS == "darwin" {
 		var recovery webContentRecovery
 		win.OnWindowEvent(events.Mac.WebViewWebContentProcessDidTerminate, func(*application.WindowEvent) {
-			attempt, maxAttempts, ok := recovery.allow()
-			if !ok {
-				log.Printf("[shell] %s webcontent terminated; reload limit reached (%d)", k, maxAttempts)
-				return
-			}
-			log.Printf("[shell] %s webcontent terminated; force reloading (%d/%d)", k, attempt, maxAttempts)
-			// ForceReload 内部走 InvokeSync，必须在独立 goroutine 中调用避免主线程死锁
-			go func() {
-				if w.win(k) == win {
-					win.ForceReload()
+			seq := w.navSeq(win)
+			log.Printf("[shell] %s webcontent terminated; awaiting native reload", k)
+			// Wails 原生 webViewWebContentProcessDidTerminate 已直接触发 [webView reload]；
+			// 先等待其完成恢复导航，仅在超时后 navSeq 仍未推进时再兜底 ForceReload，避免打断首次握手。
+			go func(capturedSeq uint64) {
+				time.Sleep(1500 * time.Millisecond)
+				if w.win(k) != win || w.navSeq(win) != capturedSeq {
+					return
 				}
-			}()
+				attempt, maxAttempts, ok := recovery.allow()
+				if !ok {
+					log.Printf("[shell] %s webcontent terminated; reload limit reached (%d)", k, maxAttempts)
+					return
+				}
+				log.Printf("[shell] %s webcontent fallback force reloading (%d/%d)", k, attempt, maxAttempts)
+				win.ForceReload()
+			}(seq)
 		})
 	}
 	if w.cfg.OnFilesDropped != nil {

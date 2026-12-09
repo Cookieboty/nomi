@@ -2,8 +2,13 @@ package convstore
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"testing"
+
+	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 )
 
 func TestConversationMetaAndOverlayManagedCache(t *testing.T) {
@@ -99,5 +104,112 @@ func TestConversationMetaAndOverlayManagedCache(t *testing.T) {
 	}
 	if _, err := os.Stat(s.managedPath("mg-1")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+
+	longText := strings.Repeat("好", 350)
+	bigOutput := strings.Repeat("Z", 128*1024)
+	docs := []string{"doc-1", "doc-2", "doc-3"}
+	for _, id := range docs {
+		mustPut(t, s, fmt.Sprintf(`{"id":%q,"name":%q}`, id, id), msgs(fmt.Sprintf(`{"id":"u1","role":"user","content":%q}`, longText)))
+		if _, err := s.AdoptManaged(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 给 doc-1 写入 Tombstone 修订、超大工具输出 Trace 与 PhaseCanceled 尾投影
+	d1, err := s.ReadManaged("doc-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d1.Sequence++
+	d1.State.Generation++
+	orig := d1.State.History[0]
+	nextOrder := orig.Order + 1
+	d1.State.History = append(d1.State.History,
+		cr.Entry{ID: orig.ID, Revision: orig.Revision + 1, Order: orig.Order, TurnID: orig.TurnID, Role: orig.Role, Text: longText + "v2"},
+		cr.Entry{ID: "a1", Revision: 1, Order: nextOrder, TurnID: orig.TurnID, Role: "assistant", Origin: "claude", Text: "ok", Trace: []cr.TraceEntry{{ID: "tr1", Kind: "tool", Tool: "Bash", Status: "completed", Detail: bigOutput, Output: bigOutput, At: 1}}},
+		cr.Entry{ID: "tomb", Revision: 1, Order: nextOrder + 1, TurnID: "t2", Role: "user", Text: "hidden", Tombstone: true},
+		cr.Entry{ID: "u-canceled", Revision: 1, Order: nextOrder + 2, TurnID: "t3", Role: "user", Text: "tail"},
+	)
+	d1.State.Completed = map[string]int{orig.ID: orig.Revision + 1}
+	d1.State.Active = &cr.AttemptState{
+		Token:   cr.AttemptToken{ConversationID: "doc-1", AttemptID: "att-canceled", Generation: d1.State.Generation},
+		Request: cr.Request{MessageID: "u-canceled", TurnID: "t3", Text: "tail"},
+		ReplyID: "reply_canceled",
+		Phase:   cr.PhaseCanceled,
+	}
+	d1.Checksum = documentSum(d1)
+	b1, err := json.Marshal(d1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicManaged(s.managedPath("doc-1"), b1, defaultManagedIO()); err != nil {
+		t.Fatal(err)
+	}
+
+	// 验证 summarizeManagedHistory 与全量 projectManaged 一致
+	projected, err := projectManaged(d1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, preview, hasPreview, err := summarizeManagedHistory(d1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != len(projected) || !hasPreview || len([]rune(preview)) != 300 {
+		t.Fatalf("summary mismatch: count=%d (want %d) hasPreview=%v runeLen=%d", count, len(projected), hasPreview, len([]rune(preview)))
+	}
+	if preview != string([]rune(longText + "v2")[:300]) {
+		t.Fatalf("unexpected preview: %q", preview)
+	}
+
+	// 冷启动新 Store 并行扫描 3 份托管文档
+	cold := New(dir)
+	st, err := cold.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Counts["doc-1"] != len(projected) || st.Previews["doc-1"] != preview {
+		t.Fatalf("cold State mismatch: counts=%v preview=%q", st.Counts["doc-1"], st.Previews["doc-1"])
+	}
+	if len(cold.managedCache) != 3 {
+		t.Fatalf("expected 3 cached summaries after parallel scan, got %d", len(cold.managedCache))
+	}
+
+	// ManagedLease.Commit 后原 Store 的 managedCache 应原地保持最新而非删除
+	lease, err := cold.OpenManaged("doc-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	sess, err := lease.Session()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.Select(diskTarget(&diskFakeRuntime{})); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cold.managedCache[cold.managedPath("doc-2")]; !ok {
+		t.Fatal("expected Commit to update managedCache in place")
+	}
+
+	// 任意篡改托管文档正文字节，冷启动并行扫描必须报 ErrManagedCorrupt
+	tamperPath := s.managedPath("doc-3")
+	raw3, err := os.ReadFile(tamperPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := strings.Replace(string(raw3), `"doc-3"`, `"tampered"`, 1)
+	if err := os.WriteFile(tamperPath, []byte(tampered), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(dir).State(); !errors.Is(err, ErrManagedCorrupt) {
+		t.Fatalf("expected ErrManagedCorrupt on tampered file, got %v", err)
 	}
 }

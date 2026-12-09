@@ -24,6 +24,7 @@ import React, {
 
 import { startupBrandIntro } from '../components/BrandIntro/state';
 import { confirmDialog } from '../components/ConfirmDialog';
+import { slimHarnessMessageForDisplay } from '../services/conversationStore/displayBounds';
 import type { RunnerPreset } from '../services/delegateClient';
 import {
   MAIN_TAB_ID,
@@ -230,14 +231,15 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       });
     });
     const off2 = harnessClient.onTabMessage(({ tabId, message, updated }) => {
+      const displayMsg = slimHarnessMessageForDisplay(message);
       if (updated) {
         // 已有消息更新（来源标签空闲时子代理接着跑，轨迹追加进派出它的那条消息）：按 id 替换，不动实时进度
         setCache((cur) => {
           const list = cur[tabId];
-          const i = list ? list.findIndex((m) => m.id === message.id) : -1;
+          const i = list ? list.findIndex((m) => m.id === displayMsg.id) : -1;
           if (!list || i < 0) return cur;
           const next = list.slice();
-          next[i] = message;
+          next[i] = displayMsg;
           return { ...cur, [tabId]: next };
         });
         return;
@@ -245,12 +247,12 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       // 回合的定稿助手消息：和清掉实时进度放在同一次提交里。主进程先发消息、下一个 microtask
       // 才发「已空闲」的标签状态，分开提交的话中间那一帧同一段回答会渲染两份（定稿 + 流式）。
       // 后台自动回合的消息不清：用户回合可能还在进行，实时进度属于它。
-      const settles = message.role === 'assistant' && message.origin !== 'background';
+      const settles = displayMsg.role === 'assistant' && displayMsg.origin !== 'background';
       // 先落下已入队的实时事件（主进程保证它们先于本条消息到达），免得之后再把进度重建出来
       if (settles) stream.flush();
       setCache((cur) =>
-        cur[tabId] && !cur[tabId]!.some((m) => m.id === message.id)
-          ? { ...cur, [tabId]: [...cur[tabId]!, message] }
+        cur[tabId] && !cur[tabId]!.some((m) => m.id === displayMsg.id)
+          ? { ...cur, [tabId]: [...cur[tabId]!, displayMsg] }
           : cur,
       );
       if (settles)

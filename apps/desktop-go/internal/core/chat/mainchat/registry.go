@@ -68,6 +68,7 @@ type Registry struct {
 	streamNotify           func(string)
 	releases               map[string]func(string)
 	releasing              map[string]chan struct{}
+	loading                map[string]chan struct{}
 	probe                  func(string) []RuntimeChoice
 	ensureFactory          func(string)
 	permModes              func(string) []string
@@ -88,6 +89,7 @@ func New(s *convstore.Store, notify func(string)) *Registry {
 		notify:       notify,
 		releases:     map[string]func(string){},
 		releasing:    map[string]chan struct{}{},
+		loading:      map[string]chan struct{}{},
 	}
 }
 
@@ -289,74 +291,134 @@ func (r *Registry) streamChanged(id string) {
 	r.changed(id)
 }
 func (r *Registry) get(id string) (*actor, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return nil, ErrClosed
-	}
-	if r.releasing[id] != nil {
-		return nil, ErrUnavailable
-	}
-	if a := r.actors[id]; a != nil {
+	var ready chan struct{}
+	for {
+		r.mu.Lock()
+		if r.closed {
+			r.mu.Unlock()
+			return nil, ErrClosed
+		}
+		if r.releasing[id] != nil {
+			r.mu.Unlock()
+			return nil, ErrUnavailable
+		}
+		if a := r.actors[id]; a != nil {
+			r.mu.Unlock()
+			return a, nil
+		}
+		if wait := r.loading[id]; wait != nil {
+			r.mu.Unlock()
+			<-wait
+			continue
+		}
+		if !convstore.ManagedSupported() {
+			r.mu.Unlock()
+			return nil, convstore.ErrDurabilityUnsupported
+		}
+		ready = make(chan struct{})
+		if r.loading == nil {
+			r.loading = map[string]chan struct{}{}
+		}
+		r.loading[id] = ready
+		store := r.store
+		r.mu.Unlock()
+
+		l, err := store.OpenManaged(id)
+		var c *cr.Session
+		if err == nil {
+			c, err = l.Session()
+			if err != nil {
+				_ = l.Close()
+				l = nil
+			}
+		}
+
+		var defaultDriver string
+		var defaultCfg RuntimeConfig
+		var hasDefaultCfg bool
+		if err == nil {
+			cp := c.Checkpoint()
+			if drv := cp.Selected.Identity.DriverID; drv != "" && drv != "api" {
+				defaultDriver = drv
+				src := cp.Selected.Identity.Source
+				switch src {
+				case "local", "official", "thirdParty":
+				case "official-default-login-unverified":
+					src = "local"
+				default:
+					src = ""
+				}
+				accID := cp.Selected.Identity.AccountID
+				if src != "official" || accID == "local" || accID == "thirdParty" || accID == "default" || strings.HasPrefix(accID, "config-source:") {
+					accID = ""
+				}
+				model := cp.Selected.EffectiveModel()
+				if model == "cli-default" {
+					model = ""
+				}
+				defaultCfg = RuntimeConfig{
+					Source:         src,
+					Model:          model,
+					AccountID:      accID,
+					PermissionMode: cp.Selected.Env.PermissionMode,
+					Effort:         cp.Selected.Effort,
+				}
+				// 长上下文 / 上下文窗口也参与原生启动身份（LaunchFingerprint 里的 on/off 与上限）。
+				// 不还原的话，重启后目标身份与持久化的绑定对不上，发送与重试都会被 fail-closed 拒绝。
+				// 会话 meta 里本来存着 longContext（按模型绑定），同一模型就按它还原。
+				if model != "" && store != nil {
+					restoreLongContext(&defaultCfg, store, id, model)
+				}
+				hasDefaultCfg = true
+			}
+		}
+
+		r.mu.Lock()
+		if err != nil {
+			delete(r.loading, id)
+			close(ready)
+			r.mu.Unlock()
+			return nil, err
+		}
+		if r.closed || r.releasing[id] != nil || r.actors[id] != nil {
+			existing := r.actors[id]
+			closed := r.closed
+			releasing := r.releasing[id] != nil
+			r.mu.Unlock()
+			if l != nil {
+				_ = l.Close()
+			}
+			r.mu.Lock()
+			delete(r.loading, id)
+			close(ready)
+			r.mu.Unlock()
+			if closed {
+				return nil, ErrClosed
+			}
+			if releasing {
+				return nil, ErrUnavailable
+			}
+			return existing, nil
+		}
+		delete(r.loading, id)
+		close(ready)
+		ctx, cancel := context.WithCancel(context.Background())
+		a := &actor{session: c, lease: l, ctx: ctx, cancel: cancel}
+		r.actors[id] = a
+		if hasDefaultCfg {
+			if r.configs == nil {
+				r.configs = map[string]map[string]RuntimeConfig{}
+			}
+			if r.configs[id] == nil {
+				r.configs[id] = map[string]RuntimeConfig{}
+			}
+			if _, exists := r.configs[id][defaultDriver]; !exists {
+				r.configs[id][defaultDriver] = defaultCfg
+			}
+		}
+		r.mu.Unlock()
 		return a, nil
 	}
-	if !convstore.ManagedSupported() {
-		return nil, convstore.ErrDurabilityUnsupported
-	}
-	l, err := r.store.OpenManaged(id)
-	if err != nil {
-		return nil, err
-	}
-	c, err := l.Session()
-	if err != nil {
-		_ = l.Close()
-		return nil, err
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	a := &actor{session: c, lease: l, ctx: ctx, cancel: cancel}
-	r.actors[id] = a
-	cp := c.Checkpoint()
-	if drv := cp.Selected.Identity.DriverID; drv != "" && drv != "api" {
-		if r.configs == nil {
-			r.configs = map[string]map[string]RuntimeConfig{}
-		}
-		if r.configs[id] == nil {
-			r.configs[id] = map[string]RuntimeConfig{}
-		}
-		if _, exists := r.configs[id][drv]; !exists {
-			src := cp.Selected.Identity.Source
-			switch src {
-			case "local", "official", "thirdParty":
-			case "official-default-login-unverified":
-				src = "local"
-			default:
-				src = ""
-			}
-			accID := cp.Selected.Identity.AccountID
-			if src != "official" || accID == "local" || accID == "thirdParty" || accID == "default" || strings.HasPrefix(accID, "config-source:") {
-				accID = ""
-			}
-			model := cp.Selected.EffectiveModel()
-			if model == "cli-default" {
-				model = ""
-			}
-			cfg := RuntimeConfig{
-				Source:         src,
-				Model:          model,
-				AccountID:      accID,
-				PermissionMode: cp.Selected.Env.PermissionMode,
-				Effort:         cp.Selected.Effort,
-			}
-			// 长上下文 / 上下文窗口也参与原生启动身份（LaunchFingerprint 里的 on/off 与上限）。
-			// 不还原的话，重启后目标身份与持久化的绑定对不上，发送与重试都会被 fail-closed 拒绝。
-			// 会话 meta 里本来存着 longContext（按模型绑定），同一模型就按它还原。
-			if model != "" && r.store != nil {
-				restoreLongContext(&cfg, r.store, id, model)
-			}
-			r.configs[id][drv] = cfg
-		}
-	}
-	return a, nil
 }
 
 func (r *Registry) hasPriorMessages(id string) bool {

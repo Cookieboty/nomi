@@ -5,6 +5,19 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **contract,i18n:** 为更新状态补充安装阶段、传输速率/体积字段与标题栏/安装中双语文案 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+- **installer,updates:** 重做 Windows/macOS 安装器视觉与进度体验，完善应用内下载/安装实时进度展示 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
+
+### Fixes
+
+- **startup:** 修复冷启动托管会话索引超时报错、侧栏并发运行时查询锁竞争及超大工具轨迹导致的渲染进程假死 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
+
+### Performance
+
+- **contract:** 将 conversations.runtimeChanged 与 conversations.state / runtimeState 纳入生产轻校验名单 (`@nomi-ai/contract` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.19

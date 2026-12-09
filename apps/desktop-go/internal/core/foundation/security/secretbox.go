@@ -62,8 +62,14 @@ func (b *keyringBox) masterKey(create bool) ([]byte, error) {
 	}
 	masterMu.Lock()
 	defer masterMu.Unlock()
+	if cached, ok := cachedMasterKeys[b.service]; ok && len(cached) == 32 {
+		cp := append([]byte(nil), cached...)
+		b.key = cp
+		return cp, nil
+	}
 	if v, err := keyring.Get(b.service, masterKeyAccount); err == nil {
 		if k, err := base64.StdEncoding.DecodeString(v); err == nil && len(k) == 32 {
+			cachedMasterKeys[b.service] = append([]byte(nil), k...)
 			b.key = k
 			return k, nil
 		}
@@ -78,12 +84,16 @@ func (b *keyringBox) masterKey(create bool) ([]byte, error) {
 	if err := keyring.Set(b.service, masterKeyAccount, base64.StdEncoding.EncodeToString(k)); err != nil {
 		return nil, err
 	}
+	cachedMasterKeys[b.service] = append([]byte(nil), k...)
 	b.key = k
 	return k, nil
 }
 
-// 同进程多个 box 首次生成主密钥时串行，避免两把密钥互相覆盖
-var masterMu sync.Mutex
+// 同进程多个 box 首次生成或读取主密钥时串行并共享缓存，避免多次调起系统钥匙串 CLI 或互相覆盖
+var (
+	masterMu         sync.Mutex
+	cachedMasterKeys = map[string][]byte{}
+)
 
 func (b *keyringBox) seal(value string) ([]byte, error) {
 	k, err := b.masterKey(true)
@@ -218,7 +228,12 @@ func (m *MemoryBox) Decrypt(value string) string {
 }
 
 // UseMockKeyring 启用 zalando/go-keyring 的进程内后端（单测）
-func UseMockKeyring() { keyring.MockInit() }
+func UseMockKeyring() {
+	masterMu.Lock()
+	cachedMasterKeys = map[string][]byte{}
+	masterMu.Unlock()
+	keyring.MockInit()
+}
 
 // Set / Get / Delete 暴露给 migrate 把明文 API Key 直接写入钥匙串（按稳定 id）
 func KeyringSet(account, secret string) error   { return keyring.Set(keyringService, account, secret) }

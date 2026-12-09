@@ -180,8 +180,14 @@ func (a *bootstrapApp) initDomains() {
 			a.router.Emit("ext.changed", nil)
 		})
 	}
-	if providerBox == nil || !providerBox.CanEncrypt() {
+	if providerBox == nil {
 		log.Printf("[ai-runtime] warn: 系统安全存储（safeStorage）不可用：provider token 仅做编码保存，未加密。面板中会提示用户。")
+	} else {
+		go func(box security.SecretBox) {
+			if !box.CanEncrypt() {
+				log.Printf("[ai-runtime] warn: 系统安全存储（safeStorage）不可用：provider token 仅做编码保存，未加密。面板中会提示用户。")
+			}
+		}(providerBox)
 	}
 	shellhandlers.InstallProviders(a.router, a.providerSvc)
 	// ToolRegistry + MCP 桥（AiSdkMcpPlugin / McpBridgePlugin）+ 扩展的 ext.attach

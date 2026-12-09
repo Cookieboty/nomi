@@ -122,16 +122,21 @@ function projectRuntimeFields(
 
 export async function fetchManagedView(
   conversationId?: string,
+  knownManaged?: boolean,
 ): Promise<ManagedRuntimeView | null> {
   if (!hasTransport() || typeof api.conversations?.runtimeCapabilities !== 'function') {
     return null;
   }
+  const needSnapshot = Boolean(conversationId && typeof knownManaged !== 'boolean');
   const [caps, snapshot] = await Promise.all([
     api.conversations.runtimeCapabilities(conversationId ? { id: conversationId } : undefined),
-    conversationId ? api.conversations.state() : Promise.resolve(null),
+    needSnapshot ? api.conversations.state() : Promise.resolve(null),
   ]);
   const managed = Boolean(
-    conversationId && snapshot && (snapshot.managed ?? []).includes(conversationId),
+    conversationId &&
+    (typeof knownManaged === 'boolean'
+      ? knownManaged
+      : snapshot && (snapshot.managed ?? []).includes(conversationId)),
   );
   const next: ManagedRuntimeView = {
     supported: caps.supported,

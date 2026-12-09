@@ -147,6 +147,7 @@ export function resolveHostTransport(hash: string): HostTransportConfig | null {
  */
 export const APP_HIGH_FREQUENCY_EVENTS = [
   'ai.message.delta',
+  'conversations.runtimeChanged',
   'harness.events',
   'mascot.cursor',
   'mascot.body',
@@ -156,10 +157,13 @@ export const APP_HIGH_FREQUENCY_EVENTS = [
 
 /**
  * 结果很大的过程：轻校验时（生产）结果不过 schema。整段会话消息（含工具调用的输入输出，最多几 MB）、
- * 整份 git diff、工作区文件树——切到长会话、打开改动面板时整份深度遍历一遍并复制一份，代价明显。
+ * 会话全量索引、运行时状态快照（含轨迹）、整份 git diff、工作区文件树——切到长会话或冷启动时
+ * 深度遍历整棵结果并复制一遍，在单线程 WebContent 上代价极高。
  */
 export const APP_LARGE_RESULT_PROCEDURES = [
+  'conversations.state',
   'conversations.messages',
+  'conversations.runtimeState',
   'harness.tabMessages',
   'harness.gitDiff',
   'harness.workspaceList',

@@ -1297,6 +1297,13 @@ func (o *Orchestrator) TabMessages(id string) []*util.Obj {
 	return append([]*util.Obj{}, o.tabMessagesLocked(id)...)
 }
 
+// TabMessagesForDisplay 返回经显示级轨迹大字段截断的消息副本，避免巨型工具输出打爆 WebSocket/WebContent。
+func (o *Orchestrator) TabMessagesForDisplay(id string) []*util.Obj {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return SlimTabMessagesForDisplay(o.tabMessagesLocked(id))
+}
+
 func (o *Orchestrator) tabMessagesLocked(id string) []*util.Obj {
 	o.requireTabLocked(id)
 	if id == MainTabID {
