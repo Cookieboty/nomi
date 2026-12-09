@@ -1,9 +1,8 @@
-// Package filewatch fires hooks "file:changed" for edits under active project roots.
-// It uses Linux inotify via golang.org/x/sys/unix (no fsnotify module).
+//go:build linux
+
 package filewatch
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,29 +13,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const (
-	maxDepth       = 3
-	maxWatches     = 2000
-	debounceWindow = 250 * time.Millisecond
-)
-
-// FireFunc dispatches a lifecycle hook (typically hooks.Fire).
-type FireFunc func(ctx context.Context, event string, payload map[string]string)
-
-// RootsFunc returns the directories that are safe to watch (active project roots).
-// An empty list means nothing is watched (never falls back to $HOME).
-type RootsFunc func() []string
-
-// Watcher watches project roots and fires file:changed with debouncing.
+// Watcher watches project roots via inotify and fires file:changed with debouncing.
 type Watcher struct {
 	roots RootsFunc
-	fire  FireFunc
+	deb   *debounce
 
 	mu       sync.Mutex
 	fd       int
 	wdToPath map[int]string
 	pathToWd map[string]int
-	pending  map[string]*time.Timer
+	rootOf   map[string]string // watched dir -> project root (for depth)
 	stop     chan struct{}
 	done     chan struct{}
 	started  bool
@@ -49,11 +35,11 @@ func New(roots RootsFunc, fire FireFunc) *Watcher {
 	}
 	return &Watcher{
 		roots:    roots,
-		fire:     fire,
+		deb:      newDebounce(fire),
 		fd:       -1,
 		wdToPath: map[int]string{},
 		pathToWd: map[string]int{},
-		pending:  map[string]*time.Timer{},
+		rootOf:   map[string]string{},
 		stop:     make(chan struct{}),
 		done:     make(chan struct{}),
 	}
@@ -109,12 +95,8 @@ func (w *Watcher) Resync() {
 
 func (w *Watcher) resyncLocked() {
 	wanted := map[string]struct{}{}
-	for _, root := range w.roots() {
-		root = filepath.Clean(strings.TrimSpace(root))
-		if root == "" || root == "/" {
-			continue
-		}
-		w.addTreeLocked(root, 1, wanted)
+	for _, root := range cleanRoots(w.roots()) {
+		w.addTreeLocked(root, root, 1, wanted)
 	}
 	for path, wd := range w.pathToWd {
 		if _, ok := wanted[path]; ok {
@@ -123,15 +105,16 @@ func (w *Watcher) resyncLocked() {
 		_, _ = unix.InotifyRmWatch(w.fd, uint32(wd))
 		delete(w.pathToWd, path)
 		delete(w.wdToPath, wd)
+		delete(w.rootOf, path)
 	}
 }
 
-func (w *Watcher) addTreeLocked(dir string, depth int, wanted map[string]struct{}) {
+func (w *Watcher) addTreeLocked(dir, root string, depth int, wanted map[string]struct{}) {
 	if depth > maxDepth || len(w.pathToWd) >= maxWatches {
 		return
 	}
 	base := filepath.Base(dir)
-	if depth > 1 && (strings.HasPrefix(base, ".") || base == "node_modules") {
+	if depth > 1 && skipName(base) {
 		return
 	}
 	if _, ok := w.pathToWd[dir]; !ok {
@@ -142,6 +125,7 @@ func (w *Watcher) addTreeLocked(dir string, depth int, wanted map[string]struct{
 		}
 		w.pathToWd[dir] = wd
 		w.wdToPath[wd] = dir
+		w.rootOf[dir] = root
 	}
 	wanted[dir] = struct{}{}
 	if depth >= maxDepth {
@@ -153,14 +137,28 @@ func (w *Watcher) addTreeLocked(dir string, depth int, wanted map[string]struct{
 	}
 	for _, e := range ents {
 		name := e.Name()
-		if strings.HasPrefix(name, ".") || name == "node_modules" {
+		if skipName(name) || !e.IsDir() {
 			continue
 		}
-		if !e.IsDir() {
-			continue
-		}
-		w.addTreeLocked(filepath.Join(dir, name), depth+1, wanted)
+		w.addTreeLocked(filepath.Join(dir, name), root, depth+1, wanted)
 	}
+}
+
+func depthFromRoot(root, dir string) int {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == "." {
+		return 1
+	}
+	if strings.HasPrefix(rel, "..") {
+		return maxDepth + 1
+	}
+	n := 1
+	for _, p := range strings.Split(rel, string(os.PathSeparator)) {
+		if p != "" && p != "." {
+			n++
+		}
+	}
+	return n
 }
 
 func (w *Watcher) loop() {
@@ -169,7 +167,7 @@ func (w *Watcher) loop() {
 	for {
 		select {
 		case <-w.stop:
-			w.flushPending()
+			w.deb.flush()
 			return
 		default:
 		}
@@ -178,13 +176,13 @@ func (w *Watcher) loop() {
 			if err == unix.EAGAIN || err == unix.EWOULDBLOCK {
 				select {
 				case <-w.stop:
-					w.flushPending()
+					w.deb.flush()
 					return
 				case <-time.After(50 * time.Millisecond):
 				}
 				continue
 			}
-			w.flushPending()
+			w.deb.flush()
 			return
 		}
 		var offset int
@@ -195,6 +193,7 @@ func (w *Watcher) loop() {
 			offset += unix.SizeofInotifyEvent + nameLen
 			w.mu.Lock()
 			dir := w.wdToPath[int(ev.Wd)]
+			root := w.rootOf[dir]
 			w.mu.Unlock()
 			if dir == "" {
 				continue
@@ -204,7 +203,7 @@ func (w *Watcher) loop() {
 				nameBytes := raw[unix.SizeofInotifyEvent : unix.SizeofInotifyEvent+nameLen]
 				name = strings.TrimRight(string(nameBytes), "\x00")
 			}
-			if name != "" && (strings.HasPrefix(name, ".") || name == "node_modules") {
+			if skipName(name) {
 				continue
 			}
 			path := dir
@@ -217,41 +216,14 @@ func (w *Watcher) loop() {
 				for p := range w.pathToWd {
 					wanted[p] = struct{}{}
 				}
-				w.addTreeLocked(path, 1, wanted)
+				depth := depthFromRoot(root, path)
+				w.addTreeLocked(path, root, depth, wanted)
 				w.mu.Unlock()
 			}
 			if ev.Mask&(unix.IN_MODIFY|unix.IN_CLOSE_WRITE|unix.IN_MOVED_TO|unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM) == 0 {
 				continue
 			}
-			w.schedule(path)
+			w.deb.schedule(path)
 		}
-	}
-}
-
-func (w *Watcher) schedule(path string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if t, ok := w.pending[path]; ok {
-		t.Stop()
-	}
-	pathCopy := path
-	w.pending[path] = time.AfterFunc(debounceWindow, func() {
-		w.mu.Lock()
-		delete(w.pending, pathCopy)
-		fire := w.fire
-		w.mu.Unlock()
-		if fire == nil {
-			return
-		}
-		fire(context.Background(), "file:changed", map[string]string{"path": pathCopy})
-	})
-}
-
-func (w *Watcher) flushPending() {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for path, t := range w.pending {
-		t.Stop()
-		delete(w.pending, path)
 	}
 }

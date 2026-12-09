@@ -87,3 +87,58 @@ func TestWatcherDoesNotWatchWithoutRoots(t *testing.T) {
 		t.Fatalf("fired=%d without roots", fired)
 	}
 }
+
+func TestWatcherSeesDeepNestedChange(t *testing.T) {
+	root := t.TempDir()
+	deep := root
+	for i := 0; i < 8; i++ {
+		deep = filepath.Join(deep, "d"+string(rune('a'+i)))
+		if err := os.Mkdir(deep, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	var paths []string
+	w := New(func() []string { return []string{root} }, func(_ context.Context, event string, payload map[string]string) {
+		if event != "file:changed" {
+			t.Errorf("event = %q", event)
+		}
+		mu.Lock()
+		paths = append(paths, payload["path"])
+		mu.Unlock()
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	target := filepath.Join(deep, "note.txt")
+	if err := os.WriteFile(target, []byte("deep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		mu.Lock()
+		n := len(paths)
+		mu.Unlock()
+		if n >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for deep file:changed")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	found := false
+	for _, p := range paths {
+		if p == target {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("deep path not reported: %v", paths)
+	}
+}
