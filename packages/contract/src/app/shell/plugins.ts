@@ -107,3 +107,31 @@ export const PluginExportBundleInput = z.object({
   includeLayoutPresetIds: z.array(z.string()).optional(),
   includeCustomThemeIds: z.array(z.string()).optional(),
 });
+
+export const PluginMarketplaceSource = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  enabled: z.boolean(),
+  allowLoopback: z.boolean(),
+  updatedAt: z.number().int(),
+});
+
+export const PluginMarketplaceCatalogEntry = z.object({
+  id: z.string(),
+  version: z.string(),
+  name: z.record(z.string(), z.string()),
+  description: z.record(z.string(), z.string()).optional(),
+  author: z.string().optional(),
+  downloadUrl: z.string(),
+  sha256: z.string(),
+  tags: z.array(z.string()).optional(),
+  tier: z.string().optional(),
+  sourceId: z.string(),
+});
+
+export const PluginInstallMarketplaceInput = z.object({
+  sourceId: z.string(),
+  downloadUrl: z.string(),
+  sha256: z.string(),
+});

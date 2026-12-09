@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 618：mutation 447 / query 166 / stream 5
+// 合计 623：mutation 450 / query 168 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -454,12 +454,17 @@ var Procedures = []Procedure{
 	{Name: "onboarding.setProfile", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "persona.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "persona.systemPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "plugins.deleteMarketplaceSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.exportBundle", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installData", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installFile", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.installFromMarketplace", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "plugins.marketplaceCatalog", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.marketplaceSources", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.mountDev", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.saveMarketplaceSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.setEnabled", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.uninstall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -1192,12 +1197,17 @@ var ProcOnboardingReopen = CallSpec[OnboardingReopenInputT, OnboardingReopenOutp
 var ProcOnboardingSetProfile = CallSpec[OnboardingSetProfileInputT, OnboardingSetProfileOutputT]{Name: "onboarding.setProfile"}
 var ProcPersonaGet = CallSpec[PersonaGetInputT, PersonaGetOutputT]{Name: "persona.get"}
 var ProcPersonaSystemPrompt = CallSpec[PersonaSystemPromptInputT, PersonaSystemPromptOutputT]{Name: "persona.systemPrompt"}
+var ProcPluginsDeleteMarketplaceSource = CallSpec[PluginsDeleteMarketplaceSourceInputT, PluginsDeleteMarketplaceSourceOutputT]{Name: "plugins.deleteMarketplaceSource"}
 var ProcPluginsExportBundle = CallSpec[PluginsExportBundleInputT, PluginsExportBundleOutputT]{Name: "plugins.exportBundle"}
 var ProcPluginsInstallData = CallSpec[PluginsInstallDataInputT, PluginsInstallDataOutputT]{Name: "plugins.installData"}
 var ProcPluginsInstallFile = CallSpec[PluginsInstallFileInputT, PluginsInstallFileOutputT]{Name: "plugins.installFile"}
+var ProcPluginsInstallFromMarketplace = CallSpec[PluginsInstallFromMarketplaceInputT, PluginsInstallFromMarketplaceOutputT]{Name: "plugins.installFromMarketplace"}
 var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
+var ProcPluginsMarketplaceCatalog = CallSpec[PluginsMarketplaceCatalogInputT, PluginsMarketplaceCatalogOutputT]{Name: "plugins.marketplaceCatalog"}
+var ProcPluginsMarketplaceSources = CallSpec[PluginsMarketplaceSourcesInputT, PluginsMarketplaceSourcesOutputT]{Name: "plugins.marketplaceSources"}
 var ProcPluginsMountDev = CallSpec[PluginsMountDevInputT, PluginsMountDevOutputT]{Name: "plugins.mountDev"}
 var ProcPluginsReload = CallSpec[PluginsReloadInputT, PluginsReloadOutputT]{Name: "plugins.reload"}
+var ProcPluginsSaveMarketplaceSource = CallSpec[PluginsSaveMarketplaceSourceInputT, PluginsSaveMarketplaceSourceOutputT]{Name: "plugins.saveMarketplaceSource"}
 var ProcPluginsSetEnabled = CallSpec[PluginsSetEnabledInputT, PluginsSetEnabledOutputT]{Name: "plugins.setEnabled"}
 var ProcPluginsSetSettings = CallSpec[PluginsSetSettingsInputT, PluginsSetSettingsOutputT]{Name: "plugins.setSettings"}
 var ProcPluginsUninstall = CallSpec[PluginsUninstallInputT, PluginsUninstallOutputT]{Name: "plugins.uninstall"}
@@ -1813,12 +1823,17 @@ var SpecNames = map[string]string{
 	"ProcOnboardingSetProfile":             "onboarding.setProfile",
 	"ProcPersonaGet":                       "persona.get",
 	"ProcPersonaSystemPrompt":              "persona.systemPrompt",
+	"ProcPluginsDeleteMarketplaceSource":   "plugins.deleteMarketplaceSource",
 	"ProcPluginsExportBundle":              "plugins.exportBundle",
 	"ProcPluginsInstallData":               "plugins.installData",
 	"ProcPluginsInstallFile":               "plugins.installFile",
+	"ProcPluginsInstallFromMarketplace":    "plugins.installFromMarketplace",
 	"ProcPluginsList":                      "plugins.list",
+	"ProcPluginsMarketplaceCatalog":        "plugins.marketplaceCatalog",
+	"ProcPluginsMarketplaceSources":        "plugins.marketplaceSources",
 	"ProcPluginsMountDev":                  "plugins.mountDev",
 	"ProcPluginsReload":                    "plugins.reload",
+	"ProcPluginsSaveMarketplaceSource":     "plugins.saveMarketplaceSource",
 	"ProcPluginsSetEnabled":                "plugins.setEnabled",
 	"ProcPluginsSetSettings":               "plugins.setSettings",
 	"ProcPluginsUninstall":                 "plugins.uninstall",

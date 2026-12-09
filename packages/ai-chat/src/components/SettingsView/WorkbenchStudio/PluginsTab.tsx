@@ -12,26 +12,35 @@ import {
   useLocale,
 } from '@nomi-ai/ui';
 import {
+  IconDownload,
   IconFolderCode,
   IconPackageExport,
+  IconPlus,
   IconRefresh,
   IconTrash,
   IconUpload,
 } from '@tabler/icons-react';
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import {
+  deleteMarketplaceSource,
   exportPluginBundle,
+  fetchMarketplaceCatalog,
   getInstalledPlugins,
+  installFromMarketplace,
   installPluginData,
   installPluginFile,
+  listMarketplaceSources,
   mountDevPlugin,
   reloadPlugin,
+  saveMarketplaceSource,
   setPluginEnabled,
   setPluginSettings,
   subscribePlugins,
   uninstallPlugin,
   type InstalledPlugin,
+  type PluginMarketplaceCatalogEntry,
+  type PluginMarketplaceSource,
 } from '../../../services/plugins';
 import type { WorkbenchState } from '../../../services/workbench';
 import { confirmDialog } from '../../ConfirmDialog';
@@ -59,6 +68,81 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
   const [exportName, setExportName] = useState('My Custom Workbench');
   const [exportAuthor, setExportAuthor] = useState('');
   const [exportSuccess, setExportSuccess] = useState('');
+  const [sources, setSources] = useState<PluginMarketplaceSource[]>([]);
+  const [catalog, setCatalog] = useState<PluginMarketplaceCatalogEntry[]>([]);
+  const [newSourceName, setNewSourceName] = useState('');
+  const [newSourceUrl, setNewSourceUrl] = useState('');
+  const [marketQuery, setMarketQuery] = useState('');
+
+  const refreshMarket = async () => {
+    try {
+      const [srcList, catList] = await Promise.all([
+        listMarketplaceSources(),
+        fetchMarketplaceCatalog(),
+      ]);
+      setSources(srcList);
+      setCatalog(catList);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  useEffect(() => {
+    void refreshMarket();
+  }, []);
+
+  const installedIds = useMemo(() => new Set(plugins.map((p) => p.id)), [plugins]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = marketQuery.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter(
+      (c) =>
+        c.id.toLowerCase().includes(q) ||
+        Object.values(c.name).some((n) => n.toLowerCase().includes(q)) ||
+        (c.tags ?? []).some((tag) => tag.toLowerCase().includes(q)),
+    );
+  }, [catalog, marketQuery]);
+
+  const handleAddSource = async () => {
+    if (!newSourceUrl.trim()) return;
+    setErrorMsg('');
+    try {
+      const suffix = Date.now().toString(36).slice(-4);
+      await saveMarketplaceSource({
+        id: `feed-${suffix}`,
+        name: newSourceName.trim() || `Feed ${suffix}`,
+        url: newSourceUrl.trim(),
+        enabled: true,
+        allowLoopback: false,
+        updatedAt: 0,
+      });
+      setNewSourceName('');
+      setNewSourceUrl('');
+      await refreshMarket();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleDeleteSource = async (id: string) => {
+    setErrorMsg('');
+    try {
+      await deleteMarketplaceSource(id);
+      await refreshMarket();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleInstallMarket = async (entry: PluginMarketplaceCatalogEntry) => {
+    setErrorMsg('');
+    try {
+      await installFromMarketplace(entry.sourceId, entry.downloadUrl, entry.sha256);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const localizedName = (p: InstalledPlugin) => {
     const lang = locale.startsWith('zh') ? 'zh' : 'en';
@@ -306,6 +390,106 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
             {t('ui.chat-settings.plugin-export-button')}
           </Button>
         </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t('ui.chat-settings.plugin-market-title')}
+        description={t('ui.chat-settings.plugin-market-desc')}
+        actions={
+          <Button size="sm" variant="secondary" onClick={() => void refreshMarket()}>
+            <Icon icon={IconRefresh} size={14} />
+            {t('ui.chat-settings.plugin-market-refresh')}
+          </Button>
+        }
+      >
+        <div className={styles.grid2}>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>
+              {t('ui.chat-settings.plugin-market-source-name')}
+            </span>
+            <Input
+              size="sm"
+              value={newSourceName}
+              aria-label={t('ui.chat-settings.plugin-market-source-name')}
+              onChange={(e) => setNewSourceName(e.target.value)}
+            />
+          </div>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>
+              {t('ui.chat-settings.plugin-market-source-url')}
+            </span>
+            <Input
+              size="sm"
+              value={newSourceUrl}
+              aria-label={t('ui.chat-settings.plugin-market-source-url')}
+              onChange={(e) => setNewSourceUrl(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className={styles.toolbar}>
+          <Input
+            size="sm"
+            value={marketQuery}
+            placeholder={t('ui.chat-settings.plugin-market-search')}
+            aria-label={t('ui.chat-settings.plugin-market-search')}
+            onChange={(e) => setMarketQuery(e.target.value)}
+          />
+          <Button size="sm" variant="secondary" onClick={() => void handleAddSource()}>
+            <Icon icon={IconPlus} size={14} />
+            {t('ui.chat-settings.plugin-market-add-source')}
+          </Button>
+        </div>
+
+        {sources.map((src) => (
+          <div key={src.id} className={styles.cardHeader}>
+            <div className={styles.cardSub}>
+              {src.name} ({src.url})
+            </div>
+            <IconButton
+              icon={<Icon icon={IconTrash} size={14} />}
+              label={t('ui.chat-settings.plugin-market-delete-source')}
+              size="sm"
+              onClick={() => void handleDeleteSource(src.id)}
+            />
+          </div>
+        ))}
+
+        {filteredCatalog.length === 0 ? (
+          <p className={styles.cardSub}>{t('ui.chat-settings.plugin-market-empty')}</p>
+        ) : (
+          filteredCatalog.map((entry) => {
+            const lang = locale.startsWith('zh') ? 'zh' : 'en';
+            const title = entry.name[lang] || entry.name.en || entry.name.zh || entry.id;
+            const isInstalled = installedIds.has(entry.id);
+            return (
+              <div key={`${entry.sourceId}:${entry.id}`} className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <div>
+                    <div className={styles.cardTitle}>
+                      <span>{title}</span>
+                      {entry.tier ? <Badge tone="neutral">{entry.tier}</Badge> : null}
+                    </div>
+                    <div className={styles.cardSub}>
+                      {entry.id} · v{entry.version}
+                      {entry.author ? ` · ${entry.author}` : ''}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={isInstalled ? 'ghost' : 'primary'}
+                    disabled={isInstalled}
+                    onClick={() => void handleInstallMarket(entry)}
+                  >
+                    <Icon icon={IconDownload} size={14} />
+                    {isInstalled
+                      ? t('ui.chat-settings.plugin-market-installed')
+                      : t('ui.chat-settings.plugin-market-install')}
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </SettingsGroup>
     </div>
   );

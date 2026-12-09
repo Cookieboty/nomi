@@ -25,7 +25,11 @@ func pluginError(err error) error {
 		return nil
 	}
 	switch {
-	case errors.Is(err, plugins.ErrInvalid), errors.Is(err, plugins.ErrTooLarge):
+	case errors.Is(err, plugins.ErrInvalid),
+		errors.Is(err, plugins.ErrTooLarge),
+		errors.Is(err, plugins.ErrInvalidMarketplace),
+		errors.Is(err, plugins.ErrMarketplaceBlocked),
+		errors.Is(err, plugins.ErrChecksumMismatch):
 		return &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
 	case errors.Is(err, plugins.ErrNotFound):
 		return &contract.Error{Code: "NOT_FOUND", Message: err.Error()}
@@ -200,6 +204,53 @@ func installPlugins(
 			return nil, err
 		}
 		return &path, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsMarketplaceSources, func(context.Context, contract.Caller, gen.PluginsMarketplaceSourcesInputT) (gen.PluginsMarketplaceSourcesOutputT, error) {
+		out, err := contract.Transcode[gen.PluginsMarketplaceSourcesOutputT](svc.MarketplaceSources())
+		if err != nil {
+			return nil, err
+		}
+		return contract.NonNilSlice(out), nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsSaveMarketplaceSource, func(_ context.Context, _ contract.Caller, in gen.PluginsSaveMarketplaceSourceInputT) (gen.PluginsSaveMarketplaceSourceOutputT, error) {
+		src, err := contract.Transcode[plugins.MarketplaceSource](in)
+		if err != nil {
+			return gen.PluginsSaveMarketplaceSourceOutputT{}, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+		}
+		saved, err := svc.SaveMarketplaceSource(src)
+		if err != nil {
+			return gen.PluginsSaveMarketplaceSourceOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsSaveMarketplaceSourceOutputT](saved)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsDeleteMarketplaceSource, func(_ context.Context, _ contract.Caller, in gen.PluginsDeleteMarketplaceSourceInputT) (gen.PluginsDeleteMarketplaceSourceOutputT, error) {
+		if err := svc.DeleteMarketplaceSource(in.Id); err != nil {
+			return nil, pluginError(err)
+		}
+		return nil, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsMarketplaceCatalog, func(ctx context.Context, _ contract.Caller, _ gen.PluginsMarketplaceCatalogInputT) (gen.PluginsMarketplaceCatalogOutputT, error) {
+		entries, err := svc.MarketplaceCatalog(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out, err := contract.Transcode[gen.PluginsMarketplaceCatalogOutputT](entries)
+		if err != nil {
+			return nil, err
+		}
+		return contract.NonNilSlice(out), nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsInstallFromMarketplace, func(ctx context.Context, _ contract.Caller, in gen.PluginsInstallFromMarketplaceInputT) (gen.PluginsInstallFromMarketplaceOutputT, error) {
+		p, err := svc.InstallFromMarketplace(ctx, in.SourceId, in.DownloadUrl, in.Sha256)
+		if err != nil {
+			return gen.PluginsInstallFromMarketplaceOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsInstallFromMarketplaceOutputT](p)
 	})
 }
 

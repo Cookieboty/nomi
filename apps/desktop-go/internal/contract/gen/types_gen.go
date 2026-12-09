@@ -43474,6 +43474,10 @@ func (x PersonaGetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type PluginsDeleteMarketplaceSourceInput struct {
+	Id string `json:"id"`
+}
+
 type PluginsExportBundleInput struct {
 	Id                     string            `json:"id"`
 	Version                string            `json:"version"`
@@ -43686,6 +43690,110 @@ type PluginsInstallFileOutput struct {
 	ResolvedUISlots []PluginsInstallFileOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
+type PluginsInstallFromMarketplaceInput struct {
+	SourceId    string `json:"sourceId"`
+	DownloadUrl string `json:"downloadUrl"`
+	Sha256      string `json:"sha256"`
+}
+
+// PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeCustom PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "custom"
+	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeAcp    PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "acp"
+	PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemTypeHttp   PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem struct {
+	Type  PluginsInstallFromMarketplaceOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                               `json:"entry"`
+}
+
+// PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
+type PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime = "process"
+	PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntimeHttp        PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime = "http"
+)
+
+type PluginsInstallFromMarketplaceOutputManifestContributesHooksItem struct {
+	Event   string                                                                 `json:"event"`
+	Runtime PluginsInstallFromMarketplaceOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                                 `json:"entry"`
+}
+
+type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsInstallFromMarketplaceOutputManifestContributes struct {
+	Themes      []string                                                            `json:"themes,omitempty"`
+	Styles      []string                                                            `json:"styles,omitempty"`
+	Backgrounds []string                                                            `json:"backgrounds,omitempty"`
+	Layouts     []string                                                            `json:"layouts,omitempty"`
+	Characters  []string                                                            `json:"characters,omitempty"`
+	Agents      []PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                            `json:"skills,omitempty"`
+	McpServers  []string                                                            `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallFromMarketplaceOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsInstallFromMarketplaceOutputManifest struct {
+	SchemaVersion  int64                                                   `json:"schemaVersion"`
+	Id             string                                                  `json:"id"`
+	Version        string                                                  `json:"version"`
+	Name           map[string]string                                       `json:"name"`
+	Description    map[string]string                                       `json:"description,omitempty"`
+	Author         *string                                                 `json:"author,omitempty"`
+	MinNomiVersion *string                                                 `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                                `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                                          `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsInstallFromMarketplaceOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsInstallFromMarketplaceOutputTier 枚举：safe | sandboxed | native
+type PluginsInstallFromMarketplaceOutputTier = string
+
+const (
+	PluginsInstallFromMarketplaceOutputTierSafe      PluginsInstallFromMarketplaceOutputTier = "safe"
+	PluginsInstallFromMarketplaceOutputTierSandboxed PluginsInstallFromMarketplaceOutputTier = "sandboxed"
+	PluginsInstallFromMarketplaceOutputTierNative    PluginsInstallFromMarketplaceOutputTier = "native"
+)
+
+type PluginsInstallFromMarketplaceOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsInstallFromMarketplaceOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
+type PluginsInstallFromMarketplaceOutput struct {
+	Id              string                                                   `json:"id"`
+	Manifest        PluginsInstallFromMarketplaceOutputManifest              `json:"manifest"`
+	Enabled         bool                                                     `json:"enabled"`
+	Tier            PluginsInstallFromMarketplaceOutputTier                  `json:"tier"`
+	Settings        map[string]any                                           `json:"settings,omitempty"`
+	DevPath         *string                                                  `json:"devPath,omitempty"`
+	InstalledAt     int64                                                    `json:"installedAt"`
+	Error           *string                                                  `json:"error,omitempty"`
+	ResolvedStyles  []PluginsInstallFromMarketplaceOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsInstallFromMarketplaceOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+}
+
 // PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | http
 type PluginsListOutputItemManifestContributesAgentsItemType = string
 
@@ -43782,6 +43890,28 @@ type PluginsListOutputItem struct {
 	Error           *string                                    `json:"error,omitempty"`
 	ResolvedStyles  []PluginsListOutputItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsListOutputItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+}
+
+type PluginsMarketplaceCatalogOutputItem struct {
+	Id          string            `json:"id"`
+	Version     string            `json:"version"`
+	Name        map[string]string `json:"name"`
+	Description map[string]string `json:"description,omitempty"`
+	Author      *string           `json:"author,omitempty"`
+	DownloadUrl string            `json:"downloadUrl"`
+	Sha256      string            `json:"sha256"`
+	Tags        []string          `json:"tags,omitempty"`
+	Tier        *string           `json:"tier,omitempty"`
+	SourceId    string            `json:"sourceId"`
+}
+
+type PluginsMarketplaceSourcesOutputItem struct {
+	Id            string `json:"id"`
+	Name          string `json:"name"`
+	Url           string `json:"url"`
+	Enabled       bool   `json:"enabled"`
+	AllowLoopback bool   `json:"allowLoopback"`
+	UpdatedAt     int64  `json:"updatedAt"`
 }
 
 type PluginsMountDevInput struct {
@@ -43986,6 +44116,24 @@ type PluginsReloadOutput struct {
 	Error           *string                                  `json:"error,omitempty"`
 	ResolvedStyles  []PluginsReloadOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsReloadOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+}
+
+type PluginsSaveMarketplaceSourceInput struct {
+	Id            string `json:"id"`
+	Name          string `json:"name"`
+	Url           string `json:"url"`
+	Enabled       bool   `json:"enabled"`
+	AllowLoopback bool   `json:"allowLoopback"`
+	UpdatedAt     int64  `json:"updatedAt"`
+}
+
+type PluginsSaveMarketplaceSourceOutput struct {
+	Id            string `json:"id"`
+	Name          string `json:"name"`
+	Url           string `json:"url"`
+	Enabled       bool   `json:"enabled"`
+	AllowLoopback bool   `json:"allowLoopback"`
+	UpdatedAt     int64  `json:"updatedAt"`
 }
 
 type PluginsSetEnabledInput struct {
@@ -72033,6 +72181,10 @@ type PersonaGetOutputT = PersonaGetOutput
 type PersonaSystemPromptInputT = any
 type PersonaSystemPromptOutputT = string
 
+// PluginsDeleteMarketplaceSourceInputT 是 plugins.deleteMarketplaceSource 的入参
+type PluginsDeleteMarketplaceSourceInputT = PluginsDeleteMarketplaceSourceInput
+type PluginsDeleteMarketplaceSourceOutputT = any
+
 // PluginsExportBundleInputT 是 plugins.exportBundle 的入参
 type PluginsExportBundleInputT = PluginsExportBundleInput
 type PluginsExportBundleOutputT = *string
@@ -72045,9 +72197,21 @@ type PluginsInstallDataOutputT = PluginsInstallDataOutput
 type PluginsInstallFileInputT = any
 type PluginsInstallFileOutputT = *PluginsInstallFileOutput
 
+// PluginsInstallFromMarketplaceInputT 是 plugins.installFromMarketplace 的入参
+type PluginsInstallFromMarketplaceInputT = PluginsInstallFromMarketplaceInput
+type PluginsInstallFromMarketplaceOutputT = PluginsInstallFromMarketplaceOutput
+
 // PluginsListInputT 是 plugins.list 的入参
 type PluginsListInputT = any
 type PluginsListOutputT = []PluginsListOutputItem
+
+// PluginsMarketplaceCatalogInputT 是 plugins.marketplaceCatalog 的入参
+type PluginsMarketplaceCatalogInputT = any
+type PluginsMarketplaceCatalogOutputT = []PluginsMarketplaceCatalogOutputItem
+
+// PluginsMarketplaceSourcesInputT 是 plugins.marketplaceSources 的入参
+type PluginsMarketplaceSourcesInputT = any
+type PluginsMarketplaceSourcesOutputT = []PluginsMarketplaceSourcesOutputItem
 
 // PluginsMountDevInputT 是 plugins.mountDev 的入参
 type PluginsMountDevInputT = PluginsMountDevInput
@@ -72056,6 +72220,10 @@ type PluginsMountDevOutputT = *PluginsMountDevOutput
 // PluginsReloadInputT 是 plugins.reload 的入参
 type PluginsReloadInputT = PluginsReloadInput
 type PluginsReloadOutputT = PluginsReloadOutput
+
+// PluginsSaveMarketplaceSourceInputT 是 plugins.saveMarketplaceSource 的入参
+type PluginsSaveMarketplaceSourceInputT = PluginsSaveMarketplaceSourceInput
+type PluginsSaveMarketplaceSourceOutputT = PluginsSaveMarketplaceSourceOutput
 
 // PluginsSetEnabledInputT 是 plugins.setEnabled 的入参
 type PluginsSetEnabledInputT = PluginsSetEnabledInput

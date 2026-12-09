@@ -1146,5 +1146,16 @@
   "ui.chat-settings.hook-dryrun-blocked": "Blocked: {0}",
   "ui.chat-settings.plugin-canvas-panel": "Plugin Canvas",
   "ui.chat-settings.plugin-canvas-expand": "Expand Canvas",
-  "ui.chat-settings.plugin-canvas-collapse": "Collapse Canvas"
+  "ui.chat-settings.plugin-canvas-collapse": "Collapse Canvas",
+  "ui.chat-settings.plugin-market-title": "Decentralized Plugin Marketplace",
+  "ui.chat-settings.plugin-market-desc": "Subscribe to community or self-hosted catalog JSON feeds with SHA-256 verified installs",
+  "ui.chat-settings.plugin-market-source-name": "Feed Name",
+  "ui.chat-settings.plugin-market-source-url": "Catalog JSON URL",
+  "ui.chat-settings.plugin-market-add-source": "Add Source",
+  "ui.chat-settings.plugin-market-refresh": "Refresh Feeds",
+  "ui.chat-settings.plugin-market-search": "Filter catalog plugins by name, ID, or tag",
+  "ui.chat-settings.plugin-market-install": "Install Plugin",
+  "ui.chat-settings.plugin-market-installed": "Installed",
+  "ui.chat-settings.plugin-market-empty": "No catalog entries yet. Add a catalog feed URL and refresh.",
+  "ui.chat-settings.plugin-market-delete-source": "Remove marketplace source"
 }

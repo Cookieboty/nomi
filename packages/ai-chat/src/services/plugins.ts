@@ -77,6 +77,28 @@ export interface PluginExportBundleInput {
   includeCustomThemeIds?: string[];
 }
 
+export interface PluginMarketplaceSource {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  allowLoopback: boolean;
+  updatedAt: number;
+}
+
+export interface PluginMarketplaceCatalogEntry {
+  id: string;
+  version: string;
+  name: Record<string, string>;
+  description?: Record<string, string>;
+  author?: string;
+  downloadUrl: string;
+  sha256: string;
+  tags?: string[];
+  tier?: string;
+  sourceId: string;
+}
+
 let plugins: InstalledPlugin[] = [];
 const listeners = new Set<() => void>();
 
@@ -177,4 +199,41 @@ export async function uninstallPlugin(id: string): Promise<void> {
 export async function exportPluginBundle(input: PluginExportBundleInput): Promise<string | null> {
   if (!hasTransport()) return null;
   return (await api.plugins.exportBundle(input)) as string | null;
+}
+
+export async function listMarketplaceSources(): Promise<PluginMarketplaceSource[]> {
+  if (!hasTransport()) return [];
+  return (await api.plugins.marketplaceSources()) as PluginMarketplaceSource[];
+}
+
+export async function saveMarketplaceSource(
+  source: PluginMarketplaceSource,
+): Promise<PluginMarketplaceSource | null> {
+  if (!hasTransport()) return null;
+  return (await api.plugins.saveMarketplaceSource(source)) as PluginMarketplaceSource;
+}
+
+export async function deleteMarketplaceSource(id: string): Promise<void> {
+  if (!hasTransport()) return;
+  await api.plugins.deleteMarketplaceSource({ id });
+}
+
+export async function fetchMarketplaceCatalog(): Promise<PluginMarketplaceCatalogEntry[]> {
+  if (!hasTransport()) return [];
+  return (await api.plugins.marketplaceCatalog()) as PluginMarketplaceCatalogEntry[];
+}
+
+export async function installFromMarketplace(
+  sourceId: string,
+  downloadUrl: string,
+  sha256: string,
+): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.installFromMarketplace({
+    sourceId,
+    downloadUrl,
+    sha256,
+  })) as InstalledPlugin;
+  await refreshPlugins();
+  return p;
 }

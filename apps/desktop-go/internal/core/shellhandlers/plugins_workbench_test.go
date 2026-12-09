@@ -90,4 +90,18 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 	if err := json.Unmarshal(lb, &list); err != nil || len(list) != 1 || list[0].ID != "test.wb" {
 		t.Fatalf("unexpected plugins.list output: %s err=%v", string(lb), err)
 	}
+
+	// marketplace sources CRUD
+	res = callRouter(t, s, ch, `{"t":"req","id":"5","kind":"call","name":"plugins.saveMarketplaceSource","input":{"id":"community","name":"Community","url":"https://example.com/plugins.json","enabled":true,"allowLoopback":false,"updatedAt":0}}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.saveMarketplaceSource failed: %+v", res)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"6","kind":"call","name":"plugins.marketplaceSources"}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.marketplaceSources failed: %+v", res)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"7","kind":"call","name":"plugins.deleteMarketplaceSource","input":{"id":"community"}}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.deleteMarketplaceSource failed: %+v", res)
+	}
 }

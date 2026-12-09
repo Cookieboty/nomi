@@ -821,6 +821,36 @@ export const shellProcedures = {
     output: z.string().nullable(),
     surfaces: CHAT_AND_SETTINGS,
   },
+  'plugins.marketplaceSources': {
+    kind: 'query',
+    input: v,
+    output: z.array(P.PluginMarketplaceSource),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.saveMarketplaceSource': {
+    kind: 'mutation',
+    input: P.PluginMarketplaceSource,
+    output: P.PluginMarketplaceSource,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.deleteMarketplaceSource': {
+    kind: 'mutation',
+    input: P.PluginIdInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.marketplaceCatalog': {
+    kind: 'query',
+    input: v,
+    output: z.array(P.PluginMarketplaceCatalogEntry),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.installFromMarketplace': {
+    kind: 'mutation',
+    input: P.PluginInstallMarketplaceInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+  },
 
   // ---- workbench（工作台自由定制）----
   'workbench.get': { kind: 'query', input: v, output: W.WorkbenchState },

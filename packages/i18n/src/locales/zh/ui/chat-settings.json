@@ -1146,5 +1146,16 @@
   "ui.chat-settings.hook-dryrun-blocked": "已被拦截：{0}",
   "ui.chat-settings.plugin-canvas-panel": "插件画布区",
   "ui.chat-settings.plugin-canvas-expand": "展开画布",
-  "ui.chat-settings.plugin-canvas-collapse": "收起画布"
+  "ui.chat-settings.plugin-canvas-collapse": "收起画布",
+  "ui.chat-settings.plugin-market-title": "去中心化插件市场",
+  "ui.chat-settings.plugin-market-desc": "订阅社区或自托管插件目录源，校验 SHA-256 摘要后一键安装扩展包",
+  "ui.chat-settings.plugin-market-source-name": "目录名称",
+  "ui.chat-settings.plugin-market-source-url": "目录 JSON 地址",
+  "ui.chat-settings.plugin-market-add-source": "添加目录源",
+  "ui.chat-settings.plugin-market-refresh": "刷新市场目录",
+  "ui.chat-settings.plugin-market-search": "按名称、ID 或标签筛选市场插件",
+  "ui.chat-settings.plugin-market-install": "下载安装",
+  "ui.chat-settings.plugin-market-installed": "已装入",
+  "ui.chat-settings.plugin-market-empty": "暂无市场插件条目，请添加有效目录源后刷新。",
+  "ui.chat-settings.plugin-market-delete-source": "移除此市场源"
 }
