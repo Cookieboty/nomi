@@ -85,3 +85,40 @@
   border-radius: var(--cd-radius-sm);
   background: transparent;
 }
+
+.panelHost {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+}
+
+.railHost {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-1);
+}
+
+.overlayHost {
+  position: absolute;
+  right: var(--cd-space-3);
+  bottom: calc(var(--cd-space-3) + 48px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  pointer-events: none;
+}
+
+.overlayCard {
+  pointer-events: auto;
+  min-width: 200px;
+  max-width: 320px;
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-raised);
+  box-shadow: var(--cd-shadow-elevated, 0 8px 24px rgba(0, 0, 0, 0.18));
+  overflow: hidden;
+}

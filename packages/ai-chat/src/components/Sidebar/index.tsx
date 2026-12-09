@@ -34,6 +34,7 @@ import { CLI_BACKENDS } from '../../utils/endpointBadge';
 import { isSessionPaneDragging } from '../../utils/sessionPaneDrag';
 import type { SessionPaneSide } from '../../utils/sessionPanes';
 import { GettingStarted } from '../GettingStarted';
+import { PluginSlotHost } from '../PluginSlots';
 import type { SettingsSectionInput, SettingsTab } from '../SettingsView/sections';
 
 import { AgentFilterRail } from './AgentFilterRail';
@@ -729,6 +730,9 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       data-pill={pill ? '' : undefined}
       data-panel={collapsed || panelHidden ? undefined : 'open'} // 展开：与右边对话卡片拼成一张（App.css）
     >
+      <PluginSlotHost slot="sidebar.railItem" />
+      <PluginSlotHost slot="sidebar.panel" />
+
       {/* 顶部胶囊：展开时与会话栏同宽、跟着拖动；收起时悬浮在左上角固定位置 */}
       {pill && (
         <div

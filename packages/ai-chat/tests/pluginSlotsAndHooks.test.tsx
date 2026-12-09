@@ -76,12 +76,12 @@ describe('PluginSlotHost & HooksTab', () => {
     const frame = await screen.findByTestId('plugin-slot-frame-acme.ui-mini');
     expect(frame.tagName).toBe('IFRAME');
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(screen.getByTestId('plugin-slot-canvas')).toBeTruthy();
+    expect(screen.getByTestId('plugin-slot-workbench.canvas')).toBeTruthy();
 
     await setWorkbenchSafeMode(true);
     await waitFor(() => {
       expect(screen.queryByTestId('plugin-slot-frame-acme.ui-mini')).toBeNull();
-      expect(screen.queryByTestId('plugin-slot-canvas')).toBeNull();
+      expect(screen.queryByTestId('plugin-slot-workbench.canvas')).toBeNull();
     });
   });
 
@@ -151,5 +151,43 @@ describe('PluginSlotHost & HooksTab', () => {
 
     const trace = await screen.findByTestId('hook-dryrun-trace');
     expect(trace.textContent).toContain('[H] hello world');
+  });
+
+  it('hosts a newly contributed statusbar.item slot as a sandboxed iframe', async () => {
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.status',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.status',
+            version: '1.0.0',
+            name: { en: 'Acme Status' },
+          },
+          resolvedUISlots: [
+            {
+              slot: 'statusbar.item',
+              id: 'cpu',
+              title: 'CPU',
+              entry: 'slots/cpu.html',
+              url: 'plugin://acme.status/slots/cpu.html',
+            },
+          ],
+        },
+      ],
+    });
+
+    initPlugins();
+    await refreshPlugins();
+
+    render(<PluginSlotHost slot="statusbar.item" />);
+    const frame = await screen.findByTestId('plugin-slot-frame-acme.status-cpu');
+    expect(frame.tagName).toBe('IFRAME');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(screen.getByTestId('plugin-slot-statusbar.item')).toBeTruthy();
   });
 });
