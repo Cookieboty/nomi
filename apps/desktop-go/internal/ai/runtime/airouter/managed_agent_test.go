@@ -835,3 +835,83 @@ func TestManagedAgentTargetInjectsSystemExtra(t *testing.T) {
 		t.Fatalf("user = %+v", user)
 	}
 }
+
+func TestManagedAgentTargetAppliesPerTurnModelOverride(t *testing.T) {
+	prov := &agentStubProvider{}
+	var gotReq *blm.ChatRequest
+	prov.onRun = func(_ context.Context, r *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+		cp := *r
+		gotReq = &cp
+		emit(blm.ChatChunk{Type: "delta", Content: "ok"})
+		return nil
+	}
+	chat := facade.NewChat(facade.Deps{
+		LLM:  func() facade.Registry { return stubLLMRegistry{prov} },
+		Emit: func(string, *u.Obj) {},
+	})
+	var prepared []map[string]any
+	h := New(Options{
+		Chat: chat,
+		ManagedConfig: func(string) ManagedAPIConfig {
+			return ManagedAPIConfig{Model: "session-model", PermissionMode: "deny"}
+		},
+		PrepareChat: func(options map[string]any, method string, _ <-chan struct{}) error {
+			cp := map[string]any{}
+			for k, v := range options {
+				cp[k] = v
+			}
+			prepared = append(prepared, cp)
+			return nil
+		},
+	})
+	target, err := h.ManagedAgentTarget("c-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	temp := 0.15
+	maxTok := 2048
+	req := cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c-model", AttemptID: "att-model", Generation: 1},
+		NativeSessionID: "api-agent-model",
+		Plan:            cr.Plan{ID: "p-model", Payload: "hello"},
+		ModelOverride: cr.ModelOverride{
+			ProviderID:  "openai",
+			ModelID:     "gpt-4o-mini",
+			Temperature: &temp,
+			MaxTokens:   &maxTok,
+		},
+	}
+	target.Runtime.Start(context.Background(), req, func(e cr.Event) error {
+		if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+			close(done)
+		}
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out")
+	}
+	if len(prepared) != 1 {
+		t.Fatalf("prepared = %d", len(prepared))
+	}
+	if prepared[0]["provider"] != "openai" {
+		t.Fatalf("provider = %#v", prepared[0]["provider"])
+	}
+	if prepared[0]["model"] != "gpt-4o-mini" {
+		t.Fatalf("model = %#v (session model must not win for this turn)", prepared[0]["model"])
+	}
+	if prepared[0]["temperature"] != 0.15 {
+		t.Fatalf("temperature = %#v", prepared[0]["temperature"])
+	}
+	if prepared[0]["maxTokens"] != float64(2048) {
+		t.Fatalf("maxTokens = %#v", prepared[0]["maxTokens"])
+	}
+	if gotReq == nil {
+		t.Fatal("provider never called")
+	}
+	if gotReq.Model != "gpt-4o-mini" {
+		t.Fatalf("request model = %q", gotReq.Model)
+	}
+}

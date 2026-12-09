@@ -81,4 +81,53 @@ describe('prepareManagedTurnExtras', () => {
     expect(res.systemExtra).toContain('[H] PERSONA');
     expect(res.systemExtra).toContain('Review please');
   });
+
+  it('applies custom-agent modelOverride for api backend without session switch fields', async () => {
+    installFakeApi({
+      'persona.systemPrompt': () => '',
+      'hooks.dispatch': ({
+        event,
+        payload,
+      }: {
+        event: string;
+        payload?: Record<string, string>;
+      }) => ({
+        event,
+        blocked: false,
+        payload: payload ?? {},
+        steps: [],
+      }),
+      'customAgents.renderPrompt': () => ({ renderedPrompt: 'Review please' }),
+    });
+    __setCustomAgentsForTest([
+      {
+        id: 'reviewer',
+        name: 'Reviewer',
+        source: 'user',
+        enabled: true,
+        systemPrompt: 'Review {{message}}',
+        outputStyle: 'balanced',
+        model: {
+          providerId: 'openai',
+          modelId: 'gpt-4o-mini',
+          temperature: 0.15,
+          maxTokens: 2048,
+          fallbackChainId: 'missing-chain',
+        },
+        tools: { memoryPolicy: 'shared' },
+        appearance: {},
+        triggerPrefix: '/review',
+        updatedAt: 1,
+      },
+    ]);
+    const res = await prepareManagedTurnExtras('/review please', 'api');
+    expect(res.text).toBe('please');
+    expect(res.modelOverride).toEqual({
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      temperature: 0.15,
+      maxTokens: 2048,
+    });
+    expect(res.modelOverride).not.toHaveProperty('fallbackChainId');
+  });
 });

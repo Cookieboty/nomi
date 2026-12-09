@@ -43,6 +43,8 @@ interface SdkChatOptions {
   reqId?: string;
   provider?: string;
   model?: string;
+  temperature?: number;
+  maxTokens?: number;
   messages: ProviderMessage[];
   signal?: AbortSignal;
   /** 透传至 ChatRequest.extra（如 conversationId，#116） */
@@ -193,7 +195,15 @@ export class SdkIPCClient implements IPCClient {
     images?: Array<{ mime: string; data: string }>,
     memory?: string,
     conversationId?: string,
-  ) {
+  ): Promise<{
+    messages: ProviderMessage[];
+    modelOverride?: {
+      providerId?: string;
+      modelId?: string;
+      temperature?: number;
+      maxTokens?: number;
+    };
+  }> {
     const { systemPrompt } = await this.getConfig();
     // 没有自定义时每轮现取内核的默认系统提示（换角色包 / 换界面语言即时生效）；用户自填的原样保留（含清空）
     let base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
@@ -209,7 +219,28 @@ export class SdkIPCClient implements IPCClient {
     const sys = [base, agent.extra, extra].filter((s) => s && s.trim()).join('\n\n');
     // 首屏 display 去掉了 steps：发送前按会话再取 full，提示缓存才对得上
     const sendHistory = await this.resolveSendHistory(history, conversationId);
-    return buildProviderMessages(sendHistory, agent.message, sys, images, memory);
+    const modelOverride = agent.modelOverride
+      ? {
+          ...(agent.modelOverride.providerId ? { providerId: agent.modelOverride.providerId } : {}),
+          ...(agent.modelOverride.modelId ? { modelId: agent.modelOverride.modelId } : {}),
+          ...(typeof agent.modelOverride.temperature === 'number'
+            ? { temperature: agent.modelOverride.temperature }
+            : {}),
+          ...(typeof agent.modelOverride.maxTokens === 'number'
+            ? { maxTokens: agent.modelOverride.maxTokens }
+            : {}),
+        }
+      : undefined;
+    return {
+      messages: buildProviderMessages(sendHistory, agent.message, sys, images, memory),
+      ...(modelOverride &&
+      (modelOverride.providerId ||
+        modelOverride.modelId ||
+        typeof modelOverride.temperature === 'number' ||
+        typeof modelOverride.maxTokens === 'number')
+        ? { modelOverride }
+        : {}),
+    };
   }
 
   /**
@@ -300,8 +331,17 @@ export class SdkIPCClient implements IPCClient {
     try {
       const id = conversation?.id ?? this.currentConversationId();
       if (id && this.store.isManaged(id)) throw new Error(t('ui.chat-settings.managed-ingress'));
+      const built = await this.buildMessages(message, history, extraSystem, undefined, memory, id);
       const resp = await this.chat.sendMessage({
-        messages: await this.buildMessages(message, history, extraSystem, undefined, memory, id),
+        messages: built.messages,
+        ...(built.modelOverride?.providerId ? { provider: built.modelOverride.providerId } : {}),
+        ...(built.modelOverride?.modelId ? { model: built.modelOverride.modelId } : {}),
+        ...(typeof built.modelOverride?.temperature === 'number'
+          ? { temperature: built.modelOverride.temperature }
+          : {}),
+        ...(typeof built.modelOverride?.maxTokens === 'number'
+          ? { maxTokens: built.modelOverride.maxTokens }
+          : {}),
         ...(id ? { extra: { conversationId: id } } : {}),
       });
       return typeof resp?.content === 'string' ? resp.content : '';
@@ -346,15 +386,24 @@ export class SdkIPCClient implements IPCClient {
       const contextTokens = conversationId
         ? nomiContextTokensOverride(meta?.longContext)
         : undefined;
+      const built = await this.buildMessages(
+        message,
+        history,
+        extraSystem,
+        images,
+        streamOpts?.memory,
+        conversationId,
+      );
       const opts = {
-        messages: await this.buildMessages(
-          message,
-          history,
-          extraSystem,
-          images,
-          streamOpts?.memory,
-          conversationId,
-        ),
+        messages: built.messages,
+        ...(built.modelOverride?.providerId ? { provider: built.modelOverride.providerId } : {}),
+        ...(built.modelOverride?.modelId ? { model: built.modelOverride.modelId } : {}),
+        ...(typeof built.modelOverride?.temperature === 'number'
+          ? { temperature: built.modelOverride.temperature }
+          : {}),
+        ...(typeof built.modelOverride?.maxTokens === 'number'
+          ? { maxTokens: built.modelOverride.maxTokens }
+          : {}),
         ...(reqId ? { reqId } : {}),
         ...(conversationId
           ? {

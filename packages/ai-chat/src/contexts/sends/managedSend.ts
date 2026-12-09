@@ -7,7 +7,10 @@ import { useCallback, type Dispatch, type MutableRefObject } from 'react';
 
 import { api, hasTransport } from '../../services/api';
 import { isCompaction } from '../../services/compaction';
-import { resolveCustomAgentSystemExtra } from '../../services/customAgents';
+import {
+  resolveCustomAgentSystemExtra,
+  type CustomAgentModelOverride,
+} from '../../services/customAgents';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
 import { applyPromptHooks } from '../../services/hooks';
 import { createManagedMessageId } from '../../services/managedMainChat';
@@ -58,11 +61,17 @@ export interface SendsOptions {
   steering: MutableRefObject<SteerLedger>;
 }
 
-/** Build stripped user text + systemExtra for managed API turns (custom agents + prompt hooks). */
+export type ManagedTurnExtras = {
+  text: string;
+  systemExtra?: string;
+  modelOverride?: CustomAgentModelOverride;
+};
+
+/** Build stripped user text + systemExtra/modelOverride for managed API turns. */
 export async function prepareManagedTurnExtras(
   content: string,
   backend?: string | null,
-): Promise<{ text: string; systemExtra?: string }> {
+): Promise<ManagedTurnExtras> {
   // Custom agents / prompt hooks apply to the managed Nomi API runtime only.
   if (backend && backend !== 'api') {
     return { text: content };
@@ -79,9 +88,29 @@ export async function prepareManagedTurnExtras(
     }
   }
   const parts = [base, agent.extra].filter((s): s is string => Boolean(s && s.trim()));
+  // Wire only fields the managed send contract accepts (fallbackChainId has no runtime).
+  const modelOverride = agent.modelOverride
+    ? {
+        ...(agent.modelOverride.providerId ? { providerId: agent.modelOverride.providerId } : {}),
+        ...(agent.modelOverride.modelId ? { modelId: agent.modelOverride.modelId } : {}),
+        ...(typeof agent.modelOverride.temperature === 'number'
+          ? { temperature: agent.modelOverride.temperature }
+          : {}),
+        ...(typeof agent.modelOverride.maxTokens === 'number'
+          ? { maxTokens: agent.modelOverride.maxTokens }
+          : {}),
+      }
+    : undefined;
+  const hasModelOverride =
+    modelOverride &&
+    (modelOverride.providerId ||
+      modelOverride.modelId ||
+      typeof modelOverride.temperature === 'number' ||
+      typeof modelOverride.maxTokens === 'number');
   return {
     text: agent.message,
     ...(parts.length ? { systemExtra: parts.join('\n\n') } : {}),
+    ...(hasModelOverride ? { modelOverride } : {}),
   };
 }
 
@@ -93,6 +122,7 @@ export interface ManagedSendParams {
   images?: ImageAttachment[];
   encodedImages?: string[];
   systemExtra?: string;
+  modelOverride?: CustomAgentModelOverride;
   baseMessagesOverride?: ChatMessage[];
   stateRef: MutableRefObject<AiChatState>;
   dispatch: Dispatch<AiChatAction>;
@@ -114,6 +144,7 @@ export async function runManagedSend({
   images,
   encodedImages,
   systemExtra,
+  modelOverride,
   baseMessagesOverride,
   stateRef,
   dispatch,
@@ -191,6 +222,7 @@ export async function runManagedSend({
     await client.sendManagedConversation(turn.convoId, content, onUpdate, signal, {
       messageId,
       ...(systemExtra?.trim() ? { systemExtra } : {}),
+      ...(modelOverride ? { modelOverride } : {}),
       ...(encodedImages?.length ? { images: encodedImages } : {}),
       onWindowMeta: (meta) => {
         windowHasEarlier = meta.hasEarlier;
@@ -450,12 +482,14 @@ export async function runManagedStreamSend({
   dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
   let sendContent = content;
   let systemExtra: string | undefined;
+  let modelOverride: CustomAgentModelOverride | undefined;
   if (hasTransport()) {
     try {
       const runtime = await api.conversations.runtimeState({ id: turn.convoId });
       const prepared = await prepareManagedTurnExtras(content, runtime.backend);
       sendContent = prepared.text;
       systemExtra = prepared.systemExtra;
+      modelOverride = prepared.modelOverride;
     } catch {
       // Fall back to the original content when runtime/state prep fails.
     }
@@ -468,6 +502,7 @@ export async function runManagedStreamSend({
     images,
     encodedImages,
     systemExtra,
+    modelOverride,
     stateRef,
     dispatch,
     inflight,

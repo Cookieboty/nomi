@@ -15383,6 +15383,27 @@
       "type": "string",
       "maxLength": 1048576
      },
+     "modelOverride": {
+      "type": "object",
+      "properties": {
+       "providerId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "modelId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "temperature": {
+        "type": "number"
+       },
+       "maxTokens": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+       }
+      }
+     },
      "images": {
       "maxItems": 16,
       "type": "array",

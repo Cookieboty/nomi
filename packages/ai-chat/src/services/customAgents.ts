@@ -139,13 +139,52 @@ export function matchCustomAgentTrigger(message: string): CustomAgentTriggerMatc
   return null;
 }
 
+export interface CustomAgentModelOverride {
+  providerId?: string;
+  modelId?: string;
+  temperature?: number;
+  maxTokens?: number;
+  /** Present when configured, but no fallback-chain runtime exists in-repo. */
+  fallbackChainId?: string;
+}
+
+export interface CustomAgentTurnExtras {
+  extra?: string;
+  message: string;
+  modelOverride?: CustomAgentModelOverride;
+  agentId?: string;
+}
+
+/** Collect non-empty model routing fields from an enabled custom agent. */
+export function customAgentModelOverride(agent: CustomAgent): CustomAgentModelOverride | undefined {
+  const providerId = agent.model?.providerId?.trim() || undefined;
+  const modelId = agent.model?.modelId?.trim() || undefined;
+  const maxTokens =
+    typeof agent.model?.maxTokens === 'number' && agent.model.maxTokens > 0
+      ? agent.model.maxTokens
+      : undefined;
+  const fallbackChainId = agent.model?.fallbackChainId?.trim() || undefined;
+  const hasTemp = typeof agent.model?.temperature === 'number';
+  if (!providerId && !modelId && maxTokens === undefined && !hasTemp && !fallbackChainId) {
+    return undefined;
+  }
+  return {
+    ...(providerId ? { providerId } : {}),
+    ...(modelId ? { modelId } : {}),
+    ...(hasTemp ? { temperature: agent.model.temperature } : {}),
+    ...(maxTokens !== undefined ? { maxTokens } : {}),
+    ...(fallbackChainId ? { fallbackChainId } : {}),
+  };
+}
+
 /** Resolve extra system prompt text from active agent and/or trigger prefix. */
 export async function resolveCustomAgentSystemExtra(
   message: string,
-): Promise<{ extra?: string; message: string }> {
+): Promise<CustomAgentTurnExtras> {
   const triggered = matchCustomAgentTrigger(message);
   const agent = triggered?.agent ?? getActiveChatCustomAgent();
   if (!agent) return { message };
+  const modelOverride = customAgentModelOverride(agent);
   try {
     const rendered = await renderCustomAgentPrompt(agent.id, {
       message: triggered?.rest ?? message,
@@ -153,10 +192,16 @@ export async function resolveCustomAgentSystemExtra(
     return {
       extra: rendered,
       message: triggered ? triggered.rest : message,
+      ...(modelOverride ? { modelOverride } : {}),
+      agentId: agent.id,
     };
   } catch (err) {
     log.warn('resolveCustomAgentSystemExtra failed', { err: String(err), id: agent.id });
-    return { message: triggered ? triggered.rest : message };
+    return {
+      message: triggered ? triggered.rest : message,
+      ...(modelOverride ? { modelOverride } : {}),
+      agentId: agent.id,
+    };
   }
 }
 

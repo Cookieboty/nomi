@@ -622,13 +622,28 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		if in.SystemExtra != nil {
 			systemExtra = *in.SystemExtra
 		}
+		var modelOver cr.ModelOverride
+		if in.ModelOverride != nil {
+			if in.ModelOverride.ProviderId != nil {
+				modelOver.ProviderID = strings.TrimSpace(*in.ModelOverride.ProviderId)
+			}
+			if in.ModelOverride.ModelId != nil {
+				modelOver.ModelID = strings.TrimSpace(*in.ModelOverride.ModelId)
+			}
+			modelOver.Temperature = in.ModelOverride.Temperature
+			if in.ModelOverride.MaxTokens != nil && *in.ModelOverride.MaxTokens > 0 {
+				v := int(*in.ModelOverride.MaxTokens)
+				modelOver.MaxTokens = &v
+			}
+		}
 		token, err := sendWithStaleHeal(ctx, registry, in.Id, cr.Request{
-			MessageID:   in.MessageId,
-			TurnID:      in.TurnId,
-			Text:        in.Text,
-			SystemExtra: systemExtra,
-			Images:      in.Images,
-			Retry:       boolVal(in.Retry),
+			MessageID:     in.MessageId,
+			TurnID:        in.TurnId,
+			Text:          in.Text,
+			SystemExtra:   systemExtra,
+			ModelOverride: modelOver,
+			Images:        in.Images,
+			Retry:         boolVal(in.Retry),
 		}, uint64(in.ExpectedGeneration))
 		if err != nil {
 			return gen.ConversationsRuntimeSendOutputT{}, sendFail(err)

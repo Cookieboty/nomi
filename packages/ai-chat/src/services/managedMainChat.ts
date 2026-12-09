@@ -5,6 +5,7 @@ import type { ChatMessage } from '../types/chat';
 import { normalizePlanEntries } from '../utils/toolTrace';
 
 import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types';
+import type { CustomAgentModelOverride } from './customAgents';
 import { stripInlineTextForPathAttachments } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
 
@@ -16,6 +17,8 @@ export type ManagedSendOptions = {
   turnId?: string;
   /** System prompt extras for managed API turns (persona hooks + custom agents). */
   systemExtra?: string;
+  /** Per-turn custom-agent model routing; does not persist a session model switch. */
+  modelOverride?: CustomAgentModelOverride;
   retry?: { messageId: string; turnId: string };
   onWindowMeta?: (meta: { hasEarlier: boolean }) => void;
 };
@@ -464,6 +467,24 @@ export async function sendManagedConversation(
         text: wireText,
         expectedGeneration: initial.generation,
         ...(options?.systemExtra?.trim() ? { systemExtra: options.systemExtra } : {}),
+        ...(options?.modelOverride
+          ? {
+              modelOverride: {
+                ...(options.modelOverride.providerId
+                  ? { providerId: options.modelOverride.providerId }
+                  : {}),
+                ...(options.modelOverride.modelId
+                  ? { modelId: options.modelOverride.modelId }
+                  : {}),
+                ...(typeof options.modelOverride.temperature === 'number'
+                  ? { temperature: options.modelOverride.temperature }
+                  : {}),
+                ...(typeof options.modelOverride.maxTokens === 'number'
+                  ? { maxTokens: options.modelOverride.maxTokens }
+                  : {}),
+              },
+            }
+          : {}),
         ...(options?.images?.length ? { images: options.images } : {}),
         ...(options?.retry ? { retry: true } : {}),
       }),

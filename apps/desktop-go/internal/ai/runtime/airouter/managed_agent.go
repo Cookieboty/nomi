@@ -232,6 +232,21 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if m.cfg.Model != "" && m.cfg.Model != "chat-route" {
 			options["model"] = m.cfg.Model
 		}
+		// Per-turn custom-agent override wins for this attempt only (never via runtimeSwitch).
+		if over := r.ModelOverride; over.ProviderID != "" || over.ModelID != "" || over.Temperature != nil || over.MaxTokens != nil {
+			if over.ProviderID != "" {
+				options["provider"] = over.ProviderID
+			}
+			if over.ModelID != "" {
+				options["model"] = over.ModelID
+			}
+			if over.Temperature != nil {
+				options["temperature"] = *over.Temperature
+			}
+			if over.MaxTokens != nil && *over.MaxTokens > 0 {
+				options["maxTokens"] = float64(*over.MaxTokens)
+			}
+		}
 		if err := m.h.prepare(options, method, operation.Done()); err != nil {
 			e := event(cr.EventFailed)
 			e.Detail = err.Error()

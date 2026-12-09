@@ -8374,15 +8374,23 @@ type ConversationsRuntimeSelectOutput struct {
 	Capabilities    ConversationsRuntimeSelectOutputCapabilities          `json:"capabilities"`
 }
 
+type ConversationsRuntimeSendModelOverride struct {
+	ProviderId  *string  `json:"providerId,omitempty"`
+	ModelId     *string  `json:"modelId,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
+	MaxTokens   *int64   `json:"maxTokens,omitempty"`
+}
+
 type ConversationsRuntimeSendInput struct {
-	Id                 string   `json:"id"`
-	ExpectedGeneration int64    `json:"expectedGeneration"`
-	MessageId          string   `json:"messageId"`
-	TurnId             string   `json:"turnId"`
-	Text               string   `json:"text"`
-	SystemExtra        *string  `json:"systemExtra,omitempty"`
-	Images             []string `json:"images,omitempty"`
-	Retry              *bool    `json:"retry,omitempty"`
+	Id                 string                                  `json:"id"`
+	ExpectedGeneration int64                                   `json:"expectedGeneration"`
+	MessageId          string                                  `json:"messageId"`
+	TurnId             string                                  `json:"turnId"`
+	Text               string                                  `json:"text"`
+	SystemExtra        *string                                 `json:"systemExtra,omitempty"`
+	ModelOverride      *ConversationsRuntimeSendModelOverride  `json:"modelOverride,omitempty"`
+	Images             []string                                `json:"images,omitempty"`
+	Retry              *bool                                   `json:"retry,omitempty"`
 }
 
 type ConversationsRuntimeSendOutput struct {
