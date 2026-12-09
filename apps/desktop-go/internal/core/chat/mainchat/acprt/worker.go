@@ -69,10 +69,19 @@ func officialLaunchFor(cfg Config) clisdk.AgentLaunch {
 }
 
 func officialArgs(cfg Config) []string {
-	args := append([]string{}, builtin.AcpArgs(cfg.BackendID)...)
-	args = append(args, cli.AcpExtraArgs(cfg.BackendID, cfg.ExtraDirs)...)
-	if len(cfg.ExtraArgs) > 0 {
-		args = append(args, cfg.ExtraArgs...)
+	var args []string
+	if strings.HasPrefix(cfg.BackendID, "ext.") {
+		// External ACP drivers supply their own argv (often ["acp"] or ["--acp"]).
+		args = append([]string{}, cfg.ExtraArgs...)
+		if len(args) == 0 {
+			args = []string{"acp"}
+		}
+	} else {
+		args = append([]string{}, builtin.AcpArgs(cfg.BackendID)...)
+		args = append(args, cli.AcpExtraArgs(cfg.BackendID, cfg.ExtraDirs)...)
+		if len(cfg.ExtraArgs) > 0 {
+			args = append(args, cfg.ExtraArgs...)
+		}
 	}
 	return args
 }

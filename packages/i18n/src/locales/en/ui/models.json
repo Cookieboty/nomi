@@ -244,6 +244,7 @@
   "ui.models.runner-picker-select-model-hint": "Please select a model",
   "ui.models.runner-picker-summary-prefix": "Selected: {0}",
   "ui.models.new-chat-by-preset": "Quick start by tier",
+  "ui.models.new-chat-ext-agents": "External Agents",
   "ui.models.new-chat-custom-agents": "Custom Agents",
   "ui.models.quick-switch-preset": "Quick tier",
   "ui.models.quota-fallback-continue": "Switch this chat to {0} and continue",

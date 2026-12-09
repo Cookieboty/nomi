@@ -15379,6 +15379,10 @@
       "type": "string",
       "maxLength": 1048576
      },
+     "systemExtra": {
+      "type": "string",
+      "maxLength": 1048576
+     },
      "images": {
       "maxItems": 16,
       "type": "array",

@@ -244,6 +244,7 @@
   "ui.models.runner-picker-select-model-hint": "请选择一个模型",
   "ui.models.runner-picker-summary-prefix": "将使用：{0}",
   "ui.models.new-chat-by-preset": "按档位快速新建",
+  "ui.models.new-chat-ext-agents": "外部 Agent",
   "ui.models.new-chat-custom-agents": "自定义 Agent",
   "ui.models.quick-switch-preset": "快捷切档",
   "ui.models.quota-fallback-continue": "切换本会话至 {0} 继续",

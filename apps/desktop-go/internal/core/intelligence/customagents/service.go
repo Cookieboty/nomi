@@ -259,3 +259,35 @@ func (s *Service) RenderPrompt(in RenderPromptInput) (string, error) {
 	}
 	return rendered, nil
 }
+
+
+// TriggerMatch is the result of matching a user message against enabled trigger prefixes.
+type TriggerMatch struct {
+	Agent CustomAgent
+	Rest  string
+}
+
+// MatchTrigger finds an enabled agent whose triggerPrefix matches the start of message.
+// Longer prefixes win. Rest is the message with the prefix removed (leading space trimmed).
+func (s *Service) MatchTrigger(message string) *TriggerMatch {
+	if s == nil {
+		return nil
+	}
+	enabled := make([]CustomAgent, 0)
+	for _, a := range s.List() {
+		if a.Enabled && strings.TrimSpace(a.TriggerPrefix) != "" {
+			enabled = append(enabled, a)
+		}
+	}
+	sort.Slice(enabled, func(i, j int) bool {
+		return len(enabled[i].TriggerPrefix) > len(enabled[j].TriggerPrefix)
+	})
+	for _, agent := range enabled {
+		prefix := strings.TrimSpace(agent.TriggerPrefix)
+		if message == prefix || strings.HasPrefix(message, prefix+" ") || strings.HasPrefix(message, prefix+"\n") {
+			rest := strings.TrimPrefix(message, prefix)
+			return &TriggerMatch{Agent: agent, Rest: strings.TrimLeft(rest, " \t")}
+		}
+	}
+	return nil
+}

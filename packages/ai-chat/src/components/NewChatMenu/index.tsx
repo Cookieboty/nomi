@@ -28,9 +28,15 @@ import {
   presetDisplayLabel,
   type RunnerPreset,
 } from '../../services/delegateClient';
+import {
+  getExternalAgentDrivers,
+  subscribeExternalAgentDrivers,
+  type ExternalAgentDriver,
+} from '../../services/extAgents';
 import type { GatewayState } from '../../services/gatewayClient';
 import type { ConversationBackend } from '../../types/chat';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { isExtAgentBackend } from '../../types/chat';
+import { ENDPOINT_NAME, endpointDisplayName } from '../../utils/endpointBadge';
 import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 import { ProjectPicker } from '../ProjectPicker';
@@ -96,6 +102,10 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   const customAgents = useSyncExternalStore(subscribeCustomAgents, getCustomAgents).filter(
     (a) => a.enabled,
   );
+  const extAgents = useSyncExternalStore(
+    subscribeExternalAgentDrivers,
+    getExternalAgentDrivers,
+  ).filter((d: ExternalAgentDriver) => d.enabled);
 
   const resolved = useMemo(() => {
     if (!customization) {
@@ -324,6 +334,30 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               <div className={styles.divider} role="separator" />
             </>
           )}
+          {extAgents.length > 0 && (
+            <>
+              <div className={styles.groupLabel} data-testid="new-chat-ext-agents">
+                {t('ui.models.new-chat-ext-agents')}
+              </div>
+              {extAgents.map((driver: ExternalAgentDriver) => (
+                <button
+                  key={driver.id}
+                  type="button"
+                  role="menuitem"
+                  className={styles.item}
+                  data-testid={`new-chat-ext-agent-${driver.id}`}
+                  onClick={() => {
+                    setActiveChatCustomAgent(null);
+                    onPick(`ext.${driver.id}` as ConversationBackend);
+                  }}
+                >
+                  <span className={styles.name}>{driver.name}</span>
+                  <span className={styles.hint}>{driver.protocol}</span>
+                </button>
+              ))}
+              <div className={styles.divider} role="separator" />
+            </>
+          )}
           {resolved.visible.map((b) => (
             <button
               key={b}
@@ -338,8 +372,8 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               }}
             >
               <span className={styles.name}>
-                <EndpointIcon backend={b} size={16} decorative />
-                {ENDPOINT_NAME[b]}
+                <EndpointIcon backend={isExtAgentBackend(b) ? 'nomi' : b} size={16} decorative />
+                {endpointDisplayName(b)}
               </span>
               <span className={styles.hint}>
                 {missing(b)

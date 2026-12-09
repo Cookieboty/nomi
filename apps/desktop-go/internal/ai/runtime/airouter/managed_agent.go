@@ -209,11 +209,18 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if textOnly {
 			method = "stream"
 		}
-		messages := []any{userMsg}
+		sysParts := make([]string, 0, 2)
+		if extra := strings.TrimSpace(r.SystemExtra); extra != "" {
+			sysParts = append(sysParts, extra)
+		}
 		if !textOnly && m.h.o.SkillsContext != nil {
 			if skills := strings.TrimSpace(m.h.o.SkillsContext()); skills != "" {
-				messages = []any{map[string]any{"role": "system", "content": skills}, userMsg}
+				sysParts = append(sysParts, skills)
 			}
+		}
+		messages := []any{userMsg}
+		if len(sysParts) > 0 {
+			messages = []any{map[string]any{"role": "system", "content": strings.Join(sysParts, "\n\n")}, userMsg}
 		}
 		options := map[string]any{
 			"role":     "chat",

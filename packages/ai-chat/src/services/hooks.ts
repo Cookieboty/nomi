@@ -149,3 +149,13 @@ async function refreshHooks(): Promise<void> {
   const list = await api.hooks.list();
   emit(list);
 }
+
+/** Fire turn:finished lifecycle hooks (best-effort; never throws). */
+export async function fireTurnFinishedHook(payload?: Record<string, string>): Promise<void> {
+  if (!hasTransport()) return;
+  try {
+    await api.hooks.dispatch({ event: 'turn:finished', payload });
+  } catch (err) {
+    log.warn('turn:finished hook failed', { err: String(err) });
+  }
+}

@@ -7,7 +7,9 @@ import { useCallback, type Dispatch, type MutableRefObject } from 'react';
 
 import { api, hasTransport } from '../../services/api';
 import { isCompaction } from '../../services/compaction';
+import { resolveCustomAgentSystemExtra } from '../../services/customAgents';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
+import { applyPromptHooks } from '../../services/hooks';
 import { createManagedMessageId } from '../../services/managedMainChat';
 import { maybeStartManagedSmartTitle } from '../../services/nomiSmartTitle';
 import { stopReplySpeech } from '../../services/replySpeech';
@@ -56,6 +58,33 @@ export interface SendsOptions {
   steering: MutableRefObject<SteerLedger>;
 }
 
+/** Build stripped user text + systemExtra for managed API turns (custom agents + prompt hooks). */
+export async function prepareManagedTurnExtras(
+  content: string,
+  backend?: string | null,
+): Promise<{ text: string; systemExtra?: string }> {
+  // Custom agents / prompt hooks apply to the managed Nomi API runtime only.
+  if (backend && backend !== 'api') {
+    return { text: content };
+  }
+  const agent = await resolveCustomAgentSystemExtra(content);
+  let base: string | undefined;
+  if (hasTransport()) {
+    try {
+      const persona = (await api.persona.systemPrompt()) ?? '';
+      const hooked = await applyPromptHooks(persona);
+      if (hooked !== undefined) base = hooked;
+    } catch {
+      base = undefined;
+    }
+  }
+  const parts = [base, agent.extra].filter((s): s is string => Boolean(s && s.trim()));
+  return {
+    text: agent.message,
+    ...(parts.length ? { systemExtra: parts.join('\n\n') } : {}),
+  };
+}
+
 export interface ManagedSendParams {
   client: IPCClient;
   turn: ConversationTurn & { convoId: string };
@@ -63,6 +92,7 @@ export interface ManagedSendParams {
   content: string;
   images?: ImageAttachment[];
   encodedImages?: string[];
+  systemExtra?: string;
   baseMessagesOverride?: ChatMessage[];
   stateRef: MutableRefObject<AiChatState>;
   dispatch: Dispatch<AiChatAction>;
@@ -75,6 +105,7 @@ export interface ManagedSendParams {
  * 使用客户端预生成的幂等 messageId 登记 inflight 并在收到权威投影后整体替换；
  * 若在首帧权威投影前失败，则从权威存储对齐回滚未落盘的乐观消息。
  */
+
 export async function runManagedSend({
   client,
   turn,
@@ -82,6 +113,7 @@ export async function runManagedSend({
   content,
   images,
   encodedImages,
+  systemExtra,
   baseMessagesOverride,
   stateRef,
   dispatch,
@@ -158,6 +190,7 @@ export async function runManagedSend({
   try {
     await client.sendManagedConversation(turn.convoId, content, onUpdate, signal, {
       messageId,
+      ...(systemExtra?.trim() ? { systemExtra } : {}),
       ...(encodedImages?.length ? { images: encodedImages } : {}),
       onWindowMeta: (meta) => {
         windowHasEarlier = meta.hasEarlier;
@@ -415,13 +448,26 @@ export async function runManagedStreamSend({
   });
   markOwned();
   dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
+  let sendContent = content;
+  let systemExtra: string | undefined;
+  if (hasTransport()) {
+    try {
+      const runtime = await api.conversations.runtimeState({ id: turn.convoId });
+      const prepared = await prepareManagedTurnExtras(content, runtime.backend);
+      sendContent = prepared.text;
+      systemExtra = prepared.systemExtra;
+    } catch {
+      // Fall back to the original content when runtime/state prep fails.
+    }
+  }
   await runManagedSend({
     client,
     turn,
     reqId,
-    content,
+    content: sendContent,
     images,
     encodedImages,
+    systemExtra,
     stateRef,
     dispatch,
     inflight,

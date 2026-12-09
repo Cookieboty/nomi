@@ -164,6 +164,9 @@ type RuntimeRequest struct {
 	NativeSessionID string
 	Plan            Plan // Send ONLY Plan.Payload, never another copy of RequestBody.
 	Images          []string
+	// SystemExtra is optional prompt material for managed API turns (custom agents / hooks).
+	// It is never persisted into the ledger user entry.
+	SystemExtra     string
 }
 
 func (r RuntimeRequest) Payload() string {
@@ -390,6 +393,8 @@ type Request struct {
 	MessageID   string   `json:"messageId"`
 	TurnID      string   `json:"turnId"`
 	Text        string   `json:"text"`
+	// SystemExtra is optional system prompt material for the managed API runtime only.
+	SystemExtra string   `json:"systemExtra,omitempty"`
 	Attachments []string `json:"attachments,omitempty"` // explicitly refused when backend lacks attachment support
 	Images      []string `json:"images,omitempty"`
 	Retry       bool     `json:"retry,omitempty"` // explicit user intent, never set by automatic recovery

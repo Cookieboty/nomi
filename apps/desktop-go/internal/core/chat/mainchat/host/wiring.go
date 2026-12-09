@@ -409,6 +409,9 @@ func managedPermissionModesLookup(backend string) []string {
 	if backend == "api" {
 		return append([]string(nil), apiManagedPermissionModes...)
 	}
+	if strings.HasPrefix(backend, "ext.") {
+		return []string{"ask"}
+	}
 	if !builtin.IsBuiltinCliID(backend) {
 		return nil
 	}
@@ -544,6 +547,10 @@ func registerBuiltinCLIOnce(cliID string, r *mainchat.Registry, s *convstore.Sto
 
 // projectCwd returns the selected project's primary folder for one conversation.
 // There is no implicit home directory, temp directory or untracked workspace.
+func ProjectCwd(s *convstore.Store, p *projects.Store, id string) (string, error) {
+	return projectCwd(s, p, id)
+}
+
 func projectCwd(s *convstore.Store, p *projects.Store, id string) (string, error) {
 	raw, ok, err := s.ConversationMeta(id)
 	if err != nil {

@@ -228,7 +228,7 @@ func (f *Factory) runtime(id string) (*Runtime, error) {
 	if cfg.BackendID == "" {
 		cfg.BackendID = f.backendID
 	}
-	if !builtin.UsesAcp(cfg.BackendID) {
+	if !builtin.UsesAcp(cfg.BackendID) && !strings.HasPrefix(cfg.BackendID, "ext.") {
 		return nil, fmt.Errorf("%q is not a builtin ACP CLI", cfg.BackendID)
 	}
 	for _, s := range []string{cfg.Executable, cfg.Cwd, cfg.ConfigDir} {
@@ -290,7 +290,14 @@ func (f *Factory) runtime(id string) (*Runtime, error) {
 }
 
 func identityFor(cfg Config, bin, dir os.FileInfo) cr.NativeIdentity {
-	fp := "acp-managed-v1:" + strings.Join(builtin.AcpArgs(cfg.BackendID), ",") + ":" + directoryIdentity(cfg.Cwd, dir)
+	acpArgs := builtin.AcpArgs(cfg.BackendID)
+	if strings.HasPrefix(cfg.BackendID, "ext.") {
+		acpArgs = append([]string{}, cfg.ExtraArgs...)
+		if len(acpArgs) == 0 {
+			acpArgs = []string{"acp"}
+		}
+	}
+	fp := "acp-managed-v1:" + strings.Join(acpArgs, ",") + ":" + directoryIdentity(cfg.Cwd, dir)
 	if len(cfg.ExtraDirs) > 0 {
 		extra := slices.Clone(cfg.ExtraDirs)
 		slices.Sort(extra)

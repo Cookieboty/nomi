@@ -8380,6 +8380,7 @@ type ConversationsRuntimeSendInput struct {
 	MessageId          string   `json:"messageId"`
 	TurnId             string   `json:"turnId"`
 	Text               string   `json:"text"`
+	SystemExtra        *string  `json:"systemExtra,omitempty"`
 	Images             []string `json:"images,omitempty"`
 	Retry              *bool    `json:"retry,omitempty"`
 }

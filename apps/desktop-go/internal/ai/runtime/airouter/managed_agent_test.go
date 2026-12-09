@@ -780,3 +780,58 @@ func TestManagedAgentTargetInjectsSkillsContextOnlyWhenToolsEnabled(t *testing.T
 		})
 	}
 }
+
+func TestManagedAgentTargetInjectsSystemExtra(t *testing.T) {
+	prov := &agentStubProvider{}
+	var gotMsgs []blm.ChatMessage
+	prov.onRun = func(_ context.Context, r *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+		gotMsgs = append([]blm.ChatMessage(nil), r.Messages...)
+		emit(blm.ChatChunk{Type: "delta", Content: "ok"})
+		return nil
+	}
+	toolReg := tools.NewInMemory()
+	toolReg.Register(tools.Definition{Name: "skill_load"})
+	chat := facade.NewChat(facade.Deps{
+		LLM:   func() facade.Registry { return stubLLMRegistry{prov} },
+		Tools: func() tools.Registry { return toolReg },
+		Emit:  func(string, *u.Obj) {},
+	})
+	h := New(Options{
+		Chat:          chat,
+		SkillsContext: func() string { return "SKILLS" },
+		ManagedConfig: func(string) ManagedAPIConfig { return ManagedAPIConfig{PermissionMode: "auto"} },
+	})
+	target, err := h.ManagedAgentTarget("c-extra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	req := cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c-extra", AttemptID: "att-extra", Generation: 1},
+		NativeSessionID: "api-agent-extra",
+		Plan:            cr.Plan{ID: "p-extra", Payload: "hello"},
+		SystemExtra:     "PERSONA\n\nCUSTOM",
+	}
+	target.Runtime.Start(context.Background(), req, func(e cr.Event) error {
+		if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+			close(done)
+		}
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out")
+	}
+	if len(gotMsgs) < 2 {
+		t.Fatalf("messages = %+v", gotMsgs)
+	}
+	sys := gotMsgs[0]
+	if sys.Role != "system" || !strings.Contains(sys.Content, "PERSONA") || !strings.Contains(sys.Content, "CUSTOM") || !strings.Contains(sys.Content, "SKILLS") {
+		t.Fatalf("system = %+v", sys)
+	}
+	user := gotMsgs[len(gotMsgs)-1]
+	if user.Role != "user" || user.Content != "hello" {
+		t.Fatalf("user = %+v", user)
+	}
+}

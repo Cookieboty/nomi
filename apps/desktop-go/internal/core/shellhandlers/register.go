@@ -66,6 +66,8 @@ type Bundle struct {
 	ConvListeners *ConversationListeners
 	// OnPluginSync：插件启用/禁用并同步贡献之后的订阅者（角色包、MCP 扩展等不在本 Bundle 里的服务）。
 	OnPluginSync []func()
+	// OnExtAgentsChange：外部 Agent 驱动列表变化时的订阅者（例如注册进 mainchat）。
+	OnExtAgentsChange []func([]extagents.ExternalAgentDriver)
 }
 
 func Install(d Deps) *Bundle {
@@ -140,6 +142,11 @@ func Install(d Deps) *Bundle {
 		r.Emit("customAgents.changed", list)
 	})
 	b.ExtAgents = extagents.New(d.UserData, func(list []extagents.ExternalAgentDriver) {
+		for _, fn := range b.OnExtAgentsChange {
+			if fn != nil {
+				fn(list)
+			}
+		}
 		r.Emit("extAgents.changed", list)
 	})
 	b.Hooks = hooks.New(d.UserData, func(list []hooks.HookRule) {

@@ -241,6 +241,8 @@ export const managedConversationProcedures = {
       messageId: z.string().min(1).max(256),
       turnId: z.string().min(1).max(256),
       text: z.string().max(1048576),
+      /** Optional system prompt extras (custom agents / prompt hooks) for managed API turns. */
+      systemExtra: z.string().max(1048576).optional(),
       images: z.array(z.string().max(16_777_216)).max(16).optional(),
       retry: z.boolean().optional(),
     }),

@@ -87,14 +87,20 @@ export interface ChatMessage {
 }
 
 /** 对话所属后端：与 harness 后端一致；侧栏列表按此后端隔离 */
-/** 对话后端：Nomi 自己 + 内置 agent（id 由 @nomi-ai/cli-catalog 生成） */
-export type ConversationBackend = 'nomi' | BuiltinCliId;
+/** 对话后端：Nomi 自己 + 内置 agent（id 由 @nomi-ai/cli-catalog 生成）+ 外部驱动 ext.<id> */
+export type ExtAgentBackendId = `ext.${string}`;
+export type ConversationBackend = 'nomi' | BuiltinCliId | ExtAgentBackendId;
 
 export const CONVERSATION_BACKENDS: readonly ConversationBackend[] = ['nomi', ...BUILTIN_CLI_ORDER];
 
+export function isExtAgentBackend(v: unknown): v is ExtAgentBackendId {
+  return typeof v === 'string' && /^ext\.[a-z0-9][a-z0-9._-]{0,63}$/.test(v);
+}
+
 export function isConversationBackend(v: unknown): v is ConversationBackend {
   // 旧版本「外部 CLI」的对话（backend 'external'）不再认，按非法 backend 回退 Nomi
-  return typeof v === 'string' && (CONVERSATION_BACKENDS as readonly string[]).includes(v);
+  if (typeof v !== 'string' || v === 'external') return false;
+  return (CONVERSATION_BACKENDS as readonly string[]).includes(v) || isExtAgentBackend(v);
 }
 
 export interface ChatSession {

@@ -14,6 +14,8 @@ export type ManagedSendOptions = {
   images?: string[];
   messageId?: string;
   turnId?: string;
+  /** System prompt extras for managed API turns (persona hooks + custom agents). */
+  systemExtra?: string;
   retry?: { messageId: string; turnId: string };
   onWindowMeta?: (meta: { hasEarlier: boolean }) => void;
 };
@@ -461,6 +463,7 @@ export async function sendManagedConversation(
         turnId,
         text: wireText,
         expectedGeneration: initial.generation,
+        ...(options?.systemExtra?.trim() ? { systemExtra: options.systemExtra } : {}),
         ...(options?.images?.length ? { images: options.images } : {}),
         ...(options?.retry ? { retry: true } : {}),
       }),

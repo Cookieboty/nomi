@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateActio
 import type { AiChatActionsValue, AiChatState } from '../../contexts/AiChatContext';
 import type { useHarnessTabs } from '../../contexts/HarnessTabsContext';
 import { useSessionPanes } from '../../contexts/SessionPanesContext';
-import { api } from '../../services/api';
+import { api, hasTransport } from '../../services/api';
 import type { ConversationStore } from '../../services/conversationStore';
 import { MAIN_TAB_ID, harnessClient, type HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
@@ -17,7 +17,7 @@ import {
   type UnreadChannel,
   type UnreadTarget,
 } from '../../services/unreadMarks';
-import type { ConversationBackend } from '../../types/chat';
+import { isExtAgentBackend, type ConversationBackend } from '../../types/chat';
 import { startSessionPaneDrag } from '../../utils/sessionPaneDrag';
 import {
   canDropSessionOnSide,
@@ -212,11 +212,26 @@ export function useSidebarSessions({
     const pid = projectId === undefined ? (chosenProject ?? null) : projectId;
     resetChosenProject(); // 菜单里选的项目只管这一次新建，不带到下一次
     try {
-      if (backend === 'nomi') {
+      if (backend === 'nomi' || isExtAgentBackend(backend)) {
         if (tabs.available) await tabs.activate(MAIN_TAB_ID);
         // 新建是异步操作。必须等它创建并切换到新的 Nomi 会话后再刷新侧栏，
         // 否则 ensureCurrent() 可能读到旧的 CLI 镜像项并把它改写成 Nomi。
         await onNewChat({ projectId: pid });
+        if (isExtAgentBackend(backend) && hasTransport()) {
+          const id = ipc?.currentConversationId?.();
+          if (id && typeof api.conversations?.runtimeSwitch === 'function') {
+            const st = await api.conversations.runtimeState({ id }).catch(() => null);
+            if (st) {
+              await api.conversations.runtimeSwitch({
+                id,
+                backend,
+                confirm: true,
+                expectedGeneration: st.generation,
+              });
+              await ipc?.conversationStore?.()?.refreshManaged?.(id);
+            }
+          }
+        }
         refresh();
         return;
       }

@@ -71,6 +71,7 @@ type Registry struct {
 	loading                map[string]chan struct{}
 	probe                  func(string) []RuntimeChoice
 	ensureFactory          func(string)
+	externalChoices        func(string) []RuntimeChoice
 	permModes              func(string) []string
 	bridgesLookup          func(string, string) *cr.CapabilityBridges
 	beforeTurnCapture      func(convID, turnID, cwd string)
@@ -116,6 +117,14 @@ func (r *Registry) RegisterOwned(name string, f Factory, release func(string)) {
 		r.factories[name] = f
 		r.releases[name] = release
 	}
+}
+
+// Unregister removes a dynamically registered backend factory.
+func (r *Registry) Unregister(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.factories, name)
+	delete(r.releases, name)
 }
 
 type RuntimeAccountOption struct {
@@ -173,6 +182,13 @@ func (r *Registry) SetFactoryEnsurer(fn func(name string)) {
 	r.ensureFactory = fn
 }
 
+// SetExternalChoices appends dynamically registered external-agent choices to Choices().
+func (r *Registry) SetExternalChoices(fn func(string) []RuntimeChoice) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.externalChoices = fn
+}
+
 // SetPermissionModesLookup 注册纯内存的权限档位查询函数，用于展示态刷新旧会话持久化能力。
 func (r *Registry) SetPermissionModesLookup(fn func(backend string) []string) {
 	r.mu.Lock()
@@ -196,11 +212,16 @@ func (r *Registry) SetBeforeTurnCapture(fn func(convID, turnID, cwd string)) {
 func (r *Registry) Choices(id string) []RuntimeChoice {
 	r.mu.Lock()
 	probe := r.probe
+	extra := r.externalChoices
 	r.mu.Unlock()
-	if probe == nil {
-		return nil
+	var out []RuntimeChoice
+	if probe != nil {
+		out = append(out, probe(id)...)
 	}
-	return probe(id)
+	if extra != nil {
+		out = append(out, extra(id)...)
+	}
+	return out
 }
 func (r *Registry) Available() []string {
 	r.mu.Lock()

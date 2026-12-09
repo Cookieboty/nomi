@@ -17,6 +17,9 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tabwindows"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	mainchathost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/host"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/extrt"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
@@ -143,6 +146,38 @@ func (a *bootstrapApp) initHandlers() {
 			}
 		},
 	})
+
+	// External agent drivers (user + plugin) register into managed mainchat as ext.<id>.
+	if a.bundle.ExtAgents != nil {
+		extReg := extrt.NewRegistrar(
+			a.bundle.ConversationRuntime,
+			func(id string) (string, error) { return mainchathost.ProjectCwd(a.bundle.Conversations, projs, id) },
+			a.desktopSvc.Broker.CheckCliWorkspace,
+			a.bundle.ExtAgents.BuildLaunchSpec,
+		)
+		a.bundle.ConversationRuntime.SetExternalChoices(func(convID string) []mainchat.RuntimeChoice {
+			hasProject := false
+			if _, err := mainchathost.ProjectCwd(a.bundle.Conversations, projs, convID); err == nil {
+				hasProject = true
+			}
+			if convID == "" {
+				hasProject = true
+			}
+			list := a.bundle.ExtAgents.List()
+			out := make([]mainchat.RuntimeChoice, 0, len(list))
+			for _, d := range list {
+				if !d.Enabled {
+					continue
+				}
+				out = append(out, extrt.Choice(d, hasProject))
+			}
+			return out
+		})
+		syncExt := func(list []extagents.ExternalAgentDriver) { extReg.Sync(list) }
+		a.bundle.OnExtAgentsChange = append(a.bundle.OnExtAgentsChange, syncExt)
+		syncExt(a.bundle.ExtAgents.List())
+	}
+
 	a.registerShellPathHook(func() {
 		for _, id := range builtin.Ordered {
 			refreshManagedCLI(id)

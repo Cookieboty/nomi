@@ -618,12 +618,17 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		if in.ExpectedGeneration < 0 {
 			return gen.ConversationsRuntimeSendOutputT{}, badInput(errors.New("generation must be non-negative"))
 		}
+		systemExtra := ""
+		if in.SystemExtra != nil {
+			systemExtra = *in.SystemExtra
+		}
 		token, err := sendWithStaleHeal(ctx, registry, in.Id, cr.Request{
-			MessageID: in.MessageId,
-			TurnID:    in.TurnId,
-			Text:      in.Text,
-			Images:    in.Images,
-			Retry:     boolVal(in.Retry),
+			MessageID:   in.MessageId,
+			TurnID:      in.TurnId,
+			Text:        in.Text,
+			SystemExtra: systemExtra,
+			Images:      in.Images,
+			Retry:       boolVal(in.Retry),
 		}, uint64(in.ExpectedGeneration))
 		if err != nil {
 			return gen.ConversationsRuntimeSendOutputT{}, sendFail(err)

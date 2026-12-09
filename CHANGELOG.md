@@ -11,6 +11,8 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Other
 
+- Wire managed-conversation custom agents/prompt hooks via systemExtra, register enabled external agent drivers into mainchat as ext.<id>, and fire turn:finished hooks after chat turns. (`@nomi-ai/ai-chat` patch, `@nomi-ai/contract` patch, `@nomi-ai/desktop-go` patch, `@nomi-ai/i18n` patch)
+
 - Wire 2.6.0 plugin contributions: apply exported workbench themes, backgrounds, and layout-only presets on enable; require a hex sha256 and block private addresses after DNS resolution for marketplace installs; expose plugin skills, MCP servers, and character packs to the services that use them; connect custom agents and prompt lifecycle hooks into the non-managed chat path. (`@nomi-ai/ai-chat` patch, `@nomi-ai/plugin-sdk` patch)
 
 ## 2.5.20 — 2026-12-09
