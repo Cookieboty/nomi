@@ -144,8 +144,28 @@ export interface CustomAgentModelOverride {
   modelId?: string;
   temperature?: number;
   maxTokens?: number;
-  /** Present when configured, but no fallback-chain runtime exists in-repo. */
+  /** Original fallbackChainId when set (may be unresolvable). */
   fallbackChainId?: string;
+  /** Resolved from fallbackChainId when it is a gateway provider/model ref. */
+  fallbackProviderId?: string;
+  fallbackModelId?: string;
+}
+
+/**
+ * Interpret fallbackChainId as a gateway `provider/model` ref.
+ * There is no fallback-chain registry in-repo (provider-level chains were removed).
+ */
+export function resolveFallbackChainId(
+  raw: string | undefined | null,
+): { providerId: string; modelId: string } | undefined {
+  const id = raw?.trim() ?? '';
+  if (!id) return undefined;
+  const i = id.indexOf('/');
+  if (i <= 0 || i >= id.length - 1) return undefined;
+  const providerId = id.slice(0, i).trim();
+  const modelId = id.slice(i + 1).trim();
+  if (!providerId || !modelId) return undefined;
+  return { providerId, modelId };
 }
 
 export interface CustomAgentTurnExtras {
@@ -164,8 +184,16 @@ export function customAgentModelOverride(agent: CustomAgent): CustomAgentModelOv
       ? agent.model.maxTokens
       : undefined;
   const fallbackChainId = agent.model?.fallbackChainId?.trim() || undefined;
+  const fallback = resolveFallbackChainId(fallbackChainId);
   const hasTemp = typeof agent.model?.temperature === 'number';
-  if (!providerId && !modelId && maxTokens === undefined && !hasTemp && !fallbackChainId) {
+  if (
+    !providerId &&
+    !modelId &&
+    maxTokens === undefined &&
+    !hasTemp &&
+    !fallbackChainId &&
+    !fallback
+  ) {
     return undefined;
   }
   return {
@@ -174,6 +202,9 @@ export function customAgentModelOverride(agent: CustomAgent): CustomAgentModelOv
     ...(hasTemp ? { temperature: agent.model.temperature } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {}),
     ...(fallbackChainId ? { fallbackChainId } : {}),
+    ...(fallback
+      ? { fallbackProviderId: fallback.providerId, fallbackModelId: fallback.modelId }
+      : {}),
   };
 }
 

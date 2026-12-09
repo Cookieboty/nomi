@@ -202,6 +202,8 @@ export class SdkIPCClient implements IPCClient {
       modelId?: string;
       temperature?: number;
       maxTokens?: number;
+      fallbackProviderId?: string;
+      fallbackModelId?: string;
     };
   }> {
     const { systemPrompt } = await this.getConfig();
@@ -229,6 +231,12 @@ export class SdkIPCClient implements IPCClient {
           ...(typeof agent.modelOverride.maxTokens === 'number'
             ? { maxTokens: agent.modelOverride.maxTokens }
             : {}),
+          ...(agent.modelOverride.fallbackProviderId
+            ? { fallbackProviderId: agent.modelOverride.fallbackProviderId }
+            : {}),
+          ...(agent.modelOverride.fallbackModelId
+            ? { fallbackModelId: agent.modelOverride.fallbackModelId }
+            : {}),
         }
       : undefined;
     return {
@@ -237,7 +245,9 @@ export class SdkIPCClient implements IPCClient {
       (modelOverride.providerId ||
         modelOverride.modelId ||
         typeof modelOverride.temperature === 'number' ||
-        typeof modelOverride.maxTokens === 'number')
+        typeof modelOverride.maxTokens === 'number' ||
+        modelOverride.fallbackProviderId ||
+        modelOverride.fallbackModelId)
         ? { modelOverride }
         : {}),
     };

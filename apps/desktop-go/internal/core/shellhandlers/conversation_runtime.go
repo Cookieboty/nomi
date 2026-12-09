@@ -635,6 +635,12 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 				v := int(*in.ModelOverride.MaxTokens)
 				modelOver.MaxTokens = &v
 			}
+			if in.ModelOverride.FallbackProviderId != nil {
+				modelOver.FallbackProviderID = strings.TrimSpace(*in.ModelOverride.FallbackProviderId)
+			}
+			if in.ModelOverride.FallbackModelId != nil {
+				modelOver.FallbackModelID = strings.TrimSpace(*in.ModelOverride.FallbackModelId)
+			}
 		}
 		token, err := sendWithStaleHeal(ctx, registry, in.Id, cr.Request{
 			MessageID:     in.MessageId,

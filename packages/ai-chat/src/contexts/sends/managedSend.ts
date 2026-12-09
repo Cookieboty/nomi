@@ -88,7 +88,7 @@ export async function prepareManagedTurnExtras(
     }
   }
   const parts = [base, agent.extra].filter((s): s is string => Boolean(s && s.trim()));
-  // Wire only fields the managed send contract accepts (fallbackChainId has no runtime).
+  // Wire contract fields. fallbackChainId is only forwarded when resolved to provider/model.
   const modelOverride = agent.modelOverride
     ? {
         ...(agent.modelOverride.providerId ? { providerId: agent.modelOverride.providerId } : {}),
@@ -99,6 +99,12 @@ export async function prepareManagedTurnExtras(
         ...(typeof agent.modelOverride.maxTokens === 'number'
           ? { maxTokens: agent.modelOverride.maxTokens }
           : {}),
+        ...(agent.modelOverride.fallbackProviderId
+          ? { fallbackProviderId: agent.modelOverride.fallbackProviderId }
+          : {}),
+        ...(agent.modelOverride.fallbackModelId
+          ? { fallbackModelId: agent.modelOverride.fallbackModelId }
+          : {}),
       }
     : undefined;
   const hasModelOverride =
@@ -106,7 +112,9 @@ export async function prepareManagedTurnExtras(
     (modelOverride.providerId ||
       modelOverride.modelId ||
       typeof modelOverride.temperature === 'number' ||
-      typeof modelOverride.maxTokens === 'number');
+      typeof modelOverride.maxTokens === 'number' ||
+      modelOverride.fallbackProviderId ||
+      modelOverride.fallbackModelId);
   return {
     text: agent.message,
     ...(parts.length ? { systemExtra: parts.join('\n\n') } : {}),

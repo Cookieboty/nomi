@@ -159,11 +159,15 @@ type RecoveryResult struct {
 
 // ModelOverride is a per-turn provider/model routing hint from a custom agent.
 // It applies only to the current managed API attempt and never persists a session switch.
+// FallbackProviderID/FallbackModelID are used only when the primary request fails before
+// delivery; they come from resolving custom-agent fallbackChainId as a "provider/model" ref.
 type ModelOverride struct {
-	ProviderID  string
-	ModelID     string
-	Temperature *float64
-	MaxTokens   *int
+	ProviderID         string
+	ModelID            string
+	Temperature        *float64
+	MaxTokens          *int
+	FallbackProviderID string
+	FallbackModelID    string
 }
 
 type RuntimeRequest struct {

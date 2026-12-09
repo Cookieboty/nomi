@@ -129,5 +129,54 @@ describe('prepareManagedTurnExtras', () => {
       maxTokens: 2048,
     });
     expect(res.modelOverride).not.toHaveProperty('fallbackChainId');
+    expect(res.modelOverride).not.toHaveProperty('fallbackProviderId');
+  });
+
+  it('resolves fallbackChainId provider/model into fallbackProviderId/fallbackModelId', async () => {
+    installFakeApi({
+      'persona.systemPrompt': () => '',
+      'hooks.dispatch': ({
+        event,
+        payload,
+      }: {
+        event: string;
+        payload?: Record<string, string>;
+      }) => ({
+        event,
+        blocked: false,
+        payload: payload ?? {},
+        steps: [],
+      }),
+      'customAgents.renderPrompt': () => ({ renderedPrompt: 'Review please' }),
+    });
+    __setCustomAgentsForTest([
+      {
+        id: 'reviewer',
+        name: 'Reviewer',
+        source: 'user',
+        enabled: true,
+        systemPrompt: 'Review {{message}}',
+        outputStyle: 'balanced',
+        model: {
+          providerId: 'openai',
+          modelId: 'gpt-4o-mini',
+          temperature: 0.15,
+          fallbackChainId: 'acme/backup-model',
+        },
+        tools: { memoryPolicy: 'shared' },
+        appearance: {},
+        triggerPrefix: '/review',
+        updatedAt: 1,
+      },
+    ]);
+    const res = await prepareManagedTurnExtras('/review please', 'api');
+    expect(res.modelOverride).toEqual({
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      temperature: 0.15,
+      fallbackProviderId: 'acme',
+      fallbackModelId: 'backup-model',
+    });
+    expect(res.modelOverride).not.toHaveProperty('fallbackChainId');
   });
 });

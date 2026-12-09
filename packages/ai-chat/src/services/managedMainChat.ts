@@ -482,6 +482,12 @@ export async function sendManagedConversation(
                 ...(typeof options.modelOverride.maxTokens === 'number'
                   ? { maxTokens: options.modelOverride.maxTokens }
                   : {}),
+                ...(options.modelOverride.fallbackProviderId
+                  ? { fallbackProviderId: options.modelOverride.fallbackProviderId }
+                  : {}),
+                ...(options.modelOverride.fallbackModelId
+                  ? { fallbackModelId: options.modelOverride.fallbackModelId }
+                  : {}),
               },
             }
           : {}),

@@ -250,6 +250,9 @@ export const managedConversationProcedures = {
           modelId: z.string().max(256).optional(),
           temperature: z.number().optional(),
           maxTokens: z.number().int().positive().optional(),
+          /** Resolved from custom-agent fallbackChainId when it is a provider/model ref. */
+          fallbackProviderId: z.string().max(256).optional(),
+          fallbackModelId: z.string().max(256).optional(),
         })
         .optional(),
       images: z.array(z.string().max(16_777_216)).max(16).optional(),

@@ -8375,10 +8375,12 @@ type ConversationsRuntimeSelectOutput struct {
 }
 
 type ConversationsRuntimeSendModelOverride struct {
-	ProviderId  *string  `json:"providerId,omitempty"`
-	ModelId     *string  `json:"modelId,omitempty"`
-	Temperature *float64 `json:"temperature,omitempty"`
-	MaxTokens   *int64   `json:"maxTokens,omitempty"`
+	ProviderId         *string  `json:"providerId,omitempty"`
+	ModelId            *string  `json:"modelId,omitempty"`
+	Temperature        *float64 `json:"temperature,omitempty"`
+	MaxTokens          *int64   `json:"maxTokens,omitempty"`
+	FallbackProviderId *string  `json:"fallbackProviderId,omitempty"`
+	FallbackModelId    *string  `json:"fallbackModelId,omitempty"`
 }
 
 type ConversationsRuntimeSendInput struct {

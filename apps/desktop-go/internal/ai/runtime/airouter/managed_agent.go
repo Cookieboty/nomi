@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -233,30 +234,69 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 			options["model"] = m.cfg.Model
 		}
 		// Per-turn custom-agent override wins for this attempt only (never via runtimeSwitch).
-		if over := r.ModelOverride; over.ProviderID != "" || over.ModelID != "" || over.Temperature != nil || over.MaxTokens != nil {
-			if over.ProviderID != "" {
-				options["provider"] = over.ProviderID
-			}
-			if over.ModelID != "" {
-				options["model"] = over.ModelID
-			}
-			if over.Temperature != nil {
-				options["temperature"] = *over.Temperature
-			}
-			if over.MaxTokens != nil && *over.MaxTokens > 0 {
-				options["maxTokens"] = float64(*over.MaxTokens)
+		over := r.ModelOverride
+		applyOverride := func(useFallback bool) {
+			if over.ProviderID != "" || over.ModelID != "" || over.Temperature != nil || over.MaxTokens != nil ||
+				over.FallbackProviderID != "" || over.FallbackModelID != "" {
+				prov, model := over.ProviderID, over.ModelID
+				if useFallback {
+					if over.FallbackProviderID != "" {
+						prov = over.FallbackProviderID
+					}
+					if over.FallbackModelID != "" {
+						model = over.FallbackModelID
+					}
+				}
+				if prov != "" {
+					options["provider"] = prov
+				}
+				if model != "" {
+					options["model"] = model
+				}
+				if over.Temperature != nil {
+					options["temperature"] = *over.Temperature
+				}
+				if over.MaxTokens != nil && *over.MaxTokens > 0 {
+					options["maxTokens"] = float64(*over.MaxTokens)
+				}
 			}
 		}
-		if err := m.h.prepare(options, method, operation.Done()); err != nil {
-			e := event(cr.EventFailed)
-			e.Detail = err.Error()
-			_ = accept(e)
-			return
+		hasFallback := over.FallbackProviderID != "" || over.FallbackModelID != ""
+		applyOverride(false)
+
+		var o *facade.ChatStreamOptions
+		var err error
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt == 1 {
+				if !hasFallback || delivered {
+					break
+				}
+				applyOverride(true)
+			}
+			if err = m.h.prepare(options, method, operation.Done()); err != nil {
+				if attempt == 0 && hasFallback {
+					continue
+				}
+				e := event(cr.EventFailed)
+				e.Detail = err.Error()
+				_ = accept(e)
+				return
+			}
+			o, err = toOptions(options, operation.Done())
+			if err != nil {
+				if attempt == 0 && hasFallback {
+					continue
+				}
+				e := event(cr.EventFailed)
+				e.Detail = err.Error()
+				_ = accept(e)
+				return
+			}
+			break
 		}
-		o, err := toOptions(options, operation.Done())
-		if err != nil {
+		if o == nil {
 			e := event(cr.EventFailed)
-			e.Detail = err.Error()
+			e.Detail = "API agent options unavailable"
 			_ = accept(e)
 			return
 		}
@@ -327,6 +367,12 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if modelName == "chat-route" {
 			modelName = ""
 		}
+		if over.ModelID != "" {
+			modelName = over.ModelID
+		}
+		if v, _ := options["model"].(string); v != "" {
+			modelName = v
+		}
 		var responseModel string
 		var turnUsage *cr.TurnUsage
 		thinkingActive := false
@@ -359,7 +405,7 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if textOnly {
 			streamFn = m.h.o.Chat.Stream
 		}
-		err = streamFn(runCtx, o, func(c blm.ChatChunk) {
+		onChunk := func(c blm.ChatChunk) {
 			if c.Type == "error" {
 				msg := "API agent stream emitted an error chunk"
 				if c.Error != nil && *c.Error != "" {
@@ -519,7 +565,45 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 					_ = accept(ce)
 				}
 			}
-		})
+		}
+		runStream := func() {
+			err = streamFn(runCtx, o, onChunk)
+		}
+		runStream()
+		if (err != nil || streamError != nil) && !delivered && hasFallback {
+			applyOverride(true)
+			if perr := m.h.prepare(options, method, operation.Done()); perr == nil {
+				if o2, oerr := toOptions(options, operation.Done()); oerr == nil {
+					o2.Quiet = true
+					o = o2
+					streamError = nil
+					fullText.Reset()
+					utf16Len = 0
+					thinkSeq = 0
+					thinkID = ""
+					thinkText = ""
+					thinkStart = 0
+					thinkTextAt = 0
+					thinkingActive = false
+					seenTools = map[string]bool{}
+					toolArgs = map[string]string{}
+					toolTextAt = map[string]int{}
+					modelName = m.cfg.Model
+					if modelName == "chat-route" {
+						modelName = ""
+					}
+					if over.FallbackModelID != "" {
+						modelName = over.FallbackModelID
+					} else if over.ModelID != "" {
+						modelName = over.ModelID
+					}
+					responseModel = ""
+					turnUsage = nil
+					hasFallback = false
+					runStream()
+				}
+			}
+		}
 		if err != nil {
 			e := event(cr.EventFailed)
 			e.Detail = err.Error()
