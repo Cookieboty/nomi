@@ -40,6 +40,8 @@ type Wails struct {
 	releases map[*application.WebviewWindow]func()
 	// loads：窗口页面还在加载时，等加载完成的回调
 	loads map[*application.WebviewWindow]*pageLoad
+	// startupWatches：对话窗口的开屏探针状态（startupwatch.go），每次导航完成换一代
+	startupWatches map[*application.WebviewWindow]*startupWatch
 	// deferring：macOS 启动前请求显示对话窗时，排队等待屏幕信息就绪再建窗
 	deferring map[shell.WindowKind]bool
 	// notes：系统通知（notify.go）
@@ -59,7 +61,8 @@ type pageLoad struct {
 
 func New(cfg Config) *Wails {
 	w := &Wails{cfg: cfg, wins: map[shell.WindowKind]*application.WebviewWindow{}, aot: map[shell.WindowKind]bool{}, loads: map[*application.WebviewWindow]*pageLoad{},
-		deferring: map[shell.WindowKind]bool{}, releases: map[*application.WebviewWindow]func(){}, detached: map[string]*application.WebviewWindow{},
+		startupWatches: map[*application.WebviewWindow]*startupWatch{},
+		deferring:      map[shell.WindowKind]bool{}, releases: map[*application.WebviewWindow]func(){}, detached: map[string]*application.WebviewWindow{},
 		browsers: map[string]*browserWin{},
 		notes:    newNotifier()}
 	w.app = application.New(application.Options{
@@ -79,6 +82,13 @@ func New(cfg Config) *Wails {
 				name = win.Name()
 			}
 			if !shell.AcceptPageMessage(name, origin == nil || origin.IsMainFrame) {
+				return
+			}
+			// 开屏探针的回话（startupwatch.go）：宿主自己的健康检查，不转发给内核
+			if state, ok := strings.CutPrefix(msg, splashProbePrefix); ok {
+				if wv, isWV := win.(*application.WebviewWindow); isWV {
+					w.noteSplashProbe(wv, state)
+				}
 				return
 			}
 			// 开发态（devviews → viewpage）页面转来的 console 与报错
@@ -481,6 +491,10 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 	// did-finish-load：各平台 WebView 的页面加载完成事件（只有本平台的会触发）
 	for _, ev := range []events.WindowEventType{events.Linux.WindowLoadFinished, events.Mac.WebViewDidFinishNavigation, events.Windows.WebViewNavigationCompleted} {
 		win.OnWindowEvent(ev, func(*application.WindowEvent) { w.pageLoaded(win) })
+		if k == shell.Chat {
+			// 开屏安全网：每次导航完成（含看门狗自己触发的重载）都重新开始一轮探针
+			win.OnWindowEvent(ev, func(*application.WindowEvent) { w.watchStartup(win) })
+		}
 	}
 	if goruntime.GOOS == "darwin" {
 		var recovery webContentRecovery
@@ -520,6 +534,7 @@ func (w *Wails) create(k shell.WindowKind, at *shell.Rect) *application.WebviewW
 		}
 		delete(w.loads, win)
 		w.mu.Unlock()
+		w.clearStartupWatch(win)
 		// 关闭 = 销毁（Close 也走这里，含 Destroy 与重建时关旧窗口）：撤销它的 token，断开它的连接
 		w.release(win)
 		if cur {

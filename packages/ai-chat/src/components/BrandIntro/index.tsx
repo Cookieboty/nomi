@@ -135,12 +135,15 @@ export const StartupBrandIntro: React.FC<{ bootState?: BootScreenState }> = ({ b
   }, [phase, target]);
 
   if (!active) return null;
+  // data-nomi-splash：宿主侧的启动看门狗按它找开屏节点（Go 的 wailsshell/startupwatch.go，
+  // 页面 JS 线程卡死、上面那些定时器都不再跑时由宿主兜底）
   return (
     <div
       className={styles.root}
       data-phase={phase}
       data-mode={mode}
       data-testid="startup-brand-intro"
+      data-nomi-splash=""
       // 揭开淡出时页面已经可用（before 阶段不会淡出）：不能再当模态，读屏要回到下面的对话页面
       role="dialog"
       aria-modal={phase === 'revealing' ? undefined : true}

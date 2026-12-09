@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -372,4 +375,33 @@ it('holds the startup cover again when restoring the current conversation starts
   startupBrandIntro.taskDone('nomi');
   startupBrandIntro.appReady();
   expect(startupBrandIntro.getSnapshot().phase).toBe('revealing');
+});
+
+// 开屏只有两个出口，都是 JS 定时器（1.85s 进下一阶段、8s 总时限）。渲染进程的 JS 线程一旦卡住就
+// 永远停在动画上（2.5.x，Win10 实测）。这里锁住两层兜底：CSS 自己退场（跑在合成线程上），以及
+// 宿主侧探针认的节点属性。
+describe('startup cover failsafe', () => {
+  it('marks the cover so the host watchdog can find it', () => {
+    startupBrandIntro.start('app');
+    render(<StartupBrandIntro />);
+    const cover = screen.getByTestId('startup-brand-intro');
+    expect(cover.hasAttribute('data-nomi-splash')).toBe(true);
+  });
+
+  it('dismisses the app cover from CSS alone, without any JS timer', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/components/BrandIntro/index.module.css'),
+      'utf8',
+    );
+    const squashed = css.replace(/\s+/g, ' ');
+    // 只对常规启动生效：首次引导的开屏要 dock 到引导弹窗，不能自己消失
+    expect(squashed).toContain(".root[data-mode='app']");
+    expect(squashed).toMatch(/animation:\s*splashFailsafe\s+1ms\s+linear\s+9s\s+forwards/);
+    // 终点必须是「看不见 + 点不到」，否则遮罩还在挡着界面
+    expect(squashed).toMatch(
+      /@keyframes splashFailsafe \{ to \{ opacity: 0; visibility: hidden; \} \}/,
+    );
+    // prefers-reduced-motion 的重置不能把它一起关掉（那就是把安全网拆了）
+    expect(squashed).not.toMatch(/prefers-reduced-motion: reduce\)[^}]*\{[^}]*splashFailsafe/);
+  });
 });

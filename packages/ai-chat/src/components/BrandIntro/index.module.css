@@ -56,6 +56,21 @@
   z-index: calc(var(--cd-z-modal) + 20);
   isolation: isolate;
 }
+/* 开屏的 CSS 安全网：正常启动时 1.85s 进下一阶段、最晚 8s 总时限就把开屏收掉（state.ts），
+   这些全靠 JS 定时器。渲染进程的 JS 线程一旦卡住（2.5.x 在 Win10 上出现过：动画停在最后一帧、
+   定时器不再走、点「跳过」也没反应），定时器就再也不触发，界面永久停在动画上。
+   CSS 动画跑在合成线程上，主线程被卡住也照样前进，到点自己退场，页面至少能用。
+   只限 mode=app：首次引导的开屏要 dock 到引导弹窗，不能自己消失。
+   宿主侧还有一层（wailsshell/startupwatch.go）：整页 JS 停摆时由 Go 重载页面。 */
+.root[data-mode='app'] {
+  animation: splashFailsafe 1ms linear 9s forwards;
+}
+@keyframes splashFailsafe {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 .backdrop {
   position: absolute;
   inset: 0;
