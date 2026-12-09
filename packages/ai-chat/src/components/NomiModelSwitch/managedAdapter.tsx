@@ -1,10 +1,8 @@
-import { BUILTIN_MANIFESTS, BUILTIN_RENDERER, isBuiltinCliId } from '@nomi-ai/cli-catalog';
-import { brand } from '@nomi-ai/types';
+import { isBuiltinCliId, BUILTIN_MANIFESTS } from '@nomi-ai/cli-catalog';
 import {
   BrandIcon,
   Icon,
   IconButton,
-  modelBrandIsNative,
   modelBrandOf,
   t,
   type PickerModel,
@@ -22,6 +20,7 @@ import {
   codingProviders,
   isCliKind,
   providerOfRef,
+  singleCodingProvider,
 } from '../../services/cliSource';
 import {
   gatewayClient,
@@ -36,6 +35,7 @@ import {
 } from '../../services/harnessClient';
 import { longContextForRef } from '../../services/longContext';
 import { pickerProviders, providerBrand, splitRef } from '../../services/nomiModel';
+import { providerDisplayName } from '../../services/providerClient';
 import {
   clampThinkingLevel,
   isNativeThirdPartyModel,
@@ -48,10 +48,10 @@ import {
   isInteractiveOnly,
   thirdPartyOnly,
 } from '../../utils/cliCaps';
-import { runtimeEndpointKey, type EndpointKey } from '../../utils/endpointBadge';
+import { runtimeEndpointKey } from '../../utils/endpointBadge';
 import { EndpointIcon } from '../EndpointIcon';
 import { backendName } from '../ManagedRuntimeDock/panel';
-import type { ManagedRuntimeSource, RuntimeChoiceView } from '../ManagedRuntimeDock/types';
+import type { ManagedRuntimeSource } from '../ManagedRuntimeDock/types';
 import { validCatalog } from '../ModelControls/cliSource';
 import {
   effortLabel,
@@ -68,74 +68,25 @@ import type {
 } from '../ModelControls/ModelEffortChip';
 import { ProjectPicker } from '../ProjectPicker';
 
-const OWN_TAB = '__cli';
-const CUSTOM = '__custom';
-const EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
-/**
- * 胶囊里要不要再画模型图标（同品牌不重复展示双图标）：底座自家模型品牌来自 cli-catalog 的清单
- * （`branding.modelBrand`，与 `modelBrandOf` 同一套品牌 id：Claude Code → claude、Codex → openai、
- * Grok → xai、Gemini → gemini、dsh → deepseek、Kimi / MiniMax → 同名），与模型认出的品牌相同就只留底座图标；
- * 别家的模型、认不出厂商的模型、没有自家品牌的底座（`nomi` / `other` / Antigravity）照样画。
- */
-export function chipBrandOf(
-  endpoint: EndpointKey,
-  modelBrand: string | undefined,
-): string | undefined {
-  return modelBrand && !modelBrandIsNative(modelBrand, nativeModelBrand(endpoint))
-    ? modelBrand
-    : undefined;
-}
+import {
+  CUSTOM,
+  EFFORT_LEVELS,
+  EFFORT_ORDER,
+  OWN_TAB,
+  catalogEfforts,
+  chipBrandOf,
+  cliFallbackBrand,
+  computeThirdPartyEffortPatch,
+  fetchManagedCatalog,
+  formatApiRuntimeLabel,
+  managedCatalogSource,
+  runtimeChoiceDesc,
+  sortRuntimeChoices,
+} from './managedHelpers';
 
-/** 底座自家模型的品牌（cli-catalog 清单里的 `branding.modelBrand` 或 `icon`）：不是内置 agent 时为 undefined */
-function nativeModelBrand(endpoint: EndpointKey): string | undefined {
-  if (!isBuiltinCliId(endpoint)) return undefined;
-  return BUILTIN_RENDERER[endpoint].brand?.modelBrand ?? BUILTIN_MANIFESTS[endpoint].icon;
-}
-
-function cliFallbackBrand(backend: string): string | undefined {
-  if (!isBuiltinCliId(backend)) return undefined;
-  const m = BUILTIN_MANIFESTS[backend];
-  return m.branding?.modelBrand ?? m.icon;
-}
-const EFFORT_ORDER: readonly ReasoningEffort[] = [
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-];
+export { chipBrandOf };
 
 export const endpointKeyOf = runtimeEndpointKey;
-
-function runtimeChoiceDesc(choice: RuntimeChoiceView, hasApiProviders: boolean): string {
-  if (choice.id === 'api') {
-    return hasApiProviders
-      ? t('ui.chat-settings.managed-runtime-api-desc')
-      : t('ui.providers-schedule.not-configured');
-  }
-  switch (choice.status) {
-    case 'ready':
-      return t('ui.foundation.local');
-    case 'no-project':
-      return t('ui.chat-settings.managed-runtime-needs-project');
-    case 'missing-executable':
-      return t('ui.mascot-theme.not-installed');
-    case 'unsupported-platform':
-      return t('ui.slash-commands.unsupported');
-    default:
-      return '';
-  }
-}
-
-function sortRuntimeChoices(choices: readonly RuntimeChoiceView[]): RuntimeChoiceView[] {
-  const api = choices.filter((c) => c.id === 'api');
-  const clis = choices.filter((c) => c.id !== 'api');
-  const rank = (c: RuntimeChoiceView) => (c.available ? 0 : c.status === 'no-project' ? 1 : 2);
-  clis.sort((a, b) => rank(a) - rank(b));
-  return [...api, ...clis];
-}
 
 export function buildRuntimePageSource(args: {
   managed: ManagedRuntimeContextValue;
@@ -147,22 +98,29 @@ export function buildRuntimePageSource(args: {
   if (!view?.supported || !view.choices.length) return null;
 
   const activeId = managed.activeBackend;
-  const activeLabel = activeId === 'api' ? brand.appName : backendName(activeId);
+  const activeLabel = formatApiRuntimeLabel(activeId);
   const isInteractiveLocked = isInteractiveOnly(activeId) && managed.hasMessages;
-  const options: SelectOption[] = sortRuntimeChoices(view.choices).map((c) => {
+  const visibleChoices = sortRuntimeChoices(view.choices).filter(
+    (c) =>
+      c.id === 'api' ||
+      c.id === activeId ||
+      (c.status !== 'missing-executable' && c.status !== 'unsupported-platform'),
+  );
+  const options: SelectOption[] = visibleChoices.map((c) => {
     const isApi = c.id === 'api';
     const targetInteractive = isInteractiveOnly(c.id);
     const blockedSwitch =
       c.id !== activeId && (isInteractiveLocked || (targetInteractive && managed.hasMessages));
     const needsProjectAdopt = c.status === 'no-project' && !view.managed && !blockedSwitch;
     const disabled = blockedSwitch || (isApi ? false : !c.available && !needsProjectAdopt);
+    const desc = blockedSwitch
+      ? t('ui.chat-settings.managed-runtime-new-chat-only')
+      : runtimeChoiceDesc(c, hasApiProviders);
     return {
       value: c.id,
-      label: isApi ? brand.appName : backendName(c.id),
+      label: formatApiRuntimeLabel(c.id),
       icon: <EndpointIcon backend={endpointKeyOf(c.id)} size={16} decorative />,
-      description: blockedSwitch
-        ? t('ui.chat-settings.managed-runtime-new-chat-only')
-        : runtimeChoiceDesc(c, hasApiProviders),
+      description: desc || undefined,
       disabled,
       testId: `runtime-option-${c.id}`,
     };
@@ -212,26 +170,6 @@ export function buildRuntimePageSource(args: {
       return ok ? 'effort' : 'stay';
     },
   };
-}
-
-function managedCatalogSource(source: ManagedRuntimeSource): 'local' | 'thirdParty' | undefined {
-  return source === 'local' || source === 'thirdParty' ? source : undefined;
-}
-
-function fetchManagedCatalog(
-  backend: string,
-  refresh: boolean,
-  source: ManagedRuntimeSource,
-): Promise<BackendModelCatalog | null> {
-  const src = managedCatalogSource(source);
-  const opts = {
-    ...(refresh ? { refresh: true } : {}),
-    ...(src ? { source: src } : {}),
-  };
-  return harnessClient
-    .modelCatalog(backend as HarnessTabMeta['backend'], opts)
-    .then(validCatalog)
-    .catch(() => null);
 }
 
 function useManagedCatalog(backend: string | null, source: ManagedRuntimeSource) {
@@ -288,11 +226,6 @@ function useManagedCatalog(backend: string | null, source: ManagedRuntimeSource)
   }, [backend, source, key]);
 
   return { catalog, refreshing, refresh };
-}
-
-function catalogEfforts(catalog: BackendModelCatalog): ReasoningEffort[] {
-  const set = new Set(catalog.models.flatMap((m) => m.efforts));
-  return EFFORT_ORDER.filter((e) => set.has(e));
 }
 
 export interface ManagedCliInput {
@@ -420,6 +353,14 @@ export function useCliManagedSource({
     return { tpProviders, tpCatalogMap };
   }, [gateway, gwMetaMap, catalog, activeSource]);
 
+  const [pendingTpPick, setPendingTpPick] = useState(false);
+  const [seenKey, setSeenKey] = useState(`${open}|${backend}`);
+  const curKey = `${open}|${backend}`;
+  if (curKey !== seenKey) {
+    setSeenKey(curKey);
+    if (!open) setPendingTpPick(false);
+  }
+
   const pickManagedConfig = useCallback(
     (patch: Parameters<ManagedRuntimeContextValue['updateConfig']>[0]) => {
       if (!managed) return;
@@ -479,52 +420,63 @@ export function useCliManagedSource({
   }
 
   const sourceBar =
-    sources.length >= 2 ? (
-      <div className={menuStyles.managedSourceBar}>
-        <div className={menuStyles.sourceTabs} data-testid="managed-source-tabs">
-          {sources.map((src) => {
-            const active = activeSource === src.id;
-            return (
-              <button
-                key={src.id}
-                type="button"
-                className={menuStyles.sourceTab}
-                aria-pressed={active}
-                disabled={src.disabled || !idle}
-                data-testid={`managed-source-${src.id}`}
-                onClick={() => {
-                  if (active) return;
-                  if (src.id === 'local') {
-                    pickManagedConfig({ source: 'local' });
-                    return;
-                  }
-                  if (src.id === 'official') {
-                    pickManagedConfig({
-                      source: 'official',
-                      ...(defaultAccount ? { accountId: defaultAccount.id } : {}),
-                    });
-                    return;
-                  }
-                  const mainRef = isCliKind(backend)
-                    ? gateway?.clients[backend]?.models.main
-                    : undefined;
-                  const initRef =
-                    (mainRef && tpChoices.some((c) => c.ref === mainRef)
-                      ? mainRef
-                      : tpChoices[0]?.ref) ?? undefined;
-                  pickManagedConfig({
-                    source: 'thirdParty',
-                    ...(initRef ? { model: initRef } : {}),
-                  });
-                }}
-              >
-                {src.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    ) : null;
+    sources.length >= 2
+      ? ({ openModelPicker }: { openModelPicker: () => void }) => (
+          <div className={menuStyles.managedSourceBar}>
+            <div className={menuStyles.sourceTabs} data-testid="managed-source-tabs">
+              {sources.map((src) => {
+                const active = activeSource === src.id;
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    className={menuStyles.sourceTab}
+                    aria-pressed={active}
+                    disabled={src.disabled || !idle}
+                    data-testid={`managed-source-${src.id}`}
+                    onClick={() => {
+                      if (active) return;
+                      if (src.id === 'local') {
+                        setPendingTpPick(false);
+                        pickManagedConfig({ source: 'local' });
+                        return;
+                      }
+                      if (src.id === 'official') {
+                        setPendingTpPick(false);
+                        pickManagedConfig({
+                          source: 'official',
+                          ...(defaultAccount ? { accountId: defaultAccount.id } : {}),
+                        });
+                        return;
+                      }
+                      const mainRef = isCliKind(backend)
+                        ? gateway?.clients[backend]?.models.main
+                        : undefined;
+                      const explicitRef =
+                        (mainRef && tpChoices.some((c) => c.ref === mainRef) ? mainRef : null) ??
+                        singleCodingProvider(gateway)?.models[0]?.ref ??
+                        null;
+                      if (explicitRef) {
+                        setPendingTpPick(false);
+                        pickManagedConfig({
+                          source: 'thirdParty',
+                          model: explicitRef,
+                        });
+                        return;
+                      }
+                      // 多供应商且未配置默认第三方主模型：先选供应商与模型，不静默盲选第一家
+                      setPendingTpPick(true);
+                      openModelPicker();
+                    }}
+                  >
+                    {src.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )
+      : null;
 
   const sourceNameForRefresh = thirdParty ? t('ui.models.third-party-models') : cliTitle;
   const refreshButton = (
@@ -630,19 +582,8 @@ export function useCliManagedSource({
     const afterThirdPartyPick = (ref: string | null): 'effort' | 'close' =>
       ref && thinkingProfileOf(gateway, ref) ? 'effort' : 'close';
 
-    const nextEffortPatchForThirdParty = (targetRef: string | null): { effort?: string } => {
-      const targetProfile = targetRef ? thinkingProfileOf(gateway, targetRef) : null;
-      if (!targetProfile) {
-        return view.effort ? { effort: 'default' } : {};
-      }
-      if (!chipEffort) return {};
-      const clamped = clampThinkingLevel(chipEffort, targetProfile.levels);
-      if (!clamped) return {};
-      if (view.effort) {
-        return clamped !== view.effort ? { effort: clamped } : {};
-      }
-      return clamped !== targetProfile.default ? { effort: clamped } : {};
-    };
+    const nextEffortPatchForThirdParty = (targetRef: string | null): { effort?: string } =>
+      computeThirdPartyEffortPatch(gateway, targetRef, chipEffort, view.effort);
 
     const tpCatalogNotice = catalog?.error ?? catalog?.refreshError;
     const modelPage: ModelPageSource = {
@@ -767,6 +708,8 @@ export function useCliManagedSource({
         <BrandIcon brand={modelBrand} name={modelDisplay} size={15} inline />
       ) : null,
       modelLabel: modelDisplay,
+      modelProviderBadge:
+        tpProviders.length > 1 && gwProv ? providerDisplayName(gwProv.name) : null,
       modelRowAria: t('ui.chat-settings.switch-model', modelDisplay),
     };
   }
@@ -1072,8 +1015,8 @@ export function useCliManagedSource({
     menuKey,
     runtime,
     sourceBar,
-    showModelRow,
-    simpleModelChoice,
+    showModelRow: pendingTpPick ? true : showModelRow,
+    simpleModelChoice: pendingTpPick ? null : simpleModelChoice,
     effort: {
       supported: reasoningSupported,
       lockedAuto: !reasoningSupported && isAutoOrchestratorModel(effectiveModelId),
@@ -1096,7 +1039,29 @@ export function useCliManagedSource({
         }
       },
     },
-    model: modelPage,
+    model: pendingTpPick
+      ? {
+          providers: tpProviders,
+          value: null,
+          extraOptions: [],
+          headerEnd: refreshButton,
+          showBack: true,
+          wide: true,
+          purpose: 'coding',
+          focusProvider: tpProviders[0]?.id ?? undefined,
+          optionTestId: (v) => `model-${v}`,
+          onPick: (v) => {
+            const ref = tpCatalogMap.get(v) ?? v;
+            setPendingTpPick(false);
+            pickManagedConfig({
+              source: 'thirdParty',
+              model: ref,
+              ...computeThirdPartyEffortPatch(gateway, ref, chipEffort, view.effort),
+            });
+            return ref && thinkingProfileOf(gateway, ref) ? 'effort' : 'close';
+          },
+        }
+      : modelPage,
     account: accountSource,
     modelIcon: modelBrand ? (
       <BrandIcon brand={modelBrand} name={modelDisplay} size={15} inline />

@@ -16,3 +16,55 @@ export function isImageModel(id: string): boolean {
   const base = name.slice(name.lastIndexOf('/') + 1);
   return FAMILIES.test(base) || IMAGE_SEGMENT.test(base);
 }
+
+const NON_CHAT_PARTS = [
+  'embed',
+  'rerank',
+  'tts',
+  'whisper',
+  'audio',
+  'speech',
+  'realtime',
+  'moderation',
+  'safeguard',
+  'ocr',
+  'lyria',
+  'voxtral',
+  'pixtral',
+  'dall-e',
+  'flux',
+  'video',
+  'seedance',
+  'seedream',
+  'happyhorse',
+  'kling',
+  'sora',
+  'wan2',
+  'wanx',
+  'hailuo',
+  'vidu',
+  'jimeng',
+  'imagen',
+  'cogvideo',
+  'cogview',
+  'midjourney',
+  'ideogram',
+  'recraft',
+  'runway',
+  'kolors',
+  'kandinsky',
+  'live-translate',
+];
+const NON_CHAT_TOKEN = /(?:^|[-_./])(?:veo|pika|luma|t2i|i2i|t2v|i2v)(?:$|[-_.\d])/i;
+
+/**
+ * 判断模型是否为非文本 / 非编码模型（生图、生视频、语音、向量、重排、审核、OCR 等），
+ * 与 Go 网关 models.IsNonChatModel 规则对齐，避免误入对话或 Agent 模型目录。
+ */
+export function isNonChatModel(id: string): boolean {
+  if (isImageModel(id)) return true;
+  const raw = (id || '').trim().toLowerCase();
+  const bare = raw.slice(raw.lastIndexOf('/') + 1);
+  if (!bare) return false;
+  return NON_CHAT_PARTS.some((part) => bare.includes(part)) || NON_CHAT_TOKEN.test(bare);
+}

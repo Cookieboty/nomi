@@ -113,6 +113,14 @@ export function useHasLocalLogin(kind: string | null | undefined): boolean {
   return hasLocal;
 }
 
+export function useLocalLogins(): Readonly<Record<string, boolean>> {
+  const map = useSyncExternalStore(subscribe, () => localLogins);
+  useEffect(() => {
+    void cliLauncherClient.get().catch(() => undefined);
+  }, []);
+  return map;
+}
+
 export function useCliLauncherReady(): boolean {
   const ready = useSyncExternalStore(subscribe, () => loaded || !hasTransport());
   useEffect(() => {

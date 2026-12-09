@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isImageModel } from '../src/modelKind';
+import { isImageModel, isNonChatModel } from '../src/modelKind';
 
 describe('isImageModel', () => {
   it.each([
@@ -28,4 +28,33 @@ describe('isImageModel', () => {
     'imagine-chat', // 只是名字像
     'deepseek-v4',
   ])('对话模型：%s', (id) => expect(isImageModel(id)).toBe(false));
+});
+
+describe('isNonChatModel', () => {
+  it.each([
+    'happyhorse-1.0',
+    'maas/happyhorse-1.0',
+    'sora-2',
+    'kling-v1.6',
+    'veo-3',
+    'seedance-1.0',
+    'text-embedding-3-large',
+    'bge-reranker',
+    'tts-1',
+    'whisper-large-v3',
+    'gpt-4o-realtime',
+    'omni-moderation',
+  ])('非文本模型：%s', (id) => expect(isNonChatModel(id)).toBe(true));
+
+  it.each([
+    'deepseek-v4.1-flash',
+    'gpt-6.1-sol',
+    'claude-fable-5',
+    'gemini-3-flash-preview',
+    'qwen3-vl-plus',
+    'imagine-chat',
+    'kimi-k2.5',
+    'minimax-m2.5',
+    'grok-4',
+  ])('文本模型：%s', (id) => expect(isNonChatModel(id)).toBe(false));
 });

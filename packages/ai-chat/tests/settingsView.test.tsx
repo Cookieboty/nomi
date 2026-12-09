@@ -319,20 +319,17 @@ describe('SettingsView 合并后的标签页分区', () => {
     }
   });
 
-  it('右侧「配置说明」：非通用分区按 SECTION_HELP 列出卡片说明，通用页没有', async () => {
-    const { SECTION_HELP } = await import('../src/components/SettingsView/sectionHelp');
+  it('全部分区不再渲染右侧或页头「配置说明」栏，内容区统一铺满宽度', () => {
     const r = render(<Harness onClose={() => undefined} start="general" />);
     expect(r.queryByTestId('settings-brand')).toBeNull();
     expect(r.queryByTestId('settings-back')).toBeNull();
-    expect(r.queryByTestId('settings-help')).toBeNull();
-    fireEvent.click(r.getByTestId('settings-nav-ai'));
-    const help = r.getByTestId('settings-help');
-    const items = help.querySelectorAll('li');
-    expect(items).toHaveLength(SECTION_HELP.ai.length);
-    expect(help.textContent).toContain('第三方供应商');
-    for (const s of SETTINGS_SECTIONS)
-      if (s.id !== 'general' && s.id !== 'about')
-        expect(SECTION_HELP[s.id].length).toBeGreaterThan(0);
+    for (const s of SETTINGS_SECTIONS) {
+      fireEvent.click(r.getByTestId(`settings-nav-${s.id}`));
+      expect(r.queryByTestId('settings-help')).toBeNull();
+      expect(r.queryByTestId('settings-help-toggle')).toBeNull();
+      expect(r.queryByTestId('settings-help-inline')).toBeNull();
+      expect(r.getByTestId('settings-main-col').className).toContain('mainColWide');
+    }
   });
 
   it('快捷键：只有应用内快捷键一张表，没有内层标签', () => {
@@ -400,25 +397,6 @@ describe('SettingsView 合并后的标签页分区', () => {
     const q = await r.findByTestId('settings-quality', {}, { timeout: 10_000 });
     expect(within(q).getByRole('tablist')).toBeTruthy();
   }, 20_000);
-
-  it('宽分区（模型质量）不显示右侧说明栏，页头「说明」按钮在页头下展开同一组说明', async () => {
-    const { SECTION_HELP } = await import('../src/components/SettingsView/sectionHelp');
-    const r = render(<Harness onClose={() => undefined} start="usage" />);
-    expect(r.queryByTestId('settings-help')).toBeNull();
-    expect(r.queryByTestId('settings-help-inline')).toBeNull();
-    const toggle = r.getByTestId('settings-help-toggle');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const help = r.getByTestId('settings-help-inline');
-    expect(help.querySelectorAll('li')).toHaveLength(SECTION_HELP.usage.length);
-    fireEvent.click(toggle);
-    expect(r.queryByTestId('settings-help-inline')).toBeNull();
-    // 普通分区没有这个按钮
-    fireEvent.click(r.getByTestId('settings-nav-ai'));
-    expect(r.queryByTestId('settings-help-toggle')).toBeNull();
-    expect(r.getByTestId('settings-help')).toBeTruthy();
-  });
 
   it('菜单有 11 个分区：Nomi 紧跟通用，模型与 Agents合并为 ai，实验性功能在隐私之后，关于在最后', () => {
     const r = render(<Harness onClose={() => undefined} />);

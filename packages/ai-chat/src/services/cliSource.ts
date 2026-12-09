@@ -9,7 +9,7 @@ import {
  * 有官方账号能力的 CLI 可沿用本机登录或使用 Nomi 管理的账号；dsh、Gemini 保持第三方来源。
  * 侧栏信息卡的「新标签默认」（CliDefaultSource）、模型按钮和斜杠命令 /model、/status 共用这里的数据与切换逻辑。
  */
-import { t, type SelectOption } from '@nomi-ai/ui';
+import { isNonChatModel, t, type SelectOption } from '@nomi-ai/ui';
 
 import { confirmDialog } from '../components/ConfirmDialog';
 import { hasOfficialAccount, localOnly, thirdPartyOnly } from '../utils/cliCaps';
@@ -776,4 +776,51 @@ export function preferredThirdPartyModelForCli(
     }
   }
   return codingProviders(s)[0]?.models[0]?.ref ?? choices[0]?.ref ?? null;
+}
+
+/** 计算指定 CLI 在列表或卡片下的当前「新会话默认源」简短摘要（未配置且无可用登录时不盲选第一个模型） */
+export function formatCliDefaultSummary(params: {
+  kind: CliKind;
+  gateway: GatewayState | null;
+  localAvailable?: boolean;
+  accounts?: readonly CliAccount[];
+}): string | null {
+  const { kind, gateway, localAvailable, accounts } = params;
+  if (localOnly(kind)) return t('ui.chat-settings.cli-launcher-local');
+  const client = gateway?.clients[kind];
+  const choices = codingModelChoices(gateway);
+  const rawMain = client?.models.main ?? null;
+  const validTpMain =
+    rawMain &&
+    (choices.length > 0 ? choices.some((c) => c.ref === rawMain) : !isNonChatModel(rawMain))
+      ? rawMain
+      : null;
+
+  if (thirdPartyOnly(kind)) {
+    return validTpMain ? refSlashLabel(gateway, validTpMain) : null;
+  }
+  if ((client?.newTabSource ?? 'official') === 'thirdParty' && validTpMain) {
+    return refSlashLabel(gateway, validTpMain);
+  }
+  if (client?.newTabSource === 'local' || (!client?.newTabSource && launcherManagesLogin(kind))) {
+    if (localAvailable !== false) return t('ui.chat-settings.cli-launcher-local');
+  }
+  if (hasOfficialAccount(kind)) {
+    const loggedIn = accounts?.filter((a) => a.loggedIn) ?? [];
+    const accountId = client?.newTabAccountId ?? null;
+    const pinned =
+      accountId && !isLegacyLocalAccount(accountId)
+        ? (loggedIn.find((a) => a.id === accountId) ?? accounts?.find((a) => a.id === accountId))
+        : (loggedIn.find((a) => a.active) ?? loggedIn[0]);
+    if (pinned) {
+      return t('ui.models.runner-picker-official-account-label', accountDisplayLabel(pinned));
+    }
+    if (client?.newTabSource === 'official' && accounts && accounts.length > 0) {
+      return t('ui.chat-settings.official-accounts');
+    }
+    if (!client?.newTabSource && localAvailable) {
+      return t('ui.chat-settings.cli-launcher-local');
+    }
+  }
+  return null;
 }

@@ -129,10 +129,10 @@ export interface ModelEffortSource {
   /** `/model` 命令登记的 key；空串 = 不登记 */
   menuKey: string;
   /** 浮层顶部额外控制区（如 agent 的三态来源与快捷切档药丸） */
-  topBar?: React.ReactNode;
+  topBar?: React.ReactNode | ((actions: { openModelPicker: () => void }) => React.ReactNode);
   runtime?: RuntimePageSource | null;
   /** 档位页顶部的来源分段条（仅在档位页内展示） */
-  sourceBar?: React.ReactNode;
+  sourceBar?: React.ReactNode | ((actions: { openModelPicker: () => void }) => React.ReactNode);
   /** 是否在档位页展示「模型 ›」行（默认 true） */
   showModelRow?: boolean;
   /** 轻量级单列表模型页（供托管 CLI 底座使用，不套多供应商 ModelPicker） */
@@ -144,6 +144,8 @@ export interface ModelEffortSource {
   modelIcon?: React.ReactNode;
   /** 「模型：xxx ›」行显示的名字 */
   modelLabel: string;
+  /** 多供应商下用于区分同名模型的供应商归属徽标 */
+  modelProviderBadge?: string | null;
   modelRowAria: string;
 }
 
@@ -261,6 +263,11 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
     setQuery('');
     setView('effort');
   };
+  const openModelPicker = () => {
+    setQuery('');
+    setView('model');
+    setPickerMax(pickerHeight(btnRef.current, source.model.showBack, !!source.model.footer));
+  };
 
   const onPick = (value: string) => {
     picked.current = true;
@@ -341,10 +348,12 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
           testId={`${prefix}-menu`}
           width={view === 'model' && model.wide ? 388 : 324}
         >
-          {source.topBar}
+          {typeof source.topBar === 'function' ? source.topBar({ openModelPicker }) : source.topBar}
           {view === 'effort' ? (
             <div className={styles.effortView} data-testid={`${effortPrefix}-view`}>
-              {source.sourceBar}
+              {typeof source.sourceBar === 'function'
+                ? source.sourceBar({ openModelPicker })
+                : source.sourceBar}
               {(effort.supported || effort.lockedAuto) && (
                 <div
                   ref={effortBoxRim.ref}
@@ -432,6 +441,14 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
                   <span className={styles.modelRowValue}>
                     {source.modelIcon}
                     <span className={styles.modelLinkText}>{source.modelLabel}</span>
+                    {source.modelProviderBadge && (
+                      <span
+                        className={styles.modelProviderBadge}
+                        data-testid={`${prefix}-provider-badge`}
+                      >
+                        {source.modelProviderBadge}
+                      </span>
+                    )}
                   </span>
                   <Icon icon={ChevronRight} size={14} />
                 </button>

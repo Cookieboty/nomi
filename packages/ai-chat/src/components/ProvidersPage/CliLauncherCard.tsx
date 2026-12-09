@@ -1,5 +1,16 @@
 import { BUILTIN_MANIFESTS } from '@nomi-ai/cli-catalog';
-import { Badge, Button, Disclosure, Input, Notice, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import {
+  Badge,
+  Button,
+  Disclosure,
+  Input,
+  Modal,
+  ModalHostContext,
+  Notice,
+  SettingsGroup,
+  Switch,
+  t,
+} from '@nomi-ai/ui';
 import React, { useId, useState } from 'react';
 
 import {
@@ -12,7 +23,12 @@ import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 
 import styles from './index.module.css';
 
-export const CliLauncherCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
+interface LauncherFormProps {
+  kind: CliKind;
+  collapsibleAdvanced: boolean;
+}
+
+const CliLauncherForm: React.FC<LauncherFormProps> = ({ kind, collapsibleAdvanced }) => {
   const saved = useCliLauncher(kind);
   const hasLocal = useHasLocalLogin(kind);
   const [lastSaved, setLastSaved] = useState(saved);
@@ -52,6 +68,99 @@ export const CliLauncherCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
       setBusy(null);
     }
   };
+  const fields = (
+    <div className={styles.launcherAdvanced}>
+      <Switch
+        checked={draft.enabled}
+        disabled={busy !== null}
+        onChange={(enabled) => edit({ enabled })}
+        label={t('ui.chat-settings.cli-launcher-enable')}
+        data-testid="cli-launcher-enable"
+      />
+      {draft.enabled && (
+        <>
+          <label htmlFor={id} className={styles.launcherLabel}>
+            {t('ui.chat-settings.cli-launcher-command')}
+          </label>
+          <Input
+            id={id}
+            value={draft.command}
+            placeholder={automaticCommand}
+            spellCheck={false}
+            autoComplete="off"
+            disabled={busy !== null}
+            onChange={(e) => edit({ command: e.target.value })}
+            aria-describedby={`${id}-hint`}
+            data-testid="cli-launcher-command"
+          />
+          <p id={`${id}-hint`} className={styles.sub}>
+            {t('ui.chat-settings.cli-launcher-command-hint', automaticCommand)}
+          </p>
+        </>
+      )}
+      <p className={styles.sub}>{t('ui.chat-settings.cli-launcher-network-hint')}</p>
+    </div>
+  );
+
+  return (
+    <div className={styles.launcherBody}>
+      <p className={styles.sub}>{t('ui.chat-settings.cli-launcher-local-coexist-hint')}</p>
+      <p className={styles.sub}>
+        {draft.enabled
+          ? t('ui.chat-settings.cli-launcher-custom-active', draft.command || automaticCommand)
+          : t('ui.chat-settings.cli-launcher-auto-hint', ENDPOINT_NAME[kind])}
+      </p>
+      {collapsibleAdvanced ? (
+        <Disclosure
+          summary={t('ui.chat-settings.cli-launcher-advanced')}
+          defaultOpen={saved.enabled}
+          data-testid="cli-launcher-advanced"
+        >
+          {fields}
+        </Disclosure>
+      ) : (
+        fields
+      )}
+      <div className={styles.launcherActions}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy !== null || (draft.enabled && !draft.command.trim())}
+          onClick={() => void run('test')}
+          data-testid="cli-launcher-test"
+        >
+          {t(busy === 'test' ? 'ui.foundation.testing' : 'ui.chat-settings.cli-launcher-test')}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy !== null || !dirty || (draft.enabled && !draft.command.trim())}
+          onClick={() => void run('save')}
+          data-testid="cli-launcher-save"
+        >
+          {t(busy === 'save' ? 'ui.voice-mascot.saving' : 'ui.foundation.save')}
+        </Button>
+        {didSave && (
+          <span role="status" className={styles.sub}>
+            {t('ui.chat-settings.cli-launcher-saved')}
+          </span>
+        )}
+      </div>
+      {version && (
+        <Notice tone="success" data-testid="cli-launcher-result">
+          {t('ui.chat-settings.cli-launcher-test-success', version)}
+        </Notice>
+      )}
+      {error && (
+        <Notice tone="danger" role="alert">
+          {error}
+        </Notice>
+      )}
+    </div>
+  );
+};
+
+export const CliLauncherCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
+  const hasLocal = useHasLocalLogin(kind);
   return (
     <SettingsGroup
       title={t('ui.chat-settings.cli-launcher-local')}
@@ -62,85 +171,26 @@ export const CliLauncherCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
       }
       data-testid="cli-launcher-card"
     >
-      <div className={styles.launcherBody}>
-        <p className={styles.sub}>{t('ui.chat-settings.cli-launcher-local-coexist-hint')}</p>
-        <p className={styles.sub}>
-          {draft.enabled
-            ? t('ui.chat-settings.cli-launcher-custom-active', draft.command || automaticCommand)
-            : t('ui.chat-settings.cli-launcher-auto-hint', ENDPOINT_NAME[kind])}
-        </p>
-        <Disclosure
-          summary={t('ui.chat-settings.cli-launcher-advanced')}
-          defaultOpen={saved.enabled}
-          data-testid="cli-launcher-advanced"
-        >
-          <div className={styles.launcherAdvanced}>
-            <Switch
-              checked={draft.enabled}
-              disabled={busy !== null}
-              onChange={(enabled) => edit({ enabled })}
-              label={t('ui.chat-settings.cli-launcher-enable')}
-              data-testid="cli-launcher-enable"
-            />
-            {draft.enabled && (
-              <>
-                <label htmlFor={id} className={styles.launcherLabel}>
-                  {t('ui.chat-settings.cli-launcher-command')}
-                </label>
-                <Input
-                  id={id}
-                  value={draft.command}
-                  placeholder={automaticCommand}
-                  spellCheck={false}
-                  autoComplete="off"
-                  disabled={busy !== null}
-                  onChange={(e) => edit({ command: e.target.value })}
-                  aria-describedby={`${id}-hint`}
-                  data-testid="cli-launcher-command"
-                />
-                <p id={`${id}-hint`} className={styles.sub}>
-                  {t('ui.chat-settings.cli-launcher-command-hint', automaticCommand)}
-                </p>
-              </>
-            )}
-            <p className={styles.sub}>{t('ui.chat-settings.cli-launcher-network-hint')}</p>
-          </div>
-        </Disclosure>
-        <div className={styles.launcherActions}>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy !== null || (draft.enabled && !draft.command.trim())}
-            onClick={() => void run('test')}
-            data-testid="cli-launcher-test"
-          >
-            {t(busy === 'test' ? 'ui.foundation.testing' : 'ui.chat-settings.cli-launcher-test')}
-          </Button>
-          <Button
-            size="sm"
-            disabled={busy !== null || !dirty || (draft.enabled && !draft.command.trim())}
-            onClick={() => void run('save')}
-            data-testid="cli-launcher-save"
-          >
-            {t(busy === 'save' ? 'ui.voice-mascot.saving' : 'ui.foundation.save')}
-          </Button>
-          {didSave && (
-            <span role="status" className={styles.sub}>
-              {t('ui.chat-settings.cli-launcher-saved')}
-            </span>
-          )}
-        </div>
-        {version && (
-          <Notice tone="success" data-testid="cli-launcher-result">
-            {t('ui.chat-settings.cli-launcher-test-success', version)}
-          </Notice>
-        )}
-        {error && (
-          <Notice tone="danger" role="alert">
-            {error}
-          </Notice>
-        )}
-      </div>
+      <CliLauncherForm kind={kind} collapsibleAdvanced />
     </SettingsGroup>
   );
 };
+
+/** 从顶部 Agent 头栏打开的「自定义启动命令」弹窗（不占据主设置流版面） */
+export const CliLauncherModal: React.FC<{
+  kind: CliKind;
+  open: boolean;
+  onClose: () => void;
+}> = ({ kind, open, onClose }) => (
+  <ModalHostContext.Provider value={null}>
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="md"
+      title={`${t(ENDPOINT_NAME[kind])} · ${t('ui.chat-settings.cli-launcher-command')}`}
+      data-testid={`cli-launcher-modal-${kind}`}
+    >
+      <CliLauncherForm key={kind} kind={kind} collapsibleAdvanced={false} />
+    </Modal>
+  </ModalHostContext.Provider>
+);

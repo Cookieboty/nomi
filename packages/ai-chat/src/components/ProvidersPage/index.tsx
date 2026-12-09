@@ -1,45 +1,57 @@
 /**
- * 「Agents」页：逐个配置各 agent（CLI），分段标签「助手 / 监视与会话」。
- * Nomi 自己的设置（权限、委派、工具权限）在设置 →「Nomi」。
- * - 助手：左右两栏。左栏固定的列表：内置助手（带安装状态）、通用；
- *   右栏只显示选中那一项：
- *   - 内置助手：标题行（名称、路径、版本、检查更新 / 安装）→ 官方账号 → 第三方模型入口
- *     （第三方供应商与模型分配都在设置 →「模型」，统一网关）；
- *   - 通用：运行环境（Node.js / npm）与「全部自动」权限。运行环境有问题时左栏「通用」亮警示点，
- *     助手详情顶部也提示一行。
- *   窄窗口时左栏收成顶部一排（容器查询）。
- * - 监视与会话：本机 agent 进度监视设置 + 活跃会话列表。
- * 切换只是换一个视图，不会改任何配置。
+ * 「Agents 与账号」主视图：
+ * - 无内层左栏，全宽单栏展现所有 coding agent 的运行状态、版本与当前默认接入源，
+ *   可同时容纳十余个 agents 一屏扫视对比；
+ * - 顶部操作栏：即时搜索过滤 + 全局「运行环境与代理」弹窗入口（环境异常自动标黄提示）+「检查全部更新」；
+ * - 已安装主力分组（按安装状态置顶）：每行展示品牌图标、名称、版本/更新状态、默认接入源摘要胶囊；
+ *   点击任意行打开单焦点 AgentConfigModal；有更新时可直接行内一键更新；
+ * - 可安装目录分组：以紧凑网格收容未安装的 CLI，支持折叠与直接发起一键安装或查看安装指引；
+ * - 外部通过 `setProviderEndpoint(cliKind | 'general')` 跳转到本页时自动弹出对应配置/环境弹窗。
  */
-import { Button, Notice, t, Tabs } from '@nomi-ai/ui';
-import { IconAdjustments as Settings2 } from '@tabler/icons-react';
+import { Badge, Button, Icon, Input, ModalHostContext, Notice, Tabs, t } from '@nomi-ai/ui';
+import {
+  IconAdjustments as Settings2,
+  IconChevronDown as ChevronDown,
+  IconChevronRight as ChevronRight,
+  IconRefresh as RefreshCw,
+} from '@tabler/icons-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { useProviderEndpoint } from '../../hooks/useProviderEndpoint';
-import { isCliKind, type CliKind } from '../../services/cliSource';
+import {
+  cliAccountClient,
+  type AccountKind,
+  type CliAccount,
+} from '../../services/cliAccountClient';
+import { useLocalLogins } from '../../services/cliLauncherClient';
+import { formatCliDefaultSummary, isCliKind, type CliKind } from '../../services/cliSource';
 import {
   cliUpdateClient,
   isInspectUpdated,
   type CliInstallInfo,
+  type CliInstallPlan,
+  type CliInstallScope,
 } from '../../services/cliUpdateClient';
 import { harnessClient } from '../../services/harnessClient';
+import { useGatewayState } from '../../services/nomiModel';
 import { CONVERSATION_BACKENDS } from '../../types/chat';
+import { hasOfficialAccount, localOnly, thirdPartyOnly } from '../../utils/cliCaps';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { CodingMonitor } from '../CodingMonitor';
 import { EndpointIcon } from '../EndpointIcon';
 
-import { AutoApproveSetting } from './AutoApproveSetting';
-import { CliEndpointSection } from './CliEndpointSection';
+import { AgentConfigModal } from './AgentConfigModal';
+import { CliPlanDialog } from './CliPlanDialog';
 import styles from './index.module.css';
-import { envHasProblem, RuntimeEnvironment, useCliEnvironment } from './RuntimeEnvironment';
-import { ShellProxySetting } from './ShellProxySetting';
+import { envHasProblem, useCliEnvironment } from './RuntimeEnvironment';
+import { RuntimeEnvModal } from './RuntimeEnvModal';
 
-/** 左栏助手的顺序：与对话区端点顺序一致，去掉 Nomi（Nomi 的模型在「模型」页） */
+/** 需要列出多官方账号的 CLI（排除仅三方或仅本机授权） */
+const isAccountKind = (k: CliKind): k is AccountKind =>
+  hasOfficialAccount(k) && !localOnly(k) && !thirdPartyOnly(k);
+
+/** 所有支持的 coding agents 顺序：去掉 Nomi 主对话端（Nomi 模型在「三方供应商」页） */
 const CLIS = CONVERSATION_BACKENDS.filter((b): b is CliKind => b !== 'nomi');
-
-/** 左栏的一项：内置助手、通用（旧版本的「外部 CLI」已移除，存下的选中值落到第一个助手） */
-type Item = CliKind | 'general';
-const isItem = (v: string): v is Item => v === 'general' || isCliKind(v);
 
 /**
  * 按安装状态稳定排序：已安装（有可执行路径）排在前面，未安装或未报告的排在后面，
@@ -77,20 +89,71 @@ export const ProvidersPage: React.FC<{
 }> = ({ onOpenedTab, onOpenNotify, onOpenModels, hideViewTabs = false }) => {
   const [ep, setEp] = useProviderEndpoint();
   const cliOk = harnessClient.available();
-  // 左栏的安装状态：复用「版本」分组的 cliUpdateClient.inspect（只读，不触发联网检查）
   const [infos, setInfos] = useState<CliInstallInfo[] | null>(() => cliUpdateClient.cached());
   const orderedClis = useMemo(() => sortClisByInstalled(CLIS, infos), [infos]);
-  const orderedItems = useMemo<Item[]>(() => [...orderedClis, 'general'], [orderedClis]);
-  // 「监视与会话」或历史无效值时：用户主动点过的项优先，否则落到排在第一的已安装助手
-  const [pickedItem, setPickedItem] = useState<Item | null>(() => (isItem(ep) ? ep : null));
-  const item: Item = isItem(ep) ? ep : (pickedItem ?? orderedClis[0] ?? CLIS[0]!);
   const view = hideViewTabs ? 'assistants' : ep === 'monitor' ? ep : 'assistants';
-  const pick = (k: Item) => {
-    setPickedItem(k);
-    setEp(k);
-  };
+
+  const [query, setQuery] = useState('');
+  const [catalogExpanded, setCatalogExpanded] = useState(true);
+  const [localModalCli, setLocalModalCli] = useState<CliKind | null>(null);
+  const [localEnvOpen, setLocalEnvOpen] = useState(false);
+  const [checkingAll, setCheckingAll] = useState(false);
+
+  const [installPlan, setInstallPlan] = useState<CliInstallPlan | null>(null);
+  const [installPlanKind, setInstallPlanKind] = useState<CliKind | null>(null);
+  const [installingKind, setInstallingKind] = useState<CliKind | null>(null);
+  const [installError, setInstallError] = useState<{ title: string; log?: string } | null>(null);
+
   const runtime = useCliEnvironment();
   const envBad = envHasProblem(runtime.env);
+  const gateway = useGatewayState();
+  const localLogins = useLocalLogins();
+  const [accountsByKind, setAccountsByKind] = useState<Partial<Record<CliKind, CliAccount[]>>>({});
+
+  useEffect(() => {
+    if (!cliOk) return;
+    let alive = true;
+    const kinds = CLIS.filter(isAccountKind);
+    const loadAccounts = () => {
+      for (const k of kinds) {
+        void cliAccountClient
+          .list(k)
+          .then((list) => {
+            if (!alive) return;
+            setAccountsByKind((prev) => ({ ...prev, [k]: list }));
+          })
+          .catch(() => undefined);
+      }
+    };
+    loadAccounts();
+    const off = cliAccountClient.onChanged(loadAccounts);
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [cliOk]);
+
+  const activeAgent: CliKind | null = isCliKind(ep) ? ep : localModalCli;
+  const envModalOpen = ep === 'general' || localEnvOpen;
+
+  const openAgentModal = (k: CliKind) => {
+    setLocalModalCli(k);
+    if (isCliKind(ep) && ep !== k) setEp('nomi');
+  };
+
+  const closeAgentModal = () => {
+    setLocalModalCli(null);
+    if (isCliKind(ep)) setEp('nomi');
+  };
+
+  const openEnvModal = () => {
+    setLocalEnvOpen(true);
+  };
+
+  const closeEnvModal = () => {
+    setLocalEnvOpen(false);
+    if (ep === 'general') setEp('nomi');
+  };
 
   useEffect(() => {
     if (!cliUpdateClient.available()) return;
@@ -101,7 +164,6 @@ export const ProvidersPage: React.FC<{
         .then((rows) => alive && setInfos(Array.isArray(rows) ? rows : []))
         .catch(() => undefined);
     void refresh();
-    // 装 / 更新结束后主进程会重新探测：选择条上的状态跟着刷新
     const off = cliUpdateClient.onEvent((e) => {
       if (isInspectUpdated(e)) {
         if (Array.isArray(e.rows)) setInfos(e.rows);
@@ -115,9 +177,64 @@ export const ProvidersPage: React.FC<{
       off();
     };
   }, []);
+
+  const checkAllUpdates = async () => {
+    if (!cliUpdateClient.available() || checkingAll) return;
+    setCheckingAll(true);
+    try {
+      const rows = await cliUpdateClient.inspect(true);
+      if (Array.isArray(rows)) setInfos(rows);
+    } catch {
+      // 个别 CLI 探测异常由单行状态或具体卡片报错处理
+    } finally {
+      setCheckingAll(false);
+    }
+  };
+
+  const runCatalogInstall = async (kind: CliKind, scope: CliInstallScope) => {
+    setInstallingKind(kind);
+    setInstallPlan(null);
+    setInstallPlanKind(null);
+    setInstallError(null);
+    try {
+      const r = await cliUpdateClient.run(kind, scope);
+      if (!r.ok) {
+        setInstallError({
+          title:
+            r.note || t('ui.cli-monitor.could-not-be-installed-updated', t(ENDPOINT_NAME[kind])),
+          log: r.log || undefined,
+        });
+      } else {
+        const rows = await cliUpdateClient.inspect(false);
+        if (Array.isArray(rows)) setInfos(rows);
+      }
+    } catch (e) {
+      setInstallError({ title: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setInstallingKind(null);
+    }
+  };
+
+  const startCatalogInstall = async (kind: CliKind, scope: CliInstallScope = 'global') => {
+    setInstallError(null);
+    try {
+      const plan = await cliUpdateClient.preview(kind, scope);
+      if (plan.blockers.length > 0) {
+        setInstallPlan(plan);
+        setInstallPlanKind(kind);
+        return;
+      }
+      await runCatalogInstall(kind, plan.scope);
+    } catch (e) {
+      setInstallError({ title: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const infoOf = (b: CliKind): CliInstallInfo | undefined => infos?.find((x) => x.kind === b);
+
   const statusOf = (b: CliKind): { label: string; tone: Tone } | null => {
-    const info = infos?.find((x) => x.kind === b);
-    if (!info) return null; // 主进程没报告这个端点：不猜
+    const info = infoOf(b);
+    if (!info) return null;
     if (!info.path) return { label: t('ui.mascot-theme.not-installed'), tone: 'off' };
     if (info.updateAvailable) return { label: t('ui.cli-monitor.update-available'), tone: 'warn' };
     return {
@@ -128,97 +245,56 @@ export const ProvidersPage: React.FC<{
     };
   };
 
-  // 竖排列表：上下键切换（窄窗口横排时左右键也行），Home / End 到头尾
-  const onKey = (e: React.KeyboardEvent) => {
-    const i = orderedItems.indexOf(item);
-    const n = orderedItems.length;
-    const next =
-      e.key === 'ArrowDown' || e.key === 'ArrowRight'
-        ? (i + 1) % n
-        : e.key === 'ArrowUp' || e.key === 'ArrowLeft'
-          ? (i + n - 1) % n
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? n - 1
-              : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    pick(orderedItems[next]!);
-    // 焦点跟着选中项走（roving tabindex）
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`[data-testid="providers-endpoint-${orderedItems[next]}"]`)
-        ?.focus(),
+  const defaultSummaryOf = (b: CliKind): string | null => {
+    const info = infoOf(b);
+    const accs = accountsByKind[b];
+    const hasConfigured = Boolean(
+      gateway?.clients[b]?.models.main ||
+      gateway?.clients[b]?.newTabSource ||
+      localLogins[b] ||
+      accs?.some((a) => a.loggedIn),
     );
+    if (!info?.path && !hasConfigured) return null;
+    return formatCliDefaultSummary({
+      kind: b,
+      gateway,
+      localAvailable: Boolean(localLogins[b]),
+      accounts: accs,
+    });
   };
 
-  const navButton = (
-    k: Item,
-    icon: React.ReactNode,
-    name: string,
-    st: { label: string; tone: Tone } | null,
-  ) => {
-    const on = item === k;
-    return (
-      <button
-        key={k}
-        type="button"
-        role="tab"
-        id={`providers-tab-${k}`}
-        aria-selected={on}
-        aria-controls="providers-detail"
-        tabIndex={on ? 0 : -1}
-        className={`${styles.pick} ${on ? styles.pickOn : ''}`}
-        data-testid={`providers-endpoint-${k}`}
-        onClick={() => pick(k)}
-      >
-        {icon}
-        <span className={styles.pickText}>
-          <span className={styles.pickName}>{name}</span>
-          {st && (
-            <span
-              className={styles.pickStatus}
-              data-tone={st.tone}
-              data-testid={`providers-endpoint-status-${k}`}
-            >
-              {st.label}
-            </span>
-          )}
-        </span>
-      </button>
-    );
+  const q = query.trim().toLowerCase();
+  const matchesQuery = (b: CliKind) => {
+    if (!q) return true;
+    const display = t(ENDPOINT_NAME[b]).toLowerCase();
+    return display.includes(q) || b.toLowerCase().includes(q);
   };
 
-  const detail = (() => {
-    if (item === 'general')
-      return (
-        <div className={styles.section} data-testid="providers-section-general">
-          <RuntimeEnvironment {...runtime} />
-          <AutoApproveSetting />
-          <ShellProxySetting />
-        </div>
-      );
-    if (!cliOk)
-      return (
-        <p className={styles.sub}>
-          {t('ui.mascot-theme.coding-agent-harness-requires-the-desktop-app')}
-        </p>
-      );
-    return (
-      <>
-        {envBad && (
-          <Notice tone="warning" data-testid="providers-runtime-warning">
-            {t('ui.providers-schedule.runtime-problem-notice')}{' '}
-            <Button size="sm" variant="ghost" onClick={() => pick('general')}>
-              {t('ui.providers-schedule.open-general')}
-            </Button>
-          </Notice>
-        )}
-        <CliEndpointSection key={item} kind={item} onOpenModels={onOpenModels} />
-      </>
-    );
-  })();
+  const { installedClis, catalogClis } = useMemo(() => {
+    if (!infos) {
+      return { installedClis: orderedClis, catalogClis: [] as CliKind[] };
+    }
+    const inst: CliKind[] = [];
+    const cat: CliKind[] = [];
+    for (const b of orderedClis) {
+      if (infos.find((x) => x.kind === b)?.path) inst.push(b);
+      else cat.push(b);
+    }
+    return { installedClis: inst, catalogClis: cat };
+  }, [infos, orderedClis]);
+
+  const filteredInstalled = useMemo(
+    () => installedClis.filter(matchesQuery),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- matchesQuery 仅依赖 query，已在 q 中体现
+    [installedClis, q],
+  );
+  const filteredCatalog = useMemo(
+    () => catalogClis.filter(matchesQuery),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- matchesQuery 仅依赖 query，已在 q 中体现
+    [catalogClis, q],
+  );
+
+  const showCatalog = q.length > 0 || installedClis.length === 0 || catalogExpanded;
 
   return (
     <div className={styles.page} data-testid="providers-page" data-endpoint={ep}>
@@ -226,7 +302,7 @@ export const ProvidersPage: React.FC<{
         <Tabs
           aria-label={t('ui.cli-monitor.coding-assistant-sections')}
           value={view}
-          onChange={(v) => (v === 'monitor' ? setEp(v) : pick(item))}
+          onChange={(v) => setEp(v === 'monitor' ? 'monitor' : 'nomi')}
           items={[
             {
               value: 'assistants',
@@ -247,45 +323,278 @@ export const ProvidersPage: React.FC<{
           <div data-testid="providers-section-monitor">
             <CodingMonitor onOpenedTab={onOpenedTab} onOpenNotify={onOpenNotify} />
           </div>
+        ) : !cliOk ? (
+          <p className={styles.sub}>
+            {t('ui.mascot-theme.coding-agent-harness-requires-the-desktop-app')}
+          </p>
         ) : (
-          <div className={styles.layout}>
-            <div
-              role="tablist"
-              aria-orientation="vertical"
-              aria-label={t('ui.providers-schedule.choose-a-coding-assistant')}
-              className={styles.picker}
-              data-testid="providers-endpoint-tabs"
-              onKeyDown={onKey}
-            >
-              {orderedClis.map((b) =>
-                navButton(
-                  b,
-                  <EndpointIcon backend={b} size={20} decorative />,
-                  t(ENDPOINT_NAME[b]),
-                  statusOf(b),
-                ),
-              )}
-              <span className={styles.pickSep} aria-hidden="true" />
-              {navButton(
-                'general',
-                <Settings2 size={20} aria-hidden="true" className={styles.pickIcon} />,
-                t('ui.chat-settings.general'),
-                envBad
-                  ? { label: t('ui.providers-schedule.runtime-needs-attention'), tone: 'warn' }
-                  : { label: t('ui.cli-monitor.runtime-environment'), tone: 'plain' },
-              )}
+          <div className={styles.fullWidthLayout}>
+            <div className={styles.toolbar} data-testid="providers-toolbar">
+              <div className={styles.searchWrap}>
+                <Input
+                  size="sm"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('ui.models.search-agents-placeholder')}
+                  aria-label={t('ui.models.search-agents-placeholder')}
+                  data-testid="providers-search"
+                />
+              </div>
+              <div className={styles.toolbarActions}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid="providers-open-env"
+                  onClick={openEnvModal}
+                >
+                  <Icon icon={Settings2} size={14} />
+                  <span>{t('ui.cli-monitor.runtime-environment')}</span>
+                  {envBad && (
+                    <Badge tone="warning" data-testid="providers-env-alert-badge">
+                      {t('ui.providers-schedule.runtime-needs-attention')}
+                    </Badge>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={checkingAll || !cliUpdateClient.available()}
+                  data-testid="providers-check-all"
+                  onClick={() => void checkAllUpdates()}
+                >
+                  <Icon
+                    icon={RefreshCw}
+                    size={14}
+                    className={checkingAll ? styles.spin : undefined}
+                  />
+                  <span>
+                    {checkingAll ? t('ui.cli-monitor.checking') : t('ui.models.check-all-updates')}
+                  </span>
+                </Button>
+              </div>
             </div>
-            <div
-              id="providers-detail"
-              role="tabpanel"
-              aria-labelledby={`providers-tab-${item}`}
-              className={styles.detail}
-            >
-              {detail}
-            </div>
+
+            {envBad && (
+              <Notice tone="warning" data-testid="providers-runtime-warning">
+                {t('ui.providers-schedule.runtime-problem-notice')}{' '}
+                <Button size="sm" variant="ghost" onClick={openEnvModal}>
+                  {t('ui.providers-schedule.open-general')}
+                </Button>
+              </Notice>
+            )}
+
+            {installError && (
+              <Notice tone="danger" data-testid="providers-install-error">
+                <div className={styles.installErrorBody}>
+                  <div className={styles.installErrorHead}>
+                    <span>{installError.title}</span>
+                    <Button size="sm" variant="ghost" onClick={() => setInstallError(null)}>
+                      {t('ui.cli-monitor.dismiss')}
+                    </Button>
+                  </div>
+                  {installError.log && <pre className={styles.logBox}>{installError.log}</pre>}
+                </div>
+              </Notice>
+            )}
+
+            {filteredInstalled.length > 0 && (
+              <section className={styles.groupSection} data-testid="providers-installed-list">
+                <header className={styles.groupHead}>
+                  <span className={styles.groupTitle}>{t('ui.knowledge-local.installed')}</span>
+                  <span className={styles.groupCount}>{filteredInstalled.length}</span>
+                </header>
+                <div className={styles.agentCardGrid}>
+                  {filteredInstalled.map((b) => {
+                    const info = infoOf(b);
+                    const st = statusOf(b);
+                    const defaultSummary = defaultSummaryOf(b);
+                    const hasUpdate = Boolean(
+                      info?.updateAvailable && info.updateSupported !== false,
+                    );
+                    const isUpdating = installingKind === b;
+                    return (
+                      <div
+                        key={b}
+                        className={styles.agentCard}
+                        data-update={hasUpdate ? '1' : undefined}
+                        data-testid={`providers-row-${b}`}
+                      >
+                        <button
+                          type="button"
+                          className={styles.agentCardMain}
+                          data-testid={`providers-endpoint-${b}`}
+                          onClick={() => openAgentModal(b)}
+                        >
+                          <div className={styles.agentCardHead}>
+                            <span className={styles.agentIconBox} aria-hidden="true">
+                              <EndpointIcon backend={b} size={20} decorative />
+                            </span>
+                            <span className={styles.agentCardMeta}>
+                              <span className={styles.agentCardName}>{t(ENDPOINT_NAME[b])}</span>
+                              {st && (
+                                <span
+                                  className={styles.pickStatus}
+                                  data-tone={st.tone}
+                                  data-testid={`providers-endpoint-status-${b}`}
+                                >
+                                  {st.label}
+                                </span>
+                              )}
+                            </span>
+                            {!hasUpdate && (
+                              <Icon
+                                icon={ChevronRight}
+                                size={15}
+                                className={styles.agentCardArrow}
+                              />
+                            )}
+                          </div>
+                          <div className={styles.agentCardFoot}>
+                            <span
+                              className={styles.agentDefaultSlot}
+                              data-unset={defaultSummary ? undefined : '1'}
+                              data-testid={
+                                defaultSummary
+                                  ? `providers-endpoint-default-${b}`
+                                  : `providers-endpoint-unset-${b}`
+                              }
+                            >
+                              {defaultSummary ?? t('ui.cli-monitor.not-set')}
+                            </span>
+                          </div>
+                        </button>
+                        {hasUpdate && (
+                          <div className={styles.agentCardAction}>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={isUpdating}
+                              data-testid={`providers-quick-update-${b}`}
+                              onClick={() => void startCatalogInstall(b)}
+                            >
+                              {isUpdating
+                                ? t('ui.cli-monitor.working')
+                                : t('ui.provider-link.update')}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {filteredCatalog.length > 0 && (
+              <section className={styles.groupSection} data-testid="providers-catalog">
+                <header className={styles.groupHead}>
+                  <span className={styles.groupTitle}>
+                    {t('ui.models.installable-catalog-count', String(filteredCatalog.length))}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-testid="providers-catalog-toggle"
+                    onClick={() => setCatalogExpanded((v) => !v)}
+                  >
+                    <Icon icon={showCatalog ? ChevronDown : ChevronRight} size={14} />
+                    <span>
+                      {showCatalog ? t('ui.knowledge-local.collapse') : t('ui.models.expand-group')}
+                    </span>
+                  </Button>
+                </header>
+                {showCatalog && (
+                  <div className={styles.catalogGrid}>
+                    {filteredCatalog.map((b) => {
+                      const info = infoOf(b);
+                      const st = statusOf(b);
+                      const isInstalling = installingKind === b;
+                      const supportsOneClick = info?.updateSupported !== false;
+                      return (
+                        <div
+                          key={b}
+                          className={styles.catalogCard}
+                          data-testid={`providers-catalog-item-${b}`}
+                        >
+                          <button
+                            type="button"
+                            className={styles.catalogCardMain}
+                            data-testid={`providers-endpoint-${b}`}
+                            onClick={() => openAgentModal(b)}
+                          >
+                            <span className={styles.agentIconBox} aria-hidden="true">
+                              <EndpointIcon backend={b} size={20} decorative />
+                            </span>
+                            <span className={styles.catalogCardInfo}>
+                              <span className={styles.catalogCardName}>{t(ENDPOINT_NAME[b])}</span>
+                              {st && (
+                                <span
+                                  className={styles.catalogCardSub}
+                                  data-testid={`providers-endpoint-status-${b}`}
+                                >
+                                  {st.label}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                          {supportsOneClick ? (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={isInstalling}
+                              data-testid={`providers-install-${b}`}
+                              onClick={() => void startCatalogInstall(b)}
+                            >
+                              {isInstalling
+                                ? t('ui.foundation.getting-started-installing')
+                                : t('ui.models.install')}
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="secondary" onClick={() => openAgentModal(b)}>
+                              {t('ui.models.configure-action')}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {filteredInstalled.length === 0 && filteredCatalog.length === 0 && (
+              <div className={styles.emptySearch} data-testid="providers-search-empty">
+                <p className={styles.sub}>{t('ui.models.no-matching-agents')}</p>
+                {q && (
+                  <Button size="sm" variant="ghost" onClick={() => setQuery('')}>
+                    {t('ui.knowledge-local.clear')}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      <AgentConfigModal kind={activeAgent} onClose={closeAgentModal} onOpenModels={onOpenModels} />
+      <RuntimeEnvModal open={envModalOpen} onClose={closeEnvModal} env={runtime} />
+      <ModalHostContext.Provider value={null}>
+        <CliPlanDialog
+          plan={installPlan}
+          name={installPlanKind ? t(ENDPOINT_NAME[installPlanKind]) : ''}
+          testKind={installPlanKind ?? ''}
+          onClose={() => {
+            setInstallPlan(null);
+            setInstallPlanKind(null);
+          }}
+          onConfirm={() =>
+            installPlan &&
+            installPlanKind &&
+            void runCatalogInstall(installPlanKind, installPlan.scope)
+          }
+          onUserScope={() => installPlanKind && void startCatalogInstall(installPlanKind, 'user')}
+        />
+      </ModalHostContext.Provider>
     </div>
   );
 };
