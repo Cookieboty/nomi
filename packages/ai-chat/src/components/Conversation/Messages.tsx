@@ -45,6 +45,7 @@ import {
 } from '../../utils/toolTrace';
 import { EndpointIcon } from '../EndpointIcon';
 import { FileChipRow } from '../FileAttachment';
+import { PluginSlotHost } from '../PluginSlots';
 
 import { ForkFromMessageContext } from './forkContext';
 import { ForkRight } from './forkIcon';
@@ -631,6 +632,7 @@ export const AssistantMessage = memo(function AssistantMessage({
               />
             )}
             {slots?.actions?.(message, userPrompt ? { prompt: userPrompt } : undefined)}
+            <PluginSlotHost slot="conversation.messageAction" variant="compact" />
           </div>
         </div>
       </div>

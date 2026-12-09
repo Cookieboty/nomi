@@ -615,7 +615,6 @@ const AiChatContent: React.FC = () => {
         {/* 文件右键菜单（文件列表 / 顶栏共用）：全应用只挂一次浮层 */}
         <FileMenuProvider>
           <SelectionToolbar />
-          <PluginSlotHost slot="selection.action" />
           <div className="ai-chat-app" data-nomi-part="workbench">
             <WorkbenchRuntime />
             <ChatBackgroundLayer />
@@ -703,14 +702,11 @@ const AiChatContent: React.FC = () => {
                 <PluginSlotHost slot="workbench.widget" />
                 <PluginSlotHost slot="workbench.canvas" />
                 <PluginSlotHost slot="workbench.page" />
-                <PluginSlotHost slot="conversation.toolRenderer" />
-                <PluginSlotHost slot="conversation.codeBlock" />
-                <PluginSlotHost slot="conversation.messageAction" />
+                {/* No dedicated bottom panel / status bar chrome yet — keep non-intrusive hosts. */}
                 <PluginSlotHost slot="workbench.bottomPanel" />
                 <PluginSlotHost slot="statusbar.item" />
                 <PluginSlotHost slot="workbench.overlay" />
                 <PluginSlotHost slot="mascot.bridge" />
-                <PluginSlotHost slot="commandPalette.command" />
                 <PluginSlotHost slot="keybindings" />
                 {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
                 <div

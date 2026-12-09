@@ -19,6 +19,7 @@ import remarkGfm from 'remark-gfm';
 import { useThrottledText } from '../../hooks/useThrottledText';
 import { hasLangFence, hasOpenFence, splitMarkdownChunks } from '../../utils/markdown';
 import { streamRenderIntervalMs } from '../../utils/streamPolicy';
+import { PluginSlotHost } from '../PluginSlots';
 
 import { CiteRef, remarkCiteRefs } from './citeRefs';
 import { ConversationInlineCode } from './ConversationInlineCode';
@@ -93,6 +94,7 @@ const CodeBlock: React.FC<{ lang: string; code: string; highlightedHtml?: string
           <code>{code}</code>
         )}
       </pre>
+      <PluginSlotHost slot="conversation.codeBlock" variant="strip" />
     </div>
   );
 };

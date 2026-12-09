@@ -46,7 +46,6 @@ import {
   type SideTabItem,
 } from '../../utils/sideTabs';
 import type { TerminalTabController } from '../../utils/terminalSplit';
-import { PluginSlotHost } from '../PluginSlots';
 import { dismissPreviewChat } from '../PreviewChat/dismiss';
 import type { PreviewEntry, PreviewTabsControl } from '../ResourcePreview/ResourcePreview';
 import { CenterChangesHost, useChangesUi } from '../SessionWorkspace';
@@ -539,9 +538,6 @@ export const SideWorkspace: React.FC<{
       data-closing={closing || undefined}
       hidden={(!model.open && !closing) || undefined}
     >
-      <PluginSlotHost slot="workspace.tab" />
-      <PluginSlotHost slot="workspace.filePreviewer" />
-
       {showStrip && <SideTabStrip model={model} columnMessages={messages} />}
       <InTabStripProvider>
         <div className={styles.body} data-tab-motion={tabMotion}>

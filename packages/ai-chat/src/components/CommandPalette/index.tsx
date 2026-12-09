@@ -2,6 +2,7 @@ import { Modal, t } from '@nomi-ai/ui';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { isImeComposing } from '../../utils/keyboard';
+import { PluginSlotHost } from '../PluginSlots';
 
 import styles from './index.module.css';
 
@@ -85,6 +86,7 @@ export const CommandPalette: React.FC<{
           }
         }}
       />
+      <PluginSlotHost slot="commandPalette.command" variant="strip" />
       <ul id="palette-list" role="listbox" className={styles.list} ref={listRef}>
         {items.map((c, i) => (
           <li

@@ -48,6 +48,7 @@ import { basename, resourceTarget } from '../../utils/resourceLinks';
 import { dropIndex, type SideTabItem, type SubagentTarget } from '../../utils/sideTabs';
 import { AgentHoverCard, setHoverCardsSuppressed } from '../AgentHoverCard';
 import { EndpointIcon } from '../EndpointIcon';
+import { PluginSlotHost } from '../PluginSlots';
 import type { PreviewEntry } from '../ResourcePreview/ResourcePreview';
 import { TitlebarContent } from '../TitleBar/panels';
 
@@ -267,6 +268,7 @@ export const SideTabStrip: React.FC<{
   return (
     <TitlebarContent name="center" enabled={inTitlebar}>
       <div className={styles.strip} data-testid="side-tab-strip">
+        <PluginSlotHost slot="workspace.tab" variant="compact" />
         <div
           ref={stripRef}
           className={styles.tabs}

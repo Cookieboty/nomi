@@ -8,6 +8,7 @@ import type { EmbeddedPreviewProps } from '../../hooks/useResourcePreview';
 import { useRestoreOnReopen } from '../../hooks/useRestoreOnReopen';
 import { FILES_RAIL_W_MAX, FILES_RAIL_W_MIN } from '../../services/filesRailPrefs';
 import type { ConvMessage } from '../../types/conversation';
+import { PluginSlotHost } from '../PluginSlots';
 import type { PreviewTabsControl } from '../ResourcePreview/ResourcePreview';
 import { SessionChangesPanel } from '../SessionWorkspace';
 
@@ -62,6 +63,7 @@ export const OpenFileTab: React.FC<{
   return (
     <div className={styles.page} hidden={hidden} data-testid="open-file-tab">
       <main className={styles.diffMain} data-testid="open-file-preview">
+        <PluginSlotHost slot="workspace.filePreviewer" variant="panel" />
         {preview ?? (
           <div className={styles.empty}>
             <Icon icon={FolderOpen} size={36} />

@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 
 import { useSelectionActions } from '../../contexts/SelectionActionsContext';
 import type { SelectionQuote } from '../../utils/selectionQuote';
+import { PluginSlotHost } from '../PluginSlots';
 
 import styles from './SelectionToolbar.module.css';
 
@@ -150,6 +151,7 @@ export const SelectionToolbar: React.FC = () => {
       >
         {t('ui.session-workspace.selection-ask-side-chat')}
       </button>
+      <PluginSlotHost slot="selection.action" variant="compact" />
     </div>,
     document.body,
   );

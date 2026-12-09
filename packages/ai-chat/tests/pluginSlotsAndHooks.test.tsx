@@ -191,3 +191,89 @@ describe('PluginSlotHost & HooksTab', () => {
     expect(screen.getByTestId('plugin-slot-statusbar.item')).toBeTruthy();
   });
 });
+
+describe('PluginSlotHost mounts in matching controls', () => {
+  async function installSlot(slot: string, id = 'x') {
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.ui',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.ui',
+            version: '1.0.0',
+            name: { en: 'Acme UI' },
+          },
+          resolvedUISlots: [
+            {
+              slot,
+              id,
+              title: slot,
+              entry: `slots/${id}.html`,
+              url: `plugin://acme.ui/slots/${id}.html`,
+            },
+          ],
+        },
+      ],
+    });
+    initPlugins();
+    await refreshPlugins();
+  }
+
+  it('hosts selection.action inside SelectionToolbar', async () => {
+    await installSlot('selection.action', 'sel');
+    const { SelectionToolbar } = await import('../src/components/SelectionToolbar');
+    const { SelectionActionsContext } = await import('../src/contexts/SelectionActionsContext');
+    // Force a shown toolbar by stubbing readSelection via a portal-friendly render:
+    // SelectionToolbar returns null without actions; provide noop actions and mock selection.
+    const actions = {
+      addToChat: () => undefined,
+      askInSideChat: () => undefined,
+    };
+    // Patch document selection so toolbar becomes visible.
+    const range = document.createRange();
+    const host = document.createElement('div');
+    host.setAttribute('data-selection-scope', '');
+    host.textContent = 'hello world';
+    document.body.appendChild(host);
+    range.selectNodeContents(host);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+
+    render(
+      <SelectionActionsContext.Provider value={actions}>
+        <SelectionToolbar />
+      </SelectionActionsContext.Provider>,
+    );
+    // Trigger mouseup settle path
+    fireEvent.mouseUp(host, { button: 0 });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('selection-toolbar')).toBeTruthy();
+        expect(screen.getByTestId('plugin-slot-selection.action')).toBeTruthy();
+      },
+      { timeout: 2000 },
+    );
+  });
+
+  it('hosts commandPalette.command inside CommandPalette', async () => {
+    await installSlot('commandPalette.command', 'cmd');
+    const { CommandPalette } = await import('../src/components/CommandPalette');
+    render(<CommandPalette open onClose={() => undefined} commands={[]} />);
+    expect(await screen.findByTestId('plugin-slot-commandPalette.command')).toBeTruthy();
+    expect(screen.getByTestId('command-palette')).toBeTruthy();
+  });
+
+  it('hosts conversation.codeBlock inside Markdown CodeBlock', async () => {
+    await installSlot('conversation.codeBlock', 'code');
+    const { Markdown } = await import('../src/components/Conversation/Markdown');
+    render(<Markdown text={'```ts\nconst x = 1;\n```'} />);
+    expect(await screen.findByTestId('md-code')).toBeTruthy();
+    expect(screen.getByTestId('plugin-slot-conversation.codeBlock')).toBeTruthy();
+  });
+});

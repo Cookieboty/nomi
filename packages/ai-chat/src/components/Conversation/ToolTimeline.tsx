@@ -77,6 +77,7 @@ import {
   type ToolKind,
 } from '../../utils/toolTrace';
 import { AgentHoverCard } from '../AgentHoverCard';
+import { PluginSlotHost } from '../PluginSlots';
 
 import { useAgentForCall } from './agentContext';
 import { ConvHostContext } from './convHost';
@@ -359,6 +360,7 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
   const image = hideGeneratedImage ? null : generatedImageOf(call);
   // Verbose：默认展开每一行工具的参数与输出；Normal / Thinking 保持折叠
   const disclosure = useViewOpen((view) => view === 'verbose');
+  const plugin = <PluginSlotHost slot="conversation.toolRenderer" variant="strip" />;
   const row = (
     <Disclosure
       icon={KIND_ICON[kind]}
@@ -372,6 +374,7 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
       attrs={{ 'data-kind': kind, 'data-tool': call.name }}
     >
       <CallBody call={call} />
+      {plugin}
     </Disclosure>
   );
   if (!image) return row;
