@@ -494,7 +494,11 @@ func (s *Store) overlayManaged(st *State) error {
 			if s.managedCache != nil {
 				delete(s.managedCache, slot.path)
 			}
-			return slot.err
+			// 一条坏会话不能拖垮整个索引：跳过它，别的会话照常列出（damaged.go）。
+			// 会话本身不会因此从列表里消失：索引里的元信息还在，读内容时退回迁移前的
+			// messages/<id>.jsonl 只读展示。
+			s.noteDamagedManaged(slot.path, slot.fp, slot.err)
+			continue
 		}
 		if !slot.hit && slot.fpOK {
 			if s.managedCache == nil {

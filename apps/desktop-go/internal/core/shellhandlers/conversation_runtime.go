@@ -45,8 +45,12 @@ func runtimeFail(err error) error {
 		return nil
 	}
 	code := "RUNTIME_FAILED"
+	message := err.Error()
 	var budgetErr *cr.ErrBudget
 	switch {
+	case errors.Is(err, convstore.ErrManagedCorrupt):
+		// 这条会话的索引文件坏了：内容能看（回退旧消息文件），但不能写。给用户能照做的事。
+		message = convstore.DamagedHint(err)
 	case errors.Is(err, mainchat.ErrUnavailable), errors.Is(err, convstore.ErrDurabilityUnsupported):
 		code = "RUNTIME_UNAVAILABLE"
 	case errors.Is(err, convstore.ErrNotFound):
@@ -62,7 +66,7 @@ func runtimeFail(err error) error {
 	case errors.Is(err, cr.ErrBadEdit), errors.Is(err, cr.ErrPermission), errors.Is(err, convstore.ErrBadID), errors.Is(err, mainchat.ErrSwitchForbidden), errors.Is(err, mainchat.ErrHandoffConflict):
 		code = "BAD_INPUT"
 	}
-	return &contract.Error{Code: code, Message: err.Error()}
+	return &contract.Error{Code: code, Message: message}
 }
 
 // staleSendRuntime 是发送自愈用到的 Registry 子集（便于测试注入）。

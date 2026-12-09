@@ -167,7 +167,10 @@ func TestManagedLegacyWriteEntrypointsCannotBecomeSecondWriter(t *testing.T) {
 	}
 }
 
-func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
+func TestManagedCorruptionIsIsolatedAndReadsStayReadOnly(t *testing.T) {
+	// 损坏必须被看见（不能当成新的权威），但也只能影响这一条会话：
+	// 索引照常加载（否则一条坏数据就让整个侧栏加载失败）、内容退回旧行式文件只读展示、
+	// 写入照旧被拦（不能另起一个写者把旧文件和新索引写乱）。
 	for _, mode := range []string{"torn", "checksum", "version", "revision", "directory"} {
 		t.Run(mode, func(t *testing.T) {
 			_, s, lease, _, _ := diskFixture(t)
@@ -203,11 +206,32 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := s.Messages("c", 0); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("corrupt authority fell back: %v", err)
+			// 内容：退回迁移前的 messages/<id>.jsonl 只读展示（不是损坏后的权威数据）
+			got, err := s.Messages("c", 0)
+			if err != nil {
+				t.Fatalf("corrupt unit should still be readable from the legacy file: %v", err)
 			}
-			if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("corrupt managed authority hidden by sidebar: %v", err)
+			if len(got) != 1 || !strings.Contains(string(got[0]), "old user") {
+				t.Fatalf("expected the legacy message, got %s", got)
+			}
+			if strings.Contains(string(got[0]), "changed without checksum") {
+				t.Fatal("served the unverified managed payload as content")
+			}
+			// 索引：照常返回，但这一条不能算成托管会话（没被藏住）
+			st := stateOf(t, s)
+			for _, id := range st.Managed {
+				if id == "c" {
+					t.Fatal("corrupt managed unit was counted as managed")
+				}
+			}
+			listed := false
+			for _, meta := range st.Conversations {
+				if metaID(meta) == "c" {
+					listed = true
+				}
+			}
+			if !listed {
+				t.Fatal("damaged conversation disappeared from the sidebar index")
 			}
 			if err := s.Append(AppendInput{ID: "c", Messages: msgs(`{"id":"x"}`)}); !errors.Is(err, ErrManaged) {
 				t.Fatal("corruption enabled second writer")
@@ -215,7 +239,6 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 		})
 	}
 }
-
 
 func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
 	// 回归：写入路径曾 putManagedSummaryCacheLocked；同字节长度的 Version/Revision 篡改在部分
@@ -260,11 +283,21 @@ func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
 			if after.Size() != before.Size() || after.ModTime().UnixNano() != before.ModTime().UnixNano() {
 				t.Logf("fingerprint changed on this FS (size %d→%d mtime %d→%d); still asserting detection", before.Size(), after.Size(), before.ModTime().UnixNano(), after.ModTime().UnixNano())
 			}
-			if _, err := s.Messages("c", 0); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("Messages: want ErrManagedCorrupt, got %v", err)
+			// 回归不变：篡改必须被发现（不能被 cache 或旧内容藏住）；变的是「发现之后怎么办」：
+			// 不再整份 State() 报错（那样一条坏数据就把整个侧栏和对话窗口搞死），
+			// 而是把这一条从托管投影里摘出去，内容退回旧行式文件只读展示。
+			got, err := s.Messages("c", 0)
+			if err != nil {
+				t.Fatalf("Messages: corrupt unit should fall back to the legacy file, got %v", err)
 			}
-			if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("State hid same-size %s corruption: %v", mode, err)
+			if len(got) == 0 || !strings.Contains(string(got[0]), "old user") {
+				t.Fatalf("Messages served unverified content: %s", got)
+			}
+			st := stateOf(t, s)
+			for _, id := range st.Managed {
+				if id == "c" {
+					t.Fatalf("State hid same-size %s corruption (still counted as managed)", mode)
+				}
 			}
 		})
 	}
@@ -860,9 +893,15 @@ func TestManagedReadCompatibleAcrossCapabilityFieldEvolution(t *testing.T) {
 	if _, err := s.ReadManaged("c"); !errors.Is(err, ErrManagedCorrupt) {
 		t.Fatalf("tampered legacy payload should fail with ErrManagedCorrupt, got %v", err)
 	}
-	if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-		t.Fatalf("tampered legacy State should fail with ErrManagedCorrupt, got %v", err)
+	// 被篡改的内容一个字都不能当权威用；但一条坏会话不能把整个索引拖下水
+	got, err := s.Messages("c", 0)
+	if err != nil {
+		t.Fatalf("tampered Messages should fall back to the legacy file, got %v", err)
 	}
+	if len(got) != 1 || !strings.Contains(string(got[0]), "old user") {
+		t.Fatalf("tampered payload served as content: %s", got)
+	}
+	stateOf(t, s) // 不报错；这一条不算 managed
 }
 
 func TestManagedProjectionHandoffCancelPreservesMetadataAndTaskCard(t *testing.T) {

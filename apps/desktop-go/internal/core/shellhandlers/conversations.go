@@ -165,6 +165,10 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 	}
 	fail := func(err error) error {
 		switch {
+		case errors.Is(err, convstore.ErrManagedCorrupt):
+			// 这条会话的索引文件坏了（原始消息文件还在）：说清楚能怎么办，别把内部英文丢给用户。
+			// 错误码用已有的 RUNTIME_FAILED（不新增码，避免契约错误码表漂移）。
+			return &contract.Error{Code: "RUNTIME_FAILED", Message: convstore.DamagedHint(err)}
 		case errors.Is(err, convstore.ErrManaged):
 			return &contract.Error{Code: "CONVERSATION_MANAGED", Message: err.Error()}
 		case errors.Is(err, convstore.ErrNotFound):

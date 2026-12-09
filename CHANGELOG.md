@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
+- **conversations:** 一条会话的索引文件坏了不再拖垮整个会话列表。索引扫描跳过坏掉的那一条（其它会话照常列出，坏的那条仍留在列表里），读内容时退回迁移前的 messages/<id>.jsonl 只读展示，写入照旧被拦住并给出可照做的提示。修 mac 上「32 条会话里一条损坏 → 整个列表加载失败 → 对话窗口只剩『对话记录暂时读不出来』」 (`@nomi-ai/desktop-go` patch)
 - **startup:** 开屏不再可能永久卡住 —— 页面侧加一条不依赖 JS 定时器的 CSS 退场（跑在合成线程上），宿主侧在页面加载 10 秒后用探针确认对话页还活着：开屏没退就藏起来，整页 JS 停摆就重载（最多 2 次，日志写进 app.log）。修 Win10 上「一直停在启动动画、点跳过也没反应」 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
 
 ### Maintenance

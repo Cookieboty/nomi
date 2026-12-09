@@ -2,7 +2,6 @@ package convstore
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -200,7 +199,8 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 		t.Fatal("expected Commit to invalidate managedCache entry")
 	}
 
-	// 任意篡改托管文档正文字节，冷启动并行扫描必须报 ErrManagedCorrupt
+	// 任意篡改托管文档正文字节，冷启动并行扫描必须发现（不能因为 cache 或旧内容把它当成新的权威）：
+	// 这一条从托管投影里摘出去（不算 managed），内容退回旧行式文件；其它会话不受影响。
 	tamperPath := s.managedPath("doc-3")
 	raw3, err := os.ReadFile(tamperPath)
 	if err != nil {
@@ -210,7 +210,18 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 	if err := os.WriteFile(tamperPath, []byte(tampered), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(dir).State(); !errors.Is(err, ErrManagedCorrupt) {
-		t.Fatalf("expected ErrManagedCorrupt on tampered file, got %v", err)
+	tamperedState, err := New(dir).State()
+	if err != nil {
+		t.Fatalf("a tampered conversation must not fail the whole index, got %v", err)
+	}
+	for _, id := range tamperedState.Managed {
+		if id == "doc-3" {
+			t.Fatalf("tampered file still counted as managed (detection was hidden): %v", tamperedState.Managed)
+		}
+	}
+	for _, meta := range tamperedState.Conversations {
+		if strings.Contains(string(meta), "tampered") {
+			t.Fatal("tampered bytes leaked into the index metadata")
+		}
 	}
 }

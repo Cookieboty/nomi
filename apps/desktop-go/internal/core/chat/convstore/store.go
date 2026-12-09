@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -126,6 +127,9 @@ type Store struct {
 	pos          map[string]int // id → doc.Conversations 下标
 	previews     map[string]string
 	managedCache map[string]managedSummary // managedPath → 投影摘要缓存（受 lockStore 保护）
+	// damagedLogged：已经记过日志的坏托管文件（managedPath → 指纹）。State 会被反复调用，
+	// 同一份坏文件只记一次，别把 app.log 刷满（damaged.go）
+	damagedLogged map[string]string
 	// writeFile：索引的原子写（测试里换成会失败的）
 	writeFile func(path string, b []byte) error
 }
@@ -500,7 +504,23 @@ func (s *Store) Messages(id string, limit int) ([]json.RawMessage, error) {
 		}
 		return projectManaged(d, limit)
 	} else if !os.IsNotExist(err) {
-		return nil, err
+		// 托管单元坏了：退回迁移前的行式文件只读展示（damaged.go），其它错误照旧上抛
+		if !managedCorrupt(err) {
+			return nil, err
+		}
+		msgs, ok, legacyErr := s.legacyReadOnlyMessages(id)
+		if legacyErr != nil {
+			log.Printf("[convstore] messages(%s): managed unit corrupt and legacy read failed, falling back to the error: %v", id, legacyErr)
+			return nil, err
+		}
+		if !ok {
+			return nil, err
+		}
+		log.Printf("[convstore] messages(%s): managed unit corrupt, showing the legacy messages read-only: %v", id, err)
+		if limit > 0 && len(msgs) > limit {
+			msgs = msgs[len(msgs)-limit:]
+		}
+		return msgs, nil
 	}
 	if err := s.load(); err != nil {
 		return nil, err
@@ -542,7 +562,19 @@ func (s *Store) MessagesWindow(id string, beforeSeq int, beforeID string, limit 
 			return nil, 0, false, 0, err
 		}
 	} else if !os.IsNotExist(rerr) {
-		return nil, 0, false, 0, rerr
+		// 托管单元坏了：退回行式文件只读展示，窗口/游标逻辑与旧路径一致（damaged.go）
+		if !managedCorrupt(rerr) {
+			return nil, 0, false, 0, rerr
+		}
+		legacy, ok, legacyErr := s.legacyReadOnlyMessages(id)
+		if legacyErr != nil || !ok {
+			if legacyErr != nil {
+				log.Printf("[convstore] messagesWindow(%s): managed unit corrupt and legacy read failed, falling back to the error: %v", id, legacyErr)
+			}
+			return nil, 0, false, 0, rerr
+		}
+		log.Printf("[convstore] messagesWindow(%s): managed unit corrupt, showing the legacy messages read-only: %v", id, rerr)
+		all = legacy
 	} else {
 		if lerr := s.load(); lerr != nil {
 			return nil, 0, false, 0, lerr
