@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -70,74 +72,21 @@ func TestWithShellProxyRespectsExistingEnvAndSwitch(t *testing.T) {
 	}
 
 	if !UseShellProxy() {
-		t.Fatal("switch should default to on")
+		t.Fatal("auto proxy should always be on")
+	}
+	// Legacy cli-network.json with useShellProxy=false must no longer disable proxy injection.
+	if err := os.WriteFile(filepath.Join(dir, "cli-network.json"), []byte(`{"useShellProxy":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ConfigureShellProxy(dir, nil)
+	if !UseShellProxy() {
+		t.Fatal("legacy off file must be ignored")
 	}
 	if err := SetUseShellProxy(false); err != nil {
 		t.Fatal(err)
 	}
-	if WithShellProxy(util.NewObj()).Has("https_proxy") {
-		t.Fatal("switch off must not inject")
-	}
-	// 开关持久化
-	ConfigureShellProxy(dir, nil)
-	if UseShellProxy() {
-		t.Fatal("switch off should persist")
-	}
-}
-
-func TestParseDarwinScutilProxy(t *testing.T) {
-	raw := `<dictionary> {
-  ExceptionsList : <array> {
-    0 : 127.0.0.1
-    1 : 192.168.0.0/16
-    2 : 10.0.0.0/8
-    3 : 172.16.0.0/12
-    4 : localhost
-    5 : *.local
-    6 : *.crashlytics.com
-    7 : <local>
-  }
-  HTTPEnable : 1
-  HTTPPort : 7890
-  HTTPProxy : 127.0.0.1
-  HTTPSEnable : 1
-  HTTPSPort : 7890
-  HTTPSProxy : 127.0.0.1
-  ProxyAutoConfigEnable : 0
-  ProxyAutoDiscoveryEnable : 0
-  SOCKSEnable : 1
-  SOCKSPort : 7890
-  SOCKSProxy : 127.0.0.1
-}`
-	got := ParseDarwinScutilProxy(raw)
-	if got["http_proxy"] != "http://127.0.0.1:7890" || got["HTTP_PROXY"] != "http://127.0.0.1:7890" {
-		t.Fatalf("unexpected http proxy: %v", got)
-	}
-	if got["https_proxy"] != "http://127.0.0.1:7890" || got["HTTPS_PROXY"] != "http://127.0.0.1:7890" {
-		t.Fatalf("unexpected https proxy: %v", got)
-	}
-	if _, hasAll := got["all_proxy"]; hasAll {
-		t.Fatalf("must not set all_proxy when http/https are enabled: %v", got)
-	}
-	wantNoProxy := "127.0.0.1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,.local,.crashlytics.com"
-	if got["no_proxy"] != wantNoProxy {
-		t.Fatalf("no_proxy = %q, want %q", got["no_proxy"], wantNoProxy)
-	}
-
-	socksOnly := ParseDarwinScutilProxy(`<dictionary> {
-  HTTPEnable : 0
-  HTTPSEnable : 0
-  SOCKSEnable : 1
-  SOCKSProxy : ::1
-  SOCKSPort : 1080
-}`)
-	if socksOnly["all_proxy"] != "socks5://[::1]:1080" || socksOnly["ALL_PROXY"] != "socks5://[::1]:1080" {
-		t.Fatalf("unexpected socks only proxy: %v", socksOnly)
-	}
-
-	disabled := ParseDarwinScutilProxy("<dictionary> {\n  HTTPEnable : 0\n  HTTPSEnable : 0\n  SOCKSEnable : 0\n}\n")
-	if len(disabled) != 0 {
-		t.Fatalf("expected empty map when disabled, got %v", disabled)
+	if !UseShellProxy() || WithShellProxy(util.NewObj()).Get("HTTPS_PROXY") != "http://127.0.0.1:7890" {
+		t.Fatal("proxy injection must remain enabled")
 	}
 }
 
@@ -190,12 +139,18 @@ func TestWithShellProxyFallsBackToSystemProxy(t *testing.T) {
 		t.Fatalf("shell proxy should take precedence, got %q", got)
 	}
 
-	// 关闭开关时不注入任何代理
+	// Auto-detect proxy stays enabled even if SetUseShellProxy(false) is called (no UI toggle).
 	SetShellProxy(nil)
 	if err := SetUseShellProxy(false); err != nil {
 		t.Fatal(err)
 	}
-	if WithShellProxy(util.NewObj()).Has("https_proxy") {
-		t.Fatal("must not inject system proxy when UseShellProxy is off")
+	if !UseShellProxy() {
+		t.Fatal("UseShellProxy should remain true when UI toggle is removed")
+	}
+	SetSystemProxyReaderForTest(func() map[string]string {
+		return map[string]string{"https_proxy": "http://127.0.0.1:7890"}
+	})
+	if WithShellProxy(util.NewObj()).Get("https_proxy") != "http://127.0.0.1:7890" {
+		t.Fatal("must continue injecting system proxy when SetUseShellProxy(false) is called")
 	}
 }

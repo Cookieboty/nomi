@@ -155,10 +155,11 @@ describe('ProvidersPage', () => {
     fireEvent.click(r.getByTestId('providers-open-env'));
     await waitFor(() => r.getByTestId('runtime-env-modal'));
     expect(r.getByTestId('cli-runtime-notice')).toBeTruthy();
-    const sw = r.getByTestId('cli-network-shell-proxy-switch');
-    expect(r.getByTestId('cli-network-shell-proxy').textContent).toContain('http://127.0.0.1:7890');
-    fireEvent.click(sw);
-    await waitFor(() => expect(calls.some(([ch]) => ch === 'cliAccount.networkSet')).toBe(true));
+    expect(r.queryByTestId('cli-network-shell-proxy')).toBeNull();
+    expect(r.queryByTestId('cli-network-shell-proxy-switch')).toBeNull();
+    expect(
+      calls.some(([ch]) => ch === 'cliAccount.networkGet' || ch === 'cliAccount.networkSet'),
+    ).toBe(false);
   });
 
   it('不再有「外部 CLI」：旧版本存下的选中值不会强行弹异常弹窗，正常展示列表', async () => {

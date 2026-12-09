@@ -19,5 +19,5 @@ func readOSSystemProxy() map[string]string {
 			return nil
 		}
 	}
-	return ParseDarwinScutilProxy(string(out))
+	return ParseDarwinScutilProxyWithPAC(string(out), fetchLoopbackPAC)
 }

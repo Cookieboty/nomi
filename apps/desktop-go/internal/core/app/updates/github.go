@@ -44,7 +44,7 @@ type manifest struct {
 // GitHubUpdater：Updater 的实现——读 latest-go.json，下载本平台的包并校验 sha256，然后安装：
 //   - macOS：应用在可写位置时下载 -mac.zip，校验签名后由分离的脚本在退出后把新 Nomi.app 换进原位置并重新打开；
 //     否则（从 dmg 里运行、被 App Translocation 隔离、目录不可写）打开 dmg 让用户拖拽；
-//   - Windows：静默运行 NSIS 安装器（/S --updated --force-run），装完自动启动；
+//   - Windows：以 --updated --force-run 运行 NSIS 安装器并展示进度窗（命令行 /S 仍保留给静默部署/CI），装完自动启动；
 //   - Linux：AppImage 原地替换后重启；deb 交给系统打开。
 type GitHubUpdater struct {
 	URL      string

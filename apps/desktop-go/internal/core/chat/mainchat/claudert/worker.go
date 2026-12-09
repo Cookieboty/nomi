@@ -3,7 +3,6 @@ package claudert
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +12,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
@@ -119,13 +120,11 @@ func (r *Runtime) spawn(sid string, resume bool) *worker {
 	} else {
 		args = append(args, "--session-id", sid)
 	}
-	env := []string{}
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if !stripped[key] {
-			env = append(env, entry)
-		}
+	base := cli.WithCliPath(usage.ProcessEnv())
+	for k := range stripped {
+		base.Delete(k)
 	}
+	env := usage.EnvSlice(base)
 	if launchEnv != nil {
 		for _, k := range launchEnv.Keys() {
 			if _, over := cfg.ExtraEnv[k]; !over {

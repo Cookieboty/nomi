@@ -5,6 +5,12 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.20
+
+## 2.5.20 — 2026-12-09
+
 ### Features
 
 - **contract,i18n:** 为更新状态补充安装阶段、传输速率/体积字段与标题栏/安装中双语文案 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
@@ -12,6 +18,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Fixes
 
+- **convstore:** 写入托管文档后删除 managedCache，避免同指纹覆盖写藏住权威损坏 (`@nomi-ai/desktop-go` patch)
 - **startup:** 修复冷启动托管会话索引超时报错、侧栏并发运行时查询锁竞争及超大工具轨迹导致的渲染进程假死 (`@nomi-ai/desktop-go` patch, `@nomi-ai/ai-chat` patch)
 
 ### Performance

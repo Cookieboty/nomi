@@ -1,5 +1,5 @@
 /**
- * 全局「运行环境与代理」弹窗：收口 Node.js / npm 检测、自动批准策略与终端代理开关，
+ * 全局「运行环境与权限」弹窗：收口 Node.js / npm 检测与自动批准策略，
  * 从 Agents 主列表页右上角工具按钮打开，不占据各 Agent 卡片位置。
  */
 import { Modal, ModalHostContext, t } from '@nomi-ai/ui';
@@ -8,7 +8,6 @@ import React from 'react';
 import { AutoApproveSetting } from './AutoApproveSetting';
 import styles from './index.module.css';
 import { RuntimeEnvironment, useCliEnvironment } from './RuntimeEnvironment';
-import { ShellProxySetting } from './ShellProxySetting';
 
 export const RuntimeEnvModal: React.FC<{
   open: boolean;
@@ -30,7 +29,6 @@ export const RuntimeEnvModal: React.FC<{
         <div className={styles.envModalBody}>
           <RuntimeEnvironment {...envState} />
           <AutoApproveSetting />
-          <ShellProxySetting />
         </div>
       </Modal>
     </ModalHostContext.Provider>

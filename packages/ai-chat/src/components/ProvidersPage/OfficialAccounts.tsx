@@ -51,23 +51,17 @@ const NAME: Record<AccountKind, string> = byCli(cliName);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * 官方服务以 403 拒绝了登录（地区不受支持 / 代理没生效）：说清原因，按「沿用终端代理」的状态给出下一步。
- * Nomi 从 Finder / Dock 启动时拿不到 ~/.zshrc 里的代理变量，见 apps/desktop-go/internal/core/coding/cli/shellproxy.go。
+ * 官方服务以 403 拒绝了登录（地区不受支持 / 代理没生效）：说清原因并给出重试入口。
  */
 const BlockedNotice: React.FC<{
   kind: AccountKind;
   event: LoginEvent;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onRetry }) => {
   const proxy = event.shellProxy;
-  let next: string;
-  if (proxy && event.useShellProxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-used', proxy);
-  } else if (proxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-off', proxy);
-  } else {
-    next = t('ui.chat-settings.login-blocked-no-proxy');
-  }
+  const next = proxy
+    ? t('ui.chat-settings.login-blocked-proxy-used', proxy)
+    : t('ui.chat-settings.login-blocked-no-proxy');
   return (
     <Notice tone="danger" data-testid="cli-account-login-error" data-hint="network-blocked">
       <div className={styles.blocked}>
@@ -75,21 +69,10 @@ const BlockedNotice: React.FC<{
         <span>{t('ui.chat-settings.login-blocked-why')}</span>
         <span data-testid="cli-account-login-blocked-next">{next}</span>
         <div className={ppStyles.inline}>
-          {proxy && !event.useShellProxy ? (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="cli-account-login-use-proxy"
-              onClick={() => onRetry(true)}
-            >
-              {t('ui.chat-settings.login-blocked-use-proxy-and-retry')}
-            </Button>
-          ) : (
-            <Button size="sm" data-testid="cli-account-login-retry" onClick={() => onRetry()}>
-              <Icon icon={RotateCw} size={13} />
-              {t('ui.mascot-theme.retry')}
-            </Button>
-          )}
+          <Button size="sm" data-testid="cli-account-login-retry" onClick={onRetry}>
+            <Icon icon={RotateCw} size={13} />
+            {t('ui.mascot-theme.retry')}
+          </Button>
         </div>
         {event.message && <code className={styles.blockedRaw}>{event.message}</code>}
       </div>
@@ -102,7 +85,7 @@ const LoginDialog: React.FC<{
   kind: AccountKind;
   event: LoginEvent;
   onClose: () => void;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onClose, onRetry }) => {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
@@ -361,14 +344,7 @@ export const OfficialAccounts: React.FC<{
         setMsg({ tone: 'danger', text: errorText(e) });
       });
   };
-  // 登录被拒时「沿用终端代理并重试」：开关本身在「通用」里（对所有 agent 生效）
-  const setUseShellProxy = (on: boolean) =>
-    cliAccountClient
-      .setNetwork(on)
-      .then(() => undefined)
-      .catch((e) => setMsg({ tone: 'danger', text: errorText(e) }));
-  const retryLogin = async (useShellProxy?: boolean) => {
-    if (useShellProxy) await setUseShellProxy(true);
+  const retryLogin = () => {
     startLogin(loginAccount);
   };
 
@@ -501,7 +477,7 @@ export const OfficialAccounts: React.FC<{
           loginAttempt.current = null;
           setLogin(null);
         }}
-        onRetry={(p) => void retryLogin(p)}
+        onRetry={retryLogin}
       />
     </ModalHostContext.Provider>
   ) : null;

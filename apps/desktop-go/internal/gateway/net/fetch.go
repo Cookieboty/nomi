@@ -35,6 +35,10 @@ type pin struct {
 
 var timeZero time.Time
 
+// FallbackProxyEnv optionally supplies proxy env vars (e.g. from macOS/Windows system proxy
+// or login shell) when FetchOptions.Env is nil and process env has no proxy configured.
+var FallbackProxyEnv func() map[string]string
+
 // ProxyEnvActive is proxyEnvActive (ALL_PROXY only switches to the env proxy
 // agent, which itself never reads it).
 func ProxyEnvActive(env func(string) (string, bool)) bool {
@@ -77,9 +81,26 @@ func NewTransport(o FetchOptions) *http.Transport {
 		ht = HeadersTimeout
 	}
 	d := &gonet.Dialer{Timeout: ct, KeepAlive: KeepAliveTimeout}
-	var ep *envProxy
-	if ProxyEnvActive(o.Env) {
-		ep = newEnvProxy(o.Env)
+	var staticEP *envProxy
+	if o.Env != nil && ProxyEnvActive(o.Env) {
+		staticEP = newEnvProxy(o.Env)
+	}
+	resolveProxy := func() *envProxy {
+		if o.Env != nil {
+			return staticEP
+		}
+		if ProxyEnvActive(os.LookupEnv) {
+			return newEnvProxy(os.LookupEnv)
+		}
+		if FallbackProxyEnv != nil {
+			if m := FallbackProxyEnv(); len(m) > 0 {
+				return newEnvProxy(func(k string) (string, bool) {
+					v, ok := m[k]
+					return v, ok
+				})
+			}
+		}
+		return nil
 	}
 	direct := func(ctx context.Context, network, addr string) (gonet.Conn, error) {
 		host, port, err := gonet.SplitHostPort(addr)
@@ -110,7 +131,7 @@ func NewTransport(o FetchOptions) *http.Transport {
 		return nil, last
 	}
 	dial := func(ctx context.Context, network, addr string) (gonet.Conn, error) {
-		if ep != nil {
+		if ep := resolveProxy(); ep != nil {
 			if ep.err != nil {
 				return nil, ep.err
 			}

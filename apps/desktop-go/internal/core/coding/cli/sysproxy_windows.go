@@ -14,13 +14,11 @@ func readOSSystemProxy() map[string]string {
 	defer k.Close()
 
 	enable, _, err := k.GetIntegerValue("ProxyEnable")
-	if err != nil || enable == 0 {
-		return nil
+	if err != nil {
+		enable = 0
 	}
-	server, _, err := k.GetStringValue("ProxyServer")
-	if err != nil || server == "" {
-		return nil
-	}
+	server, _, _ := k.GetStringValue("ProxyServer")
 	override, _, _ := k.GetStringValue("ProxyOverride")
-	return ParseWindowsSystemProxy(enable, server, override)
+	autoConfigURL, _, _ := k.GetStringValue("AutoConfigURL")
+	return ParseWindowsProxySettingsWithPAC(enable, server, override, autoConfigURL, fetchLoopbackPAC)
 }
