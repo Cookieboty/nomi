@@ -3,6 +3,7 @@
 package aisdk
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
@@ -36,6 +37,10 @@ type Options struct {
 	MaxRetries *int
 	// Client：fetchImpl（网关按需启动时先等就绪）；nil = 全局 fetch
 	Client *http.Client
+	// BeforeToolCall runs tool:beforeCall; returning an error blocks the tool.
+	BeforeToolCall func(ctx context.Context, name, input string) error
+	// AfterToolCall runs tool:afterCall (best-effort).
+	AfterToolCall func(ctx context.Context, name, input, output string, err error)
 }
 
 // EnvProtocol：ENV_PROTOCOL

@@ -3,11 +3,17 @@
 package hooks
 
 import (
+	"errors"
 	"net"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+)
+
+var (
+	// ErrBlocked is returned by runtime call sites when a before-* hook blocks the action.
+	ErrBlocked = errors.New("hooks: blocked")
 )
 
 const (

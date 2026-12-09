@@ -71,6 +71,12 @@ func runHookRule(ctx context.Context, rule HookRule, payload map[string]string, 
 	case RuntimeWasm:
 		out, err := runWasm(runCtx, rule, payload, wasmFn)
 		if err != nil {
+			if errors.Is(err, errWasmBlocked) {
+				step.Status = "blocked"
+				step.Output = out
+				step.DurationMs = time.Since(start).Milliseconds()
+				return step, true, out
+			}
 			step.Status = "error"
 			step.Error = err.Error()
 		} else {
@@ -192,17 +198,7 @@ func runWasm(ctx context.Context, rule HookRule, payload map[string]string, wasm
 	if wasmFn != nil {
 		return wasmFn(ctx, rule, payload)
 	}
-	if strings.TrimSpace(rule.WasmEntry) == "" {
-		return "", errors.New("missing wasmEntry")
-	}
-	raw, err := os.ReadFile(rule.WasmEntry)
-	if err != nil {
-		return "", err
-	}
-	if len(raw) < 4 || string(raw[:4]) != "\x00asm" {
-		return "", errors.New("invalid wasm module magic header")
-	}
-	return "wasm module verified", nil
+	return runWasmModule(ctx, rule, payload)
 }
 
 func scrubEnv(base []string) []string {

@@ -107,14 +107,14 @@ func TestHooksDeclarativeChainHTTPAndWasm(t *testing.T) {
 		t.Fatalf("unexpected HTTP dispatch trace (calls=%d): %+v", calls, turnTrace)
 	}
 
-	// WASM header check + invoker
+	// Empty WASM (magic only, no exports) must error — not pretend it transformed the payload.
 	wasmFile := filepath.Join(t.TempDir(), "hook.wasm")
 	if err := os.WriteFile(wasmFile, []byte("\x00asm\x01\x00\x00\x00"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, err = svc.Save(HookRule{
-		ID:        "wasm-check",
-		Name:      "Wasm Check",
+		ID:        "wasm-empty",
+		Name:      "Wasm Empty",
 		Enabled:   true,
 		Event:     "schedule:tick",
 		Runtime:   RuntimeWasm,
@@ -124,8 +124,35 @@ func TestHooksDeclarativeChainHTTPAndWasm(t *testing.T) {
 		t.Fatalf("Save wasm hook failed: %v", err)
 	}
 	wasmTrace := svc.Dispatch(context.Background(), DispatchInput{Event: "schedule:tick"})
-	if len(wasmTrace.Steps) != 1 || wasmTrace.Steps[0].Status != "applied" || !strings.Contains(wasmTrace.Steps[0].Output, "verified") {
-		t.Fatalf("unexpected wasm trace: %+v", wasmTrace)
+	if len(wasmTrace.Steps) != 1 || wasmTrace.Steps[0].Status != "error" {
+		t.Fatalf("unexpected empty wasm trace: %+v", wasmTrace)
+	}
+
+	okWasm, err := filepath.Abs(filepath.Join("testdata", "hook_ok.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.Save(HookRule{
+		ID:        "wasm-ok",
+		Name:      "Wasm OK",
+		Enabled:   true,
+		Event:     "llm:beforeRequest",
+		Runtime:   RuntimeWasm,
+		Priority:  1,
+		WasmEntry: okWasm,
+	})
+	if err != nil {
+		t.Fatalf("Save wasm-ok failed: %v", err)
+	}
+	okTrace := svc.Dispatch(context.Background(), DispatchInput{
+		Event:   "llm:beforeRequest",
+		Payload: map[string]string{"text": "hello", "model": "m"},
+	})
+	if len(okTrace.Steps) != 1 || okTrace.Steps[0].Status != "applied" || !strings.Contains(okTrace.Steps[0].Output, "from-wasm") {
+		t.Fatalf("unexpected wazero wasm trace: %+v", okTrace)
+	}
+	if okTrace.Payload["text"] != "from-wasm" {
+		t.Fatalf("wasm did not mutate payload text: %+v", okTrace.Payload)
 	}
 
 	// Plugin-managed hook protection

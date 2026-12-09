@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
 type Freq struct {
@@ -168,6 +168,8 @@ type Deps struct {
 	NewID func() string
 	// AppName：brand.appName
 	AppName string
+	// HookFire runs schedule:tick lifecycle hooks (best-effort).
+	HookFire func(ctx context.Context, event string, payload map[string]string)
 }
 
 type Service struct {
@@ -686,7 +688,23 @@ func (s *Service) Stop() {
 	s.timer = nil
 }
 
+// SetHookFire registers a lifecycle hook dispatcher for schedule:tick events.
+func (s *Service) SetHookFire(fn func(ctx context.Context, event string, payload map[string]string)) {
+	s.mu.Lock()
+	s.d.HookFire = fn
+	s.mu.Unlock()
+}
+
 func (s *Service) Tick(ctx context.Context) {
+	s.mu.Lock()
+	fire := s.d.HookFire
+	nowAt := s.d.Now()
+	s.mu.Unlock()
+	if fire != nil {
+		fire(ctx, "schedule:tick", map[string]string{
+			"at": fmt.Sprintf("%d", nowAt),
+		})
+	}
 	now := s.d.Now()
 	s.mu.Lock()
 	var due []*SchedTask

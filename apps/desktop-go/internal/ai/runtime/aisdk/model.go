@@ -109,7 +109,9 @@ type TextParams struct {
 	// Headers：这一轮额外的请求头（Nomi 思考深度）。生成请求还会带上 user-agent。
 	Headers []llm.Header
 	// Reasoning：直接打到 Anthropic / Responses 时的思考档位（"" = 不设置）
-	Reasoning string
+	Reasoning      string
+	BeforeToolCall func(ctx context.Context, name, input string) error
+	AfterToolCall  func(ctx context.Context, name, input, output string, err error)
 }
 
 func (p *TextParams) maxSteps() int {

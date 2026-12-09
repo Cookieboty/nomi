@@ -83,6 +83,10 @@ type Deps struct {
 	Emit  func(event string, payload *u.Obj)
 	Now   func() int64
 	NewID func() string
+	// BeforeLLMRequest runs llm:beforeRequest hooks; returning an error blocks the request.
+	BeforeLLMRequest func(ctx context.Context, o *ChatStreamOptions) error
+	// AfterLLMResponse runs llm:afterResponse hooks (best-effort).
+	AfterLLMResponse func(ctx context.Context, o *ChatStreamOptions, err error)
 }
 
 // Error = AIClientError（message 已按 formatIpcMessage 编码）
@@ -311,27 +315,50 @@ func (c *Chat) tap(ctx context.Context, run func(emit func(blm.ChatChunk)) error
 
 // SendMessage = sendMessage(opts)
 func (c *Chat) SendMessage(ctx context.Context, o *ChatStreamOptions) (*blm.ChatResponse, error) {
+	if c.d.BeforeLLMRequest != nil {
+		if err := c.d.BeforeLLMRequest(ctx, o); err != nil {
+			return nil, err
+		}
+	}
 	p, err := c.pick(o, "chat")
 	if err != nil {
 		return nil, err
 	}
 	req := c.buildRequest(o, p)
 	defer c.own(req.ReqID, p.provider)()
-	return p.provider.Chat(ctx, req)
+	resp, err := p.provider.Chat(ctx, req)
+	if c.d.AfterLLMResponse != nil {
+		c.d.AfterLLMResponse(ctx, o, err)
+	}
+	return resp, err
 }
 
 // Agent = agent(opts)
 func (c *Chat) Agent(ctx context.Context, o *ChatStreamOptions) (*blm.ChatResponse, error) {
+	if c.d.BeforeLLMRequest != nil {
+		if err := c.d.BeforeLLMRequest(ctx, o); err != nil {
+			return nil, err
+		}
+	}
 	p, err := c.pick(o, "agent-tools")
 	if err != nil {
 		return nil, err
 	}
 	req := c.buildRequest(o, p)
 	defer c.own(req.ReqID, p.provider)()
-	return c.runAgent(p, o.Tools).Chat(ctx, req)
+	resp, err := c.runAgent(p, o.Tools).Chat(ctx, req)
+	if c.d.AfterLLMResponse != nil {
+		c.d.AfterLLMResponse(ctx, o, err)
+	}
+	return resp, err
 }
 
 func (c *Chat) streamWith(ctx context.Context, o *ChatStreamOptions, role string, agent, regen bool, emit func(blm.ChatChunk)) error {
+	if c.d.BeforeLLMRequest != nil {
+		if err := c.d.BeforeLLMRequest(ctx, o); err != nil {
+			return err
+		}
+	}
 	p, err := c.pick(o, role)
 	if err != nil {
 		return err
@@ -346,7 +373,11 @@ func (c *Chat) streamWith(ctx context.Context, o *ChatStreamOptions, role string
 	if agent {
 		r = c.runAgent(p, o.Tools)
 	}
-	return c.tap(ctx, func(e func(blm.ChatChunk)) error { return r.Stream(ctx, req, e) }, req, p.provider, emit, o.Quiet)
+	err = c.tap(ctx, func(e func(blm.ChatChunk)) error { return r.Stream(ctx, req, e) }, req, p.provider, emit, o.Quiet)
+	if c.d.AfterLLMResponse != nil {
+		c.d.AfterLLMResponse(ctx, o, err)
+	}
+	return err
 }
 
 // Stream = stream(opts)

@@ -1,0 +1,171 @@
+package hooks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+)
+
+// WASM ABI (sandboxed, no host filesystem/network imports):
+//
+//   - Module must export memory and function `hook(in_ptr i32, in_len i32) -> i64`
+//   - Optional export `alloc(size i32) -> i32` used by the host to place the input JSON
+//     into guest memory. When alloc is missing, the host writes at offset 64.
+//   - The i64 result packs (out_ptr << 32) | out_len (little-endian pointer/length).
+//   - Input JSON: {"event":"<name>","payload":{...string map...}}
+//   - Output: plain text (treated as payload text replacement) or JSON object
+//     {"text":"...","blocked":true,"reason":"..."}.
+const (
+	wasmHookExport  = "hook"
+	wasmAllocExport = "alloc"
+	wasmDefaultBase = 64
+	wasmMaxIOBytes  = 64 * 1024
+)
+
+var (
+	wasmRT   wazero.Runtime
+	wasmRTMu sync.Mutex
+)
+
+func wasmRuntime(ctx context.Context) wazero.Runtime {
+	wasmRTMu.Lock()
+	defer wasmRTMu.Unlock()
+	if wasmRT == nil {
+		// Interpreter keeps the sandbox portable; no WASI / FS / net is attached.
+		wasmRT = wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigInterpreter())
+	}
+	return wasmRT
+}
+
+type wasmHookResult struct {
+	Text    string `json:"text"`
+	Blocked bool   `json:"blocked"`
+	Reason  string `json:"reason"`
+}
+
+func runWasmModule(ctx context.Context, rule HookRule, payload map[string]string) (string, error) {
+	path := strings.TrimSpace(rule.WasmEntry)
+	if path == "" {
+		return "", errors.New("missing wasmEntry")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < 4 || string(raw[:4]) != "\x00asm" {
+		return "", errors.New("invalid wasm module magic header")
+	}
+
+	rt := wasmRuntime(ctx)
+	modCfg := wazero.NewModuleConfig().WithName("hook-" + rule.ID)
+	compiled, err := rt.CompileModule(ctx, raw)
+	if err != nil {
+		return "", fmt.Errorf("compile wasm: %w", err)
+	}
+	defer compiled.Close(ctx)
+
+	mod, err := rt.InstantiateModule(ctx, compiled, modCfg)
+	if err != nil {
+		return "", fmt.Errorf("instantiate wasm: %w", err)
+	}
+	defer mod.Close(ctx)
+
+	mem := mod.ExportedMemory("memory")
+	if mem == nil {
+		return "", errors.New("wasm module missing exported memory")
+	}
+	hookFn := mod.ExportedFunction(wasmHookExport)
+	if hookFn == nil {
+		return "", errors.New("wasm module missing exported function hook")
+	}
+
+	body, _ := json.Marshal(map[string]any{
+		"event":   rule.Event,
+		"payload": payload,
+	})
+	if len(body) > wasmMaxIOBytes {
+		return "", errors.New("wasm input exceeds size limit")
+	}
+
+	inPtr, err := wasmAlloc(ctx, mod, mem, uint32(len(body)))
+	if err != nil {
+		return "", err
+	}
+	if !mem.Write(inPtr, body) {
+		return "", errors.New("failed to write wasm input")
+	}
+
+	results, err := hookFn.Call(ctx, uint64(inPtr), uint64(len(body)))
+	if err != nil {
+		return "", fmt.Errorf("wasm hook: %w", err)
+	}
+	if len(results) == 0 {
+		return "", errors.New("wasm hook returned no result")
+	}
+	packed := results[0]
+	outPtr := uint32(packed >> 32)
+	outLen := uint32(packed)
+	if outLen == 0 {
+		return "", nil
+	}
+	if outLen > wasmMaxIOBytes {
+		return "", errors.New("wasm output exceeds size limit")
+	}
+	out, ok := mem.Read(outPtr, outLen)
+	if !ok {
+		return "", errors.New("failed to read wasm output")
+	}
+	text := string(out)
+
+	// Apply JSON mutations when the guest returns a structured result.
+	var parsed wasmHookResult
+	if json.Unmarshal(out, &parsed) == nil && (parsed.Text != "" || parsed.Blocked || parsed.Reason != "") {
+		if parsed.Blocked {
+			reason := parsed.Reason
+			if reason == "" {
+				reason = "blocked by wasm hook " + rule.ID
+			}
+			return reason, errWasmBlocked
+		}
+		if parsed.Text != "" {
+			payload["text"] = parsed.Text
+			return parsed.Text, nil
+		}
+	}
+	if text != "" {
+		payload["text"] = text
+	}
+	return text, nil
+}
+
+var errWasmBlocked = errors.New("wasm blocked")
+
+func wasmAlloc(ctx context.Context, mod api.Module, mem api.Memory, size uint32) (uint32, error) {
+	if alloc := mod.ExportedFunction(wasmAllocExport); alloc != nil {
+		res, err := alloc.Call(ctx, uint64(size))
+		if err != nil {
+			return 0, fmt.Errorf("wasm alloc: %w", err)
+		}
+		if len(res) == 0 {
+			return 0, errors.New("wasm alloc returned no pointer")
+		}
+		return uint32(res[0]), nil
+	}
+	base := uint32(wasmDefaultBase)
+	need := base + size
+	if pages := mem.Size(); need > pages {
+		// Grow enough pages (64KiB) for the input.
+		delta := (need - pages + 65535) / 65536
+		if _, ok := mem.Grow(delta); !ok {
+			return 0, errors.New("wasm memory grow failed")
+		}
+	}
+	return base, nil
+}

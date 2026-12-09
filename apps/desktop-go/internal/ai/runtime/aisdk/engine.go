@@ -2,6 +2,7 @@ package aisdk
 
 import (
 	"context"
+	"fmt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/llm"
 	"math"
@@ -113,8 +114,24 @@ func (o toolOutcome) part() Part {
 	return Part{Type: "tool-result", ToolCallID: o.call.ToolCallID, ToolName: o.call.ToolName, Input: o.call.Input, Output: o.output}
 }
 
-func runTool(ctx context.Context, t *Tool, c parsedCall) toolOutcome {
+func runTool(ctx context.Context, t *Tool, c parsedCall, p *TextParams) toolOutcome {
+	input := ""
+	if c.Input != nil {
+		input = fmt.Sprint(c.Input)
+	}
+	if p != nil && p.BeforeToolCall != nil {
+		if err := p.BeforeToolCall(ctx, c.ToolName, input); err != nil {
+			return toolOutcome{call: c, err: err, isError: true}
+		}
+	}
 	out, err := t.Execute(ctx, c.Input, c.ToolCallID)
+	if p != nil && p.AfterToolCall != nil {
+		outText := ""
+		if err == nil {
+			outText = fmt.Sprint(out)
+		}
+		p.AfterToolCall(ctx, c.ToolName, input, outText, err)
+	}
 	if err != nil {
 		return toolOutcome{call: c, err: err, isError: true}
 	}
@@ -381,7 +398,7 @@ func StreamText(ctx context.Context, p *TextParams, emit func(Part)) {
 									wg.Add(1)
 									go func(t *Tool, c parsedCall) {
 										defer wg.Done()
-										results <- runTool(ctx, t, c)
+										results <- runTool(ctx, t, c, p)
 									}(t, c)
 								}
 							}
@@ -553,7 +570,7 @@ func GenerateText(ctx context.Context, p *TextParams) (*GenerateResult, error) {
 				wg.Add(1)
 				go func(i int, c parsedCall) {
 					defer wg.Done()
-					out[i] = runTool(ctx, executable(p, c), c)
+					out[i] = runTool(ctx, executable(p, c), c, p)
 				}(i, c)
 			}
 			wg.Wait()

@@ -1,6 +1,9 @@
 package bootstrap
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
+	"strconv"
+
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -167,6 +170,22 @@ func (a *bootstrapApp) initDomains() {
 			}
 			return gwstore.ResolveModelMeta(nil, model, nil, nil).Vision
 		}
+		opts.BeforeToolCall = func(ctx context.Context, name, input string) error {
+			_, err := hooks.FireBefore(ctx, a.bundle.Hooks, "tool:beforeCall", map[string]string{
+				"tool":  name,
+				"input": input,
+			})
+			return err
+		}
+		opts.AfterToolCall = func(ctx context.Context, name, input, output string, err error) {
+			payload := map[string]string{"tool": name, "input": input, "output": output}
+			if err != nil {
+				payload["error"] = err.Error()
+			} else {
+				payload["ok"] = "1"
+			}
+			_ = hooks.Fire(ctx, a.bundle.Hooks, "tool:afterCall", payload)
+		}
 	})
 	a.providerSvc = providerSvc
 	if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
@@ -244,6 +263,42 @@ func (a *bootstrapApp) initDomains() {
 		LLM:   func() facade.Registry { return airouter.Routed{R: llmRegistry} },
 		Tools: func() tools.Registry { return a.toolRegistry },
 		Emit:  airouter.PublishAssistantMessage(a.router.Emit),
+		BeforeLLMRequest: func(ctx context.Context, o *facade.ChatStreamOptions) error {
+			payload := map[string]string{}
+			if o != nil {
+				if o.Provider != nil {
+					payload["provider"] = *o.Provider
+				}
+				if o.Model != nil {
+					payload["model"] = *o.Model
+				}
+				if o.ReqID != nil {
+					payload["reqId"] = *o.ReqID
+				}
+			}
+			_, err := hooks.FireBefore(ctx, a.bundle.Hooks, "llm:beforeRequest", payload)
+			return err
+		},
+		AfterLLMResponse: func(ctx context.Context, o *facade.ChatStreamOptions, err error) {
+			payload := map[string]string{}
+			if o != nil {
+				if o.Provider != nil {
+					payload["provider"] = *o.Provider
+				}
+				if o.Model != nil {
+					payload["model"] = *o.Model
+				}
+				if o.ReqID != nil {
+					payload["reqId"] = *o.ReqID
+				}
+			}
+			if err != nil {
+				payload["error"] = err.Error()
+			} else {
+				payload["ok"] = "1"
+			}
+			_ = hooks.Fire(ctx, a.bundle.Hooks, "llm:afterResponse", payload)
+		},
 	})
 	a.chatFacadeRef.Store(chatFacade)
 	// desktop.attachRuntime（工具结果接收者 / 摘要补全）+ prepareChat（会话工作区 + 外发检查）
@@ -375,7 +430,14 @@ func (a *bootstrapApp) initDomains() {
 	})
 	// AIClient 门面：ai.sessions / tools / memory / asr / tts / avatar（32 个过程）。
 	a.aiFacade = aifacade.New(aifacade.Options{Now: nowMs, Tools: a.toolRegistry, Profile: userProfile, Avatar: true,
-		AvatarHost: func(cue *util.Obj) { a.router.Emit("avatar.event", cue) }, Emit: a.router.Emit})
+		AvatarHost: func(cue *util.Obj) { a.router.Emit("avatar.event", cue) }, Emit: a.router.Emit,
+		OnMoodChanged: func(name string, weight *float64) {
+			payload := map[string]string{"mood": name, "name": name}
+			if weight != nil {
+				payload["weight"] = strconv.FormatFloat(*weight, 'f', -1, 64)
+			}
+			_ = hooks.Fire(context.Background(), a.bundle.Hooks, "mascot:moodChanged", payload)
+		}})
 	a.aiFacade.Register(a.router)
 	// 持续任务的 Nomi 无界面执行（docs/features/scheduling-calendar.md）：工具白名单 + 不冒气泡；审批走 broker 的后台模式
 	a.b8.Tasks.RegisterExecutor("nomi", tasks.NewNomiExecutor(tasks.NomiDeps{
@@ -540,6 +602,11 @@ func (a *bootstrapApp) initDomains() {
 	// AI 运行时与门面就绪后再启动（记忆启动时把事实与摘要同步给门面）；
 	// handlers 与密钥迁移均就绪前由 SetAdmit 拦住出队，防止恢复出的 running 任务抢跑
 	a.b8.Tasks.Runtime.SetAdmit(func(tasks.Task) bool { return a.bootTasksReady() })
+	if a.b8.Sched != nil {
+		a.b8.Sched.SetHookFire(func(ctx context.Context, event string, payload map[string]string) {
+			_ = hooks.Fire(ctx, a.bundle.Hooks, event, payload)
+		})
+	}
 	a.b8.Start()
 	a.addCleanup(a.b8.Stop)
 }

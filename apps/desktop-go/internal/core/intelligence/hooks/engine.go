@@ -36,12 +36,13 @@ type persistedHooks struct {
 
 // Service manages persisted user hooks, plugin-contributed hooks, and event dispatch.
 type Service struct {
-	mu          sync.RWMutex
-	filePath    string
-	userHooks   map[string]HookRule
-	pluginHooks map[string]HookRule
-	onChange    func([]HookRule)
-	wasmInvoker WasmInvoker
+	mu            sync.RWMutex
+	filePath      string
+	userHooks     map[string]HookRule
+	pluginHooks   map[string]HookRule
+	onChange      func([]HookRule)
+	wasmInvoker   WasmInvoker
+	dispatchDepth int
 }
 
 // New initializes the hooks service backed by filepath.Join(userData, "hooks.json").
@@ -222,6 +223,7 @@ func (s *Service) SetPluginHooks(hooksList []HookRule) {
 }
 
 // Dispatch runs enabled hooks matching input.Event in ascending Priority order.
+// Nested Dispatch calls from inside a hook are skipped to avoid recursive fan-out.
 func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace {
 	payload := make(map[string]string, len(in.Payload))
 	for k, v := range in.Payload {
@@ -235,6 +237,26 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 	if !IsValidEvent(in.Event) {
 		return trace
 	}
+
+	s.mu.Lock()
+	if s.dispatchDepth > 0 {
+		s.mu.Unlock()
+		trace.Steps = append(trace.Steps, HookExecution{
+			HookID:   "system",
+			HookName: "reentrancy-guard",
+			Runtime:  RuntimeDeclarative,
+			Status:   "skipped",
+			Error:    "reentrant hooks.dispatch skipped",
+		})
+		return trace
+	}
+	s.dispatchDepth++
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.dispatchDepth--
+		s.mu.Unlock()
+	}()
 
 	s.mu.RLock()
 	rules := s.snapshotLocked()

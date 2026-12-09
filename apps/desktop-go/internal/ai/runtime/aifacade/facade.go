@@ -31,6 +31,8 @@ type Options struct {
 	AvatarHost func(cue *u.Obj)
 	// Emit：契约事件（ai.userProfile.changed / ai.avatar.*）
 	Emit func(event string, data any)
+	// OnMoodChanged fires mascot:moodChanged after a successful emotion cue.
+	OnMoodChanged func(name string, weight *float64)
 }
 
 // Facade 承载内存态（sessions / facts / summaries / tool 开关）
@@ -562,15 +564,20 @@ func (f *Facade) avatarEmotion(in any) (any, error) {
 	if !inVocab(name, charcontract.SemanticEmotions) {
 		return Undef, nil
 	}
+	var weightPtr *float64
 	if w, ok := o.Get("weight").(float64); ok && o.Has("weight") {
 		if w < 0 {
 			w = 0
 		} else if w > 1 {
 			w = 1
 		}
+		weightPtr = &w
 		f.cue("type", "emotion", "name", name, "weight", w)
 	} else {
 		f.cue("type", "emotion", "name", name)
+	}
+	if f.o.OnMoodChanged != nil {
+		f.o.OnMoodChanged(name, weightPtr)
 	}
 	return Undef, nil
 }

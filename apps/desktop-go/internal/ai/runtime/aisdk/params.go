@@ -46,6 +46,8 @@ func (p *Provider) params(r *llm.ChatRequest, ts []Tool, hasTools bool) *TextPar
 		Temperature: r.Temperature, TopP: r.TopP, MaxOutputTokens: r.MaxTokens,
 		ProviderOptions: p.cacheOptions(think, r), MaxRetries: p.opts.MaxRetries,
 		CacheBreakpoints: p.protocol() == "anthropic",
+		BeforeToolCall:   p.opts.BeforeToolCall,
+		AfterToolCall:    p.opts.AfterToolCall,
 	}
 	if level != "" {
 		if p.ID == gatewayProviderID {
