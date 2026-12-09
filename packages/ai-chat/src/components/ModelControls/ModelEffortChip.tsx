@@ -35,6 +35,7 @@ import { thinkingLevelLabel } from './effortLabel';
 import { EffortSlider } from './EffortSlider';
 import styles from './index.module.css';
 import { ModelChoicePage, ModelChoiceRow, type ModelChoiceSource } from './ModelChoicePage';
+import { RuntimeKeycapPicker } from './RuntimeKeycapPicker';
 
 /** 档位页的数据与动作 */
 export interface EffortPageSource {
@@ -346,7 +347,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
           onClose={() => setOpenWithNotify(false)}
           label={source.menuLabel}
           testId={`${prefix}-menu`}
-          width={view === 'model' && model.wide ? 388 : 324}
+          width={view === 'model' && model.wide ? 388 : view === 'runtime' ? 384 : 324}
         >
           {typeof source.topBar === 'function' ? source.topBar({ openModelPicker }) : source.topBar}
           {view === 'effort' ? (
@@ -469,7 +470,7 @@ export const ModelEffortChip: React.FC<ModelEffortChipProps> = ({
               )}
             </div>
           ) : view === 'runtime' && runtime ? (
-            <ModelChoicePage
+            <RuntimeKeycapPicker
               source={runtime}
               prefix={`${prefix}-runtime`}
               onBack={toEffort}

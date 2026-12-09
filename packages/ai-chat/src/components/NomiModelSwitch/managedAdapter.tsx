@@ -80,7 +80,7 @@ import {
   fetchManagedCatalog,
   formatApiRuntimeLabel,
   managedCatalogSource,
-  runtimeChoiceDesc,
+  resolveRuntimeChoiceSub,
   sortRuntimeChoices,
 } from './managedHelpers';
 
@@ -92,8 +92,10 @@ export function buildRuntimePageSource(args: {
   managed: ManagedRuntimeContextValue;
   hasApiProviders: boolean;
   projectId: string | undefined;
+  gateway?: GatewayState | null;
+  apiModelLabel?: string;
 }): RuntimePageSource | null {
-  const { managed, hasApiProviders, projectId } = args;
+  const { managed, hasApiProviders, projectId, gateway = null, apiModelLabel } = args;
   const view = managed.view;
   if (!view?.supported || !view.choices.length) return null;
 
@@ -115,7 +117,14 @@ export function buildRuntimePageSource(args: {
     const disabled = blockedSwitch || (isApi ? false : !c.available && !needsProjectAdopt);
     const desc = blockedSwitch
       ? t('ui.chat-settings.managed-runtime-new-chat-only')
-      : runtimeChoiceDesc(c, hasApiProviders);
+      : resolveRuntimeChoiceSub({
+          choice: c,
+          hasApiProviders,
+          apiModelLabel,
+          activeBackend: activeId,
+          activeCliModel: view.managed ? view.model : null,
+          gateway,
+        });
     return {
       value: c.id,
       label: formatApiRuntimeLabel(c.id),

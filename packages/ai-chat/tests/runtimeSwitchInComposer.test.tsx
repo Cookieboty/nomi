@@ -477,12 +477,31 @@ describe('Composer runtime switching (scheme 1)', () => {
     expect(modelRow.querySelector('[data-testid^="endpoint-icon-"]')).toBeNull();
     expect(modelRow.querySelector('[data-brand="openai"]')).toBeTruthy();
 
-    // 点开底座页并无确认框直接切换到 Claude Code（空会话）；右侧不再渲染「内置底座 / 本机」，未安装的 Codex 不出现
+    // 点开底座页并无确认框直接切换到 Claude Code（空会话）：
+    // 使用棱镜键帽矩阵展示，api 为置顶 Hero 键帽并展示主模型名 GPT-5，不渲染冗余「内置底座 / 本机」，未安装的 Codex 不出现
     fireEvent.click(runtimeRow);
-    expect(screen.getByTestId('runtime-option-api').textContent).not.toContain('内置底座');
+    const runtimeListbox = screen.getByTestId('nomi-model-runtime-picker');
+    expect(runtimeListbox.getAttribute('role')).toBe('listbox');
+    const apiOption = screen.getByTestId('runtime-option-api');
+    expect(apiOption.getAttribute('data-hero')).toBe('1');
+    expect(apiOption.getAttribute('aria-selected')).toBe('true');
+    expect(apiOption.textContent).toContain('GPT-5');
+    expect(apiOption.textContent).not.toContain('内置底座');
     expect(screen.getByTestId('runtime-option-claude').textContent).not.toContain('本机');
     expect(screen.queryByTestId('runtime-option-codex')).toBeNull();
 
+    // 支持键盘方向键在键帽之间移动焦点以及 Escape 关闭菜单
+    apiOption.focus();
+    fireEvent.keyDown(apiOption, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByTestId('runtime-option-claude'));
+    fireEvent.keyDown(screen.getByTestId('runtime-option-claude'), { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(apiOption);
+    fireEvent.keyDown(apiOption, { key: 'Escape' });
+    expect(screen.queryByTestId('nomi-model-runtime-picker')).toBeNull();
+
+    // 重新打开并点击切换底座
+    fireEvent.click(screen.getByTestId('nomi-model-chip'));
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-runtime-open')));
     fireEvent.click(screen.getByTestId('runtime-option-claude'));
     await waitFor(() => {
       expect(fake.inputs('conversations.runtimeAdopt')).toContainEqual({
@@ -2290,5 +2309,36 @@ describe('Composer runtime switching (scheme 1)', () => {
         }),
       );
     });
+  });
+
+  it('在底座键帽矩阵中展示激活与预配底座的对应模型名，且不出现冗余标签', async () => {
+    harness.setManaged(true);
+    setupBackendApi({
+      gateway: {
+        ...gatewayWithProviders,
+        clients: {
+          nomi: { models: { main: 'amux/gpt-5' } },
+          gemini: { models: { main: 'amux/gpt-5' }, newTabSource: 'thirdParty' },
+        },
+      },
+      initialManaged: true,
+      initialBackend: 'claude',
+      initialSource: 'local',
+      initialModel: 'claude-sonnet-4-5',
+    });
+    mountComposer();
+
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-chip')));
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-runtime-open')));
+
+    const apiKeycap = await waitFor(() => screen.getByTestId('runtime-option-api'));
+    const claudeKeycap = screen.getByTestId('runtime-option-claude');
+    const geminiKeycap = screen.getByTestId('runtime-option-gemini');
+
+    expect(apiKeycap.getAttribute('data-hero')).toBe('1');
+    expect(apiKeycap.textContent).toContain('GPT-5');
+    expect(claudeKeycap.getAttribute('aria-selected')).toBe('true');
+    expect(claudeKeycap.textContent).toContain('Claude Sonnet 4.5');
+    expect(geminiKeycap.textContent).toContain('GPT-5');
   });
 });
