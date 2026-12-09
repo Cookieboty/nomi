@@ -38,18 +38,13 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const BlockedNotice: React.FC<{
   kind: CliKind;
   event: LocalAuthEvent;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onRetry }) => {
   const name = cliName(kind);
   const proxy = event.shellProxy;
-  let next: string;
-  if (proxy && event.useShellProxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-used', proxy);
-  } else if (proxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-off', proxy);
-  } else {
-    next = t('ui.chat-settings.login-blocked-no-proxy');
-  }
+  const next = proxy
+    ? t('ui.chat-settings.login-blocked-proxy-used', proxy)
+    : t('ui.chat-settings.login-blocked-no-proxy');
   return (
     <Notice tone="danger" data-testid="cli-local-auth-login-error" data-hint="network-blocked">
       <div className={styles.blocked}>
@@ -57,21 +52,10 @@ const BlockedNotice: React.FC<{
         <span>{t('ui.chat-settings.login-blocked-why')}</span>
         <span data-testid="cli-local-auth-login-blocked-next">{next}</span>
         <div className={ppStyles.inline}>
-          {proxy && !event.useShellProxy ? (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="cli-local-auth-login-use-proxy"
-              onClick={() => onRetry(true)}
-            >
-              {t('ui.chat-settings.login-blocked-use-proxy-and-retry')}
-            </Button>
-          ) : (
-            <Button size="sm" data-testid="cli-local-auth-login-retry" onClick={() => onRetry()}>
-              <Icon icon={RotateCw} size={13} />
-              {t('ui.mascot-theme.retry')}
-            </Button>
-          )}
+          <Button size="sm" data-testid="cli-local-auth-login-retry" onClick={onRetry}>
+            <Icon icon={RotateCw} size={13} />
+            {t('ui.mascot-theme.retry')}
+          </Button>
         </div>
         {event.message && <code className={styles.blockedRaw}>{event.message}</code>}
       </div>
@@ -83,7 +67,7 @@ const LocalAuthLoginDialog: React.FC<{
   kind: CliKind;
   event: LocalAuthEvent;
   onClose: () => void;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onClose, onRetry }) => {
   const name = cliName(kind);
   const busy = event.state === 'starting' || event.state === 'verifying';
@@ -275,14 +259,7 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
       });
   };
 
-  const retryLogin = async (useShellProxy?: boolean) => {
-    if (useShellProxy) {
-      try {
-        await cliAccountClient.setNetwork(true);
-      } catch (e) {
-        setErrorMsg(errorText(e));
-      }
-    }
+  const retryLogin = () => {
     startLogin();
   };
 
@@ -435,7 +412,7 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
               loginAttempt.current = null;
               setLogin(null);
             }}
-            onRetry={(useProxy) => void retryLogin(useProxy)}
+            onRetry={retryLogin}
           />
         </ModalHostContext.Provider>
       )}

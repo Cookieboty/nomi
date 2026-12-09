@@ -438,12 +438,11 @@ func runStatus(kind string, base *util.Obj, invocation CliInvocation) (string, b
 	env.Set("NO_COLOR", "1")
 	file, argv, verbatim := bin, args, false
 	if Platform() == "win32" && cmdBatExtRe.MatchString(bin) {
-		var ok bool
-		file, argv, ok = WindowsShimLaunch(bin, args, env)
-		if !ok {
+		launch := ResolveCliLaunch(bin, args, env, Platform(), UnwrapCmdDeps{})
+		if launch == nil {
 			return "", false
 		}
-		verbatim = true
+		file, argv, verbatim = launch.File, launch.Args, launch.Via == ViaCmdShim
 	}
 	outBytes, errBytes, err := nodeproc.ExecFile(file, argv, nodeproc.Options{Env: EnvSlice(env), Verbatim: verbatim, IgnoreStdin: true}, 6000*time.Millisecond, 64*1024)
 	stdout := nodeproc.DecodeChunk(outBytes)

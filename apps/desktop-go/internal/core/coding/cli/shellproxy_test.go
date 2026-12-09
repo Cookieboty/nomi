@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -68,17 +70,20 @@ func TestWithShellProxyRespectsExistingEnvAndSwitch(t *testing.T) {
 	}
 
 	if !UseShellProxy() {
-		t.Fatal("switch should default to on")
+		t.Fatal("auto proxy should always be on")
+	}
+	// Legacy cli-network.json with useShellProxy=false must no longer disable proxy injection.
+	if err := os.WriteFile(filepath.Join(dir, "cli-network.json"), []byte(`{"useShellProxy":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ConfigureShellProxy(dir, nil)
+	if !UseShellProxy() {
+		t.Fatal("legacy off file must be ignored")
 	}
 	if err := SetUseShellProxy(false); err != nil {
 		t.Fatal(err)
 	}
-	if WithShellProxy(util.NewObj()).Has("https_proxy") {
-		t.Fatal("switch off must not inject")
-	}
-	// 开关持久化
-	ConfigureShellProxy(dir, nil)
-	if UseShellProxy() {
-		t.Fatal("switch off should persist")
+	if !UseShellProxy() || WithShellProxy(util.NewObj()).Get("HTTPS_PROXY") != "http://127.0.0.1:7890" {
+		t.Fatal("proxy injection must remain enabled")
 	}
 }

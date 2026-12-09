@@ -13,9 +13,10 @@ import (
 
 const statusTimeoutMs = 15_000
 
-// RunStatusResult = { stdout, code }.
+// RunStatusResult = { stdout, stderr, code }.
 type RunStatusResult struct {
 	Stdout string
+	Stderr string
 	Code   *int
 }
 
@@ -47,11 +48,11 @@ func runStatus(kind string, args []string, env *util.Obj) *RunStatusResult {
 		panic(jsThrow("Error", err.Error()))
 	}
 	defer os.RemoveAll(cwd)
-	r, err := usage.RunLimited(bin, args, usage.RunOptions{Cwd: cwd, Env: env, TimeoutMs: statusTimeoutMs, MaxBytes: usage.StdoutLimit})
+	r, err := usage.RunLimited(bin, args, usage.RunOptions{Cwd: cwd, Env: env, TimeoutMs: statusTimeoutMs, MaxBytes: usage.StdoutLimit, CaptureStderr: true})
 	if err != nil {
 		return nil
 	}
-	return &RunStatusResult{Stdout: r.Stdout, Code: r.Code}
+	return &RunStatusResult{Stdout: r.Stdout, Stderr: r.Stderr, Code: r.Code}
 }
 
 func lower(s string) string { return util.JSLower(s) }
@@ -303,10 +304,11 @@ func ReadIdentity(kind string, accountDir *string, d IdentityDeps) *util.Obj {
 		if acct != nil {
 			return CodexIdentity(acct, d.WithAccountID)
 		}
-		r := run(kind, []string{"login", "status"}, env)
+		statusArgs := append(OfficialAccountArgs("codex", accountDir), "login", "status")
+		r := run(kind, statusArgs, env)
 		text := ""
 		if r != nil {
-			text = r.Stdout
+			text = r.Stdout + "\n" + r.Stderr
 		}
 		return util.NewObj("loggedIn", loggedInRe.MatchString(text) && !notLoggedInRe.MatchString(text))
 	case "grok":

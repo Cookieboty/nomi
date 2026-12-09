@@ -1,11 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -35,12 +33,14 @@ var proxyTriggerKeys = []string{
 var loopbackNoProxy = []string{"localhost", "127.0.0.1", "::1"}
 
 var (
-	proxyMu      sync.Mutex
-	shellProxy   map[string]string
-	proxyFile    string
-	useProxy     = true
-	proxyLoaded  bool
-	proxyChanged func()
+	proxyMu           sync.Mutex
+	shellProxy        map[string]string
+	systemProxyActive bool
+	systemProxyReader = readOSSystemProxy
+	systemProxyCache  map[string]string
+	systemProxyAt     time.Time
+	systemProxyTTL    = 5 * time.Second
+	proxyChanged      func()
 )
 
 // ParseShellEnv：取登录 shell 输出里 envStart..envEnd 之间 `env` 的代理变量（没有 = 空 map）。
@@ -67,58 +67,23 @@ func ParseShellEnv(out string) map[string]string {
 	return res
 }
 
-// ConfigureShellProxy：设置开关文件位置（userData/cli-network.json）并读入；onChanged 在开关变化后调用。
-func ConfigureShellProxy(userData string, onChanged func()) {
+// ConfigureShellProxy：保留兼容签名；代理自动检测现已始终开启，不再读取旧版开关文件。
+func ConfigureShellProxy(_ string, onChanged func()) {
 	proxyMu.Lock()
-	defer proxyMu.Unlock()
-	proxyFile = filepath.Join(userData, "cli-network.json")
 	proxyChanged = onChanged
-	proxyLoaded = false
-	loadProxySettingLocked()
-}
-
-func loadProxySettingLocked() {
-	if proxyLoaded {
-		return
-	}
-	proxyLoaded = true
-	useProxy = true
-	if proxyFile == "" {
-		return
-	}
-	b, err := os.ReadFile(proxyFile)
-	if err != nil {
-		return
-	}
-	var raw struct {
-		UseShellProxy *bool `json:"useShellProxy"`
-	}
-	if json.Unmarshal(b, &raw) == nil && raw.UseShellProxy != nil {
-		useProxy = *raw.UseShellProxy
-	}
-}
-
-// UseShellProxy：开关当前值（默认 true）。
-func UseShellProxy() bool {
-	proxyMu.Lock()
-	defer proxyMu.Unlock()
-	loadProxySettingLocked()
-	return useProxy
-}
-
-// SetUseShellProxy：改开关并保存。
-func SetUseShellProxy(on bool) error {
-	proxyMu.Lock()
-	loadProxySettingLocked()
-	useProxy = on
-	file, cb := proxyFile, proxyChanged
 	proxyMu.Unlock()
-	if file != "" {
-		b, _ := json.MarshalIndent(map[string]bool{"useShellProxy": on}, "", "  ")
-		if err := os.WriteFile(file, b, 0o600); err != nil {
-			return err
-		}
-	}
+}
+
+// UseShellProxy：始终返回 true（已移除前端开关，自动继承系统或终端代理）。
+func UseShellProxy() bool {
+	return true
+}
+
+// SetUseShellProxy：保留兼容签名；代理自动检测现已始终开启。
+func SetUseShellProxy(_ bool) error {
+	proxyMu.Lock()
+	cb := proxyChanged
+	proxyMu.Unlock()
 	if cb != nil {
 		cb()
 	}
@@ -130,14 +95,135 @@ func SetShellProxy(m map[string]string) {
 	proxyMu.Lock()
 	defer proxyMu.Unlock()
 	shellProxy = m
+	systemProxyActive = false
+	systemProxyCache = nil
+	systemProxyAt = time.Time{}
+}
+
+// EnableSystemProxyFallback：当登录 shell 未提供代理（例如 Windows GUI 启动或 macOS 未在 shell 中 export）时，
+// 允许按短 TTL 回退读取操作系统代理设置。
+func EnableSystemProxyFallback() {
+	proxyMu.Lock()
+	defer proxyMu.Unlock()
+	systemProxyActive = true
+	systemProxyCache = nil
+	systemProxyAt = time.Time{}
+}
+
+func hasProxyURL(m map[string]string) bool {
+	for _, k := range proxyTriggerKeys {
+		if strings.TrimSpace(m[k]) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func cloneProxyMap(m map[string]string) map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+func buildInjectedProxyMap(m map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, k := range ShellProxyKeys {
+		if k == "no_proxy" || k == "NO_PROXY" {
+			continue
+		}
+		if v := strings.TrimSpace(m[k]); v != "" {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	// Mirror case pairs so tools reading either lowercase or uppercase env vars receive the proxy.
+	for _, pair := range [][2]string{
+		{"http_proxy", "HTTP_PROXY"},
+		{"https_proxy", "HTTPS_PROXY"},
+		{"all_proxy", "ALL_PROXY"},
+	} {
+		lo, hi := pair[0], pair[1]
+		switch {
+		case out[lo] != "" && out[hi] == "":
+			out[hi] = out[lo]
+		case out[hi] != "" && out[lo] == "":
+			out[lo] = out[hi]
+		}
+	}
+	if out["http_proxy"] != "" && out["https_proxy"] == "" {
+		out["https_proxy"] = out["http_proxy"]
+		out["HTTPS_PROXY"] = out["http_proxy"]
+	}
+	if out["http_proxy"] == "" && out["https_proxy"] == "" {
+		mirrorAllProxyToHTTP(out)
+	}
+	return out
+}
+
+func setShellProxyNoURLOnly(m map[string]string) {
+	proxyMu.Lock()
+	defer proxyMu.Unlock()
+	shellProxy = cloneProxyMap(m)
+}
+
+func effectiveShellProxy() map[string]string {
+	proxyMu.Lock()
+	if hasProxyURL(shellProxy) {
+		m := cloneProxyMap(shellProxy)
+		proxyMu.Unlock()
+		return m
+	}
+	if !systemProxyActive || systemProxyReader == nil {
+		proxyMu.Unlock()
+		return nil
+	}
+	shellNoProxy := orDefault(strings.TrimSpace(shellProxy["no_proxy"]), strings.TrimSpace(shellProxy["NO_PROXY"]))
+	if !systemProxyAt.IsZero() && time.Since(systemProxyAt) < systemProxyTTL {
+		m := cloneProxyMap(systemProxyCache)
+		proxyMu.Unlock()
+		if len(m) > 0 && shellNoProxy != "" {
+			m["no_proxy"] = mergeNoProxy(orDefault(m["no_proxy"], m["NO_PROXY"]) + "," + shellNoProxy)
+			m["NO_PROXY"] = m["no_proxy"]
+		}
+		return m
+	}
+	reader := systemProxyReader
+	proxyMu.Unlock()
+
+	fresh := reader()
+
+	proxyMu.Lock()
+	if hasProxyURL(shellProxy) {
+		m := cloneProxyMap(shellProxy)
+		proxyMu.Unlock()
+		return m
+	}
+	if systemProxyActive {
+		systemProxyCache = cloneProxyMap(fresh)
+		systemProxyAt = time.Now()
+	}
+	shellNoProxy = orDefault(strings.TrimSpace(shellProxy["no_proxy"]), strings.TrimSpace(shellProxy["NO_PROXY"]))
+	proxyMu.Unlock()
+	out := cloneProxyMap(fresh)
+	if len(out) > 0 && shellNoProxy != "" {
+		out["no_proxy"] = mergeNoProxy(orDefault(out["no_proxy"], out["NO_PROXY"]) + "," + shellNoProxy)
+		out["NO_PROXY"] = out["no_proxy"]
+	}
+	return out
 }
 
 // DetectedShellProxy：终端里配置的代理地址（https 优先；没有 = ""），给界面显示。
 func DetectedShellProxy() string {
-	proxyMu.Lock()
-	defer proxyMu.Unlock()
+	m := effectiveShellProxy()
 	for _, k := range []string{"https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "http_proxy", "HTTP_PROXY"} {
-		if v := shellProxy[k]; v != "" {
+		if v := m[k]; v != "" {
 			return redactProxy(v)
 		}
 	}
@@ -159,14 +245,14 @@ func redactProxy(v string) string {
 	return scheme + "://" + rest
 }
 
-// WithShellProxy：开关打开、子进程环境里还没有代理时，加上终端里的代理变量，并保证本机地址不走代理。
+// WithShellProxy：子进程环境里还没有代理时，加上终端或系统代理变量，并保证本机地址不走代理。
 // 原地修改 env 并返回它。
 func WithShellProxy(env *util.Obj) *util.Obj {
-	proxyMu.Lock()
-	loadProxySettingLocked()
-	on, m := useProxy, shellProxy
-	proxyMu.Unlock()
-	if !on || len(m) == 0 || env == nil {
+	if env == nil {
+		return env
+	}
+	m := effectiveShellProxy()
+	if len(m) == 0 {
 		return env
 	}
 	for _, k := range proxyTriggerKeys {
@@ -174,15 +260,12 @@ func WithShellProxy(env *util.Obj) *util.Obj {
 			return env
 		}
 	}
-	added := false
-	for _, k := range ShellProxyKeys {
-		if v, ok := m[k]; ok && k != "no_proxy" && k != "NO_PROXY" {
-			env.Set(k, v)
-			added = true
-		}
-	}
-	if !added {
+	added := buildInjectedProxyMap(m)
+	if len(added) == 0 {
 		return env
+	}
+	for k, v := range added {
+		env.Set(k, v)
 	}
 	noProxy := strings.TrimSpace(envStr(env, "no_proxy"))
 	if noProxy == "" {
@@ -195,6 +278,23 @@ func WithShellProxy(env *util.Obj) *util.Obj {
 	env.Set("no_proxy", merged)
 	env.Set("NO_PROXY", merged)
 	return env
+}
+
+// EffectiveCliProxyEnv returns the proxy environment map resolved from the login shell or OS system proxy,
+// or nil if no proxy is configured.
+func EffectiveCliProxyEnv() map[string]string {
+	m := effectiveShellProxy()
+	if !hasProxyURL(m) {
+		return nil
+	}
+	out := buildInjectedProxyMap(m)
+	if len(out) == 0 {
+		return nil
+	}
+	merged := mergeNoProxy(orDefault(m["no_proxy"], m["NO_PROXY"]))
+	out["no_proxy"] = merged
+	out["NO_PROXY"] = merged
+	return out
 }
 
 func mergeNoProxy(cur string) string {

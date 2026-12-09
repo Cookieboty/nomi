@@ -194,17 +194,19 @@ describe('ProvidersPage', () => {
     },
   );
 
-  it('「沿用终端里的代理」只在「通用」里，各 agent 的官方账号里不再各放一份', async () => {
+  it('「沿用终端里的代理」配置项已移除，无论各 agent 还是「通用」都不再渲染', async () => {
     const calls = setup();
     localStorage.setItem('ai-chat:providerEndpoint', 'claude');
     const r = render(<ProvidersPage onOpenModels={() => undefined} />);
     await waitFor(() => r.getByTestId('cli-accounts-claude'));
     expect(r.queryByTestId('cli-network-shell-proxy')).toBeNull();
     fireEvent.click(r.getByTestId('providers-endpoint-general'));
-    const sw = await waitFor(() => r.getByTestId('cli-network-shell-proxy-switch'));
-    expect(r.getByTestId('cli-network-shell-proxy').textContent).toContain('http://127.0.0.1:7890');
-    fireEvent.click(sw);
-    await waitFor(() => expect(calls.some(([ch]) => ch === 'cliAccount.networkSet')).toBe(true));
+    await waitFor(() => r.getByTestId('providers-section-general'));
+    expect(r.queryByTestId('cli-network-shell-proxy')).toBeNull();
+    expect(r.queryByTestId('cli-network-shell-proxy-switch')).toBeNull();
+    expect(
+      calls.some(([ch]) => ch === 'cliAccount.networkGet' || ch === 'cliAccount.networkSet'),
+    ).toBe(false);
   });
 
   it('「监视与会话」：活跃会话超过 20 条时分页', async () => {
