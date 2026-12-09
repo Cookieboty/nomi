@@ -35,11 +35,11 @@ func TestChoiceReadyAndUnsupported(t *testing.T) {
 	if ready.Status != "ready" || ready.ID != "ext.echo" {
 		t.Fatalf("exec choice = %+v", ready)
 	}
-	unsupported := Choice(extagents.ExternalAgentDriver{
+	streamJSON := Choice(extagents.ExternalAgentDriver{
 		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON, Command: "x",
 	}, true)
-	if unsupported.Available || unsupported.Status != "unsupported-protocol" {
-		t.Fatalf("stream-json choice = %+v", unsupported)
+	if !streamJSON.Available || streamJSON.Status != "ready" {
+		t.Fatalf("stream-json choice = %+v", streamJSON)
 	}
 }
 
@@ -130,5 +130,62 @@ func TestHTTPRuntimeReturnsContent(t *testing.T) {
 	}
 	if text.String() != "from-http" {
 		t.Fatalf("text = %q", text.String())
+	}
+}
+
+func TestStreamJSONRuntimeDedupesAssistantSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "sj.sh")
+	body := "#!/bin/sh\ncat > \"$0.stdin\"\nprintf '%s\\n' '{\"type\":\"stream_event\",\"event\":{\"delta\":{\"type\":\"text_delta\",\"text\":\"hel\"}}}'\nprintf '%s\\n' '{\"type\":\"stream_event\",\"event\":{\"delta\":{\"type\":\"text_delta\",\"text\":\"lo\"}}}'\nprintf '%s\\n' '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}'\nprintf '%s\\n' '{\"type\":\"result\",\"result\":\"hello\"}'\n"
+	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := extagents.ExternalAgentDriver{
+		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON,
+		Command: script, TimeoutMs: 5000,
+	}
+	f := NewFactory(d,
+		func(string) (string, error) { return dir, nil },
+		func(string) string { return "" },
+		func(id, prompt, cwd string) (extagents.LaunchSpec, error) {
+			return extagents.LaunchSpec{Command: script, Env: os.Environ()}, nil
+		},
+	)
+	target, err := f.Target("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	done := make(chan struct{})
+	res := target.Runtime.Start(context.Background(), cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c1", AttemptID: "a1", Generation: 1},
+		NativeSessionID: "n1",
+		Plan:            cr.Plan{ID: "p1", Payload: "ping"},
+	}, func(ev cr.Event) error {
+		if ev.Kind == cr.EventStream && ev.Text != "" {
+			text.WriteString(ev.Text)
+		}
+		if ev.Kind == cr.EventCompleted || ev.Kind == cr.EventFailed {
+			close(done)
+		}
+		return nil
+	})
+	if res.Kind != cr.SubmitAccepted {
+		t.Fatalf("submit = %+v", res)
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timeout")
+	}
+	if text.String() != "hello" {
+		t.Fatalf("text = %q", text.String())
+	}
+	stdin, err := os.ReadFile(script + ".stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(stdin), "ping") || !strings.Contains(string(stdin), "\"type\":\"user\"") {
+		t.Fatalf("stdin = %s", stdin)
 	}
 }

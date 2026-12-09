@@ -14,7 +14,6 @@ import (
 
 var errExtNoProject = errors.New("external agent requires an existing selected project; no implicit home-directory access")
 
-
 // Registrar keeps managed mainchat factories aligned with enabled external drivers.
 type Registrar struct {
 	mu       sync.Mutex
@@ -78,12 +77,9 @@ func (reg *Registrar) registerLocked(backend string, d extagents.ExternalAgentDr
 	switch d.Protocol {
 	case extagents.ProtocolACP:
 		return reg.registerACP(backend, d)
-	case extagents.ProtocolExec, extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE:
+	case extagents.ProtocolExec, extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE, extagents.ProtocolStreamJSON:
 		f := NewFactory(d, reg.cwd, reg.checkCwd, reg.launch)
 		reg.registry.RegisterOwned(backend, f.Target, func(string) {})
-		return nil
-	case extagents.ProtocolStreamJSON:
-		// stream-json requires the Claude/Codex managed protocol stack; surface as unavailable choice only.
 		return nil
 	default:
 		return nil
@@ -150,11 +146,7 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 		c.Detail = d.Name
 	}
 	switch d.Protocol {
-	case extagents.ProtocolStreamJSON:
-		c.Status, c.Detail = "unsupported-protocol", "stream-json external drivers are not wired into managed chat yet; use an ACP wrapper"
-		c.Available = false
-		return c
-	case extagents.ProtocolACP, extagents.ProtocolExec:
+	case extagents.ProtocolACP, extagents.ProtocolExec, extagents.ProtocolStreamJSON:
 		if !hasProject {
 			c.Status, c.Detail = "no-project", "Attach a project folder before chatting through this external agent"
 			return c

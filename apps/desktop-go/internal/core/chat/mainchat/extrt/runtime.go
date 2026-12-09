@@ -1,4 +1,4 @@
-// Package extrt connects enabled external agent drivers (exec / HTTP) to managed main chat.
+// Package extrt connects enabled external agent drivers (exec / HTTP / stream-json) to managed main chat.
 // ACP drivers are registered through acprt with BackendID "ext.<id>" instead.
 package extrt
 
@@ -73,7 +73,7 @@ func (f *Factory) Target(convID string) (cr.Target, error) {
 		return cr.Target{}, errors.New("external agent driver disabled")
 	}
 	switch f.driver.Protocol {
-	case extagents.ProtocolExec, extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE:
+	case extagents.ProtocolExec, extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE, extagents.ProtocolStreamJSON:
 	default:
 		return cr.Target{}, fmt.Errorf("protocol %q is not handled by extrt", f.driver.Protocol)
 	}
@@ -177,6 +177,8 @@ func (r *runtime) Start(ctx context.Context, req cr.RuntimeRequest, accept func(
 			err = r.runExec(operation, req.Payload(), emitText)
 		case extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE:
 			err = r.runHTTP(operation, req.Payload(), emitText)
+		case extagents.ProtocolStreamJSON:
+			err = r.runStreamJSON(operation, req.Payload(), emitText)
 		default:
 			err = fmt.Errorf("unsupported protocol %q", r.f.driver.Protocol)
 		}
