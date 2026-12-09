@@ -121,7 +121,8 @@ describe('导入会话（ZIP）', () => {
     expect(upserted[0]).toMatchObject({ id: 'tab-9', backend: 'codex' });
     // 临时导入会话删掉，侧栏只剩标签那条
     expect(deleted).toEqual(['import_1']);
-    expect(switches).toEqual(['tab-9']);
+    // 切视图不归服务管：调用方拿返回的 id 走它们自己的打开路径
+    expect(switches).toEqual([]);
     expect(result).toEqual({ id: 'tab-9', backend: 'codex', tabId: 'tab-9' });
     // 文案随 i18n 加载状态变化，跟着同一个 t() 比
     expect(importedConversationNotice(result!)).toBe(t('ui.attachments.import-archive-cli-done'));
@@ -129,13 +130,12 @@ describe('导入会话（ZIP）', () => {
 
   it('nomi 归档：原样打开，不建标签', async () => {
     importArchive.mockResolvedValue({ ok: true, id: 'import_2', backend: 'nomi', messages: 2 });
-    const { store, switches, upserted } = fakeStore('import_2', messages);
+    const { store, upserted } = fakeStore('import_2', messages);
 
     const result = await importConversationArchive({ store });
 
     expect(createTab).not.toHaveBeenCalled();
     expect(upserted).toEqual([]);
-    expect(switches).toEqual(['import_2']);
     expect(result).toEqual({ id: 'import_2', backend: 'nomi' });
   });
 

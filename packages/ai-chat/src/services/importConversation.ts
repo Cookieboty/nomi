@@ -3,7 +3,7 @@
  *
  * - Nomi 归档：原样导入成一个 Nomi 会话；
  * - CLI 端点归档：导入后**建一个同端点的标签**，把归档里的历史灌进这个标签（标签消息 + 本机日志），
- *   会话 id 与标签 id 对齐（CLI 会话的惯例），打开就落在该端点视图，接着发消息即在该端点续聊。
+ *   会话挂在这个标签上（tabId），导完就落在该端点视图，接着发消息即在该端点续聊。
  *   导入时先落地的临时会话（`import_*`，附件都在它下面）在附件拷到标签后删掉，侧栏里只剩一条。
  *
  * 原生 sessionId 是本机的，不随归档走（归档里也不带）：续聊是该端点上的一个新原生会话，
@@ -22,7 +22,7 @@ import { toTabMessages } from './forkConversation';
 import { harnessClient, type HarnessBackend } from './harnessClient';
 
 export interface ImportedConversation {
-  /** 导入后的会话 id（CLI 归档是和标签 id 对齐的那个） */
+  /** 导入后的会话 id（调用方拿它打开） */
   id: string;
   backend: ConversationBackend;
   /** CLI 归档：接上历史的新标签 */
@@ -38,6 +38,9 @@ export interface ImportConversationOptions {
 /**
  * 选一个 zip 并导入。用户取消（没选文件）返回 null。
  * 失败直接抛错（调用方负责提示）。
+ *
+ * 不在这里切视图：打开与否、怎么打开（焦点面板 / 标签激活）交给调用方，
+ * 用返回的 id 走它们本来就有的打开路径。
  */
 export async function importConversationArchive(
   opts: ImportConversationOptions,
@@ -64,7 +67,6 @@ export async function importConversationArchive(
     harnessClient.available() &&
     (res.messages ?? 0) > 0;
   if (!toTab) {
-    opts.store.switchTo(importedId);
     notifyConversationsChanged();
     trace.end({ backend, tab: false });
     return { id: importedId, backend };
@@ -102,7 +104,6 @@ export async function importConversationArchive(
   });
   opts.store.delete(importedId);
   await opts.store.flush?.();
-  opts.store.switchTo(created.id);
   notifyConversationsChanged();
   trace.end({ backend, tab: true, messages: messages.length });
   return { id: created.id, backend, tabId: tab.id };
