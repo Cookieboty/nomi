@@ -121,6 +121,29 @@ export async function dispatchHookDryRun(
   return api.hooks.dispatch({ event, payload });
 }
 
+/** Run prompt lifecycle hooks around a system prompt string. Returns the (possibly mutated) text, or undefined when blocked. */
+export async function applyPromptHooks(text: string): Promise<string | undefined> {
+  if (!hasTransport()) return text;
+  try {
+    let payload: Record<string, string> = { text };
+    const before = await api.hooks.dispatch({ event: 'prompt:beforeBuild', payload });
+    if (before.blocked) {
+      log.warn('prompt:beforeBuild blocked', { reason: before.blockReason });
+      return undefined;
+    }
+    payload = before.payload ?? payload;
+    const after = await api.hooks.dispatch({ event: 'prompt:afterBuild', payload });
+    if (after.blocked) {
+      log.warn('prompt:afterBuild blocked', { reason: after.blockReason });
+      return undefined;
+    }
+    return after.payload?.text ?? payload.text ?? text;
+  } catch (err) {
+    log.warn('applyPromptHooks failed; using original prompt', { err: String(err) });
+    return text;
+  }
+}
+
 async function refreshHooks(): Promise<void> {
   if (!hasTransport()) return;
   const list = await api.hooks.list();

@@ -171,9 +171,13 @@ var builtinFiles = map[string][][2]string{
 }
 
 type Service struct {
-	d             Deps
-	mu            sync.Mutex
-	servers       []*McpServerEntry
+	d       Deps
+	mu      sync.Mutex
+	servers []*McpServerEntry
+	// pluginServers are MCP servers contributed by enabled plugins. They are listed
+	// and can be toggled, but they are never written into mcp.json.
+	pluginServers []*McpServerEntry
+	pluginEnabled map[string]bool
 	live          map[string]Live
 	oauth         map[string]*oauthSession
 	operations    map[string]*mcpOperation
@@ -394,7 +398,7 @@ func (s *Service) runtime() McpRuntime {
 func (s *Service) Start() {
 	s.mu.Lock()
 	ids := []string{}
-	for _, e := range s.servers {
+	for _, e := range s.allServersLocked() {
 		if e.Enabled {
 			ids = append(ids, e.ID)
 		}
@@ -427,7 +431,7 @@ func (s *Service) ListMcp() map[string]any {
 	defer s.mu.Unlock()
 	svc := s.runtime()
 	servers := []any{}
-	for _, e := range s.servers {
+	for _, e := range s.allServersLocked() {
 		l, ok := s.live[e.ID]
 		if !ok {
 			l = Live{Status: "off", Tools: []LiveTool{}}
@@ -472,6 +476,11 @@ func (s *Service) find(id string) *McpServerEntry {
 			return e
 		}
 	}
+	for _, e := range s.pluginServers {
+		if e.ID == id {
+			return e
+		}
+	}
 	return nil
 }
 
@@ -481,11 +490,18 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 	if id, _ := raw["id"].(string); id != "" {
 		prev = s.find(id)
 	}
+	if prev != nil && prev.Origin == "plugin" {
+		s.mu.Unlock()
+		return McpServerEntry{}, &McpConfigError{T("electron.common.invalid-configuration")}
+	}
 	taken := map[string]bool{}
 	for _, e := range s.servers {
 		if e != prev {
 			taken[e.ID] = true
 		}
+	}
+	for _, e := range s.pluginServers {
+		taken[e.ID] = true
 	}
 	in := map[string]any{}
 	if prev != nil {
@@ -568,6 +584,14 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 }
 
 func (s *Service) Remove(ctx context.Context, id string) bool {
+	s.mu.Lock()
+	if e := s.find(id); e != nil && e.Origin == "plugin" {
+		// Plugin servers are owned by the plugin. Removing them here would only
+		// hide them until the next plugin sync.
+		s.mu.Unlock()
+		return false
+	}
+	s.mu.Unlock()
 	s.Disconnect(ctx, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -598,7 +622,12 @@ func (s *Service) Toggle(ctx context.Context, id string, enabled bool) bool {
 		return false
 	}
 	e.Enabled = enabled
-	s.saveServers()
+	if e.Origin == "plugin" {
+		s.loadPluginEnabledLocked()[e.ID] = enabled
+		s.savePluginEnabledLocked()
+	} else {
+		s.saveServers()
+	}
 	s.mu.Unlock()
 	if enabled {
 		_, _ = s.Connect(ctx, id)

@@ -45,11 +45,14 @@ var mediaRules = map[string]mediaRule{
 
 // Service 管理工作台自由定制状态（SafeMode / CSS Snippets / 动态背景 / 布局预设与媒体库）。
 type Service struct {
-	mu       sync.Mutex
-	file     string
-	mediaDir string
-	state    State
-	emit     func(State)
+	mu                     sync.Mutex
+	file                   string
+	mediaDir               string
+	state                  State
+	emit                   func(State)
+	pluginLayouts          []LayoutPreset
+	pluginBackground       *BackgroundState
+	pluginBackgroundSource string
 }
 
 func New(userData string, emit func(State)) *Service {
@@ -76,7 +79,92 @@ func (s *Service) MediaDir() string { return s.mediaDir }
 func (s *Service) Get() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return cloneState(s.state)
+	return s.effectiveLocked()
+}
+
+func cloneBackground(bg BackgroundState) BackgroundState {
+	out := BackgroundState{
+		Enabled: bg.Enabled,
+		Layers:  append([]BackgroundLayer{}, bg.Layers...),
+		Scoped:  make([]ScopedBackground, len(bg.Scoped)),
+	}
+	for i, sc := range bg.Scoped {
+		scCopy := sc
+		scCopy.Layers = append([]BackgroundLayer{}, sc.Layers...)
+		out.Scoped[i] = scCopy
+	}
+	return out
+}
+
+func (s *Service) effectiveLocked() State {
+	st := cloneState(s.state)
+	if len(s.pluginLayouts) > 0 {
+		seen := map[string]bool{}
+		for _, p := range st.Layout.Presets {
+			seen[p.ID] = true
+		}
+		for _, p := range s.pluginLayouts {
+			if p.ID == "" || seen[p.ID] {
+				continue
+			}
+			seen[p.ID] = true
+			st.Layout.Presets = append(st.Layout.Presets, p)
+		}
+	}
+	activeOK := false
+	for _, p := range st.Layout.Presets {
+		if p.ID == st.Layout.ActivePresetID {
+			activeOK = true
+			break
+		}
+	}
+	if !activeOK && len(st.Layout.Presets) > 0 {
+		st.Layout.ActivePresetID = st.Layout.Presets[0].ID
+	}
+	if s.pluginBackground != nil {
+		st.Background = cloneBackground(*s.pluginBackground)
+	}
+	return st
+}
+
+// SetPluginWorkbench applies layout presets and optional background overlay from enabled plugins.
+// Plugin layout IDs should be unique (e.g. plugin.<id>.<preset>). Background overlay takes effect
+// immediately for Get()/UI; user SetBackground clears the overlay.
+func (s *Service) SetPluginWorkbench(layouts []LayoutPreset, background *BackgroundState, backgroundSource string) State {
+	s.mu.Lock()
+	s.pluginLayouts = append([]LayoutPreset{}, layouts...)
+	if background != nil {
+		bg := sanitizeBackground(*background)
+		s.pluginBackground = &bg
+		s.pluginBackgroundSource = strings.TrimSpace(backgroundSource)
+	} else {
+		s.pluginBackground = nil
+		s.pluginBackgroundSource = ""
+	}
+	// Layout activation is independent of whether the plugin also contributes a background.
+	// If the user is still on the built-in default layout, switch to the first plugin layout.
+	// If the active layout belonged to a plugin that is no longer enabled, fall back to default.
+	if strings.HasPrefix(s.state.Layout.ActivePresetID, "plugin.") {
+		still := false
+		for _, p := range layouts {
+			if p.ID == s.state.Layout.ActivePresetID {
+				still = true
+				break
+			}
+		}
+		if !still {
+			s.state.Layout.ActivePresetID = "default"
+			_ = s.persistLocked()
+		}
+	}
+	if len(layouts) > 0 && (s.state.Layout.ActivePresetID == "" || s.state.Layout.ActivePresetID == "default") {
+		s.state.Layout.ActivePresetID = layouts[0].ID
+		_ = s.persistLocked()
+	}
+	st := s.effectiveLocked()
+	s.mu.Unlock()
+	s.notify(st)
+	return st
 }
 
 func (s *Service) persistLocked() error {
@@ -92,7 +180,7 @@ func (s *Service) commitLocked() (State, error) {
 	if err := s.persistLocked(); err != nil {
 		return State{}, err
 	}
-	return cloneState(s.state), nil
+	return s.effectiveLocked(), nil
 }
 
 func (s *Service) notify(st State) {
@@ -160,7 +248,13 @@ func (s *Service) DeleteCssSnippet(id string) (State, error) {
 func (s *Service) SetBackground(bg BackgroundState) (State, error) {
 	s.mu.Lock()
 	s.state.Background = sanitizeBackground(bg)
+	// User explicitly set background — drop plugin overlay so the edit sticks.
+	s.pluginBackground = nil
+	s.pluginBackgroundSource = ""
 	st, err := s.commitLocked()
+	if err == nil {
+		st = s.effectiveLocked()
+	}
 	s.mu.Unlock()
 	if err == nil {
 		s.notify(st)

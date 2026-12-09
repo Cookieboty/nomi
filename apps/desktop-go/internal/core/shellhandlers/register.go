@@ -46,10 +46,10 @@ type Bundle struct {
 	ExtAgents    *extagents.Service
 	Hooks        *hooks.Service
 	Startup      *startup.Service
-	Onboarding *onboarding.Service
-	Locale     *i18n.Service
-	Config     *services.ConfigService
-	Settings   *settings.Store
+	Onboarding   *onboarding.Service
+	Locale       *i18n.Service
+	Config       *services.ConfigService
+	Settings     *settings.Store
 	// OnLocaleChange：界面语言变化后回调（= i18n.onChange，人设据此重算）
 	OnLocaleChange []func()
 	// OnStartupChange：启动偏好变化后回调（= startup.onChange，宿主据此显隐桌面角色）
@@ -64,6 +64,8 @@ type Bundle struct {
 	RuntimeListeners *RuntimeListeners
 	// ConvListeners：convstore 写入后的订阅表（供非托管 Nomi 会话同步到手机控制面）。
 	ConvListeners *ConversationListeners
+	// OnPluginSync：插件启用/禁用并同步贡献之后的订阅者（角色包、MCP 扩展等不在本 Bundle 里的服务）。
+	OnPluginSync []func()
 }
 
 func Install(d Deps) *Bundle {

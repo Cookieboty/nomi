@@ -65,14 +65,79 @@ export function packPluginDir(
   return { outPath: dest, sha256, bytes: zip.length };
 }
 
+const ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
+
+const USAGE = [
+  'Usage: nomi-plugin <init|validate|pack> <dir> [out.nomiplugin] [--id <plugin-id>]',
+  '',
+  '  init <dir> [--id <plugin-id>]   Create a starter plugin in <dir>.',
+  '                                  Without --id, the plugin id is derived from the directory name',
+  '                                  (falls back to studio.starter when it is not a valid id).',
+  '  validate <dir>                  Check manifest.json and contributed files.',
+  '  pack <dir> [out.nomiplugin]     Validate and pack <dir> into a .nomiplugin archive.',
+  '',
+].join('\n');
+
+/** Split argv into positionals and the --id value (supports --id=x and --id x). */
+export function parseCliArgs(argv: string[]): {
+  positionals: string[];
+  id?: string;
+  idFlagSeen: boolean;
+  unknownFlags: string[];
+} {
+  const positionals: string[] = [];
+  const unknownFlags: string[] = [];
+  let id: string | undefined;
+  let idFlagSeen = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === '--id') {
+      idFlagSeen = true;
+      const next = argv[i + 1];
+      // Only consume the next token as the id when it looks like one; otherwise it is the <dir>.
+      if (next !== undefined && ID_RE.test(next)) {
+        id = next;
+        i++;
+      }
+    } else if (arg.startsWith('--id=')) {
+      idFlagSeen = true;
+      id = arg.slice('--id='.length);
+    } else if (arg === '--help' || arg === '-h') {
+      positionals.unshift('help');
+    } else if (arg.startsWith('--')) {
+      unknownFlags.push(arg);
+    } else {
+      positionals.push(arg);
+    }
+  }
+  return { positionals, id, idFlagSeen, unknownFlags };
+}
+
+/** Default plugin id for init: the directory name when it is a valid id, otherwise studio.starter. */
+export function defaultPluginIdForDir(targetDir: string): string {
+  const base = path.basename(path.resolve(targetDir)).toLowerCase();
+  return ID_RE.test(base) ? base : 'studio.starter';
+}
+
 function runCli(argv: string[]): number {
-  const [cmd = 'help', dir = '.', third] = argv;
+  const { positionals, id, idFlagSeen, unknownFlags } = parseCliArgs(argv);
+  const [cmd = 'help', dir = '.', third] = positionals;
+  if (unknownFlags.length > 0) {
+    process.stderr.write(`Unknown option: ${unknownFlags.join(', ')}\n${USAGE}`);
+    return 1;
+  }
   if (cmd === 'init') {
-    const idFlagIdx = argv.indexOf('--id');
-    const pluginId =
-      idFlagIdx >= 0 && argv[idFlagIdx + 1] ? argv[idFlagIdx + 1]! : 'studio.starter';
+    if (idFlagSeen && (id === undefined || !ID_RE.test(id))) {
+      process.stderr.write(
+        id === undefined
+          ? `Missing value for --id\n`
+          : `Invalid --id "${id}": must match ${ID_RE}\n`,
+      );
+      return 1;
+    }
+    const pluginId = id ?? defaultPluginIdForDir(dir);
     const created = initPluginTemplate(dir, pluginId);
-    process.stdout.write(`Initialized plugin template in ${created}\n`);
+    process.stdout.write(`Initialized plugin template in ${created} (id=${pluginId})\n`);
     return 0;
   }
   if (cmd === 'validate') {
@@ -88,7 +153,7 @@ function runCli(argv: string[]): number {
     process.stdout.write(`Packed ${res.outPath} (${res.bytes} bytes, sha256=${res.sha256})\n`);
     return 0;
   }
-  process.stdout.write('Usage: nomi-plugin <init|validate|pack> <dir> [out.nomiplugin]\n');
+  process.stdout.write(USAGE);
   return 0;
 }
 

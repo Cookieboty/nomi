@@ -12,11 +12,17 @@ import {
   IconLeaf as Leaf,
   IconScale as Scale,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { NewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { api, hasTransport } from '../../services/api';
 import { notifyConversationsChanged } from '../../services/conversationStore';
+import {
+  getCustomAgents,
+  setActiveChatCustomAgent,
+  subscribeCustomAgents,
+  type CustomAgent,
+} from '../../services/customAgents';
 import {
   formatRunnerSummary,
   presetDisplayLabel,
@@ -87,6 +93,9 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   const [customizing, setCustomizing] = useState(false);
 
   const missing = (b: ConversationBackend) => isBackendMissing(b, bins, strictBins);
+  const customAgents = useSyncExternalStore(subscribeCustomAgents, getCustomAgents).filter(
+    (a) => a.enabled,
+  );
 
   const resolved = useMemo(() => {
     if (!customization) {
@@ -291,6 +300,30 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               <div className={styles.divider} role="separator" />
             </>
           )}
+          {customAgents.length > 0 && (
+            <>
+              <div className={styles.groupLabel} data-testid="new-chat-custom-agents">
+                {t('ui.models.new-chat-custom-agents')}
+              </div>
+              {customAgents.map((agent: CustomAgent) => (
+                <button
+                  key={agent.id}
+                  type="button"
+                  role="menuitem"
+                  className={styles.item}
+                  data-testid={`new-chat-custom-agent-${agent.id}`}
+                  onClick={() => {
+                    setActiveChatCustomAgent(agent.id);
+                    onPick('nomi');
+                  }}
+                >
+                  <span className={styles.name}>{agent.name}</span>
+                  <span className={styles.hint}>{agent.triggerPrefix ?? ''}</span>
+                </button>
+              ))}
+              <div className={styles.divider} role="separator" />
+            </>
+          )}
           {resolved.visible.map((b) => (
             <button
               key={b}
@@ -299,7 +332,10 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               className={styles.item}
               disabled={missing(b)}
               data-testid={itemTestId(b)}
-              onClick={() => onPick(b)}
+              onClick={() => {
+                setActiveChatCustomAgent(null);
+                onPick(b);
+              }}
             >
               <span className={styles.name}>
                 <EndpointIcon backend={b} size={16} decorative />

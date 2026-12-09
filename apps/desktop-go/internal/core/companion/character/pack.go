@@ -330,8 +330,12 @@ type Resolved struct {
 
 // Resolve = packResolve.resolveCharacterPack：userData → resources → 内置
 func Resolve(userDataPack, resourcesPack, builtinPack string) Resolved {
+	return resolvePacks([]struct{ src, root string }{{"userData", userDataPack}, {"resources", resourcesPack}}, builtinPack)
+}
+
+func resolvePacks(candidates []struct{ src, root string }, builtinPack string) Resolved {
 	skipped := false
-	for _, c := range []struct{ src, root string }{{"userData", userDataPack}, {"resources", resourcesPack}} {
+	for _, c := range candidates {
 		if c.root == "" || !exists(c.root, "manifest.json") {
 			continue
 		}
@@ -416,9 +420,12 @@ func (r Resolved) Snapshot() ActiveSnapshot {
 type Service struct {
 	mu                         sync.Mutex
 	userData, resources, built string
-	cur                        Resolved
-	builtinCache               *builtinEntry
-	listeners                  []func()
+	// pluginPack is an enabled plugin's character-pack directory. It is used only
+	// when the user has no overlay at userData/character-pack.
+	pluginPack   string
+	cur          Resolved
+	builtinCache *builtinEntry
+	listeners    []func()
 }
 
 type builtinEntry struct {
@@ -437,13 +444,33 @@ func (s *Service) Reload() {
 	if s.resources != "" {
 		res = filepath.Join(s.resources, "character-pack")
 	}
-	r := Resolve(filepath.Join(s.userData, "character-pack"), res, s.built)
+	s.mu.Lock()
+	pluginPack := s.pluginPack
+	s.mu.Unlock()
+	r := resolvePacks([]struct{ src, root string }{
+		{"userData", filepath.Join(s.userData, "character-pack")},
+		{"plugin", pluginPack},
+		{"resources", res},
+	}, s.built)
 	s.mu.Lock()
 	s.cur = r
 	ls := append([]func(){}, s.listeners...)
 	s.mu.Unlock()
 	for _, fn := range ls {
 		fn()
+	}
+}
+
+// SetPluginPack sets the character-pack directory contributed by enabled plugins.
+// An empty root clears it. The user overlay at userData/character-pack still wins.
+func (s *Service) SetPluginPack(root string) {
+	root = strings.TrimSpace(root)
+	s.mu.Lock()
+	changed := s.pluginPack != root
+	s.pluginPack = root
+	s.mu.Unlock()
+	if changed {
+		s.Reload()
 	}
 }
 

@@ -520,6 +520,9 @@ func (s *Service) Uninstall(id string) error {
 	return nil
 }
 
+// RootDir returns the plugins service root directory (userData/plugins).
+func (s *Service) RootDir() string { return s.root }
+
 // ResolveRoot 返回已启用插件在磁盘上的根目录，供 plugin:// 资产网关校验与读取。
 func (s *Service) ResolveRoot(id string) string {
 	s.mu.Lock()

@@ -29,7 +29,8 @@ func pluginError(err error) error {
 		errors.Is(err, plugins.ErrTooLarge),
 		errors.Is(err, plugins.ErrInvalidMarketplace),
 		errors.Is(err, plugins.ErrMarketplaceBlocked),
-		errors.Is(err, plugins.ErrChecksumMismatch):
+		errors.Is(err, plugins.ErrChecksumMismatch),
+		errors.Is(err, plugins.ErrChecksumRequired):
 		return &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
 	case errors.Is(err, plugins.ErrNotFound):
 		return &contract.Error{Code: "NOT_FOUND", Message: err.Error()}

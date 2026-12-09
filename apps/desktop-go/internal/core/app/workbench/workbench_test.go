@@ -107,3 +107,71 @@ func TestImportMediaFileAndResolve(t *testing.T) {
 		t.Fatalf("expected ErrUnsupportedMedia, got %v", err)
 	}
 }
+
+func TestSetPluginWorkbenchOverlay(t *testing.T) {
+	dir := t.TempDir()
+	svc := New(dir, nil)
+
+	pluginPreset := LayoutPreset{
+		ID: "plugin.pack.look.glass", Name: "Glass", MessageStyle: "card", Density: "compact",
+		GlassBlur: 12, SurfaceOpacity: 0.8, RadiusScale: 1, SidebarPosition: "left", ComposerPosition: "bottom",
+	}
+	bg := BackgroundState{
+		Enabled: true,
+		Layers: []BackgroundLayer{{
+			ID: "l1", Name: "Bg", Kind: "image", Enabled: true,
+			Src: "plugin://pack.look/backgrounds/media/bg.png",
+			Opacity: 1, Blur: 0, Speed: 1, PlaybackRate: 1,
+		}},
+	}
+	st := svc.SetPluginWorkbench([]LayoutPreset{pluginPreset}, &bg, "pack.look")
+	if !st.Background.Enabled || len(st.Background.Layers) != 1 {
+		t.Fatalf("expected plugin background overlay, got %+v", st.Background)
+	}
+	found := false
+	for _, p := range st.Layout.Presets {
+		if p.ID == pluginPreset.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("plugin layout missing: %+v", st.Layout.Presets)
+	}
+
+	// User set background clears overlay
+	st, err := svc.SetBackground(BackgroundState{Enabled: false, Layers: nil, Scoped: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Background.Enabled {
+		t.Fatalf("user background should clear plugin overlay: %+v", st.Background)
+	}
+
+	// Re-apply plugin overlay
+	st = svc.SetPluginWorkbench([]LayoutPreset{pluginPreset}, &bg, "pack.look")
+	if !st.Background.Enabled {
+		t.Fatal("plugin background should return after re-apply")
+	}
+	// Clear plugins
+	st = svc.SetPluginWorkbench(nil, nil, "")
+	if st.Background.Enabled {
+		t.Fatalf("clearing plugins should remove overlay: %+v", st.Background)
+	}
+}
+
+func TestSetPluginWorkbenchLayoutOnlyActivates(t *testing.T) {
+	dir := t.TempDir()
+	svc := New(dir, nil)
+	pluginPreset := LayoutPreset{
+		ID: "plugin.pack.layout.glass", Name: "Glass", MessageStyle: "card", Density: "compact",
+		GlassBlur: 12, SurfaceOpacity: 0.8, RadiusScale: 1, SidebarPosition: "left", ComposerPosition: "bottom",
+	}
+	st := svc.SetPluginWorkbench([]LayoutPreset{pluginPreset}, nil, "")
+	if st.Layout.ActivePresetID != pluginPreset.ID {
+		t.Fatalf("layout-only plugin should activate, got %q", st.Layout.ActivePresetID)
+	}
+	st = svc.SetPluginWorkbench(nil, nil, "")
+	if st.Layout.ActivePresetID != "default" {
+		t.Fatalf("disabling plugin layout should fall back to default, got %q", st.Layout.ActivePresetID)
+	}
+}

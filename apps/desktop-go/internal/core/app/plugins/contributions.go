@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path"
@@ -173,5 +174,253 @@ func (s *Service) ActiveHookAssets() []PluginHookAsset {
 			out = append(out, asset)
 		}
 	}
+	return out
+}
+
+// PluginThemeAsset is a theme JSON contributed by an enabled plugin.
+type PluginThemeAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+}
+
+// PluginBackgroundAsset is a workbench background definition contributed by an enabled plugin.
+// Media src values that point inside the plugin are rewritten to plugin:// URLs.
+type PluginBackgroundAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+}
+
+// PluginLayoutAsset is a workbench layout preset contributed by an enabled plugin.
+type PluginLayoutAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+}
+
+// PluginSkillAsset points at a skill directory (containing SKILL.md) inside an enabled plugin.
+type PluginSkillAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	AbsPath  string `json:"absPath"`
+	Name     string `json:"name"`
+}
+
+// PluginMcpAsset is an MCP server JSON contributed by an enabled plugin.
+type PluginMcpAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+	// Dir is the directory containing the MCP JSON file, for relative commands.
+	Dir string `json:"dir,omitempty"`
+}
+
+// PluginCharacterAsset points at a character-pack directory contributed by an enabled plugin.
+type PluginCharacterAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	AbsPath  string `json:"absPath"`
+}
+
+func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
+	var bg map[string]any
+	if err := json.Unmarshal(raw, &bg); err != nil {
+		return string(raw)
+	}
+	rewrite := func(list []any) {
+		for _, item := range list {
+			layer, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			src, _ := layer["src"].(string)
+			src = strings.TrimSpace(src)
+			if src == "" {
+				continue
+			}
+			if strings.HasPrefix(src, "plugin://") || strings.HasPrefix(src, "workbench-asset://") || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "data:") {
+				continue
+			}
+			if ValidateRelPath(src) != nil {
+				continue
+			}
+			clean := strings.TrimPrefix(path.Clean(src), "/")
+			layer["src"] = "plugin://" + pluginID + "/" + clean
+		}
+	}
+	if layers, ok := bg["layers"].([]any); ok {
+		rewrite(layers)
+	}
+	if scoped, ok := bg["scoped"].([]any); ok {
+		for _, item := range scoped {
+			sc, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			if layers, ok := sc["layers"].([]any); ok {
+				rewrite(layers)
+			}
+		}
+	}
+	out, err := json.Marshal(bg)
+	if err != nil {
+		return string(raw)
+	}
+	return string(out)
+}
+
+func (s *Service) walkEnabledContrib(need func(Manifest) bool, fn func(id, dir string, m Manifest)) {
+	ids := make([]string, 0, len(s.plugins))
+	for id, p := range s.plugins {
+		if p.Enabled && p.Error == "" && need(p.Manifest) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		p := s.plugins[id]
+		entry, ok := s.entries[id]
+		if !ok {
+			continue
+		}
+		fn(id, s.dirForEntry(entry), p.Manifest)
+	}
+}
+
+// ActiveThemeAssets returns theme JSON contributed by enabled plugins.
+func (s *Service) ActiveThemeAssets() []PluginThemeAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginThemeAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Themes) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.Themes {
+			_, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginThemeAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
+		}
+	})
+	return out
+}
+
+// ActiveBackgroundAssets returns background definitions contributed by enabled plugins.
+func (s *Service) ActiveBackgroundAssets() []PluginBackgroundAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginBackgroundAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Backgrounds) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.Backgrounds {
+			_, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginBackgroundAsset{
+				PluginID: id,
+				Entry:    rel,
+				RawJSON:  rewriteBackgroundPluginMedia(id, data),
+			})
+		}
+	})
+	return out
+}
+
+// ActiveLayoutAssets returns layout presets contributed by enabled plugins.
+func (s *Service) ActiveLayoutAssets() []PluginLayoutAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginLayoutAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Layouts) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.Layouts {
+			_, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginLayoutAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
+		}
+	})
+	return out
+}
+
+// ActiveSkillAssets returns skill directories contributed by enabled plugins.
+func (s *Service) ActiveSkillAssets() []PluginSkillAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginSkillAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Skills) > 0 }, func(id, dir string, m Manifest) {
+		baseAbs, err := filepath.Abs(dir)
+		if err != nil {
+			return
+		}
+		for _, rel := range m.Contributes.Skills {
+			if ValidateRelPath(rel) != nil {
+				continue
+			}
+			target := filepath.Join(baseAbs, filepath.FromSlash(rel))
+			if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+				continue
+			}
+			info, err := os.Stat(target)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(target, "SKILL.md")); err != nil {
+				continue
+			}
+			name := filepath.Base(target)
+			out = append(out, PluginSkillAsset{
+				PluginID: id,
+				Entry:    rel,
+				AbsPath:  target,
+				Name:     name,
+			})
+		}
+	})
+	return out
+}
+
+// ActiveMcpAssets returns MCP server JSON contributed by enabled plugins.
+func (s *Service) ActiveMcpAssets() []PluginMcpAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginMcpAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.McpServers) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.McpServers {
+			target, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginMcpAsset{PluginID: id, Entry: rel, RawJSON: string(data), Dir: filepath.Dir(target)})
+		}
+	})
+	return out
+}
+
+// ActiveCharacterAssets returns character-pack directories contributed by enabled plugins.
+func (s *Service) ActiveCharacterAssets() []PluginCharacterAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginCharacterAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Characters) > 0 }, func(id, dir string, m Manifest) {
+		baseAbs, err := filepath.Abs(dir)
+		if err != nil {
+			return
+		}
+		for _, rel := range m.Contributes.Characters {
+			if ValidateRelPath(rel) != nil {
+				continue
+			}
+			target := filepath.Join(baseAbs, filepath.FromSlash(rel))
+			if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+				continue
+			}
+			info, err := os.Stat(target)
+			if err != nil || !info.IsDir() {
+				continue
+			}
+			out = append(out, PluginCharacterAsset{PluginID: id, Entry: rel, AbsPath: target})
+		}
+	})
 	return out
 }

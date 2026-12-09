@@ -51,6 +51,24 @@ func TestHooksAndPluginSyncHandlers(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(devPlugin, "hooks", "prefix.json"), []byte(`{"id":"plugin-prefix","name":"Plugin Prefix","action":"prepend","value":"[PLUGIN] "}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(devPlugin, "layouts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(devPlugin, "backgrounds"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(devPlugin, "skills", "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "layouts", "preset-1.json"), []byte(`{"id":"glass","name":"Glass","messageStyle":"card","density":"compact","glassBlur":8,"surfaceOpacity":0.9,"radiusScale":1,"hideTitlebar":false,"hideSidebar":false,"hideRail":false,"hideSideWorkspace":false,"sidebarPosition":"left","composerPosition":"bottom","maxContentWidth":0}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "backgrounds", "background.json"), []byte(`{"enabled":true,"layers":[{"id":"l1","name":"G","kind":"gradient","enabled":true,"gradient":"linear-gradient(red,blue)","opacity":1,"blur":0,"speed":1,"interactive":false,"playbackRate":1}],"scoped":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "skills", "demo", "SKILL.md"), []byte("---\nname: demo\ndescription: d\n---\n\nBody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(devPlugin, "manifest.json"), []byte(`{
 		"schemaVersion":1,
 		"id":"sync.demo",
@@ -59,7 +77,10 @@ func TestHooksAndPluginSyncHandlers(t *testing.T) {
 		"contributes":{
 			"agents":[{"type":"custom","entry":"agents/custom.json"}],
 			"hooks":[{"event":"prompt:beforeBuild","runtime":"declarative","entry":"hooks/prefix.json"}],
-			"uiSlots":[{"slot":"workbench.widget","id":"card","title":"Card","entry":"slots/card.html"}]
+			"uiSlots":[{"slot":"workbench.widget","id":"card","title":"Card","entry":"slots/card.html"}],
+			"layouts":["layouts/preset-1.json"],
+			"backgrounds":["backgrounds/background.json"],
+			"skills":["skills/demo"]
 		}
 	}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,6 +111,23 @@ func TestHooksAndPluginSyncHandlers(t *testing.T) {
 	if _, ok := b.CustomAgents.Get("plugin-arch"); !ok {
 		t.Fatal("expected synced plugin custom agent in b.CustomAgents")
 	}
+	wb := b.Workbench.Get()
+	if !wb.Background.Enabled {
+		t.Fatalf("expected plugin background applied: %+v", wb.Background)
+	}
+	foundLayout := false
+	for _, p := range wb.Layout.Presets {
+		if p.ID == "plugin.sync.demo.glass" {
+			foundLayout = true
+		}
+	}
+	if !foundLayout {
+		t.Fatalf("expected plugin layout preset, got %+v", wb.Layout.Presets)
+	}
+	skillLink := filepath.Join(dir, "skills", "plugin.sync.demo.demo")
+	if _, err := os.Lstat(skillLink); err != nil {
+		t.Fatalf("expected skill symlink at %s: %v", skillLink, err)
+	}
 
 	res = callRouterRes(t, s, ch, `{"t":"req","id":"h1","kind":"call","name":"hooks.dispatch","input":{"event":"prompt:beforeBuild","payload":{"text":"hello"}}}`)
 	if res.T != "res" {
@@ -112,5 +150,72 @@ func TestHooksAndPluginSyncHandlers(t *testing.T) {
 	res = callRouterRes(t, s, ch, `{"t":"req","id":"h3","kind":"call","name":"hooks.delete","input":{"id":"user-log"}}`)
 	if res.T != "res" {
 		t.Fatalf("hooks.delete failed: %+v", res)
+	}
+}
+
+func TestPluginDisableClearsWorkbenchAndSkills(t *testing.T) {
+	dir := t.TempDir()
+	devPlugin := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(devPlugin, "layouts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(devPlugin, "backgrounds"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(devPlugin, "skills", "demo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "layouts", "preset-1.json"), []byte(`{"id":"glass","name":"Glass","messageStyle":"card","density":"compact","glassBlur":8,"surfaceOpacity":0.9,"radiusScale":1,"hideTitlebar":false,"hideSidebar":false,"hideRail":false,"hideSideWorkspace":false,"sidebarPosition":"left","composerPosition":"bottom","maxContentWidth":0}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "backgrounds", "background.json"), []byte(`{"enabled":true,"layers":[{"id":"l1","name":"G","kind":"gradient","enabled":true,"gradient":"linear-gradient(red,blue)","opacity":1,"blur":0,"speed":1,"interactive":false,"playbackRate":1}],"scoped":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "skills", "demo", "SKILL.md"), []byte("---\nname: demo\ndescription: d\n---\n\nBody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "manifest.json"), []byte(`{
+		"schemaVersion":1,"id":"edge.demo","version":"1.0.0","name":{"en":"Edge"},
+		"contributes":{
+			"layouts":["layouts/preset-1.json"],
+			"backgrounds":["backgrounds/background.json"],
+			"skills":["skills/demo"]
+		}
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := contract.NewRouter()
+	b := shellhandlers.Install(shellhandlers.Deps{UserData: dir, Router: r, SystemLangs: []string{"zh-CN"}})
+	procs.Install(r)
+	ch := make(chan contract.ServerFrame, 64)
+	s := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
+	defer s.Close()
+
+	mountReq, _ := json.Marshal(map[string]any{
+		"t": "req", "id": "m1", "kind": "call", "name": "plugins.mountDev",
+		"input": map[string]any{"dir": devPlugin},
+	})
+	res := callRouterRes(t, s, ch, string(mountReq))
+	if res.T != "res" {
+		t.Fatalf("mountDev failed: %+v", res)
+	}
+	skillLink := filepath.Join(dir, "skills", "plugin.edge.demo.demo")
+	if _, err := os.Lstat(skillLink); err != nil {
+		t.Fatalf("skill symlink missing: %v", err)
+	}
+	if !b.Workbench.Get().Background.Enabled {
+		t.Fatal("expected background enabled after mount")
+	}
+
+	res = callRouterRes(t, s, ch, `{"t":"req","id":"d1","kind":"call","name":"plugins.setEnabled","input":{"id":"edge.demo","enabled":false}}`)
+	if res.T != "res" {
+		t.Fatalf("setEnabled failed: %+v", res)
+	}
+	if b.Workbench.Get().Background.Enabled {
+		t.Fatal("background overlay should clear after disable")
+	}
+	if _, err := os.Lstat(skillLink); err == nil {
+		t.Fatal("skill symlink should be removed after disable")
 	}
 }

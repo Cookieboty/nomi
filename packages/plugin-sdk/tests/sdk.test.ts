@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { defaultPluginIdForDir, parseCliArgs } from '../src/cli';
 import { initPluginTemplate, packPluginDir, validatePluginDir } from '../src/index';
 
 const tmpDirs: string[] = [];
@@ -51,5 +52,32 @@ describe('@nomi-ai/plugin-sdk', () => {
     const report = validatePluginDir(dir);
     expect(report.valid).toBe(false);
     expect(report.issues.some((i) => i.message.includes('unsafe relative path'))).toBe(true);
+  });
+});
+
+describe('nomi-plugin CLI arguments', () => {
+  it('parses --id in both forms and keeps positionals', () => {
+    expect(parseCliArgs(['init', 'demo.pack', '--id', 'acme.demo'])).toMatchObject({
+      positionals: ['init', 'demo.pack'],
+      id: 'acme.demo',
+      idFlagSeen: true,
+    });
+    expect(parseCliArgs(['init', '--id=acme.demo', 'demo.pack'])).toMatchObject({
+      positionals: ['init', 'demo.pack'],
+      id: 'acme.demo',
+      idFlagSeen: true,
+    });
+    expect(parseCliArgs(['init', 'demo.pack', '--id'])).toMatchObject({
+      id: undefined,
+      idFlagSeen: true,
+    });
+    expect(parseCliArgs(['pack', 'demo.pack', '--wat']).unknownFlags).toEqual(['--wat']);
+  });
+
+  it('derives the default plugin id from the directory name when valid', () => {
+    expect(defaultPluginIdForDir('demo.safe.pack')).toBe('demo.safe.pack');
+    expect(defaultPluginIdForDir('/tmp/My-Plugin')).toBe('my-plugin');
+    expect(defaultPluginIdForDir('/tmp/a')).toBe('studio.starter');
+    expect(defaultPluginIdForDir('/tmp/插件')).toBe('studio.starter');
   });
 });

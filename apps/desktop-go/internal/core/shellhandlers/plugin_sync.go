@@ -2,9 +2,12 @@ package shellhandlers
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/theme"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/workbench"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
@@ -96,4 +99,176 @@ func syncPluginContributions(b *Bundle) {
 		}
 		b.Hooks.SetPluginHooks(hookList)
 	}
+
+	syncPluginWorkbench(b)
+	syncPluginThemes(b)
+	syncPluginSkills(b)
+	syncPluginMcpSidecar(b)
+	syncPluginCharacters(b)
+	for _, fn := range b.OnPluginSync {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+func syncPluginWorkbench(b *Bundle) {
+	if b.Workbench == nil {
+		return
+	}
+	layoutAssets := b.Plugins.ActiveLayoutAssets()
+	presets := make([]workbench.LayoutPreset, 0, len(layoutAssets))
+	for _, asset := range layoutAssets {
+		var preset workbench.LayoutPreset
+		if err := json.Unmarshal([]byte(asset.RawJSON), &preset); err != nil {
+			continue
+		}
+		orig := strings.TrimSpace(preset.ID)
+		if orig == "" {
+			orig = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+		}
+		preset.ID = "plugin." + asset.PluginID + "." + orig
+		if strings.TrimSpace(preset.Name) == "" {
+			preset.Name = preset.ID
+		}
+		presets = append(presets, preset)
+	}
+
+	bgAssets := b.Plugins.ActiveBackgroundAssets()
+	var bg *workbench.BackgroundState
+	bgSource := ""
+	if len(bgAssets) > 0 {
+		var parsed workbench.BackgroundState
+		if err := json.Unmarshal([]byte(bgAssets[0].RawJSON), &parsed); err == nil {
+			bg = &parsed
+			bgSource = bgAssets[0].PluginID
+		}
+	}
+	b.Workbench.SetPluginWorkbench(presets, bg, bgSource)
+}
+
+func syncPluginThemes(b *Bundle) {
+	if b.Theme == nil {
+		return
+	}
+	assets := b.Plugins.ActiveThemeAssets()
+	inputs := make([]theme.PluginThemeInput, 0, len(assets))
+	for _, a := range assets {
+		inputs = append(inputs, theme.PluginThemeInput{
+			PluginID: a.PluginID,
+			Entry:    a.Entry,
+			RawJSON:  a.RawJSON,
+		})
+	}
+	// Auto-apply the first plugin theme only when the user is still on the default built-in theme.
+	applyFirst := false
+	st := b.Theme.Get()
+	if st.Pref == theme.DefaultTheme || st.Pref == "" {
+		applyFirst = len(inputs) > 0
+	}
+	b.Theme.SetPluginThemes(inputs, applyFirst)
+}
+
+func pluginLinkName(pluginID, name string) string {
+	safePlugin := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			return r
+		default:
+			return '-'
+		}
+	}, strings.ToLower(pluginID))
+	safeName := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+			return r
+		default:
+			return '-'
+		}
+	}, strings.ToLower(name))
+	return "plugin." + safePlugin + "." + safeName
+}
+
+func syncPluginSkills(b *Bundle) {
+	// Plugin root is userData/plugins, so its parent is userData; skills live in userData/skills.
+	skillsRoot := filepath.Join(filepath.Dir(b.Plugins.RootDir()), "skills")
+	_ = os.MkdirAll(skillsRoot, 0o700)
+
+	wanted := map[string]string{}
+	for _, asset := range b.Plugins.ActiveSkillAssets() {
+		link := pluginLinkName(asset.PluginID, asset.Name)
+		wanted[link] = asset.AbsPath
+	}
+
+	entries, _ := os.ReadDir(skillsRoot)
+	for _, ent := range entries {
+		name := ent.Name()
+		if !strings.HasPrefix(name, "plugin.") {
+			continue
+		}
+		if _, ok := wanted[name]; ok {
+			continue
+		}
+		_ = os.Remove(filepath.Join(skillsRoot, name))
+	}
+	for name, target := range wanted {
+		linkPath := filepath.Join(skillsRoot, name)
+		if info, err := os.Lstat(linkPath); err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				if cur, err := os.Readlink(linkPath); err == nil && cur == target {
+					continue
+				}
+			}
+			_ = os.Remove(linkPath)
+		}
+		_ = os.Symlink(target, linkPath)
+	}
+}
+
+func syncPluginMcpSidecar(b *Bundle) {
+	// Persist enabled plugin MCP JSON into userData/extensions/plugin-mcp.json for the
+	// extensions service (or operators) to merge. Bundle does not own Extensions here.
+	dir := filepath.Join(filepath.Dir(b.Plugins.RootDir()), "extensions")
+	_ = os.MkdirAll(dir, 0o700)
+	assets := b.Plugins.ActiveMcpAssets()
+	type entry struct {
+		PluginID string          `json:"pluginId"`
+		Entry    string          `json:"entry"`
+		Config   json.RawMessage `json:"config"`
+	}
+	list := make([]entry, 0, len(assets))
+	for _, a := range assets {
+		list = append(list, entry{
+			PluginID: a.PluginID,
+			Entry:    a.Entry,
+			Config:   json.RawMessage(a.RawJSON),
+		})
+	}
+	raw, err := json.MarshalIndent(map[string]any{"servers": list}, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, "plugin-mcp.json"), raw, 0o600)
+}
+
+func syncPluginCharacters(b *Bundle) {
+	// Character packs are a single active overlay at userData/character-pack (not a multi-pack
+	// library). Persist a registry sidecar so pack directories are discoverable without replacing
+	// the live overlay; activation still requires an explicit user/companion switch later.
+	dir := filepath.Join(filepath.Dir(b.Plugins.RootDir()), "character-pack-plugins")
+	_ = os.MkdirAll(dir, 0o700)
+	type entry struct {
+		PluginID string `json:"pluginId"`
+		Entry    string `json:"entry"`
+		AbsPath  string `json:"absPath"`
+	}
+	list := make([]entry, 0)
+	for _, a := range b.Plugins.ActiveCharacterAssets() {
+		list = append(list, entry{PluginID: a.PluginID, Entry: a.Entry, AbsPath: a.AbsPath})
+	}
+	raw, err := json.MarshalIndent(map[string]any{"characters": list}, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, "registry.json"), raw, 0o600)
 }

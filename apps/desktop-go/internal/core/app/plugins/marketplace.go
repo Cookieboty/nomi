@@ -27,6 +27,7 @@ var (
 	ErrInvalidMarketplace = errors.New("plugins: invalid marketplace source")
 	ErrMarketplaceBlocked = errors.New("plugins: loopback marketplace URL blocked")
 	ErrChecksumMismatch   = errors.New("plugins: plugin sha256 checksum mismatch")
+	ErrChecksumRequired   = errors.New("plugins: marketplace plugin sha256 checksum is required")
 	marketplaceIDRe       = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 )
 
@@ -91,12 +92,125 @@ func isLoopbackHTTPURL(raw string) bool {
 	if err != nil {
 		return false
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	return isLoopbackHost(u.Hostname())
+}
+
+func isLoopbackHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0.0.0.0" {
 		return true
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
+}
+
+func isHexSha256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// isBlockedMarketplaceHost reports hosts that must never be fetched unless they are
+// loopback and the marketplace source explicitly set AllowLoopback.
+// Private, link-local, and multicast addresses are always blocked (SSRF guard).
+func isBlockedMarketplaceHost(host string, allowLoopback bool) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return true
+	}
+	if isLoopbackHost(host) {
+		return !allowLoopback
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		// Hostname that is not an IP literal: allow (DNS rebinding is out of scope here).
+		return false
+	}
+	if ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	return false
+}
+
+func isBlockedMarketplaceURL(raw string, allowLoopback bool) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return true
+	}
+	return isBlockedMarketplaceHost(u.Hostname(), allowLoopback)
+}
+
+func isBlockedMarketplaceIP(ip net.IP, allowLoopback bool) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() {
+		return !allowLoopback
+	}
+	return ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
+// marketplaceDialContext resolves the host and dials only an address that passed
+// the SSRF checks. Connecting to the checked IP (instead of re-resolving the name)
+// closes DNS rebinding between the check and the connection. TLS still uses the
+// original hostname as ServerName because http.Transport sets it from the request.
+func marketplaceDialContext(allowLoopback bool) func(context.Context, string, string) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		if ip := net.ParseIP(host); ip != nil {
+			if isBlockedMarketplaceIP(ip, allowLoopback) {
+				return nil, ErrMarketplaceBlocked
+			}
+			return dialer.DialContext(ctx, network, addr)
+		}
+		if isBlockedMarketplaceHost(host, allowLoopback) {
+			return nil, ErrMarketplaceBlocked
+		}
+		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		var last error = ErrMarketplaceBlocked
+		for _, ipa := range ips {
+			if isBlockedMarketplaceIP(ipa.IP, allowLoopback) {
+				continue
+			}
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ipa.IP.String(), port))
+			if err == nil {
+				return conn, nil
+			}
+			last = err
+		}
+		return nil, last
+	}
+}
+
+func newMarketplaceHTTPClient(allowLoopback bool, timeout time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = marketplaceDialContext(allowLoopback)
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("marketplace: too many redirects")
+			}
+			if isBlockedMarketplaceURL(req.URL.String(), allowLoopback) {
+				return ErrMarketplaceBlocked
+			}
+			return nil
+		},
+	}
 }
 
 func (s *Service) loadMarketplacesLocked() []MarketplaceSource {
@@ -186,16 +300,16 @@ func (s *Service) DeleteMarketplaceSource(id string) error {
 // MarketplaceCatalog fetches catalog entries across all enabled marketplace sources.
 func (s *Service) MarketplaceCatalog(ctx context.Context) ([]MarketplaceCatalogEntry, error) {
 	sources := s.MarketplaceSources()
-	client := &http.Client{Timeout: 10 * time.Second}
 	all := make([]MarketplaceCatalogEntry, 0)
 
 	for _, src := range sources {
 		if !src.Enabled {
 			continue
 		}
-		if isLoopbackHTTPURL(src.URL) && !src.AllowLoopback {
+		if isBlockedMarketplaceURL(src.URL, src.AllowLoopback) {
 			continue
 		}
+		client := newMarketplaceHTTPClient(src.AllowLoopback, 10*time.Second)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
 		if err != nil {
 			continue
@@ -231,6 +345,11 @@ func decodeCatalogPayload(body []byte, sourceID string) []MarketplaceCatalogEntr
 		if !IsValidID(item.ID) || strings.TrimSpace(item.DownloadURL) == "" {
 			continue
 		}
+		sha := strings.ToLower(strings.TrimSpace(item.Sha256))
+		if !isHexSha256(sha) {
+			continue
+		}
+		item.Sha256 = sha
 		item.SourceID = sourceID
 		out = append(out, item)
 	}
@@ -257,17 +376,29 @@ func (s *Service) InstallFromMarketplace(
 			break
 		}
 	}
-	if isLoopbackHTTPURL(u.String()) && !allowLoopback {
+	if isBlockedMarketplaceURL(u.String(), allowLoopback) {
 		return InstalledPlugin{}, ErrMarketplaceBlocked
+	}
+
+	expected := strings.ToLower(strings.TrimSpace(expectedSha256))
+	if !isHexSha256(expected) {
+		return InstalledPlugin{}, ErrChecksumRequired
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return InstalledPlugin{}, err
 	}
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := newMarketplaceHTTPClient(allowLoopback, 30*time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
+		if errors.Is(err, ErrMarketplaceBlocked) {
+			return InstalledPlugin{}, ErrMarketplaceBlocked
+		}
+		// http.Client wraps CheckRedirect errors
+		if strings.Contains(err.Error(), ErrMarketplaceBlocked.Error()) {
+			return InstalledPlugin{}, ErrMarketplaceBlocked
+		}
 		return InstalledPlugin{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -283,12 +414,10 @@ func (s *Service) InstallFromMarketplace(
 		return InstalledPlugin{}, ErrTooLarge
 	}
 
-	if expected := strings.ToLower(strings.TrimSpace(expectedSha256)); expected != "" {
-		sum := sha256.Sum256(raw)
-		actual := hex.EncodeToString(sum[:])
-		if actual != expected {
-			return InstalledPlugin{}, ErrChecksumMismatch
-		}
+	sum := sha256.Sum256(raw)
+	actual := hex.EncodeToString(sum[:])
+	if actual != expected {
+		return InstalledPlugin{}, ErrChecksumMismatch
 	}
 	return s.InstallData(raw)
 }

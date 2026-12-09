@@ -238,6 +238,7 @@ func (a *bootstrapApp) initDomains() {
 	}, mcpLog)
 	a.addCleanup(mcpSvc.Dispose)
 	a.b8.Ext.Attach(func() extensions.McpRuntime { return mcpbridge.ExtRuntime{S: mcpSvc} }, mcpbridge.ExtRegistry{R: a.toolRegistry})
+	a.wirePluginContributionConsumers()
 	// ChatFacade + AiContractRouter 的 ai.chat.*
 	chatFacade := facade.NewChat(facade.Deps{
 		LLM:   func() facade.Registry { return airouter.Routed{R: llmRegistry} },

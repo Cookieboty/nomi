@@ -13,7 +13,9 @@ import { chunkToTrace, chunkToUsage } from '../utils/chunkTrace';
 
 import { api, hasTransport } from './api';
 import { createConversationStore } from './conversationBoot';
+import { resolveCustomAgentSystemExtra } from './customAgents';
 import { buildProviderMessages, type ProviderMessage } from './history';
+import { applyPromptHooks } from './hooks';
 import { nomiContextTokensOverride, nomiLongContextOverride } from './longContext';
 import {
   rewindManagedConversation as rewindManaged,
@@ -110,7 +112,10 @@ export type SystemPromptGetter = () => Promise<string | undefined>;
 const systemPromptFromCore: SystemPromptGetter = async () => {
   try {
     if (!hasTransport()) return undefined;
-    return await api.persona.systemPrompt();
+    const base = (await api.persona.systemPrompt()) ?? '';
+    const hooked = await applyPromptHooks(base);
+    if (!hooked) return undefined;
+    return hooked;
   } catch (e) {
     log.warn('default system prompt unavailable', e);
     return undefined;
@@ -191,11 +196,20 @@ export class SdkIPCClient implements IPCClient {
   ) {
     const { systemPrompt } = await this.getConfig();
     // 没有自定义时每轮现取内核的默认系统提示（换角色包 / 换界面语言即时生效）；用户自填的原样保留（含清空）
-    const base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
-    const sys = [base, extra].filter((s) => s && s.trim()).join('\n\n');
+    let base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
+    // Custom prompts still go through lifecycle hooks; default path already applied them.
+    if (base !== undefined && systemPrompt !== undefined) {
+      base = await applyPromptHooks(base);
+    }
+    if (base === undefined && systemPrompt !== undefined) {
+      // Hook blocked the custom prompt — fall back to empty system section.
+      base = '';
+    }
+    const agent = await resolveCustomAgentSystemExtra(message);
+    const sys = [base, agent.extra, extra].filter((s) => s && s.trim()).join('\n\n');
     // 首屏 display 去掉了 steps：发送前按会话再取 full，提示缓存才对得上
     const sendHistory = await this.resolveSendHistory(history, conversationId);
-    return buildProviderMessages(sendHistory, message, sys, images, memory);
+    return buildProviderMessages(sendHistory, agent.message, sys, images, memory);
   }
 
   /**

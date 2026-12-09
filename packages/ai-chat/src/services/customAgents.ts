@@ -102,3 +102,65 @@ async function refreshCustomAgents(): Promise<void> {
   const list = await api.customAgents.list();
   emit(list);
 }
+
+let activeChatAgentId: string | null = null;
+
+export function setActiveChatCustomAgent(id: string | null): void {
+  activeChatAgentId = id && id.trim() ? id.trim() : null;
+}
+
+export function getActiveChatCustomAgentId(): string | null {
+  return activeChatAgentId;
+}
+
+export function getActiveChatCustomAgent(): CustomAgent | null {
+  if (!activeChatAgentId) return null;
+  return agents.find((a) => a.id === activeChatAgentId && a.enabled) ?? null;
+}
+
+export interface CustomAgentTriggerMatch {
+  agent: CustomAgent;
+  /** Message with the trigger prefix removed (trimmed). */
+  rest: string;
+}
+
+/** Match an enabled agent by triggerPrefix at the start of the user message. */
+export function matchCustomAgentTrigger(message: string): CustomAgentTriggerMatch | null {
+  const text = message ?? '';
+  const enabled = agents.filter((a) => a.enabled && a.triggerPrefix?.trim());
+  // Longer prefixes win to avoid ambiguity.
+  enabled.sort((a, b) => (b.triggerPrefix?.length ?? 0) - (a.triggerPrefix?.length ?? 0));
+  for (const agent of enabled) {
+    const prefix = agent.triggerPrefix!.trim();
+    if (text === prefix || text.startsWith(prefix + ' ') || text.startsWith(prefix + '\n')) {
+      return { agent, rest: text.slice(prefix.length).trimStart() };
+    }
+  }
+  return null;
+}
+
+/** Resolve extra system prompt text from active agent and/or trigger prefix. */
+export async function resolveCustomAgentSystemExtra(
+  message: string,
+): Promise<{ extra?: string; message: string }> {
+  const triggered = matchCustomAgentTrigger(message);
+  const agent = triggered?.agent ?? getActiveChatCustomAgent();
+  if (!agent) return { message };
+  try {
+    const rendered = await renderCustomAgentPrompt(agent.id, {
+      message: triggered?.rest ?? message,
+    });
+    return {
+      extra: rendered,
+      message: triggered ? triggered.rest : message,
+    };
+  } catch (err) {
+    log.warn('resolveCustomAgentSystemExtra failed', { err: String(err), id: agent.id });
+    return { message: triggered ? triggered.rest : message };
+  }
+}
+
+/** @internal test-only */
+export function __setCustomAgentsForTest(next: CustomAgent[]): void {
+  emit(next);
+}
