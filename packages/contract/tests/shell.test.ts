@@ -197,6 +197,25 @@ describe('shell · 过程表', () => {
       'mobileCp.confirmPair': 'mutation surfaces=chat|settings',
       'mobileCp.rejectPair': 'mutation surfaces=chat|settings',
       'mobileCp.revokeDevice': 'mutation surfaces=chat|settings',
+      'plugins.list': 'query',
+      'plugins.installData': 'mutation surfaces=chat|settings',
+      'plugins.installFile': 'mutation surfaces=chat|settings',
+      'plugins.mountDev': 'mutation surfaces=chat|settings',
+      'plugins.reload': 'mutation surfaces=chat|settings',
+      'plugins.setEnabled': 'mutation surfaces=chat|settings',
+      'plugins.setSettings': 'mutation surfaces=chat|settings',
+      'plugins.uninstall': 'mutation surfaces=chat|settings',
+      'plugins.exportBundle': 'mutation surfaces=chat|settings',
+      'workbench.get': 'query',
+      'workbench.setSafeMode': 'mutation surfaces=chat|settings',
+      'workbench.saveCssSnippet': 'mutation surfaces=chat|settings',
+      'workbench.deleteCssSnippet': 'mutation surfaces=chat|settings',
+      'workbench.setBackground': 'mutation surfaces=chat|settings',
+      'workbench.pickMedia': 'mutation surfaces=chat|settings',
+      'workbench.setLayout': 'mutation surfaces=chat|settings',
+      'workbench.saveLayoutPreset': 'mutation surfaces=chat|settings',
+      'workbench.deleteLayoutPreset': 'mutation surfaces=chat|settings',
+      'workbench.reset': 'mutation surfaces=chat|settings',
     });
   });
 
@@ -225,6 +244,8 @@ describe('shell · 过程表', () => {
       'sideTerminal.data',
       'sideTerminal.exit',
       'mobileCp.changed',
+      'plugins.changed',
+      'workbench.changed',
     ]);
   });
 
@@ -248,6 +269,8 @@ describe('shell · 过程表', () => {
       'browserWindow',
       'sideTerminal',
       'mobileCp',
+      'plugins',
+      'workbench',
     ]);
     for (const name of [...Object.keys(shellProcedures), ...Object.keys(shellEvents)]) {
       expect(ns.has(name.split('.')[0]!)).toBe(true);

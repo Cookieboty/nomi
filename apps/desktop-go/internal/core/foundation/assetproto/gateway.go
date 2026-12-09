@@ -42,6 +42,18 @@ func GatewayURL(raw string) string {
 
 // Middleware：把网关请求分发给 handlers[scheme]；未知 scheme 404（与未注册协议一致），其余放行
 func Middleware(handlers map[string]func(w http.ResponseWriter, rawURL string)) func(http.Handler) http.Handler {
+	reqHandlers := make(map[string]func(w http.ResponseWriter, r *http.Request, rawURL string), len(handlers))
+	for k, fn := range handlers {
+		hFn := fn
+		reqHandlers[k] = func(w http.ResponseWriter, _ *http.Request, rawURL string) {
+			hFn(w, rawURL)
+		}
+	}
+	return MiddlewareWithReq(reqHandlers)
+}
+
+// MiddlewareWithReq：支持透传 *http.Request（用于 Range / 条件请求），把网关请求分发给 handlers[scheme]
+func MiddlewareWithReq(handlers map[string]func(w http.ResponseWriter, r *http.Request, rawURL string)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			scheme, raw, ok := RawURLFromGateway(r)
@@ -54,7 +66,7 @@ func Middleware(handlers map[string]func(w http.ResponseWriter, rawURL string)) 
 				http.NotFound(w, r)
 				return
 			}
-			h(w, raw)
+			h(w, r, raw)
 		})
 	}
 }

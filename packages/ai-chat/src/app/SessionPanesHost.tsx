@@ -372,3 +372,7 @@ export function useFocusedSession(): FocusedSessionInfo {
   if (!ctx) throw new Error('useFocusedSession must be used within FocusedSessionProvider');
   return ctx;
 }
+
+export function useOptionalFocusedSession(): FocusedSessionInfo | null {
+  return useContext(FocusedSessionContext);
+}

@@ -1,0 +1,149 @@
+import { createLogger } from '@nomi-ai/ui';
+
+import { api, hasTransport } from './api';
+
+const log = createLogger('plugins');
+
+export type PluginTrustTier = 'safe' | 'sandboxed' | 'native';
+
+export interface PluginManifest {
+  schemaVersion: number;
+  id: string;
+  version: string;
+  name: Record<string, string>;
+  description?: Record<string, string>;
+  author?: string;
+  minNomiVersion?: string;
+  permissions?: string[];
+  settingsSchema?: Record<string, unknown>;
+  contributes?: {
+    themes?: string[];
+    styles?: string[];
+    backgrounds?: string[];
+    layouts?: string[];
+    characters?: string[];
+    agents?: Array<{ type: 'custom' | 'acp' | 'http'; entry: string }>;
+    skills?: string[];
+    mcpServers?: string[];
+    hooks?: Array<{ event: string; runtime: 'declarative' | 'wasm' | 'process'; entry: string }>;
+    uiSlots?: Array<{ slot: string; id: string; title: string; entry: string }>;
+  };
+}
+
+export interface PluginStyleAsset {
+  path: string;
+  code: string;
+}
+
+export interface InstalledPlugin {
+  id: string;
+  manifest: PluginManifest;
+  enabled: boolean;
+  tier: PluginTrustTier;
+  settings?: Record<string, unknown>;
+  devPath?: string;
+  installedAt: number;
+  error?: string;
+  resolvedStyles?: PluginStyleAsset[];
+}
+
+export interface PluginExportBundleInput {
+  id: string;
+  version: string;
+  name: Record<string, string>;
+  description?: Record<string, string>;
+  author?: string;
+  includeCssSnippetIds?: string[];
+  includeBackground?: boolean;
+  includeLayoutPresetIds?: string[];
+  includeCustomThemeIds?: string[];
+}
+
+let plugins: InstalledPlugin[] = [];
+const listeners = new Set<() => void>();
+
+function emit(next: InstalledPlugin[]): void {
+  plugins = next;
+  for (const fn of listeners) fn();
+}
+
+export function getInstalledPlugins(): InstalledPlugin[] {
+  return plugins;
+}
+
+export function subscribePlugins(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function initPlugins(): () => void {
+  if (!hasTransport()) return () => undefined;
+  void api.plugins
+    .list()
+    .then((list) => emit(list as InstalledPlugin[]))
+    .catch((err) => log.debug('plugins.list unavailable', err));
+  return api.on('plugins.changed', (list) => {
+    emit(list as InstalledPlugin[]);
+  });
+}
+
+export async function refreshPlugins(): Promise<InstalledPlugin[]> {
+  if (!hasTransport()) return plugins;
+  const list = (await api.plugins.list()) as InstalledPlugin[];
+  emit(list);
+  return list;
+}
+
+export async function installPluginFile(): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.installFile()) as InstalledPlugin | null;
+  await refreshPlugins();
+  return p;
+}
+
+export async function installPluginData(data: Uint8Array): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.installData({ data })) as InstalledPlugin;
+  await refreshPlugins();
+  return p;
+}
+
+export async function mountDevPlugin(dir?: string): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.mountDev(dir ? { dir } : {})) as InstalledPlugin | null;
+  await refreshPlugins();
+  return p;
+}
+
+export async function reloadPlugin(id: string): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.reload({ id })) as InstalledPlugin;
+  await refreshPlugins();
+  return p;
+}
+
+export async function setPluginEnabled(id: string, enabled: boolean): Promise<void> {
+  if (!hasTransport()) return;
+  await api.plugins.setEnabled({ id, enabled });
+  await refreshPlugins();
+}
+
+export async function setPluginSettings(
+  id: string,
+  settings: Record<string, unknown>,
+): Promise<void> {
+  if (!hasTransport()) return;
+  await api.plugins.setSettings({ id, settings });
+  await refreshPlugins();
+}
+
+export async function uninstallPlugin(id: string): Promise<void> {
+  if (!hasTransport()) return;
+  await api.plugins.uninstall({ id });
+  await refreshPlugins();
+}
+
+export async function exportPluginBundle(input: PluginExportBundleInput): Promise<string | null> {
+  if (!hasTransport()) return null;
+  return (await api.plugins.exportBundle(input)) as string | null;
+}

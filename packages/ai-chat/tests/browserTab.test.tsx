@@ -59,15 +59,13 @@ afterEach(() => {
 });
 
 describe('BrowserTab（原生浏览器窗口）& production CSP', () => {
-  it('allows http/https embeds in production APP_CSP while blocking non-web schemes', () => {
-    // 预览环境的 iframe 回退仍要能嵌 http(s)；生产走原生窗口，本来就不受这条限制
-    expect(APP_CSP['frame-src']).toEqual(['http:', 'https:']);
+  it('allows http/https/self/blob embeds in production APP_CSP while blocking file/data schemes', () => {
+    expect(APP_CSP['frame-src']).toEqual(["'self'", 'blob:', 'http:', 'https:']);
     const csp = appCspString();
-    expect(csp).toContain('frame-src http: https:');
+    expect(csp).toContain("frame-src 'self' blob: http: https:");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
-    expect(APP_CSP['frame-src']).not.toContain("'self'");
     expect(APP_CSP['frame-src']).not.toContain('file:');
     expect(APP_CSP['frame-src']).not.toContain('data:');
   });

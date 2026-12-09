@@ -724,6 +724,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     <aside
       className={`${styles.sidebar} ${collapsedOnly ? styles.collapsed : ''}`}
       data-testid="chat-sidebar"
+      data-nomi-part="sidebar"
       // 有胶囊才给会话列表让出顶部那一行（桌面端胶囊在顶栏里，这里就不让了）
       data-pill={pill ? '' : undefined}
       data-panel={collapsed || panelHidden ? undefined : 'open'} // 展开：与右边对话卡片拼成一张（App.css）

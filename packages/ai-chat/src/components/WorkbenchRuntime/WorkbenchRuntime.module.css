@@ -1,0 +1,16 @@
+.safeBanner {
+  position: fixed;
+  top: var(--cd-space-2);
+  right: var(--cd-space-4);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-1) var(--cd-space-3);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-warning-soft);
+  border: 1px solid var(--cd-color-warning-border);
+  color: var(--cd-color-text);
+  font-size: var(--cd-font-size-xs);
+  box-shadow: var(--cd-shadow-md);
+}

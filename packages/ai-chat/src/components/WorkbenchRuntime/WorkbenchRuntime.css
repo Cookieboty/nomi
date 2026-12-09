@@ -1,0 +1,72 @@
+/* 工作台自由布局与质感引擎（由 WorkbenchRuntime 挂载的 html[data-nomi-*] 与 --wb-* 驱动） */
+
+html[data-chat-bg='workbench'] .ai-chat-app {
+  isolation: auto;
+  background: transparent;
+}
+
+html[data-chat-bg='workbench'] .ai-chat-app::before {
+  display: none;
+}
+
+html[data-nomi-workbench='custom']:not([data-nomi-safe-mode='true'])
+  [data-nomi-part='workspace-card'] {
+  backdrop-filter: blur(var(--wb-glass-blur, 0px));
+  -webkit-backdrop-filter: blur(var(--wb-glass-blur, 0px));
+}
+
+html[data-nomi-workbench='custom']:not([data-nomi-safe-mode='true']) .ai-chat-app {
+  font-family: var(--wb-font-sans, var(--cd-font-sans));
+}
+
+html[data-nomi-workbench='custom']:not([data-nomi-safe-mode='true']) code,
+html[data-nomi-workbench='custom']:not([data-nomi-safe-mode='true']) pre {
+  font-family: var(--wb-font-mono, var(--cd-font-mono));
+}
+
+html[data-nomi-hide-titlebar='true']:not([data-nomi-safe-mode='true']) [data-nomi-part='titlebar'] {
+  display: none !important;
+}
+
+html[data-nomi-hide-sidebar='true']:not([data-nomi-safe-mode='true']) [data-nomi-part='sidebar'] {
+  display: none !important;
+}
+
+html[data-nomi-hide-side-workspace='true']:not([data-nomi-safe-mode='true'])
+  [data-nomi-part='side-workspace'],
+html[data-nomi-hide-side-workspace='true']:not([data-nomi-safe-mode='true'])
+  .center-changes-splitter {
+  display: none !important;
+}
+
+html[data-nomi-sidebar-pos='right']:not([data-nomi-safe-mode='true']) [data-nomi-part='workbench'] {
+  flex-direction: row-reverse;
+}
+
+html[data-nomi-composer-pos='floating']:not([data-nomi-safe-mode='true'])
+  [data-nomi-part='composer'] {
+  margin: 0 auto var(--cd-space-3);
+  max-width: min(780px, 92%);
+  width: 100%;
+  border-radius: var(--cd-radius-xl);
+  box-shadow: var(--cd-shadow-lg);
+}
+
+html[data-nomi-max-width='true']:not([data-nomi-safe-mode='true']) [data-nomi-part='panes'] {
+  max-width: var(--wb-max-width);
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
+
+html[data-nomi-density='compact']:not([data-nomi-safe-mode='true']) [data-nomi-part='workbench'] {
+  --cd-space-2: 6px;
+  --cd-space-3: 9px;
+  --cd-space-4: 12px;
+}
+
+html[data-nomi-density='spacious']:not([data-nomi-safe-mode='true']) [data-nomi-part='workbench'] {
+  --cd-space-2: 10px;
+  --cd-space-3: 15px;
+  --cd-space-4: 22px;
+}

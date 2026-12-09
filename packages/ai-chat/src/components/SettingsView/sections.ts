@@ -5,6 +5,7 @@ import { SETTINGS_ICONS } from '../AppIcons';
 /** 设置分区（纯数据，App 首屏也要用，不随设置页懒加载）。 */
 export type SettingsSection =
   | 'general'
+  | 'studio'
   | 'nomi'
   | 'ai'
   /** Computer Use：让 Nomi 和 agent 操作本机应用（执行器 agent-desktop） */
@@ -42,6 +43,13 @@ export const SETTINGS_SECTIONS: Array<{
     icon: SETTINGS_ICONS.general,
     label: 'ui.chat-settings.general',
     intro: 'ui.chat-settings.configure-nomi-s-basic-behavior-and-appearance',
+  },
+  {
+    id: 'studio',
+    icon: SETTINGS_ICONS.studio,
+    label: 'ui.chat-settings.workbench-studio',
+    intro: 'ui.chat-settings.workbench-studio-intro',
+    wide: true,
   },
   {
     id: 'nomi',
@@ -121,7 +129,7 @@ export const SETTINGS_SECTIONS: Array<{
  * 每个分区恰好出现一次，顺序与 SETTINGS_SECTIONS 一致。
  */
 export const SETTINGS_NAV_GROUPS: SettingsSection[][] = [
-  ['general', 'nomi'],
+  ['general', 'studio', 'nomi'],
   ['ai', 'usage', 'computer'],
   ['knowledge', 'ext', 'connections', 'privacy', 'experimental'],
   DEV ? ['about', 'debug'] : ['about'],
@@ -134,6 +142,12 @@ export const SECTION_TABS = {
     { id: 'shortcuts', label: 'ui.chat-settings.shortcuts' },
     { id: 'voice', label: 'ui.chat-settings.voice' },
     { id: 'notify', label: 'ui.mascot-theme.notifications-island' },
+  ],
+  studio: [
+    { id: 'layout', label: 'ui.chat-settings.workbench-tab-layout' },
+    { id: 'backgrounds', label: 'ui.chat-settings.workbench-tab-backgrounds' },
+    { id: 'css', label: 'ui.chat-settings.workbench-tab-css' },
+    { id: 'plugins', label: 'ui.chat-settings.workbench-tab-plugins' },
   ],
   nomi: [
     // 权限与委派合在一个标签下（Nomi 自己做事要不要先问你、派给 agent 怎么派）
@@ -177,6 +191,7 @@ export const SECTION_TABS = {
 
 type TabsOf<S extends keyof typeof SECTION_TABS> = (typeof SECTION_TABS)[S][number]['id'];
 export type GeneralTab = TabsOf<'general'>;
+export type StudioTab = TabsOf<'studio'>;
 export type NomiTab = TabsOf<'nomi'>;
 export type AiTab = TabsOf<'ai'>;
 export type UsageTab = TabsOf<'usage'>;
@@ -186,7 +201,7 @@ export type ComputerTab = TabsOf<'computer'>;
 
 /** 深链接可指定的标签（属于上面有标签页的分区之一；旧 models 分区的 local 现在也是 ai 的标签）。 */
 export type SettingsTab =
-  GeneralTab | NomiTab | AiTab | UsageTab | KnowledgeTab | PrivacyTab | ComputerTab;
+  GeneralTab | StudioTab | NomiTab | AiTab | UsageTab | KnowledgeTab | PrivacyTab | ComputerTab;
 
 /** 将旧设置分区名（models / coding）及旧 usage 标签归一化。 */
 export function normalizeSettingsTarget(

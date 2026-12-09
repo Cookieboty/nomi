@@ -844,7 +844,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   });
 
   return (
-    <div ref={containerRef} className={styles.messageInputContainer}>
+    <div ref={containerRef} className={styles.messageInputContainer} data-nomi-part="composer">
       {chatError && (
         <ErrorHint
           error={chatError}

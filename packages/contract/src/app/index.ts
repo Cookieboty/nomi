@@ -170,7 +170,12 @@ export const APP_LARGE_RESULT_PROCEDURES = [
 ] as const satisfies readonly (keyof AppContract['procedures'])[];
 
 /** 视图里要换址的本应用协议（内核给的资源地址用的自定义协议） */
-export const HOST_ASSET_SCHEMES = ['chat-asset', 'character-pack'] as const;
+export const HOST_ASSET_SCHEMES = [
+  'chat-asset',
+  'character-pack',
+  'plugin',
+  'workbench-asset',
+] as const;
 /** Go 宿主的资产服务器网关前缀（与 Go `assetproto.GatewayURL` 一致，见 docs D-B10-5） */
 export const HOST_ASSET_GATEWAY_PREFIX = '/__scheme/';
 

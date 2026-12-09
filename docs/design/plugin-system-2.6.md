@@ -1,0 +1,60 @@
+# Nomi 2.6.0 统一插件与工作台深度定制架构
+
+本文档定义 Nomi 2.6.0 引入的**统一插件内核（`.nomiplugin`）**、**不受约束的工作台外观与动态背景引擎**，以及面向 **Agents A+B+C** 的全周期扩展体系。
+
+## 1. 核心设计原则
+
+1. **统一打包格式（`.nomiplugin`）**：普通用户从「工作台定制工坊」导出的一键套装与开发者编写的全栈插件使用同一套目录结构与 `manifest.json` 规范（zip 打包，后缀 `.nomiplugin`）。
+2. **分级信任（Tiered Trust）**：
+   - `safe`（Tier 0 · 纯资产）：Theme Tokens、静态/视频/内置 Shader 背景、Layout 预设、角色包、Custom Agent 预设、Skills。零代码执行，静态校验即生效。
+   - `sandboxed`（Tier 1 · 沙箱扩展）：自定义 CSS Snippets、HTML/Canvas/GLSL 动态背景、UI 插槽（`iframe`）、WASM Hook（`wazero`）、MCP 工具。运行在 CSP / iframe / WASM 沙箱内，隔离宿主 DOM 与密钥存储。
+   - `native`（Tier 2 · 本机原生）：外部 CLI / ACP Agent 子进程、本机命令 Hook、后台常驻 Service。必须经过显式权限确认，并强制套用 `CheckCliWorkspace`、`ScrubSecretEnv` 与系统级沙箱（Seatbelt / `bwrap` / `procbox`）。
+3. **安全红线**：
+   - 任何插件永远拿不到宿主 WebSocket 的 `dangerous` 控制令牌或系统钥匙串密钥。
+   - 沙箱 HTML 背景与 UI 插件通过 `plugin://` 或 `workbench-asset://` 加载，服务端响应强制带 `X-Content-Type-Options: nosniff`，HTML 页面强制注入 `Content-Security-Policy: default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'none';`，阻断网络外泄。
+   - **Safe Mode 熔断**：支持环境变量 `NOMI_SAFE_MODE=1`、快捷键 `Ctrl/Cmd+Shift+Alt+0` 及设置开关一键禁用全部自定义 CSS、动态背景与 UI 插件，保证工作台随时可恢复。
+
+---
+
+## 2. `.nomiplugin` 包规范（Schema v1）
+
+```text
+my-workbench-pack.nomiplugin (zip)
+├── manifest.json          # 插件元数据、权限声明、settingsSchema、contributes 入口
+├── themes/*.json          # 主题包定义
+├── styles/*.css           # CSS Snippets（注入工作台样式层）
+├── backgrounds/*          # 背景媒体、GLSL Shader、HTML 场景
+├── layouts/*.json         # 工作台布局预设
+├── characters/*/          # 角色包（沿用 @nomi-ai/character-contract）
+├── agents/*               # Custom Agent 预设 / 声明式 ACP & HTTP Driver
+├── skills/*/SKILL.md      # 技能指令
+├── mcp/*.json             # MCP Server 配置
+├── hooks/*                # 声明式规则 / WASM / 子进程 Hook
+└── ui/*                   # 沙箱 UI 插槽前端页面
+```
+
+### `manifest.json` 字段说明
+
+| 字段             | 必填 | 说明                                                                                                                                                 |
+| ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`  | 是   | 固定 `1`                                                                                                                                             |
+| `id`             | 是   | 唯一插件 ID，正则 `^[a-z0-9][a-z0-9._-]{1,63}$`                                                                                                      |
+| `version`        | 是   | 语义化版本号（如 `1.0.0`）                                                                                                                           |
+| `name`           | 是   | 多语言显示名 `{ "zh": "...", "en": "..." }`                                                                                                          |
+| `description`    | 否   | 多语言简介                                                                                                                                           |
+| `author`         | 否   | 作者名称                                                                                                                                             |
+| `minNomiVersion` | 否   | 最低兼容的 Nomi 版本                                                                                                                                 |
+| `permissions`    | 否   | 权限声明列表，如 `ui:css`、`ui:slots`、`background:sandbox-html`、`agent:define`、`cli:spawn`、`hooks:wasm`、`hooks:process`、`network:hosts:<host>` |
+| `settingsSchema` | 否   | JSON Schema（object properties），前端自动渲染配置表单（Valves 模式）                                                                                |
+| `contributes`    | 否   | 贡献点清单：`themes`、`styles`、`backgrounds`、`layouts`、`characters`、`agents`、`skills`、`mcpServers`、`hooks`、`uiSlots`                         |
+
+---
+
+## 3. 分期实施路线
+
+| 阶段                    | 范围                                | 核心落点                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Phase 1（本里程碑）** | 统一插件内核 + 不受约束的工作台定制 | `assetproto`（`plugin://`、`workbench-asset://`）、`internal/core/app/plugins`、`internal/core/app/workbench`、`shell.*` 契约与 handlers、前端 `WorkbenchRuntime`（语义锚点 `data-nomi-part` + 自定义 CSS + 布局引擎 + Safe Mode）、多层动态背景合成器（图/视频/WebGL Shader/HTML 沙箱 + 作用域绑定）、「工作台定制」Studio UI 与 `.nomiplugin` 导入/导出/开发目录热挂载 |
+| **Phase 2**             | Agents A + B 深度定制               | `Custom Workbench Agents`（可视化人设/模型路由/工具/MCP/记忆策略 + 团队委派）；声明式外部 `ACP / CLI / HTTP Agent Driver` 加载器（自动接网关 `nomi-tab-` 与沙箱）                                                                                                                                                                                                        |
+| **Phase 3**             | Agents C + UI 插槽生态              | `internal/core/hooks`（声明式规则 + `wazero` WASM + 外部进程）打通 Provider / Filter / Tool Hook / Evaluator；10+ 沙箱 UI Slots 与 `workbench.canvas` 全屏自定义画布                                                                                                                                                                                                     |
+| **Phase 4**             | 开发者工具链与开放市场              | `@nomi-ai/plugin-sdk` + CLI 热重载；去中心化 Marketplace（官方源 + 第三方源 + 权限审计 + 版本更新）                                                                                                                                                                                                                                                                      |

@@ -231,6 +231,7 @@ export const AppTitleBar: React.FC<{
       ref={bar}
       className="app-titlebar"
       data-testid="app-titlebar"
+      data-nomi-part="titlebar"
       data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}
       data-files={filesOpen || undefined}
       data-center={centerOpen || undefined}

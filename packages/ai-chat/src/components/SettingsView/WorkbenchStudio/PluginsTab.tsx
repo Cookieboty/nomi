@@ -1,0 +1,312 @@
+import {
+  Badge,
+  Button,
+  Icon,
+  IconButton,
+  Input,
+  Select,
+  SettingRow,
+  SettingsGroup,
+  Switch,
+  t,
+  useLocale,
+} from '@nomi-ai/ui';
+import {
+  IconFolderCode,
+  IconPackageExport,
+  IconRefresh,
+  IconTrash,
+  IconUpload,
+} from '@tabler/icons-react';
+import React, { useState, useSyncExternalStore } from 'react';
+
+import {
+  exportPluginBundle,
+  getInstalledPlugins,
+  installPluginData,
+  installPluginFile,
+  mountDevPlugin,
+  reloadPlugin,
+  setPluginEnabled,
+  setPluginSettings,
+  subscribePlugins,
+  uninstallPlugin,
+  type InstalledPlugin,
+} from '../../../services/plugins';
+import type { WorkbenchState } from '../../../services/workbench';
+import { confirmDialog } from '../../ConfirmDialog';
+
+import styles from './WorkbenchStudioSection.module.css';
+
+interface Props {
+  wb: WorkbenchState;
+}
+
+interface ValveProperty {
+  type?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  enum?: string[];
+}
+
+export const PluginsTab: React.FC<Props> = ({ wb }) => {
+  const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const locale = useLocale();
+  const [dragOver, setDragOver] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [exportId, setExportId] = useState('studio.my-workbench');
+  const [exportName, setExportName] = useState('My Custom Workbench');
+  const [exportAuthor, setExportAuthor] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
+
+  const localizedName = (p: InstalledPlugin) => {
+    const lang = locale.startsWith('zh') ? 'zh' : 'en';
+    return p.manifest.name[lang] || p.manifest.name.en || p.manifest.name.zh || p.id;
+  };
+
+  const handleInstallFile = async () => {
+    setErrorMsg('');
+    try {
+      await installPluginFile();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleMountDev = async () => {
+    setErrorMsg('');
+    try {
+      await mountDevPlugin();
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    setErrorMsg('');
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      await installPluginData(buf);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleUninstall = async (p: InstalledPlugin) => {
+    const ok = await confirmDialog({
+      message: t('ui.chat-settings.plugin-uninstall-confirm', localizedName(p)),
+      danger: true,
+    });
+    if (ok) await uninstallPlugin(p.id);
+  };
+
+  const handleExport = async () => {
+    setErrorMsg('');
+    setExportSuccess('');
+    try {
+      const saved = await exportPluginBundle({
+        id: exportId.trim(),
+        version: '1.0.0',
+        name: { zh: exportName.trim(), en: exportName.trim() },
+        ...(exportAuthor.trim() ? { author: exportAuthor.trim() } : {}),
+        includeCssSnippetIds: wb.cssSnippets.map((s) => s.id),
+        includeBackground: wb.background.enabled,
+        includeLayoutPresetIds: [wb.layout.activePresetId],
+      });
+      if (saved) setExportSuccess(saved);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const renderValves = (p: InstalledPlugin) => {
+    const schema = p.manifest.settingsSchema as
+      { properties?: Record<string, ValveProperty> } | undefined;
+    const props = schema?.properties;
+    if (!props || Object.keys(props).length === 0) return null;
+    const curSettings = p.settings ?? {};
+    const updateVal = (key: string, val: unknown) => {
+      void setPluginSettings(p.id, { ...curSettings, [key]: val });
+    };
+
+    return (
+      <div className={styles.valvesBox}>
+        {Object.entries(props).map(([key, prop]) => {
+          const val = curSettings[key] ?? prop.default;
+          const label = prop.title || key;
+          if (prop.type === 'boolean') {
+            return (
+              <SettingRow key={key} title={label} description={prop.description}>
+                <Switch
+                  checked={Boolean(val)}
+                  onChange={(c) => updateVal(key, c)}
+                  aria-label={label}
+                />
+              </SettingRow>
+            );
+          }
+          if (Array.isArray(prop.enum) && prop.enum.length > 0) {
+            return (
+              <SettingRow key={key} title={label} description={prop.description}>
+                <Select
+                  size="sm"
+                  aria-label={label}
+                  value={String(val ?? prop.enum[0])}
+                  options={prop.enum.map((o) => ({ value: o, label: o }))}
+                  onChange={(e) => updateVal(key, e.target.value)}
+                />
+              </SettingRow>
+            );
+          }
+          return (
+            <SettingRow key={key} title={label} description={prop.description}>
+              <Input
+                size="sm"
+                type={prop.type === 'number' || prop.type === 'integer' ? 'number' : 'text'}
+                value={val !== undefined ? String(val) : ''}
+                aria-label={label}
+                onChange={(e) =>
+                  updateVal(
+                    key,
+                    prop.type === 'number' || prop.type === 'integer'
+                      ? Number(e.target.value)
+                      : e.target.value,
+                  )
+                }
+              />
+            </SettingRow>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div className={styles.cardList}>
+      <div className={styles.toolbar}>
+        <div className={styles.rowGroup}>
+          <Button size="sm" variant="primary" onClick={() => void handleInstallFile()}>
+            <Icon icon={IconUpload} size={14} />
+            {t('ui.chat-settings.plugin-install-file')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => void handleMountDev()}>
+            <Icon icon={IconFolderCode} size={14} />
+            {t('ui.chat-settings.plugin-mount-dev')}
+          </Button>
+        </div>
+      </div>
+
+      <div
+        className={`${styles.dropzone} ${dragOver ? styles.dropzoneActive : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => void handleDrop(e)}
+      >
+        {t('ui.chat-settings.plugin-drop-hint')}
+      </div>
+
+      {errorMsg ? <p className={styles.errorText}>{errorMsg}</p> : null}
+
+      {plugins.map((p) => (
+        <div key={p.id} className={styles.card} data-testid={`plugin-card-${p.id}`}>
+          <div className={styles.cardHeader}>
+            <div>
+              <div className={styles.cardTitle}>
+                <span>{localizedName(p)}</span>
+                <Badge
+                  tone={
+                    p.tier === 'native' ? 'warning' : p.tier === 'sandboxed' ? 'accent' : 'success'
+                  }
+                >
+                  {p.tier}
+                </Badge>
+                {p.devPath ? <Badge tone="neutral">dev</Badge> : null}
+              </div>
+              <div className={styles.cardSub}>
+                {p.id} · v{p.manifest.version}
+                {p.manifest.author ? ` · ${p.manifest.author}` : ''}
+              </div>
+            </div>
+            <div className={styles.rowGroup}>
+              <Switch
+                checked={p.enabled}
+                onChange={(en) => void setPluginEnabled(p.id, en)}
+                aria-label={t('ui.chat-settings.plugin-enable')}
+              />
+              <IconButton
+                icon={<Icon icon={IconRefresh} size={14} />}
+                label={t('ui.chat-settings.plugin-reload')}
+                size="sm"
+                onClick={() => void reloadPlugin(p.id)}
+              />
+              <IconButton
+                icon={<Icon icon={IconTrash} size={14} />}
+                label={t('ui.foundation.delete')}
+                size="sm"
+                onClick={() => void handleUninstall(p)}
+              />
+            </div>
+          </div>
+
+          {p.error ? <p className={styles.errorText}>{p.error}</p> : null}
+
+          {p.manifest.permissions?.length ? (
+            <div className={styles.permList}>
+              {p.manifest.permissions.map((perm) => (
+                <Badge key={perm} tone="neutral">
+                  {perm}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+
+          {renderValves(p)}
+        </div>
+      ))}
+
+      <SettingsGroup title={t('ui.chat-settings.plugin-export-bundle')}>
+        <SettingRow title={t('ui.chat-settings.plugin-export-id')}>
+          <Input
+            size="sm"
+            value={exportId}
+            aria-label={t('ui.chat-settings.plugin-export-id')}
+            onChange={(e) => setExportId(e.target.value)}
+          />
+        </SettingRow>
+        <SettingRow title={t('ui.chat-settings.plugin-export-name')}>
+          <Input
+            size="sm"
+            value={exportName}
+            aria-label={t('ui.chat-settings.plugin-export-name')}
+            onChange={(e) => setExportName(e.target.value)}
+          />
+        </SettingRow>
+        <SettingRow title={t('ui.chat-settings.plugin-export-author')}>
+          <Input
+            size="sm"
+            value={exportAuthor}
+            aria-label={t('ui.chat-settings.plugin-export-author')}
+            onChange={(e) => setExportAuthor(e.target.value)}
+          />
+        </SettingRow>
+        <SettingRow
+          title={t('ui.chat-settings.plugin-export-action')}
+          description={exportSuccess || t('ui.chat-settings.plugin-export-desc')}
+        >
+          <Button size="sm" variant="primary" onClick={() => void handleExport()}>
+            <Icon icon={IconPackageExport} size={14} />
+            {t('ui.chat-settings.plugin-export-button')}
+          </Button>
+        </SettingRow>
+      </SettingsGroup>
+    </div>
+  );
+};

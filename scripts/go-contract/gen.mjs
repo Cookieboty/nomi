@@ -5,7 +5,7 @@
  * 用法：pnpm --filter @nomi-ai/contract build && node scripts/go-contract/gen.mjs [--check]
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -301,7 +301,7 @@ for (const [f, body] of Object.entries(files)) {
   if (f.endsWith('.go')) {
     writeFileSync(p + '.tmp', body);
     content = execFileSync('gofmt', [p + '.tmp'], { maxBuffer: 32 * 1024 * 1024 }).toString();
-    execFileSync('rm', [p + '.tmp']);
+    unlinkSync(p + '.tmp');
   }
   const old = existsSync(p) ? readFileSync(p, 'utf8') : '';
   if (old !== content) {

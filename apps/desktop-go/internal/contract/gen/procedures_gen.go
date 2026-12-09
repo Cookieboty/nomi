@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 585：mutation 422 / query 158 / stream 5
+// 合计 604：mutation 439 / query 160 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -440,6 +440,15 @@ var Procedures = []Procedure{
 	{Name: "onboarding.setProfile", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "persona.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "persona.systemPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "plugins.exportBundle", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.installData", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.installFile", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "plugins.mountDev", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.setEnabled", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.uninstall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "project.create", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "project.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "project.remove", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -598,6 +607,16 @@ var Procedures = []Procedure{
 	{Name: "window.quit", Kind: "mutation", Dangerous: false, Surfaces: []string{"mascot"}},
 	{Name: "window.setAlwaysOnTop", Kind: "mutation", Dangerous: false, Surfaces: []string{"mascot"}},
 	{Name: "window.setPosition", Kind: "mutation", Dangerous: false, Surfaces: []string{"mascot"}},
+	{Name: "workbench.deleteCssSnippet", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.deleteLayoutPreset", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.get", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "workbench.pickMedia", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.reset", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.saveCssSnippet", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.saveLayoutPreset", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.setBackground", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.setLayout", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "workbench.setSafeMode", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "workspace.checkpointRestore", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "workspace.checkpointStatus", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 }
@@ -678,6 +697,7 @@ var Events = []string{
 	"onboarding.profileChanged",
 	"onboarding.show",
 	"persona.changed",
+	"plugins.changed",
 	"project.changed",
 	"providerLink.changed",
 	"providers.changed",
@@ -706,6 +726,7 @@ var Events = []string{
 	"voice.progress",
 	"window.mouseEnter",
 	"window.mouseLeave",
+	"workbench.changed",
 }
 
 // Errors 是契约声明的业务错误码
@@ -1140,6 +1161,15 @@ var ProcOnboardingReopen = CallSpec[OnboardingReopenInputT, OnboardingReopenOutp
 var ProcOnboardingSetProfile = CallSpec[OnboardingSetProfileInputT, OnboardingSetProfileOutputT]{Name: "onboarding.setProfile"}
 var ProcPersonaGet = CallSpec[PersonaGetInputT, PersonaGetOutputT]{Name: "persona.get"}
 var ProcPersonaSystemPrompt = CallSpec[PersonaSystemPromptInputT, PersonaSystemPromptOutputT]{Name: "persona.systemPrompt"}
+var ProcPluginsExportBundle = CallSpec[PluginsExportBundleInputT, PluginsExportBundleOutputT]{Name: "plugins.exportBundle"}
+var ProcPluginsInstallData = CallSpec[PluginsInstallDataInputT, PluginsInstallDataOutputT]{Name: "plugins.installData"}
+var ProcPluginsInstallFile = CallSpec[PluginsInstallFileInputT, PluginsInstallFileOutputT]{Name: "plugins.installFile"}
+var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
+var ProcPluginsMountDev = CallSpec[PluginsMountDevInputT, PluginsMountDevOutputT]{Name: "plugins.mountDev"}
+var ProcPluginsReload = CallSpec[PluginsReloadInputT, PluginsReloadOutputT]{Name: "plugins.reload"}
+var ProcPluginsSetEnabled = CallSpec[PluginsSetEnabledInputT, PluginsSetEnabledOutputT]{Name: "plugins.setEnabled"}
+var ProcPluginsSetSettings = CallSpec[PluginsSetSettingsInputT, PluginsSetSettingsOutputT]{Name: "plugins.setSettings"}
+var ProcPluginsUninstall = CallSpec[PluginsUninstallInputT, PluginsUninstallOutputT]{Name: "plugins.uninstall"}
 var ProcProjectCreate = CallSpec[ProjectCreateInputT, ProjectCreateOutputT]{Name: "project.create"}
 var ProcProjectList = CallSpec[ProjectListInputT, ProjectListOutputT]{Name: "project.list"}
 var ProcProjectRemove = CallSpec[ProjectRemoveInputT, ProjectRemoveOutputT]{Name: "project.remove"}
@@ -1298,6 +1328,16 @@ var ProcWindowPlatform = CallSpec[WindowPlatformInputT, WindowPlatformOutputT]{N
 var ProcWindowQuit = CallSpec[WindowQuitInputT, WindowQuitOutputT]{Name: "window.quit"}
 var ProcWindowSetAlwaysOnTop = CallSpec[WindowSetAlwaysOnTopInputT, WindowSetAlwaysOnTopOutputT]{Name: "window.setAlwaysOnTop"}
 var ProcWindowSetPosition = CallSpec[WindowSetPositionInputT, WindowSetPositionOutputT]{Name: "window.setPosition"}
+var ProcWorkbenchDeleteCssSnippet = CallSpec[WorkbenchDeleteCssSnippetInputT, WorkbenchDeleteCssSnippetOutputT]{Name: "workbench.deleteCssSnippet"}
+var ProcWorkbenchDeleteLayoutPreset = CallSpec[WorkbenchDeleteLayoutPresetInputT, WorkbenchDeleteLayoutPresetOutputT]{Name: "workbench.deleteLayoutPreset"}
+var ProcWorkbenchGet = CallSpec[WorkbenchGetInputT, WorkbenchGetOutputT]{Name: "workbench.get"}
+var ProcWorkbenchPickMedia = CallSpec[WorkbenchPickMediaInputT, WorkbenchPickMediaOutputT]{Name: "workbench.pickMedia"}
+var ProcWorkbenchReset = CallSpec[WorkbenchResetInputT, WorkbenchResetOutputT]{Name: "workbench.reset"}
+var ProcWorkbenchSaveCssSnippet = CallSpec[WorkbenchSaveCssSnippetInputT, WorkbenchSaveCssSnippetOutputT]{Name: "workbench.saveCssSnippet"}
+var ProcWorkbenchSaveLayoutPreset = CallSpec[WorkbenchSaveLayoutPresetInputT, WorkbenchSaveLayoutPresetOutputT]{Name: "workbench.saveLayoutPreset"}
+var ProcWorkbenchSetBackground = CallSpec[WorkbenchSetBackgroundInputT, WorkbenchSetBackgroundOutputT]{Name: "workbench.setBackground"}
+var ProcWorkbenchSetLayout = CallSpec[WorkbenchSetLayoutInputT, WorkbenchSetLayoutOutputT]{Name: "workbench.setLayout"}
+var ProcWorkbenchSetSafeMode = CallSpec[WorkbenchSetSafeModeInputT, WorkbenchSetSafeModeOutputT]{Name: "workbench.setSafeMode"}
 var ProcWorkspaceCheckpointRestore = CallSpec[WorkspaceCheckpointRestoreInputT, WorkspaceCheckpointRestoreOutputT]{Name: "workspace.checkpointRestore"}
 var ProcWorkspaceCheckpointStatus = CallSpec[WorkspaceCheckpointStatusInputT, WorkspaceCheckpointStatusOutputT]{Name: "workspace.checkpointStatus"}
 
@@ -1728,6 +1768,15 @@ var SpecNames = map[string]string{
 	"ProcOnboardingSetProfile":             "onboarding.setProfile",
 	"ProcPersonaGet":                       "persona.get",
 	"ProcPersonaSystemPrompt":              "persona.systemPrompt",
+	"ProcPluginsExportBundle":              "plugins.exportBundle",
+	"ProcPluginsInstallData":               "plugins.installData",
+	"ProcPluginsInstallFile":               "plugins.installFile",
+	"ProcPluginsList":                      "plugins.list",
+	"ProcPluginsMountDev":                  "plugins.mountDev",
+	"ProcPluginsReload":                    "plugins.reload",
+	"ProcPluginsSetEnabled":                "plugins.setEnabled",
+	"ProcPluginsSetSettings":               "plugins.setSettings",
+	"ProcPluginsUninstall":                 "plugins.uninstall",
 	"ProcProjectCreate":                    "project.create",
 	"ProcProjectList":                      "project.list",
 	"ProcProjectRemove":                    "project.remove",
@@ -1886,6 +1935,16 @@ var SpecNames = map[string]string{
 	"ProcWindowQuit":                       "window.quit",
 	"ProcWindowSetAlwaysOnTop":             "window.setAlwaysOnTop",
 	"ProcWindowSetPosition":                "window.setPosition",
+	"ProcWorkbenchDeleteCssSnippet":        "workbench.deleteCssSnippet",
+	"ProcWorkbenchDeleteLayoutPreset":      "workbench.deleteLayoutPreset",
+	"ProcWorkbenchGet":                     "workbench.get",
+	"ProcWorkbenchPickMedia":               "workbench.pickMedia",
+	"ProcWorkbenchReset":                   "workbench.reset",
+	"ProcWorkbenchSaveCssSnippet":          "workbench.saveCssSnippet",
+	"ProcWorkbenchSaveLayoutPreset":        "workbench.saveLayoutPreset",
+	"ProcWorkbenchSetBackground":           "workbench.setBackground",
+	"ProcWorkbenchSetLayout":               "workbench.setLayout",
+	"ProcWorkbenchSetSafeMode":             "workbench.setSafeMode",
 	"ProcWorkspaceCheckpointRestore":       "workspace.checkpointRestore",
 	"ProcWorkspaceCheckpointStatus":        "workspace.checkpointStatus",
 }

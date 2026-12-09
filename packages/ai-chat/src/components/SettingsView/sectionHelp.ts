@@ -13,6 +13,7 @@ import {
   IconFolderLock as FolderLock,
   IconGauge as Gauge,
   IconStack2 as Layers,
+  IconPalette as Palette,
   IconPlug as Plug,
   IconReceipt as ReceiptText,
   IconShield as Shield,
@@ -39,6 +40,28 @@ export const SECTION_HELP: Record<
   Exclude<SettingsSection, 'general' | 'about' | 'debug'>,
   HelpItem[]
 > = {
+  studio: [
+    {
+      icon: Palette,
+      title: 'ui.chat-settings.workbench-tab-layout',
+      desc: 'ui.chat-settings.workbench-studio-intro',
+    },
+    {
+      icon: Layers,
+      title: 'ui.chat-settings.workbench-tab-backgrounds',
+      desc: 'ui.chat-settings.workbench-bg-enable-desc',
+    },
+    {
+      icon: SquareTerminal,
+      title: 'ui.chat-settings.workbench-tab-css',
+      desc: 'ui.chat-settings.workbench-css-hint',
+    },
+    {
+      icon: FEATURE_ICONS.ext,
+      title: 'ui.chat-settings.workbench-tab-plugins',
+      desc: 'ui.chat-settings.plugin-export-desc',
+    },
+  ],
   nomi: [
     {
       icon: Shield,

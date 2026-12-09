@@ -1,0 +1,1 @@
+export { WorkbenchStudioSection } from './WorkbenchStudioSection';

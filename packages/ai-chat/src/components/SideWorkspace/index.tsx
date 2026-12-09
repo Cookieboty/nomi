@@ -532,6 +532,7 @@ export const SideWorkspace: React.FC<{
     <section
       className={styles.workspace}
       data-testid="side-workspace"
+      data-nomi-part="side-workspace"
       data-side-workspace=""
       data-active-kind={kind}
       data-closing={closing || undefined}

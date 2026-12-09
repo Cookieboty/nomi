@@ -1,0 +1,550 @@
+package plugins
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+)
+
+const (
+	PackExt              = ".nomiplugin"
+	MaxZipBytes          = 100 << 20
+	MaxZipEntries        = 4096
+	MaxUncompressedBytes = 256 << 20
+	MaxStyleBytes        = 512 << 10
+	manifestFileName     = "manifest.json"
+	registryFileName     = "registry.json"
+)
+
+type PluginStyleAsset struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type InstalledPlugin struct {
+	ID             string             `json:"id"`
+	Manifest       Manifest           `json:"manifest"`
+	Enabled        bool               `json:"enabled"`
+	Tier           string             `json:"tier"`
+	Settings       map[string]any     `json:"settings,omitempty"`
+	DevPath        string             `json:"devPath,omitempty"`
+	InstalledAt    int64              `json:"installedAt"`
+	Error          string             `json:"error,omitempty"`
+	ResolvedStyles []PluginStyleAsset `json:"resolvedStyles,omitempty"`
+}
+
+type registryEntry struct {
+	ID          string         `json:"id"`
+	Enabled     bool           `json:"enabled"`
+	Settings    map[string]any `json:"settings,omitempty"`
+	DevPath     string         `json:"devPath,omitempty"`
+	InstalledAt int64          `json:"installedAt"`
+}
+
+type registryDisk struct {
+	Plugins map[string]registryEntry `json:"plugins"`
+}
+
+// Service 管理 .nomiplugin 插件的安装、开发目录挂载、启停、配置与资产解析。
+type Service struct {
+	mu       sync.Mutex
+	root     string
+	plugins  map[string]InstalledPlugin
+	entries  map[string]registryEntry
+	onChange func([]InstalledPlugin)
+}
+
+func New(root string, onChange func([]InstalledPlugin)) *Service {
+	s := &Service{
+		root:     root,
+		plugins:  make(map[string]InstalledPlugin),
+		entries:  make(map[string]registryEntry),
+		onChange: onChange,
+	}
+	s.load()
+	return s
+}
+
+func (s *Service) registryPath() string       { return filepath.Join(s.root, registryFileName) }
+func (s *Service) installedDir() string       { return filepath.Join(s.root, "installed") }
+func (s *Service) tmpDir() string             { return filepath.Join(s.root, "tmp") }
+func (s *Service) pluginDir(id string) string { return filepath.Join(s.installedDir(), id) }
+
+func (s *Service) load() {
+	raw, err := os.ReadFile(s.registryPath())
+	if err != nil {
+		return
+	}
+	var disk registryDisk
+	if err := json.Unmarshal(raw, &disk); err != nil {
+		return
+	}
+	for id, entry := range disk.Plugins {
+		if !IsValidID(id) {
+			continue
+		}
+		entry.ID = id
+		s.entries[id] = entry
+		s.plugins[id] = s.loadOne(entry)
+	}
+}
+
+func (s *Service) dirForEntry(entry registryEntry) string {
+	if entry.DevPath != "" {
+		return entry.DevPath
+	}
+	return s.pluginDir(entry.ID)
+}
+
+func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
+	p := InstalledPlugin{
+		ID:          entry.ID,
+		Enabled:     entry.Enabled,
+		Settings:    cloneSettings(entry.Settings),
+		DevPath:     entry.DevPath,
+		InstalledAt: entry.InstalledAt,
+		Tier:        TierSafe,
+	}
+	dir := s.dirForEntry(entry)
+	m, err := readManifestDir(dir)
+	if err != nil {
+		p.Error = err.Error()
+		p.Manifest = Manifest{
+			SchemaVersion: CurrentSchemaVersion,
+			ID:            entry.ID,
+			Version:       "0.0.0",
+			Name:          map[string]string{"en": entry.ID, "zh": entry.ID},
+		}
+		return p
+	}
+	if m.ID != entry.ID {
+		p.Error = fmt.Sprintf("manifest id %q mismatches registered id %q", m.ID, entry.ID)
+		p.Manifest = m
+		return p
+	}
+	p.Manifest = m
+	p.Tier = ComputeTrustTier(m)
+	p.ResolvedStyles = readStyles(dir, m.Contributes.Styles)
+	return p
+}
+
+func readManifestDir(dir string) (Manifest, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, manifestFileName))
+	if err != nil {
+		return Manifest{}, fmt.Errorf("read %s: %w", manifestFileName, err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return Manifest{}, fmt.Errorf("parse %s: %w", manifestFileName, err)
+	}
+	if err := ValidateManifest(&m); err != nil {
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+func readStyles(dir string, paths []string) []PluginStyleAsset {
+	if len(paths) == 0 {
+		return nil
+	}
+	out := make([]PluginStyleAsset, 0, len(paths))
+	baseAbs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil
+	}
+	for _, rel := range paths {
+		if ValidateRelPath(rel) != nil {
+			continue
+		}
+		target := filepath.Join(baseAbs, filepath.FromSlash(rel))
+		if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+			continue
+		}
+		f, err := os.Open(target)
+		if err != nil {
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(f, MaxStyleBytes+1))
+		_ = f.Close()
+		if err != nil || len(data) > MaxStyleBytes {
+			continue
+		}
+		out = append(out, PluginStyleAsset{Path: rel, Code: string(data)})
+	}
+	return out
+}
+
+func (s *Service) persistLocked() error {
+	disk := registryDisk{Plugins: s.entries}
+	data, err := json.MarshalIndent(disk, "", "  ")
+	if err != nil {
+		return err
+	}
+	return utils.WritePrivateFileAtomic(s.registryPath(), data)
+}
+
+func (s *Service) listLocked() []InstalledPlugin {
+	ids := make([]string, 0, len(s.plugins))
+	for id := range s.plugins {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make([]InstalledPlugin, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, cloneInstalled(s.plugins[id]))
+	}
+	return out
+}
+
+func (s *Service) emitList(snapshot []InstalledPlugin) {
+	if s.onChange != nil {
+		s.onChange(snapshot)
+	}
+}
+
+func (s *Service) List() []InstalledPlugin {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listLocked()
+}
+
+func (s *Service) InstallFile(filePath string) (InstalledPlugin, error) {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	if info.Size() > MaxZipBytes {
+		return InstalledPlugin{}, ErrTooLarge
+	}
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	return s.InstallData(data)
+}
+
+func (s *Service) InstallData(zipBytes []byte) (InstalledPlugin, error) {
+	if len(zipBytes) > MaxZipBytes {
+		return InstalledPlugin{}, ErrTooLarge
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
+	if err != nil {
+		return InstalledPlugin{}, fmt.Errorf("%w: invalid zip: %v", ErrInvalid, err)
+	}
+	if len(zr.File) > MaxZipEntries {
+		return InstalledPlugin{}, fmt.Errorf("%w: too many archive entries", ErrTooLarge)
+	}
+
+	manifest, err := readZipManifest(zr)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+
+	if err := os.MkdirAll(s.tmpDir(), 0o700); err != nil {
+		return InstalledPlugin{}, err
+	}
+	stageDir, err := os.MkdirTemp(s.tmpDir(), "install-*")
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	cleanupStage := true
+	defer func() {
+		if cleanupStage {
+			_ = os.RemoveAll(stageDir)
+		}
+	}()
+
+	if err := extractZipSafe(zr, stageDir); err != nil {
+		return InstalledPlugin{}, err
+	}
+
+	s.mu.Lock()
+	targetDir := s.pluginDir(manifest.ID)
+	if err := os.MkdirAll(s.installedDir(), 0o700); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	backupDir := ""
+	if _, err := os.Stat(targetDir); err == nil {
+		backupDir = filepath.Join(s.tmpDir(), fmt.Sprintf("bak-%s-%d", manifest.ID, time.Now().UnixNano()))
+		if err := os.Rename(targetDir, backupDir); err != nil {
+			s.mu.Unlock()
+			return InstalledPlugin{}, err
+		}
+	}
+	if err := os.Rename(stageDir, targetDir); err != nil {
+		if backupDir != "" {
+			_ = os.Rename(backupDir, targetDir)
+		}
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	cleanupStage = false
+	if backupDir != "" {
+		_ = os.RemoveAll(backupDir)
+	}
+
+	prev, existed := s.entries[manifest.ID]
+	entry := registryEntry{
+		ID:          manifest.ID,
+		Enabled:     true,
+		Settings:    prev.Settings,
+		InstalledAt: time.Now().UnixMilli(),
+	}
+	if existed {
+		entry.Enabled = prev.Enabled
+	}
+	s.entries[manifest.ID] = entry
+	installed := s.loadOne(entry)
+	s.plugins[manifest.ID] = installed
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(installed), nil
+}
+
+func readZipManifest(zr *zip.Reader) (Manifest, error) {
+	for _, f := range zr.File {
+		if f.Name != manifestFileName {
+			continue
+		}
+		if f.UncompressedSize64 > 1<<20 {
+			return Manifest{}, fmt.Errorf("%w: manifest.json too large", ErrTooLarge)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return Manifest{}, err
+		}
+		raw, err := io.ReadAll(io.LimitReader(rc, (1<<20)+1))
+		_ = rc.Close()
+		if err != nil {
+			return Manifest{}, err
+		}
+		if len(raw) > 1<<20 {
+			return Manifest{}, fmt.Errorf("%w: manifest.json too large", ErrTooLarge)
+		}
+		var m Manifest
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return Manifest{}, fmt.Errorf("%w: parse manifest.json: %v", ErrInvalid, err)
+		}
+		if err := ValidateManifest(&m); err != nil {
+			return Manifest{}, err
+		}
+		return m, nil
+	}
+	return Manifest{}, fmt.Errorf("%w: missing %s at archive root", ErrInvalid, manifestFileName)
+}
+
+func extractZipSafe(zr *zip.Reader, dest string) error {
+	baseAbs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	var total int64
+	for _, f := range zr.File {
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlinks are not allowed in plugin packages", ErrInvalid)
+		}
+		clean := filepath.Clean(filepath.FromSlash(f.Name))
+		if clean == "." || filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
+			return fmt.Errorf("%w: unsafe archive entry %q", ErrInvalid, f.Name)
+		}
+		target := filepath.Join(baseAbs, clean)
+		if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+			return fmt.Errorf("%w: archive entry escapes target %q", ErrInvalid, f.Name)
+		}
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(target, 0o700); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			return err
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if err != nil {
+			_ = rc.Close()
+			return err
+		}
+		rem := int64(MaxUncompressedBytes) - total
+		n, copyErr := io.Copy(out, io.LimitReader(rc, rem+1))
+		_ = out.Close()
+		_ = rc.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		total += n
+		if total > MaxUncompressedBytes {
+			return fmt.Errorf("%w: uncompressed payload exceeds limit", ErrTooLarge)
+		}
+	}
+	return nil
+}
+
+func (s *Service) MountDevDir(dir string) (InstalledPlugin, error) {
+	absDir, err := filepath.Abs(strings.TrimSpace(dir))
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	st, err := os.Stat(absDir)
+	if err != nil || !st.IsDir() {
+		return InstalledPlugin{}, fmt.Errorf("%w: directory not found", ErrInvalid)
+	}
+	m, err := readManifestDir(absDir)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+
+	s.mu.Lock()
+	prev := s.entries[m.ID]
+	entry := registryEntry{
+		ID:          m.ID,
+		Enabled:     true,
+		Settings:    prev.Settings,
+		DevPath:     absDir,
+		InstalledAt: time.Now().UnixMilli(),
+	}
+	s.entries[m.ID] = entry
+	installed := s.loadOne(entry)
+	s.plugins[m.ID] = installed
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(installed), nil
+}
+
+func (s *Service) Reload(id string) (InstalledPlugin, error) {
+	s.mu.Lock()
+	entry, ok := s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return InstalledPlugin{}, ErrNotFound
+	}
+	reloaded := s.loadOne(entry)
+	s.plugins[id] = reloaded
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(reloaded), nil
+}
+
+func (s *Service) SetEnabled(id string, enabled bool) (InstalledPlugin, error) {
+	s.mu.Lock()
+	entry, ok := s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return InstalledPlugin{}, ErrNotFound
+	}
+	entry.Enabled = enabled
+	s.entries[id] = entry
+	p := s.plugins[id]
+	p.Enabled = enabled
+	s.plugins[id] = p
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(p), nil
+}
+
+func (s *Service) SetSettings(id string, settings map[string]any) (InstalledPlugin, error) {
+	s.mu.Lock()
+	entry, ok := s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return InstalledPlugin{}, ErrNotFound
+	}
+	entry.Settings = cloneSettings(settings)
+	s.entries[id] = entry
+	p := s.plugins[id]
+	p.Settings = cloneSettings(settings)
+	s.plugins[id] = p
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(p), nil
+}
+
+func (s *Service) Uninstall(id string) error {
+	s.mu.Lock()
+	entry, ok := s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return ErrNotFound
+	}
+	delete(s.entries, id)
+	delete(s.plugins, id)
+	// 只删除内核托管目录 installed/<id>；DevPath 指向用户开发目录，绝不删除
+	if entry.DevPath == "" {
+		_ = os.RemoveAll(s.pluginDir(id))
+	}
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return nil
+}
+
+// ResolveRoot 返回已启用插件在磁盘上的根目录，供 plugin:// 资产网关校验与读取。
+func (s *Service) ResolveRoot(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.entries[id]
+	if !ok || !entry.Enabled {
+		return ""
+	}
+	return s.dirForEntry(entry)
+}
+
+func cloneSettings(in map[string]any) map[string]any {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func cloneInstalled(in InstalledPlugin) InstalledPlugin {
+	out := in
+	out.Settings = cloneSettings(in.Settings)
+	if len(in.ResolvedStyles) > 0 {
+		out.ResolvedStyles = append([]PluginStyleAsset(nil), in.ResolvedStyles...)
+	}
+	return out
+}

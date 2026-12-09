@@ -105,17 +105,25 @@ func (a *bootstrapApp) runLifecycle() error {
 	// 拖进对话窗口的文件：macOS / Linux 上网页拿不到 File，宿主发一次性临时地址（hostdrop）
 	drops := hostdrop.New()
 	// 视图资源的中间件链：应用窗口与（截图 / CI 用的）回环 HTTP 共用
-	viewsMW := a.previewResources.Wrap(devViewsMiddleware(viewPageMiddleware(assets, drops.Middleware(islandPageMiddleware(a.isl, builtinPackMiddleware(a.charSvc, assetproto.Middleware(map[string]func(http.ResponseWriter, string){
+	viewsMW := a.previewResources.Wrap(devViewsMiddleware(viewPageMiddleware(assets, drops.Middleware(islandPageMiddleware(a.isl, builtinPackMiddleware(a.charSvc, assetproto.MiddlewareWithReq(map[string]func(http.ResponseWriter, *http.Request, string){
 		// registerChatAssetProtocol：用户图片在 userData/chat，预设在应用资源
-		assetproto.ChatAssetScheme: func(w http.ResponseWriter, u string) {
+		assetproto.ChatAssetScheme: func(w http.ResponseWriter, _ *http.Request, u string) {
 			if a.bundle.Conversations.Assets().Serve(w, u) {
 				return
 			}
 			assetproto.ServeChatAsset(w, filepath.Join(a.userData, "chat"), chatBgPresetFile(), u)
 		},
 		// registerCharacterPackProtocol(protocol, () => this.resolved.root)
-		assetproto.CharacterPackScheme: func(w http.ResponseWriter, u string) {
+		assetproto.CharacterPackScheme: func(w http.ResponseWriter, _ *http.Request, u string) {
 			assetproto.ServeCharacterPackOrAssets(w, a.charSvc.Root(), a.assetsRoot, u)
+		},
+		// plugin:// 统一插件资源（带 CSP 与 Range 支持）
+		assetproto.PluginScheme: func(w http.ResponseWriter, r *http.Request, u string) {
+			assetproto.ServePluginAsset(w, r, u, a.bundle.Plugins.ResolveRoot)
+		},
+		// workbench-asset:// 工作台自定义背景与字体媒体（支持视频 Range）
+		assetproto.WorkbenchAssetScheme: func(w http.ResponseWriter, r *http.Request, u string) {
+			assetproto.ServeWorkbenchAsset(w, r, a.bundle.Workbench.MediaDir(), u)
 		},
 	})))))))
 	a.sh = a.opts.NewShell(shell.Config{Assets: assets, Fragment: frag, Pages: pages, MascotSize: a.mascotCtl.WindowSize, MascotPos: a.mascotCtl.WindowPosition, OnWindow: onWindow,

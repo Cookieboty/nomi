@@ -13,6 +13,8 @@ import { api, hasTransport, installHostBackends, recoverHostTransport } from './
 import { initChatBackground } from './services/chatBackground';
 import { dropRetiredPrefs } from './services/chatPrefs';
 import { prepareConversationStore, withTimeout } from './services/conversationBoot';
+import { initPlugins } from './services/plugins';
+import { initWorkbench } from './services/workbench';
 import { parseDetachSpec } from './utils/detachedTabs';
 
 const log = createLogger('main');
@@ -25,6 +27,8 @@ initLocale();
 // 原生 title 悬停提示统一换成自绘提示
 installTitleTooltips();
 initChatBackground();
+initWorkbench();
+initPlugins();
 dropRetiredPrefs();
 
 // 一体化标题栏：主进程用 hiddenInset（mac）/ titleBarOverlay（Win·Linux）创建窗口，

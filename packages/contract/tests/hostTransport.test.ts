@@ -44,6 +44,12 @@ describe('resolveHostAssetUrl (Go host asset gateway)', () => {
       '/__scheme/Character-Pack/pack/rive/c.riv',
     );
     expect(resolveHostAssetUrl('chat-asset://x\\y.png')).toBe('/__scheme/chat-asset/x%5Cy.png');
+    expect(resolveHostAssetUrl('plugin://demo.pack/ui/index.html')).toBe(
+      '/__scheme/plugin/demo.pack/ui/index.html',
+    );
+    expect(resolveHostAssetUrl('workbench-asset://media/bg.mp4')).toBe(
+      '/__scheme/workbench-asset/media/bg.mp4',
+    );
   });
 
   it('leaves other addresses alone', () => {

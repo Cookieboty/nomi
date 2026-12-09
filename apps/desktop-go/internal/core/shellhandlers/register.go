@@ -10,9 +10,11 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/onboarding"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/settings"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/theme"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/workbench"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
@@ -29,10 +31,14 @@ type Deps struct {
 	LiveWindows func() int
 	// ThemeDialogs：主题包导入 / 导出的系统对话框
 	ThemeDialogs ThemeDialogs
+	// PickDir：插件开发目录挂载的系统目录选择框
+	PickDir func(title string) (string, error)
 }
 
 type Bundle struct {
 	Theme      *theme.Service
+	Plugins    *plugins.Service
+	Workbench  *workbench.Service
 	Startup    *startup.Service
 	Onboarding *onboarding.Service
 	Locale     *i18n.Service
@@ -112,6 +118,14 @@ func Install(d Deps) *Bundle {
 	})
 
 	installCustomThemes(r, b.Theme, d.ThemeDialogs)
+	b.Workbench = workbench.New(d.UserData, func(s workbench.State) {
+		r.Emit("workbench.changed", s)
+	})
+	b.Plugins = plugins.New(filepath.Join(d.UserData, "plugins"), func(list []plugins.InstalledPlugin) {
+		r.Emit("plugins.changed", list)
+	})
+	installWorkbench(r, b.Workbench, d.ThemeDialogs)
+	installPlugins(r, b.Plugins, b.Workbench, b.Theme, d.ThemeDialogs, d.PickDir)
 
 	contract.CallTyped(r, gen.ProcStartupGet, func(context.Context, contract.Caller, gen.StartupGetInputT) (gen.StartupGetOutputT, error) {
 		return contract.Transcode[gen.StartupGetOutputT](b.Startup.Get())

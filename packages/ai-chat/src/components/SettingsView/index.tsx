@@ -11,7 +11,13 @@ import { setProviderEndpoint } from '../../services/chatPrefs';
 import { isCliKind } from '../../services/cliSource';
 import { AiSettingsSection } from '../AiSettingsSection';
 import { AppIcon } from '../AppIcons';
-import { ConnectionsPanel, ExtensionsPanel, QualityPanel, UsagePanel } from '../lazyPanels';
+import {
+  ConnectionsPanel,
+  ExtensionsPanel,
+  QualityPanel,
+  UsagePanel,
+  WorkbenchStudioSection,
+} from '../lazyPanels';
 import { onboardingClient } from '../Onboarding/client';
 
 import { AboutSection } from './AboutSection';
@@ -208,6 +214,8 @@ export const SettingsView: React.FC<Props> = ({
           </SectionPage>
         );
       }
+      case 'studio':
+        return <WorkbenchStudioSection tab={tabOf('studio')} onTab={(x) => setTab('studio', x)} />;
       case 'nomi':
         return (
           <NomiSection

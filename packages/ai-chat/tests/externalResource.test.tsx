@@ -81,7 +81,7 @@ describe('external browser instead of embedded websites', () => {
       expect(isExternalResource(path)).toBe(true);
     expect(isExternalResource('/work/doc.md')).toBe(false);
     // 对话窗口 CSP 仅允许标签区浏览器内嵌 http/https，仍禁止 file:/data:/blob:/'self'
-    expect(APP_CSP['frame-src']).toEqual(['http:', 'https:']);
+    expect(APP_CSP['frame-src']).toEqual(["'self'", 'blob:', 'http:', 'https:']);
   });
   it('does not open or resize the side preview when website/HTML is clicked, and preserves the draft', async () => {
     render(<Probe />);

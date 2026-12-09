@@ -72,6 +72,7 @@ import { AppTitleBar, hasAppTitleBar } from './components/TitleBar';
 import { TitlebarPanelsProvider } from './components/TitleBar/panels';
 import { SessionTools, TitleBarTitle } from './components/TitleBar/SessionTitle';
 import { UserMenu } from './components/UserMenu';
+import { WorkbenchRuntime } from './components/WorkbenchRuntime';
 import { AiChatContextProvider } from './contexts/AiChatContext';
 import type { AiChatState } from './contexts/AiChatContext';
 import {
@@ -613,7 +614,8 @@ const AiChatContent: React.FC = () => {
         {/* 文件右键菜单（文件列表 / 顶栏共用）：全应用只挂一次浮层 */}
         <FileMenuProvider>
           <SelectionToolbar />
-          <div className="ai-chat-app">
+          <div className="ai-chat-app" data-nomi-part="workbench">
+            <WorkbenchRuntime />
             <ChatBackgroundLayer />
             <AppTitleBar
               sidebarCollapsed={panels.sidebarCollapsed}
@@ -686,13 +688,19 @@ const AiChatContent: React.FC = () => {
             />
 
             {/* 对话区（对话 / 中栏 / 任务 / 素材库 / 右栏）是白色圆角卡片；会话面板展开时是它左边的灰色半张 */}
-            <div className="workspace-card" data-testid="workspace-card" data-aura={auraPhase}>
+            <div
+              className="workspace-card"
+              data-testid="workspace-card"
+              data-nomi-part="workspace-card"
+              data-aura={auraPhase}
+            >
               {/* 会话内容保活：整页（任务 / 素材库 / 看板）切换时草稿、滚动与订阅保留。 */}
               <div className="chat-keepalive">
                 {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
                 <div
                   ref={mainContentRef}
                   className={`main-content${centerRendered ? ' main-content--with-changes' : ''}${sideMax ? ' main-content--side-max' : ''}${sideSplit ? ' main-content--side-split' : ''}`}
+                  data-nomi-part="main-content"
                   data-with-changes={centerOpen ? 'true' : undefined}
                   data-chat-covered={centerCovered ? 'true' : undefined}
                   data-side-max={sideMax ? 'true' : undefined}
@@ -723,6 +731,7 @@ const AiChatContent: React.FC = () => {
                   <div
                     className={`session-panes${paneLayout.split ? ' session-panes--split' : ''}`}
                     data-testid="session-panes"
+                    data-nomi-part="panes"
                     data-split={paneLayout.split ? 'true' : undefined}
                     data-with-changes={paneLayout.withSidePane ? 'true' : undefined}
                     data-preview-chat-min={

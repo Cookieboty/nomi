@@ -42863,6 +42863,660 @@ func (x PersonaGetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type PluginsExportBundleInput struct {
+	Id                     string            `json:"id"`
+	Version                string            `json:"version"`
+	Name                   map[string]string `json:"name"`
+	Description            map[string]string `json:"description,omitempty"`
+	Author                 *string           `json:"author,omitempty"`
+	IncludeCssSnippetIds   []string          `json:"includeCssSnippetIds,omitempty"`
+	IncludeBackground      *bool             `json:"includeBackground,omitempty"`
+	IncludeLayoutPresetIds []string          `json:"includeLayoutPresetIds,omitempty"`
+	IncludeCustomThemeIds  []string          `json:"includeCustomThemeIds,omitempty"`
+}
+
+type PluginsInstallDataInput struct {
+	Data any `json:"data"`
+}
+
+// PluginsInstallDataOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsInstallDataOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsInstallDataOutputManifestContributesAgentsItemTypeCustom PluginsInstallDataOutputManifestContributesAgentsItemType = "custom"
+	PluginsInstallDataOutputManifestContributesAgentsItemTypeAcp    PluginsInstallDataOutputManifestContributesAgentsItemType = "acp"
+	PluginsInstallDataOutputManifestContributesAgentsItemTypeHttp   PluginsInstallDataOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsInstallDataOutputManifestContributesAgentsItem struct {
+	Type  PluginsInstallDataOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                    `json:"entry"`
+}
+
+// PluginsInstallDataOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsInstallDataOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsInstallDataOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallDataOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsInstallDataOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallDataOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsInstallDataOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallDataOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsInstallDataOutputManifestContributesHooksItem struct {
+	Event   string                                                      `json:"event"`
+	Runtime PluginsInstallDataOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                      `json:"entry"`
+}
+
+type PluginsInstallDataOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsInstallDataOutputManifestContributes struct {
+	Themes      []string                                                 `json:"themes,omitempty"`
+	Styles      []string                                                 `json:"styles,omitempty"`
+	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
+	Layouts     []string                                                 `json:"layouts,omitempty"`
+	Characters  []string                                                 `json:"characters,omitempty"`
+	Agents      []PluginsInstallDataOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                 `json:"skills,omitempty"`
+	McpServers  []string                                                 `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallDataOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallDataOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsInstallDataOutputManifest struct {
+	SchemaVersion  int64                                        `json:"schemaVersion"`
+	Id             string                                       `json:"id"`
+	Version        string                                       `json:"version"`
+	Name           map[string]string                            `json:"name"`
+	Description    map[string]string                            `json:"description,omitempty"`
+	Author         *string                                      `json:"author,omitempty"`
+	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                     `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsInstallDataOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsInstallDataOutputTier 枚举：safe | sandboxed | native
+type PluginsInstallDataOutputTier = string
+
+const (
+	PluginsInstallDataOutputTierSafe      PluginsInstallDataOutputTier = "safe"
+	PluginsInstallDataOutputTierSandboxed PluginsInstallDataOutputTier = "sandboxed"
+	PluginsInstallDataOutputTierNative    PluginsInstallDataOutputTier = "native"
+)
+
+type PluginsInstallDataOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsInstallDataOutput struct {
+	Id             string                                       `json:"id"`
+	Manifest       PluginsInstallDataOutputManifest             `json:"manifest"`
+	Enabled        bool                                         `json:"enabled"`
+	Tier           PluginsInstallDataOutputTier                 `json:"tier"`
+	Settings       map[string]any                               `json:"settings,omitempty"`
+	DevPath        *string                                      `json:"devPath,omitempty"`
+	InstalledAt    int64                                        `json:"installedAt"`
+	Error          *string                                      `json:"error,omitempty"`
+	ResolvedStyles []PluginsInstallDataOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+// PluginsInstallFileOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsInstallFileOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsInstallFileOutputManifestContributesAgentsItemTypeCustom PluginsInstallFileOutputManifestContributesAgentsItemType = "custom"
+	PluginsInstallFileOutputManifestContributesAgentsItemTypeAcp    PluginsInstallFileOutputManifestContributesAgentsItemType = "acp"
+	PluginsInstallFileOutputManifestContributesAgentsItemTypeHttp   PluginsInstallFileOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsInstallFileOutputManifestContributesAgentsItem struct {
+	Type  PluginsInstallFileOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                    `json:"entry"`
+}
+
+// PluginsInstallFileOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsInstallFileOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsInstallFileOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallFileOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsInstallFileOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallFileOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsInstallFileOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallFileOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsInstallFileOutputManifestContributesHooksItem struct {
+	Event   string                                                      `json:"event"`
+	Runtime PluginsInstallFileOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                      `json:"entry"`
+}
+
+type PluginsInstallFileOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsInstallFileOutputManifestContributes struct {
+	Themes      []string                                                 `json:"themes,omitempty"`
+	Styles      []string                                                 `json:"styles,omitempty"`
+	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
+	Layouts     []string                                                 `json:"layouts,omitempty"`
+	Characters  []string                                                 `json:"characters,omitempty"`
+	Agents      []PluginsInstallFileOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                 `json:"skills,omitempty"`
+	McpServers  []string                                                 `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallFileOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallFileOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsInstallFileOutputManifest struct {
+	SchemaVersion  int64                                        `json:"schemaVersion"`
+	Id             string                                       `json:"id"`
+	Version        string                                       `json:"version"`
+	Name           map[string]string                            `json:"name"`
+	Description    map[string]string                            `json:"description,omitempty"`
+	Author         *string                                      `json:"author,omitempty"`
+	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                     `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsInstallFileOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsInstallFileOutputTier 枚举：safe | sandboxed | native
+type PluginsInstallFileOutputTier = string
+
+const (
+	PluginsInstallFileOutputTierSafe      PluginsInstallFileOutputTier = "safe"
+	PluginsInstallFileOutputTierSandboxed PluginsInstallFileOutputTier = "sandboxed"
+	PluginsInstallFileOutputTierNative    PluginsInstallFileOutputTier = "native"
+)
+
+type PluginsInstallFileOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsInstallFileOutput struct {
+	Id             string                                       `json:"id"`
+	Manifest       PluginsInstallFileOutputManifest             `json:"manifest"`
+	Enabled        bool                                         `json:"enabled"`
+	Tier           PluginsInstallFileOutputTier                 `json:"tier"`
+	Settings       map[string]any                               `json:"settings,omitempty"`
+	DevPath        *string                                      `json:"devPath,omitempty"`
+	InstalledAt    int64                                        `json:"installedAt"`
+	Error          *string                                      `json:"error,omitempty"`
+	ResolvedStyles []PluginsInstallFileOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+// PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsListOutputItemManifestContributesAgentsItemType = string
+
+const (
+	PluginsListOutputItemManifestContributesAgentsItemTypeCustom PluginsListOutputItemManifestContributesAgentsItemType = "custom"
+	PluginsListOutputItemManifestContributesAgentsItemTypeAcp    PluginsListOutputItemManifestContributesAgentsItemType = "acp"
+	PluginsListOutputItemManifestContributesAgentsItemTypeHttp   PluginsListOutputItemManifestContributesAgentsItemType = "http"
+)
+
+type PluginsListOutputItemManifestContributesAgentsItem struct {
+	Type  PluginsListOutputItemManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                 `json:"entry"`
+}
+
+// PluginsListOutputItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsListOutputItemManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsListOutputItemManifestContributesHooksItemRuntimeDeclarative PluginsListOutputItemManifestContributesHooksItemRuntime = "declarative"
+	PluginsListOutputItemManifestContributesHooksItemRuntimeWasm        PluginsListOutputItemManifestContributesHooksItemRuntime = "wasm"
+	PluginsListOutputItemManifestContributesHooksItemRuntimeProcess     PluginsListOutputItemManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsListOutputItemManifestContributesHooksItem struct {
+	Event   string                                                   `json:"event"`
+	Runtime PluginsListOutputItemManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                   `json:"entry"`
+}
+
+type PluginsListOutputItemManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsListOutputItemManifestContributes struct {
+	Themes      []string                                              `json:"themes,omitempty"`
+	Styles      []string                                              `json:"styles,omitempty"`
+	Backgrounds []string                                              `json:"backgrounds,omitempty"`
+	Layouts     []string                                              `json:"layouts,omitempty"`
+	Characters  []string                                              `json:"characters,omitempty"`
+	Agents      []PluginsListOutputItemManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                              `json:"skills,omitempty"`
+	McpServers  []string                                              `json:"mcpServers,omitempty"`
+	Hooks       []PluginsListOutputItemManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsListOutputItemManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsListOutputItemManifest struct {
+	SchemaVersion  int64                                     `json:"schemaVersion"`
+	Id             string                                    `json:"id"`
+	Version        string                                    `json:"version"`
+	Name           map[string]string                         `json:"name"`
+	Description    map[string]string                         `json:"description,omitempty"`
+	Author         *string                                   `json:"author,omitempty"`
+	MinNomiVersion *string                                   `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                  `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                            `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsListOutputItemManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsListOutputItemTier 枚举：safe | sandboxed | native
+type PluginsListOutputItemTier = string
+
+const (
+	PluginsListOutputItemTierSafe      PluginsListOutputItemTier = "safe"
+	PluginsListOutputItemTierSandboxed PluginsListOutputItemTier = "sandboxed"
+	PluginsListOutputItemTierNative    PluginsListOutputItemTier = "native"
+)
+
+type PluginsListOutputItemResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsListOutputItem struct {
+	Id             string                                    `json:"id"`
+	Manifest       PluginsListOutputItemManifest             `json:"manifest"`
+	Enabled        bool                                      `json:"enabled"`
+	Tier           PluginsListOutputItemTier                 `json:"tier"`
+	Settings       map[string]any                            `json:"settings,omitempty"`
+	DevPath        *string                                   `json:"devPath,omitempty"`
+	InstalledAt    int64                                     `json:"installedAt"`
+	Error          *string                                   `json:"error,omitempty"`
+	ResolvedStyles []PluginsListOutputItemResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+type PluginsMountDevInput struct {
+	Dir *string `json:"dir,omitempty"`
+}
+
+// PluginsMountDevOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsMountDevOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsMountDevOutputManifestContributesAgentsItemTypeCustom PluginsMountDevOutputManifestContributesAgentsItemType = "custom"
+	PluginsMountDevOutputManifestContributesAgentsItemTypeAcp    PluginsMountDevOutputManifestContributesAgentsItemType = "acp"
+	PluginsMountDevOutputManifestContributesAgentsItemTypeHttp   PluginsMountDevOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsMountDevOutputManifestContributesAgentsItem struct {
+	Type  PluginsMountDevOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                 `json:"entry"`
+}
+
+// PluginsMountDevOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsMountDevOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsMountDevOutputManifestContributesHooksItemRuntimeDeclarative PluginsMountDevOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsMountDevOutputManifestContributesHooksItemRuntimeWasm        PluginsMountDevOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsMountDevOutputManifestContributesHooksItemRuntimeProcess     PluginsMountDevOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsMountDevOutputManifestContributesHooksItem struct {
+	Event   string                                                   `json:"event"`
+	Runtime PluginsMountDevOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                   `json:"entry"`
+}
+
+type PluginsMountDevOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsMountDevOutputManifestContributes struct {
+	Themes      []string                                              `json:"themes,omitempty"`
+	Styles      []string                                              `json:"styles,omitempty"`
+	Backgrounds []string                                              `json:"backgrounds,omitempty"`
+	Layouts     []string                                              `json:"layouts,omitempty"`
+	Characters  []string                                              `json:"characters,omitempty"`
+	Agents      []PluginsMountDevOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                              `json:"skills,omitempty"`
+	McpServers  []string                                              `json:"mcpServers,omitempty"`
+	Hooks       []PluginsMountDevOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsMountDevOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsMountDevOutputManifest struct {
+	SchemaVersion  int64                                     `json:"schemaVersion"`
+	Id             string                                    `json:"id"`
+	Version        string                                    `json:"version"`
+	Name           map[string]string                         `json:"name"`
+	Description    map[string]string                         `json:"description,omitempty"`
+	Author         *string                                   `json:"author,omitempty"`
+	MinNomiVersion *string                                   `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                  `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                            `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsMountDevOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsMountDevOutputTier 枚举：safe | sandboxed | native
+type PluginsMountDevOutputTier = string
+
+const (
+	PluginsMountDevOutputTierSafe      PluginsMountDevOutputTier = "safe"
+	PluginsMountDevOutputTierSandboxed PluginsMountDevOutputTier = "sandboxed"
+	PluginsMountDevOutputTierNative    PluginsMountDevOutputTier = "native"
+)
+
+type PluginsMountDevOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsMountDevOutput struct {
+	Id             string                                    `json:"id"`
+	Manifest       PluginsMountDevOutputManifest             `json:"manifest"`
+	Enabled        bool                                      `json:"enabled"`
+	Tier           PluginsMountDevOutputTier                 `json:"tier"`
+	Settings       map[string]any                            `json:"settings,omitempty"`
+	DevPath        *string                                   `json:"devPath,omitempty"`
+	InstalledAt    int64                                     `json:"installedAt"`
+	Error          *string                                   `json:"error,omitempty"`
+	ResolvedStyles []PluginsMountDevOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+type PluginsReloadInput struct {
+	Id string `json:"id"`
+}
+
+// PluginsReloadOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsReloadOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsReloadOutputManifestContributesAgentsItemTypeCustom PluginsReloadOutputManifestContributesAgentsItemType = "custom"
+	PluginsReloadOutputManifestContributesAgentsItemTypeAcp    PluginsReloadOutputManifestContributesAgentsItemType = "acp"
+	PluginsReloadOutputManifestContributesAgentsItemTypeHttp   PluginsReloadOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsReloadOutputManifestContributesAgentsItem struct {
+	Type  PluginsReloadOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                               `json:"entry"`
+}
+
+// PluginsReloadOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsReloadOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsReloadOutputManifestContributesHooksItemRuntimeDeclarative PluginsReloadOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsReloadOutputManifestContributesHooksItemRuntimeWasm        PluginsReloadOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsReloadOutputManifestContributesHooksItemRuntimeProcess     PluginsReloadOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsReloadOutputManifestContributesHooksItem struct {
+	Event   string                                                 `json:"event"`
+	Runtime PluginsReloadOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                 `json:"entry"`
+}
+
+type PluginsReloadOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsReloadOutputManifestContributes struct {
+	Themes      []string                                            `json:"themes,omitempty"`
+	Styles      []string                                            `json:"styles,omitempty"`
+	Backgrounds []string                                            `json:"backgrounds,omitempty"`
+	Layouts     []string                                            `json:"layouts,omitempty"`
+	Characters  []string                                            `json:"characters,omitempty"`
+	Agents      []PluginsReloadOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                            `json:"skills,omitempty"`
+	McpServers  []string                                            `json:"mcpServers,omitempty"`
+	Hooks       []PluginsReloadOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsReloadOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsReloadOutputManifest struct {
+	SchemaVersion  int64                                   `json:"schemaVersion"`
+	Id             string                                  `json:"id"`
+	Version        string                                  `json:"version"`
+	Name           map[string]string                       `json:"name"`
+	Description    map[string]string                       `json:"description,omitempty"`
+	Author         *string                                 `json:"author,omitempty"`
+	MinNomiVersion *string                                 `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                          `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsReloadOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsReloadOutputTier 枚举：safe | sandboxed | native
+type PluginsReloadOutputTier = string
+
+const (
+	PluginsReloadOutputTierSafe      PluginsReloadOutputTier = "safe"
+	PluginsReloadOutputTierSandboxed PluginsReloadOutputTier = "sandboxed"
+	PluginsReloadOutputTierNative    PluginsReloadOutputTier = "native"
+)
+
+type PluginsReloadOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsReloadOutput struct {
+	Id             string                                  `json:"id"`
+	Manifest       PluginsReloadOutputManifest             `json:"manifest"`
+	Enabled        bool                                    `json:"enabled"`
+	Tier           PluginsReloadOutputTier                 `json:"tier"`
+	Settings       map[string]any                          `json:"settings,omitempty"`
+	DevPath        *string                                 `json:"devPath,omitempty"`
+	InstalledAt    int64                                   `json:"installedAt"`
+	Error          *string                                 `json:"error,omitempty"`
+	ResolvedStyles []PluginsReloadOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+type PluginsSetEnabledInput struct {
+	Id      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+// PluginsSetEnabledOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsSetEnabledOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsSetEnabledOutputManifestContributesAgentsItemTypeCustom PluginsSetEnabledOutputManifestContributesAgentsItemType = "custom"
+	PluginsSetEnabledOutputManifestContributesAgentsItemTypeAcp    PluginsSetEnabledOutputManifestContributesAgentsItemType = "acp"
+	PluginsSetEnabledOutputManifestContributesAgentsItemTypeHttp   PluginsSetEnabledOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsSetEnabledOutputManifestContributesAgentsItem struct {
+	Type  PluginsSetEnabledOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                   `json:"entry"`
+}
+
+// PluginsSetEnabledOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsSetEnabledOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeDeclarative PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeWasm        PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeProcess     PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsSetEnabledOutputManifestContributesHooksItem struct {
+	Event   string                                                     `json:"event"`
+	Runtime PluginsSetEnabledOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                     `json:"entry"`
+}
+
+type PluginsSetEnabledOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsSetEnabledOutputManifestContributes struct {
+	Themes      []string                                                `json:"themes,omitempty"`
+	Styles      []string                                                `json:"styles,omitempty"`
+	Backgrounds []string                                                `json:"backgrounds,omitempty"`
+	Layouts     []string                                                `json:"layouts,omitempty"`
+	Characters  []string                                                `json:"characters,omitempty"`
+	Agents      []PluginsSetEnabledOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                `json:"skills,omitempty"`
+	McpServers  []string                                                `json:"mcpServers,omitempty"`
+	Hooks       []PluginsSetEnabledOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsSetEnabledOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsSetEnabledOutputManifest struct {
+	SchemaVersion  int64                                       `json:"schemaVersion"`
+	Id             string                                      `json:"id"`
+	Version        string                                      `json:"version"`
+	Name           map[string]string                           `json:"name"`
+	Description    map[string]string                           `json:"description,omitempty"`
+	Author         *string                                     `json:"author,omitempty"`
+	MinNomiVersion *string                                     `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                    `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                              `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsSetEnabledOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsSetEnabledOutputTier 枚举：safe | sandboxed | native
+type PluginsSetEnabledOutputTier = string
+
+const (
+	PluginsSetEnabledOutputTierSafe      PluginsSetEnabledOutputTier = "safe"
+	PluginsSetEnabledOutputTierSandboxed PluginsSetEnabledOutputTier = "sandboxed"
+	PluginsSetEnabledOutputTierNative    PluginsSetEnabledOutputTier = "native"
+)
+
+type PluginsSetEnabledOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsSetEnabledOutput struct {
+	Id             string                                      `json:"id"`
+	Manifest       PluginsSetEnabledOutputManifest             `json:"manifest"`
+	Enabled        bool                                        `json:"enabled"`
+	Tier           PluginsSetEnabledOutputTier                 `json:"tier"`
+	Settings       map[string]any                              `json:"settings,omitempty"`
+	DevPath        *string                                     `json:"devPath,omitempty"`
+	InstalledAt    int64                                       `json:"installedAt"`
+	Error          *string                                     `json:"error,omitempty"`
+	ResolvedStyles []PluginsSetEnabledOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+type PluginsSetSettingsInput struct {
+	Id       string         `json:"id"`
+	Settings map[string]any `json:"settings"`
+}
+
+// PluginsSetSettingsOutputManifestContributesAgentsItemType 枚举：custom | acp | http
+type PluginsSetSettingsOutputManifestContributesAgentsItemType = string
+
+const (
+	PluginsSetSettingsOutputManifestContributesAgentsItemTypeCustom PluginsSetSettingsOutputManifestContributesAgentsItemType = "custom"
+	PluginsSetSettingsOutputManifestContributesAgentsItemTypeAcp    PluginsSetSettingsOutputManifestContributesAgentsItemType = "acp"
+	PluginsSetSettingsOutputManifestContributesAgentsItemTypeHttp   PluginsSetSettingsOutputManifestContributesAgentsItemType = "http"
+)
+
+type PluginsSetSettingsOutputManifestContributesAgentsItem struct {
+	Type  PluginsSetSettingsOutputManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                    `json:"entry"`
+}
+
+// PluginsSetSettingsOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type PluginsSetSettingsOutputManifestContributesHooksItemRuntime = string
+
+const (
+	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeDeclarative PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "declarative"
+	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeWasm        PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "wasm"
+	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeProcess     PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "process"
+)
+
+type PluginsSetSettingsOutputManifestContributesHooksItem struct {
+	Event   string                                                      `json:"event"`
+	Runtime PluginsSetSettingsOutputManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                      `json:"entry"`
+}
+
+type PluginsSetSettingsOutputManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type PluginsSetSettingsOutputManifestContributes struct {
+	Themes      []string                                                 `json:"themes,omitempty"`
+	Styles      []string                                                 `json:"styles,omitempty"`
+	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
+	Layouts     []string                                                 `json:"layouts,omitempty"`
+	Characters  []string                                                 `json:"characters,omitempty"`
+	Agents      []PluginsSetSettingsOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                 `json:"skills,omitempty"`
+	McpServers  []string                                                 `json:"mcpServers,omitempty"`
+	Hooks       []PluginsSetSettingsOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []PluginsSetSettingsOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type PluginsSetSettingsOutputManifest struct {
+	SchemaVersion  int64                                        `json:"schemaVersion"`
+	Id             string                                       `json:"id"`
+	Version        string                                       `json:"version"`
+	Name           map[string]string                            `json:"name"`
+	Description    map[string]string                            `json:"description,omitempty"`
+	Author         *string                                      `json:"author,omitempty"`
+	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                     `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes    *PluginsSetSettingsOutputManifestContributes `json:"contributes,omitempty"`
+}
+
+// PluginsSetSettingsOutputTier 枚举：safe | sandboxed | native
+type PluginsSetSettingsOutputTier = string
+
+const (
+	PluginsSetSettingsOutputTierSafe      PluginsSetSettingsOutputTier = "safe"
+	PluginsSetSettingsOutputTierSandboxed PluginsSetSettingsOutputTier = "sandboxed"
+	PluginsSetSettingsOutputTierNative    PluginsSetSettingsOutputTier = "native"
+)
+
+type PluginsSetSettingsOutputResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type PluginsSetSettingsOutput struct {
+	Id             string                                       `json:"id"`
+	Manifest       PluginsSetSettingsOutputManifest             `json:"manifest"`
+	Enabled        bool                                         `json:"enabled"`
+	Tier           PluginsSetSettingsOutputTier                 `json:"tier"`
+	Settings       map[string]any                               `json:"settings,omitempty"`
+	DevPath        *string                                      `json:"devPath,omitempty"`
+	InstalledAt    int64                                        `json:"installedAt"`
+	Error          *string                                      `json:"error,omitempty"`
+	ResolvedStyles []PluginsSetSettingsOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
+type PluginsUninstallInput struct {
+	Id string `json:"id"`
+}
+
 type ProjectCreateInput struct {
 	Name    *string  `json:"name,omitempty"`
 	Primary string   `json:"primary"`
@@ -59664,6 +60318,1998 @@ type WindowSetPositionInput struct {
 	Y float64 `json:"y"`
 }
 
+type WorkbenchDeleteCssSnippetInput struct {
+	Id string `json:"id"`
+}
+
+// WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputCssSnippetsItemScopeGlobal WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope = "global"
+	WorkbenchDeleteCssSnippetOutputCssSnippetsItemScopeChat   WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope = "chat"
+	WorkbenchDeleteCssSnippetOutputCssSnippetsItemScopeMascot WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchDeleteCssSnippetOutputCssSnippetsItem struct {
+	Id       string                                              `json:"id"`
+	Name     string                                              `json:"name"`
+	Enabled  bool                                                `json:"enabled"`
+	Code     string                                              `json:"code"`
+	Scope    WorkbenchDeleteCssSnippetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                               `json:"priority"`
+}
+
+// WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKindImage    WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = "image"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKindVideo    WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = "video"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKindShader   WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKindHtml     WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = "html"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKindGradient WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetRain      WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetParticles WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPresetX         WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchDeleteCssSnippetOutputBackgroundLayersItem struct {
+	Id           string                                                           `json:"id"`
+	Name         string                                                           `json:"name"`
+	Kind         WorkbenchDeleteCssSnippetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                             `json:"enabled"`
+	Src          *string                                                          `json:"src,omitempty"`
+	ShaderPreset *WorkbenchDeleteCssSnippetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                          `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                          `json:"htmlCode,omitempty"`
+	Gradient     *string                                                          `json:"gradient,omitempty"`
+	Opacity      float64                                                          `json:"opacity"`
+	Blur         float64                                                          `json:"blur"`
+	BlendMode    *string                                                          `json:"blendMode,omitempty"`
+	Speed        float64                                                          `json:"speed"`
+	Interactive  bool                                                             `json:"interactive"`
+	PlaybackRate float64                                                          `json:"playbackRate"`
+}
+
+// WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScopeProject   WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope = "project"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScopeAgent     WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScopeCharacter WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                     `json:"id"`
+	Name         string                                                                     `json:"name"`
+	Kind         WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                       `json:"enabled"`
+	Src          *string                                                                    `json:"src,omitempty"`
+	ShaderPreset *WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                                    `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                                    `json:"htmlCode,omitempty"`
+	Gradient     *string                                                                    `json:"gradient,omitempty"`
+	Opacity      float64                                                                    `json:"opacity"`
+	Blur         float64                                                                    `json:"blur"`
+	BlendMode    *string                                                                    `json:"blendMode,omitempty"`
+	Speed        float64                                                                    `json:"speed"`
+	Interactive  bool                                                                       `json:"interactive"`
+	PlaybackRate float64                                                                    `json:"playbackRate"`
+}
+
+type WorkbenchDeleteCssSnippetOutputBackgroundScopedItem struct {
+	Id       string                                                          `json:"id"`
+	Scope    WorkbenchDeleteCssSnippetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                          `json:"targetId"`
+	Layers   []WorkbenchDeleteCssSnippetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchDeleteCssSnippetOutputBackground struct {
+	Enabled bool                                                  `json:"enabled"`
+	Layers  []WorkbenchDeleteCssSnippetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchDeleteCssSnippetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleCard     WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleDocument WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensityCompact     WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensityComfortable WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensitySpacious    WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPositionRight WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPositionFloating WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchDeleteCssSnippetOutputLayoutPresetsItem struct {
+	Id                string                                                           `json:"id"`
+	Name              string                                                           `json:"name"`
+	MessageStyle      WorkbenchDeleteCssSnippetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchDeleteCssSnippetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                          `json:"glassBlur"`
+	SurfaceOpacity    float64                                                          `json:"surfaceOpacity"`
+	RadiusScale       float64                                                          `json:"radiusScale"`
+	FontFamily        *string                                                          `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                          `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                             `json:"hideTitlebar"`
+	HideSidebar       bool                                                             `json:"hideSidebar"`
+	HideRail          bool                                                             `json:"hideRail"`
+	HideSideWorkspace bool                                                             `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchDeleteCssSnippetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchDeleteCssSnippetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                            `json:"maxContentWidth"`
+}
+
+type WorkbenchDeleteCssSnippetOutputLayout struct {
+	ActivePresetId string                                             `json:"activePresetId"`
+	Presets        []WorkbenchDeleteCssSnippetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchDeleteCssSnippetOutput struct {
+	SafeMode    bool                                             `json:"safeMode"`
+	CssSnippets []WorkbenchDeleteCssSnippetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchDeleteCssSnippetOutputBackground        `json:"background"`
+	Layout      WorkbenchDeleteCssSnippetOutputLayout            `json:"layout"`
+}
+
+type WorkbenchDeleteLayoutPresetInput struct {
+	Id string `json:"id"`
+}
+
+// WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScopeGlobal WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope = "global"
+	WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScopeChat   WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope = "chat"
+	WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScopeMascot WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchDeleteLayoutPresetOutputCssSnippetsItem struct {
+	Id       string                                                `json:"id"`
+	Name     string                                                `json:"name"`
+	Enabled  bool                                                  `json:"enabled"`
+	Code     string                                                `json:"code"`
+	Scope    WorkbenchDeleteLayoutPresetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                                 `json:"priority"`
+}
+
+// WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKindImage    WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = "image"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKindVideo    WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = "video"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKindShader   WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKindHtml     WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = "html"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKindGradient WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetRain      WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetParticles WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPresetX         WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchDeleteLayoutPresetOutputBackgroundLayersItem struct {
+	Id           string                                                             `json:"id"`
+	Name         string                                                             `json:"name"`
+	Kind         WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                               `json:"enabled"`
+	Src          *string                                                            `json:"src,omitempty"`
+	ShaderPreset *WorkbenchDeleteLayoutPresetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                            `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                            `json:"htmlCode,omitempty"`
+	Gradient     *string                                                            `json:"gradient,omitempty"`
+	Opacity      float64                                                            `json:"opacity"`
+	Blur         float64                                                            `json:"blur"`
+	BlendMode    *string                                                            `json:"blendMode,omitempty"`
+	Speed        float64                                                            `json:"speed"`
+	Interactive  bool                                                               `json:"interactive"`
+	PlaybackRate float64                                                            `json:"playbackRate"`
+}
+
+// WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScopeProject   WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope = "project"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScopeAgent     WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScopeCharacter WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                       `json:"id"`
+	Name         string                                                                       `json:"name"`
+	Kind         WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                         `json:"enabled"`
+	Src          *string                                                                      `json:"src,omitempty"`
+	ShaderPreset *WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                                      `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                                      `json:"htmlCode,omitempty"`
+	Gradient     *string                                                                      `json:"gradient,omitempty"`
+	Opacity      float64                                                                      `json:"opacity"`
+	Blur         float64                                                                      `json:"blur"`
+	BlendMode    *string                                                                      `json:"blendMode,omitempty"`
+	Speed        float64                                                                      `json:"speed"`
+	Interactive  bool                                                                         `json:"interactive"`
+	PlaybackRate float64                                                                      `json:"playbackRate"`
+}
+
+type WorkbenchDeleteLayoutPresetOutputBackgroundScopedItem struct {
+	Id       string                                                            `json:"id"`
+	Scope    WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                            `json:"targetId"`
+	Layers   []WorkbenchDeleteLayoutPresetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchDeleteLayoutPresetOutputBackground struct {
+	Enabled bool                                                    `json:"enabled"`
+	Layers  []WorkbenchDeleteLayoutPresetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchDeleteLayoutPresetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleCard     WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleDocument WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensityCompact     WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensityComfortable WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensitySpacious    WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPositionRight WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPositionFloating WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchDeleteLayoutPresetOutputLayoutPresetsItem struct {
+	Id                string                                                             `json:"id"`
+	Name              string                                                             `json:"name"`
+	MessageStyle      WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                            `json:"glassBlur"`
+	SurfaceOpacity    float64                                                            `json:"surfaceOpacity"`
+	RadiusScale       float64                                                            `json:"radiusScale"`
+	FontFamily        *string                                                            `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                            `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                               `json:"hideTitlebar"`
+	HideSidebar       bool                                                               `json:"hideSidebar"`
+	HideRail          bool                                                               `json:"hideRail"`
+	HideSideWorkspace bool                                                               `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchDeleteLayoutPresetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                              `json:"maxContentWidth"`
+}
+
+type WorkbenchDeleteLayoutPresetOutputLayout struct {
+	ActivePresetId string                                               `json:"activePresetId"`
+	Presets        []WorkbenchDeleteLayoutPresetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchDeleteLayoutPresetOutput struct {
+	SafeMode    bool                                               `json:"safeMode"`
+	CssSnippets []WorkbenchDeleteLayoutPresetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchDeleteLayoutPresetOutputBackground        `json:"background"`
+	Layout      WorkbenchDeleteLayoutPresetOutputLayout            `json:"layout"`
+}
+
+// WorkbenchGetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchGetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchGetOutputCssSnippetsItemScopeGlobal WorkbenchGetOutputCssSnippetsItemScope = "global"
+	WorkbenchGetOutputCssSnippetsItemScopeChat   WorkbenchGetOutputCssSnippetsItemScope = "chat"
+	WorkbenchGetOutputCssSnippetsItemScopeMascot WorkbenchGetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchGetOutputCssSnippetsItem struct {
+	Id       string                                 `json:"id"`
+	Name     string                                 `json:"name"`
+	Enabled  bool                                   `json:"enabled"`
+	Code     string                                 `json:"code"`
+	Scope    WorkbenchGetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                  `json:"priority"`
+}
+
+// WorkbenchGetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchGetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchGetOutputBackgroundLayersItemKindImage    WorkbenchGetOutputBackgroundLayersItemKind = "image"
+	WorkbenchGetOutputBackgroundLayersItemKindVideo    WorkbenchGetOutputBackgroundLayersItemKind = "video"
+	WorkbenchGetOutputBackgroundLayersItemKindShader   WorkbenchGetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchGetOutputBackgroundLayersItemKindHtml     WorkbenchGetOutputBackgroundLayersItemKind = "html"
+	WorkbenchGetOutputBackgroundLayersItemKindGradient WorkbenchGetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchGetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchGetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchGetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchGetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetRain      WorkbenchGetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetParticles WorkbenchGetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchGetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchGetOutputBackgroundLayersItemShaderPresetX         WorkbenchGetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchGetOutputBackgroundLayersItem struct {
+	Id           string                                              `json:"id"`
+	Name         string                                              `json:"name"`
+	Kind         WorkbenchGetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                `json:"enabled"`
+	Src          *string                                             `json:"src,omitempty"`
+	ShaderPreset *WorkbenchGetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                             `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                             `json:"htmlCode,omitempty"`
+	Gradient     *string                                             `json:"gradient,omitempty"`
+	Opacity      float64                                             `json:"opacity"`
+	Blur         float64                                             `json:"blur"`
+	BlendMode    *string                                             `json:"blendMode,omitempty"`
+	Speed        float64                                             `json:"speed"`
+	Interactive  bool                                                `json:"interactive"`
+	PlaybackRate float64                                             `json:"playbackRate"`
+}
+
+// WorkbenchGetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchGetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchGetOutputBackgroundScopedItemScopeProject   WorkbenchGetOutputBackgroundScopedItemScope = "project"
+	WorkbenchGetOutputBackgroundScopedItemScopeAgent     WorkbenchGetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchGetOutputBackgroundScopedItemScopeCharacter WorkbenchGetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchGetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchGetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchGetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchGetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchGetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchGetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchGetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchGetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchGetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                        `json:"id"`
+	Name         string                                                        `json:"name"`
+	Kind         WorkbenchGetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                          `json:"enabled"`
+	Src          *string                                                       `json:"src,omitempty"`
+	ShaderPreset *WorkbenchGetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                       `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                       `json:"htmlCode,omitempty"`
+	Gradient     *string                                                       `json:"gradient,omitempty"`
+	Opacity      float64                                                       `json:"opacity"`
+	Blur         float64                                                       `json:"blur"`
+	BlendMode    *string                                                       `json:"blendMode,omitempty"`
+	Speed        float64                                                       `json:"speed"`
+	Interactive  bool                                                          `json:"interactive"`
+	PlaybackRate float64                                                       `json:"playbackRate"`
+}
+
+type WorkbenchGetOutputBackgroundScopedItem struct {
+	Id       string                                             `json:"id"`
+	Scope    WorkbenchGetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                             `json:"targetId"`
+	Layers   []WorkbenchGetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchGetOutputBackground struct {
+	Enabled bool                                     `json:"enabled"`
+	Layers  []WorkbenchGetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchGetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchGetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchGetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchGetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchGetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchGetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleCard     WorkbenchGetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleDocument WorkbenchGetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchGetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchGetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchGetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchGetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchGetOutputLayoutPresetsItemDensityCompact     WorkbenchGetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchGetOutputLayoutPresetsItemDensityComfortable WorkbenchGetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchGetOutputLayoutPresetsItemDensitySpacious    WorkbenchGetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchGetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchGetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchGetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchGetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchGetOutputLayoutPresetsItemSidebarPositionRight WorkbenchGetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchGetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchGetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchGetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchGetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchGetOutputLayoutPresetsItemComposerPositionFloating WorkbenchGetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchGetOutputLayoutPresetsItem struct {
+	Id                string                                              `json:"id"`
+	Name              string                                              `json:"name"`
+	MessageStyle      WorkbenchGetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchGetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                             `json:"glassBlur"`
+	SurfaceOpacity    float64                                             `json:"surfaceOpacity"`
+	RadiusScale       float64                                             `json:"radiusScale"`
+	FontFamily        *string                                             `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                             `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                `json:"hideTitlebar"`
+	HideSidebar       bool                                                `json:"hideSidebar"`
+	HideRail          bool                                                `json:"hideRail"`
+	HideSideWorkspace bool                                                `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchGetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchGetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                               `json:"maxContentWidth"`
+}
+
+type WorkbenchGetOutputLayout struct {
+	ActivePresetId string                                `json:"activePresetId"`
+	Presets        []WorkbenchGetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchGetOutput struct {
+	SafeMode    bool                                `json:"safeMode"`
+	CssSnippets []WorkbenchGetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchGetOutputBackground        `json:"background"`
+	Layout      WorkbenchGetOutputLayout            `json:"layout"`
+}
+
+// WorkbenchPickMediaInputKind 枚举：image | video | font | any
+type WorkbenchPickMediaInputKind = string
+
+const (
+	WorkbenchPickMediaInputKindImage WorkbenchPickMediaInputKind = "image"
+	WorkbenchPickMediaInputKindVideo WorkbenchPickMediaInputKind = "video"
+	WorkbenchPickMediaInputKindFont  WorkbenchPickMediaInputKind = "font"
+	WorkbenchPickMediaInputKindAny   WorkbenchPickMediaInputKind = "any"
+)
+
+type WorkbenchPickMediaInput struct {
+	Kind *WorkbenchPickMediaInputKind `json:"kind,omitempty"`
+}
+
+// WorkbenchPickMediaOutputKind 枚举：image | video | font
+type WorkbenchPickMediaOutputKind = string
+
+const (
+	WorkbenchPickMediaOutputKindImage WorkbenchPickMediaOutputKind = "image"
+	WorkbenchPickMediaOutputKindVideo WorkbenchPickMediaOutputKind = "video"
+	WorkbenchPickMediaOutputKindFont  WorkbenchPickMediaOutputKind = "font"
+)
+
+type WorkbenchPickMediaOutput struct {
+	Url  string                       `json:"url"`
+	Kind WorkbenchPickMediaOutputKind `json:"kind"`
+	Mime string                       `json:"mime"`
+	Name string                       `json:"name"`
+	Size int64                        `json:"size"`
+}
+
+// WorkbenchResetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchResetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchResetOutputCssSnippetsItemScopeGlobal WorkbenchResetOutputCssSnippetsItemScope = "global"
+	WorkbenchResetOutputCssSnippetsItemScopeChat   WorkbenchResetOutputCssSnippetsItemScope = "chat"
+	WorkbenchResetOutputCssSnippetsItemScopeMascot WorkbenchResetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchResetOutputCssSnippetsItem struct {
+	Id       string                                   `json:"id"`
+	Name     string                                   `json:"name"`
+	Enabled  bool                                     `json:"enabled"`
+	Code     string                                   `json:"code"`
+	Scope    WorkbenchResetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                    `json:"priority"`
+}
+
+// WorkbenchResetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchResetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchResetOutputBackgroundLayersItemKindImage    WorkbenchResetOutputBackgroundLayersItemKind = "image"
+	WorkbenchResetOutputBackgroundLayersItemKindVideo    WorkbenchResetOutputBackgroundLayersItemKind = "video"
+	WorkbenchResetOutputBackgroundLayersItemKindShader   WorkbenchResetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchResetOutputBackgroundLayersItemKindHtml     WorkbenchResetOutputBackgroundLayersItemKind = "html"
+	WorkbenchResetOutputBackgroundLayersItemKindGradient WorkbenchResetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchResetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchResetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchResetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchResetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetRain      WorkbenchResetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetParticles WorkbenchResetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchResetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchResetOutputBackgroundLayersItemShaderPresetX         WorkbenchResetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchResetOutputBackgroundLayersItem struct {
+	Id           string                                                `json:"id"`
+	Name         string                                                `json:"name"`
+	Kind         WorkbenchResetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                  `json:"enabled"`
+	Src          *string                                               `json:"src,omitempty"`
+	ShaderPreset *WorkbenchResetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                               `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                               `json:"htmlCode,omitempty"`
+	Gradient     *string                                               `json:"gradient,omitempty"`
+	Opacity      float64                                               `json:"opacity"`
+	Blur         float64                                               `json:"blur"`
+	BlendMode    *string                                               `json:"blendMode,omitempty"`
+	Speed        float64                                               `json:"speed"`
+	Interactive  bool                                                  `json:"interactive"`
+	PlaybackRate float64                                               `json:"playbackRate"`
+}
+
+// WorkbenchResetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchResetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchResetOutputBackgroundScopedItemScopeProject   WorkbenchResetOutputBackgroundScopedItemScope = "project"
+	WorkbenchResetOutputBackgroundScopedItemScopeAgent     WorkbenchResetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchResetOutputBackgroundScopedItemScopeCharacter WorkbenchResetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchResetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchResetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchResetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchResetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchResetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchResetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchResetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchResetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchResetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                          `json:"id"`
+	Name         string                                                          `json:"name"`
+	Kind         WorkbenchResetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                            `json:"enabled"`
+	Src          *string                                                         `json:"src,omitempty"`
+	ShaderPreset *WorkbenchResetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                         `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                         `json:"htmlCode,omitempty"`
+	Gradient     *string                                                         `json:"gradient,omitempty"`
+	Opacity      float64                                                         `json:"opacity"`
+	Blur         float64                                                         `json:"blur"`
+	BlendMode    *string                                                         `json:"blendMode,omitempty"`
+	Speed        float64                                                         `json:"speed"`
+	Interactive  bool                                                            `json:"interactive"`
+	PlaybackRate float64                                                         `json:"playbackRate"`
+}
+
+type WorkbenchResetOutputBackgroundScopedItem struct {
+	Id       string                                               `json:"id"`
+	Scope    WorkbenchResetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                               `json:"targetId"`
+	Layers   []WorkbenchResetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchResetOutputBackground struct {
+	Enabled bool                                       `json:"enabled"`
+	Layers  []WorkbenchResetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchResetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchResetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchResetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchResetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchResetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchResetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleCard     WorkbenchResetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleDocument WorkbenchResetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchResetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchResetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchResetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchResetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchResetOutputLayoutPresetsItemDensityCompact     WorkbenchResetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchResetOutputLayoutPresetsItemDensityComfortable WorkbenchResetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchResetOutputLayoutPresetsItemDensitySpacious    WorkbenchResetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchResetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchResetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchResetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchResetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchResetOutputLayoutPresetsItemSidebarPositionRight WorkbenchResetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchResetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchResetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchResetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchResetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchResetOutputLayoutPresetsItemComposerPositionFloating WorkbenchResetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchResetOutputLayoutPresetsItem struct {
+	Id                string                                                `json:"id"`
+	Name              string                                                `json:"name"`
+	MessageStyle      WorkbenchResetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchResetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                               `json:"glassBlur"`
+	SurfaceOpacity    float64                                               `json:"surfaceOpacity"`
+	RadiusScale       float64                                               `json:"radiusScale"`
+	FontFamily        *string                                               `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                               `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                  `json:"hideTitlebar"`
+	HideSidebar       bool                                                  `json:"hideSidebar"`
+	HideRail          bool                                                  `json:"hideRail"`
+	HideSideWorkspace bool                                                  `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchResetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchResetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                 `json:"maxContentWidth"`
+}
+
+type WorkbenchResetOutputLayout struct {
+	ActivePresetId string                                  `json:"activePresetId"`
+	Presets        []WorkbenchResetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchResetOutput struct {
+	SafeMode    bool                                  `json:"safeMode"`
+	CssSnippets []WorkbenchResetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchResetOutputBackground        `json:"background"`
+	Layout      WorkbenchResetOutputLayout            `json:"layout"`
+}
+
+// WorkbenchSaveCssSnippetInputScope 枚举：global | chat | mascot
+type WorkbenchSaveCssSnippetInputScope = string
+
+const (
+	WorkbenchSaveCssSnippetInputScopeGlobal WorkbenchSaveCssSnippetInputScope = "global"
+	WorkbenchSaveCssSnippetInputScopeChat   WorkbenchSaveCssSnippetInputScope = "chat"
+	WorkbenchSaveCssSnippetInputScopeMascot WorkbenchSaveCssSnippetInputScope = "mascot"
+)
+
+type WorkbenchSaveCssSnippetInput struct {
+	Id       string                            `json:"id"`
+	Name     string                            `json:"name"`
+	Enabled  bool                              `json:"enabled"`
+	Code     string                            `json:"code"`
+	Scope    WorkbenchSaveCssSnippetInputScope `json:"scope"`
+	Priority int64                             `json:"priority"`
+}
+
+// WorkbenchSaveCssSnippetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchSaveCssSnippetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchSaveCssSnippetOutputCssSnippetsItemScopeGlobal WorkbenchSaveCssSnippetOutputCssSnippetsItemScope = "global"
+	WorkbenchSaveCssSnippetOutputCssSnippetsItemScopeChat   WorkbenchSaveCssSnippetOutputCssSnippetsItemScope = "chat"
+	WorkbenchSaveCssSnippetOutputCssSnippetsItemScopeMascot WorkbenchSaveCssSnippetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchSaveCssSnippetOutputCssSnippetsItem struct {
+	Id       string                                            `json:"id"`
+	Name     string                                            `json:"name"`
+	Enabled  bool                                              `json:"enabled"`
+	Code     string                                            `json:"code"`
+	Scope    WorkbenchSaveCssSnippetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                             `json:"priority"`
+}
+
+// WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemKindImage    WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = "image"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemKindVideo    WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = "video"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemKindShader   WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemKindHtml     WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = "html"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemKindGradient WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetRain      WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetParticles WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPresetX         WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchSaveCssSnippetOutputBackgroundLayersItem struct {
+	Id           string                                                         `json:"id"`
+	Name         string                                                         `json:"name"`
+	Kind         WorkbenchSaveCssSnippetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                           `json:"enabled"`
+	Src          *string                                                        `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSaveCssSnippetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                        `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                        `json:"htmlCode,omitempty"`
+	Gradient     *string                                                        `json:"gradient,omitempty"`
+	Opacity      float64                                                        `json:"opacity"`
+	Blur         float64                                                        `json:"blur"`
+	BlendMode    *string                                                        `json:"blendMode,omitempty"`
+	Speed        float64                                                        `json:"speed"`
+	Interactive  bool                                                           `json:"interactive"`
+	PlaybackRate float64                                                        `json:"playbackRate"`
+}
+
+// WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemScopeProject   WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope = "project"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemScopeAgent     WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemScopeCharacter WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                   `json:"id"`
+	Name         string                                                                   `json:"name"`
+	Kind         WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                     `json:"enabled"`
+	Src          *string                                                                  `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                                  `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                                  `json:"htmlCode,omitempty"`
+	Gradient     *string                                                                  `json:"gradient,omitempty"`
+	Opacity      float64                                                                  `json:"opacity"`
+	Blur         float64                                                                  `json:"blur"`
+	BlendMode    *string                                                                  `json:"blendMode,omitempty"`
+	Speed        float64                                                                  `json:"speed"`
+	Interactive  bool                                                                     `json:"interactive"`
+	PlaybackRate float64                                                                  `json:"playbackRate"`
+}
+
+type WorkbenchSaveCssSnippetOutputBackgroundScopedItem struct {
+	Id       string                                                        `json:"id"`
+	Scope    WorkbenchSaveCssSnippetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                        `json:"targetId"`
+	Layers   []WorkbenchSaveCssSnippetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSaveCssSnippetOutputBackground struct {
+	Enabled bool                                                `json:"enabled"`
+	Layers  []WorkbenchSaveCssSnippetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchSaveCssSnippetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleCard     WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleDocument WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensityCompact     WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensityComfortable WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensitySpacious    WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPositionRight WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPositionFloating WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSaveCssSnippetOutputLayoutPresetsItem struct {
+	Id                string                                                         `json:"id"`
+	Name              string                                                         `json:"name"`
+	MessageStyle      WorkbenchSaveCssSnippetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSaveCssSnippetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                        `json:"glassBlur"`
+	SurfaceOpacity    float64                                                        `json:"surfaceOpacity"`
+	RadiusScale       float64                                                        `json:"radiusScale"`
+	FontFamily        *string                                                        `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                        `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                           `json:"hideTitlebar"`
+	HideSidebar       bool                                                           `json:"hideSidebar"`
+	HideRail          bool                                                           `json:"hideRail"`
+	HideSideWorkspace bool                                                           `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSaveCssSnippetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSaveCssSnippetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                          `json:"maxContentWidth"`
+}
+
+type WorkbenchSaveCssSnippetOutputLayout struct {
+	ActivePresetId string                                           `json:"activePresetId"`
+	Presets        []WorkbenchSaveCssSnippetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchSaveCssSnippetOutput struct {
+	SafeMode    bool                                           `json:"safeMode"`
+	CssSnippets []WorkbenchSaveCssSnippetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchSaveCssSnippetOutputBackground        `json:"background"`
+	Layout      WorkbenchSaveCssSnippetOutputLayout            `json:"layout"`
+}
+
+// WorkbenchSaveLayoutPresetInputMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSaveLayoutPresetInputMessageStyle = string
+
+const (
+	WorkbenchSaveLayoutPresetInputMessageStyleDefault  WorkbenchSaveLayoutPresetInputMessageStyle = "default"
+	WorkbenchSaveLayoutPresetInputMessageStyleFlat     WorkbenchSaveLayoutPresetInputMessageStyle = "flat"
+	WorkbenchSaveLayoutPresetInputMessageStyleBubble   WorkbenchSaveLayoutPresetInputMessageStyle = "bubble"
+	WorkbenchSaveLayoutPresetInputMessageStyleCard     WorkbenchSaveLayoutPresetInputMessageStyle = "card"
+	WorkbenchSaveLayoutPresetInputMessageStyleDocument WorkbenchSaveLayoutPresetInputMessageStyle = "document"
+	WorkbenchSaveLayoutPresetInputMessageStyleTerminal WorkbenchSaveLayoutPresetInputMessageStyle = "terminal"
+)
+
+// WorkbenchSaveLayoutPresetInputDensity 枚举：compact | comfortable | spacious
+type WorkbenchSaveLayoutPresetInputDensity = string
+
+const (
+	WorkbenchSaveLayoutPresetInputDensityCompact     WorkbenchSaveLayoutPresetInputDensity = "compact"
+	WorkbenchSaveLayoutPresetInputDensityComfortable WorkbenchSaveLayoutPresetInputDensity = "comfortable"
+	WorkbenchSaveLayoutPresetInputDensitySpacious    WorkbenchSaveLayoutPresetInputDensity = "spacious"
+)
+
+// WorkbenchSaveLayoutPresetInputSidebarPosition 枚举：left | right
+type WorkbenchSaveLayoutPresetInputSidebarPosition = string
+
+const (
+	WorkbenchSaveLayoutPresetInputSidebarPositionLeft  WorkbenchSaveLayoutPresetInputSidebarPosition = "left"
+	WorkbenchSaveLayoutPresetInputSidebarPositionRight WorkbenchSaveLayoutPresetInputSidebarPosition = "right"
+)
+
+// WorkbenchSaveLayoutPresetInputComposerPosition 枚举：bottom | floating
+type WorkbenchSaveLayoutPresetInputComposerPosition = string
+
+const (
+	WorkbenchSaveLayoutPresetInputComposerPositionBottom   WorkbenchSaveLayoutPresetInputComposerPosition = "bottom"
+	WorkbenchSaveLayoutPresetInputComposerPositionFloating WorkbenchSaveLayoutPresetInputComposerPosition = "floating"
+)
+
+type WorkbenchSaveLayoutPresetInput struct {
+	Id                string                                         `json:"id"`
+	Name              string                                         `json:"name"`
+	MessageStyle      WorkbenchSaveLayoutPresetInputMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSaveLayoutPresetInputDensity          `json:"density"`
+	GlassBlur         float64                                        `json:"glassBlur"`
+	SurfaceOpacity    float64                                        `json:"surfaceOpacity"`
+	RadiusScale       float64                                        `json:"radiusScale"`
+	FontFamily        *string                                        `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                        `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                           `json:"hideTitlebar"`
+	HideSidebar       bool                                           `json:"hideSidebar"`
+	HideRail          bool                                           `json:"hideRail"`
+	HideSideWorkspace bool                                           `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSaveLayoutPresetInputSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSaveLayoutPresetInputComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                          `json:"maxContentWidth"`
+}
+
+// WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputCssSnippetsItemScopeGlobal WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope = "global"
+	WorkbenchSaveLayoutPresetOutputCssSnippetsItemScopeChat   WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope = "chat"
+	WorkbenchSaveLayoutPresetOutputCssSnippetsItemScopeMascot WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchSaveLayoutPresetOutputCssSnippetsItem struct {
+	Id       string                                              `json:"id"`
+	Name     string                                              `json:"name"`
+	Enabled  bool                                                `json:"enabled"`
+	Code     string                                              `json:"code"`
+	Scope    WorkbenchSaveLayoutPresetOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                               `json:"priority"`
+}
+
+// WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKindImage    WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = "image"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKindVideo    WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = "video"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKindShader   WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = "shader"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKindHtml     WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = "html"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKindGradient WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetAurora    WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetRain      WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetParticles WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetCustom    WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPresetX         WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchSaveLayoutPresetOutputBackgroundLayersItem struct {
+	Id           string                                                           `json:"id"`
+	Name         string                                                           `json:"name"`
+	Kind         WorkbenchSaveLayoutPresetOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                             `json:"enabled"`
+	Src          *string                                                          `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSaveLayoutPresetOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                          `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                          `json:"htmlCode,omitempty"`
+	Gradient     *string                                                          `json:"gradient,omitempty"`
+	Opacity      float64                                                          `json:"opacity"`
+	Blur         float64                                                          `json:"blur"`
+	BlendMode    *string                                                          `json:"blendMode,omitempty"`
+	Speed        float64                                                          `json:"speed"`
+	Interactive  bool                                                             `json:"interactive"`
+	PlaybackRate float64                                                          `json:"playbackRate"`
+}
+
+// WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScopeProject   WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope = "project"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScopeAgent     WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope = "agent"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScopeCharacter WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKindImage    WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKindShader   WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKindGradient WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                     `json:"id"`
+	Name         string                                                                     `json:"name"`
+	Kind         WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                       `json:"enabled"`
+	Src          *string                                                                    `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                                    `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                                    `json:"htmlCode,omitempty"`
+	Gradient     *string                                                                    `json:"gradient,omitempty"`
+	Opacity      float64                                                                    `json:"opacity"`
+	Blur         float64                                                                    `json:"blur"`
+	BlendMode    *string                                                                    `json:"blendMode,omitempty"`
+	Speed        float64                                                                    `json:"speed"`
+	Interactive  bool                                                                       `json:"interactive"`
+	PlaybackRate float64                                                                    `json:"playbackRate"`
+}
+
+type WorkbenchSaveLayoutPresetOutputBackgroundScopedItem struct {
+	Id       string                                                          `json:"id"`
+	Scope    WorkbenchSaveLayoutPresetOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                          `json:"targetId"`
+	Layers   []WorkbenchSaveLayoutPresetOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSaveLayoutPresetOutputBackground struct {
+	Enabled bool                                                  `json:"enabled"`
+	Layers  []WorkbenchSaveLayoutPresetOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchSaveLayoutPresetOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleDefault  WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleFlat     WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleBubble   WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleCard     WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleDocument WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyleTerminal WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensityCompact     WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensityComfortable WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensitySpacious    WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPositionRight WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPositionBottom   WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPositionFloating WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSaveLayoutPresetOutputLayoutPresetsItem struct {
+	Id                string                                                           `json:"id"`
+	Name              string                                                           `json:"name"`
+	MessageStyle      WorkbenchSaveLayoutPresetOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSaveLayoutPresetOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                          `json:"glassBlur"`
+	SurfaceOpacity    float64                                                          `json:"surfaceOpacity"`
+	RadiusScale       float64                                                          `json:"radiusScale"`
+	FontFamily        *string                                                          `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                          `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                             `json:"hideTitlebar"`
+	HideSidebar       bool                                                             `json:"hideSidebar"`
+	HideRail          bool                                                             `json:"hideRail"`
+	HideSideWorkspace bool                                                             `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSaveLayoutPresetOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSaveLayoutPresetOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                            `json:"maxContentWidth"`
+}
+
+type WorkbenchSaveLayoutPresetOutputLayout struct {
+	ActivePresetId string                                             `json:"activePresetId"`
+	Presets        []WorkbenchSaveLayoutPresetOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchSaveLayoutPresetOutput struct {
+	SafeMode    bool                                             `json:"safeMode"`
+	CssSnippets []WorkbenchSaveLayoutPresetOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchSaveLayoutPresetOutputBackground        `json:"background"`
+	Layout      WorkbenchSaveLayoutPresetOutputLayout            `json:"layout"`
+}
+
+// WorkbenchSetBackgroundInputLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetBackgroundInputLayersItemKind = string
+
+const (
+	WorkbenchSetBackgroundInputLayersItemKindImage    WorkbenchSetBackgroundInputLayersItemKind = "image"
+	WorkbenchSetBackgroundInputLayersItemKindVideo    WorkbenchSetBackgroundInputLayersItemKind = "video"
+	WorkbenchSetBackgroundInputLayersItemKindShader   WorkbenchSetBackgroundInputLayersItemKind = "shader"
+	WorkbenchSetBackgroundInputLayersItemKindHtml     WorkbenchSetBackgroundInputLayersItemKind = "html"
+	WorkbenchSetBackgroundInputLayersItemKindGradient WorkbenchSetBackgroundInputLayersItemKind = "gradient"
+)
+
+// WorkbenchSetBackgroundInputLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetBackgroundInputLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetBackgroundInputLayersItemShaderPresetAurora    WorkbenchSetBackgroundInputLayersItemShaderPreset = "aurora"
+	WorkbenchSetBackgroundInputLayersItemShaderPresetCyberGrid WorkbenchSetBackgroundInputLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetBackgroundInputLayersItemShaderPresetRain      WorkbenchSetBackgroundInputLayersItemShaderPreset = "rain"
+	WorkbenchSetBackgroundInputLayersItemShaderPresetParticles WorkbenchSetBackgroundInputLayersItemShaderPreset = "particles"
+	WorkbenchSetBackgroundInputLayersItemShaderPresetCustom    WorkbenchSetBackgroundInputLayersItemShaderPreset = "custom"
+	WorkbenchSetBackgroundInputLayersItemShaderPresetX         WorkbenchSetBackgroundInputLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetBackgroundInputLayersItem struct {
+	Id           string                                             `json:"id"`
+	Name         string                                             `json:"name"`
+	Kind         WorkbenchSetBackgroundInputLayersItemKind          `json:"kind"`
+	Enabled      bool                                               `json:"enabled"`
+	Src          *string                                            `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetBackgroundInputLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                            `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                            `json:"htmlCode,omitempty"`
+	Gradient     *string                                            `json:"gradient,omitempty"`
+	Opacity      float64                                            `json:"opacity"`
+	Blur         float64                                            `json:"blur"`
+	BlendMode    *string                                            `json:"blendMode,omitempty"`
+	Speed        float64                                            `json:"speed"`
+	Interactive  bool                                               `json:"interactive"`
+	PlaybackRate float64                                            `json:"playbackRate"`
+}
+
+// WorkbenchSetBackgroundInputScopedItemScope 枚举：project | agent | character
+type WorkbenchSetBackgroundInputScopedItemScope = string
+
+const (
+	WorkbenchSetBackgroundInputScopedItemScopeProject   WorkbenchSetBackgroundInputScopedItemScope = "project"
+	WorkbenchSetBackgroundInputScopedItemScopeAgent     WorkbenchSetBackgroundInputScopedItemScope = "agent"
+	WorkbenchSetBackgroundInputScopedItemScopeCharacter WorkbenchSetBackgroundInputScopedItemScope = "character"
+)
+
+// WorkbenchSetBackgroundInputScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetBackgroundInputScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSetBackgroundInputScopedItemLayersItemKindImage    WorkbenchSetBackgroundInputScopedItemLayersItemKind = "image"
+	WorkbenchSetBackgroundInputScopedItemLayersItemKindVideo    WorkbenchSetBackgroundInputScopedItemLayersItemKind = "video"
+	WorkbenchSetBackgroundInputScopedItemLayersItemKindShader   WorkbenchSetBackgroundInputScopedItemLayersItemKind = "shader"
+	WorkbenchSetBackgroundInputScopedItemLayersItemKindHtml     WorkbenchSetBackgroundInputScopedItemLayersItemKind = "html"
+	WorkbenchSetBackgroundInputScopedItemLayersItemKindGradient WorkbenchSetBackgroundInputScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetAurora    WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetCyberGrid WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetRain      WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetParticles WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetCustom    WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSetBackgroundInputScopedItemLayersItemShaderPresetX         WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetBackgroundInputScopedItemLayersItem struct {
+	Id           string                                                       `json:"id"`
+	Name         string                                                       `json:"name"`
+	Kind         WorkbenchSetBackgroundInputScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                         `json:"enabled"`
+	Src          *string                                                      `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetBackgroundInputScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                      `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                      `json:"htmlCode,omitempty"`
+	Gradient     *string                                                      `json:"gradient,omitempty"`
+	Opacity      float64                                                      `json:"opacity"`
+	Blur         float64                                                      `json:"blur"`
+	BlendMode    *string                                                      `json:"blendMode,omitempty"`
+	Speed        float64                                                      `json:"speed"`
+	Interactive  bool                                                         `json:"interactive"`
+	PlaybackRate float64                                                      `json:"playbackRate"`
+}
+
+type WorkbenchSetBackgroundInputScopedItem struct {
+	Id       string                                            `json:"id"`
+	Scope    WorkbenchSetBackgroundInputScopedItemScope        `json:"scope"`
+	TargetId string                                            `json:"targetId"`
+	Layers   []WorkbenchSetBackgroundInputScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSetBackgroundInput struct {
+	Enabled bool                                    `json:"enabled"`
+	Layers  []WorkbenchSetBackgroundInputLayersItem `json:"layers"`
+	Scoped  []WorkbenchSetBackgroundInputScopedItem `json:"scoped"`
+}
+
+// WorkbenchSetBackgroundOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchSetBackgroundOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchSetBackgroundOutputCssSnippetsItemScopeGlobal WorkbenchSetBackgroundOutputCssSnippetsItemScope = "global"
+	WorkbenchSetBackgroundOutputCssSnippetsItemScopeChat   WorkbenchSetBackgroundOutputCssSnippetsItemScope = "chat"
+	WorkbenchSetBackgroundOutputCssSnippetsItemScopeMascot WorkbenchSetBackgroundOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchSetBackgroundOutputCssSnippetsItem struct {
+	Id       string                                           `json:"id"`
+	Name     string                                           `json:"name"`
+	Enabled  bool                                             `json:"enabled"`
+	Code     string                                           `json:"code"`
+	Scope    WorkbenchSetBackgroundOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                            `json:"priority"`
+}
+
+// WorkbenchSetBackgroundOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetBackgroundOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchSetBackgroundOutputBackgroundLayersItemKindImage    WorkbenchSetBackgroundOutputBackgroundLayersItemKind = "image"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemKindVideo    WorkbenchSetBackgroundOutputBackgroundLayersItemKind = "video"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemKindShader   WorkbenchSetBackgroundOutputBackgroundLayersItemKind = "shader"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemKindHtml     WorkbenchSetBackgroundOutputBackgroundLayersItemKind = "html"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemKindGradient WorkbenchSetBackgroundOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetAurora    WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetRain      WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetParticles WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetCustom    WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPresetX         WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetBackgroundOutputBackgroundLayersItem struct {
+	Id           string                                                        `json:"id"`
+	Name         string                                                        `json:"name"`
+	Kind         WorkbenchSetBackgroundOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                          `json:"enabled"`
+	Src          *string                                                       `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetBackgroundOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                       `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                       `json:"htmlCode,omitempty"`
+	Gradient     *string                                                       `json:"gradient,omitempty"`
+	Opacity      float64                                                       `json:"opacity"`
+	Blur         float64                                                       `json:"blur"`
+	BlendMode    *string                                                       `json:"blendMode,omitempty"`
+	Speed        float64                                                       `json:"speed"`
+	Interactive  bool                                                          `json:"interactive"`
+	PlaybackRate float64                                                       `json:"playbackRate"`
+}
+
+// WorkbenchSetBackgroundOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchSetBackgroundOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchSetBackgroundOutputBackgroundScopedItemScopeProject   WorkbenchSetBackgroundOutputBackgroundScopedItemScope = "project"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemScopeAgent     WorkbenchSetBackgroundOutputBackgroundScopedItemScope = "agent"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemScopeCharacter WorkbenchSetBackgroundOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKindImage    WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKindShader   WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKindGradient WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                  `json:"id"`
+	Name         string                                                                  `json:"name"`
+	Kind         WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                    `json:"enabled"`
+	Src          *string                                                                 `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                                 `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                                 `json:"htmlCode,omitempty"`
+	Gradient     *string                                                                 `json:"gradient,omitempty"`
+	Opacity      float64                                                                 `json:"opacity"`
+	Blur         float64                                                                 `json:"blur"`
+	BlendMode    *string                                                                 `json:"blendMode,omitempty"`
+	Speed        float64                                                                 `json:"speed"`
+	Interactive  bool                                                                    `json:"interactive"`
+	PlaybackRate float64                                                                 `json:"playbackRate"`
+}
+
+type WorkbenchSetBackgroundOutputBackgroundScopedItem struct {
+	Id       string                                                       `json:"id"`
+	Scope    WorkbenchSetBackgroundOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                       `json:"targetId"`
+	Layers   []WorkbenchSetBackgroundOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSetBackgroundOutputBackground struct {
+	Enabled bool                                               `json:"enabled"`
+	Layers  []WorkbenchSetBackgroundOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchSetBackgroundOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleDefault  WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleFlat     WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleBubble   WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleCard     WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleDocument WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyleTerminal WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSetBackgroundOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSetBackgroundOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchSetBackgroundOutputLayoutPresetsItemDensityCompact     WorkbenchSetBackgroundOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemDensityComfortable WorkbenchSetBackgroundOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemDensitySpacious    WorkbenchSetBackgroundOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPositionRight WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPositionBottom   WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPositionFloating WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSetBackgroundOutputLayoutPresetsItem struct {
+	Id                string                                                        `json:"id"`
+	Name              string                                                        `json:"name"`
+	MessageStyle      WorkbenchSetBackgroundOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSetBackgroundOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                       `json:"glassBlur"`
+	SurfaceOpacity    float64                                                       `json:"surfaceOpacity"`
+	RadiusScale       float64                                                       `json:"radiusScale"`
+	FontFamily        *string                                                       `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                       `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                          `json:"hideTitlebar"`
+	HideSidebar       bool                                                          `json:"hideSidebar"`
+	HideRail          bool                                                          `json:"hideRail"`
+	HideSideWorkspace bool                                                          `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSetBackgroundOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSetBackgroundOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                         `json:"maxContentWidth"`
+}
+
+type WorkbenchSetBackgroundOutputLayout struct {
+	ActivePresetId string                                          `json:"activePresetId"`
+	Presets        []WorkbenchSetBackgroundOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchSetBackgroundOutput struct {
+	SafeMode    bool                                          `json:"safeMode"`
+	CssSnippets []WorkbenchSetBackgroundOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchSetBackgroundOutputBackground        `json:"background"`
+	Layout      WorkbenchSetBackgroundOutputLayout            `json:"layout"`
+}
+
+// WorkbenchSetLayoutInputPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSetLayoutInputPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSetLayoutInputPresetsItemMessageStyleDefault  WorkbenchSetLayoutInputPresetsItemMessageStyle = "default"
+	WorkbenchSetLayoutInputPresetsItemMessageStyleFlat     WorkbenchSetLayoutInputPresetsItemMessageStyle = "flat"
+	WorkbenchSetLayoutInputPresetsItemMessageStyleBubble   WorkbenchSetLayoutInputPresetsItemMessageStyle = "bubble"
+	WorkbenchSetLayoutInputPresetsItemMessageStyleCard     WorkbenchSetLayoutInputPresetsItemMessageStyle = "card"
+	WorkbenchSetLayoutInputPresetsItemMessageStyleDocument WorkbenchSetLayoutInputPresetsItemMessageStyle = "document"
+	WorkbenchSetLayoutInputPresetsItemMessageStyleTerminal WorkbenchSetLayoutInputPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSetLayoutInputPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSetLayoutInputPresetsItemDensity = string
+
+const (
+	WorkbenchSetLayoutInputPresetsItemDensityCompact     WorkbenchSetLayoutInputPresetsItemDensity = "compact"
+	WorkbenchSetLayoutInputPresetsItemDensityComfortable WorkbenchSetLayoutInputPresetsItemDensity = "comfortable"
+	WorkbenchSetLayoutInputPresetsItemDensitySpacious    WorkbenchSetLayoutInputPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSetLayoutInputPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSetLayoutInputPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSetLayoutInputPresetsItemSidebarPositionLeft  WorkbenchSetLayoutInputPresetsItemSidebarPosition = "left"
+	WorkbenchSetLayoutInputPresetsItemSidebarPositionRight WorkbenchSetLayoutInputPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSetLayoutInputPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSetLayoutInputPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSetLayoutInputPresetsItemComposerPositionBottom   WorkbenchSetLayoutInputPresetsItemComposerPosition = "bottom"
+	WorkbenchSetLayoutInputPresetsItemComposerPositionFloating WorkbenchSetLayoutInputPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSetLayoutInputPresetsItem struct {
+	Id                string                                             `json:"id"`
+	Name              string                                             `json:"name"`
+	MessageStyle      WorkbenchSetLayoutInputPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSetLayoutInputPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                            `json:"glassBlur"`
+	SurfaceOpacity    float64                                            `json:"surfaceOpacity"`
+	RadiusScale       float64                                            `json:"radiusScale"`
+	FontFamily        *string                                            `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                            `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                               `json:"hideTitlebar"`
+	HideSidebar       bool                                               `json:"hideSidebar"`
+	HideRail          bool                                               `json:"hideRail"`
+	HideSideWorkspace bool                                               `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSetLayoutInputPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSetLayoutInputPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                              `json:"maxContentWidth"`
+}
+
+type WorkbenchSetLayoutInput struct {
+	ActivePresetId string                               `json:"activePresetId"`
+	Presets        []WorkbenchSetLayoutInputPresetsItem `json:"presets"`
+}
+
+// WorkbenchSetLayoutOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchSetLayoutOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchSetLayoutOutputCssSnippetsItemScopeGlobal WorkbenchSetLayoutOutputCssSnippetsItemScope = "global"
+	WorkbenchSetLayoutOutputCssSnippetsItemScopeChat   WorkbenchSetLayoutOutputCssSnippetsItemScope = "chat"
+	WorkbenchSetLayoutOutputCssSnippetsItemScopeMascot WorkbenchSetLayoutOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchSetLayoutOutputCssSnippetsItem struct {
+	Id       string                                       `json:"id"`
+	Name     string                                       `json:"name"`
+	Enabled  bool                                         `json:"enabled"`
+	Code     string                                       `json:"code"`
+	Scope    WorkbenchSetLayoutOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                        `json:"priority"`
+}
+
+// WorkbenchSetLayoutOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetLayoutOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchSetLayoutOutputBackgroundLayersItemKindImage    WorkbenchSetLayoutOutputBackgroundLayersItemKind = "image"
+	WorkbenchSetLayoutOutputBackgroundLayersItemKindVideo    WorkbenchSetLayoutOutputBackgroundLayersItemKind = "video"
+	WorkbenchSetLayoutOutputBackgroundLayersItemKindShader   WorkbenchSetLayoutOutputBackgroundLayersItemKind = "shader"
+	WorkbenchSetLayoutOutputBackgroundLayersItemKindHtml     WorkbenchSetLayoutOutputBackgroundLayersItemKind = "html"
+	WorkbenchSetLayoutOutputBackgroundLayersItemKindGradient WorkbenchSetLayoutOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetAurora    WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetRain      WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetParticles WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetCustom    WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchSetLayoutOutputBackgroundLayersItemShaderPresetX         WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetLayoutOutputBackgroundLayersItem struct {
+	Id           string                                                    `json:"id"`
+	Name         string                                                    `json:"name"`
+	Kind         WorkbenchSetLayoutOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                      `json:"enabled"`
+	Src          *string                                                   `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetLayoutOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                   `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                   `json:"htmlCode,omitempty"`
+	Gradient     *string                                                   `json:"gradient,omitempty"`
+	Opacity      float64                                                   `json:"opacity"`
+	Blur         float64                                                   `json:"blur"`
+	BlendMode    *string                                                   `json:"blendMode,omitempty"`
+	Speed        float64                                                   `json:"speed"`
+	Interactive  bool                                                      `json:"interactive"`
+	PlaybackRate float64                                                   `json:"playbackRate"`
+}
+
+// WorkbenchSetLayoutOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchSetLayoutOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchSetLayoutOutputBackgroundScopedItemScopeProject   WorkbenchSetLayoutOutputBackgroundScopedItemScope = "project"
+	WorkbenchSetLayoutOutputBackgroundScopedItemScopeAgent     WorkbenchSetLayoutOutputBackgroundScopedItemScope = "agent"
+	WorkbenchSetLayoutOutputBackgroundScopedItemScopeCharacter WorkbenchSetLayoutOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKindImage    WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKindShader   WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKindGradient WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetLayoutOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                              `json:"id"`
+	Name         string                                                              `json:"name"`
+	Kind         WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                `json:"enabled"`
+	Src          *string                                                             `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetLayoutOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                             `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                             `json:"htmlCode,omitempty"`
+	Gradient     *string                                                             `json:"gradient,omitempty"`
+	Opacity      float64                                                             `json:"opacity"`
+	Blur         float64                                                             `json:"blur"`
+	BlendMode    *string                                                             `json:"blendMode,omitempty"`
+	Speed        float64                                                             `json:"speed"`
+	Interactive  bool                                                                `json:"interactive"`
+	PlaybackRate float64                                                             `json:"playbackRate"`
+}
+
+type WorkbenchSetLayoutOutputBackgroundScopedItem struct {
+	Id       string                                                   `json:"id"`
+	Scope    WorkbenchSetLayoutOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                   `json:"targetId"`
+	Layers   []WorkbenchSetLayoutOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSetLayoutOutputBackground struct {
+	Enabled bool                                           `json:"enabled"`
+	Layers  []WorkbenchSetLayoutOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchSetLayoutOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleDefault  WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleFlat     WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleBubble   WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleCard     WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleDocument WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyleTerminal WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSetLayoutOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSetLayoutOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchSetLayoutOutputLayoutPresetsItemDensityCompact     WorkbenchSetLayoutOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchSetLayoutOutputLayoutPresetsItemDensityComfortable WorkbenchSetLayoutOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchSetLayoutOutputLayoutPresetsItemDensitySpacious    WorkbenchSetLayoutOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPositionRight WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSetLayoutOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSetLayoutOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSetLayoutOutputLayoutPresetsItemComposerPositionBottom   WorkbenchSetLayoutOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchSetLayoutOutputLayoutPresetsItemComposerPositionFloating WorkbenchSetLayoutOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSetLayoutOutputLayoutPresetsItem struct {
+	Id                string                                                    `json:"id"`
+	Name              string                                                    `json:"name"`
+	MessageStyle      WorkbenchSetLayoutOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSetLayoutOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                   `json:"glassBlur"`
+	SurfaceOpacity    float64                                                   `json:"surfaceOpacity"`
+	RadiusScale       float64                                                   `json:"radiusScale"`
+	FontFamily        *string                                                   `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                   `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                      `json:"hideTitlebar"`
+	HideSidebar       bool                                                      `json:"hideSidebar"`
+	HideRail          bool                                                      `json:"hideRail"`
+	HideSideWorkspace bool                                                      `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSetLayoutOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSetLayoutOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                     `json:"maxContentWidth"`
+}
+
+type WorkbenchSetLayoutOutputLayout struct {
+	ActivePresetId string                                      `json:"activePresetId"`
+	Presets        []WorkbenchSetLayoutOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchSetLayoutOutput struct {
+	SafeMode    bool                                      `json:"safeMode"`
+	CssSnippets []WorkbenchSetLayoutOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchSetLayoutOutputBackground        `json:"background"`
+	Layout      WorkbenchSetLayoutOutputLayout            `json:"layout"`
+}
+
+type WorkbenchSetSafeModeInput struct {
+	Enabled bool `json:"enabled"`
+}
+
+// WorkbenchSetSafeModeOutputCssSnippetsItemScope 枚举：global | chat | mascot
+type WorkbenchSetSafeModeOutputCssSnippetsItemScope = string
+
+const (
+	WorkbenchSetSafeModeOutputCssSnippetsItemScopeGlobal WorkbenchSetSafeModeOutputCssSnippetsItemScope = "global"
+	WorkbenchSetSafeModeOutputCssSnippetsItemScopeChat   WorkbenchSetSafeModeOutputCssSnippetsItemScope = "chat"
+	WorkbenchSetSafeModeOutputCssSnippetsItemScopeMascot WorkbenchSetSafeModeOutputCssSnippetsItemScope = "mascot"
+)
+
+type WorkbenchSetSafeModeOutputCssSnippetsItem struct {
+	Id       string                                         `json:"id"`
+	Name     string                                         `json:"name"`
+	Enabled  bool                                           `json:"enabled"`
+	Code     string                                         `json:"code"`
+	Scope    WorkbenchSetSafeModeOutputCssSnippetsItemScope `json:"scope"`
+	Priority int64                                          `json:"priority"`
+}
+
+// WorkbenchSetSafeModeOutputBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetSafeModeOutputBackgroundLayersItemKind = string
+
+const (
+	WorkbenchSetSafeModeOutputBackgroundLayersItemKindImage    WorkbenchSetSafeModeOutputBackgroundLayersItemKind = "image"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemKindVideo    WorkbenchSetSafeModeOutputBackgroundLayersItemKind = "video"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemKindShader   WorkbenchSetSafeModeOutputBackgroundLayersItemKind = "shader"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemKindHtml     WorkbenchSetSafeModeOutputBackgroundLayersItemKind = "html"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemKindGradient WorkbenchSetSafeModeOutputBackgroundLayersItemKind = "gradient"
+)
+
+// WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetAurora    WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = "aurora"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetCyberGrid WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetRain      WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = "rain"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetParticles WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = "particles"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetCustom    WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = "custom"
+	WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPresetX         WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetSafeModeOutputBackgroundLayersItem struct {
+	Id           string                                                      `json:"id"`
+	Name         string                                                      `json:"name"`
+	Kind         WorkbenchSetSafeModeOutputBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                        `json:"enabled"`
+	Src          *string                                                     `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetSafeModeOutputBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                     `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                     `json:"htmlCode,omitempty"`
+	Gradient     *string                                                     `json:"gradient,omitempty"`
+	Opacity      float64                                                     `json:"opacity"`
+	Blur         float64                                                     `json:"blur"`
+	BlendMode    *string                                                     `json:"blendMode,omitempty"`
+	Speed        float64                                                     `json:"speed"`
+	Interactive  bool                                                        `json:"interactive"`
+	PlaybackRate float64                                                     `json:"playbackRate"`
+}
+
+// WorkbenchSetSafeModeOutputBackgroundScopedItemScope 枚举：project | agent | character
+type WorkbenchSetSafeModeOutputBackgroundScopedItemScope = string
+
+const (
+	WorkbenchSetSafeModeOutputBackgroundScopedItemScopeProject   WorkbenchSetSafeModeOutputBackgroundScopedItemScope = "project"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemScopeAgent     WorkbenchSetSafeModeOutputBackgroundScopedItemScope = "agent"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemScopeCharacter WorkbenchSetSafeModeOutputBackgroundScopedItemScope = "character"
+)
+
+// WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = string
+
+const (
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKindImage    WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = "image"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKindVideo    WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = "video"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKindShader   WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = "shader"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKindHtml     WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = "html"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKindGradient WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetAurora    WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetCyberGrid WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetRain      WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = "rain"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetParticles WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = "particles"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetCustom    WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = "custom"
+	WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPresetX         WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItem struct {
+	Id           string                                                                `json:"id"`
+	Name         string                                                                `json:"name"`
+	Kind         WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                                  `json:"enabled"`
+	Src          *string                                                               `json:"src,omitempty"`
+	ShaderPreset *WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                               `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                               `json:"htmlCode,omitempty"`
+	Gradient     *string                                                               `json:"gradient,omitempty"`
+	Opacity      float64                                                               `json:"opacity"`
+	Blur         float64                                                               `json:"blur"`
+	BlendMode    *string                                                               `json:"blendMode,omitempty"`
+	Speed        float64                                                               `json:"speed"`
+	Interactive  bool                                                                  `json:"interactive"`
+	PlaybackRate float64                                                               `json:"playbackRate"`
+}
+
+type WorkbenchSetSafeModeOutputBackgroundScopedItem struct {
+	Id       string                                                     `json:"id"`
+	Scope    WorkbenchSetSafeModeOutputBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                     `json:"targetId"`
+	Layers   []WorkbenchSetSafeModeOutputBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type WorkbenchSetSafeModeOutputBackground struct {
+	Enabled bool                                             `json:"enabled"`
+	Layers  []WorkbenchSetSafeModeOutputBackgroundLayersItem `json:"layers"`
+	Scoped  []WorkbenchSetSafeModeOutputBackgroundScopedItem `json:"scoped"`
+}
+
+// WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = string
+
+const (
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleDefault  WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "default"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleFlat     WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "flat"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleBubble   WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "bubble"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleCard     WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "card"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleDocument WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "document"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyleTerminal WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// WorkbenchSetSafeModeOutputLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type WorkbenchSetSafeModeOutputLayoutPresetsItemDensity = string
+
+const (
+	WorkbenchSetSafeModeOutputLayoutPresetsItemDensityCompact     WorkbenchSetSafeModeOutputLayoutPresetsItemDensity = "compact"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemDensityComfortable WorkbenchSetSafeModeOutputLayoutPresetsItemDensity = "comfortable"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemDensitySpacious    WorkbenchSetSafeModeOutputLayoutPresetsItemDensity = "spacious"
+)
+
+// WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPosition 枚举：left | right
+type WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPosition = string
+
+const (
+	WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPositionLeft  WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPosition = "left"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPositionRight WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPosition = "right"
+)
+
+// WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPosition = string
+
+const (
+	WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPositionBottom   WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPosition = "bottom"
+	WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPositionFloating WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPosition = "floating"
+)
+
+type WorkbenchSetSafeModeOutputLayoutPresetsItem struct {
+	Id                string                                                      `json:"id"`
+	Name              string                                                      `json:"name"`
+	MessageStyle      WorkbenchSetSafeModeOutputLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           WorkbenchSetSafeModeOutputLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                     `json:"glassBlur"`
+	SurfaceOpacity    float64                                                     `json:"surfaceOpacity"`
+	RadiusScale       float64                                                     `json:"radiusScale"`
+	FontFamily        *string                                                     `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                     `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                        `json:"hideTitlebar"`
+	HideSidebar       bool                                                        `json:"hideSidebar"`
+	HideRail          bool                                                        `json:"hideRail"`
+	HideSideWorkspace bool                                                        `json:"hideSideWorkspace"`
+	SidebarPosition   WorkbenchSetSafeModeOutputLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  WorkbenchSetSafeModeOutputLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                       `json:"maxContentWidth"`
+}
+
+type WorkbenchSetSafeModeOutputLayout struct {
+	ActivePresetId string                                        `json:"activePresetId"`
+	Presets        []WorkbenchSetSafeModeOutputLayoutPresetsItem `json:"presets"`
+}
+
+type WorkbenchSetSafeModeOutput struct {
+	SafeMode    bool                                        `json:"safeMode"`
+	CssSnippets []WorkbenchSetSafeModeOutputCssSnippetsItem `json:"cssSnippets"`
+	Background  WorkbenchSetSafeModeOutputBackground        `json:"background"`
+	Layout      WorkbenchSetSafeModeOutputLayout            `json:"layout"`
+}
+
 type WorkspaceCheckpointRestoreInput struct {
 	ScopeId   string  `json:"scopeId"`
 	TurnId    string  `json:"turnId"`
@@ -64456,6 +67102,94 @@ func (x EventPersonaChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// EventPluginsChangedItemManifestContributesAgentsItemType 枚举：custom | acp | http
+type EventPluginsChangedItemManifestContributesAgentsItemType = string
+
+const (
+	EventPluginsChangedItemManifestContributesAgentsItemTypeCustom EventPluginsChangedItemManifestContributesAgentsItemType = "custom"
+	EventPluginsChangedItemManifestContributesAgentsItemTypeAcp    EventPluginsChangedItemManifestContributesAgentsItemType = "acp"
+	EventPluginsChangedItemManifestContributesAgentsItemTypeHttp   EventPluginsChangedItemManifestContributesAgentsItemType = "http"
+)
+
+type EventPluginsChangedItemManifestContributesAgentsItem struct {
+	Type  EventPluginsChangedItemManifestContributesAgentsItemType `json:"type"`
+	Entry string                                                   `json:"entry"`
+}
+
+// EventPluginsChangedItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+type EventPluginsChangedItemManifestContributesHooksItemRuntime = string
+
+const (
+	EventPluginsChangedItemManifestContributesHooksItemRuntimeDeclarative EventPluginsChangedItemManifestContributesHooksItemRuntime = "declarative"
+	EventPluginsChangedItemManifestContributesHooksItemRuntimeWasm        EventPluginsChangedItemManifestContributesHooksItemRuntime = "wasm"
+	EventPluginsChangedItemManifestContributesHooksItemRuntimeProcess     EventPluginsChangedItemManifestContributesHooksItemRuntime = "process"
+)
+
+type EventPluginsChangedItemManifestContributesHooksItem struct {
+	Event   string                                                     `json:"event"`
+	Runtime EventPluginsChangedItemManifestContributesHooksItemRuntime `json:"runtime"`
+	Entry   string                                                     `json:"entry"`
+}
+
+type EventPluginsChangedItemManifestContributesUiSlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+}
+
+type EventPluginsChangedItemManifestContributes struct {
+	Themes      []string                                                `json:"themes,omitempty"`
+	Styles      []string                                                `json:"styles,omitempty"`
+	Backgrounds []string                                                `json:"backgrounds,omitempty"`
+	Layouts     []string                                                `json:"layouts,omitempty"`
+	Characters  []string                                                `json:"characters,omitempty"`
+	Agents      []EventPluginsChangedItemManifestContributesAgentsItem  `json:"agents,omitempty"`
+	Skills      []string                                                `json:"skills,omitempty"`
+	McpServers  []string                                                `json:"mcpServers,omitempty"`
+	Hooks       []EventPluginsChangedItemManifestContributesHooksItem   `json:"hooks,omitempty"`
+	UiSlots     []EventPluginsChangedItemManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+}
+
+type EventPluginsChangedItemManifest struct {
+	SchemaVersion  int64                                       `json:"schemaVersion"`
+	Id             string                                      `json:"id"`
+	Version        string                                      `json:"version"`
+	Name           map[string]string                           `json:"name"`
+	Description    map[string]string                           `json:"description,omitempty"`
+	Author         *string                                     `json:"author,omitempty"`
+	MinNomiVersion *string                                     `json:"minNomiVersion,omitempty"`
+	Permissions    []string                                    `json:"permissions,omitempty"`
+	SettingsSchema map[string]any                              `json:"settingsSchema,omitempty"`
+	Contributes    *EventPluginsChangedItemManifestContributes `json:"contributes,omitempty"`
+}
+
+// EventPluginsChangedItemTier 枚举：safe | sandboxed | native
+type EventPluginsChangedItemTier = string
+
+const (
+	EventPluginsChangedItemTierSafe      EventPluginsChangedItemTier = "safe"
+	EventPluginsChangedItemTierSandboxed EventPluginsChangedItemTier = "sandboxed"
+	EventPluginsChangedItemTierNative    EventPluginsChangedItemTier = "native"
+)
+
+type EventPluginsChangedItemResolvedStylesItem struct {
+	Path string `json:"path"`
+	Code string `json:"code"`
+}
+
+type EventPluginsChangedItem struct {
+	Id             string                                      `json:"id"`
+	Manifest       EventPluginsChangedItemManifest             `json:"manifest"`
+	Enabled        bool                                        `json:"enabled"`
+	Tier           EventPluginsChangedItemTier                 `json:"tier"`
+	Settings       map[string]any                              `json:"settings,omitempty"`
+	DevPath        *string                                     `json:"devPath,omitempty"`
+	InstalledAt    int64                                       `json:"installedAt"`
+	Error          *string                                     `json:"error,omitempty"`
+	ResolvedStyles []EventPluginsChangedItemResolvedStylesItem `json:"resolvedStyles,omitempty"`
+}
+
 type EventProjectChangedItem struct {
 	Id        string                     `json:"id"`
 	Name      string                     `json:"name"`
@@ -66513,6 +69247,196 @@ func (x EventVoiceProgress) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// EventWorkbenchChangedCssSnippetsItemScope 枚举：global | chat | mascot
+type EventWorkbenchChangedCssSnippetsItemScope = string
+
+const (
+	EventWorkbenchChangedCssSnippetsItemScopeGlobal EventWorkbenchChangedCssSnippetsItemScope = "global"
+	EventWorkbenchChangedCssSnippetsItemScopeChat   EventWorkbenchChangedCssSnippetsItemScope = "chat"
+	EventWorkbenchChangedCssSnippetsItemScopeMascot EventWorkbenchChangedCssSnippetsItemScope = "mascot"
+)
+
+type EventWorkbenchChangedCssSnippetsItem struct {
+	Id       string                                    `json:"id"`
+	Name     string                                    `json:"name"`
+	Enabled  bool                                      `json:"enabled"`
+	Code     string                                    `json:"code"`
+	Scope    EventWorkbenchChangedCssSnippetsItemScope `json:"scope"`
+	Priority int64                                     `json:"priority"`
+}
+
+// EventWorkbenchChangedBackgroundLayersItemKind 枚举：image | video | shader | html | gradient
+type EventWorkbenchChangedBackgroundLayersItemKind = string
+
+const (
+	EventWorkbenchChangedBackgroundLayersItemKindImage    EventWorkbenchChangedBackgroundLayersItemKind = "image"
+	EventWorkbenchChangedBackgroundLayersItemKindVideo    EventWorkbenchChangedBackgroundLayersItemKind = "video"
+	EventWorkbenchChangedBackgroundLayersItemKindShader   EventWorkbenchChangedBackgroundLayersItemKind = "shader"
+	EventWorkbenchChangedBackgroundLayersItemKindHtml     EventWorkbenchChangedBackgroundLayersItemKind = "html"
+	EventWorkbenchChangedBackgroundLayersItemKindGradient EventWorkbenchChangedBackgroundLayersItemKind = "gradient"
+)
+
+// EventWorkbenchChangedBackgroundLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type EventWorkbenchChangedBackgroundLayersItemShaderPreset = string
+
+const (
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetAurora    EventWorkbenchChangedBackgroundLayersItemShaderPreset = "aurora"
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetCyberGrid EventWorkbenchChangedBackgroundLayersItemShaderPreset = "cyber-grid"
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetRain      EventWorkbenchChangedBackgroundLayersItemShaderPreset = "rain"
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetParticles EventWorkbenchChangedBackgroundLayersItemShaderPreset = "particles"
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetCustom    EventWorkbenchChangedBackgroundLayersItemShaderPreset = "custom"
+	EventWorkbenchChangedBackgroundLayersItemShaderPresetX         EventWorkbenchChangedBackgroundLayersItemShaderPreset = ""
+)
+
+type EventWorkbenchChangedBackgroundLayersItem struct {
+	Id           string                                                 `json:"id"`
+	Name         string                                                 `json:"name"`
+	Kind         EventWorkbenchChangedBackgroundLayersItemKind          `json:"kind"`
+	Enabled      bool                                                   `json:"enabled"`
+	Src          *string                                                `json:"src,omitempty"`
+	ShaderPreset *EventWorkbenchChangedBackgroundLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                `json:"htmlCode,omitempty"`
+	Gradient     *string                                                `json:"gradient,omitempty"`
+	Opacity      float64                                                `json:"opacity"`
+	Blur         float64                                                `json:"blur"`
+	BlendMode    *string                                                `json:"blendMode,omitempty"`
+	Speed        float64                                                `json:"speed"`
+	Interactive  bool                                                   `json:"interactive"`
+	PlaybackRate float64                                                `json:"playbackRate"`
+}
+
+// EventWorkbenchChangedBackgroundScopedItemScope 枚举：project | agent | character
+type EventWorkbenchChangedBackgroundScopedItemScope = string
+
+const (
+	EventWorkbenchChangedBackgroundScopedItemScopeProject   EventWorkbenchChangedBackgroundScopedItemScope = "project"
+	EventWorkbenchChangedBackgroundScopedItemScopeAgent     EventWorkbenchChangedBackgroundScopedItemScope = "agent"
+	EventWorkbenchChangedBackgroundScopedItemScopeCharacter EventWorkbenchChangedBackgroundScopedItemScope = "character"
+)
+
+// EventWorkbenchChangedBackgroundScopedItemLayersItemKind 枚举：image | video | shader | html | gradient
+type EventWorkbenchChangedBackgroundScopedItemLayersItemKind = string
+
+const (
+	EventWorkbenchChangedBackgroundScopedItemLayersItemKindImage    EventWorkbenchChangedBackgroundScopedItemLayersItemKind = "image"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemKindVideo    EventWorkbenchChangedBackgroundScopedItemLayersItemKind = "video"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemKindShader   EventWorkbenchChangedBackgroundScopedItemLayersItemKind = "shader"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemKindHtml     EventWorkbenchChangedBackgroundScopedItemLayersItemKind = "html"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemKindGradient EventWorkbenchChangedBackgroundScopedItemLayersItemKind = "gradient"
+)
+
+// EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset 枚举：aurora | cyber-grid | rain | particles | custom |
+type EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = string
+
+const (
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetAurora    EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = "aurora"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetCyberGrid EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = "cyber-grid"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetRain      EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = "rain"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetParticles EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = "particles"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetCustom    EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = "custom"
+	EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPresetX         EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset = ""
+)
+
+type EventWorkbenchChangedBackgroundScopedItemLayersItem struct {
+	Id           string                                                           `json:"id"`
+	Name         string                                                           `json:"name"`
+	Kind         EventWorkbenchChangedBackgroundScopedItemLayersItemKind          `json:"kind"`
+	Enabled      bool                                                             `json:"enabled"`
+	Src          *string                                                          `json:"src,omitempty"`
+	ShaderPreset *EventWorkbenchChangedBackgroundScopedItemLayersItemShaderPreset `json:"shaderPreset,omitempty"`
+	ShaderCode   *string                                                          `json:"shaderCode,omitempty"`
+	HtmlCode     *string                                                          `json:"htmlCode,omitempty"`
+	Gradient     *string                                                          `json:"gradient,omitempty"`
+	Opacity      float64                                                          `json:"opacity"`
+	Blur         float64                                                          `json:"blur"`
+	BlendMode    *string                                                          `json:"blendMode,omitempty"`
+	Speed        float64                                                          `json:"speed"`
+	Interactive  bool                                                             `json:"interactive"`
+	PlaybackRate float64                                                          `json:"playbackRate"`
+}
+
+type EventWorkbenchChangedBackgroundScopedItem struct {
+	Id       string                                                `json:"id"`
+	Scope    EventWorkbenchChangedBackgroundScopedItemScope        `json:"scope"`
+	TargetId string                                                `json:"targetId"`
+	Layers   []EventWorkbenchChangedBackgroundScopedItemLayersItem `json:"layers"`
+}
+
+type EventWorkbenchChangedBackground struct {
+	Enabled bool                                        `json:"enabled"`
+	Layers  []EventWorkbenchChangedBackgroundLayersItem `json:"layers"`
+	Scoped  []EventWorkbenchChangedBackgroundScopedItem `json:"scoped"`
+}
+
+// EventWorkbenchChangedLayoutPresetsItemMessageStyle 枚举：default | flat | bubble | card | document | terminal
+type EventWorkbenchChangedLayoutPresetsItemMessageStyle = string
+
+const (
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleDefault  EventWorkbenchChangedLayoutPresetsItemMessageStyle = "default"
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleFlat     EventWorkbenchChangedLayoutPresetsItemMessageStyle = "flat"
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleBubble   EventWorkbenchChangedLayoutPresetsItemMessageStyle = "bubble"
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleCard     EventWorkbenchChangedLayoutPresetsItemMessageStyle = "card"
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleDocument EventWorkbenchChangedLayoutPresetsItemMessageStyle = "document"
+	EventWorkbenchChangedLayoutPresetsItemMessageStyleTerminal EventWorkbenchChangedLayoutPresetsItemMessageStyle = "terminal"
+)
+
+// EventWorkbenchChangedLayoutPresetsItemDensity 枚举：compact | comfortable | spacious
+type EventWorkbenchChangedLayoutPresetsItemDensity = string
+
+const (
+	EventWorkbenchChangedLayoutPresetsItemDensityCompact     EventWorkbenchChangedLayoutPresetsItemDensity = "compact"
+	EventWorkbenchChangedLayoutPresetsItemDensityComfortable EventWorkbenchChangedLayoutPresetsItemDensity = "comfortable"
+	EventWorkbenchChangedLayoutPresetsItemDensitySpacious    EventWorkbenchChangedLayoutPresetsItemDensity = "spacious"
+)
+
+// EventWorkbenchChangedLayoutPresetsItemSidebarPosition 枚举：left | right
+type EventWorkbenchChangedLayoutPresetsItemSidebarPosition = string
+
+const (
+	EventWorkbenchChangedLayoutPresetsItemSidebarPositionLeft  EventWorkbenchChangedLayoutPresetsItemSidebarPosition = "left"
+	EventWorkbenchChangedLayoutPresetsItemSidebarPositionRight EventWorkbenchChangedLayoutPresetsItemSidebarPosition = "right"
+)
+
+// EventWorkbenchChangedLayoutPresetsItemComposerPosition 枚举：bottom | floating
+type EventWorkbenchChangedLayoutPresetsItemComposerPosition = string
+
+const (
+	EventWorkbenchChangedLayoutPresetsItemComposerPositionBottom   EventWorkbenchChangedLayoutPresetsItemComposerPosition = "bottom"
+	EventWorkbenchChangedLayoutPresetsItemComposerPositionFloating EventWorkbenchChangedLayoutPresetsItemComposerPosition = "floating"
+)
+
+type EventWorkbenchChangedLayoutPresetsItem struct {
+	Id                string                                                 `json:"id"`
+	Name              string                                                 `json:"name"`
+	MessageStyle      EventWorkbenchChangedLayoutPresetsItemMessageStyle     `json:"messageStyle"`
+	Density           EventWorkbenchChangedLayoutPresetsItemDensity          `json:"density"`
+	GlassBlur         float64                                                `json:"glassBlur"`
+	SurfaceOpacity    float64                                                `json:"surfaceOpacity"`
+	RadiusScale       float64                                                `json:"radiusScale"`
+	FontFamily        *string                                                `json:"fontFamily,omitempty"`
+	MonoFontFamily    *string                                                `json:"monoFontFamily,omitempty"`
+	HideTitlebar      bool                                                   `json:"hideTitlebar"`
+	HideSidebar       bool                                                   `json:"hideSidebar"`
+	HideRail          bool                                                   `json:"hideRail"`
+	HideSideWorkspace bool                                                   `json:"hideSideWorkspace"`
+	SidebarPosition   EventWorkbenchChangedLayoutPresetsItemSidebarPosition  `json:"sidebarPosition"`
+	ComposerPosition  EventWorkbenchChangedLayoutPresetsItemComposerPosition `json:"composerPosition"`
+	MaxContentWidth   int64                                                  `json:"maxContentWidth"`
+}
+
+type EventWorkbenchChangedLayout struct {
+	ActivePresetId string                                   `json:"activePresetId"`
+	Presets        []EventWorkbenchChangedLayoutPresetsItem `json:"presets"`
+}
+
+type EventWorkbenchChanged struct {
+	SafeMode    bool                                   `json:"safeMode"`
+	CssSnippets []EventWorkbenchChangedCssSnippetsItem `json:"cssSnippets"`
+	Background  EventWorkbenchChangedBackground        `json:"background"`
+	Layout      EventWorkbenchChangedLayout            `json:"layout"`
+}
+
 // AgentsScanInputT 是 agents.scan 的入参
 type AgentsScanInputT = any
 type AgentsScanOutputT = AgentsScanOutput
@@ -68213,6 +71137,42 @@ type PersonaGetOutputT = PersonaGetOutput
 type PersonaSystemPromptInputT = any
 type PersonaSystemPromptOutputT = string
 
+// PluginsExportBundleInputT 是 plugins.exportBundle 的入参
+type PluginsExportBundleInputT = PluginsExportBundleInput
+type PluginsExportBundleOutputT = *string
+
+// PluginsInstallDataInputT 是 plugins.installData 的入参
+type PluginsInstallDataInputT = PluginsInstallDataInput
+type PluginsInstallDataOutputT = PluginsInstallDataOutput
+
+// PluginsInstallFileInputT 是 plugins.installFile 的入参
+type PluginsInstallFileInputT = any
+type PluginsInstallFileOutputT = *PluginsInstallFileOutput
+
+// PluginsListInputT 是 plugins.list 的入参
+type PluginsListInputT = any
+type PluginsListOutputT = []PluginsListOutputItem
+
+// PluginsMountDevInputT 是 plugins.mountDev 的入参
+type PluginsMountDevInputT = PluginsMountDevInput
+type PluginsMountDevOutputT = *PluginsMountDevOutput
+
+// PluginsReloadInputT 是 plugins.reload 的入参
+type PluginsReloadInputT = PluginsReloadInput
+type PluginsReloadOutputT = PluginsReloadOutput
+
+// PluginsSetEnabledInputT 是 plugins.setEnabled 的入参
+type PluginsSetEnabledInputT = PluginsSetEnabledInput
+type PluginsSetEnabledOutputT = PluginsSetEnabledOutput
+
+// PluginsSetSettingsInputT 是 plugins.setSettings 的入参
+type PluginsSetSettingsInputT = PluginsSetSettingsInput
+type PluginsSetSettingsOutputT = PluginsSetSettingsOutput
+
+// PluginsUninstallInputT 是 plugins.uninstall 的入参
+type PluginsUninstallInputT = PluginsUninstallInput
+type PluginsUninstallOutputT = any
+
 // ProjectCreateInputT 是 project.create 的入参
 type ProjectCreateInputT = ProjectCreateInput
 type ProjectCreateOutputT = ProjectCreateOutput
@@ -68845,6 +71805,46 @@ type WindowSetAlwaysOnTopOutputT = any
 type WindowSetPositionInputT = WindowSetPositionInput
 type WindowSetPositionOutputT = any
 
+// WorkbenchDeleteCssSnippetInputT 是 workbench.deleteCssSnippet 的入参
+type WorkbenchDeleteCssSnippetInputT = WorkbenchDeleteCssSnippetInput
+type WorkbenchDeleteCssSnippetOutputT = WorkbenchDeleteCssSnippetOutput
+
+// WorkbenchDeleteLayoutPresetInputT 是 workbench.deleteLayoutPreset 的入参
+type WorkbenchDeleteLayoutPresetInputT = WorkbenchDeleteLayoutPresetInput
+type WorkbenchDeleteLayoutPresetOutputT = WorkbenchDeleteLayoutPresetOutput
+
+// WorkbenchGetInputT 是 workbench.get 的入参
+type WorkbenchGetInputT = any
+type WorkbenchGetOutputT = WorkbenchGetOutput
+
+// WorkbenchPickMediaInputT 是 workbench.pickMedia 的入参
+type WorkbenchPickMediaInputT = WorkbenchPickMediaInput
+type WorkbenchPickMediaOutputT = *WorkbenchPickMediaOutput
+
+// WorkbenchResetInputT 是 workbench.reset 的入参
+type WorkbenchResetInputT = any
+type WorkbenchResetOutputT = WorkbenchResetOutput
+
+// WorkbenchSaveCssSnippetInputT 是 workbench.saveCssSnippet 的入参
+type WorkbenchSaveCssSnippetInputT = WorkbenchSaveCssSnippetInput
+type WorkbenchSaveCssSnippetOutputT = WorkbenchSaveCssSnippetOutput
+
+// WorkbenchSaveLayoutPresetInputT 是 workbench.saveLayoutPreset 的入参
+type WorkbenchSaveLayoutPresetInputT = WorkbenchSaveLayoutPresetInput
+type WorkbenchSaveLayoutPresetOutputT = WorkbenchSaveLayoutPresetOutput
+
+// WorkbenchSetBackgroundInputT 是 workbench.setBackground 的入参
+type WorkbenchSetBackgroundInputT = WorkbenchSetBackgroundInput
+type WorkbenchSetBackgroundOutputT = WorkbenchSetBackgroundOutput
+
+// WorkbenchSetLayoutInputT 是 workbench.setLayout 的入参
+type WorkbenchSetLayoutInputT = WorkbenchSetLayoutInput
+type WorkbenchSetLayoutOutputT = WorkbenchSetLayoutOutput
+
+// WorkbenchSetSafeModeInputT 是 workbench.setSafeMode 的入参
+type WorkbenchSetSafeModeInputT = WorkbenchSetSafeModeInput
+type WorkbenchSetSafeModeOutputT = WorkbenchSetSafeModeOutput
+
 // WorkspaceCheckpointRestoreInputT 是 workspace.checkpointRestore 的入参
 type WorkspaceCheckpointRestoreInputT = WorkspaceCheckpointRestoreInput
 type WorkspaceCheckpointRestoreOutputT = WorkspaceCheckpointRestoreOutput
@@ -68926,6 +71926,7 @@ type EventNavVoiceSettingsRequestedT = map[string]any
 type EventOnboardingProfileChangedT = EventOnboardingProfileChanged
 type EventOnboardingShowT = EventOnboardingShow
 type EventPersonaChangedT = EventPersonaChanged
+type EventPluginsChangedT = []EventPluginsChangedItem
 type EventProjectChangedT = []EventProjectChangedItem
 type EventProviderLinkChangedT = []EventProviderLinkChangedItem
 type EventProvidersChangedT = EventProvidersChanged
@@ -68954,3 +71955,4 @@ type EventVoiceMascotSettingsChangedT = EventVoiceMascotSettingsChanged
 type EventVoiceProgressT = EventVoiceProgress
 type EventWindowMouseEnterT = any
 type EventWindowMouseLeaveT = any
+type EventWorkbenchChangedT = EventWorkbenchChanged

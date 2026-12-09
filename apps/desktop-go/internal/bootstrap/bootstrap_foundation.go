@@ -116,6 +116,9 @@ func (a *bootstrapApp) initFoundation() {
 				return d.SaveFile(title, defaultName, []shell.FileFilter{{Name: filterName, Extensions: exts}})
 			},
 		},
+		PickDir: func(title string) (string, error) {
+			return hostPorts{sh: &a.sh}.PickDir(title, "", "")
+		},
 	})
 	a.isl = island.New(filepath.Join(a.userData, "island.json"), mascothandlers.Platform())
 	a.isl.PrimaryDisplay = func() (island.Display, bool) {

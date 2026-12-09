@@ -1,0 +1,212 @@
+package shellhandlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/theme"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/workbench"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+)
+
+var (
+	noInstalledPlugin gen.PluginsInstallFileOutputT
+	noMountedPlugin   gen.PluginsMountDevOutputT
+	noBundlePath      gen.PluginsExportBundleOutputT
+)
+
+func pluginError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, plugins.ErrInvalid), errors.Is(err, plugins.ErrTooLarge):
+		return &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+	case errors.Is(err, plugins.ErrNotFound):
+		return &contract.Error{Code: "NOT_FOUND", Message: err.Error()}
+	default:
+		return err
+	}
+}
+
+func installPlugins(
+	r *contract.Router,
+	svc *plugins.Service,
+	wb *workbench.Service,
+	th *theme.Service,
+	dlg ThemeDialogs,
+	pickDir func(title string) (string, error),
+) {
+	contract.CallTyped(r, gen.ProcPluginsList, func(context.Context, contract.Caller, gen.PluginsListInputT) (gen.PluginsListOutputT, error) {
+		out, err := contract.Transcode[gen.PluginsListOutputT](svc.List())
+		if err != nil {
+			return nil, err
+		}
+		return contract.NonNilSlice(out), nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsInstallData, func(_ context.Context, _ contract.Caller, in gen.PluginsInstallDataInputT) (gen.PluginsInstallDataOutputT, error) {
+		data, err := contract.DecodeBytes(in.Data)
+		if err != nil {
+			return gen.PluginsInstallDataOutputT{}, err
+		}
+		p, err := svc.InstallData(data)
+		if err != nil {
+			return gen.PluginsInstallDataOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsInstallDataOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsInstallFile, func(context.Context, contract.Caller, gen.PluginsInstallFileInputT) (gen.PluginsInstallFileOutputT, error) {
+		if dlg.PickFile == nil {
+			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no file dialog"}
+		}
+		path, err := dlg.PickFile(
+			i18n.T("ui.chat-settings.plugin-install-file"),
+			i18n.T("ui.chat-settings.plugin-package"),
+			[]string{"nomiplugin", "zip"},
+		)
+		if err != nil || path == "" {
+			return noInstalledPlugin, err
+		}
+		p, err := svc.InstallFile(path)
+		if err != nil {
+			return nil, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsInstallFileOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsMountDev, func(_ context.Context, _ contract.Caller, in gen.PluginsMountDevInputT) (gen.PluginsMountDevOutputT, error) {
+		dir := ""
+		if in.Dir != nil {
+			dir = *in.Dir
+		}
+		if dir == "" {
+			if pickDir == nil {
+				return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no directory dialog"}
+			}
+			picked, err := pickDir(i18n.T("ui.chat-settings.plugin-mount-dev"))
+			if err != nil || picked == "" {
+				return noMountedPlugin, err
+			}
+			dir = picked
+		}
+		p, err := svc.MountDevDir(dir)
+		if err != nil {
+			return nil, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsMountDevOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsReload, func(_ context.Context, _ contract.Caller, in gen.PluginsReloadInputT) (gen.PluginsReloadOutputT, error) {
+		p, err := svc.Reload(in.Id)
+		if err != nil {
+			return gen.PluginsReloadOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsReloadOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsSetEnabled, func(_ context.Context, _ contract.Caller, in gen.PluginsSetEnabledInputT) (gen.PluginsSetEnabledOutputT, error) {
+		p, err := svc.SetEnabled(in.Id, in.Enabled)
+		if err != nil {
+			return gen.PluginsSetEnabledOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsSetEnabledOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsSetSettings, func(_ context.Context, _ contract.Caller, in gen.PluginsSetSettingsInputT) (gen.PluginsSetSettingsOutputT, error) {
+		p, err := svc.SetSettings(in.Id, in.Settings)
+		if err != nil {
+			return gen.PluginsSetSettingsOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsSetSettingsOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsUninstall, func(_ context.Context, _ contract.Caller, in gen.PluginsUninstallInputT) (gen.PluginsUninstallOutputT, error) {
+		return nil, pluginError(svc.Uninstall(in.Id))
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsExportBundle, func(_ context.Context, _ contract.Caller, in gen.PluginsExportBundleInputT) (gen.PluginsExportBundleOutputT, error) {
+		if dlg.SaveFile == nil {
+			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no save dialog"}
+		}
+		req := plugins.ExportBundleRequest{
+			ID:                    in.Id,
+			Version:               in.Version,
+			Name:                  in.Name,
+			Description:           in.Description,
+			ResolveWorkbenchMedia: wb.ResolveMediaURL,
+		}
+		if in.Author != nil {
+			req.Author = *in.Author
+		}
+		st := wb.Get()
+		if len(in.IncludeCssSnippetIds) > 0 {
+			want := toSet(in.IncludeCssSnippetIds)
+			for _, sn := range st.CssSnippets {
+				if want[sn.ID] {
+					req.CssSnippets = append(req.CssSnippets, plugins.ExportCssSnippet{
+						ID:   sn.ID,
+						Name: sn.Name,
+						Code: sn.Code,
+					})
+				}
+			}
+		}
+		if in.IncludeBackground != nil && *in.IncludeBackground {
+			if raw, err := json.Marshal(st.Background); err == nil {
+				req.Background = raw
+			}
+		}
+		if len(in.IncludeLayoutPresetIds) > 0 {
+			want := toSet(in.IncludeLayoutPresetIds)
+			for _, p := range st.Layout.Presets {
+				if want[p.ID] {
+					if raw, err := json.Marshal(p); err == nil {
+						req.Layouts = append(req.Layouts, raw)
+					}
+				}
+			}
+		}
+		if len(in.IncludeCustomThemeIds) > 0 && th != nil {
+			want := toSet(in.IncludeCustomThemeIds)
+			for _, ct := range th.ListCustom() {
+				if want[ct.ID] {
+					if raw, err := json.Marshal(ct); err == nil {
+						req.Themes = append(req.Themes, raw)
+					}
+				}
+			}
+		}
+		data, err := plugins.ExportBundle(req)
+		if err != nil {
+			return nil, pluginError(err)
+		}
+		path, err := dlg.SaveFile(
+			i18n.T("ui.chat-settings.plugin-export-title"),
+			req.ID+plugins.PackExt,
+			i18n.T("ui.chat-settings.plugin-package"),
+			[]string{"nomiplugin"},
+		)
+		if err != nil || path == "" {
+			return noBundlePath, err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return nil, err
+		}
+		return &path, nil
+	})
+}
+
+func toSet(items []string) map[string]bool {
+	out := make(map[string]bool, len(items))
+	for _, s := range items {
+		out[s] = true
+	}
+	return out
+}

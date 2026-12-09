@@ -28,8 +28,10 @@ import type { EventMap, ProcedureMap } from '../contract';
 import * as BW from './shell/browserWindow';
 import { conversationAttachmentProcedures } from './shell/conversationAttachments';
 import { managedConversationProcedures, RuntimeState } from './shell/managedConversations';
+import * as P from './shell/plugins';
 import * as S from './shell/schemas';
 import * as ST from './shell/sideTerminal';
+import * as W from './shell/workbench';
 
 const v = z.void();
 
@@ -766,6 +768,114 @@ export const shellProcedures = {
     output: S.MobileCpState,
     surfaces: CHAT_AND_SETTINGS,
   },
+
+  // ---- plugins（统一插件内核）----
+  'plugins.list': { kind: 'query', input: v, output: z.array(P.InstalledPlugin) },
+  'plugins.installData': {
+    kind: 'mutation',
+    input: P.PluginInstallDataInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.installFile': {
+    kind: 'mutation',
+    input: v,
+    output: P.InstalledPlugin.nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.mountDev': {
+    kind: 'mutation',
+    input: P.PluginMountDevInput,
+    output: P.InstalledPlugin.nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.reload': {
+    kind: 'mutation',
+    input: P.PluginIdInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.setEnabled': {
+    kind: 'mutation',
+    input: P.PluginSetEnabledInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.setSettings': {
+    kind: 'mutation',
+    input: P.PluginSetSettingsInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.uninstall': {
+    kind: 'mutation',
+    input: P.PluginIdInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.exportBundle': {
+    kind: 'mutation',
+    input: P.PluginExportBundleInput,
+    output: z.string().nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+
+  // ---- workbench（工作台自由定制）----
+  'workbench.get': { kind: 'query', input: v, output: W.WorkbenchState },
+  'workbench.setSafeMode': {
+    kind: 'mutation',
+    input: W.WorkbenchSafeModeInput,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.saveCssSnippet': {
+    kind: 'mutation',
+    input: W.WorkbenchCssSnippet,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.deleteCssSnippet': {
+    kind: 'mutation',
+    input: W.WorkbenchIdInput,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.setBackground': {
+    kind: 'mutation',
+    input: W.WorkbenchBackgroundState,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.pickMedia': {
+    kind: 'mutation',
+    input: W.WorkbenchPickMediaInput,
+    output: W.WorkbenchMediaAsset.nullable(),
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.setLayout': {
+    kind: 'mutation',
+    input: W.WorkbenchLayoutState,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.saveLayoutPreset': {
+    kind: 'mutation',
+    input: W.WorkbenchLayoutPreset,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.deleteLayoutPreset': {
+    kind: 'mutation',
+    input: W.WorkbenchIdInput,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'workbench.reset': {
+    kind: 'mutation',
+    input: v,
+    output: W.WorkbenchState,
+    surfaces: CHAT_AND_SETTINGS,
+  },
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -806,6 +916,8 @@ export const shellEvents = {
   'sideTerminal.exit': ST.SideTerminalExit,
   /** 手机控制面的状态变了（开关 / 监听 / 配对 / 设备）：整份状态，没有口令 */
   'mobileCp.changed': S.MobileCpState,
+  'plugins.changed': z.array(P.InstalledPlugin),
+  'workbench.changed': W.WorkbenchState,
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -820,6 +932,8 @@ export const shellEventSurfaces = {
   'sideTerminal.data': ['chat'],
   'sideTerminal.exit': ['chat'],
   'mobileCp.changed': ['chat', 'settings'],
+  'plugins.changed': ['chat', 'mascot'],
+  'workbench.changed': ['chat', 'mascot'],
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

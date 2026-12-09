@@ -16,6 +16,7 @@ import { PanelFallback } from './PanelFallback';
 import type { QualityPanel as QualityPanelT } from './QualityPanel';
 import type { SchedulePanel as SchedulePanelT } from './SchedulePanel';
 import type { SettingsView as SettingsViewT } from './SettingsView';
+import type { WorkbenchStudioSection as WorkbenchStudioSectionT } from './SettingsView/WorkbenchStudio';
 import type { UsagePanel as UsagePanelT } from './UsagePanel';
 
 type PropsOf<T> = T extends React.ComponentType<infer P> ? P : never;
@@ -123,3 +124,7 @@ export const UsagePanel: React.FC<PropsOf<typeof UsagePanelT>> = lazyComponent((
 export const QualityPanel: React.FC<PropsOf<typeof QualityPanelT>> = lazyComponent(() =>
   import('./QualityPanel').then((m) => m.QualityPanel),
 );
+export const WorkbenchStudioSection: React.FC<PropsOf<typeof WorkbenchStudioSectionT>> =
+  lazyComponent(() =>
+    import('./SettingsView/WorkbenchStudio').then((m) => m.WorkbenchStudioSection),
+  );
