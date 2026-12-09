@@ -2,7 +2,6 @@ package conversationruntime
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 )
@@ -24,6 +23,7 @@ func (t TargetState) EffectiveModel() string {
 	}
 	return t.Env.Model
 }
+
 type AttemptState struct {
 	Token           AttemptToken
 	Request         Request
@@ -163,6 +163,112 @@ func (c *Session) Checkpoint() Checkpoint {
 	return c.snapshotLocked()
 }
 
+func cloneStrings(s []string) []string {
+	if s == nil {
+		return nil
+	}
+	out := make([]string, len(s))
+	copy(out, s)
+	return out
+}
+
+func cloneRequest(r Request) Request {
+	r.Attachments = cloneStrings(r.Attachments)
+	r.Images = cloneStrings(r.Images)
+	return r
+}
+
+func cloneAttemptState(s *AttemptState) *AttemptState {
+	if s == nil {
+		return nil
+	}
+	x := *s
+	x.Request = cloneRequest(s.Request)
+	x.Plan = clonePlan(s.Plan)
+	// Strip unexported/transient fields just like the prior JSON round-trip.
+	x.Plan.seal = ""
+	x.Plan.Lineage = nil
+	x.Approvals = cloneStrings(s.Approvals)
+	if s.ApprovalDetails != nil {
+		details := make([]ApprovalInfo, len(s.ApprovalDetails))
+		for i, info := range s.ApprovalDetails {
+			if info.Options != nil {
+				opts := make([]ApprovalOption, len(info.Options))
+				copy(opts, info.Options)
+				info.Options = opts
+			}
+			details[i] = info
+		}
+		x.ApprovalDetails = details
+	}
+	return &x
+}
+
+func cloneCheckpoint(in Checkpoint) Checkpoint {
+	out := in
+	if in.History != nil {
+		hist := make([]Entry, len(in.History))
+		for i, e := range in.History {
+			hist[i] = copyEntry(e)
+		}
+		out.History = hist
+	}
+	if in.Bindings != nil {
+		bindings := make([]Binding, len(in.Bindings))
+		for i, b := range in.Bindings {
+			bindings[i] = b.clone()
+		}
+		out.Bindings = bindings
+	}
+	if in.Preferred != nil {
+		m := make(map[string]string, len(in.Preferred))
+		for k, v := range in.Preferred {
+			m[k] = v
+		}
+		out.Preferred = m
+	}
+	if in.Receipts != nil {
+		m := make(map[string]string, len(in.Receipts))
+		for k, v := range in.Receipts {
+			m[k] = v
+		}
+		out.Receipts = m
+	}
+	if in.Completed != nil {
+		m := make(map[string]int, len(in.Completed))
+		for k, v := range in.Completed {
+			m[k] = v
+		}
+		out.Completed = m
+	}
+	if in.Attempted != nil {
+		m := make(map[string]bool, len(in.Attempted))
+		for k, v := range in.Attempted {
+			m[k] = v
+		}
+		out.Attempted = m
+	}
+	if in.Held != nil {
+		m := make(map[string]bool, len(in.Held))
+		for k, v := range in.Held {
+			m[k] = v
+		}
+		out.Held = m
+	}
+	if in.Queue != nil {
+		q := make([]Request, len(in.Queue))
+		for i, r := range in.Queue {
+			q[i] = cloneRequest(r)
+		}
+		out.Queue = q
+	}
+	out.Selected.Capabilities = in.Selected.Capabilities.clone()
+	out.Active = cloneAttemptState(in.Active)
+	out.PendingSwitch = cloneSwitchState(in.PendingSwitch)
+	out.LastSwitch = cloneLastSwitch(in.LastSwitch)
+	return out
+}
+
 // RestoreCheckpoint never starts a runtime, replays a request or resolves an
 // approval. Every restart fences the old generation; unfinished work is unknown.
 func RestoreCheckpoint(in Checkpoint) (*Session, error) { return restoreCheckpoint(in, true) }
@@ -170,15 +276,7 @@ func restoreCheckpoint(in Checkpoint, restart bool) (*Session, error) {
 	if err := ValidateCheckpoint(in); err != nil {
 		return nil, err
 	}
-	// Round-trip prevents the caller retaining pointers into restored authority.
-	encoded, err := json.Marshal(in)
-	if err != nil {
-		return nil, err
-	}
-	var cp Checkpoint
-	if err = json.Unmarshal(encoded, &cp); err != nil {
-		return nil, err
-	}
+	cp := cloneCheckpoint(in)
 	c, _ := NewSession(cp.ConversationID, nil)
 	c.pendingSwitch = cp.PendingSwitch
 	c.lastSwitch = cp.LastSwitch

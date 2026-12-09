@@ -204,21 +204,26 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 		if len(imgs) > 0 {
 			userMsg["images"] = imgs
 		}
+		method := "agentStream"
+		textOnly := m.cfg.PermissionMode == "deny"
+		if textOnly {
+			method = "stream"
+		}
+		messages := []any{userMsg}
+		if !textOnly && m.h.o.SkillsContext != nil {
+			if skills := strings.TrimSpace(m.h.o.SkillsContext()); skills != "" {
+				messages = []any{map[string]any{"role": "system", "content": skills}, userMsg}
+			}
+		}
 		options := map[string]any{
 			"role":     "chat",
 			"reqId":    r.Token.AttemptID,
-			"messages": []any{userMsg},
+			"messages": messages,
 			"quiet":    true,
 			"extra":    extra,
 		}
 		if m.cfg.Model != "" && m.cfg.Model != "chat-route" {
 			options["model"] = m.cfg.Model
-		}
-
-		method := "agentStream"
-		textOnly := m.cfg.PermissionMode == "deny"
-		if textOnly {
-			method = "stream"
 		}
 		if err := m.h.prepare(options, method, operation.Done()); err != nil {
 			e := event(cr.EventFailed)

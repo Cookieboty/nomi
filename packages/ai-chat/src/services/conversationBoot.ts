@@ -57,13 +57,16 @@ export function resetPreparedConversationStore(): void {
 }
 
 /** 每次取索引最多等这么久（传输卡住时不一直等） */
-const STATE_TIMEOUT_MS = 5000;
+const STATE_TIMEOUT_MS = 8000;
 /** 旧对话导入拉取的超时上限 */
 const LEGACY_IMPORT_TIMEOUT_MS = 8000;
 
-export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms);
+    const timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error(`timed out after ${ms}ms`));
+    }, ms);
     p.then(
       (v) => {
         clearTimeout(timer);
@@ -84,8 +87,13 @@ async function stateWithRetry(
   const tries = opts.tries ?? 3;
   let last: unknown;
   for (let i = 0; i < tries; i++) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : undefined;
     try {
-      return await withTimeout(kernel.state(), opts.timeoutMs ?? STATE_TIMEOUT_MS);
+      return await withTimeout(
+        ctrl ? kernel.state({ signal: ctrl.signal }) : kernel.state(),
+        opts.timeoutMs ?? STATE_TIMEOUT_MS,
+        () => ctrl?.abort(),
+      );
     } catch (e) {
       last = e;
       if (i < tries - 1) await new Promise((r) => setTimeout(r, (opts.backoffMs ?? 300) * (i + 1)));

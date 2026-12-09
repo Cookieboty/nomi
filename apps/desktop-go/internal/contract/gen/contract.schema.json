@@ -53062,6 +53062,7 @@
        "not-available",
        "downloading",
        "downloaded",
+       "installing",
        "error",
        "unavailable"
       ]
@@ -53086,6 +53087,24 @@
      },
      "percent": {
       "type": "number"
+     },
+     "bytesPerSecond": {
+      "type": "number"
+     },
+     "transferred": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     },
+     "installStage": {
+      "type": "string",
+      "enum": [
+       "extracting",
+       "verifying",
+       "replacing",
+       "launching"
+      ]
      },
      "error": {
       "type": "string"
@@ -53136,6 +53155,7 @@
        "not-available",
        "downloading",
        "downloaded",
+       "installing",
        "error",
        "unavailable"
       ]
@@ -53160,6 +53180,24 @@
      },
      "percent": {
       "type": "number"
+     },
+     "bytesPerSecond": {
+      "type": "number"
+     },
+     "transferred": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     },
+     "installStage": {
+      "type": "string",
+      "enum": [
+       "extracting",
+       "verifying",
+       "replacing",
+       "launching"
+      ]
      },
      "error": {
       "type": "string"
@@ -53210,6 +53248,7 @@
        "not-available",
        "downloading",
        "downloaded",
+       "installing",
        "error",
        "unavailable"
       ]
@@ -53234,6 +53273,24 @@
      },
      "percent": {
       "type": "number"
+     },
+     "bytesPerSecond": {
+      "type": "number"
+     },
+     "transferred": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     },
+     "installStage": {
+      "type": "string",
+      "enum": [
+       "extracting",
+       "verifying",
+       "replacing",
+       "launching"
+      ]
      },
      "error": {
       "type": "string"
@@ -53284,6 +53341,7 @@
        "not-available",
        "downloading",
        "downloaded",
+       "installing",
        "error",
        "unavailable"
       ]
@@ -53308,6 +53366,24 @@
      },
      "percent": {
       "type": "number"
+     },
+     "bytesPerSecond": {
+      "type": "number"
+     },
+     "transferred": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     },
+     "installStage": {
+      "type": "string",
+      "enum": [
+       "extracting",
+       "verifying",
+       "replacing",
+       "launching"
+      ]
      },
      "error": {
       "type": "string"
@@ -53408,6 +53484,7 @@
        "not-available",
        "downloading",
        "downloaded",
+       "installing",
        "error",
        "unavailable"
       ]
@@ -53432,6 +53509,24 @@
      },
      "percent": {
       "type": "number"
+     },
+     "bytesPerSecond": {
+      "type": "number"
+     },
+     "transferred": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     },
+     "installStage": {
+      "type": "string",
+      "enum": [
+       "extracting",
+       "verifying",
+       "replacing",
+       "launching"
+      ]
      },
      "error": {
       "type": "string"
@@ -60732,6 +60827,7 @@
       "not-available",
       "downloading",
       "downloaded",
+      "installing",
       "error",
       "unavailable"
      ]
@@ -60756,6 +60852,24 @@
     },
     "percent": {
      "type": "number"
+    },
+    "bytesPerSecond": {
+     "type": "number"
+    },
+    "transferred": {
+     "type": "number"
+    },
+    "total": {
+     "type": "number"
+    },
+    "installStage": {
+     "type": "string",
+     "enum": [
+      "extracting",
+      "verifying",
+      "replacing",
+      "launching"
+     ]
     },
     "error": {
      "type": "string"

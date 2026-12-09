@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
@@ -52,6 +53,7 @@ type McpRuntime interface {
 type ToolDef struct {
 	Name        string
 	Description string
+	Input       *u.Obj
 	ReadOnly    bool
 	Dangerous   bool
 	Execute     func(ctx context.Context, input any) (any, error)
@@ -739,7 +741,6 @@ func (s *Service) connectOperation(ctx context.Context, id string, expected *mcp
 			}
 			tools = append(tools, LiveTool{n, def.Description, def.ReadOnly, def.Dangerous})
 			s.rawTools[n] = def
-			s.registry.Unregister(n)
 			s.registry.Register(s.withConfirm(def, e.ID, e.Name, e.Trust, e.Transport == "stdio"))
 		}
 		break
@@ -1017,7 +1018,25 @@ func (s *Service) listSkillsLocked() []SkillInfo {
 	names := []string{}
 	if ents, err := os.ReadDir(s.d.SkillsRoot); err == nil {
 		for _, e := range ents {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			if e.IsDir() {
+				names = append(names, e.Name())
+				continue
+			}
+			if e.Type()&os.ModeSymlink != 0 {
+				sub := filepath.Join(s.d.SkillsRoot, e.Name())
+				real := realOrEmpty(sub)
+				if real == "" {
+					continue
+				}
+				if st, err := os.Stat(real); err != nil || !st.IsDir() {
+					continue
+				}
+				if cli.SlashDenyDir(normSlash(real)) {
+					continue
+				}
 				names = append(names, e.Name())
 			}
 		}

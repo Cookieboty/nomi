@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
 
 import styles from './GeneralHero.module.css';
 import { themeLabel, useThemeState } from './ThemeSettings';
-import { useUpdateState, type UpdateState } from './UpdateSettings';
+import { statusLabel, useUpdateState, type UpdateState } from './UpdateSettings';
 
 type Tone = 'ok' | 'warn' | undefined;
 
@@ -45,6 +45,12 @@ function versionFacts(s: UpdateState | null): { value: string; sub: string; tone
       return {
         value: v,
         sub: t('ui.mascot-theme.update-downloaded-restart-to-install'),
+        tone: 'warn',
+      };
+    case 'installing':
+      return {
+        value: v,
+        sub: statusLabel(s),
         tone: 'warn',
       };
     case 'checking':

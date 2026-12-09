@@ -4,7 +4,7 @@
  */
 import type { ChatMessage } from '../../types/chat';
 import { coalesceTraceEvents } from '../../utils/toolTrace';
-import type { HarnessTraceEvent } from '../harnessClient';
+import type { HarnessTabMessage, HarnessTraceEvent } from '../harnessClient';
 
 import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT, approxChars, approxJsonLength } from './types';
 
@@ -117,6 +117,34 @@ export function boundDisplayMessages(
   const slimmed = slimmedList !== messages;
   const fitted = fitDisplayMessages(slimmedList, opts);
   return { messages: fitted.messages, dropped: fitted.dropped, slimmed };
+}
+
+/** CLI 标签消息显示瘦身：截断 trace 里超大工具输出并限制单条轨迹事件数 */
+export function slimHarnessMessageForDisplay(message: HarnessTabMessage): HarnessTabMessage {
+  if (!message || typeof message !== 'object') return message;
+  const slimTrace = slimTraceForDisplay(
+    message.trace,
+    DISPLAY_TRACE_FIELD_MAX,
+    DISPLAY_CACHE_TRACE_EVENTS,
+  );
+  if (slimTrace === message.trace) return message;
+  const next: HarnessTabMessage = { ...message };
+  if (slimTrace) next.trace = slimTrace;
+  else delete next.trace;
+  return next;
+}
+
+export function slimHarnessMessagesForDisplay(
+  messages: readonly HarnessTabMessage[],
+): HarnessTabMessage[] {
+  if (!Array.isArray(messages)) return [] as HarnessTabMessage[];
+  let changed = false;
+  const out = messages.map((m) => {
+    const s = slimHarnessMessageForDisplay(m);
+    if (s !== m) changed = true;
+    return s;
+  });
+  return changed ? out : (messages as HarnessTabMessage[]);
 }
 
 export { approxChars, DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT };

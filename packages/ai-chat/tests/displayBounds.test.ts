@@ -9,9 +9,10 @@ import {
   DISPLAY_SETTLED_TRACE_EVENTS,
   fitDisplayMessages,
   slimChatMessageForDisplay,
+  slimHarnessMessagesForDisplay,
   slimTraceForDisplay,
 } from '../src/services/conversationStore/displayBounds';
-import type { HarnessTraceEvent } from '../src/services/harnessClient';
+import type { HarnessTabMessage, HarnessTraceEvent } from '../src/services/harnessClient';
 import type { ChatMessage } from '../src/types/chat';
 
 const msg = (i: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -126,5 +127,28 @@ describe('displayBounds：进行中会话边界', () => {
     const settled = slimTraceForDisplay(trace, undefined, DISPLAY_SETTLED_TRACE_EVENTS);
     expect(settled).toHaveLength(2);
     expect(settled?.[0]).toMatchObject({ type: 'tool', id: 'keep-tool' });
+  });
+
+  it('slimHarnessMessagesForDisplay 截断 CLI 标签超大工具输出并复用未超限引用', () => {
+    const small: HarnessTabMessage = {
+      id: 'h1',
+      role: 'assistant',
+      content: 'ok',
+      timestamp: 1,
+      trace: [{ type: 'tool', name: 'Read', at: 1, input: 'a.ts', output: 'small' }],
+    };
+    const huge: HarnessTabMessage = {
+      id: 'h2',
+      role: 'assistant',
+      content: 'ok',
+      timestamp: 2,
+      trace: [{ type: 'tool', name: 'Bash', at: 2, output: 'z'.repeat(10_000) }],
+    };
+    const slimmed = slimHarnessMessagesForDisplay([small, huge]);
+    expect(slimmed[0]).toBe(small);
+    expect(slimmed[1]).not.toBe(huge);
+    const out = slimmed[1]?.trace?.[0];
+    expect(out && 'output' in out ? out.output?.length : 0).toBeLessThanOrEqual(2048 + 1);
+    expect(out && 'output' in out ? out.output?.endsWith('…') : false).toBe(true);
   });
 });

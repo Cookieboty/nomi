@@ -219,7 +219,7 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 		return h().PreviewClose(in.Url), nil
 	}))
 	contract.CallTyped(r, gen.ProcHarnessTabMessages, plainFn(func(in gen.HarnessTabMessagesInputT) (gen.HarnessTabMessagesOutputT, error) {
-		out, err := contract.Transcode[gen.HarnessTabMessagesOutputT](h().TabMessages(in.Id))
+		out, err := contract.Transcode[gen.HarnessTabMessagesOutputT](h().TabMessagesForDisplay(in.Id))
 		if err != nil {
 			return nil, err
 		}

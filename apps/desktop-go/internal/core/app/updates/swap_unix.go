@@ -64,7 +64,7 @@ if mv "$old" "$stage/previous.app"; then
   fi
 fi
 if [ "$relaunch" = 1 ]; then
-  sleep 0.5
+  sleep 0.15
   "$opener" "$old"
 fi
 exit 0
@@ -76,11 +76,16 @@ const stagePrefix = ".nomi-update-"
 // startMacSwap：解压 zip 到 .app 旁边的暂存目录，校验新 .app，然后起一个分离的脚本在本进程退出后替换并重新打开。
 // 返回后调用方退出应用。
 func startMacSwap(zip, bundle string, relaunch bool) error {
+	return startMacSwapWithStage(zip, bundle, relaunch, nil)
+}
+
+func startMacSwapWithStage(zip, bundle string, relaunch bool, onStage func(stage string, percent float64)) error {
 	return startSwapWith(zip, bundle, relaunch, swapEnv{
 		extract: func(zip, dst string) error { return run("ditto", "-x", "-k", zip, dst) },
 		verify:  verifyMacApp,
 		opener:  "open",
 		pid:     os.Getpid(),
+		onStage: onStage,
 	})
 }
 
@@ -89,9 +94,15 @@ type swapEnv struct {
 	verify  func(newApp, curApp string) error
 	opener  string
 	pid     int
+	onStage func(stage string, percent float64)
 }
 
 func startSwapWith(zip, bundle string, relaunch bool, env swapEnv) error {
+	report := func(stage string, pct float64) {
+		if env.onStage != nil {
+			env.onStage(stage, pct)
+		}
+	}
 	parent := filepath.Dir(bundle)
 	// 上次失败留下的暂存目录
 	if old, _ := filepath.Glob(filepath.Join(parent, stagePrefix+"*")); len(old) > 0 {
@@ -107,6 +118,7 @@ func startSwapWith(zip, bundle string, relaunch bool, env swapEnv) error {
 		os.RemoveAll(stage)
 		return err
 	}
+	report("extracting", 25)
 	if err := env.extract(zip, stage); err != nil {
 		return fail(fmt.Errorf("extract update: %w", err))
 	}
@@ -114,6 +126,7 @@ func startSwapWith(zip, bundle string, relaunch bool, env swapEnv) error {
 	if len(apps) != 1 {
 		return fail(fmt.Errorf("update archive must contain one .app, found %d", len(apps)))
 	}
+	report("verifying", 65)
 	if err := env.verify(apps[0], bundle); err != nil {
 		return fail(err)
 	}
@@ -131,6 +144,7 @@ func startSwapWith(zip, bundle string, relaunch bool, env swapEnv) error {
 	if err := cmd.Start(); err != nil {
 		return fail(err)
 	}
+	report("replacing", 95)
 	go cmd.Wait()
 	return nil
 }

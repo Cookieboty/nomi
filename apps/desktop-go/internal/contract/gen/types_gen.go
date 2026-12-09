@@ -55827,7 +55827,7 @@ func (x TtsVoicesOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// UpdatesCheckOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// UpdatesCheckOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type UpdatesCheckOutputStatus = string
 
 const (
@@ -55837,8 +55837,19 @@ const (
 	UpdatesCheckOutputStatusNotAvailable UpdatesCheckOutputStatus = "not-available"
 	UpdatesCheckOutputStatusDownloading  UpdatesCheckOutputStatus = "downloading"
 	UpdatesCheckOutputStatusDownloaded   UpdatesCheckOutputStatus = "downloaded"
+	UpdatesCheckOutputStatusInstalling   UpdatesCheckOutputStatus = "installing"
 	UpdatesCheckOutputStatusError        UpdatesCheckOutputStatus = "error"
 	UpdatesCheckOutputStatusUnavailable  UpdatesCheckOutputStatus = "unavailable"
+)
+
+// UpdatesCheckOutputInstallStage 枚举：extracting | verifying | replacing | launching
+type UpdatesCheckOutputInstallStage = string
+
+const (
+	UpdatesCheckOutputInstallStageExtracting UpdatesCheckOutputInstallStage = "extracting"
+	UpdatesCheckOutputInstallStageVerifying  UpdatesCheckOutputInstallStage = "verifying"
+	UpdatesCheckOutputInstallStageReplacing  UpdatesCheckOutputInstallStage = "replacing"
+	UpdatesCheckOutputInstallStageLaunching  UpdatesCheckOutputInstallStage = "launching"
 )
 
 // UpdatesCheckOutputErrorStage 枚举：check | download | install
@@ -55851,18 +55862,22 @@ const (
 )
 
 type UpdatesCheckOutput struct {
-	Status           UpdatesCheckOutputStatus      `json:"status"`
-	CurrentVersion   string                        `json:"currentVersion"`
-	AvailableVersion *string                       `json:"availableVersion,omitempty"`
-	ReleaseName      *string                       `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                       `json:"releaseNotes,omitempty"`
-	Percent          *float64                      `json:"percent,omitempty"`
-	Error            *string                       `json:"error,omitempty"`
-	ErrorStage       *UpdatesCheckOutputErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                      `json:"checkedAt,omitempty"`
-	AutoCheck        bool                          `json:"autoCheck"`
-	ReleasePending   *bool                         `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage    `json:"-"`
+	Status           UpdatesCheckOutputStatus        `json:"status"`
+	CurrentVersion   string                          `json:"currentVersion"`
+	AvailableVersion *string                         `json:"availableVersion,omitempty"`
+	ReleaseName      *string                         `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                         `json:"releaseNotes,omitempty"`
+	Percent          *float64                        `json:"percent,omitempty"`
+	BytesPerSecond   *float64                        `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                        `json:"transferred,omitempty"`
+	Total            *float64                        `json:"total,omitempty"`
+	InstallStage     *UpdatesCheckOutputInstallStage `json:"installStage,omitempty"`
+	Error            *string                         `json:"error,omitempty"`
+	ErrorStage       *UpdatesCheckOutputErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                        `json:"checkedAt,omitempty"`
+	AutoCheck        bool                            `json:"autoCheck"`
+	ReleasePending   *bool                           `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage      `json:"-"`
 }
 
 func (x *UpdatesCheckOutput) UnmarshalJSON(data []byte) error {
@@ -55878,7 +55893,7 @@ func (x *UpdatesCheckOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}
@@ -55911,7 +55926,7 @@ func (x UpdatesCheckOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// UpdatesDownloadOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// UpdatesDownloadOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type UpdatesDownloadOutputStatus = string
 
 const (
@@ -55921,8 +55936,19 @@ const (
 	UpdatesDownloadOutputStatusNotAvailable UpdatesDownloadOutputStatus = "not-available"
 	UpdatesDownloadOutputStatusDownloading  UpdatesDownloadOutputStatus = "downloading"
 	UpdatesDownloadOutputStatusDownloaded   UpdatesDownloadOutputStatus = "downloaded"
+	UpdatesDownloadOutputStatusInstalling   UpdatesDownloadOutputStatus = "installing"
 	UpdatesDownloadOutputStatusError        UpdatesDownloadOutputStatus = "error"
 	UpdatesDownloadOutputStatusUnavailable  UpdatesDownloadOutputStatus = "unavailable"
+)
+
+// UpdatesDownloadOutputInstallStage 枚举：extracting | verifying | replacing | launching
+type UpdatesDownloadOutputInstallStage = string
+
+const (
+	UpdatesDownloadOutputInstallStageExtracting UpdatesDownloadOutputInstallStage = "extracting"
+	UpdatesDownloadOutputInstallStageVerifying  UpdatesDownloadOutputInstallStage = "verifying"
+	UpdatesDownloadOutputInstallStageReplacing  UpdatesDownloadOutputInstallStage = "replacing"
+	UpdatesDownloadOutputInstallStageLaunching  UpdatesDownloadOutputInstallStage = "launching"
 )
 
 // UpdatesDownloadOutputErrorStage 枚举：check | download | install
@@ -55935,18 +55961,22 @@ const (
 )
 
 type UpdatesDownloadOutput struct {
-	Status           UpdatesDownloadOutputStatus      `json:"status"`
-	CurrentVersion   string                           `json:"currentVersion"`
-	AvailableVersion *string                          `json:"availableVersion,omitempty"`
-	ReleaseName      *string                          `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                          `json:"releaseNotes,omitempty"`
-	Percent          *float64                         `json:"percent,omitempty"`
-	Error            *string                          `json:"error,omitempty"`
-	ErrorStage       *UpdatesDownloadOutputErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                         `json:"checkedAt,omitempty"`
-	AutoCheck        bool                             `json:"autoCheck"`
-	ReleasePending   *bool                            `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage       `json:"-"`
+	Status           UpdatesDownloadOutputStatus        `json:"status"`
+	CurrentVersion   string                             `json:"currentVersion"`
+	AvailableVersion *string                            `json:"availableVersion,omitempty"`
+	ReleaseName      *string                            `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                            `json:"releaseNotes,omitempty"`
+	Percent          *float64                           `json:"percent,omitempty"`
+	BytesPerSecond   *float64                           `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                           `json:"transferred,omitempty"`
+	Total            *float64                           `json:"total,omitempty"`
+	InstallStage     *UpdatesDownloadOutputInstallStage `json:"installStage,omitempty"`
+	Error            *string                            `json:"error,omitempty"`
+	ErrorStage       *UpdatesDownloadOutputErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                           `json:"checkedAt,omitempty"`
+	AutoCheck        bool                               `json:"autoCheck"`
+	ReleasePending   *bool                              `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage         `json:"-"`
 }
 
 func (x *UpdatesDownloadOutput) UnmarshalJSON(data []byte) error {
@@ -55962,7 +55992,7 @@ func (x *UpdatesDownloadOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}
@@ -55995,7 +56025,7 @@ func (x UpdatesDownloadOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// UpdatesGetOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// UpdatesGetOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type UpdatesGetOutputStatus = string
 
 const (
@@ -56005,8 +56035,19 @@ const (
 	UpdatesGetOutputStatusNotAvailable UpdatesGetOutputStatus = "not-available"
 	UpdatesGetOutputStatusDownloading  UpdatesGetOutputStatus = "downloading"
 	UpdatesGetOutputStatusDownloaded   UpdatesGetOutputStatus = "downloaded"
+	UpdatesGetOutputStatusInstalling   UpdatesGetOutputStatus = "installing"
 	UpdatesGetOutputStatusError        UpdatesGetOutputStatus = "error"
 	UpdatesGetOutputStatusUnavailable  UpdatesGetOutputStatus = "unavailable"
+)
+
+// UpdatesGetOutputInstallStage 枚举：extracting | verifying | replacing | launching
+type UpdatesGetOutputInstallStage = string
+
+const (
+	UpdatesGetOutputInstallStageExtracting UpdatesGetOutputInstallStage = "extracting"
+	UpdatesGetOutputInstallStageVerifying  UpdatesGetOutputInstallStage = "verifying"
+	UpdatesGetOutputInstallStageReplacing  UpdatesGetOutputInstallStage = "replacing"
+	UpdatesGetOutputInstallStageLaunching  UpdatesGetOutputInstallStage = "launching"
 )
 
 // UpdatesGetOutputErrorStage 枚举：check | download | install
@@ -56019,18 +56060,22 @@ const (
 )
 
 type UpdatesGetOutput struct {
-	Status           UpdatesGetOutputStatus      `json:"status"`
-	CurrentVersion   string                      `json:"currentVersion"`
-	AvailableVersion *string                     `json:"availableVersion,omitempty"`
-	ReleaseName      *string                     `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                     `json:"releaseNotes,omitempty"`
-	Percent          *float64                    `json:"percent,omitempty"`
-	Error            *string                     `json:"error,omitempty"`
-	ErrorStage       *UpdatesGetOutputErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                    `json:"checkedAt,omitempty"`
-	AutoCheck        bool                        `json:"autoCheck"`
-	ReleasePending   *bool                       `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage  `json:"-"`
+	Status           UpdatesGetOutputStatus        `json:"status"`
+	CurrentVersion   string                        `json:"currentVersion"`
+	AvailableVersion *string                       `json:"availableVersion,omitempty"`
+	ReleaseName      *string                       `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                       `json:"releaseNotes,omitempty"`
+	Percent          *float64                      `json:"percent,omitempty"`
+	BytesPerSecond   *float64                      `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                      `json:"transferred,omitempty"`
+	Total            *float64                      `json:"total,omitempty"`
+	InstallStage     *UpdatesGetOutputInstallStage `json:"installStage,omitempty"`
+	Error            *string                       `json:"error,omitempty"`
+	ErrorStage       *UpdatesGetOutputErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                      `json:"checkedAt,omitempty"`
+	AutoCheck        bool                          `json:"autoCheck"`
+	ReleasePending   *bool                         `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage    `json:"-"`
 }
 
 func (x *UpdatesGetOutput) UnmarshalJSON(data []byte) error {
@@ -56046,7 +56091,7 @@ func (x *UpdatesGetOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}
@@ -56079,7 +56124,7 @@ func (x UpdatesGetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// UpdatesInstallOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// UpdatesInstallOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type UpdatesInstallOutputStatus = string
 
 const (
@@ -56089,8 +56134,19 @@ const (
 	UpdatesInstallOutputStatusNotAvailable UpdatesInstallOutputStatus = "not-available"
 	UpdatesInstallOutputStatusDownloading  UpdatesInstallOutputStatus = "downloading"
 	UpdatesInstallOutputStatusDownloaded   UpdatesInstallOutputStatus = "downloaded"
+	UpdatesInstallOutputStatusInstalling   UpdatesInstallOutputStatus = "installing"
 	UpdatesInstallOutputStatusError        UpdatesInstallOutputStatus = "error"
 	UpdatesInstallOutputStatusUnavailable  UpdatesInstallOutputStatus = "unavailable"
+)
+
+// UpdatesInstallOutputInstallStage 枚举：extracting | verifying | replacing | launching
+type UpdatesInstallOutputInstallStage = string
+
+const (
+	UpdatesInstallOutputInstallStageExtracting UpdatesInstallOutputInstallStage = "extracting"
+	UpdatesInstallOutputInstallStageVerifying  UpdatesInstallOutputInstallStage = "verifying"
+	UpdatesInstallOutputInstallStageReplacing  UpdatesInstallOutputInstallStage = "replacing"
+	UpdatesInstallOutputInstallStageLaunching  UpdatesInstallOutputInstallStage = "launching"
 )
 
 // UpdatesInstallOutputErrorStage 枚举：check | download | install
@@ -56103,18 +56159,22 @@ const (
 )
 
 type UpdatesInstallOutput struct {
-	Status           UpdatesInstallOutputStatus      `json:"status"`
-	CurrentVersion   string                          `json:"currentVersion"`
-	AvailableVersion *string                         `json:"availableVersion,omitempty"`
-	ReleaseName      *string                         `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                         `json:"releaseNotes,omitempty"`
-	Percent          *float64                        `json:"percent,omitempty"`
-	Error            *string                         `json:"error,omitempty"`
-	ErrorStage       *UpdatesInstallOutputErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                        `json:"checkedAt,omitempty"`
-	AutoCheck        bool                            `json:"autoCheck"`
-	ReleasePending   *bool                           `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage      `json:"-"`
+	Status           UpdatesInstallOutputStatus        `json:"status"`
+	CurrentVersion   string                            `json:"currentVersion"`
+	AvailableVersion *string                           `json:"availableVersion,omitempty"`
+	ReleaseName      *string                           `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                           `json:"releaseNotes,omitempty"`
+	Percent          *float64                          `json:"percent,omitempty"`
+	BytesPerSecond   *float64                          `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                          `json:"transferred,omitempty"`
+	Total            *float64                          `json:"total,omitempty"`
+	InstallStage     *UpdatesInstallOutputInstallStage `json:"installStage,omitempty"`
+	Error            *string                           `json:"error,omitempty"`
+	ErrorStage       *UpdatesInstallOutputErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                          `json:"checkedAt,omitempty"`
+	AutoCheck        bool                              `json:"autoCheck"`
+	ReleasePending   *bool                             `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage        `json:"-"`
 }
 
 func (x *UpdatesInstallOutput) UnmarshalJSON(data []byte) error {
@@ -56130,7 +56190,7 @@ func (x *UpdatesInstallOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}
@@ -56224,7 +56284,7 @@ type UpdatesSetAutoCheckInput struct {
 	On bool `json:"on"`
 }
 
-// UpdatesSetAutoCheckOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// UpdatesSetAutoCheckOutputStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type UpdatesSetAutoCheckOutputStatus = string
 
 const (
@@ -56234,8 +56294,19 @@ const (
 	UpdatesSetAutoCheckOutputStatusNotAvailable UpdatesSetAutoCheckOutputStatus = "not-available"
 	UpdatesSetAutoCheckOutputStatusDownloading  UpdatesSetAutoCheckOutputStatus = "downloading"
 	UpdatesSetAutoCheckOutputStatusDownloaded   UpdatesSetAutoCheckOutputStatus = "downloaded"
+	UpdatesSetAutoCheckOutputStatusInstalling   UpdatesSetAutoCheckOutputStatus = "installing"
 	UpdatesSetAutoCheckOutputStatusError        UpdatesSetAutoCheckOutputStatus = "error"
 	UpdatesSetAutoCheckOutputStatusUnavailable  UpdatesSetAutoCheckOutputStatus = "unavailable"
+)
+
+// UpdatesSetAutoCheckOutputInstallStage 枚举：extracting | verifying | replacing | launching
+type UpdatesSetAutoCheckOutputInstallStage = string
+
+const (
+	UpdatesSetAutoCheckOutputInstallStageExtracting UpdatesSetAutoCheckOutputInstallStage = "extracting"
+	UpdatesSetAutoCheckOutputInstallStageVerifying  UpdatesSetAutoCheckOutputInstallStage = "verifying"
+	UpdatesSetAutoCheckOutputInstallStageReplacing  UpdatesSetAutoCheckOutputInstallStage = "replacing"
+	UpdatesSetAutoCheckOutputInstallStageLaunching  UpdatesSetAutoCheckOutputInstallStage = "launching"
 )
 
 // UpdatesSetAutoCheckOutputErrorStage 枚举：check | download | install
@@ -56248,18 +56319,22 @@ const (
 )
 
 type UpdatesSetAutoCheckOutput struct {
-	Status           UpdatesSetAutoCheckOutputStatus      `json:"status"`
-	CurrentVersion   string                               `json:"currentVersion"`
-	AvailableVersion *string                              `json:"availableVersion,omitempty"`
-	ReleaseName      *string                              `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                              `json:"releaseNotes,omitempty"`
-	Percent          *float64                             `json:"percent,omitempty"`
-	Error            *string                              `json:"error,omitempty"`
-	ErrorStage       *UpdatesSetAutoCheckOutputErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                             `json:"checkedAt,omitempty"`
-	AutoCheck        bool                                 `json:"autoCheck"`
-	ReleasePending   *bool                                `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage           `json:"-"`
+	Status           UpdatesSetAutoCheckOutputStatus        `json:"status"`
+	CurrentVersion   string                                 `json:"currentVersion"`
+	AvailableVersion *string                                `json:"availableVersion,omitempty"`
+	ReleaseName      *string                                `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                                `json:"releaseNotes,omitempty"`
+	Percent          *float64                               `json:"percent,omitempty"`
+	BytesPerSecond   *float64                               `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                               `json:"transferred,omitempty"`
+	Total            *float64                               `json:"total,omitempty"`
+	InstallStage     *UpdatesSetAutoCheckOutputInstallStage `json:"installStage,omitempty"`
+	Error            *string                                `json:"error,omitempty"`
+	ErrorStage       *UpdatesSetAutoCheckOutputErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                               `json:"checkedAt,omitempty"`
+	AutoCheck        bool                                   `json:"autoCheck"`
+	ReleasePending   *bool                                  `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage             `json:"-"`
 }
 
 func (x *UpdatesSetAutoCheckOutput) UnmarshalJSON(data []byte) error {
@@ -56275,7 +56350,7 @@ func (x *UpdatesSetAutoCheckOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}
@@ -66073,7 +66148,7 @@ func (x EventThemeChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// EventUpdatesChangedStatus 枚举：idle | checking | available | not-available | downloading | downloaded | error | unavailable
+// EventUpdatesChangedStatus 枚举：idle | checking | available | not-available | downloading | downloaded | installing | error | unavailable
 type EventUpdatesChangedStatus = string
 
 const (
@@ -66083,8 +66158,19 @@ const (
 	EventUpdatesChangedStatusNotAvailable EventUpdatesChangedStatus = "not-available"
 	EventUpdatesChangedStatusDownloading  EventUpdatesChangedStatus = "downloading"
 	EventUpdatesChangedStatusDownloaded   EventUpdatesChangedStatus = "downloaded"
+	EventUpdatesChangedStatusInstalling   EventUpdatesChangedStatus = "installing"
 	EventUpdatesChangedStatusError        EventUpdatesChangedStatus = "error"
 	EventUpdatesChangedStatusUnavailable  EventUpdatesChangedStatus = "unavailable"
+)
+
+// EventUpdatesChangedInstallStage 枚举：extracting | verifying | replacing | launching
+type EventUpdatesChangedInstallStage = string
+
+const (
+	EventUpdatesChangedInstallStageExtracting EventUpdatesChangedInstallStage = "extracting"
+	EventUpdatesChangedInstallStageVerifying  EventUpdatesChangedInstallStage = "verifying"
+	EventUpdatesChangedInstallStageReplacing  EventUpdatesChangedInstallStage = "replacing"
+	EventUpdatesChangedInstallStageLaunching  EventUpdatesChangedInstallStage = "launching"
 )
 
 // EventUpdatesChangedErrorStage 枚举：check | download | install
@@ -66097,18 +66183,22 @@ const (
 )
 
 type EventUpdatesChanged struct {
-	Status           EventUpdatesChangedStatus      `json:"status"`
-	CurrentVersion   string                         `json:"currentVersion"`
-	AvailableVersion *string                        `json:"availableVersion,omitempty"`
-	ReleaseName      *string                        `json:"releaseName,omitempty"`
-	ReleaseNotes     *string                        `json:"releaseNotes,omitempty"`
-	Percent          *float64                       `json:"percent,omitempty"`
-	Error            *string                        `json:"error,omitempty"`
-	ErrorStage       *EventUpdatesChangedErrorStage `json:"errorStage,omitempty"`
-	CheckedAt        *float64                       `json:"checkedAt,omitempty"`
-	AutoCheck        bool                           `json:"autoCheck"`
-	ReleasePending   *bool                          `json:"releasePending,omitempty"`
-	Extra            map[string]json.RawMessage     `json:"-"`
+	Status           EventUpdatesChangedStatus        `json:"status"`
+	CurrentVersion   string                           `json:"currentVersion"`
+	AvailableVersion *string                          `json:"availableVersion,omitempty"`
+	ReleaseName      *string                          `json:"releaseName,omitempty"`
+	ReleaseNotes     *string                          `json:"releaseNotes,omitempty"`
+	Percent          *float64                         `json:"percent,omitempty"`
+	BytesPerSecond   *float64                         `json:"bytesPerSecond,omitempty"`
+	Transferred      *float64                         `json:"transferred,omitempty"`
+	Total            *float64                         `json:"total,omitempty"`
+	InstallStage     *EventUpdatesChangedInstallStage `json:"installStage,omitempty"`
+	Error            *string                          `json:"error,omitempty"`
+	ErrorStage       *EventUpdatesChangedErrorStage   `json:"errorStage,omitempty"`
+	CheckedAt        *float64                         `json:"checkedAt,omitempty"`
+	AutoCheck        bool                             `json:"autoCheck"`
+	ReleasePending   *bool                            `json:"releasePending,omitempty"`
+	Extra            map[string]json.RawMessage       `json:"-"`
 }
 
 func (x *EventUpdatesChanged) UnmarshalJSON(data []byte) error {
@@ -66124,7 +66214,7 @@ func (x *EventUpdatesChanged) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
+			case "status", "currentVersion", "availableVersion", "releaseName", "releaseNotes", "percent", "bytesPerSecond", "transferred", "total", "installStage", "error", "errorStage", "checkedAt", "autoCheck", "releasePending":
 				delete(raw, k)
 			}
 		}

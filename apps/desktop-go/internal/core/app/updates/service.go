@@ -36,6 +36,7 @@ type State struct {
 	BytesPerSecond   *float64
 	Transferred      *float64
 	Total            *float64
+	InstallStage     *string
 	Error            *string
 	ErrorStage       *string
 	CheckedAt        *int64
@@ -58,6 +59,7 @@ func (s State) MarshalJSON() ([]byte, error) {
 			m[k] = num(p)
 		}
 	}
+	put("installStage", deref(s.InstallStage), s.InstallStage != nil)
 	put("error", deref(s.Error), s.Error != nil)
 	put("errorStage", deref(s.ErrorStage), s.ErrorStage != nil)
 	if s.CheckedAt != nil {
@@ -107,6 +109,7 @@ type UpdaterEvents struct {
 	UpdateNotAvailable func()
 	DownloadProgress   func(ProgressInfo)
 	UpdateDownloaded   func(UpdateInfo)
+	InstallProgress    func(stage string, percent float64)
 	Error              func(error)
 }
 
@@ -358,6 +361,14 @@ func (s *Service) Start() {
 				st.Error = nil
 			})
 		},
+		InstallProgress: func(stage string, percent float64) {
+			s.patch(func(st *State) {
+				st.Status = "installing"
+				st.InstallStage = ptr(stage)
+				st.Percent = ptr(percent)
+				st.Error = nil
+			})
+		},
 		Error: func(err error) {
 			msg := err.Error()
 			s.log.Warn("[updater] error", "error", msg)
@@ -496,6 +507,11 @@ func (s *Service) Install() State {
 		return s.GetState()
 	}
 	s.log.Info("[updater] quitAndInstall")
+	s.patch(func(st *State) {
+		st.Status = "installing"
+		st.Percent = ptr(10.0)
+		st.Error = nil
+	})
 	if err := s.updater.QuitAndInstall(false, true); err != nil {
 		s.fail(err.Error(), "install")
 	}
@@ -511,7 +527,7 @@ func (s *Service) fail(msg, stage string) {
 		switch prev {
 		case "downloading", "available":
 			stage = "download"
-		case "downloaded":
+		case "downloaded", "installing":
 			stage = "install"
 		default:
 			stage = "check"
@@ -602,6 +618,9 @@ func (s *Service) patch(f func(*State)) {
 	s.state.AutoCheck = s.autoCheck
 	if s.state.Status != "error" {
 		s.state.ErrorStage = nil
+	}
+	if s.state.Status != "installing" {
+		s.state.InstallStage = nil
 	}
 	s.watchStallLocked()
 	st := s.state

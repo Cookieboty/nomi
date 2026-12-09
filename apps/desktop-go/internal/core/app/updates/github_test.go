@@ -114,12 +114,16 @@ func TestGitHubUpdaterInPlaceSwap(t *testing.T) {
 		dir := t.TempDir()
 		var swapped []string
 		quit := false
+		var installStages []string
 		g := &GitHubUpdater{
 			URL: srv.URL + "/latest-go.json", Version: func() string { return "2.1.2" }, CacheDir: dir,
 			PlatformKey: func() string { return "darwin-arm64" },
 			SwapTarget:  func() (string, bool) { return "/Applications/Nomi.app", swappable },
 			Quit:        func() { quit = true },
 		}
+		g.On(UpdaterEvents{
+			InstallProgress: func(stage string, _ float64) { installStages = append(installStages, stage) },
+		})
 		g.startSwap = func(z, b string, relaunch bool) error {
 			swapped = append(swapped, filepath.Base(z), b, fmt.Sprint(relaunch))
 			return nil
@@ -142,6 +146,9 @@ func TestGitHubUpdaterInPlaceSwap(t *testing.T) {
 		}
 		if fmt.Sprint(swapped) != "[Nomi-2.2.0-arm64-mac.zip /Applications/Nomi.app true]" || !quit {
 			t.Fatalf("swap %v quit %v", swapped, quit)
+		}
+		if fmt.Sprint(installStages) != "[extracting replacing]" {
+			t.Fatalf("installStages %v", installStages)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "Nomi-2.2.0-arm64-mac.zip")); !os.IsNotExist(err) {
 			t.Fatal("zip still in the update cache after a successful swap")
@@ -168,6 +175,45 @@ func TestQuitAndInstallKeepsZipWhenSwapFails(t *testing.T) {
 		t.Fatal("failed swap must keep the zip", err)
 	}
 }
+
+func TestServiceInstallFailureSetsErrorStage(t *testing.T) {
+	dir := t.TempDir()
+	zip := filepath.Join(dir, "Nomi-2.2.0-arm64-mac.zip")
+	if err := os.WriteFile(zip, []byte("zip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := &GitHubUpdater{CacheDir: dir}
+	g.mu.Lock()
+	g.downloaded = zip
+	g.swapBundle = "/Applications/Nomi.app"
+	g.mu.Unlock()
+	g.startSwap = func(string, string, bool) error { return fmt.Errorf("verify failed") }
+
+	var events []State
+	svc := New(nopLog{}, Options{
+		Version:  func() string { return "2.1.2" },
+		Packaged: true,
+		Publish:  func(ev string, p any) { events = append(events, p.(State)) },
+		Updater:  g,
+	})
+	svc.Start()
+	defer svc.Stop()
+	svc.patch(func(st *State) { st.Status = "downloaded"; st.Percent = ptr(100.0) })
+	res := svc.Install()
+	if res.Status != "error" || res.ErrorStage == nil || *res.ErrorStage != "install" {
+		t.Fatalf("expected install error stage, got status=%s stage=%v", res.Status, res.ErrorStage)
+	}
+	if len(events) == 0 {
+		t.Fatal("expected state events")
+	}
+}
+
+type nopLog struct{}
+
+func (nopLog) Info(string, ...any)  {}
+func (nopLog) Warn(string, ...any)  {}
+func (nopLog) Error(string, ...any) {}
+func (nopLog) Debug(string, ...any) {}
 
 func TestAppImageReplaceRemovesCachedCopy(t *testing.T) {
 	if runtime.GOOS != "linux" {

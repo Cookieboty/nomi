@@ -1,12 +1,14 @@
-/* 标题栏右侧（「会话详细程度」按钮左边）：与标题栏按钮同高，强调色，表示一个待做的动作 */
+/* 标题栏右侧更新胶囊：与标题栏按钮同高，支持下载进度底条与重启安装态 */
 .titlebarBtn {
+  position: relative;
+  overflow: hidden;
   height: var(--cd-control-h-sm);
   display: inline-flex;
   align-items: center;
   gap: var(--cd-space-1);
   padding: 0 var(--cd-space-2);
   margin-right: var(--cd-space-1);
-  border: none;
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 22%, transparent);
   border-radius: var(--cd-radius-md);
   background: var(--cd-color-accent-soft);
   color: var(--cd-color-accent-strong);
@@ -25,6 +27,56 @@
   outline-offset: -2px;
 }
 .titlebarBtn:disabled {
-  opacity: 0.6;
+  opacity: 0.78;
   cursor: default;
+}
+.progressBtn {
+  background: var(--cd-panel-surface-sunken);
+  border-color: var(--cd-color-border);
+}
+.progressBtn:hover:not(:disabled) {
+  background: var(--cd-panel-surface-sunken);
+  border-color: var(--cd-color-accent-2);
+}
+.progressFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--cd-color-accent-soft);
+  border-right: 2px solid var(--cd-color-accent);
+  transition: width var(--cd-duration-fast) var(--cd-ease);
+  pointer-events: none;
+}
+.btnContent {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+}
+.numText {
+  font-variant-numeric: tabular-nums;
+}
+.versionTag {
+  padding: 0 var(--cd-space-1);
+  border-radius: var(--cd-radius-xs);
+  background: color-mix(in srgb, var(--cd-color-accent-strong) 14%, transparent);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+.spin {
+  animation: cd-update-spin 1.1s linear infinite;
+}
+@keyframes cd-update-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progressFill {
+    transition: none;
+  }
+  .spin {
+    animation: none;
+  }
 }

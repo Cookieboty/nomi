@@ -89,11 +89,10 @@ func verifyDocumentSum(b []byte, d ManagedDocument) bool {
 	if d.Checksum == "" {
 		return false
 	}
-	if d.Checksum == documentSum(d) {
+	if rawSum, ok := rawEnvelopeSum(b); ok && d.Checksum == rawSum {
 		return true
 	}
-	rawSum, ok := rawEnvelopeSum(b)
-	return ok && d.Checksum == rawSum
+	return d.Checksum == documentSum(d)
 }
 
 func readManaged(path string) (ManagedDocument, error) {
@@ -494,7 +493,21 @@ func (l *ManagedLease) Session() (*cr.Session, error) {
 		return nil, ErrManagedConflict
 	}
 	l.sessionBound = true
-	d, err := readManaged(l.store.managedPath(l.id))
+	path := l.store.managedPath(l.id)
+	var d ManagedDocument
+	var err error
+	if fp, ok := statFingerprint(path); ok && l.lastDoc != nil && fp == l.lastFP && l.lastDoc.Sequence == l.sequence {
+		d = *l.lastDoc
+	} else {
+		d, err = readManaged(path)
+		if err == nil {
+			if fp2, ok2 := statFingerprint(path); ok2 {
+				docCopy := d
+				l.lastDoc = &docCopy
+				l.lastFP = fp2
+			}
+		}
+	}
 	l.mu.Unlock()
 	if err != nil {
 		return nil, err

@@ -82,14 +82,7 @@ mac-arm64|mac-x64)
   else DMG="Nomi-$VERSION.dmg"; ZIP="Nomi-$VERSION-mac.zip"; fi
   log "dmg/zip"
   ( cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent Nomi.app "$OUT/$ZIP" )
-  DMGSRC="$WORK/dmg"; mkdir -p "$DMGSRC"; ditto "$BUNDLE" "$DMGSRC/Nomi.app"; ln -s /Applications "$DMGSRC/Applications"
-  rm -f "$OUT/$DMG"
-  # macOS runner 上 hdiutil 偶尔报「Resource busy」（磁盘镜像服务被占用）：间隔 10 s 重试，最多 5 次
-  for i in 1 2 3 4 5; do
-    hdiutil create -volname "Nomi $VERSION" -srcfolder "$DMGSRC" -fs HFS+ -format UDZO -imagekey zlib-level=9 -ov "$OUT/$DMG" && break
-    [ "$i" = 5 ] && exit 1
-    echo "hdiutil create failed (attempt $i), retrying"; sleep 10
-  done
+  bash "$HERE/mac/build-dmg.sh" "$BUNDLE" "$ASSETS/icon.icns" "$VERSION" "$OUT/$DMG" "$WORK/dmg-build"
   if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
     codesign --force --timestamp --sign "$MAC_SIGN_IDENTITY" ${MAC_KEYCHAIN:+--keychain "$MAC_KEYCHAIN"} "$OUT/$DMG"
   fi
@@ -110,6 +103,10 @@ windows)
   if [ ! -f "$STAGE/MicrosoftEdgeWebview2Setup.exe" ]; then
     curl -fsSL -o "$STAGE/MicrosoftEdgeWebview2Setup.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
   fi
+  endg
+  log "installer banner"
+  PY="$(command -v python3 || command -v python)"
+  "$PY" "$HERE/windows/build-installer-assets.py" "$STAGE/banner.bmp"
   endg
   log "makensis"
   MAKENSIS="$(command -v makensis || echo "/c/Program Files (x86)/NSIS/makensis.exe")"

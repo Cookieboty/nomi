@@ -19,6 +19,7 @@ type UpdateStatus =
   | 'not-available'
   | 'downloading'
   | 'downloaded'
+  | 'installing'
   | 'error'
   | 'unavailable';
 
@@ -29,6 +30,10 @@ export interface UpdateState {
   releaseName?: string;
   releaseNotes?: string | null;
   percent?: number;
+  bytesPerSecond?: number;
+  transferred?: number;
+  total?: number;
+  installStage?: 'extracting' | 'verifying' | 'replacing' | 'launching';
   error?: string;
   /** 失败在哪一步：检查 / 下载 / 安装 */
   errorStage?: 'check' | 'download' | 'install';
@@ -78,6 +83,19 @@ export function statusLabel(s: UpdateState): string {
       );
     case 'downloaded':
       return t('ui.mascot-theme.update-downloaded-restart-to-install');
+    case 'installing':
+      switch (s.installStage) {
+        case 'extracting':
+          return t('ui.mascot-theme.installing-update-extracting');
+        case 'verifying':
+          return t('ui.mascot-theme.installing-update-verifying');
+        case 'replacing':
+          return t('ui.mascot-theme.installing-update-replacing');
+        case 'launching':
+          return t('ui.mascot-theme.installing-update-launching');
+        default:
+          return t('ui.mascot-theme.installing-update');
+      }
     case 'error':
       return (
         s.errorStage === 'download'
@@ -91,6 +109,46 @@ export function statusLabel(s: UpdateState): string {
     default:
       return t('ui.mascot-theme.not-checked-yet');
   }
+}
+
+/** 格式化更新包字节大小，供下载进度面板与速率显示复用 */
+export function formatUpdateBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let val = bytes;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  const digits = idx === 0 ? 0 : val >= 100 ? 0 : 1;
+  return `${val.toFixed(digits)} ${units[idx]}`;
+}
+
+/** 根据内核上报的已下载字节、总字节与速率生成可读大小与剩余时间文案 */
+export function formatUpdateTransferDetails(s: UpdateState): {
+  sizeText: string | null;
+  speedEtaText: string | null;
+} {
+  const total = typeof s.total === 'number' && s.total > 0 ? s.total : 0;
+  const transferred = typeof s.transferred === 'number' && s.transferred >= 0 ? s.transferred : 0;
+  const sizeText =
+    total > 0 ? `${formatUpdateBytes(transferred)} / ${formatUpdateBytes(total)}` : null;
+
+  const bps = typeof s.bytesPerSecond === 'number' && s.bytesPerSecond > 0 ? s.bytesPerSecond : 0;
+  if (bps <= 0) {
+    return { sizeText, speedEtaText: null };
+  }
+  const speed = `${formatUpdateBytes(bps)}/s`;
+  if (total > transferred) {
+    const secs = Math.max(1, Math.round((total - transferred) / bps));
+    const eta =
+      secs < 60
+        ? t('ui.mascot-theme.update-eta-seconds').replace('{0}', String(secs))
+        : t('ui.mascot-theme.update-eta-minutes').replace('{0}', String(Math.ceil(secs / 60)));
+    return { sizeText, speedEtaText: `${speed} · ${eta}` };
+  }
+  return { sizeText, speedEtaText: speed };
 }
 
 /** 主进程更新状态（订阅变化）；没有桌面桥时为 null。第二项用来写入主动操作的返回值 */

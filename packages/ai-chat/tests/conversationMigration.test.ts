@@ -230,14 +230,23 @@ describe('启动（conversationBoot）', () => {
     ).toContain('keep');
   });
 
-  it('取索引卡住：限时后重试', async () => {
+  it('取索引卡住：限时后中止底层调用并重试', async () => {
     const kernel = createMemoryConversationKernel();
     const orig = kernel.state.bind(kernel);
     let n = 0;
-    kernel.state = () => (++n === 1 ? new Promise(() => undefined) : orig());
+    let firstSignal: AbortSignal | undefined;
+    kernel.state = (opts) => {
+      n++;
+      if (n === 1) {
+        firstSignal = opts?.signal;
+        return new Promise(() => undefined);
+      }
+      return orig();
+    };
     const r = await prepareConversationStore({ kernel, stateTimeoutMs: 20, stateBackoffMs: 1 });
     expect(r.ok).toBe(true);
     expect(n).toBe(2);
+    expect(firstSignal?.aborted).toBe(true);
   });
 
   it('导入时报进度；几个会话并行导入', async () => {

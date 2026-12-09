@@ -31,6 +31,7 @@ type Options struct {
 	Chat                   *facade.Chat
 	Logger                 Logger
 	PrepareChat            PrepareChat
+	SkillsContext          func() string
 	BatchMs                *int
 	IsManaged              func(string) bool
 	ProjectForConversation func(string) string

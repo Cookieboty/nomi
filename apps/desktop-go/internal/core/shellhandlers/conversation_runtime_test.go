@@ -1290,3 +1290,65 @@ func TestManagedIPCRuntimeCancelZeroOutputProjectsStoppedAssistant(t *testing.T)
 		t.Fatalf("expected only seed message after rewind, got %s", string(afterBytes))
 	}
 }
+
+func TestRuntimeViewSlimsHugeTraceAndThinkingWithoutMutatingSession(t *testing.T) {
+	dir := t.TempDir()
+	_, r, c := fixtureIngress(t, dir)
+	f := &ingressFake{name: "claude", hold: true}
+	r.Register("claude", f.target)
+	seedIngress(t, c)
+	requireOK(t, c.call("conversations.runtimeAdopt", `{"id":"c","backend":"claude","confirm":true}`))
+	requireOK(t, sendIngress(t, c, "big-trace-turn"))
+
+	f.mu.Lock()
+	req := f.calls[0]
+	emit := f.emits[0]
+	f.mu.Unlock()
+
+	hugeText := strings.Repeat("x", 20_000)
+	hugePlanMD := strings.Repeat("p", 20_000)
+	planDetail, _ := json.Marshal(map[string]any{
+		"planId":   "plan-1",
+		"markdown": hugePlanMD,
+		"entries":  []map[string]any{{"content": "step1", "status": "in_progress"}},
+	})
+	_ = emit(cr.Event{Token: req.Token, NativeSessionID: req.NativeSessionID, Kind: cr.EventDelivered, Delivery: cr.Delivery{PlanID: req.Plan.ID, NativeSessionID: req.NativeSessionID, Kind: cr.DeliveredFull}})
+	_ = emit(cr.Event{Token: req.Token, NativeSessionID: req.NativeSessionID, Kind: cr.EventTrace, Trace: &cr.TraceEntry{ID: "tool-1", Kind: "tool", Tool: "Bash", Status: "completed", Detail: hugeText, Output: hugeText, At: 1}})
+	_ = emit(cr.Event{Token: req.Token, NativeSessionID: req.NativeSessionID, Kind: cr.EventTrace, Trace: &cr.TraceEntry{ID: "plan-1", Kind: "plan", Detail: string(planDetail), At: 2}})
+
+	viewRaw, _ := json.Marshal(requireOK(t, c.call("conversations.runtimeState", `{"id":"c"}`)))
+	var view struct {
+		Trace []cr.TraceEntry `json:"trace"`
+	}
+	if err := json.Unmarshal(viewRaw, &view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Trace) != 2 {
+		t.Fatalf("expected 2 trace entries, got %d", len(view.Trace))
+	}
+	toolEntry := view.Trace[0]
+	if len([]rune(toolEntry.Detail)) > 4097 || !strings.HasSuffix(toolEntry.Detail, "…") {
+		t.Fatalf("expected truncated Detail <= 4097 runes, got %d", len([]rune(toolEntry.Detail)))
+	}
+	if len([]rune(toolEntry.Output)) > 4097 || !strings.HasSuffix(toolEntry.Output, "…") {
+		t.Fatalf("expected truncated Output <= 4097 runes, got %d", len([]rune(toolEntry.Output)))
+	}
+	planEntry := view.Trace[1]
+	var parsedPlan map[string]any
+	if err := json.Unmarshal([]byte(planEntry.Detail), &parsedPlan); err != nil {
+		t.Fatalf("plan JSON became invalid after slimming: %v", err)
+	}
+	md, _ := parsedPlan["markdown"].(string)
+	if len([]rune(md)) > 8193 || !strings.HasSuffix(md, "…") {
+		t.Fatalf("expected plan markdown truncated cleanly, got %d runes", len([]rune(md)))
+	}
+
+	// 底层 Registry.State(id).Trace 原值绝不被篡改
+	rawState, err := r.State("c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len([]rune(rawState.Trace[0].Detail)) != 20_000 || len([]rune(rawState.Trace[0].Output)) != 20_000 {
+		t.Fatalf("underlying Session trace was mutated: detail=%d output=%d", len([]rune(rawState.Trace[0].Detail)), len([]rune(rawState.Trace[0].Output)))
+	}
+}

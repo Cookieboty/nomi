@@ -439,3 +439,47 @@ func TestNomiExecutorExplicitModelAndEffort(t *testing.T) {
 		t.Fatalf("unexpected extra passed to AgentStream: %+v", gotExtra)
 	}
 }
+
+func TestNomiExecutorInjectsSkillsContextOnlyWhenSkillToolAllowed(t *testing.T) {
+	skillsBanner := "Available skills:\n- weekly-report：Draft weekly summary"
+	for _, tc := range []struct {
+		name      string
+		toolClass []string
+		want      bool
+	}{
+		{name: "with read class", toolClass: []string{"read"}, want: true},
+		{name: "without skill_load", toolClass: []string{"web"}, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotSys string
+			exec := NewNomiExecutor(NomiDeps{
+				AgentStream: func(_ context.Context, msgs []blm.ChatMessage, _ []string, _ map[string]any, emit func(blm.ChatChunk)) error {
+					if len(msgs) > 0 && msgs[0].Role == "system" {
+						gotSys = msgs[0].Content
+					}
+					emit(blm.ChatChunk{Type: "delta", Content: "ok"})
+					return nil
+				},
+				SkillsContext: func() string { return skillsBanner },
+				Ready:         func() bool { return true },
+			})
+			n := 0
+			rt := NewRuntime(RuntimeDeps{
+				Store: newMemStoreSafe(), Executors: map[string]Executor{"nomi": exec},
+				Now: func() int64 { return 1_800_000_000_000 }, SetTimer: func(func(), int64) func() { return func() {} },
+				NewID: func(p string) string { n++; return fmt.Sprintf("%s_%d", p, n) }, Log: &nopLog{},
+			})
+			rt.Start()
+			tools := tc.toolClass
+			id := rt.Create(CreateInput{
+				Title: "t", Goal: "g", Trigger: Trigger{Kind: "manual"},
+				Executor: ExecutorSpec{Kind: "nomi", Tools: &tools}, Grant: Grant{Level: 1}, Acceptance: "auto",
+			}).ID
+			rt.Command(id, Command{Type: "runNow"})
+			waitFor(t, func() bool { return rt.Get(id).Task.Status == StatusDone })
+			if got := strings.Contains(gotSys, skillsBanner); got != tc.want {
+				t.Fatalf("system contains skills=%v, want %v (sys=%q)", got, tc.want, gotSys)
+			}
+		})
+	}
+}

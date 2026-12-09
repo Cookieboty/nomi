@@ -8,7 +8,7 @@
 - 下载完成后提示「更新已下载，重启后安装」，标题栏右侧（不在设置页时）和设置页左下角出现「重启更新」，「关于」页出现「重启并安装」（弹窗确认）。**必须由你确认**才会安装，不会在退出时偷偷安装。点了之后：
   - **macOS**：Nomi 退出，新版本换进原来的位置（「应用程序」里的 Nomi.app）后自动重新打开，不用再拖拽。只有 Nomi 不在可写的位置时
     （直接从 dmg 里运行、从「下载」里打开的隔离副本、所在文件夹没有写权限），才会打开新的 dmg 让你拖进「应用程序」。
-  - **Windows**：后台静默运行安装程序覆盖升级，装完自动重新打开，不弹安装向导。
+  - **Windows**：启动紧凑的现代化更新进度窗覆盖升级，装完自动重新打开（命令行 `/S` 仍保留用于纯静默部署）。
   - **Linux**：AppImage 原地替换后重新打开；deb 交给系统的软件安装器。
 - 检查或下载 90 秒没有任何响应会自动取消并标为失败；任一步失败都会说明失败在哪一步，按钮变成「重试」。
 - 更新后重启时，若开着「更新后显示更新日志」（默认开），会弹出这个版本的更新说明；「关于 → 近期更新」可以随时打开。
@@ -21,6 +21,6 @@
   指向原地替换用的 `-mac.zip`）；下载后校验 SHA-256。
 - macOS 原地替换（`swap_unix.go`）：zip 解压到 Nomi.app 旁边的隐藏暂存目录，校验签名有效、Bundle ID 一致、与当前应用同一个 Team ID，
   然后由一个独立的小脚本等 Nomi 退出、把新 Nomi.app 换进原位置（换失败就恢复旧的）并重新打开。
-- Windows 以 `/S --updated --force-run` 运行 NSIS 安装器（`packaging/windows/installer.nsi`）。
+- Windows 以 `--updated --force-run` 运行 NSIS 安装器（`packaging/windows/installer.nsi`），展示现代进度卡片窗口（同时保留 `/S` 静默参数用于批量部署和 CI 验收）。
   安装器只用 `taskkill /F /IM` 结束当前用户的 `Nomi.exe`，**不要**加 `/T`（应用内更新时 Setup 是 Nomi 的子进程，`/T` 会杀进程树并连坐自杀安装器，同 electron-builder #5445）。应用侧启动 Setup 时也会放入新进程组，脱离 Nomi 进程树。
 - 代码：`apps/desktop-go/internal/core/app/updates`（`service.go` 检查时机与状态，`github.go` 下载与安装，`releasenotes.go` 更新说明）；清单由 `apps/desktop-go/packaging/update-manifest.py` 生成。发布流程见 [发布](../RELEASE.md)。

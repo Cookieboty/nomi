@@ -713,3 +713,70 @@ func TestManagedAgentStreamDoesNotPersistPerChunkAndRecordsUTF16TextAt(t *testin
 func isValidUTF8(s string) bool {
 	return len(s) == 0 || s == strings.ToValidUTF8(s, "")
 }
+
+func TestManagedAgentTargetInjectsSkillsContextOnlyWhenToolsEnabled(t *testing.T) {
+	skillsBanner := "Available skills:\n- weather：Get weather reports"
+	for _, tc := range []struct {
+		name     string
+		permMode string
+		wantSys  bool
+	}{
+		{name: "auto mode injects skills", permMode: "auto", wantSys: true},
+		{name: "deny mode skips skills", permMode: "deny", wantSys: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prov := &agentStubProvider{}
+			var gotMsgs []blm.ChatMessage
+			prov.onRun = func(_ context.Context, r *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+				gotMsgs = append([]blm.ChatMessage(nil), r.Messages...)
+				emit(blm.ChatChunk{Type: "delta", Content: "ok"})
+				return nil
+			}
+			toolReg := tools.NewInMemory()
+			toolReg.Register(tools.Definition{Name: "skill_load"})
+			chat := facade.NewChat(facade.Deps{
+				LLM:   func() facade.Registry { return stubLLMRegistry{prov} },
+				Tools: func() tools.Registry { return toolReg },
+				Emit:  func(string, *u.Obj) {},
+			})
+			h := New(Options{
+				Chat:          chat,
+				SkillsContext: func() string { return skillsBanner },
+				ManagedConfig: func(string) ManagedAPIConfig {
+					return ManagedAPIConfig{PermissionMode: tc.permMode}
+				},
+			})
+			target, err := h.ManagedAgentTarget("c-skills")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rt := target.Runtime.(*managedAgent)
+			done := make(chan struct{})
+			req := cr.RuntimeRequest{
+				Token:           cr.AttemptToken{ConversationID: "c-skills", AttemptID: "att-skills", Generation: 1},
+				NativeSessionID: "api-agent-skills",
+				Plan:            cr.Plan{ID: "p-skills", Payload: "use weather skill"},
+			}
+			rt.Start(context.Background(), req, func(e cr.Event) error {
+				if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+					close(done)
+				}
+				return nil
+			})
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out")
+			}
+			hasSkills := false
+			for _, m := range gotMsgs {
+				if m.Role == "system" && strings.Contains(m.Content, skillsBanner) {
+					hasSkills = true
+				}
+			}
+			if hasSkills != tc.wantSys {
+				t.Fatalf("hasSkills=%v, want %v (msgs=%+v)", hasSkills, tc.wantSys, gotMsgs)
+			}
+		})
+	}
+}

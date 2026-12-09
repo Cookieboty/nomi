@@ -70,3 +70,43 @@ func TestCompactMessageListTracesCompactsMassiveFragments(t *testing.T) {
 		t.Fatalf("must not synthesize endedAt during compaction")
 	}
 }
+
+func TestSlimTabMessagesForDisplayTruncatesLargeFieldsWithoutMutatingSource(t *testing.T) {
+	huge := strings.Repeat("x", maxDisplayToolFieldRunes+1000)
+	hugePlanMD := strings.Repeat("m", maxDisplayPlanMarkdownRune+1000)
+	shortEv := util.NewObj("type", "tool", "name", "Read", "input", "small.ts")
+	hugeToolEv := util.NewObj("type", "tool", "name", "Bash", "input", huge, "output", huge)
+	hugePlanEv := util.NewObj("type", "plan", "markdown", hugePlanMD)
+
+	msgSmall := util.NewObj("id", "m-small", "role", "assistant", "trace", []any{shortEv})
+	msgHuge := util.NewObj("id", "m-huge", "role", "assistant", "trace", []any{shortEv, hugeToolEv, hugePlanEv})
+
+	slimmed := SlimTabMessagesForDisplay([]*util.Obj{msgSmall, msgHuge})
+	if slimmed[0] != msgSmall {
+		t.Fatal("expected unexceeded message pointer to be reused")
+	}
+	if slimmed[1] == msgHuge {
+		t.Fatal("expected exceeded message to be cloned")
+	}
+
+	// 原始 hugeToolEv 和 hugePlanEv 不得被修改
+	if len([]rune(str(hugeToolEv, "input"))) != maxDisplayToolFieldRunes+1000 {
+		t.Fatal("original trace event input mutated")
+	}
+	if len([]rune(str(hugePlanEv, "markdown"))) != maxDisplayPlanMarkdownRune+1000 {
+		t.Fatal("original plan event markdown mutated")
+	}
+
+	outTrace := slimmed[1].Get("trace").([]any)
+	slimTool := outTrace[1].(*util.Obj)
+	if len([]rune(str(slimTool, "input"))) != maxDisplayToolFieldRunes+1 || !strings.HasSuffix(str(slimTool, "input"), "…") {
+		t.Fatalf("unexpected truncated tool input length: %d", len([]rune(str(slimTool, "input"))))
+	}
+	if len([]rune(str(slimTool, "output"))) != maxDisplayToolFieldRunes+1 || !strings.HasSuffix(str(slimTool, "output"), "…") {
+		t.Fatalf("unexpected truncated tool output length: %d", len([]rune(str(slimTool, "output"))))
+	}
+	slimPlan := outTrace[2].(*util.Obj)
+	if len([]rune(str(slimPlan, "markdown"))) != maxDisplayPlanMarkdownRune+1 || !strings.HasSuffix(str(slimPlan, "markdown"), "…") {
+		t.Fatalf("unexpected truncated plan markdown length: %d", len([]rune(str(slimPlan, "markdown"))))
+	}
+}

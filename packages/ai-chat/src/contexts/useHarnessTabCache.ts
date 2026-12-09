@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { startupBrandIntro } from '../components/BrandIntro/state';
+import { slimHarnessMessagesForDisplay } from '../services/conversationStore/displayBounds';
 import {
   MAIN_TAB_ID,
   harnessClient,
@@ -110,7 +111,9 @@ export function useHarnessTabCache({
     if (!available || !isCliTab || cache[activeId]) return;
     void harnessClient
       .tabMessages(activeId)
-      .then((list) => setCache((cur) => ({ ...cur, [activeId]: list })))
+      .then((list) =>
+        setCache((cur) => ({ ...cur, [activeId]: slimHarnessMessagesForDisplay(list) })),
+      )
       .catch(() => startupBrandIntro.taskDone('tabs'));
   }, [available, isCliTab, activeId, cache]);
 
@@ -160,7 +163,7 @@ export function useHarnessTabCache({
         pinsRef.current.delete(id);
       },
       seed(id: string, list: HarnessTabMessage[]) {
-        setCache((cur) => (cur[id] ? cur : { ...cur, [id]: list }));
+        setCache((cur) => (cur[id] ? cur : { ...cur, [id]: slimHarnessMessagesForDisplay(list) }));
       },
     }),
     [],

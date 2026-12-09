@@ -180,8 +180,14 @@ func (a *bootstrapApp) initDomains() {
 			a.router.Emit("ext.changed", nil)
 		})
 	}
-	if providerBox == nil || !providerBox.CanEncrypt() {
+	if providerBox == nil {
 		log.Printf("[ai-runtime] warn: 系统安全存储（safeStorage）不可用：provider token 仅做编码保存，未加密。面板中会提示用户。")
+	} else {
+		go func(box security.SecretBox) {
+			if !box.CanEncrypt() {
+				log.Printf("[ai-runtime] warn: 系统安全存储（safeStorage）不可用：provider token 仅做编码保存，未加密。面板中会提示用户。")
+			}
+		}(providerBox)
 	}
 	shellhandlers.InstallProviders(a.router, a.providerSvc)
 	// ToolRegistry + MCP 桥（AiSdkMcpPlugin / McpBridgePlugin）+ 扩展的 ext.attach
@@ -249,6 +255,7 @@ func (a *bootstrapApp) initDomains() {
 			return resp.Content, nil
 		}))
 	a.chatHandlers = airouter.New(airouter.Options{ActiveImages: a.bundle.Conversations.ActiveImages, IsManaged: a.bundle.Conversations.IsManaged, Chat: chatFacade, Logger: deps.StdLogger{Prefix: "[ai-runtime]"},
+		SkillsContext:          a.b8.Ext.SkillsContext,
 		ProjectForConversation: func(id string) string { return mainchathost.ConversationProjectID(a.bundle.Conversations, id) },
 		BeforeTurnCapture:      captureConvCheckpoint,
 		ManagedConfig: func(id string) airouter.ManagedAPIConfig {
@@ -406,6 +413,7 @@ func (a *bootstrapApp) initDomains() {
 			}
 			return chatFacade.AgentStream(ctx, o, emit)
 		},
+		SkillsContext: a.b8.Ext.SkillsContext,
 		WithBackground: func(ctx context.Context, level int, ask func(tool, summary, detail string) bool, conns []tasks.ConnectionGrant, tainted, trusted bool, external connections.ExternalJournal) context.Context {
 			run := &desktop.BackgroundRun{Level: level, Ask: ask, Tainted: tainted, Trusted: trusted, External: external,
 				// 授权到跑命令的等级就按风险自动判断（高风险的仍问人），不用用户再逐条批准

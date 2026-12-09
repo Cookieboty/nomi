@@ -21,6 +21,7 @@ import { closeOpenCalls } from '../utils/toolTrace';
 import { api, hasTransport } from './api';
 import { getManagedDefaultRuntime } from './chatPrefs';
 import { createComposerDraftStore, type ComposerDraft } from './composerDrafts';
+import { extClient } from './extClient';
 import type { FileAttachment } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
 import { nomiContextTokensOverride, nomiLongContextOverride } from './longContext';
@@ -440,12 +441,14 @@ async function runTurn(id: string, user: ConvMessage, history: ConvMessage[]): P
   try {
     if (!hasTransport())
       throw new Error(t('ui.session-workspace.side-chat-failed', 'no transport'));
-    let system: string | undefined;
-    try {
-      system = await api.persona.systemPrompt();
-    } catch (e) {
-      log.warn('system prompt unavailable', e);
-    }
+    const [baseSystem, skillsCtx] = await Promise.all([
+      api.persona.systemPrompt().catch((e) => {
+        log.warn('system prompt unavailable', e);
+        return undefined;
+      }),
+      extClient.context(),
+    ]);
+    const system = [baseSystem, skillsCtx].filter((s) => s && s.trim()).join('\n\n') || undefined;
     if (!chats.has(id) || ctrl.signal.aborted) return;
     const stream = api.ai.chat.agentStream({
       reqId,

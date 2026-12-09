@@ -51,7 +51,7 @@ export type ConversationMessagesPage = {
 };
 
 export interface ConversationKernel {
-  state(): Promise<ConversationSnapshot>;
+  state(opts?: { signal?: AbortSignal }): Promise<ConversationSnapshot>;
   /**
    * 读消息。limit 数字 = 只要最后这么多条（兼容旧调用）；
    * 对象可带 view / beforeId / maxBytes（首屏 display、向上翻页、发送 full）。
@@ -150,8 +150,8 @@ export function createContractConversationKernel(
   const c = api.conversations;
   return {
     source,
-    async state() {
-      const s = await c.state();
+    async state(opts) {
+      const s = opts?.signal ? await c.state(undefined, { signal: opts.signal }) : await c.state();
       return {
         conversations: s.conversations as unknown as ConversationMeta[],
         previews: s.previews,
