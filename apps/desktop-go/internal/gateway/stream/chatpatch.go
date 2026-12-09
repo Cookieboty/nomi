@@ -264,7 +264,7 @@ func (p *ChatStreamPatcher) patch(j *u.Obj) patchRes {
 	if c.Get("finish_reason") != nil {
 		t, calls := p.flushChunks()
 		res.prefix += t
-		if calls > 0 && c.Get("finish_reason") == "stop" {
+		if (calls > 0 || len(p.tools) > 0) && c.Get("finish_reason") == "stop" {
 			c.Set("finish_reason", "tool_calls")
 			res.changed = true
 		}
@@ -350,6 +350,9 @@ func toolCallObj(index *float64, call resp.FoundCall) *u.Obj {
 
 // PatchChatJson is patchChatJson.
 func PatchChatJson(body any, o *resp.FixOptions) any {
+	if o == nil {
+		o = &resp.FixOptions{}
+	}
 	b, ok := body.(*u.Obj)
 	if !ok {
 		return body
@@ -442,6 +445,12 @@ func PatchChatJson(body any, o *resp.FixOptions) any {
 				if finish == "stop" || !u.Truthy(finish) {
 					finish = "tool_calls"
 				}
+			}
+		}
+		if finish == "stop" {
+			if tcs, ok := msg.Get("tool_calls").([]any); ok && len(tcs) > 0 {
+				finish = "tool_calls"
+				msgChanged = true
 			}
 		}
 		if !msgChanged {

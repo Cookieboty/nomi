@@ -309,7 +309,11 @@ func (d *chatDecoder) handleEv(e sse.Event, out *[]ev) {
 		}
 	}
 	if r := chatFinish(c.Get("finish_reason")); r != "" {
-		d.pendingReason = r
+		if r == "end_turn" && d.sawTool {
+			d.pendingReason = "tool_use"
+		} else {
+			d.pendingReason = r
+		}
 	}
 }
 

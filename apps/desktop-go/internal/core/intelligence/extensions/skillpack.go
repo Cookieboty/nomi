@@ -39,23 +39,16 @@ func ParseSkillMd(text string) (SkillMeta, string, error) {
 	if m == nil {
 		return SkillMeta{}, "", &SkillError{T("electron.common.skill-md-must-start-with-a-front-matter")}
 	}
-	meta := map[string]string{}
-	for _, line := range lineSplit.Split(m[1], -1) {
-		kv := kvRe.FindStringSubmatch(deps.Trim(line))
-		if kv == nil {
-			continue
-		}
-		meta[strings.ToLower(kv[1])] = unquote(deps.Trim(kv[2]))
-	}
+	meta, body := frontmatter(src)
 	name := deps.Trim(meta["name"])
-	desc := deps.Trim(meta["description"])
+	desc := deps.Trim(wsAny.ReplaceAllString(meta["description"], " "))
 	if !ValidSkillName(name) {
 		return SkillMeta{}, "", &SkillError{T("electron.common.name-may-only-use-lowercase-letters-digits-and")}
 	}
 	if desc == "" {
 		return SkillMeta{}, "", &SkillError{T("electron.common.missing-description-one-sentence-on-when-to-use")}
 	}
-	return SkillMeta{Name: name, Description: deps.Slice0(desc, 1024), Version: meta["version"], License: meta["license"], Author: meta["author"]}, deps.Trim(m[2]), nil
+	return SkillMeta{Name: name, Description: deps.Slice0(desc, 1024), Version: meta["version"], License: meta["license"], Author: meta["author"]}, deps.Trim(body), nil
 }
 
 func ValidSkillName(n string) bool { return skillNameRe.MatchString(n) }

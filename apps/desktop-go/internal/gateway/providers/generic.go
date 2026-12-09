@@ -320,6 +320,9 @@ func GenericRequest(wire string, o *u.Obj, ctx *Context) {
 	if ctx.Native == "" {
 		MapToolSchemas(o, wire, CleanToolSchema)
 	}
+	if ctx.Spec != nil && ctx.Spec.ID != "ollama" && ctx.Candidate != nil && isLocalOllamaURL(ctx.Candidate.Provider.URL(wire)) {
+		ollamaRequest(wire, o, ctx)
+	}
 	if wire == "messages" && ctx.Native != "anthropic" {
 		mergeSystemMessages(o, ctx.Notes)
 		dropServerTools(o, ctx.Notes)

@@ -174,6 +174,8 @@ type NomiDeps struct {
 	ApprovalTimeout time.Duration
 	// Steer：把一条用户消息插进正在跑的工具循环（client.chat.Steer，按 reqId）；可为空 = 不支持插话
 	Steer func(reqID, text string) bool
+	// SkillsContext：技能目录文本（工具含 skill_load 时注入系统提示）；可为空
+	SkillsContext func() string
 	// Live：这次执行的实时事件（正文增量、思考、工具开始 / 结束、插话），子任务侧栏按它实时刷新；可为空
 	Live func(taskID, attemptID string, ev map[string]any)
 	// Log：转后台带过来的原图首轮读不回来时记一条（#414）；可为空
@@ -625,7 +627,13 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 		segReasoning.Reset()
 		segReasonStart = 0
 	}
-	err := e.d.AgentStream(ctx, BuildPrompt(run.ctx, prevProgress, e.d.Now(), events, e.d.Log), tools,
+	msgs := BuildPrompt(run.ctx, prevProgress, e.d.Now(), events, e.d.Log)
+	if slices.Contains(tools, "skill_load") && e.d.SkillsContext != nil && len(msgs) > 0 && msgs[0].Role == "system" {
+		if skills := strings.TrimSpace(e.d.SkillsContext()); skills != "" {
+			msgs[0].Content = msgs[0].Content + "\n\n" + skills
+		}
+	}
+	err := e.d.AgentStream(ctx, msgs, tools,
 		extra, func(c blm.ChatChunk) {
 			if ctx.Err() != nil {
 				return

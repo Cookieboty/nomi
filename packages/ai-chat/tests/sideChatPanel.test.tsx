@@ -36,6 +36,7 @@ import {
 const sent: Array<Record<string, unknown>> = [];
 let chunks: Array<Record<string, unknown>> = [];
 let gate: Promise<void> = Promise.resolve();
+let mockSkillsContext = '';
 
 vi.mock('../src/services/api', async (importOriginal) => ({
   ...((await importOriginal()) as object),
@@ -43,6 +44,7 @@ vi.mock('../src/services/api', async (importOriginal) => ({
   api: {
     on: () => () => undefined,
     persona: { systemPrompt: async () => 'You are Nomi' },
+    ext: { skillsContext: async () => mockSkillsContext },
     gateway: {
       state: async () => ({
         status: { state: 'running', port: 1, url: 'http://127.0.0.1:1' },
@@ -103,6 +105,7 @@ vi.mock('../src/contexts/AiChatContext', () => ({
 beforeEach(() => {
   sent.length = 0;
   chunks = [];
+  mockSkillsContext = '';
   gate = Promise.resolve();
   resetSideChats();
 });
@@ -642,5 +645,17 @@ describe('selection toolbar', () => {
       open3();
       apiMod.ai.chat.agentStream = origAgentStream;
     }
+  });
+
+  it('侧边聊天会注入技能目录到 system 消息', async () => {
+    mockSkillsContext = '可用技能：\n- weather：查天气';
+    const id = createSideChat('nomi:c-skills');
+    await sendSideChat(id, '帮我用技能查天气');
+    const last = sent.at(-1);
+    const msgs = last?.messages as Array<{ role: string; content: string }>;
+    expect(msgs[0]).toEqual({
+      role: 'system',
+      content: 'You are Nomi\n\n可用技能：\n- weather：查天气',
+    });
   });
 });

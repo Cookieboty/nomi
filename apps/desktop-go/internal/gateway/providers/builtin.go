@@ -36,8 +36,9 @@ var (
 			KeepAlive: []KeepAlive{{Field: "item_id", Equals: "SSE-Keep-Alive"}, {Field: "SSE-Keep-Alive", Equals: true}},
 			Events:    map[string]EventRule{"response.metadata": {Drop: true}},
 		}}
+	Ollama  = &Spec{ID: "ollama", Presets: []string{"ollama"}, Hooks: &Hooks{Request: ollamaRequest}}
 	Generic = &Spec{ID: "generic"}
 )
 
 // BuiltinSpecs is BUILTIN_SPECS.
-var BuiltinSpecs = []*Spec{Anthropic, OpenAI, DeepSeek, Zhipu, Kimi, MiniMax, Amux, RouterOne}
+var BuiltinSpecs = []*Spec{Anthropic, OpenAI, DeepSeek, Zhipu, Kimi, MiniMax, Amux, RouterOne, Ollama}

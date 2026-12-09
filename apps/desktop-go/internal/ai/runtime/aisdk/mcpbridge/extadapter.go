@@ -68,7 +68,7 @@ func (e ExtRegistry) Unregister(name string) { e.R.Unregister(name) }
 
 func ToExtDef(d tools.Definition) extensions.ToolDef {
 	exec := d.Execute
-	return extensions.ToolDef{Name: d.Name, Description: d.Description, ReadOnly: d.ReadOnly, Dangerous: d.Dangerous,
+	return extensions.ToolDef{Name: d.Name, Description: d.Description, Input: d.Input, ReadOnly: d.ReadOnly, Dangerous: d.Dangerous,
 		Execute: func(ctx context.Context, input any) (any, error) {
 			ec, _ := ctx.Value(execCtxKey{}).(tools.ExecContext)
 			return exec(ctx, input, ec)
@@ -78,6 +78,9 @@ func ToExtDef(d tools.Definition) extensions.ToolDef {
 func FromExtDef(def extensions.ToolDef, base tools.Definition) tools.Definition {
 	out := base
 	out.Name, out.Description, out.ReadOnly, out.Dangerous = def.Name, def.Description, def.ReadOnly, def.Dangerous
+	if def.Input != nil {
+		out.Input = def.Input
+	}
 	exec := def.Execute
 	out.Execute = func(ctx context.Context, input any, ec tools.ExecContext) (any, error) {
 		return exec(context.WithValue(ctx, execCtxKey{}, ec), input)
