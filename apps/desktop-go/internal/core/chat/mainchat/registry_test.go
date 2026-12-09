@@ -173,7 +173,7 @@ func TestCrossBackendSwitchResetsStalePermissionMode(t *testing.T) {
 			}, nil
 		})
 	}
-	registerModeStub("grok", "auto", []string{"deny", "ask", "acceptEdits", "auto", "bypass"})
+	registerModeStub("grok", "auto", []string{"deny", "ask", "auto", "bypass"})
 	registerModeStub("gemini", "acceptEdits", []string{"deny", "ask", "acceptEdits", "bypass"})
 
 	// 1. Adopt grok starts with default "auto", then explicitly set "ask".

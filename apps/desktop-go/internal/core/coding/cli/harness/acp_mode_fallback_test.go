@@ -80,6 +80,18 @@ func setModeParams(reqs []recordedAcpReq) []string {
 	return out
 }
 
+func sessionMetaParams(reqs []recordedAcpReq) []map[string]any {
+	var out []map[string]any
+	for _, r := range reqs {
+		if r.Method == "session/new" || r.Method == "session/load" {
+			if m, ok := r.Params["_meta"].(map[string]any); ok {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
+}
+
 // fakeAcpPipe：内存 ACP 子进程桩，用于直接校验 applyAcpSessionMode 与 AvailableModes 行为。
 type fakeAcpPipe struct {
 	mu       sync.Mutex
@@ -190,7 +202,7 @@ func newTestAcpDriver(t *testing.T, modesPayload any, onSetMode func(id any, mod
 }
 
 func TestGrokStrictAcpModesFallbackAndSendSucceeds(t *testing.T) {
-	t.Run("delegated bypass falls back to default and auto-approves permissions", func(t *testing.T) {
+	t.Run("delegated bypass sends _meta.yoloMode and default set_mode", func(t *testing.T) {
 		t.Setenv("NOMI_MOCK_GROK_PERM", "1")
 		o, acpLog := grokAcpTestOrch(t)
 		defer o.Dispose()
@@ -205,14 +217,19 @@ func TestGrokStrictAcpModesFallbackAndSendSucceeds(t *testing.T) {
 		awaitSend(t, o, id, "run echo")
 
 		if got := str(o.tab(id), "permissionMode"); got != "bypass" {
-			t.Fatalf("tab permissionMode=%q want bypass (must not be overwritten by current_mode_update default)", got)
+			t.Fatalf("tab permissionMode=%q want bypass", got)
 		}
-		if got := str(o.tab(id), "permissionModeCli"); got != "manual" {
-			t.Fatalf("tab permissionModeCli=%q want manual", got)
+		if got := str(o.tab(id), "permissionModeCli"); got != "" {
+			t.Fatalf("tab permissionModeCli=%q want empty", got)
 		}
-		modes := setModeParams(readAcpLog(t, acpLog))
-		if len(modes) < 2 || modes[0] != "bypassPermissions" || modes[1] != "default" {
-			t.Fatalf("set_mode sequence=%v, want [bypassPermissions default ...]", modes)
+		reqs := readAcpLog(t, acpLog)
+		metas := sessionMetaParams(reqs)
+		if len(metas) != 1 || metas[0]["yoloMode"] != true {
+			t.Fatalf("session _meta=%v, want [{yoloMode:true}]", metas)
+		}
+		modes := setModeParams(reqs)
+		if !reflect.DeepEqual(modes, []string{"default"}) {
+			t.Fatalf("set_mode sequence=%v, want [default]", modes)
 		}
 		msgs := o.TabMessages(id)
 		if text := str(msgs[len(msgs)-1], "content"); !strings.Contains(text, "【Mock Grok】acp") {
@@ -220,7 +237,7 @@ func TestGrokStrictAcpModesFallbackAndSendSucceeds(t *testing.T) {
 		}
 	})
 
-	t.Run("interactive auto falls back from acceptEdits to default", func(t *testing.T) {
+	t.Run("interactive auto sends _meta.autoMode and default set_mode", func(t *testing.T) {
 		o, acpLog := grokAcpTestOrch(t)
 		defer o.Dispose()
 
@@ -231,12 +248,17 @@ func TestGrokStrictAcpModesFallbackAndSendSucceeds(t *testing.T) {
 		if got := str(o.tab(id), "permissionMode"); got != "auto" {
 			t.Fatalf("tab permissionMode=%q want auto", got)
 		}
-		if got := str(o.tab(id), "permissionModeCli"); got != "manual" {
-			t.Fatalf("tab permissionModeCli=%q want manual", got)
+		if got := str(o.tab(id), "permissionModeCli"); got != "" {
+			t.Fatalf("tab permissionModeCli=%q want empty", got)
 		}
-		modes := setModeParams(readAcpLog(t, acpLog))
-		if len(modes) < 2 || modes[0] != "acceptEdits" || modes[1] != "default" {
-			t.Fatalf("set_mode sequence=%v, want [acceptEdits default ...]", modes)
+		reqs := readAcpLog(t, acpLog)
+		metas := sessionMetaParams(reqs)
+		if len(metas) != 1 || metas[0]["autoMode"] != true {
+			t.Fatalf("session _meta=%v, want [{autoMode:true}]", metas)
+		}
+		modes := setModeParams(reqs)
+		if !reflect.DeepEqual(modes, []string{"default"}) {
+			t.Fatalf("set_mode sequence=%v, want [default]", modes)
 		}
 	})
 }
@@ -277,7 +299,7 @@ func TestGrokSwitchAcpModeFallbackPreservesTargetMode(t *testing.T) {
 		t.Fatalf("expected 1 manual permission approval in plan mode, got %d", manualApproved.Load())
 	}
 
-	// 从受支持的 plan 运行中切换到 bypass：bypassPermissions 被拒后回退 default，但标签模式仍为 bypass
+	// 从受支持的 plan 运行中切换到 bypass：因 _meta 需变更（yoloMode: true），空闲会话会回收并在下一轮经 session/load 带 _meta 重建。
 	res, err := o.ApplyTabPermissionMode(id, "bypass", PermOpts{Confirmed: true}).Wait()
 	if err != nil {
 		t.Fatalf("ApplyTabPermissionMode(bypass) failed: %v", err)
@@ -285,17 +307,22 @@ func TestGrokSwitchAcpModeFallbackPreservesTargetMode(t *testing.T) {
 	if str(res, "permissionMode") != "bypass" {
 		t.Fatalf("ApplyTabPermissionMode returned mode=%q want bypass", str(res, "permissionMode"))
 	}
-	if got := str(o.tab(id), "permissionModeCli"); got != "manual" {
-		t.Fatalf("permissionModeCli=%q want manual", got)
+	if got := str(o.tab(id), "permissionModeCli"); got != "" {
+		t.Fatalf("permissionModeCli=%q want empty", got)
 	}
 
-	// 无手动监听器时，第二轮必须依靠 allowIfBypass 自动批准权限并完成发送
+	// 无手动监听器时，第二轮必须依靠 allowIfBypass 与 _meta.yoloMode 自动批准权限并完成发送
 	awaitSend(t, o, id, "now run tool")
 	if manualApproved.Load() != 1 {
 		t.Fatalf("manual listener should have been detached, got %d", manualApproved.Load())
 	}
-	modes := setModeParams(readAcpLog(t, acpLog))
-	wantSeq := []string{"plan", "bypassPermissions", "default"}
+	reqs := readAcpLog(t, acpLog)
+	metas := sessionMetaParams(reqs)
+	if len(metas) != 1 || metas[0]["yoloMode"] != true {
+		t.Fatalf("expected session/load _meta.yoloMode on relaunch, got %v", metas)
+	}
+	modes := setModeParams(reqs)
+	wantSeq := []string{"plan", "default"}
 	if !reflect.DeepEqual(modes, wantSeq) {
 		t.Fatalf("set_mode sequence=%v, want %v", modes, wantSeq)
 	}
@@ -385,7 +412,7 @@ func TestAcpAvailableModesFallbackAndGeminiUntrusted(t *testing.T) {
 		})
 		avail := append([]string(nil), d.AvailableModes...)
 		live := &acpLiveSession{
-			backend:            "grok",
+			backend:            "kimi",
 			driver:             d,
 			unsupportedModeIDs: map[string]bool{},
 		}
@@ -403,7 +430,7 @@ func TestAcpAvailableModesFallbackAndGeminiUntrusted(t *testing.T) {
 			t.Fatalf("AvailableModes=%v, want [plan default]", avail)
 		}
 		if !reflect.DeepEqual(sent, []string{"default"}) {
-			t.Fatalf("expected direct fallback to default without trying bypassPermissions, sent=%v", sent)
+			t.Fatalf("expected direct fallback to default without trying auto, sent=%v", sent)
 		}
 	})
 

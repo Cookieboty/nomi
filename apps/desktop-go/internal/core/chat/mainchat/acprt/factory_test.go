@@ -91,7 +91,7 @@ func TestFactorySupportsAllBuiltinAcpBackendsAndSeparatesCompatKeys(t *testing.T
 }
 
 func TestFactoryPermissionModesAndCompatKeys(t *testing.T) {
-	wantGrok := []string{"deny", "ask", "acceptEdits", "auto", "bypass"}
+	wantGrok := []string{"deny", "ask", "auto", "bypass"}
 	gotGrok := PermissionModes("grok")
 	if len(gotGrok) != len(wantGrok) {
 		t.Fatalf("PermissionModes(grok) = %v, want %v", gotGrok, wantGrok)

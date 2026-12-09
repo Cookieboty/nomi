@@ -342,7 +342,7 @@ func TestManagedChoicesGrokPermissionModes(t *testing.T) {
 		"claude":      {"deny", "ask", "acceptEdits", "auto", "bypass"},
 		"codex":       {"deny", "ask", "acceptEdits", "auto", "bypass"},
 		"dsh":         {"deny", "acceptEdits", "bypass"},
-		"grok":        {"deny", "ask", "acceptEdits", "auto", "bypass"},
+		"grok":        {"deny", "ask", "auto", "bypass"},
 		"gemini":      {"deny", "ask", "acceptEdits", "bypass"},
 		"kimi":        {"deny", "ask", "auto", "bypass"},
 		"minimax":     {"deny", "ask"},

@@ -470,9 +470,33 @@ func (o *Orchestrator) runClaudeModeChange(req modeChangeReq) {
 	}()
 }
 
+func acpSessionMetaChanged(backend, fromMode, toMode string) bool {
+	acpCap := builtin.Acp(backend)
+	if acpCap == nil || acpCap.SessionMeta == nil {
+		return false
+	}
+	return util.Stringify(acpCap.SessionMeta(fromMode)) != util.Stringify(acpCap.SessionMeta(toMode))
+}
+
 // switchAcpModeLocked = switchAcpMode（须持 o.mu，返回锁外执行的 modeChangeReq）。
 func (o *Orchestrator) switchAcpModeLocked(id string, gl *acpLiveSession, mode string) *modeChangeReq {
-	modeID := cli.AcpModeID(gl.backend, mode)
+	metaChanged := acpSessionMetaChanged(gl.backend, gl.permissionMode, mode)
+	if metaChanged && gl.turn != nil {
+		gl.recycleAfterTurn = true
+	}
+	if metaChanged && gl.turn == nil {
+		change := &modeChange{mode: mode, done: util.NewFuture[struct{}]()}
+		gl.modeChange = change
+		return &modeChangeReq{
+			kind:            "acp",
+			tabID:           id,
+			mode:            mode,
+			acpLive:         gl,
+			change:          change,
+			relaunchForMeta: true,
+		}
+	}
+	modeID := acpWantModeID(gl.backend, mode)
 	if modeID == "" {
 		gl.permissionMode = mode
 		if tab := o.tabLocked(id); tab != nil {
@@ -498,6 +522,23 @@ func (o *Orchestrator) switchAcpModeLocked(id string, gl *acpLiveSession, mode s
 
 func (o *Orchestrator) runAcpModeChange(req modeChangeReq) {
 	gl, change, id := req.acpLive, req.change, req.tabID
+	if req.relaunchForMeta {
+		var td teardownActions
+		o.mu.Lock()
+		if gl.modeChange == change {
+			gl.modeChange = nil
+		}
+		if o.live.acp[id] == gl {
+			o.collectTeardownAcpLiveLocked(id, &td)
+		}
+		if tab := o.tabLocked(id); tab != nil {
+			tab.Delete("permissionModeCli")
+		}
+		o.mu.Unlock()
+		td.run(o)
+		change.done.Resolve(struct{}{})
+		return
+	}
 	appReq := o.applyAcpSessionMode(gl, req.mode, req.modeNow, nil)
 	go func() {
 		appliedModeID, err := appReq.Wait()

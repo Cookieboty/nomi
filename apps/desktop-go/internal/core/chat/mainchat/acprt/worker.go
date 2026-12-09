@@ -31,6 +31,7 @@ type worker struct {
 	onCommands           func([]cr.SlashCommandInfo)
 	onModel              func(string, string)
 	backendID            string
+	permissionMode       string
 	child                *nodeproc.Child
 	driver               *drivers.AcpDriver
 	sid, stderr, failure string
@@ -130,6 +131,7 @@ func (r *Runtime) spawn() *worker {
 		onCommands:       r.emitCommands,
 		onModel:          r.emitModel,
 		backendID:        cfg.BackendID,
+		permissionMode:   toCliPermissionMode(cfg.PermissionMode),
 		unsupportedModes: map[string]bool{},
 	}
 	nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
@@ -166,6 +168,9 @@ func (r *Runtime) spawn() *worker {
 				DisableElicitation: cfg.OnQuestion == nil,
 			}
 			cli.ApplyAcpCapability(&driverOpts, cfg.BackendID)
+			if acpCap := builtin.Acp(cfg.BackendID); acpCap != nil && acpCap.SessionMeta != nil {
+				driverOpts.SessionMeta = acpCap.SessionMeta(toCliPermissionMode(cfg.PermissionMode))
+			}
 			if cfg.OnQuestion == nil {
 				driverOpts.DisableElicitation = true
 			}
@@ -388,9 +393,19 @@ func (w *worker) parsedLocked(ev *util.Obj) parsedEffects {
 	}
 	if typ == "status" {
 		if pm := strings.TrimSpace(util.Str(ev.Get("permissionMode"))); pm != "" && w.onMode != nil && w.modeSyncReady {
-			if mapped := toManagedPermissionMode(cli.FromCliPermissionMode(w.backendID, pm)); mapped != "" {
-				eff.mode = mapped
-				eff.onMode = w.onMode
+			cliMapped := cli.FromCliPermissionMode(w.backendID, pm)
+			sameWire := false
+			if w.permissionMode != "" && cliMapped != "" && w.permissionMode != cliMapped {
+				if acpCap := builtin.Acp(w.backendID); acpCap != nil && acpCap.AcpSetModeID != nil {
+					a, b := acpCap.AcpSetModeID(w.permissionMode), acpCap.AcpSetModeID(cliMapped)
+					sameWire = a != "" && a == b
+				}
+			}
+			if !sameWire {
+				if mapped := toManagedPermissionMode(cliMapped); mapped != "" {
+					eff.mode = mapped
+					eff.onMode = w.onMode
+				}
 			}
 		}
 	}

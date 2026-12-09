@@ -370,14 +370,9 @@
             "modeId": "default"
           },
           {
-            "mode": "acceptEdits",
-            "args": ["--permission-mode", "acceptEdits"],
-            "modeId": "acceptEdits"
-          },
-          {
             "mode": "auto",
-            "args": ["--permission-mode", "acceptEdits"],
-            "modeId": "acceptEdits"
+            "args": ["--permission-mode", "auto"],
+            "modeId": "auto"
           },
           {
             "mode": "bypass",

@@ -67,7 +67,6 @@ const BACKEND_MODE_LABEL: Partial<Record<HarnessBackend, Partial<Record<Permissi
     },
     grok: {
       manual: 'ui.providers-schedule.default',
-      acceptEdits: 'ui.chat-settings.perm-agy-accept-edits',
       auto: 'ui.chat-settings.perm-grok-auto',
     },
   };
@@ -113,7 +112,6 @@ const BACKEND_MODE_HINT: Partial<Record<HarnessBackend, Partial<Record<Permissio
     grok: {
       plan: 'ui.chat-settings.perm-hint-grok-plan',
       manual: 'ui.chat-settings.perm-hint-grok-manual',
-      acceptEdits: 'ui.chat-settings.perm-hint-grok-accept',
       auto: 'ui.chat-settings.perm-hint-grok-auto',
       bypass: 'ui.chat-settings.perm-hint-grok-bypass',
     },
