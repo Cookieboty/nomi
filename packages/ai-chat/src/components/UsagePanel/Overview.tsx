@@ -374,9 +374,9 @@ export const Overview: React.FC<Props> = ({
         title={t('ui.usage-tools.no-usage-data-yet')}
         description={t('ui.usage-tools.chat-with-nomi-or-use-a-coding-tool')}
         action={
-          <button type="button" className="cd-btn cd-btn--sm" onClick={onScan}>
+          <Button size="sm" variant="secondary" onClick={onScan}>
             {t('ui.usage-tools.scan-local-logs-now')}
-          </button>
+          </Button>
         }
         data-testid="usage-empty"
       />
@@ -517,14 +517,14 @@ export const Overview: React.FC<Props> = ({
             <span>{formatTokens(day.tokens)} tokens</span>
             <span>{money(day.costUsd)}</span>
             <span>{t('ui.usage-tools.call-s', day.calls)}</span>
-            <button
-              type="button"
-              className="cd-btn cd-btn--sm"
+            <Button
+              size="sm"
+              variant="secondary"
               data-testid="usage-day-details"
               onClick={() => onDay(day.date)}
             >
               {t('ui.usage-tools.view-this-day-s-details')}
-            </button>
+            </Button>
           </div>
         )}
       </section>

@@ -154,7 +154,9 @@ const ToolCard: React.FC<{
     >
       <header className={styles.toolHead}>
         <div className={styles.toolHeadInfo}>
-          <SourceIcon source={e.id} size={18} />
+          <span className={styles.toolIconTile} aria-hidden="true">
+            <SourceIcon source={e.id} size={18} />
+          </span>
           <b className={styles.toolName}>{name}</b>
           {plan ? (
             <Badge tone="neutral">{plan}</Badge>

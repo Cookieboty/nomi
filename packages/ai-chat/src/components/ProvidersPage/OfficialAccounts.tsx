@@ -16,6 +16,7 @@ import {
   t,
 } from '@nomi-ai/ui';
 import {
+  IconCheck as Check,
   IconCopy as Copy,
   IconDots as MoreHorizontal,
   IconExternalLink as ExternalLink,
@@ -557,11 +558,16 @@ export const OfficialAccounts: React.FC<{
                         if (!a.active) activateAccount(a, display);
                       }}
                     >
-                      <span
-                        className={`${styles.radioDot} ${a.active ? styles.radioDotActive : ''}`}
-                        aria-hidden="true"
-                      />
-                      <EndpointIcon backend={kind} size={18} decorative />
+                      {a.active ? (
+                        <span className={styles.compactAccountCheck} aria-hidden="true">
+                          <Icon icon={Check} size={10} />
+                        </span>
+                      ) : (
+                        <span className={styles.radioDot} aria-hidden="true" />
+                      )}
+                      <span className={styles.compactAccountIconTile} aria-hidden="true">
+                        <EndpointIcon backend={kind} size={17} decorative />
+                      </span>
                       <span className={styles.compactAccountInfo}>
                         <span className={styles.compactAccountLine}>
                           <span className={styles.compactAccountName}>{display}</span>

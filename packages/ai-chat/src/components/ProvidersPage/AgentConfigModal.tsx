@@ -30,6 +30,8 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { usePrismRim } from '../../hooks/usePrismRim';
+import { isQuotaTool } from '../../hooks/useToolQuota';
 import {
   accountDisplayLabel,
   cliAccountClient,
@@ -47,12 +49,14 @@ import { gatewayClient, type ClientModels } from '../../services/gatewayClient';
 import { pickerProviders, useGatewayState } from '../../services/nomiModel';
 import { hasOfficialAccount, hasThirdParty, localOnly, thirdPartyOnly } from '../../utils/cliCaps';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
-import { EndpointIcon } from '../EndpointIcon';
+import { ENDPOINT_COLOR, EndpointIcon } from '../EndpointIcon';
 
+import modalStyles from './AgentModal.module.css';
 import { CliLauncherModal } from './CliLauncherCard';
 import { CliLocalAuthCard } from './CliLocalAuthCard';
 import { CliVersionFeedback, useCliVersion } from './CliVersionCard';
 import styles from './index.module.css';
+import { InlineAccountQuota } from './InlineAccountQuota';
 import { OfficialAccounts } from './OfficialAccounts';
 
 const UNSET = 'unset';
@@ -117,6 +121,11 @@ const AgentConfigContent: React.FC<{
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
+  const {
+    ref: wellRef,
+    onPointerMove: handleWellMove,
+    onPointerLeave: handleWellLeave,
+  } = usePrismRim<HTMLDivElement>();
   const moreWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -267,10 +276,10 @@ const AgentConfigContent: React.FC<{
     loaded && info?.updateSupported !== false && (state === 'missing' || state === 'outdated');
 
   const thirdPartyPanel = supportsTp && (
-    <section className={styles.modalPane} data-testid={`cli-third-party-${kind}`}>
+    <section className={modalStyles.focusPane} data-testid={`cli-third-party-${kind}`}>
       {tpProviders.length === 0 ? (
-        <div className={styles.tpEmptyBox}>
-          <p className={styles.sub}>{t('ui.models.configure-a-provider-first')}</p>
+        <div className={modalStyles.tpEmptyWell}>
+          <p className={modalStyles.sub}>{t('ui.models.configure-a-provider-first')}</p>
           {onOpenModels && (
             <Button
               size="sm"
@@ -284,21 +293,21 @@ const AgentConfigContent: React.FC<{
         </div>
       ) : (
         <>
-          <div className={styles.tpProviderGrid} data-testid={`cli-tp-providers-${kind}`}>
+          <div className={modalStyles.tpChipGrid} data-testid={`cli-tp-providers-${kind}`}>
             {tpProviders.map((p) => {
               const focused = activeTpProvider?.id === p.id;
               return (
                 <button
                   key={p.id}
                   type="button"
-                  className={`${styles.tpChip} ${focused ? styles.tpChipActive : ''}`}
+                  className={`${modalStyles.tpChip} ${focused ? modalStyles.tpChipActive : ''}`}
                   aria-pressed={focused}
                   data-testid={`cli-tp-provider-${kind}-${p.id}`}
                   onClick={() => handleSelectThirdPartyProvider(p.id)}
                 >
                   <BrandIcon brand={p.brand} name={p.name} size={16} inline />
-                  <span className={styles.tpProviderName}>{p.name}</span>
-                  <span className={styles.tpProviderCount}>
+                  <span className={modalStyles.tpProviderName}>{p.name}</span>
+                  <span className={modalStyles.tpProviderCount}>
                     {t('ui.models.runner-picker-provider-models-count', String(p.models.length))}
                   </span>
                   {focused && <Icon icon={Check} size={14} />}
@@ -308,9 +317,9 @@ const AgentConfigContent: React.FC<{
           </div>
 
           {activeTpProvider ? (
-            <div className={styles.tpScopedBox} data-testid={`cli-tp-models-panel-${kind}`}>
-              <div className={styles.tpScopedHead}>
-                <span className={styles.tpScopedTitle}>
+            <div className={modalStyles.tpScopedWell} data-testid={`cli-tp-models-panel-${kind}`}>
+              <div className={modalStyles.tpScopedHead}>
+                <span className={modalStyles.tpScopedTitle}>
                   <BrandIcon
                     brand={activeTpProvider.brand}
                     name={activeTpProvider.name}
@@ -346,7 +355,9 @@ const AgentConfigContent: React.FC<{
               </div>
 
               {!m.main && !thirdPartyOnly(kind) && (
-                <p className={styles.sub}>{t('ui.models.select-model-to-enable-third-party')}</p>
+                <p className={modalStyles.sub}>
+                  {t('ui.models.select-model-to-enable-third-party')}
+                </p>
               )}
 
               {tiersOpen && (
@@ -408,14 +419,14 @@ const AgentConfigContent: React.FC<{
               )}
             </div>
           ) : (
-            <p className={styles.sub} data-testid={`cli-tp-choose-hint-${kind}`}>
+            <p className={modalStyles.sub} data-testid={`cli-tp-choose-hint-${kind}`}>
               {t('ui.models.runner-picker-choose-provider')}
             </p>
           )}
         </>
       )}
       {onOpenModels && tpProviders.length > 0 && (
-        <div className={styles.tpFooterLink}>
+        <div className={modalStyles.tpFooterLink}>
           <Button size="sm" variant="ghost" onClick={onOpenModels} data-testid="cli-open-models">
             {t('ui.models.manage-providers')}
           </Button>
@@ -425,20 +436,25 @@ const AgentConfigContent: React.FC<{
   );
 
   return (
-    <div className={styles.agentModalBody}>
-      <header className={styles.agentModalHero} data-testid={`agent-modal-hero-${kind}`}>
-        <div className={styles.agentModalHeroMain}>
-          <EndpointIcon backend={kind} size={24} decorative />
-          <div className={styles.agentModalHeroMeta}>
-            <div className={styles.agentModalHeroTitle}>
+    <div
+      className={modalStyles.body}
+      style={{ '--agent-brand': ENDPOINT_COLOR[kind] } as React.CSSProperties}
+    >
+      <header className={modalStyles.hero} data-testid={`agent-modal-hero-${kind}`}>
+        <div className={modalStyles.heroMain}>
+          <span className={modalStyles.heroIconTile} aria-hidden="true">
+            <EndpointIcon backend={kind} size={24} decorative />
+          </span>
+          <div className={modalStyles.heroMeta}>
+            <div className={modalStyles.heroTitle}>
               <span
-                className={styles.agentModalVersion}
+                className={modalStyles.heroVersion}
                 data-testid={`cli-version-installed-${kind}`}
               >
                 {info?.version ?? '—'}
               </span>
               {info?.latest && info.latest !== info.version && (
-                <span className={styles.verLatest}>
+                <span className={modalStyles.verLatest}>
                   {'-> '}
                   <span data-testid={`cli-version-latest-${kind}`}>{info.latest}</span>
                 </span>
@@ -453,13 +469,13 @@ const AgentConfigContent: React.FC<{
               )}
             </div>
             {info?.path && (
-              <span className={styles.path} title={info.path}>
+              <span className={modalStyles.heroPath} title={info.path}>
                 {info.path}
               </span>
             )}
           </div>
         </div>
-        <div className={styles.agentModalHeroActions}>
+        <div className={modalStyles.heroActions}>
           {needsProminentAction && (
             <Button
               size="sm"
@@ -471,7 +487,7 @@ const AgentConfigContent: React.FC<{
               {running ? t('ui.cli-monitor.working') : actionLabel}
             </Button>
           )}
-          <div className={styles.menuAnchor} ref={moreWrapRef}>
+          <div className={modalStyles.menuAnchor} ref={moreWrapRef}>
             <Button
               size="sm"
               variant="ghost"
@@ -483,11 +499,11 @@ const AgentConfigContent: React.FC<{
               <Icon icon={MoreHorizontal} size={14} />
             </Button>
             {moreMenuOpen && (
-              <div className={styles.rowMenu} role="menu">
+              <div className={modalStyles.glassMenu} role="menu">
                 <button
                   type="button"
                   role="menuitem"
-                  className={styles.rowMenuItem}
+                  className={modalStyles.glassMenuItem}
                   disabled={checking || running}
                   data-testid={`cli-version-check-${kind}`}
                   onClick={() => {
@@ -501,7 +517,7 @@ const AgentConfigContent: React.FC<{
                   <button
                     type="button"
                     role="menuitem"
-                    className={styles.rowMenuItem}
+                    className={modalStyles.glassMenuItem}
                     data-testid={`cli-launcher-open-${kind}`}
                     onClick={() => {
                       setMoreMenuOpen(false);
@@ -515,7 +531,7 @@ const AgentConfigContent: React.FC<{
                   <button
                     type="button"
                     role="menuitem"
-                    className={styles.rowMenuItem}
+                    className={modalStyles.glassMenuItem}
                     data-testid={`agent-copy-path-${kind}`}
                     onClick={() => {
                       void navigator.clipboard?.writeText(info.path!).then(() => {
@@ -532,7 +548,7 @@ const AgentConfigContent: React.FC<{
                   <button
                     type="button"
                     role="menuitem"
-                    className={styles.rowMenuItem}
+                    className={modalStyles.glassMenuItem}
                     disabled={checking || running || !info}
                     data-testid={`cli-version-action-${kind}`}
                     onClick={() => {
@@ -565,82 +581,100 @@ const AgentConfigContent: React.FC<{
       ) : thirdPartyOnly(kind) ? (
         thirdPartyPanel
       ) : (
-        <div className={styles.sourceSwitchWrap} data-testid={`cli-sources-card-${kind}`}>
-          <div className={styles.sourceModeGroupHead}>
-            <span className={styles.sourceModeGroupLabel}>{t('ui.models.new-sessions-use')}</span>
+        <div className={modalStyles.sourceWrap} data-testid={`cli-sources-card-${kind}`}>
+          <div className={modalStyles.sourceHead}>
+            <span className={modalStyles.sourceLabel}>{t('ui.models.new-sessions-use')}</span>
           </div>
           <div
-            className={styles.modeCardsGrid}
-            role="radiogroup"
-            aria-label={t('ui.models.access-sources-and-default')}
+            ref={wellRef}
+            className={modalStyles.modeWell}
+            onPointerMove={handleWellMove}
+            onPointerLeave={handleWellLeave}
           >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={displayMode === 'thirdParty'}
-              data-default={activeNewTabSource === 'thirdParty' ? '1' : undefined}
-              className={`${styles.modeCard} ${displayMode === 'thirdParty' ? styles.modeCardActive : ''}`}
-              data-testid={`cli-mode-thirdParty-${kind}`}
-              onClick={() => switchMode('thirdParty')}
+            <div
+              className={modalStyles.modeGrid}
+              role="radiogroup"
+              aria-label={t('ui.models.access-sources-and-default')}
             >
-              <div className={styles.modeCardTop}>
-                <Icon icon={Cloud} size={15} />
-                <span className={styles.modeCardTitle}>{t('ui.models.third-party-models')}</span>
-                <span
-                  className={`${styles.radioDot} ${activeNewTabSource === 'thirdParty' ? styles.radioDotActive : ''}`}
-                  aria-hidden="true"
-                />
-              </div>
-              <span className={styles.modeCardSub}>{mainSummary}</span>
-            </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={displayMode === 'thirdParty'}
+                data-default={activeNewTabSource === 'thirdParty' ? '1' : undefined}
+                className={`${modalStyles.modeKeycap} ${displayMode === 'thirdParty' ? modalStyles.modeKeycapActive : ''}`}
+                data-testid={`cli-mode-thirdParty-${kind}`}
+                onClick={() => switchMode('thirdParty')}
+              >
+                <div className={modalStyles.modeTop}>
+                  <span className={modalStyles.modeIconTile} aria-hidden="true">
+                    <Icon icon={Cloud} size={14} />
+                  </span>
+                  <span className={modalStyles.modeTitle}>{t('ui.models.third-party-models')}</span>
+                  {activeNewTabSource === 'thirdParty' && (
+                    <span className={modalStyles.modeCheck} aria-hidden="true">
+                      <Icon icon={Check} size={10} />
+                    </span>
+                  )}
+                </div>
+                <span className={modalStyles.modeSub}>{mainSummary}</span>
+              </button>
 
-            <button
-              type="button"
-              role="radio"
-              aria-checked={displayMode === 'official'}
-              data-default={activeNewTabSource === 'official' ? '1' : undefined}
-              className={`${styles.modeCard} ${displayMode === 'official' ? styles.modeCardActive : ''}`}
-              data-testid={`cli-mode-official-${kind}`}
-              onClick={() => switchMode('official')}
-            >
-              <div className={styles.modeCardTop}>
-                <Icon icon={UserRound} size={15} />
-                <span className={styles.modeCardTitle}>
-                  {t('ui.chat-settings.official-accounts')}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={displayMode === 'official'}
+                data-default={activeNewTabSource === 'official' ? '1' : undefined}
+                className={`${modalStyles.modeKeycap} ${displayMode === 'official' ? modalStyles.modeKeycapActive : ''}`}
+                data-testid={`cli-mode-official-${kind}`}
+                onClick={() => switchMode('official')}
+              >
+                <div className={modalStyles.modeTop}>
+                  <span className={modalStyles.modeIconTile} aria-hidden="true">
+                    <Icon icon={UserRound} size={14} />
+                  </span>
+                  <span className={modalStyles.modeTitle}>
+                    {t('ui.chat-settings.official-accounts')}
+                  </span>
+                  {activeNewTabSource === 'official' && (
+                    <span className={modalStyles.modeCheck} aria-hidden="true">
+                      <Icon icon={Check} size={10} />
+                    </span>
+                  )}
+                </div>
+                <span className={modalStyles.modeSub}>{officialSummary}</span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={displayMode === 'local'}
+                data-default={activeNewTabSource === 'local' ? '1' : undefined}
+                className={`${modalStyles.modeKeycap} ${displayMode === 'local' ? modalStyles.modeKeycapActive : ''}`}
+                data-testid={`cli-mode-local-${kind}`}
+                onClick={() => switchMode('local')}
+              >
+                <div className={modalStyles.modeTop}>
+                  <span className={modalStyles.modeIconTile} aria-hidden="true">
+                    <Icon icon={Terminal} size={14} />
+                  </span>
+                  <span className={modalStyles.modeTitle}>
+                    {t('ui.models.local-terminal-source')}
+                  </span>
+                  {activeNewTabSource === 'local' && (
+                    <span className={modalStyles.modeCheck} aria-hidden="true">
+                      <Icon icon={Check} size={10} />
+                    </span>
+                  )}
+                </div>
+                <span className={modalStyles.modeSub}>
+                  {t(
+                    hasLocal
+                      ? 'ui.models.local-logged-in-short'
+                      : 'ui.models.local-not-logged-in-short',
+                  )}
                 </span>
-                <span
-                  className={`${styles.radioDot} ${activeNewTabSource === 'official' ? styles.radioDotActive : ''}`}
-                  aria-hidden="true"
-                />
-              </div>
-              <span className={styles.modeCardSub}>{officialSummary}</span>
-            </button>
-
-            <button
-              type="button"
-              role="radio"
-              aria-checked={displayMode === 'local'}
-              data-default={activeNewTabSource === 'local' ? '1' : undefined}
-              className={`${styles.modeCard} ${displayMode === 'local' ? styles.modeCardActive : ''}`}
-              data-testid={`cli-mode-local-${kind}`}
-              onClick={() => switchMode('local')}
-            >
-              <div className={styles.modeCardTop}>
-                <Icon icon={Terminal} size={15} />
-                <span className={styles.modeCardTitle}>{t('ui.models.local-terminal-source')}</span>
-                <span
-                  className={`${styles.radioDot} ${activeNewTabSource === 'local' ? styles.radioDotActive : ''}`}
-                  aria-hidden="true"
-                />
-              </div>
-              <span className={styles.modeCardSub}>
-                {t(
-                  hasLocal
-                    ? 'ui.models.local-logged-in-short'
-                    : 'ui.models.local-not-logged-in-short',
-                )}
-              </span>
-            </button>
+              </button>
+            </div>
           </div>
 
           {displayMode === 'thirdParty' && thirdPartyPanel}
@@ -656,11 +690,13 @@ const AgentConfigContent: React.FC<{
             />
           )}
           {displayMode === 'local' && (
-            <section className={styles.localSinglePane} data-testid={`cli-source-local-${kind}`}>
-              <div className={styles.localSingleHead}>
-                <div className={styles.localSingleTitleLine}>
-                  <Icon icon={Terminal} size={16} />
-                  <span className={styles.localSingleTitle}>
+            <section className={modalStyles.localCard} data-testid={`cli-source-local-${kind}`}>
+              <div className={modalStyles.localHead}>
+                <div className={modalStyles.localTitleLine}>
+                  <span className={modalStyles.localIconTile} aria-hidden="true">
+                    <Icon icon={Terminal} size={15} />
+                  </span>
+                  <span className={modalStyles.localTitle}>
                     {t('ui.chat-settings.cli-launcher-local')}
                   </span>
                   <Badge
@@ -687,7 +723,10 @@ const AgentConfigContent: React.FC<{
                   {t('ui.models.detect-again')}
                 </Button>
               </div>
-              <p className={styles.sub}>{t('ui.chat-settings.cli-launcher-local-coexist-hint')}</p>
+              <p className={modalStyles.sub}>
+                {t('ui.chat-settings.cli-launcher-local-coexist-hint')}
+              </p>
+              {hasLocal && isQuotaTool(kind) && <InlineAccountQuota kind={kind} />}
             </section>
           )}
         </div>

@@ -14,16 +14,20 @@ import {
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
   IconRefresh as RefreshCw,
+  IconSearch as Search,
+  IconX as ClearIcon,
 } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { useProviderEndpoint } from '../../hooks/useProviderEndpoint';
+import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
 import {
   cliAccountClient,
   type AccountKind,
   type CliAccount,
 } from '../../services/cliAccountClient';
 import { useLocalLogins } from '../../services/cliLauncherClient';
+import { cliLocalAuthClient, type LocalAuthStatus } from '../../services/cliLocalAuthClient';
 import { formatCliDefaultSummary, isCliKind, type CliKind } from '../../services/cliSource';
 import {
   cliUpdateClient,
@@ -34,12 +38,22 @@ import {
 } from '../../services/cliUpdateClient';
 import { harnessClient } from '../../services/harnessClient';
 import { useGatewayState } from '../../services/nomiModel';
+import { usageClient, type UsageQuotaEntry } from '../../services/usageClient';
 import { CONVERSATION_BACKENDS } from '../../types/chat';
 import { hasOfficialAccount, localOnly, thirdPartyOnly } from '../../utils/cliCaps';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { CodingMonitor } from '../CodingMonitor';
 import { EndpointIcon } from '../EndpointIcon';
 
+import {
+  AgentCard,
+  agentSortRank,
+  buildAgentAccountProfile,
+  resolveThirdPartyBrand,
+  sortInstalledAgents,
+  type AgentAccountProfile,
+  type AgentStatusTone,
+} from './AgentCard';
 import { AgentConfigModal } from './AgentConfigModal';
 import { CliPlanDialog } from './CliPlanDialog';
 import styles from './index.module.css';
@@ -79,7 +93,7 @@ export function sortClisByInstalled(
 }
 
 /** plain：只是一行说明，不带状态点 */
-type Tone = 'ok' | 'warn' | 'off' | 'plain';
+type Tone = AgentStatusTone;
 
 export const ProvidersPage: React.FC<{
   onOpenedTab?: () => void;
@@ -109,6 +123,24 @@ export const ProvidersPage: React.FC<{
   const gateway = useGatewayState();
   const localLogins = useLocalLogins();
   const [accountsByKind, setAccountsByKind] = useState<Partial<Record<CliKind, CliAccount[]>>>({});
+  const [localAuthByKind, setLocalAuthByKind] = useState<Partial<Record<CliKind, LocalAuthStatus>>>(
+    {},
+  );
+  const quotaEnabled = usageClient.available();
+  const {
+    rows: quotaRows,
+    cards: quotaCards,
+    now: quotaNow,
+    refreshTool: refreshQuotaTool,
+  } = useToolQuota({ poll: false });
+
+  const quotaByKind = useMemo(() => {
+    const out: Record<string, UsageQuotaEntry> = {};
+    for (const row of quotaRows ?? []) {
+      out[row.id] = row;
+    }
+    return out;
+  }, [quotaRows]);
 
   useEffect(() => {
     if (!cliOk) return;
@@ -133,6 +165,31 @@ export const ProvidersPage: React.FC<{
     };
   }, [cliOk]);
 
+  useEffect(() => {
+    if (!cliOk || !cliLocalAuthClient.available()) return;
+    let alive = true;
+    const localKinds = CLIS.filter(localOnly);
+    const loadOne = (k: CliKind) => {
+      void cliLocalAuthClient
+        .status(k, false)
+        .then((st) => {
+          if (!alive) return;
+          setLocalAuthByKind((prev) => ({ ...prev, [k]: st }));
+        })
+        .catch(() => undefined);
+    };
+    for (const k of localKinds) loadOne(k);
+    const off = cliLocalAuthClient.onEvent((ev) => {
+      if (ev.state === 'done' && isCliKind(ev.kind) && localOnly(ev.kind)) {
+        loadOne(ev.kind);
+      }
+    });
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [cliOk]);
+
   const activeAgent: CliKind | null = isCliKind(ep) ? ep : localModalCli;
   const envModalOpen = ep === 'general' || localEnvOpen;
 
@@ -142,8 +199,15 @@ export const ProvidersPage: React.FC<{
   };
 
   const closeAgentModal = () => {
+    const closing = activeAgent;
     setLocalModalCli(null);
     if (isCliKind(ep)) setEp('nomi');
+    if (closing && localOnly(closing) && cliOk && cliLocalAuthClient.available()) {
+      void cliLocalAuthClient
+        .status(closing, false)
+        .then((st) => setLocalAuthByKind((prev) => ({ ...prev, [closing]: st })))
+        .catch(() => undefined);
+    }
   };
 
   const openEnvModal = () => {
@@ -245,34 +309,66 @@ export const ProvidersPage: React.FC<{
     };
   };
 
-  const defaultSummaryOf = (b: CliKind): string | null => {
-    const info = infoOf(b);
-    const accs = accountsByKind[b];
-    const hasConfigured = Boolean(
-      gateway?.clients[b]?.models.main ||
-      gateway?.clients[b]?.newTabSource ||
-      localLogins[b] ||
-      accs?.some((a) => a.loggedIn),
-    );
-    if (!info?.path && !hasConfigured) return null;
-    return formatCliDefaultSummary({
-      kind: b,
-      gateway,
-      localAvailable: Boolean(localLogins[b]),
-      accounts: accs,
-    });
-  };
-
-  const q = query.trim().toLowerCase();
-  const matchesQuery = (b: CliKind) => {
-    if (!q) return true;
-    const display = t(ENDPOINT_NAME[b]).toLowerCase();
-    return display.includes(q) || b.toLowerCase().includes(q);
-  };
+  const cardMetaByKind = useMemo(() => {
+    const map = new Map<
+      CliKind,
+      {
+        defaultSummary: string | null;
+        profile: AgentAccountProfile;
+        thirdPartyBrand: string | null;
+        quotaEntry: UsageQuotaEntry | null;
+        rank: number;
+      }
+    >();
+    for (const b of CLIS) {
+      const info = infos?.find((x) => x.kind === b);
+      const accs = accountsByKind[b];
+      const localAuth = localAuthByKind[b];
+      const localLogin = Boolean(localLogins[b]);
+      const quotaEntry = quotaByKind[b] ?? null;
+      const hasConfigured = Boolean(
+        gateway?.clients[b]?.models.main ||
+        gateway?.clients[b]?.newTabSource ||
+        localLogin ||
+        localAuth?.state === 'official' ||
+        localAuth?.loggedIn ||
+        accs?.some((a) => a.loggedIn),
+      );
+      const defaultSummary =
+        info?.path || hasConfigured
+          ? formatCliDefaultSummary({
+              kind: b,
+              gateway,
+              localAvailable: Boolean(
+                localLogin || localAuth?.state === 'official' || localAuth?.loggedIn,
+              ),
+              accounts: accs,
+            })
+          : null;
+      const profile = buildAgentAccountProfile({
+        kind: b,
+        gateway,
+        accounts: accs,
+        localLogin,
+        localAuth,
+        quotaEntry,
+        defaultSummary,
+      });
+      const thirdPartyBrand = resolveThirdPartyBrand(b, gateway, defaultSummary);
+      const rank = agentSortRank({
+        hasAccount: profile.hasAccount,
+        hasLiveQuota: profile.hasLiveQuota,
+        hasDefault: Boolean(defaultSummary),
+      });
+      map.set(b, { defaultSummary, profile, thirdPartyBrand, quotaEntry, rank });
+    }
+    return map;
+  }, [infos, accountsByKind, localAuthByKind, localLogins, quotaByKind, gateway]);
 
   const { installedClis, catalogClis } = useMemo(() => {
     if (!infos) {
-      return { installedClis: orderedClis, catalogClis: [] as CliKind[] };
+      const ranked = sortInstalledAgents(orderedClis, (b) => cardMetaByKind.get(b)?.rank ?? 3);
+      return { installedClis: ranked, catalogClis: [] as CliKind[] };
     }
     const inst: CliKind[] = [];
     const cat: CliKind[] = [];
@@ -280,8 +376,18 @@ export const ProvidersPage: React.FC<{
       if (infos.find((x) => x.kind === b)?.path) inst.push(b);
       else cat.push(b);
     }
-    return { installedClis: inst, catalogClis: cat };
-  }, [infos, orderedClis]);
+    return {
+      installedClis: sortInstalledAgents(inst, (b) => cardMetaByKind.get(b)?.rank ?? 3),
+      catalogClis: cat,
+    };
+  }, [infos, orderedClis, cardMetaByKind]);
+
+  const q = query.trim().toLowerCase();
+  const matchesQuery = (b: CliKind) => {
+    if (!q) return true;
+    const display = t(ENDPOINT_NAME[b]).toLowerCase();
+    return display.includes(q) || b.toLowerCase().includes(q);
+  };
 
   const filteredInstalled = useMemo(
     () => installedClis.filter(matchesQuery),
@@ -294,7 +400,59 @@ export const ProvidersPage: React.FC<{
     [catalogClis, q],
   );
 
+  const { accountInstalled, otherInstalled } = useMemo(() => {
+    const acct: CliKind[] = [];
+    const rest: CliKind[] = [];
+    for (const b of filteredInstalled) {
+      if (cardMetaByKind.get(b)?.profile.tier === 'account') acct.push(b);
+      else rest.push(b);
+    }
+    return { accountInstalled: acct, otherInstalled: rest };
+  }, [filteredInstalled, cardMetaByKind]);
+
   const showCatalog = q.length > 0 || installedClis.length === 0 || catalogExpanded;
+
+  const renderAgentCard = (b: CliKind) => {
+    const info = infoOf(b);
+    const st = statusOf(b);
+    const meta = cardMetaByKind.get(b);
+    const hasUpdate = Boolean(info?.updateAvailable && info.updateSupported !== false);
+    const isUpdating = installingKind === b;
+    const qCard = quotaCards[b];
+    const quotaLoading = qCard?.phase === 'loading';
+    return (
+      <AgentCard
+        key={b}
+        kind={b}
+        status={st}
+        defaultSummary={meta?.defaultSummary ?? null}
+        profile={
+          meta?.profile ??
+          buildAgentAccountProfile({
+            kind: b,
+            gateway,
+            accounts: accountsByKind[b],
+            localLogin: Boolean(localLogins[b]),
+            localAuth: localAuthByKind[b],
+            quotaEntry: quotaByKind[b] ?? null,
+            defaultSummary: null,
+          })
+        }
+        thirdPartyBrand={meta?.thirdPartyBrand ?? null}
+        quotaEntry={meta?.quotaEntry ?? null}
+        quotaEnabled={quotaEnabled}
+        quotaLoading={quotaLoading}
+        quotaNow={quotaNow}
+        hasUpdate={hasUpdate}
+        isUpdating={isUpdating}
+        onOpen={() => openAgentModal(b)}
+        onQuickUpdate={() => void startCatalogInstall(b)}
+        onRefreshQuota={() => {
+          if (isQuotaTool(b)) void refreshQuotaTool(b);
+        }}
+      />
+    );
+  };
 
   return (
     <div className={styles.page} data-testid="providers-page" data-endpoint={ep}>
@@ -331,14 +489,27 @@ export const ProvidersPage: React.FC<{
           <div className={styles.fullWidthLayout}>
             <div className={styles.toolbar} data-testid="providers-toolbar">
               <div className={styles.searchWrap}>
+                <Icon icon={Search} size={14} className={styles.searchIcon} />
                 <Input
                   size="sm"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  className={styles.searchInput}
                   placeholder={t('ui.models.search-agents-placeholder')}
                   aria-label={t('ui.models.search-agents-placeholder')}
                   data-testid="providers-search"
                 />
+                {query.length > 0 && (
+                  <button
+                    type="button"
+                    className={styles.searchClear}
+                    aria-label={t('ui.knowledge-local.clear')}
+                    data-testid="providers-search-clear"
+                    onClick={() => setQuery('')}
+                  >
+                    <Icon icon={ClearIcon} size={13} />
+                  </button>
+                )}
               </div>
               <div className={styles.toolbarActions}>
                 <Button
@@ -347,6 +518,11 @@ export const ProvidersPage: React.FC<{
                   data-testid="providers-open-env"
                   onClick={openEnvModal}
                 >
+                  <span
+                    className={styles.envDot}
+                    data-status={envBad ? 'warn' : 'ok'}
+                    aria-hidden="true"
+                  />
                   <Icon icon={Settings2} size={14} />
                   <span>{t('ui.cli-monitor.runtime-environment')}</span>
                   {envBad && (
@@ -403,85 +579,14 @@ export const ProvidersPage: React.FC<{
                   <span className={styles.groupTitle}>{t('ui.knowledge-local.installed')}</span>
                   <span className={styles.groupCount}>{filteredInstalled.length}</span>
                 </header>
-                <div className={styles.agentCardGrid}>
-                  {filteredInstalled.map((b) => {
-                    const info = infoOf(b);
-                    const st = statusOf(b);
-                    const defaultSummary = defaultSummaryOf(b);
-                    const hasUpdate = Boolean(
-                      info?.updateAvailable && info.updateSupported !== false,
-                    );
-                    const isUpdating = installingKind === b;
-                    return (
-                      <div
-                        key={b}
-                        className={styles.agentCard}
-                        data-update={hasUpdate ? '1' : undefined}
-                        data-testid={`providers-row-${b}`}
-                      >
-                        <button
-                          type="button"
-                          className={styles.agentCardMain}
-                          data-testid={`providers-endpoint-${b}`}
-                          onClick={() => openAgentModal(b)}
-                        >
-                          <div className={styles.agentCardHead}>
-                            <span className={styles.agentIconBox} aria-hidden="true">
-                              <EndpointIcon backend={b} size={20} decorative />
-                            </span>
-                            <span className={styles.agentCardMeta}>
-                              <span className={styles.agentCardName}>{t(ENDPOINT_NAME[b])}</span>
-                              {st && (
-                                <span
-                                  className={styles.pickStatus}
-                                  data-tone={st.tone}
-                                  data-testid={`providers-endpoint-status-${b}`}
-                                >
-                                  {st.label}
-                                </span>
-                              )}
-                            </span>
-                            {!hasUpdate && (
-                              <Icon
-                                icon={ChevronRight}
-                                size={15}
-                                className={styles.agentCardArrow}
-                              />
-                            )}
-                          </div>
-                          <div className={styles.agentCardFoot}>
-                            <span
-                              className={styles.agentDefaultSlot}
-                              data-unset={defaultSummary ? undefined : '1'}
-                              data-testid={
-                                defaultSummary
-                                  ? `providers-endpoint-default-${b}`
-                                  : `providers-endpoint-unset-${b}`
-                              }
-                            >
-                              {defaultSummary ?? t('ui.cli-monitor.not-set')}
-                            </span>
-                          </div>
-                        </button>
-                        {hasUpdate && (
-                          <div className={styles.agentCardAction}>
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              disabled={isUpdating}
-                              data-testid={`providers-quick-update-${b}`}
-                              onClick={() => void startCatalogInstall(b)}
-                            >
-                              {isUpdating
-                                ? t('ui.cli-monitor.working')
-                                : t('ui.provider-link.update')}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                {accountInstalled.length > 0 && (
+                  <div className={styles.accountCardGrid} data-testid="providers-account-grid">
+                    {accountInstalled.map(renderAgentCard)}
+                  </div>
+                )}
+                {otherInstalled.length > 0 && (
+                  <div className={styles.agentCardGrid}>{otherInstalled.map(renderAgentCard)}</div>
+                )}
               </section>
             )}
 

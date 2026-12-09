@@ -52,7 +52,7 @@
     transform var(--cd-duration-press) var(--cd-ease-out);
 }
 .card:hover {
-  background: var(--cd-color-hover);
+  background: var(--cd-chat-hover-bg);
 }
 .card:active {
   transform: scale(0.98);
@@ -125,7 +125,7 @@
   justify-content: space-between;
   gap: var(--cd-space-3);
   padding-bottom: var(--cd-space-3);
-  border-bottom: 1px solid var(--cd-color-border-subtle);
+  border-bottom: 1px solid var(--cd-prism-divider-subtle);
 }
 .chosenName {
   display: inline-flex;

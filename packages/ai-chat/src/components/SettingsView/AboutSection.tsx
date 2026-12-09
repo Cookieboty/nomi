@@ -112,7 +112,9 @@ export const AboutSection: React.FC = () => {
     <div className={styles.page} data-testid="settings-about">
       <section className={styles.card} id="settings-updates" data-testid="settings-updates">
         <div className={styles.head}>
-          <NomiMark className={styles.mark} size={48} />
+          <span className={styles.markTile} aria-hidden="true">
+            <NomiMark className={styles.mark} size={36} />
+          </span>
           <div className={styles.headText}>
             <h2 className={styles.name}>{brand.appName}</h2>
             <p className={styles.slogan}>{t('ui.chat-settings.about-slogan')}</p>
@@ -279,7 +281,9 @@ export const AboutSection: React.FC = () => {
       </section>
       <section className={styles.card} data-testid="about-contributor-cards">
         <div className={styles.entryRow}>
-          <Icon icon={Award} size={20} className={styles.entryIcon} />
+          <span className={styles.entryIconTile} aria-hidden="true">
+            <Icon icon={Award} size={18} className={styles.entryIcon} />
+          </span>
           <div className={styles.headText}>
             <h3 className={styles.entryTitle}>{t('ui.chat-settings.contributor-cards-title')}</h3>
             <p className={styles.entrySub}>{t('ui.chat-settings.contributor-cards-intro')}</p>

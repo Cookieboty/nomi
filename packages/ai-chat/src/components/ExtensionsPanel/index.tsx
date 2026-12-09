@@ -354,6 +354,9 @@ export const ExtensionsPanel: React.FC<{
                         >
                           <Icon icon={open === s.id ? ChevronDown : ChevronRight} />
                         </button>
+                        <span className={styles.iconTile} aria-hidden="true">
+                          <Icon icon={Puzzle} size={14} />
+                        </span>
                         <b className={styles.grow}>{tr(s.name)}</b>
                         <Badge tone={tone(s.status)} data-testid="mcp-status">
                           {tr(STATUS_LABEL[s.status])}
@@ -500,6 +503,9 @@ export const ExtensionsPanel: React.FC<{
                   {list.env.map((s) => (
                     <div key={s.id} className={styles.card}>
                       <div className={styles.cardHead}>
+                        <span className={styles.iconTile} aria-hidden="true">
+                          <Icon icon={FEATURE_ICONS.skills} size={14} />
+                        </span>
                         <b className={styles.grow}>{tr(s.name)}</b>
                         <Badge tone="neutral">
                           {tr('ui.foundation.from-the-mcp-servers-environment-variable')}
@@ -574,6 +580,9 @@ export const ExtensionsPanel: React.FC<{
                   {skills.map((s) => (
                     <div key={s.dir} className={styles.card}>
                       <div className={styles.cardHead}>
+                        <span className={styles.iconTile} aria-hidden="true">
+                          <Icon icon={FEATURE_ICONS.skills} size={14} />
+                        </span>
                         <b className={styles.grow}>{tr(s.name)}</b>
                         {s.builtin && (
                           <Badge tone="accent">{tr('ui.foundation.built-in-example')}</Badge>
@@ -627,7 +636,7 @@ export const ExtensionsPanel: React.FC<{
                           {s.error}
                         </div>
                       ) : (
-                        <div className={styles.meta}>{tr(s.description)}</div>
+                        <div className={styles.skillDesc}>{tr(s.description)}</div>
                       )}
                     </div>
                   ))}

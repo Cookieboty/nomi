@@ -1,5 +1,5 @@
 import { t as tr } from '@nomi-ai/ui';
-import { Badge, Button, EmptyState, Input, Select, Switch } from '@nomi-ai/ui';
+import { Badge, Button, EmptyState, Input, Notice, Select, Switch } from '@nomi-ai/ui';
 import { IconBellRinging as BellRing, IconRepeat as Repeat } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
@@ -141,6 +141,7 @@ export const RemindersTab: React.FC<{ onMsg: (m: string) => void }> = ({ onMsg }
     <div className={styles.stack}>
       <div className={styles.row}>
         <Input
+          size="sm"
           placeholder={tr('ui.foundation.remind-me-to-enter-to-add')}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -150,6 +151,7 @@ export const RemindersTab: React.FC<{ onMsg: (m: string) => void }> = ({ onMsg }
         />
         <span style={{ width: 128 }}>
           <Select
+            size="sm"
             value={minutes}
             onChange={(e) => setMinutes(e.target.value)}
             options={WHEN}
@@ -158,13 +160,14 @@ export const RemindersTab: React.FC<{ onMsg: (m: string) => void }> = ({ onMsg }
         </span>
         <span style={{ width: 112 }}>
           <Select
+            size="sm"
             value={rep}
             onChange={(e) => setRep(e.target.value)}
             options={REPEAT}
             data-testid="reminder-repeat"
           />
         </span>
-        <Button variant="primary" onClick={() => void add()} data-testid="reminder-add">
+        <Button size="sm" variant="primary" onClick={() => void add()} data-testid="reminder-add">
           {tr('ui.foundation.add')}
         </Button>
       </div>
@@ -215,7 +218,7 @@ export const RemindersTab: React.FC<{ onMsg: (m: string) => void }> = ({ onMsg }
         onChange={setAll}
         label={tr('ui.foundation.show-finished-reminders')}
       />
-      {err && <span className={styles.hint}>{err}</span>}
+      {err && <Notice tone="danger">{err}</Notice>}
       {items === null ? null : items.length === 0 ? (
         <EmptyState
           icon={BellRing}
@@ -223,49 +226,51 @@ export const RemindersTab: React.FC<{ onMsg: (m: string) => void }> = ({ onMsg }
           description={tr('ui.foundation.you-can-also-say-in-chat-remind-me')}
         />
       ) : (
-        <table className={styles.table} data-testid="reminders-list">
-          <tbody>
-            {items.map((r) => (
-              <tr key={r.id}>
-                <td>{fmtDue(r.dueAt)}</td>
-                <td>
-                  {tr(r.text)}
-                  {r.repeat && (
-                    <>
-                      {' '}
-                      <Badge tone="accent" icon={Repeat}>
-                        {describeRepeat(r.repeat)}
-                      </Badge>
-                    </>
-                  )}
-                </td>
-                <td>
-                  <Badge tone={STATUS[r.status].tone}>{tr(STATUS[r.status].label)}</Badge>
-                </td>
-                <td className={styles.row}>
-                  {r.status !== 'cancelled' && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void desktopClient.snoozeReminder(r.id, 10)}
-                    >
-                      {tr('ui.foundation.snooze-10-min')}
-                    </Button>
-                  )}
-                  {r.status === 'pending' && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void desktopClient.cancelReminder(r.id)}
-                    >
-                      {r.repeat ? tr('ui.foundation.stop') : tr('ui.foundation.cancel')}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className={styles.tableWrap}>
+          <table className={styles.table} data-testid="reminders-list">
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.id}>
+                  <td>{fmtDue(r.dueAt)}</td>
+                  <td>
+                    {tr(r.text)}
+                    {r.repeat && (
+                      <>
+                        {' '}
+                        <Badge tone="accent" icon={Repeat}>
+                          {describeRepeat(r.repeat)}
+                        </Badge>
+                      </>
+                    )}
+                  </td>
+                  <td>
+                    <Badge tone={STATUS[r.status].tone}>{tr(STATUS[r.status].label)}</Badge>
+                  </td>
+                  <td className={styles.row}>
+                    {r.status !== 'cancelled' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void desktopClient.snoozeReminder(r.id, 10)}
+                      >
+                        {tr('ui.foundation.snooze-10-min')}
+                      </Button>
+                    )}
+                    {r.status === 'pending' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void desktopClient.cancelReminder(r.id)}
+                      >
+                        {r.repeat ? tr('ui.foundation.stop') : tr('ui.foundation.cancel')}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

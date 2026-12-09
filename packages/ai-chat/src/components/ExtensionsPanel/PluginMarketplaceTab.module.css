@@ -55,13 +55,14 @@
   gap: var(--cd-space-2);
 }
 .card {
-  border: 1px solid var(--cd-color-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
   padding: var(--cd-space-3) var(--cd-space-4);
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-2);
   background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   transition: border-color var(--cd-duration-fast) var(--cd-ease);
 }
 .card:hover {
@@ -72,6 +73,18 @@
   align-items: center;
   gap: var(--cd-space-2);
   min-height: var(--cd-control-h-sm);
+}
+.iconTile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .titleWrap {
   flex: 1;

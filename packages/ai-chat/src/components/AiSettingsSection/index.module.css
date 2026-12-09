@@ -16,8 +16,8 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 13px 14px;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3) var(--cd-space-4);
   border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
   background: var(--cd-panel-surface-raised);
@@ -31,37 +31,22 @@
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 54px;
+  height: 2px;
   pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-color-accent-2) 10%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-color-accent-2);
+  opacity: 0.72;
 }
 
 .presetCard[data-tier='high']::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-color-warning) 13%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-color-warning);
 }
 
 .presetCard[data-tier='balanced']::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-color-brand) 11%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-color-brand);
 }
 
 .presetCard[data-tier='low']::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-color-success) 11%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-color-success);
 }
 
 .presetCard:hover {
@@ -85,9 +70,9 @@
   height: 26px;
   flex: none;
   border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-facet-border);
+  border: 1px solid var(--cd-prism-well-border);
   background: var(--cd-prism-well-bg);
-  box-shadow: var(--cd-prism-keycap-shadow);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-accent-strong);
 }
 
@@ -126,8 +111,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2) var(--cd-space-3);
   border-radius: var(--cd-radius-md);
   background: var(--cd-prism-well-bg);
   border: 1px solid var(--cd-prism-well-border);
@@ -146,7 +131,7 @@
 
 .presetSub {
   font-family: var(--cd-font-mono);
-  font-size: 11.5px;
+  font-size: var(--cd-font-size-xs);
   font-variant-numeric: tabular-nums;
   color: var(--cd-color-text-muted);
   overflow: hidden;
@@ -167,12 +152,13 @@
 .presetBadge {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 8px;
+  min-height: var(--cd-control-h-2xs);
+  padding: 0 var(--cd-space-2);
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-surface-sunken);
-  border: 1px solid var(--cd-facet-border);
-  font-size: 11.5px;
+  background: var(--cd-prism-well-bg);
+  border: 1px solid var(--cd-prism-well-border);
+  box-shadow: var(--cd-prism-well-shadow);
+  font-size: var(--cd-font-size-xs);
   color: var(--cd-color-text-muted);
   white-space: nowrap;
 }
@@ -184,7 +170,7 @@
 }
 
 .masterSwitchWell {
-  padding: 2px 14px;
+  padding: var(--cd-space-1) var(--cd-space-3);
   margin-bottom: var(--cd-space-2);
   border-radius: var(--cd-radius-md);
   background: var(--cd-prism-well-bg);
@@ -195,7 +181,7 @@
 .taskRowTitle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--cd-space-2);
   min-width: 0;
 }
 
@@ -203,13 +189,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: var(--cd-radius-xs);
-  border: 1px solid var(--cd-facet-border);
+  border: 1px solid var(--cd-prism-well-border);
   background: var(--cd-prism-well-bg);
-  box-shadow: var(--cd-prism-keycap-shadow);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text-muted);
 }
 
@@ -227,7 +213,7 @@
 .routeValueWrap {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--cd-space-2);
   min-width: 0;
   max-width: 100%;
 }
@@ -235,15 +221,15 @@
 .routeTierPill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--cd-space-1-5);
   flex: none;
-  height: 20px;
-  padding: 0 7px;
+  min-height: var(--cd-control-h-2xs);
+  padding: 0 var(--cd-space-2);
   border-radius: var(--cd-radius-full);
-  border: 1px solid var(--cd-facet-border);
-  background: var(--cd-panel-surface-sunken);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
   color: var(--cd-color-text);
-  font-size: 11.5px;
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
   line-height: 1;
 }
@@ -270,7 +256,7 @@
 
 .routeModelMono {
   font-family: var(--cd-font-mono);
-  font-size: 11.5px;
+  font-size: var(--cd-font-size-xs);
   font-variant-numeric: tabular-nums;
   color: var(--cd-color-text-muted);
   overflow: hidden;

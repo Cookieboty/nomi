@@ -4,6 +4,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ProvidersPage } from '../src/components/ProvidersPage';
+import { resetToolQuotaMemo } from '../src/hooks/useToolQuota';
 import { cliLauncherClient } from '../src/services/cliLauncherClient';
 import { cliUpdateClient } from '../src/services/cliUpdateClient';
 import { resetGatewayStateCache } from '../src/services/nomiModel';
@@ -62,6 +63,7 @@ afterEach(() => {
   cleanup();
   cliUpdateClient.resetCache();
   cliLauncherClient.resetCache();
+  resetToolQuotaMemo();
   resetGatewayStateCache();
   resetFakeApi();
 });
@@ -574,5 +576,262 @@ describe('ProvidersPage', () => {
     expect(optionValues).toContain('maas/deepseek-v4.1-flash');
     expect(optionValues).not.toContain('maas/happyhorse-1.0');
     expect(optionValues).not.toContain('maas/bge-embed');
+  });
+
+  it('配置了官方账号或本机登录的 Agent 靠前排序，卡片直出套餐与实时额度且支持独立刷新', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const gw = {
+      status: { state: 'running', port: 6129, url: 'http://127.0.0.1:6129' },
+      providers: [
+        {
+          id: 'maas',
+          name: 'MAAS',
+          enabled: true,
+          urls: { chat: 'https://maas.example.com' },
+          keys: [],
+          models: [{ id: 'deepseek-v4.1-flash', enabled: true, toolCalling: true }],
+          source: 'user',
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+      clients: {
+        claude: { models: {} },
+        codex: { models: { main: 'maas/deepseek-v4.1-flash' }, newTabSource: 'thirdParty' },
+        grok: { models: {}, newTabSource: 'official', newTabAccountId: 'acc-grok' },
+        kimi: { models: {} },
+        gemini: { models: {} },
+        antigravity: { models: {} },
+      },
+      allowedPrivateHosts: [],
+      port: 6129,
+    };
+
+    const quotaEntries = [
+      {
+        id: 'grok',
+        label: 'Grok',
+        status: 'ok',
+        auth: 'subscription',
+        plan: 'SuperGrok Heavy',
+        windows: [
+          {
+            id: 'weekly',
+            windowMinutes: 10080,
+            usedPercent: 11,
+            resetAt: Date.now() + 86_400_000,
+          },
+        ],
+        updatedAt: Date.now(),
+      },
+      {
+        id: 'antigravity',
+        label: 'Antigravity CLI',
+        status: 'ok',
+        auth: 'subscription',
+        windows: [
+          {
+            id: 'gemini-5h',
+            windowMinutes: 300,
+            usedPercent: 20,
+            resetAt: Date.now() + 3_600_000,
+          },
+        ],
+        updatedAt: Date.now(),
+      },
+    ];
+
+    installFakeApi(async (ch: string, input?: unknown) => {
+      calls.push([ch, input]);
+      if (ch === 'gateway.state') return gw;
+      if (ch === 'cli.launcherGet') {
+        return {
+          codex: { enabled: false, command: '', accountSource: 'nomi', hasLocalLogin: false },
+          kimi: { enabled: false, command: '', accountSource: 'local', hasLocalLogin: true },
+          antigravity: { enabled: false, command: '', accountSource: 'local', hasLocalLogin: true },
+        };
+      }
+      if (ch === 'cliAccount.list') {
+        const kind = (input as { kind?: string } | undefined)?.kind;
+        if (kind === 'grok') {
+          return [
+            {
+              id: 'acc-grok',
+              kind: 'grok',
+              label: 'cookieboty',
+              active: true,
+              loggedIn: true,
+              needsLogin: false,
+              identity: { name: 'cookieboty', plan: 'SuperGrok Heavy' },
+            },
+          ];
+        }
+        return [];
+      }
+      if (ch === 'cli.localAuthStatus') {
+        return {
+          kind: 'antigravity',
+          loggedIn: true,
+          state: 'official',
+          canLogin: true,
+          canLogout: true,
+        };
+      }
+      if (ch === 'cliUpdate.inspect') {
+        return [
+          { kind: 'claude', path: '/usr/bin/claude', version: '2.1.337' },
+          { kind: 'codex', path: '/usr/bin/codex', version: '0.175.0' },
+          { kind: 'grok', path: '/usr/bin/grok', version: '1.0.106' },
+          { kind: 'kimi', path: '/usr/bin/kimi', version: '2.9.1' },
+          { kind: 'gemini', path: '/usr/bin/gemini', version: '0.73.0' },
+          { kind: 'antigravity', path: '/usr/bin/agy', version: '1.5.27' },
+        ];
+      }
+      if (ch === 'cliUpdate.environment') {
+        return { nodeVersion: '22.12.0', nodePath: '/node', npmPath: '/npm', requirements: [] };
+      }
+      if (ch === 'usage.state') {
+        return { settings: { activeQuotaRefresh: true } };
+      }
+      if (ch === 'usage.quota') {
+        return quotaEntries;
+      }
+      if (ch === 'usage.quotaRefresh') {
+        return { entries: quotaEntries };
+      }
+      return {};
+    });
+
+    const r = render(<ProvidersPage hideViewTabs onOpenModels={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(r.getByTestId('providers-card-quota-grok')).toBeTruthy();
+      expect(r.getByTestId('providers-card-quota-antigravity')).toBeTruthy();
+      expect(r.getByTestId('providers-card-account-kimi')).toBeTruthy();
+    });
+
+    // 排序断言：有官方/本机账号且带实时额度（grok、antigravity）> 仅本机登录无额度（kimi）> 第三方模型（codex）> 未设置（claude、gemini）
+    const listEl = r.getByTestId('providers-installed-list');
+    const cardKinds = Array.from(listEl.querySelectorAll('[data-testid^="providers-row-"]')).map(
+      (el) => el.getAttribute('data-testid')?.replace('providers-row-', ''),
+    );
+    expect(cardKinds).toEqual(['grok', 'antigravity', 'kimi', 'codex', 'claude', 'gemini']);
+
+    // 主力账号卡组（providers-account-grid）独立承载已连账号卡，不与常规网格混拉行高
+    const accountGrid = r.getByTestId('providers-account-grid');
+    const accountKinds = Array.from(
+      accountGrid.querySelectorAll('[data-testid^="providers-row-"]'),
+    ).map((el) => el.getAttribute('data-testid')?.replace('providers-row-', ''));
+    expect(accountKinds).toEqual(['grok', 'antigravity', 'kimi']);
+
+    // 卡片直出套餐、账号身份与剩余百分比
+    expect(r.getByTestId('providers-card-plan-grok').textContent).toBe('SuperGrok Heavy');
+    expect(r.getByTestId('providers-card-account-grok').textContent).toContain('cookieboty');
+    expect(r.getByTestId('providers-card-quota-grok').textContent).toContain('剩余 89%');
+    expect(r.getByTestId('providers-card-quota-antigravity').textContent).toContain('剩余 80%');
+    expect(r.getByTestId('providers-endpoint-default-codex').textContent).toBe(
+      'MAAS / deepseek-v4.1-flash',
+    );
+    expect(r.getByTestId('providers-endpoint-unset-claude').textContent).toBe('未设置');
+
+    // 点击卡片右上角独立刷新按钮：只触发 usage.quotaRefresh，不打开配置弹窗
+    fireEvent.click(r.getByTestId('providers-card-quota-refresh-grok'));
+    await waitFor(() => expect(calls).toContainEqual(['usage.quotaRefresh', { tool: 'grok' }]));
+    expect(r.queryByTestId('agent-config-modal')).toBeNull();
+  });
+
+  it('同时配置了官方账号和第三方默认模型时，仍置顶并双通道直观展示而不污染默认文案', async () => {
+    const gw = {
+      status: { state: 'running', port: 6129, url: 'http://127.0.0.1:6129' },
+      providers: [
+        {
+          id: 'maas',
+          name: 'MAAS',
+          enabled: true,
+          urls: { chat: 'https://maas.example.com' },
+          keys: [],
+          models: [{ id: 'deepseek-v4.1-flash', enabled: true, toolCalling: true }],
+          source: 'user',
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+      clients: {
+        claude: { models: { main: 'maas/deepseek-v4.1-flash' }, newTabSource: 'thirdParty' },
+        codex: { models: { main: 'maas/deepseek-v4.1-flash' }, newTabSource: 'thirdParty' },
+      },
+      allowedPrivateHosts: [],
+      port: 6129,
+    };
+
+    installFakeApi(async (ch: string, input?: unknown) => {
+      if (ch === 'gateway.state') return gw;
+      if (ch === 'cli.launcherGet') return {};
+      if (ch === 'cliAccount.list') {
+        const kind = (input as { kind?: string } | undefined)?.kind;
+        if (kind === 'codex') {
+          return [
+            {
+              id: 'acc-codex',
+              kind: 'codex',
+              label: 'work@studio.dev',
+              active: true,
+              loggedIn: true,
+              needsLogin: false,
+              identity: { email: 'work@studio.dev', plan: 'Pro' },
+            },
+          ];
+        }
+        return [];
+      }
+      if (ch === 'cliUpdate.inspect') {
+        return [
+          { kind: 'claude', path: '/usr/bin/claude', version: '2.1.337' },
+          { kind: 'codex', path: '/usr/bin/codex', version: '0.175.0' },
+        ];
+      }
+      if (ch === 'cliUpdate.environment') {
+        return { nodeVersion: '22.12.0', nodePath: '/node', npmPath: '/npm', requirements: [] };
+      }
+      if (ch === 'usage.state') return { settings: { activeQuotaRefresh: true } };
+      if (ch === 'usage.quota') {
+        return [
+          {
+            id: 'codex',
+            label: 'Codex',
+            status: 'ok',
+            auth: 'subscription',
+            plan: 'Pro',
+            windows: [
+              { id: '5h', windowMinutes: 300, usedPercent: 15, resetAt: Date.now() + 600_000 },
+            ],
+            updatedAt: Date.now(),
+          },
+        ];
+      }
+      return {};
+    });
+
+    const r = render(<ProvidersPage hideViewTabs onOpenModels={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(r.getByTestId('providers-card-account-codex')).toBeTruthy();
+      expect(r.getByTestId('providers-card-quota-codex')).toBeTruthy();
+    });
+
+    // codex 虽然默认走第三方，但因配置了官方账号且带实时额度，排在只有第三方的 claude 前面
+    const listEl = r.getByTestId('providers-installed-list');
+    const cardKinds = Array.from(listEl.querySelectorAll('[data-testid^="providers-row-"]')).map(
+      (el) => el.getAttribute('data-testid')?.replace('providers-row-', ''),
+    );
+    expect(cardKinds).toEqual(['codex', 'claude']);
+
+    expect(r.getByTestId('providers-card-account-codex').textContent).toContain('work@studio.dev');
+    expect(r.getByTestId('providers-card-plan-codex').textContent).toBe('Pro');
+    expect(r.getByTestId('providers-card-quota-codex').textContent).toContain('剩余 85%');
+    // 严格保持默认接入源节点文本纯净
+    expect(r.getByTestId('providers-endpoint-default-codex').textContent).toBe(
+      'MAAS / deepseek-v4.1-flash',
+    );
   });
 });
