@@ -103,7 +103,8 @@ html[data-chat-bg] .ai-chat-app::before {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100%;
+  min-height: 0;
+  height: auto;
   position: relative;
   z-index: 1;
 }
@@ -114,6 +115,7 @@ html[data-chat-bg] .ai-chat-app::before {
   min-width: 0;
   height: calc(100vh - var(--cd-space-2) - var(--cd-space-0-5));
   display: flex;
+  flex-direction: column;
   position: relative;
   z-index: 1;
   margin: var(--cd-space-2) var(--cd-space-2) var(--cd-space-0-5) var(--cd-space-2);

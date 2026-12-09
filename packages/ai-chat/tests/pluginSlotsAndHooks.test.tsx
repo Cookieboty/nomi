@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PluginSlotHost } from '../src/components/PluginSlots';
+import { usePluginPagesHost } from '../src/components/PluginPages';
+import {
+  PluginBottomPanelHost,
+  PluginSlotHost,
+  PluginStatusBarHost,
+} from '../src/components/PluginSlots';
 import { HooksTab } from '../src/components/SettingsView/WorkbenchStudio/HooksTab';
 import { initHooks } from '../src/services/hooks';
 import { initPlugins, refreshPlugins } from '../src/services/plugins';
@@ -15,6 +21,14 @@ import {
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
 vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).fakeApiModule());
+
+vi.mock('../src/contexts/HarnessTabsContext', () => ({
+  useHarnessTabs: () => ({ state: { activeTabId: null } }),
+}));
+vi.mock('../src/contexts/aiChatStore', () => ({
+  selectFirstMessageId: (s: { firstMessageId?: string }) => s.firstMessageId ?? null,
+  useAiChatSelector: (sel: (s: Record<string, unknown>) => unknown) => sel({}),
+}));
 
 afterEach(async () => {
   cleanup();
@@ -275,5 +289,125 @@ describe('PluginSlotHost mounts in matching controls', () => {
     render(<Markdown text={'```ts\nconst x = 1;\n```'} />);
     expect(await screen.findByTestId('md-code')).toBeTruthy();
     expect(screen.getByTestId('plugin-slot-conversation.codeBlock')).toBeTruthy();
+  });
+});
+
+describe('Plugin bottom chrome & workbench.page main views', () => {
+  it('PluginStatusBarHost and PluginBottomPanelHost collapse when empty and render when contributed', async () => {
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [],
+    });
+    initPlugins();
+    await refreshPlugins();
+    const { rerender } = render(
+      <>
+        <PluginStatusBarHost />
+        <PluginBottomPanelHost />
+      </>,
+    );
+    expect(screen.queryByTestId('plugin-slot-statusbar.item')).toBeNull();
+    expect(screen.queryByTestId('plugin-slot-workbench.bottomPanel')).toBeNull();
+
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.ui',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.ui',
+            version: '1.0.0',
+            name: { en: 'Acme UI' },
+          },
+          resolvedUISlots: [
+            {
+              slot: 'statusbar.item',
+              id: 'cpu',
+              title: 'CPU',
+              entry: 'slots/cpu.html',
+              url: 'plugin://acme.ui/slots/cpu.html',
+            },
+            {
+              slot: 'workbench.bottomPanel',
+              id: 'problems',
+              title: 'Problems',
+              entry: 'slots/problems.html',
+              url: 'plugin://acme.ui/slots/problems.html',
+            },
+          ],
+        },
+      ],
+    });
+    await refreshPlugins();
+    rerender(
+      <>
+        <PluginStatusBarHost />
+        <PluginBottomPanelHost />
+      </>,
+    );
+    expect(await screen.findByTestId('plugin-slot-statusbar.item')).toBeTruthy();
+    expect(screen.getByTestId('plugin-slot-frame-acme.ui-cpu').getAttribute('sandbox')).toBe(
+      'allow-scripts',
+    );
+    expect(screen.getByTestId('plugin-slot-workbench.bottomPanel')).toBeTruthy();
+    expect(screen.getByTestId('plugin-slot-frame-acme.ui-problems').getAttribute('sandbox')).toBe(
+      'allow-scripts',
+    );
+  });
+
+  it('usePluginPagesHost exposes nav + full page only when workbench.page contributes', async () => {
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.ui',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.ui',
+            version: '1.0.0',
+            name: { en: 'Acme UI' },
+          },
+          resolvedUISlots: [
+            {
+              slot: 'workbench.page',
+              id: 'board',
+              title: 'Board',
+              entry: 'slots/board.html',
+              url: 'plugin://acme.ui/slots/board.html',
+            },
+          ],
+        },
+      ],
+    });
+    initPlugins();
+    await refreshPlugins();
+
+    const Probe: React.FC = () => {
+      const host = usePluginPagesHost(true);
+      return (
+        <div>
+          <div data-testid="probe-nav">{host.nav}</div>
+          <div data-testid="probe-hidden">{String(host.chatHidden)}</div>
+          {host.page}
+        </div>
+      );
+    };
+
+    render(<Probe />);
+    const open = await screen.findByTestId('plugin-page-open-acme.ui-board');
+    expect(screen.queryByTestId('plugin-page-main-acme.ui-board')).toBeNull();
+    fireEvent.click(open);
+    expect(await screen.findByTestId('plugin-page-main-acme.ui-board')).toBeTruthy();
+    expect(screen.getByTestId('plugin-slot-frame-acme.ui-board').getAttribute('sandbox')).toBe(
+      'allow-scripts',
+    );
+    expect(screen.getByTestId('probe-hidden').textContent).toBe('true');
   });
 });

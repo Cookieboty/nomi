@@ -33,7 +33,11 @@ import { MobileAppButton } from './components/MobileAppButton';
 import { ModeSwitch } from './components/ModeSwitch';
 import { onboardingClient } from './components/Onboarding/client';
 import { OnboardingHost } from './components/Onboarding/host';
-import { PluginSlotHost } from './components/PluginSlots';
+import {
+  PluginBottomPanelHost,
+  PluginSlotHost,
+  PluginStatusBarHost,
+} from './components/PluginSlots';
 import { PREVIEW_CHAT_OPEN } from './components/PreviewChat/dismiss';
 import { usePreviewChatWindow } from './components/PreviewChat/usePreviewChatWindow';
 import { ProviderLinkHost } from './components/ProviderLink';
@@ -701,10 +705,6 @@ const AiChatContent: React.FC = () => {
               <div className="chat-keepalive">
                 <PluginSlotHost slot="workbench.widget" />
                 <PluginSlotHost slot="workbench.canvas" />
-                <PluginSlotHost slot="workbench.page" />
-                {/* No dedicated bottom panel / status bar chrome yet — keep non-intrusive hosts. */}
-                <PluginSlotHost slot="workbench.bottomPanel" />
-                <PluginSlotHost slot="statusbar.item" />
                 <PluginSlotHost slot="workbench.overlay" />
                 <PluginSlotHost slot="mascot.bridge" />
                 <PluginSlotHost slot="keybindings" />
@@ -919,8 +919,11 @@ const AiChatContent: React.FC = () => {
                     </div>
                   ) : null}
                 </div>
-                {/* 整页（素材库 / 任务 / Agent 看板）：替换对话区（对话区只隐藏不卸载），侧栏保持 */}
+                {/* 整页（素材库 / 任务 / Agent 看板 / 插件 page）：替换对话区（对话区只隐藏不卸载），侧栏保持 */}
                 {mainPages.pages}
+                {/* §4.2 bottom surfaces: only render chrome when plugins contribute */}
+                <PluginBottomPanelHost />
+                <PluginStatusBarHost />
               </div>
             </div>
 

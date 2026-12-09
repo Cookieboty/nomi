@@ -319,12 +319,19 @@ const PAGE_TITLE = {
 } as const;
 
 export const TitleBarTitle: React.FC<{
-  page: keyof typeof PAGE_TITLE | null;
+  page: keyof typeof PAGE_TITLE | `plugin:${string}` | null;
   onFork?: (id: string) => void;
   onExport?: (id: string) => void;
 }> = ({ page, onFork, onExport }) => {
   useLocale();
   if (!page) return <SessionTitle onFork={onFork} onExport={onExport} />;
+  if (page.startsWith('plugin:')) {
+    return (
+      <span className="app-titlebar-session" data-testid="titlebar-page">
+        {page.slice('plugin:'.length)}
+      </span>
+    );
+  }
   return (
     <span className="app-titlebar-session" data-testid="titlebar-page">
       {t(PAGE_TITLE[page])}

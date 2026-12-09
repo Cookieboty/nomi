@@ -118,7 +118,7 @@ interface SidebarProps {
   onOpenInFocus?: (sessionKey: string | null) => void;
   /** 侧栏顶部一级工作台入口（任务 & Agents 直达） */
   quickNav?: {
-    openPage: 'tasks' | 'assets' | 'fleet' | null;
+    openPage: 'tasks' | 'assets' | 'fleet' | `plugin:${string}` | null;
     tasksNeedsYou: number;
     tasksRunning: number;
     agentsNeedsYou: number;

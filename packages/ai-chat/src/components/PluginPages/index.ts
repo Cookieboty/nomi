@@ -1,0 +1,1 @@
+export { usePluginPagesHost } from './usePluginPagesHost';
