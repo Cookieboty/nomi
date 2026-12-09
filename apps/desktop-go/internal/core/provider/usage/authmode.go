@@ -325,7 +325,7 @@ func GrokAuthFromConfig(home string, env *util.Obj) string {
 // HasGrokLocalPresence = hasGrokLocalPresence（= hasGrokAuthFile）。
 func HasGrokLocalPresence(home string, env *util.Obj) bool {
 	dir := GrokHomeDir(home, env)
-	return ExistsSync(filepath.Join(dir, "config.toml")) || ExistsSync(filepath.Join(dir, "sessions"))
+	return ExistsSync(filepath.Join(dir, "auth.json")) || ExistsSync(filepath.Join(dir, "config.toml")) || ExistsSync(filepath.Join(dir, "sessions"))
 }
 
 // HasAntigravityLocalPresence 判断本机是否存在 Antigravity CLI 配置痕迹（不读取任何凭据）。

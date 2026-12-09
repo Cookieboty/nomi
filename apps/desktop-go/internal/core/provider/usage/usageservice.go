@@ -173,10 +173,13 @@ func NewUsageService(d ServiceDeps) *UsageService {
 		xd = mergeCodexRPC(xd, *d.CodexRPC)
 	}
 	s.codexReader = NewCodexRateLimitReader(xd)
-	gd := GrokBillingDeps{Now: d.Now, Env: func() *util.Obj { return s.accountLaunch("grok").env }}
+	gd := GrokBillingDeps{Invocation: d.CliInvocation, Now: d.Now, Env: func() *util.Obj { return s.accountLaunch("grok").env }}
 	if d.GrokBilling != nil {
-		// { now, env, ...d.grokBilling }
+		// { invocation, now, env, ...d.grokBilling }
 		o := *d.GrokBilling
+		if o.Invocation == nil {
+			o.Invocation = gd.Invocation
+		}
 		if o.Now == nil {
 			o.Now = gd.Now
 		}

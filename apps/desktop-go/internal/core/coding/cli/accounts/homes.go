@@ -12,8 +12,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/launch"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/charcontract"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -127,6 +127,14 @@ func EnsureAccountHome(kind, accountDir, userDir, platform string) ([]HomeProble
 	}
 	if platform == "" {
 		platform = usage.Platform()
+	}
+	if kind == "grok" {
+		// 旧版迁移（0600 复制）或早期初始化留下的非软链 bin 目录会导致 grok-bootstrap.js
+		// 优先 spawn $GROK_HOME/bin/grok 触发 EACCES 或锁死旧版二进制；移除后由 EnsureSharedHome 重新软链到用户 ~/.grok/bin。
+		accBin := filepath.Join(accountDir, "bin")
+		if st, err := os.Lstat(accBin); err == nil && st.Mode()&os.ModeSymlink == 0 {
+			_ = os.RemoveAll(accBin)
+		}
 	}
 	problems, err := launch.EnsureSharedHome(accountDir, userDir, c.Shared, platform)
 	if err != nil {

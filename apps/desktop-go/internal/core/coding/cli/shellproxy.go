@@ -2,10 +2,12 @@ package cli
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -34,14 +36,225 @@ var proxyTriggerKeys = []string{
 // 本机地址总是不走代理：agent 连 Nomi 网关（127.0.0.1）不能被送进代理
 var loopbackNoProxy = []string{"localhost", "127.0.0.1", "::1"}
 
+const systemProxyCacheTTL = 5 * time.Second
+
 var (
-	proxyMu      sync.Mutex
-	shellProxy   map[string]string
-	proxyFile    string
-	useProxy     = true
-	proxyLoaded  bool
-	proxyChanged func()
+	proxyMu       sync.Mutex
+	shellProxy    map[string]string
+	proxyFile     string
+	useProxy      = true
+	proxyLoaded   bool
+	proxyChanged  func()
+	sysProxyMu    sync.Mutex
+	sysProxyAt    time.Time
+	sysProxyCache map[string]string
+	sysProxyHook  func() map[string]string
 )
+
+// SetSystemProxyReaderForTest：测试注入系统代理读取器（传 nil 恢复默认测试静默行为）。
+func SetSystemProxyReaderForTest(fn func() map[string]string) {
+	sysProxyMu.Lock()
+	sysProxyHook = fn
+	sysProxyAt = time.Time{}
+	sysProxyCache = nil
+	sysProxyMu.Unlock()
+}
+
+func readSystemProxyCached() map[string]string {
+	sysProxyMu.Lock()
+	defer sysProxyMu.Unlock()
+
+	reader := sysProxyHook
+	if reader == nil {
+		if flag.Lookup("test.v") != nil {
+			return nil
+		}
+		reader = readOSSystemProxy
+	}
+	if !sysProxyAt.IsZero() && time.Since(sysProxyAt) < systemProxyCacheTTL {
+		return sysProxyCache
+	}
+	sysProxyCache = reader()
+	sysProxyAt = time.Now()
+	return sysProxyCache
+}
+
+func formatProxyHostPort(host, port string) string {
+	host = strings.TrimSpace(host)
+	port = strings.TrimSpace(port)
+	if host == "" {
+		return ""
+	}
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") && !strings.HasSuffix(host, "]") {
+		host = "[" + host + "]"
+	}
+	if port != "" && port != "0" {
+		return host + ":" + port
+	}
+	return host
+}
+
+func ensureProxyScheme(raw, defaultScheme string) string {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return ""
+	}
+	if strings.Contains(v, "://") {
+		return v
+	}
+	return defaultScheme + "://" + v
+}
+
+func normalizeBypassList(items []string) string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, item := range items {
+		v := strings.TrimSpace(item)
+		if v == "" || strings.EqualFold(v, "<local>") {
+			continue
+		}
+		if strings.HasPrefix(v, "*.") && len(v) > 2 {
+			v = "." + v[2:]
+		}
+		key := strings.ToLower(v)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, v)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// ParseDarwinScutilProxy：解析 macOS `scutil --proxy` 输出为小写+大写代理环境变量 map。
+func ParseDarwinScutilProxy(out string) map[string]string {
+	vals := map[string]string{}
+	exceptions := []string{}
+	inExceptions := false
+
+	for _, rawLine := range strings.Split(out, "\n") {
+		line := strings.TrimSpace(strings.TrimRight(rawLine, "\r"))
+		if line == "" {
+			continue
+		}
+		if inExceptions {
+			if line == "}" {
+				inExceptions = false
+				continue
+			}
+			if _, v, ok := strings.Cut(line, ":"); ok {
+				if item := strings.TrimSpace(v); item != "" {
+					exceptions = append(exceptions, item)
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "ExceptionsList") && strings.Contains(line, "{") {
+			inExceptions = true
+			continue
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key := strings.TrimSpace(k)
+		val := strings.TrimSpace(v)
+		if key != "" && !strings.HasPrefix(val, "<") {
+			vals[key] = val
+		}
+	}
+
+	res := map[string]string{}
+	if vals["HTTPEnable"] == "1" {
+		if hp := formatProxyHostPort(vals["HTTPProxy"], vals["HTTPPort"]); hp != "" && vals["HTTPPort"] != "" && vals["HTTPPort"] != "0" {
+			u := "http://" + hp
+			res["http_proxy"] = u
+			res["HTTP_PROXY"] = u
+		}
+	}
+	if vals["HTTPSEnable"] == "1" {
+		if hp := formatProxyHostPort(vals["HTTPSProxy"], vals["HTTPSPort"]); hp != "" && vals["HTTPSPort"] != "" && vals["HTTPSPort"] != "0" {
+			u := "http://" + hp
+			res["https_proxy"] = u
+			res["HTTPS_PROXY"] = u
+		}
+	}
+	// 仅当 HTTP/HTTPS 未开启且开启了 SOCKS 时注入 all_proxy，避免不支持 socks5:// 的 CLI 冲突
+	if len(res) == 0 && vals["SOCKSEnable"] == "1" {
+		if hp := formatProxyHostPort(vals["SOCKSProxy"], vals["SOCKSPort"]); hp != "" && vals["SOCKSPort"] != "" && vals["SOCKSPort"] != "0" {
+			u := "socks5://" + hp
+			res["all_proxy"] = u
+			res["ALL_PROXY"] = u
+		}
+	}
+	if len(res) == 0 {
+		return res
+	}
+	if noProxy := normalizeBypassList(exceptions); noProxy != "" {
+		res["no_proxy"] = noProxy
+	}
+	return res
+}
+
+// ParseWindowsSystemProxy：解析 Windows Internet Settings 代理表项为代理环境变量 map。
+func ParseWindowsSystemProxy(enable uint64, server, override string) map[string]string {
+	res := map[string]string{}
+	server = strings.TrimSpace(server)
+	if enable == 0 || server == "" {
+		return res
+	}
+	if !strings.Contains(server, "=") {
+		u := ensureProxyScheme(server, "http")
+		res["http_proxy"] = u
+		res["HTTP_PROXY"] = u
+		res["https_proxy"] = u
+		res["HTTPS_PROXY"] = u
+	} else {
+		var socks string
+		for _, part := range strings.Split(server, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+			if !ok {
+				continue
+			}
+			key := strings.ToLower(strings.TrimSpace(k))
+			val := strings.TrimSpace(v)
+			if val == "" {
+				continue
+			}
+			switch key {
+			case "http":
+				u := ensureProxyScheme(val, "http")
+				res["http_proxy"] = u
+				res["HTTP_PROXY"] = u
+			case "https":
+				u := ensureProxyScheme(val, "http")
+				res["https_proxy"] = u
+				res["HTTPS_PROXY"] = u
+			case "socks", "socks5":
+				socks = ensureProxyScheme(val, "socks5")
+			}
+		}
+		if len(res) == 0 && socks != "" {
+			res["all_proxy"] = socks
+			res["ALL_PROXY"] = socks
+		}
+	}
+	if len(res) == 0 {
+		return res
+	}
+	if override = strings.TrimSpace(override); override != "" {
+		if noProxy := normalizeBypassList(strings.Split(override, ";")); noProxy != "" {
+			res["no_proxy"] = noProxy
+		}
+	}
+	return res
+}
+
+func effectiveProxyMap(shell map[string]string) map[string]string {
+	if len(shell) > 0 {
+		return shell
+	}
+	return readSystemProxyCached()
+}
 
 // ParseShellEnv：取登录 shell 输出里 envStart..envEnd 之间 `env` 的代理变量（没有 = 空 map）。
 func ParseShellEnv(out string) map[string]string {
@@ -132,12 +345,14 @@ func SetShellProxy(m map[string]string) {
 	shellProxy = m
 }
 
-// DetectedShellProxy：终端里配置的代理地址（https 优先；没有 = ""），给界面显示。
+// DetectedShellProxy：终端或系统里检测到的代理地址（https 优先；没有 = ""），给界面显示。
 func DetectedShellProxy() string {
 	proxyMu.Lock()
-	defer proxyMu.Unlock()
+	shell := shellProxy
+	proxyMu.Unlock()
+	m := effectiveProxyMap(shell)
 	for _, k := range []string{"https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "http_proxy", "HTTP_PROXY"} {
-		if v := shellProxy[k]; v != "" {
+		if v := m[k]; v != "" {
 			return redactProxy(v)
 		}
 	}
@@ -159,14 +374,18 @@ func redactProxy(v string) string {
 	return scheme + "://" + rest
 }
 
-// WithShellProxy：开关打开、子进程环境里还没有代理时，加上终端里的代理变量，并保证本机地址不走代理。
+// WithShellProxy：开关打开、子进程环境里还没有代理时，加上终端（或 OS 系统）里的代理变量，并保证本机地址不走代理。
 // 原地修改 env 并返回它。
 func WithShellProxy(env *util.Obj) *util.Obj {
 	proxyMu.Lock()
 	loadProxySettingLocked()
-	on, m := useProxy, shellProxy
+	on, shell := useProxy, shellProxy
 	proxyMu.Unlock()
-	if !on || len(m) == 0 || env == nil {
+	if !on || env == nil {
+		return env
+	}
+	m := effectiveProxyMap(shell)
+	if len(m) == 0 {
 		return env
 	}
 	for _, k := range proxyTriggerKeys {
