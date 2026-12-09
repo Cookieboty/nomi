@@ -165,4 +165,32 @@ describe('应用与账号', () => {
     await act(() => fake.settle());
     expect(fake.calls).toContainEqual(['connections.rebind', { id: 'conn_1' }]);
   });
+
+  it('本机 gh 已登录但尚未添加到应用列表时，直接在主页面识别展示并支持一键接入', async () => {
+    list = [];
+    render(<ConnectionsPanel />);
+    await act(() => fake.settle());
+    const detectedRow = screen.getByTestId('connection-detected-gh');
+    expect(detectedRow.textContent).toContain('GitHub · octo');
+    expect(detectedRow.textContent).toContain('repo, workflow');
+    expect(screen.queryByText('还没有连接应用。')).toBeNull();
+    fireEvent.click(screen.getByTestId('connection-quick-add-gh'));
+    await act(() => fake.settle());
+    expect(fake.calls).toContainEqual(['connections.addGithub', { mode: 'gh' }]);
+  });
+
+  it('connections.list 失败时明确展示错误提示而不是伪装为空态', async () => {
+    fake = installFakeApi({
+      'connections.list': () => {
+        throw new Error('connections service unavailable');
+      },
+      'connections.detect': () => defaultDetect(),
+    });
+    render(<ConnectionsPanel />);
+    await act(() => fake.settle());
+    expect(screen.getByTestId('connections-load-error').textContent).toContain(
+      'connections service unavailable',
+    );
+    expect(screen.queryByText('还没有连接应用。')).toBeNull();
+  });
 });
