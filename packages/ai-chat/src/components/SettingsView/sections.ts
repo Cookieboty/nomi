@@ -147,6 +147,7 @@ export const SECTION_TABS = {
     { id: 'layout', label: 'ui.chat-settings.workbench-tab-layout' },
     { id: 'backgrounds', label: 'ui.chat-settings.workbench-tab-backgrounds' },
     { id: 'css', label: 'ui.chat-settings.workbench-tab-css' },
+    { id: 'agents', label: 'ui.chat-settings.workbench-tab-agents' },
     { id: 'plugins', label: 'ui.chat-settings.workbench-tab-plugins' },
   ],
   nomi: [

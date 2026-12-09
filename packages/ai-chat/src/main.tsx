@@ -13,6 +13,8 @@ import { api, hasTransport, installHostBackends, recoverHostTransport } from './
 import { initChatBackground } from './services/chatBackground';
 import { dropRetiredPrefs } from './services/chatPrefs';
 import { prepareConversationStore, withTimeout } from './services/conversationBoot';
+import { initCustomAgents } from './services/customAgents';
+import { initExtAgents } from './services/extAgents';
 import { initPlugins } from './services/plugins';
 import { initWorkbench } from './services/workbench';
 import { parseDetachSpec } from './utils/detachedTabs';
@@ -29,6 +31,8 @@ installTitleTooltips();
 initChatBackground();
 initWorkbench();
 initPlugins();
+initCustomAgents();
+initExtAgents();
 dropRetiredPrefs();
 
 // 一体化标题栏：主进程用 hiddenInset（mac）/ titleBarOverlay（Win·Linux）创建窗口，

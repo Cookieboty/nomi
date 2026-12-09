@@ -4,6 +4,7 @@ import React, { useSyncExternalStore } from 'react';
 import { getWorkbenchState, subscribeWorkbench } from '../../../services/workbench';
 import type { StudioTab } from '../sections';
 
+import { AgentsTab } from './AgentsTab';
 import { BackgroundTab } from './BackgroundTab';
 import { CssSnippetsTab } from './CssSnippetsTab';
 import { LayoutTab } from './LayoutTab';
@@ -29,6 +30,7 @@ export const WorkbenchStudioSection: React.FC<Props> = ({ tab, onTab }) => {
             { value: 'layout', label: t('ui.chat-settings.workbench-tab-layout') },
             { value: 'backgrounds', label: t('ui.chat-settings.workbench-tab-backgrounds') },
             { value: 'css', label: t('ui.chat-settings.workbench-tab-css') },
+            { value: 'agents', label: t('ui.chat-settings.workbench-tab-agents') },
             { value: 'plugins', label: t('ui.chat-settings.workbench-tab-plugins') },
           ]}
         />
@@ -36,6 +38,7 @@ export const WorkbenchStudioSection: React.FC<Props> = ({ tab, onTab }) => {
       {tab === 'layout' && <LayoutTab wb={wb} />}
       {tab === 'backgrounds' && <BackgroundTab wb={wb} />}
       {tab === 'css' && <CssSnippetsTab wb={wb} />}
+      {tab === 'agents' && <AgentsTab />}
       {tab === 'plugins' && <PluginsTab wb={wb} />}
     </div>
   );

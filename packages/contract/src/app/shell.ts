@@ -25,6 +25,7 @@ import { z } from 'zod';
 
 import type { EventMap, ProcedureMap } from '../contract';
 
+import * as A from './shell/agents';
 import * as BW from './shell/browserWindow';
 import { conversationAttachmentProcedures } from './shell/conversationAttachments';
 import { managedConversationProcedures, RuntimeState } from './shell/managedConversations';
@@ -876,6 +877,59 @@ export const shellProcedures = {
     output: W.WorkbenchState,
     surfaces: CHAT_AND_SETTINGS,
   },
+
+  // ---- customAgents / extAgents（自定义智能体与外部 Agent 驱动）----
+  'customAgents.list': {
+    kind: 'query',
+    input: v,
+    output: z.array(A.CustomAgent),
+  },
+  'customAgents.templates': {
+    kind: 'query',
+    input: v,
+    output: z.array(A.CustomAgent),
+  },
+  'customAgents.save': {
+    kind: 'mutation',
+    input: A.CustomAgent,
+    output: A.CustomAgent,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'customAgents.delete': {
+    kind: 'mutation',
+    input: A.CustomAgentIdInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'customAgents.renderPrompt': {
+    kind: 'query',
+    input: A.CustomAgentRenderPromptInput,
+    output: A.CustomAgentRenderPromptOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'extAgents.list': {
+    kind: 'query',
+    input: v,
+    output: z.array(A.ExternalAgentDriver),
+  },
+  'extAgents.save': {
+    kind: 'mutation',
+    input: A.ExternalAgentDriver,
+    output: A.ExternalAgentDriver,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'extAgents.delete': {
+    kind: 'mutation',
+    input: A.CustomAgentIdInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'extAgents.probe': {
+    kind: 'mutation',
+    input: A.CustomAgentIdInput,
+    output: A.ExternalAgentProbeResult,
+    surfaces: CHAT_AND_SETTINGS,
+  },
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -918,6 +972,8 @@ export const shellEvents = {
   'mobileCp.changed': S.MobileCpState,
   'plugins.changed': z.array(P.InstalledPlugin),
   'workbench.changed': W.WorkbenchState,
+  'customAgents.changed': z.array(A.CustomAgent),
+  'extAgents.changed': z.array(A.ExternalAgentDriver),
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -934,6 +990,8 @@ export const shellEventSurfaces = {
   'mobileCp.changed': ['chat', 'settings'],
   'plugins.changed': ['chat', 'mascot'],
   'workbench.changed': ['chat', 'mascot'],
+  'customAgents.changed': ['chat'],
+  'extAgents.changed': ['chat'],
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

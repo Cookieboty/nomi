@@ -9237,6 +9237,271 @@ type ConversationsUpsertMessageInput struct {
 	Max      *int64                               `json:"max,omitempty"`
 }
 
+type CustomAgentsDeleteInput struct {
+	Id string `json:"id"`
+}
+
+// CustomAgentsListOutputItemOutputStyle 枚举：concise | balanced | detailed
+type CustomAgentsListOutputItemOutputStyle = string
+
+const (
+	CustomAgentsListOutputItemOutputStyleConcise  CustomAgentsListOutputItemOutputStyle = "concise"
+	CustomAgentsListOutputItemOutputStyleBalanced CustomAgentsListOutputItemOutputStyle = "balanced"
+	CustomAgentsListOutputItemOutputStyleDetailed CustomAgentsListOutputItemOutputStyle = "detailed"
+)
+
+type CustomAgentsListOutputItemModel struct {
+	ProviderId      string  `json:"providerId"`
+	ModelId         string  `json:"modelId"`
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       *int64  `json:"maxTokens,omitempty"`
+	FallbackChainId *string `json:"fallbackChainId,omitempty"`
+}
+
+// CustomAgentsListOutputItemToolsMemoryPolicy 枚举：shared | isolated | readonly | none
+type CustomAgentsListOutputItemToolsMemoryPolicy = string
+
+const (
+	CustomAgentsListOutputItemToolsMemoryPolicyShared   CustomAgentsListOutputItemToolsMemoryPolicy = "shared"
+	CustomAgentsListOutputItemToolsMemoryPolicyIsolated CustomAgentsListOutputItemToolsMemoryPolicy = "isolated"
+	CustomAgentsListOutputItemToolsMemoryPolicyReadonly CustomAgentsListOutputItemToolsMemoryPolicy = "readonly"
+	CustomAgentsListOutputItemToolsMemoryPolicyNone     CustomAgentsListOutputItemToolsMemoryPolicy = "none"
+)
+
+type CustomAgentsListOutputItemTools struct {
+	McpServerIds []string                                    `json:"mcpServerIds,omitempty"`
+	SkillIds     []string                                    `json:"skillIds,omitempty"`
+	KbCollection *string                                     `json:"kbCollection,omitempty"`
+	MemoryPolicy CustomAgentsListOutputItemToolsMemoryPolicy `json:"memoryPolicy"`
+}
+
+type CustomAgentsListOutputItemAppearance struct {
+	CharacterPackId *string `json:"characterPackId,omitempty"`
+	PresetId        *string `json:"presetId,omitempty"`
+	BadgeColor      *string `json:"badgeColor,omitempty"`
+}
+
+type CustomAgentsListOutputItemSquadItem struct {
+	AgentId string `json:"agentId"`
+	Role    string `json:"role"`
+}
+
+type CustomAgentsListOutputItem struct {
+	Id            string                                `json:"id"`
+	Name          string                                `json:"name"`
+	Description   *string                               `json:"description,omitempty"`
+	Avatar        *string                               `json:"avatar,omitempty"`
+	Source        string                                `json:"source"`
+	Enabled       bool                                  `json:"enabled"`
+	SystemPrompt  string                                `json:"systemPrompt"`
+	OutputStyle   CustomAgentsListOutputItemOutputStyle `json:"outputStyle"`
+	Variables     []string                              `json:"variables,omitempty"`
+	Model         CustomAgentsListOutputItemModel       `json:"model"`
+	Tools         CustomAgentsListOutputItemTools       `json:"tools"`
+	Appearance    CustomAgentsListOutputItemAppearance  `json:"appearance"`
+	Squad         []CustomAgentsListOutputItemSquadItem `json:"squad,omitempty"`
+	TriggerPrefix *string                               `json:"triggerPrefix,omitempty"`
+	UpdatedAt     int64                                 `json:"updatedAt"`
+}
+
+type CustomAgentsRenderPromptInput struct {
+	Id        string            `json:"id"`
+	Variables map[string]string `json:"variables,omitempty"`
+}
+
+type CustomAgentsRenderPromptOutput struct {
+	RenderedPrompt string `json:"renderedPrompt"`
+}
+
+// CustomAgentsSaveInputOutputStyle 枚举：concise | balanced | detailed
+type CustomAgentsSaveInputOutputStyle = string
+
+const (
+	CustomAgentsSaveInputOutputStyleConcise  CustomAgentsSaveInputOutputStyle = "concise"
+	CustomAgentsSaveInputOutputStyleBalanced CustomAgentsSaveInputOutputStyle = "balanced"
+	CustomAgentsSaveInputOutputStyleDetailed CustomAgentsSaveInputOutputStyle = "detailed"
+)
+
+type CustomAgentsSaveInputModel struct {
+	ProviderId      string  `json:"providerId"`
+	ModelId         string  `json:"modelId"`
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       *int64  `json:"maxTokens,omitempty"`
+	FallbackChainId *string `json:"fallbackChainId,omitempty"`
+}
+
+// CustomAgentsSaveInputToolsMemoryPolicy 枚举：shared | isolated | readonly | none
+type CustomAgentsSaveInputToolsMemoryPolicy = string
+
+const (
+	CustomAgentsSaveInputToolsMemoryPolicyShared   CustomAgentsSaveInputToolsMemoryPolicy = "shared"
+	CustomAgentsSaveInputToolsMemoryPolicyIsolated CustomAgentsSaveInputToolsMemoryPolicy = "isolated"
+	CustomAgentsSaveInputToolsMemoryPolicyReadonly CustomAgentsSaveInputToolsMemoryPolicy = "readonly"
+	CustomAgentsSaveInputToolsMemoryPolicyNone     CustomAgentsSaveInputToolsMemoryPolicy = "none"
+)
+
+type CustomAgentsSaveInputTools struct {
+	McpServerIds []string                               `json:"mcpServerIds,omitempty"`
+	SkillIds     []string                               `json:"skillIds,omitempty"`
+	KbCollection *string                                `json:"kbCollection,omitempty"`
+	MemoryPolicy CustomAgentsSaveInputToolsMemoryPolicy `json:"memoryPolicy"`
+}
+
+type CustomAgentsSaveInputAppearance struct {
+	CharacterPackId *string `json:"characterPackId,omitempty"`
+	PresetId        *string `json:"presetId,omitempty"`
+	BadgeColor      *string `json:"badgeColor,omitempty"`
+}
+
+type CustomAgentsSaveInputSquadItem struct {
+	AgentId string `json:"agentId"`
+	Role    string `json:"role"`
+}
+
+type CustomAgentsSaveInput struct {
+	Id            string                           `json:"id"`
+	Name          string                           `json:"name"`
+	Description   *string                          `json:"description,omitempty"`
+	Avatar        *string                          `json:"avatar,omitempty"`
+	Source        string                           `json:"source"`
+	Enabled       bool                             `json:"enabled"`
+	SystemPrompt  string                           `json:"systemPrompt"`
+	OutputStyle   CustomAgentsSaveInputOutputStyle `json:"outputStyle"`
+	Variables     []string                         `json:"variables,omitempty"`
+	Model         CustomAgentsSaveInputModel       `json:"model"`
+	Tools         CustomAgentsSaveInputTools       `json:"tools"`
+	Appearance    CustomAgentsSaveInputAppearance  `json:"appearance"`
+	Squad         []CustomAgentsSaveInputSquadItem `json:"squad,omitempty"`
+	TriggerPrefix *string                          `json:"triggerPrefix,omitempty"`
+	UpdatedAt     int64                            `json:"updatedAt"`
+}
+
+// CustomAgentsSaveOutputOutputStyle 枚举：concise | balanced | detailed
+type CustomAgentsSaveOutputOutputStyle = string
+
+const (
+	CustomAgentsSaveOutputOutputStyleConcise  CustomAgentsSaveOutputOutputStyle = "concise"
+	CustomAgentsSaveOutputOutputStyleBalanced CustomAgentsSaveOutputOutputStyle = "balanced"
+	CustomAgentsSaveOutputOutputStyleDetailed CustomAgentsSaveOutputOutputStyle = "detailed"
+)
+
+type CustomAgentsSaveOutputModel struct {
+	ProviderId      string  `json:"providerId"`
+	ModelId         string  `json:"modelId"`
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       *int64  `json:"maxTokens,omitempty"`
+	FallbackChainId *string `json:"fallbackChainId,omitempty"`
+}
+
+// CustomAgentsSaveOutputToolsMemoryPolicy 枚举：shared | isolated | readonly | none
+type CustomAgentsSaveOutputToolsMemoryPolicy = string
+
+const (
+	CustomAgentsSaveOutputToolsMemoryPolicyShared   CustomAgentsSaveOutputToolsMemoryPolicy = "shared"
+	CustomAgentsSaveOutputToolsMemoryPolicyIsolated CustomAgentsSaveOutputToolsMemoryPolicy = "isolated"
+	CustomAgentsSaveOutputToolsMemoryPolicyReadonly CustomAgentsSaveOutputToolsMemoryPolicy = "readonly"
+	CustomAgentsSaveOutputToolsMemoryPolicyNone     CustomAgentsSaveOutputToolsMemoryPolicy = "none"
+)
+
+type CustomAgentsSaveOutputTools struct {
+	McpServerIds []string                                `json:"mcpServerIds,omitempty"`
+	SkillIds     []string                                `json:"skillIds,omitempty"`
+	KbCollection *string                                 `json:"kbCollection,omitempty"`
+	MemoryPolicy CustomAgentsSaveOutputToolsMemoryPolicy `json:"memoryPolicy"`
+}
+
+type CustomAgentsSaveOutputAppearance struct {
+	CharacterPackId *string `json:"characterPackId,omitempty"`
+	PresetId        *string `json:"presetId,omitempty"`
+	BadgeColor      *string `json:"badgeColor,omitempty"`
+}
+
+type CustomAgentsSaveOutputSquadItem struct {
+	AgentId string `json:"agentId"`
+	Role    string `json:"role"`
+}
+
+type CustomAgentsSaveOutput struct {
+	Id            string                            `json:"id"`
+	Name          string                            `json:"name"`
+	Description   *string                           `json:"description,omitempty"`
+	Avatar        *string                           `json:"avatar,omitempty"`
+	Source        string                            `json:"source"`
+	Enabled       bool                              `json:"enabled"`
+	SystemPrompt  string                            `json:"systemPrompt"`
+	OutputStyle   CustomAgentsSaveOutputOutputStyle `json:"outputStyle"`
+	Variables     []string                          `json:"variables,omitempty"`
+	Model         CustomAgentsSaveOutputModel       `json:"model"`
+	Tools         CustomAgentsSaveOutputTools       `json:"tools"`
+	Appearance    CustomAgentsSaveOutputAppearance  `json:"appearance"`
+	Squad         []CustomAgentsSaveOutputSquadItem `json:"squad,omitempty"`
+	TriggerPrefix *string                           `json:"triggerPrefix,omitempty"`
+	UpdatedAt     int64                             `json:"updatedAt"`
+}
+
+// CustomAgentsTemplatesOutputItemOutputStyle 枚举：concise | balanced | detailed
+type CustomAgentsTemplatesOutputItemOutputStyle = string
+
+const (
+	CustomAgentsTemplatesOutputItemOutputStyleConcise  CustomAgentsTemplatesOutputItemOutputStyle = "concise"
+	CustomAgentsTemplatesOutputItemOutputStyleBalanced CustomAgentsTemplatesOutputItemOutputStyle = "balanced"
+	CustomAgentsTemplatesOutputItemOutputStyleDetailed CustomAgentsTemplatesOutputItemOutputStyle = "detailed"
+)
+
+type CustomAgentsTemplatesOutputItemModel struct {
+	ProviderId      string  `json:"providerId"`
+	ModelId         string  `json:"modelId"`
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       *int64  `json:"maxTokens,omitempty"`
+	FallbackChainId *string `json:"fallbackChainId,omitempty"`
+}
+
+// CustomAgentsTemplatesOutputItemToolsMemoryPolicy 枚举：shared | isolated | readonly | none
+type CustomAgentsTemplatesOutputItemToolsMemoryPolicy = string
+
+const (
+	CustomAgentsTemplatesOutputItemToolsMemoryPolicyShared   CustomAgentsTemplatesOutputItemToolsMemoryPolicy = "shared"
+	CustomAgentsTemplatesOutputItemToolsMemoryPolicyIsolated CustomAgentsTemplatesOutputItemToolsMemoryPolicy = "isolated"
+	CustomAgentsTemplatesOutputItemToolsMemoryPolicyReadonly CustomAgentsTemplatesOutputItemToolsMemoryPolicy = "readonly"
+	CustomAgentsTemplatesOutputItemToolsMemoryPolicyNone     CustomAgentsTemplatesOutputItemToolsMemoryPolicy = "none"
+)
+
+type CustomAgentsTemplatesOutputItemTools struct {
+	McpServerIds []string                                         `json:"mcpServerIds,omitempty"`
+	SkillIds     []string                                         `json:"skillIds,omitempty"`
+	KbCollection *string                                          `json:"kbCollection,omitempty"`
+	MemoryPolicy CustomAgentsTemplatesOutputItemToolsMemoryPolicy `json:"memoryPolicy"`
+}
+
+type CustomAgentsTemplatesOutputItemAppearance struct {
+	CharacterPackId *string `json:"characterPackId,omitempty"`
+	PresetId        *string `json:"presetId,omitempty"`
+	BadgeColor      *string `json:"badgeColor,omitempty"`
+}
+
+type CustomAgentsTemplatesOutputItemSquadItem struct {
+	AgentId string `json:"agentId"`
+	Role    string `json:"role"`
+}
+
+type CustomAgentsTemplatesOutputItem struct {
+	Id            string                                     `json:"id"`
+	Name          string                                     `json:"name"`
+	Description   *string                                    `json:"description,omitempty"`
+	Avatar        *string                                    `json:"avatar,omitempty"`
+	Source        string                                     `json:"source"`
+	Enabled       bool                                       `json:"enabled"`
+	SystemPrompt  string                                     `json:"systemPrompt"`
+	OutputStyle   CustomAgentsTemplatesOutputItemOutputStyle `json:"outputStyle"`
+	Variables     []string                                   `json:"variables,omitempty"`
+	Model         CustomAgentsTemplatesOutputItemModel       `json:"model"`
+	Tools         CustomAgentsTemplatesOutputItemTools       `json:"tools"`
+	Appearance    CustomAgentsTemplatesOutputItemAppearance  `json:"appearance"`
+	Squad         []CustomAgentsTemplatesOutputItemSquadItem `json:"squad,omitempty"`
+	TriggerPrefix *string                                    `json:"triggerPrefix,omitempty"`
+	UpdatedAt     int64                                      `json:"updatedAt"`
+}
+
 type DelegateClearPinInput struct {
 	TurnId string `json:"turnId"`
 }
@@ -16279,6 +16544,109 @@ func (x ExtSkillsListOutputItem) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type ExtAgentsDeleteInput struct {
+	Id string `json:"id"`
+}
+
+// ExtAgentsListOutputItemProtocol 枚举：acp | stream-json | exec | http-openai | http-sse
+type ExtAgentsListOutputItemProtocol = string
+
+const (
+	ExtAgentsListOutputItemProtocolAcp        ExtAgentsListOutputItemProtocol = "acp"
+	ExtAgentsListOutputItemProtocolStreamJson ExtAgentsListOutputItemProtocol = "stream-json"
+	ExtAgentsListOutputItemProtocolExec       ExtAgentsListOutputItemProtocol = "exec"
+	ExtAgentsListOutputItemProtocolHttpOpenai ExtAgentsListOutputItemProtocol = "http-openai"
+	ExtAgentsListOutputItemProtocolHttpSse    ExtAgentsListOutputItemProtocol = "http-sse"
+)
+
+type ExtAgentsListOutputItem struct {
+	Id            string                          `json:"id"`
+	Name          string                          `json:"name"`
+	Description   *string                         `json:"description,omitempty"`
+	Source        string                          `json:"source"`
+	Enabled       bool                            `json:"enabled"`
+	Protocol      ExtAgentsListOutputItemProtocol `json:"protocol"`
+	Command       *string                         `json:"command,omitempty"`
+	Args          []string                        `json:"args,omitempty"`
+	Endpoint      *string                         `json:"endpoint,omitempty"`
+	Headers       map[string]string               `json:"headers,omitempty"`
+	Env           map[string]string               `json:"env,omitempty"`
+	AllowLoopback bool                            `json:"allowLoopback"`
+	TimeoutMs     int64                           `json:"timeoutMs"`
+	UpdatedAt     int64                           `json:"updatedAt"`
+}
+
+type ExtAgentsProbeInput struct {
+	Id string `json:"id"`
+}
+
+type ExtAgentsProbeOutput struct {
+	Id         string  `json:"id"`
+	Available  bool    `json:"available"`
+	Protocol   string  `json:"protocol"`
+	BinaryPath *string `json:"binaryPath,omitempty"`
+	Version    *string `json:"version,omitempty"`
+	HttpStatus *int64  `json:"httpStatus,omitempty"`
+	LatencyMs  int64   `json:"latencyMs"`
+	Error      *string `json:"error,omitempty"`
+}
+
+// ExtAgentsSaveInputProtocol 枚举：acp | stream-json | exec | http-openai | http-sse
+type ExtAgentsSaveInputProtocol = string
+
+const (
+	ExtAgentsSaveInputProtocolAcp        ExtAgentsSaveInputProtocol = "acp"
+	ExtAgentsSaveInputProtocolStreamJson ExtAgentsSaveInputProtocol = "stream-json"
+	ExtAgentsSaveInputProtocolExec       ExtAgentsSaveInputProtocol = "exec"
+	ExtAgentsSaveInputProtocolHttpOpenai ExtAgentsSaveInputProtocol = "http-openai"
+	ExtAgentsSaveInputProtocolHttpSse    ExtAgentsSaveInputProtocol = "http-sse"
+)
+
+type ExtAgentsSaveInput struct {
+	Id            string                     `json:"id"`
+	Name          string                     `json:"name"`
+	Description   *string                    `json:"description,omitempty"`
+	Source        string                     `json:"source"`
+	Enabled       bool                       `json:"enabled"`
+	Protocol      ExtAgentsSaveInputProtocol `json:"protocol"`
+	Command       *string                    `json:"command,omitempty"`
+	Args          []string                   `json:"args,omitempty"`
+	Endpoint      *string                    `json:"endpoint,omitempty"`
+	Headers       map[string]string          `json:"headers,omitempty"`
+	Env           map[string]string          `json:"env,omitempty"`
+	AllowLoopback bool                       `json:"allowLoopback"`
+	TimeoutMs     int64                      `json:"timeoutMs"`
+	UpdatedAt     int64                      `json:"updatedAt"`
+}
+
+// ExtAgentsSaveOutputProtocol 枚举：acp | stream-json | exec | http-openai | http-sse
+type ExtAgentsSaveOutputProtocol = string
+
+const (
+	ExtAgentsSaveOutputProtocolAcp        ExtAgentsSaveOutputProtocol = "acp"
+	ExtAgentsSaveOutputProtocolStreamJson ExtAgentsSaveOutputProtocol = "stream-json"
+	ExtAgentsSaveOutputProtocolExec       ExtAgentsSaveOutputProtocol = "exec"
+	ExtAgentsSaveOutputProtocolHttpOpenai ExtAgentsSaveOutputProtocol = "http-openai"
+	ExtAgentsSaveOutputProtocolHttpSse    ExtAgentsSaveOutputProtocol = "http-sse"
+)
+
+type ExtAgentsSaveOutput struct {
+	Id            string                      `json:"id"`
+	Name          string                      `json:"name"`
+	Description   *string                     `json:"description,omitempty"`
+	Source        string                      `json:"source"`
+	Enabled       bool                        `json:"enabled"`
+	Protocol      ExtAgentsSaveOutputProtocol `json:"protocol"`
+	Command       *string                     `json:"command,omitempty"`
+	Args          []string                    `json:"args,omitempty"`
+	Endpoint      *string                     `json:"endpoint,omitempty"`
+	Headers       map[string]string           `json:"headers,omitempty"`
+	Env           map[string]string           `json:"env,omitempty"`
+	AllowLoopback bool                        `json:"allowLoopback"`
+	TimeoutMs     int64                       `json:"timeoutMs"`
+	UpdatedAt     int64                       `json:"updatedAt"`
 }
 
 type FleetArchiveInput struct {
@@ -63839,6 +64207,69 @@ type EventConversationsRuntimeChanged struct {
 	Capabilities    EventConversationsRuntimeChangedCapabilities          `json:"capabilities"`
 }
 
+// EventCustomAgentsChangedItemOutputStyle 枚举：concise | balanced | detailed
+type EventCustomAgentsChangedItemOutputStyle = string
+
+const (
+	EventCustomAgentsChangedItemOutputStyleConcise  EventCustomAgentsChangedItemOutputStyle = "concise"
+	EventCustomAgentsChangedItemOutputStyleBalanced EventCustomAgentsChangedItemOutputStyle = "balanced"
+	EventCustomAgentsChangedItemOutputStyleDetailed EventCustomAgentsChangedItemOutputStyle = "detailed"
+)
+
+type EventCustomAgentsChangedItemModel struct {
+	ProviderId      string  `json:"providerId"`
+	ModelId         string  `json:"modelId"`
+	Temperature     float64 `json:"temperature"`
+	MaxTokens       *int64  `json:"maxTokens,omitempty"`
+	FallbackChainId *string `json:"fallbackChainId,omitempty"`
+}
+
+// EventCustomAgentsChangedItemToolsMemoryPolicy 枚举：shared | isolated | readonly | none
+type EventCustomAgentsChangedItemToolsMemoryPolicy = string
+
+const (
+	EventCustomAgentsChangedItemToolsMemoryPolicyShared   EventCustomAgentsChangedItemToolsMemoryPolicy = "shared"
+	EventCustomAgentsChangedItemToolsMemoryPolicyIsolated EventCustomAgentsChangedItemToolsMemoryPolicy = "isolated"
+	EventCustomAgentsChangedItemToolsMemoryPolicyReadonly EventCustomAgentsChangedItemToolsMemoryPolicy = "readonly"
+	EventCustomAgentsChangedItemToolsMemoryPolicyNone     EventCustomAgentsChangedItemToolsMemoryPolicy = "none"
+)
+
+type EventCustomAgentsChangedItemTools struct {
+	McpServerIds []string                                      `json:"mcpServerIds,omitempty"`
+	SkillIds     []string                                      `json:"skillIds,omitempty"`
+	KbCollection *string                                       `json:"kbCollection,omitempty"`
+	MemoryPolicy EventCustomAgentsChangedItemToolsMemoryPolicy `json:"memoryPolicy"`
+}
+
+type EventCustomAgentsChangedItemAppearance struct {
+	CharacterPackId *string `json:"characterPackId,omitempty"`
+	PresetId        *string `json:"presetId,omitempty"`
+	BadgeColor      *string `json:"badgeColor,omitempty"`
+}
+
+type EventCustomAgentsChangedItemSquadItem struct {
+	AgentId string `json:"agentId"`
+	Role    string `json:"role"`
+}
+
+type EventCustomAgentsChangedItem struct {
+	Id            string                                  `json:"id"`
+	Name          string                                  `json:"name"`
+	Description   *string                                 `json:"description,omitempty"`
+	Avatar        *string                                 `json:"avatar,omitempty"`
+	Source        string                                  `json:"source"`
+	Enabled       bool                                    `json:"enabled"`
+	SystemPrompt  string                                  `json:"systemPrompt"`
+	OutputStyle   EventCustomAgentsChangedItemOutputStyle `json:"outputStyle"`
+	Variables     []string                                `json:"variables,omitempty"`
+	Model         EventCustomAgentsChangedItemModel       `json:"model"`
+	Tools         EventCustomAgentsChangedItemTools       `json:"tools"`
+	Appearance    EventCustomAgentsChangedItemAppearance  `json:"appearance"`
+	Squad         []EventCustomAgentsChangedItemSquadItem `json:"squad,omitempty"`
+	TriggerPrefix *string                                 `json:"triggerPrefix,omitempty"`
+	UpdatedAt     int64                                   `json:"updatedAt"`
+}
+
 type EventDelegateCompleted struct {
 	TaskId     string                     `json:"taskId"`
 	Cli        string                     `json:"cli"`
@@ -64788,6 +65219,34 @@ func (x EventDesktopSummary) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+// EventExtAgentsChangedItemProtocol 枚举：acp | stream-json | exec | http-openai | http-sse
+type EventExtAgentsChangedItemProtocol = string
+
+const (
+	EventExtAgentsChangedItemProtocolAcp        EventExtAgentsChangedItemProtocol = "acp"
+	EventExtAgentsChangedItemProtocolStreamJson EventExtAgentsChangedItemProtocol = "stream-json"
+	EventExtAgentsChangedItemProtocolExec       EventExtAgentsChangedItemProtocol = "exec"
+	EventExtAgentsChangedItemProtocolHttpOpenai EventExtAgentsChangedItemProtocol = "http-openai"
+	EventExtAgentsChangedItemProtocolHttpSse    EventExtAgentsChangedItemProtocol = "http-sse"
+)
+
+type EventExtAgentsChangedItem struct {
+	Id            string                            `json:"id"`
+	Name          string                            `json:"name"`
+	Description   *string                           `json:"description,omitempty"`
+	Source        string                            `json:"source"`
+	Enabled       bool                              `json:"enabled"`
+	Protocol      EventExtAgentsChangedItemProtocol `json:"protocol"`
+	Command       *string                           `json:"command,omitempty"`
+	Args          []string                          `json:"args,omitempty"`
+	Endpoint      *string                           `json:"endpoint,omitempty"`
+	Headers       map[string]string                 `json:"headers,omitempty"`
+	Env           map[string]string                 `json:"env,omitempty"`
+	AllowLoopback bool                              `json:"allowLoopback"`
+	TimeoutMs     int64                             `json:"timeoutMs"`
+	UpdatedAt     int64                             `json:"updatedAt"`
 }
 
 // EventFleetChangedAgentsItemKind 枚举：nomi | cli
@@ -70037,6 +70496,26 @@ type ConversationsStateOutputT = ConversationsStateOutput
 type ConversationsUpsertMessageInputT = ConversationsUpsertMessageInput
 type ConversationsUpsertMessageOutputT = any
 
+// CustomAgentsDeleteInputT 是 customAgents.delete 的入参
+type CustomAgentsDeleteInputT = CustomAgentsDeleteInput
+type CustomAgentsDeleteOutputT = any
+
+// CustomAgentsListInputT 是 customAgents.list 的入参
+type CustomAgentsListInputT = any
+type CustomAgentsListOutputT = []CustomAgentsListOutputItem
+
+// CustomAgentsRenderPromptInputT 是 customAgents.renderPrompt 的入参
+type CustomAgentsRenderPromptInputT = CustomAgentsRenderPromptInput
+type CustomAgentsRenderPromptOutputT = CustomAgentsRenderPromptOutput
+
+// CustomAgentsSaveInputT 是 customAgents.save 的入参
+type CustomAgentsSaveInputT = CustomAgentsSaveInput
+type CustomAgentsSaveOutputT = CustomAgentsSaveOutput
+
+// CustomAgentsTemplatesInputT 是 customAgents.templates 的入参
+type CustomAgentsTemplatesInputT = any
+type CustomAgentsTemplatesOutputT = []CustomAgentsTemplatesOutputItem
+
 // DelegateClearPinInputT 是 delegate.clearPin 的入参
 type DelegateClearPinInputT = DelegateClearPinInput
 type DelegateClearPinOutputT = bool
@@ -70288,6 +70767,22 @@ type ExtSkillsContextOutputT = string
 // ExtSkillsListInputT 是 ext.skillsList 的入参
 type ExtSkillsListInputT = any
 type ExtSkillsListOutputT = []ExtSkillsListOutputItem
+
+// ExtAgentsDeleteInputT 是 extAgents.delete 的入参
+type ExtAgentsDeleteInputT = ExtAgentsDeleteInput
+type ExtAgentsDeleteOutputT = any
+
+// ExtAgentsListInputT 是 extAgents.list 的入参
+type ExtAgentsListInputT = any
+type ExtAgentsListOutputT = []ExtAgentsListOutputItem
+
+// ExtAgentsProbeInputT 是 extAgents.probe 的入参
+type ExtAgentsProbeInputT = ExtAgentsProbeInput
+type ExtAgentsProbeOutputT = ExtAgentsProbeOutput
+
+// ExtAgentsSaveInputT 是 extAgents.save 的入参
+type ExtAgentsSaveInputT = ExtAgentsSaveInput
+type ExtAgentsSaveOutputT = ExtAgentsSaveOutput
 
 // FleetArchiveInputT 是 fleet.archive 的入参
 type FleetArchiveInputT = FleetArchiveInput
@@ -71887,6 +72382,7 @@ type EventComputerChangedT = map[string]any
 type EventConnectionsChangedT = any
 type EventConversationsChangedT = EventConversationsChanged
 type EventConversationsRuntimeChangedT = EventConversationsRuntimeChanged
+type EventCustomAgentsChangedT = []EventCustomAgentsChangedItem
 type EventDelegateCompletedT = EventDelegateCompleted
 type EventDesktopBubbleT = EventDesktopBubble
 type EventDesktopChangedT = EventDesktopChanged
@@ -71896,6 +72392,7 @@ type EventDesktopP2ChangedT = EventDesktopP2Changed
 type EventDesktopReminderT = EventDesktopReminder
 type EventDesktopSummaryT = EventDesktopSummary
 type EventExtChangedT = any
+type EventExtAgentsChangedT = []EventExtAgentsChangedItem
 type EventFleetChangedT = EventFleetChanged
 type EventGatewayChangedT = any
 type EventGatewayRetryingT = EventGatewayRetrying

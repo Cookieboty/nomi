@@ -17,7 +17,9 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/workbench"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 )
 
@@ -36,10 +38,12 @@ type Deps struct {
 }
 
 type Bundle struct {
-	Theme      *theme.Service
-	Plugins    *plugins.Service
-	Workbench  *workbench.Service
-	Startup    *startup.Service
+	Theme        *theme.Service
+	Plugins      *plugins.Service
+	Workbench    *workbench.Service
+	CustomAgents *customagents.Service
+	ExtAgents    *extagents.Service
+	Startup      *startup.Service
 	Onboarding *onboarding.Service
 	Locale     *i18n.Service
 	Config     *services.ConfigService
@@ -126,6 +130,15 @@ func Install(d Deps) *Bundle {
 	})
 	installWorkbench(r, b.Workbench, d.ThemeDialogs)
 	installPlugins(r, b.Plugins, b.Workbench, b.Theme, d.ThemeDialogs, d.PickDir)
+
+	b.CustomAgents = customagents.New(d.UserData, func(list []customagents.CustomAgent) {
+		r.Emit("customAgents.changed", list)
+	})
+	b.ExtAgents = extagents.New(d.UserData, func(list []extagents.ExternalAgentDriver) {
+		r.Emit("extAgents.changed", list)
+	})
+	installCustomAgents(r, b.CustomAgents)
+	installExtAgents(r, b.ExtAgents)
 
 	contract.CallTyped(r, gen.ProcStartupGet, func(context.Context, contract.Caller, gen.StartupGetInputT) (gen.StartupGetOutputT, error) {
 		return contract.Transcode[gen.StartupGetOutputT](b.Startup.Get())

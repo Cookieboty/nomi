@@ -2,7 +2,7 @@
 # 列：状态(IMPL=已注册处理器 / STUB=procs.Install 补的 UNAVAILABLE 桩)  kind  过程名。
 # 规则：STUB 集合只减不增（shrink-only）；新增契约过程必须在 Go 端实现，禁止新增桩。
 # 更新：go test ./internal/procs/ -run TestCapabilityMatrix -update
-# 合计 604：已实现 604，桩 0。
+# 合计 613：已实现 613，桩 0。
 
 [agents] 已实现 3 / 桩 0
 IMPL	mutation	agents.scan
@@ -182,6 +182,13 @@ IMPL	mutation	conversations.setPointers
 IMPL	query	conversations.state
 IMPL	mutation	conversations.upsertMessage
 
+[customAgents] 已实现 5 / 桩 0
+IMPL	mutation	customAgents.delete
+IMPL	query	customAgents.list
+IMPL	query	customAgents.renderPrompt
+IMPL	mutation	customAgents.save
+IMPL	query	customAgents.templates
+
 [delegate] 已实现 6 / 桩 0
 IMPL	mutation	delegate.clearPin
 IMPL	mutation	delegate.dispatch
@@ -252,6 +259,12 @@ IMPL	mutation	ext.skillSave
 IMPL	mutation	ext.skillToggle
 IMPL	query	ext.skillsContext
 IMPL	query	ext.skillsList
+
+[extAgents] 已实现 4 / 桩 0
+IMPL	mutation	extAgents.delete
+IMPL	query	extAgents.list
+IMPL	mutation	extAgents.probe
+IMPL	mutation	extAgents.save
 
 [fleet] 已实现 7 / 桩 0
 IMPL	mutation	fleet.archive

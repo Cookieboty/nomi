@@ -216,6 +216,15 @@ describe('shell · 过程表', () => {
       'workbench.saveLayoutPreset': 'mutation surfaces=chat|settings',
       'workbench.deleteLayoutPreset': 'mutation surfaces=chat|settings',
       'workbench.reset': 'mutation surfaces=chat|settings',
+      'customAgents.list': 'query',
+      'customAgents.templates': 'query',
+      'customAgents.save': 'mutation surfaces=chat|settings',
+      'customAgents.delete': 'mutation surfaces=chat|settings',
+      'customAgents.renderPrompt': 'query surfaces=chat|settings',
+      'extAgents.list': 'query',
+      'extAgents.save': 'mutation surfaces=chat|settings',
+      'extAgents.delete': 'mutation surfaces=chat|settings',
+      'extAgents.probe': 'mutation surfaces=chat|settings',
     });
   });
 
@@ -246,6 +255,8 @@ describe('shell · 过程表', () => {
       'mobileCp.changed',
       'plugins.changed',
       'workbench.changed',
+      'customAgents.changed',
+      'extAgents.changed',
     ]);
   });
 
@@ -271,6 +282,8 @@ describe('shell · 过程表', () => {
       'mobileCp',
       'plugins',
       'workbench',
+      'customAgents',
+      'extAgents',
     ]);
     for (const name of [...Object.keys(shellProcedures), ...Object.keys(shellEvents)]) {
       expect(ns.has(name.split('.')[0]!)).toBe(true);

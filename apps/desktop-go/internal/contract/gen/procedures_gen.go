@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 604：mutation 439 / query 160 / stream 5
+// 合计 613：mutation 444 / query 164 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -165,6 +165,11 @@ var Procedures = []Procedure{
 	{Name: "conversations.setPointers", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.state", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.upsertMessage", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "customAgents.delete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "customAgents.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "customAgents.renderPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "customAgents.save", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "customAgents.templates", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "delegate.clearPin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "delegate.dispatch", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "delegate.pin", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -228,6 +233,10 @@ var Procedures = []Procedure{
 	{Name: "ext.skillToggle", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillsContext", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillsList", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "extAgents.delete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "extAgents.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "extAgents.probe", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "extAgents.save", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "fleet.archive", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "fleet.closeIdle", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "fleet.pause", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -658,6 +667,7 @@ var Events = []string{
 	"connections.changed",
 	"conversations.changed",
 	"conversations.runtimeChanged",
+	"customAgents.changed",
 	"delegate.completed",
 	"desktop.bubble",
 	"desktop.changed",
@@ -667,6 +677,7 @@ var Events = []string{
 	"desktop.reminder",
 	"desktop.summary",
 	"ext.changed",
+	"extAgents.changed",
 	"fleet.changed",
 	"gateway.changed",
 	"gateway.retrying",
@@ -886,6 +897,11 @@ var ProcConversationsRuntimeUpdateMeta = CallSpec[ConversationsRuntimeUpdateMeta
 var ProcConversationsSetPointers = CallSpec[ConversationsSetPointersInputT, ConversationsSetPointersOutputT]{Name: "conversations.setPointers"}
 var ProcConversationsState = CallSpec[ConversationsStateInputT, ConversationsStateOutputT]{Name: "conversations.state"}
 var ProcConversationsUpsertMessage = CallSpec[ConversationsUpsertMessageInputT, ConversationsUpsertMessageOutputT]{Name: "conversations.upsertMessage"}
+var ProcCustomAgentsDelete = CallSpec[CustomAgentsDeleteInputT, CustomAgentsDeleteOutputT]{Name: "customAgents.delete"}
+var ProcCustomAgentsList = CallSpec[CustomAgentsListInputT, CustomAgentsListOutputT]{Name: "customAgents.list"}
+var ProcCustomAgentsRenderPrompt = CallSpec[CustomAgentsRenderPromptInputT, CustomAgentsRenderPromptOutputT]{Name: "customAgents.renderPrompt"}
+var ProcCustomAgentsSave = CallSpec[CustomAgentsSaveInputT, CustomAgentsSaveOutputT]{Name: "customAgents.save"}
+var ProcCustomAgentsTemplates = CallSpec[CustomAgentsTemplatesInputT, CustomAgentsTemplatesOutputT]{Name: "customAgents.templates"}
 var ProcDelegateClearPin = CallSpec[DelegateClearPinInputT, DelegateClearPinOutputT]{Name: "delegate.clearPin"}
 var ProcDelegateDispatch = CallSpec[DelegateDispatchInputT, DelegateDispatchOutputT]{Name: "delegate.dispatch"}
 var ProcDelegatePin = CallSpec[DelegatePinInputT, DelegatePinOutputT]{Name: "delegate.pin"}
@@ -949,6 +965,10 @@ var ProcExtSkillSave = CallSpec[ExtSkillSaveInputT, ExtSkillSaveOutputT]{Name: "
 var ProcExtSkillToggle = CallSpec[ExtSkillToggleInputT, ExtSkillToggleOutputT]{Name: "ext.skillToggle"}
 var ProcExtSkillsContext = CallSpec[ExtSkillsContextInputT, ExtSkillsContextOutputT]{Name: "ext.skillsContext"}
 var ProcExtSkillsList = CallSpec[ExtSkillsListInputT, ExtSkillsListOutputT]{Name: "ext.skillsList"}
+var ProcExtAgentsDelete = CallSpec[ExtAgentsDeleteInputT, ExtAgentsDeleteOutputT]{Name: "extAgents.delete"}
+var ProcExtAgentsList = CallSpec[ExtAgentsListInputT, ExtAgentsListOutputT]{Name: "extAgents.list"}
+var ProcExtAgentsProbe = CallSpec[ExtAgentsProbeInputT, ExtAgentsProbeOutputT]{Name: "extAgents.probe"}
+var ProcExtAgentsSave = CallSpec[ExtAgentsSaveInputT, ExtAgentsSaveOutputT]{Name: "extAgents.save"}
 var ProcFleetArchive = CallSpec[FleetArchiveInputT, FleetArchiveOutputT]{Name: "fleet.archive"}
 var ProcFleetCloseIdle = CallSpec[FleetCloseIdleInputT, FleetCloseIdleOutputT]{Name: "fleet.closeIdle"}
 var ProcFleetPause = CallSpec[FleetPauseInputT, FleetPauseOutputT]{Name: "fleet.pause"}
@@ -1493,6 +1513,11 @@ var SpecNames = map[string]string{
 	"ProcConversationsSetPointers":         "conversations.setPointers",
 	"ProcConversationsState":               "conversations.state",
 	"ProcConversationsUpsertMessage":       "conversations.upsertMessage",
+	"ProcCustomAgentsDelete":               "customAgents.delete",
+	"ProcCustomAgentsList":                 "customAgents.list",
+	"ProcCustomAgentsRenderPrompt":         "customAgents.renderPrompt",
+	"ProcCustomAgentsSave":                 "customAgents.save",
+	"ProcCustomAgentsTemplates":            "customAgents.templates",
 	"ProcDelegateClearPin":                 "delegate.clearPin",
 	"ProcDelegateDispatch":                 "delegate.dispatch",
 	"ProcDelegatePin":                      "delegate.pin",
@@ -1556,6 +1581,10 @@ var SpecNames = map[string]string{
 	"ProcExtSkillToggle":                   "ext.skillToggle",
 	"ProcExtSkillsContext":                 "ext.skillsContext",
 	"ProcExtSkillsList":                    "ext.skillsList",
+	"ProcExtAgentsDelete":                  "extAgents.delete",
+	"ProcExtAgentsList":                    "extAgents.list",
+	"ProcExtAgentsProbe":                   "extAgents.probe",
+	"ProcExtAgentsSave":                    "extAgents.save",
 	"ProcFleetArchive":                     "fleet.archive",
 	"ProcFleetCloseIdle":                   "fleet.closeIdle",
 	"ProcFleetPause":                       "fleet.pause",
