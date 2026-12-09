@@ -28,6 +28,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/filewatch"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/media/voice"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mediahandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/providerlink"
@@ -122,6 +124,32 @@ func (a *bootstrapApp) initHandlers() {
 	gatewayRequestsRef.Store(gatewayRequests)
 	a.addCleanup(gatewayRequests.Dispose)
 	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker)
+	// file:changed lifecycle hooks: inotify on active project roots only (never $HOME).
+	fw := filewatch.New(func() []string {
+		var roots []string
+		seen := map[string]struct{}{}
+		for _, v := range projs.List() {
+			for _, r := range projs.Roots(v.ID).All() {
+				if r == "" {
+					continue
+				}
+				if _, ok := seen[r]; ok {
+					continue
+				}
+				seen[r] = struct{}{}
+				roots = append(roots, r)
+			}
+		}
+		return roots
+	}, func(ctx context.Context, event string, payload map[string]string) {
+		_ = hooks.Fire(ctx, a.bundle.Hooks, event, payload)
+	})
+	if err := fw.Start(); err != nil {
+		log.Printf("[hooks] filewatch start: %v", err)
+	} else {
+		projs.OnChange(func(string) { fw.Resync() })
+		a.addCleanup(fw.Stop)
+	}
 	a.previewResources = resourcepreview.New(a.userData)
 	a.previewResources.ProjectRoots = projectRootsOf(projs)
 	a.previewResources.OpenExternal = a.ports.OpenExternal
