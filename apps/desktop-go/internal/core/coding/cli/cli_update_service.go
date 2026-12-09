@@ -582,11 +582,12 @@ func (s *CliUpdateService) setPreferred(kind, bin string) {
 	}
 }
 
-// userBin：用户目录前缀里这个 CLI 的可执行文件（"" = 没有）
-func (s *CliUpdateService) userBin(kind string) string {
+func (s *CliUpdateService) binInDir(kind, dir string) string {
+	if dir == "" {
+		return ""
+	}
 	platform := s.effectivePlatform()
 	lib := nodepath.Lib(platform)
-	dir := NpmPrefixBinDir(UserPrefix(), platform)
 	names := append([]string{}, builtin.Binaries(kind)...)
 	if len(names) == 0 {
 		names = []string{kind}
@@ -604,6 +605,18 @@ func (s *CliUpdateService) userBin(kind string) string {
 		}
 	}
 	return ""
+}
+
+func (s *CliUpdateService) prefixBin(kind, prefix string) string {
+	if prefix == "" {
+		return ""
+	}
+	return s.binInDir(kind, NpmPrefixBinDir(prefix, s.effectivePlatform()))
+}
+
+// userBin：用户目录前缀里这个 CLI 的可执行文件（"" = 没有）
+func (s *CliUpdateService) userBin(kind string) string {
+	return s.prefixBin(kind, UserPrefix())
 }
 
 func (s *CliUpdateService) effectivePlatform() string {
@@ -1510,6 +1523,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 	var logs []string
 	ok := false
 	usedScript := false
+	usedVia := ""
 	recipes := planned.recipes
 	for i, recipe := range recipes {
 		if recipe.Via == "npm" && i != 0 {
@@ -1551,6 +1565,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 		if res.Code != nil && *res.Code == 0 {
 			if recipe.Via == "self" && expectUpgrade {
 				ForgetMissingCliBins()
+				ForgetCliBin(kind)
 				curBin := ResolveCliBinAsync(kind)
 				curVer := ""
 				if curBin != "" {
@@ -1573,6 +1588,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 				}
 			}
 			ok = true
+			usedVia = recipe.Via
 			usedScript = recipe.Via == "script"
 			break
 		}
@@ -1585,35 +1601,69 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 	log := util.UTF16Tail(strings.Join(logs, "\n"), 8000)
 	if ok {
 		ForgetMissingCliBins()
+		ForgetCliBin(kind)
 		if usedScript {
 			RememberCliDir(scriptInstallDir(platform))
 		}
 	}
-	bin := ResolveCliBinAsync(kind)
 	npmBinDir := ""
-	if bin == "" && ok {
-		prefix := ""
-		if scope == "user" {
-			prefix = UserPrefix()
-		} else {
-			prefix = s.probe.NpmPrefix()
-		}
-		if prefix != "" {
-			npmBinDir = NpmPrefixBinDir(prefix, "")
-			RememberCliDir(npmBinDir)
-			bin = ResolveCliBinAsync(kind)
-		}
-	}
-	// 用户目录安装：PATH 上可能还有更早的旧版本挡在前面，记下装好的这一份，之后探测与启动都优先用它；
-	// 改用全局安装就回到按 PATH 找
-	if ok {
-		own := ""
-		if scope == "user" {
-			own = s.userBin(kind)
-		}
+	bin := ""
+	if ok && scope == "user" {
+		own := s.userBin(kind)
 		s.setPreferred(kind, own)
 		if own != "" {
 			bin = own
+		} else {
+			bin = ResolveCliBinAsync(kind)
+		}
+	} else {
+		if ok {
+			// 切回 global 或重新通过 npm / 官方脚本安装时，先清掉旧的 user-scope 优先记录，再比对刚写入路径
+			s.setPreferred(kind, "")
+			ForgetCliBin(kind)
+		}
+		bin = ResolveCliBinAsync(kind)
+		if ok {
+			preferCandidate := func(cand string, dir string) {
+				if cand == "" {
+					return
+				}
+				if dir != "" {
+					RememberCliDir(dir)
+				}
+				if bin == "" {
+					if dir != "" {
+						npmBinDir = dir
+					}
+					s.setPreferred(kind, cand)
+					bin = cand
+					return
+				}
+				if cand != bin {
+					candVer := ReadVersionAsync(cand)
+					pathVer := ReadVersionAsync(bin)
+					if candVer != "" && (pathVer == "" || IsNewer(candVer, pathVer)) {
+						s.setPreferred(kind, cand)
+						bin = cand
+					}
+				}
+			}
+			if usedVia == "npm" {
+				if pf := s.probe.NpmPrefix(); pf != "" {
+					dir := NpmPrefixBinDir(pf, "")
+					preferCandidate(s.prefixBin(kind, pf), dir)
+				}
+			} else if usedVia == "script" {
+				dir := scriptInstallDir(platform)
+				preferCandidate(s.binInDir(kind, dir), dir)
+			} else if bin == "" {
+				if pf := s.probe.NpmPrefix(); pf != "" {
+					dir := NpmPrefixBinDir(pf, "")
+					RememberCliDir(dir)
+					npmBinDir = dir
+					bin = ResolveCliBinAsync(kind)
+				}
+			}
 		}
 	}
 	version := ""
