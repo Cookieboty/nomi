@@ -36,13 +36,12 @@ type persistedHooks struct {
 
 // Service manages persisted user hooks, plugin-contributed hooks, and event dispatch.
 type Service struct {
-	mu            sync.RWMutex
-	filePath      string
-	userHooks     map[string]HookRule
-	pluginHooks   map[string]HookRule
-	onChange      func([]HookRule)
-	wasmInvoker   WasmInvoker
-	dispatchDepth int
+	mu          sync.RWMutex
+	filePath    string
+	userHooks   map[string]HookRule
+	pluginHooks map[string]HookRule
+	onChange    func([]HookRule)
+	wasmInvoker WasmInvoker
 }
 
 // New initializes the hooks service backed by filepath.Join(userData, "hooks.json").
@@ -237,26 +236,6 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 	if !IsValidEvent(in.Event) {
 		return trace
 	}
-
-	s.mu.Lock()
-	if s.dispatchDepth > 0 {
-		s.mu.Unlock()
-		trace.Steps = append(trace.Steps, HookExecution{
-			HookID:   "system",
-			HookName: "reentrancy-guard",
-			Runtime:  RuntimeDeclarative,
-			Status:   "skipped",
-			Error:    "reentrant hooks.dispatch skipped",
-		})
-		return trace
-	}
-	s.dispatchDepth++
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.dispatchDepth--
-		s.mu.Unlock()
-	}()
 
 	s.mu.RLock()
 	rules := s.snapshotLocked()

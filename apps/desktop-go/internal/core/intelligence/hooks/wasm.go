@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -30,8 +31,9 @@ const (
 )
 
 var (
-	wasmRT   wazero.Runtime
-	wasmRTMu sync.Mutex
+	wasmRT        wazero.Runtime
+	wasmRTMu      sync.Mutex
+	wasmModuleSeq atomic.Uint64
 )
 
 func wasmRuntime(ctx context.Context) wazero.Runtime {
@@ -64,7 +66,7 @@ func runWasmModule(ctx context.Context, rule HookRule, payload map[string]string
 	}
 
 	rt := wasmRuntime(ctx)
-	modCfg := wazero.NewModuleConfig().WithName("hook-" + rule.ID)
+	modCfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("hook-%s-%d", rule.ID, wasmModuleSeq.Add(1)))
 	compiled, err := rt.CompileModule(ctx, raw)
 	if err != nil {
 		return "", fmt.Errorf("compile wasm: %w", err)

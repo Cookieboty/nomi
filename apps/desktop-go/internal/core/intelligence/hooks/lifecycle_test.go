@@ -7,40 +7,50 @@ import (
 	"testing"
 )
 
-func TestDispatchReentrancyGuard(t *testing.T) {
+func TestDispatchConcurrentCallsBothRun(t *testing.T) {
 	svc := New(t.TempDir(), nil)
 	_, err := svc.Save(HookRule{
-		ID:       "nested",
-		Name:     "Nested",
+		ID:       "parallel",
+		Name:     "Parallel",
 		Enabled:  true,
 		Event:    "llm:beforeRequest",
 		Runtime:  RuntimeDeclarative,
 		Priority: 1,
 		Action:   ActionLog,
-		Value:    "outer",
+		Value:    "ran",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.mu.Lock()
-	svc.dispatchDepth = 1
-	svc.mu.Unlock()
-	trace := svc.Dispatch(context.Background(), DispatchInput{Event: "llm:beforeRequest", Payload: map[string]string{"text": "x"}})
-	if len(trace.Steps) != 1 || trace.Steps[0].Status != "skipped" {
-		t.Fatalf("expected reentrancy skip, got %+v", trace)
+	const n = 8
+	errs := make(chan string, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			trace := svc.Dispatch(context.Background(), DispatchInput{Event: "llm:beforeRequest", Payload: map[string]string{"text": "x"}})
+			if len(trace.Steps) != 1 || trace.Steps[0].Status == "skipped" {
+				errs <- fmt.Sprintf("unexpected trace: %+v", trace)
+				return
+			}
+			errs <- ""
+		}()
+	}
+	for i := 0; i < n; i++ {
+		if msg := <-errs; msg != "" {
+			t.Fatal(msg)
+		}
 	}
 }
 
 func TestFireBeforeBlocks(t *testing.T) {
 	svc := New(t.TempDir(), nil)
 	_, err := svc.Save(HookRule{
-		ID:       "block-llm",
-		Name:     "Block LLM",
-		Enabled:  true,
-		Event:    "llm:beforeRequest",
-		Runtime:  RuntimeDeclarative,
-		Action:   ActionBlock,
-		Value:    "nope",
+		ID:      "block-llm",
+		Name:    "Block LLM",
+		Enabled: true,
+		Event:   "llm:beforeRequest",
+		Runtime: RuntimeDeclarative,
+		Action:  ActionBlock,
+		Value:   "nope",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -55,13 +65,13 @@ func TestFireScheduleAndToolEvents(t *testing.T) {
 	svc := New(t.TempDir(), nil)
 	for i, ev := range []string{"schedule:tick", "tool:beforeCall", "tool:afterCall", "mascot:moodChanged", "llm:afterResponse"} {
 		_, err := svc.Save(HookRule{
-			ID:       fmt.Sprintf("hook-%d", i),
-			Name:     ev,
-			Enabled:  true,
-			Event:    ev,
-			Runtime:  RuntimeDeclarative,
-			Action:   ActionLog,
-			Value:    "ok",
+			ID:      fmt.Sprintf("hook-%d", i),
+			Name:    ev,
+			Enabled: true,
+			Event:   ev,
+			Runtime: RuntimeDeclarative,
+			Action:  ActionLog,
+			Value:   "ok",
 		})
 		if err != nil {
 			t.Fatalf("save %s: %v", ev, err)
