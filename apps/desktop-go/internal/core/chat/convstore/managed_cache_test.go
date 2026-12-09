@@ -182,7 +182,8 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 		t.Fatalf("expected 3 cached summaries after parallel scan, got %d", len(cold.managedCache))
 	}
 
-	// ManagedLease.Commit 后原 Store 的 managedCache 应原地保持最新而非删除
+	// ManagedLease.Commit 后写入路径必须删掉 managedCache：同 size+mtime 覆盖写时指纹可能不变，
+	// 若把摘要留在 cache 里，State() 会藏住外部篡改的托管权威损坏。
 	lease, err := cold.OpenManaged("doc-2")
 	if err != nil {
 		t.Fatal(err)
@@ -195,8 +196,8 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 	if err := sess.Select(diskTarget(&diskFakeRuntime{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := cold.managedCache[cold.managedPath("doc-2")]; !ok {
-		t.Fatal("expected Commit to update managedCache in place")
+	if _, ok := cold.managedCache[cold.managedPath("doc-2")]; ok {
+		t.Fatal("expected Commit to invalidate managedCache entry")
 	}
 
 	// 任意篡改托管文档正文字节，冷启动扫描必须隔离损坏会话而不拖垮其他正常会话，ReadManaged 仍拦截 ErrManagedCorrupt
@@ -331,5 +332,76 @@ func TestStateSingleflightAndNonBlockingScan(t *testing.T) {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestDamagedManagedLoggedOncePerFingerprint(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+	mustPut(t, s, `{"id":"c1","name":"C1"}`, msgs(`{"id":"u1","role":"user","content":"hi"}`))
+	if _, err := s.AdoptManaged("c1"); err != nil {
+		t.Fatal(err)
+	}
+	path := s.managedPath("c1")
+	validBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 同一指纹坏文件多次调用 State()，仅记录一次指纹
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp1, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed")
+	}
+	key1 := damagedFingerprintKey(fp1, true, nil)
+	for i := 0; i < 3; i++ {
+		st, err := s.State()
+		if err != nil {
+			t.Fatalf("State failed on broken file: %v", err)
+		}
+		if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c1" {
+			t.Fatalf("expected c1 in CorruptManaged, got %+v", st.CorruptManaged)
+		}
+	}
+	if len(s.damagedLogged) != 1 || s.damagedLogged[path] != key1 {
+		t.Fatalf("expected damagedLogged[%q]=%q, got %+v", path, key1, s.damagedLogged)
+	}
+
+	// 2. 坏文件指纹变化时更新记录，便于观测持续损坏
+	if err := os.WriteFile(path, []byte("{broken-different-size"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp2, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed after rewrite")
+	}
+	key2 := damagedFingerprintKey(fp2, true, nil)
+	if key2 == key1 {
+		t.Fatalf("expected fingerprint to change after size change: %s", key2)
+	}
+	if _, err := s.State(); err != nil {
+		t.Fatalf("State failed on rewritten broken file: %v", err)
+	}
+	if s.damagedLogged[path] != key2 {
+		t.Fatalf("expected updated damagedLogged key %q, got %q", key2, s.damagedLogged[path])
+	}
+
+	// 3. 文件恢复合法后清理 damagedLogged 记录
+	if err := os.WriteFile(path, validBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.State()
+	if err != nil {
+		t.Fatalf("State failed after restore: %v", err)
+	}
+	if len(st.CorruptManaged) != 0 {
+		t.Fatalf("expected no CorruptManaged after restore, got %+v", st.CorruptManaged)
+	}
+	if _, exists := s.damagedLogged[path]; exists {
+		t.Fatalf("expected damagedLogged entry cleared after restore, got %+v", s.damagedLogged)
 	}
 }

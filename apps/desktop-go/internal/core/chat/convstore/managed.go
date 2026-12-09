@@ -240,24 +240,17 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 	}
 	if err = atomicManaged(path, b, l.ops); err != nil {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
+		l.store.invalidateManagedSummaryCacheLocked(path)
 		return err
 	}
+	l.store.invalidateManagedSummaryCacheLocked(path)
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
 	}
 	return nil
 }
@@ -349,24 +342,17 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 	}
 	if err = atomicManaged(path, docBytes, l.ops); err != nil {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
+		l.store.invalidateManagedSummaryCacheLocked(path)
 		return err
 	}
+	l.store.invalidateManagedSummaryCacheLocked(path)
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
 	}
 	return nil
 }
@@ -474,24 +460,17 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 	}
 	if err = atomicManaged(path, docBytes, l.ops); err != nil {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
+		l.store.invalidateManagedSummaryCacheLocked(path)
 		return err
 	}
+	l.store.invalidateManagedSummaryCacheLocked(path)
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-			l.store.persistSummaryCacheLocked()
-		}
 	}
 	return nil
 }
