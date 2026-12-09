@@ -50,6 +50,8 @@ export interface NewChatMenuProps {
   project?: { chosen: string | undefined; set: (projectId: string) => void };
   importProjectId?: string;
   onImported?: () => void;
+  /** 导入会话（ZIP）：统一交给调用方处理（CLI 归档要建同端点标签）；不传则走内置的 Nomi 导入 */
+  onImportArchive?: (projectId?: string | null) => void | Promise<void>;
   onPick: (b: ConversationBackend) => void;
   presets?: readonly RunnerPreset[];
   gateway?: GatewayState | null;
@@ -76,6 +78,7 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
   presets,
   gateway,
   onPickPreset,
+  onImportArchive,
   customization,
   testId = 'new-chat-menu',
   itemTestId = (b) => `new-chat-${b}`,
@@ -321,6 +324,12 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               className={styles.item}
               data-testid="import-conversation-archive"
               onClick={async () => {
+                const projectId = importProjectId ?? project?.chosen;
+                if (onImportArchive) {
+                  void onImportArchive(projectId ?? null);
+                  onImported?.();
+                  return;
+                }
                 try {
                   const result = await api.conversations.importArchive({
                     projectId: importProjectId ?? project?.chosen,

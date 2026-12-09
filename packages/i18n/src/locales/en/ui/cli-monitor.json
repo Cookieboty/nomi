@@ -357,6 +357,8 @@
   "ui.attachments.full-zip": "Full archive (.zip)",
   "ui.attachments.full-zip-desc": "All chat records, original images and files. Contains private data; missing resources fail export.",
   "ui.attachments.import-archive": "Import conversation (ZIP)",
+  "ui.attachments.import-archive-done": "Conversation imported",
+  "ui.attachments.import-archive-cli-done": "Conversation imported and attached to a new session on the same endpoint (the original sessionId does not travel with the archive)",
   "ui.attachments.zip-only": "Only ZIP files can be imported",
   "ui.attachments.cleanup-pending": "Resource cleanup is pending for {0} conversations.",
   "ui.attachments.retry-cleanup": "Retry cleanup",

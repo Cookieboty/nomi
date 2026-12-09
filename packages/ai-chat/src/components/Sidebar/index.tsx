@@ -20,6 +20,7 @@ import { useCliTabSync } from '../../hooks/useCliTabSync';
 import { useConversationListView } from '../../hooks/useConversationListView';
 import { useNewProject } from '../../hooks/useNewProject';
 import { useSwarmIndex, useSwarmJoinables, useSwarmUnreadInboxCounts } from '../../hooks/useSwarm';
+import { hasTransport } from '../../services/api';
 import { cliUpdateClient } from '../../services/cliUpdateClient';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -27,6 +28,10 @@ import {
 } from '../../services/conversationStore';
 import { MAIN_TAB_ID, harnessClient, type HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import {
+  importConversationArchive,
+  importedConversationNotice,
+} from '../../services/importConversation';
 import { projectTitle, useProjects, type Project } from '../../services/projects';
 import { formatCombo, useShortcutBindings } from '../../services/shortcuts';
 import { type ConversationBackend } from '../../types/chat';
@@ -47,6 +52,7 @@ import {
 } from './agentStrip';
 import { ConversationCleanupNotice } from './ConversationCleanupNotice';
 import { SIDEBAR_ICONS } from './icons';
+import { ImportConversationButton } from './ImportConversationButton';
 import styles from './index.module.css';
 import { sameMetaList } from './listEquality';
 import { NewChatButton } from './NewChatButton';
@@ -592,6 +598,38 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     setNewMenu((v) => !v);
   };
 
+  // 导入会话（ZIP）：Agents / CLI 两种模式同一个按钮。CLI 归档会建一个同端点的标签接上历史，
+  // 导完直接打开这条会话（落在对应端点视图）。
+  const [importing, setImporting] = useState(false);
+  const handleImportArchive = useCallback(
+    async (projectId?: string | null) => {
+      if (importing) return;
+      const store = ipc?.conversationStore?.();
+      if (!store) return;
+      setImporting(true);
+      try {
+        const result = await importConversationArchive({
+          store,
+          projectId: projectId === undefined ? (ws.chosen ?? null) : projectId,
+        });
+        ws.reset();
+        if (!result) return;
+        refresh();
+        void open(result.id);
+        const notice = importedConversationNotice(result);
+        if (notice) onNotice?.(notice);
+      } catch (error) {
+        onNotice?.(
+          `${t('ui.attachments.import-archive')}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        setImporting(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ws 每次渲染都是新对象，只取其中的值
+    [importing, ipc, ws.chosen, open, refresh, onNotice],
+  );
+
   const cliMissing = (b: ConversationBackend) => b !== 'nomi' && !bins[b];
 
   const openHistory = useCallback(
@@ -649,6 +687,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       project={ws}
       onPick={(b) => void createFor(b)}
       onPickPreset={(p) => void createFor(p.cli, undefined, p)}
+      onImportArchive={(projectId) => void handleImportArchive(projectId)}
     />
   );
 
@@ -753,8 +792,15 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           aria-hidden={panelP.closing || undefined}
         >
           <ConversationCleanupNotice />
-          {/* 顶行：新对话在左，搜索在右；整理与新建项目在「项目」标题右侧 */}
+          {/* 顶行：导入 + 新对话在左，搜索在右；整理与新建项目在「项目」标题右侧 */}
           <div className={styles.top}>
+            {hasTransport() && (
+              <ImportConversationButton
+                label={t('ui.attachments.import-archive')}
+                busy={importing}
+                onClick={() => void handleImportArchive()}
+              />
+            )}
             {newBtn}
             <button
               type="button"
@@ -882,6 +928,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 bins={bins}
                 onProjectPeek={handleProjectPeek}
                 onHideProjectPeek={hideProjectPeek}
+                onImportArchive={(projectId) => void handleImportArchive(projectId)}
                 listLabel={t('ui.chat-settings.chats')}
                 listOpen={listOpen}
                 onToggleList={() => setWorkspaceCollapsed(SECTION_WORKSPACES, listOpen)}

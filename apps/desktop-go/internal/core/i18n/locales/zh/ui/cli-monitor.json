@@ -357,6 +357,8 @@
   "ui.attachments.full-zip": "全量归档 (.zip)",
   "ui.attachments.full-zip-desc": "完整聊天记录、图片和文件原件；包含隐私资料，缺失资源时导出失败",
   "ui.attachments.import-archive": "导入会话（ZIP）",
+  "ui.attachments.import-archive-done": "已导入会话",
+  "ui.attachments.import-archive-cli-done": "已导入会话，并接到同端点的新会话上（原 sessionId 不随归档走，后续消息在该端点新开一轮）",
   "ui.attachments.zip-only": "仅支持导入 ZIP 文件",
   "ui.attachments.cleanup-pending": "{0} 个会话的资源尚未清理完。",
   "ui.attachments.retry-cleanup": "重试清理",

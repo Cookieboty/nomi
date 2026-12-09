@@ -177,6 +177,8 @@ export const ProjectGroups: React.FC<{
   onProjectPeek?: (projectId: string, el: HTMLElement | null) => void;
   /** 立即收起项目悬停卡片（如点击编辑或打开新建菜单时） */
   onHideProjectPeek?: () => void;
+  /** 导入会话（ZIP）：项目内新建菜单里的导入项也走同一个入口 */
+  onImportArchive?: (projectId?: string | null) => void;
 }> = ({
   groups,
   rest,
@@ -191,6 +193,7 @@ export const ProjectGroups: React.FC<{
   bins,
   onProjectPeek,
   onHideProjectPeek,
+  onImportArchive,
 }) => {
   useLocale();
   // 「展开显示」每次多显示一页，只在本次打开期间记住；折叠状态才持久化
@@ -352,6 +355,7 @@ export const ProjectGroups: React.FC<{
             lastBackend={newMenuP.value.group.items[0]?.backend}
             importProjectId={newMenuP.value.group.project.id}
             onImported={() => setNewFor(null)}
+            onImportArchive={onImportArchive}
             testId="workspace-new-chat-menu"
             presets={presets}
             gateway={gateway}

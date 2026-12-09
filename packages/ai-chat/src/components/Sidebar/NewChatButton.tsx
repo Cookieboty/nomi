@@ -25,6 +25,8 @@ interface NewChatButtonProps {
   project: React.ComponentProps<typeof NewChatMenu>['project'];
   onPick: (backend: ConversationBackend) => void;
   onPickPreset?: (preset: RunnerPreset) => void;
+  /** 菜单里的「导入会话」：交给侧栏统一处理（CLI 归档要接同端点标签） */
+  onImportArchive?: (projectId?: string | null) => void;
 }
 
 /** 顶行左侧的「新对话」按钮与它的后端选择菜单 */
@@ -41,6 +43,7 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
   project,
   onPick,
   onPickPreset,
+  onImportArchive,
 }) => {
   const presets = useDelegatePresets(!!menuP.value);
   const gateway = useGatewayState();
@@ -73,6 +76,7 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
             presets={presets}
             gateway={gateway}
             onPickPreset={onPickPreset}
+            onImportArchive={onImportArchive}
             customization={menuPrefs}
           />
         </AnchoredPopover>
