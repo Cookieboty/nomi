@@ -332,9 +332,12 @@ export const TitleBarTitle: React.FC<{
       </span>
     );
   }
-  return (
-    <span className="app-titlebar-session" data-testid="titlebar-page">
-      {t(PAGE_TITLE[page])}
-    </span>
-  );
+  if (page === 'tasks' || page === 'assets' || page === 'fleet') {
+    return (
+      <span className="app-titlebar-session" data-testid="titlebar-page">
+        {t(PAGE_TITLE[page])}
+      </span>
+    );
+  }
+  return <SessionTitle onFork={onFork} onExport={onExport} />;
 };
