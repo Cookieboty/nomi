@@ -3169,8 +3169,6 @@ export type TranslationKey =
   | 'ui.mascot-theme.island-size-description'
   | 'ui.mascot-theme.island-size-large'
   | 'ui.mascot-theme.island-size-small'
-  | 'ui.mascot-theme.startup-animation-label'
-  | 'ui.mascot-theme.startup-animation-skip'
   | 'ui.mascot-theme.theme-obsidian'
   | 'ui.mascot-theme.theme-obsidian-desc'
   | 'ui.mascot-theme.theme-charcoal'

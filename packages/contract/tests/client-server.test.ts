@@ -750,4 +750,17 @@ describe('event surfaces', () => {
     await sleep(5);
     expect(seen.chat).not.toHaveBeenCalled();
   });
+
+  it('aborts waiting on auto-handshake when call signal is aborted', async () => {
+    const c = defineContract({
+      version: { major: 1, minor: 0 },
+      procedures: { ping: { kind: 'query', input: z.void(), output: z.string() } },
+    });
+    const hanging = fakeHandshakeTransport();
+    const api = createClient(c, hanging.transport, { handshake: 'auto' });
+    const ac = new AbortController();
+    const p = api.ping(undefined, { signal: ac.signal });
+    ac.abort();
+    await expect(p).rejects.toMatchObject({ code: 'ABORTED' });
+  });
 });

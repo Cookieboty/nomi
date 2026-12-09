@@ -14,7 +14,12 @@
  * 视图里只有本文件决定走哪条传输（判定收口在 `@nomi-ai/ai-sdk-client` 的 hostTransport，两个窗口共用）。
  */
 
-import { createAppClient, installGoHostTransport, type AppClient } from '@nomi-ai/ai-sdk-client';
+import {
+  createAppClient,
+  installGoHostTransport,
+  waitGoHostTransportOpen,
+  type AppClient,
+} from '@nomi-ai/ai-sdk-client';
 import { setLeanValidation } from '@nomi-ai/contract';
 import {
   APP_HIGH_FREQUENCY_EVENTS,
@@ -48,6 +53,12 @@ export function isGoHost(): boolean {
 /** 有没有可用的契约传输（浏览器预览 / 测试里为 false） */
 export function hasTransport(): boolean {
   return goHostTransport;
+}
+
+/** 启动或点击重试时，若宿主 WebSocket 已断开或正在重连，尝试拉活并短暂等待连接就绪 */
+export async function recoverHostTransport(timeoutMs = 3000): Promise<boolean> {
+  if (!goHostTransport) return false;
+  return waitGoHostTransportOpen(timeoutMs);
 }
 
 /**

@@ -136,7 +136,12 @@ func (s *Store) PurgeDeleted(id string) error {
 			return err
 		}
 	}
-	delete(s.managedCache, s.managedPath(id))
+	if s.managedCache != nil {
+		if _, ok := s.managedCache[s.managedPath(id)]; ok {
+			delete(s.managedCache, s.managedPath(id))
+			s.persistSummaryCacheLocked()
+		}
+	}
 	return nil
 }
 func (s *Store) FinishDelete(id string) error {

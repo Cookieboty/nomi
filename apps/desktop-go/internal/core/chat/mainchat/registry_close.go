@@ -116,7 +116,13 @@ func (r *Registry) Release(id string) error {
 func (r *Registry) Delete(id string) error {
 	a, err := r.get(id)
 	if err != nil {
-		if errors.Is(err, convstore.ErrDeleted) || errors.Is(err, convstore.ErrNotFound) {
+		if errors.Is(err, convstore.ErrDeleted) || errors.Is(err, convstore.ErrNotFound) || errors.Is(err, convstore.ErrManagedCorrupt) {
+			r.mu.Lock()
+			delete(r.autoTitles, id)
+			delete(r.titleGens, id)
+			delete(r.configs, id)
+			r.mu.Unlock()
+			r.cancelTitleLookup(id)
 			return r.Release(id)
 		}
 		return err

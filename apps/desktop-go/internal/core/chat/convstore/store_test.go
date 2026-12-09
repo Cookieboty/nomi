@@ -515,6 +515,27 @@ func TestDeleteRetriesAfterIndexWriteFailure(t *testing.T) {
 	}
 }
 
+func TestRebuildFromMessagesSkipsUnreadableFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory as file")
+	}
+	ud := t.TempDir()
+	dir := filepath.Join(ud, Dir)
+	s := New(ud)
+	mustPut(t, s, `{"id":"good","name":"Good"}`, msgs(`{"id":"1","role":"user","content":"kept","timestamp":100}`))
+	// 放一个名为 unreadable.jsonl 的目录，模拟单个消息文件不可读
+	if err := os.MkdirAll(filepath.Join(dir, messagesDir, "unreadable.jsonl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, indexFile)); err != nil {
+		t.Fatal(err)
+	}
+	st := stateOf(t, New(ud))
+	if len(st.Conversations) != 1 || metaID(st.Conversations[0]) != "good" {
+		t.Fatalf("rebuild failed to skip unreadable file: %+v", st.Conversations)
+	}
+}
+
 // 索引已经写成、删消息文件失败：重试补删残留的消息文件
 func TestDeleteRetryRemovesLeftoverMessages(t *testing.T) {
 	ud := t.TempDir()

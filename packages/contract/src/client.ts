@@ -121,6 +121,25 @@ function isServerInfo(v: unknown): v is ServerInfo {
   );
 }
 
+function raceWithSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(abortedError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortedError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 export function createClient<C extends AnyContract>(
   contract: C,
   transport: ClientTransport,
@@ -192,7 +211,7 @@ export function createClient<C extends AnyContract>(
     noteDeprecated(name, def);
     if (opts?.signal?.aborted) throw abortedError();
     const payload = validateInput ? await check(def.input, input, 'BAD_INPUT', 'input') : input;
-    await ready();
+    await raceWithSignal(ready(), opts?.signal);
     if (opts?.signal?.aborted) throw abortedError();
     const out = await transport.call(name, payload, opts);
     if (!validateOutput || def.kind === 'stream') return out;

@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,13 +104,20 @@ type indexDoc struct {
 
 // State 是 conversations.state 的返回值
 type State struct {
-	Conversations []json.RawMessage `json:"conversations"`
-	Managed       []string          `json:"managed,omitempty"`
-	Previews      map[string]string `json:"previews"`
-	Counts        map[string]int    `json:"counts"`
-	Current       string            `json:"current,omitempty"`
-	LastNomi      string            `json:"lastNomi,omitempty"`
-	Migrated      bool              `json:"migrated"`
+	Conversations  []json.RawMessage `json:"conversations"`
+	Managed        []string          `json:"managed,omitempty"`
+	CorruptManaged []string          `json:"corruptManaged,omitempty"`
+	Previews       map[string]string `json:"previews"`
+	Counts         map[string]int    `json:"counts"`
+	Current        string            `json:"current,omitempty"`
+	LastNomi       string            `json:"lastNomi,omitempty"`
+	Migrated       bool              `json:"migrated"`
+}
+
+type stateCall struct {
+	done chan struct{}
+	st   State
+	err  error
 }
 
 // Store：并发安全（一把锁，所有文件操作在锁内做）
@@ -120,12 +128,16 @@ type Store struct {
 	dir        string
 	now        func() time.Time
 
-	mu           sync.Mutex
-	loaded       bool
-	doc          indexDoc
-	pos          map[string]int // id → doc.Conversations 下标
-	previews     map[string]string
-	managedCache map[string]managedSummary // managedPath → 投影摘要缓存（受 lockStore 保护）
+	stateFlightMu sync.Mutex
+	stateFlight   *stateCall
+
+	mu                 sync.Mutex
+	loaded             bool
+	doc                indexDoc
+	pos                map[string]int // id → doc.Conversations 下标
+	previews           map[string]string
+	managedCache       map[string]managedSummary // managedPath → 投影摘要缓存（受 s.mu 保护）
+	summaryCacheLoaded bool
 	// writeFile：索引的原子写（测试里换成会失败的）
 	writeFile func(path string, b []byte) error
 }
@@ -255,7 +267,8 @@ func (s *Store) rebuildFromMessages() (int, error) {
 		files++
 		msgs, err := readLines(s.msgPath(id))
 		if err != nil {
-			return 0, err
+			log.Printf("[convstore] skipping unreadable messages file %s during rebuild: %v", id, err)
+			continue
 		}
 		if len(msgs) == 0 {
 			continue
@@ -409,14 +422,70 @@ func (s *Store) setPreview(id string, p *string) bool {
 	return true
 }
 
-// State：索引快照（元信息、预览、条数、指针）
+func cloneState(in State) State {
+	out := State{
+		Conversations: make([]json.RawMessage, len(in.Conversations)),
+		Previews:      make(map[string]string, len(in.Previews)),
+		Counts:        make(map[string]int, len(in.Counts)),
+		Current:       in.Current,
+		LastNomi:      in.LastNomi,
+		Migrated:      in.Migrated,
+	}
+	for i, c := range in.Conversations {
+		out.Conversations[i] = append(json.RawMessage(nil), c...)
+	}
+	if len(in.Managed) > 0 {
+		out.Managed = append([]string(nil), in.Managed...)
+	}
+	if len(in.CorruptManaged) > 0 {
+		out.CorruptManaged = append([]string(nil), in.CorruptManaged...)
+	}
+	for k, v := range in.Previews {
+		out.Previews[k] = v
+	}
+	for k, v := range in.Counts {
+		out.Counts[k] = v
+	}
+	return out
+}
+
+// State：索引快照（元信息、预览、条数、指针）。并发到达的请求复用同一次在途读取。
 func (s *Store) State() (State, error) {
+	s.stateFlightMu.Lock()
+	if c := s.stateFlight; c != nil {
+		s.stateFlightMu.Unlock()
+		<-c.done
+		if c.err != nil {
+			return State{}, c.err
+		}
+		return cloneState(c.st), nil
+	}
+	c := &stateCall{done: make(chan struct{})}
+	s.stateFlight = c
+	s.stateFlightMu.Unlock()
+
+	st, err := s.stateOnce()
+	c.st, c.err = st, err
+
+	s.stateFlightMu.Lock()
+	if s.stateFlight == c {
+		s.stateFlight = nil
+	}
+	s.stateFlightMu.Unlock()
+	close(c.done)
+	if err != nil {
+		return State{}, err
+	}
+	return cloneState(st), nil
+}
+
+func (s *Store) stateOnce() (State, error) {
 	done, lockErr := s.lockStore()
 	if lockErr != nil {
 		return State{}, lockErr
 	}
-	defer done()
 	if err := s.load(); err != nil {
+		done()
 		return State{}, err
 	}
 	st := State{
@@ -430,10 +499,10 @@ func (s *Store) State() (State, error) {
 	for _, e := range s.doc.Conversations {
 		id := metaID(e.Meta)
 		if err := s.notDeleted(id); err != nil {
-			if errors.Is(err, ErrDeleted) {
-				continue
+			if !errors.Is(err, ErrDeleted) {
+				log.Printf("[convstore] skipping conversation %s due to deletion check error: %v", id, err)
 			}
-			return State{}, err
+			continue
 		}
 		st.Conversations = append(st.Conversations, append(json.RawMessage(nil), e.Meta...))
 		st.Counts[id] = e.Count
@@ -441,9 +510,26 @@ func (s *Store) State() (State, error) {
 			st.Previews[id] = p
 		}
 	}
-	if err := s.overlayManaged(&st); err != nil {
-		return State{}, err
+	plan, err := s.prepareManagedOverlayLocked()
+	// 若全部命中内存/磁盘缓存（或无托管目录），在锁内直接合并并立即返回。
+	if err != nil || plan == nil || len(plan.missIdx) == 0 {
+		if err == nil && plan != nil {
+			s.applyManagedOverlayLocked(&st, plan)
+		}
+		done()
+		if err != nil {
+			return State{}, err
+		}
+		return st, nil
 	}
+	// 存在未命中文件时立刻释放 .writer.lock 与 s.mu，在锁外并发读盘校验。
+	done()
+
+	s.scanManagedSlots(plan)
+
+	s.mu.Lock()
+	s.applyManagedOverlayLocked(&st, plan)
+	s.mu.Unlock()
 	return st, nil
 }
 

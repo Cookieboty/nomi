@@ -242,11 +242,13 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
 	if l.store.managedCache != nil {
 		delete(l.store.managedCache, path)
+		l.store.persistSummaryCacheLocked()
 	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
@@ -348,11 +350,13 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
 	if l.store.managedCache != nil {
 		delete(l.store.managedCache, path)
+		l.store.persistSummaryCacheLocked()
 	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
@@ -470,11 +474,13 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
 	if l.store.managedCache != nil {
 		delete(l.store.managedCache, path)
+		l.store.persistSummaryCacheLocked()
 	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {

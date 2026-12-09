@@ -64,7 +64,6 @@ import { startupClient, type StartupView } from '../../services/startupClient';
 import { requestOpenFleet } from '../../services/workbenchNav';
 import { isImeComposing } from '../../utils/keyboard';
 import { BrandLockup } from '../BrandIntro/BrandLockup';
-import { introActive, introHolding, startupBrandIntro, useBrandIntro } from '../BrandIntro/state';
 import { DISPATCH_CLIS } from '../DispatchCli';
 import { EndpointIcon } from '../EndpointIcon';
 import { useCliInstall } from '../ModelsPage/useCliInstall';
@@ -280,12 +279,6 @@ const prefersReducedMotion = (): boolean =>
 
 export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ onDone }) => {
   useLocale();
-  const intro = useBrandIntro();
-  const introBrandRef = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    startupBrandIntro.setTarget(introBrandRef.current);
-    return () => startupBrandIntro.setTarget(null);
-  }, []);
   const [i, setI] = useState(0);
   const [navI, setNavI] = useState(0);
   const [dir, setDir] = useState<'next' | 'prev'>('next');
@@ -842,12 +835,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
   const isMac =
     typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
   return (
-    <div
-      className={styles.overlay}
-      data-testid="onboarding"
-      data-step={step}
-      data-brand-intro={introActive(intro.phase) || undefined}
-    >
+    <div className={styles.overlay} data-testid="onboarding" data-step={step}>
       <div
         ref={cardRef}
         className={styles.card}
@@ -862,7 +850,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
         <header className={styles.topBar}>
           <div className={styles.topLeft}>
             <span className={styles.brand}>
-              <BrandLockup ref={introBrandRef} />
+              <BrandLockup />
             </span>
           </div>
           <nav className={styles.railNav}>
@@ -917,27 +905,25 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
           </div>
         </header>
         <div className={styles.scroll} ref={scrollRef}>
-          {!introHolding(intro.phase) && (
-            <div
-              className={styles.step}
-              key={step}
-              data-dir={dir}
-              data-phase={phase}
-              data-testid={`onboarding-step-${step}`}
-            >
-              <div className={styles.hero}>
-                <div className={styles.heroBadge} aria-hidden>
-                  <span className={styles.heroBadgeDot} />
-                  <span>{`0${i + 1} / 0${STEPS.length}`}</span>
-                </div>
-                <h1 id="onb-title" className={styles.title} tabIndex={-1}>
-                  {STEP_TITLE[step]()}
-                </h1>
-                <p className={styles.intro}>{STEP_INTRO[step]()}</p>
+          <div
+            className={styles.step}
+            key={step}
+            data-dir={dir}
+            data-phase={phase}
+            data-testid={`onboarding-step-${step}`}
+          >
+            <div className={styles.hero}>
+              <div className={styles.heroBadge} aria-hidden>
+                <span className={styles.heroBadgeDot} />
+                <span>{`0${i + 1} / 0${STEPS.length}`}</span>
               </div>
-              <div className={styles.body}>{body}</div>
+              <h1 id="onb-title" className={styles.title} tabIndex={-1}>
+                {STEP_TITLE[step]()}
+              </h1>
+              <p className={styles.intro}>{STEP_INTRO[step]()}</p>
             </div>
-          )}
+            <div className={styles.body}>{body}</div>
+          </div>
         </div>
         <footer className={styles.foot}>
           <div className={styles.footInner}>
