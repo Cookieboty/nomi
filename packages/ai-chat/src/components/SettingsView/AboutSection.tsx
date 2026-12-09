@@ -27,6 +27,7 @@ import { confirmDialog } from '../ConfirmDialog';
 import styles from './AboutSection.module.css';
 import { NomiMark } from './NomiMark';
 import {
+  formatUpdateTransferDetails,
   statusLabel,
   updatesApi,
   UpdatePrefsModal,
@@ -83,8 +84,17 @@ export const AboutSection: React.FC = () => {
   const [starHidden, setStarHidden] = useState(readStarDismissed);
   const u = updatesApi();
   const s = state;
-  const canCheck = !!u && !busy && !!s && s.status !== 'checking' && s.status !== 'downloading';
+  const canCheck =
+    !!u &&
+    !busy &&
+    !!s &&
+    s.status !== 'checking' &&
+    s.status !== 'downloading' &&
+    s.status !== 'installing';
   const canInstall = !!u && !busy && s?.status === 'downloaded';
+  const showProgress = s?.status === 'downloading' || s?.status === 'installing';
+  const pct = Math.max(0, Math.min(100, Math.round(s?.percent ?? 0)));
+  const transfer = s ? formatUpdateTransferDetails(s) : { sizeText: null, speedEtaText: null };
 
   const install = async () => {
     const ok = await confirmDialog({
@@ -155,16 +165,38 @@ export const AboutSection: React.FC = () => {
             )}
           </div>
         </div>
-        {s?.status === 'downloading' && (
-          <div
-            className={styles.bar}
-            role="progressbar"
-            aria-valuenow={Math.round(s.percent ?? 0)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            data-testid="updates-progress"
-          >
-            <div className={styles.barFill} style={{ width: `${s.percent ?? 0}%` }} />
+        {showProgress && s && (
+          <div className={styles.progressPanel} data-testid="updates-progress-panel">
+            <div className={styles.progressHeader}>
+              <span className={styles.progressStage}>{statusLabel(s)}</span>
+              <strong className={styles.progressPct} data-testid="updates-percent">
+                {pct}%
+              </strong>
+            </div>
+            <div
+              className={styles.bar}
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              data-testid="updates-progress"
+            >
+              <div
+                className={[
+                  styles.barFill,
+                  s.status === 'installing' || pct === 0 ? styles.barAnimated : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            {s.status === 'downloading' && (transfer.sizeText || transfer.speedEtaText) ? (
+              <div className={styles.progressMeta}>
+                <span data-testid="updates-transfer-size">{transfer.sizeText ?? ''}</span>
+                <span data-testid="updates-transfer-speed">{transfer.speedEtaText ?? ''}</span>
+              </div>
+            ) : null}
           </div>
         )}
         <div className={styles.links}>

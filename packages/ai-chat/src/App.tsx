@@ -658,8 +658,11 @@ const AiChatContent: React.FC = () => {
               trailing={
                 titleBar ? (
                   <>
-                    {/* 更新已下载好：在标题栏提示「重启更新」 */}
-                    <RestartUpdateButton placement="titlebar" />
+                    {/* 更新下载/安装/就绪：在标题栏提示进度与「重启更新」 */}
+                    <RestartUpdateButton
+                      placement="titlebar"
+                      onOpenAbout={() => panels.openSettings('about')}
+                    />
                     {!mainHidden && titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
                   </>
                 ) : undefined

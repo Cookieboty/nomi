@@ -620,6 +620,7 @@ export const Onboarding: React.FC<{ onDone: (skipped: boolean) => void }> = ({ o
                   );
                 })}
               </ul>
+              {cli.progress}
               {cliError && (
                 <p className={styles.error} role="alert">
                   {cliError}

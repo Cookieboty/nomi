@@ -1,0 +1,47 @@
+/* CLI 后台安装不定进度条：高对比度轨道 + 流动填充条，供 useCliInstall 与 ComputerSection 共用 */
+.wrap {
+  margin-top: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-sunken);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1-5);
+}
+.label {
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+}
+.track {
+  position: relative;
+  height: 8px;
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-prism-track);
+  overflow: hidden;
+}
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
+  box-shadow: var(--cd-prism-glow);
+  animation: cd-cli-indeterminate 1.25s var(--cd-ease) infinite;
+}
+@keyframes cd-cli-indeterminate {
+  0% {
+    left: -42%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    width: 100%;
+    left: 0;
+    animation: none;
+  }
+}

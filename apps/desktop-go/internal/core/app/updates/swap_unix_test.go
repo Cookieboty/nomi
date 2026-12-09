@@ -75,14 +75,19 @@ func TestStartSwapReplacesAfterExitAndRelaunches(t *testing.T) {
 	opened := filepath.Join(dir, "opened")
 	opener := filepath.Join(dir, "opener.sh")
 	os.WriteFile(opener, []byte("#!/bin/sh\necho \"$1\" > "+opened+"\n"), 0o755)
+	var stages []string
 	err := startSwapWith("x.zip", app, true, swapEnv{
 		extract: fakeExtract("new"),
 		verify:  func(string, string) error { return nil },
 		opener:  opener,
 		pid:     proc.Process.Pid,
+		onStage: func(stage string, pct float64) { stages = append(stages, stage) },
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(stages) != 3 || stages[0] != "extracting" || stages[1] != "verifying" || stages[2] != "replacing" {
+		t.Fatalf("unexpected stages: %v", stages)
 	}
 	if b, _ := os.ReadFile(filepath.Join(app, "Contents", "version")); string(b) != "old" {
 		t.Fatalf("replaced before the process exited: %q", b)

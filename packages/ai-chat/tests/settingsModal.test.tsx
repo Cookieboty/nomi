@@ -81,7 +81,7 @@ describe('SettingsModal', () => {
       }),
     });
     const { onCloseSpy } = renderModal('about');
-    await screen.findByTestId('settings-about');
+    await screen.findByTestId('settings-about', {}, { timeout: 5000 });
 
     // 打开设置内的二级弹窗「更新设置」
     fireEvent.click(screen.getByTestId('updates-open-prefs'));

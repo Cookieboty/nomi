@@ -57,17 +57,83 @@
   flex: none;
   gap: var(--cd-space-2);
 }
-.bar {
-  height: 6px;
+.progressPanel {
   margin: 0 var(--cd-space-5) var(--cd-space-4);
+  padding: var(--cd-space-3);
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-sunken);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+}
+.progressHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-3);
+}
+.progressStage {
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+  min-width: 0;
+}
+.progressPct {
+  flex: none;
+  font-size: var(--cd-font-size-md);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  height: 10px;
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-border);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .barFill {
   height: 100%;
-  background: var(--cd-color-accent);
-  transition: width 0.2s ease;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
+  box-shadow: var(--cd-prism-glow);
+  transition: width var(--cd-duration-fast) var(--cd-ease);
+}
+.barAnimated {
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--cd-color-surface) 35%, transparent) 50%,
+      transparent 100%
+    ),
+    var(--cd-prism-fill);
+  background-size:
+    40% 100%,
+    100% 100%;
+  animation: cd-update-shimmer 1.3s var(--cd-ease) infinite;
+}
+.progressMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-3);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes cd-update-shimmer {
+  from {
+    background-position:
+      -40% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      140% 0,
+      0 0;
+  }
 }
 .links {
   display: flex;
@@ -139,6 +205,9 @@
 @media (prefers-reduced-motion: reduce) {
   .barFill {
     transition: none;
+  }
+  .barAnimated {
+    animation: none;
   }
 }
 @media (max-width: 640px) {

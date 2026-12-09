@@ -316,19 +316,30 @@ func (g *GitHubUpdater) QuitAndInstall(_ bool, runAfter bool) error {
 	if p == "" {
 		return fmt.Errorf("No update downloaded")
 	}
+	ev := g.events()
+	report := func(stage string, pct float64) {
+		if ev.InstallProgress != nil {
+			ev.InstallProgress(stage, pct)
+		}
+	}
 	var err error
 	if bundle != "" {
-		start := g.startSwap
-		if start == nil {
-			start = startMacSwap
+		if g.startSwap != nil {
+			report("extracting", 25)
+			err = g.startSwap(p, bundle, runAfter)
+			if err == nil {
+				report("replacing", 95)
+			}
+		} else {
+			err = startMacSwapWithStage(p, bundle, runAfter, report)
 		}
-		err = start(p, bundle, runAfter)
 		// zip 已经解压进暂存目录，替换脚本不再读它。Windows 安装器和还要交给系统打开的
 		// dmg / deb 不能在这里删：安装器可能还拿着这个文件。下次启动再按版本清。
 		if err == nil {
 			_ = os.Remove(p)
 		}
 	} else {
+		report("launching", 45)
 		err = installerCommand(p, runAfter)
 	}
 	if err != nil {
@@ -345,9 +356,10 @@ func installerCommand(p string, runAfter bool) error {
 	case runtime.GOOS == "darwin":
 		return exec.Command("open", p).Start()
 	case runtime.GOOS == "windows":
-		// 静默覆盖安装（安装器先结束正在运行的 Nomi、沿用原目录与卸载项）；--force-run：装完启动。
+		// 覆盖安装（安装器先结束正在运行的 Nomi、沿用原目录与卸载项），展示现代进度卡片窗口；--force-run：装完启动。
+		// 不传 /S 以避免桌面上演黑盒等待；命令行 /S 仍保留给静默安装/CI 验证。
 		// 必须脱离 Nomi 进程树启动，否则安装器里若再带 taskkill /T 会连坐自杀（electron-builder #5445）。
-		args := []string{"/S", "--updated"}
+		args := []string{"--updated"}
 		if runAfter {
 			args = append(args, "--force-run")
 		}

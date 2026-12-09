@@ -302,6 +302,7 @@ const GettingStartedBody: React.FC<Props & { onDismiss: () => void }> = ({
           ))}
         </ol>
       )}
+      {cli.progress}
       {err && (
         <p className={styles.err} role="alert">
           {err}

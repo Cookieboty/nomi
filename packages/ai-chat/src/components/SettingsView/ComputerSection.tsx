@@ -18,6 +18,7 @@ import { IconAlertTriangle as AlertTriangle, IconInfoCircle as Info } from '@tab
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
+import { CliInstallProgressBar } from '../ModelsPage/CliInstallProgressBar';
 
 import { ComputerOptions } from './ComputerOptions';
 import styles from './ComputerSection.module.css';
@@ -323,6 +324,12 @@ export const ComputerSection: React.FC<{
                 ) : null}
               </div>
             </SettingRow>
+            {busy ? (
+              <CliInstallProgressBar
+                name={t('ui.chat-settings.computer-executor')}
+                testId="computer-install-progress"
+              />
+            ) : null}
             {updateText ? (
               <p className={styles.hint} data-testid="computer-update-status">
                 {updateText}

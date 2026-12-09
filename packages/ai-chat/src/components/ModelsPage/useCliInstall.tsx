@@ -18,6 +18,8 @@ import {
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 import { CliPlanDialog } from '../ProvidersPage/CliPlanDialog';
 
+import { CliInstallProgressBar } from './CliInstallProgressBar';
+
 const log = createLogger('cli-inspect');
 
 export interface CliInstallState {
@@ -29,6 +31,8 @@ export interface CliInstallState {
   anyInstalled: boolean | null;
   /** 该端点正在安装 / 更新（不同端点可以同时进行） */
   busy: (kind: CliKind) => boolean;
+  /** 任一端点安装中时的流动进度提示 */
+  progress: React.ReactNode;
   install: (kind: CliKind) => void;
   dialog: React.ReactNode;
 }
@@ -127,6 +131,9 @@ export function useCliInstall(
   };
 
   const name = plan ? ENDPOINT_NAME[plan.kind] : '';
+  const busyNames = Array.from(busy)
+    .map((k) => ENDPOINT_NAME[k])
+    .join(' / ');
   return {
     missing: (kind) => {
       const info = infos?.find((i) => (i.kind as string) === kind);
@@ -135,6 +142,7 @@ export function useCliInstall(
     installed: (kind) => Boolean(infos?.find((i) => (i.kind as string) === kind)?.path),
     anyInstalled: infos && infos.some((i) => !!i.path),
     busy: (kind) => busy.has(kind as CliUpdatableKind),
+    progress: busyNames ? <CliInstallProgressBar name={busyNames} /> : null,
     install: (kind) => void start(kind),
     dialog: (
       // 设置页以内嵌方式渲染面板；确认框要浮在页面上方

@@ -75,6 +75,38 @@ describe('RestartUpdateButton', () => {
     await waitFor(() => expect(install).toHaveBeenCalledTimes(1));
   });
 
+  it('shows compact downloading progress pill and opens About on click', async () => {
+    const onOpenAbout = vi.fn();
+    mockUpdates({
+      ...base,
+      status: 'downloading',
+      availableVersion: '2.5.20',
+      percent: 42.4,
+    });
+    render(<RestartUpdateButton placement="titlebar" onOpenAbout={onOpenAbout} />);
+    const btn = await screen.findByTestId('update-downloading-titlebar');
+    expect(btn.textContent).toContain('42%');
+    expect(btn.getAttribute('title')).toBeNull();
+    expect(btn.getAttribute('aria-label')).toContain('42%');
+    expect(btn.getAttribute('aria-label')).toContain('v2.5.20');
+    fireEvent.click(btn);
+    expect(onOpenAbout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows disabled installing pill during install stages', async () => {
+    mockUpdates({
+      ...base,
+      status: 'installing',
+      availableVersion: '2.5.20',
+      installStage: 'verifying',
+      percent: 65,
+    });
+    render(<RestartUpdateButton placement="titlebar" />);
+    const btn = (await screen.findByTestId('update-installing-titlebar')) as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+    expect(btn.textContent).toContain('65%');
+  });
+
   it('settings-nav no longer renders a duplicate restart button (keeps About install button)', async () => {
     mockUpdates({ ...base, status: 'downloaded', availableVersion: '2.0.5' });
     render(

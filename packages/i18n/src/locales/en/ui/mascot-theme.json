@@ -298,5 +298,15 @@
   "ui.mascot-theme.theme-crystal": "Daylight Crystal",
   "ui.mascot-theme.theme-crystal-desc": "Crisp quartz daylight with cobalt highlights",
   "ui.mascot-theme.theme-alabaster": "Warm Alabaster",
-  "ui.mascot-theme.theme-alabaster-desc": "Default theme. Warm alabaster paper with gentle terracotta contrast"
+  "ui.mascot-theme.theme-alabaster-desc": "Default theme. Warm alabaster paper with gentle terracotta contrast",
+  "ui.mascot-theme.titlebar-downloading-update": "Updating {0}%",
+  "ui.mascot-theme.titlebar-installing-update": "Installing {0}%",
+  "ui.mascot-theme.installing-update": "Installing update…",
+  "ui.mascot-theme.installing-update-extracting": "Extracting update package…",
+  "ui.mascot-theme.installing-update-verifying": "Verifying application signature…",
+  "ui.mascot-theme.installing-update-replacing": "Replacing application and restarting…",
+  "ui.mascot-theme.installing-update-launching": "Launching update installer…",
+  "ui.mascot-theme.update-eta-seconds": "~{0}s left",
+  "ui.mascot-theme.update-eta-minutes": "~{0}m left",
+  "ui.mascot-theme.cli-installing-progress-hint": "Downloading and installing {0} in the background (may take 1–2 min)…"
 }

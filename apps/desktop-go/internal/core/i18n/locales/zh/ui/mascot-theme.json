@@ -298,5 +298,15 @@
   "ui.mascot-theme.theme-crystal": "日光晶白",
   "ui.mascot-theme.theme-crystal-desc": "清透石英冷白与钴蓝微光",
   "ui.mascot-theme.theme-alabaster": "暖雪花白",
-  "ui.mascot-theme.theme-alabaster-desc": "默认主题。温润米纸暖白与赤陶微光"
+  "ui.mascot-theme.theme-alabaster-desc": "默认主题。温润米纸暖白与赤陶微光",
+  "ui.mascot-theme.titlebar-downloading-update": "下载更新 {0}%",
+  "ui.mascot-theme.titlebar-installing-update": "正在安装 {0}%",
+  "ui.mascot-theme.installing-update": "正在安装更新…",
+  "ui.mascot-theme.installing-update-extracting": "正在解压更新包…",
+  "ui.mascot-theme.installing-update-verifying": "正在校验应用签名…",
+  "ui.mascot-theme.installing-update-replacing": "正在替换应用并重启…",
+  "ui.mascot-theme.installing-update-launching": "正在启动更新安装器…",
+  "ui.mascot-theme.update-eta-seconds": "约剩 {0} 秒",
+  "ui.mascot-theme.update-eta-minutes": "约剩 {0} 分钟",
+  "ui.mascot-theme.cli-installing-progress-hint": "正在后台下载并安装 {0}，可能需要 1–2 分钟…"
 }

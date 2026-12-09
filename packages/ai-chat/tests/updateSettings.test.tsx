@@ -57,6 +57,44 @@ describe('自动更新失败后能重试', () => {
     await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(true));
     expect(btn.textContent).toBe('检查更新');
   });
+
+  it('下载中展示高对比度进度条、体积、速率与预计剩余时间', async () => {
+    mount(
+      {
+        ...base,
+        status: 'downloading',
+        availableVersion: '2.5.20',
+        percent: 50,
+        transferred: 14 * 1024 * 1024,
+        total: 28 * 1024 * 1024,
+        bytesPerSecond: 2 * 1024 * 1024,
+      },
+      base,
+    );
+    const bar = await screen.findByTestId('updates-progress');
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(screen.getByTestId('updates-percent').textContent).toBe('50%');
+    expect(screen.getByTestId('updates-transfer-size').textContent).toBe('14.0 MB / 28.0 MB');
+    expect(screen.getByTestId('updates-transfer-speed').textContent).toContain('2.0 MB/s');
+    expect(screen.getByTestId('updates-transfer-speed').textContent).toContain('7 秒');
+  });
+
+  it('安装中展示阶段文案与实时进度', async () => {
+    mount(
+      {
+        ...base,
+        status: 'installing',
+        availableVersion: '2.5.20',
+        installStage: 'verifying',
+        percent: 65,
+      },
+      base,
+    );
+    const bar = await screen.findByTestId('updates-progress');
+    expect(bar.getAttribute('aria-valuenow')).toBe('65');
+    expect(screen.getByTestId('updates-status').textContent).toContain('正在校验应用签名');
+    expect(screen.getByTestId('updates-percent').textContent).toBe('65%');
+  });
 });
 
 describe('关于页', () => {
