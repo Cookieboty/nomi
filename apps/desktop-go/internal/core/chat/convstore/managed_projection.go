@@ -3,6 +3,7 @@ package convstore
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -503,6 +504,35 @@ func (s *Store) persistSummaryCacheLocked() {
 	writeSummaryCacheFile(s.summaryCachePath(), s.snapshotSummaryCacheLocked())
 }
 
+func (s *Store) invalidateManagedSummaryCacheLocked(path string) {
+	s.loadSummaryCacheLocked()
+	if s.managedCache != nil {
+		if _, ok := s.managedCache[path]; ok {
+			delete(s.managedCache, path)
+			s.persistSummaryCacheLocked()
+		}
+	}
+}
+
+func damagedFingerprintKey(fp fileFingerprint, fpOK bool, err error) string {
+	if fpOK {
+		return fmt.Sprintf("%d:%d:%d", fp.size, fp.modNano, fp.ino)
+	}
+	return "err:" + err.Error()
+}
+
+func (s *Store) noteDamagedManagedLocked(id, path string, fp fileFingerprint, fpOK bool, err error) {
+	if s.damagedLogged == nil {
+		s.damagedLogged = map[string]string{}
+	}
+	key := damagedFingerprintKey(fp, fpOK, err)
+	if s.damagedLogged[path] == key {
+		return
+	}
+	s.damagedLogged[path] = key
+	log.Printf("[convstore] isolating unreadable managed conversation %s: %v", id, err)
+}
+
 func readManagedSummaryFromDisk(path string, fp fileFingerprint) (managedSummary, error) {
 	d, err := readManaged(path)
 	if err != nil {
@@ -707,9 +737,12 @@ func (s *Store) applyManagedOverlayLocked(st *State, plan *managedOverlayPlan) {
 				}
 			}
 			if os.IsNotExist(slot.err) {
+				if s.damagedLogged != nil {
+					delete(s.damagedLogged, slot.path)
+				}
 				continue
 			}
-			log.Printf("[convstore] isolating unreadable managed conversation %s: %v", slot.id, slot.err)
+			s.noteDamagedManagedLocked(slot.id, slot.path, slot.fp, slot.fpOK, slot.err)
 			st.Managed = append(st.Managed, slot.id)
 			st.CorruptManaged = append(st.CorruptManaged, slot.id)
 			if i, ok := pos[slot.id]; ok {
@@ -727,6 +760,9 @@ func (s *Store) applyManagedOverlayLocked(st *State, plan *managedOverlayPlan) {
 				st.LastNomi = ""
 			}
 			continue
+		}
+		if s.damagedLogged != nil {
+			delete(s.damagedLogged, slot.path)
 		}
 		if !slot.hit && slot.fpOK {
 			if curFP, ok := statFingerprint(slot.path); ok && curFP == slot.fp {
@@ -762,6 +798,11 @@ func (s *Store) applyManagedOverlayLocked(st *State, plan *managedOverlayPlan) {
 		if _, ok := plan.seenPaths[k]; !ok {
 			delete(s.managedCache, k)
 			cacheDirty = true
+		}
+	}
+	for k := range s.damagedLogged {
+		if _, ok := plan.seenPaths[k]; !ok {
+			delete(s.damagedLogged, k)
 		}
 	}
 	if cacheDirty {

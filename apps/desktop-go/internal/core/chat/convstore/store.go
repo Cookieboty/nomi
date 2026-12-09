@@ -138,6 +138,7 @@ type Store struct {
 	previews           map[string]string
 	managedCache       map[string]managedSummary // managedPath → 投影摘要缓存（受 s.mu 保护）
 	summaryCacheLoaded bool
+	damagedLogged      map[string]string // managedPath → 已记日志的坏文件指纹（受 s.mu 保护）
 	// writeFile：索引的原子写（测试里换成会失败的）
 	writeFile func(path string, b []byte) error
 }

@@ -229,10 +229,9 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 	}
 }
 
-
 func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
 	// 回归：写入路径曾 putManagedSummaryCacheLocked；同字节长度的 Version/Revision 篡改在部分
-	// 文件系统上不改变 size/mtime_ns/ino，State() 命中旧 cache 会藏住损坏。写入后必须删 cache。
+	// 文件系统上不改变 size/mtime_ns/ino，State() 命中旧 cache 会藏住损坏。写入后必须使 cache 失效。
 	for _, mode := range []string{"version", "revision"} {
 		t.Run(mode, func(t *testing.T) {
 			_, s, lease, _, _ := diskFixture(t)

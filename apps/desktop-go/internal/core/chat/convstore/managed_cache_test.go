@@ -334,3 +334,74 @@ func TestStateSingleflightAndNonBlockingScan(t *testing.T) {
 		}
 	}
 }
+
+func TestDamagedManagedLoggedOncePerFingerprint(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+	mustPut(t, s, `{"id":"c1","name":"C1"}`, msgs(`{"id":"u1","role":"user","content":"hi"}`))
+	if _, err := s.AdoptManaged("c1"); err != nil {
+		t.Fatal(err)
+	}
+	path := s.managedPath("c1")
+	validBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 同一指纹坏文件多次调用 State()，仅记录一次指纹
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp1, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed")
+	}
+	key1 := damagedFingerprintKey(fp1, true, nil)
+	for i := 0; i < 3; i++ {
+		st, err := s.State()
+		if err != nil {
+			t.Fatalf("State failed on broken file: %v", err)
+		}
+		if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c1" {
+			t.Fatalf("expected c1 in CorruptManaged, got %+v", st.CorruptManaged)
+		}
+	}
+	if len(s.damagedLogged) != 1 || s.damagedLogged[path] != key1 {
+		t.Fatalf("expected damagedLogged[%q]=%q, got %+v", path, key1, s.damagedLogged)
+	}
+
+	// 2. 坏文件指纹变化时更新记录，便于观测持续损坏
+	if err := os.WriteFile(path, []byte("{broken-different-size"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp2, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed after rewrite")
+	}
+	key2 := damagedFingerprintKey(fp2, true, nil)
+	if key2 == key1 {
+		t.Fatalf("expected fingerprint to change after size change: %s", key2)
+	}
+	if _, err := s.State(); err != nil {
+		t.Fatalf("State failed on rewritten broken file: %v", err)
+	}
+	if s.damagedLogged[path] != key2 {
+		t.Fatalf("expected updated damagedLogged key %q, got %q", key2, s.damagedLogged[path])
+	}
+
+	// 3. 文件恢复合法后清理 damagedLogged 记录
+	if err := os.WriteFile(path, validBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.State()
+	if err != nil {
+		t.Fatalf("State failed after restore: %v", err)
+	}
+	if len(st.CorruptManaged) != 0 {
+		t.Fatalf("expected no CorruptManaged after restore, got %+v", st.CorruptManaged)
+	}
+	if _, exists := s.damagedLogged[path]; exists {
+		t.Fatalf("expected damagedLogged entry cleared after restore, got %+v", s.damagedLogged)
+	}
+}
