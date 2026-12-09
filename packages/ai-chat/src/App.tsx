@@ -25,6 +25,7 @@ import { useRail } from './app/useRail';
 import { useSelectionActions } from './app/useSelectionActions';
 import { paneTabInfo, tabOfSessionKey, useSessionPaneLayout } from './app/useSessionPanes';
 import { useSplitWidths } from './app/useSplitWidths';
+import { StartupReady } from './components/BrandIntro/StartupReady';
 import { ChatBackgroundLayer } from './components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FileMenuProvider } from './components/FileContextMenu';
@@ -615,6 +616,7 @@ const AiChatContent: React.FC = () => {
           <SelectionToolbar />
           <div className="ai-chat-app">
             <ChatBackgroundLayer />
+            <StartupReady />
             <AppTitleBar
               sidebarCollapsed={panels.sidebarCollapsed}
               /* 顶栏只留会话标题与右侧的工具：标签栏（文件栏）排在会话标题下方自成一行（二级栏目），
