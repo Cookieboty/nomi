@@ -23,7 +23,11 @@ vi.mock('@nomi-ai/contract', async (importOriginal) => {
   };
 });
 
-import { installGoHostTransport } from '../src/hostTransport';
+import {
+  ensureGoHostTransport,
+  installGoHostTransport,
+  waitGoHostTransportOpen,
+} from '../src/hostTransport';
 
 const TOKEN = 'tok_aaaaaaaaaaaaaaaa'; // 16+ 字符，满足 token 格式
 const WS_URL = 'ws://127.0.0.1:9999';
@@ -69,5 +73,22 @@ describe('installGoHostTransport', () => {
     vi.stubGlobal('window', undefined);
     expect(installGoHostTransport('chat')).toBe(false);
     expect(installed).not.toHaveBeenCalled();
+  });
+
+  it('连接已 closed 时 ensureGoHostTransport 重建传输并等待就绪', async () => {
+    setHash(`#ws=${WS_URL}&token=${TOKEN}`);
+    expect(installGoHostTransport('chat')).toBe(true);
+    const first = fakeTransports[0] as { status: string };
+    first.status = 'closed';
+    expect(ensureGoHostTransport()).toBe(true);
+    expect(fakeTransports).toHaveLength(2);
+    expect(installed).toHaveBeenCalledTimes(2);
+    const second = fakeTransports[1] as {
+      status: string;
+      waitOpen: (ms?: number) => Promise<boolean>;
+    };
+    second.status = 'connecting';
+    second.waitOpen = async () => true;
+    await expect(waitGoHostTransportOpen(500)).resolves.toBe(true);
   });
 });

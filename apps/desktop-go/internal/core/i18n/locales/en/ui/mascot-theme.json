@@ -289,8 +289,6 @@
   "ui.mascot-theme.island-size-description": "Large keeps the current appearance. Medium and Small are more compact; Small simplifies secondary content. Click actions stay the same.",
   "ui.mascot-theme.island-size-large": "Large",
   "ui.mascot-theme.island-size-small": "Small",
-  "ui.mascot-theme.startup-animation-label": "Starting {0}",
-  "ui.mascot-theme.startup-animation-skip": "Skip animation",
   "ui.mascot-theme.theme-obsidian": "Obsidian Dark",
   "ui.mascot-theme.theme-obsidian-desc": "Pure obsidian dark with sapphire highlights",
   "ui.mascot-theme.theme-charcoal": "Warm Charcoal",

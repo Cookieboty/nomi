@@ -56,8 +56,8 @@ export function resetPreparedConversationStore(): void {
   prepared = undefined;
 }
 
-/** 每次取索引最多等这么久（传输卡住时不一直等） */
-const STATE_TIMEOUT_MS = 8000;
+/** 每次取索引最多等这么久（冷启动极端磁盘负载下给足余量，传输卡住时不一直等） */
+const STATE_TIMEOUT_MS = 15000;
 /** 旧对话导入拉取的超时上限 */
 const LEGACY_IMPORT_TIMEOUT_MS = 8000;
 
@@ -82,7 +82,12 @@ export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void
 
 async function stateWithRetry(
   kernel: ConversationKernel,
-  opts: { tries?: number; timeoutMs?: number; backoffMs?: number } = {},
+  opts: {
+    tries?: number;
+    timeoutMs?: number;
+    backoffMs?: number;
+    beforeRetry?: (attempt: number, error: unknown) => Promise<void> | void;
+  } = {},
 ): Promise<ConversationSnapshot> {
   const tries = opts.tries ?? 3;
   let last: unknown;
@@ -96,7 +101,14 @@ async function stateWithRetry(
       );
     } catch (e) {
       last = e;
-      if (i < tries - 1) await new Promise((r) => setTimeout(r, (opts.backoffMs ?? 300) * (i + 1)));
+      if (i < tries - 1) {
+        try {
+          await opts.beforeRetry?.(i + 1, e);
+        } catch (hookErr) {
+          log.warn('conversation store retry hook failed', hookErr);
+        }
+        await new Promise((r) => setTimeout(r, (opts.backoffMs ?? 300) * (i + 1)));
+      }
     }
   }
   throw last;
@@ -142,6 +154,10 @@ export async function prepareConversationStore(opts: {
   fetchLegacy?: () => Promise<LegacyChatHistory>;
   /** 导入旧会话的进度（启动画面显示） */
   onProgress?: (p: BootProgress) => void;
+  /** 取索引的最大尝试次数（默认 3） */
+  stateTries?: number;
+  /** 每次重试前的恢复回调（如拉活已关闭的宿主 WebSocket 并等待重连） */
+  beforeRetry?: (attempt: number, error: unknown) => Promise<void> | void;
   /** 测试用：取索引的限时与退避 */
   stateTimeoutMs?: number;
   stateBackoffMs?: number;
@@ -149,7 +165,12 @@ export async function prepareConversationStore(opts: {
   legacyTimeoutMs?: number;
 }): Promise<BootResult> {
   const kernel = opts.kernel ?? createContractConversationKernel(opts.api!);
-  const retry = { timeoutMs: opts.stateTimeoutMs, backoffMs: opts.stateBackoffMs };
+  const retry = {
+    tries: opts.stateTries,
+    timeoutMs: opts.stateTimeoutMs,
+    backoffMs: opts.stateBackoffMs,
+    beforeRetry: opts.beforeRetry,
+  };
   let snapshot: ConversationSnapshot;
   try {
     snapshot = await stateWithRetry(kernel, retry);

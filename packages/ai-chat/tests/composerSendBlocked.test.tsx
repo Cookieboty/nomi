@@ -10,7 +10,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { startupBrandIntro } from '../src/components/BrandIntro/state';
 import { useResourcePreview } from '../src/hooks/useResourcePreview';
 
 vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).fakeApiModule());
@@ -18,7 +17,6 @@ vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).f
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  startupBrandIntro.resetForTest();
 });
 
 type ScopeProps = { id: string; cwd: string | null };

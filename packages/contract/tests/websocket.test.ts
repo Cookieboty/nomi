@@ -243,4 +243,53 @@ describe('createWebSocketClientTransport', () => {
     await expect(api.sessions.list()).resolves.toEqual([{ id: 's1', title: 'Hello' }]);
     transport.close();
   });
+
+  it('retries initial connection when initialReconnectAttempts > 0 and resolves waitOpen', async () => {
+    let tries = 0;
+    const okPair = fakeSocketPair({ accept: true });
+    const transport = createWebSocketClientTransport({
+      url: 'ws://127.0.0.1:1',
+      token,
+      initialReconnectAttempts: 2,
+      connectTimeoutMs: 0,
+      createSocket: (url, protocols) => {
+        tries += 1;
+        if (tries === 1) {
+          const handlers: Record<string, Array<() => void>> = {};
+          const failing: WebSocketLike & { readyState: number } = {
+            readyState: 0,
+            protocol: '',
+            send() {
+              // noop
+            },
+            close() {
+              failing.readyState = 3;
+            },
+            addEventListener(type: string, fn: (ev: { data: unknown }) => void) {
+              (handlers[type] ??= []).push(fn as () => void);
+            },
+          };
+          queueMicrotask(() => {
+            failing.readyState = 3;
+            for (const fn of handlers.close ?? []) fn();
+          });
+          return failing;
+        }
+        return okPair.createSocket(url, protocols);
+      },
+    });
+    const api = createClient(testContract, transport, { handshake: 'off' });
+    const seen: unknown[] = [];
+    api.on('usage.updated', (e) => seen.push(e));
+    await expect(transport.waitOpen?.(2000)).resolves.toBe(true);
+    await expect(transport.ready).resolves.toBeUndefined();
+    expect(tries).toBe(2);
+    expect(transport.status).toBe('open');
+    await expect(api.sessions.list()).resolves.toEqual([{ id: 's1', title: 'Hello' }]);
+    await new Promise((r) => setTimeout(r, 0));
+    okPair.router.events.publish('usage.updated', { used: 3, limit: 4 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen).toEqual([{ used: 3, limit: 4 }]);
+    transport.close();
+  });
 });

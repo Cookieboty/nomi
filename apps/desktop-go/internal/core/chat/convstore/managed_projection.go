@@ -2,6 +2,8 @@ package convstore
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
 func projectManaged(d ManagedDocument, limit int) ([]json.RawMessage, error) {
@@ -381,18 +384,140 @@ func buildManagedSummary(fp fileFingerprint, d ManagedDocument) (managedSummary,
 	return sum, nil
 }
 
+const summaryCacheFile = ".summary-cache.json"
+const summaryCacheVersion = 1
+
+type persistedManagedSummary struct {
+	Size       int64           `json:"size"`
+	ModNano    int64           `json:"modNano"`
+	Ino        uint64          `json:"ino,omitempty"`
+	Deleted    bool            `json:"deleted,omitempty"`
+	ID         string          `json:"id"`
+	Meta       json.RawMessage `json:"meta,omitempty"`
+	Count      int             `json:"count"`
+	HasPreview bool            `json:"hasPreview,omitempty"`
+	Preview    string          `json:"preview,omitempty"`
+}
+
+type persistedSummaryCache struct {
+	Version int                                `json:"version"`
+	Entries map[string]persistedManagedSummary `json:"entries"`
+}
+
+func (s *Store) summaryCachePath() string {
+	return filepath.Join(s.dir, "managed-v2", summaryCacheFile)
+}
+
+func (s *Store) loadSummaryCacheLocked() {
+	if s.summaryCacheLoaded {
+		return
+	}
+	s.summaryCacheLoaded = true
+	b, err := os.ReadFile(s.summaryCachePath())
+	if err != nil {
+		return
+	}
+	var doc persistedSummaryCache
+	if json.Unmarshal(b, &doc) != nil || doc.Version != summaryCacheVersion || len(doc.Entries) == 0 {
+		return
+	}
+	dir := filepath.Join(s.dir, "managed-v2")
+	if s.managedCache == nil {
+		s.managedCache = make(map[string]managedSummary, len(doc.Entries))
+	}
+	for name, e := range doc.Entries {
+		id, ok := strings.CutSuffix(name, ".json")
+		if !ok || strings.HasPrefix(name, ".") || !ValidID(id) {
+			continue
+		}
+		if !e.Deleted && e.ID != id {
+			continue
+		}
+		if !e.Deleted && len(e.Meta) > 0 {
+			if _, mid, err := normMeta(e.Meta, id); err != nil || mid != id {
+				continue
+			}
+		}
+		path := filepath.Join(dir, name)
+		if _, exists := s.managedCache[path]; exists {
+			continue
+		}
+		s.managedCache[path] = managedSummary{
+			fp:         fileFingerprint{size: e.Size, modNano: e.ModNano, ino: e.Ino},
+			deleted:    e.Deleted,
+			id:         e.ID,
+			meta:       append(json.RawMessage(nil), e.Meta...),
+			count:      e.Count,
+			hasPreview: e.HasPreview,
+			preview:    e.Preview,
+		}
+	}
+}
+
+func (s *Store) snapshotSummaryCacheLocked() map[string]persistedManagedSummary {
+	if len(s.managedCache) == 0 {
+		return nil
+	}
+	out := make(map[string]persistedManagedSummary, len(s.managedCache))
+	for path, sum := range s.managedCache {
+		name := filepath.Base(path)
+		if !strings.HasSuffix(name, ".json") || strings.HasPrefix(name, ".") {
+			continue
+		}
+		out[name] = persistedManagedSummary{
+			Size:       sum.fp.size,
+			ModNano:    sum.fp.modNano,
+			Ino:        sum.fp.ino,
+			Deleted:    sum.deleted,
+			ID:         sum.id,
+			Meta:       append(json.RawMessage(nil), sum.meta...),
+			Count:      sum.count,
+			HasPreview: sum.hasPreview,
+			Preview:    sum.preview,
+		}
+	}
+	return out
+}
+
+func writeSummaryCacheFile(path string, entries map[string]persistedManagedSummary) {
+	if len(entries) == 0 {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			log.Printf("[convstore] remove empty summary cache failed: %v", err)
+		}
+		return
+	}
+	b, err := json.Marshal(persistedSummaryCache{Version: summaryCacheVersion, Entries: entries})
+	if err != nil {
+		log.Printf("[convstore] marshal summary cache failed: %v", err)
+		return
+	}
+	if err := utils.WritePrivateFileAtomic(path, b); err != nil {
+		log.Printf("[convstore] write summary cache failed: %v", err)
+	}
+}
+
+func (s *Store) persistSummaryCacheLocked() {
+	if _, err := os.Stat(filepath.Join(s.dir, "managed-v2")); err != nil {
+		return
+	}
+	writeSummaryCacheFile(s.summaryCachePath(), s.snapshotSummaryCacheLocked())
+}
+
 func (s *Store) putManagedSummaryCacheLocked(path string, fp fileFingerprint, d ManagedDocument) {
+	s.loadSummaryCacheLocked()
 	sum, err := buildManagedSummary(fp, d)
 	if err != nil {
 		if s.managedCache != nil {
 			delete(s.managedCache, path)
 		}
+		s.persistSummaryCacheLocked()
 		return
 	}
 	if s.managedCache == nil {
 		s.managedCache = map[string]managedSummary{}
 	}
 	s.managedCache[path] = sum
+	s.persistSummaryCacheLocked()
 }
 
 func readManagedSummaryFromDisk(path string, fp fileFingerprint) (managedSummary, error) {
@@ -404,6 +529,7 @@ func readManagedSummaryFromDisk(path string, fp fileFingerprint) (managedSummary
 }
 
 func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
+	s.loadSummaryCacheLocked()
 	fp, fpOK := statFingerprint(path)
 	if fpOK && s.managedCache != nil {
 		if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
@@ -414,6 +540,7 @@ func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
 	if err != nil {
 		if s.managedCache != nil {
 			delete(s.managedCache, path)
+			s.persistSummaryCacheLocked()
 		}
 		return managedSummary{}, err
 	}
@@ -422,122 +549,215 @@ func (s *Store) readManagedSummaryLocked(path string) (managedSummary, error) {
 			s.managedCache = map[string]managedSummary{}
 		}
 		s.managedCache[path] = sum
+		s.persistSummaryCacheLocked()
 	}
 	return sum, nil
 }
 
-func (s *Store) overlayManaged(st *State) error {
+type managedPathSlot struct {
+	id   string
+	path string
+	fp   fileFingerprint
+	fpOK bool
+	sum  managedSummary
+	hit  bool
+	err  error
+}
+
+type managedOverlayPlan struct {
+	slots      []managedPathSlot
+	missIdx    []int
+	seenPaths  map[string]struct{}
+	deletedIDs []string
+}
+
+func (s *Store) prepareManagedOverlayLocked() (*managedOverlayPlan, error) {
 	dir := filepath.Join(s.dir, "managed-v2")
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		s.managedCache = nil
-		return nil
+		s.summaryCacheLoaded = true
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	pos := map[string]int{}
+	s.loadSummaryCacheLocked()
+	plan := &managedOverlayPlan{
+		slots:     make([]managedPathSlot, 0, len(entries)),
+		seenPaths: make(map[string]struct{}, len(entries)),
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		id, ok := strings.CutSuffix(name, ".json")
+		if !ok || !ValidID(id) {
+			continue
+		}
+		if err := s.notDeleted(id); err != nil {
+			if errors.Is(err, ErrDeleted) {
+				plan.deletedIDs = append(plan.deletedIDs, id)
+				continue
+			}
+			log.Printf("[convstore] skipping managed conversation %s due to deletion check error: %v", id, err)
+			continue
+		}
+		path := filepath.Join(dir, name)
+		plan.seenPaths[path] = struct{}{}
+		fp, fpOK := statFingerprint(path)
+		slot := managedPathSlot{id: id, path: path, fp: fp, fpOK: fpOK}
+		if fpOK && s.managedCache != nil {
+			if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
+				slot.sum = cached
+				slot.hit = true
+			}
+		}
+		if !slot.hit {
+			plan.missIdx = append(plan.missIdx, len(plan.slots))
+		}
+		plan.slots = append(plan.slots, slot)
+	}
+	return plan, nil
+}
+
+func (s *Store) scanManagedSlots(plan *managedOverlayPlan) {
+	if plan == nil || len(plan.missIdx) == 0 {
+		return
+	}
+	if len(plan.missIdx) == 1 {
+		i := plan.missIdx[0]
+		plan.slots[i].sum, plan.slots[i].err = readManagedSummaryFromDisk(plan.slots[i].path, plan.slots[i].fp)
+		return
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers > 4 {
+		workers = 4
+	}
+	if workers < 2 {
+		workers = 2
+	}
+	if workers > len(plan.missIdx) {
+		workers = len(plan.missIdx)
+	}
+	jobs := make(chan int, len(plan.missIdx))
+	for _, idx := range plan.missIdx {
+		jobs <- idx
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				plan.slots[idx].sum, plan.slots[idx].err = readManagedSummaryFromDisk(plan.slots[idx].path, plan.slots[idx].fp)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func removeConversationFromState(st *State, pos map[string]int, id string) {
+	kept := st.Conversations[:0]
+	for _, m := range st.Conversations {
+		if metaID(m) != id {
+			kept = append(kept, m)
+		}
+	}
+	st.Conversations = kept
+	for k := range pos {
+		delete(pos, k)
+	}
+	for i, m := range kept {
+		pos[metaID(m)] = i
+	}
+	delete(st.Counts, id)
+	delete(st.Previews, id)
+	if st.Current == id {
+		st.Current = ""
+	}
+	if st.LastNomi == id {
+		st.LastNomi = ""
+	}
+}
+
+func corruptManagedMeta(id string, existing json.RawMessage) json.RawMessage {
+	if len(existing) > 0 {
+		var obj map[string]any
+		if json.Unmarshal(existing, &obj) == nil && obj != nil {
+			obj["id"] = id
+			obj["corrupt"] = true
+			if b, err := json.Marshal(obj); err == nil {
+				return b
+			}
+		}
+	}
+	b, _ := json.Marshal(map[string]any{
+		"id":      id,
+		"name":    id,
+		"backend": "nomi",
+		"corrupt": true,
+	})
+	return b
+}
+
+func (s *Store) applyManagedOverlayLocked(st *State, plan *managedOverlayPlan) {
+	if plan == nil {
+		return
+	}
+	pos := make(map[string]int, len(st.Conversations))
 	for i, meta := range st.Conversations {
 		pos[metaID(meta)] = i
 	}
-	paths := make([]string, 0, len(entries))
-	seenPaths := make(map[string]struct{}, len(entries))
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		paths = append(paths, path)
-		seenPaths[path] = struct{}{}
+	for _, id := range plan.deletedIDs {
+		removeConversationFromState(st, pos, id)
 	}
-	type pathSlot struct {
-		path string
-		fp   fileFingerprint
-		fpOK bool
-		sum  managedSummary
-		hit  bool
-		err  error
-	}
-	slots := make([]pathSlot, len(paths))
-	missIdx := make([]int, 0, len(paths))
-	for i, path := range paths {
-		fp, fpOK := statFingerprint(path)
-		slots[i] = pathSlot{path: path, fp: fp, fpOK: fpOK}
-		if fpOK && s.managedCache != nil {
-			if cached, ok := s.managedCache[path]; ok && cached.fp == fp {
-				slots[i].sum = cached
-				slots[i].hit = true
-				continue
-			}
-		}
-		missIdx = append(missIdx, i)
-	}
-	if len(missIdx) == 1 {
-		i := missIdx[0]
-		slots[i].sum, slots[i].err = readManagedSummaryFromDisk(slots[i].path, slots[i].fp)
-	} else if len(missIdx) > 1 {
-		workers := runtime.GOMAXPROCS(0)
-		if workers > 4 {
-			workers = 4
-		}
-		if workers < 2 {
-			workers = 2
-		}
-		if workers > len(missIdx) {
-			workers = len(missIdx)
-		}
-		jobs := make(chan int, len(missIdx))
-		for _, idx := range missIdx {
-			jobs <- idx
-		}
-		close(jobs)
-		var wg sync.WaitGroup
-		wg.Add(workers)
-		for w := 0; w < workers; w++ {
-			go func() {
-				defer wg.Done()
-				for idx := range jobs {
-					slots[idx].sum, slots[idx].err = readManagedSummaryFromDisk(slots[idx].path, slots[idx].fp)
-				}
-			}()
-		}
-		wg.Wait()
-	}
-	for _, slot := range slots {
+	cacheDirty := false
+	for _, slot := range plan.slots {
 		if slot.err != nil {
 			if s.managedCache != nil {
-				delete(s.managedCache, slot.path)
+				if _, ok := s.managedCache[slot.path]; ok {
+					delete(s.managedCache, slot.path)
+					cacheDirty = true
+				}
 			}
-			return slot.err
+			if os.IsNotExist(slot.err) {
+				continue
+			}
+			log.Printf("[convstore] isolating unreadable managed conversation %s: %v", slot.id, slot.err)
+			st.Managed = append(st.Managed, slot.id)
+			st.CorruptManaged = append(st.CorruptManaged, slot.id)
+			if i, ok := pos[slot.id]; ok {
+				st.Conversations[i] = corruptManagedMeta(slot.id, st.Conversations[i])
+			} else {
+				pos[slot.id] = len(st.Conversations)
+				st.Conversations = append(st.Conversations, corruptManagedMeta(slot.id, nil))
+			}
+			delete(st.Counts, slot.id)
+			delete(st.Previews, slot.id)
+			if st.Current == slot.id {
+				st.Current = ""
+			}
+			if st.LastNomi == slot.id {
+				st.LastNomi = ""
+			}
+			continue
 		}
 		if !slot.hit && slot.fpOK {
-			if s.managedCache == nil {
-				s.managedCache = map[string]managedSummary{}
+			if curFP, ok := statFingerprint(slot.path); ok && curFP == slot.fp {
+				if s.managedCache == nil {
+					s.managedCache = map[string]managedSummary{}
+				}
+				s.managedCache[slot.path] = slot.sum
+				cacheDirty = true
 			}
-			s.managedCache[slot.path] = slot.sum
 		}
 		sum := slot.sum
 		id := sum.id
 		if sum.deleted || s.notDeleted(id) != nil {
-			kept := st.Conversations[:0]
-			for _, m := range st.Conversations {
-				if metaID(m) != id {
-					kept = append(kept, m)
-				}
-			}
-			st.Conversations = kept
-			pos = map[string]int{}
-			for i, m := range kept {
-				pos[metaID(m)] = i
-			}
-			delete(st.Counts, id)
-			delete(st.Previews, id)
-			if st.Current == id {
-				st.Current = ""
-			}
-			if st.LastNomi == id {
-				st.LastNomi = ""
-			}
+			removeConversationFromState(st, pos, id)
 			continue
 		}
 		st.Managed = append(st.Managed, id)
@@ -556,9 +776,12 @@ func (s *Store) overlayManaged(st *State) error {
 		}
 	}
 	for k := range s.managedCache {
-		if _, ok := seenPaths[k]; !ok {
+		if _, ok := plan.seenPaths[k]; !ok {
 			delete(s.managedCache, k)
+			cacheDirty = true
 		}
 	}
-	return nil
+	if cacheDirty {
+		writeSummaryCacheFile(s.summaryCachePath(), s.snapshotSummaryCacheLocked())
+	}
 }

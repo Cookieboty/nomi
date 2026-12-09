@@ -225,3 +225,32 @@ func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *tes
 		}
 	}
 }
+
+func TestLegacyCheckpointWithoutAttachmentsBridgeValidatesSafely(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Attachments = false
+	f.caps.Bridges = &CapabilityBridges{
+		Computer: BridgeState{Status: "native"}, MCP: BridgeState{Status: "native"},
+		Persona: BridgeState{Status: "native"}, Memory: BridgeState{Status: "native"},
+		Knowledge: BridgeState{Status: "native"}, Skills: BridgeState{Status: "native"},
+		Attachments: BridgeState{Status: "unsupported"},
+	}
+	c := testSession(t, f, nil)
+	cp := c.Checkpoint()
+	// 模拟历史落盘 JSON 中尚未包含 Bridges.Attachments（零值 Status == ""）
+	cp.Selected.Capabilities.Bridges.Attachments = BridgeState{}
+	if err := ValidateCheckpoint(cp); err != nil {
+		t.Fatalf("legacy checkpoint without Attachments bridge should validate, got %v", err)
+	}
+
+	cp.Selected.Capabilities.Attachments = true
+	if err := ValidateCheckpoint(cp); err == nil {
+		t.Fatal("checkpoint claiming Attachments=true without wired Attachments bridge must still fail")
+	}
+
+	cp.Selected.Capabilities.Attachments = false
+	cp.Selected.Capabilities.Bridges.Attachments.Status = "invalid"
+	if err := ValidateCheckpoint(cp); err == nil {
+		t.Fatal("invalid non-empty Attachments bridge status must fail")
+	}
+}

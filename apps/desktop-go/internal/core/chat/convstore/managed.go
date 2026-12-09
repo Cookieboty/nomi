@@ -242,6 +242,7 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
@@ -255,6 +256,7 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 	}
 	return nil
@@ -349,6 +351,7 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
@@ -362,6 +365,7 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 	}
 	return nil
@@ -472,6 +476,7 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 		return err
 	}
@@ -485,6 +490,7 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 		l.lastDoc = nil
 		if l.store.managedCache != nil {
 			delete(l.store.managedCache, path)
+			l.store.persistSummaryCacheLocked()
 		}
 	}
 	return nil

@@ -2,6 +2,8 @@ package mainchat
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -59,5 +61,33 @@ func TestCloseReturnsBeforeBlockedHookTimeoutAndReleasesInParallel(t *testing.T)
 	}
 	if got := fastCalls.Load(); got != 2 {
 		t.Fatalf("fastCalls = %d, want 2", got)
+	}
+}
+
+func TestRegistryDeleteAllowsCorruptManagedConversation(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	dir := t.TempDir()
+	s := convstore.New(dir)
+	if _, err := s.Put(json.RawMessage(`{"id":"bad","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdoptManaged("bad"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, convstore.Dir, "managed-v2", "bad.json"), []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := New(s, nil)
+	if err := s.BeginDelete("bad"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Delete("bad"); err != nil {
+		t.Fatalf("Registry.Delete(corrupt) failed: %v", err)
+	}
+	if err := s.PurgeDeleted("bad"); err != nil {
+		t.Fatalf("PurgeDeleted(corrupt) failed: %v", err)
 	}
 }

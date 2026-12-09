@@ -224,12 +224,18 @@ func validateTargetState(t TargetState) error {
 		return nil
 	}
 	if b := t.Capabilities.Bridges; b != nil {
-		for _, s := range []BridgeState{b.Computer, b.MCP, b.Persona, b.Memory, b.Knowledge, b.Skills, b.Attachments} {
+		for _, s := range []BridgeState{b.Computer, b.MCP, b.Persona, b.Memory, b.Knowledge, b.Skills} {
 			switch s.Status {
 			case "native", "bridged", "degraded", "unsupported":
 			default:
 				return ErrBadEdit
 			}
+		}
+		// 历史版本尚未引入 Bridges.Attachments 时该字段为零值（Status == ""），仅当开启 Attachments 能力时由下方 wiredAtt 拦截。
+		switch b.Attachments.Status {
+		case "", "native", "bridged", "degraded", "unsupported":
+		default:
+			return ErrBadEdit
 		}
 	}
 	wiredAtt := t.Capabilities.Bridges != nil && (t.Capabilities.Bridges.Attachments.Status == "bridged" || t.Capabilities.Bridges.Attachments.Status == "native")

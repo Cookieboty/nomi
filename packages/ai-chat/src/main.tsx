@@ -7,11 +7,9 @@ import '@nomi-ai/ui/styles.css';
 import '@nomi-ai/voice/styles.css';
 import App from './App';
 import { BootScreen, type BootScreenState } from './components/BootScreen';
-import { StartupBrandIntro } from './components/BrandIntro';
-import { startupBrandIntro } from './components/BrandIntro/state';
 import { onboardingClient } from './components/Onboarding/client';
 import { preloadOnboarding } from './components/Onboarding/host';
-import { api, hasTransport, installHostBackends } from './services/api';
+import { api, hasTransport, installHostBackends, recoverHostTransport } from './services/api';
 import { initChatBackground } from './services/chatBackground';
 import { dropRetiredPrefs } from './services/chatPrefs';
 import { prepareConversationStore, withTimeout } from './services/conversationBoot';
@@ -75,23 +73,16 @@ const DetachedApp = React.lazy(() =>
  * 会话存储在 App 渲染时随 IPC 客户端构造，所以先准备再渲染 App；这期间先画启动画面（不白屏，导入时
  * 显示进度）。读不到对话记录时停在启动画面显示错误与「重试」，不渲染空列表。
  */
-function renderRoot(content: React.ReactNode, bootState?: BootScreenState): void {
+function renderRoot(content: React.ReactNode): void {
   root.render(
     <React.StrictMode>
-      <LocaleRoot
-        render={() => (
-          <>
-            {content}
-            <StartupBrandIntro bootState={bootState} />
-          </>
-        )}
-      />
+      <LocaleRoot render={() => content} />
     </React.StrictMode>,
   );
 }
 
 function renderBoot(state: BootScreenState, onRetry?: () => void): void {
-  renderRoot(<BootScreen state={state} {...(onRetry ? { onRetry } : {})} />, state);
+  renderRoot(<BootScreen state={state} {...(onRetry ? { onRetry } : {})} />);
 }
 
 function renderApp(): void {
@@ -117,22 +108,25 @@ async function bootConversations(): Promise<void> {
   } catch {
     storage = undefined;
   }
+  // 确保宿主 WebSocket 就绪或已自愈，避免首次握手失败/关闭后点击重试直接报错
+  await recoverHostTransport(3000).catch(() => false);
   const [r, onboarding] = await Promise.all([
     prepareConversationStore({
       api,
       ...(storage ? { storage } : {}),
+      stateTries: 5,
+      beforeRetry: async () => {
+        await recoverHostTransport(3000);
+      },
       fetchLegacy: () => api.migration.chatHistory(),
       onProgress: (p) => renderBoot({ kind: 'migrating', done: p.done, total: p.total }),
     }).catch((error: unknown) => ({ ok: false as const, error })),
-    withTimeout(onboardingClient.prepareInitial(), ONBOARDING_BOOT_TIMEOUT_MS)
-      .then((state) => {
-        if (!state.done && !detachSpec) startupBrandIntro.showOnboarding();
-        return state;
-      })
-      .catch((error: unknown) => {
+    withTimeout(onboardingClient.prepareInitial(), ONBOARDING_BOOT_TIMEOUT_MS).catch(
+      (error: unknown) => {
         log.warn('读取引导状态失败或超时，跳过阻塞', error);
         return null;
-      }),
+      },
+    ),
   ]);
   if (r.ok) {
     if (onboarding && !onboarding.done) {
@@ -141,8 +135,12 @@ async function bootConversations(): Promise<void> {
     renderApp();
     return;
   }
-  log.warn('准备会话存储失败', r.error);
-  startupBrandIntro.cancel();
+  const errObj = r.error as { code?: unknown; message?: unknown } | null;
+  log.warn('准备会话存储失败', {
+    code: typeof errObj?.code === 'string' ? errObj.code : undefined,
+    message: r.error instanceof Error ? r.error.message : String(r.error),
+    error: r.error,
+  });
   const retry = () => {
     renderBoot({ kind: 'failed', retrying: true });
     void bootConversations();
@@ -151,7 +149,6 @@ async function bootConversations(): Promise<void> {
 }
 
 if (hasHost) {
-  if (!detachSpec) startupBrandIntro.start('app');
   renderBoot({ kind: 'loading' });
   void bootConversations();
 } else {
