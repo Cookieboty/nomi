@@ -172,7 +172,7 @@ func ValidateManifest(m *Manifest) error {
 			return invalidf("hook event required")
 		}
 		switch h.Runtime {
-		case "declarative", "wasm", "process":
+		case "declarative", "wasm", "process", "http":
 		default:
 			return invalidf("unsupported hook runtime %q", h.Runtime)
 		}
@@ -217,7 +217,7 @@ func ComputeTrustTier(m Manifest) string {
 		return TierSandboxed
 	}
 	for _, h := range m.Contributes.Hooks {
-		if h.Runtime == "wasm" {
+		if h.Runtime == "wasm" || h.Runtime == "http" {
 			return TierSandboxed
 		}
 	}

@@ -33698,6 +33698,249 @@ func (x HistoryOpenOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type HooksDeleteInput struct {
+	Id string `json:"id"`
+}
+
+// HooksDispatchInputEvent 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type HooksDispatchInputEvent = string
+
+const (
+	HooksDispatchInputEventPromptBeforeBuild HooksDispatchInputEvent = "prompt:beforeBuild"
+	HooksDispatchInputEventPromptAfterBuild  HooksDispatchInputEvent = "prompt:afterBuild"
+	HooksDispatchInputEventLlmBeforeRequest  HooksDispatchInputEvent = "llm:beforeRequest"
+	HooksDispatchInputEventLlmAfterResponse  HooksDispatchInputEvent = "llm:afterResponse"
+	HooksDispatchInputEventToolBeforeCall    HooksDispatchInputEvent = "tool:beforeCall"
+	HooksDispatchInputEventToolAfterCall     HooksDispatchInputEvent = "tool:afterCall"
+	HooksDispatchInputEventTurnFinished      HooksDispatchInputEvent = "turn:finished"
+	HooksDispatchInputEventMascotMoodChanged HooksDispatchInputEvent = "mascot:moodChanged"
+	HooksDispatchInputEventScheduleTick      HooksDispatchInputEvent = "schedule:tick"
+	HooksDispatchInputEventFileChanged       HooksDispatchInputEvent = "file:changed"
+)
+
+type HooksDispatchInput struct {
+	Event   HooksDispatchInputEvent `json:"event"`
+	Payload map[string]string       `json:"payload,omitempty"`
+}
+
+// HooksDispatchOutputStepsItemStatus 枚举：applied | skipped | blocked | error
+type HooksDispatchOutputStepsItemStatus = string
+
+const (
+	HooksDispatchOutputStepsItemStatusApplied HooksDispatchOutputStepsItemStatus = "applied"
+	HooksDispatchOutputStepsItemStatusSkipped HooksDispatchOutputStepsItemStatus = "skipped"
+	HooksDispatchOutputStepsItemStatusBlocked HooksDispatchOutputStepsItemStatus = "blocked"
+	HooksDispatchOutputStepsItemStatusError   HooksDispatchOutputStepsItemStatus = "error"
+)
+
+type HooksDispatchOutputStepsItem struct {
+	HookId     string                             `json:"hookId"`
+	HookName   string                             `json:"hookName"`
+	Runtime    string                             `json:"runtime"`
+	Status     HooksDispatchOutputStepsItemStatus `json:"status"`
+	Output     *string                            `json:"output,omitempty"`
+	DurationMs int64                              `json:"durationMs"`
+	Error      *string                            `json:"error,omitempty"`
+}
+
+type HooksDispatchOutput struct {
+	Event       string                         `json:"event"`
+	Blocked     bool                           `json:"blocked"`
+	BlockReason *string                        `json:"blockReason,omitempty"`
+	Payload     map[string]string              `json:"payload"`
+	Steps       []HooksDispatchOutputStepsItem `json:"steps"`
+}
+
+// HooksEventsOutputItem 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type HooksEventsOutputItem = string
+
+const (
+	HooksEventsOutputItemPromptBeforeBuild HooksEventsOutputItem = "prompt:beforeBuild"
+	HooksEventsOutputItemPromptAfterBuild  HooksEventsOutputItem = "prompt:afterBuild"
+	HooksEventsOutputItemLlmBeforeRequest  HooksEventsOutputItem = "llm:beforeRequest"
+	HooksEventsOutputItemLlmAfterResponse  HooksEventsOutputItem = "llm:afterResponse"
+	HooksEventsOutputItemToolBeforeCall    HooksEventsOutputItem = "tool:beforeCall"
+	HooksEventsOutputItemToolAfterCall     HooksEventsOutputItem = "tool:afterCall"
+	HooksEventsOutputItemTurnFinished      HooksEventsOutputItem = "turn:finished"
+	HooksEventsOutputItemMascotMoodChanged HooksEventsOutputItem = "mascot:moodChanged"
+	HooksEventsOutputItemScheduleTick      HooksEventsOutputItem = "schedule:tick"
+	HooksEventsOutputItemFileChanged       HooksEventsOutputItem = "file:changed"
+)
+
+// HooksListOutputItemEvent 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type HooksListOutputItemEvent = string
+
+const (
+	HooksListOutputItemEventPromptBeforeBuild HooksListOutputItemEvent = "prompt:beforeBuild"
+	HooksListOutputItemEventPromptAfterBuild  HooksListOutputItemEvent = "prompt:afterBuild"
+	HooksListOutputItemEventLlmBeforeRequest  HooksListOutputItemEvent = "llm:beforeRequest"
+	HooksListOutputItemEventLlmAfterResponse  HooksListOutputItemEvent = "llm:afterResponse"
+	HooksListOutputItemEventToolBeforeCall    HooksListOutputItemEvent = "tool:beforeCall"
+	HooksListOutputItemEventToolAfterCall     HooksListOutputItemEvent = "tool:afterCall"
+	HooksListOutputItemEventTurnFinished      HooksListOutputItemEvent = "turn:finished"
+	HooksListOutputItemEventMascotMoodChanged HooksListOutputItemEvent = "mascot:moodChanged"
+	HooksListOutputItemEventScheduleTick      HooksListOutputItemEvent = "schedule:tick"
+	HooksListOutputItemEventFileChanged       HooksListOutputItemEvent = "file:changed"
+)
+
+// HooksListOutputItemRuntime 枚举：declarative | process | http | wasm
+type HooksListOutputItemRuntime = string
+
+const (
+	HooksListOutputItemRuntimeDeclarative HooksListOutputItemRuntime = "declarative"
+	HooksListOutputItemRuntimeProcess     HooksListOutputItemRuntime = "process"
+	HooksListOutputItemRuntimeHttp        HooksListOutputItemRuntime = "http"
+	HooksListOutputItemRuntimeWasm        HooksListOutputItemRuntime = "wasm"
+)
+
+// HooksListOutputItemAction 枚举：prepend | append | replace | block | log
+type HooksListOutputItemAction = string
+
+const (
+	HooksListOutputItemActionPrepend HooksListOutputItemAction = "prepend"
+	HooksListOutputItemActionAppend  HooksListOutputItemAction = "append"
+	HooksListOutputItemActionReplace HooksListOutputItemAction = "replace"
+	HooksListOutputItemActionBlock   HooksListOutputItemAction = "block"
+	HooksListOutputItemActionLog     HooksListOutputItemAction = "log"
+)
+
+type HooksListOutputItem struct {
+	Id            string                     `json:"id"`
+	Name          string                     `json:"name"`
+	Source        string                     `json:"source"`
+	Enabled       bool                       `json:"enabled"`
+	Event         HooksListOutputItemEvent   `json:"event"`
+	Runtime       HooksListOutputItemRuntime `json:"runtime"`
+	Priority      int64                      `json:"priority"`
+	TimeoutMs     int64                      `json:"timeoutMs"`
+	Command       *string                    `json:"command,omitempty"`
+	Args          []string                   `json:"args,omitempty"`
+	Endpoint      *string                    `json:"endpoint,omitempty"`
+	Headers       map[string]string          `json:"headers,omitempty"`
+	AllowLoopback bool                       `json:"allowLoopback"`
+	WasmEntry     *string                    `json:"wasmEntry,omitempty"`
+	Pattern       *string                    `json:"pattern,omitempty"`
+	Action        *HooksListOutputItemAction `json:"action,omitempty"`
+	Value         *string                    `json:"value,omitempty"`
+	UpdatedAt     int64                      `json:"updatedAt"`
+}
+
+// HooksSaveInputEvent 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type HooksSaveInputEvent = string
+
+const (
+	HooksSaveInputEventPromptBeforeBuild HooksSaveInputEvent = "prompt:beforeBuild"
+	HooksSaveInputEventPromptAfterBuild  HooksSaveInputEvent = "prompt:afterBuild"
+	HooksSaveInputEventLlmBeforeRequest  HooksSaveInputEvent = "llm:beforeRequest"
+	HooksSaveInputEventLlmAfterResponse  HooksSaveInputEvent = "llm:afterResponse"
+	HooksSaveInputEventToolBeforeCall    HooksSaveInputEvent = "tool:beforeCall"
+	HooksSaveInputEventToolAfterCall     HooksSaveInputEvent = "tool:afterCall"
+	HooksSaveInputEventTurnFinished      HooksSaveInputEvent = "turn:finished"
+	HooksSaveInputEventMascotMoodChanged HooksSaveInputEvent = "mascot:moodChanged"
+	HooksSaveInputEventScheduleTick      HooksSaveInputEvent = "schedule:tick"
+	HooksSaveInputEventFileChanged       HooksSaveInputEvent = "file:changed"
+)
+
+// HooksSaveInputRuntime 枚举：declarative | process | http | wasm
+type HooksSaveInputRuntime = string
+
+const (
+	HooksSaveInputRuntimeDeclarative HooksSaveInputRuntime = "declarative"
+	HooksSaveInputRuntimeProcess     HooksSaveInputRuntime = "process"
+	HooksSaveInputRuntimeHttp        HooksSaveInputRuntime = "http"
+	HooksSaveInputRuntimeWasm        HooksSaveInputRuntime = "wasm"
+)
+
+// HooksSaveInputAction 枚举：prepend | append | replace | block | log
+type HooksSaveInputAction = string
+
+const (
+	HooksSaveInputActionPrepend HooksSaveInputAction = "prepend"
+	HooksSaveInputActionAppend  HooksSaveInputAction = "append"
+	HooksSaveInputActionReplace HooksSaveInputAction = "replace"
+	HooksSaveInputActionBlock   HooksSaveInputAction = "block"
+	HooksSaveInputActionLog     HooksSaveInputAction = "log"
+)
+
+type HooksSaveInput struct {
+	Id            string                `json:"id"`
+	Name          string                `json:"name"`
+	Source        string                `json:"source"`
+	Enabled       bool                  `json:"enabled"`
+	Event         HooksSaveInputEvent   `json:"event"`
+	Runtime       HooksSaveInputRuntime `json:"runtime"`
+	Priority      int64                 `json:"priority"`
+	TimeoutMs     int64                 `json:"timeoutMs"`
+	Command       *string               `json:"command,omitempty"`
+	Args          []string              `json:"args,omitempty"`
+	Endpoint      *string               `json:"endpoint,omitempty"`
+	Headers       map[string]string     `json:"headers,omitempty"`
+	AllowLoopback bool                  `json:"allowLoopback"`
+	WasmEntry     *string               `json:"wasmEntry,omitempty"`
+	Pattern       *string               `json:"pattern,omitempty"`
+	Action        *HooksSaveInputAction `json:"action,omitempty"`
+	Value         *string               `json:"value,omitempty"`
+	UpdatedAt     int64                 `json:"updatedAt"`
+}
+
+// HooksSaveOutputEvent 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type HooksSaveOutputEvent = string
+
+const (
+	HooksSaveOutputEventPromptBeforeBuild HooksSaveOutputEvent = "prompt:beforeBuild"
+	HooksSaveOutputEventPromptAfterBuild  HooksSaveOutputEvent = "prompt:afterBuild"
+	HooksSaveOutputEventLlmBeforeRequest  HooksSaveOutputEvent = "llm:beforeRequest"
+	HooksSaveOutputEventLlmAfterResponse  HooksSaveOutputEvent = "llm:afterResponse"
+	HooksSaveOutputEventToolBeforeCall    HooksSaveOutputEvent = "tool:beforeCall"
+	HooksSaveOutputEventToolAfterCall     HooksSaveOutputEvent = "tool:afterCall"
+	HooksSaveOutputEventTurnFinished      HooksSaveOutputEvent = "turn:finished"
+	HooksSaveOutputEventMascotMoodChanged HooksSaveOutputEvent = "mascot:moodChanged"
+	HooksSaveOutputEventScheduleTick      HooksSaveOutputEvent = "schedule:tick"
+	HooksSaveOutputEventFileChanged       HooksSaveOutputEvent = "file:changed"
+)
+
+// HooksSaveOutputRuntime 枚举：declarative | process | http | wasm
+type HooksSaveOutputRuntime = string
+
+const (
+	HooksSaveOutputRuntimeDeclarative HooksSaveOutputRuntime = "declarative"
+	HooksSaveOutputRuntimeProcess     HooksSaveOutputRuntime = "process"
+	HooksSaveOutputRuntimeHttp        HooksSaveOutputRuntime = "http"
+	HooksSaveOutputRuntimeWasm        HooksSaveOutputRuntime = "wasm"
+)
+
+// HooksSaveOutputAction 枚举：prepend | append | replace | block | log
+type HooksSaveOutputAction = string
+
+const (
+	HooksSaveOutputActionPrepend HooksSaveOutputAction = "prepend"
+	HooksSaveOutputActionAppend  HooksSaveOutputAction = "append"
+	HooksSaveOutputActionReplace HooksSaveOutputAction = "replace"
+	HooksSaveOutputActionBlock   HooksSaveOutputAction = "block"
+	HooksSaveOutputActionLog     HooksSaveOutputAction = "log"
+)
+
+type HooksSaveOutput struct {
+	Id            string                 `json:"id"`
+	Name          string                 `json:"name"`
+	Source        string                 `json:"source"`
+	Enabled       bool                   `json:"enabled"`
+	Event         HooksSaveOutputEvent   `json:"event"`
+	Runtime       HooksSaveOutputRuntime `json:"runtime"`
+	Priority      int64                  `json:"priority"`
+	TimeoutMs     int64                  `json:"timeoutMs"`
+	Command       *string                `json:"command,omitempty"`
+	Args          []string               `json:"args,omitempty"`
+	Endpoint      *string                `json:"endpoint,omitempty"`
+	Headers       map[string]string      `json:"headers,omitempty"`
+	AllowLoopback bool                   `json:"allowLoopback"`
+	WasmEntry     *string                `json:"wasmEntry,omitempty"`
+	Pattern       *string                `json:"pattern,omitempty"`
+	Action        *HooksSaveOutputAction `json:"action,omitempty"`
+	Value         *string                `json:"value,omitempty"`
+	UpdatedAt     int64                  `json:"updatedAt"`
+}
+
 type HubExportInput struct {
 	Include       []string `json:"include"`
 	Conversations any      `json:"conversations,omitempty"`
@@ -43261,13 +43504,14 @@ type PluginsInstallDataOutputManifestContributesAgentsItem struct {
 	Entry string                                                    `json:"entry"`
 }
 
-// PluginsInstallDataOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsInstallDataOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsInstallDataOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsInstallDataOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallDataOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsInstallDataOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallDataOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsInstallDataOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallDataOutputManifestContributesHooksItemRuntime = "process"
+	PluginsInstallDataOutputManifestContributesHooksItemRuntimeHttp        PluginsInstallDataOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsInstallDataOutputManifestContributesHooksItem struct {
@@ -43323,16 +43567,25 @@ type PluginsInstallDataOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsInstallDataOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsInstallDataOutput struct {
-	Id             string                                       `json:"id"`
-	Manifest       PluginsInstallDataOutputManifest             `json:"manifest"`
-	Enabled        bool                                         `json:"enabled"`
-	Tier           PluginsInstallDataOutputTier                 `json:"tier"`
-	Settings       map[string]any                               `json:"settings,omitempty"`
-	DevPath        *string                                      `json:"devPath,omitempty"`
-	InstalledAt    int64                                        `json:"installedAt"`
-	Error          *string                                      `json:"error,omitempty"`
-	ResolvedStyles []PluginsInstallDataOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                        `json:"id"`
+	Manifest        PluginsInstallDataOutputManifest              `json:"manifest"`
+	Enabled         bool                                          `json:"enabled"`
+	Tier            PluginsInstallDataOutputTier                  `json:"tier"`
+	Settings        map[string]any                                `json:"settings,omitempty"`
+	DevPath         *string                                       `json:"devPath,omitempty"`
+	InstalledAt     int64                                         `json:"installedAt"`
+	Error           *string                                       `json:"error,omitempty"`
+	ResolvedStyles  []PluginsInstallDataOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsInstallDataOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 // PluginsInstallFileOutputManifestContributesAgentsItemType 枚举：custom | acp | http
@@ -43349,13 +43602,14 @@ type PluginsInstallFileOutputManifestContributesAgentsItem struct {
 	Entry string                                                    `json:"entry"`
 }
 
-// PluginsInstallFileOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsInstallFileOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsInstallFileOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsInstallFileOutputManifestContributesHooksItemRuntimeDeclarative PluginsInstallFileOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsInstallFileOutputManifestContributesHooksItemRuntimeWasm        PluginsInstallFileOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsInstallFileOutputManifestContributesHooksItemRuntimeProcess     PluginsInstallFileOutputManifestContributesHooksItemRuntime = "process"
+	PluginsInstallFileOutputManifestContributesHooksItemRuntimeHttp        PluginsInstallFileOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsInstallFileOutputManifestContributesHooksItem struct {
@@ -43411,16 +43665,25 @@ type PluginsInstallFileOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsInstallFileOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsInstallFileOutput struct {
-	Id             string                                       `json:"id"`
-	Manifest       PluginsInstallFileOutputManifest             `json:"manifest"`
-	Enabled        bool                                         `json:"enabled"`
-	Tier           PluginsInstallFileOutputTier                 `json:"tier"`
-	Settings       map[string]any                               `json:"settings,omitempty"`
-	DevPath        *string                                      `json:"devPath,omitempty"`
-	InstalledAt    int64                                        `json:"installedAt"`
-	Error          *string                                      `json:"error,omitempty"`
-	ResolvedStyles []PluginsInstallFileOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                        `json:"id"`
+	Manifest        PluginsInstallFileOutputManifest              `json:"manifest"`
+	Enabled         bool                                          `json:"enabled"`
+	Tier            PluginsInstallFileOutputTier                  `json:"tier"`
+	Settings        map[string]any                                `json:"settings,omitempty"`
+	DevPath         *string                                       `json:"devPath,omitempty"`
+	InstalledAt     int64                                         `json:"installedAt"`
+	Error           *string                                       `json:"error,omitempty"`
+	ResolvedStyles  []PluginsInstallFileOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsInstallFileOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 // PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | http
@@ -43437,13 +43700,14 @@ type PluginsListOutputItemManifestContributesAgentsItem struct {
 	Entry string                                                 `json:"entry"`
 }
 
-// PluginsListOutputItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsListOutputItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsListOutputItemManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsListOutputItemManifestContributesHooksItemRuntimeDeclarative PluginsListOutputItemManifestContributesHooksItemRuntime = "declarative"
 	PluginsListOutputItemManifestContributesHooksItemRuntimeWasm        PluginsListOutputItemManifestContributesHooksItemRuntime = "wasm"
 	PluginsListOutputItemManifestContributesHooksItemRuntimeProcess     PluginsListOutputItemManifestContributesHooksItemRuntime = "process"
+	PluginsListOutputItemManifestContributesHooksItemRuntimeHttp        PluginsListOutputItemManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsListOutputItemManifestContributesHooksItem struct {
@@ -43499,16 +43763,25 @@ type PluginsListOutputItemResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsListOutputItemResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsListOutputItem struct {
-	Id             string                                    `json:"id"`
-	Manifest       PluginsListOutputItemManifest             `json:"manifest"`
-	Enabled        bool                                      `json:"enabled"`
-	Tier           PluginsListOutputItemTier                 `json:"tier"`
-	Settings       map[string]any                            `json:"settings,omitempty"`
-	DevPath        *string                                   `json:"devPath,omitempty"`
-	InstalledAt    int64                                     `json:"installedAt"`
-	Error          *string                                   `json:"error,omitempty"`
-	ResolvedStyles []PluginsListOutputItemResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                     `json:"id"`
+	Manifest        PluginsListOutputItemManifest              `json:"manifest"`
+	Enabled         bool                                       `json:"enabled"`
+	Tier            PluginsListOutputItemTier                  `json:"tier"`
+	Settings        map[string]any                             `json:"settings,omitempty"`
+	DevPath         *string                                    `json:"devPath,omitempty"`
+	InstalledAt     int64                                      `json:"installedAt"`
+	Error           *string                                    `json:"error,omitempty"`
+	ResolvedStyles  []PluginsListOutputItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsListOutputItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type PluginsMountDevInput struct {
@@ -43529,13 +43802,14 @@ type PluginsMountDevOutputManifestContributesAgentsItem struct {
 	Entry string                                                 `json:"entry"`
 }
 
-// PluginsMountDevOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsMountDevOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsMountDevOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsMountDevOutputManifestContributesHooksItemRuntimeDeclarative PluginsMountDevOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsMountDevOutputManifestContributesHooksItemRuntimeWasm        PluginsMountDevOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsMountDevOutputManifestContributesHooksItemRuntimeProcess     PluginsMountDevOutputManifestContributesHooksItemRuntime = "process"
+	PluginsMountDevOutputManifestContributesHooksItemRuntimeHttp        PluginsMountDevOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsMountDevOutputManifestContributesHooksItem struct {
@@ -43591,16 +43865,25 @@ type PluginsMountDevOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsMountDevOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsMountDevOutput struct {
-	Id             string                                    `json:"id"`
-	Manifest       PluginsMountDevOutputManifest             `json:"manifest"`
-	Enabled        bool                                      `json:"enabled"`
-	Tier           PluginsMountDevOutputTier                 `json:"tier"`
-	Settings       map[string]any                            `json:"settings,omitempty"`
-	DevPath        *string                                   `json:"devPath,omitempty"`
-	InstalledAt    int64                                     `json:"installedAt"`
-	Error          *string                                   `json:"error,omitempty"`
-	ResolvedStyles []PluginsMountDevOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                     `json:"id"`
+	Manifest        PluginsMountDevOutputManifest              `json:"manifest"`
+	Enabled         bool                                       `json:"enabled"`
+	Tier            PluginsMountDevOutputTier                  `json:"tier"`
+	Settings        map[string]any                             `json:"settings,omitempty"`
+	DevPath         *string                                    `json:"devPath,omitempty"`
+	InstalledAt     int64                                      `json:"installedAt"`
+	Error           *string                                    `json:"error,omitempty"`
+	ResolvedStyles  []PluginsMountDevOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsMountDevOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type PluginsReloadInput struct {
@@ -43621,13 +43904,14 @@ type PluginsReloadOutputManifestContributesAgentsItem struct {
 	Entry string                                               `json:"entry"`
 }
 
-// PluginsReloadOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsReloadOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsReloadOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsReloadOutputManifestContributesHooksItemRuntimeDeclarative PluginsReloadOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsReloadOutputManifestContributesHooksItemRuntimeWasm        PluginsReloadOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsReloadOutputManifestContributesHooksItemRuntimeProcess     PluginsReloadOutputManifestContributesHooksItemRuntime = "process"
+	PluginsReloadOutputManifestContributesHooksItemRuntimeHttp        PluginsReloadOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsReloadOutputManifestContributesHooksItem struct {
@@ -43683,16 +43967,25 @@ type PluginsReloadOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsReloadOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsReloadOutput struct {
-	Id             string                                  `json:"id"`
-	Manifest       PluginsReloadOutputManifest             `json:"manifest"`
-	Enabled        bool                                    `json:"enabled"`
-	Tier           PluginsReloadOutputTier                 `json:"tier"`
-	Settings       map[string]any                          `json:"settings,omitempty"`
-	DevPath        *string                                 `json:"devPath,omitempty"`
-	InstalledAt    int64                                   `json:"installedAt"`
-	Error          *string                                 `json:"error,omitempty"`
-	ResolvedStyles []PluginsReloadOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                   `json:"id"`
+	Manifest        PluginsReloadOutputManifest              `json:"manifest"`
+	Enabled         bool                                     `json:"enabled"`
+	Tier            PluginsReloadOutputTier                  `json:"tier"`
+	Settings        map[string]any                           `json:"settings,omitempty"`
+	DevPath         *string                                  `json:"devPath,omitempty"`
+	InstalledAt     int64                                    `json:"installedAt"`
+	Error           *string                                  `json:"error,omitempty"`
+	ResolvedStyles  []PluginsReloadOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsReloadOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type PluginsSetEnabledInput struct {
@@ -43714,13 +44007,14 @@ type PluginsSetEnabledOutputManifestContributesAgentsItem struct {
 	Entry string                                                   `json:"entry"`
 }
 
-// PluginsSetEnabledOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsSetEnabledOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsSetEnabledOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeDeclarative PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeWasm        PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeProcess     PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "process"
+	PluginsSetEnabledOutputManifestContributesHooksItemRuntimeHttp        PluginsSetEnabledOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsSetEnabledOutputManifestContributesHooksItem struct {
@@ -43776,16 +44070,25 @@ type PluginsSetEnabledOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsSetEnabledOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsSetEnabledOutput struct {
-	Id             string                                      `json:"id"`
-	Manifest       PluginsSetEnabledOutputManifest             `json:"manifest"`
-	Enabled        bool                                        `json:"enabled"`
-	Tier           PluginsSetEnabledOutputTier                 `json:"tier"`
-	Settings       map[string]any                              `json:"settings,omitempty"`
-	DevPath        *string                                     `json:"devPath,omitempty"`
-	InstalledAt    int64                                       `json:"installedAt"`
-	Error          *string                                     `json:"error,omitempty"`
-	ResolvedStyles []PluginsSetEnabledOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                       `json:"id"`
+	Manifest        PluginsSetEnabledOutputManifest              `json:"manifest"`
+	Enabled         bool                                         `json:"enabled"`
+	Tier            PluginsSetEnabledOutputTier                  `json:"tier"`
+	Settings        map[string]any                               `json:"settings,omitempty"`
+	DevPath         *string                                      `json:"devPath,omitempty"`
+	InstalledAt     int64                                        `json:"installedAt"`
+	Error           *string                                      `json:"error,omitempty"`
+	ResolvedStyles  []PluginsSetEnabledOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsSetEnabledOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type PluginsSetSettingsInput struct {
@@ -43807,13 +44110,14 @@ type PluginsSetSettingsOutputManifestContributesAgentsItem struct {
 	Entry string                                                    `json:"entry"`
 }
 
-// PluginsSetSettingsOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// PluginsSetSettingsOutputManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type PluginsSetSettingsOutputManifestContributesHooksItemRuntime = string
 
 const (
 	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeDeclarative PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "declarative"
 	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeWasm        PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "wasm"
 	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeProcess     PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "process"
+	PluginsSetSettingsOutputManifestContributesHooksItemRuntimeHttp        PluginsSetSettingsOutputManifestContributesHooksItemRuntime = "http"
 )
 
 type PluginsSetSettingsOutputManifestContributesHooksItem struct {
@@ -43869,16 +44173,25 @@ type PluginsSetSettingsOutputResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type PluginsSetSettingsOutputResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type PluginsSetSettingsOutput struct {
-	Id             string                                       `json:"id"`
-	Manifest       PluginsSetSettingsOutputManifest             `json:"manifest"`
-	Enabled        bool                                         `json:"enabled"`
-	Tier           PluginsSetSettingsOutputTier                 `json:"tier"`
-	Settings       map[string]any                               `json:"settings,omitempty"`
-	DevPath        *string                                      `json:"devPath,omitempty"`
-	InstalledAt    int64                                        `json:"installedAt"`
-	Error          *string                                      `json:"error,omitempty"`
-	ResolvedStyles []PluginsSetSettingsOutputResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                        `json:"id"`
+	Manifest        PluginsSetSettingsOutputManifest              `json:"manifest"`
+	Enabled         bool                                          `json:"enabled"`
+	Tier            PluginsSetSettingsOutputTier                  `json:"tier"`
+	Settings        map[string]any                                `json:"settings,omitempty"`
+	DevPath         *string                                       `json:"devPath,omitempty"`
+	InstalledAt     int64                                         `json:"installedAt"`
+	Error           *string                                       `json:"error,omitempty"`
+	ResolvedStyles  []PluginsSetSettingsOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginsSetSettingsOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type PluginsUninstallInput struct {
@@ -66539,6 +66852,64 @@ func (x EventHarnessTabsChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// EventHooksChangedItemEvent 枚举：prompt:beforeBuild | prompt:afterBuild | llm:beforeRequest | llm:afterResponse | tool:beforeCall | tool:afterCall | turn:finished | mascot:moodChanged | schedule:tick | file:changed
+type EventHooksChangedItemEvent = string
+
+const (
+	EventHooksChangedItemEventPromptBeforeBuild EventHooksChangedItemEvent = "prompt:beforeBuild"
+	EventHooksChangedItemEventPromptAfterBuild  EventHooksChangedItemEvent = "prompt:afterBuild"
+	EventHooksChangedItemEventLlmBeforeRequest  EventHooksChangedItemEvent = "llm:beforeRequest"
+	EventHooksChangedItemEventLlmAfterResponse  EventHooksChangedItemEvent = "llm:afterResponse"
+	EventHooksChangedItemEventToolBeforeCall    EventHooksChangedItemEvent = "tool:beforeCall"
+	EventHooksChangedItemEventToolAfterCall     EventHooksChangedItemEvent = "tool:afterCall"
+	EventHooksChangedItemEventTurnFinished      EventHooksChangedItemEvent = "turn:finished"
+	EventHooksChangedItemEventMascotMoodChanged EventHooksChangedItemEvent = "mascot:moodChanged"
+	EventHooksChangedItemEventScheduleTick      EventHooksChangedItemEvent = "schedule:tick"
+	EventHooksChangedItemEventFileChanged       EventHooksChangedItemEvent = "file:changed"
+)
+
+// EventHooksChangedItemRuntime 枚举：declarative | process | http | wasm
+type EventHooksChangedItemRuntime = string
+
+const (
+	EventHooksChangedItemRuntimeDeclarative EventHooksChangedItemRuntime = "declarative"
+	EventHooksChangedItemRuntimeProcess     EventHooksChangedItemRuntime = "process"
+	EventHooksChangedItemRuntimeHttp        EventHooksChangedItemRuntime = "http"
+	EventHooksChangedItemRuntimeWasm        EventHooksChangedItemRuntime = "wasm"
+)
+
+// EventHooksChangedItemAction 枚举：prepend | append | replace | block | log
+type EventHooksChangedItemAction = string
+
+const (
+	EventHooksChangedItemActionPrepend EventHooksChangedItemAction = "prepend"
+	EventHooksChangedItemActionAppend  EventHooksChangedItemAction = "append"
+	EventHooksChangedItemActionReplace EventHooksChangedItemAction = "replace"
+	EventHooksChangedItemActionBlock   EventHooksChangedItemAction = "block"
+	EventHooksChangedItemActionLog     EventHooksChangedItemAction = "log"
+)
+
+type EventHooksChangedItem struct {
+	Id            string                       `json:"id"`
+	Name          string                       `json:"name"`
+	Source        string                       `json:"source"`
+	Enabled       bool                         `json:"enabled"`
+	Event         EventHooksChangedItemEvent   `json:"event"`
+	Runtime       EventHooksChangedItemRuntime `json:"runtime"`
+	Priority      int64                        `json:"priority"`
+	TimeoutMs     int64                        `json:"timeoutMs"`
+	Command       *string                      `json:"command,omitempty"`
+	Args          []string                     `json:"args,omitempty"`
+	Endpoint      *string                      `json:"endpoint,omitempty"`
+	Headers       map[string]string            `json:"headers,omitempty"`
+	AllowLoopback bool                         `json:"allowLoopback"`
+	WasmEntry     *string                      `json:"wasmEntry,omitempty"`
+	Pattern       *string                      `json:"pattern,omitempty"`
+	Action        *EventHooksChangedItemAction `json:"action,omitempty"`
+	Value         *string                      `json:"value,omitempty"`
+	UpdatedAt     int64                        `json:"updatedAt"`
+}
+
 type EventKbDownload struct {
 	Id       string                     `json:"id"`
 	Received float64                    `json:"received"`
@@ -67575,13 +67946,14 @@ type EventPluginsChangedItemManifestContributesAgentsItem struct {
 	Entry string                                                   `json:"entry"`
 }
 
-// EventPluginsChangedItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process
+// EventPluginsChangedItemManifestContributesHooksItemRuntime 枚举：declarative | wasm | process | http
 type EventPluginsChangedItemManifestContributesHooksItemRuntime = string
 
 const (
 	EventPluginsChangedItemManifestContributesHooksItemRuntimeDeclarative EventPluginsChangedItemManifestContributesHooksItemRuntime = "declarative"
 	EventPluginsChangedItemManifestContributesHooksItemRuntimeWasm        EventPluginsChangedItemManifestContributesHooksItemRuntime = "wasm"
 	EventPluginsChangedItemManifestContributesHooksItemRuntimeProcess     EventPluginsChangedItemManifestContributesHooksItemRuntime = "process"
+	EventPluginsChangedItemManifestContributesHooksItemRuntimeHttp        EventPluginsChangedItemManifestContributesHooksItemRuntime = "http"
 )
 
 type EventPluginsChangedItemManifestContributesHooksItem struct {
@@ -67637,16 +68009,25 @@ type EventPluginsChangedItemResolvedStylesItem struct {
 	Code string `json:"code"`
 }
 
+type EventPluginsChangedItemResolvedUISlotsItem struct {
+	Slot  string `json:"slot"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Entry string `json:"entry"`
+	Url   string `json:"url"`
+}
+
 type EventPluginsChangedItem struct {
-	Id             string                                      `json:"id"`
-	Manifest       EventPluginsChangedItemManifest             `json:"manifest"`
-	Enabled        bool                                        `json:"enabled"`
-	Tier           EventPluginsChangedItemTier                 `json:"tier"`
-	Settings       map[string]any                              `json:"settings,omitempty"`
-	DevPath        *string                                     `json:"devPath,omitempty"`
-	InstalledAt    int64                                       `json:"installedAt"`
-	Error          *string                                     `json:"error,omitempty"`
-	ResolvedStyles []EventPluginsChangedItemResolvedStylesItem `json:"resolvedStyles,omitempty"`
+	Id              string                                       `json:"id"`
+	Manifest        EventPluginsChangedItemManifest              `json:"manifest"`
+	Enabled         bool                                         `json:"enabled"`
+	Tier            EventPluginsChangedItemTier                  `json:"tier"`
+	Settings        map[string]any                               `json:"settings,omitempty"`
+	DevPath         *string                                      `json:"devPath,omitempty"`
+	InstalledAt     int64                                        `json:"installedAt"`
+	Error           *string                                      `json:"error,omitempty"`
+	ResolvedStyles  []EventPluginsChangedItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []EventPluginsChangedItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 }
 
 type EventProjectChangedItem struct {
@@ -71240,6 +71621,26 @@ type HistoryListOutputT = HistoryListOutput
 type HistoryOpenInputT = HistoryOpenInput
 type HistoryOpenOutputT = HistoryOpenOutput
 
+// HooksDeleteInputT 是 hooks.delete 的入参
+type HooksDeleteInputT = HooksDeleteInput
+type HooksDeleteOutputT = any
+
+// HooksDispatchInputT 是 hooks.dispatch 的入参
+type HooksDispatchInputT = HooksDispatchInput
+type HooksDispatchOutputT = HooksDispatchOutput
+
+// HooksEventsInputT 是 hooks.events 的入参
+type HooksEventsInputT = any
+type HooksEventsOutputT = []HooksEventsOutputItem
+
+// HooksListInputT 是 hooks.list 的入参
+type HooksListInputT = any
+type HooksListOutputT = []HooksListOutputItem
+
+// HooksSaveInputT 是 hooks.save 的入参
+type HooksSaveInputT = HooksSaveInput
+type HooksSaveOutputT = HooksSaveOutput
+
 // HubExportInputT 是 hub.export 的入参
 type HubExportInputT = HubExportInput
 type HubExportOutputT = *HubExportOutput
@@ -72400,6 +72801,7 @@ type EventHarnessChangedT = EventHarnessChanged
 type EventHarnessEventsT = []EventHarnessEventsItem
 type EventHarnessTabMessageT = EventHarnessTabMessage
 type EventHarnessTabsChangedT = EventHarnessTabsChanged
+type EventHooksChangedT = []EventHooksChangedItem
 type EventKbChangedT = any
 type EventKbDownloadT = EventKbDownload
 type EventKbProgressT = EventKbProgress

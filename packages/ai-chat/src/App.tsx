@@ -33,6 +33,7 @@ import { MobileAppButton } from './components/MobileAppButton';
 import { ModeSwitch } from './components/ModeSwitch';
 import { onboardingClient } from './components/Onboarding/client';
 import { OnboardingHost } from './components/Onboarding/host';
+import { PluginSlotHost } from './components/PluginSlots';
 import { PREVIEW_CHAT_OPEN } from './components/PreviewChat/dismiss';
 import { usePreviewChatWindow } from './components/PreviewChat/usePreviewChatWindow';
 import { ProviderLinkHost } from './components/ProviderLink';
@@ -663,6 +664,7 @@ const AiChatContent: React.FC = () => {
                       placement="titlebar"
                       onOpenAbout={() => panels.openSettings('about')}
                     />
+                    <PluginSlotHost slot="titlebar.action" />
                     {!mainHidden && titleBarSessionTools(sideMax || splitTitleBar, splitTitleBar)}
                   </>
                 ) : undefined
@@ -696,6 +698,8 @@ const AiChatContent: React.FC = () => {
             >
               {/* 会话内容保活：整页（任务 / 素材库 / 看板）切换时草稿、滚动与订阅保留。 */}
               <div className="chat-keepalive">
+                <PluginSlotHost slot="workbench.widget" />
+                <PluginSlotHost slot="workbench.canvas" />
                 {/* 主内容：无查看区时对话全宽；有本会话 Diff 或右栏文件预览时 chat-column | 中栏 横排全高 */}
                 <div
                   ref={mainContentRef}

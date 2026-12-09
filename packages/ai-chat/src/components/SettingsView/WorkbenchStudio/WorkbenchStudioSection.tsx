@@ -7,6 +7,7 @@ import type { StudioTab } from '../sections';
 import { AgentsTab } from './AgentsTab';
 import { BackgroundTab } from './BackgroundTab';
 import { CssSnippetsTab } from './CssSnippetsTab';
+import { HooksTab } from './HooksTab';
 import { LayoutTab } from './LayoutTab';
 import { PluginsTab } from './PluginsTab';
 import styles from './WorkbenchStudioSection.module.css';
@@ -31,6 +32,7 @@ export const WorkbenchStudioSection: React.FC<Props> = ({ tab, onTab }) => {
             { value: 'backgrounds', label: t('ui.chat-settings.workbench-tab-backgrounds') },
             { value: 'css', label: t('ui.chat-settings.workbench-tab-css') },
             { value: 'agents', label: t('ui.chat-settings.workbench-tab-agents') },
+            { value: 'hooks', label: t('ui.chat-settings.workbench-tab-hooks') },
             { value: 'plugins', label: t('ui.chat-settings.workbench-tab-plugins') },
           ]}
         />
@@ -39,6 +41,7 @@ export const WorkbenchStudioSection: React.FC<Props> = ({ tab, onTab }) => {
       {tab === 'backgrounds' && <BackgroundTab wb={wb} />}
       {tab === 'css' && <CssSnippetsTab wb={wb} />}
       {tab === 'agents' && <AgentsTab />}
+      {tab === 'hooks' && <HooksTab />}
       {tab === 'plugins' && <PluginsTab wb={wb} />}
     </div>
   );

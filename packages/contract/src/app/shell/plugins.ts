@@ -11,7 +11,7 @@ export const PluginAgentContrib = z.object({
 
 export const PluginHookContrib = z.object({
   event: z.string(),
-  runtime: z.enum(['declarative', 'wasm', 'process']),
+  runtime: z.enum(['declarative', 'wasm', 'process', 'http']),
   entry: z.string(),
 });
 
@@ -53,6 +53,14 @@ export const PluginStyleAsset = z.object({
   code: z.string(),
 });
 
+export const PluginResolvedUISlot = z.object({
+  slot: z.string(),
+  id: z.string(),
+  title: z.string(),
+  entry: z.string(),
+  url: z.string(),
+});
+
 export const InstalledPlugin = z.object({
   id: z.string(),
   manifest: PluginManifest,
@@ -63,6 +71,7 @@ export const InstalledPlugin = z.object({
   installedAt: z.number().int(),
   error: z.string().optional(),
   resolvedStyles: z.array(PluginStyleAsset).optional(),
+  resolvedUISlots: z.array(PluginResolvedUISlot).optional(),
 });
 
 export const PluginIdInput = z.object({

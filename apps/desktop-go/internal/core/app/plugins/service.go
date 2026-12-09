@@ -32,15 +32,16 @@ type PluginStyleAsset struct {
 }
 
 type InstalledPlugin struct {
-	ID             string             `json:"id"`
-	Manifest       Manifest           `json:"manifest"`
-	Enabled        bool               `json:"enabled"`
-	Tier           string             `json:"tier"`
-	Settings       map[string]any     `json:"settings,omitempty"`
-	DevPath        string             `json:"devPath,omitempty"`
-	InstalledAt    int64              `json:"installedAt"`
-	Error          string             `json:"error,omitempty"`
-	ResolvedStyles []PluginStyleAsset `json:"resolvedStyles,omitempty"`
+	ID              string              `json:"id"`
+	Manifest        Manifest            `json:"manifest"`
+	Enabled         bool                `json:"enabled"`
+	Tier            string              `json:"tier"`
+	Settings        map[string]any      `json:"settings,omitempty"`
+	DevPath         string              `json:"devPath,omitempty"`
+	InstalledAt     int64               `json:"installedAt"`
+	Error           string              `json:"error,omitempty"`
+	ResolvedStyles  []PluginStyleAsset  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots []PluginUISlotAsset `json:"resolvedUISlots,omitempty"`
 }
 
 type registryEntry struct {
@@ -135,6 +136,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 	p.Manifest = m
 	p.Tier = ComputeTrustTier(m)
 	p.ResolvedStyles = readStyles(dir, m.Contributes.Styles)
+	p.ResolvedUISlots = resolveUISlots(entry.ID, dir, m.Contributes.UISlots)
 	return p
 }
 
@@ -545,6 +547,9 @@ func cloneInstalled(in InstalledPlugin) InstalledPlugin {
 	out.Settings = cloneSettings(in.Settings)
 	if len(in.ResolvedStyles) > 0 {
 		out.ResolvedStyles = append([]PluginStyleAsset(nil), in.ResolvedStyles...)
+	}
+	if len(in.ResolvedUISlots) > 0 {
+		out.ResolvedUISlots = append([]PluginUISlotAsset(nil), in.ResolvedUISlots...)
 	}
 	return out
 }

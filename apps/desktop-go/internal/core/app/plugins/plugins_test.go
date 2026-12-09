@@ -182,3 +182,39 @@ func TestMountDevDirSafeUninstallAndBundleRoundTrip(t *testing.T) {
 		t.Fatalf("embedded media missing after install: %v", err)
 	}
 }
+
+func TestResolvedUISlotsAndContribAssets(t *testing.T) {
+	root := t.TempDir()
+	svc := New(root, nil)
+
+	pkg := buildTestZip(t, map[string]string{
+		"manifest.json": `{
+			"schemaVersion": 1,
+			"id": "acme.suite",
+			"version": "1.0.0",
+			"name": {"en": "Acme Suite"},
+			"permissions": ["ui:slots", "hooks:wasm"],
+			"contributes": {
+				"uiSlots": [{"slot": "workbench.widget", "id": "stats", "title": "Stats", "entry": "slots/stats.html"}],
+				"agents": [{"type": "custom", "entry": "agents/helper.json"}],
+				"hooks": [{"event": "prompt:beforeBuild", "runtime": "http", "entry": "hooks/tag.json"}]
+			}
+		}`,
+		"slots/stats.html":  `<!doctype html><html><body>Stats</body></html>`,
+		"agents/helper.json": `{"id":"acme-helper","name":"Acme Helper","enabled":true,"systemPrompt":"Help","outputStyle":"concise"}`,
+		"hooks/tag.json":     `{"id":"acme-http","name":"Acme HTTP","endpoint":"https://example.com/hook"}`,
+	})
+	inst, err := svc.InstallData(pkg)
+	if err != nil {
+		t.Fatalf("InstallData failed: %v", err)
+	}
+	if len(inst.ResolvedUISlots) != 1 || inst.ResolvedUISlots[0].URL != "plugin://acme.suite/slots/stats.html" {
+		t.Fatalf("unexpected ResolvedUISlots: %+v", inst.ResolvedUISlots)
+	}
+	if got := svc.ActiveAgentAssets(); len(got) != 1 || got[0].PluginID != "acme.suite" {
+		t.Fatalf("unexpected ActiveAgentAssets: %+v", got)
+	}
+	if got := svc.ActiveHookAssets(); len(got) != 1 || got[0].Runtime != "http" {
+		t.Fatalf("unexpected ActiveHookAssets: %+v", got)
+	}
+}

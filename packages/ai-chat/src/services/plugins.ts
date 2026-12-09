@@ -25,7 +25,11 @@ export interface PluginManifest {
     agents?: Array<{ type: 'custom' | 'acp' | 'http'; entry: string }>;
     skills?: string[];
     mcpServers?: string[];
-    hooks?: Array<{ event: string; runtime: 'declarative' | 'wasm' | 'process'; entry: string }>;
+    hooks?: Array<{
+      event: string;
+      runtime: 'declarative' | 'wasm' | 'process' | 'http';
+      entry: string;
+    }>;
     uiSlots?: Array<{ slot: string; id: string; title: string; entry: string }>;
   };
 }
@@ -33,6 +37,14 @@ export interface PluginManifest {
 export interface PluginStyleAsset {
   path: string;
   code: string;
+}
+
+export interface PluginResolvedUISlot {
+  slot: string;
+  id: string;
+  title: string;
+  entry: string;
+  url: string;
 }
 
 export interface InstalledPlugin {
@@ -45,6 +57,12 @@ export interface InstalledPlugin {
   installedAt: number;
   error?: string;
   resolvedStyles?: PluginStyleAsset[];
+  resolvedUISlots?: PluginResolvedUISlot[];
+}
+
+export interface ActivePluginUISlot extends PluginResolvedUISlot {
+  pluginId: string;
+  settings?: Record<string, unknown>;
 }
 
 export interface PluginExportBundleInput {
@@ -69,6 +87,19 @@ function emit(next: InstalledPlugin[]): void {
 
 export function getInstalledPlugins(): InstalledPlugin[] {
   return plugins;
+}
+
+export function getPluginSlots(slotName: string): ActivePluginUISlot[] {
+  const out: ActivePluginUISlot[] = [];
+  for (const p of plugins) {
+    if (!p.enabled || p.error || !p.resolvedUISlots?.length) continue;
+    for (const s of p.resolvedUISlots) {
+      if (s.slot === slotName) {
+        out.push({ ...s, pluginId: p.id, settings: p.settings });
+      }
+    }
+  }
+  return out;
 }
 
 export function subscribePlugins(fn: () => void): () => void {

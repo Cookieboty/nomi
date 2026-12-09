@@ -28,6 +28,7 @@ import type { EventMap, ProcedureMap } from '../contract';
 import * as A from './shell/agents';
 import * as BW from './shell/browserWindow';
 import { conversationAttachmentProcedures } from './shell/conversationAttachments';
+import * as H from './shell/hooks';
 import { managedConversationProcedures, RuntimeState } from './shell/managedConversations';
 import * as P from './shell/plugins';
 import * as S from './shell/schemas';
@@ -930,6 +931,36 @@ export const shellProcedures = {
     output: A.ExternalAgentProbeResult,
     surfaces: CHAT_AND_SETTINGS,
   },
+
+  // ---- hooks（生命周期 Hooks 引擎）----
+  'hooks.list': {
+    kind: 'query',
+    input: v,
+    output: z.array(H.HookRule),
+  },
+  'hooks.events': {
+    kind: 'query',
+    input: v,
+    output: z.array(H.HookEventName),
+  },
+  'hooks.save': {
+    kind: 'mutation',
+    input: H.HookRule,
+    output: H.HookRule,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'hooks.delete': {
+    kind: 'mutation',
+    input: H.HookIdInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'hooks.dispatch': {
+    kind: 'mutation',
+    input: H.HookDispatchInput,
+    output: H.HookDispatchTrace,
+    surfaces: CHAT_AND_SETTINGS,
+  },
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -974,6 +1005,7 @@ export const shellEvents = {
   'workbench.changed': W.WorkbenchState,
   'customAgents.changed': z.array(A.CustomAgent),
   'extAgents.changed': z.array(A.ExternalAgentDriver),
+  'hooks.changed': z.array(H.HookRule),
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -992,6 +1024,7 @@ export const shellEventSurfaces = {
   'workbench.changed': ['chat', 'mascot'],
   'customAgents.changed': ['chat'],
   'extAgents.changed': ['chat'],
+  'hooks.changed': ['chat'],
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

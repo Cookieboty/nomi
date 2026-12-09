@@ -36143,6 +36143,530 @@
     "additionalProperties": {}
    }
   },
+  "hooks.delete": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
+  "hooks.dispatch": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "event": {
+      "type": "string",
+      "enum": [
+       "prompt:beforeBuild",
+       "prompt:afterBuild",
+       "llm:beforeRequest",
+       "llm:afterResponse",
+       "tool:beforeCall",
+       "tool:afterCall",
+       "turn:finished",
+       "mascot:moodChanged",
+       "schedule:tick",
+       "file:changed"
+      ]
+     },
+     "payload": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "event"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "event": {
+      "type": "string"
+     },
+     "blocked": {
+      "type": "boolean"
+     },
+     "blockReason": {
+      "type": "string"
+     },
+     "payload": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "hookId": {
+         "type": "string"
+        },
+        "hookName": {
+         "type": "string"
+        },
+        "runtime": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "applied",
+          "skipped",
+          "blocked",
+          "error"
+         ]
+        },
+        "output": {
+         "type": "string"
+        },
+        "durationMs": {
+         "type": "integer",
+         "minimum": -9007199254740991,
+         "maximum": 9007199254740991
+        },
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "hookId",
+        "hookName",
+        "runtime",
+        "status",
+        "durationMs"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "event",
+     "blocked",
+     "payload",
+     "steps"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "hooks.events": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "prompt:beforeBuild",
+      "prompt:afterBuild",
+      "llm:beforeRequest",
+      "llm:afterResponse",
+      "tool:beforeCall",
+      "tool:afterCall",
+      "turn:finished",
+      "mascot:moodChanged",
+      "schedule:tick",
+      "file:changed"
+     ]
+    }
+   }
+  },
+  "hooks.list": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "source": {
+       "type": "string"
+      },
+      "enabled": {
+       "type": "boolean"
+      },
+      "event": {
+       "type": "string",
+       "enum": [
+        "prompt:beforeBuild",
+        "prompt:afterBuild",
+        "llm:beforeRequest",
+        "llm:afterResponse",
+        "tool:beforeCall",
+        "tool:afterCall",
+        "turn:finished",
+        "mascot:moodChanged",
+        "schedule:tick",
+        "file:changed"
+       ]
+      },
+      "runtime": {
+       "type": "string",
+       "enum": [
+        "declarative",
+        "process",
+        "http",
+        "wasm"
+       ]
+      },
+      "priority": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
+      "timeoutMs": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
+      "command": {
+       "type": "string"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "endpoint": {
+       "type": "string"
+      },
+      "headers": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "allowLoopback": {
+       "type": "boolean"
+      },
+      "wasmEntry": {
+       "type": "string"
+      },
+      "pattern": {
+       "type": "string"
+      },
+      "action": {
+       "type": "string",
+       "enum": [
+        "prepend",
+        "append",
+        "replace",
+        "block",
+        "log"
+       ]
+      },
+      "value": {
+       "type": "string"
+      },
+      "updatedAt": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "source",
+      "enabled",
+      "event",
+      "runtime",
+      "priority",
+      "timeoutMs",
+      "allowLoopback",
+      "updatedAt"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "hooks.save": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "prompt:beforeBuild",
+       "prompt:afterBuild",
+       "llm:beforeRequest",
+       "llm:afterResponse",
+       "tool:beforeCall",
+       "tool:afterCall",
+       "turn:finished",
+       "mascot:moodChanged",
+       "schedule:tick",
+       "file:changed"
+      ]
+     },
+     "runtime": {
+      "type": "string",
+      "enum": [
+       "declarative",
+       "process",
+       "http",
+       "wasm"
+      ]
+     },
+     "priority": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "timeoutMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "command": {
+      "type": "string"
+     },
+     "args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "endpoint": {
+      "type": "string"
+     },
+     "headers": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "allowLoopback": {
+      "type": "boolean"
+     },
+     "wasmEntry": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "prepend",
+       "append",
+       "replace",
+       "block",
+       "log"
+      ]
+     },
+     "value": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "source",
+     "enabled",
+     "event",
+     "runtime",
+     "priority",
+     "timeoutMs",
+     "allowLoopback",
+     "updatedAt"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "prompt:beforeBuild",
+       "prompt:afterBuild",
+       "llm:beforeRequest",
+       "llm:afterResponse",
+       "tool:beforeCall",
+       "tool:afterCall",
+       "turn:finished",
+       "mascot:moodChanged",
+       "schedule:tick",
+       "file:changed"
+      ]
+     },
+     "runtime": {
+      "type": "string",
+      "enum": [
+       "declarative",
+       "process",
+       "http",
+       "wasm"
+      ]
+     },
+     "priority": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "timeoutMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "command": {
+      "type": "string"
+     },
+     "args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "endpoint": {
+      "type": "string"
+     },
+     "headers": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "allowLoopback": {
+      "type": "boolean"
+     },
+     "wasmEntry": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "prepend",
+       "append",
+       "replace",
+       "block",
+       "log"
+      ]
+     },
+     "value": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "source",
+     "enabled",
+     "event",
+     "runtime",
+     "priority",
+     "timeoutMs",
+     "allowLoopback",
+     "updatedAt"
+    ],
+    "additionalProperties": false
+   }
+  },
   "hub.export": {
    "kind": "mutation",
    "dangerous": false,
@@ -43326,7 +43850,8 @@
              "enum": [
               "declarative",
               "wasm",
-              "process"
+              "process",
+              "http"
              ]
             },
             "entry": {
@@ -43424,6 +43949,37 @@
        "required": [
         "path",
         "code"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedUISlots": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
        ],
        "additionalProperties": false
       }
@@ -43591,7 +44147,8 @@
                "enum": [
                 "declarative",
                 "wasm",
-                "process"
+                "process",
+                "http"
                ]
               },
               "entry": {
@@ -43689,6 +44246,37 @@
          "required": [
           "path",
           "code"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "resolvedUISlots": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "slot": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "entry": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "slot",
+          "id",
+          "title",
+          "entry",
+          "url"
          ],
          "additionalProperties": false
         }
@@ -43858,7 +44446,8 @@
               "enum": [
                "declarative",
                "wasm",
-               "process"
+               "process",
+               "http"
               ]
              },
              "entry": {
@@ -43956,6 +44545,37 @@
         "required": [
          "path",
          "code"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "resolvedUISlots": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "slot": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "entry": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "slot",
+         "id",
+         "title",
+         "entry",
+         "url"
         ],
         "additionalProperties": false
        }
@@ -44130,7 +44750,8 @@
                "enum": [
                 "declarative",
                 "wasm",
-                "process"
+                "process",
+                "http"
                ]
               },
               "entry": {
@@ -44228,6 +44849,37 @@
          "required": [
           "path",
           "code"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "resolvedUISlots": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "slot": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "entry": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "slot",
+          "id",
+          "title",
+          "entry",
+          "url"
          ],
          "additionalProperties": false
         }
@@ -44409,7 +45061,8 @@
              "enum": [
               "declarative",
               "wasm",
-              "process"
+              "process",
+              "http"
              ]
             },
             "entry": {
@@ -44507,6 +45160,37 @@
        "required": [
         "path",
         "code"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedUISlots": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
        ],
        "additionalProperties": false
       }
@@ -44687,7 +45371,8 @@
              "enum": [
               "declarative",
               "wasm",
-              "process"
+              "process",
+              "http"
              ]
             },
             "entry": {
@@ -44785,6 +45470,37 @@
        "required": [
         "path",
         "code"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedUISlots": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
        ],
        "additionalProperties": false
       }
@@ -44969,7 +45685,8 @@
              "enum": [
               "declarative",
               "wasm",
-              "process"
+              "process",
+              "http"
              ]
             },
             "entry": {
@@ -45067,6 +45784,37 @@
        "required": [
         "path",
         "code"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedUISlots": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
        ],
        "additionalProperties": false
       }
@@ -66461,6 +67209,122 @@
    ],
    "additionalProperties": {}
   },
+  "hooks.changed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "prompt:beforeBuild",
+       "prompt:afterBuild",
+       "llm:beforeRequest",
+       "llm:afterResponse",
+       "tool:beforeCall",
+       "tool:afterCall",
+       "turn:finished",
+       "mascot:moodChanged",
+       "schedule:tick",
+       "file:changed"
+      ]
+     },
+     "runtime": {
+      "type": "string",
+      "enum": [
+       "declarative",
+       "process",
+       "http",
+       "wasm"
+      ]
+     },
+     "priority": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "timeoutMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "command": {
+      "type": "string"
+     },
+     "args": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "endpoint": {
+      "type": "string"
+     },
+     "headers": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "allowLoopback": {
+      "type": "boolean"
+     },
+     "wasmEntry": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "prepend",
+       "append",
+       "replace",
+       "block",
+       "log"
+      ]
+     },
+     "value": {
+      "type": "string"
+     },
+     "updatedAt": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "source",
+     "enabled",
+     "event",
+     "runtime",
+     "priority",
+     "timeoutMs",
+     "allowLoopback",
+     "updatedAt"
+    ],
+    "additionalProperties": false
+   }
+  },
   "kb.changed": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "type": "null"
@@ -67444,7 +68308,8 @@
              "enum": [
               "declarative",
               "wasm",
-              "process"
+              "process",
+              "http"
              ]
             },
             "entry": {
@@ -67542,6 +68407,37 @@
        "required": [
         "path",
         "code"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedUISlots": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "slot": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
        ],
        "additionalProperties": false
       }

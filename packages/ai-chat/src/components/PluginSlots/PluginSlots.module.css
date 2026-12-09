@@ -1,0 +1,87 @@
+.titlebarRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  -webkit-app-region: no-drag;
+}
+
+.compactFrame {
+  width: 96px;
+  height: var(--cd-control-h-sm);
+  border: 0;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+}
+
+.widgetStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+}
+
+.canvasDock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  margin: var(--cd-space-2) var(--cd-space-3);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-raised);
+}
+
+.canvasHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+}
+
+.canvasTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+
+.canvasGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--cd-space-2);
+}
+
+.slotCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-sunken);
+  min-width: 220px;
+  flex: 1 1 260px;
+}
+
+.slotCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+}
+
+.slotTitle {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text-muted);
+}
+
+.slotFrame {
+  width: 100%;
+  min-height: 120px;
+  border: 0;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+}

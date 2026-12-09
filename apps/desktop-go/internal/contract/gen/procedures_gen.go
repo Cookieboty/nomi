@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 613：mutation 444 / query 164 / stream 5
+// 合计 618：mutation 447 / query 166 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -351,6 +351,11 @@ var Procedures = []Procedure{
 	{Name: "history.index", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "history.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "history.open", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "hooks.delete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "hooks.dispatch", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "hooks.events", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "hooks.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "hooks.save", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "hub.export", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "island.debug", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "island.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -685,6 +690,7 @@ var Events = []string{
 	"harness.events",
 	"harness.tabMessage",
 	"harness.tabsChanged",
+	"hooks.changed",
 	"kb.changed",
 	"kb.download",
 	"kb.progress",
@@ -1083,6 +1089,11 @@ var ProcHistoryDeleteTab = CallSpec[HistoryDeleteTabInputT, HistoryDeleteTabOutp
 var ProcHistoryIndex = CallSpec[HistoryIndexInputT, HistoryIndexOutputT]{Name: "history.index"}
 var ProcHistoryList = CallSpec[HistoryListInputT, HistoryListOutputT]{Name: "history.list"}
 var ProcHistoryOpen = CallSpec[HistoryOpenInputT, HistoryOpenOutputT]{Name: "history.open"}
+var ProcHooksDelete = CallSpec[HooksDeleteInputT, HooksDeleteOutputT]{Name: "hooks.delete"}
+var ProcHooksDispatch = CallSpec[HooksDispatchInputT, HooksDispatchOutputT]{Name: "hooks.dispatch"}
+var ProcHooksEvents = CallSpec[HooksEventsInputT, HooksEventsOutputT]{Name: "hooks.events"}
+var ProcHooksList = CallSpec[HooksListInputT, HooksListOutputT]{Name: "hooks.list"}
+var ProcHooksSave = CallSpec[HooksSaveInputT, HooksSaveOutputT]{Name: "hooks.save"}
 var ProcHubExport = CallSpec[HubExportInputT, HubExportOutputT]{Name: "hub.export"}
 var ProcIslandDebug = CallSpec[IslandDebugInputT, IslandDebugOutputT]{Name: "island.debug"}
 var ProcIslandGet = CallSpec[IslandGetInputT, IslandGetOutputT]{Name: "island.get"}
@@ -1699,6 +1710,11 @@ var SpecNames = map[string]string{
 	"ProcHistoryIndex":                     "history.index",
 	"ProcHistoryList":                      "history.list",
 	"ProcHistoryOpen":                      "history.open",
+	"ProcHooksDelete":                      "hooks.delete",
+	"ProcHooksDispatch":                    "hooks.dispatch",
+	"ProcHooksEvents":                      "hooks.events",
+	"ProcHooksList":                        "hooks.list",
+	"ProcHooksSave":                        "hooks.save",
 	"ProcHubExport":                        "hub.export",
 	"ProcIslandDebug":                      "island.debug",
 	"ProcIslandGet":                        "island.get",
