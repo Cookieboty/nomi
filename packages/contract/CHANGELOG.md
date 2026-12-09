@@ -1,5 +1,12 @@
 # @nomi-ai/contract
 
+## 0.7.1
+
+### Patch Changes
+
+- 39d762b: feat(contract,i18n): 为更新状态补充安装阶段、传输速率/体积字段与标题栏/安装中双语文案
+- 31b0bdd: perf(contract): 将 conversations.runtimeChanged 与 conversations.state / runtimeState 纳入生产轻校验名单
+
 ## 0.7.0
 
 ### Minor Changes

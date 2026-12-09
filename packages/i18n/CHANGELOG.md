@@ -1,5 +1,11 @@
 # @nomi-ai/i18n
 
+## 0.5.3
+
+### Patch Changes
+
+- 39d762b: feat(contract,i18n): 为更新状态补充安装阶段、传输速率/体积字段与标题栏/安装中双语文案
+
 ## 0.5.2
 
 ### Patch Changes
