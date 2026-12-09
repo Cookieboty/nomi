@@ -182,7 +182,8 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 		t.Fatalf("expected 3 cached summaries after parallel scan, got %d", len(cold.managedCache))
 	}
 
-	// ManagedLease.Commit 后原 Store 的 managedCache 应原地保持最新而非删除
+	// ManagedLease.Commit 后写入路径必须删掉 managedCache：同 size+mtime 覆盖写时指纹可能不变，
+	// 若把摘要留在 cache 里，State() 会藏住外部篡改的托管权威损坏。
 	lease, err := cold.OpenManaged("doc-2")
 	if err != nil {
 		t.Fatal(err)
@@ -195,8 +196,8 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 	if err := sess.Select(diskTarget(&diskFakeRuntime{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := cold.managedCache[cold.managedPath("doc-2")]; !ok {
-		t.Fatal("expected Commit to update managedCache in place")
+	if _, ok := cold.managedCache[cold.managedPath("doc-2")]; ok {
+		t.Fatal("expected Commit to invalidate managedCache entry")
 	}
 
 	// 任意篡改托管文档正文字节，冷启动并行扫描必须报 ErrManagedCorrupt

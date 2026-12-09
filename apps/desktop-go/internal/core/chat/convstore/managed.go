@@ -245,17 +245,16 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 		}
 		return err
 	}
+	if l.store.managedCache != nil {
+		delete(l.store.managedCache, path)
+	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-		}
 	}
 	return nil
 }
@@ -352,17 +351,16 @@ func (l *ManagedLease) UpdateMeta(fn func(meta map[string]any) bool) error {
 		}
 		return err
 	}
+	if l.store.managedCache != nil {
+		delete(l.store.managedCache, path)
+	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-		}
 	}
 	return nil
 }
@@ -475,17 +473,16 @@ func (l *ManagedLease) writeProjectID(projectID string, requireUnset bool) error
 		}
 		return err
 	}
+	if l.store.managedCache != nil {
+		delete(l.store.managedCache, path)
+	}
 	l.sequence = old.Sequence
 	if fp, ok := statFingerprint(path); ok {
 		docCopy := old
 		l.lastDoc = &docCopy
 		l.lastFP = fp
-		l.store.putManagedSummaryCacheLocked(path, fp, old)
 	} else {
 		l.lastDoc = nil
-		if l.store.managedCache != nil {
-			delete(l.store.managedCache, path)
-		}
 	}
 	return nil
 }

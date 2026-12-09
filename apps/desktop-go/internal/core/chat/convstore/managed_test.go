@@ -216,6 +216,60 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 	}
 }
 
+
+func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
+	// 回归：写入路径曾 putManagedSummaryCacheLocked；同字节长度的 Version/Revision 篡改在部分
+	// 文件系统上不改变 size/mtime_ns/ino，State() 命中旧 cache 会藏住损坏。写入后必须删 cache。
+	for _, mode := range []string{"version", "revision"} {
+		t.Run(mode, func(t *testing.T) {
+			_, s, lease, _, _ := diskFixture(t)
+			_ = lease.Close()
+			path := s.managedPath("c")
+			if _, ok := s.managedCache[path]; ok {
+				t.Fatal("write path left managedCache entry that can hide same-size corruption")
+			}
+			before, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := s.ReadManaged("c")
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "version":
+				d.Version++
+			case "revision":
+				d.State.History[0].Revision++
+			}
+			d.Checksum = documentSum(d)
+			payload, err := json.Marshal(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if int64(len(payload)) != before.Size() {
+				t.Fatalf("test setup requires same-size overwrite: before=%d after=%d", before.Size(), len(payload))
+			}
+			if err := os.WriteFile(path, payload, 0600); err != nil {
+				t.Fatal(err)
+			}
+			after, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.Size() != before.Size() || after.ModTime().UnixNano() != before.ModTime().UnixNano() {
+				t.Logf("fingerprint changed on this FS (size %d→%d mtime %d→%d); still asserting detection", before.Size(), after.Size(), before.ModTime().UnixNano(), after.ModTime().UnixNano())
+			}
+			if _, err := s.Messages("c", 0); !errors.Is(err, ErrManagedCorrupt) {
+				t.Fatalf("Messages: want ErrManagedCorrupt, got %v", err)
+			}
+			if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
+				t.Fatalf("State hid same-size %s corruption: %v", mode, err)
+			}
+		})
+	}
+}
+
 func TestManagedIndexRebuildRetainsAuthoritativeMetadata(t *testing.T) {
 	for _, mode := range []string{"missing", "malformed", "stale"} {
 		t.Run(mode, func(t *testing.T) {

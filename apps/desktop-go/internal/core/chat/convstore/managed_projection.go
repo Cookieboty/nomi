@@ -381,20 +381,6 @@ func buildManagedSummary(fp fileFingerprint, d ManagedDocument) (managedSummary,
 	return sum, nil
 }
 
-func (s *Store) putManagedSummaryCacheLocked(path string, fp fileFingerprint, d ManagedDocument) {
-	sum, err := buildManagedSummary(fp, d)
-	if err != nil {
-		if s.managedCache != nil {
-			delete(s.managedCache, path)
-		}
-		return
-	}
-	if s.managedCache == nil {
-		s.managedCache = map[string]managedSummary{}
-	}
-	s.managedCache[path] = sum
-}
-
 func readManagedSummaryFromDisk(path string, fp fileFingerprint) (managedSummary, error) {
 	d, err := readManaged(path)
 	if err != nil {
