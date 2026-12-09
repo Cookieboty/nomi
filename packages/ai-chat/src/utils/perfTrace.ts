@@ -17,8 +17,9 @@ const SLOW_MS = 400;
 
 let enabledCache: boolean | undefined;
 
-/** 开发版（wails:// 下 isVerboseLogging() 为假，这里显式打开） */
+/** 开发版（wails:// 下 isVerboseLogging() 为假，这里显式打开）；测试里不打，免刷屏 */
 const devBuild = Boolean(import.meta.env?.DEV && import.meta.env.MODE !== 'test');
+const testBuild = import.meta.env?.MODE === 'test';
 
 /** 是否输出每一段耗时 */
 export function perfEnabled(): boolean {
@@ -30,7 +31,11 @@ export function perfEnabled(): boolean {
     explicit = null;
   }
   enabledCache =
-    explicit === '1' ? true : explicit === '0' ? false : devBuild || isVerboseLogging();
+    explicit === '1'
+      ? true
+      : explicit === '0'
+        ? false
+        : !testBuild && (devBuild || isVerboseLogging());
   return enabledCache;
 }
 

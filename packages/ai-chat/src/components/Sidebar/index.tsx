@@ -20,7 +20,6 @@ import { useCliTabSync } from '../../hooks/useCliTabSync';
 import { useConversationListView } from '../../hooks/useConversationListView';
 import { useNewProject } from '../../hooks/useNewProject';
 import { useSwarmIndex, useSwarmJoinables, useSwarmUnreadInboxCounts } from '../../hooks/useSwarm';
-import { hasTransport } from '../../services/api';
 import { cliUpdateClient } from '../../services/cliUpdateClient';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -52,7 +51,6 @@ import {
 } from './agentStrip';
 import { ConversationCleanupNotice } from './ConversationCleanupNotice';
 import { SIDEBAR_ICONS } from './icons';
-import { ImportConversationButton } from './ImportConversationButton';
 import styles from './index.module.css';
 import { sameMetaList } from './listEquality';
 import { NewChatButton } from './NewChatButton';
@@ -792,15 +790,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           aria-hidden={panelP.closing || undefined}
         >
           <ConversationCleanupNotice />
-          {/* 顶行：导入 + 新对话在左，搜索在右；整理与新建项目在「项目」标题右侧 */}
+          {/* 顶行：新对话在左，搜索在右；导入在项目行上（导进那个项目） */}
           <div className={styles.top}>
-            {hasTransport() && (
-              <ImportConversationButton
-                label={t('ui.attachments.import-archive')}
-                busy={importing}
-                onClick={() => void handleImportArchive()}
-              />
-            )}
             {newBtn}
             <button
               type="button"
@@ -929,6 +920,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 onProjectPeek={handleProjectPeek}
                 onHideProjectPeek={hideProjectPeek}
                 onImportArchive={(projectId) => void handleImportArchive(projectId)}
+                importing={importing}
                 listLabel={t('ui.chat-settings.chats')}
                 listOpen={listOpen}
                 onToggleList={() => setWorkspaceCollapsed(SECTION_WORKSPACES, listOpen)}

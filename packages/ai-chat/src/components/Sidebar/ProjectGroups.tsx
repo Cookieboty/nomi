@@ -15,12 +15,14 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 
 import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
+import { hasTransport } from '../../services/api';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
 import { NewChatMenu } from '../NewChatMenu';
 
 import { AnchoredPopover } from './AnchoredPopover';
+import { ImportConversationButton } from './ImportConversationButton';
 import styles from './index.module.css';
 import type { ProjectGroup } from './projectGrouping';
 import ws from './ProjectGroups.module.css';
@@ -177,8 +179,10 @@ export const ProjectGroups: React.FC<{
   onProjectPeek?: (projectId: string, el: HTMLElement | null) => void;
   /** 立即收起项目悬停卡片（如点击编辑或打开新建菜单时） */
   onHideProjectPeek?: () => void;
-  /** 导入会话（ZIP）：项目内新建菜单里的导入项也走同一个入口 */
+  /** 导入会话（ZIP）：项目行上的导入按钮与新建菜单里的导入项都走同一个入口 */
   onImportArchive?: (projectId?: string | null) => void;
+  /** 正在导入：按钮置灰（归档里可能带附件，读盘 + 建标签要一会儿） */
+  importing?: boolean;
 }> = ({
   groups,
   rest,
@@ -194,6 +198,7 @@ export const ProjectGroups: React.FC<{
   onProjectPeek,
   onHideProjectPeek,
   onImportArchive,
+  importing = false,
 }) => {
   useLocale();
   // 「展开显示」每次多显示一页，只在本次打开期间记住；折叠状态才持久化
@@ -307,6 +312,20 @@ export const ProjectGroups: React.FC<{
                 >
                   <Icon icon={Ellipsis} size={14} />
                 </button>
+                {hasTransport() && onImportArchive && (
+                  <ImportConversationButton
+                    label={t('ui.attachments.import-archive')}
+                    busy={importing}
+                    className={ws.wsNew}
+                    size={14}
+                    testId={`project-import-${g.key}`}
+                    onClick={() => {
+                      setNewFor(null);
+                      onHideProjectPeek?.();
+                      onImportArchive(g.project.id);
+                    }}
+                  />
+                )}
                 <button
                   type="button"
                   className={ws.wsNew}

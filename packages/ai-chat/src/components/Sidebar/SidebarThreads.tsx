@@ -30,6 +30,7 @@ interface SidebarThreadsProps {
   onProjectPeek?: Groups['onProjectPeek'];
   onHideProjectPeek?: Groups['onHideProjectPeek'];
   onImportArchive?: Groups['onImportArchive'];
+  importing?: Groups['importing'];
   listLabel: string;
   listOpen: boolean;
   onToggleList: () => void;
@@ -69,6 +70,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   onProjectPeek,
   onHideProjectPeek,
   onImportArchive,
+  importing,
   listLabel,
   listOpen,
   onToggleList,
@@ -134,6 +136,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
           onProjectPeek={onProjectPeek}
           onHideProjectPeek={onHideProjectPeek}
           onImportArchive={onImportArchive}
+          importing={importing}
         />
       )}
       {!grouped && (
