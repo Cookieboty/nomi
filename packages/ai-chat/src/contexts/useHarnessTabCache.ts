@@ -3,7 +3,6 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { startupBrandIntro } from '../components/BrandIntro/state';
 import { slimHarnessMessagesForDisplay } from '../services/conversationStore/displayBounds';
 import {
   MAIN_TAB_ID,
@@ -114,12 +113,8 @@ export function useHarnessTabCache({
       .then((list) =>
         setCache((cur) => ({ ...cur, [activeId]: slimHarnessMessagesForDisplay(list) })),
       )
-      .catch(() => startupBrandIntro.taskDone('tabs'));
+      .catch(() => undefined);
   }, [available, isCliTab, activeId, cache]);
-
-  useEffect(() => {
-    if (state && (!isCliTab || cache[activeId])) startupBrandIntro.taskDone('tabs');
-  }, [state, isCliTab, activeId, cache]);
 
   // 切到 CLI 标签时补拉一次缓存的 ACP 斜杠命令（每标签首次）
   useEffect(() => {

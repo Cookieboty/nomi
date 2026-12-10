@@ -33,7 +33,6 @@ import { type ConversationBackend } from '../../types/chat';
 import { CLI_BACKENDS } from '../../utils/endpointBadge';
 import { isSessionPaneDragging } from '../../utils/sessionPaneDrag';
 import type { SessionPaneSide } from '../../utils/sessionPanes';
-import { startupBrandIntro } from '../BrandIntro/state';
 import { GettingStarted } from '../GettingStarted';
 import type { SettingsSectionInput, SettingsTab } from '../SettingsView/sections';
 
@@ -256,10 +255,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const newPopRef = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(() => {
-    if (!ipc?.listConversations) {
-      startupBrandIntro.taskDone('sidebar');
-      return;
-    }
+    if (!ipc?.listConversations) return;
     void ipc
       .listConversations()
       .then((l) => {
@@ -268,8 +264,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         setList((prev) => (sameMetaList(prev, next) ? prev : next));
         setCurrent(ipc.currentConversationId?.());
       })
-      .catch(() => undefined)
-      .finally(() => startupBrandIntro.taskDone('sidebar'));
+      .catch(() => undefined);
   }, [ipc]);
 
   useCliTabSync(refresh);
