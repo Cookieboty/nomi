@@ -22,6 +22,13 @@ import { harnessClient } from '../../services/harnessClient';
 import { projectRoots, projectsClient, type Project } from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
 import { PROJECT_COLORS, projectColorVar, type ProjectColor } from '../../utils/projectColors';
+import { workspaceKey } from '../../utils/workspacePath';
+import { confirmDialog } from '../ConfirmDialog';
+
+import styles from './index.module.css';
+import { placeAddFolderMenu } from './placeMenu';
+import { ProjectRulesTab } from './ProjectRulesTab';
+import { ProjectSkillsTab } from './ProjectSkillsTab';
 
 const PROJECT_COLOR_KEYS = {
   blue: 'ui.cli-monitor.project-color-blue',
@@ -33,13 +40,6 @@ const PROJECT_COLOR_KEYS = {
   orange: 'ui.cli-monitor.project-color-orange',
   slate: 'ui.cli-monitor.project-color-slate',
 } as const;
-import { workspaceKey } from '../../utils/workspacePath';
-import { confirmDialog } from '../ConfirmDialog';
-
-import styles from './index.module.css';
-import { placeAddFolderMenu } from './placeMenu';
-import { ProjectRulesTab } from './ProjectRulesTab';
-import { ProjectSkillsTab } from './ProjectSkillsTab';
 
 export const baseName = (p: string) =>
   p
@@ -49,26 +49,22 @@ export const baseName = (p: string) =>
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 「在此电脑上添加文件夹」：最近用过的目录 + 选择文件夹…（主文件夹单选，附加文件夹多选） */
+/** 「在此电脑上添加文件夹」：预加载最近用过的目录；有可用最近目录时弹菜单，否则直接打开系统选择器 */
 const AddFolderMenu: React.FC<{
   exclude: readonly string[];
+  recent: readonly string[];
+  ensureRecent: () => Promise<string[]>;
   onAddMany: (dirs: string[]) => void;
   variant: 'empty' | 'row';
-}> = ({ exclude, onAddMany, variant }) => {
+}> = ({ exclude, recent, ensureRecent, onAddMany, variant }) => {
   const multi = variant === 'row';
   const [open, setOpen] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<React.CSSProperties | null>(null);
   useEffect(() => {
     if (!open) return;
-    let alive = true;
-    void harnessClient
-      .recentCwds()
-      .then((l) => alive && setRecent(l))
-      .catch(() => undefined);
     const onDown = (e: MouseEvent) => {
       const node = e.target as Node;
       if (ref.current?.contains(node) || menuRef.current?.contains(node)) return;
@@ -83,7 +79,6 @@ const AddFolderMenu: React.FC<{
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
     return () => {
-      alive = false;
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
     };
@@ -131,8 +126,23 @@ const AddFolderMenu: React.FC<{
     if (picked.length > 0) onAddMany(picked);
   };
 
+  const onTriggerClick = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const list = recent.length > 0 ? recent : await ensureRecent();
+    const avail = list.filter((p) => !taken.has(workspaceKey(p)));
+    if (avail.length === 0) {
+      void browse();
+      return;
+    }
+    setOpen(true);
+  };
+
   const menu =
     open &&
+    shown.length > 0 &&
     createPortal(
       <div
         ref={menuRef}
@@ -143,7 +153,7 @@ const AddFolderMenu: React.FC<{
         style={box ?? { position: 'fixed', visibility: 'hidden' }}
       >
         <div className={styles.menuScroll}>
-          {shown.length > 0 && <div className={styles.menuGroup}>{t('ui.cli-monitor.recent')}</div>}
+          <div className={styles.menuGroup}>{t('ui.cli-monitor.recent')}</div>
           {shown.map((p) => (
             <button
               key={p}
@@ -183,15 +193,31 @@ const AddFolderMenu: React.FC<{
           ref={triggerRef}
           type="button"
           className={styles.addRow}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          aria-haspopup={shown.length > 0 ? 'menu' : undefined}
+          aria-expanded={shown.length > 0 ? open : undefined}
+          onClick={() => void onTriggerClick()}
           data-testid="project-add-folder"
         >
           <Icon icon={Plus} size={16} />
           {t('ui.cli-monitor.project-add-folder')}
         </button>
         {menu}
+      </div>
+    );
+  }
+  if (shown.length === 0) {
+    return (
+      <div className={styles.empty} ref={ref}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={styles.emptyAdd}
+          onClick={() => void onTriggerClick()}
+          data-testid="project-add-folder"
+        >
+          <Icon icon={Plus} size={16} />
+          {t('ui.cli-monitor.project-add-folder')}
+        </button>
       </div>
     );
   }
@@ -203,7 +229,7 @@ const AddFolderMenu: React.FC<{
         className={styles.emptyLabel}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => void onTriggerClick()}
         data-testid="project-add-recent-toggle"
       >
         {t('ui.cli-monitor.project-add-on-this-computer')}
@@ -243,7 +269,24 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
   const [folders, setFolders] = useState<string[]>(project ? projectRoots(project) : []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recentCwds, setRecentCwds] = useState<string[]>([]);
+  const recentPromiseRef = useRef<Promise<string[]>>(Promise.resolve([]));
   const missing = new Set((project?.missing ?? []).map(workspaceKey));
+
+  useEffect(() => {
+    let alive = true;
+    const p = harnessClient
+      .recentCwds()
+      .then((list) => {
+        if (alive) setRecentCwds(list);
+        return list;
+      })
+      .catch(() => [] as string[]);
+    recentPromiseRef.current = p;
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const primary = folders[0];
   const placeholder = primary ? baseName(primary) : t('ui.cli-monitor.project-name');
@@ -466,7 +509,13 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
           <div className={styles.sectionLabel}>{t('ui.cli-monitor.project-folders')}</div>
           <div className={styles.box} data-testid="project-folders">
             {folders.length === 0 ? (
-              <AddFolderMenu exclude={folders} onAddMany={addMany} variant="empty" />
+              <AddFolderMenu
+                exclude={folders}
+                recent={recentCwds}
+                ensureRecent={() => recentPromiseRef.current}
+                onAddMany={addMany}
+                variant="empty"
+              />
             ) : (
               <>
                 <div className={styles.folderList}>
@@ -518,7 +567,13 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
                     );
                   })}
                 </div>
-                <AddFolderMenu exclude={folders} onAddMany={addMany} variant="row" />
+                <AddFolderMenu
+                  exclude={folders}
+                  recent={recentCwds}
+                  ensureRecent={() => recentPromiseRef.current}
+                  onAddMany={addMany}
+                  variant="row"
+                />
               </>
             )}
           </div>

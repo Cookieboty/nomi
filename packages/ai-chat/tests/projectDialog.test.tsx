@@ -55,10 +55,10 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
     expect(pickDir).toHaveBeenCalledTimes(1);
     expect(pickDirs).not.toHaveBeenCalled();
 
-    // 已有主文件夹后添加附加文件夹：走多选 pickDirs，自动去重含主文件夹与重复项
+    // 无最近目录：已有主文件夹后添加附加文件夹直接走多选 pickDirs，不再弹只有「选择文件夹…」的菜单
     fireEvent.click(r.getByTestId('project-add-folder'));
-    fireEvent.click(await r.findByTestId('project-add-browse'));
     await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(3));
+    expect(r.queryByTestId('project-add-menu')).toBeNull();
     expect(pickDir).toHaveBeenCalledTimes(1);
     expect(pickDirs).toHaveBeenCalledTimes(1);
 
@@ -87,11 +87,38 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
 
     const r = render(<ProjectDialog project={sampleProject} onClose={() => undefined} />);
     fireEvent.click(r.getByTestId('project-add-folder'));
-    fireEvent.click(await r.findByTestId('project-add-browse'));
 
     await waitFor(() => expect(pickDirs).toHaveBeenCalledTimes(1));
+    expect(r.queryByTestId('project-add-menu')).toBeNull();
     expect(pickDir).not.toHaveBeenCalled();
     expect(r.getAllByTestId('project-folder')).toHaveLength(2);
+  });
+
+  it('shows recent folders dropdown only when available recent dirs exist, then falls back to picker once exhausted', async () => {
+    const pickDir = vi.fn(() => '/work/alpha');
+    const pickDirs = vi.fn(() => ['/work/beta']);
+    installFakeApi({
+      'harness.recentCwds': () => ['/work/recent-a'],
+      'harness.pickDir': pickDir,
+      'harness.pickDirs': pickDirs,
+    });
+
+    const r = render(<ProjectDialog onClose={() => undefined} />);
+    const toggle = await r.findByTestId('project-add-recent-toggle');
+    fireEvent.click(toggle);
+
+    const recentBtn = await r.findByTestId('project-add-recent');
+    expect(r.getByTestId('project-add-browse')).toBeTruthy();
+    fireEvent.click(recentBtn);
+
+    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(1));
+    expect(pickDir).not.toHaveBeenCalled();
+
+    // 唯一的最近目录已加入列表：再点「添加文件夹」无可用最近目录，直接打开多选系统选择器
+    fireEvent.click(r.getByTestId('project-add-folder'));
+    await waitFor(() => expect(pickDirs).toHaveBeenCalledTimes(1));
+    expect(r.queryByTestId('project-add-menu')).toBeNull();
+    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(2));
   });
 
   it('clears project color and manages rules & skills tabs in edit mode', async () => {
