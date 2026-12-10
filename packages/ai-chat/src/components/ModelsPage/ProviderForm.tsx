@@ -430,7 +430,12 @@ export const ProviderForm: React.FC<Props> = ({ idPrefix, onSaved, onCancel }) =
         size="lg"
         bodyClassName={styles.marketBody}
       >
-        {marketOpen && <PluginMarketplaceTab onPluginChanged={reloadPresets} />}
+        {marketOpen && (
+          <PluginMarketplaceTab
+            onPluginChanged={reloadPresets}
+            onConfigureProvider={() => setMarketOpen(false)}
+          />
+        )}
       </Modal>
     </div>
   );

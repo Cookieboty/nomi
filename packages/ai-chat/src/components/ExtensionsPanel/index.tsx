@@ -50,9 +50,8 @@ import styles from './index.module.css';
 import { McpHeaderRows } from './McpHeaderRows';
 import { McpToolsModal } from './McpToolsModal';
 import { MigrateDialog } from './MigrateDialog';
-import { PluginMarketplaceTab } from './PluginMarketplaceTab';
 
-export type ExtensionTab = 'mcp' | 'skills' | 'plugins';
+export type ExtensionTab = 'mcp' | 'skills';
 type Tab = ExtensionTab;
 // 渲染时再翻译（模块加载时调用 t() 会固定在当时的语言）
 const trustOptions = () =>
@@ -166,16 +165,15 @@ export const ExtensionsPanel: React.FC<{
   useEffect(() => {
     if (!isVisible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
+      if (e.altKey && (e.key === '1' || e.key === '2')) {
         e.preventDefault();
-        setTab(e.key === '1' ? 'mcp' : e.key === '2' ? 'skills' : 'plugins');
+        setTab(e.key === '1' ? 'mcp' : 'skills');
       } else if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === 'n' &&
         !draft &&
         !skill &&
-        !toolsModalServerId &&
-        tab !== 'plugins'
+        !toolsModalServerId
       ) {
         e.preventDefault();
         if (tab === 'mcp') setDraft(emptyDraft());
@@ -310,11 +308,6 @@ export const ExtensionsPanel: React.FC<{
               value: 'skills',
               label: tr('ui.foundation.skills', skills?.length ? ` · ${skills.length}` : ''),
             },
-            {
-              value: 'plugins',
-              label: tr('ui.foundation.plugin-marketplace'),
-              testId: 'ext-tab-plugins',
-            },
           ]}
           value={tab}
           onChange={setTab}
@@ -322,8 +315,7 @@ export const ExtensionsPanel: React.FC<{
         />
         <div className={`${styles.stack} ${styles.scroll}`}>
           {err && <ErrorState detail={err} onRetry={() => void load()} data-testid="panel-error" />}
-          {!list && !err && tab !== 'plugins' && <LoadingState rows={3} />}
-          {tab === 'plugins' && <PluginMarketplaceTab />}
+          {!list && !err && <LoadingState rows={3} />}
 
           {list && tab === 'mcp' && (
             <div className={styles.stack}>

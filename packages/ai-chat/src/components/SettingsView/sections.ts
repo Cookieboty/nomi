@@ -12,6 +12,7 @@ export type SettingsSection =
   | 'usage'
   | 'knowledge'
   | 'ext'
+  | 'marketplace'
   | 'connections'
   | 'privacy'
   | 'experimental'
@@ -76,6 +77,12 @@ export const SETTINGS_SECTIONS: Array<{
     intro: 'ui.chat-settings.manage-mcp-servers-plugins-and-skills-to-extend',
   },
   {
+    id: 'marketplace',
+    icon: SETTINGS_ICONS.marketplace,
+    label: 'ui.foundation.plugin-marketplace',
+    intro: 'ui.chat-settings.plugin-marketplace-section-intro',
+  },
+  {
     id: 'connections',
     icon: SETTINGS_ICONS.connections,
     label: 'ui.providers-schedule.connections',
@@ -118,7 +125,7 @@ export const SETTINGS_SECTIONS: Array<{
 export const SETTINGS_NAV_GROUPS: SettingsSection[][] = [
   ['general', 'nomi'],
   ['ai', 'usage', 'computer'],
-  ['knowledge', 'ext', 'connections', 'privacy', 'experimental'],
+  ['knowledge', 'ext', 'marketplace', 'connections', 'privacy', 'experimental'],
   DEV ? ['about', 'debug'] : ['about'],
 ];
 

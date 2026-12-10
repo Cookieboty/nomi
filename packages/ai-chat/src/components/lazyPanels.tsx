@@ -9,6 +9,7 @@ import React, { Suspense, lazy, useRef, useState, type ComponentType } from 'rea
 import { loadHighlighter } from './Conversation/markdownHighlight';
 import type { DesktopPanel as DesktopPanelT } from './DesktopPanel';
 import type { ExtensionsPanel as ExtensionsPanelT } from './ExtensionsPanel';
+import type { PluginMarketplaceTab as PluginMarketplaceTabT } from './ExtensionsPanel/PluginMarketplaceTab';
 import type { KnowledgePanel as KnowledgePanelT } from './KnowledgePanel';
 import type { LocalPanel as LocalPanelT } from './LocalPanel';
 import type { MemoryPanel as MemoryPanelT } from './MemoryPanel';
@@ -109,6 +110,9 @@ export const SchedulePanel: React.FC<PropsOf<typeof SchedulePanelT>> = lazyPanel
 );
 export const ExtensionsPanel: React.FC<PropsOf<typeof ExtensionsPanelT>> = lazyPanel(() =>
   import('./ExtensionsPanel').then((m) => m.ExtensionsPanel),
+);
+export const PluginMarketplaceTab: React.FC<PropsOf<typeof PluginMarketplaceTabT>> = lazyComponent(
+  () => import('./ExtensionsPanel/PluginMarketplaceTab').then((m) => m.PluginMarketplaceTab),
 );
 export const LocalPanel: React.FC<PropsOf<typeof LocalPanelT>> = lazyPanel(() =>
   import('./LocalPanel').then((m) => m.LocalPanel),

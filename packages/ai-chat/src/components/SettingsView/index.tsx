@@ -10,7 +10,13 @@ import { setProviderEndpoint } from '../../services/chatPrefs';
 import { isCliKind } from '../../services/cliSource';
 import { AiSettingsSection } from '../AiSettingsSection';
 import { AppIcon } from '../AppIcons';
-import { ConnectionsPanel, ExtensionsPanel, QualityPanel, UsagePanel } from '../lazyPanels';
+import {
+  ConnectionsPanel,
+  ExtensionsPanel,
+  PluginMarketplaceTab,
+  QualityPanel,
+  UsagePanel,
+} from '../lazyPanels';
 import { onboardingClient } from '../Onboarding/client';
 
 import { AboutSection } from './AboutSection';
@@ -255,6 +261,8 @@ export const SettingsView: React.FC<Props> = ({
         return <KnowledgeSection tab={tabOf('knowledge')} onTab={(x) => setTab('knowledge', x)} />;
       case 'ext':
         return <ExtensionsPanel isVisible onClose={noop} />;
+      case 'marketplace':
+        return <PluginMarketplaceTab onConfigureProvider={() => go('ai', 'providers')} />;
       case 'computer':
         return <ComputerSection tab={tabOf('computer')} onTab={(x) => setTab('computer', x)} />;
       case 'connections':
