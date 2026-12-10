@@ -851,6 +851,36 @@ export const shellProcedures = {
     output: P.InstalledPlugin,
     surfaces: CHAT_AND_SETTINGS,
   },
+  'plugins.bridgeCall': {
+    kind: 'mutation',
+    input: P.PluginBridgeCallInput,
+    output: P.PluginBridgeCallOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.kvGet': {
+    kind: 'query',
+    input: P.PluginKVGetInput,
+    output: P.PluginKVGetOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.kvSet': {
+    kind: 'mutation',
+    input: P.PluginKVSetInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.kvDelete': {
+    kind: 'mutation',
+    input: P.PluginKVDeleteInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.kvList': {
+    kind: 'query',
+    input: P.PluginKVListInput,
+    output: P.PluginKVListOutput,
+    surfaces: CHAT_AND_SETTINGS,
+  },
 
   // ---- workbench（工作台自由定制）----
   'workbench.get': { kind: 'query', input: v, output: W.WorkbenchState },

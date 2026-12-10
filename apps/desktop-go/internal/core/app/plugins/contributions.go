@@ -21,6 +21,19 @@ type PluginUISlotAsset struct {
 	URL   string `json:"url"`
 }
 
+// PluginStudioAsset represents a Studio workspace surface resolved to a sandboxed plugin:// URL.
+type PluginStudioAsset struct {
+	PluginID       string            `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	ID             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconURL        string            `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	URL            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 // PluginAgentAsset carries raw JSON/metadata of an enabled plugin's contributed agent definition.
 type PluginAgentAsset struct {
 	PluginID string `json:"pluginId"`
@@ -110,10 +123,81 @@ func resolveUISlots(pluginID, dir string, contribs []UISlotContrib) []PluginUISl
 	return out
 }
 
+func resolveSafeFileCleanEntry(dir, rel string) (string, bool) {
+	if ValidateRelPath(rel) != nil {
+		return "", false
+	}
+	baseAbs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", false
+	}
+	target := filepath.Join(baseAbs, filepath.FromSlash(rel))
+	if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+		return "", false
+	}
+	realBase, err := filepath.EvalSymlinks(baseAbs)
+	if err != nil {
+		return "", false
+	}
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", false
+	}
+	if !strings.HasPrefix(realTarget, realBase+string(filepath.Separator)) {
+		return "", false
+	}
+	info, err := os.Stat(realTarget)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	return strings.TrimPrefix(path.Clean(rel), "/"), true
+}
+
+func resolveStudios(pluginID, dir string, contribs []StudioContrib) []PluginStudioAsset {
+	if len(contribs) == 0 {
+		return nil
+	}
+	out := make([]PluginStudioAsset, 0, len(contribs))
+	for _, c := range contribs {
+		cleanEntry, ok := resolveSafeFileCleanEntry(dir, c.Entry)
+		if !ok {
+			continue
+		}
+		var iconURL string
+		if strings.TrimSpace(c.Icon) != "" {
+			if cleanIcon, okIcon := resolveSafeFileCleanEntry(dir, c.Icon); okIcon {
+				iconURL = "plugin://" + pluginID + "/" + cleanIcon
+			}
+		}
+		titleCopy := make(map[string]string, len(c.Title))
+		for k, v := range c.Title {
+			titleCopy[k] = v
+		}
+		out = append(out, PluginStudioAsset{
+			PluginID:       pluginID,
+			StudioType:     strings.TrimSpace(c.StudioType),
+			ID:             strings.TrimSpace(c.ID),
+			Title:          titleCopy,
+			IconURL:        iconURL,
+			Entry:          cleanEntry,
+			URL:            "plugin://" + pluginID + "/" + cleanEntry,
+			FileExtensions: append([]string(nil), c.FileExtensions...),
+			Capabilities:   append([]string(nil), c.Capabilities...),
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // ActiveAgentAssets returns readable agent contributions across all enabled plugins.
 func (s *Service) ActiveAgentAssets() []PluginAgentAsset {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.IsSafeMode() {
+		return nil
+	}
 
 	ids := make([]string, 0, len(s.plugins))
 	for id, p := range s.plugins {
@@ -151,6 +235,9 @@ func (s *Service) ActiveAgentAssets() []PluginAgentAsset {
 func (s *Service) ActiveHookAssets() []PluginHookAsset {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.IsSafeMode() {
+		return nil
+	}
 
 	ids := make([]string, 0, len(s.plugins))
 	for id, p := range s.plugins {
@@ -297,6 +384,9 @@ func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
 }
 
 func (s *Service) walkEnabledContrib(need func(Manifest) bool, fn func(id, dir string, m Manifest)) {
+	if s.IsSafeMode() {
+		return
+	}
 	ids := make([]string, 0, len(s.plugins))
 	for id, p := range s.plugins {
 		if p.Enabled && p.Error == "" && need(p.Manifest) {
@@ -481,6 +571,17 @@ func (s *Service) ActiveConnectorAssets() []PluginConnectorAsset {
 			}
 			out = append(out, PluginConnectorAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
 		}
+	})
+	return out
+}
+
+// ActiveStudioAssets returns enabled Studio surfaces across enabled plugins.
+func (s *Service) ActiveStudioAssets() []PluginStudioAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginStudioAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Studios) > 0 }, func(id, dir string, m Manifest) {
+		out = append(out, resolveStudios(id, dir, m.Contributes.Studios)...)
 	})
 	return out
 }

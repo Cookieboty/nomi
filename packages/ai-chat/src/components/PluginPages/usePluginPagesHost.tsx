@@ -125,7 +125,7 @@ export function usePluginPagesHost(collapsed: boolean) {
                   <span className={styles.pluginId}>{item.pluginId}</span>
                 </div>
                 <div className={styles.frameWrap}>
-                  <PluginSlotFrame slotItem={item} />
+                  <PluginSlotFrame slotItem={item} visible={open} />
                 </div>
               </div>
             </div>

@@ -27,6 +27,8 @@ func pluginError(err error) error {
 	switch {
 	case errors.Is(err, plugins.ErrInvalid),
 		errors.Is(err, plugins.ErrTooLarge),
+		errors.Is(err, plugins.ErrInvalidKVKey),
+		errors.Is(err, plugins.ErrKVQuotaExceeded),
 		errors.Is(err, plugins.ErrInvalidMarketplace),
 		errors.Is(err, plugins.ErrMarketplaceBlocked),
 		errors.Is(err, plugins.ErrChecksumMismatch),
@@ -252,6 +254,62 @@ func installPlugins(
 			return gen.PluginsInstallFromMarketplaceOutputT{}, pluginError(err)
 		}
 		return contract.Transcode[gen.PluginsInstallFromMarketplaceOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsBridgeCall, func(ctx context.Context, _ contract.Caller, in gen.PluginsBridgeCallInputT) (gen.PluginsBridgeCallOutputT, error) {
+		res := svc.Bridge().Dispatch(ctx, plugins.BridgeRequest{
+			PluginID: in.PluginId,
+			MountID:  in.MountId,
+			Method:   in.Method,
+			Params:   in.Params,
+		})
+		return contract.Transcode[gen.PluginsBridgeCallOutputT](res)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsKvGet, func(_ context.Context, _ contract.Caller, in gen.PluginsKvGetInputT) (gen.PluginsKvGetOutputT, error) {
+		scope := ""
+		if in.Scope != nil {
+			scope = *in.Scope
+		}
+		val, found, err := svc.KV().Get(in.PluginId, scope, in.Key)
+		if err != nil {
+			return gen.PluginsKvGetOutputT{}, pluginError(err)
+		}
+		return gen.PluginsKvGetOutputT{Found: found, Value: val}, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsKvSet, func(_ context.Context, _ contract.Caller, in gen.PluginsKvSetInputT) (gen.PluginsKvSetOutputT, error) {
+		scope := ""
+		if in.Scope != nil {
+			scope = *in.Scope
+		}
+		if err := svc.KV().Set(in.PluginId, scope, in.Key, in.Value); err != nil {
+			return nil, pluginError(err)
+		}
+		return nil, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsKvDelete, func(_ context.Context, _ contract.Caller, in gen.PluginsKvDeleteInputT) (gen.PluginsKvDeleteOutputT, error) {
+		scope := ""
+		if in.Scope != nil {
+			scope = *in.Scope
+		}
+		if err := svc.KV().Delete(in.PluginId, scope, in.Key); err != nil {
+			return nil, pluginError(err)
+		}
+		return nil, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsKvList, func(_ context.Context, _ contract.Caller, in gen.PluginsKvListInputT) (gen.PluginsKvListOutputT, error) {
+		scope := ""
+		if in.Scope != nil {
+			scope = *in.Scope
+		}
+		keys, err := svc.KV().List(in.PluginId, scope)
+		if err != nil {
+			return gen.PluginsKvListOutputT{}, pluginError(err)
+		}
+		return gen.PluginsKvListOutputT{Keys: contract.NonNilSlice(keys)}, nil
 	})
 }
 

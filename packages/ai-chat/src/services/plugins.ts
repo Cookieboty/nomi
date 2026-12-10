@@ -1,15 +1,33 @@
 import { createLogger } from '@nomi-ai/ui';
 
 import { api, hasTransport } from './api';
+import { teardownPluginBridges } from './pluginBridge';
 
 const log = createLogger('plugins');
 
 export type PluginTrustTier = 'safe' | 'sandboxed' | 'native';
 
+export interface PluginStudioContrib {
+  studioType: string;
+  id: string;
+  title: Record<string, string>;
+  icon?: string;
+  entry: string;
+  fileExtensions?: string[];
+  capabilities?: string[];
+}
+
+export interface PluginCommandContrib {
+  id: string;
+  title: Record<string, string>;
+  category?: string;
+}
+
 export interface PluginManifest {
   schemaVersion: number;
   id: string;
   version: string;
+  bridgeApiVersion?: string;
   name: Record<string, string>;
   description?: Record<string, string>;
   author?: string;
@@ -31,6 +49,10 @@ export interface PluginManifest {
       entry: string;
     }>;
     uiSlots?: Array<{ slot: string; id: string; title: string; entry: string }>;
+    bots?: string[];
+    connectors?: string[];
+    studios?: PluginStudioContrib[];
+    commands?: PluginCommandContrib[];
   };
 }
 
@@ -47,6 +69,18 @@ export interface PluginResolvedUISlot {
   url: string;
 }
 
+export interface PluginResolvedStudio {
+  pluginId?: string;
+  studioType: string;
+  id: string;
+  title: Record<string, string>;
+  iconUrl?: string;
+  entry: string;
+  url: string;
+  fileExtensions?: string[];
+  capabilities?: string[];
+}
+
 export interface InstalledPlugin {
   id: string;
   manifest: PluginManifest;
@@ -58,9 +92,15 @@ export interface InstalledPlugin {
   error?: string;
   resolvedStyles?: PluginStyleAsset[];
   resolvedUISlots?: PluginResolvedUISlot[];
+  resolvedStudios?: PluginResolvedStudio[];
 }
 
 export interface ActivePluginUISlot extends PluginResolvedUISlot {
+  pluginId: string;
+  settings?: Record<string, unknown>;
+}
+
+export interface ActivePluginStudio extends PluginResolvedStudio {
   pluginId: string;
   settings?: Record<string, unknown>;
 }
@@ -103,7 +143,14 @@ let plugins: InstalledPlugin[] = [];
 const listeners = new Set<() => void>();
 
 function emit(next: InstalledPlugin[]): void {
+  const prev = plugins;
   plugins = next;
+  const activeIds = new Set(next.filter((p) => p.enabled && !p.error).map((p) => p.id));
+  for (const old of prev) {
+    if (!activeIds.has(old.id)) {
+      teardownPluginBridges(old.id);
+    }
+  }
   for (const fn of listeners) fn();
 }
 
@@ -122,6 +169,31 @@ export function getPluginSlots(slotName: string): ActivePluginUISlot[] {
     }
   }
   return out;
+}
+
+export function getPluginStudios(studioType?: string): ActivePluginStudio[] {
+  const out: ActivePluginStudio[] = [];
+  for (const p of plugins) {
+    if (!p.enabled || p.error || !p.resolvedStudios?.length) continue;
+    for (const s of p.resolvedStudios) {
+      if (!studioType || s.studioType === studioType) {
+        out.push({ ...s, pluginId: p.id, settings: p.settings });
+      }
+    }
+  }
+  return out;
+}
+
+export async function bridgeCallPlugin(
+  pluginId: string,
+  mountId: string,
+  method: string,
+  params?: Record<string, unknown>,
+) {
+  if (!hasTransport()) {
+    return { ok: false, errorCode: 'UNAVAILABLE', errorMessage: 'Host transport unavailable' };
+  }
+  return await api.plugins.bridgeCall({ pluginId, mountId, method, params });
 }
 
 export function subscribePlugins(fn: () => void): () => void {

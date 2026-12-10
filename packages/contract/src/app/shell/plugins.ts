@@ -22,6 +22,22 @@ export const PluginUISlotContrib = z.object({
   entry: z.string(),
 });
 
+export const PluginStudioContrib = z.object({
+  studioType: z.string(),
+  id: z.string(),
+  title: z.record(z.string(), z.string()),
+  icon: z.string().optional(),
+  entry: z.string(),
+  fileExtensions: z.array(z.string()).optional(),
+  capabilities: z.array(z.string()).optional(),
+});
+
+export const PluginCommandContrib = z.object({
+  id: z.string(),
+  title: z.record(z.string(), z.string()),
+  category: z.string().optional(),
+});
+
 export const PluginContributes = z.object({
   themes: z.array(z.string()).optional(),
   styles: z.array(z.string()).optional(),
@@ -33,12 +49,17 @@ export const PluginContributes = z.object({
   mcpServers: z.array(z.string()).optional(),
   hooks: z.array(PluginHookContrib).optional(),
   uiSlots: z.array(PluginUISlotContrib).optional(),
+  bots: z.array(z.string()).optional(),
+  connectors: z.array(z.string()).optional(),
+  studios: z.array(PluginStudioContrib).optional(),
+  commands: z.array(PluginCommandContrib).optional(),
 });
 
 export const PluginManifest = z.object({
   schemaVersion: z.number().int(),
   id: z.string(),
   version: z.string(),
+  bridgeApiVersion: z.string().optional(),
   name: z.record(z.string(), z.string()),
   description: z.record(z.string(), z.string()).optional(),
   author: z.string().optional(),
@@ -61,6 +82,18 @@ export const PluginResolvedUISlot = z.object({
   url: z.string(),
 });
 
+export const PluginResolvedStudio = z.object({
+  pluginId: z.string().optional(),
+  studioType: z.string(),
+  id: z.string(),
+  title: z.record(z.string(), z.string()),
+  iconUrl: z.string().optional(),
+  entry: z.string(),
+  url: z.string(),
+  fileExtensions: z.array(z.string()).optional(),
+  capabilities: z.array(z.string()).optional(),
+});
+
 export const InstalledPlugin = z.object({
   id: z.string(),
   manifest: PluginManifest,
@@ -72,6 +105,7 @@ export const InstalledPlugin = z.object({
   error: z.string().optional(),
   resolvedStyles: z.array(PluginStyleAsset).optional(),
   resolvedUISlots: z.array(PluginResolvedUISlot).optional(),
+  resolvedStudios: z.array(PluginResolvedStudio).optional(),
 });
 
 export const PluginIdInput = z.object({
@@ -134,4 +168,51 @@ export const PluginInstallMarketplaceInput = z.object({
   sourceId: z.string(),
   downloadUrl: z.string(),
   sha256: z.string(),
+});
+
+export const PluginBridgeCallInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  mountId: z.string().min(1).max(128),
+  method: z.string().min(1).max(128),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const PluginBridgeCallOutput = z.object({
+  ok: z.boolean(),
+  result: z.unknown().optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+});
+
+export const PluginKVGetInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  scope: z.string().max(128).optional(),
+  key: z.string().min(1).max(128),
+});
+
+export const PluginKVGetOutput = z.object({
+  found: z.boolean(),
+  value: z.unknown().optional(),
+});
+
+export const PluginKVSetInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  scope: z.string().max(128).optional(),
+  key: z.string().min(1).max(128),
+  value: z.unknown(),
+});
+
+export const PluginKVDeleteInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  scope: z.string().max(128).optional(),
+  key: z.string().min(1).max(128),
+});
+
+export const PluginKVListInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  scope: z.string().max(128).optional(),
+});
+
+export const PluginKVListOutput = z.object({
+  keys: z.array(z.string()),
 });

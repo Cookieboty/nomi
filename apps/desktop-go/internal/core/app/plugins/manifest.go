@@ -45,32 +45,51 @@ type UISlotContrib struct {
 	Entry string `json:"entry"`
 }
 
+type StudioContrib struct {
+	StudioType     string            `json:"studioType"`
+	ID             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           string            `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type CommandContrib struct {
+	ID       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category string            `json:"category,omitempty"`
+}
+
 type Contributes struct {
-	Themes      []string        `json:"themes,omitempty"`
-	Styles      []string        `json:"styles,omitempty"`
-	Backgrounds []string        `json:"backgrounds,omitempty"`
-	Layouts     []string        `json:"layouts,omitempty"`
-	Characters  []string        `json:"characters,omitempty"`
-	Agents      []AgentContrib  `json:"agents,omitempty"`
-	Skills      []string        `json:"skills,omitempty"`
-	McpServers  []string        `json:"mcpServers,omitempty"`
-	Hooks       []HookContrib   `json:"hooks,omitempty"`
-	UISlots     []UISlotContrib `json:"uiSlots,omitempty"`
-	Bots        []string        `json:"bots,omitempty"`
-	Connectors  []string        `json:"connectors,omitempty"`
+	Themes      []string         `json:"themes,omitempty"`
+	Styles      []string         `json:"styles,omitempty"`
+	Backgrounds []string         `json:"backgrounds,omitempty"`
+	Layouts     []string         `json:"layouts,omitempty"`
+	Characters  []string         `json:"characters,omitempty"`
+	Agents      []AgentContrib   `json:"agents,omitempty"`
+	Skills      []string         `json:"skills,omitempty"`
+	McpServers  []string         `json:"mcpServers,omitempty"`
+	Hooks       []HookContrib    `json:"hooks,omitempty"`
+	UISlots     []UISlotContrib  `json:"uiSlots,omitempty"`
+	Bots        []string         `json:"bots,omitempty"`
+	Connectors  []string         `json:"connectors,omitempty"`
+	Studios     []StudioContrib  `json:"studios,omitempty"`
+	Commands    []CommandContrib `json:"commands,omitempty"`
 }
 
 type Manifest struct {
-	SchemaVersion  int               `json:"schemaVersion"`
-	ID             string            `json:"id"`
-	Version        string            `json:"version"`
-	Name           map[string]string `json:"name"`
-	Description    map[string]string `json:"description,omitempty"`
-	Author         string            `json:"author,omitempty"`
-	MinNomiVersion string            `json:"minNomiVersion,omitempty"`
-	Permissions    []string          `json:"permissions,omitempty"`
-	SettingsSchema map[string]any    `json:"settingsSchema,omitempty"`
-	Contributes    Contributes       `json:"contributes,omitempty"`
+	SchemaVersion    int               `json:"schemaVersion"`
+	ID               string            `json:"id"`
+	Version          string            `json:"version"`
+	BridgeAPIVersion string            `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string `json:"name"`
+	Description      map[string]string `json:"description,omitempty"`
+	Author           string            `json:"author,omitempty"`
+	MinNomiVersion   string            `json:"minNomiVersion,omitempty"`
+	Permissions      []string          `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any    `json:"settingsSchema,omitempty"`
+	Contributes      Contributes       `json:"contributes,omitempty"`
 }
 
 func invalidf(format string, args ...any) error {
@@ -192,7 +211,60 @@ func ValidateManifest(m *Manifest) error {
 			return err
 		}
 	}
+	for i := range m.Contributes.Studios {
+		s := &m.Contributes.Studios[i]
+		s.StudioType = strings.TrimSpace(s.StudioType)
+		s.ID = strings.TrimSpace(s.ID)
+		if !IsValidID(s.StudioType) || !IsValidID(s.ID) {
+			return invalidf("studio requires valid studioType and id")
+		}
+		if !hasLocaleText(s.Title) {
+			return invalidf("studio %q title must have at least one non-empty locale entry", s.ID)
+		}
+		if err := ValidateRelPath(s.Entry); err != nil {
+			return fmt.Errorf("studios[%s].entry: %w", s.ID, err)
+		}
+		if strings.TrimSpace(s.Icon) != "" {
+			if err := ValidateRelPath(s.Icon); err != nil {
+				return fmt.Errorf("studios[%s].icon: %w", s.ID, err)
+			}
+		}
+		for _, ext := range s.FileExtensions {
+			e := strings.TrimSpace(ext)
+			if len(e) < 2 || len(e) > 16 || !strings.HasPrefix(e, ".") || strings.ContainsAny(e, "/\\ \t\x00") {
+				return invalidf("studio %q invalid fileExtension %q", s.ID, ext)
+			}
+		}
+		for _, capName := range s.Capabilities {
+			switch capName {
+			case "multiPage", "pinComment", "revisions", "handoffIn", "handoffOut", "export":
+			default:
+				return invalidf("studio %q unsupported capability %q", s.ID, capName)
+			}
+		}
+	}
+	for i := range m.Contributes.Commands {
+		c := &m.Contributes.Commands[i]
+		c.ID = strings.TrimSpace(c.ID)
+		if !IsValidID(c.ID) {
+			return invalidf("command invalid id %q", c.ID)
+		}
+		if !hasLocaleText(c.Title) {
+			return invalidf("command %q title must have at least one non-empty locale entry", c.ID)
+		}
+	}
 	return nil
+}
+
+func hasLocaleText(m map[string]string) bool {
+	for k, v := range m {
+		t := strings.TrimSpace(v)
+		if t != "" {
+			m[k] = t
+			return true
+		}
+	}
+	return false
 }
 
 // ComputeTrustTier 根据插件声明的权限与贡献点计算信任等级（safe / sandboxed / native）。
@@ -213,11 +285,11 @@ func ComputeTrustTier(m Manifest) string {
 		}
 	}
 	for _, p := range m.Permissions {
-		if p == "ui:css" || p == "ui:slots" || p == "background:sandbox-html" || p == "hooks:wasm" || strings.HasPrefix(p, "network:") {
+		if p == "ui:css" || p == "ui:slots" || p == "background:sandbox-html" || p == "hooks:wasm" || strings.HasPrefix(p, "network:") || strings.HasPrefix(p, "bridge:") {
 			return TierSandboxed
 		}
 	}
-	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 || len(m.Contributes.Bots) > 0 || len(m.Contributes.Connectors) > 0 {
+	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 || len(m.Contributes.Bots) > 0 || len(m.Contributes.Connectors) > 0 || len(m.Contributes.Studios) > 0 {
 		return TierSandboxed
 	}
 	for _, h := range m.Contributes.Hooks {

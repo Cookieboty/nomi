@@ -1,92 +1,112 @@
 package bootstrap
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"path/filepath"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/connectors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 )
 
-// wirePluginContributionConsumers connects enabled-plugin MCP servers, character
-// packs, and Bot blueprints to the services that actually serve them.
+// wirePluginContributionConsumers registers modular ContributionConsumers for MCP servers,
+// Bot blueprints, Connector presets, and character packs onto the Plugin Kernel v2 registry.
 func (a *bootstrapApp) wirePluginContributionConsumers() {
 	if a.bundle == nil || a.bundle.Plugins == nil {
 		return
 	}
-	apply := func() {
-		if a.b8.Ext != nil {
-			assets := a.bundle.Plugins.ActiveMcpAssets()
-			inputs := make([]extensions.PluginMcpInput, 0, len(assets))
-			for _, asset := range assets {
-				inputs = append(inputs, extensions.PluginMcpInput{
-					PluginID: asset.PluginID,
-					Entry:    asset.Entry,
-					RawJSON:  asset.RawJSON,
-					Dir:      asset.Dir,
-				})
-			}
-			a.b8.Ext.SetPluginMcpServers(inputs)
-		}
-		if a.b8.Bots != nil {
-			botAssets := a.bundle.Plugins.ActiveBotAssets()
-			templates := make([]bots.BotTemplate, 0, len(botAssets))
-			for _, asset := range botAssets {
-				if tpl, ok := parsePluginBotTemplate(asset.PluginID, asset.Entry, asset.RawData); ok {
-					templates = append(templates, tpl)
-				}
-			}
-			a.b8.Bots.SetPluginTemplates(templates)
-		}
-		if a.b8.BotConnectors != nil {
-			connAssets := a.bundle.Plugins.ActiveConnectorAssets()
-			presets := make([]connectors.ConnectorCreateInput, 0, len(connAssets))
-			for _, asset := range connAssets {
-				var in connectors.ConnectorCreateInput
-				if err := json.Unmarshal([]byte(asset.RawJSON), &in); err != nil {
-					log.Printf("[plugins] connector asset %s/%s invalid json: %v", asset.PluginID, asset.Entry, err)
-					continue
-				}
-				if in.Provider != connectors.ProviderWebhook && in.Provider != connectors.ProviderGitHub && in.Provider != connectors.ProviderEmail {
-					log.Printf("[plugins] connector asset %s/%s unsupported provider %q", asset.PluginID, asset.Entry, in.Provider)
-					continue
-				}
-				if strings.TrimSpace(in.Name) == "" {
-					in.Name = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
-				}
-				baseID := strings.TrimSpace(in.ID)
-				if baseID == "" {
-					baseID = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
-				}
-				in.ID = "plugin:" + asset.PluginID + ":" + baseID
-				// Presets never carry live secrets or auto-enable external polling/webhooks.
-				in.Secret = ""
-				in.WebhookSecret = ""
-				in.Enabled = false
-				presets = append(presets, in)
-			}
-			a.b8.BotConnectors.SetPluginPresets(presets)
-		}
-		if a.charSvc != nil {
-			root := ""
-			for _, asset := range a.bundle.Plugins.ActiveCharacterAssets() {
-				if asset.AbsPath == "" {
-					continue
-				}
-				if _, err := filepath.Abs(asset.AbsPath); err != nil {
-					continue
-				}
-				root = asset.AbsPath
-				break
-			}
-			a.charSvc.SetPluginPack(root)
-		}
+	reg := func(kind string, fn func()) {
+		a.bundle.Plugins.RegisterConsumer(plugins.ContributionConsumerFunc{
+			KindName: kind,
+			Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+				fn()
+				return nil
+			},
+		})
 	}
-	a.bundle.OnPluginSync = append(a.bundle.OnPluginSync, apply)
-	apply()
+	reg("bootstrap.mcp", func() {
+		if a.b8.Ext == nil {
+			return
+		}
+		assets := a.bundle.Plugins.ActiveMcpAssets()
+		inputs := make([]extensions.PluginMcpInput, 0, len(assets))
+		for _, asset := range assets {
+			inputs = append(inputs, extensions.PluginMcpInput{
+				PluginID: asset.PluginID,
+				Entry:    asset.Entry,
+				RawJSON:  asset.RawJSON,
+				Dir:      asset.Dir,
+			})
+		}
+		a.b8.Ext.SetPluginMcpServers(inputs)
+	})
+	reg("bootstrap.bots", func() {
+		if a.b8.Bots == nil {
+			return
+		}
+		botAssets := a.bundle.Plugins.ActiveBotAssets()
+		templates := make([]bots.BotTemplate, 0, len(botAssets))
+		for _, asset := range botAssets {
+			if tpl, ok := parsePluginBotTemplate(asset.PluginID, asset.Entry, asset.RawData); ok {
+				templates = append(templates, tpl)
+			}
+		}
+		a.b8.Bots.SetPluginTemplates(templates)
+	})
+	reg("bootstrap.connectors", func() {
+		if a.b8.BotConnectors == nil {
+			return
+		}
+		connAssets := a.bundle.Plugins.ActiveConnectorAssets()
+		presets := make([]connectors.ConnectorCreateInput, 0, len(connAssets))
+		for _, asset := range connAssets {
+			var in connectors.ConnectorCreateInput
+			if err := json.Unmarshal([]byte(asset.RawJSON), &in); err != nil {
+				log.Printf("[plugins] connector asset %s/%s invalid json: %v", asset.PluginID, asset.Entry, err)
+				continue
+			}
+			if in.Provider != connectors.ProviderWebhook && in.Provider != connectors.ProviderGitHub && in.Provider != connectors.ProviderEmail {
+				log.Printf("[plugins] connector asset %s/%s unsupported provider %q", asset.PluginID, asset.Entry, in.Provider)
+				continue
+			}
+			if strings.TrimSpace(in.Name) == "" {
+				in.Name = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+			}
+			baseID := strings.TrimSpace(in.ID)
+			if baseID == "" {
+				baseID = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+			}
+			in.ID = "plugin:" + asset.PluginID + ":" + baseID
+			// Presets never carry live secrets or auto-enable external polling/webhooks.
+			in.Secret = ""
+			in.WebhookSecret = ""
+			in.Enabled = false
+			presets = append(presets, in)
+		}
+		a.b8.BotConnectors.SetPluginPresets(presets)
+	})
+	reg("bootstrap.characters", func() {
+		if a.charSvc == nil {
+			return
+		}
+		root := ""
+		for _, asset := range a.bundle.Plugins.ActiveCharacterAssets() {
+			if asset.AbsPath == "" {
+				continue
+			}
+			if _, err := filepath.Abs(asset.AbsPath); err != nil {
+				continue
+			}
+			root = asset.AbsPath
+			break
+		}
+		a.charSvc.SetPluginPack(root)
+	})
+	a.bundle.Plugins.SyncConsumers()
 }
 
 func parsePluginBotTemplate(pluginID, entry, rawData string) (bots.BotTemplate, bool) {

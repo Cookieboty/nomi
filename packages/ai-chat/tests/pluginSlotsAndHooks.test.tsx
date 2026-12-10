@@ -9,6 +9,7 @@ import {
   PluginSlotHost,
   PluginStatusBarHost,
 } from '../src/components/PluginSlots';
+import { PluginSlotFrame } from '../src/components/PluginSlots/PluginSlotFrame';
 import { HooksTab } from '../src/components/SettingsView/WorkbenchStudio/HooksTab';
 import { initHooks } from '../src/services/hooks';
 import { initPlugins, refreshPlugins } from '../src/services/plugins';
@@ -409,5 +410,142 @@ describe('Plugin bottom chrome & workbench.page main views', () => {
       'allow-scripts',
     );
     expect(screen.getByTestId('probe-hidden').textContent).toBe('true');
+  });
+
+  it('establishes MessageChannel bridge, proxies RPCs to plugins.bridgeCall, pushes visibility, and tears down on Safe Mode', async () => {
+    const bridgeMock = vi.fn(async (input: { pluginId: string; method: string }) => ({
+      ok: true,
+      result: { pong: true, pluginId: input.pluginId, method: input.method },
+    }));
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'workbench.setSafeMode': ({ enabled }: { enabled: boolean }) => ({
+        ...DEFAULT_WORKBENCH_STATE,
+        safeMode: enabled,
+      }),
+      'workbench.reset': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.bridge',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.bridge',
+            version: '1.0.0',
+            name: { en: 'Bridge Demo' },
+            permissions: ['bridge:kv'],
+          },
+          resolvedUISlots: [
+            {
+              slot: 'workbench.widget',
+              id: 'w1',
+              title: 'W1',
+              entry: 'slots/w1.html',
+              url: 'plugin://acme.bridge/slots/w1.html',
+            },
+          ],
+        },
+      ],
+      'plugins.bridgeCall': bridgeMock,
+    });
+
+    initPlugins();
+    await refreshPlugins();
+
+    const { rerender } = render(
+      <PluginSlotFrame
+        slotItem={{
+          pluginId: 'acme.bridge',
+          slot: 'workbench.widget',
+          id: 'w1',
+          title: 'W1',
+          entry: 'slots/w1.html',
+          url: 'plugin://acme.bridge/slots/w1.html',
+          settings: { zoom: 1 },
+        }}
+        visible={true}
+      />,
+    );
+
+    const frame = (await screen.findByTestId(
+      'plugin-slot-frame-acme.bridge-w1',
+    )) as HTMLIFrameElement;
+
+    const posted: Array<{ data: unknown; transfer?: Transferable[] }> = [];
+    Object.defineProperty(frame, 'contentWindow', {
+      configurable: true,
+      value: {
+        postMessage: (data: unknown, _origin: string, transfer?: Transferable[]) => {
+          posted.push({ data, transfer });
+        },
+      },
+    });
+
+    fireEvent.load(frame);
+
+    const handshake = posted.find(
+      (p) => (p.data as { type?: string })?.type === 'nomi:bridge-handshake',
+    );
+    expect(handshake).toBeTruthy();
+    const port2 = handshake?.transfer?.[0] as MessagePort;
+    const nonce = (handshake?.data as { nonce: string }).nonce;
+    expect(port2).toBeTruthy();
+
+    const replies: Array<{
+      id?: string;
+      event?: string;
+      result?: unknown;
+      error?: unknown;
+      payload?: unknown;
+    }> = [];
+    port2.onmessage = (ev) => replies.push(ev.data);
+    port2.start?.();
+
+    // Send host.ping RPC from iframe port2 -> host proxies to plugins.bridgeCall
+    port2.postMessage({ jsonrpc: '2.0', id: 'rpc-1', nonce, method: 'host.ping' });
+    await waitFor(() => {
+      expect(replies.some((r) => r.id === 'rpc-1')).toBe(true);
+    });
+    expect(bridgeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ pluginId: 'acme.bridge', method: 'host.ping' }),
+    );
+    expect(replies.find((r) => r.id === 'rpc-1')?.result).toMatchObject({
+      pong: true,
+      pluginId: 'acme.bridge',
+    });
+
+    // Push visibility change over port
+    rerender(
+      <PluginSlotFrame
+        slotItem={{
+          pluginId: 'acme.bridge',
+          slot: 'workbench.widget',
+          id: 'w1',
+          title: 'W1',
+          entry: 'slots/w1.html',
+          url: 'plugin://acme.bridge/slots/w1.html',
+          settings: { zoom: 1 },
+        }}
+        visible={false}
+      />,
+    );
+    await waitFor(() => {
+      expect(
+        replies.some(
+          (r) =>
+            r.event === 'visibility.changed' &&
+            (r.payload as { visible?: boolean })?.visible === false,
+        ),
+      ).toBe(true);
+    });
+
+    // Enabling Safe Mode tears down active MessagePorts cleanly (subsequent calls get no response)
+    await setWorkbenchSafeMode(true);
+    port2.postMessage({ jsonrpc: '2.0', id: 'rpc-after-safe', nonce, method: 'host.ping' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(replies.some((r) => r.id === 'rpc-after-safe')).toBe(false);
+    port2.close();
   });
 });

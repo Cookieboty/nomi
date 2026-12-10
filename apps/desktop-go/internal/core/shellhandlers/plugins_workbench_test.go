@@ -104,4 +104,34 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 	if res.T != "res" {
 		t.Fatalf("plugins.deleteMarketplaceSource failed: %+v", res)
 	}
+
+	// plugins.bridgeCall blocked while Safe Mode is ON (line 54 enabled it)
+	res = callRouter(t, s, ch, `{"t":"req","id":"8","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-1","method":"host.ping"}}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.bridgeCall call failed: %+v", res)
+	}
+	var br struct {
+		OK        bool   `json:"ok"`
+		ErrorCode string `json:"errorCode"`
+	}
+	brBytes, _ := json.Marshal(res.Output)
+	if err := json.Unmarshal(brBytes, &br); err != nil || br.OK || br.ErrorCode != "SAFE_MODE_ACTIVE" {
+		t.Fatalf("expected SAFE_MODE_ACTIVE while Safe Mode on, got %s err=%v", string(brBytes), err)
+	}
+
+	// Turn Safe Mode OFF -> host.ping succeeds, kv.set denied without permission
+	res = callRouter(t, s, ch, `{"t":"req","id":"9","kind":"call","name":"workbench.setSafeMode","input":{"enabled":false}}`)
+	if res.T != "res" {
+		t.Fatalf("workbench.setSafeMode off failed: %+v", res)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"10","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-1","method":"host.ping"}}`)
+	brBytes, _ = json.Marshal(res.Output)
+	if err := json.Unmarshal(brBytes, &br); err != nil || !br.OK {
+		t.Fatalf("expected host.ping ok with Safe Mode off, got %s err=%v", string(brBytes), err)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"11","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-1","method":"kv.set","params":{"key":"k","value":1}}}`)
+	brBytes, _ = json.Marshal(res.Output)
+	if err := json.Unmarshal(brBytes, &br); err != nil || br.OK || br.ErrorCode != "PERMISSION_DENIED" {
+		t.Fatalf("expected PERMISSION_DENIED for kv.set, got %s err=%v", string(brBytes), err)
+	}
 }

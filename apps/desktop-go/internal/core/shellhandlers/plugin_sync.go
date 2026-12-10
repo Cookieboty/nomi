@@ -1,11 +1,13 @@
 package shellhandlers
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/theme"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/workbench"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
@@ -13,103 +15,128 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
 )
 
+func registerShellPluginConsumers(b *Bundle) {
+	if b == nil || b.Plugins == nil {
+		return
+	}
+	reg := func(kind string, fn func()) {
+		b.Plugins.RegisterConsumer(plugins.ContributionConsumerFunc{
+			KindName: kind,
+			Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+				fn()
+				return nil
+			},
+		})
+	}
+	reg("shell.agents", func() { syncPluginAgents(b) })
+	reg("shell.hooks", func() { syncPluginHooks(b) })
+	reg("shell.workbench", func() { syncPluginWorkbench(b) })
+	reg("shell.themes", func() { syncPluginThemes(b) })
+	reg("shell.skills", func() { syncPluginSkills(b) })
+	reg("shell.mcpSidecar", func() { syncPluginMcpSidecar(b) })
+	reg("shell.characters", func() { syncPluginCharacters(b) })
+	reg("shell.legacyOnPluginSync", func() {
+		for _, fn := range b.OnPluginSync {
+			if fn != nil {
+				fn()
+			}
+		}
+	})
+}
+
 func syncPluginContributions(b *Bundle) {
 	if b == nil || b.Plugins == nil {
 		return
 	}
+	b.Plugins.SyncConsumers()
+}
 
-	if b.CustomAgents != nil || b.ExtAgents != nil {
-		agentAssets := b.Plugins.ActiveAgentAssets()
-		customList := make([]customagents.CustomAgent, 0)
-		extList := make([]extagents.ExternalAgentDriver, 0)
+func syncPluginAgents(b *Bundle) {
+	if b.CustomAgents == nil && b.ExtAgents == nil {
+		return
+	}
+	agentAssets := b.Plugins.ActiveAgentAssets()
+	customList := make([]customagents.CustomAgent, 0)
+	extList := make([]extagents.ExternalAgentDriver, 0)
 
-		for _, asset := range agentAssets {
-			source := "plugin:" + asset.PluginID
-			switch asset.Type {
-			case "custom":
-				agent := customagents.CustomAgent{Enabled: true, Source: source}
-				if err := json.Unmarshal([]byte(asset.RawJSON), &agent); err == nil {
-					agent.Source = source
-					if agent.ID == "" {
-						agent.ID = strings.ReplaceAll(asset.PluginID, ".", "-")
-					}
-					customList = append(customList, agent)
+	for _, asset := range agentAssets {
+		source := "plugin:" + asset.PluginID
+		switch asset.Type {
+		case "custom":
+			agent := customagents.CustomAgent{Enabled: true, Source: source}
+			if err := json.Unmarshal([]byte(asset.RawJSON), &agent); err == nil {
+				agent.Source = source
+				if agent.ID == "" {
+					agent.ID = strings.ReplaceAll(asset.PluginID, ".", "-")
 				}
-			case "acp", "http":
-				driver := extagents.ExternalAgentDriver{Enabled: true, Source: source}
-				if err := json.Unmarshal([]byte(asset.RawJSON), &driver); err == nil {
-					driver.Source = source
-					if driver.ID == "" {
-						driver.ID = strings.ReplaceAll(asset.PluginID, ".", "-")
-					}
-					if driver.Protocol == "" {
-						if asset.Type == "acp" {
-							driver.Protocol = extagents.ProtocolACP
-						} else {
-							driver.Protocol = extagents.ProtocolHTTPOpenAI
-						}
-					}
-					extList = append(extList, driver)
-				}
+				customList = append(customList, agent)
 			}
-		}
-
-		if b.CustomAgents != nil {
-			b.CustomAgents.SetPluginAgents(customList)
-		}
-		if b.ExtAgents != nil {
-			b.ExtAgents.SetPluginDrivers(extList)
+		case "acp", "http":
+			driver := extagents.ExternalAgentDriver{Enabled: true, Source: source}
+			if err := json.Unmarshal([]byte(asset.RawJSON), &driver); err == nil {
+				driver.Source = source
+				if driver.ID == "" {
+					driver.ID = strings.ReplaceAll(asset.PluginID, ".", "-")
+				}
+				if driver.Protocol == "" {
+					if asset.Type == "acp" {
+						driver.Protocol = extagents.ProtocolACP
+					} else {
+						driver.Protocol = extagents.ProtocolHTTPOpenAI
+					}
+				}
+				extList = append(extList, driver)
+			}
 		}
 	}
 
-	if b.Hooks != nil {
-		hookAssets := b.Plugins.ActiveHookAssets()
-		hookList := make([]hooks.HookRule, 0, len(hookAssets))
-		for _, asset := range hookAssets {
-			source := "plugin:" + asset.PluginID
-			rule := hooks.HookRule{
-				Source:  source,
-				Enabled: true,
-				Event:   asset.Event,
-				Runtime: asset.Runtime,
-			}
-			if asset.RawJSON != "" {
-				if err := json.Unmarshal([]byte(asset.RawJSON), &rule); err != nil {
-					continue
-				}
-				rule.Source = source
-				if rule.Event == "" {
-					rule.Event = asset.Event
-				}
-				if rule.Runtime == "" {
-					rule.Runtime = asset.Runtime
-				}
-			}
-			if rule.ID == "" {
-				base := strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
-				rule.ID = asset.PluginID + "-" + base
-			}
-			if rule.Name == "" {
-				rule.Name = rule.ID
-			}
-			if rule.Runtime == hooks.RuntimeWasm && rule.WasmEntry == "" {
-				rule.WasmEntry = asset.AbsPath
-			}
-			hookList = append(hookList, rule)
-		}
-		b.Hooks.SetPluginHooks(hookList)
+	if b.CustomAgents != nil {
+		b.CustomAgents.SetPluginAgents(customList)
 	}
+	if b.ExtAgents != nil {
+		b.ExtAgents.SetPluginDrivers(extList)
+	}
+}
 
-	syncPluginWorkbench(b)
-	syncPluginThemes(b)
-	syncPluginSkills(b)
-	syncPluginMcpSidecar(b)
-	syncPluginCharacters(b)
-	for _, fn := range b.OnPluginSync {
-		if fn != nil {
-			fn()
-		}
+func syncPluginHooks(b *Bundle) {
+	if b.Hooks == nil {
+		return
 	}
+	hookAssets := b.Plugins.ActiveHookAssets()
+	hookList := make([]hooks.HookRule, 0, len(hookAssets))
+	for _, asset := range hookAssets {
+		source := "plugin:" + asset.PluginID
+		rule := hooks.HookRule{
+			Source:  source,
+			Enabled: true,
+			Event:   asset.Event,
+			Runtime: asset.Runtime,
+		}
+		if asset.RawJSON != "" {
+			if err := json.Unmarshal([]byte(asset.RawJSON), &rule); err != nil {
+				continue
+			}
+			rule.Source = source
+			if rule.Event == "" {
+				rule.Event = asset.Event
+			}
+			if rule.Runtime == "" {
+				rule.Runtime = asset.Runtime
+			}
+		}
+		if rule.ID == "" {
+			base := strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+			rule.ID = asset.PluginID + "-" + base
+		}
+		if rule.Name == "" {
+			rule.Name = rule.ID
+		}
+		if rule.Runtime == hooks.RuntimeWasm && rule.WasmEntry == "" {
+			rule.WasmEntry = asset.AbsPath
+		}
+		hookList = append(hookList, rule)
+	}
+	b.Hooks.SetPluginHooks(hookList)
 }
 
 func syncPluginWorkbench(b *Bundle) {

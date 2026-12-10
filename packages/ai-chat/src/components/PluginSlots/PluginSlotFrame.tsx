@@ -2,7 +2,13 @@ import { useLocale } from '@nomi-ai/ui';
 import React, { useEffect, useRef } from 'react';
 
 import { hostAssetUrl } from '../../services/api';
+import {
+  attachPluginBridge,
+  collectThemeTokens,
+  type AttachedPluginBridge,
+} from '../../services/pluginBridge';
 import type { ActivePluginUISlot } from '../../services/plugins';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 
 import styles from './PluginSlots.module.css';
 
@@ -10,52 +16,77 @@ interface Props {
   slotItem: ActivePluginUISlot;
   compact?: boolean;
   height?: number;
+  visible?: boolean;
+  context?: Record<string, unknown>;
 }
 
-function collectThemeTokens(): Record<string, string> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return {};
-  const cs = getComputedStyle(document.documentElement);
-  const keys = [
-    '--cd-color-surface',
-    '--cd-color-surface-raised',
-    '--cd-color-text',
-    '--cd-color-text-muted',
-    '--cd-color-accent',
-    '--cd-color-border',
-  ];
-  const out: Record<string, string> = {};
-  for (const key of keys) {
-    const val = cs.getPropertyValue(key).trim();
-    if (val) out[key] = val;
-  }
-  return out;
-}
-
-export const PluginSlotFrame: React.FC<Props> = ({ slotItem, compact = false, height }) => {
+export const PluginSlotFrame: React.FC<Props> = ({
+  slotItem,
+  compact = false,
+  height,
+  visible = true,
+  context,
+}) => {
   const ref = useRef<HTMLIFrameElement | null>(null);
+  const bridgeRef = useRef<AttachedPluginBridge | null>(null);
   const locale = useLocale();
 
-  const postInit = () => {
+  const teardownBridge = () => {
+    bridgeRef.current?.dispose();
+    bridgeRef.current = null;
+  };
+
+  const mountBridge = () => {
     const frame = ref.current;
     if (!frame?.contentWindow) return;
-    frame.contentWindow.postMessage(
-      {
-        type: 'nomi:plugin-init',
-        slot: slotItem.slot,
-        id: slotItem.id,
-        pluginId: slotItem.pluginId,
-        locale,
-        themeVars: collectThemeTokens(),
-        settings: slotItem.settings ?? {},
-      },
-      '*',
-    );
+    if (getWorkbenchState().safeMode) {
+      teardownBridge();
+      return;
+    }
+    teardownBridge();
+    bridgeRef.current = attachPluginBridge({
+      frame,
+      pluginId: slotItem.pluginId,
+      slot: slotItem.slot,
+      slotId: slotItem.id,
+      locale,
+      themeVars: collectThemeTokens(),
+      settings: slotItem.settings ?? {},
+      context,
+    });
   };
 
   useEffect(() => {
-    postInit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locale, slotItem.pluginId, slotItem.id, slotItem.settings]);
+    bridgeRef.current?.postEvent('locale.changed', { locale });
+  }, [locale]);
+
+  useEffect(() => {
+    bridgeRef.current?.postEvent('settings.changed', { settings: slotItem.settings ?? {} });
+  }, [slotItem.settings]);
+
+  useEffect(() => {
+    bridgeRef.current?.postEvent('context.changed', context ?? {});
+  }, [context]);
+
+  useEffect(() => {
+    bridgeRef.current?.postEvent('visibility.changed', { visible });
+  }, [visible]);
+
+  useEffect(() => {
+    return subscribeWorkbench(() => {
+      if (getWorkbenchState().safeMode) {
+        teardownBridge();
+      } else {
+        bridgeRef.current?.postEvent('theme.changed', collectThemeTokens());
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      teardownBridge();
+    };
+  }, [slotItem.pluginId, slotItem.id, slotItem.url]);
 
   const resolvedUrl = hostAssetUrl(slotItem.url);
 
@@ -69,7 +100,7 @@ export const PluginSlotFrame: React.FC<Props> = ({ slotItem, compact = false, he
       sandbox="allow-scripts"
       loading="lazy"
       referrerPolicy="no-referrer"
-      onLoad={postInit}
+      onLoad={mountBridge}
       data-testid={`plugin-slot-frame-${slotItem.pluginId}-${slotItem.id}`}
     />
   );

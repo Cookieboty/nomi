@@ -5,6 +5,14 @@ import type { PluginManifest, PluginTrustTier, ValidationIssue, ValidationReport
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const PERMISSION_RE = /^[a-z0-9][a-z0-9:._-]{1,95}$/;
+const STUDIO_CAPABILITIES = new Set([
+  'multiPage',
+  'pinComment',
+  'revisions',
+  'handoffIn',
+  'handoffOut',
+  'export',
+]);
 
 export function isValidRelPath(rel: string): boolean {
   const p = rel.trim();
@@ -39,13 +47,21 @@ export function computeTrustTier(m: PluginManifest): PluginTrustTier {
       p === 'ui:slots' ||
       p === 'background:sandbox-html' ||
       p === 'hooks:wasm' ||
-      p.startsWith('network:')
+      p.startsWith('network:') ||
+      p.startsWith('bridge:')
     ) {
       return 'sandboxed';
     }
   }
   const c = m.contributes;
-  if (c?.styles?.length || c?.uiSlots?.length || c?.mcpServers?.length) {
+  if (
+    c?.styles?.length ||
+    c?.uiSlots?.length ||
+    c?.mcpServers?.length ||
+    c?.bots?.length ||
+    c?.connectors?.length ||
+    c?.studios?.length
+  ) {
     return 'sandboxed';
   }
   for (const h of c?.hooks ?? []) {
@@ -109,6 +125,8 @@ export function validateManifest(manifest: PluginManifest, pluginDir?: string): 
     'characters',
     'skills',
     'mcpServers',
+    'bots',
+    'connectors',
   ] as const) {
     for (const rel of c[key] ?? []) {
       checkFile(key, rel);
@@ -134,6 +152,54 @@ export function validateManifest(manifest: PluginManifest, pluginDir?: string): 
       issues.push({ level: 'error', message: 'UI slot contribution requires slot and id' });
     }
     checkFile('uiSlots', u.entry);
+  }
+  for (const s of c.studios ?? []) {
+    if (!ID_RE.test((s.studioType ?? '').trim()) || !ID_RE.test((s.id ?? '').trim())) {
+      issues.push({
+        level: 'error',
+        message: `Studio contribution requires valid studioType and id`,
+      });
+    }
+    const studioTitles = Object.values(s.title ?? {}).filter((v) => v.trim().length > 0);
+    if (studioTitles.length === 0) {
+      issues.push({
+        level: 'error',
+        message: `Studio "${s.id}" title must contain at least one locale entry`,
+      });
+    }
+    checkFile(`studios[${s.id}].entry`, s.entry);
+    if (s.icon) {
+      checkFile(`studios[${s.id}].icon`, s.icon);
+    }
+    for (const ext of s.fileExtensions ?? []) {
+      const e = ext.trim();
+      if (e.length < 2 || e.length > 16 || !e.startsWith('.') || /[/\\ \t\0]/.test(e)) {
+        issues.push({
+          level: 'error',
+          message: `Studio "${s.id}" invalid fileExtension "${ext}"`,
+        });
+      }
+    }
+    for (const cap of s.capabilities ?? []) {
+      if (!STUDIO_CAPABILITIES.has(cap)) {
+        issues.push({
+          level: 'error',
+          message: `Studio "${s.id}" unsupported capability "${cap}"`,
+        });
+      }
+    }
+  }
+  for (const cmd of c.commands ?? []) {
+    if (!ID_RE.test((cmd.id ?? '').trim())) {
+      issues.push({ level: 'error', message: `Command invalid id "${cmd.id}"` });
+    }
+    const cmdTitles = Object.values(cmd.title ?? {}).filter((v) => v.trim().length > 0);
+    if (cmdTitles.length === 0) {
+      issues.push({
+        level: 'error',
+        message: `Command "${cmd.id}" title must contain at least one locale entry`,
+      });
+    }
   }
 
   return {

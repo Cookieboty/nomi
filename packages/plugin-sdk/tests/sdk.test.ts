@@ -5,7 +5,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { defaultPluginIdForDir, parseCliArgs } from '../src/cli';
-import { initPluginTemplate, packPluginDir, validatePluginDir } from '../src/index';
+import { connectNomiHost, defineStudioPlugin, PluginBridgeRpcError } from '../src/client';
+import {
+  initPluginTemplate,
+  packPluginDir,
+  validateManifest,
+  validatePluginDir,
+} from '../src/index';
 
 const tmpDirs: string[] = [];
 
@@ -79,5 +85,212 @@ describe('nomi-plugin CLI arguments', () => {
     expect(defaultPluginIdForDir('/tmp/My-Plugin')).toBe('my-plugin');
     expect(defaultPluginIdForDir('/tmp/a')).toBe('studio.starter');
     expect(defaultPluginIdForDir('/tmp/插件')).toBe('studio.starter');
+  });
+});
+
+describe('Manifest v1.1 validation and browser bridge client', () => {
+  it('validates studios, commands, bots, connectors, and bridge:* trust tier', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-sdk-studio-'));
+    tmpDirs.push(dir);
+    fs.mkdirSync(path.join(dir, 'ui'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'bots'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'ui', 'canvas.html'), '<!doctype html>');
+    fs.writeFileSync(path.join(dir, 'bots', 'triage.yaml'), 'id: triage\n');
+
+    const report = validateManifest(
+      {
+        schemaVersion: 1,
+        id: 'acme.studio-canvas',
+        version: '1.0.0',
+        bridgeApiVersion: '1.0',
+        name: { en: 'Studio Canvas', zh: '画布工坊' },
+        permissions: ['bridge:studio.read', 'bridge:kv'],
+        contributes: {
+          bots: ['bots/triage.yaml'],
+          studios: [
+            {
+              studioType: 'ui-canvas',
+              id: 'canvas',
+              title: { en: 'Canvas', zh: '画布' },
+              entry: 'ui/canvas.html',
+              fileExtensions: ['.canvas.json'],
+              capabilities: ['multiPage', 'pinComment'],
+            },
+          ],
+          commands: [{ id: 'open-canvas', title: { en: 'Open Canvas', zh: '打开画布' } }],
+        },
+      },
+      dir,
+    );
+    expect(report.valid).toBe(true);
+    expect(report.tier).toBe('sandboxed');
+
+    const bad = validateManifest({
+      schemaVersion: 1,
+      id: 'acme.bad-studio',
+      version: '1.0.0',
+      name: { en: 'Bad Studio' },
+      contributes: {
+        studios: [
+          {
+            studioType: 'ui-canvas',
+            id: 'main',
+            title: { en: 'Main' },
+            entry: '../outside.html',
+            fileExtensions: ['no-dot'],
+            capabilities: ['rootShell' as never],
+          },
+        ],
+      },
+    });
+    expect(bad.valid).toBe(false);
+    expect(bad.issues.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('connects over MessageChannel handshake, performs RPCs, handles errors, and receives events', async () => {
+    const listeners = new Set<(ev: MessageEvent) => void>();
+    const targetWindow = {
+      addEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => {
+        listeners.add(fn);
+      },
+      removeEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => {
+        listeners.delete(fn);
+      },
+    };
+
+    const clientPromise = connectNomiHost({
+      targetWindow,
+      handshakeTimeoutMs: 2000,
+      callTimeoutMs: 2000,
+    });
+    const channel = new MessageChannel();
+
+    channel.port1.onmessage = (ev) => {
+      const msg = ev.data as {
+        id: string;
+        nonce: string;
+        method: string;
+        params?: Record<string, unknown>;
+      };
+      if (msg.nonce !== 'nonce-123') return;
+      if (msg.method === 'host.ready') {
+        channel.port1.postMessage({ jsonrpc: '2.0', id: msg.id, result: { ok: true } });
+      } else if (msg.method === 'host.ping') {
+        channel.port1.postMessage({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { ok: true, pluginId: 'acme.canvas', mountId: 'mnt-1', bridgeApiVersion: '1.0' },
+        });
+      } else if (msg.method === 'kv.get') {
+        channel.port1.postMessage({
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: 'PERMISSION_DENIED', message: 'missing bridge:kv' },
+        });
+      }
+    };
+
+    const fakeEvent = {
+      data: {
+        type: 'nomi:bridge-handshake',
+        apiVersion: '1.0',
+        mountId: 'mnt-1',
+        nonce: 'nonce-123',
+        init: {
+          slot: 'studio',
+          id: 'canvas',
+          pluginId: 'acme.canvas',
+          locale: 'zh-CN',
+          themeVars: { '--cd-color-accent': '#ff6600' },
+          settings: { grid: true },
+        },
+      },
+      ports: [channel.port2],
+    } as unknown as MessageEvent;
+
+    for (const fn of [...listeners]) fn(fakeEvent);
+
+    const client = await clientPromise;
+    expect(listeners.size).toBe(0);
+    expect(client.mountId).toBe('mnt-1');
+
+    const ping = await client.ping();
+    expect(ping).toMatchObject({ ok: true, pluginId: 'acme.canvas', bridgeApiVersion: '1.0' });
+
+    await expect(client.kv.get('zoom')).rejects.toBeInstanceOf(PluginBridgeRpcError);
+
+    const seenPatches: unknown[] = [];
+    client.on('studio.docChanged', (payload) => seenPatches.push(payload));
+    channel.port1.postMessage({
+      jsonrpc: '2.0',
+      event: 'studio.docChanged',
+      nonce: 'nonce-123',
+      payload: { docId: 'doc_1', headRevision: 2 },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seenPatches).toEqual([{ docId: 'doc_1', headRevision: 2 }]);
+
+    client.dispose();
+    channel.port1.close();
+  });
+
+  it('defineStudioPlugin routes lifecycle events', async () => {
+    const listeners = new Set<(ev: MessageEvent) => void>();
+    const targetWindow = {
+      addEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => listeners.add(fn),
+      removeEventListener: (_: 'message', fn: (ev: MessageEvent) => void) => listeners.delete(fn),
+    };
+
+    const patches: unknown[] = [];
+    const vis: boolean[] = [];
+    const studioPromise = defineStudioPlugin(
+      {
+        onVisibilityChange: (v) => vis.push(v),
+        onDocPatch: (p) => patches.push(p),
+      },
+      { targetWindow, handshakeTimeoutMs: 2000 },
+    );
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (ev) => {
+      const msg = ev.data as { id: string };
+      channel.port1.postMessage({ jsonrpc: '2.0', id: msg.id, result: { ok: true } });
+    };
+    const fakeEvent = {
+      data: {
+        type: 'nomi:bridge-handshake',
+        apiVersion: '1.0',
+        mountId: 'mnt-2',
+        nonce: 'n-2',
+        init: {
+          slot: 'studio',
+          id: 'slides',
+          pluginId: 'acme.slides',
+          locale: 'en-US',
+          themeVars: {},
+          settings: {},
+        },
+      },
+      ports: [channel.port2],
+    } as unknown as MessageEvent;
+    for (const fn of [...listeners]) fn(fakeEvent);
+
+    const client = await studioPromise;
+    channel.port1.postMessage({
+      jsonrpc: '2.0',
+      event: 'visibility.changed',
+      nonce: 'n-2',
+      payload: { visible: false },
+    });
+    channel.port1.postMessage({
+      jsonrpc: '2.0',
+      event: 'studio.docChanged',
+      nonce: 'n-2',
+      payload: { docId: 'ppt-1' },
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vis).toEqual([false]);
+    expect(patches).toEqual([{ docId: 'ppt-1' }]);
+    client.dispose();
+    channel.port1.close();
   });
 });

@@ -3,6 +3,7 @@ package plugins
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
@@ -42,6 +44,7 @@ type InstalledPlugin struct {
 	Error           string              `json:"error,omitempty"`
 	ResolvedStyles  []PluginStyleAsset  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginUISlotAsset `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginStudioAsset `json:"resolvedStudios,omitempty"`
 }
 
 type registryEntry struct {
@@ -56,13 +59,17 @@ type registryDisk struct {
 	Plugins map[string]registryEntry `json:"plugins"`
 }
 
-// Service 管理 .nomiplugin 插件的安装、开发目录挂载、启停、配置与资产解析。
+// Service 管理 .nomiplugin 插件的安装、开发目录挂载、启停、配置、贡献分发与桥接路由。
 type Service struct {
 	mu       sync.Mutex
 	root     string
 	plugins  map[string]InstalledPlugin
 	entries  map[string]registryEntry
 	onChange func([]InstalledPlugin)
+	registry *ContributionRegistry
+	kv       *KVStore
+	bridge   *BridgeRouter
+	safeMode atomic.Bool
 }
 
 func New(root string, onChange func([]InstalledPlugin)) *Service {
@@ -71,9 +78,54 @@ func New(root string, onChange func([]InstalledPlugin)) *Service {
 		plugins:  make(map[string]InstalledPlugin),
 		entries:  make(map[string]registryEntry),
 		onChange: onChange,
+		registry: NewContributionRegistry(),
+		kv:       NewKVStore(root),
 	}
+	s.bridge = NewBridgeRouter(s)
 	s.load()
 	return s
+}
+
+func (s *Service) Registry() *ContributionRegistry { return s.registry }
+func (s *Service) KV() *KVStore                    { return s.kv }
+func (s *Service) Bridge() *BridgeRouter           { return s.bridge }
+func (s *Service) RegisterConsumer(c ContributionConsumer) {
+	if s != nil && s.registry != nil {
+		s.registry.Register(c)
+	}
+}
+func (s *Service) IsSafeMode() bool { return s != nil && s.safeMode.Load() }
+
+func (s *Service) SetSafeMode(enabled bool) {
+	if s == nil {
+		return
+	}
+	prev := s.safeMode.Swap(enabled)
+	if prev != enabled {
+		s.SyncConsumers()
+	}
+}
+
+func (s *Service) SyncConsumers() {
+	if s == nil || s.registry == nil {
+		return
+	}
+	var active []InstalledPlugin
+	if !s.IsSafeMode() {
+		all := s.List()
+		for _, p := range all {
+			if p.Enabled && p.Error == "" {
+				active = append(active, p)
+			}
+		}
+	}
+	s.registry.SyncAll(context.Background(), active)
+}
+
+func (s *Service) Dispose() {
+	if s != nil && s.registry != nil {
+		s.registry.DisposeAll()
+	}
 }
 
 func (s *Service) registryPath() string       { return filepath.Join(s.root, registryFileName) }
@@ -137,6 +189,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 	p.Tier = ComputeTrustTier(m)
 	p.ResolvedStyles = readStyles(dir, m.Contributes.Styles)
 	p.ResolvedUISlots = resolveUISlots(entry.ID, dir, m.Contributes.UISlots)
+	p.ResolvedStudios = resolveStudios(entry.ID, dir, m.Contributes.Studios)
 	return p
 }
 
@@ -209,6 +262,7 @@ func (s *Service) listLocked() []InstalledPlugin {
 }
 
 func (s *Service) emitList(snapshot []InstalledPlugin) {
+	s.SyncConsumers()
 	if s.onChange != nil {
 		s.onChange(snapshot)
 	}
@@ -218,6 +272,16 @@ func (s *Service) List() []InstalledPlugin {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.listLocked()
+}
+
+func (s *Service) Get(id string) (InstalledPlugin, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.plugins[id]
+	if !ok {
+		return InstalledPlugin{}, false
+	}
+	return cloneInstalled(p), true
 }
 
 func (s *Service) InstallFile(filePath string) (InstalledPlugin, error) {
@@ -510,6 +574,9 @@ func (s *Service) Uninstall(id string) error {
 	if entry.DevPath == "" {
 		_ = os.RemoveAll(s.pluginDir(id))
 	}
+	if s.kv != nil {
+		_ = s.kv.ClearPlugin(id)
+	}
 	if err := s.persistLocked(); err != nil {
 		s.mu.Unlock()
 		return err
@@ -553,6 +620,21 @@ func cloneInstalled(in InstalledPlugin) InstalledPlugin {
 	}
 	if len(in.ResolvedUISlots) > 0 {
 		out.ResolvedUISlots = append([]PluginUISlotAsset(nil), in.ResolvedUISlots...)
+	}
+	if len(in.ResolvedStudios) > 0 {
+		out.ResolvedStudios = make([]PluginStudioAsset, len(in.ResolvedStudios))
+		for i, st := range in.ResolvedStudios {
+			cp := st
+			if st.Title != nil {
+				cp.Title = make(map[string]string, len(st.Title))
+				for k, v := range st.Title {
+					cp.Title[k] = v
+				}
+			}
+			cp.FileExtensions = append([]string(nil), st.FileExtensions...)
+			cp.Capabilities = append([]string(nil), st.Capabilities...)
+			out.ResolvedStudios[i] = cp
+		}
 	}
 	return out
 }

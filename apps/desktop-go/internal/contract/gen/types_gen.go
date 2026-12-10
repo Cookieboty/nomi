@@ -47953,6 +47953,20 @@ func (x PersonaGetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type PluginsBridgeCallInput struct {
+	PluginId string         `json:"pluginId"`
+	MountId  string         `json:"mountId"`
+	Method   string         `json:"method"`
+	Params   map[string]any `json:"params,omitempty"`
+}
+
+type PluginsBridgeCallOutput struct {
+	Ok           bool    `json:"ok"`
+	Result       any     `json:"result,omitempty"`
+	ErrorCode    *string `json:"errorCode,omitempty"`
+	ErrorMessage *string `json:"errorMessage,omitempty"`
+}
+
 type PluginsDeleteMarketplaceSourceInput struct {
 	Id string `json:"id"`
 }
@@ -48010,30 +48024,51 @@ type PluginsInstallDataOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsInstallDataOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsInstallDataOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsInstallDataOutputManifestContributes struct {
-	Themes      []string                                                 `json:"themes,omitempty"`
-	Styles      []string                                                 `json:"styles,omitempty"`
-	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
-	Layouts     []string                                                 `json:"layouts,omitempty"`
-	Characters  []string                                                 `json:"characters,omitempty"`
-	Agents      []PluginsInstallDataOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                 `json:"skills,omitempty"`
-	McpServers  []string                                                 `json:"mcpServers,omitempty"`
-	Hooks       []PluginsInstallDataOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsInstallDataOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                  `json:"themes,omitempty"`
+	Styles      []string                                                  `json:"styles,omitempty"`
+	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
+	Layouts     []string                                                  `json:"layouts,omitempty"`
+	Characters  []string                                                  `json:"characters,omitempty"`
+	Agents      []PluginsInstallDataOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                  `json:"skills,omitempty"`
+	McpServers  []string                                                  `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallDataOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallDataOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                  `json:"bots,omitempty"`
+	Connectors  []string                                                  `json:"connectors,omitempty"`
+	Studios     []PluginsInstallDataOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsInstallDataOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsInstallDataOutputManifest struct {
-	SchemaVersion  int64                                        `json:"schemaVersion"`
-	Id             string                                       `json:"id"`
-	Version        string                                       `json:"version"`
-	Name           map[string]string                            `json:"name"`
-	Description    map[string]string                            `json:"description,omitempty"`
-	Author         *string                                      `json:"author,omitempty"`
-	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                     `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsInstallDataOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                        `json:"schemaVersion"`
+	Id               string                                       `json:"id"`
+	Version          string                                       `json:"version"`
+	BridgeApiVersion *string                                      `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                            `json:"name"`
+	Description      map[string]string                            `json:"description,omitempty"`
+	Author           *string                                      `json:"author,omitempty"`
+	MinNomiVersion   *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                     `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsInstallDataOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsInstallDataOutputTier 枚举：safe | sandboxed | native
@@ -48058,6 +48093,18 @@ type PluginsInstallDataOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsInstallDataOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsInstallDataOutput struct {
 	Id              string                                        `json:"id"`
 	Manifest        PluginsInstallDataOutputManifest              `json:"manifest"`
@@ -48069,6 +48116,7 @@ type PluginsInstallDataOutput struct {
 	Error           *string                                       `json:"error,omitempty"`
 	ResolvedStyles  []PluginsInstallDataOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsInstallDataOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsInstallDataOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 // PluginsInstallFileOutputManifestContributesAgentsItemType 枚举：custom | acp | http
@@ -48108,30 +48156,51 @@ type PluginsInstallFileOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsInstallFileOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsInstallFileOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsInstallFileOutputManifestContributes struct {
-	Themes      []string                                                 `json:"themes,omitempty"`
-	Styles      []string                                                 `json:"styles,omitempty"`
-	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
-	Layouts     []string                                                 `json:"layouts,omitempty"`
-	Characters  []string                                                 `json:"characters,omitempty"`
-	Agents      []PluginsInstallFileOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                 `json:"skills,omitempty"`
-	McpServers  []string                                                 `json:"mcpServers,omitempty"`
-	Hooks       []PluginsInstallFileOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsInstallFileOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                  `json:"themes,omitempty"`
+	Styles      []string                                                  `json:"styles,omitempty"`
+	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
+	Layouts     []string                                                  `json:"layouts,omitempty"`
+	Characters  []string                                                  `json:"characters,omitempty"`
+	Agents      []PluginsInstallFileOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                  `json:"skills,omitempty"`
+	McpServers  []string                                                  `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallFileOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallFileOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                  `json:"bots,omitempty"`
+	Connectors  []string                                                  `json:"connectors,omitempty"`
+	Studios     []PluginsInstallFileOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsInstallFileOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsInstallFileOutputManifest struct {
-	SchemaVersion  int64                                        `json:"schemaVersion"`
-	Id             string                                       `json:"id"`
-	Version        string                                       `json:"version"`
-	Name           map[string]string                            `json:"name"`
-	Description    map[string]string                            `json:"description,omitempty"`
-	Author         *string                                      `json:"author,omitempty"`
-	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                     `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsInstallFileOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                        `json:"schemaVersion"`
+	Id               string                                       `json:"id"`
+	Version          string                                       `json:"version"`
+	BridgeApiVersion *string                                      `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                            `json:"name"`
+	Description      map[string]string                            `json:"description,omitempty"`
+	Author           *string                                      `json:"author,omitempty"`
+	MinNomiVersion   *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                     `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsInstallFileOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsInstallFileOutputTier 枚举：safe | sandboxed | native
@@ -48156,6 +48225,18 @@ type PluginsInstallFileOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsInstallFileOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsInstallFileOutput struct {
 	Id              string                                        `json:"id"`
 	Manifest        PluginsInstallFileOutputManifest              `json:"manifest"`
@@ -48167,6 +48248,7 @@ type PluginsInstallFileOutput struct {
 	Error           *string                                       `json:"error,omitempty"`
 	ResolvedStyles  []PluginsInstallFileOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsInstallFileOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsInstallFileOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsInstallFromMarketplaceInput struct {
@@ -48212,30 +48294,51 @@ type PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsInstallFromMarketplaceOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsInstallFromMarketplaceOutputManifestContributes struct {
-	Themes      []string                                                            `json:"themes,omitempty"`
-	Styles      []string                                                            `json:"styles,omitempty"`
-	Backgrounds []string                                                            `json:"backgrounds,omitempty"`
-	Layouts     []string                                                            `json:"layouts,omitempty"`
-	Characters  []string                                                            `json:"characters,omitempty"`
-	Agents      []PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                            `json:"skills,omitempty"`
-	McpServers  []string                                                            `json:"mcpServers,omitempty"`
-	Hooks       []PluginsInstallFromMarketplaceOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                             `json:"themes,omitempty"`
+	Styles      []string                                                             `json:"styles,omitempty"`
+	Backgrounds []string                                                             `json:"backgrounds,omitempty"`
+	Layouts     []string                                                             `json:"layouts,omitempty"`
+	Characters  []string                                                             `json:"characters,omitempty"`
+	Agents      []PluginsInstallFromMarketplaceOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                             `json:"skills,omitempty"`
+	McpServers  []string                                                             `json:"mcpServers,omitempty"`
+	Hooks       []PluginsInstallFromMarketplaceOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsInstallFromMarketplaceOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                             `json:"bots,omitempty"`
+	Connectors  []string                                                             `json:"connectors,omitempty"`
+	Studios     []PluginsInstallFromMarketplaceOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsInstallFromMarketplaceOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsInstallFromMarketplaceOutputManifest struct {
-	SchemaVersion  int64                                                   `json:"schemaVersion"`
-	Id             string                                                  `json:"id"`
-	Version        string                                                  `json:"version"`
-	Name           map[string]string                                       `json:"name"`
-	Description    map[string]string                                       `json:"description,omitempty"`
-	Author         *string                                                 `json:"author,omitempty"`
-	MinNomiVersion *string                                                 `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                                `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                                          `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsInstallFromMarketplaceOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                                   `json:"schemaVersion"`
+	Id               string                                                  `json:"id"`
+	Version          string                                                  `json:"version"`
+	BridgeApiVersion *string                                                 `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                                       `json:"name"`
+	Description      map[string]string                                       `json:"description,omitempty"`
+	Author           *string                                                 `json:"author,omitempty"`
+	MinNomiVersion   *string                                                 `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                                `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                                          `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsInstallFromMarketplaceOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsInstallFromMarketplaceOutputTier 枚举：safe | sandboxed | native
@@ -48260,6 +48363,18 @@ type PluginsInstallFromMarketplaceOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsInstallFromMarketplaceOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsInstallFromMarketplaceOutput struct {
 	Id              string                                                   `json:"id"`
 	Manifest        PluginsInstallFromMarketplaceOutputManifest              `json:"manifest"`
@@ -48271,6 +48386,40 @@ type PluginsInstallFromMarketplaceOutput struct {
 	Error           *string                                                  `json:"error,omitempty"`
 	ResolvedStyles  []PluginsInstallFromMarketplaceOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsInstallFromMarketplaceOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsInstallFromMarketplaceOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+type PluginsKvDeleteInput struct {
+	PluginId string  `json:"pluginId"`
+	Scope    *string `json:"scope,omitempty"`
+	Key      string  `json:"key"`
+}
+
+type PluginsKvGetInput struct {
+	PluginId string  `json:"pluginId"`
+	Scope    *string `json:"scope,omitempty"`
+	Key      string  `json:"key"`
+}
+
+type PluginsKvGetOutput struct {
+	Found bool `json:"found"`
+	Value any  `json:"value,omitempty"`
+}
+
+type PluginsKvListInput struct {
+	PluginId string  `json:"pluginId"`
+	Scope    *string `json:"scope,omitempty"`
+}
+
+type PluginsKvListOutput struct {
+	Keys []string `json:"keys"`
+}
+
+type PluginsKvSetInput struct {
+	PluginId string  `json:"pluginId"`
+	Scope    *string `json:"scope,omitempty"`
+	Key      string  `json:"key"`
+	Value    any     `json:"value"`
 }
 
 // PluginsListOutputItemManifestContributesAgentsItemType 枚举：custom | acp | http
@@ -48310,30 +48459,51 @@ type PluginsListOutputItemManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsListOutputItemManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsListOutputItemManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsListOutputItemManifestContributes struct {
-	Themes      []string                                              `json:"themes,omitempty"`
-	Styles      []string                                              `json:"styles,omitempty"`
-	Backgrounds []string                                              `json:"backgrounds,omitempty"`
-	Layouts     []string                                              `json:"layouts,omitempty"`
-	Characters  []string                                              `json:"characters,omitempty"`
-	Agents      []PluginsListOutputItemManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                              `json:"skills,omitempty"`
-	McpServers  []string                                              `json:"mcpServers,omitempty"`
-	Hooks       []PluginsListOutputItemManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsListOutputItemManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                               `json:"themes,omitempty"`
+	Styles      []string                                               `json:"styles,omitempty"`
+	Backgrounds []string                                               `json:"backgrounds,omitempty"`
+	Layouts     []string                                               `json:"layouts,omitempty"`
+	Characters  []string                                               `json:"characters,omitempty"`
+	Agents      []PluginsListOutputItemManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                               `json:"skills,omitempty"`
+	McpServers  []string                                               `json:"mcpServers,omitempty"`
+	Hooks       []PluginsListOutputItemManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsListOutputItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                               `json:"bots,omitempty"`
+	Connectors  []string                                               `json:"connectors,omitempty"`
+	Studios     []PluginsListOutputItemManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsListOutputItemManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsListOutputItemManifest struct {
-	SchemaVersion  int64                                     `json:"schemaVersion"`
-	Id             string                                    `json:"id"`
-	Version        string                                    `json:"version"`
-	Name           map[string]string                         `json:"name"`
-	Description    map[string]string                         `json:"description,omitempty"`
-	Author         *string                                   `json:"author,omitempty"`
-	MinNomiVersion *string                                   `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                  `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                            `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsListOutputItemManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                     `json:"schemaVersion"`
+	Id               string                                    `json:"id"`
+	Version          string                                    `json:"version"`
+	BridgeApiVersion *string                                   `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                         `json:"name"`
+	Description      map[string]string                         `json:"description,omitempty"`
+	Author           *string                                   `json:"author,omitempty"`
+	MinNomiVersion   *string                                   `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                  `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                            `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsListOutputItemManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsListOutputItemTier 枚举：safe | sandboxed | native
@@ -48358,6 +48528,18 @@ type PluginsListOutputItemResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsListOutputItemResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsListOutputItem struct {
 	Id              string                                     `json:"id"`
 	Manifest        PluginsListOutputItemManifest              `json:"manifest"`
@@ -48369,6 +48551,7 @@ type PluginsListOutputItem struct {
 	Error           *string                                    `json:"error,omitempty"`
 	ResolvedStyles  []PluginsListOutputItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsListOutputItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsListOutputItemResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsMarketplaceCatalogOutputItem struct {
@@ -48434,30 +48617,51 @@ type PluginsMountDevOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsMountDevOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsMountDevOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsMountDevOutputManifestContributes struct {
-	Themes      []string                                              `json:"themes,omitempty"`
-	Styles      []string                                              `json:"styles,omitempty"`
-	Backgrounds []string                                              `json:"backgrounds,omitempty"`
-	Layouts     []string                                              `json:"layouts,omitempty"`
-	Characters  []string                                              `json:"characters,omitempty"`
-	Agents      []PluginsMountDevOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                              `json:"skills,omitempty"`
-	McpServers  []string                                              `json:"mcpServers,omitempty"`
-	Hooks       []PluginsMountDevOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsMountDevOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                               `json:"themes,omitempty"`
+	Styles      []string                                               `json:"styles,omitempty"`
+	Backgrounds []string                                               `json:"backgrounds,omitempty"`
+	Layouts     []string                                               `json:"layouts,omitempty"`
+	Characters  []string                                               `json:"characters,omitempty"`
+	Agents      []PluginsMountDevOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                               `json:"skills,omitempty"`
+	McpServers  []string                                               `json:"mcpServers,omitempty"`
+	Hooks       []PluginsMountDevOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsMountDevOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                               `json:"bots,omitempty"`
+	Connectors  []string                                               `json:"connectors,omitempty"`
+	Studios     []PluginsMountDevOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsMountDevOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsMountDevOutputManifest struct {
-	SchemaVersion  int64                                     `json:"schemaVersion"`
-	Id             string                                    `json:"id"`
-	Version        string                                    `json:"version"`
-	Name           map[string]string                         `json:"name"`
-	Description    map[string]string                         `json:"description,omitempty"`
-	Author         *string                                   `json:"author,omitempty"`
-	MinNomiVersion *string                                   `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                  `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                            `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsMountDevOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                     `json:"schemaVersion"`
+	Id               string                                    `json:"id"`
+	Version          string                                    `json:"version"`
+	BridgeApiVersion *string                                   `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                         `json:"name"`
+	Description      map[string]string                         `json:"description,omitempty"`
+	Author           *string                                   `json:"author,omitempty"`
+	MinNomiVersion   *string                                   `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                  `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                            `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsMountDevOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsMountDevOutputTier 枚举：safe | sandboxed | native
@@ -48482,6 +48686,18 @@ type PluginsMountDevOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsMountDevOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsMountDevOutput struct {
 	Id              string                                     `json:"id"`
 	Manifest        PluginsMountDevOutputManifest              `json:"manifest"`
@@ -48493,6 +48709,7 @@ type PluginsMountDevOutput struct {
 	Error           *string                                    `json:"error,omitempty"`
 	ResolvedStyles  []PluginsMountDevOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsMountDevOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsMountDevOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsReloadInput struct {
@@ -48536,30 +48753,51 @@ type PluginsReloadOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsReloadOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsReloadOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsReloadOutputManifestContributes struct {
-	Themes      []string                                            `json:"themes,omitempty"`
-	Styles      []string                                            `json:"styles,omitempty"`
-	Backgrounds []string                                            `json:"backgrounds,omitempty"`
-	Layouts     []string                                            `json:"layouts,omitempty"`
-	Characters  []string                                            `json:"characters,omitempty"`
-	Agents      []PluginsReloadOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                            `json:"skills,omitempty"`
-	McpServers  []string                                            `json:"mcpServers,omitempty"`
-	Hooks       []PluginsReloadOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsReloadOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                             `json:"themes,omitempty"`
+	Styles      []string                                             `json:"styles,omitempty"`
+	Backgrounds []string                                             `json:"backgrounds,omitempty"`
+	Layouts     []string                                             `json:"layouts,omitempty"`
+	Characters  []string                                             `json:"characters,omitempty"`
+	Agents      []PluginsReloadOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                             `json:"skills,omitempty"`
+	McpServers  []string                                             `json:"mcpServers,omitempty"`
+	Hooks       []PluginsReloadOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsReloadOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                             `json:"bots,omitempty"`
+	Connectors  []string                                             `json:"connectors,omitempty"`
+	Studios     []PluginsReloadOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsReloadOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsReloadOutputManifest struct {
-	SchemaVersion  int64                                   `json:"schemaVersion"`
-	Id             string                                  `json:"id"`
-	Version        string                                  `json:"version"`
-	Name           map[string]string                       `json:"name"`
-	Description    map[string]string                       `json:"description,omitempty"`
-	Author         *string                                 `json:"author,omitempty"`
-	MinNomiVersion *string                                 `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                          `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsReloadOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                   `json:"schemaVersion"`
+	Id               string                                  `json:"id"`
+	Version          string                                  `json:"version"`
+	BridgeApiVersion *string                                 `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                       `json:"name"`
+	Description      map[string]string                       `json:"description,omitempty"`
+	Author           *string                                 `json:"author,omitempty"`
+	MinNomiVersion   *string                                 `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                          `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsReloadOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsReloadOutputTier 枚举：safe | sandboxed | native
@@ -48584,6 +48822,18 @@ type PluginsReloadOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsReloadOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsReloadOutput struct {
 	Id              string                                   `json:"id"`
 	Manifest        PluginsReloadOutputManifest              `json:"manifest"`
@@ -48595,6 +48845,7 @@ type PluginsReloadOutput struct {
 	Error           *string                                  `json:"error,omitempty"`
 	ResolvedStyles  []PluginsReloadOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsReloadOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsReloadOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsSaveMarketplaceSourceInput struct {
@@ -48657,30 +48908,51 @@ type PluginsSetEnabledOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsSetEnabledOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsSetEnabledOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsSetEnabledOutputManifestContributes struct {
-	Themes      []string                                                `json:"themes,omitempty"`
-	Styles      []string                                                `json:"styles,omitempty"`
-	Backgrounds []string                                                `json:"backgrounds,omitempty"`
-	Layouts     []string                                                `json:"layouts,omitempty"`
-	Characters  []string                                                `json:"characters,omitempty"`
-	Agents      []PluginsSetEnabledOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                `json:"skills,omitempty"`
-	McpServers  []string                                                `json:"mcpServers,omitempty"`
-	Hooks       []PluginsSetEnabledOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsSetEnabledOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                 `json:"themes,omitempty"`
+	Styles      []string                                                 `json:"styles,omitempty"`
+	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
+	Layouts     []string                                                 `json:"layouts,omitempty"`
+	Characters  []string                                                 `json:"characters,omitempty"`
+	Agents      []PluginsSetEnabledOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                 `json:"skills,omitempty"`
+	McpServers  []string                                                 `json:"mcpServers,omitempty"`
+	Hooks       []PluginsSetEnabledOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsSetEnabledOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                 `json:"bots,omitempty"`
+	Connectors  []string                                                 `json:"connectors,omitempty"`
+	Studios     []PluginsSetEnabledOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsSetEnabledOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsSetEnabledOutputManifest struct {
-	SchemaVersion  int64                                       `json:"schemaVersion"`
-	Id             string                                      `json:"id"`
-	Version        string                                      `json:"version"`
-	Name           map[string]string                           `json:"name"`
-	Description    map[string]string                           `json:"description,omitempty"`
-	Author         *string                                     `json:"author,omitempty"`
-	MinNomiVersion *string                                     `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                    `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                              `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsSetEnabledOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                       `json:"schemaVersion"`
+	Id               string                                      `json:"id"`
+	Version          string                                      `json:"version"`
+	BridgeApiVersion *string                                     `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                           `json:"name"`
+	Description      map[string]string                           `json:"description,omitempty"`
+	Author           *string                                     `json:"author,omitempty"`
+	MinNomiVersion   *string                                     `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                    `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                              `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsSetEnabledOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsSetEnabledOutputTier 枚举：safe | sandboxed | native
@@ -48705,6 +48977,18 @@ type PluginsSetEnabledOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsSetEnabledOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsSetEnabledOutput struct {
 	Id              string                                       `json:"id"`
 	Manifest        PluginsSetEnabledOutputManifest              `json:"manifest"`
@@ -48716,6 +49000,7 @@ type PluginsSetEnabledOutput struct {
 	Error           *string                                      `json:"error,omitempty"`
 	ResolvedStyles  []PluginsSetEnabledOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsSetEnabledOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsSetEnabledOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsSetSettingsInput struct {
@@ -48760,30 +49045,51 @@ type PluginsSetSettingsOutputManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type PluginsSetSettingsOutputManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type PluginsSetSettingsOutputManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type PluginsSetSettingsOutputManifestContributes struct {
-	Themes      []string                                                 `json:"themes,omitempty"`
-	Styles      []string                                                 `json:"styles,omitempty"`
-	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
-	Layouts     []string                                                 `json:"layouts,omitempty"`
-	Characters  []string                                                 `json:"characters,omitempty"`
-	Agents      []PluginsSetSettingsOutputManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                 `json:"skills,omitempty"`
-	McpServers  []string                                                 `json:"mcpServers,omitempty"`
-	Hooks       []PluginsSetSettingsOutputManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []PluginsSetSettingsOutputManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                  `json:"themes,omitempty"`
+	Styles      []string                                                  `json:"styles,omitempty"`
+	Backgrounds []string                                                  `json:"backgrounds,omitempty"`
+	Layouts     []string                                                  `json:"layouts,omitempty"`
+	Characters  []string                                                  `json:"characters,omitempty"`
+	Agents      []PluginsSetSettingsOutputManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                  `json:"skills,omitempty"`
+	McpServers  []string                                                  `json:"mcpServers,omitempty"`
+	Hooks       []PluginsSetSettingsOutputManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []PluginsSetSettingsOutputManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                  `json:"bots,omitempty"`
+	Connectors  []string                                                  `json:"connectors,omitempty"`
+	Studios     []PluginsSetSettingsOutputManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []PluginsSetSettingsOutputManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type PluginsSetSettingsOutputManifest struct {
-	SchemaVersion  int64                                        `json:"schemaVersion"`
-	Id             string                                       `json:"id"`
-	Version        string                                       `json:"version"`
-	Name           map[string]string                            `json:"name"`
-	Description    map[string]string                            `json:"description,omitempty"`
-	Author         *string                                      `json:"author,omitempty"`
-	MinNomiVersion *string                                      `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                     `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                               `json:"settingsSchema,omitempty"`
-	Contributes    *PluginsSetSettingsOutputManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                        `json:"schemaVersion"`
+	Id               string                                       `json:"id"`
+	Version          string                                       `json:"version"`
+	BridgeApiVersion *string                                      `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                            `json:"name"`
+	Description      map[string]string                            `json:"description,omitempty"`
+	Author           *string                                      `json:"author,omitempty"`
+	MinNomiVersion   *string                                      `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                     `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                               `json:"settingsSchema,omitempty"`
+	Contributes      *PluginsSetSettingsOutputManifestContributes `json:"contributes,omitempty"`
 }
 
 // PluginsSetSettingsOutputTier 枚举：safe | sandboxed | native
@@ -48808,6 +49114,18 @@ type PluginsSetSettingsOutputResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type PluginsSetSettingsOutputResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type PluginsSetSettingsOutput struct {
 	Id              string                                        `json:"id"`
 	Manifest        PluginsSetSettingsOutputManifest              `json:"manifest"`
@@ -48819,6 +49137,7 @@ type PluginsSetSettingsOutput struct {
 	Error           *string                                       `json:"error,omitempty"`
 	ResolvedStyles  []PluginsSetSettingsOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []PluginsSetSettingsOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []PluginsSetSettingsOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type PluginsUninstallInput struct {
@@ -72596,30 +72915,51 @@ type EventPluginsChangedItemManifestContributesUiSlotsItem struct {
 	Entry string `json:"entry"`
 }
 
+type EventPluginsChangedItemManifestContributesStudiosItem struct {
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	Icon           *string           `json:"icon,omitempty"`
+	Entry          string            `json:"entry"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
+type EventPluginsChangedItemManifestContributesCommandsItem struct {
+	Id       string            `json:"id"`
+	Title    map[string]string `json:"title"`
+	Category *string           `json:"category,omitempty"`
+}
+
 type EventPluginsChangedItemManifestContributes struct {
-	Themes      []string                                                `json:"themes,omitempty"`
-	Styles      []string                                                `json:"styles,omitempty"`
-	Backgrounds []string                                                `json:"backgrounds,omitempty"`
-	Layouts     []string                                                `json:"layouts,omitempty"`
-	Characters  []string                                                `json:"characters,omitempty"`
-	Agents      []EventPluginsChangedItemManifestContributesAgentsItem  `json:"agents,omitempty"`
-	Skills      []string                                                `json:"skills,omitempty"`
-	McpServers  []string                                                `json:"mcpServers,omitempty"`
-	Hooks       []EventPluginsChangedItemManifestContributesHooksItem   `json:"hooks,omitempty"`
-	UiSlots     []EventPluginsChangedItemManifestContributesUiSlotsItem `json:"uiSlots,omitempty"`
+	Themes      []string                                                 `json:"themes,omitempty"`
+	Styles      []string                                                 `json:"styles,omitempty"`
+	Backgrounds []string                                                 `json:"backgrounds,omitempty"`
+	Layouts     []string                                                 `json:"layouts,omitempty"`
+	Characters  []string                                                 `json:"characters,omitempty"`
+	Agents      []EventPluginsChangedItemManifestContributesAgentsItem   `json:"agents,omitempty"`
+	Skills      []string                                                 `json:"skills,omitempty"`
+	McpServers  []string                                                 `json:"mcpServers,omitempty"`
+	Hooks       []EventPluginsChangedItemManifestContributesHooksItem    `json:"hooks,omitempty"`
+	UiSlots     []EventPluginsChangedItemManifestContributesUiSlotsItem  `json:"uiSlots,omitempty"`
+	Bots        []string                                                 `json:"bots,omitempty"`
+	Connectors  []string                                                 `json:"connectors,omitempty"`
+	Studios     []EventPluginsChangedItemManifestContributesStudiosItem  `json:"studios,omitempty"`
+	Commands    []EventPluginsChangedItemManifestContributesCommandsItem `json:"commands,omitempty"`
 }
 
 type EventPluginsChangedItemManifest struct {
-	SchemaVersion  int64                                       `json:"schemaVersion"`
-	Id             string                                      `json:"id"`
-	Version        string                                      `json:"version"`
-	Name           map[string]string                           `json:"name"`
-	Description    map[string]string                           `json:"description,omitempty"`
-	Author         *string                                     `json:"author,omitempty"`
-	MinNomiVersion *string                                     `json:"minNomiVersion,omitempty"`
-	Permissions    []string                                    `json:"permissions,omitempty"`
-	SettingsSchema map[string]any                              `json:"settingsSchema,omitempty"`
-	Contributes    *EventPluginsChangedItemManifestContributes `json:"contributes,omitempty"`
+	SchemaVersion    int64                                       `json:"schemaVersion"`
+	Id               string                                      `json:"id"`
+	Version          string                                      `json:"version"`
+	BridgeApiVersion *string                                     `json:"bridgeApiVersion,omitempty"`
+	Name             map[string]string                           `json:"name"`
+	Description      map[string]string                           `json:"description,omitempty"`
+	Author           *string                                     `json:"author,omitempty"`
+	MinNomiVersion   *string                                     `json:"minNomiVersion,omitempty"`
+	Permissions      []string                                    `json:"permissions,omitempty"`
+	SettingsSchema   map[string]any                              `json:"settingsSchema,omitempty"`
+	Contributes      *EventPluginsChangedItemManifestContributes `json:"contributes,omitempty"`
 }
 
 // EventPluginsChangedItemTier 枚举：safe | sandboxed | native
@@ -72644,6 +72984,18 @@ type EventPluginsChangedItemResolvedUISlotsItem struct {
 	Url   string `json:"url"`
 }
 
+type EventPluginsChangedItemResolvedStudiosItem struct {
+	PluginId       *string           `json:"pluginId,omitempty"`
+	StudioType     string            `json:"studioType"`
+	Id             string            `json:"id"`
+	Title          map[string]string `json:"title"`
+	IconUrl        *string           `json:"iconUrl,omitempty"`
+	Entry          string            `json:"entry"`
+	Url            string            `json:"url"`
+	FileExtensions []string          `json:"fileExtensions,omitempty"`
+	Capabilities   []string          `json:"capabilities,omitempty"`
+}
+
 type EventPluginsChangedItem struct {
 	Id              string                                       `json:"id"`
 	Manifest        EventPluginsChangedItemManifest              `json:"manifest"`
@@ -72655,6 +73007,7 @@ type EventPluginsChangedItem struct {
 	Error           *string                                      `json:"error,omitempty"`
 	ResolvedStyles  []EventPluginsChangedItemResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots []EventPluginsChangedItemResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios []EventPluginsChangedItemResolvedStudiosItem `json:"resolvedStudios,omitempty"`
 }
 
 type EventProjectChangedItem struct {
@@ -76828,6 +77181,10 @@ type PersonaGetOutputT = PersonaGetOutput
 type PersonaSystemPromptInputT = any
 type PersonaSystemPromptOutputT = string
 
+// PluginsBridgeCallInputT 是 plugins.bridgeCall 的入参
+type PluginsBridgeCallInputT = PluginsBridgeCallInput
+type PluginsBridgeCallOutputT = PluginsBridgeCallOutput
+
 // PluginsDeleteMarketplaceSourceInputT 是 plugins.deleteMarketplaceSource 的入参
 type PluginsDeleteMarketplaceSourceInputT = PluginsDeleteMarketplaceSourceInput
 type PluginsDeleteMarketplaceSourceOutputT = any
@@ -76847,6 +77204,22 @@ type PluginsInstallFileOutputT = *PluginsInstallFileOutput
 // PluginsInstallFromMarketplaceInputT 是 plugins.installFromMarketplace 的入参
 type PluginsInstallFromMarketplaceInputT = PluginsInstallFromMarketplaceInput
 type PluginsInstallFromMarketplaceOutputT = PluginsInstallFromMarketplaceOutput
+
+// PluginsKvDeleteInputT 是 plugins.kvDelete 的入参
+type PluginsKvDeleteInputT = PluginsKvDeleteInput
+type PluginsKvDeleteOutputT = any
+
+// PluginsKvGetInputT 是 plugins.kvGet 的入参
+type PluginsKvGetInputT = PluginsKvGetInput
+type PluginsKvGetOutputT = PluginsKvGetOutput
+
+// PluginsKvListInputT 是 plugins.kvList 的入参
+type PluginsKvListInputT = PluginsKvListInput
+type PluginsKvListOutputT = PluginsKvListOutput
+
+// PluginsKvSetInputT 是 plugins.kvSet 的入参
+type PluginsKvSetInputT = PluginsKvSetInput
+type PluginsKvSetOutputT = any
 
 // PluginsListInputT 是 plugins.list 的入参
 type PluginsListInputT = any

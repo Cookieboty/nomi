@@ -129,12 +129,15 @@ func Install(d Deps) *Bundle {
 
 	installCustomThemes(r, b.Theme, d.ThemeDialogs)
 	b.Workbench = workbench.New(d.UserData, func(s workbench.State) {
+		if b.Plugins != nil {
+			b.Plugins.SetSafeMode(s.SafeMode)
+		}
 		r.Emit("workbench.changed", s)
 	})
 	b.Plugins = plugins.New(filepath.Join(d.UserData, "plugins"), func(list []plugins.InstalledPlugin) {
-		syncPluginContributions(b)
 		r.Emit("plugins.changed", list)
 	})
+	b.Plugins.SetSafeMode(b.Workbench.Get().SafeMode)
 	installWorkbench(r, b.Workbench, d.ThemeDialogs)
 	installPlugins(r, b.Plugins, b.Workbench, b.Theme, d.ThemeDialogs, d.PickDir)
 
@@ -152,7 +155,8 @@ func Install(d Deps) *Bundle {
 	b.Hooks = hooks.New(d.UserData, func(list []hooks.HookRule) {
 		r.Emit("hooks.changed", list)
 	})
-	syncPluginContributions(b)
+	registerShellPluginConsumers(b)
+	b.Plugins.SyncConsumers()
 	installCustomAgents(r, b.CustomAgents)
 	installExtAgents(r, b.ExtAgents)
 	installHooks(r, b.Hooks)

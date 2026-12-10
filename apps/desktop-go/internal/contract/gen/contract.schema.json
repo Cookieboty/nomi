@@ -50250,6 +50250,67 @@
     "type": "string"
    }
   },
+  "plugins.bridgeCall": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "mountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "method": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "params": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {}
+     }
+    },
+    "required": [
+     "pluginId",
+     "mountId",
+     "method"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "result": {},
+     "errorCode": {
+      "type": "string"
+     },
+     "errorMessage": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   }
+  },
   "plugins.deleteMarketplaceSource": {
    "kind": "mutation",
    "dangerous": false,
@@ -50390,6 +50451,9 @@
         "type": "string"
        },
        "version": {
+        "type": "string"
+       },
+       "bridgeApiVersion": {
         "type": "string"
        },
        "name": {
@@ -50553,6 +50617,94 @@
            ],
            "additionalProperties": false
           }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "additionalProperties": false
@@ -50644,6 +50796,61 @@
        ],
        "additionalProperties": false
       }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
      }
     },
     "required": [
@@ -50687,6 +50894,9 @@
           "type": "string"
          },
          "version": {
+          "type": "string"
+         },
+         "bridgeApiVersion": {
           "type": "string"
          },
          "name": {
@@ -50850,6 +51060,94 @@
              ],
              "additionalProperties": false
             }
+           },
+           "bots": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "connectors": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "studios": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "studioType": {
+               "type": "string"
+              },
+              "id": {
+               "type": "string"
+              },
+              "title": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "icon": {
+               "type": "string"
+              },
+              "entry": {
+               "type": "string"
+              },
+              "fileExtensions": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "capabilities": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              }
+             },
+             "required": [
+              "studioType",
+              "id",
+              "title",
+              "entry"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "commands": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "title": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "category": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "title"
+             ],
+             "additionalProperties": false
+            }
            }
           },
           "additionalProperties": false
@@ -50941,6 +51239,61 @@
          ],
          "additionalProperties": false
         }
+       },
+       "resolvedStudios": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "pluginId": {
+           "type": "string"
+          },
+          "studioType": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "title": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "iconUrl": {
+           "type": "string"
+          },
+          "entry": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          },
+          "fileExtensions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "capabilities": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "studioType",
+          "id",
+          "title",
+          "entry",
+          "url"
+         ],
+         "additionalProperties": false
+        }
        }
       },
       "required": [
@@ -51004,6 +51357,9 @@
         "type": "string"
        },
        "version": {
+        "type": "string"
+       },
+       "bridgeApiVersion": {
         "type": "string"
        },
        "name": {
@@ -51167,6 +51523,94 @@
            ],
            "additionalProperties": false
           }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "additionalProperties": false
@@ -51258,6 +51702,61 @@
        ],
        "additionalProperties": false
       }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
      }
     },
     "required": [
@@ -51268,6 +51767,166 @@
      "installedAt"
     ],
     "additionalProperties": false
+   }
+  },
+  "plugins.kvDelete": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "scope": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "pluginId",
+     "key"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
+  "plugins.kvGet": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "scope": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "pluginId",
+     "key"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "found": {
+      "type": "boolean"
+     },
+     "value": {}
+    },
+    "required": [
+     "found"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "plugins.kvList": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "scope": {
+      "type": "string",
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "pluginId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "keys": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "keys"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "plugins.kvSet": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "scope": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "value": {}
+    },
+    "required": [
+     "pluginId",
+     "key",
+     "value"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
   "plugins.list": {
@@ -51298,6 +51957,9 @@
          "type": "string"
         },
         "version": {
+         "type": "string"
+        },
+        "bridgeApiVersion": {
          "type": "string"
         },
         "name": {
@@ -51461,6 +52123,94 @@
             ],
             "additionalProperties": false
            }
+          },
+          "bots": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connectors": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "studios": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "studioType": {
+              "type": "string"
+             },
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "icon": {
+              "type": "string"
+             },
+             "entry": {
+              "type": "string"
+             },
+             "fileExtensions": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "studioType",
+             "id",
+             "title",
+             "entry"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "commands": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {
+               "type": "string"
+              }
+             },
+             "category": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "title"
+            ],
+            "additionalProperties": false
+           }
           }
          },
          "additionalProperties": false
@@ -51545,6 +52295,61 @@
         },
         "required": [
          "slot",
+         "id",
+         "title",
+         "entry",
+         "url"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "resolvedStudios": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "pluginId": {
+          "type": "string"
+         },
+         "studioType": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         },
+         "title": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {
+           "type": "string"
+          }
+         },
+         "iconUrl": {
+          "type": "string"
+         },
+         "entry": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "fileExtensions": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "capabilities": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "studioType",
          "id",
          "title",
          "entry",
@@ -51727,6 +52532,9 @@
          "version": {
           "type": "string"
          },
+         "bridgeApiVersion": {
+          "type": "string"
+         },
          "name": {
           "type": "object",
           "propertyNames": {
@@ -51888,6 +52696,94 @@
              ],
              "additionalProperties": false
             }
+           },
+           "bots": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "connectors": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "studios": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "studioType": {
+               "type": "string"
+              },
+              "id": {
+               "type": "string"
+              },
+              "title": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "icon": {
+               "type": "string"
+              },
+              "entry": {
+               "type": "string"
+              },
+              "fileExtensions": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "capabilities": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              }
+             },
+             "required": [
+              "studioType",
+              "id",
+              "title",
+              "entry"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "commands": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "title": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {
+                "type": "string"
+               }
+              },
+              "category": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "title"
+             ],
+             "additionalProperties": false
+            }
            }
           },
           "additionalProperties": false
@@ -51979,6 +52875,61 @@
          ],
          "additionalProperties": false
         }
+       },
+       "resolvedStudios": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "pluginId": {
+           "type": "string"
+          },
+          "studioType": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "title": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "iconUrl": {
+           "type": "string"
+          },
+          "entry": {
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          },
+          "fileExtensions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "capabilities": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "studioType",
+          "id",
+          "title",
+          "entry",
+          "url"
+         ],
+         "additionalProperties": false
+        }
        }
       },
       "required": [
@@ -52036,6 +52987,9 @@
         "type": "string"
        },
        "version": {
+        "type": "string"
+       },
+       "bridgeApiVersion": {
         "type": "string"
        },
        "name": {
@@ -52199,6 +53153,94 @@
            ],
            "additionalProperties": false
           }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "additionalProperties": false
@@ -52283,6 +53325,61 @@
        },
        "required": [
         "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
         "id",
         "title",
         "entry",
@@ -52425,6 +53522,9 @@
        "version": {
         "type": "string"
        },
+       "bridgeApiVersion": {
+        "type": "string"
+       },
        "name": {
         "type": "object",
         "propertyNames": {
@@ -52583,6 +53683,94 @@
             "id",
             "title",
             "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
            ],
            "additionalProperties": false
           }
@@ -52677,6 +53865,61 @@
        ],
        "additionalProperties": false
       }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
      }
     },
     "required": [
@@ -52737,6 +53980,9 @@
         "type": "string"
        },
        "version": {
+        "type": "string"
+       },
+       "bridgeApiVersion": {
         "type": "string"
        },
        "name": {
@@ -52900,6 +54146,94 @@
            ],
            "additionalProperties": false
           }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "additionalProperties": false
@@ -52984,6 +54318,61 @@
        },
        "required": [
         "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
         "id",
         "title",
         "entry",
@@ -75383,6 +76772,9 @@
        "version": {
         "type": "string"
        },
+       "bridgeApiVersion": {
+        "type": "string"
+       },
        "name": {
         "type": "object",
         "propertyNames": {
@@ -75544,6 +76936,94 @@
            ],
            "additionalProperties": false
           }
+         },
+         "bots": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "connectors": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "studios": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "studioType": {
+             "type": "string"
+            },
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "icon": {
+             "type": "string"
+            },
+            "entry": {
+             "type": "string"
+            },
+            "fileExtensions": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "capabilities": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "studioType",
+            "id",
+            "title",
+            "entry"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "commands": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "title": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {
+              "type": "string"
+             }
+            },
+            "category": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "title"
+           ],
+           "additionalProperties": false
+          }
          }
         },
         "additionalProperties": false
@@ -75628,6 +77108,61 @@
        },
        "required": [
         "slot",
+        "id",
+        "title",
+        "entry",
+        "url"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "resolvedStudios": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "pluginId": {
+         "type": "string"
+        },
+        "studioType": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "iconUrl": {
+         "type": "string"
+        },
+        "entry": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        },
+        "fileExtensions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "capabilities": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "studioType",
         "id",
         "title",
         "entry",

@@ -1,0 +1,365 @@
+import type {
+  PluginBridgeErrorPayload,
+  PluginBridgeEventMessage,
+  PluginBridgeHandshakeMessage,
+  PluginBridgeHandshakePayload,
+  PluginBridgeRequest,
+  PluginBridgeResponse,
+} from './types';
+
+export class PluginBridgeRpcError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'PluginBridgeRpcError';
+    this.code = code;
+  }
+}
+
+export interface ConnectNomiHostOptions {
+  /** Override timeout in ms waiting for host handshake (default 10000; 0 disables timeout). */
+  handshakeTimeoutMs?: number;
+  /** Override per-call RPC timeout in ms (default 30000). */
+  callTimeoutMs?: number;
+  /** Target window/EventTarget for testing; defaults to globalThis.window. */
+  targetWindow?: {
+    addEventListener: (type: 'message', listener: (ev: MessageEvent) => void) => void;
+    removeEventListener: (type: 'message', listener: (ev: MessageEvent) => void) => void;
+  };
+}
+
+export interface PluginKVClient {
+  get: <T = unknown>(key: string, scope?: string) => Promise<{ found: boolean; value?: T }>;
+  set: (key: string, value: unknown, scope?: string) => Promise<void>;
+  delete: (key: string, scope?: string) => Promise<void>;
+  list: (scope?: string) => Promise<string[]>;
+}
+
+export interface PluginUIClient {
+  confirm: (message: string, options?: { title?: string; danger?: boolean }) => Promise<boolean>;
+  prompt: (
+    message: string,
+    options?: { title?: string; defaultValue?: string; placeholder?: string },
+  ) => Promise<string | null>;
+  getTheme: () => Promise<Record<string, string>>;
+}
+
+export interface NomiPluginClient {
+  readonly mountId: string;
+  readonly init: PluginBridgeHandshakePayload;
+  call: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>;
+  on: <T = unknown>(event: string, listener: (payload: T) => void) => () => void;
+  ping: () => Promise<{ ok: boolean; pluginId: string; mountId: string; bridgeApiVersion: string }>;
+  getPluginInfo: () => Promise<{
+    id: string;
+    version: string;
+    tier: string;
+    permissions?: string[];
+    settings?: Record<string, unknown>;
+  }>;
+  kv: PluginKVClient;
+  ui: PluginUIClient;
+  dispose: () => void;
+}
+
+interface PendingCall {
+  resolve: (value: unknown) => void;
+  reject: (err: unknown) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+function nextReqId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isHandshakeMessage(data: unknown): data is PluginBridgeHandshakeMessage {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Partial<PluginBridgeHandshakeMessage>;
+  return (
+    d.type === 'nomi:bridge-handshake' &&
+    typeof d.mountId === 'string' &&
+    typeof d.nonce === 'string' &&
+    !!d.init &&
+    typeof d.init === 'object'
+  );
+}
+
+function isRpcResponse(data: unknown): data is PluginBridgeResponse {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Partial<PluginBridgeResponse>;
+  return d.jsonrpc === '2.0' && typeof d.id === 'string' && !('method' in d);
+}
+
+function isRpcEvent(data: unknown): data is PluginBridgeEventMessage {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Partial<PluginBridgeEventMessage>;
+  return d.jsonrpc === '2.0' && typeof d.event === 'string';
+}
+
+export function applyThemeTokensToRoot(themeVars?: Record<string, string>): void {
+  if (!themeVars || typeof document === 'undefined' || !document.documentElement) return;
+  const style = document.documentElement.style;
+  for (const [key, val] of Object.entries(themeVars)) {
+    if (key.startsWith('--cd-') && typeof val === 'string') {
+      style.setProperty(key, val);
+    }
+  }
+}
+
+export function connectNomiHost(options: ConnectNomiHostOptions = {}): Promise<NomiPluginClient> {
+  const win =
+    options.targetWindow ??
+    (typeof window !== 'undefined'
+      ? (window as ConnectNomiHostOptions['targetWindow'])
+      : undefined);
+  if (!win) {
+    return Promise.reject(
+      new PluginBridgeRpcError('UNAVAILABLE', 'No browser window available for Nomi plugin bridge'),
+    );
+  }
+
+  const handshakeTimeoutMs = options.handshakeTimeoutMs ?? 10_000;
+  const callTimeoutMs = options.callTimeoutMs ?? 30_000;
+
+  return new Promise<NomiPluginClient>((resolve, reject) => {
+    let settled = false;
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanupHandshake = () => {
+      win.removeEventListener('message', onWindowMessage);
+      if (timeoutHandle !== null) {
+        clearTimeout(timeoutHandle);
+        timeoutHandle = null;
+      }
+    };
+
+    const onWindowMessage = (ev: MessageEvent) => {
+      if (settled) return;
+      if (!isHandshakeMessage(ev.data)) return;
+      const port = ev.ports?.[0];
+      if (!port) return;
+
+      settled = true;
+      cleanupHandshake();
+
+      const { mountId, nonce, init } = ev.data;
+      const pending = new Map<string, PendingCall>();
+      const listeners = new Map<string, Set<(payload: unknown) => void>>();
+      let disposed = false;
+
+      const rejectAll = (err: Error) => {
+        for (const [, p] of pending) {
+          if (p.timer !== null) clearTimeout(p.timer);
+          p.reject(err);
+        }
+        pending.clear();
+      };
+
+      const onPortMessage = (portEv: MessageEvent) => {
+        const msg = portEv.data;
+        if (isRpcResponse(msg)) {
+          const entry = pending.get(msg.id);
+          if (!entry) return;
+          pending.delete(msg.id);
+          if (entry.timer !== null) clearTimeout(entry.timer);
+          if (msg.error) {
+            const errPayload: PluginBridgeErrorPayload = msg.error;
+            entry.reject(
+              new PluginBridgeRpcError(
+                errPayload.code || 'INTERNAL_ERROR',
+                errPayload.message || 'Bridge call failed',
+              ),
+            );
+          } else {
+            entry.resolve(msg.result);
+          }
+          return;
+        }
+        if (isRpcEvent(msg) && msg.nonce === nonce) {
+          const set = listeners.get(msg.event);
+          if (set) {
+            for (const fn of set) {
+              try {
+                fn(msg.payload);
+              } catch {
+                // Isolate listener failures cleanly.
+              }
+            }
+          }
+        }
+      };
+
+      port.onmessage = onPortMessage;
+      port.start?.();
+
+      const call = <T = unknown>(method: string, params?: Record<string, unknown>): Promise<T> => {
+        if (disposed) {
+          return Promise.reject(
+            new PluginBridgeRpcError('DISPOSED', 'Plugin bridge client has been disposed'),
+          );
+        }
+        const id = nextReqId();
+        return new Promise<T>((res, rej) => {
+          const timer =
+            callTimeoutMs > 0
+              ? setTimeout(() => {
+                  if (!pending.delete(id)) return;
+                  rej(
+                    new PluginBridgeRpcError(
+                      'TIMEOUT',
+                      `Bridge call "${method}" timed out after ${callTimeoutMs}ms`,
+                    ),
+                  );
+                }, callTimeoutMs)
+              : null;
+          pending.set(id, {
+            resolve: res as (v: unknown) => void,
+            reject: rej,
+            timer,
+          });
+          const req: PluginBridgeRequest = {
+            jsonrpc: '2.0',
+            id,
+            nonce,
+            method,
+            params,
+          };
+          port.postMessage(req);
+        });
+      };
+
+      const on = <T = unknown>(event: string, listener: (payload: T) => void): (() => void) => {
+        let set = listeners.get(event);
+        if (!set) {
+          set = new Set();
+          listeners.set(event, set);
+        }
+        const wrapped = listener as (payload: unknown) => void;
+        set.add(wrapped);
+        return () => {
+          set?.delete(wrapped);
+        };
+      };
+
+      const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        rejectAll(new PluginBridgeRpcError('DISPOSED', 'Plugin bridge disposed'));
+        listeners.clear();
+        port.onmessage = null;
+        try {
+          port.close();
+        } catch {
+          // Ignore close errors in mocked ports.
+        }
+      };
+
+      const client: NomiPluginClient = {
+        mountId,
+        init,
+        call,
+        on,
+        ping: () => call('host.ping'),
+        getPluginInfo: () => call('host.pluginInfo'),
+        kv: {
+          get: <T = unknown>(key: string, scope?: string) =>
+            call<{ found: boolean; value?: T }>('kv.get', { key, scope }),
+          set: async (key: string, value: unknown, scope?: string) => {
+            await call('kv.set', { key, value, scope });
+          },
+          delete: async (key: string, scope?: string) => {
+            await call('kv.delete', { key, scope });
+          },
+          list: async (scope?: string) => {
+            const res = await call<{ keys?: string[] }>('kv.list', { scope });
+            return Array.isArray(res?.keys) ? res.keys : [];
+          },
+        },
+        ui: {
+          confirm: async (message: string, opts?: { title?: string; danger?: boolean }) => {
+            const res = await call<{ confirmed?: boolean }>('ui.confirm', {
+              message,
+              title: opts?.title,
+              danger: opts?.danger,
+            });
+            return Boolean(res?.confirmed);
+          },
+          prompt: async (
+            message: string,
+            opts?: { title?: string; defaultValue?: string; placeholder?: string },
+          ) => {
+            const res = await call<{ value?: string | null }>('ui.prompt', {
+              message,
+              title: opts?.title,
+              defaultValue: opts?.defaultValue,
+              placeholder: opts?.placeholder,
+            });
+            return res?.value ?? null;
+          },
+          getTheme: () => call<Record<string, string>>('ui.getTheme'),
+        },
+        dispose,
+      };
+
+      // Notify host that plugin port listeners are mounted.
+      void call('host.ready', { apiVersion: '1.0' }).catch(() => undefined);
+      resolve(client);
+    };
+
+    win.addEventListener('message', onWindowMessage);
+    if (handshakeTimeoutMs > 0) {
+      timeoutHandle = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanupHandshake();
+        reject(
+          new PluginBridgeRpcError(
+            'HANDSHAKE_TIMEOUT',
+            `Timed out waiting for nomi:bridge-handshake (${handshakeTimeoutMs}ms)`,
+          ),
+        );
+      }, handshakeTimeoutMs);
+    }
+  });
+}
+
+export interface StudioPluginLifecycleHandlers {
+  onInit?: (client: NomiPluginClient) => void | Promise<void>;
+  onThemeChange?: (themeVars: Record<string, string>, client: NomiPluginClient) => void;
+  onLocaleChange?: (locale: string, client: NomiPluginClient) => void;
+  onContextChange?: (context: Record<string, unknown>, client: NomiPluginClient) => void;
+  onVisibilityChange?: (visible: boolean, client: NomiPluginClient) => void;
+  onDocPatch?: (payload: unknown, client: NomiPluginClient) => void;
+}
+
+export async function defineStudioPlugin(
+  handlers: StudioPluginLifecycleHandlers = {},
+  options: ConnectNomiHostOptions = {},
+): Promise<NomiPluginClient> {
+  const client = await connectNomiHost(options);
+  applyThemeTokensToRoot(client.init.themeVars);
+  client.on<Record<string, string>>('theme.changed', (vars) => {
+    applyThemeTokensToRoot(vars);
+    handlers.onThemeChange?.(vars, client);
+  });
+  client.on<{ locale?: string }>('locale.changed', (payload) => {
+    if (typeof payload?.locale === 'string') {
+      handlers.onLocaleChange?.(payload.locale, client);
+    }
+  });
+  client.on<Record<string, unknown>>('context.changed', (ctx) => {
+    handlers.onContextChange?.(ctx, client);
+  });
+  client.on<{ visible?: boolean }>('visibility.changed', (payload) => {
+    handlers.onVisibilityChange?.(Boolean(payload?.visible), client);
+  });
+  client.on('studio.docChanged', (payload) => {
+    handlers.onDocPatch?.(payload, client);
+  });
+  await handlers.onInit?.(client);
+  return client;
+}

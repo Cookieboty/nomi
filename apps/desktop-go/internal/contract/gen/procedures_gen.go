@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 665：mutation 476 / query 184 / stream 5
+// 合计 670：mutation 479 / query 186 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -496,11 +496,16 @@ var Procedures = []Procedure{
 	{Name: "onboarding.setProfile", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "persona.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "persona.systemPrompt", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "plugins.bridgeCall", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.deleteMarketplaceSource", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.exportBundle", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installData", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installFile", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.installFromMarketplace", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.kvDelete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.kvGet", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.kvList", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.kvSet", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "plugins.marketplaceCatalog", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.marketplaceSources", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -1288,11 +1293,16 @@ var ProcOnboardingReopen = CallSpec[OnboardingReopenInputT, OnboardingReopenOutp
 var ProcOnboardingSetProfile = CallSpec[OnboardingSetProfileInputT, OnboardingSetProfileOutputT]{Name: "onboarding.setProfile"}
 var ProcPersonaGet = CallSpec[PersonaGetInputT, PersonaGetOutputT]{Name: "persona.get"}
 var ProcPersonaSystemPrompt = CallSpec[PersonaSystemPromptInputT, PersonaSystemPromptOutputT]{Name: "persona.systemPrompt"}
+var ProcPluginsBridgeCall = CallSpec[PluginsBridgeCallInputT, PluginsBridgeCallOutputT]{Name: "plugins.bridgeCall"}
 var ProcPluginsDeleteMarketplaceSource = CallSpec[PluginsDeleteMarketplaceSourceInputT, PluginsDeleteMarketplaceSourceOutputT]{Name: "plugins.deleteMarketplaceSource"}
 var ProcPluginsExportBundle = CallSpec[PluginsExportBundleInputT, PluginsExportBundleOutputT]{Name: "plugins.exportBundle"}
 var ProcPluginsInstallData = CallSpec[PluginsInstallDataInputT, PluginsInstallDataOutputT]{Name: "plugins.installData"}
 var ProcPluginsInstallFile = CallSpec[PluginsInstallFileInputT, PluginsInstallFileOutputT]{Name: "plugins.installFile"}
 var ProcPluginsInstallFromMarketplace = CallSpec[PluginsInstallFromMarketplaceInputT, PluginsInstallFromMarketplaceOutputT]{Name: "plugins.installFromMarketplace"}
+var ProcPluginsKvDelete = CallSpec[PluginsKvDeleteInputT, PluginsKvDeleteOutputT]{Name: "plugins.kvDelete"}
+var ProcPluginsKvGet = CallSpec[PluginsKvGetInputT, PluginsKvGetOutputT]{Name: "plugins.kvGet"}
+var ProcPluginsKvList = CallSpec[PluginsKvListInputT, PluginsKvListOutputT]{Name: "plugins.kvList"}
+var ProcPluginsKvSet = CallSpec[PluginsKvSetInputT, PluginsKvSetOutputT]{Name: "plugins.kvSet"}
 var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
 var ProcPluginsMarketplaceCatalog = CallSpec[PluginsMarketplaceCatalogInputT, PluginsMarketplaceCatalogOutputT]{Name: "plugins.marketplaceCatalog"}
 var ProcPluginsMarketplaceSources = CallSpec[PluginsMarketplaceSourcesInputT, PluginsMarketplaceSourcesOutputT]{Name: "plugins.marketplaceSources"}
@@ -1956,11 +1966,16 @@ var SpecNames = map[string]string{
 	"ProcOnboardingSetProfile":             "onboarding.setProfile",
 	"ProcPersonaGet":                       "persona.get",
 	"ProcPersonaSystemPrompt":              "persona.systemPrompt",
+	"ProcPluginsBridgeCall":                "plugins.bridgeCall",
 	"ProcPluginsDeleteMarketplaceSource":   "plugins.deleteMarketplaceSource",
 	"ProcPluginsExportBundle":              "plugins.exportBundle",
 	"ProcPluginsInstallData":               "plugins.installData",
 	"ProcPluginsInstallFile":               "plugins.installFile",
 	"ProcPluginsInstallFromMarketplace":    "plugins.installFromMarketplace",
+	"ProcPluginsKvDelete":                  "plugins.kvDelete",
+	"ProcPluginsKvGet":                     "plugins.kvGet",
+	"ProcPluginsKvList":                    "plugins.kvList",
+	"ProcPluginsKvSet":                     "plugins.kvSet",
 	"ProcPluginsList":                      "plugins.list",
 	"ProcPluginsMarketplaceCatalog":        "plugins.marketplaceCatalog",
 	"ProcPluginsMarketplaceSources":        "plugins.marketplaceSources",

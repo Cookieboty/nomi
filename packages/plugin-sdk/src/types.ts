@@ -3,6 +3,18 @@ export type PluginTrustTier = 'safe' | 'sandboxed' | 'native';
 export type PluginAgentContribType = 'custom' | 'acp' | 'http';
 export type PluginHookContribRuntime = 'declarative' | 'wasm' | 'process' | 'http';
 
+export type PluginStudioCapability =
+  'multiPage' | 'pinComment' | 'revisions' | 'handoffIn' | 'handoffOut' | 'export';
+
+export type PluginBridgePermission =
+  | 'bridge:kv'
+  | 'bridge:studio.read'
+  | 'bridge:studio.write'
+  | 'bridge:studio.export'
+  | 'bridge:chat.attach'
+  | 'bridge:chat.send'
+  | 'bridge:bots.trigger';
+
 export interface PluginAgentContrib {
   type: PluginAgentContribType;
   entry: string;
@@ -21,6 +33,22 @@ export interface PluginUISlotContrib {
   entry: string;
 }
 
+export interface PluginStudioContrib {
+  studioType: string;
+  id: string;
+  title: Record<string, string>;
+  icon?: string;
+  entry: string;
+  fileExtensions?: string[];
+  capabilities?: PluginStudioCapability[];
+}
+
+export interface PluginCommandContrib {
+  id: string;
+  title: Record<string, string>;
+  category?: string;
+}
+
 export interface PluginContributes {
   themes?: string[];
   styles?: string[];
@@ -32,12 +60,17 @@ export interface PluginContributes {
   mcpServers?: string[];
   hooks?: PluginHookContrib[];
   uiSlots?: PluginUISlotContrib[];
+  bots?: string[];
+  connectors?: string[];
+  studios?: PluginStudioContrib[];
+  commands?: PluginCommandContrib[];
 }
 
 export interface PluginManifest {
   schemaVersion: number;
   id: string;
   version: string;
+  bridgeApiVersion?: string;
   name: Record<string, string>;
   description?: Record<string, string>;
   author?: string;
@@ -55,6 +88,51 @@ export interface PluginBridgeInitMessage {
   locale: string;
   themeVars: Record<string, string>;
   settings: Record<string, unknown>;
+}
+
+export interface PluginBridgeHandshakePayload {
+  slot: string;
+  id: string;
+  pluginId: string;
+  locale: string;
+  themeVars: Record<string, string>;
+  settings: Record<string, unknown>;
+  context?: Record<string, unknown>;
+}
+
+export interface PluginBridgeHandshakeMessage {
+  type: 'nomi:bridge-handshake';
+  apiVersion: string;
+  mountId: string;
+  nonce: string;
+  init: PluginBridgeHandshakePayload;
+}
+
+export interface PluginBridgeRequest {
+  jsonrpc: '2.0';
+  id: string;
+  nonce: string;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface PluginBridgeErrorPayload {
+  code: string;
+  message: string;
+}
+
+export interface PluginBridgeResponse {
+  jsonrpc: '2.0';
+  id: string;
+  result?: unknown;
+  error?: PluginBridgeErrorPayload;
+}
+
+export interface PluginBridgeEventMessage {
+  jsonrpc: '2.0';
+  event: string;
+  nonce: string;
+  payload?: unknown;
 }
 
 export interface MarketplaceCatalogEntry {
