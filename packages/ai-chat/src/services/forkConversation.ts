@@ -72,7 +72,8 @@ function forkedMessages(
   return keepLastTurns(compactTranscript(messages, { keepImages }), turns);
 }
 
-function toTabMessages(messages: ChatMessage[]): HarnessTabMessage[] {
+/** 会话消息 → CLI 标签消息（分叉 / 导入归档共用：只带可见文本与图片） */
+export function toTabMessages(messages: ChatMessage[]): HarnessTabMessage[] {
   return messages.map((m) => ({
     id: m.id,
     role: m.role === 'assistant' ? 'assistant' : 'user',

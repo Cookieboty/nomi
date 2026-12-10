@@ -13,6 +13,78 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procs"
 )
 
+func TestConversationArchiveKeepsCliEndpointWithoutLocalSession(t *testing.T) {
+	dir := t.TempDir()
+	zipPath := filepath.Join(t.TempDir(), "cli.zip")
+	r := contract.NewRouter()
+	bundle := shellhandlers.Install(shellhandlers.Deps{UserData: dir, Router: r, ThemeDialogs: shellhandlers.ThemeDialogs{
+		SaveFile: func(_, _, _ string, _ []string) (string, error) { return zipPath, nil },
+		PickFile: func(_, _ string, _ []string) (string, error) { return zipPath, nil },
+	}})
+	ch := make(chan contract.ServerFrame, 32)
+	session := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
+	defer session.Close()
+	invoke := func(name, in string) map[string]json.RawMessage {
+		t.Helper()
+		f := call(t, session, ch, name, in)
+		if string(f["t"]) != `"res"` {
+			t.Fatalf("%s: %s", name, f["error"])
+		}
+		return f
+	}
+	imported := func() (backend string, meta map[string]any) {
+		t.Helper()
+		response := invoke("conversations.importArchive", `{}`)
+		var out struct {
+			ID      string `json:"id"`
+			Backend string `json:"backend"`
+		}
+		if err := json.Unmarshal(response["output"], &out); err != nil || out.ID == "" {
+			t.Fatalf("import output: %s", response["output"])
+		}
+		raw, ok, err := bundle.Conversations.ConversationMeta(out.ID)
+		if err != nil || !ok {
+			t.Fatalf("imported meta missing: %v", err)
+		}
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			t.Fatal(err)
+		}
+		stored, _ := meta["backend"].(string)
+		if stored != out.Backend {
+			t.Fatalf("output backend %q != stored %q", out.Backend, stored)
+		}
+		return stored, meta
+	}
+
+	// CLI 会话：端点跟着归档走，但本机的 tabId / sessionId 不还原。
+	// 真实 CLI 会话的历史在原生日志里，导出要求它是一次完整捕获（否则宁可失败也不导半截）。
+	invoke("conversations.put", `{"meta":{"id":"cli","name":"codex talk","backend":"codex","tabId":"tab-1","cliSessionId":"sess-9"},"messages":[{"id":"u","role":"user","content":"hi"},{"id":"a","role":"assistant","content":"yo"}]}`)
+	if err := bundle.Conversations.BeginNativeJournal("tab-1", []json.RawMessage{
+		json.RawMessage(`{"id":"u","role":"user","content":"hi"}`),
+		json.RawMessage(`{"id":"a","role":"assistant","content":"yo"}`),
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	invoke("conversations.exportArchive", `{"id":"cli","defaultName":"cli.zip"}`)
+	backend, meta := imported()
+	if backend != "codex" {
+		t.Fatalf("backend = %q, want codex", backend)
+	}
+	if _, exists := meta["tabId"]; exists {
+		t.Fatal("archive restored a local tab binding")
+	}
+	if _, exists := meta["cliSessionId"]; exists {
+		t.Fatal("archive restored a local CLI session id")
+	}
+
+	// 归档里写的不是已装端点（旧版 / 别机器）：不能当成端点用，落回 nomi
+	invoke("conversations.put", `{"meta":{"id":"odd","name":"odd","backend":"not-a-cli"},"messages":[{"id":"u","role":"user","content":"hi"}]}`)
+	invoke("conversations.exportArchive", `{"id":"odd","defaultName":"odd.zip"}`)
+	if backend, _ := imported(); backend != "nomi" {
+		t.Fatalf("unknown backend = %q, want nomi", backend)
+	}
+}
+
 func TestConversationArchiveContractRoundtripAndMissingOriginal(t *testing.T) {
 	dir := t.TempDir()
 	zipPath := filepath.Join(t.TempDir(), "export.zip")

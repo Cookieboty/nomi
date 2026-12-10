@@ -3,6 +3,7 @@ package aisdk
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,5 +75,33 @@ func TestAttachmentResolutionRejectsRevocationBeforeNetwork(t *testing.T) {
 	_, err := model.prepare(context.Background(), llm.CallOptions{Prompt: []llm.Message{{Role: "user", Parts: []llm.Part{{Type: "file", Data: llm.FileData{Base64: AttachmentPrefix + "revoked"}}}}}})
 	if err == nil {
 		t.Fatal("revoked image was silently removed")
+	}
+}
+
+// 加附件索引之前的历史会话只记了图片引用、没记原件：那一张降级成一行说明，其余照发。
+func TestAttachmentMissingIsDowngradedNotFatal(t *testing.T) {
+	model := attachmentModel{conversation: "c", resolve: func(_ context.Context, _ string, id string) (string, []byte, error) {
+		if id == "old-history" {
+			return "", nil, fmt.Errorf("%w", ErrAttachmentMissing)
+		}
+		return "image/png", []byte{1, 2, 3}, nil
+	}}
+	out, err := model.prepare(context.Background(), llm.CallOptions{Prompt: []llm.Message{{Role: "user", Parts: []llm.Part{
+		{Type: "file", Data: llm.FileData{Base64: AttachmentPrefix + "old-history"}},
+		{Type: "text", Text: "看下这两张"},
+		{Type: "file", Data: llm.FileData{Base64: AttachmentPrefix + "live"}},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := out.Prompt[0].Parts
+	if len(parts) != 3 {
+		t.Fatalf("parts=%d", len(parts))
+	}
+	if parts[0].Type != "text" || !strings.Contains(parts[0].Text, "old-history") {
+		t.Fatalf("missing image not explained: %+v", parts[0])
+	}
+	if parts[1].Text != "看下这两张" || parts[2].Type != "file" || len(parts[2].Data.Bytes) != 3 {
+		t.Fatalf("other parts disturbed: %+v", parts)
 	}
 }

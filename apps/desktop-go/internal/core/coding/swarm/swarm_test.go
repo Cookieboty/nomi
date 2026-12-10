@@ -2,11 +2,13 @@ package swarm_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1197,5 +1199,73 @@ func TestMergeWorktreesRefusesSilentDoneWhenDegradedAndDetectsSubrepoBranches(t 
 	}
 	if cur := svc.Get(sess.ID); cur.Status != swarm.StatusDone {
 		t.Fatalf("expected StatusDone after forced merge, got %s", cur.Status)
+	}
+}
+
+// 契约里 workers / board / preferredCLIs / mentions 都是必填数组：
+// 空数组必须序列化成 []，不能是 null，否则前端 zod 校验报 BAD_OUTPUT
+// （表现为新会话 @ 历史会话后第一次发送就提示「Invalid output of 'swarm.start'」，
+// 第二次因为已经是 SWARM_ALREADY_ACTIVE 走 catch 分支才"看起来好了"）。
+func TestStartOutputKeepsEmptyArraysNotNull(t *testing.T) {
+	root := t.TempDir()
+	svc := swarm.New(swarm.Deps{
+		Root:          root,
+		Harness:       newFakeHarness(),
+		Events:        &fakeEvents{},
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		DefaultCwd:    func() string { return t.TempDir() },
+		Now:           func() time.Time { return time.UnixMilli(1700000000000) },
+	})
+	sess, err := svc.Start(swarm.StartInput{
+		ConversationID: "conv-empty",
+		Goal:           "先不指定 CLI，交给主控路由",
+		LinkedPeerIDs:  []string{"hist-1"},
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	raw, err := json.Marshal(sess)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	for _, field := range []string{"preferredCLIs", "workers", "board"} {
+		if strings.Contains(string(raw), `"`+field+`":null`) {
+			t.Fatalf("%s must not be null: %s", field, raw)
+		}
+	}
+	if strings.Contains(string(raw), `"mentions":null`) {
+		t.Fatalf("board mentions must not be null: %s", raw)
+	}
+	// 新加的 worker 还没产出文件：changedFiles 也得是 [] 而不是 null
+	if _, err := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name: "coder", Role: "开发", WorkspaceMode: swarm.WorkspaceInherit, Brief: "先看看代码",
+	}); err != nil {
+		t.Fatalf("AddWorker: %v", err)
+	}
+	withWorker := svc.Get(sess.ID)
+	if withWorker == nil || len(withWorker.Workers) != 1 {
+		t.Fatalf("worker not added: %+v", withWorker)
+	}
+	raw, err = json.Marshal(withWorker)
+	if err != nil {
+		t.Fatalf("marshal with worker: %v", err)
+	}
+	if strings.Contains(string(raw), `"changedFiles":null`) {
+		t.Fatalf("worker changedFiles must not be null: %s", raw)
+	}
+	// 重启后从磁盘读回来也要保持同样形态
+	again := swarm.New(swarm.Deps{Root: root})
+	got := again.GetByConversation("conv-empty")
+	if got == nil {
+		t.Fatal("session not persisted")
+	}
+	raw, err = json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal reloaded: %v", err)
+	}
+	for _, field := range []string{"preferredCLIs", "workers", "board"} {
+		if strings.Contains(string(raw), `"`+field+`":null`) {
+			t.Fatalf("reloaded %s must not be null: %s", field, raw)
+		}
 	}
 }

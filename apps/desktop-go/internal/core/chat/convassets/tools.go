@@ -3,6 +3,7 @@ package convassets
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
@@ -15,23 +16,42 @@ func (s *Store) ResolveImage(ctx context.Context, conversation, id string) (stri
 		return "", nil, err
 	}
 	id = strings.TrimPrefix(id, "attachment:")
+	// 历史引用有三种形态：带会话 id 的新 url、旧图 chat-asset://images/<file>、裸附件 id。
+	// url 里的会话 id 只当提示：能不能读始终由本会话的附件索引决定，索引里没有就拒绝，
+	// 所以分叉 / 导入后没来得及改写的 url 不会因此把整轮请求打哑。
 	if match := attachmentURL.FindStringSubmatch(id); match != nil {
-		if match[1] != conversation {
-			return "", nil, ErrNotFound
-		}
 		id = match[2]
 	}
 	refs, err := s.List(conversation)
 	if err != nil {
 		return "", nil, err
 	}
+	owned := ""
 	for _, a := range refs {
 		if a.ID == id || a.Source == id {
-			id = a.ID
+			owned = a.ID
 			break
 		}
 	}
-	a, b, err := s.Read(conversation, id)
+	if owned == "" {
+		// 加附件索引之前的会话不记图片：老图还在 chat/images 下时要能补登记后看到。
+		if !legacyImage.MatchString(id) {
+			return "", nil, ErrNotFound
+		}
+		a, b, e := s.ResolveReference(conversation, id)
+		if e != nil {
+			// 老图也已经被清理过了：对调用方同样只是「这张没了」，统一成 ErrNotFound。
+			if os.IsNotExist(e) {
+				return "", nil, ErrNotFound
+			}
+			return "", nil, e
+		}
+		if a.Kind != "image" {
+			return "", nil, errors.New("not an image attachment")
+		}
+		return a.MIME, b, nil
+	}
+	a, b, err := s.Read(conversation, owned)
 	if err != nil {
 		return "", nil, err
 	}

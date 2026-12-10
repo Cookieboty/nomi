@@ -22,6 +22,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	mainchathost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/host"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
@@ -160,7 +161,15 @@ func (a *bootstrapApp) initDomains() {
 		return &aiproviders.GatewayResolution{BaseURL: r.BaseURL, Token: r.Token, Model: r.Model, Protocol: r.Protocol,
 			Receiver: tools.ToolCallProvider{ID: r.ReceiverID, BaseURL: r.ReceiverBaseURL}, Client: r.Client}, ""
 	}, func(opts *aisdk.Options) {
-		opts.ResolveAttachment = a.bundle.Conversations.Assets().ResolveImage
+		opts.ResolveAttachment = func(ctx context.Context, conversation, id string) (string, []byte, error) {
+			mime, b, err := a.bundle.Conversations.Assets().ResolveImage(ctx, conversation, id)
+			// 历史会话里的引用可能根本找不到原件（加附件索引之前不记图片 / 文件）：
+			// 这种只降级掉那一张，别让它把整轮请求变成 attachment_not_found。
+			if errors.Is(err, convassets.ErrNotFound) {
+				return "", nil, aisdk.ErrAttachmentMissing
+			}
+			return mime, b, err
+		}
 		opts.ImageCapability = func(model string) *bool {
 			if meta := a.gatewaySvc.ModelMetaOf(model, nil); meta != nil {
 				return meta.Vision

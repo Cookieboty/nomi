@@ -18,6 +18,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 )
 
 func resumeConversationDeletes(s *convstore.Store) error {
@@ -237,6 +238,8 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		if err = json.Unmarshal(a.Conversation, &meta); err != nil {
 			return out, err
 		}
+		// 端点得在过滤前取：过滤后只剩可移植的展示字段，backend 不在白名单里。
+		rawBackend, _ := meta["backend"].(string)
 		// Content portability is not execution-authority portability.
 		clean := map[string]any{}
 		for _, key := range []string{"name", "title", "createdAt", "updatedAt", "archiveLedger"} {
@@ -246,7 +249,13 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		}
 		meta = clean
 		meta["id"] = id
-		meta["backend"] = "nomi"
+		// 归档自己的端点留着：CLI 会话导出的 zip 导回来仍属于那个端点（tabId / cliSessionId 是本机的，
+		// 不进归档也不还原）。交互型薄客户端不支持把历史灌进新会话，退回 nomi。
+		backend := "nomi"
+		if builtin.IsBuiltinCliID(rawBackend) && !builtin.InteractiveOnly(rawBackend) {
+			backend = rawBackend
+		}
+		meta["backend"] = backend
 		if in.ProjectId != nil && *in.ProjectId != "" {
 			meta["projectId"] = *in.ProjectId
 		}
@@ -295,6 +304,14 @@ func installConversationAttachments(r *contract.Router, s *convstore.Store, dlg 
 		}
 		out.Ok = true
 		out.Id = &id
+		out.Backend = &backend
+		if name, ok := meta["name"].(string); ok {
+			out.Name = &name
+		} else if title, ok := meta["title"].(string); ok {
+			out.Name = &title
+		}
+		count := int64(len(a.Messages))
+		out.Messages = &count
 		return out, nil
 	})
 }

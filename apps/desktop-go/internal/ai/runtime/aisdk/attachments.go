@@ -11,6 +11,10 @@ import (
 
 const AttachmentPrefix = "conversation-attachment:"
 
+// ErrAttachmentMissing 表示这条引用在本机已经找不到原件：加附件索引之前的会话不记图片 / 文件，
+// 或者原件被清理过。它是「少一张图」，不是「这一轮不能发」。
+var ErrAttachmentMissing = errors.New("attachment_missing")
+
 type AttachmentResolver func(context.Context, string, string) (string, []byte, error)
 
 type attachmentModel struct {
@@ -54,6 +58,11 @@ func (m attachmentModel) prepare(ctx context.Context, o llm.CallOptions) (llm.Ca
 		}
 		mime, b, err := m.resolve(ctx, m.conversation, strings.TrimPrefix(ref, AttachmentPrefix))
 		if err != nil {
+			// 缺原件只降级掉这一张图：整轮请求不能因为一条历史引用就打哑。
+			// 撤销（conversation_deleted）、完整性错误、数据外发未确认都照旧失败。
+			if errors.Is(err, ErrAttachmentMissing) {
+				return llm.Part{Type: "text", Text: "[attached image unavailable on this machine: " + ref + "]"}, nil
+			}
 			return p, err
 		}
 		if !strings.HasPrefix(mime, "image/") {

@@ -274,7 +274,7 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     ).toContain(`data:image/png;base64,${PNG}`);
   });
 
-  it('imports from a project menu into that project, preserving the destination after restart', async () => {
+  it('imports from the project row into that project, preserving the destination after restart', async () => {
     const c = connection.client;
     const primary = path.join(e.sandbox.work, 'import-target');
     fs.mkdirSync(primary, { recursive: true });
@@ -294,18 +294,16 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     await e.selectAgentFilter('nomi');
     const group = e.page.locator(`[data-testid="workspace-group"][data-project="${target.id}"]`);
     await expect(group).toBeVisible();
-    await group.getByTestId('workspace-new-chat').click();
-    await e.page
-      .getByTestId('workspace-new-chat-menu')
-      .getByTestId('import-conversation-archive')
-      .click();
+    // 导入在项目行上单独一个按钮，不用先开新建菜单（顶行那个已经撤了）
+    await expect(e.page.getByTestId('import-conversation')).toHaveCount(0);
+    await group.getByTestId(`project-import-${target.id}`).click();
     const importedRow = group
       .locator('[data-testid="history-item"]')
       .filter({ hasText: 'Attachment E2E' });
     await expect(importedRow).toBeVisible();
     const id = await importedRow.getAttribute('data-conversation-id');
     expect(id).toBeTruthy();
-    await expect(e.page.getByTestId('workspace-new-chat-menu')).toBeHidden();
+    await expect(e.page.getByTestId('workspace-new-chat-menu')).toHaveCount(0);
     await expect(
       e.page.getByTestId('workspace-recent').locator(`[data-conversation-id="${id}"]`),
     ).toHaveCount(0);
@@ -475,5 +473,91 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
     expect(await connection.client.conversations.deletionStatus({ id: meta!.id as string })).toBe(
       'completed',
     );
+  });
+
+  it('imports a CLI archive back onto the same endpoint and keeps talking there', async () => {
+    const c = connection.client;
+    const primary = path.join(e.sandbox.work, 'cli-import');
+    fs.mkdirSync(primary, { recursive: true });
+    const target = await c.project.create({ name: 'CLI import', primary });
+    // 归档源：项目里一个真实 CLI 端点（假 Grok）的会话，先发一句话让它有历史
+    const tab = await c.harness.tabCreate({ backend: 'grok', projectId: target.id });
+    const conversationOfTab = async () => {
+      const state = await c.conversations.state();
+      return state.conversations.find((row) => (row as { tabId?: string }).tabId === tab.id)?.id;
+    };
+    await expect.poll(conversationOfTab).toBeTruthy();
+    const sourceId = (await conversationOfTab())!;
+    await e.selectAgentFilter('grok');
+    const group = e.page.locator(`[data-testid="workspace-group"][data-project="${target.id}"]`);
+    await expect(group).toBeVisible();
+    await e.sessionRowById(sourceId, 'grok').click();
+    await e.send('[e2e:stream] 归档前的这句话');
+    await e.waitIdle();
+    // 导出要求在轮结束（标签不在 running / queued）
+    const tabStatus = async () =>
+      (await c.harness.tabs()).tabs.find((row) => row.id === tab.id)?.status;
+    await expect.poll(tabStatus).not.toMatch(/running|queued/);
+    const exported = await c.conversations.exportArchive({
+      id: sourceId,
+      defaultName: 'grok.zip',
+    });
+    expect(exported.ok).toBe(true);
+
+    const rowsBefore = await group.getByTestId('history-item').count();
+    await group.getByTestId(`project-import-${target.id}`).click();
+    // 侧栏稳定后只多一条：临时导入会话在附件拷到标签后就删了
+    const rowIds = async () =>
+      (
+        await group
+          .getByTestId('history-item')
+          .evaluateAll((els) => els.map((el) => el.getAttribute('data-conversation-id')))
+      ).filter((rowId): rowId is string => Boolean(rowId));
+    await expect.poll(rowIds, { timeout: 20_000 }).toHaveLength(rowsBefore + 1);
+    const ids = await rowIds();
+    expect(ids.some((rowId) => rowId.startsWith('import_'))).toBe(false);
+    const importedId = ids.find((rowId) => rowId !== sourceId)!;
+    expect(importedId).toBeTruthy();
+
+    // 落在同一个端点：会话挂在新建的 Grok 标签上，归档历史进了标签日志
+    const state = await c.conversations.state();
+    const imported = state.conversations.find((row) => row.id === importedId) as {
+      backend?: string;
+      tabId?: string;
+    };
+    expect(imported.backend).toBe('grok');
+    expect(imported.tabId).toBeTruthy();
+    expect(imported.tabId).not.toBe(tab.id);
+    expect((await c.harness.tabs()).tabs.some((row) => row.id === imported.tabId)).toBe(true);
+    // CLI 会话的消息在标签日志里（不在 conversations 的消息流），历史得从那边读
+    const seeded = await c.harness.tabMessages({ id: imported.tabId! });
+    expect(seeded.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(seeded[0]!.content).toContain('归档前的这句话');
+    expect(seeded[1]!.content).toContain('Mock Grok');
+
+    // 导完直接打开的是这条（行落在选中的 conversation-row 里），也切到了 Grok 视图
+    await expect(
+      e.page
+        .locator('[data-testid="conversation-row"][data-active="true"]')
+        .locator(`[data-conversation-id="${importedId}"]`),
+    ).toBeVisible();
+    await expect(e.panel().locator('[data-testid="endpoint-icon-grok"]').first()).toBeVisible();
+    // 历史以一整段前文带入这个端点（与分叉到 CLI 一致）
+    await expect(e.page.getByTestId('cli-carry-chip')).toContainText('2');
+
+    // 能接着聊，而且历史真的作为上下文送到了同一个端点
+    const before = e.acpRequests('session/prompt').length;
+    const panel = e.panel();
+    await e.sessionRowById(importedId, 'grok').click();
+    await e.send('[e2e:stream] 导入后接着说', panel);
+    await expect
+      .poll(() => e.acpRequests('session/prompt').length, { timeout: 30_000 })
+      .toBeGreaterThan(before);
+    const prompts = e.acpRequests('session/prompt');
+    const lastPrompt = JSON.stringify(prompts[prompts.length - 1]!.params);
+    expect(lastPrompt).toContain('导入后接着说');
+    expect(lastPrompt).toContain('归档前的这句话');
+    await e.waitIdle(panel);
+    await expect(panel.getByText('导入后接着说').first()).toBeVisible();
   });
 });

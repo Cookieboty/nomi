@@ -374,6 +374,17 @@ describe('sidebar project groups', () => {
     await waitFor(() => expect(r.queryByTestId('workspace-new-chat-menu')).toBeNull());
   });
 
+  it('项目行上单独的导入按钮：导进这个项目，不用先开菜单', async () => {
+    const r = mount();
+    const app = (await r.findAllByTestId('workspace-group')).find(
+      (g) => g.dataset.project === 'p_app',
+    )!;
+    fireEvent.click(within(app).getByTestId('project-import-p_app'));
+    await waitFor(() =>
+      expect(calls).toContainEqual(['conversations.importArchive', { projectId: 'p_app' }]),
+    );
+  });
+
   it('新建失败时提示原因，不再静默', async () => {
     failCreate = true;
     mockIpc();

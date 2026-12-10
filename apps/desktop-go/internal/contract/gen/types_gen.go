@@ -5786,8 +5786,11 @@ type ConversationsImportArchiveInput struct {
 }
 
 type ConversationsImportArchiveOutput struct {
-	Ok bool    `json:"ok"`
-	Id *string `json:"id,omitempty"`
+	Ok       bool    `json:"ok"`
+	Id       *string `json:"id,omitempty"`
+	Backend  *string `json:"backend,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Messages *int64  `json:"messages,omitempty"`
 }
 
 type ConversationsMarkMigratedInput struct {

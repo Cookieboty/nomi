@@ -175,11 +175,10 @@ func cloneSession(src *Session) *Session {
 		return nil
 	}
 	cp := *src
-	if src.PreferredCLIs != nil {
-		cp.PreferredCLIs = append([]string(nil), src.PreferredCLIs...)
-	} else {
-		cp.PreferredCLIs = []string{}
-	}
+	// append([]T(nil), empty...) 返回 nil：空数组会变成 JSON null，
+	// 而契约里 workers/board/preferredCLIs/mentions 是必填数组，null 会让前端校验直接报 BAD_OUTPUT。
+	// 所以先用 make 拿到非 nil 的底，再往里拷。
+	cp.PreferredCLIs = append(make([]string, 0, len(src.PreferredCLIs)), src.PreferredCLIs...)
 	if src.PreferredRunners != nil {
 		cp.PreferredRunners = append([]RunnerSpec(nil), src.PreferredRunners...)
 	}
@@ -193,11 +192,7 @@ func cloneSession(src *Session) *Session {
 	cp.Workers = make([]Worker, len(src.Workers))
 	for i, w := range src.Workers {
 		cw := w
-		if w.ChangedFiles != nil {
-			cw.ChangedFiles = append([]string(nil), w.ChangedFiles...)
-		} else {
-			cw.ChangedFiles = []string{}
-		}
+		cw.ChangedFiles = append(make([]string, 0, len(w.ChangedFiles)), w.ChangedFiles...)
 		if w.Usage != nil {
 			wu := *w.Usage
 			cw.Usage = &wu
@@ -207,11 +202,7 @@ func cloneSession(src *Session) *Session {
 	cp.Board = make([]BoardPost, len(src.Board))
 	for i, b := range src.Board {
 		cb := b
-		if b.Mentions != nil {
-			cb.Mentions = append([]string(nil), b.Mentions...)
-		} else {
-			cb.Mentions = []string{}
-		}
+		cb.Mentions = append(make([]string, 0, len(b.Mentions)), b.Mentions...)
 		if b.TriggeredWorkers != nil {
 			cb.TriggeredWorkers = append([]string(nil), b.TriggeredWorkers...)
 		}
@@ -227,7 +218,7 @@ func cloneSession(src *Session) *Session {
 		cp.OverlappingSwarms = make([]FileOverlap, len(src.OverlappingSwarms))
 		for i, o := range src.OverlappingSwarms {
 			co := o
-			co.Files = append([]string(nil), o.Files...)
+			co.Files = append(make([]string, 0, len(o.Files)), o.Files...)
 			cp.OverlappingSwarms[i] = co
 		}
 	}
