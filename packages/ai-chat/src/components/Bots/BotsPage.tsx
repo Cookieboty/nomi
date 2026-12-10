@@ -1,5 +1,6 @@
-import { t } from '@nomi-ai/ui';
-import React, { useMemo, useState } from 'react';
+import { brand } from '@nomi-ai/types';
+import { t, useLocale } from '@nomi-ai/ui';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { confirmDialog } from '../ConfirmDialog';
 
@@ -19,9 +20,7 @@ type BotTab = 'dag' | 'runs' | 'ledger' | 'dlq';
 
 const EMPTY_DAG: PlaybookDAG = {
   schemaVersion: 1,
-  nodes: [
-    { id: 'n_trigger', type: 'trigger', label: 'Manual Trigger', position: { x: 80, y: 140 } },
-  ],
+  nodes: [{ id: 'n_trigger', type: 'trigger', label: 'Trigger', position: { x: 80, y: 140 } }],
   edges: [],
 };
 
@@ -30,11 +29,13 @@ export const BotsPage: React.FC<{
   onBack?: () => void;
   controller?: BotsDataController;
 }> = ({ active = true, onBack, controller }) => {
+  useLocale();
   const [selectedBotId, setSelectedBotId] = useState('');
   const [selectedBoardId, setSelectedBoardId] = useState('');
   const [globalView, setGlobalView] = useState<GlobalView>('bot');
   const [botTab, setBotTab] = useState<BotTab>('dag');
   const [tplOpen, setTplOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const internalData = useBotsData(active && !controller, selectedBotId, selectedBoardId);
   const data = controller ?? internalData;
@@ -47,43 +48,117 @@ export const BotsPage: React.FC<{
   }, [data.bots, selectedBotId]);
 
   const effectiveBotId = activeBot?.id ?? '';
-  const effectiveBoardId = selectedBoardId || data.boards[0]?.id || '';
+  const effectiveBoardId = useMemo(() => {
+    if (selectedBoardId && data.boards.some((b) => b.id === selectedBoardId)) {
+      return selectedBoardId;
+    }
+    return data.boards[0]?.id ?? '';
+  }, [data.boards, selectedBoardId]);
 
   const [draftByBot, setDraftByBot] = useState<Record<string, BotSpec>>({});
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
   const [runDetail, setRunDetail] = useState<BotRunDetail | null>(null);
+  const [actionErr, setActionErr] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+
+  const valTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const valSeqRef = useRef(0);
+
+  // Clear X-Ray overlay & validation banner when switching Bots.
+  useEffect(() => {
+    setRunDetail(null);
+    setIssues([]);
+    if (valTimerRef.current) {
+      clearTimeout(valTimerRef.current);
+      valTimerRef.current = null;
+    }
+  }, [effectiveBotId]);
+
+  useEffect(() => {
+    return () => {
+      if (valTimerRef.current) clearTimeout(valTimerRef.current);
+    };
+  }, []);
 
   const draftBot = useMemo(() => {
     if (!activeBot) return null;
     return draftByBot[effectiveBotId] ?? activeBot;
   }, [activeBot, draftByBot, effectiveBotId]);
 
-  const setDraftBot = (next: BotSpec | null) => {
-    if (!next || !effectiveBotId) return;
-    setDraftByBot((prev) => ({ ...prev, [effectiveBotId]: next }));
-  };
+  const activeBotRef = useRef(activeBot);
+  activeBotRef.current = activeBot;
+
+  const updateDraftBot = useCallback(
+    (updater: (prev: BotSpec) => BotSpec) => {
+      if (!effectiveBotId) return;
+      setDraftByBot((prev) => {
+        const cur = prev[effectiveBotId] ?? activeBotRef.current;
+        if (!cur) return prev;
+        return { ...prev, [effectiveBotId]: updater(cur) };
+      });
+    },
+    [effectiveBotId],
+  );
+
+  const scheduleValidate = useCallback(
+    (dag: PlaybookDAG, botSnapshot: BotSpec) => {
+      if (valTimerRef.current) clearTimeout(valTimerRef.current);
+      const seq = ++valSeqRef.current;
+      valTimerRef.current = setTimeout(() => {
+        void data
+          .validateDag(dag, botSnapshot.budget, botSnapshot.capabilities)
+          .then((res) => {
+            if (seq === valSeqRef.current) setIssues(res.issues);
+          })
+          .catch((err: unknown) => {
+            if (seq === valSeqRef.current) {
+              setActionErr(err instanceof Error ? err.message : String(err));
+            }
+          });
+      }, 250);
+    },
+    [data],
+  );
 
   const botDlq = useMemo(
     () => data.dlq.filter((d) => !effectiveBotId || d.botId === effectiveBotId),
     [data.dlq, effectiveBotId],
   );
 
-  const handleCreateBlankBot = async () => {
-    const created = await data.createBot({
-      name: `Bot ${data.bots.length + 1}`,
-      enabled: true,
-      triggers: [{ id: 'tr1', kind: 'manual', enabled: true }],
-      schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
-      playbook: EMPTY_DAG,
-      capabilities: {},
-      budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
-    });
-    if (created?.id) {
-      setSelectedBotId(created.id);
-      setGlobalView('bot');
-      setBotTab('dag');
+  const scopedRunDetail = runDetail && runDetail.run.botId === effectiveBotId ? runDetail : null;
+
+  const runSafe = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setActionErr('');
+    try {
+      await fn();
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
+
+  const handleCreateBlankBot = () =>
+    runSafe(async () => {
+      const created = await data.createBot({
+        name: `Bot ${data.bots.length + 1}`,
+        enabled: true,
+        triggers: [{ id: 'tr1', kind: 'manual', enabled: true }],
+        schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+        playbook: EMPTY_DAG,
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+      });
+      if (created?.id) {
+        setSelectedBotId(created.id);
+        setGlobalView('bot');
+        setBotTab('dag');
+      }
+    });
+
+  const bannerErr = actionErr || data.error || '';
 
   return (
     <div className={styles.page} data-testid="bots-page">
@@ -129,6 +204,7 @@ export const BotsPage: React.FC<{
         <div className={styles.rowBetween}>
           <button
             type="button"
+            disabled={busy}
             className={`${styles.btn} ${styles.btnPrimary}`}
             onClick={() => void handleCreateBlankBot()}
           >
@@ -144,8 +220,9 @@ export const BotsPage: React.FC<{
             <div className={styles.muted}>{t('ui.bots.empty-bots')}</div>
           ) : (
             data.bots.map((b) => (
-              <div
+              <button
                 key={b.id || b.name}
+                type="button"
                 className={`${styles.botRow} ${globalView === 'bot' && b.id === effectiveBotId ? styles.botRowActive : ''}`}
                 onClick={() => {
                   if (b.id) {
@@ -156,13 +233,38 @@ export const BotsPage: React.FC<{
               >
                 <span className={styles.botName}>{b.name}</span>
                 <span className={styles.badgeNeutral}>{b.schedulePolicy.mode}</span>
-              </div>
+              </button>
             ))
           )}
         </div>
       </aside>
 
       <section className={styles.main}>
+        {bannerErr && (
+          <div className={styles.errorBanner} role="alert">
+            <span>{bannerErr}</span>
+            <button
+              type="button"
+              className={styles.btn}
+              onClick={() => {
+                setActionErr('');
+                data.clearError?.();
+              }}
+            >
+              {t('ui.providers-schedule.close')}
+            </button>
+          </div>
+        )}
+
+        {data.loopAlert && (
+          <div className={styles.warningBanner} role="status">
+            <span>{data.loopAlert}</span>
+            <button type="button" className={styles.btn} onClick={() => data.clearLoopAlert?.()}>
+              {t('ui.providers-schedule.close')}
+            </button>
+          </div>
+        )}
+
         {globalView === 'inbox' && (
           <div className={styles.content}>
             <InboxPanel items={data.inbox} onResolve={data.resolveInbox} />
@@ -182,8 +284,15 @@ export const BotsPage: React.FC<{
                 void data.loadBoardScope(bid);
               }}
               onCreateBoard={data.createBoard}
-              onDeleteBoard={data.deleteBoard}
+              onUpdateBoard={data.updateBoard}
+              onDeleteBoard={async (id) => {
+                await data.deleteBoard(id);
+                if (id === selectedBoardId || id === effectiveBoardId) {
+                  setSelectedBoardId('');
+                }
+              }}
               onPutEntry={data.putBoardEntry}
+              onDeleteEntry={data.deleteBoardEntry}
               onReleaseLease={data.releaseBoardLease}
             />
           </div>
@@ -195,6 +304,7 @@ export const BotsPage: React.FC<{
               connectors={data.connectors}
               webhookStatus={data.webhookStatus}
               onCreate={data.createConnector}
+              onUpdate={data.updateConnector}
               onDelete={data.deleteConnector}
               onTest={data.testConnector}
               onSetTunnelBaseUrl={data.setTunnelBaseUrl}
@@ -208,11 +318,12 @@ export const BotsPage: React.FC<{
             {!draftBot ? (
               <div className={styles.content}>
                 <div className={styles.card}>
-                  <strong>{t('ui.bots.welcome-title')}</strong>
+                  <strong>{t('ui.bots.welcome-title', brand.appName)}</strong>
                   <div className={styles.muted}>{t('ui.bots.welcome-desc')}</div>
                   <div className={styles.row}>
                     <button
                       type="button"
+                      disabled={busy}
                       className={`${styles.btn} ${styles.btnPrimary}`}
                       onClick={() => void handleCreateBlankBot()}
                     >
@@ -259,15 +370,22 @@ export const BotsPage: React.FC<{
                   </div>
 
                   <div className={styles.row}>
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      onClick={() => setSettingsOpen((v) => !v)}
+                    >
+                      {t('ui.bots.bot-settings')}
+                    </button>
                     <select
                       aria-label={t('ui.bots.schedule-mode')}
                       className={styles.select}
                       value={draftBot.schedulePolicy.mode}
                       onChange={(e) =>
-                        setDraftBot({
-                          ...draftBot,
-                          schedulePolicy: { ...draftBot.schedulePolicy, mode: e.target.value },
-                        })
+                        updateDraftBot((prev) => ({
+                          ...prev,
+                          schedulePolicy: { ...prev.schedulePolicy, mode: e.target.value },
+                        }))
                       }
                     >
                       <option value="serial">serial</option>
@@ -280,8 +398,15 @@ export const BotsPage: React.FC<{
                         type="checkbox"
                         checked={draftBot.enabled}
                         onChange={(e) => {
-                          if (draftBot.id) void data.setBotEnabled(draftBot.id, e.target.checked);
-                          setDraftBot({ ...draftBot, enabled: e.target.checked });
+                          const enabledVal = e.target.checked;
+                          updateDraftBot((prev) => ({ ...prev, enabled: enabledVal }));
+                          if (draftBot.id) {
+                            void data
+                              .setBotEnabled(draftBot.id, enabledVal)
+                              .catch((err: unknown) => {
+                                setActionErr(err instanceof Error ? err.message : String(err));
+                              });
+                          }
                         }}
                       />{' '}
                       {t('ui.bots.bot-enabled')}
@@ -289,19 +414,26 @@ export const BotsPage: React.FC<{
                     {draftBot.id && (
                       <button
                         type="button"
+                        disabled={busy}
                         className={`${styles.btn} ${styles.btnDanger}`}
-                        onClick={async () => {
-                          if (!draftBot.id) return;
-                          if (
-                            !(await confirmDialog({
-                              message: t('ui.bots.confirm-delete-bot', draftBot.name),
-                              danger: true,
-                            }))
-                          ) {
-                            return;
-                          }
-                          await data.deleteBot(draftBot.id);
-                          setSelectedBotId('');
+                        onClick={() => {
+                          const targetId = draftBot.id;
+                          const targetName = draftBot.name;
+                          if (!targetId) return;
+                          void (async () => {
+                            if (
+                              !(await confirmDialog({
+                                message: t('ui.bots.confirm-delete-bot', targetName),
+                                danger: true,
+                              }))
+                            ) {
+                              return;
+                            }
+                            await runSafe(async () => {
+                              await data.deleteBot(targetId);
+                              setSelectedBotId('');
+                            });
+                          })();
                         }}
                       >
                         {t('ui.bots.delete-action')}
@@ -310,53 +442,196 @@ export const BotsPage: React.FC<{
                   </div>
                 </div>
 
+                {settingsOpen && (
+                  <div className={styles.settingsBar}>
+                    <input
+                      aria-label={t('ui.bots.bot-name')}
+                      className={styles.input}
+                      placeholder={t('ui.bots.bot-name')}
+                      value={draftBot.name}
+                      onChange={(e) =>
+                        updateDraftBot((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                    />
+                    <input
+                      aria-label={t('ui.bots.bot-description')}
+                      className={styles.input}
+                      placeholder={t('ui.bots.bot-description')}
+                      value={draftBot.description ?? ''}
+                      onChange={(e) =>
+                        updateDraftBot((prev) => ({ ...prev, description: e.target.value }))
+                      }
+                    />
+                    {draftBot.schedulePolicy.mode === 'concurrent' && (
+                      <input
+                        aria-label={t('ui.bots.schedule-concurrency')}
+                        className={styles.input}
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={draftBot.schedulePolicy.maxConcurrency ?? 3}
+                        onChange={(e) =>
+                          updateDraftBot((prev) => ({
+                            ...prev,
+                            schedulePolicy: {
+                              ...prev.schedulePolicy,
+                              maxConcurrency: Math.max(
+                                1,
+                                Math.min(16, Number(e.target.value) || 1),
+                              ),
+                            },
+                          }))
+                        }
+                      />
+                    )}
+                    {draftBot.schedulePolicy.mode === 'batch' && (
+                      <>
+                        <input
+                          aria-label={t('ui.bots.schedule-batch-max')}
+                          className={styles.input}
+                          type="number"
+                          min={1}
+                          value={draftBot.schedulePolicy.batchMaxItems ?? 20}
+                          onChange={(e) =>
+                            updateDraftBot((prev) => ({
+                              ...prev,
+                              schedulePolicy: {
+                                ...prev.schedulePolicy,
+                                batchMaxItems: Math.max(1, Number(e.target.value) || 1),
+                              },
+                            }))
+                          }
+                        />
+                        <input
+                          aria-label={t('ui.bots.schedule-batch-window')}
+                          className={styles.input}
+                          type="number"
+                          min={100}
+                          value={draftBot.schedulePolicy.batchWindowMs ?? 5000}
+                          onChange={(e) =>
+                            updateDraftBot((prev) => ({
+                              ...prev,
+                              schedulePolicy: {
+                                ...prev.schedulePolicy,
+                                batchWindowMs: Math.max(100, Number(e.target.value) || 1000),
+                              },
+                            }))
+                          }
+                        />
+                      </>
+                    )}
+                    {draftBot.schedulePolicy.mode === 'reactive' && (
+                      <input
+                        aria-label={t('ui.bots.schedule-debounce')}
+                        className={styles.input}
+                        type="number"
+                        min={0}
+                        value={draftBot.schedulePolicy.debounceMs ?? 200}
+                        onChange={(e) =>
+                          updateDraftBot((prev) => ({
+                            ...prev,
+                            schedulePolicy: {
+                              ...prev.schedulePolicy,
+                              debounceMs: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                      />
+                    )}
+                    <input
+                      aria-label={t('ui.bots.budget-max-steps')}
+                      className={styles.input}
+                      type="number"
+                      min={1}
+                      value={draftBot.budget.maxStepsPerRun ?? 30}
+                      onChange={(e) =>
+                        updateDraftBot((prev) => ({
+                          ...prev,
+                          budget: {
+                            ...prev.budget,
+                            maxStepsPerRun: Math.max(1, Number(e.target.value) || 1),
+                          },
+                        }))
+                      }
+                    />
+                    <input
+                      aria-label={t('ui.bots.budget-max-hops')}
+                      className={styles.input}
+                      type="number"
+                      min={1}
+                      value={draftBot.budget.maxHops ?? 5}
+                      onChange={(e) =>
+                        updateDraftBot((prev) => ({
+                          ...prev,
+                          budget: {
+                            ...prev.budget,
+                            maxHops: Math.max(1, Number(e.target.value) || 1),
+                          },
+                        }))
+                      }
+                    />
+                    <span className={styles.muted}>
+                      {t('ui.bots.triggers-config')}:{' '}
+                      {draftBot.triggers.map((tr) => tr.kind).join(', ') || 'manual'}
+                    </span>
+                  </div>
+                )}
+
                 {botTab === 'dag' && (
                   <div className={styles.content}>
                     <DagEditor
+                      botId={effectiveBotId}
                       dag={draftBot.playbook}
-                      onChange={async (next) => {
-                        setDraftBot({ ...draftBot, playbook: next });
-                        const val = await data.validateDag(next);
-                        setIssues(val.issues);
+                      onChange={(next) => {
+                        updateDraftBot((prev) => ({ ...prev, playbook: next }));
+                        scheduleValidate(next, draftBot);
                       }}
                       validationIssues={issues}
-                      runDetail={runDetail}
-                      onSave={async () => {
-                        const saved = await data.updateBot(draftBot);
-                        if (saved?.id) {
-                          setDraftByBot((prev) => {
-                            const next = { ...prev };
-                            delete next[saved.id!];
-                            return next;
-                          });
-                        }
-                      }}
+                      runDetail={scopedRunDetail}
+                      onExitXRay={() => setRunDetail(null)}
+                      onSave={() =>
+                        void runSafe(async () => {
+                          const saved = await data.updateBot(draftBot);
+                          if (saved?.id) {
+                            setDraftByBot((prev) => {
+                              const next = { ...prev };
+                              delete next[saved.id!];
+                              return next;
+                            });
+                          }
+                        })
+                      }
                       onTestRun={() => {
-                        if (draftBot.id) {
-                          void data.triggerManual(draftBot.id, {});
+                        if (!draftBot.id) return;
+                        void runSafe(async () => {
+                          await data.triggerManual(draftBot.id!, {});
                           setBotTab('runs');
-                        }
+                        });
                       }}
-                      onGenerateFromPrompt={async (prompt) => {
-                        const compiled = await data.generateFromPrompt(prompt);
-                        if (compiled) {
-                          setDraftBot({
-                            ...draftBot,
-                            playbook: compiled.bot.playbook,
-                            triggers: compiled.bot.triggers,
-                            schedulePolicy: compiled.bot.schedulePolicy,
-                          });
-                          setIssues(compiled.validation.issues);
-                        }
-                      }}
+                      onGenerateFromPrompt={(prompt) =>
+                        runSafe(async () => {
+                          const compiled = await data.generateFromPrompt(prompt);
+                          if (compiled) {
+                            updateDraftBot((prev) => ({
+                              ...prev,
+                              playbook: compiled.bot.playbook,
+                              triggers: compiled.bot.triggers,
+                              schedulePolicy: compiled.bot.schedulePolicy,
+                            }));
+                            setIssues(compiled.validation.issues);
+                          }
+                        })
+                      }
                       onOpenHITL={() => setGlobalView('inbox')}
-                      onReplayFromStep={async (nodeId) => {
-                        if (!runDetail) return;
-                        const r = await data.replayFromStep(runDetail.run.id, nodeId);
-                        if (r) {
-                          const detail = await data.getRunDetail(r.id);
-                          if (detail) setRunDetail(detail);
-                        }
+                      onReplayFromStep={(nodeId) => {
+                        if (!scopedRunDetail) return;
+                        void runSafe(async () => {
+                          const r = await data.replayFromStep(scopedRunDetail.run.id, nodeId);
+                          if (r) {
+                            const detail = await data.getRunDetail(r.id);
+                            if (detail) setRunDetail(detail);
+                          }
+                        });
                       }}
                     />
                   </div>
@@ -372,11 +647,11 @@ export const BotsPage: React.FC<{
                         <table className={styles.table}>
                           <thead>
                             <tr>
-                              <th>ID</th>
-                              <th>Status</th>
-                              <th>Trigger</th>
-                              <th>Tokens</th>
-                              <th>Actions</th>
+                              <th>{t('ui.bots.col-id')}</th>
+                              <th>{t('ui.cli-monitor.status')}</th>
+                              <th>{t('ui.bots.node-trigger')}</th>
+                              <th>{t('ui.bots.xray-tokens')}</th>
+                              <th>{t('ui.foundation.action')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -390,22 +665,30 @@ export const BotsPage: React.FC<{
                                   <div className={styles.row}>
                                     <button
                                       type="button"
+                                      disabled={busy}
                                       className={styles.btn}
-                                      onClick={async () => {
-                                        const detail = await data.getRunDetail(r.id);
-                                        if (detail) {
-                                          setRunDetail(detail);
-                                          setBotTab('dag');
-                                        }
-                                      }}
+                                      onClick={() =>
+                                        void runSafe(async () => {
+                                          const detail = await data.getRunDetail(r.id);
+                                          if (detail) {
+                                            setRunDetail(detail);
+                                            setBotTab('dag');
+                                          }
+                                        })
+                                      }
                                     >
                                       {t('ui.bots.inspect-xray')}
                                     </button>
                                     {(r.status === 'running' || r.status === 'queued') && (
                                       <button
                                         type="button"
+                                        disabled={busy}
                                         className={`${styles.btn} ${styles.btnDanger}`}
-                                        onClick={() => void data.cancelRun(r.id)}
+                                        onClick={() =>
+                                          void runSafe(async () => {
+                                            await data.cancelRun(r.id);
+                                          })
+                                        }
                                       >
                                         {t('ui.bots.cancel-run')}
                                       </button>

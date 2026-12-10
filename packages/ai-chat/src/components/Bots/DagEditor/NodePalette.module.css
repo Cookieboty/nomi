@@ -21,7 +21,7 @@
 }
 
 .groupTitle {
-  font-size: 11px;
+  font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-bold);
   color: var(--cd-color-text-muted);
   text-transform: uppercase;
@@ -48,8 +48,14 @@
   border-color: var(--cd-color-border-strong);
 }
 
+.search:focus-visible,
+.item:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
 .typeTag {
   font-family: var(--cd-font-mono);
-  font-size: 10px;
+  font-size: var(--cd-font-size-xs);
   color: var(--cd-color-text-muted);
 }

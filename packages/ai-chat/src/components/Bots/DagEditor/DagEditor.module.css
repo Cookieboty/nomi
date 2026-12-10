@@ -47,6 +47,14 @@
   background: var(--cd-color-hover);
 }
 
+.nlInput:focus-visible,
+.btn:focus-visible,
+.validBadgeErr:focus-visible,
+.yamlArea:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
 .btnPrimary {
   background: var(--cd-color-accent);
   border-color: var(--cd-color-accent);

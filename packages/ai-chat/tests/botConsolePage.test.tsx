@@ -1,9 +1,49 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockApi = vi.hoisted(() => ({
+  hasTransport: vi.fn(() => false),
+  on: vi.fn(() => () => {}),
+  bots: {
+    list: vi.fn(async () => []),
+    listTemplates: vi.fn(async () => []),
+    listInbox: vi.fn(async () => []),
+    listDlq: vi.fn(async () => []),
+    listRuns: vi.fn(async () => []),
+    listLedger: vi.fn(async () => []),
+  },
+  blackboards: {
+    list: vi.fn(async () => []),
+    listEntries: vi.fn(async () => []),
+    listLeases: vi.fn(async () => []),
+    listRevisions: vi.fn(async () => []),
+  },
+  connectors: {
+    list: vi.fn(async () => []),
+    webhookStatus: vi.fn(async () => ({
+      listening: false,
+      listenAddr: '127.0.0.1:18731',
+      port: 18731,
+      routes: [],
+    })),
+  },
+}));
+
+vi.mock('../src/services/api', () => ({
+  hasTransport: mockApi.hasTransport,
+  api: {
+    on: mockApi.on,
+    bots: mockApi.bots,
+    blackboards: mockApi.blackboards,
+    connectors: mockApi.connectors,
+  },
+}));
 
 import { BotsPage } from '../src/components/Bots/BotsPage';
+import { ConnectorsPanel } from '../src/components/Bots/ConnectorsPanel';
+import { InboxPanel } from '../src/components/Bots/InboxPanel';
 import type { BotsDataController } from '../src/components/Bots/useBotsData';
 
 afterEach(() => {
@@ -20,6 +60,11 @@ beforeAll(() => {
   }
 });
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockApi.hasTransport.mockReturnValue(false);
+});
+
 function createMockController(): BotsDataController {
   return {
     bots: [
@@ -32,6 +77,22 @@ function createMockController(): BotsDataController {
         playbook: {
           schemaVersion: 1,
           nodes: [{ id: 'n_tr', type: 'trigger', label: 'Trigger', position: { x: 40, y: 120 } }],
+          edges: [],
+        },
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+      },
+      {
+        id: 'bot-2',
+        name: 'Release Bot',
+        enabled: true,
+        triggers: [{ id: 'tr2', kind: 'manual', enabled: true }],
+        schedulePolicy: { mode: 'concurrent', maxConcurrency: 2 },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'n_tr2', type: 'trigger', label: 'Trigger 2', position: { x: 40, y: 120 } },
+          ],
           edges: [],
         },
         capabilities: {},
@@ -58,6 +119,7 @@ function createMockController(): BotsDataController {
         status: 'pending',
         provenance: {
           triggerKind: 'email',
+          causationId: 'evt-1',
           summary: 'External request detected',
           tainted: true,
         },
@@ -130,6 +192,7 @@ function createMockController(): BotsDataController {
         key: 'raw/1',
         prevVersion: 0,
         newVersion: 1,
+        value: { topic: 'AI' },
         authorType: 'bot',
         authorId: 'intel-collector',
         reason: 'initial',
@@ -197,10 +260,13 @@ function createMockController(): BotsDataController {
     replayDlq: vi.fn(async () => {}),
     dismissDlq: vi.fn(async () => {}),
     createBoard: vi.fn(async (b) => ({ ...b, id: 'board-new' })),
+    updateBoard: vi.fn(async (b) => b),
     deleteBoard: vi.fn(async () => {}),
     putBoardEntry: vi.fn(async () => {}),
+    deleteBoardEntry: vi.fn(async () => {}),
     releaseBoardLease: vi.fn(async () => {}),
     createConnector: vi.fn(async () => null),
+    updateConnector: vi.fn(async () => null),
     deleteConnector: vi.fn(async () => {}),
     testConnector: vi.fn(async () => ({ ok: true, message: 'connected' })),
     setTunnelBaseUrl: vi.fn(async () => {}),
@@ -209,7 +275,7 @@ function createMockController(): BotsDataController {
 }
 
 describe('BotsPage Console & Panels', () => {
-  it('switches tabs, resolves HITL Inbox, manages Blackboards & Connectors, replays DLQ, and instantiates templates', () => {
+  it('switches tabs, enforces HITL allowedActions, manages Blackboards & Connectors, and instantiates templates', async () => {
     const ctrl = createMockController();
     render(<BotsPage active controller={ctrl} />);
 
@@ -224,9 +290,11 @@ describe('BotsPage Console & Panels', () => {
     fireEvent.click(screen.getByRole('button', { name: /Replay|重放此任务/ }));
     expect(ctrl.replayDlq).toHaveBeenCalledWith('dlq-1', {});
 
-    // Global HITL Inbox + Approve
+    // Global HITL Inbox -> enforces allowedActions: ['approve', 'abort']
     fireEvent.click(screen.getByRole('button', { name: /HITL/ }));
     expect(screen.getByText('Approve outbound send')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Edit & Approve|按修改参数批准/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reject|带意见打回/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Approve|批准执行/ }));
     expect(ctrl.resolveInbox).toHaveBeenCalledWith('inb-1', { action: 'approve' });
 
@@ -246,6 +314,132 @@ describe('BotsPage Console & Panels', () => {
     fireEvent.click(screen.getByRole('button', { name: /Templates|蓝图模板库/ }));
     expect(screen.getByText('Multi-Bot Intel Team')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Instantiate|一键实例化/ }));
-    expect(ctrl.instantiateTemplate).toHaveBeenCalledWith('intel-blackboard-team');
+    await waitFor(() => {
+      expect(ctrl.instantiateTemplate).toHaveBeenCalledWith('intel-blackboard-team');
+    });
+  });
+
+  it('clears X-Ray run detail when switching bots so runs never leak across bots', async () => {
+    const ctrl = createMockController();
+    render(<BotsPage active controller={ctrl} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Runs & X-Ray|运行与 X-Ray/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^X-Ray 透视$|^X-Ray$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeTruthy();
+    });
+
+    // Switch to bot-2 -> X-Ray overlay must clear
+    fireEvent.click(screen.getByRole('button', { name: /Release Bot/ }));
+    expect(screen.queryByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeNull();
+  });
+
+  it('rejects non-object JSON arrays in InboxPanel edit_payload', () => {
+    const onResolve = vi.fn();
+    render(
+      <InboxPanel
+        items={[
+          {
+            id: 'inb-2',
+            botId: 'bot-1',
+            runId: 'run-2',
+            nodeId: 'n_gate',
+            title: 'Edit test',
+            status: 'pending',
+            provenance: { triggerKind: 'manual', summary: 'manual', tainted: false },
+            allowedActions: ['edit_payload'],
+            createdAt: 1000,
+          },
+        ]}
+        onResolve={onResolve}
+      />,
+    );
+
+    const ta = screen.getByLabelText(/Impact Diff|拟执行动作差异预览/);
+    fireEvent.change(ta, { target: { value: '[1, 2, 3]' } });
+    fireEvent.click(screen.getByRole('button', { name: /Edit & Approve|按修改参数批准/ }));
+    expect(onResolve).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('syncs tunnelUrl on async load and renders custom Email IMAP/SMTP fields', () => {
+    const { rerender } = render(
+      <ConnectorsPanel
+        connectors={[]}
+        webhookStatus={null}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTest={vi.fn(async () => ({ ok: true, message: 'ok' }))}
+        onSetTunnelBaseUrl={vi.fn()}
+        onRotateWebhookSecret={vi.fn(async () => null)}
+      />,
+    );
+
+    rerender(
+      <ConnectorsPanel
+        connectors={[]}
+        webhookStatus={{
+          listening: true,
+          listenAddr: '127.0.0.1:18731',
+          port: 18731,
+          tunnelBaseUrl: 'https://sync.example.com',
+          routes: [],
+        }}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTest={vi.fn(async () => ({ ok: true, message: 'ok' }))}
+        onSetTunnelBaseUrl={vi.fn()}
+        onRotateWebhookSecret={vi.fn(async () => null)}
+      />,
+    );
+
+    const tunnelInput = screen.getByPlaceholderText(/Tunnel|穿透/i) as HTMLInputElement;
+    expect(tunnelInput.value).toBe('https://sync.example.com');
+
+    fireEvent.change(screen.getByLabelText(/Provider|连接器协议/), { target: { value: 'email' } });
+    fireEvent.change(screen.getByLabelText(/Email Preset|邮箱服务商预设/), {
+      target: { value: 'custom' },
+    });
+    expect(screen.getByPlaceholderText(/IMAP Host|IMAP 主机/)).toBeTruthy();
+    expect(screen.getByPlaceholderText(/SMTP Host|SMTP 主机/)).toBeTruthy();
+  });
+
+  it('automatically loads scoped runs, ledger, and blackboard data for initial auto-selected bot and board', async () => {
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.bots.list.mockResolvedValue([
+      {
+        id: 'bot-auto',
+        name: 'Auto Bot',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [{ id: 'tr', type: 'trigger', label: 'T', position: { x: 0, y: 0 } }],
+          edges: [],
+        },
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxHops: 5 },
+      },
+    ]);
+    mockApi.blackboards.list.mockResolvedValue([
+      { id: 'board-auto', name: 'Auto Board', scope: 'global', acl: {} },
+    ]);
+
+    render(<BotsPage active />);
+
+    await waitFor(() => {
+      expect(mockApi.bots.listRuns).toHaveBeenCalledWith({ botId: 'bot-auto', limit: 30 });
+      expect(mockApi.bots.listLedger).toHaveBeenCalledWith({ botId: 'bot-auto', limit: 200 });
+      expect(mockApi.blackboards.listEntries).toHaveBeenCalledWith({
+        boardId: 'board-auto',
+        limit: 200,
+      });
+      expect(mockApi.blackboards.listLeases).toHaveBeenCalledWith({ boardId: 'board-auto' });
+      expect(mockApi.blackboards.listRevisions).toHaveBeenCalledWith({
+        boardId: 'board-auto',
+        limit: 50,
+      });
+    });
   });
 });

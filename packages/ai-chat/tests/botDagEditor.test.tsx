@@ -6,7 +6,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { BotFlowNode } from '../src/components/Bots/DagEditor/BotFlowNode';
 import { DagEditor } from '../src/components/Bots/DagEditor/DagEditor';
-import type { BotRunDetail, PlaybookDAG } from '../src/components/Bots/DagEditor/types';
+import { NodeInspector } from '../src/components/Bots/DagEditor/NodeInspector';
+import {
+  NODE_CATALOG,
+  type BotRunDetail,
+  type PlaybookDAG,
+} from '../src/components/Bots/DagEditor/types';
 import {
   autoLayoutDag,
   playbookToYaml,
@@ -60,7 +65,66 @@ describe('DagEditor & yamlCodec', () => {
     expect(laidOut.nodes[1].position.x).toBeGreaterThan(laidOut.nodes[0].position.x);
   });
 
-  it('inserts nodes from palette, switches YAML view, shows issues, and triggers X-Ray replay', () => {
+  it('handles complex YAML edge cases losslessly and rejects malformed/NaN YAML strictly', () => {
+    const complexDag: PlaybookDAG = {
+      schemaVersion: 1,
+      nodes: [
+        {
+          id: 'n_router',
+          type: 'router',
+          label: 'Say "a: b" done',
+          position: { x: 10, y: 20 },
+          config: {
+            routes: [],
+            emptyMap: {},
+            tildeLiteral: '~',
+            note: 'Say "a: b" done',
+          },
+        },
+      ],
+      edges: [],
+    };
+    const yaml = playbookToYaml(complexDag);
+    const decoded = yamlToPlaybook(yaml);
+    expect(decoded.nodes[0].label).toBe('Say "a: b" done');
+    expect(decoded.nodes[0].config?.routes).toEqual([]);
+    expect(decoded.nodes[0].config?.emptyMap).toEqual({});
+    expect(decoded.nodes[0].config?.tildeLiteral).toBe('~');
+
+    // Multiline YAML block scalar
+    const blockYaml = `
+schemaVersion: 1
+nodes:
+  - id: n1
+    type: llm
+    label: Block
+    position:
+      x: 0
+      y: 0
+    config:
+      prompt: |
+        Line one
+        Line two
+edges: []
+`;
+    const blockDecoded = yamlToPlaybook(blockYaml);
+    expect(String(blockDecoded.nodes[0].config?.prompt)).toContain('Line one');
+    expect(String(blockDecoded.nodes[0].config?.prompt)).toContain('Line two');
+
+    // Reject malformed YAML instead of silent truncation
+    expect(() => yamlToPlaybook('nodes: [1, 2\n')).toThrow();
+    // Reject non-numeric coordinates instead of producing NaN
+    expect(() =>
+      yamlToPlaybook(
+        'schemaVersion: 1\nnodes:\n  - id: n1\n    position:\n      x: bad\n      y: 0\n',
+      ),
+    ).toThrow();
+    // Reject null node elements
+    expect(() => yamlToPlaybook('schemaVersion: 1\nnodes:\n  - null\n')).toThrow();
+  });
+
+  it('inserts nodes without mutating NODE_CATALOG, syncs YAML on bot switch, and allows failed Replay', () => {
+    const catalogSnapshot = JSON.stringify(NODE_CATALOG);
     const onChange = vi.fn();
     const onReplay = vi.fn();
     const onGenerate = vi.fn();
@@ -68,8 +132,8 @@ describe('DagEditor & yamlCodec', () => {
     const runDetail: BotRunDetail = {
       run: {
         id: 'run-1',
-        botId: 'bot-1',
-        status: 'completed',
+        botId: 'bot-a',
+        status: 'failed',
         triggerKind: 'manual',
         hopCount: 0,
         taintedFromExternal: false,
@@ -90,16 +154,19 @@ describe('DagEditor & yamlCodec', () => {
           runId: 'run-1',
           nodeId: 'n_llm',
           attempt: 1,
-          status: 'completed',
+          status: 'failed',
           startedAt: 1012,
           durationMs: 140,
           tokensUsed: 30,
+          error: 'rate limit',
+          input: { text: 'hello' },
         },
       ],
     };
 
-    render(
+    const { rerender } = render(
       <DagEditor
+        botId="bot-a"
         dag={SAMPLE_DAG}
         onChange={onChange}
         runDetail={runDetail}
@@ -111,11 +178,12 @@ describe('DagEditor & yamlCodec', () => {
       />,
     );
 
-    // Insert node via palette click
-    fireEvent.click(screen.getByRole('button', { name: /大模型步骤|LLM Step/i }));
+    // Insert node via palette click without mutating NODE_CATALOG
+    fireEvent.click(screen.getByRole('button', { name: /路由分流|Router/i }));
     expect(onChange).toHaveBeenCalled();
     const inserted = onChange.mock.calls[0][0] as PlaybookDAG;
     expect(inserted.nodes.length).toBe(3);
+    expect(JSON.stringify(NODE_CATALOG)).toBe(catalogSnapshot);
 
     // NL-to-DAG toolbar trigger
     const nlInput = screen.getByPlaceholderText(/Bot 流程|workflow/i);
@@ -127,11 +195,41 @@ describe('DagEditor & yamlCodec', () => {
     fireEvent.click(screen.getByRole('button', { name: /1 issues|1 个校验问题/ }));
     expect(screen.getByText(/Prompt check failed/)).toBeTruthy();
 
-    // Switch to YAML mode
+    // Switch to YAML mode on Bot A, then switch botId to Bot B -> yamlDraft must sync to Bot B
     fireEvent.click(screen.getByRole('button', { name: /YAML/ }));
-    expect(screen.getByLabelText(/YAML/)).toBeTruthy();
+    const yamlArea = screen.getByLabelText(/YAML/) as HTMLTextAreaElement;
+    expect(yamlArea.value).toContain('n_llm');
 
-    // Render BotFlowNode directly in ReactFlowProvider to verify X-Ray status and replay callback
+    const botBDag: PlaybookDAG = {
+      schemaVersion: 1,
+      nodes: [{ id: 'bot_b_trigger', type: 'trigger', label: 'Bot B', position: { x: 0, y: 0 } }],
+      edges: [],
+    };
+    rerender(<DagEditor botId="bot-b" dag={botBDag} onChange={onChange} />);
+    expect((screen.getByLabelText(/YAML/) as HTMLTextAreaElement).value).toContain('bot_b_trigger');
+    expect((screen.getByLabelText(/YAML/) as HTMLTextAreaElement).value).not.toContain('n_llm');
+
+    // NodeInspector shows X-Ray checkpoint details and Router routes JSON editor
+    const onChangeNode = vi.fn();
+    render(
+      <NodeInspector
+        node={{
+          id: 'n_router',
+          type: 'router',
+          label: 'Route',
+          position: { x: 0, y: 0 },
+          config: { mode: 'expr', defaultPort: 'other', routes: [] },
+        }}
+        allNodes={SAMPLE_DAG.nodes}
+        checkpoint={runDetail.checkpoints[1]}
+        onChangeNode={onChangeNode}
+        onDeleteNode={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('xray-checkpoint-detail').textContent).toContain('rate limit');
+    expect(screen.getByLabelText(/Routes|路由规则/i)).toBeTruthy();
+
+    // Render BotFlowNode with failed checkpoint -> Replay button must work on failed steps too
     render(
       <ReactFlowProvider>
         <BotFlowNode
@@ -156,7 +254,7 @@ describe('DagEditor & yamlCodec', () => {
       </ReactFlowProvider>,
     );
     expect(screen.getByText('140ms')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Replay|重放/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Replay|从此处重放/i }));
     expect(onReplay).toHaveBeenCalledWith('n_llm');
   });
 });

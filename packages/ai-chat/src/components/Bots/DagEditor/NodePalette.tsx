@@ -1,4 +1,4 @@
-import { t } from '@nomi-ai/ui';
+import { t, useLocale } from '@nomi-ai/ui';
 import React, { useMemo, useState } from 'react';
 
 import styles from './NodePalette.module.css';
@@ -16,6 +16,7 @@ export const DND_NODE_MIME = 'application/x-nomi-bot-node';
 export const NodePalette: React.FC<{
   onInsertNode: (type: DagNodeType) => void;
 }> = ({ onInsertNode }) => {
+  useLocale();
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -33,6 +34,7 @@ export const NodePalette: React.FC<{
     <aside className={styles.palette} aria-label={t('ui.bots.node-palette')}>
       <input
         type="search"
+        aria-label={t('ui.bots.search-nodes')}
         className={styles.search}
         placeholder={t('ui.bots.search-nodes')}
         value={query}

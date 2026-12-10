@@ -240,6 +240,9 @@ importers:
       unified:
         specifier: ^11
         version: 11.0.5
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@nomi-ai/character-contract':
         specifier: workspace:*

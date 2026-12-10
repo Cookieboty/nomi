@@ -1,4 +1,4 @@
-import { t } from '@nomi-ai/ui';
+import { t, useLocale } from '@nomi-ai/ui';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import React from 'react';
 
@@ -36,6 +36,7 @@ function sourcePortsForNode(nodeType: string, config?: Record<string, unknown>):
 }
 
 export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
+  useLocale();
   const nd = data as BotFlowNodeData;
   const cat = nodeCategoryOf(nd.nodeType);
   const headerClass =
@@ -99,18 +100,21 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
               {t('ui.bots.hitl-review')}
             </button>
           )}
-          {cp.status === 'completed' && nd.onReplayFromStep && (
-            <button
-              type="button"
-              className={styles.replayBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                nd.onReplayFromStep?.(id);
-              }}
-            >
-              {t('ui.bots.replay-step')}
-            </button>
-          )}
+          {(cp.status === 'completed' ||
+            cp.status === 'failed' ||
+            cp.status === 'waiting_approval') &&
+            nd.onReplayFromStep && (
+              <button
+                type="button"
+                className={styles.replayBtn}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  nd.onReplayFromStep?.(id);
+                }}
+              >
+                {t('ui.bots.replay-step')}
+              </button>
+            )}
         </div>
       )}
 

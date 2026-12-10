@@ -30,6 +30,10 @@
   border-color: var(--cd-facet-border);
 }
 
+.quickCard:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .quickCard[aria-current='page'] {
   background: var(--cd-color-accent-soft);
   border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, transparent);

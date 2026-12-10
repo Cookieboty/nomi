@@ -1,4 +1,4 @@
-import { t } from '@nomi-ai/ui';
+import { t, useLocale } from '@nomi-ai/ui';
 import {
   Background,
   Controls,
@@ -15,7 +15,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { BotFlowNode, type BotFlowNodeData } from './BotFlowNode';
 import styles from './DagEditor.module.css';
@@ -27,6 +27,7 @@ import {
   type DAGNode,
   type DAGEdge,
   type DagNodeType,
+  type NodePosition,
   type PlaybookDAG,
   type ValidationIssue,
 } from './types';
@@ -36,8 +37,13 @@ const nodeTypes: NodeTypes = {
   botNode: BotFlowNode,
 };
 
+const EMPTY_ISSUES: ValidationIssue[] = [];
+
 function toFlowNodes(
   dag: PlaybookDAG,
+  selectedNodeId: string | null,
+  dragPos: Record<string, NodePosition>,
+  measuredMap: Record<string, Node['measured']>,
   runDetail?: BotRunDetail | null,
   issues?: ValidationIssue[],
   onReplayFromStep?: (nodeId: string) => void,
@@ -48,7 +54,9 @@ function toFlowNodes(
   return dag.nodes.map((n) => ({
     id: n.id,
     type: 'botNode',
-    position: n.position ?? { x: 80, y: 120 },
+    selected: n.id === selectedNodeId,
+    measured: measuredMap[n.id],
+    position: dragPos[n.id] ?? n.position ?? { x: 80, y: 120 },
     data: {
       label: n.label,
       nodeType: n.type,
@@ -73,6 +81,7 @@ function toFlowEdges(dag: PlaybookDAG): Edge[] {
 }
 
 export interface DagEditorProps {
+  botId?: string;
   dag: PlaybookDAG;
   onChange: (next: PlaybookDAG) => void;
   validationIssues?: ValidationIssue[];
@@ -82,37 +91,77 @@ export interface DagEditorProps {
   onGenerateFromPrompt?: (prompt: string) => Promise<void> | void;
   onReplayFromStep?: (nodeId: string) => void;
   onOpenHITL?: () => void;
+  onExitXRay?: () => void;
 }
 
 const DagCanvasInner: React.FC<DagEditorProps> = ({
+  botId = '',
   dag,
   onChange,
-  validationIssues = [],
+  validationIssues = EMPTY_ISSUES,
   runDetail = null,
   onSave,
   onTestRun,
   onGenerateFromPrompt,
   onReplayFromStep,
   onOpenHITL,
+  onExitXRay,
 }) => {
+  useLocale();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [dragPos, setDragPos] = useState<Record<string, NodePosition>>({});
   const [viewMode, setViewMode] = useState<'canvas' | 'yaml'>('canvas');
   const [yamlDraft, setYamlDraft] = useState<string>(() => playbookToYaml(dag));
   const [yamlError, setYamlError] = useState<string>('');
   const [nlPrompt, setNlPrompt] = useState('');
   const [showIssues, setShowIssues] = useState(false);
 
+  const measuredRef = useRef<Record<string, Node['measured']>>({});
+  const dagRef = useRef(dag);
+  dagRef.current = dag;
+
+  const dagSig = useMemo(() => JSON.stringify(dag), [dag]);
+
+  // Clear selection/drag state when switching Bots.
+  useEffect(() => {
+    setSelectedNodeId(null);
+    setDragPos({});
+    setShowIssues(false);
+  }, [botId]);
+
+  // Sync YAML draft whenever switching bots or receiving external DAG changes (auto-layout, NL compile).
+  useEffect(() => {
+    setYamlDraft(playbookToYaml(dagRef.current));
+    setYamlError('');
+  }, [botId, dagSig]);
+
   const { screenToFlowPosition } = useReactFlow();
 
   const flowNodes = useMemo(
-    () => toFlowNodes(dag, runDetail, validationIssues, onReplayFromStep, onOpenHITL),
-    [dag, runDetail, validationIssues, onReplayFromStep, onOpenHITL],
+    () =>
+      toFlowNodes(
+        dag,
+        selectedNodeId,
+        dragPos,
+        measuredRef.current,
+        runDetail,
+        validationIssues,
+        onReplayFromStep,
+        onOpenHITL,
+      ),
+    [dag, selectedNodeId, dragPos, runDetail, validationIssues, onReplayFromStep, onOpenHITL],
   );
   const flowEdges = useMemo(() => toFlowEdges(dag), [dag]);
 
   const selectedNode = useMemo(
     () => dag.nodes.find((n) => n.id === selectedNodeId) ?? null,
     [dag.nodes, selectedNodeId],
+  );
+
+  const selectedCheckpoint = useMemo(
+    () =>
+      selectedNode ? runDetail?.checkpoints.find((c) => c.nodeId === selectedNode.id) : undefined,
+    [runDetail, selectedNode],
   );
 
   const errorIssues = useMemo(
@@ -122,9 +171,51 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
 
   const handleNodesChange: OnNodesChange<Node<BotFlowNodeData>> = useCallback(
     (changes) => {
+      const list = changes.toArray();
+      let hasStructural = false;
+      let nextSelected: string | null | undefined;
+      const draggingUpdates: Record<string, NodePosition> = {};
+      const clearedDragIds: string[] = [];
+
+      for (const c of list) {
+        if (c.type === 'dimensions' && c.dimensions) {
+          measuredRef.current[c.id] = c.dimensions;
+        } else if (c.type === 'select') {
+          if (c.selected) {
+            nextSelected = c.id;
+          } else if (nextSelected === undefined && c.id === selectedNodeId) {
+            nextSelected = null;
+          }
+        } else if (c.type === 'position') {
+          if (c.dragging && c.position) {
+            draggingUpdates[c.id] = c.position;
+          } else {
+            clearedDragIds.push(c.id);
+            hasStructural = true;
+          }
+        } else if (c.type === 'add' || c.type === 'remove' || c.type === 'replace') {
+          hasStructural = true;
+        }
+      }
+
+      if (nextSelected !== undefined && nextSelected !== selectedNodeId) {
+        setSelectedNodeId(nextSelected);
+      }
+
+      if (Object.keys(draggingUpdates).length > 0 || clearedDragIds.length > 0) {
+        setDragPos((prev) => {
+          const next = { ...prev, ...draggingUpdates };
+          for (const cid of clearedDragIds) delete next[cid];
+          return next;
+        });
+      }
+
+      if (!hasStructural) return;
+
+      const curDag = dagRef.current;
       const nextFlow = changes.applyTo(flowNodes);
       const nextDagNodes: DAGNode[] = nextFlow.map((fn) => {
-        const orig = dag.nodes.find((d) => d.id === fn.id);
+        const orig = curDag.nodes.find((d) => d.id === fn.id);
         return {
           id: fn.id,
           type: orig?.type ?? fn.data.nodeType,
@@ -133,25 +224,35 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
           ...(orig?.config ? { config: orig.config } : {}),
         };
       });
-      onChange({ ...dag, nodes: nextDagNodes });
+      onChange({ ...curDag, nodes: nextDagNodes });
     },
-    [dag, flowNodes, onChange],
+    [flowNodes, onChange, selectedNodeId],
   );
 
   const handleEdgesChange: OnEdgesChange<Edge> = useCallback(
     (changes) => {
+      const list = changes.toArray();
+      const structural = list.some(
+        (c) => c.type === 'add' || c.type === 'remove' || c.type === 'replace',
+      );
+      if (!structural) return;
+      const curDag = dagRef.current;
+      const origById = new Map(curDag.edges.map((e) => [e.id, e]));
       const nextFlow = changes.applyTo(flowEdges);
-      const nextEdges: DAGEdge[] = nextFlow.map((fe) => ({
-        id: fe.id,
-        source: fe.source,
-        ...(fe.sourceHandle ? { sourceHandle: fe.sourceHandle } : {}),
-        target: fe.target,
-        ...(fe.targetHandle ? { targetHandle: fe.targetHandle } : {}),
-        ...(typeof fe.label === 'string' && fe.label ? { label: fe.label } : {}),
-      }));
-      onChange({ ...dag, edges: nextEdges });
+      const nextEdges: DAGEdge[] = nextFlow.map((fe) => {
+        const orig = origById.get(fe.id);
+        return {
+          id: fe.id,
+          source: fe.source,
+          ...(fe.sourceHandle ? { sourceHandle: fe.sourceHandle } : {}),
+          target: fe.target,
+          ...(fe.targetHandle ? { targetHandle: fe.targetHandle } : {}),
+          ...(orig?.label ? { label: orig.label } : {}),
+        };
+      });
+      onChange({ ...curDag, edges: nextEdges });
     },
-    [dag, flowEdges, onChange],
+    [flowEdges, onChange],
   );
 
   const handleConnect = useCallback(
@@ -164,27 +265,34 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         target: conn.target,
         targetHandle: conn.targetHandle ?? undefined,
       };
+      const curDag = dagRef.current;
+      const origById = new Map(curDag.edges.map((e) => [e.id, e]));
       const merged = addEdge(newEdge, flowEdges);
       onChange({
-        ...dag,
-        edges: merged.map((fe) => ({
-          id: fe.id,
-          source: fe.source,
-          ...(fe.sourceHandle ? { sourceHandle: fe.sourceHandle } : {}),
-          target: fe.target,
-          ...(fe.targetHandle ? { targetHandle: fe.targetHandle } : {}),
-        })),
+        ...curDag,
+        edges: merged.map((fe) => {
+          const orig = origById.get(fe.id);
+          return {
+            id: fe.id,
+            source: fe.source,
+            ...(fe.sourceHandle ? { sourceHandle: fe.sourceHandle } : {}),
+            target: fe.target,
+            ...(fe.targetHandle ? { targetHandle: fe.targetHandle } : {}),
+            ...(orig?.label ? { label: orig.label } : {}),
+          };
+        }),
       });
     },
-    [dag, flowEdges, onChange],
+    [flowEdges, onChange],
   );
 
   const insertNodeAt = useCallback(
     (type: DagNodeType, position?: { x: number; y: number }) => {
+      const curDag = dagRef.current;
       const meta = NODE_CATALOG.find((c) => c.type === type);
-      let idx = dag.nodes.length + 1;
+      let idx = curDag.nodes.length + 1;
       let id = `n_${type}_${idx}`;
-      while (dag.nodes.some((n) => n.id === id)) {
+      while (curDag.nodes.some((n) => n.id === id)) {
         idx++;
         id = `n_${type}_${idx}`;
       }
@@ -193,15 +301,15 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         type,
         label: meta?.defaultLabel ?? type,
         position: position ?? {
-          x: 100 + (dag.nodes.length % 4) * 220,
-          y: 120 + Math.floor(dag.nodes.length / 4) * 110,
+          x: 100 + (curDag.nodes.length % 4) * 220,
+          y: 120 + Math.floor(curDag.nodes.length / 4) * 110,
         },
-        config: meta ? { ...meta.defaultConfig } : {},
+        config: meta ? structuredClone(meta.defaultConfig) : {},
       };
-      onChange({ ...dag, nodes: [...dag.nodes, nextNode] });
+      onChange({ ...curDag, nodes: [...curDag.nodes, nextNode] });
       setSelectedNodeId(id);
     },
-    [dag, onChange],
+    [onChange],
   );
 
   const handleDrop = useCallback(
@@ -239,6 +347,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
           <>
             <input
               type="text"
+              aria-label={t('ui.bots.nl-prompt-placeholder')}
               className={styles.nlInput}
               placeholder={t('ui.bots.nl-prompt-placeholder')}
               value={nlPrompt}
@@ -273,6 +382,12 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
             onClick={() => setShowIssues((v) => !v)}
           >
             {t('ui.bots.dag-issues', errorIssues.length)}
+          </button>
+        )}
+
+        {runDetail && onExitXRay && (
+          <button type="button" className={styles.btn} onClick={onExitXRay}>
+            {t('ui.bots.exit-xray')}
           </button>
         )}
 
@@ -359,6 +474,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
           <NodeInspector
             node={selectedNode}
             allNodes={dag.nodes}
+            checkpoint={selectedCheckpoint}
             onChangeNode={(updated) =>
               onChange({
                 ...dag,

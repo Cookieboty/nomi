@@ -1,14 +1,16 @@
-import { t } from '@nomi-ai/ui';
-import React, { useCallback, useMemo, useState } from 'react';
+import { createLogger, t } from '@nomi-ai/ui';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { hasTransport } from '../../services/api';
+import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
+import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { api, hasTransport } from '../../services/api';
 import { lazyComponent } from '../lazyPanels';
 import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
 
 import styles from './Bots.module.css';
-import { useBotsData } from './useBotsData';
 
+const log = createLogger('bots-host');
 const BotsPage = lazyComponent(() => import('./BotsPage').then((m) => m.BotsPage));
 
 export const BotsNav: React.FC<{
@@ -29,18 +31,53 @@ export const BotsNav: React.FC<{
   />
 );
 
+function usePendingInboxCount(enabled: boolean): number {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (!enabled || !hasTransport()) return;
+    let alive = true;
+    const refresh = () => {
+      void api.bots
+        .listInbox({ status: 'pending' })
+        .then((items) => {
+          if (alive) setCount(items.length);
+        })
+        .catch((err: unknown) => {
+          log.warn('listInbox badge refresh failed', err);
+        });
+    };
+    const timer = setTimeout(refresh, 0);
+    const unsub = api.on('bots.inboxChanged', refresh);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      unsub();
+    };
+  }, [enabled]);
+
+  return count;
+}
+
 export function useBotsHost(collapsed: boolean) {
   const available = hasTransport();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const data = useBotsData(available);
-  const inboxCount = data.inbox.length;
+  const inboxCount = usePendingInboxCount(available);
 
   const show = useCallback(() => {
     setOpen(true);
     setMounted(true);
   }, []);
   const close = useCallback(() => setOpen(false), []);
+
+  const first = useAiChatSelector(selectFirstMessageId);
+  const tabId = useHarnessTabs().state?.activeTabId;
+  const last = useRef({ first, tabId });
+  useEffect(() => {
+    if (last.current.first !== first || last.current.tabId !== tabId) setOpen(false);
+    last.current = { first, tabId };
+  }, [first, tabId]);
 
   const nav = useMemo(
     () =>
