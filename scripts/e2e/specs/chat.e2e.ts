@@ -9,7 +9,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   beforeAll(async () => {
     e = await E2E.launch(() => ({ NOMI_MOCK_GROK_COMMANDS: '1' }));
     await e.openGrok();
-    await e.setPermission(/^自动/);
+    await e.setPermission('auto');
   });
   afterEach(async (ctx) => {
     if (ctx.task.result?.state === 'fail') await e?.dump(`chat-${ctx.task.name}`);
@@ -20,7 +20,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
 
   it('sends a message and renders the streamed reply', async () => {
     await e.send('[e2e:stream] 你好，介绍一下这个项目');
-    const reply = e.panel().getByText(/【Mock Grok】acp new/);
+    const reply = e.panel().getByText(/【Mock Grok】acp (new|resumed)/);
     // 流式：回复先出现、还没写完时轮次仍在进行
     await expect(reply).toBeVisible();
     await expect(e.page.getByRole('button', { name: '停止生成' })).toBeVisible();
@@ -28,7 +28,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
     await e.waitIdle();
     const full = e
       .panel()
-      .getByText('【Mock Grok】acp new nokey: [e2e:stream] 你好，介绍一下这个项目');
+      .getByText(/【Mock Grok】acp (new|resumed) nokey: \[e2e:stream\] 你好，介绍一下这个项目/);
     await expect(full).toBeVisible();
     expect(partial).toBeLessThan((await full.innerText()).length);
     // 后端确实走了 ACP：session/new + session/prompt
@@ -77,7 +77,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   it('switches permission modes and forwards them to the CLI', async () => {
     expect(e.acpRequests('session/new').at(-1)?.params._meta).toMatchObject({ autoMode: true });
     const before = e.acpRequests().length;
-    await e.setPermission(/^计划/);
+    await e.setPermission('plan');
     await expect(e.page.getByRole('button', { name: /^权限模式：计划/ })).toBeVisible();
     // 离开自动档要清掉会话启动时的 _meta，下一次发送时先恢复会话，再设置计划档。
     await e.send('切换到计划档后继续对话');
@@ -93,7 +93,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
     expect(requests[load].params._meta).toBeUndefined();
     expect(setPlan).toBeGreaterThan(load);
     expect(prompt).toBeGreaterThan(setPlan);
-    await e.setPermission(/^默认/);
+    await e.setPermission('manual');
     await expect(e.page.getByRole('button', { name: /^权限模式：默认/ })).toBeVisible();
     await expect
       .poll(() => e.acpRequests('session/set_mode').at(-1)?.params.modeId)
