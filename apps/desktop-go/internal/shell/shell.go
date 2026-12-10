@@ -92,6 +92,7 @@ type FileFilter struct {
 // Dialogs：原生文件与目录选择对话框能力
 type Dialogs interface {
 	PickDirectory(title, buttonLabel, defaultPath string, createDirectory bool) (string, error)
+	PickDirectories(title, buttonLabel, defaultPath string, createDirectory bool) ([]string, error)
 	PickFiles(title string, filters []FileFilter) ([]string, error)
 	SaveFile(title, defaultPath string, filters []FileFilter) (string, error)
 }

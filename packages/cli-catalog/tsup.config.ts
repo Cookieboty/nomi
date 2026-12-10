@@ -14,5 +14,6 @@ export default createTsup({
     'kimi/manifest': 'src/kimi/manifest.ts',
     'minimax/manifest': 'src/minimax/manifest.ts',
     'antigravity/manifest': 'src/antigravity/manifest.ts',
+    'cursor/manifest': 'src/cursor/manifest.ts',
   },
 });

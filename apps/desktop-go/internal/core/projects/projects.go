@@ -30,8 +30,18 @@ type Project struct {
 	Name      string   `json:"name"`
 	Primary   string   `json:"primary"`
 	Folders   []string `json:"folders"`
+	Color     string   `json:"color,omitempty"`
 	CreatedAt int64    `json:"createdAt"`
 	UpdatedAt int64    `json:"updatedAt"`
+}
+
+// ValidColor：项目自定义显示颜色允许的语义色键（"" 表示默认无自定义颜色）
+func ValidColor(c string) bool {
+	switch c {
+	case "", "blue", "purple", "green", "amber", "rose", "teal", "orange", "slate":
+		return true
+	}
+	return false
 }
 
 // View：给视图的项目（Missing = 此刻不能用的文件夹）
@@ -358,12 +368,20 @@ func defaultName(primary, name string) string {
 
 // Create：新建
 func (s *Store) Create(name, primary string, folders []string) (View, error) {
+	return s.CreateWithColor(name, primary, folders, "")
+}
+
+// CreateWithColor：新建（带可选自定义显示颜色）
+func (s *Store) CreateWithColor(name, primary string, folders []string, color string) (View, error) {
+	if !ValidColor(color) {
+		color = ""
+	}
 	prim, rest, err := s.normalize(primary, folders)
 	if err != nil {
 		return View{}, err
 	}
 	now := s.d.Now()
-	p := Project{ID: newID(), Name: defaultName(prim, name), Primary: prim, Folders: rest, CreatedAt: now, UpdatedAt: now}
+	p := Project{ID: newID(), Name: defaultName(prim, name), Primary: prim, Folders: rest, Color: color, CreatedAt: now, UpdatedAt: now}
 	s.mu.Lock()
 	s.list = append(s.list, p)
 	err = s.saveLocked()
@@ -380,6 +398,11 @@ func (s *Store) Create(name, primary string, folders []string) (View, error) {
 
 // Update：给了哪项改哪项（nil = 不改）；folders 是完整的新列表（不含 primary）
 func (s *Store) Update(id string, name, primary *string, folders []string, foldersSet bool) (View, error) {
+	return s.UpdateWithColor(id, name, primary, folders, foldersSet, nil)
+}
+
+// UpdateWithColor：编辑项目（含可选颜色，nil = 不改，"" = 清除自定义颜色；改颜色不重启标签）
+func (s *Store) UpdateWithColor(id string, name, primary *string, folders []string, foldersSet bool, color *string) (View, error) {
 	cur, ok := s.Get(id)
 	if !ok {
 		return View{}, ErrNotFound
@@ -387,6 +410,9 @@ func (s *Store) Update(id string, name, primary *string, folders []string, folde
 	next := cur
 	if name != nil {
 		next.Name = defaultName(cur.Primary, *name)
+	}
+	if color != nil && ValidColor(*color) {
+		next.Color = *color
 	}
 	prim := cur.Primary
 	if primary != nil {

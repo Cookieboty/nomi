@@ -536,3 +536,47 @@ func TestRegistryConcurrentGetStateSingleflightAndCloseSafety(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryStateRefreshesAttachmentCapabilityFromBridges(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	s := convstore.New(t.TempDir())
+	if _, err := s.Put(json.RawMessage(`{"id":"c_codex_legacy","name":"codex","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := New(s, nil)
+	t.Cleanup(r.Close)
+	r.Register("codex", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  stubRuntime{},
+			Identity: cr.NativeIdentity{DriverID: "codex", Transport: "app-server", DriverVersion: "1", ResumeProtocol: "none", Executable: "codex", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if err := r.Adopt("c_codex_legacy", "codex", true); err != nil {
+		t.Fatal(err)
+	}
+	r.SetBridgesLookup(func(backend, _ string) *cr.CapabilityBridges {
+		if backend != "codex" {
+			return nil
+		}
+		return &cr.CapabilityBridges{
+			Computer:    cr.BridgeState{Status: "unsupported"},
+			MCP:         cr.BridgeState{Status: "unsupported"},
+			Persona:     cr.BridgeState{Status: "degraded"},
+			Memory:      cr.BridgeState{Status: "degraded"},
+			Knowledge:   cr.BridgeState{Status: "unsupported"},
+			Skills:      cr.BridgeState{Status: "unsupported"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "codex localImage"},
+		}
+	})
+
+	st, err := r.State("c_codex_legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Capabilities.Attachments || st.Capabilities.Bridges == nil || st.Capabilities.Bridges.Attachments.Status != "bridged" {
+		t.Fatalf("expected Registry.State to refresh Attachments=true from Bridges, got %+v", st.Capabilities)
+	}
+}

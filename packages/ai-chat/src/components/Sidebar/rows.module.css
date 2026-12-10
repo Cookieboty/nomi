@@ -57,16 +57,29 @@
 /* 「已置顶」分区行上的项目名角标：轻量、不抢标题 */
 .threadProjectBadge {
   flex: none;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
   padding: 0 6px;
   border-radius: var(--cd-radius-full);
-  background: var(--cd-color-nav-bg);
+  background: color-mix(in srgb, var(--cd-color-text) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cd-color-border) 65%, transparent);
   color: var(--cd-color-text-subtle);
   font-size: var(--cd-font-size-xs);
   line-height: 18px;
+}
+.threadProjectDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.threadProjectName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .threadLiveBadge {
   display: inline-flex;
@@ -122,7 +135,7 @@
 /* 已停止：灰色小字，与「完成」的绿点分开 */
 .threadLiveBadge[data-kind='stopped'] .threadLiveIcon {
   padding: 0 6px;
-  background: var(--cd-color-nav-bg);
+  background: color-mix(in srgb, var(--cd-color-text) 7%, transparent);
   color: var(--cd-color-text-muted);
 }
 /* 未读：高对比度实心圆点（带一圈浅底光环） */

@@ -2,7 +2,7 @@
 # 列：状态(IMPL=已注册处理器 / STUB=procs.Install 补的 UNAVAILABLE 桩)  kind  过程名。
 # 规则：STUB 集合只减不增（shrink-only）；新增契约过程必须在 Go 端实现，禁止新增桩。
 # 更新：go test ./internal/procs/ -run TestCapabilityMatrix -update
-# 合计 585：已实现 585，桩 0。
+# 合计 595：已实现 595，桩 0。
 
 [agents] 已实现 3 / 桩 0
 IMPL	mutation	agents.scan
@@ -226,7 +226,7 @@ IMPL	query	diagnostics.get
 IMPL	mutation	diagnostics.openFolder
 IMPL	mutation	diagnostics.set
 
-[ext] 已实现 25 / 桩 0
+[ext] 已实现 26 / 桩 0
 IMPL	mutation	ext.mcpAuthorize
 IMPL	mutation	ext.mcpClearAuthorization
 IMPL	mutation	ext.mcpConnect
@@ -234,6 +234,7 @@ IMPL	mutation	ext.mcpDisconnect
 IMPL	mutation	ext.mcpImport
 IMPL	query	ext.mcpList
 IMPL	mutation	ext.mcpRemove
+IMPL	mutation	ext.mcpSetTrustBatch
 IMPL	mutation	ext.mcpToggle
 IMPL	mutation	ext.mcpUpsert
 IMPL	mutation	ext.migrateImport
@@ -292,7 +293,7 @@ IMPL	query	gateway.terminalState
 IMPL	mutation	gateway.testBalance
 IMPL	mutation	gateway.upsertProvider
 
-[harness] 已实现 74 / 桩 0
+[harness] 已实现 75 / 桩 0
 IMPL	mutation	harness.geminiTrustFolder
 IMPL	query	harness.gitBranch
 IMPL	query	harness.gitBranches
@@ -318,6 +319,7 @@ IMPL	query	harness.modelCatalog
 IMPL	mutation	harness.openTerminal
 IMPL	mutation	harness.permissionDefaults
 IMPL	mutation	harness.pickDir
+IMPL	mutation	harness.pickDirs
 IMPL	mutation	harness.previewClose
 IMPL	mutation	harness.previewExternal
 IMPL	query	harness.previewListDirectory
@@ -497,10 +499,18 @@ IMPL	mutation	onboarding.setProfile
 IMPL	query	persona.get
 IMPL	query	persona.systemPrompt
 
-[project] 已实现 4 / 桩 0
+[project] 已实现 12 / 桩 0
 IMPL	mutation	project.create
 IMPL	query	project.list
 IMPL	mutation	project.remove
+IMPL	mutation	project.ruleDelete
+IMPL	query	project.ruleRead
+IMPL	mutation	project.ruleWrite
+IMPL	query	project.rulesList
+IMPL	mutation	project.skillDelete
+IMPL	query	project.skillRead
+IMPL	mutation	project.skillSave
+IMPL	query	project.skillsList
 IMPL	mutation	project.update
 
 [providerLink] 已实现 4 / 桩 0

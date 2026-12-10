@@ -14795,6 +14795,20 @@ type ExtMcpRemoveInput struct {
 	Id string `json:"id"`
 }
 
+// ExtMcpSetTrustBatchInputTrust 枚举：ask | read-auto | auto
+type ExtMcpSetTrustBatchInputTrust = string
+
+const (
+	ExtMcpSetTrustBatchInputTrustAsk      ExtMcpSetTrustBatchInputTrust = "ask"
+	ExtMcpSetTrustBatchInputTrustReadAuto ExtMcpSetTrustBatchInputTrust = "read-auto"
+	ExtMcpSetTrustBatchInputTrustAuto     ExtMcpSetTrustBatchInputTrust = "auto"
+)
+
+type ExtMcpSetTrustBatchInput struct {
+	Ids   []string                      `json:"ids"`
+	Trust ExtMcpSetTrustBatchInputTrust `json:"trust"`
+}
+
 type ExtMcpToggleInput struct {
 	Id      string `json:"id"`
 	Enabled bool   `json:"enabled"`
@@ -28666,6 +28680,10 @@ func (x HarnessPermissionDefaultsOutput) MarshalJSON() ([]byte, error) {
 }
 
 type HarnessPickDirInput struct {
+	DefaultPath *string `json:"defaultPath,omitempty"`
+}
+
+type HarnessPickDirsInput struct {
 	DefaultPath *string `json:"defaultPath,omitempty"`
 }
 
@@ -42866,11 +42884,40 @@ func (x PersonaGetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// ProjectCreateInputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
+type ProjectCreateInputColor = string
+
+const (
+	ProjectCreateInputColorBlue   ProjectCreateInputColor = "blue"
+	ProjectCreateInputColorPurple ProjectCreateInputColor = "purple"
+	ProjectCreateInputColorGreen  ProjectCreateInputColor = "green"
+	ProjectCreateInputColorAmber  ProjectCreateInputColor = "amber"
+	ProjectCreateInputColorRose   ProjectCreateInputColor = "rose"
+	ProjectCreateInputColorTeal   ProjectCreateInputColor = "teal"
+	ProjectCreateInputColorOrange ProjectCreateInputColor = "orange"
+	ProjectCreateInputColorSlate  ProjectCreateInputColor = "slate"
+)
+
 type ProjectCreateInput struct {
-	Name    *string  `json:"name,omitempty"`
-	Primary string   `json:"primary"`
-	Folders []string `json:"folders,omitempty"`
+	Name    *string                  `json:"name,omitempty"`
+	Primary string                   `json:"primary"`
+	Folders []string                 `json:"folders,omitempty"`
+	Color   *ProjectCreateInputColor `json:"color,omitempty"`
 }
+
+// ProjectCreateOutputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
+type ProjectCreateOutputColor = string
+
+const (
+	ProjectCreateOutputColorBlue   ProjectCreateOutputColor = "blue"
+	ProjectCreateOutputColorPurple ProjectCreateOutputColor = "purple"
+	ProjectCreateOutputColorGreen  ProjectCreateOutputColor = "green"
+	ProjectCreateOutputColorAmber  ProjectCreateOutputColor = "amber"
+	ProjectCreateOutputColorRose   ProjectCreateOutputColor = "rose"
+	ProjectCreateOutputColorTeal   ProjectCreateOutputColor = "teal"
+	ProjectCreateOutputColorOrange ProjectCreateOutputColor = "orange"
+	ProjectCreateOutputColorSlate  ProjectCreateOutputColor = "slate"
+)
 
 type ProjectCreateOutput struct {
 	Id        string                     `json:"id"`
@@ -42878,6 +42925,7 @@ type ProjectCreateOutput struct {
 	Primary   string                     `json:"primary"`
 	Folders   []string                   `json:"folders"`
 	Missing   []string                   `json:"missing,omitempty"`
+	Color     *ProjectCreateOutputColor  `json:"color,omitempty"`
 	CreatedAt float64                    `json:"createdAt"`
 	UpdatedAt float64                    `json:"updatedAt"`
 	Extra     map[string]json.RawMessage `json:"-"`
@@ -42896,7 +42944,7 @@ func (x *ProjectCreateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "primary", "folders", "missing", "createdAt", "updatedAt":
+			case "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -42929,15 +42977,30 @@ func (x ProjectCreateOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// ProjectListOutputItemColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
+type ProjectListOutputItemColor = string
+
+const (
+	ProjectListOutputItemColorBlue   ProjectListOutputItemColor = "blue"
+	ProjectListOutputItemColorPurple ProjectListOutputItemColor = "purple"
+	ProjectListOutputItemColorGreen  ProjectListOutputItemColor = "green"
+	ProjectListOutputItemColorAmber  ProjectListOutputItemColor = "amber"
+	ProjectListOutputItemColorRose   ProjectListOutputItemColor = "rose"
+	ProjectListOutputItemColorTeal   ProjectListOutputItemColor = "teal"
+	ProjectListOutputItemColorOrange ProjectListOutputItemColor = "orange"
+	ProjectListOutputItemColorSlate  ProjectListOutputItemColor = "slate"
+)
+
 type ProjectListOutputItem struct {
-	Id        string                     `json:"id"`
-	Name      string                     `json:"name"`
-	Primary   string                     `json:"primary"`
-	Folders   []string                   `json:"folders"`
-	Missing   []string                   `json:"missing,omitempty"`
-	CreatedAt float64                    `json:"createdAt"`
-	UpdatedAt float64                    `json:"updatedAt"`
-	Extra     map[string]json.RawMessage `json:"-"`
+	Id        string                      `json:"id"`
+	Name      string                      `json:"name"`
+	Primary   string                      `json:"primary"`
+	Folders   []string                    `json:"folders"`
+	Missing   []string                    `json:"missing,omitempty"`
+	Color     *ProjectListOutputItemColor `json:"color,omitempty"`
+	CreatedAt float64                     `json:"createdAt"`
+	UpdatedAt float64                     `json:"updatedAt"`
+	Extra     map[string]json.RawMessage  `json:"-"`
 }
 
 func (x *ProjectListOutputItem) UnmarshalJSON(data []byte) error {
@@ -42953,7 +43016,7 @@ func (x *ProjectListOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "primary", "folders", "missing", "createdAt", "updatedAt":
+			case "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -42990,12 +43053,518 @@ type ProjectRemoveInput struct {
 	Id string `json:"id"`
 }
 
+type ProjectRuleDeleteInput struct {
+	ProjectId string `json:"projectId"`
+	Path      string `json:"path"`
+}
+
+type ProjectRuleDeleteOutput struct {
+	Ok bool `json:"ok"`
+}
+
+type ProjectRuleReadInput struct {
+	ProjectId string `json:"projectId"`
+	Path      string `json:"path"`
+}
+
+type ProjectRuleReadOutput struct {
+	Path    string                     `json:"path"`
+	Exists  bool                       `json:"exists"`
+	Content string                     `json:"content"`
+	Extra   map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectRuleReadOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectRuleReadOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "path", "exists", "content":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectRuleReadOutput(p)
+	return nil
+}
+
+func (x ProjectRuleReadOutput) MarshalJSON() ([]byte, error) {
+	type plain ProjectRuleReadOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ProjectRuleWriteInput struct {
+	ProjectId string `json:"projectId"`
+	Path      string `json:"path"`
+	Content   string `json:"content"`
+}
+
+type ProjectRuleWriteOutput struct {
+	Ok bool `json:"ok"`
+}
+
+type ProjectRulesListInput struct {
+	ProjectId string `json:"projectId"`
+}
+
+type ProjectRulesListOutputItem struct {
+	Path      string                     `json:"path"`
+	Exists    bool                       `json:"exists"`
+	Size      int64                      `json:"size"`
+	UpdatedAt *int64                     `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectRulesListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectRulesListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "path", "exists", "size", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectRulesListOutputItem(p)
+	return nil
+}
+
+func (x ProjectRulesListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain ProjectRulesListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ProjectSkillDeleteInputScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillDeleteInputScopeDir = string
+
+const (
+	ProjectSkillDeleteInputScopeDirAgentsSkills ProjectSkillDeleteInputScopeDir = ".agents/skills"
+	ProjectSkillDeleteInputScopeDirClaudeSkills ProjectSkillDeleteInputScopeDir = ".claude/skills"
+	ProjectSkillDeleteInputScopeDirGrokSkills   ProjectSkillDeleteInputScopeDir = ".grok/skills"
+)
+
+type ProjectSkillDeleteInput struct {
+	ProjectId string                          `json:"projectId"`
+	ScopeDir  ProjectSkillDeleteInputScopeDir `json:"scopeDir"`
+	Name      string                          `json:"name"`
+}
+
+type ProjectSkillDeleteOutput struct {
+	Ok bool `json:"ok"`
+}
+
+// ProjectSkillReadInputScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillReadInputScopeDir = string
+
+const (
+	ProjectSkillReadInputScopeDirAgentsSkills ProjectSkillReadInputScopeDir = ".agents/skills"
+	ProjectSkillReadInputScopeDirClaudeSkills ProjectSkillReadInputScopeDir = ".claude/skills"
+	ProjectSkillReadInputScopeDirGrokSkills   ProjectSkillReadInputScopeDir = ".grok/skills"
+)
+
+type ProjectSkillReadInput struct {
+	ProjectId string                        `json:"projectId"`
+	ScopeDir  ProjectSkillReadInputScopeDir `json:"scopeDir"`
+	Name      string                        `json:"name"`
+}
+
+// ProjectSkillReadOutputScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillReadOutputScopeDir = string
+
+const (
+	ProjectSkillReadOutputScopeDirAgentsSkills ProjectSkillReadOutputScopeDir = ".agents/skills"
+	ProjectSkillReadOutputScopeDirClaudeSkills ProjectSkillReadOutputScopeDir = ".claude/skills"
+	ProjectSkillReadOutputScopeDirGrokSkills   ProjectSkillReadOutputScopeDir = ".grok/skills"
+)
+
+type ProjectSkillReadOutputMeta struct {
+	Name        string                     `json:"name"`
+	Description string                     `json:"description"`
+	Version     *string                    `json:"version,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectSkillReadOutputMeta) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectSkillReadOutputMeta
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "description", "version":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectSkillReadOutputMeta(p)
+	return nil
+}
+
+func (x ProjectSkillReadOutputMeta) MarshalJSON() ([]byte, error) {
+	type plain ProjectSkillReadOutputMeta
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ProjectSkillReadOutput struct {
+	ScopeDir ProjectSkillReadOutputScopeDir `json:"scopeDir"`
+	Meta     ProjectSkillReadOutputMeta     `json:"meta"`
+	Body     string                         `json:"body"`
+	Files    []string                       `json:"files"`
+	Extra    map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *ProjectSkillReadOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectSkillReadOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "scopeDir", "meta", "body", "files":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectSkillReadOutput(p)
+	return nil
+}
+
+func (x ProjectSkillReadOutput) MarshalJSON() ([]byte, error) {
+	type plain ProjectSkillReadOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+// ProjectSkillSaveInputScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillSaveInputScopeDir = string
+
+const (
+	ProjectSkillSaveInputScopeDirAgentsSkills ProjectSkillSaveInputScopeDir = ".agents/skills"
+	ProjectSkillSaveInputScopeDirClaudeSkills ProjectSkillSaveInputScopeDir = ".claude/skills"
+	ProjectSkillSaveInputScopeDirGrokSkills   ProjectSkillSaveInputScopeDir = ".grok/skills"
+)
+
+type ProjectSkillSaveInputMeta struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	Version     *string `json:"version,omitempty"`
+}
+
+type ProjectSkillSaveInput struct {
+	ProjectId    string                        `json:"projectId"`
+	ScopeDir     ProjectSkillSaveInputScopeDir `json:"scopeDir"`
+	Meta         ProjectSkillSaveInputMeta     `json:"meta"`
+	Body         string                        `json:"body"`
+	OriginalName *string                       `json:"originalName,omitempty"`
+}
+
+// ProjectSkillSaveOutputScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillSaveOutputScopeDir = string
+
+const (
+	ProjectSkillSaveOutputScopeDirAgentsSkills ProjectSkillSaveOutputScopeDir = ".agents/skills"
+	ProjectSkillSaveOutputScopeDirClaudeSkills ProjectSkillSaveOutputScopeDir = ".claude/skills"
+	ProjectSkillSaveOutputScopeDirGrokSkills   ProjectSkillSaveOutputScopeDir = ".grok/skills"
+)
+
+type ProjectSkillSaveOutputMeta struct {
+	Name        string                     `json:"name"`
+	Description string                     `json:"description"`
+	Version     *string                    `json:"version,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ProjectSkillSaveOutputMeta) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectSkillSaveOutputMeta
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "name", "description", "version":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectSkillSaveOutputMeta(p)
+	return nil
+}
+
+func (x ProjectSkillSaveOutputMeta) MarshalJSON() ([]byte, error) {
+	type plain ProjectSkillSaveOutputMeta
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ProjectSkillSaveOutput struct {
+	ScopeDir ProjectSkillSaveOutputScopeDir `json:"scopeDir"`
+	Meta     ProjectSkillSaveOutputMeta     `json:"meta"`
+	Extra    map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *ProjectSkillSaveOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectSkillSaveOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "scopeDir", "meta":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectSkillSaveOutput(p)
+	return nil
+}
+
+func (x ProjectSkillSaveOutput) MarshalJSON() ([]byte, error) {
+	type plain ProjectSkillSaveOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ProjectSkillsListInput struct {
+	ProjectId string `json:"projectId"`
+}
+
+// ProjectSkillsListOutputItemScopeDir 枚举：.agents/skills | .claude/skills | .grok/skills
+type ProjectSkillsListOutputItemScopeDir = string
+
+const (
+	ProjectSkillsListOutputItemScopeDirAgentsSkills ProjectSkillsListOutputItemScopeDir = ".agents/skills"
+	ProjectSkillsListOutputItemScopeDirClaudeSkills ProjectSkillsListOutputItemScopeDir = ".claude/skills"
+	ProjectSkillsListOutputItemScopeDirGrokSkills   ProjectSkillsListOutputItemScopeDir = ".grok/skills"
+)
+
+type ProjectSkillsListOutputItem struct {
+	ScopeDir    ProjectSkillsListOutputItemScopeDir `json:"scopeDir"`
+	Name        string                              `json:"name"`
+	Description string                              `json:"description"`
+	Version     *string                             `json:"version,omitempty"`
+	Path        string                              `json:"path"`
+	FileCount   int64                               `json:"fileCount"`
+	Extra       map[string]json.RawMessage          `json:"-"`
+}
+
+func (x *ProjectSkillsListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ProjectSkillsListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "scopeDir", "name", "description", "version", "path", "fileCount":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ProjectSkillsListOutputItem(p)
+	return nil
+}
+
+func (x ProjectSkillsListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain ProjectSkillsListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type ProjectUpdateInput struct {
 	Id      string   `json:"id"`
 	Name    *string  `json:"name,omitempty"`
 	Primary *string  `json:"primary,omitempty"`
 	Folders []string `json:"folders,omitempty"`
+	Color   *string  `json:"color,omitempty"`
 }
+
+// ProjectUpdateOutputColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
+type ProjectUpdateOutputColor = string
+
+const (
+	ProjectUpdateOutputColorBlue   ProjectUpdateOutputColor = "blue"
+	ProjectUpdateOutputColorPurple ProjectUpdateOutputColor = "purple"
+	ProjectUpdateOutputColorGreen  ProjectUpdateOutputColor = "green"
+	ProjectUpdateOutputColorAmber  ProjectUpdateOutputColor = "amber"
+	ProjectUpdateOutputColorRose   ProjectUpdateOutputColor = "rose"
+	ProjectUpdateOutputColorTeal   ProjectUpdateOutputColor = "teal"
+	ProjectUpdateOutputColorOrange ProjectUpdateOutputColor = "orange"
+	ProjectUpdateOutputColorSlate  ProjectUpdateOutputColor = "slate"
+)
 
 type ProjectUpdateOutput struct {
 	Id        string                     `json:"id"`
@@ -43003,6 +43572,7 @@ type ProjectUpdateOutput struct {
 	Primary   string                     `json:"primary"`
 	Folders   []string                   `json:"folders"`
 	Missing   []string                   `json:"missing,omitempty"`
+	Color     *ProjectUpdateOutputColor  `json:"color,omitempty"`
 	CreatedAt float64                    `json:"createdAt"`
 	UpdatedAt float64                    `json:"updatedAt"`
 	Extra     map[string]json.RawMessage `json:"-"`
@@ -43021,7 +43591,7 @@ func (x *ProjectUpdateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "primary", "folders", "missing", "createdAt", "updatedAt":
+			case "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -64459,15 +65029,30 @@ func (x EventPersonaChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// EventProjectChangedItemColor 枚举：blue | purple | green | amber | rose | teal | orange | slate
+type EventProjectChangedItemColor = string
+
+const (
+	EventProjectChangedItemColorBlue   EventProjectChangedItemColor = "blue"
+	EventProjectChangedItemColorPurple EventProjectChangedItemColor = "purple"
+	EventProjectChangedItemColorGreen  EventProjectChangedItemColor = "green"
+	EventProjectChangedItemColorAmber  EventProjectChangedItemColor = "amber"
+	EventProjectChangedItemColorRose   EventProjectChangedItemColor = "rose"
+	EventProjectChangedItemColorTeal   EventProjectChangedItemColor = "teal"
+	EventProjectChangedItemColorOrange EventProjectChangedItemColor = "orange"
+	EventProjectChangedItemColorSlate  EventProjectChangedItemColor = "slate"
+)
+
 type EventProjectChangedItem struct {
-	Id        string                     `json:"id"`
-	Name      string                     `json:"name"`
-	Primary   string                     `json:"primary"`
-	Folders   []string                   `json:"folders"`
-	Missing   []string                   `json:"missing,omitempty"`
-	CreatedAt float64                    `json:"createdAt"`
-	UpdatedAt float64                    `json:"updatedAt"`
-	Extra     map[string]json.RawMessage `json:"-"`
+	Id        string                        `json:"id"`
+	Name      string                        `json:"name"`
+	Primary   string                        `json:"primary"`
+	Folders   []string                      `json:"folders"`
+	Missing   []string                      `json:"missing,omitempty"`
+	Color     *EventProjectChangedItemColor `json:"color,omitempty"`
+	CreatedAt float64                       `json:"createdAt"`
+	UpdatedAt float64                       `json:"updatedAt"`
+	Extra     map[string]json.RawMessage    `json:"-"`
 }
 
 func (x *EventProjectChangedItem) UnmarshalJSON(data []byte) error {
@@ -64483,7 +65068,7 @@ func (x *EventProjectChangedItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "primary", "folders", "missing", "createdAt", "updatedAt":
+			case "id", "name", "primary", "folders", "missing", "color", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -67296,6 +67881,10 @@ type ExtMcpListOutputT = ExtMcpListOutput
 type ExtMcpRemoveInputT = ExtMcpRemoveInput
 type ExtMcpRemoveOutputT = bool
 
+// ExtMcpSetTrustBatchInputT 是 ext.mcpSetTrustBatch 的入参
+type ExtMcpSetTrustBatchInputT = ExtMcpSetTrustBatchInput
+type ExtMcpSetTrustBatchOutputT = int64
+
 // ExtMcpToggleInputT 是 ext.mcpToggle 的入参
 type ExtMcpToggleInputT = ExtMcpToggleInput
 type ExtMcpToggleOutputT = bool
@@ -67607,6 +68196,10 @@ type HarnessPermissionDefaultsOutputT = HarnessPermissionDefaultsOutput
 // HarnessPickDirInputT 是 harness.pickDir 的入参
 type HarnessPickDirInputT = HarnessPickDirInput
 type HarnessPickDirOutputT = *string
+
+// HarnessPickDirsInputT 是 harness.pickDirs 的入参
+type HarnessPickDirsInputT = HarnessPickDirsInput
+type HarnessPickDirsOutputT = []string
 
 // HarnessPreviewCloseInputT 是 harness.previewClose 的入参
 type HarnessPreviewCloseInputT = HarnessPreviewCloseInput
@@ -68227,6 +68820,38 @@ type ProjectListOutputT = []ProjectListOutputItem
 // ProjectRemoveInputT 是 project.remove 的入参
 type ProjectRemoveInputT = ProjectRemoveInput
 type ProjectRemoveOutputT = any
+
+// ProjectRuleDeleteInputT 是 project.ruleDelete 的入参
+type ProjectRuleDeleteInputT = ProjectRuleDeleteInput
+type ProjectRuleDeleteOutputT = ProjectRuleDeleteOutput
+
+// ProjectRuleReadInputT 是 project.ruleRead 的入参
+type ProjectRuleReadInputT = ProjectRuleReadInput
+type ProjectRuleReadOutputT = ProjectRuleReadOutput
+
+// ProjectRuleWriteInputT 是 project.ruleWrite 的入参
+type ProjectRuleWriteInputT = ProjectRuleWriteInput
+type ProjectRuleWriteOutputT = ProjectRuleWriteOutput
+
+// ProjectRulesListInputT 是 project.rulesList 的入参
+type ProjectRulesListInputT = ProjectRulesListInput
+type ProjectRulesListOutputT = []ProjectRulesListOutputItem
+
+// ProjectSkillDeleteInputT 是 project.skillDelete 的入参
+type ProjectSkillDeleteInputT = ProjectSkillDeleteInput
+type ProjectSkillDeleteOutputT = ProjectSkillDeleteOutput
+
+// ProjectSkillReadInputT 是 project.skillRead 的入参
+type ProjectSkillReadInputT = ProjectSkillReadInput
+type ProjectSkillReadOutputT = ProjectSkillReadOutput
+
+// ProjectSkillSaveInputT 是 project.skillSave 的入参
+type ProjectSkillSaveInputT = ProjectSkillSaveInput
+type ProjectSkillSaveOutputT = ProjectSkillSaveOutput
+
+// ProjectSkillsListInputT 是 project.skillsList 的入参
+type ProjectSkillsListInputT = ProjectSkillsListInput
+type ProjectSkillsListOutputT = []ProjectSkillsListOutputItem
 
 // ProjectUpdateInputT 是 project.update 的入参
 type ProjectUpdateInputT = ProjectUpdateInput

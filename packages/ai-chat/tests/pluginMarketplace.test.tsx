@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExtensionsPanel } from '../src/components/ExtensionsPanel';
 import { PluginMarketplaceTab } from '../src/components/ExtensionsPanel/PluginMarketplaceTab';
 import { ProviderForm } from '../src/components/ModelsPage/ProviderForm';
+import { SettingsView, type SettingsSection } from '../src/components/SettingsView';
+import { AiChatContextProvider } from '../src/contexts/AiChatContext';
 import type { PluginCatalogState } from '../src/services/extClient';
 import type { ProviderPreset } from '../src/services/providerClient';
 
@@ -129,19 +131,36 @@ describe('PluginMarketplaceTab & ProviderForm integration', () => {
     await waitFor(() => expect(calls).toContainEqual(['ext.pluginImportLocal', undefined]));
   });
 
-  it('switches to plugin marketplace tab in ExtensionsPanel via tab click and Alt+3', async () => {
+  it('keeps ExtensionsPanel focused on local MCP/skills and exposes Plugin Marketplace as a standalone Settings section with configure action', async () => {
     mock.invoke = vi.fn(async (name) => {
       if (name === 'ext.mcpList') return { servers: [], env: [], presets: [], ready: true };
       if (name === 'ext.skills') return [];
       if (name === 'ext.pluginCatalog') return SAMPLE_CATALOG;
+      if (name === 'providers.presets') return [];
       return true;
     });
 
-    const { getByTestId } = render(<ExtensionsPanel isVisible onClose={() => undefined} />);
-    await waitFor(() => expect(getByTestId('ext-tab-plugins')).toBeTruthy());
+    const ext = render(<ExtensionsPanel isVisible onClose={() => undefined} />);
+    await waitFor(() => expect(ext.getByTestId('ext-panel')).toBeTruthy());
+    expect(ext.queryByTestId('ext-tab-plugins')).toBeNull();
+    cleanup();
 
-    fireEvent.keyDown(document, { key: '3', altKey: true });
-    await waitFor(() => expect(getByTestId('plugin-marketplace')).toBeTruthy());
+    const Harness = () => {
+      const [section, setSection] = React.useState<SettingsSection>('marketplace');
+      return (
+        <AiChatContextProvider>
+          <SettingsView section={section} onSection={setSection} onClose={() => undefined} />
+        </AiChatContextProvider>
+      );
+    };
+
+    const settings = render(<Harness />);
+    await waitFor(() => expect(settings.getByTestId('plugin-marketplace')).toBeTruthy());
+    expect(settings.queryByTestId('plugin-configure-openrouter')).toBeNull();
+    fireEvent.click(settings.getByTestId('plugin-configure-siliconflow'));
+    await waitFor(() =>
+      expect(settings.getByTestId('settings-nav-ai').getAttribute('aria-current')).toBe('page'),
+    );
   });
 
   it('hides empty sponsored section, shows installed plugin presets, renders sponsored badge, and opens marketplace modal', async () => {

@@ -371,6 +371,9 @@ func (s *Service) OnChange(fn func()) func() {
 }
 
 func (s *Service) changed() {
+	if s.rt.disposed.Load() {
+		return
+	}
 	if s.rt.d.Broadcast != nil {
 		s.rt.d.Broadcast("gateway.changed", nil)
 	}

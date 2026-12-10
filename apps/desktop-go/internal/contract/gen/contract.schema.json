@@ -22165,6 +22165,45 @@
     "type": "boolean"
    }
   },
+  "ext.mcpSetTrustBatch": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ids": {
+      "minItems": 1,
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      }
+     },
+     "trust": {
+      "type": "string",
+      "enum": [
+       "ask",
+       "read-auto",
+       "auto"
+      ]
+     }
+    },
+    "required": [
+     "ids",
+     "trust"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 9007199254740991
+   }
+  },
   "ext.mcpToggle": {
    "kind": "mutation",
    "dangerous": true,
@@ -31040,6 +31079,30 @@
      "string",
      "null"
     ]
+   }
+  },
+  "harness.pickDirs": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "defaultPath": {
+      "type": "string",
+      "maxLength": 4096
+     }
+    }
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
    }
   },
   "harness.previewClose": {
@@ -42049,6 +42112,19 @@
       "items": {
        "type": "string"
       }
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "blue",
+       "purple",
+       "green",
+       "amber",
+       "rose",
+       "teal",
+       "orange",
+       "slate"
+      ]
      }
     },
     "required": [
@@ -42079,6 +42155,19 @@
       "items": {
        "type": "string"
       }
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "blue",
+       "purple",
+       "green",
+       "amber",
+       "rose",
+       "teal",
+       "orange",
+       "slate"
+      ]
      },
      "createdAt": {
       "type": "number"
@@ -42134,6 +42223,19 @@
         "type": "string"
        }
       },
+      "color": {
+       "type": "string",
+       "enum": [
+        "blue",
+        "purple",
+        "green",
+        "amber",
+        "rose",
+        "teal",
+        "orange",
+        "slate"
+       ]
+      },
       "createdAt": {
        "type": "number"
       },
@@ -42175,6 +42277,489 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
+  "project.ruleDelete": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "projectId",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "project.ruleRead": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "projectId",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "exists": {
+      "type": "boolean"
+     },
+     "content": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "exists",
+     "content"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "project.ruleWrite": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 524288
+     }
+    },
+    "required": [
+     "projectId",
+     "path",
+     "content"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "project.rulesList": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "projectId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "exists": {
+       "type": "boolean"
+      },
+      "size": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "updatedAt": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "required": [
+      "path",
+      "exists",
+      "size"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
+  "project.skillDelete": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "scopeDir": {
+      "type": "string",
+      "enum": [
+       ".agents/skills",
+       ".claude/skills",
+       ".grok/skills"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "projectId",
+     "scopeDir",
+     "name"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "project.skillRead": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "scopeDir": {
+      "type": "string",
+      "enum": [
+       ".agents/skills",
+       ".claude/skills",
+       ".grok/skills"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "projectId",
+     "scopeDir",
+     "name"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "scopeDir": {
+      "type": "string",
+      "enum": [
+       ".agents/skills",
+       ".claude/skills",
+       ".grok/skills"
+      ]
+     },
+     "meta": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "description"
+      ],
+      "additionalProperties": {}
+     },
+     "body": {
+      "type": "string"
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "scopeDir",
+     "meta",
+     "body",
+     "files"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "project.skillSave": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "scopeDir": {
+      "type": "string",
+      "enum": [
+       ".agents/skills",
+       ".claude/skills",
+       ".grok/skills"
+      ]
+     },
+     "meta": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "description": {
+        "default": "",
+        "type": "string",
+        "maxLength": 1000
+       },
+       "version": {
+        "type": "string",
+        "maxLength": 64
+       }
+      },
+      "required": [
+       "name"
+      ]
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 524288
+     },
+     "originalName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "projectId",
+     "scopeDir",
+     "meta",
+     "body"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "scopeDir": {
+      "type": "string",
+      "enum": [
+       ".agents/skills",
+       ".claude/skills",
+       ".grok/skills"
+      ]
+     },
+     "meta": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "description"
+      ],
+      "additionalProperties": {}
+     }
+    },
+    "required": [
+     "scopeDir",
+     "meta"
+    ],
+    "additionalProperties": {}
+   }
+  },
+  "project.skillsList": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "projectId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "projectId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "scopeDir": {
+       "type": "string",
+       "enum": [
+        ".agents/skills",
+        ".claude/skills",
+        ".grok/skills"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "version": {
+       "type": "string"
+      },
+      "path": {
+       "type": "string"
+      },
+      "fileCount": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      }
+     },
+     "required": [
+      "scopeDir",
+      "name",
+      "description",
+      "path",
+      "fileCount"
+     ],
+     "additionalProperties": {}
+    }
+   }
+  },
   "project.update": {
    "kind": "mutation",
    "dangerous": true,
@@ -42199,6 +42784,27 @@
       "items": {
        "type": "string"
       }
+     },
+     "color": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "blue",
+         "purple",
+         "green",
+         "amber",
+         "rose",
+         "teal",
+         "orange",
+         "slate"
+        ]
+       },
+       {
+        "type": "string",
+        "const": ""
+       }
+      ]
      }
     },
     "required": [
@@ -42229,6 +42835,19 @@
       "items": {
        "type": "string"
       }
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "blue",
+       "purple",
+       "green",
+       "amber",
+       "rose",
+       "teal",
+       "orange",
+       "slate"
+      ]
      },
      "createdAt": {
       "type": "number"
@@ -59682,6 +60301,19 @@
       "items": {
        "type": "string"
       }
+     },
+     "color": {
+      "type": "string",
+      "enum": [
+       "blue",
+       "purple",
+       "green",
+       "amber",
+       "rose",
+       "teal",
+       "orange",
+       "slate"
+      ]
      },
      "createdAt": {
       "type": "number"

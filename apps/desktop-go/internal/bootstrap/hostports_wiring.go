@@ -59,6 +59,14 @@ func (p hostPorts) PickDir(title, buttonLabel, defaultPath string) (string, erro
 	return "", nil
 }
 
+// PickDirs：多选文件夹（附加项目文件夹）
+func (p hostPorts) PickDirs(title, buttonLabel, defaultPath string) ([]string, error) {
+	if d := p.dialogs(); d != nil {
+		return d.PickDirectories(title, buttonLabel, defaultPath, false)
+	}
+	return nil, nil
+}
+
 func (p hostPorts) SaveFile(_ context.Context, title, defaultName string, filters []deps.FileFilter) (string, error) {
 	d := p.dialogs()
 	if d == nil {

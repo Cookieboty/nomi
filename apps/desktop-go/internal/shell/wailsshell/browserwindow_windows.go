@@ -185,9 +185,17 @@ func (b *winBrowser) Hide() {
 // GetFocus 只认调用线程的消息队列，所以判断和藏都放在 UI 线程上做；对话窗口自己的页面拿着焦点、
 // 或者别的应用在前台时什么都不动。
 func (w *Wails) withBrowserFocusReturned(child uintptr, hide func()) {
+	if w.shuttingDown.Load() {
+		hide()
+		return
+	}
 	chat := w.win(shell.Chat)
 	held := false
 	application.InvokeSync(func() {
+		if w.shuttingDown.Load() {
+			hide()
+			return
+		}
 		if chat != nil {
 			parent := uintptr(chat.NativeWindow())
 			held = browserHoldsKeyboardFocus(foregroundWindow() == parent, child, focusedWindow(), parentWindow)
@@ -195,7 +203,7 @@ func (w *Wails) withBrowserFocusReturned(child uintptr, hide func()) {
 		hide()
 	})
 	// Focus 自己会切到 UI 线程，走 WebView2 控制器的 MoveFocus（只 SetFocus 到窗口，页面仍收不到键盘）
-	if held && chat != nil {
+	if held && chat != nil && !w.shuttingDown.Load() {
 		chat.Focus()
 	}
 }

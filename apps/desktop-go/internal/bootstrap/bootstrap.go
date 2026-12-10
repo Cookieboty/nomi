@@ -47,12 +47,18 @@ type Options struct {
 	NewShell func(shell.Config) shell.Shell
 }
 
+type namedCleanup struct {
+	name string
+	fn   func()
+}
+
 type bootstrapApp struct {
 	opts        Options
 	cleanupsMu  sync.Mutex
 	cleanupOnce sync.Once
-	cleanups    []func()
+	cleanups    []namedCleanup
 
+	shuttingDown   atomic.Bool
 	forceQuitMu    sync.Mutex
 	forceQuitTimer *time.Timer
 	forceQuitArmed bool
@@ -100,13 +106,22 @@ const (
 	defaultForceQuitTimeout = 6 * time.Second
 )
 
-func (a *bootstrapApp) addCleanup(fn func()) {
+func (a *bootstrapApp) addCleanup(name string, fn func()) {
 	if fn == nil {
 		return
 	}
 	a.cleanupsMu.Lock()
-	a.cleanups = append(a.cleanups, fn)
+	a.cleanups = append(a.cleanups, namedCleanup{name: name, fn: fn})
 	a.cleanupsMu.Unlock()
+}
+
+func (a *bootstrapApp) requestQuit() {
+	if a.shuttingDown.CompareAndSwap(false, true) {
+		a.armForceQuitWatchdog()
+		if a.sh != nil {
+			a.sh.Quit()
+		}
+	}
 }
 
 func (a *bootstrapApp) runCleanups() {
@@ -133,6 +148,9 @@ func (a *bootstrapApp) armForceQuitWatchdog() {
 	a.forceQuitTimer = time.AfterFunc(delay, func() {
 		log.Printf("[bootstrap] shutdown watchdog timed out after %v; forcing exit", delay)
 		a.runCleanupsBounded(defaultCleanupTimeout)
+		if a.rootLog != nil {
+			a.rootLog.FlushSync()
+		}
 		exitFn(0)
 	})
 	a.forceQuitMu.Unlock()
@@ -151,23 +169,31 @@ func (a *bootstrapApp) cancelForceQuitWatchdog() {
 func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 	a.cleanupOnce.Do(func() {
 		a.cleanupsMu.Lock()
-		cleanups := make([]func(), len(a.cleanups))
+		cleanups := make([]namedCleanup, len(a.cleanups))
 		copy(cleanups, a.cleanups)
 		a.cleanupsMu.Unlock()
 
 		if len(cleanups) > 0 {
 			var wg sync.WaitGroup
+			var activeMu sync.Mutex
+			active := make(map[string]time.Time, len(cleanups))
 			for i := len(cleanups) - 1; i >= 0; i-- {
-				fn := cleanups[i]
+				item := cleanups[i]
+				activeMu.Lock()
+				active[item.name] = time.Now()
+				activeMu.Unlock()
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
 					defer func() {
+						activeMu.Lock()
+						delete(active, item.name)
+						activeMu.Unlock()
 						if r := recover(); r != nil {
-							log.Printf("[bootstrap] cleanup panic: %v", r)
+							log.Printf("[bootstrap] cleanup %s panic: %v", item.name, r)
 						}
 					}()
-					fn()
+					item.fn()
 				}()
 			}
 			done := make(chan struct{})
@@ -181,7 +207,13 @@ func (a *bootstrapApp) runCleanupsBounded(timeout time.Duration) {
 				select {
 				case <-done:
 				case <-time.After(timeout):
-					log.Printf("[bootstrap] cleanup timed out after %v", timeout)
+					activeMu.Lock()
+					pending := make([]string, 0, len(active))
+					for name, started := range active {
+						pending = append(pending, name+"("+time.Since(started).Round(time.Millisecond).String()+")")
+					}
+					activeMu.Unlock()
+					log.Printf("[bootstrap] cleanup timed out after %v; pending=%v", timeout, pending)
 				}
 			}
 		}

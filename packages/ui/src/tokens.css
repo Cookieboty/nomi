@@ -163,6 +163,16 @@
   --cd-z-tooltip: 100100; /* 提示与挂到 body 的弹出菜单：高于普通弹窗与整页浮层 */
   --cd-z-modal-top: 100150; /* 确认 / 输入框：高于引导及弹出菜单 / 提示，低于 toast */
   --cd-z-toast: 100200;
+
+  /* project colors */
+  --cd-project-color-blue: #2563eb;
+  --cd-project-color-purple: #7c3aed;
+  --cd-project-color-green: #15803d;
+  --cd-project-color-amber: #b45309;
+  --cd-project-color-rose: #be185d;
+  --cd-project-color-teal: #0f766e;
+  --cd-project-color-orange: #c2410c;
+  --cd-project-color-slate: #475569;
 }
 
 /* 浅色 Light（默认）：参考 WorkBuddy 的中性灰阶，白底黑字 + 日落橙强调 */
@@ -974,4 +984,15 @@ html[data-chat-bg] {
   --cd-color-btn-secondary-border: var(--cd-panel-border);
   --cd-color-disabled-bg: var(--cd-panel-bg-subtle);
   --cd-color-switch-off: color-mix(in srgb, var(--cd-color-bg-subtle) 65%, transparent);
+}
+
+:is([data-theme='dark'], [data-theme='obsidian'], [data-theme='charcoal']) {
+  --cd-project-color-blue: #60a5fa;
+  --cd-project-color-purple: #a78bfa;
+  --cd-project-color-green: #4ade80;
+  --cd-project-color-amber: #fbbf24;
+  --cd-project-color-rose: #f472b6;
+  --cd-project-color-teal: #2dd4bf;
+  --cd-project-color-orange: #fb923c;
+  --cd-project-color-slate: #94a3b8;
 }

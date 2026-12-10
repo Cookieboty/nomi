@@ -529,7 +529,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	if len(q.Images) > 0 {
 		var imgs []cli.NormalizedImage
 		for _, rawImg := range q.Images {
-			if im, ok := parseManagedDataImage(rawImg); ok {
+			if im, ok := cli.ParseManagedDataImage(rawImg); ok {
 				imgs = append(imgs, im)
 			}
 		}
@@ -750,22 +750,4 @@ func formatFailureDetail(failure string, err error, stderr string, fallback stri
 		return fallback
 	}
 	return strings.Join(parts, "; ")
-}
-
-func parseManagedDataImage(raw string) (cli.NormalizedImage, bool) {
-	s := strings.TrimSpace(raw)
-	if !strings.HasPrefix(s, "data:") {
-		return cli.NormalizedImage{}, false
-	}
-	rest := strings.TrimPrefix(s, "data:")
-	semi := strings.Index(rest, ";base64,")
-	if semi <= 0 {
-		return cli.NormalizedImage{}, false
-	}
-	mime := strings.TrimSpace(strings.ToLower(rest[:semi]))
-	data := strings.TrimSpace(rest[semi+len(";base64,"):])
-	if mime == "" || data == "" {
-		return cli.NormalizedImage{}, false
-	}
-	return cli.NormalizedImage{Mime: mime, Data: data}, true
 }

@@ -627,6 +627,10 @@ func registerKnowledgeCore(r *contract.Router, sv Services) {
 	contract.CallTyped(r, gen.ProcExtMcpUpsert, callMappedSvc[extensions.Service, gen.ExtMcpUpsertInputT, gen.ExtMcpUpsertOutputT](sv.Ext, "ext", "", func(ctx context.Context, s *extensions.Service, in gen.ExtMcpUpsertInputT) (extensions.McpServerEntry, error) {
 		return s.Upsert(ctx, mcpUpsertMap(in))
 	}))
+	contract.CallTyped(r, gen.ProcExtMcpSetTrustBatch, callSvc[extensions.Service, gen.ExtMcpSetTrustBatchInputT, gen.ExtMcpSetTrustBatchOutputT](sv.Ext, "ext", func(_ context.Context, s *extensions.Service, in gen.ExtMcpSetTrustBatchInputT) (int64, error) {
+		n, err := s.SetTrustBatch(in.Ids, in.Trust)
+		return int64(n), err
+	}))
 	contract.CallTyped(r, gen.ProcExtMcpRemove, callSvc[extensions.Service, gen.ExtMcpRemoveInputT, gen.ExtMcpRemoveOutputT](sv.Ext, "ext", func(ctx context.Context, s *extensions.Service, in gen.ExtMcpRemoveInputT) (bool, error) {
 		return s.Remove(ctx, in.Id), nil
 	}))

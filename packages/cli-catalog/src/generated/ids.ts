@@ -5,6 +5,7 @@ export const BUILTIN_CLI_IDS = [
   'antigravity',
   'claude',
   'codex',
+  'cursor',
   'dsh',
   'gemini',
   'grok',

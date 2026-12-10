@@ -248,12 +248,24 @@ export const WorkspaceClipboardResult = loose({
  * folders 是其余文件夹（顺序即显示顺序，不含 primary），Nomi 与 agent 在里面同样能读写。
  * missing：此刻不存在或不再允许当项目目录的文件夹（内核每次列出时重新检查），视图标红。
  */
+export const ProjectColor = z.enum([
+  'blue',
+  'purple',
+  'green',
+  'amber',
+  'rose',
+  'teal',
+  'orange',
+  'slate',
+]);
+
 export const Project = loose({
   id: z.string(),
   name: z.string(),
   primary: z.string(),
   folders: z.array(z.string()),
   missing: z.array(z.string()).optional(),
+  color: ProjectColor.optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -263,14 +275,64 @@ export const ProjectCreateInput = z.object({
   name: z.string().optional(),
   primary: z.string(),
   folders: z.array(z.string()).optional(),
+  color: ProjectColor.optional(),
 });
 
-/** 编辑项目：给了哪项改哪项；folders 是完整的新列表（不含 primary） */
+/** 编辑项目：给了哪项改哪项；folders 是完整的新列表（不含 primary）；color 为空串表示恢复默认 */
 export const ProjectUpdateInput = z.object({
   id: z.string(),
   name: z.string().optional(),
   primary: z.string().optional(),
   folders: z.array(z.string()).optional(),
+  color: z.union([ProjectColor, z.literal('')]).optional(),
+});
+
+export const ProjectRuleFile = loose({
+  path: z.string(),
+  exists: z.boolean(),
+  size: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative().optional(),
+});
+
+export const ProjectRuleContent = loose({
+  path: z.string(),
+  exists: z.boolean(),
+  content: z.string(),
+});
+
+export const ProjectSkillScopeDir = z.enum(['.agents/skills', '.claude/skills', '.grok/skills']);
+
+export const ProjectSkillMeta = loose({
+  name: z.string(),
+  description: z.string(),
+  version: z.string().optional(),
+});
+
+export const ProjectSkillMetaInput = z.object({
+  name: z.string().min(1).max(64),
+  description: z.string().max(1000).default(''),
+  version: z.string().max(64).optional(),
+});
+
+export const ProjectSkillInfo = loose({
+  scopeDir: ProjectSkillScopeDir,
+  name: z.string(),
+  description: z.string(),
+  version: z.string().optional(),
+  path: z.string(),
+  fileCount: z.number().int().nonnegative(),
+});
+
+export const ProjectSkillDoc = loose({
+  scopeDir: ProjectSkillScopeDir,
+  meta: ProjectSkillMeta,
+  body: z.string(),
+  files: z.array(z.string()),
+});
+
+export const ProjectSkillSaveResult = loose({
+  scopeDir: ProjectSkillScopeDir,
+  meta: ProjectSkillMeta,
 });
 
 export const TabContext = loose({ contextTokens: z.number() });

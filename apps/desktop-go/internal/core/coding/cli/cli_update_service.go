@@ -100,8 +100,6 @@ func UpdateRecipesForPlatform(kind, bin, method, scope, platform string) []Updat
 	return recipes
 }
 
-var cmdSuffixRe = regexp.MustCompile(`(?i)\.cmd$`)
-
 // allowedPkgs：只许更新内置 CLI 的 npm 包
 var allowedPkgs = func() map[string]bool {
 	m := map[string]bool{}
@@ -135,13 +133,13 @@ var allowedWinScripts = func() map[string]bool {
 }()
 
 // selfUpdating：能 `<bin> update` 自己更新的命令名
-func selfUpdating(cmd, base string) bool {
+func selfUpdating(base string) bool {
 	for _, id := range builtin.Ordered {
 		if builtin.SelfUpdate(id) == "" {
 			continue
 		}
 		for _, b := range builtin.Binaries(id) {
-			if base == b || strings.HasSuffix(cmd, b) {
+			if base == util.JSLower(b) {
 				return true
 			}
 		}
@@ -155,8 +153,8 @@ func IsAllowedUpdateArgv(argv []string) bool {
 		return false
 	}
 	cmd, rest := argv[0], argv[1:]
-	base := util.JSLower(cmdSuffixRe.ReplaceAllString(nodepath.Lib(usage.Platform()).Basename(cmd), ""))
-	if selfUpdating(cmd, base) && len(rest) == 1 && rest[0] == "update" {
+	base := cliCommandBase(cmd)
+	if selfUpdating(base) && len(rest) == 1 && rest[0] == "update" {
 		return true
 	}
 	if base == "bash" && len(rest) == 4 && rest[0] == "-o" && rest[1] == "pipefail" && rest[2] == "-c" && allowedPosixScripts[rest[3]] {
@@ -267,7 +265,7 @@ func (defaultCliProbe) CanWrite(dir string) bool {
 	return accessWritable(d)
 }
 
-var inspectKinds = append(slices.Clone(builtin.Ordered), "cursor")
+var inspectKinds = slices.Clone(builtin.Ordered)
 var latestKinds = builtin.Ordered
 
 const (
@@ -704,7 +702,6 @@ func (s *CliUpdateService) refreshLatest() {
 				latest.Set(k, nil)
 			}
 		}
-		latest.Set("cursor", nil)
 		s.mu.Lock()
 		s.cache = util.NewObj("checkedAt", cuNow(), "latest", latest)
 		_ = s.saveLocked() // cache 写失败不影响探测结果
@@ -1127,7 +1124,7 @@ type cuPlanned struct {
 	recipes []UpdateRecipe
 }
 
-func scriptInstallDir(platform string) string {
+func scriptInstallDir(kind, platform string) string {
 	if platform == "" {
 		platform = usage.Platform()
 	}
@@ -1137,6 +1134,9 @@ func scriptInstallDir(platform string) string {
 		localAppData := util.JSTrim(os.Getenv("LOCALAPPDATA"))
 		if localAppData == "" {
 			localAppData = lib.Join(home, "AppData", "Local")
+		}
+		if kind == "cursor" {
+			return lib.Join(localAppData, "cursor-agent")
 		}
 		return lib.Join(localAppData, "agy", "bin")
 	}
@@ -1182,7 +1182,7 @@ func (s *CliUpdateService) checkScriptRequirements(kind, platform string) cuChec
 			}
 		}
 	}
-	dir := scriptInstallDir(platform)
+	dir := scriptInstallDir(kind, platform)
 	writable := s.probe.CanWrite(dir)
 	c.requirements = append(c.requirements, util.NewObj("id", "write", "ok", writable, "label", i18n.T("electron.common.directory-writable"), "detail", dir))
 	if !writable {
@@ -1422,6 +1422,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 	usedScript := false
 	usedVia := ""
 	recipes := planned.recipes
+	s.logInspect(false, "cli-update run start", fmt.Sprintf("kind=%s mode=%s scope=%s recipes=%d", kind, mode, scope, len(recipes)))
 	for i, recipe := range recipes {
 		if recipe.Via == "npm" && i != 0 {
 			again := s.checkRequirements(kind, scope)
@@ -1449,6 +1450,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 		logs = append(logs, line)
 		logLine(line)
 		argv := recipe.Argv
+		stepStarted := time.Now()
 		exec := func() CliRunOutput { return s.runner(argv, logLine, 10*60_000) }
 		var res CliRunOutput
 		if recipe.Via == "npm" {
@@ -1456,6 +1458,12 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 		} else {
 			res = exec()
 		}
+		codeLabel := "nil"
+		if res.Code != nil {
+			codeLabel = fmt.Sprintf("%d", *res.Code)
+		}
+		s.logInspect(res.Code == nil || *res.Code != 0, "cli-update recipe finished",
+			fmt.Sprintf("kind=%s via=%s code=%s elapsed=%s", kind, recipe.Via, codeLabel, time.Since(stepStarted).Round(time.Millisecond)))
 		if res.Output != "" {
 			logs = append(logs, res.Output)
 		}
@@ -1500,7 +1508,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 		ForgetMissingCliBins()
 		ForgetCliBin(kind)
 		if usedScript {
-			RememberCliDir(scriptInstallDir(platform))
+			RememberCliDir(scriptInstallDir(kind, platform))
 		}
 	}
 	npmBinDir := ""
@@ -1551,7 +1559,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 					preferCandidate(s.prefixBin(kind, pf), dir)
 				}
 			} else if usedVia == "script" {
-				dir := scriptInstallDir(platform)
+				dir := scriptInstallDir(kind, platform)
 				preferCandidate(s.binInDir(kind, dir), dir)
 			} else if bin == "" {
 				if pf := s.probe.NpmPrefix(); pf != "" {

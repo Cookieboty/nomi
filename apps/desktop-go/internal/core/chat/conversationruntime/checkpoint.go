@@ -392,6 +392,29 @@ func (c *Session) Reattach(target Target) error {
 			c.active.caps.Steer = liveCaps.Steer
 		}
 	}
+	wiredAttachments := liveCaps.Bridges != nil && (liveCaps.Bridges.Attachments.Status == "bridged" || liveCaps.Bridges.Attachments.Status == "native")
+	if liveCaps.Attachments && wiredAttachments && !c.caps.Attachments {
+		c.caps.Attachments = true
+		if c.active != nil {
+			c.active.caps.Attachments = true
+		}
+	}
+	if liveCaps.Bridges != nil && liveCaps.Bridges.Attachments.Status != "" {
+		if c.caps.Bridges == nil {
+			b := *liveCaps.Bridges
+			c.caps.Bridges = &b
+		} else {
+			c.caps.Bridges.Attachments = liveCaps.Bridges.Attachments
+		}
+		if c.active != nil {
+			if c.active.caps.Bridges == nil {
+				b := *liveCaps.Bridges
+				c.active.caps.Bridges = &b
+			} else {
+				c.active.caps.Bridges.Attachments = liveCaps.Bridges.Attachments
+			}
+		}
+	}
 	if c.active != nil {
 		c.active.target.Runtime = target.Runtime
 	}

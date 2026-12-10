@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 
 import { projectRoots, projectTitle, useProjects } from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
+import { projectColorVar } from '../../utils/projectColors';
 import { ProjectDialog } from '../ProjectDialog';
 
 import styles from './index.module.css';
@@ -120,7 +121,16 @@ export const ProjectPicker: React.FC<{
           setOpen((v) => !v);
         }}
       >
-        <Icon icon={Folder} size={14} />
+        <span
+          style={
+            projectColorVar(current?.color)
+              ? { color: projectColorVar(current?.color), display: 'inline-flex', flex: 'none' }
+              : { display: 'inline-flex', flex: 'none' }
+          }
+          aria-hidden
+        >
+          <Icon icon={Folder} size={14} />
+        </span>
         <span
           className={styles.path}
           title={current ? projectTitle(current) : undefined}
@@ -170,7 +180,16 @@ export const ProjectPicker: React.FC<{
                 data-testid="project-picker-item"
                 onClick={() => apply(p.id)}
               >
-                <Icon icon={Folder} size={14} />
+                <span
+                  style={
+                    projectColorVar(p.color)
+                      ? { color: projectColorVar(p.color), display: 'inline-flex', flex: 'none' }
+                      : { display: 'inline-flex', flex: 'none' }
+                  }
+                  aria-hidden
+                >
+                  <Icon icon={Folder} size={14} />
+                </span>
                 <span className={styles.itemPath}>{p.name}</span>
                 {p.folders.length > 0 && <span className={styles.count}>+{p.folders.length}</span>}
                 <span className={styles.checkEnd}>

@@ -5,8 +5,9 @@
  * Agents 同样能读写。文件夹由内核逐个校验（过宽的根、受保护目录、彼此嵌套都会被拒），出错时显示内核给的原因。
  * 移除项目只删记录，不碰磁盘上的文件。
  */
-import { Button, Icon, Modal, t, useLocale } from '@nomi-ai/ui';
+import { Button, Icon, Modal, SegmentedControl, t, useLocale } from '@nomi-ai/ui';
 import {
+  IconCheck as Check,
   IconChevronDown as ChevronDown,
   IconFolder as Folder,
   IconFolderOpen as FolderOpen,
@@ -20,11 +21,25 @@ import { createPortal } from 'react-dom';
 import { harnessClient } from '../../services/harnessClient';
 import { projectRoots, projectsClient, type Project } from '../../services/projects';
 import { isImeComposing } from '../../utils/keyboard';
+import { PROJECT_COLORS, projectColorVar, type ProjectColor } from '../../utils/projectColors';
 import { workspaceKey } from '../../utils/workspacePath';
 import { confirmDialog } from '../ConfirmDialog';
 
 import styles from './index.module.css';
 import { placeAddFolderMenu } from './placeMenu';
+import { ProjectRulesTab } from './ProjectRulesTab';
+import { ProjectSkillsTab } from './ProjectSkillsTab';
+
+const PROJECT_COLOR_KEYS = {
+  blue: 'ui.cli-monitor.project-color-blue',
+  purple: 'ui.cli-monitor.project-color-purple',
+  green: 'ui.cli-monitor.project-color-green',
+  amber: 'ui.cli-monitor.project-color-amber',
+  rose: 'ui.cli-monitor.project-color-rose',
+  teal: 'ui.cli-monitor.project-color-teal',
+  orange: 'ui.cli-monitor.project-color-orange',
+  slate: 'ui.cli-monitor.project-color-slate',
+} as const;
 
 export const baseName = (p: string) =>
   p
@@ -34,25 +49,22 @@ export const baseName = (p: string) =>
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 「在此电脑上添加文件夹」：最近用过的目录 + 选择文件夹… */
+/** 「在此电脑上添加文件夹」：预加载最近用过的目录；有可用最近目录时弹菜单，否则直接打开系统选择器 */
 const AddFolderMenu: React.FC<{
   exclude: readonly string[];
-  onAdd: (dir: string) => void;
+  recent: readonly string[];
+  ensureRecent: () => Promise<string[]>;
+  onAddMany: (dirs: string[]) => void;
   variant: 'empty' | 'row';
-}> = ({ exclude, onAdd, variant }) => {
+}> = ({ exclude, recent, ensureRecent, onAddMany, variant }) => {
+  const multi = variant === 'row';
   const [open, setOpen] = useState(false);
-  const [recent, setRecent] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<React.CSSProperties | null>(null);
   useEffect(() => {
     if (!open) return;
-    let alive = true;
-    void harnessClient
-      .recentCwds()
-      .then((l) => alive && setRecent(l))
-      .catch(() => undefined);
     const onDown = (e: MouseEvent) => {
       const node = e.target as Node;
       if (ref.current?.contains(node) || menuRef.current?.contains(node)) return;
@@ -67,7 +79,6 @@ const AddFolderMenu: React.FC<{
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
     return () => {
-      alive = false;
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
     };
@@ -101,12 +112,37 @@ const AddFolderMenu: React.FC<{
   }, [open, shown.length]);
   const browse = async () => {
     setOpen(false);
-    const picked = await harnessClient.pickDir().catch(() => null);
-    if (picked) onAdd(picked);
+    if (!multi) {
+      const single = await harnessClient.pickDir().catch(() => null);
+      if (single) onAddMany([single]);
+      return;
+    }
+    const picked = await harnessClient.pickDirs().catch(() => null);
+    if (picked === null) {
+      const single = await harnessClient.pickDir().catch(() => null);
+      if (single) onAddMany([single]);
+      return;
+    }
+    if (picked.length > 0) onAddMany(picked);
+  };
+
+  const onTriggerClick = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const list = recent.length > 0 ? recent : await ensureRecent();
+    const avail = list.filter((p) => !taken.has(workspaceKey(p)));
+    if (avail.length === 0) {
+      void browse();
+      return;
+    }
+    setOpen(true);
   };
 
   const menu =
     open &&
+    shown.length > 0 &&
     createPortal(
       <div
         ref={menuRef}
@@ -117,7 +153,7 @@ const AddFolderMenu: React.FC<{
         style={box ?? { position: 'fixed', visibility: 'hidden' }}
       >
         <div className={styles.menuScroll}>
-          {shown.length > 0 && <div className={styles.menuGroup}>{t('ui.cli-monitor.recent')}</div>}
+          <div className={styles.menuGroup}>{t('ui.cli-monitor.recent')}</div>
           {shown.map((p) => (
             <button
               key={p}
@@ -127,7 +163,7 @@ const AddFolderMenu: React.FC<{
               data-testid="project-add-recent"
               onClick={() => {
                 setOpen(false);
-                onAdd(p);
+                onAddMany([p]);
               }}
             >
               <Icon icon={Folder} size={14} />
@@ -157,15 +193,31 @@ const AddFolderMenu: React.FC<{
           ref={triggerRef}
           type="button"
           className={styles.addRow}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          aria-haspopup={shown.length > 0 ? 'menu' : undefined}
+          aria-expanded={shown.length > 0 ? open : undefined}
+          onClick={() => void onTriggerClick()}
           data-testid="project-add-folder"
         >
           <Icon icon={Plus} size={16} />
           {t('ui.cli-monitor.project-add-folder')}
         </button>
         {menu}
+      </div>
+    );
+  }
+  if (shown.length === 0) {
+    return (
+      <div className={styles.empty} ref={ref}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={styles.emptyAdd}
+          onClick={() => void onTriggerClick()}
+          data-testid="project-add-folder"
+        >
+          <Icon icon={Plus} size={16} />
+          {t('ui.cli-monitor.project-add-folder')}
+        </button>
       </div>
     );
   }
@@ -177,7 +229,7 @@ const AddFolderMenu: React.FC<{
         className={styles.emptyLabel}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => void onTriggerClick()}
         data-testid="project-add-recent-toggle"
       >
         {t('ui.cli-monitor.project-add-on-this-computer')}
@@ -205,34 +257,86 @@ export interface ProjectDialogProps {
   onSaved?: (p: Project) => void;
 }
 
+type ProjectDialogTab = 'basic' | 'rules' | 'skills';
+
 export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, onSaved }) => {
   useLocale();
   const editing = !!project;
+  const [tab, setTab] = useState<ProjectDialogTab>('basic');
+  const [subTabDirty, setSubTabDirty] = useState(false);
   const [name, setName] = useState(project?.name ?? '');
+  const [color, setColor] = useState<ProjectColor | ''>(project?.color ?? '');
   const [folders, setFolders] = useState<string[]>(project ? projectRoots(project) : []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recentCwds, setRecentCwds] = useState<string[]>([]);
+  const recentPromiseRef = useRef<Promise<string[]>>(Promise.resolve([]));
   const missing = new Set((project?.missing ?? []).map(workspaceKey));
+
+  useEffect(() => {
+    let alive = true;
+    const p = harnessClient
+      .recentCwds()
+      .then((list) => {
+        if (alive) setRecentCwds(list);
+        return list;
+      })
+      .catch(() => [] as string[]);
+    recentPromiseRef.current = p;
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const primary = folders[0];
   const placeholder = primary ? baseName(primary) : t('ui.cli-monitor.project-name');
 
-  const add = (dir: string) => {
+  const addMany = (dirs: string[]) => {
     setError('');
-    setFolders((l) => (l.some((p) => workspaceKey(p) === workspaceKey(dir)) ? l : [...l, dir]));
+    setFolders((l) => {
+      const seen = new Set(l.map(workspaceKey));
+      const next = [...l];
+      for (const dir of dirs) {
+        const key = workspaceKey(dir);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        next.push(dir);
+      }
+      return next;
+    });
   };
   const remove = (dir: string) => setFolders((l) => l.filter((p) => p !== dir));
   const makePrimary = (dir: string) => setFolders((l) => [dir, ...l.filter((p) => p !== dir)]);
+
+  const confirmLeaveSubTab = async () => {
+    if (!subTabDirty) return true;
+    return confirmDialog({
+      message: t('ui.cli-monitor.project-unsaved-confirm'),
+      danger: true,
+    });
+  };
+
+  const requestClose = async () => {
+    if (!(await confirmLeaveSubTab())) return;
+    onClose();
+  };
+
+  const switchTab = async (next: ProjectDialogTab) => {
+    if (next === tab) return;
+    if (!(await confirmLeaveSubTab())) return;
+    setSubTabDirty(false);
+    setTab(next);
+  };
 
   const submit = async () => {
     if (!primary || busy) return;
     setBusy(true);
     setError('');
-    const input = { name: name.trim() || baseName(primary), primary, folders: folders.slice(1) };
+    const base = { name: name.trim() || baseName(primary), primary, folders: folders.slice(1) };
     try {
       const saved = project
-        ? await projectsClient.update({ id: project.id, ...input })
-        : await projectsClient.create(input);
+        ? await projectsClient.update({ id: project.id, ...base, color })
+        : await projectsClient.create({ ...base, color: color || undefined });
       onSaved?.(saved);
       onClose();
     } catch (e) {
@@ -276,7 +380,7 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
         </Button>
       )}
       <span className={styles.spacer} />
-      <Button variant="ghost" onClick={onClose}>
+      <Button variant="ghost" onClick={() => void requestClose()}>
         {t('ui.foundation.cancel')}
       </Button>
       <Button
@@ -293,105 +397,196 @@ export const ProjectDialog: React.FC<ProjectDialogProps> = ({ project, onClose, 
   return (
     <Modal
       open
-      onClose={onClose}
+      size={editing && tab !== 'basic' ? 'lg' : 'md'}
+      onClose={() => void requestClose()}
       title={
         editing ? t('ui.cli-monitor.project-edit-title') : t('ui.cli-monitor.project-create-title')
       }
-      footer={footer}
+      footer={tab === 'basic' ? footer : undefined}
       data-testid="project-dialog"
     >
-      <form
-        className={styles.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <label className={styles.nameField}>
-          <span className={styles.nameIcon} aria-hidden>
-            <Icon icon={Folder} size={16} />
-          </span>
-          <input
-            className={styles.nameInput}
-            value={name}
-            placeholder={placeholder}
-            aria-label={t('ui.cli-monitor.project-name')}
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && isImeComposing(e.nativeEvent)) e.preventDefault();
-            }}
-            data-testid="project-name"
+      {editing && project && (
+        <div className={styles.tabBar}>
+          <SegmentedControl
+            value={tab}
+            aria-label={t('ui.cli-monitor.project-edit-title')}
+            data-testid="project-dialog-tabs"
+            onChange={(next) => void switchTab(next)}
+            options={[
+              {
+                value: 'basic',
+                label: t('ui.cli-monitor.project-tab-basic'),
+                testId: 'project-tab-basic',
+              },
+              {
+                value: 'rules',
+                label: t('ui.cli-monitor.project-tab-rules'),
+                testId: 'project-tab-rules',
+              },
+              {
+                value: 'skills',
+                label: t('ui.foundation.skills-label'),
+                testId: 'project-tab-skills',
+              },
+            ]}
           />
-        </label>
-        <div className={styles.sectionLabel}>{t('ui.cli-monitor.project-folders')}</div>
-        <div className={styles.box} data-testid="project-folders">
-          {folders.length === 0 ? (
-            <AddFolderMenu exclude={folders} onAdd={add} variant="empty" />
-          ) : (
-            <>
-              <div className={styles.folderList}>
-                {folders.map((p, i) => {
-                  const bad = missing.has(workspaceKey(p));
-                  return (
-                    <div
-                      key={p}
-                      className={styles.row}
-                      data-testid="project-folder"
-                      data-primary={i === 0 || undefined}
-                      data-missing={bad || undefined}
-                    >
-                      <Icon icon={Folder} size={16} />
-                      <span className={styles.rowName} title={p}>
-                        {baseName(p)}
-                      </span>
-                      <span className={styles.rowPath} title={p}>
-                        {bad ? t('ui.cli-monitor.project-folder-missing') : p}
-                      </span>
-                      {i === 0 ? (
-                        <span
-                          className={styles.primaryTag}
-                          title={t('ui.cli-monitor.project-primary-hint')}
-                        >
-                          {t('ui.cli-monitor.project-primary')}
+        </div>
+      )}
+      {tab === 'rules' && project ? (
+        <ProjectRulesTab projectId={project.id} onDirtyChange={setSubTabDirty} />
+      ) : tab === 'skills' && project ? (
+        <ProjectSkillsTab projectId={project.id} onDirtyChange={setSubTabDirty} />
+      ) : (
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <label className={styles.nameField}>
+            <span
+              className={styles.nameIcon}
+              style={color ? { color: projectColorVar(color) } : undefined}
+              aria-hidden
+            >
+              <Icon icon={Folder} size={16} />
+            </span>
+            <input
+              className={styles.nameInput}
+              value={name}
+              placeholder={placeholder}
+              aria-label={t('ui.cli-monitor.project-name')}
+              autoFocus
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && isImeComposing(e.nativeEvent)) e.preventDefault();
+              }}
+              data-testid="project-name"
+            />
+          </label>
+          <div className={styles.colorField}>
+            <span className={styles.sectionLabel}>{t('ui.cli-monitor.project-color')}</span>
+            <div
+              className={styles.colorRow}
+              role="radiogroup"
+              aria-label={t('ui.cli-monitor.project-color')}
+              data-testid="project-color-group"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={color === ''}
+                aria-label={t('ui.cli-monitor.project-color-none')}
+                className={`${styles.colorSwatch} ${styles.colorSwatchNone}`}
+                data-selected={color === '' || undefined}
+                data-testid="project-color-none"
+                onClick={() => setColor('')}
+              >
+                {color === '' && <Icon icon={Check} size={12} />}
+              </button>
+              {PROJECT_COLORS.map((c) => {
+                const selected = color === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={t(PROJECT_COLOR_KEYS[c])}
+                    className={styles.colorSwatch}
+                    style={{ background: projectColorVar(c) }}
+                    data-selected={selected || undefined}
+                    data-testid={`project-color-${c}`}
+                    onClick={() => setColor(c)}
+                  >
+                    {selected && <Icon icon={Check} size={12} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className={styles.sectionLabel}>{t('ui.cli-monitor.project-folders')}</div>
+          <div className={styles.box} data-testid="project-folders">
+            {folders.length === 0 ? (
+              <AddFolderMenu
+                exclude={folders}
+                recent={recentCwds}
+                ensureRecent={() => recentPromiseRef.current}
+                onAddMany={addMany}
+                variant="empty"
+              />
+            ) : (
+              <>
+                <div className={styles.folderList}>
+                  {folders.map((p, i) => {
+                    const bad = missing.has(workspaceKey(p));
+                    return (
+                      <div
+                        key={p}
+                        className={styles.row}
+                        data-testid="project-folder"
+                        data-primary={i === 0 || undefined}
+                        data-missing={bad || undefined}
+                      >
+                        <Icon icon={Folder} size={16} />
+                        <span className={styles.rowName} title={p}>
+                          {baseName(p)}
                         </span>
-                      ) : (
+                        <span className={styles.rowPath} title={p}>
+                          {bad ? t('ui.cli-monitor.project-folder-missing') : p}
+                        </span>
+                        {i === 0 ? (
+                          <span
+                            className={styles.primaryTag}
+                            title={t('ui.cli-monitor.project-primary-hint')}
+                          >
+                            {t('ui.cli-monitor.project-primary')}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.rowBtn}
+                            aria-label={t('ui.cli-monitor.project-set-primary')}
+                            onClick={() => makePrimary(p)}
+                            data-testid="project-set-primary"
+                          >
+                            <Icon icon={Star} size={14} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={styles.rowBtn}
-                          aria-label={t('ui.cli-monitor.project-set-primary')}
-                          onClick={() => makePrimary(p)}
-                          data-testid="project-set-primary"
+                          aria-label={t('ui.providers-schedule.task-folders-remove', baseName(p))}
+                          onClick={() => remove(p)}
+                          data-testid="project-remove-folder"
                         >
-                          <Icon icon={Star} size={14} />
+                          <Icon icon={X} size={14} />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className={styles.rowBtn}
-                        aria-label={t('ui.providers-schedule.task-folders-remove', baseName(p))}
-                        onClick={() => remove(p)}
-                        data-testid="project-remove-folder"
-                      >
-                        <Icon icon={X} size={14} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              <AddFolderMenu exclude={folders} onAdd={add} variant="row" />
-            </>
+                      </div>
+                    );
+                  })}
+                </div>
+                <AddFolderMenu
+                  exclude={folders}
+                  recent={recentCwds}
+                  ensureRecent={() => recentPromiseRef.current}
+                  onAddMany={addMany}
+                  variant="row"
+                />
+              </>
+            )}
+          </div>
+          {folders.length > 1 && (
+            <p className={styles.hint}>{t('ui.cli-monitor.project-primary-hint')}</p>
           )}
-        </div>
-        {folders.length > 1 && (
-          <p className={styles.hint}>{t('ui.cli-monitor.project-primary-hint')}</p>
-        )}
-        {error && (
-          <p className={styles.error} role="alert" data-testid="project-error">
-            {error}
-          </p>
-        )}
-      </form>
+          {error && (
+            <p className={styles.error} role="alert" data-testid="project-error">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
     </Modal>
   );
 };

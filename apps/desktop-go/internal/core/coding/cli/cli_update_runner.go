@@ -24,7 +24,7 @@ var lineSplitRe = regexp.MustCompile(`\r?\n`)
 
 // DefaultCliRunner = defaultRunner。
 func DefaultCliRunner(argv []string, onLine func(string), timeoutMs int) CliRunOutput {
-	env := usage.EnvSlice(WithCliPath(nil))
+	env := usage.EnvSlice(withCliUpdateEnv(WithCliPath(nil)))
 
 	var mu sync.Mutex
 	output, pending := "", ""
@@ -85,12 +85,27 @@ func DefaultCliRunner(argv []string, onLine func(string), timeoutMs int) CliRunO
 		mu.Lock()
 		if !settled {
 			timer = time.AfterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
+				timedOutMsg := i18n.T("electron.common.timed-out-and-stopped")
+				firstTimeout := false
 				mu.Lock()
 				if !settled {
-					output += "\n" + i18n.T("electron.common.timed-out-and-stopped")
+					output += "\n" + timedOutMsg
+					firstTimeout = true
 				}
 				mu.Unlock()
-				c.Kill("")
+				if firstTimeout && onLine != nil {
+					onLine(timedOutMsg)
+				}
+				killUpdateTree(c, func() bool {
+					mu.Lock()
+					defer mu.Unlock()
+					return settled
+				})
+				if firstTimeout {
+					time.AfterFunc(5*time.Second, func() {
+						finish(nil, "")
+					})
+				}
 			})
 		}
 		mu.Unlock()
@@ -102,11 +117,19 @@ func DefaultCliRunner(argv []string, onLine func(string), timeoutMs int) CliRunO
 		})
 	}
 
+	opts := nodeproc.Options{
+		Cwd:         neutralCliCwd(),
+		Env:         env,
+		Detached:    true,
+		IgnoreStdin: true,
+		Setup:       setup,
+	}
 	if cuIsWin() && isCmdBat(argv[0]) {
-		f, a, verbatim := execOpts(CommandLine(argv), nil, true)
-		nodeproc.Spawn(f, a, nodeproc.Options{Env: env, Verbatim: verbatim, IgnoreStdin: true, Setup: setup})
+		f, a, verbatim := execOpts(argv[0], argv[1:], true)
+		opts.Verbatim = verbatim
+		nodeproc.Spawn(f, a, opts)
 	} else {
-		nodeproc.Spawn(argv[0], argv[1:], nodeproc.Options{Env: env, IgnoreStdin: true, Setup: setup})
+		nodeproc.Spawn(argv[0], argv[1:], opts)
 	}
 
 	<-doneCh

@@ -42,6 +42,14 @@ func (p harnessPorts) PickDirectory(title string, _ bool, def string) *string {
 	return &d
 }
 
+func (p harnessPorts) PickDirectories(title string, _ bool, def string) []string {
+	dirs, err := p.hp.PickDirs(title, "", def)
+	if err != nil || len(dirs) == 0 {
+		return []string{}
+	}
+	return dirs
+}
+
 func (p harnessPorts) AnyFocused() bool {
 	if f := p.hp.focus(); f != nil {
 		return f.AnyFocused()

@@ -18,6 +18,8 @@ type nopPorts struct{}
 
 func (nopPorts) PickDirectory(string, bool, string) *string { return nil }
 
+func (nopPorts) PickDirectories(string, bool, string) []string { return nil }
+
 func (nopPorts) AnyFocused() bool { return false }
 
 func repoRoot(*testing.T) string { return repotest.RepoRoot() }

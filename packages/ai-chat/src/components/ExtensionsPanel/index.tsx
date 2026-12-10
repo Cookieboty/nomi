@@ -6,6 +6,7 @@ import { ErrorState, LoadingState, t as tr, Icon } from '@nomi-ai/ui';
 import {
   Badge,
   Button,
+  Checkbox,
   IconButton,
   EmptyState,
   Input,
@@ -47,10 +48,10 @@ import { confirmDialog } from '../ConfirmDialog';
 
 import styles from './index.module.css';
 import { McpHeaderRows } from './McpHeaderRows';
+import { McpToolsModal } from './McpToolsModal';
 import { MigrateDialog } from './MigrateDialog';
-import { PluginMarketplaceTab } from './PluginMarketplaceTab';
 
-export type ExtensionTab = 'mcp' | 'skills' | 'plugins';
+export type ExtensionTab = 'mcp' | 'skills';
 type Tab = ExtensionTab;
 // 渲染时再翻译（模块加载时调用 t() 会固定在当时的语言）
 const trustOptions = () =>
@@ -135,6 +136,9 @@ export const ExtensionsPanel: React.FC<{
   const [skill, setSkill] = useState<(SkillDoc & { originalName?: string }) | null>(null);
   const [skillErr, setSkillErr] = useState('');
   const [migrating, setMigrating] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [batchTrust, setBatchTrust] = useState<Trust>('read-auto');
+  const [toolsModalServerId, setToolsModalServerId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -161,15 +165,15 @@ export const ExtensionsPanel: React.FC<{
   useEffect(() => {
     if (!isVisible) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
+      if (e.altKey && (e.key === '1' || e.key === '2')) {
         e.preventDefault();
-        setTab(e.key === '1' ? 'mcp' : e.key === '2' ? 'skills' : 'plugins');
+        setTab(e.key === '1' ? 'mcp' : 'skills');
       } else if (
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === 'n' &&
         !draft &&
         !skill &&
-        tab !== 'plugins'
+        !toolsModalServerId
       ) {
         e.preventDefault();
         if (tab === 'mcp') setDraft(emptyDraft());
@@ -179,7 +183,7 @@ export const ExtensionsPanel: React.FC<{
     // document 先于 window 收到事件：面板内的 ⌘/Ctrl+N（新建扩展）优先于全局「新对话」
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [isVisible, tab, draft, skill]);
+  }, [isVisible, tab, draft, skill, toolsModalServerId]);
 
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -242,13 +246,50 @@ export const ExtensionsPanel: React.FC<{
     (n, s) => n + (s.status === 'connected' ? s.tools.length : 0),
     0,
   );
+  const activeSelectedIds = servers.filter((s) => selectedIds.has(s.id)).map((s) => s.id);
+  const allSelected = servers.length > 0 && activeSelectedIds.length === servers.length;
+
+  const toggleSelect = (id: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedIds(checked ? new Set(servers.map((s) => s.id)) : new Set());
+  };
+
+  const changeServerTrust = (s: McpServer, trust: Trust) =>
+    void run(`trust:${s.id}`, () =>
+      extClient.mcpUpsert({
+        id: s.id,
+        name: s.name,
+        transport: s.transport,
+        trust,
+        enabled: s.enabled,
+        ...(s.transport === 'stdio'
+          ? { command: s.command, args: s.args, env: s.env }
+          : { url: s.url, headers: s.headers, oauthClientId: s.oauthClientId }),
+      }),
+    );
+
+  const applyBatchTrust = () => {
+    if (activeSelectedIds.length === 0) return;
+    void run('batch-trust', async () => {
+      await extClient.mcpSetTrustBatch(activeSelectedIds, batchTrust);
+      setSelectedIds(new Set());
+    });
+  };
 
   return (
     <Modal
       open={isVisible}
       // 子弹窗打开时 Esc 只关子弹窗
       onClose={() => {
-        if (draft || skill || importing !== null || migrating) return;
+        if (draft || skill || importing !== null || migrating || toolsModalServerId) return;
         onClose();
       }}
       title={tr('ui.foundation.extensions-mcp-skills')}
@@ -267,11 +308,6 @@ export const ExtensionsPanel: React.FC<{
               value: 'skills',
               label: tr('ui.foundation.skills', skills?.length ? ` · ${skills.length}` : ''),
             },
-            {
-              value: 'plugins',
-              label: tr('ui.foundation.plugin-marketplace'),
-              testId: 'ext-tab-plugins',
-            },
           ]}
           value={tab}
           onChange={setTab}
@@ -279,8 +315,7 @@ export const ExtensionsPanel: React.FC<{
         />
         <div className={`${styles.stack} ${styles.scroll}`}>
           {err && <ErrorState detail={err} onRetry={() => void load()} data-testid="panel-error" />}
-          {!list && !err && tab !== 'plugins' && <LoadingState rows={3} />}
-          {tab === 'plugins' && <PluginMarketplaceTab />}
+          {!list && !err && <LoadingState rows={3} />}
 
           {list && tab === 'mcp' && (
             <div className={styles.stack}>
@@ -343,12 +378,56 @@ export const ExtensionsPanel: React.FC<{
                 </>
               ) : (
                 <div className={styles.list} data-testid="mcp-list">
+                  {servers.length > 0 && (
+                    <div className={styles.batchBar} data-testid="mcp-batch-bar">
+                      <label className={styles.batchCheck}>
+                        <Checkbox
+                          checked={allSelected}
+                          onChange={(e) => toggleSelectAll(e.target.checked)}
+                          data-testid="mcp-select-all"
+                        />
+                        <span>{tr('ui.providers-schedule.select-all')}</span>
+                      </label>
+                      {activeSelectedIds.length > 0 && (
+                        <span className={styles.hint} data-testid="mcp-batch-count">
+                          {tr('ui.model-quality.selected', activeSelectedIds.length)}
+                        </span>
+                      )}
+                      <span className={styles.batchSpacer} />
+                      <Select
+                        size="sm"
+                        value={batchTrust}
+                        options={trustOptions()}
+                        disabled={activeSelectedIds.length === 0 || busy === 'batch-trust'}
+                        aria-label={tr('ui.foundation.mcp-trust-level')}
+                        className={styles.batchTrustSelect}
+                        data-testid="mcp-batch-trust-select"
+                        onChange={(e) => setBatchTrust(e.target.value as Trust)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={activeSelectedIds.length === 0 || busy === 'batch-trust'}
+                        onClick={applyBatchTrust}
+                        data-testid="mcp-batch-apply"
+                      >
+                        {tr('ui.foundation.mcp-batch-apply')}
+                      </Button>
+                    </div>
+                  )}
                   {servers.map((s) => (
                     <div key={s.id} className={styles.card} data-testid={`mcp-server-${s.id}`}>
                       <div className={styles.cardHead}>
+                        <Checkbox
+                          checked={selectedIds.has(s.id)}
+                          aria-label={tr('ui.foundation.mcp-select-server', tr(s.name))}
+                          onChange={(e) => toggleSelect(s.id, e.target.checked)}
+                          data-testid={`mcp-select-${s.id}`}
+                        />
                         <button
                           type="button"
                           className={styles.expand}
+                          aria-label={tr('ui.foundation.mcp-toggle-details', tr(s.name))}
                           onClick={() => setOpen(open === s.id ? null : s.id)}
                           aria-expanded={open === s.id}
                         >
@@ -361,10 +440,19 @@ export const ExtensionsPanel: React.FC<{
                         <Badge tone={tone(s.status)} data-testid="mcp-status">
                           {tr(STATUS_LABEL[s.status])}
                         </Badge>
-                        {s.status === 'connected' && (
-                          <Badge tone="neutral">
+                        {s.tools.length > 0 ? (
+                          <button
+                            type="button"
+                            className={styles.toolsPill}
+                            onClick={() => setToolsModalServerId(s.id)}
+                            data-testid={`mcp-tools-pill-${s.id}`}
+                          >
                             {s.tools.length} {tr('ui.foundation.tools')}
-                          </Badge>
+                          </button>
+                        ) : (
+                          s.status === 'connected' && (
+                            <Badge tone="neutral">0 {tr('ui.foundation.tools')}</Badge>
+                          )
                         )}
                         <Switch
                           checked={s.enabled}
@@ -387,27 +475,36 @@ export const ExtensionsPanel: React.FC<{
                       )}
                       {open === s.id && (
                         <div className={styles.stack}>
-                          {s.tools.length > 0 ? (
-                            <ul className={styles.tools}>
-                              {s.tools.map((t) => (
-                                <li key={t.name}>
-                                  <code>{t.name.replace(`${s.id}__`, '')}</code>
-                                  {t.readOnly && (
-                                    <Badge tone="success">{tr('ui.foundation.read-only')}</Badge>
-                                  )}
-                                  {t.dangerous && (
-                                    <Badge tone="danger">{tr('ui.foundation.destructive')}</Badge>
-                                  )}
-                                  <span className={styles.hint}>{tr(t.description)}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
+                          <div className={styles.trustRow}>
+                            <span className={styles.trustLabel}>
+                              {tr('ui.foundation.mcp-trust-level')}
+                            </span>
+                            <Select
+                              size="sm"
+                              value={s.trust}
+                              options={trustOptions()}
+                              disabled={busy === `trust:${s.id}`}
+                              aria-label={tr('ui.foundation.mcp-trust-level')}
+                              className={styles.trustSelect}
+                              data-testid={`mcp-trust-${s.id}`}
+                              onChange={(e) => changeServerTrust(s, e.target.value as Trust)}
+                            />
+                          </div>
+                          {s.tools.length === 0 && (
                             <p className={styles.hint}>
                               {tr('ui.foundation.once-connected-the-server-s-tools-are-listed')}
                             </p>
                           )}
                           <div className={styles.row}>
+                            {s.tools.length > 0 && (
+                              <Button
+                                size="sm"
+                                onClick={() => setToolsModalServerId(s.id)}
+                                data-testid={`mcp-view-tools-${s.id}`}
+                              >
+                                {tr('ui.foundation.mcp-view-tools')}
+                              </Button>
+                            )}
                             {s.status === 'connected' || s.auth === 'pending' ? (
                               <Button
                                 size="sm"
@@ -510,9 +607,18 @@ export const ExtensionsPanel: React.FC<{
                         <Badge tone="neutral">
                           {tr('ui.foundation.from-the-mcp-servers-environment-variable')}
                         </Badge>
-                        <Badge tone="success">
-                          {s.tools.length} {tr('ui.foundation.tools')}
-                        </Badge>
+                        {s.tools.length > 0 ? (
+                          <button
+                            type="button"
+                            className={styles.toolsPill}
+                            onClick={() => setToolsModalServerId(s.id)}
+                            data-testid={`mcp-tools-pill-${s.id}`}
+                          >
+                            {s.tools.length} {tr('ui.foundation.tools')}
+                          </button>
+                        ) : (
+                          <Badge tone="success">0 {tr('ui.foundation.tools')}</Badge>
+                        )}
                       </div>
                       {s.tools.some((x) => x.dangerous) && (
                         <p className={styles.hint}>
@@ -927,6 +1033,12 @@ export const ExtensionsPanel: React.FC<{
           </div>
         )}
       </Modal>
+
+      <McpToolsModal
+        serverId={toolsModalServerId}
+        servers={[...servers, ...(list?.env ?? [])]}
+        onClose={() => setToolsModalServerId(null)}
+      />
     </Modal>
   );
 };

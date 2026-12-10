@@ -360,5 +360,21 @@
   "ui.foundation.plugin-uninstall-confirm": "Uninstall plugin {0}? Saved provider keys remain, while the plugin preset and gateway rules will be removed.",
   "ui.foundation.plugin-uninstall": "Uninstall",
   "ui.foundation.plugin-tier-verified": "Verified",
-  "ui.foundation.plugin-tier-community": "Community"
+  "ui.foundation.plugin-tier-community": "Community",
+  "ui.foundation.plugin-kind-model-provider": "Model Provider",
+  "ui.foundation.plugin-kind-all": "All types",
+  "ui.foundation.plugin-kind-filter-aria": "Filter plugins by type",
+  "ui.foundation.mcp-toggle-details": "Toggle {0} details",
+  "ui.foundation.mcp-view-tools": "View tools",
+  "ui.foundation.mcp-tools-modal-title": "{0} · Tools",
+  "ui.foundation.mcp-tools-search": "Search tool name or description...",
+  "ui.foundation.mcp-tools-filter-readonly": "Read-only ({0})",
+  "ui.foundation.mcp-tools-filter-write": "Write / Execute ({0})",
+  "ui.foundation.mcp-tools-empty-match": "No matching tools",
+  "ui.foundation.mcp-tools-empty-match-hint": "Try a different keyword or filter.",
+  "ui.foundation.mcp-tools-stats": "{0} total · {1} read-only · {2} write/confirm",
+  "ui.foundation.mcp-trust-level": "Trust level",
+  "ui.foundation.mcp-select-server": "Select {0}",
+  "ui.foundation.mcp-batch-apply": "Apply to selected",
+  "ui.foundation.mcp-write-badge": "Write/confirm"
 }

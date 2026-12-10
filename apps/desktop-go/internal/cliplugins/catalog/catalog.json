@@ -1,5 +1,5 @@
 {
-  "order": ["claude", "codex", "dsh", "grok", "gemini", "kimi", "minimax", "antigravity"],
+  "order": ["claude", "codex", "dsh", "grok", "gemini", "kimi", "minimax", "antigravity", "cursor"],
   "manifests": {
     "antigravity": {
       "id": "antigravity",
@@ -213,6 +213,66 @@
         "homeEnv": "CODEX_HOME",
         "homeDirs": [".codex"],
         "execConfig": [".codex/config.toml"]
+      }
+    },
+    "cursor": {
+      "id": "cursor",
+      "apiVersion": 1,
+      "displayName": "Cursor",
+      "fullName": "Cursor Agent",
+      "icon": "cursor",
+      "binary": {
+        "names": ["cursor-agent", "agent"],
+        "versionArgs": ["--version"],
+        "versionPattern": "(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)",
+        "install": {
+          "script": "curl https://cursor.com/install -fsS | bash",
+          "windowsScript": "irm 'https://cursor.com/install?win32=true' | iex",
+          "url": "https://cursor.com/docs/cli/overview"
+        }
+      },
+      "transport": "acp",
+      "ingress": "chat",
+      "capabilities": {
+        "officialAccount": false,
+        "thirdParty": false,
+        "images": "native",
+        "permissionModes": [
+          {
+            "mode": "plan",
+            "modeId": "plan"
+          },
+          {
+            "mode": "manual",
+            "modeId": "ask"
+          },
+          {
+            "mode": "auto",
+            "modeId": "agent"
+          }
+        ],
+        "subagents": false,
+        "slashCommands": true,
+        "resume": true,
+        "history": false,
+        "fork": false,
+        "usageQuota": false,
+        "progressMonitor": false,
+        "terminalCommand": true
+      },
+      "modelSwitch": "inplace",
+      "clientSpec": {
+        "client": "cursor"
+      },
+      "configPath": "~/.cursor/cli-config.json",
+      "host": {
+        "selfUpdate": "always",
+        "vendor": "cursor",
+        "acpArgs": ["acp"],
+        "planFollowUp": false,
+        "homeEnv": "CURSOR_CLI_HOME",
+        "homeDirs": [".cursor"],
+        "execConfig": [".cursor/cli-config.json", ".cursor/mcp.json"]
       }
     },
     "dsh": {

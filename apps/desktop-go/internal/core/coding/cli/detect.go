@@ -17,9 +17,9 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
-// envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；内置 CLI 之外还认 cursor（只用来检测）
+// envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；全部从内置清单派生
 var envBin = func() map[string]string {
-	m := map[string]string{"cursor": "NOMI_CURSOR_BIN"}
+	m := map[string]string{}
 	for _, id := range builtin.Ordered {
 		m[id] = builtin.BinEnv(id)
 	}
@@ -28,7 +28,7 @@ var envBin = func() map[string]string {
 
 // candidates：可执行文件名（内置 CLI 取清单 binary.names）
 var candidates = func() map[string][]string {
-	m := map[string][]string{"cursor": {"cursor-agent", "agent"}}
+	m := map[string][]string{}
 	for _, id := range builtin.Ordered {
 		m[id] = builtin.Binaries(id)
 	}
@@ -71,7 +71,7 @@ func MockCliUpdate(bin, version string) bool {
 
 // MockCliBin = mockCliBin（"" = null）。
 func MockCliBin(kind string) string {
-	if os.Getenv("NOMI_USE_MOCK_CLI") != "1" || kind == "cursor" {
+	if os.Getenv("NOMI_USE_MOCK_CLI") != "1" {
 		return ""
 	}
 	for _, dir := range MockCliRoots() {
@@ -277,7 +277,13 @@ func CliSearchDirs(home, platform string, env *util.Obj) []string {
 		if p := t("NPM_CONFIG_PREFIX"); p != "" {
 			d = append(d, p)
 		}
-		d = append(d, filepath.Join(winHome, ".grok", "bin"), filepath.Join(appData, "npm"), filepath.Join(winHome, ".local"))
+		d = append(d,
+			filepath.Join(winHome, ".grok", "bin"),
+			filepath.Join(appData, "npm"),
+			filepath.Join(winHome, ".local", "bin"),
+			filepath.Join(winHome, ".local"),
+			filepath.Join(localAppData, "cursor-agent"),
+			filepath.Join(winHome, ".cursor", "bin"))
 		if p := t("PNPM_HOME"); p != "" {
 			d = append(d, p)
 		}
@@ -293,6 +299,7 @@ func CliSearchDirs(home, platform string, env *util.Obj) []string {
 	}
 	d = append(d,
 		filepath.Join(home, ".grok", "bin"),
+		filepath.Join(home, ".cursor", "bin"),
 		filepath.Join(home, ".local", "bin"),
 		filepath.Join(home, ".npm-global", "bin"),
 		filepath.Join(home, ".local", "npm-global", "bin"),
@@ -734,57 +741,20 @@ func fallbackNames(kind string) []string {
 	return out
 }
 
-func probe(kind string, whichFn func(string) string) string {
-	if e := pickedBin(os.Getenv(envBin[kind])); e != "" {
-		return e
-	}
-	if m := MockCliBin(kind); m != "" {
-		return m
-	}
-	if p := preferredBin(kind); p != "" {
-		return p
-	}
-	for _, c := range candidates[kind] {
-		if p := whichFn(c); p != "" {
-			return p
-		}
-	}
-	platform := usage.Platform()
-	for _, dir := range CliSearchDirs("", platform, nil) {
-		for _, c := range fallbackNames(kind) {
-			p := filepath.Join(dir, c)
-			if isProbeCandidate(p, platform) {
-				return p
-			}
-		}
-	}
-	return ""
-}
-
-// ResolveCliBin = resolveCliBin（"" = null）。
-func ResolveCliBin(kind string) string { return probe(kind, which) }
-
 var versionRe = regexp.MustCompile(`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`)
 
 // execOpts 生成 execFile(Sync) 的 spawn 参数：shell:true 在 Windows 上 = `cmd.exe /d /s /c "<file args…>"`（verbatim）。
 func execOpts(file string, args []string, shell bool) (string, []string, bool) {
-	if !shell {
-		return file, args, false
-	}
-	command := strings.Join(append([]string{file}, args...), " ")
-	if usage.Platform() == "win32" {
-		comspec := os.Getenv("comspec")
-		if comspec == "" {
-			comspec = "cmd.exe"
-		}
-		return comspec, []string{"/d", "/s", "/c", `"` + command + `"`}, true
-	}
-	return "/bin/sh", []string{"-c", command}, false
+	return execOptsFor(file, args, shell, usage.Platform())
 }
 
 func execText(file string, args []string, env *util.Obj, timeoutMs int, shell bool) (string, error) {
 	f, a, verbatim := execOpts(file, args, shell)
-	out, err := nodeproc.RunSync(f, a, nodeproc.Options{Env: usage.EnvSlice(env), Verbatim: verbatim, IgnoreStdin: true}, time.Duration(timeoutMs)*time.Millisecond)
+	opts := nodeproc.Options{Env: usage.EnvSlice(env), Verbatim: verbatim, IgnoreStdin: true}
+	if shell || cliCommandBase(file) == "npm" {
+		opts.Cwd = neutralCliCwd()
+	}
+	out, err := nodeproc.RunSync(f, a, opts, time.Duration(timeoutMs)*time.Millisecond)
 	return nodeproc.DecodeChunk(out), err
 }
 
@@ -817,7 +787,7 @@ var (
 
 func guessMethodByPath(p string) string {
 	n := util.JSLower(strings.ReplaceAll(p, `\`, "/"))
-	if strings.Contains(n, "node_modules") || strings.Contains(n, "npm-global") {
+	if strings.Contains(n, "node_modules") || strings.Contains(n, "npm-global") || strings.Contains(n, "/appdata/roaming/npm/") {
 		return "npm"
 	}
 	if nvmPathRe.MatchString(n) {
@@ -839,7 +809,15 @@ func GuessInstallMethod(bin string) string {
 	}
 	// ~/.local/bin/codex 等位置常放置指向 node_modules 或包管理器目录的软链；解析真实目标以识别包管理方式。
 	if resolved, err := filepath.EvalSymlinks(bin); err == nil && resolved != "" && resolved != bin {
-		return guessMethodByPath(resolved)
+		if method := guessMethodByPath(resolved); method != "unknown" {
+			return method
+		}
+	}
+	// Windows 自定义 npm prefix 下只有 .cmd/.bat shim、没有软链：检查同级 node_modules。
+	if isCmdBat(bin) {
+		if st, err := os.Stat(filepath.Join(filepath.Dir(bin), "node_modules")); err == nil && st.IsDir() {
+			return "npm"
+		}
 	}
 	return "unknown"
 }
@@ -954,7 +932,7 @@ func ResolveCliBinAsync(kind string) string {
 	detMu.Lock()
 	gen := binCacheGen
 	detMu.Unlock()
-	return cacheBinIfGen(kind, probe(kind, which), gen)
+	return cacheBinIfGen(kind, probe(kind, nil), gen)
 }
 
 // ReadVersionAsync = readVersionAsync。

@@ -1,6 +1,9 @@
 package bootstrap
 
 import (
+	"bytes"
+	"log"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,18 +15,23 @@ func TestRunCleanupsBoundedRunsOnceAndHandlesTimeoutAndPanic(t *testing.T) {
 	blockCh := make(chan struct{})
 	defer close(blockCh)
 
-	app.addCleanup(func() {
+	app.addCleanup("fast-1", func() {
 		normalCalls.Add(1)
 	})
-	app.addCleanup(func() {
+	app.addCleanup("panicky", func() {
 		panic("boom")
 	})
-	app.addCleanup(func() {
+	app.addCleanup("stuck-gateway", func() {
 		<-blockCh
 	})
-	app.addCleanup(func() {
+	app.addCleanup("fast-2", func() {
 		normalCalls.Add(1)
 	})
+
+	var logBuf bytes.Buffer
+	prevOut := log.Writer()
+	log.SetOutput(&logBuf)
+	defer log.SetOutput(prevOut)
 
 	start := time.Now()
 	app.runCleanupsBounded(80 * time.Millisecond)
@@ -33,6 +41,9 @@ func TestRunCleanupsBoundedRunsOnceAndHandlesTimeoutAndPanic(t *testing.T) {
 	}
 	if got := normalCalls.Load(); got != 2 {
 		t.Fatalf("normalCalls = %d, want 2", got)
+	}
+	if !strings.Contains(logBuf.String(), "stuck-gateway(") {
+		t.Fatalf("expected timeout log to identify pending cleanup stuck-gateway, got %q", logBuf.String())
 	}
 
 	// cleanupOnce 保证第二次调用不会再执行
@@ -57,7 +68,7 @@ func TestForceQuitWatchdogRunsCleanupAndExitsWhenStuck(t *testing.T) {
 			exitCodeCh <- code
 		},
 	}
-	app.addCleanup(func() {
+	app.addCleanup("force-test", func() {
 		cleaned.Add(1)
 	})
 

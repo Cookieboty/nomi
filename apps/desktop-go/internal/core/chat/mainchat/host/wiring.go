@@ -871,7 +871,7 @@ func baseBridgesFor(backend string) *cr.CapabilityBridges {
 			Memory:      cr.BridgeState{Status: "degraded", Detail: "Conversation history is synced via delta/full handoff only; Nomi memory store is not shared"},
 			Knowledge:   cr.BridgeState{Status: "unsupported", Detail: "Nomi knowledge base is not mounted into Codex"},
 			Skills:      cr.BridgeState{Status: "unsupported", Detail: "Nomi skills are not bridged into Codex app-server"},
-			Attachments: cr.BridgeState{Status: "unsupported", Detail: "Image attachments cannot be bridged in official Codex profile"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "Current-turn image attachments supported via Codex app-server localImage input"},
 		}
 	case "acp":
 		name := builtin.FullName(backend)

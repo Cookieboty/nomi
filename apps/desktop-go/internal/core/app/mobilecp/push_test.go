@@ -411,3 +411,71 @@ func TestPhoneConfiguresPushViaProtocol(t *testing.T) {
 		t.Fatalf("ntfy reqs = %+v", reqs)
 	}
 }
+
+// 远端推送服务器挂死时，Service.Stop() 必须立即取消在途请求并在短超时内返回，不拖慢退出流程。
+func TestStopCancelsBlockedPushPromptly(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer hs.Close()
+	defer close(release)
+
+	s, _, _, _ := newSessionService(t)
+	if err := s.SetPush(true, hs.URL+"/stuck-topic", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.SourceEvent("c:stuck", SourceEvent{Type: EventApproval, Approval: PendingApproval{ID: "ap-stuck"}})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("push request never reached test server")
+	}
+
+	t0 := time.Now()
+	s.Stop()
+	if elapsed := time.Since(t0); elapsed >= 1500*time.Millisecond {
+		t.Fatalf("Service.Stop took %v with blocked push, expected prompt cancellation", elapsed)
+	}
+}
+
+func TestPushTurnAtPrunesExpiredEntries(t *testing.T) {
+	s, clk, _ := pushReady(t)
+	for i := 0; i < 64; i++ {
+		clk.Advance(6 * time.Second)
+		id := "c:sess-" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+		s.SourceEvent(id, SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: id, Status: StatusRunning}})
+		s.SourceEvent(id, SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: id, Status: StatusIdle}})
+	}
+	s.waitPushes()
+
+	p := s.pushes()
+	p.mu.Lock()
+	activeCount := len(p.turnAt)
+	p.mu.Unlock()
+	if activeCount > 12 {
+		t.Fatalf("len(turnAt) = %d during rolling pushes, expected expired entries pruned (<= 12)", activeCount)
+	}
+
+	clk.Advance(24 * time.Hour)
+	s.SourceEvent("c:latest", SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: "c:latest", Status: StatusRunning}})
+	s.SourceEvent("c:latest", SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: "c:latest", Status: StatusIdle}})
+	s.waitPushes()
+
+	p.mu.Lock()
+	afterCount := len(p.turnAt)
+	_, hasLatest := p.turnAt["c:latest"]
+	p.mu.Unlock()
+	if afterCount != 1 || !hasLatest {
+		t.Fatalf("after 24h prune turnAt len=%d hasLatest=%v, want len=1 with c:latest", afterCount, hasLatest)
+	}
+}

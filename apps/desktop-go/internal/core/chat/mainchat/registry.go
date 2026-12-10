@@ -834,6 +834,9 @@ func (r *Registry) State(id string) (cr.SessionState, error) {
 	if bridgesLookup != nil && st.Backend != "" {
 		if b := bridgesLookup(st.Backend, id); b != nil {
 			st.Capabilities.Bridges = b
+			if b.Attachments.Status != "" {
+				st.Capabilities.Attachments = b.Attachments.Status == "bridged" || b.Attachments.Status == "native"
+			}
 		}
 	}
 	return st, nil

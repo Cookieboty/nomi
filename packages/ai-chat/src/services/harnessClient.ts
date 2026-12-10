@@ -883,6 +883,9 @@ export const harnessClient = {
   /** 原生文件夹选择器（不绑定标签）；取消返回 null */
   pickDir: (defaultPath?: string) =>
     call<string | null>(() => api.harness.pickDir({ defaultPath })),
+
+  /** 原生多选文件夹选择器（不绑定标签）；取消返回 [] */
+  pickDirs: (defaultPath?: string) => call<string[]>(() => api.harness.pickDirs({ defaultPath })),
   recentCwds: () => call<string[]>(() => api.harness.recentCwds()),
   tabMessages: (id: string) => call<HarnessTabMessage[]>(() => api.harness.tabMessages({ id })),
   sendTab: (id: string, prompt: string, images?: HarnessImageInput[]) => {

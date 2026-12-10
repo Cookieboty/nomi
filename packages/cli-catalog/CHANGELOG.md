@@ -1,5 +1,23 @@
 # @nomi-ai/cli-catalog
 
+## 0.1.7
+
+### Patch Changes
+
+- 37cdbbe: feat(chat,cli,ext,projects): 2.5.22 修复与体验升级（#506, #507, #525, #537-#541, Codex 图片附件）
+
+  - 修复托管 Codex（app-server）运行时拦截图片附件的问题，恢复原生 `localImage` 图片发送与临时文件清理
+  - 新增 Cursor Agent（ACP）内置执行端接入，屏蔽新版 Grok Build CLI 同名 `agent` 命令误识别（#506）
+  - 完善 #507 第三方模型选择器 `gateway === null` 边界判断
+  - 优化 MCP 扩展面板体验：拆出可搜索/筛选的工具详情弹窗、支持内联修改信任级别（免重连）与批量应用信任级别，去掉内嵌滚动陷阱（#525）
+  - 升级项目管理：支持创建/编辑一次多选文件夹（#537）、项目内规则（`AGENTS.md` 等）与项目级技能管理标签页（#538）、项目颜色标记与全界面透出（#539）；无可用最近目录时直接打开系统文件夹选择器
+  - 将「插件市场」独立为设置页一级菜单并支持从供应商插件直接「去配置」，「扩展 / MCP」聚焦本地 MCP 与技能；将设置按钮移至会话栏底部（保留顶部悬浮菜单其余内容）
+  - 修复侧栏「已置顶」分区对比度与边框视觉问题（#540）
+  - 修复退出时系统托盘重建与关停队列竞争导致的 2.5s 假死/超时（#541），并异步合并托盘更新、保护关闭态 `InvokeSync` 与记录 Go 崩溃日志（`crash.log`）
+  - 修复 Windows 与 macOS Agents 安装/更新失败，以及 Agents 页支持多 CLI 并发安装/更新
+  - 修复 Windows / Linux 上 Wails `OriginInfo.IsMainFrame` 导致外链点击无反应的问题
+  - 修复项目 Skill 删除/改名软链校验、同名静默覆盖、改名前置体积校验与回滚，以及 `mainchat.Registry.Close` 超时释放与手机推送 `turnAt` 过期淘汰
+
 ## 0.1.6
 
 ### Patch Changes

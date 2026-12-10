@@ -518,8 +518,10 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 	}
 	// Capture the old online state before invalidation turns live off. A disabled
 	// server must stay offline even when another connection field changed.
-	reconnect := prev != nil && e.Enabled && s.live[e.ID].Status == "connected"
+	wasConnected := prev != nil && s.live[e.ID].Status == "connected"
 	invalidate := prev != nil && (prev.Transport != e.Transport || prev.URL != e.URL || prev.OAuthClientID != e.OAuthClientID || !reflect.DeepEqual(prev.Headers, e.Headers) || prev.Command != e.Command || !reflect.DeepEqual(prev.Args, e.Args) || !reflect.DeepEqual(prev.Env, e.Env))
+	reconnect := invalidate && e.Enabled && wasConnected
+	rewrapInPlace := !invalidate && e.Enabled && wasConnected
 	var closing chan struct{}
 	var runtime McpRuntime
 	if invalidate {
@@ -540,6 +542,9 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 		}
 	} else {
 		s.servers = append(s.servers, &ne)
+	}
+	if rewrapInPlace {
+		s.rewrapToolsLocked(&ne)
 	}
 	s.saveServers()
 	s.audit("mcp_server_save", deps.O("id", e.ID, "transport", e.Transport, "trust", e.Trust), "user", "ok", "settings", 0)

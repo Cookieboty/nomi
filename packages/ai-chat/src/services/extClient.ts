@@ -171,6 +171,8 @@ export const extClient = {
   available: () => hasTransport(),
   mcpList: () => call<McpList>(() => api.ext.mcpList()),
   mcpUpsert: (s: Partial<McpServer>) => call<McpServer>(() => api.ext.mcpUpsert(s)),
+  mcpSetTrustBatch: (ids: string[], trust: Trust) =>
+    call<{ updated: number }>(() => api.ext.mcpSetTrustBatch({ ids, trust })),
   mcpRemove: async (id: string) => {
     const removed = await call<boolean>(() => api.ext.mcpRemove({ id }));
     if (!removed) throw new Error(t('ui.foundation.mcp-authorization-remove-failed'));

@@ -21,6 +21,7 @@ import {
   IconFlask as Flask,
   IconInfoCircle as Info,
   IconPuzzle as Puzzle,
+  IconBuildingStore as Store,
   IconSettings as Settings,
   IconShieldCheck as ShieldCheck,
   IconAdjustmentsHorizontal as SlidersHorizontal,
@@ -68,6 +69,8 @@ export const SETTINGS_ICONS = {
   knowledge: Brain,
   /** 扩展 / MCP：拼图块（插件的通用隐喻） */
   ext: Puzzle,
+  /** 插件市场：独立生态与可安装扩展商店 */
+  marketplace: Store,
   /** 应用与账号（GitHub 等账号、本机应用）：链接 */
   connections: Link2,
   /** Computer Use（操作本机应用）：鼠标点击 */

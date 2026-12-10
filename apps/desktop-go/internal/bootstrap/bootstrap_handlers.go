@@ -112,12 +112,12 @@ func (a *bootstrapApp) initHandlers() {
 			return ""
 		},
 	})
-	a.shellP = installShellProcs(a.router, a.userData, &a.sh, a.gatewaySvc)
-	a.addCleanup(a.shellP.Diagnostics.CliTrace.FlushSync)
-	a.addCleanup(a.shellP.Quality.Dispose)
+	a.shellP = installShellProcs(a.router, a.userData, &a.sh, a.gatewaySvc, a.requestQuit)
+	a.addCleanup("cli-trace", a.shellP.Diagnostics.CliTrace.FlushSync)
+	a.addCleanup("quality", a.shellP.Quality.Dispose)
 	gatewayRequests := wireGatewayRequests(a.userData, a.shellP)
 	gatewayRequestsRef.Store(gatewayRequests)
-	a.addCleanup(gatewayRequests.Dispose)
+	a.addCleanup("gateway-requests", gatewayRequests.Dispose)
 	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker)
 	a.previewResources = resourcepreview.New(a.userData)
 	a.previewResources.ProjectRoots = projectRootsOf(projs)
@@ -128,7 +128,7 @@ func (a *bootstrapApp) initHandlers() {
 		}
 		return nil
 	}
-	a.addCleanup(a.previewResources.Shutdown)
+	a.addCleanup("preview-resources", a.previewResources.Shutdown)
 	cliPlugins, disposeHarness := wireHarness(a.router, a.userData, a.home, a.ports, a.gatewaySvc, a.shellP.Quality,
 		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs)
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
@@ -213,8 +213,8 @@ func (a *bootstrapApp) initHandlers() {
 	a.desktopSvc.Broker.OnReviewed = func(tool string, r *desktop.CommandReview) {
 		log.Printf("[desktop] command reviewed tool=%s risk=%s authorization=%s outcome=%s", tool, r.Risk, r.Authorization, r.Outcome)
 	}
-	a.addCleanup(wireCoding(a.router, a.userData, cliPlugins, a.desktopSvc, a.gatewaySvc, a.toolRegistry, a.b8.Tasks, refreshManagedCLI))
-	a.addCleanup(wireSwarm(a.router, a.userData, a.desktopSvc, a.toolRegistry, a.bundle.Conversations, func(ctx context.Context, sysPrompt, userPrompt string) (string, error) {
+	a.addCleanup("coding", wireCoding(a.router, a.userData, cliPlugins, a.desktopSvc, a.gatewaySvc, a.toolRegistry, a.b8.Tasks, refreshManagedCLI))
+	a.addCleanup("swarm", wireSwarm(a.router, a.userData, a.desktopSvc, a.toolRegistry, a.bundle.Conversations, func(ctx context.Context, sysPrompt, userPrompt string) (string, error) {
 		chatFacade := a.chatFacadeRef.Load()
 		if chatFacade == nil {
 			return "", errors.New("chat facade unavailable")
@@ -233,13 +233,13 @@ func (a *bootstrapApp) initHandlers() {
 		}
 		return resp.Content, nil
 	}))
-	a.addCleanup(wireAgents(a.router, a.userData, a.desktopSvc))
-	a.addCleanup(wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
-	a.addCleanup(wireIslandPending(a.isl, islandPendingSources{orch: harnessOrch, tasks: a.b8.Tasks, desktop: a.desktopSvc,
+	a.addCleanup("agents", wireAgents(a.router, a.userData, a.desktopSvc))
+	a.addCleanup("fleet", wireFleet(a.router, a.userData, a.b8.Tasks, a.chatHandlers, a.toolRegistry, a.bootTasksReady))
+	a.addCleanup("island-pending", wireIslandPending(a.isl, islandPendingSources{orch: harnessOrch, tasks: a.b8.Tasks, desktop: a.desktopSvc,
 		open:   func(target, id string) { islandOpenItem(a.sh, a.router, target, id) },
 		screen: func() island.Screen { return islandScreenOf(a.sh) }}))
 	wireScreenAndPending(a.router, a.userData, a.rootLog, a.desktopSvc)
-	a.addCleanup(disposeHarness)
+	a.addCleanup("harness", disposeHarness)
 	// 对话标签弹到独立窗口（chatWindow.*）：外壳在后面才建，按需取
 	tw := tabwindows.New(func() tabwindows.Opener {
 		if o, ok := a.sh.(tabwindows.Opener); ok {
@@ -268,7 +268,7 @@ func (a *bootstrapApp) initHandlers() {
 		IsDeniedDir: a.desktopSvc.Broker.CheckProtectedDir,
 		Emit:        func(event string, data any) { a.router.EmitTo(event, data, "chat") },
 	})
-	a.addCleanup(sideTermMgr.CloseAll)
+	a.addCleanup("side-terminal", sideTermMgr.CloseAll)
 	sideterminal.Register(a.router, sideTermMgr)
 	// 手机控制面（internal/core/app/mobilecp，见 docs/design/mobile-control-plane.md）：默认关闭。
 	// phoneCtl 要等会话适配器，在 procs.Install 之后才构造，所以这里只登记过程，
@@ -310,7 +310,7 @@ func (a *bootstrapApp) initHandlers() {
 	if err := phoneCtl.Start(); err != nil {
 		log.Printf("[mobilecp] start failed: %v", err)
 	}
-	a.addCleanup(phoneCtl.Stop)
+	a.addCleanup("mobilecp", phoneCtl.Stop)
 	a.handlersReady.Store(true)
 	a.maybeWakeTasks()
 }

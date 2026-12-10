@@ -53,7 +53,7 @@ const (
 	CrashFuseMax      = 5
 	CrashFuseWindowMs = 60_000
 	readyTimeoutMs    = 10_000
-	stopWaitMs        = 5_000
+	stopWaitMs        = 1_500
 )
 
 // ProcessDeps = GatewayProcess 的构造参数

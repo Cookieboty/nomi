@@ -295,3 +295,23 @@ func GrokPromptFileArgv(dir, text string, images []NormalizedImage) ([]string, e
 }
 
 func CleanupStagedDir(dir string) { _ = os.RemoveAll(dir) }
+
+// ParseManagedDataImage parses a `data:<mime>;base64,<data>` URL from managed chat
+// into a NormalizedImage, accepting only supported image MIMEs.
+func ParseManagedDataImage(raw string) (NormalizedImage, bool) {
+	s := strings.TrimSpace(raw)
+	if !strings.HasPrefix(s, "data:") {
+		return NormalizedImage{}, false
+	}
+	rest := strings.TrimPrefix(s, "data:")
+	semi := strings.Index(rest, ";base64,")
+	if semi <= 0 {
+		return NormalizedImage{}, false
+	}
+	mime := normalizeMime(rest[:semi])
+	data := strings.TrimSpace(rest[semi+len(";base64,"):])
+	if mime == "" || data == "" {
+		return NormalizedImage{}, false
+	}
+	return NormalizedImage{Mime: mime, Data: data}, true
+}
