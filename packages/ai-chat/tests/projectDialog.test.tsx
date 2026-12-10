@@ -30,7 +30,9 @@ const sampleProject: Project = {
 };
 
 describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () => {
-  it('picks multiple folders at once and saves selected project color', async () => {
+  it('keeps primary folder single-select, picks multiple additional folders, and saves project color', async () => {
+    const pickDir = vi.fn(() => '/work/alpha');
+    const pickDirs = vi.fn(() => ['/work/beta', '/work/gamma', '/work/alpha', '/work/beta']);
     const create = vi.fn((input: Record<string, unknown>) => ({
       id: 'p_new',
       ...input,
@@ -39,15 +41,26 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
     }));
     installFakeApi({
       'harness.recentCwds': () => [],
-      'harness.pickDirs': () => ['/work/alpha', '/work/beta', '/work/alpha'],
+      'harness.pickDir': pickDir,
+      'harness.pickDirs': pickDirs,
       'project.create': (input) => create(input as Record<string, unknown>),
     });
 
     const onClose = vi.fn();
     const r = render(<ProjectDialog onClose={onClose} />);
 
+    // 空列表选主文件夹：只能单选 pickDir，不能走 pickDirs
     fireEvent.click(r.getByTestId('project-add-folder'));
-    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(2));
+    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(1));
+    expect(pickDir).toHaveBeenCalledTimes(1);
+    expect(pickDirs).not.toHaveBeenCalled();
+
+    // 已有主文件夹后添加附加文件夹：走多选 pickDirs，自动去重含主文件夹与重复项
+    fireEvent.click(r.getByTestId('project-add-folder'));
+    fireEvent.click(await r.findByTestId('project-add-browse'));
+    await waitFor(() => expect(r.getAllByTestId('project-folder')).toHaveLength(3));
+    expect(pickDir).toHaveBeenCalledTimes(1);
+    expect(pickDirs).toHaveBeenCalledTimes(1);
 
     fireEvent.click(r.getByTestId('project-color-purple'));
     fireEvent.click(r.getByTestId('project-submit'));
@@ -57,10 +70,28 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
         name: 'alpha',
         color: 'purple',
         primary: '/work/alpha',
-        folders: ['/work/beta'],
+        folders: ['/work/beta', '/work/gamma'],
       }),
     );
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('does not fall back to single pickDir when multi pickDirs is cancelled', async () => {
+    const pickDir = vi.fn(() => '/work/alpha');
+    const pickDirs = vi.fn(() => []);
+    installFakeApi({
+      'harness.recentCwds': () => [],
+      'harness.pickDir': pickDir,
+      'harness.pickDirs': pickDirs,
+    });
+
+    const r = render(<ProjectDialog project={sampleProject} onClose={() => undefined} />);
+    fireEvent.click(r.getByTestId('project-add-folder'));
+    fireEvent.click(await r.findByTestId('project-add-browse'));
+
+    await waitFor(() => expect(pickDirs).toHaveBeenCalledTimes(1));
+    expect(pickDir).not.toHaveBeenCalled();
+    expect(r.getAllByTestId('project-folder')).toHaveLength(2);
   });
 
   it('clears project color and manages rules & skills tabs in edit mode', async () => {

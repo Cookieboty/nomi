@@ -49,12 +49,13 @@ export const baseName = (p: string) =>
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 「在此电脑上添加文件夹」：最近用过的目录 + 选择文件夹…（支持多选） */
+/** 「在此电脑上添加文件夹」：最近用过的目录 + 选择文件夹…（主文件夹单选，附加文件夹多选） */
 const AddFolderMenu: React.FC<{
   exclude: readonly string[];
   onAddMany: (dirs: string[]) => void;
   variant: 'empty' | 'row';
 }> = ({ exclude, onAddMany, variant }) => {
+  const multi = variant === 'row';
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -116,6 +117,11 @@ const AddFolderMenu: React.FC<{
   }, [open, shown.length]);
   const browse = async () => {
     setOpen(false);
+    if (!multi) {
+      const single = await harnessClient.pickDir().catch(() => null);
+      if (single) onAddMany([single]);
+      return;
+    }
     const picked = await harnessClient.pickDirs().catch(() => null);
     if (picked === null) {
       const single = await harnessClient.pickDir().catch(() => null);
