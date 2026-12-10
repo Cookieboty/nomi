@@ -4,7 +4,7 @@ import { createLogger, t } from '@nomi-ai/ui';
 import { api, hasTransport } from './api';
 
 export interface CliInstallInfo {
-  kind: BuiltinCliId | 'cursor';
+  kind: BuiltinCliId;
   path: string | null;
   version: string | null;
   latest: string | null;

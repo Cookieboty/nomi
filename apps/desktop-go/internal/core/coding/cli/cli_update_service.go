@@ -267,7 +267,7 @@ func (defaultCliProbe) CanWrite(dir string) bool {
 	return accessWritable(d)
 }
 
-var inspectKinds = append(slices.Clone(builtin.Ordered), "cursor")
+var inspectKinds = slices.Clone(builtin.Ordered)
 var latestKinds = builtin.Ordered
 
 const (
@@ -704,7 +704,6 @@ func (s *CliUpdateService) refreshLatest() {
 				latest.Set(k, nil)
 			}
 		}
-		latest.Set("cursor", nil)
 		s.mu.Lock()
 		s.cache = util.NewObj("checkedAt", cuNow(), "latest", latest)
 		_ = s.saveLocked() // cache 写失败不影响探测结果

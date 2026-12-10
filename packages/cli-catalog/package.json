@@ -57,6 +57,11 @@
       "types": "./dist/antigravity/manifest.d.ts",
       "import": "./dist/antigravity/manifest.js",
       "require": "./dist/antigravity/manifest.cjs"
+    },
+    "./cursor/manifest": {
+      "types": "./dist/cursor/manifest.d.ts",
+      "import": "./dist/cursor/manifest.js",
+      "require": "./dist/cursor/manifest.cjs"
     }
   },
   "files": [

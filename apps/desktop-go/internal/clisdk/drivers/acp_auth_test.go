@@ -249,6 +249,13 @@ func TestSelectInteractiveAcpAuthMethod(t *testing.T) {
 			want: "grok.com",
 		},
 		{
+			name: "cursor_login is selected as interactive method",
+			init: O(
+				"authMethods", []any{O("id", "cursor_login", "name", "Sign in with Cursor")},
+			),
+			want: "cursor_login",
+		},
+		{
 			name: "silent methods only returns empty",
 			init: O(
 				"authMethods", []any{O("id", "cached_token"), O("id", "api_key")},

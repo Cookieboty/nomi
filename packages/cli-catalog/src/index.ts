@@ -10,6 +10,8 @@ import { manifest as claude } from './claude/manifest';
 import { renderer as claudeRenderer } from './claude/renderer';
 import { manifest as codex } from './codex/manifest';
 import { renderer as codexRenderer } from './codex/renderer';
+import { manifest as cursor } from './cursor/manifest';
+import { renderer as cursorRenderer } from './cursor/renderer';
 import { manifest as dsh } from './dsh/manifest';
 import { renderer as dshRenderer } from './dsh/renderer';
 import { manifest as gemini } from './gemini/manifest';
@@ -44,6 +46,7 @@ export const BUILTIN_MANIFESTS: Readonly<Record<BuiltinCliId, CliManifest>> = {
   antigravity,
   claude,
   codex,
+  cursor,
   dsh,
   gemini,
   grok,
@@ -64,6 +67,7 @@ export const BUILTIN_CLI_ORDER: readonly BuiltinCliId[] = [
   'kimi',
   'minimax',
   'antigravity',
+  'cursor',
 ];
 
 /** 显示名（「Gemini」）；不是内置的原样返回 */
@@ -106,6 +110,7 @@ export const BUILTIN_RENDERER: Readonly<Record<BuiltinCliId, CliRendererInfo>> =
   antigravity: antigravityRenderer,
   claude: claudeRenderer,
   codex: codexRenderer,
+  cursor: cursorRenderer,
   dsh: dshRenderer,
   gemini: geminiRenderer,
   grok: grokRenderer,

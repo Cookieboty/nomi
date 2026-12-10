@@ -21,7 +21,7 @@ func TestDerivedLists(t *testing.T) {
 		"accounts":        {Where(WithAccounts), []string{"claude", "codex", "grok", "kimi", "minimax"}},
 		"history":         {Where(WithHistory), []string{"claude", "codex", "dsh", "grok", "gemini"}},
 		"quota":           {Where(WithQuota), []string{"claude", "codex", "grok", "antigravity"}},
-		"localOnly":       {Where(LocalOnly), []string{"antigravity"}},
+		"localOnly":       {Where(LocalOnly), []string{"antigravity", "cursor"}},
 		"interactiveOnly": {Where(InteractiveOnly), []string{}},
 	} {
 		if !slices.Equal(c.got, c.want) {
@@ -32,6 +32,7 @@ func TestDerivedLists(t *testing.T) {
 		"claude": {"Claude Code", "Claude Code"}, "codex": {"Codex", "Codex"}, "grok": {"Grok", "Grok"},
 		"gemini": {"Gemini", "Gemini CLI"}, "dsh": {"dsh", "DeepSeek Harness"}, "kimi": {"Kimi Code", "Kimi Code"},
 		"minimax": {"MiniMax Code", "MiniMax Code"}, "antigravity": {"Antigravity", "Antigravity CLI"},
+		"cursor": {"Cursor", "Cursor Agent"},
 	} {
 		if DisplayName(id) != want[0] || FullName(id) != want[1] {
 			t.Errorf("%s names = %q / %q", id, DisplayName(id), FullName(id))
@@ -75,6 +76,12 @@ func TestAcpPermissionsFromManifest(t *testing.T) {
 	for mode, id := range map[string]string{"plan": "plan", "manual": "default", "acceptEdits": "accept-edits", "auto": "auto", "bypass": "default"} {
 		if got := a.ModeID(mode); got != id {
 			t.Errorf("antigravity %s → %s, want %s", mode, got, id)
+		}
+	}
+	cu := Impl("cursor").Permissions
+	for mode, id := range map[string]string{"plan": "plan", "manual": "ask", "auto": "agent", "acceptEdits": "ask", "bypass": "ask"} {
+		if got := cu.ModeID(mode); got != id {
+			t.Errorf("cursor %s → %s, want %s", mode, got, id)
 		}
 	}
 }

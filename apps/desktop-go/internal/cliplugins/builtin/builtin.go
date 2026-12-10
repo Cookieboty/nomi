@@ -12,6 +12,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/antigravity"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/claude"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/codex"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/cursor"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/dsh"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/gemini"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/grok"
@@ -35,6 +36,7 @@ var entries = map[string]Entry{
 	"antigravity": {CreateMain: antigravity.CreateMain},
 	"claude":      {CreateMain: claude.CreateMain, Transcript: claude.ParseTranscript},
 	"codex":       {CreateMain: codex.CreateMain, Transcript: codex.ParseTranscript},
+	"cursor":      {CreateMain: cursor.CreateMain},
 	"dsh":         {CreateMain: dsh.CreateMain, Transcript: dsh.ParseTranscript},
 	"gemini":      {CreateMain: gemini.CreateMain, Transcript: gemini.ParseTranscript},
 	"grok":        {CreateMain: grok.CreateMain, Transcript: grok.ParseTranscript},

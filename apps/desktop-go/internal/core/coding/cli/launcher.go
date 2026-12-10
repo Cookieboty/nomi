@@ -576,6 +576,8 @@ func DetectLocalLogin(kind, home string) bool {
 		return hasDshLocalLogin(home, envMap)
 	case "antigravity":
 		return hasAntigravityLocalLogin(home, envMap)
+	case "cursor":
+		return hasCursorLocalLogin(home, envMap)
 	default:
 		return false
 	}
@@ -605,6 +607,16 @@ func hasDshLocalLogin(home string, envMap map[string]string) bool {
 // Antigravity 的本机登录态完全通过 `agy acp` 握手/探针写入内存缓存（CachedLocalAuth）。
 func hasAntigravityLocalLogin(_ string, _ map[string]string) bool {
 	return false
+}
+
+// hasCursorLocalLogin：只读检查 CURSOR_API_KEY 或 ~/.cursor 下的登录配置文件（不读取/导入凭据内容）。
+func hasCursorLocalLogin(home string, envMap map[string]string) bool {
+	if strings.TrimSpace(envMap["CURSOR_API_KEY"]) != "" {
+		return true
+	}
+	cursorDir := sh.CliHome("CURSOR_CLI_HOME", ".cursor", envMap, home)
+	return hasNonEmptyJSONObject(filepath.Join(cursorDir, "auth.json")) ||
+		hasNonEmptyJSONObject(filepath.Join(cursorDir, "cli-config.json"))
 }
 
 func hasNonEmptyJSONObject(path string) bool {

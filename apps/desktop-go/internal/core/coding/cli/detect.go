@@ -17,9 +17,9 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
-// envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；内置 CLI 之外还认 cursor（只用来检测）
+// envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；全部从内置清单派生
 var envBin = func() map[string]string {
-	m := map[string]string{"cursor": "NOMI_CURSOR_BIN"}
+	m := map[string]string{}
 	for _, id := range builtin.Ordered {
 		m[id] = builtin.BinEnv(id)
 	}
@@ -28,7 +28,7 @@ var envBin = func() map[string]string {
 
 // candidates：可执行文件名（内置 CLI 取清单 binary.names）
 var candidates = func() map[string][]string {
-	m := map[string][]string{"cursor": {"cursor-agent", "agent"}}
+	m := map[string][]string{}
 	for _, id := range builtin.Ordered {
 		m[id] = builtin.Binaries(id)
 	}
@@ -71,7 +71,7 @@ func MockCliUpdate(bin, version string) bool {
 
 // MockCliBin = mockCliBin（"" = null）。
 func MockCliBin(kind string) string {
-	if os.Getenv("NOMI_USE_MOCK_CLI") != "1" || kind == "cursor" {
+	if os.Getenv("NOMI_USE_MOCK_CLI") != "1" {
 		return ""
 	}
 	for _, dir := range MockCliRoots() {
@@ -277,7 +277,13 @@ func CliSearchDirs(home, platform string, env *util.Obj) []string {
 		if p := t("NPM_CONFIG_PREFIX"); p != "" {
 			d = append(d, p)
 		}
-		d = append(d, filepath.Join(winHome, ".grok", "bin"), filepath.Join(appData, "npm"), filepath.Join(winHome, ".local"))
+		d = append(d,
+			filepath.Join(winHome, ".grok", "bin"),
+			filepath.Join(appData, "npm"),
+			filepath.Join(winHome, ".local", "bin"),
+			filepath.Join(winHome, ".local"),
+			filepath.Join(localAppData, "cursor-agent"),
+			filepath.Join(winHome, ".cursor", "bin"))
 		if p := t("PNPM_HOME"); p != "" {
 			d = append(d, p)
 		}
@@ -293,6 +299,7 @@ func CliSearchDirs(home, platform string, env *util.Obj) []string {
 	}
 	d = append(d,
 		filepath.Join(home, ".grok", "bin"),
+		filepath.Join(home, ".cursor", "bin"),
 		filepath.Join(home, ".local", "bin"),
 		filepath.Join(home, ".npm-global", "bin"),
 		filepath.Join(home, ".local", "npm-global", "bin"),
@@ -734,26 +741,105 @@ func fallbackNames(kind string) []string {
 	return out
 }
 
+// probeReadVersionOut 在测试里可替换，用于探测 `agent` 二进制的产品身份输出。
+var probeReadVersionOut = func(bin string) string {
+	env := WithCliPath(nil)
+	env.Set("NO_COLOR", "1")
+	out, err := execText(bin, []string{"--version"}, env, 5000, usage.Platform() == "win32" && isCmdBat(bin))
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+func isCursorGenericAgentBin(kind, binPath string) bool {
+	if kind != "cursor" || binPath == "" {
+		return false
+	}
+	base := strings.ToLower(filepath.Base(binPath))
+	for _, ext := range []string{".exe", ".cmd", ".bat"} {
+		base = strings.TrimSuffix(base, ext)
+	}
+	return base == "agent"
+}
+
+func looksLikeGrokInstallPath(p string) bool {
+	norm := strings.ToLower(filepath.ToSlash(filepath.Clean(p)))
+	if strings.Contains(norm, "/.grok/") || strings.HasSuffix(norm, "/.grok/bin/agent") {
+		return true
+	}
+	dir := filepath.Dir(p)
+	for _, sib := range []string{"grok", "grok.exe", "grok.cmd"} {
+		if usage.ExistsSync(filepath.Join(dir, sib)) {
+			return true
+		}
+	}
+	return false
+}
+
+// isGrokAgentCollision 判断 Cursor 探测时遇到的 `agent` 是否是新版 Grok Build CLI 附带的同名命令
+// （只读路径 / 软链 / 同目录 grok 兄弟文件检查，绝不执行子进程）。
+func isGrokAgentCollision(kind, binPath string) bool {
+	if !isCursorGenericAgentBin(kind, binPath) {
+		return false
+	}
+	if looksLikeGrokInstallPath(binPath) {
+		return true
+	}
+	if resolved, err := filepath.EvalSymlinks(binPath); err == nil && resolved != "" && resolved != binPath {
+		if looksLikeGrokInstallPath(resolved) {
+			return true
+		}
+	}
+	return false
+}
+
+// isGrokVersionOutput 判断 `--version` 输出是否属于 Grok Build CLI（避免把 `grok 1.0.77` 当成 Cursor Agent）。
+func isGrokVersionOutput(out string) bool {
+	low := strings.ToLower(strings.TrimSpace(out))
+	return low == "grok" || strings.HasPrefix(low, "grok ") || strings.HasPrefix(low, "grok/")
+}
+
+func isValidProbeCandidate(kind, binPath string, verifyIdentity bool) bool {
+	if isGrokAgentCollision(kind, binPath) {
+		return false
+	}
+	if verifyIdentity && isCursorGenericAgentBin(kind, binPath) {
+		if isGrokVersionOutput(probeReadVersionOut(binPath)) {
+			return false
+		}
+	}
+	return true
+}
+
 func probe(kind string, whichFn func(string) string) string {
-	if e := pickedBin(os.Getenv(envBin[kind])); e != "" {
+	if e := pickedBin(os.Getenv(envBin[kind])); e != "" && !isGrokAgentCollision(kind, e) {
 		return e
 	}
 	if m := MockCliBin(kind); m != "" {
 		return m
 	}
-	if p := preferredBin(kind); p != "" {
+	if p := preferredBin(kind); p != "" && !isGrokAgentCollision(kind, p) {
 		return p
 	}
+	platform := usage.Platform()
 	for _, c := range candidates[kind] {
-		if p := whichFn(c); p != "" {
+		var p string
+		if whichFn != nil {
+			p = whichFn(c)
+		} else {
+			p = FindOnPath(c, WithCliPath(nil), platform, func(cand string) bool {
+				return isExecutableFor(cand, platform) && isValidProbeCandidate(kind, cand, true)
+			})
+		}
+		if p != "" && isValidProbeCandidate(kind, p, true) {
 			return p
 		}
 	}
-	platform := usage.Platform()
 	for _, dir := range CliSearchDirs("", platform, nil) {
 		for _, c := range fallbackNames(kind) {
 			p := filepath.Join(dir, c)
-			if isProbeCandidate(p, platform) {
+			if isProbeCandidate(p, platform) && isValidProbeCandidate(kind, p, true) {
 				return p
 			}
 		}
@@ -762,7 +848,7 @@ func probe(kind string, whichFn func(string) string) string {
 }
 
 // ResolveCliBin = resolveCliBin（"" = null）。
-func ResolveCliBin(kind string) string { return probe(kind, which) }
+func ResolveCliBin(kind string) string { return probe(kind, nil) }
 
 var versionRe = regexp.MustCompile(`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`)
 
@@ -954,7 +1040,7 @@ func ResolveCliBinAsync(kind string) string {
 	detMu.Lock()
 	gen := binCacheGen
 	detMu.Unlock()
-	return cacheBinIfGen(kind, probe(kind, which), gen)
+	return cacheBinIfGen(kind, probe(kind, nil), gen)
 }
 
 // ReadVersionAsync = readVersionAsync。

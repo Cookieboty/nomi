@@ -275,7 +275,6 @@ export const USAGE_SOURCE_LABEL: Record<string, string> = {
   aider: 'Aider',
   cline: 'Cline',
   continue: 'Continue',
-  cursor: 'Cursor',
   other: 'ui.usage-tools.other-providers',
   // 内置 agent：完整名称
   ...byCli(cliFullName),
