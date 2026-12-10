@@ -17,7 +17,7 @@ import {
   IconSearch as Search,
   IconX as ClearIcon,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useProviderEndpoint } from '../../hooks/useProviderEndpoint';
 import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
@@ -115,8 +115,32 @@ export const ProvidersPage: React.FC<{
 
   const [installPlan, setInstallPlan] = useState<CliInstallPlan | null>(null);
   const [installPlanKind, setInstallPlanKind] = useState<CliKind | null>(null);
-  const [installingKind, setInstallingKind] = useState<CliKind | null>(null);
-  const [installError, setInstallError] = useState<{ title: string; log?: string } | null>(null);
+  const [busyKinds, setBusyKinds] = useState<ReadonlySet<CliKind>>(() => new Set());
+  const [installErrors, setInstallErrors] = useState<
+    Partial<Record<CliKind, { title: string; log?: string }>>
+  >({});
+
+  const markBusy = useCallback((kind: CliKind, on: boolean) => {
+    setBusyKinds((cur) => {
+      if (cur.has(kind) === on) return cur;
+      const next = new Set(cur);
+      if (on) next.add(kind);
+      else next.delete(kind);
+      return next;
+    });
+  }, []);
+
+  const setKindError = useCallback((kind: CliKind, err: { title: string; log?: string } | null) => {
+    setInstallErrors((cur) => {
+      if (!err) {
+        if (!(kind in cur)) return cur;
+        const next = { ...cur };
+        delete next[kind];
+        return next;
+      }
+      return { ...cur, [kind]: err };
+    });
+  }, []);
 
   const runtime = useCliEnvironment();
   const envBad = envHasProblem(runtime.env);
@@ -228,19 +252,31 @@ export const ProvidersPage: React.FC<{
         .then((rows) => alive && setInfos(Array.isArray(rows) ? rows : []))
         .catch(() => undefined);
     void refresh();
+    void cliUpdateClient
+      .busy()
+      .then((kinds) => {
+        if (!alive || !Array.isArray(kinds) || kinds.length === 0) return;
+        setBusyKinds((cur) => new Set([...cur, ...kinds]));
+      })
+      .catch(() => undefined);
     const off = cliUpdateClient.onEvent((e) => {
       if (isInspectUpdated(e)) {
         if (Array.isArray(e.rows)) setInfos(e.rows);
         else void refresh();
         return;
       }
-      if (e.phase === 'done' || e.phase === 'error') void refresh();
+      if (e.phase === 'start') {
+        markBusy(e.kind, true);
+      } else if (e.phase === 'done' || e.phase === 'error') {
+        markBusy(e.kind, false);
+        void refresh();
+      }
     });
     return () => {
       alive = false;
       off();
     };
-  }, []);
+  }, [markBusy]);
 
   const checkAllUpdates = async () => {
     if (!cliUpdateClient.available() || checkingAll) return;
@@ -256,14 +292,16 @@ export const ProvidersPage: React.FC<{
   };
 
   const runCatalogInstall = async (kind: CliKind, scope: CliInstallScope) => {
-    setInstallingKind(kind);
-    setInstallPlan(null);
-    setInstallPlanKind(null);
-    setInstallError(null);
+    markBusy(kind, true);
+    if (installPlanKind === kind) {
+      setInstallPlan(null);
+      setInstallPlanKind(null);
+    }
+    setKindError(kind, null);
     try {
       const r = await cliUpdateClient.run(kind, scope);
       if (!r.ok) {
-        setInstallError({
+        setKindError(kind, {
           title:
             r.note || t('ui.cli-monitor.could-not-be-installed-updated', t(ENDPOINT_NAME[kind])),
           log: r.log || undefined,
@@ -273,24 +311,28 @@ export const ProvidersPage: React.FC<{
         if (Array.isArray(rows)) setInfos(rows);
       }
     } catch (e) {
-      setInstallError({ title: e instanceof Error ? e.message : String(e) });
+      setKindError(kind, { title: e instanceof Error ? e.message : String(e) });
     } finally {
-      setInstallingKind(null);
+      markBusy(kind, false);
     }
   };
 
   const startCatalogInstall = async (kind: CliKind, scope: CliInstallScope = 'global') => {
-    setInstallError(null);
+    if (busyKinds.has(kind)) return;
+    setKindError(kind, null);
+    markBusy(kind, true);
     try {
       const plan = await cliUpdateClient.preview(kind, scope);
       if (plan.blockers.length > 0) {
+        markBusy(kind, false);
         setInstallPlan(plan);
         setInstallPlanKind(kind);
         return;
       }
       await runCatalogInstall(kind, plan.scope);
     } catch (e) {
-      setInstallError({ title: e instanceof Error ? e.message : String(e) });
+      markBusy(kind, false);
+      setKindError(kind, { title: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -417,7 +459,7 @@ export const ProvidersPage: React.FC<{
     const st = statusOf(b);
     const meta = cardMetaByKind.get(b);
     const hasUpdate = Boolean(info?.updateAvailable && info.updateSupported !== false);
-    const isUpdating = installingKind === b;
+    const isUpdating = busyKinds.has(b);
     const qCard = quotaCards[b];
     const quotaLoading = qCard?.phase === 'loading';
     return (
@@ -559,18 +601,29 @@ export const ProvidersPage: React.FC<{
               </Notice>
             )}
 
-            {installError && (
-              <Notice tone="danger" data-testid="providers-install-error">
-                <div className={styles.installErrorBody}>
-                  <div className={styles.installErrorHead}>
-                    <span>{installError.title}</span>
-                    <Button size="sm" variant="ghost" onClick={() => setInstallError(null)}>
-                      {t('ui.cli-monitor.dismiss')}
-                    </Button>
+            {Object.entries(installErrors).map(([errKind, err]) =>
+              err ? (
+                <Notice
+                  key={errKind}
+                  tone="danger"
+                  data-testid="providers-install-error"
+                  data-kind={errKind}
+                >
+                  <div className={styles.installErrorBody}>
+                    <div className={styles.installErrorHead}>
+                      <span>{err.title}</span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setKindError(errKind as CliKind, null)}
+                      >
+                        {t('ui.cli-monitor.dismiss')}
+                      </Button>
+                    </div>
+                    {err.log && <pre className={styles.logBox}>{err.log}</pre>}
                   </div>
-                  {installError.log && <pre className={styles.logBox}>{installError.log}</pre>}
-                </div>
-              </Notice>
+                </Notice>
+              ) : null,
             )}
 
             {filteredInstalled.length > 0 && (
@@ -613,7 +666,7 @@ export const ProvidersPage: React.FC<{
                     {filteredCatalog.map((b) => {
                       const info = infoOf(b);
                       const st = statusOf(b);
-                      const isInstalling = installingKind === b;
+                      const isInstalling = busyKinds.has(b);
                       const supportsOneClick = info?.updateSupported !== false;
                       return (
                         <div

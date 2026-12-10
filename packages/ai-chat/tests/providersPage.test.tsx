@@ -835,4 +835,148 @@ describe('ProvidersPage', () => {
       'MAAS / deepseek-v4.1-flash',
     );
   });
+
+  it('可安装目录与已安装更新支持多个 CLI 同时进行，且初始恢复 cliUpdate.busy 状态', async () => {
+    const deferred = () => {
+      let resolve!: (v: unknown) => void;
+      const promise = new Promise<unknown>((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    };
+    const runs = new Map<string, ReturnType<typeof deferred>>();
+    let busyInitial = ['antigravity'];
+    const inspectedRows = [
+      {
+        kind: 'claude',
+        path: '/usr/bin/claude',
+        version: '2.1.0',
+        latest: '2.2.0',
+        updateAvailable: true,
+        updateSupported: true,
+      },
+      { kind: 'antigravity', path: null, version: null, updateSupported: true },
+      { kind: 'cursor', path: null, version: null, updateSupported: true },
+    ];
+
+    installFakeApi(async (ch: string, input?: unknown) => {
+      if (ch === 'cliAccount.list') return [];
+      if (ch === 'cliUpdate.inspect') return inspectedRows;
+      if (ch === 'cliUpdate.busy') return busyInitial;
+      if (ch === 'cliUpdate.environment')
+        return { nodeVersion: '22.12.0', nodePath: '/node', npmPath: '/npm', requirements: [] };
+      if (ch === 'cliUpdate.preview') {
+        const kind = (input as { kind?: string } | undefined)?.kind ?? '';
+        return {
+          kind,
+          mode: kind === 'claude' ? 'update' : 'install',
+          scope: 'global',
+          argv: [kind],
+          command: kind,
+          requirements: [],
+          blockers: [],
+        };
+      }
+      if (ch === 'cliUpdate.run') {
+        const kind = (input as { kind?: string } | undefined)?.kind ?? '';
+        const d = deferred();
+        runs.set(kind, d);
+        return d.promise;
+      }
+      return {};
+    });
+
+    // 1. 挂载时从 cliUpdate.busy 恢复进行中状态：antigravity 置为「安装中…」，cursor 仍可点
+    const r = render(<ProvidersPage hideViewTabs onOpenModels={vi.fn()} />);
+    const agyBtn = await waitFor(() => r.getByTestId('providers-install-antigravity'));
+    const curBtn = r.getByTestId('providers-install-cursor');
+    const claudeUpdateBtn = r.getByTestId('providers-quick-update-claude');
+    await waitFor(() => expect((agyBtn as HTMLButtonElement).disabled).toBe(true));
+    expect((curBtn as HTMLButtonElement).disabled).toBe(false);
+    expect((claudeUpdateBtn as HTMLButtonElement).disabled).toBe(false);
+
+    // 重新挂载且初始空闲，测试同时发起 antigravity、cursor 安装与 claude 更新
+    cleanup();
+    busyInitial = [];
+    const fake = installFakeApi(async (ch: string, input?: unknown) => {
+      if (ch === 'cliAccount.list') return [];
+      if (ch === 'cliUpdate.inspect') return inspectedRows;
+      if (ch === 'cliUpdate.busy') return busyInitial;
+      if (ch === 'cliUpdate.environment')
+        return { nodeVersion: '22.12.0', nodePath: '/node', npmPath: '/npm', requirements: [] };
+      if (ch === 'cliUpdate.preview') {
+        const kind = (input as { kind?: string } | undefined)?.kind ?? '';
+        return {
+          kind,
+          mode: kind === 'claude' ? 'update' : 'install',
+          scope: 'global',
+          argv: [kind],
+          command: kind,
+          requirements: [],
+          blockers: [],
+        };
+      }
+      if (ch === 'cliUpdate.run') {
+        const kind = (input as { kind?: string } | undefined)?.kind ?? '';
+        const d = deferred();
+        runs.set(kind, d);
+        return d.promise;
+      }
+      return {};
+    });
+
+    const r2 = render(<ProvidersPage hideViewTabs onOpenModels={vi.fn()} />);
+    const agyBtn2 = (await waitFor(() =>
+      r2.getByTestId('providers-install-antigravity'),
+    )) as HTMLButtonElement;
+    const curBtn2 = r2.getByTestId('providers-install-cursor') as HTMLButtonElement;
+    const claudeBtn2 = r2.getByTestId('providers-quick-update-claude') as HTMLButtonElement;
+
+    fireEvent.click(agyBtn2);
+    fireEvent.click(curBtn2);
+    fireEvent.click(claudeBtn2);
+
+    await waitFor(() => {
+      expect(runs.has('antigravity')).toBe(true);
+      expect(runs.has('cursor')).toBe(true);
+      expect(runs.has('claude')).toBe(true);
+    });
+    expect(agyBtn2.disabled).toBe(true);
+    expect(curBtn2.disabled).toBe(true);
+    expect(claudeBtn2.disabled).toBe(true);
+
+    // 2. cursor 先完成：不能清掉 antigravity 与 claude 的进行中状态
+    runs.get('cursor')!.resolve({ ok: true, log: 'ok', version: '1.0.0', path: '/bin/cursor' });
+    await waitFor(() => expect(curBtn2.disabled).toBe(false));
+    expect(agyBtn2.disabled).toBe(true);
+    expect(claudeBtn2.disabled).toBe(true);
+
+    // 3. antigravity 失败且报错独立展示，不干扰仍在更新的 claude
+    runs.get('antigravity')!.resolve({ ok: false, log: 'network error', version: null });
+    await waitFor(() =>
+      expect(r2.getAllByTestId('providers-install-error').length).toBeGreaterThan(0),
+    );
+    expect(agyBtn2.disabled).toBe(false);
+    expect(claudeBtn2.disabled).toBe(true);
+
+    // 4. 外部（如配置弹窗）发出的事件也能同步状态
+    runs
+      .get('claude')!
+      .resolve({ ok: true, log: 'updated', version: '2.2.0', path: '/usr/bin/claude' });
+    await waitFor(() => expect(claudeBtn2.disabled).toBe(false));
+    await fake.emit('cliUpdate.event', {
+      kind: 'cursor',
+      mode: 'install',
+      phase: 'start',
+      argv: [],
+    });
+    await waitFor(() => expect(curBtn2.disabled).toBe(true));
+    await fake.emit('cliUpdate.event', {
+      kind: 'cursor',
+      mode: 'install',
+      phase: 'done',
+      version: '1.0.0',
+    });
+    await waitFor(() => expect(curBtn2.disabled).toBe(false));
+  });
 });
