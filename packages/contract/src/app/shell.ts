@@ -33,6 +33,7 @@ import { managedConversationProcedures, RuntimeState } from './shell/managedConv
 import * as P from './shell/plugins';
 import * as S from './shell/schemas';
 import * as ST from './shell/sideTerminal';
+import { studioEvents, studioEventSurfaces, studioProcedures } from './shell/studio';
 import * as W from './shell/workbench';
 
 const v = z.void();
@@ -1021,6 +1022,7 @@ export const shellProcedures = {
     output: H.HookDispatchTrace,
     surfaces: CHAT_AND_SETTINGS,
   },
+  ...studioProcedures,
 } as const satisfies ProcedureMap;
 
 export const shellEvents = {
@@ -1066,6 +1068,7 @@ export const shellEvents = {
   'customAgents.changed': z.array(A.CustomAgent),
   'extAgents.changed': z.array(A.ExternalAgentDriver),
   'hooks.changed': z.array(H.HookRule),
+  ...studioEvents,
 } as const satisfies EventMap;
 
 /** 只推给对话窗口的事件 */
@@ -1085,6 +1088,7 @@ export const shellEventSurfaces = {
   'customAgents.changed': ['chat'],
   'extAgents.changed': ['chat'],
   'hooks.changed': ['chat'],
+  ...studioEventSurfaces,
 } as const;
 
 /** 业务错误码（UPPER_SNAKE_CASE，不得与其他域重名）；处理函数用 `ctx.fail(code, message)` 抛出 */

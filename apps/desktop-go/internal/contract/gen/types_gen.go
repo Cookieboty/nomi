@@ -51961,6 +51961,1648 @@ func (x StartupSetOutput) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type StudioAcceptRevisionInput struct {
+	DocId   string   `json:"docId"`
+	ItemIds []string `json:"itemIds,omitempty"`
+}
+
+type StudioAcceptRevisionOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioAcceptRevisionOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioAcceptRevisionOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioAcceptRevisionOutputItemsValue struct {
+	Id           string                                          `json:"id"`
+	PageId       string                                          `json:"pageId"`
+	Title        string                                          `json:"title"`
+	Group        *string                                         `json:"group,omitempty"`
+	Variant      *string                                         `json:"variant,omitempty"`
+	Layout       StudioAcceptRevisionOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                          `json:"contentType"`
+	PayloadRef   string                                          `json:"payloadRef"`
+	ThumbnailRef *string                                         `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                          `json:"currentHash"`
+	BaselineHash string                                          `json:"baselineHash"`
+	Changed      bool                                            `json:"changed"`
+	Provenance   *StudioAcceptRevisionOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                  `json:"meta,omitempty"`
+	UpdatedAt    float64                                         `json:"updatedAt"`
+}
+
+type StudioAcceptRevisionOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioAcceptRevisionOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioAcceptRevisionOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioAcceptRevisionOutputAnnotationsItem struct {
+	Id                string                                                 `json:"id"`
+	ItemId            string                                                 `json:"itemId"`
+	Author            string                                                 `json:"author"`
+	Anchor            *StudioAcceptRevisionOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                 `json:"body"`
+	Status            string                                                 `json:"status"`
+	Replies           []StudioAcceptRevisionOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                `json:"createdAt"`
+	UpdatedAt         float64                                                `json:"updatedAt"`
+}
+
+type StudioAcceptRevisionOutput struct {
+	Id           string                                          `json:"id"`
+	StudioType   string                                          `json:"studioType"`
+	Title        string                                          `json:"title"`
+	ProjectId    *string                                         `json:"projectId,omitempty"`
+	SessionId    *string                                         `json:"sessionId,omitempty"`
+	ThemePreset  *string                                         `json:"themePreset,omitempty"`
+	Pages        []StudioAcceptRevisionOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioAcceptRevisionOutputItemsValue `json:"items"`
+	Edges        []StudioAcceptRevisionOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioAcceptRevisionOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                           `json:"headRevision"`
+	CreatedAt    float64                                         `json:"createdAt"`
+	UpdatedAt    float64                                         `json:"updatedAt"`
+}
+
+type StudioAddCommentInputAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioAddCommentInput struct {
+	DocId  string                       `json:"docId"`
+	ItemId string                       `json:"itemId"`
+	Author *string                      `json:"author,omitempty"`
+	Anchor *StudioAddCommentInputAnchor `json:"anchor,omitempty"`
+	Body   string                       `json:"body"`
+}
+
+type StudioAddCommentOutputAnnotationAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioAddCommentOutputAnnotationRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioAddCommentOutputAnnotation struct {
+	Id                string                                        `json:"id"`
+	ItemId            string                                        `json:"itemId"`
+	Author            string                                        `json:"author"`
+	Anchor            *StudioAddCommentOutputAnnotationAnchor       `json:"anchor,omitempty"`
+	Body              string                                        `json:"body"`
+	Status            string                                        `json:"status"`
+	Replies           []StudioAddCommentOutputAnnotationRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                       `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                       `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                       `json:"createdAt"`
+	UpdatedAt         float64                                       `json:"updatedAt"`
+}
+
+type StudioAddCommentOutputDocumentPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioAddCommentOutputDocumentItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioAddCommentOutputDocumentItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioAddCommentOutputDocumentItemsValue struct {
+	Id           string                                              `json:"id"`
+	PageId       string                                              `json:"pageId"`
+	Title        string                                              `json:"title"`
+	Group        *string                                             `json:"group,omitempty"`
+	Variant      *string                                             `json:"variant,omitempty"`
+	Layout       StudioAddCommentOutputDocumentItemsValueLayout      `json:"layout"`
+	ContentType  string                                              `json:"contentType"`
+	PayloadRef   string                                              `json:"payloadRef"`
+	ThumbnailRef *string                                             `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                              `json:"currentHash"`
+	BaselineHash string                                              `json:"baselineHash"`
+	Changed      bool                                                `json:"changed"`
+	Provenance   *StudioAddCommentOutputDocumentItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                      `json:"meta,omitempty"`
+	UpdatedAt    float64                                             `json:"updatedAt"`
+}
+
+type StudioAddCommentOutputDocumentEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioAddCommentOutputDocumentAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioAddCommentOutputDocumentAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioAddCommentOutputDocumentAnnotationsItem struct {
+	Id                string                                                     `json:"id"`
+	ItemId            string                                                     `json:"itemId"`
+	Author            string                                                     `json:"author"`
+	Anchor            *StudioAddCommentOutputDocumentAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                     `json:"body"`
+	Status            string                                                     `json:"status"`
+	Replies           []StudioAddCommentOutputDocumentAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                    `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                    `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                    `json:"createdAt"`
+	UpdatedAt         float64                                                    `json:"updatedAt"`
+}
+
+type StudioAddCommentOutputDocument struct {
+	Id           string                                              `json:"id"`
+	StudioType   string                                              `json:"studioType"`
+	Title        string                                              `json:"title"`
+	ProjectId    *string                                             `json:"projectId,omitempty"`
+	SessionId    *string                                             `json:"sessionId,omitempty"`
+	ThemePreset  *string                                             `json:"themePreset,omitempty"`
+	Pages        []StudioAddCommentOutputDocumentPagesItem           `json:"pages"`
+	Items        map[string]StudioAddCommentOutputDocumentItemsValue `json:"items"`
+	Edges        []StudioAddCommentOutputDocumentEdgesItem           `json:"edges"`
+	Annotations  []StudioAddCommentOutputDocumentAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                               `json:"headRevision"`
+	CreatedAt    float64                                             `json:"createdAt"`
+	UpdatedAt    float64                                             `json:"updatedAt"`
+}
+
+type StudioAddCommentOutput struct {
+	Annotation StudioAddCommentOutputAnnotation `json:"annotation"`
+	Document   StudioAddCommentOutputDocument   `json:"document"`
+}
+
+type StudioArrangeLayoutInput struct {
+	DocId   string   `json:"docId"`
+	PageId  *string  `json:"pageId,omitempty"`
+	Mode    string   `json:"mode"`
+	Columns *int64   `json:"columns,omitempty"`
+	GapX    *float64 `json:"gapX,omitempty"`
+	GapY    *float64 `json:"gapY,omitempty"`
+}
+
+type StudioArrangeLayoutOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioArrangeLayoutOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioArrangeLayoutOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioArrangeLayoutOutputItemsValue struct {
+	Id           string                                         `json:"id"`
+	PageId       string                                         `json:"pageId"`
+	Title        string                                         `json:"title"`
+	Group        *string                                        `json:"group,omitempty"`
+	Variant      *string                                        `json:"variant,omitempty"`
+	Layout       StudioArrangeLayoutOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                         `json:"contentType"`
+	PayloadRef   string                                         `json:"payloadRef"`
+	ThumbnailRef *string                                        `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                         `json:"currentHash"`
+	BaselineHash string                                         `json:"baselineHash"`
+	Changed      bool                                           `json:"changed"`
+	Provenance   *StudioArrangeLayoutOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                 `json:"meta,omitempty"`
+	UpdatedAt    float64                                        `json:"updatedAt"`
+}
+
+type StudioArrangeLayoutOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioArrangeLayoutOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioArrangeLayoutOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioArrangeLayoutOutputAnnotationsItem struct {
+	Id                string                                                `json:"id"`
+	ItemId            string                                                `json:"itemId"`
+	Author            string                                                `json:"author"`
+	Anchor            *StudioArrangeLayoutOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                `json:"body"`
+	Status            string                                                `json:"status"`
+	Replies           []StudioArrangeLayoutOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                               `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                               `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                               `json:"createdAt"`
+	UpdatedAt         float64                                               `json:"updatedAt"`
+}
+
+type StudioArrangeLayoutOutput struct {
+	Id           string                                         `json:"id"`
+	StudioType   string                                         `json:"studioType"`
+	Title        string                                         `json:"title"`
+	ProjectId    *string                                        `json:"projectId,omitempty"`
+	SessionId    *string                                        `json:"sessionId,omitempty"`
+	ThemePreset  *string                                        `json:"themePreset,omitempty"`
+	Pages        []StudioArrangeLayoutOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioArrangeLayoutOutputItemsValue `json:"items"`
+	Edges        []StudioArrangeLayoutOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioArrangeLayoutOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                          `json:"headRevision"`
+	CreatedAt    float64                                        `json:"createdAt"`
+	UpdatedAt    float64                                        `json:"updatedAt"`
+}
+
+type StudioCreateDocInputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioCreateDocInput struct {
+	StudioType  string                          `json:"studioType"`
+	Title       string                          `json:"title"`
+	ProjectId   *string                         `json:"projectId,omitempty"`
+	SessionId   *string                         `json:"sessionId,omitempty"`
+	ThemePreset *string                         `json:"themePreset,omitempty"`
+	Pages       []StudioCreateDocInputPagesItem `json:"pages,omitempty"`
+}
+
+type StudioCreateDocOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioCreateDocOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioCreateDocOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioCreateDocOutputItemsValue struct {
+	Id           string                                     `json:"id"`
+	PageId       string                                     `json:"pageId"`
+	Title        string                                     `json:"title"`
+	Group        *string                                    `json:"group,omitempty"`
+	Variant      *string                                    `json:"variant,omitempty"`
+	Layout       StudioCreateDocOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                     `json:"contentType"`
+	PayloadRef   string                                     `json:"payloadRef"`
+	ThumbnailRef *string                                    `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                     `json:"currentHash"`
+	BaselineHash string                                     `json:"baselineHash"`
+	Changed      bool                                       `json:"changed"`
+	Provenance   *StudioCreateDocOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                             `json:"meta,omitempty"`
+	UpdatedAt    float64                                    `json:"updatedAt"`
+}
+
+type StudioCreateDocOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioCreateDocOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioCreateDocOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioCreateDocOutputAnnotationsItem struct {
+	Id                string                                            `json:"id"`
+	ItemId            string                                            `json:"itemId"`
+	Author            string                                            `json:"author"`
+	Anchor            *StudioCreateDocOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                            `json:"body"`
+	Status            string                                            `json:"status"`
+	Replies           []StudioCreateDocOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                           `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                           `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                           `json:"createdAt"`
+	UpdatedAt         float64                                           `json:"updatedAt"`
+}
+
+type StudioCreateDocOutput struct {
+	Id           string                                     `json:"id"`
+	StudioType   string                                     `json:"studioType"`
+	Title        string                                     `json:"title"`
+	ProjectId    *string                                    `json:"projectId,omitempty"`
+	SessionId    *string                                    `json:"sessionId,omitempty"`
+	ThemePreset  *string                                    `json:"themePreset,omitempty"`
+	Pages        []StudioCreateDocOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioCreateDocOutputItemsValue `json:"items"`
+	Edges        []StudioCreateDocOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioCreateDocOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                      `json:"headRevision"`
+	CreatedAt    float64                                    `json:"createdAt"`
+	UpdatedAt    float64                                    `json:"updatedAt"`
+}
+
+type StudioDeleteDocInput struct {
+	DocId string `json:"docId"`
+}
+
+type StudioGetDocInput struct {
+	DocId           string `json:"docId"`
+	IncludePayloads *bool  `json:"includePayloads,omitempty"`
+}
+
+type StudioGetDocOutputDocumentPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioGetDocOutputDocumentItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioGetDocOutputDocumentItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioGetDocOutputDocumentItemsValue struct {
+	Id           string                                          `json:"id"`
+	PageId       string                                          `json:"pageId"`
+	Title        string                                          `json:"title"`
+	Group        *string                                         `json:"group,omitempty"`
+	Variant      *string                                         `json:"variant,omitempty"`
+	Layout       StudioGetDocOutputDocumentItemsValueLayout      `json:"layout"`
+	ContentType  string                                          `json:"contentType"`
+	PayloadRef   string                                          `json:"payloadRef"`
+	ThumbnailRef *string                                         `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                          `json:"currentHash"`
+	BaselineHash string                                          `json:"baselineHash"`
+	Changed      bool                                            `json:"changed"`
+	Provenance   *StudioGetDocOutputDocumentItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                  `json:"meta,omitempty"`
+	UpdatedAt    float64                                         `json:"updatedAt"`
+}
+
+type StudioGetDocOutputDocumentEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioGetDocOutputDocumentAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioGetDocOutputDocumentAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioGetDocOutputDocumentAnnotationsItem struct {
+	Id                string                                                 `json:"id"`
+	ItemId            string                                                 `json:"itemId"`
+	Author            string                                                 `json:"author"`
+	Anchor            *StudioGetDocOutputDocumentAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                 `json:"body"`
+	Status            string                                                 `json:"status"`
+	Replies           []StudioGetDocOutputDocumentAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                `json:"createdAt"`
+	UpdatedAt         float64                                                `json:"updatedAt"`
+}
+
+type StudioGetDocOutputDocument struct {
+	Id           string                                          `json:"id"`
+	StudioType   string                                          `json:"studioType"`
+	Title        string                                          `json:"title"`
+	ProjectId    *string                                         `json:"projectId,omitempty"`
+	SessionId    *string                                         `json:"sessionId,omitempty"`
+	ThemePreset  *string                                         `json:"themePreset,omitempty"`
+	Pages        []StudioGetDocOutputDocumentPagesItem           `json:"pages"`
+	Items        map[string]StudioGetDocOutputDocumentItemsValue `json:"items"`
+	Edges        []StudioGetDocOutputDocumentEdgesItem           `json:"edges"`
+	Annotations  []StudioGetDocOutputDocumentAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                           `json:"headRevision"`
+	CreatedAt    float64                                         `json:"createdAt"`
+	UpdatedAt    float64                                         `json:"updatedAt"`
+}
+
+type StudioGetDocOutput struct {
+	Document StudioGetDocOutputDocument `json:"document"`
+	Payloads map[string]string          `json:"payloads,omitempty"`
+}
+
+type StudioGetItemsInput struct {
+	DocId   string   `json:"docId"`
+	ItemIds []string `json:"itemIds,omitempty"`
+}
+
+type StudioGetItemsOutputItemItemLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioGetItemsOutputItemItemProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioGetItemsOutputItemItem struct {
+	Id           string                                  `json:"id"`
+	PageId       string                                  `json:"pageId"`
+	Title        string                                  `json:"title"`
+	Group        *string                                 `json:"group,omitempty"`
+	Variant      *string                                 `json:"variant,omitempty"`
+	Layout       StudioGetItemsOutputItemItemLayout      `json:"layout"`
+	ContentType  string                                  `json:"contentType"`
+	PayloadRef   string                                  `json:"payloadRef"`
+	ThumbnailRef *string                                 `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                  `json:"currentHash"`
+	BaselineHash string                                  `json:"baselineHash"`
+	Changed      bool                                    `json:"changed"`
+	Provenance   *StudioGetItemsOutputItemItemProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                          `json:"meta,omitempty"`
+	UpdatedAt    float64                                 `json:"updatedAt"`
+}
+
+type StudioGetItemsOutputItemAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioGetItemsOutputItemAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioGetItemsOutputItemAnnotationsItem struct {
+	Id                string                                               `json:"id"`
+	ItemId            string                                               `json:"itemId"`
+	Author            string                                               `json:"author"`
+	Anchor            *StudioGetItemsOutputItemAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                               `json:"body"`
+	Status            string                                               `json:"status"`
+	Replies           []StudioGetItemsOutputItemAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                              `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                              `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                              `json:"createdAt"`
+	UpdatedAt         float64                                              `json:"updatedAt"`
+}
+
+type StudioGetItemsOutputItem struct {
+	Item        StudioGetItemsOutputItemItem              `json:"item"`
+	Payload     string                                    `json:"payload"`
+	Annotations []StudioGetItemsOutputItemAnnotationsItem `json:"annotations"`
+}
+
+type StudioGetOutlineInput struct {
+	DocId string `json:"docId"`
+}
+
+type StudioGetOutlineOutputPagesItemItemsItemLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioGetOutlineOutputPagesItemItemsItem struct {
+	Id           string                                         `json:"id"`
+	PageId       string                                         `json:"pageId"`
+	Title        string                                         `json:"title"`
+	Group        *string                                        `json:"group,omitempty"`
+	Variant      *string                                        `json:"variant,omitempty"`
+	Layout       StudioGetOutlineOutputPagesItemItemsItemLayout `json:"layout"`
+	ContentType  string                                         `json:"contentType"`
+	Changed      bool                                           `json:"changed"`
+	OpenComments int64                                          `json:"openComments"`
+	ThumbnailRef *string                                        `json:"thumbnailRef,omitempty"`
+}
+
+type StudioGetOutlineOutputPagesItem struct {
+	Id    string                                     `json:"id"`
+	Title string                                     `json:"title"`
+	Order int64                                      `json:"order"`
+	Items []StudioGetOutlineOutputPagesItemItemsItem `json:"items"`
+}
+
+type StudioGetOutlineOutput struct {
+	DocId        string                            `json:"docId"`
+	StudioType   string                            `json:"studioType"`
+	Title        string                            `json:"title"`
+	HeadRevision int64                             `json:"headRevision"`
+	TotalItems   int64                             `json:"totalItems"`
+	ChangedCount int64                             `json:"changedCount"`
+	OpenComments int64                             `json:"openComments"`
+	Pages        []StudioGetOutlineOutputPagesItem `json:"pages"`
+}
+
+type StudioGetRevisionDiffInput struct {
+	DocId    string `json:"docId"`
+	Revision *int64 `json:"revision,omitempty"`
+}
+
+type StudioGetRevisionDiffOutputItemsItem struct {
+	ItemId           string  `json:"itemId"`
+	Title            string  `json:"title"`
+	CurrentHash      string  `json:"currentHash"`
+	BaselineHash     string  `json:"baselineHash"`
+	RevisionHash     *string `json:"revisionHash,omitempty"`
+	Changed          bool    `json:"changed"`
+	ExistsInRevision bool    `json:"existsInRevision"`
+}
+
+type StudioGetRevisionDiffOutput struct {
+	DocId        string                                 `json:"docId"`
+	Revision     int64                                  `json:"revision"`
+	HeadRevision int64                                  `json:"headRevision"`
+	Summary      string                                 `json:"summary"`
+	Timestamp    float64                                `json:"timestamp"`
+	Items        []StudioGetRevisionDiffOutputItemsItem `json:"items"`
+}
+
+type StudioHandoffInput struct {
+	SourceDocId      string   `json:"sourceDocId"`
+	TargetStudioType string   `json:"targetStudioType"`
+	TargetDocId      *string  `json:"targetDocId,omitempty"`
+	TargetTitle      *string  `json:"targetTitle,omitempty"`
+	ProjectId        *string  `json:"projectId,omitempty"`
+	SessionId        *string  `json:"sessionId,omitempty"`
+	ItemIds          []string `json:"itemIds,omitempty"`
+}
+
+type StudioHandoffOutputTargetDocPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioHandoffOutputTargetDocItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioHandoffOutputTargetDocItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioHandoffOutputTargetDocItemsValue struct {
+	Id           string                                            `json:"id"`
+	PageId       string                                            `json:"pageId"`
+	Title        string                                            `json:"title"`
+	Group        *string                                           `json:"group,omitempty"`
+	Variant      *string                                           `json:"variant,omitempty"`
+	Layout       StudioHandoffOutputTargetDocItemsValueLayout      `json:"layout"`
+	ContentType  string                                            `json:"contentType"`
+	PayloadRef   string                                            `json:"payloadRef"`
+	ThumbnailRef *string                                           `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                            `json:"currentHash"`
+	BaselineHash string                                            `json:"baselineHash"`
+	Changed      bool                                              `json:"changed"`
+	Provenance   *StudioHandoffOutputTargetDocItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                    `json:"meta,omitempty"`
+	UpdatedAt    float64                                           `json:"updatedAt"`
+}
+
+type StudioHandoffOutputTargetDocEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioHandoffOutputTargetDocAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioHandoffOutputTargetDocAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioHandoffOutputTargetDocAnnotationsItem struct {
+	Id                string                                                   `json:"id"`
+	ItemId            string                                                   `json:"itemId"`
+	Author            string                                                   `json:"author"`
+	Anchor            *StudioHandoffOutputTargetDocAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                   `json:"body"`
+	Status            string                                                   `json:"status"`
+	Replies           []StudioHandoffOutputTargetDocAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                  `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                  `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                  `json:"createdAt"`
+	UpdatedAt         float64                                                  `json:"updatedAt"`
+}
+
+type StudioHandoffOutputTargetDoc struct {
+	Id           string                                            `json:"id"`
+	StudioType   string                                            `json:"studioType"`
+	Title        string                                            `json:"title"`
+	ProjectId    *string                                           `json:"projectId,omitempty"`
+	SessionId    *string                                           `json:"sessionId,omitempty"`
+	ThemePreset  *string                                           `json:"themePreset,omitempty"`
+	Pages        []StudioHandoffOutputTargetDocPagesItem           `json:"pages"`
+	Items        map[string]StudioHandoffOutputTargetDocItemsValue `json:"items"`
+	Edges        []StudioHandoffOutputTargetDocEdgesItem           `json:"edges"`
+	Annotations  []StudioHandoffOutputTargetDocAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                             `json:"headRevision"`
+	CreatedAt    float64                                           `json:"createdAt"`
+	UpdatedAt    float64                                           `json:"updatedAt"`
+}
+
+type StudioHandoffOutput struct {
+	TargetDoc        StudioHandoffOutputTargetDoc `json:"targetDoc"`
+	SourceDocId      string                       `json:"sourceDocId"`
+	TargetStudioType string                       `json:"targetStudioType"`
+	CopiedItemIds    []string                     `json:"copiedItemIds"`
+}
+
+type StudioListDocsInput struct {
+	ProjectId  *string `json:"projectId,omitempty"`
+	SessionId  *string `json:"sessionId,omitempty"`
+	StudioType *string `json:"studioType,omitempty"`
+}
+
+type StudioListDocsOutputItem struct {
+	Id           string  `json:"id"`
+	StudioType   string  `json:"studioType"`
+	Title        string  `json:"title"`
+	ProjectId    *string `json:"projectId,omitempty"`
+	SessionId    *string `json:"sessionId,omitempty"`
+	StorageDir   *string `json:"storageDir,omitempty"`
+	PageCount    int64   `json:"pageCount"`
+	ItemCount    int64   `json:"itemCount"`
+	ChangedCount int64   `json:"changedCount"`
+	OpenComments int64   `json:"openComments"`
+	HeadRevision int64   `json:"headRevision"`
+	UpdatedAt    float64 `json:"updatedAt"`
+}
+
+type StudioListRevisionsInput struct {
+	DocId string `json:"docId"`
+}
+
+type StudioListRevisionsOutputItemItemSnapshotsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioListRevisionsOutputItemItemSnapshotsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioListRevisionsOutputItemItemSnapshotsValue struct {
+	Id           string                                                     `json:"id"`
+	PageId       string                                                     `json:"pageId"`
+	Title        string                                                     `json:"title"`
+	Group        *string                                                    `json:"group,omitempty"`
+	Variant      *string                                                    `json:"variant,omitempty"`
+	Layout       StudioListRevisionsOutputItemItemSnapshotsValueLayout      `json:"layout"`
+	ContentType  string                                                     `json:"contentType"`
+	PayloadRef   string                                                     `json:"payloadRef"`
+	ThumbnailRef *string                                                    `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                                     `json:"currentHash"`
+	BaselineHash string                                                     `json:"baselineHash"`
+	Changed      bool                                                       `json:"changed"`
+	Provenance   *StudioListRevisionsOutputItemItemSnapshotsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                             `json:"meta,omitempty"`
+	UpdatedAt    float64                                                    `json:"updatedAt"`
+}
+
+type StudioListRevisionsOutputItem struct {
+	Revision        int64                                                      `json:"revision"`
+	Author          string                                                     `json:"author"`
+	Summary         string                                                     `json:"summary"`
+	Timestamp       float64                                                    `json:"timestamp"`
+	AffectedItemIds []string                                                   `json:"affectedItemIds"`
+	ItemSnapshots   map[string]StudioListRevisionsOutputItemItemSnapshotsValue `json:"itemSnapshots,omitempty"`
+}
+
+type StudioPatchItemsInputPatchesItemLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioPatchItemsInputPatchesItem struct {
+	Id      string                                  `json:"id"`
+	PageId  *string                                 `json:"pageId,omitempty"`
+	Title   *string                                 `json:"title,omitempty"`
+	Group   *string                                 `json:"group,omitempty"`
+	Variant *string                                 `json:"variant,omitempty"`
+	Layout  *StudioPatchItemsInputPatchesItemLayout `json:"layout,omitempty"`
+	Meta    map[string]any                          `json:"meta,omitempty"`
+}
+
+type StudioPatchItemsInput struct {
+	DocId            string                             `json:"docId"`
+	ExpectedRevision *int64                             `json:"expectedRevision,omitempty"`
+	Author           *string                            `json:"author,omitempty"`
+	Summary          *string                            `json:"summary,omitempty"`
+	Patches          []StudioPatchItemsInputPatchesItem `json:"patches,omitempty"`
+	DeleteItemIds    []string                           `json:"deleteItemIds,omitempty"`
+}
+
+type StudioPatchItemsOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioPatchItemsOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioPatchItemsOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioPatchItemsOutputItemsValue struct {
+	Id           string                                      `json:"id"`
+	PageId       string                                      `json:"pageId"`
+	Title        string                                      `json:"title"`
+	Group        *string                                     `json:"group,omitempty"`
+	Variant      *string                                     `json:"variant,omitempty"`
+	Layout       StudioPatchItemsOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                      `json:"contentType"`
+	PayloadRef   string                                      `json:"payloadRef"`
+	ThumbnailRef *string                                     `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                      `json:"currentHash"`
+	BaselineHash string                                      `json:"baselineHash"`
+	Changed      bool                                        `json:"changed"`
+	Provenance   *StudioPatchItemsOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                              `json:"meta,omitempty"`
+	UpdatedAt    float64                                     `json:"updatedAt"`
+}
+
+type StudioPatchItemsOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioPatchItemsOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioPatchItemsOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioPatchItemsOutputAnnotationsItem struct {
+	Id                string                                             `json:"id"`
+	ItemId            string                                             `json:"itemId"`
+	Author            string                                             `json:"author"`
+	Anchor            *StudioPatchItemsOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                             `json:"body"`
+	Status            string                                             `json:"status"`
+	Replies           []StudioPatchItemsOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                            `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                            `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                            `json:"createdAt"`
+	UpdatedAt         float64                                            `json:"updatedAt"`
+}
+
+type StudioPatchItemsOutput struct {
+	Id           string                                      `json:"id"`
+	StudioType   string                                      `json:"studioType"`
+	Title        string                                      `json:"title"`
+	ProjectId    *string                                     `json:"projectId,omitempty"`
+	SessionId    *string                                     `json:"sessionId,omitempty"`
+	ThemePreset  *string                                     `json:"themePreset,omitempty"`
+	Pages        []StudioPatchItemsOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioPatchItemsOutputItemsValue `json:"items"`
+	Edges        []StudioPatchItemsOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioPatchItemsOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                       `json:"headRevision"`
+	CreatedAt    float64                                     `json:"createdAt"`
+	UpdatedAt    float64                                     `json:"updatedAt"`
+}
+
+type StudioReplyCommentInput struct {
+	DocId        string  `json:"docId"`
+	AnnotationId string  `json:"annotationId"`
+	Author       *string `json:"author,omitempty"`
+	Body         string  `json:"body"`
+}
+
+type StudioReplyCommentOutputAnnotationAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioReplyCommentOutputAnnotationRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioReplyCommentOutputAnnotation struct {
+	Id                string                                          `json:"id"`
+	ItemId            string                                          `json:"itemId"`
+	Author            string                                          `json:"author"`
+	Anchor            *StudioReplyCommentOutputAnnotationAnchor       `json:"anchor,omitempty"`
+	Body              string                                          `json:"body"`
+	Status            string                                          `json:"status"`
+	Replies           []StudioReplyCommentOutputAnnotationRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                         `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                         `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                         `json:"createdAt"`
+	UpdatedAt         float64                                         `json:"updatedAt"`
+}
+
+type StudioReplyCommentOutputDocumentPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioReplyCommentOutputDocumentItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioReplyCommentOutputDocumentItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioReplyCommentOutputDocumentItemsValue struct {
+	Id           string                                                `json:"id"`
+	PageId       string                                                `json:"pageId"`
+	Title        string                                                `json:"title"`
+	Group        *string                                               `json:"group,omitempty"`
+	Variant      *string                                               `json:"variant,omitempty"`
+	Layout       StudioReplyCommentOutputDocumentItemsValueLayout      `json:"layout"`
+	ContentType  string                                                `json:"contentType"`
+	PayloadRef   string                                                `json:"payloadRef"`
+	ThumbnailRef *string                                               `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                                `json:"currentHash"`
+	BaselineHash string                                                `json:"baselineHash"`
+	Changed      bool                                                  `json:"changed"`
+	Provenance   *StudioReplyCommentOutputDocumentItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                        `json:"meta,omitempty"`
+	UpdatedAt    float64                                               `json:"updatedAt"`
+}
+
+type StudioReplyCommentOutputDocumentEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioReplyCommentOutputDocumentAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioReplyCommentOutputDocumentAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioReplyCommentOutputDocumentAnnotationsItem struct {
+	Id                string                                                       `json:"id"`
+	ItemId            string                                                       `json:"itemId"`
+	Author            string                                                       `json:"author"`
+	Anchor            *StudioReplyCommentOutputDocumentAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                       `json:"body"`
+	Status            string                                                       `json:"status"`
+	Replies           []StudioReplyCommentOutputDocumentAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                      `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                      `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                      `json:"createdAt"`
+	UpdatedAt         float64                                                      `json:"updatedAt"`
+}
+
+type StudioReplyCommentOutputDocument struct {
+	Id           string                                                `json:"id"`
+	StudioType   string                                                `json:"studioType"`
+	Title        string                                                `json:"title"`
+	ProjectId    *string                                               `json:"projectId,omitempty"`
+	SessionId    *string                                               `json:"sessionId,omitempty"`
+	ThemePreset  *string                                               `json:"themePreset,omitempty"`
+	Pages        []StudioReplyCommentOutputDocumentPagesItem           `json:"pages"`
+	Items        map[string]StudioReplyCommentOutputDocumentItemsValue `json:"items"`
+	Edges        []StudioReplyCommentOutputDocumentEdgesItem           `json:"edges"`
+	Annotations  []StudioReplyCommentOutputDocumentAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                                 `json:"headRevision"`
+	CreatedAt    float64                                               `json:"createdAt"`
+	UpdatedAt    float64                                               `json:"updatedAt"`
+}
+
+type StudioReplyCommentOutput struct {
+	Annotation StudioReplyCommentOutputAnnotation `json:"annotation"`
+	Document   StudioReplyCommentOutputDocument   `json:"document"`
+}
+
+type StudioResolveCommentInput struct {
+	DocId             string  `json:"docId"`
+	AnnotationId      string  `json:"annotationId"`
+	Status            *string `json:"status,omitempty"`
+	ResolvedByRunId   *string `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string `json:"resolutionSummary,omitempty"`
+}
+
+type StudioResolveCommentOutputAnnotationAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioResolveCommentOutputAnnotationRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioResolveCommentOutputAnnotation struct {
+	Id                string                                            `json:"id"`
+	ItemId            string                                            `json:"itemId"`
+	Author            string                                            `json:"author"`
+	Anchor            *StudioResolveCommentOutputAnnotationAnchor       `json:"anchor,omitempty"`
+	Body              string                                            `json:"body"`
+	Status            string                                            `json:"status"`
+	Replies           []StudioResolveCommentOutputAnnotationRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                           `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                           `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                           `json:"createdAt"`
+	UpdatedAt         float64                                           `json:"updatedAt"`
+}
+
+type StudioResolveCommentOutputDocumentPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioResolveCommentOutputDocumentItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioResolveCommentOutputDocumentItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioResolveCommentOutputDocumentItemsValue struct {
+	Id           string                                                  `json:"id"`
+	PageId       string                                                  `json:"pageId"`
+	Title        string                                                  `json:"title"`
+	Group        *string                                                 `json:"group,omitempty"`
+	Variant      *string                                                 `json:"variant,omitempty"`
+	Layout       StudioResolveCommentOutputDocumentItemsValueLayout      `json:"layout"`
+	ContentType  string                                                  `json:"contentType"`
+	PayloadRef   string                                                  `json:"payloadRef"`
+	ThumbnailRef *string                                                 `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                                  `json:"currentHash"`
+	BaselineHash string                                                  `json:"baselineHash"`
+	Changed      bool                                                    `json:"changed"`
+	Provenance   *StudioResolveCommentOutputDocumentItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                          `json:"meta,omitempty"`
+	UpdatedAt    float64                                                 `json:"updatedAt"`
+}
+
+type StudioResolveCommentOutputDocumentEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioResolveCommentOutputDocumentAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioResolveCommentOutputDocumentAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioResolveCommentOutputDocumentAnnotationsItem struct {
+	Id                string                                                         `json:"id"`
+	ItemId            string                                                         `json:"itemId"`
+	Author            string                                                         `json:"author"`
+	Anchor            *StudioResolveCommentOutputDocumentAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                         `json:"body"`
+	Status            string                                                         `json:"status"`
+	Replies           []StudioResolveCommentOutputDocumentAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                        `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                        `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                        `json:"createdAt"`
+	UpdatedAt         float64                                                        `json:"updatedAt"`
+}
+
+type StudioResolveCommentOutputDocument struct {
+	Id           string                                                  `json:"id"`
+	StudioType   string                                                  `json:"studioType"`
+	Title        string                                                  `json:"title"`
+	ProjectId    *string                                                 `json:"projectId,omitempty"`
+	SessionId    *string                                                 `json:"sessionId,omitempty"`
+	ThemePreset  *string                                                 `json:"themePreset,omitempty"`
+	Pages        []StudioResolveCommentOutputDocumentPagesItem           `json:"pages"`
+	Items        map[string]StudioResolveCommentOutputDocumentItemsValue `json:"items"`
+	Edges        []StudioResolveCommentOutputDocumentEdgesItem           `json:"edges"`
+	Annotations  []StudioResolveCommentOutputDocumentAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                                   `json:"headRevision"`
+	CreatedAt    float64                                                 `json:"createdAt"`
+	UpdatedAt    float64                                                 `json:"updatedAt"`
+}
+
+type StudioResolveCommentOutput struct {
+	Annotation StudioResolveCommentOutputAnnotation `json:"annotation"`
+	Document   StudioResolveCommentOutputDocument   `json:"document"`
+}
+
+type StudioSummaryOutputByProjectValue struct {
+	DocCount         int64   `json:"docCount"`
+	ItemCount        int64   `json:"itemCount"`
+	ChangedCount     int64   `json:"changedCount"`
+	OpenComments     int64   `json:"openComments"`
+	LatestDocId      *string `json:"latestDocId,omitempty"`
+	LatestStudioType *string `json:"latestStudioType,omitempty"`
+	LatestTitle      *string `json:"latestTitle,omitempty"`
+}
+
+type StudioSummaryOutputBySessionValue struct {
+	DocCount         int64   `json:"docCount"`
+	ItemCount        int64   `json:"itemCount"`
+	ChangedCount     int64   `json:"changedCount"`
+	OpenComments     int64   `json:"openComments"`
+	LatestDocId      *string `json:"latestDocId,omitempty"`
+	LatestStudioType *string `json:"latestStudioType,omitempty"`
+	LatestTitle      *string `json:"latestTitle,omitempty"`
+}
+
+type StudioSummaryOutput struct {
+	ByProject map[string]StudioSummaryOutputByProjectValue `json:"byProject"`
+	BySession map[string]StudioSummaryOutputBySessionValue `json:"bySession"`
+	TotalDocs int64                                        `json:"totalDocs"`
+}
+
+type StudioUpdatePagesInputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioUpdatePagesInput struct {
+	DocId            string                            `json:"docId"`
+	ExpectedRevision *int64                            `json:"expectedRevision,omitempty"`
+	Pages            []StudioUpdatePagesInputPagesItem `json:"pages"`
+}
+
+type StudioUpdatePagesOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioUpdatePagesOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioUpdatePagesOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioUpdatePagesOutputItemsValue struct {
+	Id           string                                       `json:"id"`
+	PageId       string                                       `json:"pageId"`
+	Title        string                                       `json:"title"`
+	Group        *string                                      `json:"group,omitempty"`
+	Variant      *string                                      `json:"variant,omitempty"`
+	Layout       StudioUpdatePagesOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                       `json:"contentType"`
+	PayloadRef   string                                       `json:"payloadRef"`
+	ThumbnailRef *string                                      `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                       `json:"currentHash"`
+	BaselineHash string                                       `json:"baselineHash"`
+	Changed      bool                                         `json:"changed"`
+	Provenance   *StudioUpdatePagesOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                               `json:"meta,omitempty"`
+	UpdatedAt    float64                                      `json:"updatedAt"`
+}
+
+type StudioUpdatePagesOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioUpdatePagesOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioUpdatePagesOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioUpdatePagesOutputAnnotationsItem struct {
+	Id                string                                              `json:"id"`
+	ItemId            string                                              `json:"itemId"`
+	Author            string                                              `json:"author"`
+	Anchor            *StudioUpdatePagesOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                              `json:"body"`
+	Status            string                                              `json:"status"`
+	Replies           []StudioUpdatePagesOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                             `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                             `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                             `json:"createdAt"`
+	UpdatedAt         float64                                             `json:"updatedAt"`
+}
+
+type StudioUpdatePagesOutput struct {
+	Id           string                                       `json:"id"`
+	StudioType   string                                       `json:"studioType"`
+	Title        string                                       `json:"title"`
+	ProjectId    *string                                      `json:"projectId,omitempty"`
+	SessionId    *string                                      `json:"sessionId,omitempty"`
+	ThemePreset  *string                                      `json:"themePreset,omitempty"`
+	Pages        []StudioUpdatePagesOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioUpdatePagesOutputItemsValue `json:"items"`
+	Edges        []StudioUpdatePagesOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioUpdatePagesOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                        `json:"headRevision"`
+	CreatedAt    float64                                      `json:"createdAt"`
+	UpdatedAt    float64                                      `json:"updatedAt"`
+}
+
+type StudioUpsertEdgesInputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioUpsertEdgesInput struct {
+	DocId            string                            `json:"docId"`
+	ExpectedRevision *int64                            `json:"expectedRevision,omitempty"`
+	Edges            []StudioUpsertEdgesInputEdgesItem `json:"edges"`
+	Replace          *bool                             `json:"replace,omitempty"`
+}
+
+type StudioUpsertEdgesOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioUpsertEdgesOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioUpsertEdgesOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioUpsertEdgesOutputItemsValue struct {
+	Id           string                                       `json:"id"`
+	PageId       string                                       `json:"pageId"`
+	Title        string                                       `json:"title"`
+	Group        *string                                      `json:"group,omitempty"`
+	Variant      *string                                      `json:"variant,omitempty"`
+	Layout       StudioUpsertEdgesOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                       `json:"contentType"`
+	PayloadRef   string                                       `json:"payloadRef"`
+	ThumbnailRef *string                                      `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                       `json:"currentHash"`
+	BaselineHash string                                       `json:"baselineHash"`
+	Changed      bool                                         `json:"changed"`
+	Provenance   *StudioUpsertEdgesOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                               `json:"meta,omitempty"`
+	UpdatedAt    float64                                      `json:"updatedAt"`
+}
+
+type StudioUpsertEdgesOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioUpsertEdgesOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioUpsertEdgesOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioUpsertEdgesOutputAnnotationsItem struct {
+	Id                string                                              `json:"id"`
+	ItemId            string                                              `json:"itemId"`
+	Author            string                                              `json:"author"`
+	Anchor            *StudioUpsertEdgesOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                              `json:"body"`
+	Status            string                                              `json:"status"`
+	Replies           []StudioUpsertEdgesOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                             `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                             `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                             `json:"createdAt"`
+	UpdatedAt         float64                                             `json:"updatedAt"`
+}
+
+type StudioUpsertEdgesOutput struct {
+	Id           string                                       `json:"id"`
+	StudioType   string                                       `json:"studioType"`
+	Title        string                                       `json:"title"`
+	ProjectId    *string                                      `json:"projectId,omitempty"`
+	SessionId    *string                                      `json:"sessionId,omitempty"`
+	ThemePreset  *string                                      `json:"themePreset,omitempty"`
+	Pages        []StudioUpsertEdgesOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioUpsertEdgesOutputItemsValue `json:"items"`
+	Edges        []StudioUpsertEdgesOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioUpsertEdgesOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                        `json:"headRevision"`
+	CreatedAt    float64                                      `json:"createdAt"`
+	UpdatedAt    float64                                      `json:"updatedAt"`
+}
+
+type StudioUpsertItemsInputItemsItemLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioUpsertItemsInputItemsItemProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioUpsertItemsInputItemsItem struct {
+	Id           *string                                    `json:"id,omitempty"`
+	PageId       *string                                    `json:"pageId,omitempty"`
+	Title        string                                     `json:"title"`
+	Group        *string                                    `json:"group,omitempty"`
+	Variant      *string                                    `json:"variant,omitempty"`
+	Layout       *StudioUpsertItemsInputItemsItemLayout     `json:"layout,omitempty"`
+	ContentType  string                                     `json:"contentType"`
+	Payload      string                                     `json:"payload"`
+	ThumbnailRef *string                                    `json:"thumbnailRef,omitempty"`
+	Provenance   *StudioUpsertItemsInputItemsItemProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                             `json:"meta,omitempty"`
+	MarkBaseline *bool                                      `json:"markBaseline,omitempty"`
+}
+
+type StudioUpsertItemsInput struct {
+	DocId            string                            `json:"docId"`
+	ExpectedRevision *int64                            `json:"expectedRevision,omitempty"`
+	Author           *string                           `json:"author,omitempty"`
+	Summary          *string                           `json:"summary,omitempty"`
+	Items            []StudioUpsertItemsInputItemsItem `json:"items"`
+}
+
+type StudioUpsertItemsOutputDocumentPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioUpsertItemsOutputDocumentItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioUpsertItemsOutputDocumentItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioUpsertItemsOutputDocumentItemsValue struct {
+	Id           string                                               `json:"id"`
+	PageId       string                                               `json:"pageId"`
+	Title        string                                               `json:"title"`
+	Group        *string                                              `json:"group,omitempty"`
+	Variant      *string                                              `json:"variant,omitempty"`
+	Layout       StudioUpsertItemsOutputDocumentItemsValueLayout      `json:"layout"`
+	ContentType  string                                               `json:"contentType"`
+	PayloadRef   string                                               `json:"payloadRef"`
+	ThumbnailRef *string                                              `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                               `json:"currentHash"`
+	BaselineHash string                                               `json:"baselineHash"`
+	Changed      bool                                                 `json:"changed"`
+	Provenance   *StudioUpsertItemsOutputDocumentItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                       `json:"meta,omitempty"`
+	UpdatedAt    float64                                              `json:"updatedAt"`
+}
+
+type StudioUpsertItemsOutputDocumentEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioUpsertItemsOutputDocumentAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioUpsertItemsOutputDocumentAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioUpsertItemsOutputDocumentAnnotationsItem struct {
+	Id                string                                                      `json:"id"`
+	ItemId            string                                                      `json:"itemId"`
+	Author            string                                                      `json:"author"`
+	Anchor            *StudioUpsertItemsOutputDocumentAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                      `json:"body"`
+	Status            string                                                      `json:"status"`
+	Replies           []StudioUpsertItemsOutputDocumentAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                     `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                     `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                     `json:"createdAt"`
+	UpdatedAt         float64                                                     `json:"updatedAt"`
+}
+
+type StudioUpsertItemsOutputDocument struct {
+	Id           string                                               `json:"id"`
+	StudioType   string                                               `json:"studioType"`
+	Title        string                                               `json:"title"`
+	ProjectId    *string                                              `json:"projectId,omitempty"`
+	SessionId    *string                                              `json:"sessionId,omitempty"`
+	ThemePreset  *string                                              `json:"themePreset,omitempty"`
+	Pages        []StudioUpsertItemsOutputDocumentPagesItem           `json:"pages"`
+	Items        map[string]StudioUpsertItemsOutputDocumentItemsValue `json:"items"`
+	Edges        []StudioUpsertItemsOutputDocumentEdgesItem           `json:"edges"`
+	Annotations  []StudioUpsertItemsOutputDocumentAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                                `json:"headRevision"`
+	CreatedAt    float64                                              `json:"createdAt"`
+	UpdatedAt    float64                                              `json:"updatedAt"`
+}
+
+type StudioUpsertItemsOutput struct {
+	Document       StudioUpsertItemsOutputDocument `json:"document"`
+	UpdatedItemIds []string                        `json:"updatedItemIds"`
+}
+
 // SwarmAckNotificationInputStatus 枚举：acknowledged | dismissed
 type SwarmAckNotificationInputStatus = string
 
@@ -73552,6 +75194,52 @@ func (x EventStartupChanged) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type EventStudioDocChanged struct {
+	DocId          string   `json:"docId"`
+	StudioType     string   `json:"studioType"`
+	ProjectId      *string  `json:"projectId,omitempty"`
+	SessionId      *string  `json:"sessionId,omitempty"`
+	Revision       int64    `json:"revision"`
+	Reason         string   `json:"reason"`
+	UpdatedItemIds []string `json:"updatedItemIds,omitempty"`
+}
+
+type EventStudioHandoffRequested struct {
+	SourceDocId      string   `json:"sourceDocId"`
+	TargetDocId      string   `json:"targetDocId"`
+	TargetStudioType string   `json:"targetStudioType"`
+	TargetTitle      string   `json:"targetTitle"`
+	ProjectId        *string  `json:"projectId,omitempty"`
+	SessionId        *string  `json:"sessionId,omitempty"`
+	CopiedItemIds    []string `json:"copiedItemIds"`
+}
+
+type EventStudioSummaryChangedByProjectValue struct {
+	DocCount         int64   `json:"docCount"`
+	ItemCount        int64   `json:"itemCount"`
+	ChangedCount     int64   `json:"changedCount"`
+	OpenComments     int64   `json:"openComments"`
+	LatestDocId      *string `json:"latestDocId,omitempty"`
+	LatestStudioType *string `json:"latestStudioType,omitempty"`
+	LatestTitle      *string `json:"latestTitle,omitempty"`
+}
+
+type EventStudioSummaryChangedBySessionValue struct {
+	DocCount         int64   `json:"docCount"`
+	ItemCount        int64   `json:"itemCount"`
+	ChangedCount     int64   `json:"changedCount"`
+	OpenComments     int64   `json:"openComments"`
+	LatestDocId      *string `json:"latestDocId,omitempty"`
+	LatestStudioType *string `json:"latestStudioType,omitempty"`
+	LatestTitle      *string `json:"latestTitle,omitempty"`
+}
+
+type EventStudioSummaryChanged struct {
+	ByProject map[string]EventStudioSummaryChangedByProjectValue `json:"byProject"`
+	BySession map[string]EventStudioSummaryChangedBySessionValue `json:"bySession"`
+	TotalDocs int64                                              `json:"totalDocs"`
+}
+
 // EventSwarmChangedStatus 枚举：proposing | active | paused | merging | done | stopped | error
 type EventSwarmChangedStatus = string
 
@@ -77413,6 +79101,82 @@ type StartupGetOutputT = StartupGetOutput
 type StartupSetInputT = StartupSetInput
 type StartupSetOutputT = StartupSetOutput
 
+// StudioAcceptRevisionInputT 是 studio.acceptRevision 的入参
+type StudioAcceptRevisionInputT = StudioAcceptRevisionInput
+type StudioAcceptRevisionOutputT = StudioAcceptRevisionOutput
+
+// StudioAddCommentInputT 是 studio.addComment 的入参
+type StudioAddCommentInputT = StudioAddCommentInput
+type StudioAddCommentOutputT = StudioAddCommentOutput
+
+// StudioArrangeLayoutInputT 是 studio.arrangeLayout 的入参
+type StudioArrangeLayoutInputT = StudioArrangeLayoutInput
+type StudioArrangeLayoutOutputT = StudioArrangeLayoutOutput
+
+// StudioCreateDocInputT 是 studio.createDoc 的入参
+type StudioCreateDocInputT = StudioCreateDocInput
+type StudioCreateDocOutputT = StudioCreateDocOutput
+
+// StudioDeleteDocInputT 是 studio.deleteDoc 的入参
+type StudioDeleteDocInputT = StudioDeleteDocInput
+type StudioDeleteDocOutputT = any
+
+// StudioGetDocInputT 是 studio.getDoc 的入参
+type StudioGetDocInputT = StudioGetDocInput
+type StudioGetDocOutputT = StudioGetDocOutput
+
+// StudioGetItemsInputT 是 studio.getItems 的入参
+type StudioGetItemsInputT = StudioGetItemsInput
+type StudioGetItemsOutputT = []StudioGetItemsOutputItem
+
+// StudioGetOutlineInputT 是 studio.getOutline 的入参
+type StudioGetOutlineInputT = StudioGetOutlineInput
+type StudioGetOutlineOutputT = StudioGetOutlineOutput
+
+// StudioGetRevisionDiffInputT 是 studio.getRevisionDiff 的入参
+type StudioGetRevisionDiffInputT = StudioGetRevisionDiffInput
+type StudioGetRevisionDiffOutputT = StudioGetRevisionDiffOutput
+
+// StudioHandoffInputT 是 studio.handoff 的入参
+type StudioHandoffInputT = StudioHandoffInput
+type StudioHandoffOutputT = StudioHandoffOutput
+
+// StudioListDocsInputT 是 studio.listDocs 的入参
+type StudioListDocsInputT = StudioListDocsInput
+type StudioListDocsOutputT = []StudioListDocsOutputItem
+
+// StudioListRevisionsInputT 是 studio.listRevisions 的入参
+type StudioListRevisionsInputT = StudioListRevisionsInput
+type StudioListRevisionsOutputT = []StudioListRevisionsOutputItem
+
+// StudioPatchItemsInputT 是 studio.patchItems 的入参
+type StudioPatchItemsInputT = StudioPatchItemsInput
+type StudioPatchItemsOutputT = StudioPatchItemsOutput
+
+// StudioReplyCommentInputT 是 studio.replyComment 的入参
+type StudioReplyCommentInputT = StudioReplyCommentInput
+type StudioReplyCommentOutputT = StudioReplyCommentOutput
+
+// StudioResolveCommentInputT 是 studio.resolveComment 的入参
+type StudioResolveCommentInputT = StudioResolveCommentInput
+type StudioResolveCommentOutputT = StudioResolveCommentOutput
+
+// StudioSummaryInputT 是 studio.summary 的入参
+type StudioSummaryInputT = any
+type StudioSummaryOutputT = StudioSummaryOutput
+
+// StudioUpdatePagesInputT 是 studio.updatePages 的入参
+type StudioUpdatePagesInputT = StudioUpdatePagesInput
+type StudioUpdatePagesOutputT = StudioUpdatePagesOutput
+
+// StudioUpsertEdgesInputT 是 studio.upsertEdges 的入参
+type StudioUpsertEdgesInputT = StudioUpsertEdgesInput
+type StudioUpsertEdgesOutputT = StudioUpsertEdgesOutput
+
+// StudioUpsertItemsInputT 是 studio.upsertItems 的入参
+type StudioUpsertItemsInputT = StudioUpsertItemsInput
+type StudioUpsertItemsOutputT = StudioUpsertItemsOutput
+
 // SwarmAckNotificationInputT 是 swarm.ackNotification 的入参
 type SwarmAckNotificationInputT = SwarmAckNotificationInput
 type SwarmAckNotificationOutputT = SwarmAckNotificationOutput
@@ -78032,6 +79796,9 @@ type EventSchedResultT = EventSchedResult
 type EventSideTerminalDataT = EventSideTerminalData
 type EventSideTerminalExitT = EventSideTerminalExit
 type EventStartupChangedT = EventStartupChanged
+type EventStudioDocChangedT = EventStudioDocChanged
+type EventStudioHandoffRequestedT = EventStudioHandoffRequested
+type EventStudioSummaryChangedT = EventStudioSummaryChanged
 type EventSwarmChangedT = EventSwarmChanged
 type EventSwarmJoinablesChangedT = []EventSwarmJoinablesChangedItem
 type EventSwarmNotifyT = EventSwarmNotify

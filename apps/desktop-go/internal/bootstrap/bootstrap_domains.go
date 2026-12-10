@@ -44,6 +44,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
@@ -109,7 +110,7 @@ func (a *bootstrapApp) initDomains() {
 		Confirm:        knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 		DeferBotsStart: true,
 	})
-	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets())
+	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup(closeContextMcp)
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
@@ -249,6 +250,11 @@ func (a *bootstrapApp) initDomains() {
 		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
+	}
+	if a.bundle != nil && a.bundle.Studio != nil {
+		for _, def := range studio.ToolDefinitions(a.bundle.Studio) {
+			a.toolRegistry.Register(def)
+		}
 	}
 	mcpLog := mcpLogger{}
 	mcpSvc := mcpbridge.New(mcpbridge.Options{

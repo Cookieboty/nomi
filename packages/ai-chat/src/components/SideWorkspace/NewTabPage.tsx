@@ -2,23 +2,34 @@
  * 新标签页（方案 A：分组命令台 + 紧凑横向功能卡）：
  * 顶部上下文与统一搜索栏 + 按分组排列的横向功能卡（未来新模块可直接往 sections 注册）。
  */
-import { Icon, t } from '@nomi-ai/ui';
+import { Icon, t, useLocale } from '@nomi-ai/ui';
 import {
   IconFileText as FileText,
   IconFolder as Folder,
   IconGitCompare as GitCompareArrows,
   IconWorld as Globe,
+  IconLayoutBoard as LayoutBoard,
   IconMessageCirclePlus as MessageCirclePlus,
   IconRoute as RouteIcon,
   IconSearch as Search,
   IconTerminal2 as TerminalIcon,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { harnessClient, type WorkspaceTreeNode } from '../../services/harnessClient';
+import { getInstalledPlugins, getPluginStudios, subscribePlugins } from '../../services/plugins';
+import {
+  createStudioDoc,
+  findPluginForStudioType,
+  listStudioDocs,
+  pickLocalizedTitle,
+  type StudioDocIndexEntry,
+} from '../../services/studio';
+import { getWorkbenchState, subscribeWorkbench } from '../../services/workbench';
 import { clearFilePathDrag, resolveDragPath, startFilePathDrag } from '../../utils/filePathDrag';
 import { rankItems } from '../../utils/fuzzy';
 import { basename, workspaceFileHref } from '../../utils/resourceLinks';
+import type { PluginStudioTarget } from '../../utils/sideTabs';
 import { parseBrowserUrl } from '../../utils/sideTabs';
 
 import styles from './NewTabPage.module.css';
@@ -63,6 +74,8 @@ export const NewTabPage: React.FC<{
   hidden?: boolean;
   cwd?: string | null;
   roots?: readonly string[] | null;
+  projectId?: string | null;
+  sessionId?: string | null;
   projectPrimary?: string | null;
   changesCount?: number;
   hasSessionTrace?: boolean;
@@ -72,12 +85,15 @@ export const NewTabPage: React.FC<{
   onOpenTrace?: () => void;
   onOpenBrowser: (url: string) => void;
   onOpenTerminal: () => void;
+  onOpenPluginStudio?: (target: PluginStudioTarget) => void;
   onOpenFile: (href: string, root: string) => void;
 }> = ({
   tabKey,
   hidden,
   cwd,
   roots,
+  projectId,
+  sessionId,
   projectPrimary,
   changesCount,
   hasSessionTrace = false,
@@ -87,8 +103,17 @@ export const NewTabPage: React.FC<{
   onOpenTrace,
   onOpenBrowser,
   onOpenTerminal,
+  onOpenPluginStudio,
   onOpenFile,
 }) => {
+  const locale = useLocale();
+  const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
+  const installedPlugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
+  const studioPlugins = useMemo(() => {
+    void installedPlugins;
+    return wb.safeMode ? [] : getPluginStudios();
+  }, [installedPlugins, wb.safeMode]);
+  const [recentDocs, setRecentDocs] = useState<StudioDocIndexEntry[]>([]);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [files, setFiles] = useState<FileHit[]>([]);
@@ -126,6 +151,21 @@ export const NewTabPage: React.FC<{
       cancelled = true;
     };
   }, [hidden, folders]);
+
+  useEffect(() => {
+    if (hidden || studioPlugins.length === 0) return;
+    let cancelled = false;
+    void listStudioDocs(projectId ? { projectId } : undefined)
+      .then((docs) => {
+        if (!cancelled) setRecentDocs(docs.slice(0, 4));
+      })
+      .catch(() => {
+        if (!cancelled) setRecentDocs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hidden, studioPlugins.length, projectId]);
 
   useEffect(() => {
     if (!hidden) inputRef.current?.focus();
@@ -244,6 +284,73 @@ export const NewTabPage: React.FC<{
           : []),
       ],
     },
+    ...(studioPlugins.length > 0 && onOpenPluginStudio
+      ? [
+          {
+            id: 'studio',
+            title: t('ui.session-workspace.studio-section-title'),
+            actions: [
+              ...studioPlugins.map((s) => {
+                const title =
+                  pickLocalizedTitle(s.title, locale) ||
+                  s.studioType ||
+                  t('ui.session-workspace.studio-untitled');
+                return {
+                  id: `studio-new-${s.pluginId}-${s.id}`,
+                  testId: `new-tab-open-studio-${s.studioType}`,
+                  icon: LayoutBoard,
+                  label: title,
+                  description: t('ui.session-workspace.studio-new-desc'),
+                  tone: 'accent' as const,
+                  onClick: () => {
+                    void createStudioDoc({
+                      studioType: s.studioType,
+                      title,
+                      ...(projectId ? { projectId } : {}),
+                      ...(sessionId ? { sessionId } : {}),
+                    }).then((doc) => {
+                      onOpenPluginStudio({
+                        pluginId: s.pluginId,
+                        studioType: doc.studioType,
+                        docId: doc.id,
+                        title: doc.title,
+                      });
+                    });
+                  },
+                };
+              }),
+              ...recentDocs.flatMap((doc) => {
+                const plugin = findPluginForStudioType(doc.studioType);
+                if (!plugin) return [];
+                const badges = doc.itemCount > 0 ? doc.itemCount : undefined;
+                const desc =
+                  doc.changedCount > 0
+                    ? t('ui.session-workspace.studio-pending-review', doc.changedCount)
+                    : t('ui.session-workspace.studio-recent-docs');
+                return [
+                  {
+                    id: `studio-doc-${doc.id}`,
+                    testId: `new-tab-recent-studio-${doc.id}`,
+                    icon: LayoutBoard,
+                    label: doc.title || t('ui.session-workspace.studio-untitled'),
+                    description: desc,
+                    tone: 'neutral' as const,
+                    badge: badges,
+                    onClick: () => {
+                      onOpenPluginStudio({
+                        pluginId: plugin.pluginId,
+                        studioType: doc.studioType,
+                        docId: doc.id,
+                        title: doc.title,
+                      });
+                    },
+                  },
+                ];
+              }),
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (

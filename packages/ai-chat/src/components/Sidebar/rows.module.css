@@ -68,6 +68,18 @@
   font-size: var(--cd-font-size-xs);
   line-height: 18px;
 }
+
+.threadStudioBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: var(--cd-radius-full);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+}
 .threadLiveBadge {
   display: inline-flex;
   align-items: center;

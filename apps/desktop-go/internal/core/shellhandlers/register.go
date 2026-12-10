@@ -22,6 +22,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 )
 
 type Deps struct {
@@ -41,6 +42,7 @@ type Deps struct {
 type Bundle struct {
 	Theme        *theme.Service
 	Plugins      *plugins.Service
+	Studio       *studio.Service
 	Workbench    *workbench.Service
 	CustomAgents *customagents.Service
 	ExtAgents    *extagents.Service
@@ -138,8 +140,22 @@ func Install(d Deps) *Bundle {
 		r.Emit("plugins.changed", list)
 	})
 	b.Plugins.SetSafeMode(b.Workbench.Get().SafeMode)
+	b.Studio = studio.New(studio.Options{
+		UserData: d.UserData,
+		OnDocChanged: func(ev studio.DocChangedEvent) {
+			r.Emit("studio.docChanged", ev)
+		},
+		OnSummaryChanged: func(sum studio.StudioSummary) {
+			r.Emit("studio.summaryChanged", sum)
+		},
+		OnHandoff: func(ev studio.HandoffEvent) {
+			r.Emit("studio.handoffRequested", ev)
+		},
+	})
 	installWorkbench(r, b.Workbench, d.ThemeDialogs)
 	installPlugins(r, b.Plugins, b.Workbench, b.Theme, d.ThemeDialogs, d.PickDir)
+	installStudio(r, b.Studio)
+	studio.RegisterBridgeMethods(b.Plugins.Bridge(), b.Studio, b.Plugins, d.ThemeDialogs.SaveFile)
 
 	b.CustomAgents = customagents.New(d.UserData, func(list []customagents.CustomAgent) {
 		r.Emit("customAgents.changed", list)

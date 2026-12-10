@@ -124,6 +124,11 @@ func (a *bootstrapApp) initHandlers() {
 	gatewayRequestsRef.Store(gatewayRequests)
 	a.addCleanup(gatewayRequests.Dispose)
 	projs := wireProjects(a.router, a.userData, a.desktopSvc.Broker)
+	if a.bundle != nil && a.bundle.Studio != nil {
+		a.bundle.Studio.SetProjectRootResolver(func(projectID string) string {
+			return projs.Roots(projectID).Primary
+		})
+	}
 	// file:changed lifecycle hooks: inotify on active project roots only (never $HOME).
 	fw := filewatch.New(func() []string {
 		var roots []string

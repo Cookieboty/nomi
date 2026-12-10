@@ -7,6 +7,7 @@ import {
   IconFolder as Folder,
   IconFolderOpen as FolderOpen,
   IconFolders as FolderTree,
+  IconLayoutBoard as LayoutBoard,
   IconList as List,
   IconPinned as Pinned,
   IconPlus as Plus,
@@ -14,9 +15,11 @@ import {
 } from '@tabler/icons-react';
 import React, { useEffect, useRef, useState } from 'react';
 
+import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useNewChatMenuPrefs } from '../../hooks/useNewChatMenuPrefs';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
+import { findPluginForStudioType, useStudioSummary } from '../../services/studio';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
 import { NewChatMenu } from '../NewChatMenu';
 
@@ -206,6 +209,8 @@ export const ProjectGroups: React.FC<{
   const newMenuP = usePresence(canPickBackend ? newFor : null);
   const presets = useDelegatePresets(!!newMenuP.value);
   const gateway = useGatewayState();
+  const studioSummary = useStudioSummary();
+  const pane = useSubagentPane();
   const menuPrefs = useNewChatMenuPrefs();
   const newPopRef = useRef<HTMLDivElement | null>(null);
 
@@ -254,6 +259,11 @@ export const ProjectGroups: React.FC<{
           const newLabel = t('ui.cli-monitor.new-chat-in-project', name);
           const editLabel = t('ui.cli-monitor.project-edit', name);
           const menuOpenHere = canPickBackend && newFor?.group.key === g.key;
+          const studioBucket = studioSummary.byProject[g.key];
+          const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+          const studioAttention = studioBucket
+            ? studioBucket.openComments + studioBucket.changedCount
+            : 0;
           return (
             <div
               key={g.key}
@@ -291,6 +301,40 @@ export const ProjectGroups: React.FC<{
                     <span className={styles.listCount}>{g.items.length}</span>
                   )}
                 </button>
+                {studioCount > 0 && (
+                  <button
+                    type="button"
+                    className={ws.wsStudioBadge}
+                    aria-label={t('ui.session-workspace.studio-sidebar-badge', studioCount)}
+                    data-testid="project-studio-badge"
+                    onClick={() => {
+                      if (
+                        !studioBucket?.latestDocId ||
+                        !studioBucket.latestStudioType ||
+                        !pane?.openPluginStudio
+                      ) {
+                        return;
+                      }
+                      const plugin = findPluginForStudioType(studioBucket.latestStudioType);
+                      if (!plugin) return;
+                      pane.openPluginStudio({
+                        pluginId: plugin.pluginId,
+                        studioType: studioBucket.latestStudioType,
+                        docId: studioBucket.latestDocId,
+                        title: studioBucket.latestTitle,
+                      });
+                    }}
+                  >
+                    <Icon icon={LayoutBoard} size={12} />
+                    <span>{studioCount}</span>
+                    {studioAttention > 0 && (
+                      <>
+                        <span className={ws.wsStudioDot} aria-hidden />
+                        <span>{studioAttention}</span>
+                      </>
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={ws.wsNew}

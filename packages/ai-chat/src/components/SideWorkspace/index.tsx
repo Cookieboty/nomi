@@ -57,6 +57,7 @@ import { BrowserTab } from './BrowserTab';
 import { ChangesTab } from './ChangesTab';
 import { NewTabPage } from './NewTabPage';
 import { OpenFileTab } from './OpenFileTab';
+import { PluginStudioTab } from './PluginStudioTab';
 import styles from './SideWorkspace.module.css';
 import { SideTabStrip } from './TabStrip';
 
@@ -384,6 +385,7 @@ export function useSideWorkspace(files: SideFiles) {
     registerTerminalControl,
     openSideChat: pane ? pane.openSideChat : undefined,
     openTrace: pane ? pane.openTrace : undefined,
+    openPluginStudio: pane ? pane.openPluginStudio : undefined,
   };
 }
 
@@ -527,7 +529,9 @@ export const SideWorkspace: React.FC<{
                     ? 'terminal'
                     : model.active?.startsWith('trace:')
                       ? 'trace'
-                      : 'agent';
+                      : model.active?.startsWith('studio:')
+                        ? 'plugin-studio'
+                        : 'agent';
   return (
     <section
       className={styles.workspace}
@@ -557,6 +561,8 @@ export const SideWorkspace: React.FC<{
                   hidden={hidden}
                   cwd={cwd}
                   roots={roots}
+                  projectId={projectId}
+                  sessionId={model.scope}
                   projectPrimary={projectPrimary}
                   changesCount={changesCount}
                   hasSessionTrace={messages.length > 0}
@@ -579,6 +585,9 @@ export const SideWorkspace: React.FC<{
                       replace: key,
                       cwd: projectPrimary ?? cwd ?? undefined,
                     })
+                  }
+                  onOpenPluginStudio={(target) =>
+                    model.openPluginStudio?.(target, { replace: key })
                   }
                   onOpenFile={(href, root) => {
                     // 文件预览归入“打开文件”页面内部；新标签页由打开文件页替换。
@@ -672,6 +681,19 @@ export const SideWorkspace: React.FC<{
                     messages={messages}
                   />
                 </React.Suspense>
+              );
+            if (page.kind === 'plugin-studio')
+              return (
+                <PluginStudioTab
+                  key={scopedPageKey}
+                  pluginId={page.pluginId}
+                  studioType={page.studioType}
+                  docId={page.docId}
+                  title={page.title}
+                  sessionId={model.scope || null}
+                  projectId={projectId}
+                  hidden={hidden}
+                />
               );
             return (
               <BrowserTab

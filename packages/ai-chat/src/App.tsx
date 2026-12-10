@@ -110,6 +110,7 @@ import { useRestoreNomiOnMain } from './hooks/useRestoreNomiOnMain';
 import { useRestoreOnReopen } from './hooks/useRestoreOnReopen';
 import { useSemanticAura } from './hooks/useSemanticAura';
 import { useSessionComposerDrafts } from './hooks/useSessionComposerDrafts';
+import { useStudioHostBridge } from './hooks/useStudioHostBridge';
 import { useWorkspaceLayoutMotion } from './hooks/useTabMotion';
 import { useMigrateCliTranscriptView } from './hooks/useTranscriptView';
 import { useWindowEvent } from './hooks/useWindowEvent';
@@ -252,6 +253,10 @@ const AiChatContent: React.FC = () => {
   maximizeSideRef.current = () => side.setExpanded(true);
   useSideWorkspaceKeys(side);
   const selectionActions = useSelectionActions(side);
+  useStudioHostBridge({
+    selectionActions,
+    openPluginStudio: pane?.openPluginStudio,
+  });
   // 选区菜单「问助手」往输入框里填引用：铺满时先切到主会话标签
   useWindowEvent(PREVIEW_CHAT_OPEN, () => {
     if (side.maximized) activatePane?.(MAIN_SIDE_TAB);

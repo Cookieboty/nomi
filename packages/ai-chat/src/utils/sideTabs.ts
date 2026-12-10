@@ -32,6 +32,14 @@ export type WorkspacePage =
   | { kind: 'browser'; id: string; url: string; title?: string }
   | { kind: 'trace'; id: string; title?: string; dedupeKey?: string }
   | {
+      kind: 'plugin-studio';
+      id: string;
+      pluginId: string;
+      studioType: string;
+      docId: string;
+      title?: string;
+    }
+  | {
       kind: 'terminal';
       id: string;
       cwd?: string;
@@ -111,6 +119,8 @@ export function pageKey(page: WorkspacePage): string {
       return `browser:${page.id}`;
     case 'trace':
       return `trace:${page.id}`;
+    case 'plugin-studio':
+      return `studio:${page.docId}`;
     case 'terminal':
       return `terminal:${page.id}`;
   }
@@ -120,6 +130,7 @@ export const isNewTabKey = (key: string | null | undefined) => !!key?.startsWith
 export const isBrowserKey = (key: string | null | undefined) => !!key?.startsWith('browser:');
 export const isTraceKey = (key: string | null | undefined) => !!key?.startsWith('trace:');
 export const isTerminalKey = (key: string | null | undefined) => !!key?.startsWith('terminal:');
+export const isPluginStudioKey = (key: string | null | undefined) => !!key?.startsWith('studio:');
 export const isSideChatPageKey = (key: string | null | undefined) =>
   !!key?.startsWith('side-chat:');
 
@@ -131,6 +142,7 @@ export function isPageKey(key: string | null | undefined): boolean {
     isBrowserKey(key) ||
     isTraceKey(key) ||
     isTerminalKey(key) ||
+    isPluginStudioKey(key) ||
     isSideChatPageKey(key)
   );
 }
@@ -298,6 +310,47 @@ export function openTerminalTab(
   return openPage(
     state,
     { kind: 'terminal', id: opts?.id ?? newWorkspaceId(), cwd: opts?.cwd, title: opts?.title },
+    opts,
+  );
+}
+
+export interface PluginStudioTarget {
+  pluginId: string;
+  studioType: string;
+  docId: string;
+  title?: string;
+}
+
+/** Open or focus a Studio document workspace tab deduplicated by docId. */
+export function openPluginStudioTab(
+  state: SideTabsState,
+  target: PluginStudioTarget,
+  opts?: { replace?: string },
+): SideTabsState {
+  if (!target.docId || !target.studioType) return state;
+  const existing = state.pages.find(
+    (p): p is Extract<WorkspacePage, { kind: 'plugin-studio' }> =>
+      p.kind === 'plugin-studio' && p.docId === target.docId,
+  );
+  if (existing) {
+    const updated: Extract<WorkspacePage, { kind: 'plugin-studio' }> = {
+      ...existing,
+      pluginId: target.pluginId || existing.pluginId,
+      title: target.title ?? existing.title,
+    };
+    const nextPages = state.pages.map((p) => (p === existing ? updated : p));
+    return openPage({ ...state, pages: nextPages }, updated, opts);
+  }
+  return openPage(
+    state,
+    {
+      kind: 'plugin-studio',
+      id: newWorkspaceId(),
+      pluginId: target.pluginId,
+      studioType: target.studioType,
+      docId: target.docId,
+      ...(target.title ? { title: target.title } : {}),
+    },
     opts,
   );
 }
@@ -498,7 +551,8 @@ export type SideTabKind =
   | 'side-chat'
   | 'browser'
   | 'trace'
-  | 'terminal';
+  | 'terminal'
+  | 'plugin-studio';
 
 export interface SideTabItem {
   key: string;
@@ -587,6 +641,16 @@ const isPage = (v: unknown): v is WorkspacePage => {
   if (o.kind === 'browser') return typeof o.id === 'string' && !!o.id && typeof o.url === 'string';
   if (o.kind === 'trace') return typeof o.id === 'string' && !!o.id;
   if (o.kind === 'terminal') return typeof o.id === 'string' && !!o.id;
+  if (o.kind === 'plugin-studio')
+    return (
+      typeof o.id === 'string' &&
+      !!o.id &&
+      typeof o.pluginId === 'string' &&
+      typeof o.studioType === 'string' &&
+      !!o.studioType &&
+      typeof o.docId === 'string' &&
+      !!o.docId
+    );
   return false;
 };
 

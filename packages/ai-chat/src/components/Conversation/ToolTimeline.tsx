@@ -86,6 +86,7 @@ import { DiffView } from './DiffView';
 import { Markdown } from './Markdown';
 import { MarkdownImage } from './MarkdownImage';
 import { PlanCard, PlanEntryList } from './PlanCard';
+import { extractStudioArtifact, StudioArtifactCard } from './StudioArtifactCard';
 import styles from './Tool.module.css';
 import { useTranscriptViewMode } from './transcriptViewContext';
 
@@ -358,6 +359,7 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
   useLocale();
   const kind = describeCall(call).kind;
   const image = hideGeneratedImage ? null : generatedImageOf(call);
+  const studioArtifact = extractStudioArtifact(call);
   // Verbose：默认展开每一行工具的参数与输出；Normal / Thinking 保持折叠
   const disclosure = useViewOpen((view) => view === 'verbose');
   const plugin = <PluginSlotHost slot="conversation.toolRenderer" variant="strip" />;
@@ -377,12 +379,13 @@ const ToolCallRowInner: React.FC<{ call: ToolCall; hideGeneratedImage?: boolean 
       {plugin}
     </Disclosure>
   );
-  if (!image) return row;
-  // 生图结果直接显示在这一步下面（不用展开），点开看大图
+  if (!image && !studioArtifact) return row;
+  // 生图结果与 Studio 产物卡直接显示在这一步下面（不用展开）
   return (
     <>
       {row}
-      <GeneratedImageBlock call={call} />
+      {studioArtifact ? <StudioArtifactCard call={call} /> : null}
+      {image ? <GeneratedImageBlock call={call} /> : null}
     </>
   );
 };

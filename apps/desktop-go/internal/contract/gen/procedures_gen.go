@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 670：mutation 479 / query 186 / stream 5
+// 合计 689：mutation 491 / query 193 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -554,6 +554,25 @@ var Procedures = []Procedure{
 	{Name: "sideTerminal.write", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "startup.get", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "startup.set", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "studio.acceptRevision", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.addComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.arrangeLayout", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.createDoc", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.deleteDoc", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.getDoc", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.getItems", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.getOutline", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.getRevisionDiff", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.handoff", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.listDocs", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.listRevisions", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.patchItems", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.replyComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.resolveComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.summary", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.updatePages", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.upsertEdges", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.upsertItems", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "swarm.ackNotification", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "swarm.clusters", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "swarm.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -785,6 +804,9 @@ var Events = []string{
 	"sideTerminal.data",
 	"sideTerminal.exit",
 	"startup.changed",
+	"studio.docChanged",
+	"studio.handoffRequested",
+	"studio.summaryChanged",
 	"swarm.changed",
 	"swarm.joinablesChanged",
 	"swarm.notify",
@@ -1351,6 +1373,25 @@ var ProcSideTerminalSync = CallSpec[SideTerminalSyncInputT, SideTerminalSyncOutp
 var ProcSideTerminalWrite = CallSpec[SideTerminalWriteInputT, SideTerminalWriteOutputT]{Name: "sideTerminal.write"}
 var ProcStartupGet = CallSpec[StartupGetInputT, StartupGetOutputT]{Name: "startup.get"}
 var ProcStartupSet = CallSpec[StartupSetInputT, StartupSetOutputT]{Name: "startup.set"}
+var ProcStudioAcceptRevision = CallSpec[StudioAcceptRevisionInputT, StudioAcceptRevisionOutputT]{Name: "studio.acceptRevision"}
+var ProcStudioAddComment = CallSpec[StudioAddCommentInputT, StudioAddCommentOutputT]{Name: "studio.addComment"}
+var ProcStudioArrangeLayout = CallSpec[StudioArrangeLayoutInputT, StudioArrangeLayoutOutputT]{Name: "studio.arrangeLayout"}
+var ProcStudioCreateDoc = CallSpec[StudioCreateDocInputT, StudioCreateDocOutputT]{Name: "studio.createDoc"}
+var ProcStudioDeleteDoc = CallSpec[StudioDeleteDocInputT, StudioDeleteDocOutputT]{Name: "studio.deleteDoc"}
+var ProcStudioGetDoc = CallSpec[StudioGetDocInputT, StudioGetDocOutputT]{Name: "studio.getDoc"}
+var ProcStudioGetItems = CallSpec[StudioGetItemsInputT, StudioGetItemsOutputT]{Name: "studio.getItems"}
+var ProcStudioGetOutline = CallSpec[StudioGetOutlineInputT, StudioGetOutlineOutputT]{Name: "studio.getOutline"}
+var ProcStudioGetRevisionDiff = CallSpec[StudioGetRevisionDiffInputT, StudioGetRevisionDiffOutputT]{Name: "studio.getRevisionDiff"}
+var ProcStudioHandoff = CallSpec[StudioHandoffInputT, StudioHandoffOutputT]{Name: "studio.handoff"}
+var ProcStudioListDocs = CallSpec[StudioListDocsInputT, StudioListDocsOutputT]{Name: "studio.listDocs"}
+var ProcStudioListRevisions = CallSpec[StudioListRevisionsInputT, StudioListRevisionsOutputT]{Name: "studio.listRevisions"}
+var ProcStudioPatchItems = CallSpec[StudioPatchItemsInputT, StudioPatchItemsOutputT]{Name: "studio.patchItems"}
+var ProcStudioReplyComment = CallSpec[StudioReplyCommentInputT, StudioReplyCommentOutputT]{Name: "studio.replyComment"}
+var ProcStudioResolveComment = CallSpec[StudioResolveCommentInputT, StudioResolveCommentOutputT]{Name: "studio.resolveComment"}
+var ProcStudioSummary = CallSpec[StudioSummaryInputT, StudioSummaryOutputT]{Name: "studio.summary"}
+var ProcStudioUpdatePages = CallSpec[StudioUpdatePagesInputT, StudioUpdatePagesOutputT]{Name: "studio.updatePages"}
+var ProcStudioUpsertEdges = CallSpec[StudioUpsertEdgesInputT, StudioUpsertEdgesOutputT]{Name: "studio.upsertEdges"}
+var ProcStudioUpsertItems = CallSpec[StudioUpsertItemsInputT, StudioUpsertItemsOutputT]{Name: "studio.upsertItems"}
 var ProcSwarmAckNotification = CallSpec[SwarmAckNotificationInputT, SwarmAckNotificationOutputT]{Name: "swarm.ackNotification"}
 var ProcSwarmClusters = CallSpec[SwarmClustersInputT, SwarmClustersOutputT]{Name: "swarm.clusters"}
 var ProcSwarmGet = CallSpec[SwarmGetInputT, SwarmGetOutputT]{Name: "swarm.get"}
@@ -2024,6 +2065,25 @@ var SpecNames = map[string]string{
 	"ProcSideTerminalWrite":                "sideTerminal.write",
 	"ProcStartupGet":                       "startup.get",
 	"ProcStartupSet":                       "startup.set",
+	"ProcStudioAcceptRevision":             "studio.acceptRevision",
+	"ProcStudioAddComment":                 "studio.addComment",
+	"ProcStudioArrangeLayout":              "studio.arrangeLayout",
+	"ProcStudioCreateDoc":                  "studio.createDoc",
+	"ProcStudioDeleteDoc":                  "studio.deleteDoc",
+	"ProcStudioGetDoc":                     "studio.getDoc",
+	"ProcStudioGetItems":                   "studio.getItems",
+	"ProcStudioGetOutline":                 "studio.getOutline",
+	"ProcStudioGetRevisionDiff":            "studio.getRevisionDiff",
+	"ProcStudioHandoff":                    "studio.handoff",
+	"ProcStudioListDocs":                   "studio.listDocs",
+	"ProcStudioListRevisions":              "studio.listRevisions",
+	"ProcStudioPatchItems":                 "studio.patchItems",
+	"ProcStudioReplyComment":               "studio.replyComment",
+	"ProcStudioResolveComment":             "studio.resolveComment",
+	"ProcStudioSummary":                    "studio.summary",
+	"ProcStudioUpdatePages":                "studio.updatePages",
+	"ProcStudioUpsertEdges":                "studio.upsertEdges",
+	"ProcStudioUpsertItems":                "studio.upsertItems",
 	"ProcSwarmAckNotification":             "swarm.ackNotification",
 	"ProcSwarmClusters":                    "swarm.clusters",
 	"ProcSwarmGet":                         "swarm.get",

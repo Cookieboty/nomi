@@ -181,6 +181,7 @@ export const HOST_ASSET_SCHEMES = [
   'character-pack',
   'plugin',
   'workbench-asset',
+  'studio-asset',
 ] as const;
 /** Go 宿主的资产服务器网关前缀（与 Go `assetproto.GatewayURL` 一致，见 docs D-B10-5） */
 export const HOST_ASSET_GATEWAY_PREFIX = '/__scheme/';

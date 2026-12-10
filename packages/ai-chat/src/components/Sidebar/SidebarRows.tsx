@@ -3,6 +3,7 @@ import {
   IconBellRinging as SwarmNotifyIcon,
   IconBinaryTree2 as SwarmIcon,
   IconDots as Ellipsis,
+  IconLayoutBoard as LayoutBoard,
   IconPinned as Pin,
   IconPinnedOff as PinOff,
 } from '@tabler/icons-react';
@@ -12,6 +13,7 @@ import { type RowComponentProps } from 'react-window';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import { useStudioSummary } from '../../services/studio';
 import type { SwarmJoinableSession, SwarmSummary } from '../../services/swarmClient';
 import type { ConversationBackend } from '../../types/chat';
 import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
@@ -221,6 +223,9 @@ const ThreadItemImpl: React.FC<{
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
+  const studioSummary = useStudioSummary();
+  const studioBucket = studioSummary.bySession[c.id];
+  const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
   const dragging = useIsSessionDragging(c.id);
   const cls = `${styles.thread} ${active ? styles.threadActive : ''}`;
   const live = rowLive(tab, running, done, outcome);
@@ -332,9 +337,20 @@ const ThreadItemImpl: React.FC<{
           </span>
         </span>
         {/* 行尾：状态角标（未读 / 出错 / 停止）、跨对话通知、蜂群徽标与置顶标记；悬停时让位给行内操作 */}
-        {liveBadgeEl || c.pinnedAt || swarm || joinable || unreadSwarmNotifyCount > 0 ? (
+        {liveBadgeEl ||
+        c.pinnedAt ||
+        swarm ||
+        joinable ||
+        unreadSwarmNotifyCount > 0 ||
+        studioCount > 0 ? (
           <span className={styles.threadTail}>
             {liveBadgeEl}
+            {studioCount > 0 && (
+              <span className={rowStyles.threadStudioBadge} data-testid="thread-studio-badge">
+                <Icon icon={LayoutBoard} size={12} />
+                <span>{studioCount}</span>
+              </span>
+            )}
             {unreadSwarmNotifyCount > 0 && (
               <span
                 className={styles.threadSwarmNotify}

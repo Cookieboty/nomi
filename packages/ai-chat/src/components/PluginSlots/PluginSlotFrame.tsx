@@ -15,6 +15,7 @@ import styles from './PluginSlots.module.css';
 interface Props {
   slotItem: ActivePluginUISlot;
   compact?: boolean;
+  fill?: boolean;
   height?: number;
   visible?: boolean;
   context?: Record<string, unknown>;
@@ -23,6 +24,7 @@ interface Props {
 export const PluginSlotFrame: React.FC<Props> = ({
   slotItem,
   compact = false,
+  fill = false,
   height,
   visible = true,
   context,
@@ -93,7 +95,7 @@ export const PluginSlotFrame: React.FC<Props> = ({
   return (
     <iframe
       ref={ref}
-      className={compact ? styles.compactFrame : styles.slotFrame}
+      className={compact ? styles.compactFrame : fill ? styles.fillFrame : styles.slotFrame}
       style={height ? { height: `${height}px` } : undefined}
       src={resolvedUrl}
       title={slotItem.title || slotItem.id}

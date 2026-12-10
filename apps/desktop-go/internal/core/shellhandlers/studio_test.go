@@ -1,0 +1,151 @@
+package shellhandlers_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procs"
+)
+
+func callRouterRPC(t *testing.T, s *contract.Session, ch <-chan contract.ServerFrame, id, proc string, input any) contract.ServerFrame {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{
+		"t":     "req",
+		"id":    id,
+		"kind":  "call",
+		"name":  proc,
+		"input": input,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Handle(b)
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case f := <-ch:
+			if (f.T == "res" || f.T == "err") && f.ID == id {
+				return f
+			}
+		case <-deadline:
+			t.Fatalf("timeout waiting for response %s (%s)", id, proc)
+			return contract.ServerFrame{}
+		}
+	}
+}
+
+func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	devPlugin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(devPlugin, "index.html"), []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devPlugin, "manifest.json"), []byte(`{
+		"schemaVersion": 1,
+		"id": "studio.test",
+		"version": "1.0.0",
+		"bridgeApiVersion": "1.0",
+		"name": {"zh": "测试画布", "en": "Test Canvas"},
+		"permissions": ["bridge:studio.read", "bridge:studio.write"],
+		"contributes": {
+			"studios": [{
+				"studioType": "ui-canvas",
+				"id": "canvas",
+				"title": {"zh": "画布", "en": "Canvas"},
+				"entry": "index.html"
+			}]
+		}
+	}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := contract.NewRouter()
+	bundle := shellhandlers.Install(shellhandlers.Deps{
+		UserData:    dir,
+		Router:      r,
+		SystemLangs: []string{"zh-CN"},
+	})
+	procs.Install(r)
+
+	ch := make(chan contract.ServerFrame, 32)
+	s := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
+	defer s.Close()
+
+	// Mount plugin via plugins.mountDev
+	mountRes := callRouterRPC(t, s, ch, "1", "plugins.mountDev", map[string]any{"dir": devPlugin})
+	if mountRes.T != "res" {
+		t.Fatalf("mountDev failed: %+v", mountRes)
+	}
+
+	// Create Studio document via contract studio.createDoc
+	createRes := callRouterRPC(t, s, ch, "2", "studio.createDoc", map[string]any{
+		"studioType": "ui-canvas",
+		"title":      "Review Board",
+		"projectId":  "proj_1",
+		"sessionId":  "sess_1",
+	})
+	if createRes.T != "res" {
+		t.Fatalf("studio.createDoc failed: %+v", createRes)
+	}
+	createBytes, _ := json.Marshal(createRes.Output)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(createBytes, &created); err != nil || created.ID == "" {
+		t.Fatalf("decode created doc failed: err=%v data=%s", err, string(createBytes))
+	}
+
+	// Upsert item via Bridge RPC (plugins.bridgeCall -> studio.upsertItems)
+	bridgeUpsert := callRouterRPC(t, s, ch, "3", "plugins.bridgeCall", map[string]any{
+		"pluginId": "studio.test",
+		"mountId":  "mnt_1",
+		"method":   "studio.upsertItems",
+		"params": map[string]any{
+			"docId": created.ID,
+			"items": []map[string]any{
+				{"id": "card_1", "title": "Login Screen", "contentType": "html", "payload": "<div>ok</div>"},
+			},
+		},
+	})
+	if bridgeUpsert.T != "res" {
+		t.Fatalf("bridge upsert failed: %+v", bridgeUpsert)
+	}
+	bridgeBytes, _ := json.Marshal(bridgeUpsert.Output)
+	var bridgeOut struct {
+		OK     bool `json:"ok"`
+		Result struct {
+			UpdatedItemIDs []string `json:"updatedItemIds"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(bridgeBytes, &bridgeOut); err != nil || !bridgeOut.OK || len(bridgeOut.Result.UpdatedItemIDs) != 1 {
+		t.Fatalf("unexpected bridgeOut: %+v raw=%s", bridgeOut, string(bridgeBytes))
+	}
+
+	// Summary reflects project + session counts
+	sumRes := callRouterRPC(t, s, ch, "4", "studio.summary", nil)
+	if sumRes.T != "res" {
+		t.Fatalf("studio.summary failed: %+v", sumRes)
+	}
+	sumBytes, _ := json.Marshal(sumRes.Output)
+	var sum struct {
+		TotalDocs int `json:"totalDocs"`
+		ByProject map[string]struct {
+			ItemCount int `json:"itemCount"`
+		} `json:"byProject"`
+	}
+	if err := json.Unmarshal(sumBytes, &sum); err != nil {
+		t.Fatal(err)
+	}
+	if sum.TotalDocs != 1 || sum.ByProject["proj_1"].ItemCount != 1 {
+		t.Fatalf("unexpected summary: %+v", sum)
+	}
+	if bundle.Studio == nil {
+		t.Fatal("expected Bundle.Studio to be initialized")
+	}
+}

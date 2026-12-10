@@ -125,6 +125,10 @@ func (a *bootstrapApp) runLifecycle() error {
 		assetproto.WorkbenchAssetScheme: func(w http.ResponseWriter, r *http.Request, u string) {
 			assetproto.ServeWorkbenchAsset(w, r, a.bundle.Workbench.MediaDir(), u)
 		},
+		// studio-asset:// Studio 空间产物（html/svg 强制严格 CSP）
+		assetproto.StudioAssetScheme: func(w http.ResponseWriter, r *http.Request, u string) {
+			assetproto.ServeStudioAsset(w, r, u, a.bundle.Studio.ResolveDocRoot)
+		},
 	})))))))
 	a.sh = a.opts.NewShell(shell.Config{Assets: assets, Fragment: frag, Pages: pages, MascotSize: a.mascotCtl.WindowSize, MascotPos: a.mascotCtl.WindowPosition, OnWindow: onWindow,
 		// 退出：关窗之前先等对话窗口排着的会话写入落盘（最多 600ms；最近没写过的立刻返回），

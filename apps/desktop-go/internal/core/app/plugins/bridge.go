@@ -183,6 +183,12 @@ func (r *BridgeRouter) allowRate(pluginID string) bool {
 }
 
 func classifyBridgeErr(err error) string {
+	var coded interface{ BridgeCode() string }
+	if errors.As(err, &coded) {
+		if c := strings.TrimSpace(coded.BridgeCode()); c != "" {
+			return c
+		}
+	}
 	switch {
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrInvalidKVKey):
 		return "BAD_INPUT"

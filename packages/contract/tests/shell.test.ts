@@ -240,6 +240,25 @@ describe('shell · 过程表', () => {
       'hooks.save': 'mutation surfaces=chat|settings',
       'hooks.delete': 'mutation surfaces=chat|settings',
       'hooks.dispatch': 'mutation surfaces=chat|settings',
+      'studio.listDocs': 'query surfaces=chat|settings',
+      'studio.getDoc': 'query surfaces=chat|settings',
+      'studio.createDoc': 'mutation surfaces=chat|settings',
+      'studio.deleteDoc': 'mutation surfaces=chat|settings',
+      'studio.getOutline': 'query surfaces=chat|settings',
+      'studio.getItems': 'query surfaces=chat|settings',
+      'studio.upsertItems': 'mutation surfaces=chat|settings',
+      'studio.patchItems': 'mutation surfaces=chat|settings',
+      'studio.updatePages': 'mutation surfaces=chat|settings',
+      'studio.upsertEdges': 'mutation surfaces=chat|settings',
+      'studio.arrangeLayout': 'mutation surfaces=chat|settings',
+      'studio.addComment': 'mutation surfaces=chat|settings',
+      'studio.replyComment': 'mutation surfaces=chat|settings',
+      'studio.resolveComment': 'mutation surfaces=chat|settings',
+      'studio.acceptRevision': 'mutation surfaces=chat|settings',
+      'studio.listRevisions': 'query surfaces=chat|settings',
+      'studio.getRevisionDiff': 'query surfaces=chat|settings',
+      'studio.summary': 'query surfaces=chat|settings',
+      'studio.handoff': 'mutation surfaces=chat|settings',
     });
   });
 
@@ -273,6 +292,9 @@ describe('shell · 过程表', () => {
       'customAgents.changed',
       'extAgents.changed',
       'hooks.changed',
+      'studio.docChanged',
+      'studio.summaryChanged',
+      'studio.handoffRequested',
     ]);
   });
 
@@ -301,6 +323,7 @@ describe('shell · 过程表', () => {
       'customAgents',
       'extAgents',
       'hooks',
+      'studio',
     ]);
     for (const name of [...Object.keys(shellProcedures), ...Object.keys(shellEvents)]) {
       expect(ns.has(name.split('.')[0]!)).toBe(true);
