@@ -75,7 +75,11 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   });
 
   it('switches permission modes and forwards them to the CLI', async () => {
-    expect(e.acpRequests('session/new').at(-1)?.params._meta).toMatchObject({ autoMode: true });
+    // 新标签可能已预热出 ACP 会话，切到自动档后会用 session/load 启动下一轮。
+    const autoSession = e
+      .acpRequests()
+      .findLast((r) => r.method === 'session/new' || r.method === 'session/load');
+    expect(autoSession?.params._meta).toEqual({ autoMode: true });
     const before = e.acpRequests().length;
     await e.setPermission('plan');
     await expect(e.page.getByRole('button', { name: /^权限模式：计划/ })).toBeVisible();

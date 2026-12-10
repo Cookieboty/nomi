@@ -83,6 +83,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/**/*.gradle.kts
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -92,13 +96,20 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          # plugin portal 偶发给残缺 kotlin POM；清掉相关缓存后让解析重新走 mavenCentral/google。
-          rm -rf "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin" \
-                 "$HOME/.gradle/caches/modules-2/metadata-"*/descriptors/org.jetbrains.kotlin \
-                 "$HOME/.gradle/caches/modules-2/files-2.1/org.gradle.kotlin" \
-                 "$HOME/.gradle/caches/modules-2/metadata-"*/descriptors/org.gradle.kotlin || true
-          flutter build apk --release --target-platform android-arm64 \
-            --split-debug-info=build/symbols-release-arm64
+          # Flutter 会很快重试一遍 Gradle。遇到依赖仓库限流时，再留出退避时间。
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for delay in 60 120 0; do
+            if flutter build apk --release --target-platform android-arm64 \
+              --split-debug-info=build/symbols-release-arm64 2>&1 | tee "$log"; then
+              break
+            fi
+            if [ "$delay" -eq 0 ] || ! grep -qiE 'status code 429|429 Too Many Requests' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Gradle dependency download rate-limited, retrying in ${delay}s"
+            sleep "$delay"
+          done
           test -f build/app/outputs/flutter-apk/app-release.apk
           {
             echo '### Android ARM64 APK'
