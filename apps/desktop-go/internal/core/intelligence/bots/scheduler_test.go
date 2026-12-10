@@ -1,0 +1,311 @@
+package bots
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("condition not met within %v", timeout)
+}
+
+func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
+	var mu sync.Mutex
+	var order []string
+	shouldFail := true
+
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			m := input.(map[string]any)
+			mu.Lock()
+			order = append(order, fmt.Sprint(m["seq"]))
+			mu.Unlock()
+			time.Sleep(15 * time.Millisecond)
+			if shouldFail {
+				return nil, errors.New("step exploded")
+			}
+			return map[string]any{"ok": true}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	if err := svc.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// First test strict FIFO ordering on healthy serial bot.
+	shouldFail = false
+	botFIFO, err := svc.CreateBot(BotSpec{
+		ID:      "bot-fifo",
+		Name:    "FIFO Bot",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode: ScheduleSerial,
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "test", "input": map[string]any{"seq": "{{ trigger.payload.seq }}"}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+	for i := 1; i <= 4; i++ {
+		if _, err := svc.TriggerManual(botFIFO.ID, map[string]any{"seq": i}); err != nil {
+			t.Fatalf("TriggerManual %d: %v", i, err)
+		}
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		runs, _ := svc.ListRuns(botFIFO.ID, 10)
+		done := 0
+		for _, r := range runs {
+			if r.Status == RunCompleted {
+				done++
+			}
+		}
+		return done == 4
+	})
+	mu.Lock()
+	gotOrder := append([]string{}, order...)
+	mu.Unlock()
+	if fmt.Sprint(gotOrder) != "[1 2 3 4]" {
+		t.Fatalf("expected FIFO order [1 2 3 4], got %v", gotOrder)
+	}
+
+	// Now test DLQ + circuit breaker tripping after 2 failures.
+	shouldFail = true
+	botCB, err := svc.CreateBot(BotSpec{
+		ID:      "bot-cb",
+		Name:    "CB Bot",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode:       ScheduleSerial,
+			MaxRetries: 0,
+			CircuitBreaker: &CircuitBreakerPolicy{
+				ConsecutiveFailures: 2,
+				CooldownMs:          60_000,
+				PauseOnTrip:         true,
+			},
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "test", "input": map[string]any{"seq": "{{ trigger.payload.seq }}"}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot CB: %v", err)
+	}
+	_, _ = svc.UpsertLedger(LedgerRecord{BotID: botCB.ID, EntityKey: "rel-1", Status: "queued", Title: "v2.6.0"})
+
+	_, _ = svc.TriggerManual(botCB.ID, map[string]any{"seq": "bad1"})
+	_, _ = svc.TriggerManual(botCB.ID, map[string]any{"seq": "bad2"})
+
+	waitUntil(t, 2*time.Second, func() bool {
+		b, err := svc.GetBot(botCB.ID)
+		return err == nil && !b.Enabled
+	})
+
+	dlqs, err := svc.ListDLQ(botCB.ID, DLQOpen)
+	if err != nil || len(dlqs) != 2 {
+		t.Fatalf("expected 2 open DLQ entries, got %d err=%v", len(dlqs), err)
+	}
+	if len(dlqs[0].LedgerSnapshot) != 1 {
+		t.Fatalf("expected ledger snapshot preserved in DLQ entry")
+	}
+
+	// Re-enable and fix failure, then replay DLQ item cleanly.
+	shouldFail = false
+	if err := svc.SetEnabled(botCB.ID, true); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
+	replayedRun, err := svc.ReplayDLQ(dlqs[0].ID, map[string]any{"seq": "fixed"})
+	if err != nil || replayedRun == nil {
+		t.Fatalf("ReplayDLQ err=%v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		r, err := svc.GetRunDetail(replayedRun.ID)
+		return err == nil && r.Run.Status == RunCompleted
+	})
+}
+
+func TestSchedulerConcurrentDedupeBatchAndReactive(t *testing.T) {
+	var active, maxSeen atomic.Int32
+	var batchPayloads []int
+	var reactivePayloads []string
+	var mu sync.Mutex
+
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			switch hookID {
+			case "conc":
+				cur := active.Add(1)
+				for {
+					prev := maxSeen.Load()
+					if cur <= prev || maxSeen.CompareAndSwap(prev, cur) {
+						break
+					}
+				}
+				time.Sleep(40 * time.Millisecond)
+				active.Add(-1)
+				return "ok", nil
+			case "batch":
+				m := input.(map[string]any)
+				c, _ := toFloat64(m["count"])
+				mu.Lock()
+				batchPayloads = append(batchPayloads, int(c))
+				mu.Unlock()
+				return "ok", nil
+			case "react":
+				m := input.(map[string]any)
+				mu.Lock()
+				reactivePayloads = append(reactivePayloads, fmt.Sprint(m["val"]))
+				mu.Unlock()
+				return "ok", nil
+			}
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	_ = svc.Start(context.Background())
+
+	// 1. Concurrent bounded(2) + dedupeKeyExpr
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-conc",
+		Name:    "Concurrent Bot",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode:           ScheduleConcurrent,
+			MaxConcurrency: 2,
+			DedupeKeyExpr:  "trigger.payload.key",
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "conc", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot conc: %v", err)
+	}
+	r1, _ := svc.TriggerManual("bot-conc", map[string]any{"key": "dup"})
+	r1Dup, _ := svc.TriggerManual("bot-conc", map[string]any{"key": "dup"})
+	if r1.ID != r1Dup.ID {
+		t.Fatalf("expected deduplicated run ID %s, got %s", r1.ID, r1Dup.ID)
+	}
+	_, _ = svc.TriggerManual("bot-conc", map[string]any{"key": "k2"})
+	_, _ = svc.TriggerManual("bot-conc", map[string]any{"key": "k3"})
+	_, _ = svc.TriggerManual("bot-conc", map[string]any{"key": "k4"})
+
+	waitUntil(t, 2*time.Second, func() bool {
+		runs, _ := svc.ListRuns("bot-conc", 10)
+		done := 0
+		for _, r := range runs {
+			if r.Status == RunCompleted {
+				done++
+			}
+		}
+		return done == 4
+	})
+	if maxSeen.Load() > 2 {
+		t.Fatalf("concurrency exceeded bound 2: %d", maxSeen.Load())
+	}
+
+	// 2. Batch window & maxItems
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-batch",
+		Name:    "Batch Bot",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode:          ScheduleBatch,
+			BatchMaxItems: 3,
+			BatchWindowMs: 5000,
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "batch", "input": map[string]any{"count": "{{ trigger.payload.count }}"}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot batch: %v", err)
+	}
+	_, _ = svc.TriggerManual("bot-batch", map[string]any{"x": 1})
+	_, _ = svc.TriggerManual("bot-batch", map[string]any{"x": 2})
+	_, _ = svc.TriggerManual("bot-batch", map[string]any{"x": 3})
+
+	waitUntil(t, 2*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(batchPayloads) == 1
+	})
+	mu.Lock()
+	bCount := batchPayloads[0]
+	mu.Unlock()
+	if bCount != 3 {
+		t.Fatalf("expected batch count 3, got %d", bCount)
+	}
+
+	// 3. Reactive debounce coalescing
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-react",
+		Name:    "Reactive Bot",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode:       ScheduleReactive,
+			DebounceMs: 60,
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "react", "input": map[string]any{"val": "{{ trigger.payload.val }}"}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot react: %v", err)
+	}
+	_, _ = svc.TriggerManual("bot-react", map[string]any{"val": "v1"})
+	_, _ = svc.TriggerManual("bot-react", map[string]any{"val": "v2"})
+	_, _ = svc.TriggerManual("bot-react", map[string]any{"val": "v3"})
+
+	waitUntil(t, 2*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(reactivePayloads) == 1
+	})
+	mu.Lock()
+	rVal := reactivePayloads[0]
+	mu.Unlock()
+	if rVal != "v3" {
+		t.Fatalf("expected coalesced reactive value v3, got %s", rVal)
+	}
+}

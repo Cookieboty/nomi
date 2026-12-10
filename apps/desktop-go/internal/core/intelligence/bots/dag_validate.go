@@ -1,0 +1,252 @@
+package bots
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+)
+
+// ValidateDAG statically validates structure, acyclicity, node configuration,
+// capability safety, and budget invariants for a PlaybookDAG.
+func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, _ CapabilityGrant) ValidationResult {
+	issues := make([]ValidationIssue, 0)
+	addErr := func(nodeID, edgeID, code, msg string) {
+		issues = append(issues, ValidationIssue{
+			Severity: "error",
+			NodeID:   nodeID,
+			EdgeID:   edgeID,
+			Code:     code,
+			Message:  msg,
+		})
+	}
+	addWarn := func(nodeID, code, msg string) {
+		issues = append(issues, ValidationIssue{
+			Severity: "warning",
+			NodeID:   nodeID,
+			Code:     code,
+			Message:  msg,
+		})
+	}
+
+	if len(dag.Nodes) == 0 {
+		addErr("", "", "empty_dag", "playbook must contain at least one node")
+		return ValidationResult{Valid: false, Issues: issues}
+	}
+
+	if budget.MaxStepsPerRun <= 0 {
+		addErr("", "", "invalid_budget", "maxStepsPerRun must be > 0")
+	}
+	if budget.MaxHops <= 0 {
+		addErr("", "", "invalid_budget", "maxHops must be > 0")
+	}
+
+	nodeMap := make(map[string]DAGNode, len(dag.Nodes))
+	triggerIDs := make([]string, 0, 1)
+	inDegree := make(map[string]int, len(dag.Nodes))
+	adj := make(map[string][]string, len(dag.Nodes))
+
+	for _, n := range dag.Nodes {
+		id := strings.TrimSpace(n.ID)
+		if id == "" {
+			addErr("", "", "empty_node_id", "node id cannot be empty")
+			continue
+		}
+		if _, dup := nodeMap[id]; dup {
+			addErr(id, "", "duplicate_node_id", "duplicate node id: "+id)
+			continue
+		}
+		if !slices.Contains(AllNodeTypes, n.Type) {
+			addErr(id, "", "unknown_node_type", "unsupported node type: "+n.Type)
+		}
+		nodeMap[id] = n
+		inDegree[id] = 0
+		if n.Type == NodeTrigger {
+			triggerIDs = append(triggerIDs, id)
+		}
+		validateNodeConfig(n, addErr)
+	}
+
+	if len(triggerIDs) == 0 {
+		addErr("", "", "missing_trigger", "playbook must include at least one trigger node")
+	}
+
+	edgeIDs := make(map[string]struct{}, len(dag.Edges))
+	for _, e := range dag.Edges {
+		if strings.TrimSpace(e.ID) != "" {
+			if _, dup := edgeIDs[e.ID]; dup {
+				addErr("", e.ID, "duplicate_edge_id", "duplicate edge id: "+e.ID)
+			}
+			edgeIDs[e.ID] = struct{}{}
+		}
+		src, okSrc := nodeMap[e.Source]
+		_, okDst := nodeMap[e.Target]
+		if !okSrc {
+			addErr("", e.ID, "missing_edge_source", "edge source not found: "+e.Source)
+		}
+		if !okDst {
+			addErr("", e.ID, "missing_edge_target", "edge target not found: "+e.Target)
+		}
+		if okSrc && okDst {
+			if e.Source == e.Target {
+				addErr(e.Source, e.ID, "self_loop", "self-loop edge is not allowed on node "+e.Source)
+			} else {
+				adj[src.ID] = append(adj[src.ID], e.Target)
+				inDegree[e.Target]++
+			}
+		}
+	}
+
+	for _, tid := range triggerIDs {
+		if inDegree[tid] > 0 {
+			addErr(tid, "", "trigger_has_incoming", "trigger node cannot have incoming edges")
+		}
+	}
+
+	// Kahn's algorithm for cycle detection.
+	remDeg := make(map[string]int, len(inDegree))
+	queue := make([]string, 0, len(inDegree))
+	for id, deg := range inDegree {
+		remDeg[id] = deg
+		if deg == 0 {
+			queue = append(queue, id)
+		}
+	}
+	visited := 0
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		visited++
+		for _, nxt := range adj[cur] {
+			remDeg[nxt]--
+			if remDeg[nxt] == 0 {
+				queue = append(queue, nxt)
+			}
+		}
+	}
+	if visited < len(nodeMap) {
+		for id, deg := range remDeg {
+			if deg > 0 {
+				addErr(id, "", "dag_cycle", "cycle detected involving node "+id)
+				break
+			}
+		}
+	}
+
+	// Reachability from trigger nodes.
+	if len(triggerIDs) > 0 {
+		seen := make(map[string]bool, len(nodeMap))
+		bfs := append([]string{}, triggerIDs...)
+		for _, tid := range tidSlice(bfs) {
+			seen[tid] = true
+		}
+		for len(bfs) > 0 {
+			cur := bfs[0]
+			bfs = bfs[1:]
+			for _, nxt := range adj[cur] {
+				if !seen[nxt] {
+					seen[nxt] = true
+					bfs = append(bfs, nxt)
+				}
+			}
+		}
+		for _, n := range dag.Nodes {
+			if n.ID != "" && !seen[n.ID] {
+				addWarn(n.ID, "unreachable_node", "node is unreachable from trigger nodes")
+			}
+		}
+	}
+
+	valid := true
+	for _, iss := range issues {
+		if iss.Severity == "error" {
+			valid = false
+			break
+		}
+	}
+	return ValidationResult{Valid: valid, Issues: issues}
+}
+
+func tidSlice(in []string) []string { return in }
+
+func validateNodeConfig(n DAGNode, addErr func(nodeID, edgeID, code, msg string)) {
+	cfg := n.Config
+	switch n.Type {
+	case NodeEvaluatorLoop:
+		maxIter, hasMax := configInt(cfg, "maxIterations")
+		if !hasMax || maxIter < 1 || maxIter > 10 {
+			addErr(n.ID, "", "invalid_evaluator_loop", "evaluator_loop maxIterations must be between 1 and 10")
+		}
+	case NodeParallelMap:
+		itemsExpr, _ := configString(cfg, "itemsExpr")
+		if strings.TrimSpace(itemsExpr) == "" {
+			addErr(n.ID, "", "missing_items_expr", "parallel_map requires itemsExpr")
+		}
+		if mc, ok := configInt(cfg, "maxConcurrency"); ok && (mc < 1 || mc > 16) {
+			addErr(n.ID, "", "invalid_concurrency", "parallel_map maxConcurrency must be between 1 and 16")
+		}
+	case NodeRouter:
+		routes, _ := cfg["routes"].([]any)
+		defaultPort, _ := configString(cfg, "defaultPort")
+		if len(routes) == 0 && strings.TrimSpace(defaultPort) == "" {
+			addErr(n.ID, "", "empty_router", "router must define routes or defaultPort")
+		}
+	case NodeConnectorAction:
+		action, _ := configString(cfg, "action")
+		action = strings.TrimSpace(action)
+		if action == "" {
+			addErr(n.ID, "", "missing_action", "connector_action requires action")
+			return
+		}
+		if slices.Contains(connections.NeverCapabilities, action) {
+			addErr(n.ID, "", "never_capability", fmt.Sprintf("capability %s is permanently forbidden for autonomous bots", action))
+		}
+	case NodeLedgerOp:
+		op, _ := configString(cfg, "op")
+		if !slices.Contains([]string{"get", "query", "upsert", "delete"}, op) {
+			addErr(n.ID, "", "invalid_ledger_op", "ledger_op requires op in get|query|upsert|delete")
+		}
+	case NodeBlackboardOp:
+		op, _ := configString(cfg, "op")
+		if !slices.Contains([]string{"read", "write", "claim", "release", "query"}, op) {
+			addErr(n.ID, "", "invalid_blackboard_op", "blackboard_op requires op in read|write|claim|release|query")
+		}
+		boardID, _ := configString(cfg, "boardId")
+		if strings.TrimSpace(boardID) == "" {
+			addErr(n.ID, "", "missing_board_id", "blackboard_op requires boardId")
+		}
+	}
+}
+
+func configString(cfg map[string]any, key string) (string, bool) {
+	if cfg == nil {
+		return "", false
+	}
+	v, ok := cfg[key]
+	if !ok || v == nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	return s, ok
+}
+
+func configInt(cfg map[string]any, key string) (int, bool) {
+	if cfg == nil {
+		return 0, false
+	}
+	v, ok := cfg[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	default:
+		return 0, false
+	}
+}

@@ -1,0 +1,220 @@
+package bots
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+)
+
+type ServiceDeps struct {
+	DBFile     string
+	LLM        LLMRunner
+	Agent      AgentRunner
+	Connector  ConnectorRunner
+	Blackboard BlackboardRunner
+	EventBus   EventEmitter
+	Hook       HookRunner
+	Emit       func(event string, payload any)
+	Now        func() int64
+}
+
+// Service is the facade exposing durable Bot management, DAG validation,
+// scheduled execution, entity ledgers, HITL approvals, and DLQ operations.
+type Service struct {
+	Store     *Store
+	Engine    *Engine
+	Scheduler *Scheduler
+	d         ServiceDeps
+}
+
+func NewService(d ServiceDeps) (*Service, error) {
+	store, err := NewStore(d.DBFile, d.Now)
+	if err != nil {
+		return nil, err
+	}
+	engine := NewEngine(EngineDeps{
+		Store:      store,
+		LLM:        d.LLM,
+		Agent:      d.Agent,
+		Connector:  d.Connector,
+		Blackboard: d.Blackboard,
+		EventBus:   d.EventBus,
+		Hook:       d.Hook,
+		Emit:       d.Emit,
+		Now:        d.Now,
+	})
+	sched := NewScheduler(SchedulerDeps{
+		Store:  store,
+		Engine: engine,
+		Emit:   d.Emit,
+		Now:    d.Now,
+	})
+	return &Service{
+		Store:     store,
+		Engine:    engine,
+		Scheduler: sched,
+		d:         d,
+	}, nil
+}
+
+func (s *Service) Start(ctx context.Context) error {
+	s.Scheduler.Start(ctx)
+	return s.Engine.RecoverRunningRuns(ctx)
+}
+
+func (s *Service) Stop() error {
+	s.Scheduler.Stop()
+	return s.Store.Close()
+}
+
+func (s *Service) emit(ev string, payload any) {
+	if s.d.Emit != nil {
+		s.d.Emit(ev, payload)
+	}
+}
+
+func (s *Service) ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) ValidationResult {
+	b := BotSpec{Budget: budget, Playbook: dag, Capabilities: caps}
+	b.NormalizeDefaults()
+	return ValidateDAG(b.Playbook, b.Budget, b.Capabilities)
+}
+
+func (s *Service) CreateBot(bot BotSpec) (BotSpec, error) {
+	if bot.ID == "" {
+		bot.ID = uuid.NewString()
+	}
+	bot.NormalizeDefaults()
+	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	if !res.Valid {
+		return BotSpec{}, fmt.Errorf("invalid playbook DAG: %s", res.Issues[0].Message)
+	}
+	saved, err := s.Store.UpsertBot(bot)
+	if err != nil {
+		return BotSpec{}, err
+	}
+	s.emit("bots.changed", saved)
+	return saved, nil
+}
+
+func (s *Service) UpdateBot(bot BotSpec) (BotSpec, error) {
+	if bot.ID == "" {
+		return BotSpec{}, fmt.Errorf("bot id required")
+	}
+	if _, err := s.Store.GetBot(bot.ID); err != nil {
+		return BotSpec{}, err
+	}
+	bot.NormalizeDefaults()
+	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	if !res.Valid {
+		return BotSpec{}, fmt.Errorf("invalid playbook DAG: %s", res.Issues[0].Message)
+	}
+	saved, err := s.Store.UpsertBot(bot)
+	if err != nil {
+		return BotSpec{}, err
+	}
+	s.emit("bots.changed", saved)
+	return saved, nil
+}
+
+func (s *Service) GetBot(id string) (BotSpec, error) { return s.Store.GetBot(id) }
+func (s *Service) ListBots() ([]BotSpec, error)      { return s.Store.ListBots() }
+func (s *Service) DeleteBot(id string) error         { return s.Store.DeleteBot(id) }
+
+func (s *Service) SetEnabled(id string, enabled bool) error {
+	if err := s.Store.SetBotEnabled(id, enabled); err != nil {
+		return err
+	}
+	if enabled {
+		s.Scheduler.mu.Lock()
+		s.Scheduler.failures[id] = 0
+		delete(s.Scheduler.cooldownEnd, id)
+		s.Scheduler.mu.Unlock()
+	}
+	s.emit("bots.changed", map[string]any{"botId": id, "enabled": enabled})
+	return nil
+}
+
+func (s *Service) TriggerManual(botID string, payload map[string]any) (*BotRun, error) {
+	return s.Scheduler.Enqueue(TriggerEvent{
+		BotID:       botID,
+		TriggerKind: "manual",
+		Payload:     payload,
+	})
+}
+
+func (s *Service) EnqueueTrigger(ev TriggerEvent) (*BotRun, error) {
+	return s.Scheduler.Enqueue(ev)
+}
+
+func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
+	return s.Store.ListRuns(botID, limit)
+}
+
+func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
+	run, err := s.Store.GetRun(runID)
+	if err != nil {
+		return RunDetail{}, err
+	}
+	cps, err := s.Store.ListCheckpoints(runID)
+	if err != nil {
+		return RunDetail{}, err
+	}
+	return RunDetail{Run: run, Checkpoints: cps}, nil
+}
+
+func (s *Service) CancelRun(runID string) (BotRun, error) {
+	run, err := s.Store.GetRun(runID)
+	if err != nil {
+		return BotRun{}, err
+	}
+	now := s.Engine.d.Now()
+	run.Status = RunCancelled
+	run.FinishedAt = &now
+	run.Error = "cancelled by user"
+	if err := s.Store.UpdateRun(run); err != nil {
+		return BotRun{}, err
+	}
+	s.emit("bots.runUpdated", run)
+	return run, nil
+}
+
+func (s *Service) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (BotRun, error) {
+	return s.Engine.ReplayFromStep(ctx, runID, fromNodeID)
+}
+
+func (s *Service) ListLedger(botID, status, tag string, limit int) ([]LedgerRecord, error) {
+	return s.Store.QueryLedger(botID, status, tag, limit)
+}
+
+func (s *Service) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
+	return s.Store.UpsertLedger(rec)
+}
+
+func (s *Service) DeleteLedger(botID, entityKey string) error {
+	return s.Store.DeleteLedger(botID, entityKey)
+}
+
+func (s *Service) ListInbox(botID, status string) ([]HITLInboxItem, error) {
+	return s.Store.ListInbox(botID, status)
+}
+
+func (s *Service) ResolveInbox(ctx context.Context, inboxID string, res HITLResolution) (BotRun, error) {
+	return s.Engine.ResolveHITL(ctx, inboxID, res)
+}
+
+func (s *Service) ListDLQ(botID, status string) ([]DLQEntry, error) {
+	return s.Store.ListDLQ(botID, status)
+}
+
+func (s *Service) ReplayDLQ(dlqID string, overridePayload map[string]any) (*BotRun, error) {
+	return s.Scheduler.ReplayDLQ(dlqID, overridePayload)
+}
+
+func (s *Service) DismissDLQ(dlqID string) error {
+	if err := s.Store.UpdateDLQStatus(dlqID, DLQDismissed); err != nil {
+		return err
+	}
+	s.emit("bots.dlqChanged", map[string]any{"id": dlqID, "status": DLQDismissed})
+	return nil
+}

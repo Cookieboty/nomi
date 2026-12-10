@@ -1,0 +1,100 @@
+package bots
+
+import "testing"
+
+func hasIssueCode(res ValidationResult, code string) bool {
+	for _, iss := range res.Issues {
+		if iss.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func TestValidateDAG(t *testing.T) {
+	budget := BudgetPolicy{MaxStepsPerRun: 20, MaxLoopIterations: 5, MaxHops: 5}
+
+	t.Run("valid linear DAG", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "l", Type: NodeLedgerOp, Config: map[string]any{"op": "query"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "l"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if !res.Valid || len(res.Issues) != 0 {
+			t.Fatalf("expected valid DAG with 0 issues, got %+v", res)
+		}
+	})
+
+	t.Run("detects cycle", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "a", Type: NodeTransform},
+				{ID: "b", Type: NodeTransform},
+			},
+			Edges: []DAGEdge{
+				{ID: "e1", Source: "t", Target: "a"},
+				{ID: "e2", Source: "a", Target: "b"},
+				{ID: "e3", Source: "b", Target: "a"},
+			},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if res.Valid || !hasIssueCode(res, "dag_cycle") {
+			t.Fatalf("expected dag_cycle error, got %+v", res)
+		}
+	})
+
+	t.Run("warns unreachable node", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "orphan", Type: NodeTransform},
+			},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if !res.Valid || !hasIssueCode(res, "unreachable_node") {
+			t.Fatalf("expected valid DAG with unreachable_node warning, got %+v", res)
+		}
+	})
+
+	t.Run("rejects evaluator_loop out of bounds", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "ev", Type: NodeEvaluatorLoop, Config: map[string]any{"maxIterations": 25}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "ev"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if res.Valid || !hasIssueCode(res, "invalid_evaluator_loop") {
+			t.Fatalf("expected invalid_evaluator_loop, got %+v", res)
+		}
+	})
+
+	t.Run("rejects NeverCapabilities", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "c", Type: NodeConnectorAction, Config: map[string]any{"action": "github.merge"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "c"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if res.Valid || !hasIssueCode(res, "never_capability") {
+			t.Fatalf("expected never_capability error, got %+v", res)
+		}
+	})
+
+	t.Run("requires trigger node", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{{ID: "x", Type: NodeTransform}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if res.Valid || !hasIssueCode(res, "missing_trigger") {
+			t.Fatalf("expected missing_trigger error, got %+v", res)
+		}
+	})
+}
