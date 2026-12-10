@@ -7,6 +7,7 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Features
 
+- **chat,cli,ext,projects:** 2.5.22 修复与体验升级（#506, #507, #525, #537-#541, Codex 图片附件） (`@nomi-ai/cli-catalog` patch, `@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
 - **chat:** 侧栏与项目行都能导入会话；perf(chat): 新建会话先切视图 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
 
 ### Fixes
