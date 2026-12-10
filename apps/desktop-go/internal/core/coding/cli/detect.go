@@ -745,23 +745,16 @@ var versionRe = regexp.MustCompile(`(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)`)
 
 // execOpts 生成 execFile(Sync) 的 spawn 参数：shell:true 在 Windows 上 = `cmd.exe /d /s /c "<file args…>"`（verbatim）。
 func execOpts(file string, args []string, shell bool) (string, []string, bool) {
-	if !shell {
-		return file, args, false
-	}
-	command := strings.Join(append([]string{file}, args...), " ")
-	if usage.Platform() == "win32" {
-		comspec := os.Getenv("comspec")
-		if comspec == "" {
-			comspec = "cmd.exe"
-		}
-		return comspec, []string{"/d", "/s", "/c", `"` + command + `"`}, true
-	}
-	return "/bin/sh", []string{"-c", command}, false
+	return execOptsFor(file, args, shell, usage.Platform())
 }
 
 func execText(file string, args []string, env *util.Obj, timeoutMs int, shell bool) (string, error) {
 	f, a, verbatim := execOpts(file, args, shell)
-	out, err := nodeproc.RunSync(f, a, nodeproc.Options{Env: usage.EnvSlice(env), Verbatim: verbatim, IgnoreStdin: true}, time.Duration(timeoutMs)*time.Millisecond)
+	opts := nodeproc.Options{Env: usage.EnvSlice(env), Verbatim: verbatim, IgnoreStdin: true}
+	if shell || cliCommandBase(file) == "npm" {
+		opts.Cwd = neutralCliCwd()
+	}
+	out, err := nodeproc.RunSync(f, a, opts, time.Duration(timeoutMs)*time.Millisecond)
 	return nodeproc.DecodeChunk(out), err
 }
 
@@ -794,7 +787,7 @@ var (
 
 func guessMethodByPath(p string) string {
 	n := util.JSLower(strings.ReplaceAll(p, `\`, "/"))
-	if strings.Contains(n, "node_modules") || strings.Contains(n, "npm-global") {
+	if strings.Contains(n, "node_modules") || strings.Contains(n, "npm-global") || strings.Contains(n, "/appdata/roaming/npm/") {
 		return "npm"
 	}
 	if nvmPathRe.MatchString(n) {
@@ -817,6 +810,12 @@ func GuessInstallMethod(bin string) string {
 	// ~/.local/bin/codex 等位置常放置指向 node_modules 或包管理器目录的软链；解析真实目标以识别包管理方式。
 	if resolved, err := filepath.EvalSymlinks(bin); err == nil && resolved != "" && resolved != bin {
 		return guessMethodByPath(resolved)
+	}
+	// Windows 自定义 npm prefix 下只有 .cmd/.bat shim、没有软链：检查同级 node_modules。
+	if isCmdBat(bin) {
+		if st, err := os.Stat(filepath.Join(filepath.Dir(bin), "node_modules")); err == nil && st.IsDir() {
+			return "npm"
+		}
 	}
 	return "unknown"
 }

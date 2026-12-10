@@ -51,6 +51,11 @@ type Wails struct {
 	browsers     map[string]*browserWin
 	browserTimer *time.Timer
 	shuttingDown atomic.Bool
+	trayCh       chan struct{}
+	trayStop     chan struct{}
+	trayStopOnce sync.Once
+	// 测试钩子：默认 nil，非 nil 时替代真实系统托盘 Menu 构建与 SetMenu
+	trayApplyFn func([]shell.MenuItem)
 }
 
 type pageLoad struct {
@@ -63,13 +68,17 @@ func New(cfg Config) *Wails {
 	w := &Wails{cfg: cfg, wins: map[shell.WindowKind]*application.WebviewWindow{}, aot: map[shell.WindowKind]bool{}, loads: map[*application.WebviewWindow]*pageLoad{},
 		deferring: map[shell.WindowKind]bool{}, releases: map[*application.WebviewWindow]func(){}, detached: map[string]*application.WebviewWindow{},
 		browsers: map[string]*browserWin{},
-		notes:    newNotifier()}
+		notes:    newNotifier(),
+		trayCh:   make(chan struct{}, 1),
+		trayStop: make(chan struct{}),
+	}
 	w.app = application.New(application.Options{
 		Name:     hostports.GoProductName,
 		Services: w.notes.services(),
 		// 退出时在关窗之前跑（等对话窗口排着的会话写入写完，见 main.go）
 		OnShutdown: func() {
 			w.shuttingDown.Store(true)
+			w.stopTrayWorker()
 			if cfg.OnShutdown != nil {
 				cfg.OnShutdown()
 			}
@@ -153,6 +162,34 @@ func New(cfg Config) *Wails {
 	return w
 }
 
+func (w *Wails) stopTrayWorker() {
+	w.trayStopOnce.Do(func() {
+		if w.trayStop != nil {
+			close(w.trayStop)
+		}
+	})
+}
+
+func (w *Wails) startTrayWorker() {
+	ch, stop := w.trayCh, w.trayStop
+	if ch == nil || stop == nil {
+		return
+	}
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ch:
+				if w.shuttingDown.Load() {
+					return
+				}
+				w.rebuildTrayNow()
+			}
+		}
+	}()
+}
+
 // setupTray = TrayManager.start：菜单由 cfg.TrayMenu 生成（core/tray），变化时 RebuildTray；Windows 左键 = onActivate
 func (w *Wails) setupTray() {
 	t := w.app.SystemTray.New()
@@ -162,12 +199,28 @@ func (w *Wails) setupTray() {
 		t.OnClick(func() { go w.cfg.OnTrayActivate() })
 	}
 	w.tray = t
-	w.RebuildTray()
+	w.rebuildTrayNow()
+	w.startTrayWorker()
 }
 
-// RebuildTray = TrayManager.rebuild（模型 / 界面语言 / 角色变化后重建菜单）
+// RebuildTray = TrayManager.rebuild（模型 / 界面语言 / 角色变化后重建菜单）；
+// 非阻塞合并投递到单个后台工作协程，避免在业务 OnChange 锁内同步 InvokeSync 导致关闭死锁或乱序。
 func (w *Wails) RebuildTray() {
-	if w.tray == nil || w.shuttingDown.Load() {
+	if (w.tray == nil && w.trayApplyFn == nil) || w.shuttingDown.Load() {
+		return
+	}
+	if w.trayCh == nil {
+		w.rebuildTrayNow()
+		return
+	}
+	select {
+	case w.trayCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *Wails) rebuildTrayNow() {
+	if (w.tray == nil && w.trayApplyFn == nil) || w.shuttingDown.Load() {
 		return
 	}
 	var items []shell.MenuItem
@@ -176,8 +229,19 @@ func (w *Wails) RebuildTray() {
 	} else {
 		items = []shell.MenuItem{{Label: "Quit", Click: w.Quit}}
 	}
+	if w.shuttingDown.Load() {
+		return
+	}
+	if w.trayApplyFn != nil {
+		w.trayApplyFn(items)
+		return
+	}
 	m := w.app.NewMenu()
 	fillMenu(m, items)
+	if w.shuttingDown.Load() {
+		application.InvokeAsync(m.Destroy)
+		return
+	}
 	w.mu.Lock()
 	old := w.trayMenu
 	w.trayMenu = m
