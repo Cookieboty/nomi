@@ -1,0 +1,121 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 460px;
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-bg);
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-bottom: 1px solid var(--cd-color-border);
+  background: var(--cd-color-surface);
+}
+
+.nlInput {
+  flex: 1 1 220px;
+  min-width: 180px;
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-input-bg);
+  color: var(--cd-color-text);
+  font-size: var(--cd-font-size-xs);
+}
+
+.btn {
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-2);
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-btn-secondary-bg);
+  color: var(--cd-color-btn-secondary-text);
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--cd-color-hover);
+}
+
+.btnPrimary {
+  background: var(--cd-color-accent);
+  border-color: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+}
+
+.btnPrimary:hover {
+  background: var(--cd-color-accent-hover);
+}
+
+.validBadgeOk {
+  padding: 2px var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-success-soft);
+  color: var(--cd-color-success);
+  font-size: var(--cd-font-size-xs);
+}
+
+.validBadgeErr {
+  padding: 2px var(--cd-space-2);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger);
+  font-size: var(--cd-font-size-xs);
+  border: 1px solid var(--cd-color-danger-border);
+  cursor: pointer;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.canvasWrap {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+}
+
+.yamlWrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: var(--cd-space-3);
+  gap: var(--cd-space-2);
+  background: var(--cd-color-surface-sunken);
+}
+
+.yamlArea {
+  flex: 1;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-input-bg);
+  color: var(--cd-color-text);
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+  padding: var(--cd-space-3);
+  resize: none;
+}
+
+.issueBanner {
+  padding: var(--cd-space-2) var(--cd-space-3);
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger);
+  border-bottom: 1px solid var(--cd-color-danger-border);
+  font-size: var(--cd-font-size-xs);
+}

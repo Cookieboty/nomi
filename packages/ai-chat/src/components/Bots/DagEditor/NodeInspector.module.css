@@ -1,0 +1,99 @@
+.inspector {
+  width: 280px;
+  min-width: 280px;
+  border-left: 1px solid var(--cd-color-border);
+  background: var(--cd-color-surface);
+  display: flex;
+  flex-direction: column;
+  padding: var(--cd-space-3);
+  gap: var(--cd-space-2);
+  overflow-y: auto;
+}
+
+.empty {
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+  padding: var(--cd-space-4) var(--cd-space-2);
+  text-align: center;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-bold);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+}
+
+.label {
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-input-bg);
+  color: var(--cd-color-text);
+  font-size: var(--cd-font-size-xs);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+}
+
+.input,
+.select {
+  height: var(--cd-control-h-sm);
+}
+
+.textarea {
+  min-height: 76px;
+  resize: vertical;
+  font-family: var(--cd-font-mono);
+}
+
+.varChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cd-space-1);
+}
+
+.varChip {
+  padding: 2px 6px;
+  border-radius: var(--cd-radius-xs);
+  border: 1px solid var(--cd-color-border);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+  font-size: 11px;
+  font-family: var(--cd-font-mono);
+  cursor: pointer;
+}
+
+.varChip:hover {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+}
+
+.deleteBtn {
+  height: var(--cd-control-h-sm);
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-danger-border);
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger);
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  margin-top: auto;
+}
+
+.deleteBtn:hover {
+  opacity: 0.9;
+}
