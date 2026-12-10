@@ -2225,6 +2225,3971 @@ const (
 	AppIconSetOutputSunset AppIconSetOutput = "sunset"
 )
 
+type BlackboardsCreateInputAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsCreateInput struct {
+	Id          *string                    `json:"id,omitempty"`
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Scope       string                     `json:"scope"`
+	Schema      any                        `json:"schema,omitempty"`
+	Acl         BlackboardsCreateInputAcl  `json:"acl"`
+	CreatedAt   *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                   `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsCreateInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsCreateInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsCreateInput(p)
+	return nil
+}
+
+func (x BlackboardsCreateInput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsCreateInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsCreateOutputAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsCreateOutput struct {
+	Id          *string                    `json:"id,omitempty"`
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Scope       string                     `json:"scope"`
+	Schema      any                        `json:"schema,omitempty"`
+	Acl         BlackboardsCreateOutputAcl `json:"acl"`
+	CreatedAt   *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                   `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsCreateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsCreateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsCreateOutput(p)
+	return nil
+}
+
+func (x BlackboardsCreateOutput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsCreateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsDeleteInput struct {
+	Id string `json:"id"`
+}
+
+type BlackboardsDeleteEntryInput struct {
+	BoardId string `json:"boardId"`
+	Key     string `json:"key"`
+}
+
+type BlackboardsGetInput struct {
+	Id string `json:"id"`
+}
+
+type BlackboardsGetOutputAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsGetOutput struct {
+	Id          *string                    `json:"id,omitempty"`
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Scope       string                     `json:"scope"`
+	Schema      any                        `json:"schema,omitempty"`
+	Acl         BlackboardsGetOutputAcl    `json:"acl"`
+	CreatedAt   *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                   `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsGetOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsGetOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsGetOutput(p)
+	return nil
+}
+
+func (x BlackboardsGetOutput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsGetOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsListOutputItemAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsListOutputItem struct {
+	Id          *string                      `json:"id,omitempty"`
+	Name        string                       `json:"name"`
+	Description *string                      `json:"description,omitempty"`
+	Scope       string                       `json:"scope"`
+	Schema      any                          `json:"schema,omitempty"`
+	Acl         BlackboardsListOutputItemAcl `json:"acl"`
+	CreatedAt   *float64                     `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                     `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage   `json:"-"`
+}
+
+func (x *BlackboardsListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsListOutputItem(p)
+	return nil
+}
+
+func (x BlackboardsListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsListEntriesInput struct {
+	BoardId string  `json:"boardId"`
+	Prefix  *string `json:"prefix,omitempty"`
+	Kind    *string `json:"kind,omitempty"`
+	Limit   *int64  `json:"limit,omitempty"`
+}
+
+type BlackboardsListEntriesOutputItem struct {
+	BoardId     string                     `json:"boardId"`
+	Key         string                     `json:"key"`
+	Kind        string                     `json:"kind"`
+	Value       any                        `json:"value,omitempty"`
+	Version     int64                      `json:"version"`
+	AuthorBotId *string                    `json:"authorBotId,omitempty"`
+	AuthorRunId *string                    `json:"authorRunId,omitempty"`
+	CausationId *string                    `json:"causationId,omitempty"`
+	HopCount    int64                      `json:"hopCount"`
+	Tainted     bool                       `json:"tainted"`
+	Tags        []string                   `json:"tags,omitempty"`
+	ExpiresAt   *float64                   `json:"expiresAt,omitempty"`
+	UpdatedAt   float64                    `json:"updatedAt"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsListEntriesOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsListEntriesOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "boardId", "key", "kind", "value", "version", "authorBotId", "authorRunId", "causationId", "hopCount", "tainted", "tags", "expiresAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsListEntriesOutputItem(p)
+	return nil
+}
+
+func (x BlackboardsListEntriesOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsListEntriesOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsListLeasesInput struct {
+	BoardId string `json:"boardId"`
+}
+
+type BlackboardsListLeasesOutputItem struct {
+	BoardId   string                     `json:"boardId"`
+	Key       string                     `json:"key"`
+	BotId     string                     `json:"botId"`
+	RunId     string                     `json:"runId"`
+	Token     string                     `json:"token"`
+	ExpiresAt float64                    `json:"expiresAt"`
+	CreatedAt float64                    `json:"createdAt"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsListLeasesOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsListLeasesOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "boardId", "key", "botId", "runId", "token", "expiresAt", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsListLeasesOutputItem(p)
+	return nil
+}
+
+func (x BlackboardsListLeasesOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsListLeasesOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsListRevisionsInput struct {
+	BoardId string  `json:"boardId"`
+	Key     *string `json:"key,omitempty"`
+	Limit   *int64  `json:"limit,omitempty"`
+}
+
+type BlackboardsListRevisionsOutputItem struct {
+	Id          string                     `json:"id"`
+	BoardId     string                     `json:"boardId"`
+	Key         string                     `json:"key"`
+	PrevVersion int64                      `json:"prevVersion"`
+	NewVersion  int64                      `json:"newVersion"`
+	Value       any                        `json:"value,omitempty"`
+	AuthorType  string                     `json:"authorType"`
+	AuthorId    string                     `json:"authorId"`
+	RunId       *string                    `json:"runId,omitempty"`
+	Reason      *string                    `json:"reason,omitempty"`
+	CreatedAt   float64                    `json:"createdAt"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsListRevisionsOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsListRevisionsOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "boardId", "key", "prevVersion", "newVersion", "value", "authorType", "authorId", "runId", "reason", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsListRevisionsOutputItem(p)
+	return nil
+}
+
+func (x BlackboardsListRevisionsOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsListRevisionsOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsPutEntryInput struct {
+	BoardId         string   `json:"boardId"`
+	Key             string   `json:"key"`
+	Kind            *string  `json:"kind,omitempty"`
+	Value           any      `json:"value,omitempty"`
+	ExpectedVersion *int64   `json:"expectedVersion,omitempty"`
+	Reason          *string  `json:"reason,omitempty"`
+	Tags            []string `json:"tags,omitempty"`
+}
+
+type BlackboardsPutEntryOutput struct {
+	BoardId     string                     `json:"boardId"`
+	Key         string                     `json:"key"`
+	Kind        string                     `json:"kind"`
+	Value       any                        `json:"value,omitempty"`
+	Version     int64                      `json:"version"`
+	AuthorBotId *string                    `json:"authorBotId,omitempty"`
+	AuthorRunId *string                    `json:"authorRunId,omitempty"`
+	CausationId *string                    `json:"causationId,omitempty"`
+	HopCount    int64                      `json:"hopCount"`
+	Tainted     bool                       `json:"tainted"`
+	Tags        []string                   `json:"tags,omitempty"`
+	ExpiresAt   *float64                   `json:"expiresAt,omitempty"`
+	UpdatedAt   float64                    `json:"updatedAt"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsPutEntryOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsPutEntryOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "boardId", "key", "kind", "value", "version", "authorBotId", "authorRunId", "causationId", "hopCount", "tainted", "tags", "expiresAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsPutEntryOutput(p)
+	return nil
+}
+
+func (x BlackboardsPutEntryOutput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsPutEntryOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsReleaseLeaseInput struct {
+	BoardId string `json:"boardId"`
+	Key     string `json:"key"`
+}
+
+type BlackboardsUpdateInputAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsUpdateInput struct {
+	Id          *string                    `json:"id,omitempty"`
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Scope       string                     `json:"scope"`
+	Schema      any                        `json:"schema,omitempty"`
+	Acl         BlackboardsUpdateInputAcl  `json:"acl"`
+	CreatedAt   *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                   `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsUpdateInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsUpdateInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsUpdateInput(p)
+	return nil
+}
+
+func (x BlackboardsUpdateInput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsUpdateInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BlackboardsUpdateOutputAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type BlackboardsUpdateOutput struct {
+	Id          *string                    `json:"id,omitempty"`
+	Name        string                     `json:"name"`
+	Description *string                    `json:"description,omitempty"`
+	Scope       string                     `json:"scope"`
+	Schema      any                        `json:"schema,omitempty"`
+	Acl         BlackboardsUpdateOutputAcl `json:"acl"`
+	CreatedAt   *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                   `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BlackboardsUpdateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BlackboardsUpdateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BlackboardsUpdateOutput(p)
+	return nil
+}
+
+func (x BlackboardsUpdateOutput) MarshalJSON() ([]byte, error) {
+	type plain BlackboardsUpdateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsCancelRunInput struct {
+	Id string `json:"id"`
+}
+
+type BotsCancelRunOutputUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsCancelRunOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsCancelRunOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsCancelRunOutputUsage(p)
+	return nil
+}
+
+func (x BotsCancelRunOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsCancelRunOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsCancelRunOutput struct {
+	Id                  string                     `json:"id"`
+	BotId               string                     `json:"botId"`
+	Status              string                     `json:"status"`
+	TriggerKind         string                     `json:"triggerKind"`
+	TriggerPayload      any                        `json:"triggerPayload,omitempty"`
+	CausationId         *string                    `json:"causationId,omitempty"`
+	CorrelationId       *string                    `json:"correlationId,omitempty"`
+	HopCount            int64                      `json:"hopCount"`
+	TaintedFromExternal bool                       `json:"taintedFromExternal"`
+	Usage               BotsCancelRunOutputUsage   `json:"usage"`
+	StartedAt           float64                    `json:"startedAt"`
+	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
+	Error               *string                    `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsCancelRunOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsCancelRunOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsCancelRunOutput(p)
+	return nil
+}
+
+func (x BotsCancelRunOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsCancelRunOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsCreateInputTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsCreateInputSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsCreateInputSchedulePolicy struct {
+	Mode           string                                       `json:"mode"`
+	MaxConcurrency *int64                                       `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                      `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                       `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                       `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                       `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                       `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsCreateInputSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsCreateInputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsCreateInputPlaybookNodesItem struct {
+	Id       string                                   `json:"id"`
+	Type     string                                   `json:"type"`
+	Label    string                                   `json:"label"`
+	Position BotsCreateInputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                           `json:"config,omitempty"`
+}
+
+type BotsCreateInputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsCreateInputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsCreateInputPlaybook struct {
+	SchemaVersion *int64                             `json:"schemaVersion,omitempty"`
+	Nodes         []BotsCreateInputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsCreateInputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsCreateInputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsCreateInputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsCreateInputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsCreateInputCapabilities struct {
+	ProjectId           *string                                      `json:"projectId,omitempty"`
+	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsCreateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsCreateInputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsCreateInputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsCreateInput struct {
+	Id             *string                       `json:"id,omitempty"`
+	Name           string                        `json:"name"`
+	Description    *string                       `json:"description,omitempty"`
+	Icon           *string                       `json:"icon,omitempty"`
+	Enabled        bool                          `json:"enabled"`
+	Source         *string                       `json:"source,omitempty"`
+	Version        *int64                        `json:"version,omitempty"`
+	Triggers       []BotsCreateInputTriggersItem `json:"triggers"`
+	SchedulePolicy BotsCreateInputSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsCreateInputPlaybook       `json:"playbook"`
+	LedgerSchema   any                           `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsCreateInputCapabilities   `json:"capabilities"`
+	Budget         BotsCreateInputBudget         `json:"budget"`
+	CreatedAt      *float64                      `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                      `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage    `json:"-"`
+}
+
+func (x *BotsCreateInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsCreateInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsCreateInput(p)
+	return nil
+}
+
+func (x BotsCreateInput) MarshalJSON() ([]byte, error) {
+	type plain BotsCreateInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsCreateOutputTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsCreateOutputSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsCreateOutputSchedulePolicy struct {
+	Mode           string                                        `json:"mode"`
+	MaxConcurrency *int64                                        `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                       `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                        `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                        `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                        `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                        `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsCreateOutputSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsCreateOutputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsCreateOutputPlaybookNodesItem struct {
+	Id       string                                    `json:"id"`
+	Type     string                                    `json:"type"`
+	Label    string                                    `json:"label"`
+	Position BotsCreateOutputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                            `json:"config,omitempty"`
+}
+
+type BotsCreateOutputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsCreateOutputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsCreateOutputPlaybook struct {
+	SchemaVersion *int64                              `json:"schemaVersion,omitempty"`
+	Nodes         []BotsCreateOutputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsCreateOutputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsCreateOutputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsCreateOutputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsCreateOutputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsCreateOutputCapabilities struct {
+	ProjectId           *string                                       `json:"projectId,omitempty"`
+	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsCreateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsCreateOutputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsCreateOutputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsCreateOutput struct {
+	Id             *string                        `json:"id,omitempty"`
+	Name           string                         `json:"name"`
+	Description    *string                        `json:"description,omitempty"`
+	Icon           *string                        `json:"icon,omitempty"`
+	Enabled        bool                           `json:"enabled"`
+	Source         *string                        `json:"source,omitempty"`
+	Version        *int64                         `json:"version,omitempty"`
+	Triggers       []BotsCreateOutputTriggersItem `json:"triggers"`
+	SchedulePolicy BotsCreateOutputSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsCreateOutputPlaybook       `json:"playbook"`
+	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsCreateOutputCapabilities   `json:"capabilities"`
+	Budget         BotsCreateOutputBudget         `json:"budget"`
+	CreatedAt      *float64                       `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *BotsCreateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsCreateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsCreateOutput(p)
+	return nil
+}
+
+func (x BotsCreateOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsCreateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsDeleteInput struct {
+	Id string `json:"id"`
+}
+
+type BotsDeleteLedgerInput struct {
+	BotId     string `json:"botId"`
+	EntityKey string `json:"entityKey"`
+}
+
+type BotsDismissDlqInput struct {
+	Id string `json:"id"`
+}
+
+type BotsGenerateFromPromptInput struct {
+	Prompt string `json:"prompt"`
+}
+
+type BotsGenerateFromPromptOutputBotTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsGenerateFromPromptOutputBotSchedulePolicy struct {
+	Mode           string                                                       `json:"mode"`
+	MaxConcurrency *int64                                                       `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                                      `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                                       `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                                       `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                                       `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                                       `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsGenerateFromPromptOutputBotSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsGenerateFromPromptOutputBotPlaybookNodesItem struct {
+	Id       string                                                   `json:"id"`
+	Type     string                                                   `json:"type"`
+	Label    string                                                   `json:"label"`
+	Position BotsGenerateFromPromptOutputBotPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                           `json:"config,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsGenerateFromPromptOutputBotPlaybook struct {
+	SchemaVersion *int64                                             `json:"schemaVersion,omitempty"`
+	Nodes         []BotsGenerateFromPromptOutputBotPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsGenerateFromPromptOutputBotPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsGenerateFromPromptOutputBotPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsGenerateFromPromptOutputBotCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotCapabilities struct {
+	ProjectId           *string                                                      `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsGenerateFromPromptOutputBotCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsGenerateFromPromptOutputBotCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBot struct {
+	Id             *string                                       `json:"id,omitempty"`
+	Name           string                                        `json:"name"`
+	Description    *string                                       `json:"description,omitempty"`
+	Icon           *string                                       `json:"icon,omitempty"`
+	Enabled        bool                                          `json:"enabled"`
+	Source         *string                                       `json:"source,omitempty"`
+	Version        *int64                                        `json:"version,omitempty"`
+	Triggers       []BotsGenerateFromPromptOutputBotTriggersItem `json:"triggers"`
+	SchedulePolicy BotsGenerateFromPromptOutputBotSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsGenerateFromPromptOutputBotPlaybook       `json:"playbook"`
+	LedgerSchema   any                                           `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsGenerateFromPromptOutputBotCapabilities   `json:"capabilities"`
+	Budget         BotsGenerateFromPromptOutputBotBudget         `json:"budget"`
+	CreatedAt      *float64                                      `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                      `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                    `json:"-"`
+}
+
+func (x *BotsGenerateFromPromptOutputBot) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGenerateFromPromptOutputBot
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGenerateFromPromptOutputBot(p)
+	return nil
+}
+
+func (x BotsGenerateFromPromptOutputBot) MarshalJSON() ([]byte, error) {
+	type plain BotsGenerateFromPromptOutputBot
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGenerateFromPromptOutputValidationIssuesItem struct {
+	Severity string                     `json:"severity"`
+	NodeId   *string                    `json:"nodeId,omitempty"`
+	EdgeId   *string                    `json:"edgeId,omitempty"`
+	Code     string                     `json:"code"`
+	Message  string                     `json:"message"`
+	Extra    map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsGenerateFromPromptOutputValidationIssuesItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGenerateFromPromptOutputValidationIssuesItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "severity", "nodeId", "edgeId", "code", "message":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGenerateFromPromptOutputValidationIssuesItem(p)
+	return nil
+}
+
+func (x BotsGenerateFromPromptOutputValidationIssuesItem) MarshalJSON() ([]byte, error) {
+	type plain BotsGenerateFromPromptOutputValidationIssuesItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGenerateFromPromptOutputValidation struct {
+	Valid  bool                                               `json:"valid"`
+	Issues []BotsGenerateFromPromptOutputValidationIssuesItem `json:"issues"`
+	Extra  map[string]json.RawMessage                         `json:"-"`
+}
+
+func (x *BotsGenerateFromPromptOutputValidation) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGenerateFromPromptOutputValidation
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "valid", "issues":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGenerateFromPromptOutputValidation(p)
+	return nil
+}
+
+func (x BotsGenerateFromPromptOutputValidation) MarshalJSON() ([]byte, error) {
+	type plain BotsGenerateFromPromptOutputValidation
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGenerateFromPromptOutput struct {
+	Bot        BotsGenerateFromPromptOutputBot        `json:"bot"`
+	Validation BotsGenerateFromPromptOutputValidation `json:"validation"`
+	Extra      map[string]json.RawMessage             `json:"-"`
+}
+
+func (x *BotsGenerateFromPromptOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGenerateFromPromptOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "bot", "validation":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGenerateFromPromptOutput(p)
+	return nil
+}
+
+func (x BotsGenerateFromPromptOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsGenerateFromPromptOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGetInput struct {
+	Id string `json:"id"`
+}
+
+type BotsGetOutputTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsGetOutputSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsGetOutputSchedulePolicy struct {
+	Mode           string                                     `json:"mode"`
+	MaxConcurrency *int64                                     `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                    `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                     `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                     `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                     `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                     `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsGetOutputSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsGetOutputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsGetOutputPlaybookNodesItem struct {
+	Id       string                                 `json:"id"`
+	Type     string                                 `json:"type"`
+	Label    string                                 `json:"label"`
+	Position BotsGetOutputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                         `json:"config,omitempty"`
+}
+
+type BotsGetOutputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsGetOutputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsGetOutputPlaybook struct {
+	SchemaVersion *int64                           `json:"schemaVersion,omitempty"`
+	Nodes         []BotsGetOutputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsGetOutputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsGetOutputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsGetOutputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsGetOutputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsGetOutputCapabilities struct {
+	ProjectId           *string                                    `json:"projectId,omitempty"`
+	AllowedPaths        []string                                   `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                   `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                   `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsGetOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsGetOutputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsGetOutputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsGetOutput struct {
+	Id             *string                     `json:"id,omitempty"`
+	Name           string                      `json:"name"`
+	Description    *string                     `json:"description,omitempty"`
+	Icon           *string                     `json:"icon,omitempty"`
+	Enabled        bool                        `json:"enabled"`
+	Source         *string                     `json:"source,omitempty"`
+	Version        *int64                      `json:"version,omitempty"`
+	Triggers       []BotsGetOutputTriggersItem `json:"triggers"`
+	SchedulePolicy BotsGetOutputSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsGetOutputPlaybook       `json:"playbook"`
+	LedgerSchema   any                         `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsGetOutputCapabilities   `json:"capabilities"`
+	Budget         BotsGetOutputBudget         `json:"budget"`
+	CreatedAt      *float64                    `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                    `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage  `json:"-"`
+}
+
+func (x *BotsGetOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetOutput(p)
+	return nil
+}
+
+func (x BotsGetOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsGetOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGetRunDetailInput struct {
+	Id string `json:"id"`
+}
+
+type BotsGetRunDetailOutputRunUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutputRunUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutputRunUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutputRunUsage(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutputRunUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutputRunUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGetRunDetailOutputRun struct {
+	Id                  string                         `json:"id"`
+	BotId               string                         `json:"botId"`
+	Status              string                         `json:"status"`
+	TriggerKind         string                         `json:"triggerKind"`
+	TriggerPayload      any                            `json:"triggerPayload,omitempty"`
+	CausationId         *string                        `json:"causationId,omitempty"`
+	CorrelationId       *string                        `json:"correlationId,omitempty"`
+	HopCount            int64                          `json:"hopCount"`
+	TaintedFromExternal bool                           `json:"taintedFromExternal"`
+	Usage               BotsGetRunDetailOutputRunUsage `json:"usage"`
+	StartedAt           float64                        `json:"startedAt"`
+	FinishedAt          *float64                       `json:"finishedAt,omitempty"`
+	Error               *string                        `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutputRun) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutputRun
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutputRun(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutputRun) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutputRun
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGetRunDetailOutputCheckpointsItem struct {
+	RunId         string                     `json:"runId"`
+	NodeId        string                     `json:"nodeId"`
+	Attempt       int64                      `json:"attempt"`
+	Status        string                     `json:"status"`
+	Input         any                        `json:"input,omitempty"`
+	Output        any                        `json:"output,omitempty"`
+	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
+	StartedAt     float64                    `json:"startedAt"`
+	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
+	DurationMs    int64                      `json:"durationMs"`
+	TokensUsed    int64                      `json:"tokensUsed"`
+	Error         *string                    `json:"error,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutputCheckpointsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutputCheckpointsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutputCheckpointsItem(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutputCheckpointsItem) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutputCheckpointsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsGetRunDetailOutput struct {
+	Run         BotsGetRunDetailOutputRun               `json:"run"`
+	Checkpoints []BotsGetRunDetailOutputCheckpointsItem `json:"checkpoints"`
+	Extra       map[string]json.RawMessage              `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "run", "checkpoints":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutput(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsInstantiateTemplateInput struct {
+	TemplateId   string  `json:"templateId"`
+	NameOverride *string `json:"nameOverride,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsInstantiateTemplateOutputItemSchedulePolicy struct {
+	Mode           string                                                         `json:"mode"`
+	MaxConcurrency *int64                                                         `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                                        `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                                         `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                                         `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                                         `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                                         `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsInstantiateTemplateOutputItemSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsInstantiateTemplateOutputItemPlaybookNodesItem struct {
+	Id       string                                                     `json:"id"`
+	Type     string                                                     `json:"type"`
+	Label    string                                                     `json:"label"`
+	Position BotsInstantiateTemplateOutputItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                             `json:"config,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsInstantiateTemplateOutputItemPlaybook struct {
+	SchemaVersion *int64                                               `json:"schemaVersion,omitempty"`
+	Nodes         []BotsInstantiateTemplateOutputItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsInstantiateTemplateOutputItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsInstantiateTemplateOutputItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsInstantiateTemplateOutputItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemCapabilities struct {
+	ProjectId           *string                                                        `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                       `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                       `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                       `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsInstantiateTemplateOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsInstantiateTemplateOutputItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItem struct {
+	Id             *string                                         `json:"id,omitempty"`
+	Name           string                                          `json:"name"`
+	Description    *string                                         `json:"description,omitempty"`
+	Icon           *string                                         `json:"icon,omitempty"`
+	Enabled        bool                                            `json:"enabled"`
+	Source         *string                                         `json:"source,omitempty"`
+	Version        *int64                                          `json:"version,omitempty"`
+	Triggers       []BotsInstantiateTemplateOutputItemTriggersItem `json:"triggers"`
+	SchedulePolicy BotsInstantiateTemplateOutputItemSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsInstantiateTemplateOutputItemPlaybook       `json:"playbook"`
+	LedgerSchema   any                                             `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsInstantiateTemplateOutputItemCapabilities   `json:"capabilities"`
+	Budget         BotsInstantiateTemplateOutputItemBudget         `json:"budget"`
+	CreatedAt      *float64                                        `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                        `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                      `json:"-"`
+}
+
+func (x *BotsInstantiateTemplateOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsInstantiateTemplateOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsInstantiateTemplateOutputItem(p)
+	return nil
+}
+
+func (x BotsInstantiateTemplateOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsInstantiateTemplateOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListOutputItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsListOutputItemSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsListOutputItemSchedulePolicy struct {
+	Mode           string                                          `json:"mode"`
+	MaxConcurrency *int64                                          `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                         `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                          `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                          `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                          `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                          `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsListOutputItemSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsListOutputItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsListOutputItemPlaybookNodesItem struct {
+	Id       string                                      `json:"id"`
+	Type     string                                      `json:"type"`
+	Label    string                                      `json:"label"`
+	Position BotsListOutputItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                              `json:"config,omitempty"`
+}
+
+type BotsListOutputItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsListOutputItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsListOutputItemPlaybook struct {
+	SchemaVersion *int64                                `json:"schemaVersion,omitempty"`
+	Nodes         []BotsListOutputItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsListOutputItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsListOutputItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsListOutputItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsListOutputItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsListOutputItemCapabilities struct {
+	ProjectId           *string                                         `json:"projectId,omitempty"`
+	AllowedPaths        []string                                        `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                        `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                        `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsListOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsListOutputItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsListOutputItemBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsListOutputItem struct {
+	Id             *string                          `json:"id,omitempty"`
+	Name           string                           `json:"name"`
+	Description    *string                          `json:"description,omitempty"`
+	Icon           *string                          `json:"icon,omitempty"`
+	Enabled        bool                             `json:"enabled"`
+	Source         *string                          `json:"source,omitempty"`
+	Version        *int64                           `json:"version,omitempty"`
+	Triggers       []BotsListOutputItemTriggersItem `json:"triggers"`
+	SchedulePolicy BotsListOutputItemSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsListOutputItemPlaybook       `json:"playbook"`
+	LedgerSchema   any                              `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsListOutputItemCapabilities   `json:"capabilities"`
+	Budget         BotsListOutputItemBudget         `json:"budget"`
+	CreatedAt      *float64                         `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                         `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage       `json:"-"`
+}
+
+func (x *BotsListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListOutputItem(p)
+	return nil
+}
+
+func (x BotsListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListDlqInput struct {
+	BotId  *string `json:"botId,omitempty"`
+	Status *string `json:"status,omitempty"`
+}
+
+type BotsListDlqOutputItemCheckpointsItem struct {
+	RunId         string                     `json:"runId"`
+	NodeId        string                     `json:"nodeId"`
+	Attempt       int64                      `json:"attempt"`
+	Status        string                     `json:"status"`
+	Input         any                        `json:"input,omitempty"`
+	Output        any                        `json:"output,omitempty"`
+	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
+	StartedAt     float64                    `json:"startedAt"`
+	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
+	DurationMs    int64                      `json:"durationMs"`
+	TokensUsed    int64                      `json:"tokensUsed"`
+	Error         *string                    `json:"error,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsListDlqOutputItemCheckpointsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListDlqOutputItemCheckpointsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListDlqOutputItemCheckpointsItem(p)
+	return nil
+}
+
+func (x BotsListDlqOutputItemCheckpointsItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListDlqOutputItemCheckpointsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListDlqOutputItemLedgerSnapshotItem struct {
+	BotId     string                     `json:"botId"`
+	EntityKey string                     `json:"entityKey"`
+	Status    string                     `json:"status"`
+	Title     string                     `json:"title"`
+	Data      map[string]any             `json:"data,omitempty"`
+	Tags      []string                   `json:"tags,omitempty"`
+	LastRunId *string                    `json:"lastRunId,omitempty"`
+	Version   *int64                     `json:"version,omitempty"`
+	CreatedAt *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsListDlqOutputItemLedgerSnapshotItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListDlqOutputItemLedgerSnapshotItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "botId", "entityKey", "status", "title", "data", "tags", "lastRunId", "version", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListDlqOutputItemLedgerSnapshotItem(p)
+	return nil
+}
+
+func (x BotsListDlqOutputItemLedgerSnapshotItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListDlqOutputItemLedgerSnapshotItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListDlqOutputItem struct {
+	Id             string                                    `json:"id"`
+	BotId          string                                    `json:"botId"`
+	RunId          string                                    `json:"runId"`
+	FailedNodeId   *string                                   `json:"failedNodeId,omitempty"`
+	ErrorCode      *string                                   `json:"errorCode,omitempty"`
+	ErrorMessage   string                                    `json:"errorMessage"`
+	TriggerPayload any                                       `json:"triggerPayload,omitempty"`
+	Checkpoints    []BotsListDlqOutputItemCheckpointsItem    `json:"checkpoints,omitempty"`
+	LedgerSnapshot []BotsListDlqOutputItemLedgerSnapshotItem `json:"ledgerSnapshot,omitempty"`
+	RetryCount     int64                                     `json:"retryCount"`
+	Status         string                                    `json:"status"`
+	CreatedAt      float64                                   `json:"createdAt"`
+	Extra          map[string]json.RawMessage                `json:"-"`
+}
+
+func (x *BotsListDlqOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListDlqOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "runId", "failedNodeId", "errorCode", "errorMessage", "triggerPayload", "checkpoints", "ledgerSnapshot", "retryCount", "status", "createdAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListDlqOutputItem(p)
+	return nil
+}
+
+func (x BotsListDlqOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListDlqOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListInboxInput struct {
+	BotId  *string `json:"botId,omitempty"`
+	Status *string `json:"status,omitempty"`
+}
+
+type BotsListInboxOutputItemProvenance struct {
+	TriggerKind string                     `json:"triggerKind"`
+	CausationId *string                    `json:"causationId,omitempty"`
+	Summary     string                     `json:"summary"`
+	Tainted     bool                       `json:"tainted"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsListInboxOutputItemProvenance) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListInboxOutputItemProvenance
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "triggerKind", "causationId", "summary", "tainted":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListInboxOutputItemProvenance(p)
+	return nil
+}
+
+func (x BotsListInboxOutputItemProvenance) MarshalJSON() ([]byte, error) {
+	type plain BotsListInboxOutputItemProvenance
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListInboxOutputItemResolution struct {
+	Action   string         `json:"action"`
+	Feedback *string        `json:"feedback,omitempty"`
+	Payload  map[string]any `json:"payload,omitempty"`
+}
+
+type BotsListInboxOutputItem struct {
+	Id             string                             `json:"id"`
+	BotId          string                             `json:"botId"`
+	RunId          string                             `json:"runId"`
+	NodeId         string                             `json:"nodeId"`
+	Title          string                             `json:"title"`
+	TargetAction   *string                            `json:"targetAction,omitempty"`
+	Status         string                             `json:"status"`
+	Provenance     BotsListInboxOutputItemProvenance  `json:"provenance"`
+	ImpactDiff     map[string]any                     `json:"impactDiff,omitempty"`
+	AllowedActions []string                           `json:"allowedActions"`
+	Resolution     *BotsListInboxOutputItemResolution `json:"resolution,omitempty"`
+	CreatedAt      float64                            `json:"createdAt"`
+	ResolvedAt     *float64                           `json:"resolvedAt,omitempty"`
+	Extra          map[string]json.RawMessage         `json:"-"`
+}
+
+func (x *BotsListInboxOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListInboxOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "runId", "nodeId", "title", "targetAction", "status", "provenance", "impactDiff", "allowedActions", "resolution", "createdAt", "resolvedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListInboxOutputItem(p)
+	return nil
+}
+
+func (x BotsListInboxOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListInboxOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListLedgerInput struct {
+	BotId  string  `json:"botId"`
+	Status *string `json:"status,omitempty"`
+	Tag    *string `json:"tag,omitempty"`
+	Limit  *int64  `json:"limit,omitempty"`
+}
+
+type BotsListLedgerOutputItem struct {
+	BotId     string                     `json:"botId"`
+	EntityKey string                     `json:"entityKey"`
+	Status    string                     `json:"status"`
+	Title     string                     `json:"title"`
+	Data      map[string]any             `json:"data,omitempty"`
+	Tags      []string                   `json:"tags,omitempty"`
+	LastRunId *string                    `json:"lastRunId,omitempty"`
+	Version   *int64                     `json:"version,omitempty"`
+	CreatedAt *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsListLedgerOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListLedgerOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "botId", "entityKey", "status", "title", "data", "tags", "lastRunId", "version", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListLedgerOutputItem(p)
+	return nil
+}
+
+func (x BotsListLedgerOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListLedgerOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListRunsInput struct {
+	BotId *string `json:"botId,omitempty"`
+	Limit *int64  `json:"limit,omitempty"`
+}
+
+type BotsListRunsOutputItemUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsListRunsOutputItemUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListRunsOutputItemUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListRunsOutputItemUsage(p)
+	return nil
+}
+
+func (x BotsListRunsOutputItemUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsListRunsOutputItemUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListRunsOutputItem struct {
+	Id                  string                      `json:"id"`
+	BotId               string                      `json:"botId"`
+	Status              string                      `json:"status"`
+	TriggerKind         string                      `json:"triggerKind"`
+	TriggerPayload      any                         `json:"triggerPayload,omitempty"`
+	CausationId         *string                     `json:"causationId,omitempty"`
+	CorrelationId       *string                     `json:"correlationId,omitempty"`
+	HopCount            int64                       `json:"hopCount"`
+	TaintedFromExternal bool                        `json:"taintedFromExternal"`
+	Usage               BotsListRunsOutputItemUsage `json:"usage"`
+	StartedAt           float64                     `json:"startedAt"`
+	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
+	Error               *string                     `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage  `json:"-"`
+}
+
+func (x *BotsListRunsOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListRunsOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListRunsOutputItem(p)
+	return nil
+}
+
+func (x BotsListRunsOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListRunsOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListTemplatesOutputItemBotsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsListTemplatesOutputItemBotsItemSchedulePolicy struct {
+	Mode           string                                                           `json:"mode"`
+	MaxConcurrency *int64                                                           `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                                          `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                                           `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                                           `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                                           `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                                           `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsListTemplatesOutputItemBotsItemSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsListTemplatesOutputItemBotsItemPlaybookNodesItem struct {
+	Id       string                                                       `json:"id"`
+	Type     string                                                       `json:"type"`
+	Label    string                                                       `json:"label"`
+	Position BotsListTemplatesOutputItemBotsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                               `json:"config,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsListTemplatesOutputItemBotsItemPlaybook struct {
+	SchemaVersion *int64                                                 `json:"schemaVersion,omitempty"`
+	Nodes         []BotsListTemplatesOutputItemBotsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsListTemplatesOutputItemBotsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsListTemplatesOutputItemBotsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsListTemplatesOutputItemBotsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemCapabilities struct {
+	ProjectId           *string                                                          `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                         `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                         `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                         `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsListTemplatesOutputItemBotsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsListTemplatesOutputItemBotsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItem struct {
+	Id             *string                                           `json:"id,omitempty"`
+	Name           string                                            `json:"name"`
+	Description    *string                                           `json:"description,omitempty"`
+	Icon           *string                                           `json:"icon,omitempty"`
+	Enabled        bool                                              `json:"enabled"`
+	Source         *string                                           `json:"source,omitempty"`
+	Version        *int64                                            `json:"version,omitempty"`
+	Triggers       []BotsListTemplatesOutputItemBotsItemTriggersItem `json:"triggers"`
+	SchedulePolicy BotsListTemplatesOutputItemBotsItemSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsListTemplatesOutputItemBotsItemPlaybook       `json:"playbook"`
+	LedgerSchema   any                                               `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsListTemplatesOutputItemBotsItemCapabilities   `json:"capabilities"`
+	Budget         BotsListTemplatesOutputItemBotsItemBudget         `json:"budget"`
+	CreatedAt      *float64                                          `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                          `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                        `json:"-"`
+}
+
+func (x *BotsListTemplatesOutputItemBotsItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListTemplatesOutputItemBotsItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListTemplatesOutputItemBotsItem(p)
+	return nil
+}
+
+func (x BotsListTemplatesOutputItemBotsItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListTemplatesOutputItemBotsItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsListTemplatesOutputItem struct {
+	Id          string                                `json:"id"`
+	Name        string                                `json:"name"`
+	Description string                                `json:"description"`
+	Category    string                                `json:"category"`
+	Source      string                                `json:"source"`
+	PluginId    *string                               `json:"pluginId,omitempty"`
+	Board       any                                   `json:"board,omitempty"`
+	Bots        []BotsListTemplatesOutputItemBotsItem `json:"bots"`
+	Extra       map[string]json.RawMessage            `json:"-"`
+}
+
+func (x *BotsListTemplatesOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsListTemplatesOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "category", "source", "pluginId", "board", "bots":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsListTemplatesOutputItem(p)
+	return nil
+}
+
+func (x BotsListTemplatesOutputItem) MarshalJSON() ([]byte, error) {
+	type plain BotsListTemplatesOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsReplayDlqInput struct {
+	Id              string         `json:"id"`
+	PayloadOverride map[string]any `json:"payloadOverride,omitempty"`
+}
+
+type BotsReplayDlqOutputUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsReplayDlqOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsReplayDlqOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsReplayDlqOutputUsage(p)
+	return nil
+}
+
+func (x BotsReplayDlqOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsReplayDlqOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsReplayDlqOutput struct {
+	Id                  string                     `json:"id"`
+	BotId               string                     `json:"botId"`
+	Status              string                     `json:"status"`
+	TriggerKind         string                     `json:"triggerKind"`
+	TriggerPayload      any                        `json:"triggerPayload,omitempty"`
+	CausationId         *string                    `json:"causationId,omitempty"`
+	CorrelationId       *string                    `json:"correlationId,omitempty"`
+	HopCount            int64                      `json:"hopCount"`
+	TaintedFromExternal bool                       `json:"taintedFromExternal"`
+	Usage               BotsReplayDlqOutputUsage   `json:"usage"`
+	StartedAt           float64                    `json:"startedAt"`
+	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
+	Error               *string                    `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsReplayDlqOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsReplayDlqOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsReplayDlqOutput(p)
+	return nil
+}
+
+func (x BotsReplayDlqOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsReplayDlqOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsReplayFromStepInput struct {
+	RunId  string `json:"runId"`
+	NodeId string `json:"nodeId"`
+}
+
+type BotsReplayFromStepOutputUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsReplayFromStepOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsReplayFromStepOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsReplayFromStepOutputUsage(p)
+	return nil
+}
+
+func (x BotsReplayFromStepOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsReplayFromStepOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsReplayFromStepOutput struct {
+	Id                  string                        `json:"id"`
+	BotId               string                        `json:"botId"`
+	Status              string                        `json:"status"`
+	TriggerKind         string                        `json:"triggerKind"`
+	TriggerPayload      any                           `json:"triggerPayload,omitempty"`
+	CausationId         *string                       `json:"causationId,omitempty"`
+	CorrelationId       *string                       `json:"correlationId,omitempty"`
+	HopCount            int64                         `json:"hopCount"`
+	TaintedFromExternal bool                          `json:"taintedFromExternal"`
+	Usage               BotsReplayFromStepOutputUsage `json:"usage"`
+	StartedAt           float64                       `json:"startedAt"`
+	FinishedAt          *float64                      `json:"finishedAt,omitempty"`
+	Error               *string                       `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage    `json:"-"`
+}
+
+func (x *BotsReplayFromStepOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsReplayFromStepOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsReplayFromStepOutput(p)
+	return nil
+}
+
+func (x BotsReplayFromStepOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsReplayFromStepOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsResolveInboxInputResolution struct {
+	Action   string         `json:"action"`
+	Feedback *string        `json:"feedback,omitempty"`
+	Payload  map[string]any `json:"payload,omitempty"`
+}
+
+type BotsResolveInboxInput struct {
+	Id         string                          `json:"id"`
+	Resolution BotsResolveInboxInputResolution `json:"resolution"`
+}
+
+type BotsResolveInboxOutputUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsResolveInboxOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsResolveInboxOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsResolveInboxOutputUsage(p)
+	return nil
+}
+
+func (x BotsResolveInboxOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsResolveInboxOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsResolveInboxOutput struct {
+	Id                  string                      `json:"id"`
+	BotId               string                      `json:"botId"`
+	Status              string                      `json:"status"`
+	TriggerKind         string                      `json:"triggerKind"`
+	TriggerPayload      any                         `json:"triggerPayload,omitempty"`
+	CausationId         *string                     `json:"causationId,omitempty"`
+	CorrelationId       *string                     `json:"correlationId,omitempty"`
+	HopCount            int64                       `json:"hopCount"`
+	TaintedFromExternal bool                        `json:"taintedFromExternal"`
+	Usage               BotsResolveInboxOutputUsage `json:"usage"`
+	StartedAt           float64                     `json:"startedAt"`
+	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
+	Error               *string                     `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage  `json:"-"`
+}
+
+func (x *BotsResolveInboxOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsResolveInboxOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsResolveInboxOutput(p)
+	return nil
+}
+
+func (x BotsResolveInboxOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsResolveInboxOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsSetEnabledInput struct {
+	Id      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+type BotsTriggerManualInput struct {
+	BotId   string         `json:"botId"`
+	Payload map[string]any `json:"payload,omitempty"`
+}
+
+type BotsTriggerManualOutputUsage struct {
+	InputTokens  int64                      `json:"inputTokens"`
+	OutputTokens int64                      `json:"outputTokens"`
+	TotalTokens  int64                      `json:"totalTokens"`
+	CostUsd      float64                    `json:"costUsd"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsTriggerManualOutputUsage) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsTriggerManualOutputUsage
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "inputTokens", "outputTokens", "totalTokens", "costUsd":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsTriggerManualOutputUsage(p)
+	return nil
+}
+
+func (x BotsTriggerManualOutputUsage) MarshalJSON() ([]byte, error) {
+	type plain BotsTriggerManualOutputUsage
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsTriggerManualOutput struct {
+	Id                  string                       `json:"id"`
+	BotId               string                       `json:"botId"`
+	Status              string                       `json:"status"`
+	TriggerKind         string                       `json:"triggerKind"`
+	TriggerPayload      any                          `json:"triggerPayload,omitempty"`
+	CausationId         *string                      `json:"causationId,omitempty"`
+	CorrelationId       *string                      `json:"correlationId,omitempty"`
+	HopCount            int64                        `json:"hopCount"`
+	TaintedFromExternal bool                         `json:"taintedFromExternal"`
+	Usage               BotsTriggerManualOutputUsage `json:"usage"`
+	StartedAt           float64                      `json:"startedAt"`
+	FinishedAt          *float64                     `json:"finishedAt,omitempty"`
+	Error               *string                      `json:"error,omitempty"`
+	Extra               map[string]json.RawMessage   `json:"-"`
+}
+
+func (x *BotsTriggerManualOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsTriggerManualOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsTriggerManualOutput(p)
+	return nil
+}
+
+func (x BotsTriggerManualOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsTriggerManualOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsUpdateInputTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsUpdateInputSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsUpdateInputSchedulePolicy struct {
+	Mode           string                                       `json:"mode"`
+	MaxConcurrency *int64                                       `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                      `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                       `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                       `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                       `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                       `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsUpdateInputSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsUpdateInputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsUpdateInputPlaybookNodesItem struct {
+	Id       string                                   `json:"id"`
+	Type     string                                   `json:"type"`
+	Label    string                                   `json:"label"`
+	Position BotsUpdateInputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                           `json:"config,omitempty"`
+}
+
+type BotsUpdateInputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsUpdateInputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsUpdateInputPlaybook struct {
+	SchemaVersion *int64                             `json:"schemaVersion,omitempty"`
+	Nodes         []BotsUpdateInputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsUpdateInputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsUpdateInputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsUpdateInputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsUpdateInputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsUpdateInputCapabilities struct {
+	ProjectId           *string                                      `json:"projectId,omitempty"`
+	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsUpdateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsUpdateInputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsUpdateInputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsUpdateInput struct {
+	Id             *string                       `json:"id,omitempty"`
+	Name           string                        `json:"name"`
+	Description    *string                       `json:"description,omitempty"`
+	Icon           *string                       `json:"icon,omitempty"`
+	Enabled        bool                          `json:"enabled"`
+	Source         *string                       `json:"source,omitempty"`
+	Version        *int64                        `json:"version,omitempty"`
+	Triggers       []BotsUpdateInputTriggersItem `json:"triggers"`
+	SchedulePolicy BotsUpdateInputSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsUpdateInputPlaybook       `json:"playbook"`
+	LedgerSchema   any                           `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsUpdateInputCapabilities   `json:"capabilities"`
+	Budget         BotsUpdateInputBudget         `json:"budget"`
+	CreatedAt      *float64                      `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                      `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage    `json:"-"`
+}
+
+func (x *BotsUpdateInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsUpdateInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsUpdateInput(p)
+	return nil
+}
+
+func (x BotsUpdateInput) MarshalJSON() ([]byte, error) {
+	type plain BotsUpdateInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsUpdateOutputTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsUpdateOutputSchedulePolicyCircuitBreaker struct {
+	ConsecutiveFailures int64 `json:"consecutiveFailures"`
+	CooldownMs          int64 `json:"cooldownMs"`
+	PauseOnTrip         bool  `json:"pauseOnTrip"`
+}
+
+type BotsUpdateOutputSchedulePolicy struct {
+	Mode           string                                        `json:"mode"`
+	MaxConcurrency *int64                                        `json:"maxConcurrency,omitempty"`
+	DedupeKeyExpr  *string                                       `json:"dedupeKeyExpr,omitempty"`
+	BatchWindowMs  *int64                                        `json:"batchWindowMs,omitempty"`
+	BatchMaxItems  *int64                                        `json:"batchMaxItems,omitempty"`
+	DebounceMs     *int64                                        `json:"debounceMs,omitempty"`
+	MaxRetries     *int64                                        `json:"maxRetries,omitempty"`
+	CircuitBreaker *BotsUpdateOutputSchedulePolicyCircuitBreaker `json:"circuitBreaker,omitempty"`
+}
+
+type BotsUpdateOutputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsUpdateOutputPlaybookNodesItem struct {
+	Id       string                                    `json:"id"`
+	Type     string                                    `json:"type"`
+	Label    string                                    `json:"label"`
+	Position BotsUpdateOutputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                            `json:"config,omitempty"`
+}
+
+type BotsUpdateOutputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsUpdateOutputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsUpdateOutputPlaybook struct {
+	SchemaVersion *int64                              `json:"schemaVersion,omitempty"`
+	Nodes         []BotsUpdateOutputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsUpdateOutputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsUpdateOutputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsUpdateOutputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsUpdateOutputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsUpdateOutputCapabilities struct {
+	ProjectId           *string                                       `json:"projectId,omitempty"`
+	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsUpdateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsUpdateOutputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsUpdateOutputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsUpdateOutput struct {
+	Id             *string                        `json:"id,omitempty"`
+	Name           string                         `json:"name"`
+	Description    *string                        `json:"description,omitempty"`
+	Icon           *string                        `json:"icon,omitempty"`
+	Enabled        bool                           `json:"enabled"`
+	Source         *string                        `json:"source,omitempty"`
+	Version        *int64                         `json:"version,omitempty"`
+	Triggers       []BotsUpdateOutputTriggersItem `json:"triggers"`
+	SchedulePolicy BotsUpdateOutputSchedulePolicy `json:"schedulePolicy"`
+	Playbook       BotsUpdateOutputPlaybook       `json:"playbook"`
+	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsUpdateOutputCapabilities   `json:"capabilities"`
+	Budget         BotsUpdateOutputBudget         `json:"budget"`
+	CreatedAt      *float64                       `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage     `json:"-"`
+}
+
+func (x *BotsUpdateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsUpdateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsUpdateOutput(p)
+	return nil
+}
+
+func (x BotsUpdateOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsUpdateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsUpsertLedgerInput struct {
+	BotId     string                     `json:"botId"`
+	EntityKey string                     `json:"entityKey"`
+	Status    string                     `json:"status"`
+	Title     string                     `json:"title"`
+	Data      map[string]any             `json:"data,omitempty"`
+	Tags      []string                   `json:"tags,omitempty"`
+	LastRunId *string                    `json:"lastRunId,omitempty"`
+	Version   *int64                     `json:"version,omitempty"`
+	CreatedAt *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsUpsertLedgerInput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsUpsertLedgerInput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "botId", "entityKey", "status", "title", "data", "tags", "lastRunId", "version", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsUpsertLedgerInput(p)
+	return nil
+}
+
+func (x BotsUpsertLedgerInput) MarshalJSON() ([]byte, error) {
+	type plain BotsUpsertLedgerInput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsUpsertLedgerOutput struct {
+	BotId     string                     `json:"botId"`
+	EntityKey string                     `json:"entityKey"`
+	Status    string                     `json:"status"`
+	Title     string                     `json:"title"`
+	Data      map[string]any             `json:"data,omitempty"`
+	Tags      []string                   `json:"tags,omitempty"`
+	LastRunId *string                    `json:"lastRunId,omitempty"`
+	Version   *int64                     `json:"version,omitempty"`
+	CreatedAt *float64                   `json:"createdAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsUpsertLedgerOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsUpsertLedgerOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "botId", "entityKey", "status", "title", "data", "tags", "lastRunId", "version", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsUpsertLedgerOutput(p)
+	return nil
+}
+
+func (x BotsUpsertLedgerOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsUpsertLedgerOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsValidateDagInputPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsValidateDagInputPlaybookNodesItem struct {
+	Id       string                                        `json:"id"`
+	Type     string                                        `json:"type"`
+	Label    string                                        `json:"label"`
+	Position BotsValidateDagInputPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                `json:"config,omitempty"`
+}
+
+type BotsValidateDagInputPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsValidateDagInputPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsValidateDagInputPlaybook struct {
+	SchemaVersion *int64                                  `json:"schemaVersion,omitempty"`
+	Nodes         []BotsValidateDagInputPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsValidateDagInputPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsValidateDagInputPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsValidateDagInputBudget struct {
+	MaxStepsPerRun    *int64   `json:"maxStepsPerRun,omitempty"`
+	MaxLoopIterations *int64   `json:"maxLoopIterations,omitempty"`
+	MaxHops           *int64   `json:"maxHops,omitempty"`
+	MaxTokensPerRun   *int64   `json:"maxTokensPerRun,omitempty"`
+	DailyTokenLimit   *int64   `json:"dailyTokenLimit,omitempty"`
+	DailyCostUsdLimit *float64 `json:"dailyCostUsdLimit,omitempty"`
+	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
+}
+
+type BotsValidateDagInputCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsValidateDagInputCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsValidateDagInputCapabilities struct {
+	ProjectId           *string                                           `json:"projectId,omitempty"`
+	AllowedPaths        []string                                          `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                          `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                          `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsValidateDagInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsValidateDagInputCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsValidateDagInput struct {
+	Playbook     BotsValidateDagInputPlaybook      `json:"playbook"`
+	Budget       *BotsValidateDagInputBudget       `json:"budget,omitempty"`
+	Capabilities *BotsValidateDagInputCapabilities `json:"capabilities,omitempty"`
+}
+
+type BotsValidateDagOutputIssuesItem struct {
+	Severity string                     `json:"severity"`
+	NodeId   *string                    `json:"nodeId,omitempty"`
+	EdgeId   *string                    `json:"edgeId,omitempty"`
+	Code     string                     `json:"code"`
+	Message  string                     `json:"message"`
+	Extra    map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsValidateDagOutputIssuesItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsValidateDagOutputIssuesItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "severity", "nodeId", "edgeId", "code", "message":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsValidateDagOutputIssuesItem(p)
+	return nil
+}
+
+func (x BotsValidateDagOutputIssuesItem) MarshalJSON() ([]byte, error) {
+	type plain BotsValidateDagOutputIssuesItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type BotsValidateDagOutput struct {
+	Valid  bool                              `json:"valid"`
+	Issues []BotsValidateDagOutputIssuesItem `json:"issues"`
+	Extra  map[string]json.RawMessage        `json:"-"`
+}
+
+func (x *BotsValidateDagOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsValidateDagOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "valid", "issues":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsValidateDagOutput(p)
+	return nil
+}
+
+func (x BotsValidateDagOutput) MarshalJSON() ([]byte, error) {
+	type plain BotsValidateDagOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type BrowserWindowCloseInput struct {
 	Id string `json:"id"`
 }
@@ -5382,6 +9347,502 @@ func (x ConnectionsRebindOutput) MarshalJSON() ([]byte, error) {
 
 type ConnectionsRemoveInput struct {
 	Id string `json:"id"`
+}
+
+type ConnectorsCreateInput struct {
+	Id       *string        `json:"id,omitempty"`
+	Provider string         `json:"provider"`
+	Name     string         `json:"name"`
+	Enabled  bool           `json:"enabled"`
+	Settings map[string]any `json:"settings"`
+	Secret   *string        `json:"secret,omitempty"`
+}
+
+type ConnectorsCreateOutput struct {
+	Id        string                     `json:"id"`
+	Provider  string                     `json:"provider"`
+	Name      string                     `json:"name"`
+	Enabled   bool                       `json:"enabled"`
+	Settings  map[string]any             `json:"settings"`
+	HasSecret bool                       `json:"hasSecret"`
+	Status    string                     `json:"status"`
+	LastError *string                    `json:"lastError,omitempty"`
+	CreatedAt float64                    `json:"createdAt"`
+	UpdatedAt float64                    `json:"updatedAt"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsCreateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsCreateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "provider", "name", "enabled", "settings", "hasSecret", "status", "lastError", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsCreateOutput(p)
+	return nil
+}
+
+func (x ConnectorsCreateOutput) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsCreateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsDeleteInput struct {
+	Id string `json:"id"`
+}
+
+type ConnectorsListOutputItem struct {
+	Id        string                     `json:"id"`
+	Provider  string                     `json:"provider"`
+	Name      string                     `json:"name"`
+	Enabled   bool                       `json:"enabled"`
+	Settings  map[string]any             `json:"settings"`
+	HasSecret bool                       `json:"hasSecret"`
+	Status    string                     `json:"status"`
+	LastError *string                    `json:"lastError,omitempty"`
+	CreatedAt float64                    `json:"createdAt"`
+	UpdatedAt float64                    `json:"updatedAt"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsListOutputItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsListOutputItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "provider", "name", "enabled", "settings", "hasSecret", "status", "lastError", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsListOutputItem(p)
+	return nil
+}
+
+func (x ConnectorsListOutputItem) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsListOutputItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsRotateWebhookSecretInput struct {
+	Id string `json:"id"`
+}
+
+type ConnectorsRotateWebhookSecretOutput struct {
+	Id        string  `json:"id"`
+	Secret    string  `json:"secret"`
+	UpdatedAt float64 `json:"updatedAt"`
+}
+
+type ConnectorsSetTunnelBaseUrlInput struct {
+	Url string `json:"url"`
+}
+
+type ConnectorsSetTunnelBaseUrlOutputRoutesItem struct {
+	ConnectorId   string                     `json:"connectorId"`
+	Name          string                     `json:"name"`
+	RouteId       string                     `json:"routeId"`
+	LocalUrl      string                     `json:"localUrl"`
+	PublicUrl     string                     `json:"publicUrl"`
+	AuthMode      string                     `json:"authMode"`
+	TunnelBaseUrl *string                    `json:"tunnelBaseUrl,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsSetTunnelBaseUrlOutputRoutesItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsSetTunnelBaseUrlOutputRoutesItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "connectorId", "name", "routeId", "localUrl", "publicUrl", "authMode", "tunnelBaseUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsSetTunnelBaseUrlOutputRoutesItem(p)
+	return nil
+}
+
+func (x ConnectorsSetTunnelBaseUrlOutputRoutesItem) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsSetTunnelBaseUrlOutputRoutesItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsSetTunnelBaseUrlOutput struct {
+	Listening     bool                                         `json:"listening"`
+	ListenAddr    string                                       `json:"listenAddr"`
+	Port          int64                                        `json:"port"`
+	TunnelBaseUrl *string                                      `json:"tunnelBaseUrl,omitempty"`
+	Routes        []ConnectorsSetTunnelBaseUrlOutputRoutesItem `json:"routes"`
+	Extra         map[string]json.RawMessage                   `json:"-"`
+}
+
+func (x *ConnectorsSetTunnelBaseUrlOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsSetTunnelBaseUrlOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "listening", "listenAddr", "port", "tunnelBaseUrl", "routes":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsSetTunnelBaseUrlOutput(p)
+	return nil
+}
+
+func (x ConnectorsSetTunnelBaseUrlOutput) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsSetTunnelBaseUrlOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsTestInput struct {
+	Id string `json:"id"`
+}
+
+type ConnectorsTestOutput struct {
+	Ok      bool                       `json:"ok"`
+	Message string                     `json:"message"`
+	Extra   map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsTestOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsTestOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "ok", "message":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsTestOutput(p)
+	return nil
+}
+
+func (x ConnectorsTestOutput) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsTestOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsUpdateInput struct {
+	Id          string         `json:"id"`
+	Name        *string        `json:"name,omitempty"`
+	Enabled     *bool          `json:"enabled,omitempty"`
+	Settings    map[string]any `json:"settings,omitempty"`
+	Secret      *string        `json:"secret,omitempty"`
+	ClearSecret *bool          `json:"clearSecret,omitempty"`
+}
+
+type ConnectorsUpdateOutput struct {
+	Id        string                     `json:"id"`
+	Provider  string                     `json:"provider"`
+	Name      string                     `json:"name"`
+	Enabled   bool                       `json:"enabled"`
+	Settings  map[string]any             `json:"settings"`
+	HasSecret bool                       `json:"hasSecret"`
+	Status    string                     `json:"status"`
+	LastError *string                    `json:"lastError,omitempty"`
+	CreatedAt float64                    `json:"createdAt"`
+	UpdatedAt float64                    `json:"updatedAt"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsUpdateOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsUpdateOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "provider", "name", "enabled", "settings", "hasSecret", "status", "lastError", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsUpdateOutput(p)
+	return nil
+}
+
+func (x ConnectorsUpdateOutput) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsUpdateOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsWebhookStatusOutputRoutesItem struct {
+	ConnectorId   string                     `json:"connectorId"`
+	Name          string                     `json:"name"`
+	RouteId       string                     `json:"routeId"`
+	LocalUrl      string                     `json:"localUrl"`
+	PublicUrl     string                     `json:"publicUrl"`
+	AuthMode      string                     `json:"authMode"`
+	TunnelBaseUrl *string                    `json:"tunnelBaseUrl,omitempty"`
+	Extra         map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ConnectorsWebhookStatusOutputRoutesItem) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsWebhookStatusOutputRoutesItem
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "connectorId", "name", "routeId", "localUrl", "publicUrl", "authMode", "tunnelBaseUrl":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsWebhookStatusOutputRoutesItem(p)
+	return nil
+}
+
+func (x ConnectorsWebhookStatusOutputRoutesItem) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsWebhookStatusOutputRoutesItem
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type ConnectorsWebhookStatusOutput struct {
+	Listening     bool                                      `json:"listening"`
+	ListenAddr    string                                    `json:"listenAddr"`
+	Port          int64                                     `json:"port"`
+	TunnelBaseUrl *string                                   `json:"tunnelBaseUrl,omitempty"`
+	Routes        []ConnectorsWebhookStatusOutputRoutesItem `json:"routes"`
+	Extra         map[string]json.RawMessage                `json:"-"`
+}
+
+func (x *ConnectorsWebhookStatusOutput) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ConnectorsWebhookStatusOutput
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "listening", "listenAddr", "port", "tunnelBaseUrl", "routes":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ConnectorsWebhookStatusOutput(p)
+	return nil
+}
+
+func (x ConnectorsWebhookStatusOutput) MarshalJSON() ([]byte, error) {
+	type plain ConnectorsWebhookStatusOutput
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
 }
 
 type ConversationsAppendInputMeta struct {
@@ -70616,6 +75077,142 @@ type AppIconGetOutputT = AppIconGetOutput
 type AppIconSetInputT = AppIconSetInput
 type AppIconSetOutputT = AppIconSetOutput
 
+// BlackboardsCreateInputT 是 blackboards.create 的入参
+type BlackboardsCreateInputT = BlackboardsCreateInput
+type BlackboardsCreateOutputT = BlackboardsCreateOutput
+
+// BlackboardsDeleteInputT 是 blackboards.delete 的入参
+type BlackboardsDeleteInputT = BlackboardsDeleteInput
+type BlackboardsDeleteOutputT = bool
+
+// BlackboardsDeleteEntryInputT 是 blackboards.deleteEntry 的入参
+type BlackboardsDeleteEntryInputT = BlackboardsDeleteEntryInput
+type BlackboardsDeleteEntryOutputT = bool
+
+// BlackboardsGetInputT 是 blackboards.get 的入参
+type BlackboardsGetInputT = BlackboardsGetInput
+type BlackboardsGetOutputT = BlackboardsGetOutput
+
+// BlackboardsListInputT 是 blackboards.list 的入参
+type BlackboardsListInputT = any
+type BlackboardsListOutputT = []BlackboardsListOutputItem
+
+// BlackboardsListEntriesInputT 是 blackboards.listEntries 的入参
+type BlackboardsListEntriesInputT = BlackboardsListEntriesInput
+type BlackboardsListEntriesOutputT = []BlackboardsListEntriesOutputItem
+
+// BlackboardsListLeasesInputT 是 blackboards.listLeases 的入参
+type BlackboardsListLeasesInputT = BlackboardsListLeasesInput
+type BlackboardsListLeasesOutputT = []BlackboardsListLeasesOutputItem
+
+// BlackboardsListRevisionsInputT 是 blackboards.listRevisions 的入参
+type BlackboardsListRevisionsInputT = BlackboardsListRevisionsInput
+type BlackboardsListRevisionsOutputT = []BlackboardsListRevisionsOutputItem
+
+// BlackboardsPutEntryInputT 是 blackboards.putEntry 的入参
+type BlackboardsPutEntryInputT = BlackboardsPutEntryInput
+type BlackboardsPutEntryOutputT = BlackboardsPutEntryOutput
+
+// BlackboardsReleaseLeaseInputT 是 blackboards.releaseLease 的入参
+type BlackboardsReleaseLeaseInputT = BlackboardsReleaseLeaseInput
+type BlackboardsReleaseLeaseOutputT = bool
+
+// BlackboardsUpdateInputT 是 blackboards.update 的入参
+type BlackboardsUpdateInputT = BlackboardsUpdateInput
+type BlackboardsUpdateOutputT = BlackboardsUpdateOutput
+
+// BotsCancelRunInputT 是 bots.cancelRun 的入参
+type BotsCancelRunInputT = BotsCancelRunInput
+type BotsCancelRunOutputT = BotsCancelRunOutput
+
+// BotsCreateInputT 是 bots.create 的入参
+type BotsCreateInputT = BotsCreateInput
+type BotsCreateOutputT = BotsCreateOutput
+
+// BotsDeleteInputT 是 bots.delete 的入参
+type BotsDeleteInputT = BotsDeleteInput
+type BotsDeleteOutputT = bool
+
+// BotsDeleteLedgerInputT 是 bots.deleteLedger 的入参
+type BotsDeleteLedgerInputT = BotsDeleteLedgerInput
+type BotsDeleteLedgerOutputT = bool
+
+// BotsDismissDlqInputT 是 bots.dismissDlq 的入参
+type BotsDismissDlqInputT = BotsDismissDlqInput
+type BotsDismissDlqOutputT = bool
+
+// BotsGenerateFromPromptInputT 是 bots.generateFromPrompt 的入参
+type BotsGenerateFromPromptInputT = BotsGenerateFromPromptInput
+type BotsGenerateFromPromptOutputT = BotsGenerateFromPromptOutput
+
+// BotsGetInputT 是 bots.get 的入参
+type BotsGetInputT = BotsGetInput
+type BotsGetOutputT = BotsGetOutput
+
+// BotsGetRunDetailInputT 是 bots.getRunDetail 的入参
+type BotsGetRunDetailInputT = BotsGetRunDetailInput
+type BotsGetRunDetailOutputT = BotsGetRunDetailOutput
+
+// BotsInstantiateTemplateInputT 是 bots.instantiateTemplate 的入参
+type BotsInstantiateTemplateInputT = BotsInstantiateTemplateInput
+type BotsInstantiateTemplateOutputT = []BotsInstantiateTemplateOutputItem
+
+// BotsListInputT 是 bots.list 的入参
+type BotsListInputT = any
+type BotsListOutputT = []BotsListOutputItem
+
+// BotsListDlqInputT 是 bots.listDlq 的入参
+type BotsListDlqInputT = BotsListDlqInput
+type BotsListDlqOutputT = []BotsListDlqOutputItem
+
+// BotsListInboxInputT 是 bots.listInbox 的入参
+type BotsListInboxInputT = BotsListInboxInput
+type BotsListInboxOutputT = []BotsListInboxOutputItem
+
+// BotsListLedgerInputT 是 bots.listLedger 的入参
+type BotsListLedgerInputT = BotsListLedgerInput
+type BotsListLedgerOutputT = []BotsListLedgerOutputItem
+
+// BotsListRunsInputT 是 bots.listRuns 的入参
+type BotsListRunsInputT = BotsListRunsInput
+type BotsListRunsOutputT = []BotsListRunsOutputItem
+
+// BotsListTemplatesInputT 是 bots.listTemplates 的入参
+type BotsListTemplatesInputT = any
+type BotsListTemplatesOutputT = []BotsListTemplatesOutputItem
+
+// BotsReplayDlqInputT 是 bots.replayDlq 的入参
+type BotsReplayDlqInputT = BotsReplayDlqInput
+type BotsReplayDlqOutputT = *BotsReplayDlqOutput
+
+// BotsReplayFromStepInputT 是 bots.replayFromStep 的入参
+type BotsReplayFromStepInputT = BotsReplayFromStepInput
+type BotsReplayFromStepOutputT = BotsReplayFromStepOutput
+
+// BotsResolveInboxInputT 是 bots.resolveInbox 的入参
+type BotsResolveInboxInputT = BotsResolveInboxInput
+type BotsResolveInboxOutputT = BotsResolveInboxOutput
+
+// BotsSetEnabledInputT 是 bots.setEnabled 的入参
+type BotsSetEnabledInputT = BotsSetEnabledInput
+type BotsSetEnabledOutputT = bool
+
+// BotsTriggerManualInputT 是 bots.triggerManual 的入参
+type BotsTriggerManualInputT = BotsTriggerManualInput
+type BotsTriggerManualOutputT = *BotsTriggerManualOutput
+
+// BotsUpdateInputT 是 bots.update 的入参
+type BotsUpdateInputT = BotsUpdateInput
+type BotsUpdateOutputT = BotsUpdateOutput
+
+// BotsUpsertLedgerInputT 是 bots.upsertLedger 的入参
+type BotsUpsertLedgerInputT = BotsUpsertLedgerInput
+type BotsUpsertLedgerOutputT = BotsUpsertLedgerOutput
+
+// BotsValidateDagInputT 是 bots.validateDag 的入参
+type BotsValidateDagInputT = BotsValidateDagInput
+type BotsValidateDagOutputT = BotsValidateDagOutput
+
 // BrowserWindowCloseInputT 是 browserWindow.close 的入参
 type BrowserWindowCloseInputT = BrowserWindowCloseInput
 type BrowserWindowCloseOutputT = bool
@@ -70887,6 +75484,38 @@ type ConnectionsRebindOutputT = ConnectionsRebindOutput
 // ConnectionsRemoveInputT 是 connections.remove 的入参
 type ConnectionsRemoveInputT = ConnectionsRemoveInput
 type ConnectionsRemoveOutputT = bool
+
+// ConnectorsCreateInputT 是 connectors.create 的入参
+type ConnectorsCreateInputT = ConnectorsCreateInput
+type ConnectorsCreateOutputT = ConnectorsCreateOutput
+
+// ConnectorsDeleteInputT 是 connectors.delete 的入参
+type ConnectorsDeleteInputT = ConnectorsDeleteInput
+type ConnectorsDeleteOutputT = bool
+
+// ConnectorsListInputT 是 connectors.list 的入参
+type ConnectorsListInputT = any
+type ConnectorsListOutputT = []ConnectorsListOutputItem
+
+// ConnectorsRotateWebhookSecretInputT 是 connectors.rotateWebhookSecret 的入参
+type ConnectorsRotateWebhookSecretInputT = ConnectorsRotateWebhookSecretInput
+type ConnectorsRotateWebhookSecretOutputT = ConnectorsRotateWebhookSecretOutput
+
+// ConnectorsSetTunnelBaseUrlInputT 是 connectors.setTunnelBaseUrl 的入参
+type ConnectorsSetTunnelBaseUrlInputT = ConnectorsSetTunnelBaseUrlInput
+type ConnectorsSetTunnelBaseUrlOutputT = ConnectorsSetTunnelBaseUrlOutput
+
+// ConnectorsTestInputT 是 connectors.test 的入参
+type ConnectorsTestInputT = ConnectorsTestInput
+type ConnectorsTestOutputT = ConnectorsTestOutput
+
+// ConnectorsUpdateInputT 是 connectors.update 的入参
+type ConnectorsUpdateInputT = ConnectorsUpdateInput
+type ConnectorsUpdateOutputT = ConnectorsUpdateOutput
+
+// ConnectorsWebhookStatusInputT 是 connectors.webhookStatus 的入参
+type ConnectorsWebhookStatusInputT = any
+type ConnectorsWebhookStatusOutputT = ConnectorsWebhookStatusOutput
 
 // ConversationsAppendInputT 是 conversations.append 的入参
 type ConversationsAppendInputT = ConversationsAppendInput
@@ -72943,6 +77572,12 @@ type EventAiTtsEndT = EventAiTtsEnd
 type EventAiUserProfileChangedT = EventAiUserProfileChanged
 type EventAiUserQuestionT = EventAiUserQuestion
 type EventAvatarEventT = json.RawMessage
+type EventBlackboardsChangedT = any
+type EventBotsChangedT = any
+type EventBotsDlqChangedT = any
+type EventBotsInboxChangedT = any
+type EventBotsLoopPreventedT = any
+type EventBotsRunUpdatedT = any
 type EventBrowserWindowClosedT = EventBrowserWindowClosed
 type EventBrowserWindowLoadedT = EventBrowserWindowLoaded
 type EventCharacterAssetsChangedT = EventCharacterAssetsChanged
@@ -72960,6 +77595,7 @@ type EventCliUpdateEventT = EventCliUpdateEvent
 type EventComputerActivityT = EventComputerActivity
 type EventComputerChangedT = map[string]any
 type EventConnectionsChangedT = any
+type EventConnectorsChangedT = any
 type EventConversationsChangedT = EventConversationsChanged
 type EventConversationsRuntimeChangedT = EventConversationsRuntimeChanged
 type EventCustomAgentsChangedT = []EventCustomAgentsChangedItem

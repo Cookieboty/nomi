@@ -23,6 +23,30 @@ import { z } from 'zod';
 import type { EventMap, ProcedureMap } from '../contract';
 
 import {
+  BlackboardEntryView,
+  BlackboardLeaseView,
+  BlackboardRevisionView,
+  BlackboardView,
+  BotBudgetPolicy,
+  BotCapabilityGrant,
+  BotDLQEntry,
+  BotHITLInboxItem,
+  BotHITLResolution,
+  BotLedgerRecord,
+  BotNLCompileResult,
+  BotPlaybookDAG,
+  BotRunDetailView,
+  BotRunView,
+  BotSpecSchema,
+  BotTemplateView,
+  BotValidationResult,
+  ConnectorConfigView,
+  ConnectorCreateInput,
+  ConnectorTestResult,
+  ConnectorUpdateInput,
+  WebhookRouteStatusView,
+} from './knowledge/botSchemas';
+import {
   ChatTurn,
   HubExportResult,
   KbDocView,
@@ -639,6 +663,172 @@ export const knowledgeProcedures = {
     output: ok,
   },
   'ext.pluginUninstall': { kind: 'mutation', input: id, output: ok },
+  // ---------- bots.*：持久 Bot 引擎与编排 ----------
+  'bots.list': { kind: 'query', input: none, output: z.array(BotSpecSchema) },
+  'bots.get': { kind: 'query', input: id, output: BotSpecSchema },
+  'bots.create': { kind: 'mutation', input: BotSpecSchema, output: BotSpecSchema },
+  'bots.update': { kind: 'mutation', input: BotSpecSchema, output: BotSpecSchema },
+  'bots.delete': { kind: 'mutation', input: id, output: ok },
+  'bots.setEnabled': {
+    kind: 'mutation',
+    input: z.object({ id: z.string(), enabled: z.boolean() }),
+    output: ok,
+  },
+  'bots.validateDag': {
+    kind: 'query',
+    input: z.object({
+      playbook: BotPlaybookDAG,
+      budget: BotBudgetPolicy.optional(),
+      capabilities: BotCapabilityGrant.optional(),
+    }),
+    output: BotValidationResult,
+  },
+  'bots.generateFromPrompt': {
+    kind: 'mutation',
+    input: z.object({ prompt: z.string() }),
+    output: BotNLCompileResult,
+  },
+  'bots.triggerManual': {
+    kind: 'mutation',
+    input: z.object({ botId: z.string(), payload: z.record(z.string(), z.unknown()).optional() }),
+    output: BotRunView.nullable(),
+  },
+  'bots.listRuns': {
+    kind: 'query',
+    input: z.object({ botId: z.string().optional(), limit: z.number().int().optional() }),
+    output: z.array(BotRunView),
+  },
+  'bots.getRunDetail': { kind: 'query', input: id, output: BotRunDetailView },
+  'bots.cancelRun': { kind: 'mutation', input: id, output: BotRunView },
+  'bots.replayFromStep': {
+    kind: 'mutation',
+    input: z.object({ runId: z.string(), nodeId: z.string() }),
+    output: BotRunView,
+  },
+  'bots.listTemplates': { kind: 'query', input: none, output: z.array(BotTemplateView) },
+  'bots.instantiateTemplate': {
+    kind: 'mutation',
+    input: z.object({ templateId: z.string(), nameOverride: z.string().optional() }),
+    output: z.array(BotSpecSchema),
+  },
+  'bots.listLedger': {
+    kind: 'query',
+    input: z.object({
+      botId: z.string(),
+      status: z.string().optional(),
+      tag: z.string().optional(),
+      limit: z.number().int().optional(),
+    }),
+    output: z.array(BotLedgerRecord),
+  },
+  'bots.upsertLedger': { kind: 'mutation', input: BotLedgerRecord, output: BotLedgerRecord },
+  'bots.deleteLedger': {
+    kind: 'mutation',
+    input: z.object({ botId: z.string(), entityKey: z.string() }),
+    output: ok,
+  },
+  'bots.listInbox': {
+    kind: 'query',
+    input: z.object({ botId: z.string().optional(), status: z.string().optional() }),
+    output: z.array(BotHITLInboxItem),
+  },
+  'bots.resolveInbox': {
+    kind: 'mutation',
+    input: z.object({ id: z.string(), resolution: BotHITLResolution }),
+    output: BotRunView,
+  },
+  'bots.listDlq': {
+    kind: 'query',
+    input: z.object({ botId: z.string().optional(), status: z.string().optional() }),
+    output: z.array(BotDLQEntry),
+  },
+  'bots.replayDlq': {
+    kind: 'mutation',
+    input: z.object({
+      id: z.string(),
+      payloadOverride: z.record(z.string(), z.unknown()).optional(),
+    }),
+    output: BotRunView.nullable(),
+  },
+  'bots.dismissDlq': { kind: 'mutation', input: id, output: ok },
+  // ---------- blackboards.*：多 Bot 共享黑板 ----------
+  'blackboards.list': { kind: 'query', input: none, output: z.array(BlackboardView) },
+  'blackboards.get': { kind: 'query', input: id, output: BlackboardView },
+  'blackboards.create': { kind: 'mutation', input: BlackboardView, output: BlackboardView },
+  'blackboards.update': { kind: 'mutation', input: BlackboardView, output: BlackboardView },
+  'blackboards.delete': { kind: 'mutation', input: id, output: ok },
+  'blackboards.listEntries': {
+    kind: 'query',
+    input: z.object({
+      boardId: z.string(),
+      prefix: z.string().optional(),
+      kind: z.string().optional(),
+      limit: z.number().int().optional(),
+    }),
+    output: z.array(BlackboardEntryView),
+  },
+  'blackboards.putEntry': {
+    kind: 'mutation',
+    input: z.object({
+      boardId: z.string(),
+      key: z.string(),
+      kind: z.string().optional(),
+      value: z.unknown().optional(),
+      expectedVersion: z.number().int().optional(),
+      reason: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+    }),
+    output: BlackboardEntryView,
+  },
+  'blackboards.deleteEntry': {
+    kind: 'mutation',
+    input: z.object({ boardId: z.string(), key: z.string() }),
+    output: ok,
+  },
+  'blackboards.listLeases': {
+    kind: 'query',
+    input: z.object({ boardId: z.string() }),
+    output: z.array(BlackboardLeaseView),
+  },
+  'blackboards.releaseLease': {
+    kind: 'mutation',
+    input: z.object({ boardId: z.string(), key: z.string() }),
+    output: ok,
+  },
+  'blackboards.listRevisions': {
+    kind: 'query',
+    input: z.object({
+      boardId: z.string(),
+      key: z.string().optional(),
+      limit: z.number().int().optional(),
+    }),
+    output: z.array(BlackboardRevisionView),
+  },
+  // ---------- connectors.*：Webhook / GitHub / Email 连接器 ----------
+  'connectors.list': { kind: 'query', input: none, output: z.array(ConnectorConfigView) },
+  'connectors.create': {
+    kind: 'mutation',
+    input: ConnectorCreateInput,
+    output: ConnectorConfigView,
+  },
+  'connectors.update': {
+    kind: 'mutation',
+    input: ConnectorUpdateInput,
+    output: ConnectorConfigView,
+  },
+  'connectors.delete': { kind: 'mutation', input: id, output: ok },
+  'connectors.test': { kind: 'mutation', input: id, output: ConnectorTestResult },
+  'connectors.webhookStatus': { kind: 'query', input: none, output: WebhookRouteStatusView },
+  'connectors.setTunnelBaseUrl': {
+    kind: 'mutation',
+    input: z.object({ url: z.string() }),
+    output: WebhookRouteStatusView,
+  },
+  'connectors.rotateWebhookSecret': {
+    kind: 'mutation',
+    input: id,
+    output: z.object({ id: z.string(), secret: z.string(), updatedAt: z.number() }),
+  },
 } as const satisfies ProcedureMap;
 
 export const knowledgeEvents = {
@@ -665,6 +855,13 @@ export const knowledgeEvents = {
   /** 模型 / 运行时下载、Ollama 拉取的进度 */
   'local.progress': LocalProgressEvent,
   'ext.changed': z.null(),
+  'bots.changed': z.unknown(),
+  'bots.runUpdated': z.unknown(),
+  'bots.inboxChanged': z.unknown(),
+  'bots.dlqChanged': z.unknown(),
+  'bots.loopPrevented': z.unknown(),
+  'blackboards.changed': z.unknown(),
+  'connectors.changed': z.unknown(),
 } as const satisfies EventMap;
 
 /**
@@ -696,6 +893,12 @@ export const knowledgeErrors = [
   'CONNECTIONS_BAD_PARAMS',
   'CONNECTIONS_FAILED',
   'CONNECTIONS_DUPLICATE',
+  'BOTS_NOT_FOUND',
+  'BOTS_INVALID_DAG',
+  'BOTS_BUDGET_EXCEEDED',
+  'BLACKBOARDS_CONFLICT',
+  'BLACKBOARDS_LEASE_HELD',
+  'CONNECTORS_INVALID',
 ] as const satisfies readonly string[];
 
 export type KnowledgeProcedureName = keyof typeof knowledgeProcedures & string;

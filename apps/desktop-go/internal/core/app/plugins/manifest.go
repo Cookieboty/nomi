@@ -56,6 +56,8 @@ type Contributes struct {
 	McpServers  []string        `json:"mcpServers,omitempty"`
 	Hooks       []HookContrib   `json:"hooks,omitempty"`
 	UISlots     []UISlotContrib `json:"uiSlots,omitempty"`
+	Bots        []string        `json:"bots,omitempty"`
+	Connectors  []string        `json:"connectors,omitempty"`
 }
 
 type Manifest struct {
@@ -152,6 +154,8 @@ func ValidateManifest(m *Manifest) error {
 		{"characters", m.Contributes.Characters},
 		{"skills", m.Contributes.Skills},
 		{"mcpServers", m.Contributes.McpServers},
+		{"bots", m.Contributes.Bots},
+		{"connectors", m.Contributes.Connectors},
 	} {
 		if err := checkList(pair.label, pair.items); err != nil {
 			return err

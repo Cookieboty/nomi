@@ -1,15 +1,16 @@
 package bootstrap
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 )
 
-// wirePluginContributionConsumers connects enabled-plugin MCP servers and character
-// packs to the services that actually serve them. The shell bundle does not own
-// those services, so the callback is registered here after domains are ready and
-// then run once for plugins that were already enabled during foundation startup.
+// wirePluginContributionConsumers connects enabled-plugin MCP servers, character
+// packs, and Bot blueprints to the services that actually serve them.
 func (a *bootstrapApp) wirePluginContributionConsumers() {
 	if a.bundle == nil || a.bundle.Plugins == nil {
 		return
@@ -27,6 +28,37 @@ func (a *bootstrapApp) wirePluginContributionConsumers() {
 				})
 			}
 			a.b8.Ext.SetPluginMcpServers(inputs)
+		}
+		if a.b8.Bots != nil {
+			botAssets := a.bundle.Plugins.ActiveBotAssets()
+			templates := make([]bots.BotTemplate, 0, len(botAssets))
+			for _, asset := range botAssets {
+				var tpl bots.BotTemplate
+				if err := json.Unmarshal([]byte(asset.RawData), &tpl); err == nil && len(tpl.Bots) > 0 {
+					if tpl.ID == "" {
+						tpl.ID = asset.PluginID + ":" + strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+					}
+					tpl.Source = "plugin:" + asset.PluginID
+					tpl.PluginID = asset.PluginID
+					templates = append(templates, tpl)
+					continue
+				}
+				var single bots.BotSpec
+				if err := json.Unmarshal([]byte(asset.RawData), &single); err == nil && single.Name != "" {
+					single.Source = "plugin:" + asset.PluginID
+					id := asset.PluginID + ":" + strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+					templates = append(templates, bots.BotTemplate{
+						ID:          id,
+						Name:        single.Name,
+						Description: single.Description,
+						Category:    "custom",
+						Source:      "plugin:" + asset.PluginID,
+						PluginID:    asset.PluginID,
+						Bots:        []bots.BotSpec{single},
+					})
+				}
+			}
+			a.b8.Bots.SetPluginTemplates(templates)
 		}
 		if a.charSvc != nil {
 			root := ""

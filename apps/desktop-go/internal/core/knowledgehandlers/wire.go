@@ -10,6 +10,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/connectors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/knowledge"
@@ -68,15 +70,17 @@ type WireDeps struct {
 }
 
 type Bundle struct {
-	KB    *knowledge.Service
-	Mem   *memory.Service
-	Sched *schedule.Service
-	Local *local.Service
-	Hub   *local.Hub
-	Ext   *extensions.Service
-	Tasks *tasks.Service
-	Conns *connections.Service
-	N     int
+	KB            *knowledge.Service
+	Mem           *memory.Service
+	Sched         *schedule.Service
+	Local         *local.Service
+	Hub           *local.Hub
+	Ext           *extensions.Service
+	Tasks         *tasks.Service
+	Conns         *connections.Service
+	Bots          *bots.Service
+	BotConnectors *connectors.Manager
+	N             int
 	// ApplyWorktree：main 在编排器 / 桌面服务就绪后接上（tasks.applyWorktree）
 	ApplyWorktree func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply
 	// AbortChatReq / ResolveWorkspace：main 在聊天路由与桌面服务就绪后接上（tasks.handoffFromChat）
@@ -186,9 +190,77 @@ func Wire(d WireDeps) *Bundle {
 			return out
 		}})
 	b.Conns = connections.New(connections.Deps{File: ud("connections.json"), Secrets: d.Secrets, Emit: d.Router.Emit})
+	var botSvc *bots.Service
+	connMgr, _ := connectors.NewManager(connectors.ManagerDeps{
+		DBFile:      ud("bots_connectors.db"),
+		Secrets:     d.Secrets,
+		WebhookPort: 18731,
+		Emit:        d.Router.Emit,
+		OnTrigger: func(ev bots.TriggerEvent) {
+			if botSvc == nil {
+				return
+			}
+			if ev.BotID != "" {
+				_, _ = botSvc.EnqueueTrigger(ev)
+				return
+			}
+			connID, _ := ev.Payload["connectorId"].(string)
+			list, err := botSvc.ListBots()
+			if err != nil {
+				return
+			}
+			for _, bt := range list {
+				if !bt.Enabled {
+					continue
+				}
+				for _, tr := range bt.Triggers {
+					if !tr.Enabled || tr.Kind != ev.TriggerKind {
+						continue
+					}
+					if cid, _ := tr.Config["connectorId"].(string); cid != "" && connID != "" && cid != connID {
+						continue
+					}
+					cp := ev
+					cp.BotID = bt.ID
+					_, _ = botSvc.EnqueueTrigger(cp)
+					break
+				}
+			}
+		},
+	})
+	var connRunner bots.ConnectorRunner
+	if connMgr != nil {
+		connRunner = connMgr.ExecuteAction
+	}
+	var llmRunner bots.LLMRunner
+	if d.Complete != nil {
+		llmRunner = func(ctx context.Context, req bots.LLMRequest) (bots.LLMResponse, error) {
+			var msgs []deps.Msg
+			if req.System != "" {
+				msgs = append(msgs, deps.Msg{Role: "system", Content: req.System})
+			}
+			msgs = append(msgs, deps.Msg{Role: "user", Content: req.Prompt})
+			out, err := d.Complete(ctx, msgs)
+			if err != nil {
+				return bots.LLMResponse{}, err
+			}
+			return bots.LLMResponse{Output: out}, nil
+		}
+	}
+	botSvc, _ = bots.NewService(bots.ServiceDeps{
+		DBFile:    ud("bots.db"),
+		LLM:       llmRunner,
+		Connector: connRunner,
+		Emit:      d.Router.Emit,
+	})
+	b.Bots = botSvc
+	b.BotConnectors = connMgr
 	b.N = Install(d.Router, Services{
-		Conns: func() *connections.Service { return b.Conns },
-		Tasks: func() *tasks.Service { return b.Tasks },
+		Conns:         func() *connections.Service { return b.Conns },
+		Tasks:         func() *tasks.Service { return b.Tasks },
+		Bots:          func() *bots.Service { return b.Bots },
+		BotConnectors: func() *connectors.Manager { return b.BotConnectors },
+		Complete:      d.Complete,
 		ApplyWorktree: func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply {
 			if b.ApplyWorktree == nil {
 				return tasks.WorktreeApply{Applied: []string{}, Skipped: []string{}, Conflicted: []string{}, Denied: append([]string{}, files...)}
@@ -231,10 +303,25 @@ func (b *Bundle) Start() {
 	b.Sched.Start()
 	b.Tasks.Start()
 	b.Ext.Start()
+	if b.BotConnectors != nil {
+		if err := b.BotConnectors.Start(context.Background()); err != nil {
+			// Port 18731 busy in multi-instance/test setups; fall back to ephemeral loopback port.
+			_ = b.BotConnectors.Webhook.Start(0)
+		}
+	}
+	if b.Bots != nil {
+		_ = b.Bots.Start(context.Background())
+	}
 	go b.Local.AutoStart()
 }
 
 func (b *Bundle) Stop() {
+	if b.Bots != nil {
+		_ = b.Bots.Stop()
+	}
+	if b.BotConnectors != nil {
+		_ = b.BotConnectors.Stop()
+	}
 	b.Tasks.Stop()
 	b.Sched.Stop()
 	b.Mem.Flush()

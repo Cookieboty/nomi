@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 623：mutation 450 / query 168 / stream 5
+// 合计 665：mutation 476 / query 184 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -60,6 +60,40 @@ var Procedures = []Procedure{
 	{Name: "ai.userQuestion.pending", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "appIcon.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "appIcon.set", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "blackboards.create", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.delete", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.deleteEntry", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.get", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.listEntries", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.listLeases", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.listRevisions", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.putEntry", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.releaseLease", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "blackboards.update", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.cancelRun", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.create", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.delete", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.deleteLedger", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.dismissDlq", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.generateFromPrompt", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.get", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.getRunDetail", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.instantiateTemplate", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.listDlq", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.listInbox", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.listLedger", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.listRuns", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.listTemplates", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "bots.replayDlq", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.replayFromStep", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.resolveInbox", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.setEnabled", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.triggerManual", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.update", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.upsertLedger", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "bots.validateDag", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "browserWindow.close", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.closeAll", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.navigate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -128,6 +162,14 @@ var Procedures = []Procedure{
 	{Name: "connections.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "connections.rebind", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "connections.remove", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.create", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.delete", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.list", Kind: "query", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.rotateWebhookSecret", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.setTunnelBaseUrl", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.test", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.update", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "connectors.webhookStatus", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "conversations.append", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.attachmentImport", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "conversations.attachmentRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -658,6 +700,12 @@ var Events = []string{
 	"ai.userProfile.changed",
 	"ai.userQuestion",
 	"avatar.event",
+	"blackboards.changed",
+	"bots.changed",
+	"bots.dlqChanged",
+	"bots.inboxChanged",
+	"bots.loopPrevented",
+	"bots.runUpdated",
 	"browserWindow.closed",
 	"browserWindow.loaded",
 	"character.assetsChanged",
@@ -675,6 +723,7 @@ var Events = []string{
 	"computer.activity",
 	"computer.changed",
 	"connections.changed",
+	"connectors.changed",
 	"conversations.changed",
 	"conversations.runtimeChanged",
 	"customAgents.changed",
@@ -752,7 +801,7 @@ var Events = []string{
 }
 
 // Errors 是契约声明的业务错误码
-var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "SWARM_NOT_FOUND", "SWARM_ALREADY_ACTIVE", "SWARM_NO_CLI", "SWARM_MERGE_CONFLICT", "SWARM_PEER_NOT_AUTHORIZED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND"}
+var Errors = []string{"UNAVAILABLE", "CONVERSATION_MANAGED", "RUNTIME_UNAVAILABLE", "RUNTIME_BUSY", "RUNTIME_STALE", "RUNTIME_REQUEST_TOO_LARGE", "RUNTIME_FAILED", "PROVIDER_LINK_FAILED", "CONVERSATION_NOT_FOUND", "ACCOUNT_NOT_FOUND", "ACCOUNT_IN_USE", "ACCOUNT_UNSUPPORTED", "ACCOUNT_UNKNOWN_LIVE", "ACCOUNT_EXTERNAL_BUSY", "PROJECT_NOT_FOUND", "PROJECT_FOLDER_DENIED", "FLEET_NOT_IDLE", "TERMINAL_CWD_DENIED", "TERMINAL_NOT_FOUND", "FLEET_CLOSE_DENIED", "FLEET_CLOSE_FAILED", "FLEET_CLOSE_UNVERIFIED", "FLEET_NOT_PAUSABLE", "CHECKPOINT_CWD_DENIED", "SWARM_NOT_FOUND", "SWARM_ALREADY_ACTIVE", "SWARM_NO_CLI", "SWARM_MERGE_CONFLICT", "SWARM_PEER_NOT_AUTHORIZED", "KB_DENIED", "KB_EMPTY", "KB_LOCAL_ONLY", "KB_USER_DENIED", "KB_OCR_MISSING", "MEM_BAD_SUMMARY", "MEM_SUMMARIZE_FAILED", "MEM_NOT_FOUND", "MEM_EMPTY", "SCHED_INVALID", "SCHED_NOT_FOUND", "SCHED_BUSY", "SCHED_EMPTY", "TASKS_NOT_FOUND", "TASKS_BAD_TRIGGER", "TASKS_BAD_GRANT", "TASKS_STORAGE_ERROR", "TASKS_IMAGE_UNAVAILABLE", "CONNECTIONS_NOT_FOUND", "CONNECTIONS_NEEDS_LOGIN", "CONNECTIONS_UNAVAILABLE", "CONNECTIONS_BAD_PARAMS", "CONNECTIONS_FAILED", "CONNECTIONS_DUPLICATE", "BOTS_NOT_FOUND", "BOTS_INVALID_DAG", "BOTS_BUDGET_EXCEEDED", "BLACKBOARDS_CONFLICT", "BLACKBOARDS_LEASE_HELD", "CONNECTORS_INVALID", "CHAT_BG_TOO_LARGE", "CHAT_BG_UNSUPPORTED", "ASSET_NOT_FOUND"}
 
 // CallSpec 与 StreamSpec 将契约过程名与生成的输入/输出类型在编译期绑定
 type CallSpec[In, Out any] struct{ Name string }
@@ -803,6 +852,40 @@ var ProcAiUserQuestionAnswer = CallSpec[AiUserQuestionAnswerInputT, AiUserQuesti
 var ProcAiUserQuestionPending = CallSpec[AiUserQuestionPendingInputT, AiUserQuestionPendingOutputT]{Name: "ai.userQuestion.pending"}
 var ProcAppIconGet = CallSpec[AppIconGetInputT, AppIconGetOutputT]{Name: "appIcon.get"}
 var ProcAppIconSet = CallSpec[AppIconSetInputT, AppIconSetOutputT]{Name: "appIcon.set"}
+var ProcBlackboardsCreate = CallSpec[BlackboardsCreateInputT, BlackboardsCreateOutputT]{Name: "blackboards.create"}
+var ProcBlackboardsDelete = CallSpec[BlackboardsDeleteInputT, BlackboardsDeleteOutputT]{Name: "blackboards.delete"}
+var ProcBlackboardsDeleteEntry = CallSpec[BlackboardsDeleteEntryInputT, BlackboardsDeleteEntryOutputT]{Name: "blackboards.deleteEntry"}
+var ProcBlackboardsGet = CallSpec[BlackboardsGetInputT, BlackboardsGetOutputT]{Name: "blackboards.get"}
+var ProcBlackboardsList = CallSpec[BlackboardsListInputT, BlackboardsListOutputT]{Name: "blackboards.list"}
+var ProcBlackboardsListEntries = CallSpec[BlackboardsListEntriesInputT, BlackboardsListEntriesOutputT]{Name: "blackboards.listEntries"}
+var ProcBlackboardsListLeases = CallSpec[BlackboardsListLeasesInputT, BlackboardsListLeasesOutputT]{Name: "blackboards.listLeases"}
+var ProcBlackboardsListRevisions = CallSpec[BlackboardsListRevisionsInputT, BlackboardsListRevisionsOutputT]{Name: "blackboards.listRevisions"}
+var ProcBlackboardsPutEntry = CallSpec[BlackboardsPutEntryInputT, BlackboardsPutEntryOutputT]{Name: "blackboards.putEntry"}
+var ProcBlackboardsReleaseLease = CallSpec[BlackboardsReleaseLeaseInputT, BlackboardsReleaseLeaseOutputT]{Name: "blackboards.releaseLease"}
+var ProcBlackboardsUpdate = CallSpec[BlackboardsUpdateInputT, BlackboardsUpdateOutputT]{Name: "blackboards.update"}
+var ProcBotsCancelRun = CallSpec[BotsCancelRunInputT, BotsCancelRunOutputT]{Name: "bots.cancelRun"}
+var ProcBotsCreate = CallSpec[BotsCreateInputT, BotsCreateOutputT]{Name: "bots.create"}
+var ProcBotsDelete = CallSpec[BotsDeleteInputT, BotsDeleteOutputT]{Name: "bots.delete"}
+var ProcBotsDeleteLedger = CallSpec[BotsDeleteLedgerInputT, BotsDeleteLedgerOutputT]{Name: "bots.deleteLedger"}
+var ProcBotsDismissDlq = CallSpec[BotsDismissDlqInputT, BotsDismissDlqOutputT]{Name: "bots.dismissDlq"}
+var ProcBotsGenerateFromPrompt = CallSpec[BotsGenerateFromPromptInputT, BotsGenerateFromPromptOutputT]{Name: "bots.generateFromPrompt"}
+var ProcBotsGet = CallSpec[BotsGetInputT, BotsGetOutputT]{Name: "bots.get"}
+var ProcBotsGetRunDetail = CallSpec[BotsGetRunDetailInputT, BotsGetRunDetailOutputT]{Name: "bots.getRunDetail"}
+var ProcBotsInstantiateTemplate = CallSpec[BotsInstantiateTemplateInputT, BotsInstantiateTemplateOutputT]{Name: "bots.instantiateTemplate"}
+var ProcBotsList = CallSpec[BotsListInputT, BotsListOutputT]{Name: "bots.list"}
+var ProcBotsListDlq = CallSpec[BotsListDlqInputT, BotsListDlqOutputT]{Name: "bots.listDlq"}
+var ProcBotsListInbox = CallSpec[BotsListInboxInputT, BotsListInboxOutputT]{Name: "bots.listInbox"}
+var ProcBotsListLedger = CallSpec[BotsListLedgerInputT, BotsListLedgerOutputT]{Name: "bots.listLedger"}
+var ProcBotsListRuns = CallSpec[BotsListRunsInputT, BotsListRunsOutputT]{Name: "bots.listRuns"}
+var ProcBotsListTemplates = CallSpec[BotsListTemplatesInputT, BotsListTemplatesOutputT]{Name: "bots.listTemplates"}
+var ProcBotsReplayDlq = CallSpec[BotsReplayDlqInputT, BotsReplayDlqOutputT]{Name: "bots.replayDlq"}
+var ProcBotsReplayFromStep = CallSpec[BotsReplayFromStepInputT, BotsReplayFromStepOutputT]{Name: "bots.replayFromStep"}
+var ProcBotsResolveInbox = CallSpec[BotsResolveInboxInputT, BotsResolveInboxOutputT]{Name: "bots.resolveInbox"}
+var ProcBotsSetEnabled = CallSpec[BotsSetEnabledInputT, BotsSetEnabledOutputT]{Name: "bots.setEnabled"}
+var ProcBotsTriggerManual = CallSpec[BotsTriggerManualInputT, BotsTriggerManualOutputT]{Name: "bots.triggerManual"}
+var ProcBotsUpdate = CallSpec[BotsUpdateInputT, BotsUpdateOutputT]{Name: "bots.update"}
+var ProcBotsUpsertLedger = CallSpec[BotsUpsertLedgerInputT, BotsUpsertLedgerOutputT]{Name: "bots.upsertLedger"}
+var ProcBotsValidateDag = CallSpec[BotsValidateDagInputT, BotsValidateDagOutputT]{Name: "bots.validateDag"}
 var ProcBrowserWindowClose = CallSpec[BrowserWindowCloseInputT, BrowserWindowCloseOutputT]{Name: "browserWindow.close"}
 var ProcBrowserWindowCloseAll = CallSpec[BrowserWindowCloseAllInputT, BrowserWindowCloseAllOutputT]{Name: "browserWindow.closeAll"}
 var ProcBrowserWindowNavigate = CallSpec[BrowserWindowNavigateInputT, BrowserWindowNavigateOutputT]{Name: "browserWindow.navigate"}
@@ -871,6 +954,14 @@ var ProcConnectionsDetect = CallSpec[ConnectionsDetectInputT, ConnectionsDetectO
 var ProcConnectionsList = CallSpec[ConnectionsListInputT, ConnectionsListOutputT]{Name: "connections.list"}
 var ProcConnectionsRebind = CallSpec[ConnectionsRebindInputT, ConnectionsRebindOutputT]{Name: "connections.rebind"}
 var ProcConnectionsRemove = CallSpec[ConnectionsRemoveInputT, ConnectionsRemoveOutputT]{Name: "connections.remove"}
+var ProcConnectorsCreate = CallSpec[ConnectorsCreateInputT, ConnectorsCreateOutputT]{Name: "connectors.create"}
+var ProcConnectorsDelete = CallSpec[ConnectorsDeleteInputT, ConnectorsDeleteOutputT]{Name: "connectors.delete"}
+var ProcConnectorsList = CallSpec[ConnectorsListInputT, ConnectorsListOutputT]{Name: "connectors.list"}
+var ProcConnectorsRotateWebhookSecret = CallSpec[ConnectorsRotateWebhookSecretInputT, ConnectorsRotateWebhookSecretOutputT]{Name: "connectors.rotateWebhookSecret"}
+var ProcConnectorsSetTunnelBaseUrl = CallSpec[ConnectorsSetTunnelBaseUrlInputT, ConnectorsSetTunnelBaseUrlOutputT]{Name: "connectors.setTunnelBaseUrl"}
+var ProcConnectorsTest = CallSpec[ConnectorsTestInputT, ConnectorsTestOutputT]{Name: "connectors.test"}
+var ProcConnectorsUpdate = CallSpec[ConnectorsUpdateInputT, ConnectorsUpdateOutputT]{Name: "connectors.update"}
+var ProcConnectorsWebhookStatus = CallSpec[ConnectorsWebhookStatusInputT, ConnectorsWebhookStatusOutputT]{Name: "connectors.webhookStatus"}
 var ProcConversationsAppend = CallSpec[ConversationsAppendInputT, ConversationsAppendOutputT]{Name: "conversations.append"}
 var ProcConversationsAttachmentImport = CallSpec[ConversationsAttachmentImportInputT, ConversationsAttachmentImportOutputT]{Name: "conversations.attachmentImport"}
 var ProcConversationsAttachmentRead = CallSpec[ConversationsAttachmentReadInputT, ConversationsAttachmentReadOutputT]{Name: "conversations.attachmentRead"}
@@ -1429,6 +1520,40 @@ var SpecNames = map[string]string{
 	"ProcAiUserQuestionPending":            "ai.userQuestion.pending",
 	"ProcAppIconGet":                       "appIcon.get",
 	"ProcAppIconSet":                       "appIcon.set",
+	"ProcBlackboardsCreate":                "blackboards.create",
+	"ProcBlackboardsDelete":                "blackboards.delete",
+	"ProcBlackboardsDeleteEntry":           "blackboards.deleteEntry",
+	"ProcBlackboardsGet":                   "blackboards.get",
+	"ProcBlackboardsList":                  "blackboards.list",
+	"ProcBlackboardsListEntries":           "blackboards.listEntries",
+	"ProcBlackboardsListLeases":            "blackboards.listLeases",
+	"ProcBlackboardsListRevisions":         "blackboards.listRevisions",
+	"ProcBlackboardsPutEntry":              "blackboards.putEntry",
+	"ProcBlackboardsReleaseLease":          "blackboards.releaseLease",
+	"ProcBlackboardsUpdate":                "blackboards.update",
+	"ProcBotsCancelRun":                    "bots.cancelRun",
+	"ProcBotsCreate":                       "bots.create",
+	"ProcBotsDelete":                       "bots.delete",
+	"ProcBotsDeleteLedger":                 "bots.deleteLedger",
+	"ProcBotsDismissDlq":                   "bots.dismissDlq",
+	"ProcBotsGenerateFromPrompt":           "bots.generateFromPrompt",
+	"ProcBotsGet":                          "bots.get",
+	"ProcBotsGetRunDetail":                 "bots.getRunDetail",
+	"ProcBotsInstantiateTemplate":          "bots.instantiateTemplate",
+	"ProcBotsList":                         "bots.list",
+	"ProcBotsListDlq":                      "bots.listDlq",
+	"ProcBotsListInbox":                    "bots.listInbox",
+	"ProcBotsListLedger":                   "bots.listLedger",
+	"ProcBotsListRuns":                     "bots.listRuns",
+	"ProcBotsListTemplates":                "bots.listTemplates",
+	"ProcBotsReplayDlq":                    "bots.replayDlq",
+	"ProcBotsReplayFromStep":               "bots.replayFromStep",
+	"ProcBotsResolveInbox":                 "bots.resolveInbox",
+	"ProcBotsSetEnabled":                   "bots.setEnabled",
+	"ProcBotsTriggerManual":                "bots.triggerManual",
+	"ProcBotsUpdate":                       "bots.update",
+	"ProcBotsUpsertLedger":                 "bots.upsertLedger",
+	"ProcBotsValidateDag":                  "bots.validateDag",
 	"ProcBrowserWindowClose":               "browserWindow.close",
 	"ProcBrowserWindowCloseAll":            "browserWindow.closeAll",
 	"ProcBrowserWindowNavigate":            "browserWindow.navigate",
@@ -1497,6 +1622,14 @@ var SpecNames = map[string]string{
 	"ProcConnectionsList":                  "connections.list",
 	"ProcConnectionsRebind":                "connections.rebind",
 	"ProcConnectionsRemove":                "connections.remove",
+	"ProcConnectorsCreate":                 "connectors.create",
+	"ProcConnectorsDelete":                 "connectors.delete",
+	"ProcConnectorsList":                   "connectors.list",
+	"ProcConnectorsRotateWebhookSecret":    "connectors.rotateWebhookSecret",
+	"ProcConnectorsSetTunnelBaseUrl":       "connectors.setTunnelBaseUrl",
+	"ProcConnectorsTest":                   "connectors.test",
+	"ProcConnectorsUpdate":                 "connectors.update",
+	"ProcConnectorsWebhookStatus":          "connectors.webhookStatus",
 	"ProcConversationsAppend":              "conversations.append",
 	"ProcConversationsAttachmentImport":    "conversations.attachmentImport",
 	"ProcConversationsAttachmentRead":      "conversations.attachmentRead",

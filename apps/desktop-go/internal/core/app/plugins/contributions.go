@@ -223,6 +223,20 @@ type PluginCharacterAsset struct {
 	AbsPath  string `json:"absPath"`
 }
 
+// PluginBotAsset is a declarative Bot blueprint JSON/YAML contributed by an enabled plugin.
+type PluginBotAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawData  string `json:"rawData"`
+}
+
+// PluginConnectorAsset is a declarative Connector preset JSON contributed by an enabled plugin.
+type PluginConnectorAsset struct {
+	PluginID string `json:"pluginId"`
+	Entry    string `json:"entry"`
+	RawJSON  string `json:"rawJson"`
+}
+
 func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
 	var bg map[string]any
 	if err := json.Unmarshal(raw, &bg); err != nil {
@@ -420,6 +434,40 @@ func (s *Service) ActiveCharacterAssets() []PluginCharacterAsset {
 				continue
 			}
 			out = append(out, PluginCharacterAsset{PluginID: id, Entry: rel, AbsPath: target})
+		}
+	})
+	return out
+}
+
+// ActiveBotAssets returns Bot blueprint files contributed by enabled plugins.
+func (s *Service) ActiveBotAssets() []PluginBotAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginBotAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Bots) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.Bots {
+			_, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginBotAsset{PluginID: id, Entry: rel, RawData: string(data)})
+		}
+	})
+	return out
+}
+
+// ActiveConnectorAssets returns Connector preset JSON files contributed by enabled plugins.
+func (s *Service) ActiveConnectorAssets() []PluginConnectorAsset {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []PluginConnectorAsset
+	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Connectors) > 0 }, func(id, dir string, m Manifest) {
+		for _, rel := range m.Contributes.Connectors {
+			_, data, ok := resolveSafeAssetFile(dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginConnectorAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
 		}
 	})
 	return out

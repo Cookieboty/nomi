@@ -200,7 +200,7 @@ func TestResolvedUISlotsAndContribAssets(t *testing.T) {
 				"hooks": [{"event": "prompt:beforeBuild", "runtime": "http", "entry": "hooks/tag.json"}]
 			}
 		}`,
-		"slots/stats.html":  `<!doctype html><html><body>Stats</body></html>`,
+		"slots/stats.html":   `<!doctype html><html><body>Stats</body></html>`,
 		"agents/helper.json": `{"id":"acme-helper","name":"Acme Helper","enabled":true,"systemPrompt":"Help","outputStyle":"concise"}`,
 		"hooks/tag.json":     `{"id":"acme-http","name":"Acme HTTP","endpoint":"https://example.com/hook"}`,
 	})
@@ -216,5 +216,32 @@ func TestResolvedUISlotsAndContribAssets(t *testing.T) {
 	}
 	if got := svc.ActiveHookAssets(); len(got) != 1 || got[0].Runtime != "http" {
 		t.Fatalf("unexpected ActiveHookAssets: %+v", got)
+	}
+}
+
+func TestBotAndConnectorContribAssets(t *testing.T) {
+	svc := New(t.TempDir(), nil)
+	pkg := buildTestZip(t, map[string]string{
+		"manifest.json": `{
+			"schemaVersion": 1,
+			"id": "acme.bots",
+			"version": "1.0.0",
+			"name": {"en": "Acme Bots"},
+			"contributes": {
+				"bots": ["bots/triage.json"],
+				"connectors": ["connectors/hook.json"]
+			}
+		}`,
+		"bots/triage.json":     `{"name":"Acme Triage","enabled":true}`,
+		"connectors/hook.json": `{"provider":"webhook","name":"Acme Hook"}`,
+	})
+	if _, err := svc.InstallData(pkg); err != nil {
+		t.Fatalf("InstallData failed: %v", err)
+	}
+	if bots := svc.ActiveBotAssets(); len(bots) != 1 || bots[0].PluginID != "acme.bots" {
+		t.Fatalf("unexpected ActiveBotAssets: %+v", bots)
+	}
+	if conns := svc.ActiveConnectorAssets(); len(conns) != 1 || conns[0].PluginID != "acme.bots" {
+		t.Fatalf("unexpected ActiveConnectorAssets: %+v", conns)
 	}
 }

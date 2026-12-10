@@ -11,6 +11,8 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/connectors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/knowledge"
@@ -29,6 +31,8 @@ var Declared = map[string]bool{
 	"TASKS_STORAGE_ERROR": true, "TASKS_IMAGE_UNAVAILABLE": true,
 	"CONNECTIONS_NOT_FOUND": true, "CONNECTIONS_NEEDS_LOGIN": true, "CONNECTIONS_UNAVAILABLE": true,
 	"CONNECTIONS_BAD_PARAMS": true, "CONNECTIONS_FAILED": true, "CONNECTIONS_DUPLICATE": true,
+	"BOTS_NOT_FOUND": true, "BOTS_INVALID_DAG": true, "BOTS_BUDGET_EXCEEDED": true,
+	"BLACKBOARDS_CONFLICT": true, "BLACKBOARDS_LEASE_HELD": true, "CONNECTORS_INVALID": true,
 }
 
 // ErrorCode：knowledgeErrorCode(prefix, err)；没声明的返回 ""
@@ -85,14 +89,17 @@ func mapDomainError(prefix string, err error) error {
 
 // Services：在调用时读取，缺了报 UNAVAILABLE（need()）
 type Services struct {
-	KB    func() *knowledge.Service
-	Mem   func() *memory.Service
-	Sched func() *schedule.Service
-	Local func() *local.Service
-	Hub   func() *local.Hub
-	Ext   func() *extensions.Service
-	Tasks func() *tasks.Service
-	Conns func() *connections.Service
+	KB            func() *knowledge.Service
+	Mem           func() *memory.Service
+	Sched         func() *schedule.Service
+	Local         func() *local.Service
+	Hub           func() *local.Hub
+	Ext           func() *extensions.Service
+	Tasks         func() *tasks.Service
+	Conns         func() *connections.Service
+	Bots          func() *bots.Service
+	BotConnectors func() *connectors.Manager
+	Complete      deps.CompleteFunc
 	// ApplyWorktree：tasks.applyWorktree 的实际拷贝（main 里接 delegate.ApplyWorktreeToMain + broker 写授权）
 	ApplyWorktree func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply
 	// AbortChatReq / ResolveWorkspace：tasks.handoffFromChat 中止当前流并解析会话项目工作区
@@ -695,4 +702,6 @@ func registerKnowledgeCore(r *contract.Router, sv Services) {
 		return s.MigrateImport(ctx, items)
 	}))
 	installPlugins(r, sv.Ext)
+	installBots(r, sv)
+	installBlackboardsAndConnectors(r, sv)
 }

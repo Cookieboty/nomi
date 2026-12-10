@@ -8,7 +8,19 @@ import { describe, expect, it } from 'vitest';
 import { appContract, knowledgeEvents, knowledgeProcedures } from '../src/app';
 import { createTestClient } from '../src/testing';
 
-const NAMESPACES = ['kb', 'mem', 'sched', 'tasks', 'connections', 'local', 'hub', 'ext'];
+const NAMESPACES = [
+  'kb',
+  'mem',
+  'sched',
+  'tasks',
+  'connections',
+  'local',
+  'hub',
+  'ext',
+  'bots',
+  'blackboards',
+  'connectors',
+];
 
 describe('knowledge 契约', () => {
   it('过程名 / kind / surfaces / dangerous', () => {

@@ -3,6 +3,7 @@ package bots
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/google/uuid"
 )
@@ -22,12 +23,14 @@ type ServiceDeps struct {
 // Service is the facade exposing durable Bot management, DAG validation,
 // scheduled execution, entity ledgers, HITL approvals, and DLQ operations.
 type Service struct {
-	Store       *Store
-	Blackboards *BlackboardService
-	EventBus    *EventBus
-	Engine      *Engine
-	Scheduler   *Scheduler
-	d           ServiceDeps
+	Store           *Store
+	Blackboards     *BlackboardService
+	EventBus        *EventBus
+	Engine          *Engine
+	Scheduler       *Scheduler
+	d               ServiceDeps
+	mu              sync.RWMutex
+	pluginTemplates []BotTemplate
 }
 
 func NewService(d ServiceDeps) (*Service, error) {
