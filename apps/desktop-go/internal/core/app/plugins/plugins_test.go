@@ -244,4 +244,29 @@ func TestBotAndConnectorContribAssets(t *testing.T) {
 	if conns := svc.ActiveConnectorAssets(); len(conns) != 1 || conns[0].PluginID != "acme.bots" {
 		t.Fatalf("unexpected ActiveConnectorAssets: %+v", conns)
 	}
+
+	// ComputeTrustTier must classify bots & connectors contributions as TierSandboxed.
+	if tier := ComputeTrustTier(Manifest{Contributes: Contributes{Bots: []string{"bots/a.json"}}}); tier != TierSandboxed {
+		t.Fatalf("expected TierSandboxed for bots contrib, got %s", tier)
+	}
+	if tier := ComputeTrustTier(Manifest{Contributes: Contributes{Connectors: []string{"conn/a.json"}}}); tier != TierSandboxed {
+		t.Fatalf("expected TierSandboxed for connectors contrib, got %s", tier)
+	}
+
+	// resolveSafeAssetFile must block symlink escapes outside the plugin directory.
+	pluginDir := filepath.Join(t.TempDir(), "plug")
+	outsideDir := t.TempDir()
+	outsideSecret := filepath.Join(outsideDir, "secret.json")
+	if err := os.MkdirAll(filepath.Join(pluginDir, "bots"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(outsideSecret, []byte(`{"name":"leaked"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(pluginDir, "bots", "escape.json")
+	if err := os.Symlink(outsideSecret, linkPath); err == nil {
+		if _, _, ok := resolveSafeAssetFile(pluginDir, "bots/escape.json"); ok {
+			t.Fatalf("expected resolveSafeAssetFile to reject symlink escaping pluginDir")
+		}
+	}
 }

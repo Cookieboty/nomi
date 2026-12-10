@@ -3,6 +3,7 @@ package knowledgehandlers
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -17,6 +18,8 @@ func mapBotErr(err error) error {
 	switch {
 	case errors.Is(err, bots.ErrNotFound):
 		return &contract.Error{Code: "BOTS_NOT_FOUND", Message: err.Error()}
+	case strings.Contains(err.Error(), "invalid playbook DAG"):
+		return &contract.Error{Code: "BOTS_INVALID_DAG", Message: err.Error()}
 	case errors.Is(err, bots.ErrBudgetExceeded), errors.Is(err, bots.ErrLoopLimitExceeded):
 		return &contract.Error{Code: "BOTS_BUDGET_EXCEEDED", Message: err.Error()}
 	case errors.Is(err, bots.ErrVersionConflict):
@@ -45,7 +48,7 @@ func installBots(r *contract.Router, sv Services) {
 		}
 		saved, err := s.CreateBot(spec)
 		if err != nil {
-			return bots.BotSpec{}, &contract.Error{Code: "BOTS_INVALID_DAG", Message: err.Error()}
+			return bots.BotSpec{}, mapBotErr(err)
 		}
 		return saved, nil
 	}))
@@ -83,11 +86,17 @@ func installBots(r *contract.Router, sv Services) {
 		}
 		var budget bots.BudgetPolicy
 		if in.Budget != nil {
-			budget, _ = contract.Transcode[bots.BudgetPolicy](in.Budget)
+			budget, err = contract.Transcode[bots.BudgetPolicy](in.Budget)
+			if err != nil {
+				return bots.ValidationResult{}, badInput(err)
+			}
 		}
 		var caps bots.CapabilityGrant
 		if in.Capabilities != nil {
-			caps, _ = contract.Transcode[bots.CapabilityGrant](in.Capabilities)
+			caps, err = contract.Transcode[bots.CapabilityGrant](in.Capabilities)
+			if err != nil {
+				return bots.ValidationResult{}, badInput(err)
+			}
 		}
 		return s.ValidateDAG(dag, budget, caps), nil
 	}))
@@ -129,8 +138,8 @@ func installBots(r *contract.Router, sv Services) {
 		return run, mapBotErr(err)
 	}))
 
-	contract.CallTyped(r, gen.ProcBotsReplayFromStep, callMappedSvc[bots.Service, gen.BotsReplayFromStepInputT, gen.BotsReplayFromStepOutputT](sv.Bots, "bots", "", func(ctx context.Context, s *bots.Service, in gen.BotsReplayFromStepInputT) (bots.BotRun, error) {
-		run, err := s.ReplayFromStep(ctx, in.RunId, in.NodeId)
+	contract.CallTyped(r, gen.ProcBotsReplayFromStep, callMappedSvc[bots.Service, gen.BotsReplayFromStepInputT, gen.BotsReplayFromStepOutputT](sv.Bots, "bots", "", func(_ context.Context, s *bots.Service, in gen.BotsReplayFromStepInputT) (bots.BotRun, error) {
+		run, err := s.ReplayFromStepAsync(in.RunId, in.NodeId)
 		return run, mapBotErr(err)
 	}))
 
@@ -156,7 +165,8 @@ func installBots(r *contract.Router, sv Services) {
 		if err != nil {
 			return bots.LedgerRecord{}, badInput(err)
 		}
-		return s.UpsertLedger(rec)
+		saved, err := s.UpsertLedger(rec)
+		return saved, mapBotErr(err)
 	}))
 
 	contract.CallTyped(r, gen.ProcBotsDeleteLedger, callSvc[bots.Service, gen.BotsDeleteLedgerInputT, gen.BotsDeleteLedgerOutputT](sv.Bots, "bots", func(_ context.Context, s *bots.Service, in gen.BotsDeleteLedgerInputT) (bool, error) {
@@ -170,12 +180,12 @@ func installBots(r *contract.Router, sv Services) {
 		return s.ListInbox(derefStr(in.BotId), derefStr(in.Status))
 	}))
 
-	contract.CallTyped(r, gen.ProcBotsResolveInbox, callMappedSvc[bots.Service, gen.BotsResolveInboxInputT, gen.BotsResolveInboxOutputT](sv.Bots, "bots", "", func(ctx context.Context, s *bots.Service, in gen.BotsResolveInboxInputT) (bots.BotRun, error) {
+	contract.CallTyped(r, gen.ProcBotsResolveInbox, callMappedSvc[bots.Service, gen.BotsResolveInboxInputT, gen.BotsResolveInboxOutputT](sv.Bots, "bots", "", func(_ context.Context, s *bots.Service, in gen.BotsResolveInboxInputT) (bots.BotRun, error) {
 		res, err := contract.Transcode[bots.HITLResolution](in.Resolution)
 		if err != nil {
 			return bots.BotRun{}, badInput(err)
 		}
-		run, err := s.ResolveInbox(ctx, in.Id, res)
+		run, err := s.ResolveInboxAsync(in.Id, res)
 		return run, mapBotErr(err)
 	}))
 

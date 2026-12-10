@@ -471,3 +471,50 @@ func TestEngineSkipsDisconnectedNodesAndCancelsInFlight(t *testing.T) {
 		return false
 	})
 }
+
+func TestExecAgentEnforcesAllowedToolsWhenConfigToolsOmitted(t *testing.T) {
+	var seenTools []string
+	toolsNil := false
+	svc, err := NewService(ServiceDeps{
+		Agent: func(ctx context.Context, req AgentRequest) (AgentResponse, error) {
+			toolsNil = req.Tools == nil
+			seenTools = append([]string(nil), req.Tools...)
+			return AgentResponse{Summary: "ok"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	_ = svc.Start(context.Background())
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-agent-tools",
+		Name:    "Agent Tools Guard",
+		Enabled: true,
+		Capabilities: CapabilityGrant{
+			AllowedTools: []string{"read_file", "grep_search"},
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "ag", Type: NodeAgent, Config: map[string]any{"brief": "inspect repo"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "ag"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+	run, err := svc.TriggerManual("bot-agent-tools", nil)
+	if err != nil {
+		t.Fatalf("TriggerManual: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		det, err := svc.GetRunDetail(run.ID)
+		return err == nil && det.Run.Status == RunCompleted
+	})
+	if toolsNil || len(seenTools) != 2 || seenTools[0] != "read_file" {
+		t.Fatalf("expected AllowedTools forwarded non-nil to AgentRunner, got nil=%v tools=%v", toolsNil, seenTools)
+	}
+}

@@ -51,7 +51,19 @@ func resolveSafeAssetFile(dir, rel string) (string, []byte, bool) {
 	if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
 		return "", nil, false
 	}
-	f, err := os.Open(target)
+	// Resolve symlinks to prevent DevPath symlink escapes outside the plugin directory.
+	realBase, err := filepath.EvalSymlinks(baseAbs)
+	if err != nil {
+		return "", nil, false
+	}
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", nil, false
+	}
+	if !strings.HasPrefix(realTarget, realBase+string(filepath.Separator)) {
+		return "", nil, false
+	}
+	f, err := os.Open(realTarget)
 	if err != nil {
 		return "", nil, false
 	}
@@ -60,7 +72,7 @@ func resolveSafeAssetFile(dir, rel string) (string, []byte, bool) {
 	if err != nil || len(data) > maxContribAssetBytes {
 		return "", nil, false
 	}
-	return target, data, true
+	return realTarget, data, true
 }
 
 func resolveUISlots(pluginID, dir string, contribs []UISlotContrib) []PluginUISlotAsset {

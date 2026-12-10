@@ -54,41 +54,53 @@ func builtinTemplates() []BotTemplate {
 								Config: map[string]any{
 									"mode": "expr",
 									"routes": []any{
-										map[string]any{"port": "actionable", "label": "Actionable", "condition": "exists(trigger.payload.item.title)"},
+										map[string]any{
+											"port":      "actionable",
+											"label":     "Actionable",
+											"condition": "exists(trigger.payload.item.title) || exists(trigger.payload.data.issue.title) || exists(trigger.payload.data.pull_request.title)",
+										},
 									},
 									"defaultPort": "ignore",
+								},
+							},
+							{
+								ID:       "n_norm",
+								Type:     NodeTransform,
+								Label:    "Normalize Payload",
+								Position: NodePosition{X: 540, Y: 120},
+								Config: map[string]any{
+									"template": map[string]any{
+										"id":    "{{ trigger.payload.item.id }}{{ trigger.payload.data.issue.id }}{{ trigger.payload.data.pull_request.id }}",
+										"repo":  "{{ trigger.payload.repo }}{{ trigger.payload.data.repository.full_name }}",
+										"title": "{{ trigger.payload.item.title }}{{ trigger.payload.data.issue.title }}{{ trigger.payload.data.pull_request.title }}",
+										"head":  "nomi/fix-{{ run.id }}",
+										"base":  "main",
+									},
 								},
 							},
 							{
 								ID:       "n_agent",
 								Type:     NodeAgent,
 								Label:    "Investigate in Worktree",
-								Position: NodePosition{X: 560, Y: 120},
+								Position: NodePosition{X: 800, Y: 120},
 								Config: map[string]any{
-									"brief":    "Analyze issue '{{ trigger.payload.item.title }}' and prepare a concise fix plan.",
+									"brief":    "Analyze issue '{{ steps.n_norm.output.title }}' and prepare a concise fix plan.",
 									"worktree": true,
-								},
-							},
-							{
-								ID:       "n_gate",
-								Type:     NodeHITLGate,
-								Label:    "Approve Draft PR",
-								Position: NodePosition{X: 820, Y: 120},
-								Config: map[string]any{
-									"title":   "Approve Draft PR for {{ trigger.payload.item.title }}",
-									"summary": "{{ steps.n_agent.output.summary }}",
 								},
 							},
 							{
 								ID:       "n_pr",
 								Type:     NodeConnectorAction,
-								Label:    "Open Draft PR",
-								Position: NodePosition{X: 1080, Y: 80},
+								Label:    "Approve & Open Draft PR",
+								Position: NodePosition{X: 1080, Y: 120},
 								Config: map[string]any{
 									"action": "github.pr.create",
 									"params": map[string]any{
-										"title": "Fix: {{ trigger.payload.item.title }}",
+										"repo":  "{{ steps.n_norm.output.repo }}",
+										"title": "Fix: {{ steps.n_norm.output.title }}",
 										"body":  "{{ steps.n_agent.output.summary }}",
+										"head":  "{{ steps.n_norm.output.head }}",
+										"base":  "{{ steps.n_norm.output.base }}",
 									},
 								},
 							},
@@ -96,20 +108,20 @@ func builtinTemplates() []BotTemplate {
 								ID:       "n_ledger",
 								Type:     NodeLedgerOp,
 								Label:    "Record in Ledger",
-								Position: NodePosition{X: 1340, Y: 80},
+								Position: NodePosition{X: 1360, Y: 120},
 								Config: map[string]any{
 									"op":        "upsert",
-									"entityKey": "gh-{{ trigger.payload.item.id }}",
+									"entityKey": "gh-{{ steps.n_norm.output.id }}",
 									"status":    "pr_opened",
-									"title":     "{{ trigger.payload.item.title }}",
+									"title":     "{{ steps.n_norm.output.title }}",
 								},
 							},
 						},
 						Edges: []DAGEdge{
 							{ID: "e1", Source: "n_trigger", Target: "n_route"},
-							{ID: "e2", Source: "n_route", SourceHandle: "actionable", Target: "n_agent"},
-							{ID: "e3", Source: "n_agent", Target: "n_gate"},
-							{ID: "e4", Source: "n_gate", SourceHandle: "approved", Target: "n_pr"},
+							{ID: "e2", Source: "n_route", SourceHandle: "actionable", Target: "n_norm"},
+							{ID: "e3", Source: "n_norm", Target: "n_agent"},
+							{ID: "e4", Source: "n_agent", Target: "n_pr"},
 							{ID: "e5", Source: "n_pr", Target: "n_ledger"},
 						},
 					},
@@ -139,24 +151,60 @@ func builtinTemplates() []BotTemplate {
 						Nodes: []DAGNode{
 							{ID: "n_trigger", Type: NodeTrigger, Label: "Inbound Message", Position: NodePosition{X: 60, Y: 160}},
 							{
+								ID:       "n_norm",
+								Type:     NodeTransform,
+								Label:    "Extract Fields",
+								Position: NodePosition{X: 280, Y: 160},
+								Config: map[string]any{
+									"template": map[string]any{
+										"from":    "{{ trigger.payload.from }}{{ trigger.payload.data.from }}",
+										"subject": "{{ trigger.payload.subject }}{{ trigger.payload.data.subject }}{{ trigger.payload.event }}",
+										"body":    "{{ trigger.payload.body }}{{ trigger.payload.data.body }}{{ trigger.payload.rawBody }}",
+									},
+								},
+							},
+							{
+								ID:       "n_route",
+								Type:     NodeRouter,
+								Label:    "Route Triage",
+								Position: NodePosition{X: 500, Y: 160},
+								Config: map[string]any{
+									"mode": "expr",
+									"routes": []any{
+										map[string]any{"port": "reply", "label": "Needs Reply", "condition": "exists(steps.n_norm.output.body)"},
+									},
+									"defaultPort": "archive",
+								},
+							},
+							{
 								ID:       "n_llm",
 								Type:     NodeLLM,
 								Label:    "Summarize & Draft",
-								Position: NodePosition{X: 320, Y: 160},
+								Position: NodePosition{X: 740, Y: 120},
 								Config: map[string]any{
-									"prompt": "Summarize this message and draft a polite response:\nSubject: {{ trigger.payload.subject }}\nBody: {{ trigger.payload.body }}",
+									"prompt": "Summarize this message and draft a polite response:\nSubject: {{ steps.n_norm.output.subject }}\nBody: {{ steps.n_norm.output.body }}",
+								},
+							},
+							{
+								ID:       "n_gate",
+								Type:     NodeHITLGate,
+								Label:    "Approve Draft",
+								Position: NodePosition{X: 980, Y: 120},
+								Config: map[string]any{
+									"title":   "Review reply to {{ steps.n_norm.output.subject }}",
+									"summary": "{{ steps.n_llm.output }}",
 								},
 							},
 							{
 								ID:       "n_draft",
 								Type:     NodeConnectorAction,
 								Label:    "Save Email Draft",
-								Position: NodePosition{X: 600, Y: 160},
+								Position: NodePosition{X: 1220, Y: 120},
 								Config: map[string]any{
 									"action": "email.draft.create",
 									"params": map[string]any{
-										"to":      "{{ trigger.payload.from }}",
-										"subject": "Re: {{ trigger.payload.subject }}",
+										"to":      "{{ steps.n_norm.output.from }}",
+										"subject": "Re: {{ steps.n_norm.output.subject }}",
 										"body":    "{{ steps.n_llm.output }}",
 									},
 								},
@@ -165,19 +213,22 @@ func builtinTemplates() []BotTemplate {
 								ID:       "n_ledger",
 								Type:     NodeLedgerOp,
 								Label:    "Track Follow-up",
-								Position: NodePosition{X: 860, Y: 160},
+								Position: NodePosition{X: 1460, Y: 120},
 								Config: map[string]any{
 									"op":        "upsert",
 									"entityKey": "msg-{{ run.id }}",
 									"status":    "drafted",
-									"title":     "{{ trigger.payload.subject }}",
+									"title":     "{{ steps.n_norm.output.subject }}",
 								},
 							},
 						},
 						Edges: []DAGEdge{
-							{ID: "e1", Source: "n_trigger", Target: "n_llm"},
-							{ID: "e2", Source: "n_llm", Target: "n_draft"},
-							{ID: "e3", Source: "n_draft", Target: "n_ledger"},
+							{ID: "e1", Source: "n_trigger", Target: "n_norm"},
+							{ID: "e2", Source: "n_norm", Target: "n_route"},
+							{ID: "e3", Source: "n_route", SourceHandle: "reply", Target: "n_llm"},
+							{ID: "e4", Source: "n_llm", Target: "n_gate"},
+							{ID: "e5", Source: "n_gate", SourceHandle: "approved", Target: "n_draft"},
+							{ID: "e6", Source: "n_draft", Target: "n_ledger"},
 						},
 					},
 				},
@@ -267,11 +318,24 @@ func builtinTemplates() []BotTemplate {
 									"value":   map[string]any{"analysis": "{{ steps.n_llm.output }}"},
 								},
 							},
+							{
+								ID:       "n_release",
+								Type:     NodeBlackboardOp,
+								Label:    "Release Entry Lease",
+								Position: NodePosition{X: 1060, Y: 140},
+								Config: map[string]any{
+									"op":      "release",
+									"boardId": "intel-board",
+									"key":     "{{ trigger.payload.key }}",
+									"value":   map[string]any{"token": "{{ steps.n_claim.output.token }}"},
+								},
+							},
 						},
 						Edges: []DAGEdge{
 							{ID: "e1", Source: "n_trigger", Target: "n_claim"},
 							{ID: "e2", Source: "n_claim", Target: "n_llm"},
 							{ID: "e3", Source: "n_llm", Target: "n_write"},
+							{ID: "e4", Source: "n_write", Target: "n_release"},
 						},
 					},
 				},
@@ -333,8 +397,9 @@ func builtinTemplates() []BotTemplate {
 // SetPluginTemplates registers Bot blueprints contributed by enabled 2.6.0 plugins.
 func (s *Service) SetPluginTemplates(templates []BotTemplate) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.pluginTemplates = append([]BotTemplate(nil), templates...)
+	s.mu.Unlock()
+	s.emit("bots.changed", map[string]any{"pluginTemplatesCount": len(templates)})
 }
 
 // ListTemplates returns built-in templates plus active plugin-contributed templates.
@@ -343,7 +408,16 @@ func (s *Service) ListTemplates() []BotTemplate {
 	s.mu.RLock()
 	plugs := append([]BotTemplate(nil), s.pluginTemplates...)
 	s.mu.RUnlock()
-	return append(base, plugs...)
+	all := append(base, plugs...)
+	for ti := range all {
+		botsCopy := make([]BotSpec, len(all[ti].Bots))
+		for bi, b := range all[ti].Bots {
+			b.NormalizeDefaults()
+			botsCopy[bi] = b
+		}
+		all[ti].Bots = botsCopy
+	}
+	return all
 }
 
 // InstantiateTemplate creates any declared shared Blackboard and all Bots in the template.
@@ -359,15 +433,29 @@ func (s *Service) InstantiateTemplate(templateID, nameOverride string) ([]BotSpe
 	if found == nil {
 		return nil, fmt.Errorf("%w: template %s", ErrNotFound, templateID)
 	}
+	origBoardID := ""
+	targetBoardID := ""
 	if found.Board != nil {
-		if _, err := s.Blackboards.GetBoard(found.Board.ID); err != nil {
-			if _, err := s.Blackboards.CreateBoard(*found.Board); err != nil {
+		bCopy := *found.Board
+		origBoardID = bCopy.ID
+		if _, err := s.Blackboards.GetBoard(bCopy.ID); err == nil {
+			// Avoid cross-team collisions when the shared board ID already exists.
+			bCopy.ID = origBoardID + "-" + uuid.NewString()[:4]
+			if _, err := s.Blackboards.CreateBoard(bCopy); err != nil {
+				return nil, err
+			}
+		} else {
+			if _, err := s.Blackboards.CreateBoard(bCopy); err != nil {
 				return nil, err
 			}
 		}
+		targetBoardID = bCopy.ID
 	}
 	created := make([]BotSpec, 0, len(found.Bots))
 	for i, b := range found.Bots {
+		if origBoardID != "" && targetBoardID != origBoardID {
+			b = rewriteBoardRefs(b, origBoardID, targetBoardID)
+		}
 		if i == 0 && strings.TrimSpace(nameOverride) != "" {
 			b.Name = strings.TrimSpace(nameOverride)
 		}
@@ -386,4 +474,40 @@ func (s *Service) InstantiateTemplate(templateID, nameOverride string) ([]BotSpe
 		created = append(created, saved)
 	}
 	return created, nil
+}
+
+func rewriteBoardRefs(b BotSpec, oldID, newID string) BotSpec {
+	trigs := make([]TriggerSpec, len(b.Triggers))
+	for i, tr := range b.Triggers {
+		if tr.Config != nil {
+			nc := make(map[string]any, len(tr.Config))
+			for k, v := range tr.Config {
+				if k == "boardId" && v == oldID {
+					nc[k] = newID
+				} else {
+					nc[k] = v
+				}
+			}
+			tr.Config = nc
+		}
+		trigs[i] = tr
+	}
+	b.Triggers = trigs
+	nodes := make([]DAGNode, len(b.Playbook.Nodes))
+	for i, n := range b.Playbook.Nodes {
+		if n.Config != nil {
+			nc := make(map[string]any, len(n.Config))
+			for k, v := range n.Config {
+				if k == "boardId" && v == oldID {
+					nc[k] = newID
+				} else {
+					nc[k] = v
+				}
+			}
+			n.Config = nc
+		}
+		nodes[i] = n
+	}
+	b.Playbook.Nodes = nodes
+	return b
 }

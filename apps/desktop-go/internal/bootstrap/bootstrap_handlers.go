@@ -143,6 +143,9 @@ func (a *bootstrapApp) initHandlers() {
 		return roots
 	}, func(ctx context.Context, event string, payload map[string]string) {
 		_ = hooks.Fire(ctx, a.bundle.Hooks, event, payload)
+		if a.b8 != nil && a.b8.Bots != nil {
+			a.b8.Bots.TriggerFileWatch(event, payload)
+		}
 	})
 	if err := fw.Start(); err != nil {
 		log.Printf("[hooks] filewatch start: %v", err)

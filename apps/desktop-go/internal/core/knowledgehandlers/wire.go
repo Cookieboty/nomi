@@ -2,6 +2,8 @@ package knowledgehandlers
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -67,6 +69,7 @@ type WireDeps struct {
 	// 旧提醒列表（任务页只读并入）；缺省不列
 	LegacyReminders func() []tasks.LegacyReminder
 	Confirm         extensions.ConfirmBroker
+	DeferBotsStart  bool
 }
 
 type Bundle struct {
@@ -91,9 +94,11 @@ type Bundle struct {
 	// ManagedInFlightHandoff：main 在会话运行时就绪后接上（托管会话进行中转后台由内核接管取消与写记录）
 	ManagedInFlightHandoff ManagedInFlightHandoffFunc
 
-	kbMu        sync.Mutex
-	kbListeners map[int]func()
-	kbSeq       int
+	kbMu           sync.Mutex
+	kbListeners    map[int]func()
+	kbSeq          int
+	deferBotsStart bool
+	botsStartOnce  sync.Once
 }
 
 // OnKBChanged：内核内部监听知识库变化（kb.changed；持续任务的 app 事件源）。
@@ -144,7 +149,7 @@ func Wire(d WireDeps) *Bundle {
 	ev := deps.EventsFunc(d.Router.Emit)
 	extensions.SetTranslator(d.T)
 	local.SetTranslator(d.T)
-	b := &Bundle{}
+	b := &Bundle{deferBotsStart: d.DeferBotsStart}
 	kbEv := deps.EventsFunc(func(event string, payload any) {
 		d.Router.Emit(event, payload)
 		if event == "kb.changed" {
@@ -191,7 +196,7 @@ func Wire(d WireDeps) *Bundle {
 		}})
 	b.Conns = connections.New(connections.Deps{File: ud("connections.json"), Secrets: d.Secrets, Emit: d.Router.Emit})
 	var botSvc *bots.Service
-	connMgr, _ := connectors.NewManager(connectors.ManagerDeps{
+	connMgr, connErr := connectors.NewManager(connectors.ManagerDeps{
 		DBFile:      ud("bots_connectors.db"),
 		Secrets:     d.Secrets,
 		WebhookPort: 18731,
@@ -200,19 +205,9 @@ func Wire(d WireDeps) *Bundle {
 			if botSvc == nil {
 				return
 			}
-			if ev.BotID != "" {
-				_, _ = botSvc.EnqueueTrigger(ev)
-				return
-			}
 			connID, _ := ev.Payload["connectorId"].(string)
-			list, err := botSvc.ListBots()
-			if err != nil {
-				return
-			}
-			for _, bt := range list {
-				if !bt.Enabled {
-					continue
-				}
+			watch, _ := ev.Payload["watch"].(string)
+			matchBot := func(bt bots.BotSpec) bool {
 				for _, tr := range bt.Triggers {
 					if !tr.Enabled || tr.Kind != ev.TriggerKind {
 						continue
@@ -220,14 +215,37 @@ func Wire(d WireDeps) *Bundle {
 					if cid, _ := tr.Config["connectorId"].(string); cid != "" && connID != "" && cid != connID {
 						continue
 					}
-					cp := ev
-					cp.BotID = bt.ID
-					_, _ = botSvc.EnqueueTrigger(cp)
-					break
+					if tw, _ := tr.Config["watch"].(string); tw != "" && watch != "" && tw != watch {
+						continue
+					}
+					return true
 				}
+				return false
+			}
+			if ev.BotID != "" {
+				bt, err := botSvc.GetBot(ev.BotID)
+				if err == nil && bt.Enabled && matchBot(bt) {
+					_, _ = botSvc.EnqueueTrigger(ev)
+				}
+				return
+			}
+			list, err := botSvc.ListBots()
+			if err != nil {
+				return
+			}
+			for _, bt := range list {
+				if !bt.Enabled || !matchBot(bt) {
+					continue
+				}
+				cp := ev
+				cp.BotID = bt.ID
+				_, _ = botSvc.EnqueueTrigger(cp)
 			}
 		},
 	})
+	if connErr != nil {
+		log.Printf("[bots] connectors manager init failed: %v", connErr)
+	}
 	var connRunner bots.ConnectorRunner
 	if connMgr != nil {
 		connRunner = connMgr.ExecuteAction
@@ -247,12 +265,15 @@ func Wire(d WireDeps) *Bundle {
 			return bots.LLMResponse{Output: out}, nil
 		}
 	}
-	botSvc, _ = bots.NewService(bots.ServiceDeps{
+	botSvc, botErr := bots.NewService(bots.ServiceDeps{
 		DBFile:    ud("bots.db"),
 		LLM:       llmRunner,
 		Connector: connRunner,
 		Emit:      d.Router.Emit,
 	})
+	if botErr != nil {
+		log.Printf("[bots] bots service init failed: %v", botErr)
+	}
 	b.Bots = botSvc
 	b.BotConnectors = connMgr
 	b.N = Install(d.Router, Services{
@@ -297,23 +318,51 @@ func Wire(d WireDeps) *Bundle {
 	return b
 }
 
+// SetBotRunners attaches desktop LLM, Agent, Hook, and MCP runners after bootstrap construction.
+func (b *Bundle) SetBotRunners(
+	llm bots.LLMRunner,
+	agent bots.AgentRunner,
+	hook bots.HookRunner,
+	mcpExec func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error),
+) {
+	if b.Bots != nil {
+		b.Bots.SetRunners(llm, agent, hook)
+	}
+	if b.BotConnectors != nil && mcpExec != nil {
+		b.BotConnectors.SetMCPExecute(mcpExec)
+	}
+}
+
+// StartBots starts the webhook/polling connectors and async Bot scheduler/recovery exactly once.
+func (b *Bundle) StartBots() {
+	b.botsStartOnce.Do(func() {
+		if b.BotConnectors != nil {
+			if err := b.BotConnectors.Start(context.Background()); err != nil {
+				log.Printf("[bots] connectors start warning: %v", err)
+			}
+		}
+		if b.Bots != nil {
+			if err := b.Bots.Start(context.Background()); err != nil {
+				log.Printf("[bots] engine start warning: %v", err)
+			}
+		}
+	})
+}
+
 func (b *Bundle) Start() {
 	b.KB.Start()
 	b.Mem.Start()
 	b.Sched.Start()
 	b.Tasks.Start()
 	b.Ext.Start()
-	if b.BotConnectors != nil {
-		if err := b.BotConnectors.Start(context.Background()); err != nil {
-			// Port 18731 busy in multi-instance/test setups; fall back to ephemeral loopback port.
-			_ = b.BotConnectors.Webhook.Start(0)
-		}
-	}
-	if b.Bots != nil {
-		_ = b.Bots.Start(context.Background())
+	if !b.deferBotsStart {
+		b.StartBots()
 	}
 	go b.Local.AutoStart()
 }
+
+// suppress unused fmt import check if formatting helpers added cleanly
+var _ = fmt.Sprint
 
 func (b *Bundle) Stop() {
 	if b.Bots != nil {

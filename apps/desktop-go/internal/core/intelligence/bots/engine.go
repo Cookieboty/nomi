@@ -27,6 +27,7 @@ type EngineDeps struct {
 // branch pruning, durable HITL pauses, and step-level replay.
 type Engine struct {
 	d          EngineDeps
+	dMu        sync.RWMutex
 	cancelMu   sync.Mutex
 	runCancels map[string]context.CancelFunc
 }
@@ -39,6 +40,27 @@ func NewEngine(d EngineDeps) *Engine {
 		d:          d,
 		runCancels: map[string]context.CancelFunc{},
 	}
+}
+
+// SetRunners allows late binding of desktop LLM / Agent / Hook runners after bootstrap assembly.
+func (e *Engine) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {
+	e.dMu.Lock()
+	if llm != nil {
+		e.d.LLM = llm
+	}
+	if agent != nil {
+		e.d.Agent = agent
+	}
+	if hook != nil {
+		e.d.Hook = hook
+	}
+	e.dMu.Unlock()
+}
+
+func (e *Engine) snapshotDeps() EngineDeps {
+	e.dMu.RLock()
+	defer e.dMu.RUnlock()
+	return e.d
 }
 
 func (e *Engine) registerCancel(runID string, fn context.CancelFunc) {
@@ -350,14 +372,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				if resumeRes != nil {
 					resPtr = resumeRes[node.ID]
 				}
+				depsSnap := e.snapshotDeps()
 				execRes, err := executeNode(stepCtx, NodeExecutorDeps{
-					Store:      e.d.Store,
-					LLM:        e.d.LLM,
-					Agent:      e.d.Agent,
-					Connector:  e.d.Connector,
-					Blackboard: e.d.Blackboard,
-					EventBus:   e.d.EventBus,
-					Hook:       e.d.Hook,
+					Store:      depsSnap.Store,
+					LLM:        depsSnap.LLM,
+					Agent:      depsSnap.Agent,
+					Connector:  depsSnap.Connector,
+					Blackboard: depsSnap.Blackboard,
+					EventBus:   depsSnap.EventBus,
+					Hook:       depsSnap.Hook,
 				}, NodeExecContext{
 					Bot:              bot,
 					Run:              &runSnap,
@@ -522,27 +545,27 @@ func (e *Engine) failRun(run BotRun, err error) (BotRun, error) {
 	return run, err
 }
 
-// ResolveHITL applies a structured human decision to a pending inbox item and wakes or aborts the Run.
-func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolution) (BotRun, error) {
+// ResolveHITLPrepare validates and commits the inbox decision synchronously and returns the prepared Bot/Run state.
+func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot BotSpec, run BotRun, aborted bool, overrides map[string]*HITLResolution, err error) {
 	if err := ValidateHITLResolution(res); err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, false, nil, err
 	}
 	item, err := e.d.Store.GetInboxItem(inboxID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, false, nil, err
 	}
 	if item.Status != HITLPending {
-		return BotRun{}, fmt.Errorf("inbox item %s is already %s", inboxID, item.Status)
+		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("inbox item %s is already %s", inboxID, item.Status)
 	}
 	if len(item.AllowedActions) > 0 && !slices.Contains(item.AllowedActions, res.Action) {
-		return BotRun{}, fmt.Errorf("%w: action %q not allowed for this inbox item", ErrInvalidResolution, res.Action)
+		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("%w: action %q not allowed for this inbox item", ErrInvalidResolution, res.Action)
 	}
-	run, err := e.d.Store.GetRun(item.RunID)
+	run, err = e.d.Store.GetRun(item.RunID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, false, nil, err
 	}
 	if run.Status != RunWaitingApproval {
-		return BotRun{}, fmt.Errorf("run %s is %s, not waiting_approval", run.ID, run.Status)
+		return BotSpec{}, BotRun{}, false, nil, fmt.Errorf("run %s is %s, not waiting_approval", run.ID, run.Status)
 	}
 
 	newStatus := HITLApproved
@@ -554,13 +577,13 @@ func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolu
 	}
 	updated, err := e.d.Store.ResolveInboxItem(inboxID, newStatus, res)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, false, nil, err
 	}
 	e.emit("bots.inboxChanged", updated)
 
-	bot, err := e.d.Store.GetBot(item.BotID)
+	bot, err = e.d.Store.GetBot(item.BotID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, false, nil, err
 	}
 
 	if res.Action == HITLActionAbort {
@@ -577,27 +600,36 @@ func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolu
 		run.Error = "aborted by user"
 		_ = e.d.Store.UpdateRun(run)
 		e.emit("bots.runUpdated", run)
-		return run, nil
+		return bot, run, true, nil, nil
 	}
 
-	overrides := map[string]*HITLResolution{
-		item.NodeID: &res,
+	run.Status = RunRunning
+	_ = e.d.Store.UpdateRun(run)
+	e.emit("bots.runUpdated", run)
+	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil
+}
+
+// ResolveHITL applies a structured human decision to a pending inbox item and wakes or aborts the Run.
+func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolution) (BotRun, error) {
+	bot, run, aborted, overrides, err := e.ResolveHITLPrepare(inboxID, res)
+	if err != nil || aborted {
+		return run, err
 	}
 	return e.executeRun(ctx, bot, run, overrides)
 }
 
-// ReplayFromStep creates a new Run copying upstream completed checkpoints and re-executing from fromNodeID onward.
-func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (BotRun, error) {
+// ReplayFromStepPrepare validates and creates a new Run copying upstream completed checkpoints before execution.
+func (e *Engine) ReplayFromStepPrepare(runID, fromNodeID string) (BotSpec, BotRun, error) {
 	origRun, err := e.d.Store.GetRun(runID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, err
 	}
 	bot, err := e.d.Store.GetBot(origRun.BotID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, err
 	}
 	if !bot.Enabled {
-		return BotRun{}, fmt.Errorf("bot %s is disabled", bot.ID)
+		return BotSpec{}, BotRun{}, fmt.Errorf("bot %s is disabled", bot.ID)
 	}
 
 	adj := make(map[string][]string, len(bot.Playbook.Nodes))
@@ -608,7 +640,7 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 		}
 	}
 	if !nodeExists {
-		return BotRun{}, fmt.Errorf("node %q not found in playbook", fromNodeID)
+		return BotSpec{}, BotRun{}, fmt.Errorf("node %q not found in playbook", fromNodeID)
 	}
 	for _, ed := range bot.Playbook.Edges {
 		adj[ed.Source] = append(adj[ed.Source], ed.Target)
@@ -639,12 +671,12 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 		TaintedFromExternal: origRun.TaintedFromExternal,
 	})
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, err
 	}
 
 	origCPs, err := e.d.Store.ListCheckpoints(origRun.ID)
 	if err != nil {
-		return BotRun{}, err
+		return BotSpec{}, BotRun{}, err
 	}
 	for _, cp := range origCPs {
 		if resetSet[cp.NodeID] {
@@ -653,11 +685,19 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 		if cp.Status == StepCompleted || cp.Status == StepSkipped {
 			cp.RunID = newRun.ID
 			if err := e.d.Store.UpsertCheckpoint(cp); err != nil {
-				return BotRun{}, err
+				return BotSpec{}, BotRun{}, err
 			}
 		}
 	}
+	return bot, newRun, nil
+}
 
+// ReplayFromStep creates a new Run copying upstream completed checkpoints and re-executing from fromNodeID onward.
+func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (BotRun, error) {
+	bot, newRun, err := e.ReplayFromStepPrepare(runID, fromNodeID)
+	if err != nil {
+		return BotRun{}, err
+	}
 	return e.Execute(ctx, bot, newRun)
 }
 

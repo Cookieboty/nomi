@@ -217,7 +217,7 @@ func ComputeTrustTier(m Manifest) string {
 			return TierSandboxed
 		}
 	}
-	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 {
+	if len(m.Contributes.Styles) > 0 || len(m.Contributes.UISlots) > 0 || len(m.Contributes.McpServers) > 0 || len(m.Contributes.Bots) > 0 || len(m.Contributes.Connectors) > 0 {
 		return TierSandboxed
 	}
 	for _, h := range m.Contributes.Hooks {

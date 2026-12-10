@@ -132,18 +132,30 @@ func installBlackboardsAndConnectors(r *contract.Router, sv Services) {
 	}))
 
 	contract.CallTyped(r, gen.ProcConnectorsTest, callMappedSvc[connectors.Manager, gen.ConnectorsTestInputT, gen.ConnectorsTestOutputT](sv.BotConnectors, "botConnectors", "", func(ctx context.Context, m *connectors.Manager, in gen.ConnectorsTestInputT) (connectors.TestResult, error) {
-		return m.Test(ctx, in.Id)
+		res, err := m.Test(ctx, in.Id)
+		if err != nil {
+			return res, &contract.Error{Code: "CONNECTORS_INVALID", Message: err.Error()}
+		}
+		return res, nil
 	}))
 
 	contract.CallTyped(r, gen.ProcConnectorsWebhookStatus, callPureSvc[connectors.Manager, gen.ConnectorsWebhookStatusInputT, gen.ConnectorsWebhookStatusOutputT](sv.BotConnectors, "botConnectors", func(_ context.Context, m *connectors.Manager, _ gen.ConnectorsWebhookStatusInputT) connectors.WebhookRouteStatus {
 		return m.WebhookStatus()
 	}))
 
-	contract.CallTyped(r, gen.ProcConnectorsSetTunnelBaseUrl, callMappedSvc[connectors.Manager, gen.ConnectorsSetTunnelBaseUrlInputT, gen.ConnectorsSetTunnelBaseUrlOutputT](sv.BotConnectors, "botConnectors", "CONNECTORS_INVALID", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsSetTunnelBaseUrlInputT) (connectors.WebhookRouteStatus, error) {
-		return m.SetTunnelBaseURL(in.Url)
+	contract.CallTyped(r, gen.ProcConnectorsSetTunnelBaseUrl, callMappedSvc[connectors.Manager, gen.ConnectorsSetTunnelBaseUrlInputT, gen.ConnectorsSetTunnelBaseUrlOutputT](sv.BotConnectors, "botConnectors", "", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsSetTunnelBaseUrlInputT) (connectors.WebhookRouteStatus, error) {
+		st, err := m.SetTunnelBaseURL(in.Url)
+		if err != nil {
+			return connectors.WebhookRouteStatus{}, &contract.Error{Code: "CONNECTORS_INVALID", Message: err.Error()}
+		}
+		return st, nil
 	}))
 
 	contract.CallTyped(r, gen.ProcConnectorsRotateWebhookSecret, callMappedSvc[connectors.Manager, gen.ConnectorsRotateWebhookSecretInputT, gen.ConnectorsRotateWebhookSecretOutputT](sv.BotConnectors, "botConnectors", "", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsRotateWebhookSecretInputT) (map[string]any, error) {
-		return m.RotateWebhookSecret(in.Id)
+		out, err := m.RotateWebhookSecret(in.Id)
+		if err != nil {
+			return nil, &contract.Error{Code: "CONNECTORS_INVALID", Message: err.Error()}
+		}
+		return out, nil
 	}))
 }

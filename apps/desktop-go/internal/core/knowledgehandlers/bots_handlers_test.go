@@ -4,9 +4,11 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 )
 
 type testSecretBox struct{}
@@ -67,4 +69,114 @@ func TestBotsBlackboardsConnectorsContractRoundtrip(t *testing.T) {
 	if !st.Listening || len(st.Routes) != 1 {
 		t.Fatalf("connectors.webhookStatus failed: %+v", st)
 	}
+
+	// 6. Error code mapping on invalid DAG & unknown connector
+	badDag := callRouter(t, router, "bots.create", `{"name":"Broken","playbook":{"schemaVersion":1,"nodes":[],"edges":[]}}`)
+	if badDag.Error == nil || badDag.Error.Code != "BOTS_INVALID_DAG" {
+		t.Fatalf("expected BOTS_INVALID_DAG, got %+v", badDag.Error)
+	}
+	badConn := callRouter(t, router, "connectors.test", `{"id":"missing-conn"}`)
+	if badConn.Error == nil || badConn.Error.Code != "CONNECTORS_INVALID" {
+		t.Fatalf("expected CONNECTORS_INVALID, got %+v", badConn.Error)
+	}
+
+	// 7. Async HITL resolution returns approved and finishes run asynchronously
+	hitlBot := callOK[gen.BotsCreateOutput](t, router, "bots.create", `{
+		"id":"bot-hitl-async","name":"HITL Async","enabled":true,
+		"playbook":{
+			"schemaVersion":1,
+			"nodes":[
+				{"id":"tr","type":"trigger","label":"T","position":{"x":0,"y":0}},
+				{"id":"hg","type":"hitl_gate","label":"Approve?","position":{"x":100,"y":0},"config":{"title":"Approve deploy"}}
+			],
+			"edges":[{"id":"e1","source":"tr","target":"hg"}]
+		}
+	}`)
+	hitlBotID := derefStr(hitlBot.Id)
+	runOut := callOK[gen.BotsTriggerManualOutput](t, router, "bots.triggerManual", `{"botId":"`+hitlBotID+`"}`)
+	waitForCondition(t, 2*time.Second, func() bool {
+		inbox := callOK[[]gen.BotsListInboxOutputItem](t, router, "bots.listInbox", `{"botId":"`+hitlBotID+`","status":"pending"}`)
+		return len(inbox) == 1
+	})
+	inbox := callOK[[]gen.BotsListInboxOutputItem](t, router, "bots.listInbox", `{"botId":"`+hitlBotID+`","status":"pending"}`)
+	resolved := callOK[gen.BotsResolveInboxOutput](t, router, "bots.resolveInbox", `{"id":"`+inbox[0].Id+`","resolution":{"action":"approve"}}`)
+	if resolved.Id != runOut.Id {
+		t.Fatalf("expected resolveInbox to return run %s, got %+v", runOut.Id, resolved)
+	}
+	approvedInbox := callOK[[]gen.BotsListInboxOutputItem](t, router, "bots.listInbox", `{"botId":"`+hitlBotID+`","status":"approved"}`)
+	if len(approvedInbox) != 1 || approvedInbox[0].Id != inbox[0].Id {
+		t.Fatalf("expected inbox item approved immediately, got %+v", approvedInbox)
+	}
+	waitForCondition(t, 2*time.Second, func() bool {
+		det := callOK[gen.BotsGetRunDetailOutput](t, router, "bots.getRunDetail", `{"id":"`+runOut.Id+`"}`)
+		return det.Run.Status == bots.RunCompleted
+	})
+}
+
+func TestDeferBotsStartRecoveryAndTunnelPersistence(t *testing.T) {
+	ud := t.TempDir()
+	r1 := contract.NewRouter()
+	b1 := Wire(WireDeps{
+		UserData:       ud,
+		Router:         r1,
+		Secrets:        testSecretBox{},
+		DeferBotsStart: true,
+	})
+	_, _ = b1.BotConnectors.SetTunnelBaseURL("https://my-tunnel.trycloudflare.com/")
+	// Persist a queued run before stopping so b2 can recover it after StartBots.
+	_, err := b1.Bots.CreateBot(bots.BotSpec{
+		ID:      "bot-recover",
+		Name:    "Recover",
+		Enabled: true,
+		Playbook: bots.PlaybookDAG{
+			SchemaVersion: 1,
+			Nodes:         []bots.DAGNode{{ID: "tr", Type: bots.NodeTrigger, Position: bots.NodePosition{X: 0, Y: 0}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+	if _, err := b1.Bots.Store.CreateRun(bots.BotRun{
+		ID:          "run-queued-boot",
+		BotID:       "bot-recover",
+		Status:      bots.RunQueued,
+		TriggerKind: "manual",
+		StartedAt:   1000,
+	}); err != nil {
+		t.Fatalf("CreateRun: %v", err)
+	}
+	b1.Stop()
+
+	r2 := contract.NewRouter()
+	b2 := Wire(WireDeps{
+		UserData:       ud,
+		Router:         r2,
+		Secrets:        testSecretBox{},
+		DeferBotsStart: true,
+	})
+	t.Cleanup(func() { b2.Stop() })
+
+	// TunnelBaseURL must survive restart before StartBots.
+	st := callOK[gen.ConnectorsWebhookStatusOutput](t, r2, "connectors.webhookStatus", `null`)
+	if derefStr(st.TunnelBaseUrl) != "https://my-tunnel.trycloudflare.com" {
+		t.Fatalf("expected persisted tunnelBaseUrl, got %+v", st)
+	}
+
+	b2.StartBots()
+	waitForCondition(t, 2*time.Second, func() bool {
+		det := callOK[gen.BotsGetRunDetailOutput](t, r2, "bots.getRunDetail", `{"id":"run-queued-boot"}`)
+		return det.Run.Status == bots.RunCompleted
+	})
+}
+
+func waitForCondition(t *testing.T, timeout time.Duration, fn func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if fn() {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for condition")
 }

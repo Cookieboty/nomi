@@ -2,10 +2,12 @@ package bootstrap
 
 import (
 	"encoding/json"
+	"log"
 	"path/filepath"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/connectors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 )
 
@@ -33,32 +35,40 @@ func (a *bootstrapApp) wirePluginContributionConsumers() {
 			botAssets := a.bundle.Plugins.ActiveBotAssets()
 			templates := make([]bots.BotTemplate, 0, len(botAssets))
 			for _, asset := range botAssets {
-				var tpl bots.BotTemplate
-				if err := json.Unmarshal([]byte(asset.RawData), &tpl); err == nil && len(tpl.Bots) > 0 {
-					if tpl.ID == "" {
-						tpl.ID = asset.PluginID + ":" + strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
-					}
-					tpl.Source = "plugin:" + asset.PluginID
-					tpl.PluginID = asset.PluginID
+				if tpl, ok := parsePluginBotTemplate(asset.PluginID, asset.Entry, asset.RawData); ok {
 					templates = append(templates, tpl)
-					continue
-				}
-				var single bots.BotSpec
-				if err := json.Unmarshal([]byte(asset.RawData), &single); err == nil && single.Name != "" {
-					single.Source = "plugin:" + asset.PluginID
-					id := asset.PluginID + ":" + strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
-					templates = append(templates, bots.BotTemplate{
-						ID:          id,
-						Name:        single.Name,
-						Description: single.Description,
-						Category:    "custom",
-						Source:      "plugin:" + asset.PluginID,
-						PluginID:    asset.PluginID,
-						Bots:        []bots.BotSpec{single},
-					})
 				}
 			}
 			a.b8.Bots.SetPluginTemplates(templates)
+		}
+		if a.b8.BotConnectors != nil {
+			connAssets := a.bundle.Plugins.ActiveConnectorAssets()
+			presets := make([]connectors.ConnectorCreateInput, 0, len(connAssets))
+			for _, asset := range connAssets {
+				var in connectors.ConnectorCreateInput
+				if err := json.Unmarshal([]byte(asset.RawJSON), &in); err != nil {
+					log.Printf("[plugins] connector asset %s/%s invalid json: %v", asset.PluginID, asset.Entry, err)
+					continue
+				}
+				if in.Provider != connectors.ProviderWebhook && in.Provider != connectors.ProviderGitHub && in.Provider != connectors.ProviderEmail {
+					log.Printf("[plugins] connector asset %s/%s unsupported provider %q", asset.PluginID, asset.Entry, in.Provider)
+					continue
+				}
+				if strings.TrimSpace(in.Name) == "" {
+					in.Name = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+				}
+				baseID := strings.TrimSpace(in.ID)
+				if baseID == "" {
+					baseID = strings.TrimSuffix(filepath.Base(asset.Entry), filepath.Ext(asset.Entry))
+				}
+				in.ID = "plugin:" + asset.PluginID + ":" + baseID
+				// Presets never carry live secrets or auto-enable external polling/webhooks.
+				in.Secret = ""
+				in.WebhookSecret = ""
+				in.Enabled = false
+				presets = append(presets, in)
+			}
+			a.b8.BotConnectors.SetPluginPresets(presets)
 		}
 		if a.charSvc != nil {
 			root := ""
@@ -77,4 +87,86 @@ func (a *bootstrapApp) wirePluginContributionConsumers() {
 	}
 	a.bundle.OnPluginSync = append(a.bundle.OnPluginSync, apply)
 	apply()
+}
+
+func parsePluginBotTemplate(pluginID, entry, rawData string) (bots.BotTemplate, bool) {
+	payload := []byte(rawData)
+	ext := strings.ToLower(filepath.Ext(entry))
+	if ext == ".yaml" || ext == ".yml" {
+		if converted, ok := decodeYAMLToJSON(rawData); ok {
+			payload = converted
+		} else {
+			log.Printf("[plugins] bot asset %s/%s failed YAML decode", pluginID, entry)
+			return bots.BotTemplate{}, false
+		}
+	}
+	baseName := strings.TrimSuffix(filepath.Base(entry), filepath.Ext(entry))
+	var tpl bots.BotTemplate
+	if err := json.Unmarshal(payload, &tpl); err != nil || len(tpl.Bots) == 0 {
+		var single bots.BotSpec
+		if err := json.Unmarshal(payload, &single); err != nil || (strings.TrimSpace(single.Name) == "" && len(single.Playbook.Nodes) == 0) {
+			log.Printf("[plugins] bot asset %s/%s invalid blueprint", pluginID, entry)
+			return bots.BotTemplate{}, false
+		}
+		if single.Name == "" {
+			single.Name = baseName
+		}
+		tpl = bots.BotTemplate{
+			ID:          strings.TrimSpace(single.ID),
+			Name:        single.Name,
+			Description: single.Description,
+			Category:    "custom",
+			Bots:        []bots.BotSpec{single},
+		}
+	}
+	rawID := strings.TrimSpace(tpl.ID)
+	if rawID == "" {
+		rawID = baseName
+	}
+	tpl.ID = "plugin:" + pluginID + ":" + rawID
+	if tpl.Name == "" {
+		tpl.Name = baseName
+	}
+	if tpl.Category == "" {
+		tpl.Category = "custom"
+	}
+	tpl.Source = "plugin:" + pluginID
+	tpl.PluginID = pluginID
+
+	for i := range tpl.Bots {
+		b := &tpl.Bots[i]
+		b.Source = "plugin:" + pluginID
+		sanitizePluginBot(b)
+		b.NormalizeDefaults()
+		res := bots.ValidateDAG(b.Playbook, b.Budget, b.Capabilities)
+		if !res.Valid {
+			log.Printf("[plugins] bot asset %s/%s failed DAG validation (%s): %v", pluginID, entry, b.Name, res.Issues)
+			return bots.BotTemplate{}, false
+		}
+	}
+	return tpl, true
+}
+
+func sanitizePluginBot(b *bots.BotSpec) {
+	// Plugins cannot pre-grant taint bypass or wildcard tool/path/agent capabilities.
+	for i := range b.Capabilities.SafeOutputs {
+		b.Capabilities.SafeOutputs[i].AllowWhenTainted = false
+	}
+	b.Capabilities.AllowedTools = filterOutWildcard(b.Capabilities.AllowedTools)
+	b.Capabilities.AllowedPaths = filterOutWildcard(b.Capabilities.AllowedPaths)
+	b.Capabilities.AllowedCustomAgents = filterOutWildcard(b.Capabilities.AllowedCustomAgents)
+}
+
+func filterOutWildcard(in []string) []string {
+	if len(in) == 0 {
+		return in
+	}
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if strings.TrimSpace(v) == "*" {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
 }

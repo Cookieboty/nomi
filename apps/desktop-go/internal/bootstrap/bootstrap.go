@@ -196,8 +196,11 @@ func (a *bootstrapApp) bootTasksReady() bool {
 }
 
 func (a *bootstrapApp) maybeWakeTasks() {
-	if a.bootTasksReady() && a.b8 != nil && a.b8.Tasks != nil {
-		go a.b8.Tasks.Runtime.Tick()
+	if a.bootTasksReady() && a.b8 != nil {
+		if a.b8.Tasks != nil {
+			go a.b8.Tasks.Runtime.Tick()
+		}
+		a.b8.StartBots()
 	}
 }
 

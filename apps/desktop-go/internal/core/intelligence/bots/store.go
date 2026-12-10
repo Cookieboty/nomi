@@ -805,6 +805,9 @@ func scanInboxRow(scan func(dest ...any) error) (HITLInboxItem, error) {
 	_ = json.Unmarshal([]byte(provJSON), &item.Provenance)
 	_ = json.Unmarshal([]byte(diffJSON), &item.ImpactDiff)
 	_ = json.Unmarshal([]byte(allowedJSON), &item.AllowedActions)
+	if item.AllowedActions == nil {
+		item.AllowedActions = []string{}
+	}
 	if resJSON != "" {
 		var res HITLResolution
 		if json.Unmarshal([]byte(resJSON), &res) == nil {
@@ -929,6 +932,12 @@ func scanDLQRow(scan func(dest ...any) error) (DLQEntry, error) {
 	}
 	_ = json.Unmarshal([]byte(cpJSON), &e.Checkpoints)
 	_ = json.Unmarshal([]byte(ledgerJSON), &e.LedgerSnapshot)
+	if e.Checkpoints == nil {
+		e.Checkpoints = []StepCheckpoint{}
+	}
+	if e.LedgerSnapshot == nil {
+		e.LedgerSnapshot = []LedgerRecord{}
+	}
 	return e, nil
 }
 

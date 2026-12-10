@@ -1,8 +1,11 @@
 package bootstrap
 
 import (
+	"fmt"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
 	"strconv"
+	"strings"
 
 	"context"
 	"encoding/base64"
@@ -101,8 +104,9 @@ func (a *bootstrapApp) initDomains() {
 		Providers:    kbProviders(a.aiGateway),
 		Credentials:  kbCredentials(a.aiGateway),
 		ChatProvider: kbChatProvider(a.desktopSvc),
-		MemoryFacade: aiMemory(&a.aiFacade),
-		Confirm:      knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
+		MemoryFacade:   aiMemory(&a.aiFacade),
+		Confirm:        knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
+		DeferBotsStart: true,
 	})
 	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets())
 	a.addCleanup(closeContextMcp)
@@ -301,6 +305,7 @@ func (a *bootstrapApp) initDomains() {
 		},
 	})
 	a.chatFacadeRef.Store(chatFacade)
+	a.wireBotRunners(chatFacade)
 	// desktop.attachRuntime（工具结果接收者 / 摘要补全）+ prepareChat（会话工作区 + 外发检查）
 	a.desktopSvc.AttachRuntime(shellhandlers.DesktopRuntimeHooks(a.providerSvc, llmRegistry, a.gatewaySvc,
 		func(ctx context.Context, role string, msgs []blm.ChatMessage) (string, error) {
@@ -619,7 +624,139 @@ func (mcpLogger) Warn(m string, kv ...any)  { log.Println(append([]any{"[mcp] WA
 func (mcpLogger) Error(m string, kv ...any) { log.Println(append([]any{"[mcp] ERROR", m}, kv...)...) }
 
 // 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：2.0.4 密钥迁移完成前先等
-var secretGatedPrefixes = []string{"gateway.", "providers.", "ai.", "voice.", "tts.", "usage.", "harness.", "cli.", "cliAccount.", "delegate.", "local."}
+var secretGatedPrefixes = []string{"gateway.", "providers.", "ai.", "voice.", "tts.", "usage.", "harness.", "cli.", "cliAccount.", "delegate.", "local.", "bots.", "blackboards.", "connectors."}
+
+func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
+	if a.b8 == nil || chatFacade == nil {
+		return
+	}
+	usageCost := func(model string, u *blm.ChatUsage) bots.RunUsage {
+		if u == nil {
+			return bots.RunUsage{}
+		}
+		inTok := int64(u.PromptTokens)
+		outTok := int64(u.CompletionTokens)
+		totTok := int64(u.TotalTokens)
+		if totTok == 0 {
+			totTok = inTok + outTok
+		}
+		var cost float64
+		if s := usageSvcRef.Load(); s != nil && model != "" {
+			if c, ok := s.CostOfTokens(model, usage.CostInput{Input: float64(inTok), Output: float64(outTok)}); ok {
+				cost = c
+			}
+		}
+		return bots.RunUsage{
+			InputTokens:  inTok,
+			OutputTokens: outTok,
+			TotalTokens:  totTok,
+			CostUsd:      cost,
+		}
+	}
+	a.b8.SetBotRunners(
+		func(ctx context.Context, req bots.LLMRequest) (bots.LLMResponse, error) {
+			var msgs []blm.ChatMessage
+			if req.System != "" {
+				msgs = append(msgs, blm.ChatMessage{Role: "system", Content: req.System})
+			}
+			prompt := req.Prompt
+			if len(req.Schema) > 0 {
+				if sb, err := json.Marshal(req.Schema); err == nil {
+					prompt += "\n\nRespond ONLY with valid JSON matching schema:\n" + string(sb)
+				}
+			}
+			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
+			role := "chat"
+			opts := &facade.ChatStreamOptions{
+				Role:     &role,
+				Messages: msgs,
+				Quiet:    true,
+				Signal:   ctx.Done(),
+			}
+			if req.Model != "" {
+				m := req.Model
+				opts.Model = &m
+			}
+			resp, err := chatFacade.SendMessage(ctx, opts)
+			if err != nil {
+				return bots.LLMResponse{}, err
+			}
+			outVal := any(resp.Content)
+			if len(req.Schema) > 0 {
+				var parsed any
+				if json.Unmarshal([]byte(strings.TrimSpace(resp.Content)), &parsed) == nil {
+					outVal = parsed
+				}
+			}
+			return bots.LLMResponse{
+				Output: outVal,
+				Usage:  usageCost(resp.Model, resp.Usage),
+			}, nil
+		},
+		func(ctx context.Context, req bots.AgentRequest) (bots.AgentResponse, error) {
+			role := "agent-tools"
+			prompt := req.Brief
+			if req.Cwd != "" {
+				prompt = fmt.Sprintf("Working directory: %s\n\n%s", req.Cwd, req.Brief)
+			}
+			msgs := []blm.ChatMessage{{Role: "user", Content: prompt}}
+			resp, err := chatFacade.Agent(ctx, &facade.ChatStreamOptions{
+				Role:     &role,
+				Messages: msgs,
+				Tools:    req.Tools,
+				Quiet:    true,
+				Signal:   ctx.Done(),
+			})
+			if err != nil {
+				return bots.AgentResponse{}, err
+			}
+			return bots.AgentResponse{
+				Summary: resp.Content,
+				Usage:   usageCost(resp.Model, resp.Usage),
+			}, nil
+		},
+		func(ctx context.Context, hookID string, input any) (any, error) {
+			payload := map[string]string{}
+			if m, ok := input.(map[string]any); ok {
+				for k, v := range m {
+					payload[k] = fmt.Sprint(v)
+				}
+			}
+			trace := hooks.Fire(ctx, a.bundle.Hooks, hookID, payload)
+			return map[string]any{
+				"event":       trace.Event,
+				"blocked":     trace.Blocked,
+				"blockReason": trace.BlockReason,
+				"payload":     trace.Payload,
+			}, nil
+		},
+		func(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error) {
+			if a.toolRegistry == nil {
+				return bots.ConnectorResponse{}, fmt.Errorf("tool registry unavailable for %q", req.Action)
+			}
+			toolName, _ := req.Params["tool"].(string)
+			if toolName == "" {
+				toolName = strings.TrimPrefix(req.Action, "mcp.")
+			}
+			def, ok := a.toolRegistry.Get(toolName)
+			if !ok || def.Execute == nil {
+				return bots.ConnectorResponse{}, fmt.Errorf("mcp tool %q not found", toolName)
+			}
+			args := any(req.Params)
+			if nested, exists := req.Params["arguments"]; exists {
+				args = nested
+			}
+			out, err := def.Execute(ctx, args, tools.ExecContext{
+				ConversationID: "bot:" + req.BotID,
+				ReqID:          req.RunID,
+			})
+			if err != nil {
+				return bots.ConnectorResponse{}, err
+			}
+			return bots.ConnectorResponse{Output: out, Tainted: true}, nil
+		},
+	)
+}
 
 // firstWindowShown：任一窗口页面加载完（桌面角色被设置隐藏时是主窗口）就关闭
 func firstWindowShown() <-chan struct{} {

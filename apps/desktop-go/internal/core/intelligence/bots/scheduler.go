@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,10 +47,11 @@ type Scheduler struct {
 	serialBusy  map[string]bool
 	concSlots   map[string]chan struct{}
 	activeKeys  map[string]map[string]BotRun
-	batches     map[string]*batchState
-	reactives   map[string]*reactiveState
-	failures    map[string]int
-	cooldownEnd map[string]int64
+	batches       map[string]*batchState
+	reactives     map[string]*reactiveState
+	failures      map[string]int
+	cooldownEnd   map[string]int64
+	lastSchedFire map[string]int64
 }
 
 func NewScheduler(d SchedulerDeps) *Scheduler {
@@ -57,15 +59,16 @@ func NewScheduler(d SchedulerDeps) *Scheduler {
 		d.Now = func() int64 { return time.Now().UnixMilli() }
 	}
 	return &Scheduler{
-		d:           d,
-		serialQueue: map[string][]BotRun{},
-		serialBusy:  map[string]bool{},
-		concSlots:   map[string]chan struct{}{},
-		activeKeys:  map[string]map[string]BotRun{},
-		batches:     map[string]*batchState{},
-		reactives:   map[string]*reactiveState{},
-		failures:    map[string]int{},
-		cooldownEnd: map[string]int64{},
+		d:             d,
+		serialQueue:   map[string][]BotRun{},
+		serialBusy:    map[string]bool{},
+		concSlots:     map[string]chan struct{}{},
+		activeKeys:    map[string]map[string]BotRun{},
+		batches:       map[string]*batchState{},
+		reactives:     map[string]*reactiveState{},
+		failures:      map[string]int{},
+		cooldownEnd:   map[string]int64{},
+		lastSchedFire: map[string]int64{},
 	}
 }
 
@@ -81,7 +84,164 @@ func (s *Scheduler) Start(ctx context.Context) {
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	s.started = true
 	s.stopped = false
+	s.wg.Add(1)
+	loopCtx := s.ctx
 	s.mu.Unlock()
+	go s.scheduleLoop(loopCtx)
+}
+
+func (s *Scheduler) scheduleLoop(ctx context.Context) {
+	defer s.wg.Done()
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.EvalScheduleDue(s.d.Now())
+		}
+	}
+}
+
+// EvalScheduleDue checks all enabled bots with schedule triggers and enqueues due runs.
+func (s *Scheduler) EvalScheduleDue(nowMs int64) {
+	botsList, err := s.d.Store.ListBots()
+	if err != nil {
+		return
+	}
+	for _, bot := range botsList {
+		if !bot.Enabled {
+			continue
+		}
+		for _, tr := range bot.Triggers {
+			if !tr.Enabled || tr.Kind != "schedule" {
+				continue
+			}
+			intervalMs := parseScheduleIntervalMs(tr.Config)
+			if intervalMs <= 0 {
+				if matchesCronMinute(tr.Config, nowMs) {
+					key := bot.ID + ":" + tr.ID
+					curMin := nowMs / 60_000
+					s.mu.Lock()
+					prevMin := s.lastSchedFire[key]
+					if prevMin == curMin {
+						s.mu.Unlock()
+						continue
+					}
+					s.lastSchedFire[key] = curMin
+					s.mu.Unlock()
+					_, _ = s.Enqueue(TriggerEvent{
+						BotID:       bot.ID,
+						TriggerKind: "schedule",
+						Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
+					})
+				}
+				continue
+			}
+			key := bot.ID + ":" + tr.ID
+			s.mu.Lock()
+			prev := s.lastSchedFire[key]
+			if prev == 0 {
+				s.lastSchedFire[key] = nowMs
+				s.mu.Unlock()
+				continue
+			}
+			if nowMs-prev < intervalMs {
+				s.mu.Unlock()
+				continue
+			}
+			s.lastSchedFire[key] = nowMs
+			s.mu.Unlock()
+			_, _ = s.Enqueue(TriggerEvent{
+				BotID:       bot.ID,
+				TriggerKind: "schedule",
+				Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
+			})
+		}
+	}
+}
+
+func parseScheduleIntervalMs(cfg map[string]any) int64 {
+	if cfg == nil {
+		return 0
+	}
+	if ms, ok := configInt(cfg, "intervalMs"); ok && ms > 0 {
+		return int64(ms)
+	}
+	if mins, ok := configInt(cfg, "everyMinutes"); ok && mins > 0 {
+		return int64(mins) * 60_000
+	}
+	cronStr, _ := cfg["cron"].(string)
+	switch strings.TrimSpace(cronStr) {
+	case "@hourly":
+		return 60 * 60_000
+	case "@daily":
+		return 24 * 60 * 60_000
+	}
+	return 0
+}
+
+func matchesCronMinute(cfg map[string]any, nowMs int64) bool {
+	if cfg == nil {
+		return false
+	}
+	cronStr, _ := cfg["cron"].(string)
+	fields := strings.Fields(strings.TrimSpace(cronStr))
+	if len(fields) != 5 {
+		return false
+	}
+	tm := time.UnixMilli(nowMs)
+	return matchCronField(fields[0], tm.Minute()) && matchCronField(fields[1], tm.Hour())
+}
+
+func matchCronField(expr string, val int) bool {
+	if expr == "*" {
+		return true
+	}
+	if strings.HasPrefix(expr, "*/") {
+		if n, err := strconv.Atoi(strings.TrimPrefix(expr, "*/")); err == nil && n > 0 {
+			return val%n == 0
+		}
+		return false
+	}
+	n, err := strconv.Atoi(expr)
+	return err == nil && n == val
+}
+
+// RunExistingAsync dispatches an already-prepared BotRun (e.g. HITL resume, replayFromStep, boot recovery)
+// asynchronously on the Scheduler's lifecycle context with DLQ/circuit-breaker protection.
+func (s *Scheduler) RunExistingAsync(bot BotSpec, run BotRun, overrides map[string]*HITLResolution) {
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return
+	}
+	ctx := s.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+
+	go func() {
+		defer s.wg.Done()
+		if len(overrides) > 0 {
+			lastRun, err := s.d.Engine.executeRun(ctx, bot, run, overrides)
+			if err == nil {
+				s.mu.Lock()
+				s.failures[bot.ID] = 0
+				delete(s.cooldownEnd, bot.ID)
+				s.mu.Unlock()
+				return
+			}
+			if lastRun.Status != RunCancelled && !errors.Is(err, context.Canceled) {
+				s.quarantineToDLQ(bot, lastRun, err, 0)
+			}
+			return
+		}
+		s.runWithRetryAndDLQ(ctx, bot, run)
+	}()
 }
 
 func (s *Scheduler) Stop() {
@@ -658,7 +818,10 @@ func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run Bot
 	if lastRun.Status == RunCancelled || errors.Is(lastErr, context.Canceled) {
 		return
 	}
+	s.quarantineToDLQ(bot, lastRun, lastErr, attempts)
+}
 
+func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, attempts int) {
 	// Quarantine into DLQ with full checkpoints + ledger snapshot + taint provenance.
 	cps, _ := s.d.Store.ListCheckpoints(lastRun.ID)
 	ledgerSnap, _ := s.d.Store.QueryLedger(bot.ID, "", "", 0)

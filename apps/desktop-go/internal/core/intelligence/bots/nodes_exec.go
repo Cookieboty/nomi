@@ -346,6 +346,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	worktree, _ := cfg["worktree"].(bool)
 	var tools []string
 	if rawTools, ok := cfg["tools"].([]any); ok {
+		tools = make([]string, 0, len(rawTools))
 		for _, t := range rawTools {
 			ts := fmt.Sprint(t)
 			if len(nctx.Bot.Capabilities.AllowedTools) > 0 && !slices.Contains(nctx.Bot.Capabilities.AllowedTools, ts) {
@@ -353,6 +354,8 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 			}
 			tools = append(tools, ts)
 		}
+	} else if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
+		tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
 	}
 	resp, err := d.Agent(ctx, AgentRequest{
 		BotID:    nctx.Bot.ID,

@@ -323,3 +323,80 @@ func TestSchedulerConcurrentDedupeBatchAndReactive(t *testing.T) {
 		t.Fatalf("expected coalesced reactive value v3, got %s", rVal)
 	}
 }
+
+func TestEvalScheduleDueIntervalAndCron(t *testing.T) {
+	var fired atomic.Int32
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			fired.Add(1)
+			return "ok", nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-interval",
+		Name:    "Interval Bot",
+		Enabled: true,
+		Triggers: []TriggerSpec{
+			{ID: "tr-int", Kind: "schedule", Enabled: true, Config: map[string]any{"intervalMs": 60_000}},
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "tick", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot interval: %v", err)
+	}
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-cron",
+		Name:    "Cron Bot",
+		Enabled: true,
+		Triggers: []TriggerSpec{
+			{ID: "tr-cron", Kind: "schedule", Enabled: true, Config: map[string]any{"cron": "*/5 * * * *"}},
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "cron", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot cron: %v", err)
+	}
+
+	// Interval: first eval sets baseline, +30s skips, +60s fires.
+	base := time.Date(2026, 6, 1, 12, 3, 0, 0, time.UTC).UnixMilli()
+	svc.Scheduler.EvalScheduleDue(base)
+	svc.Scheduler.EvalScheduleDue(base + 30_000)
+	runs, _ := svc.ListRuns("bot-interval", 10)
+	if len(runs) != 0 {
+		t.Fatalf("expected 0 interval runs before 60s elapsed, got %d", len(runs))
+	}
+	svc.Scheduler.EvalScheduleDue(base + 60_000)
+	waitUntil(t, 2*time.Second, func() bool {
+		runs, _ := svc.ListRuns("bot-interval", 10)
+		return len(runs) == 1 && runs[0].Status == RunCompleted
+	})
+
+	// Cron */5 * * * *: minute 04 skips, minute 05 fires once.
+	m4 := time.Date(2026, 6, 1, 12, 4, 10, 0, time.UTC).UnixMilli()
+	svc.Scheduler.EvalScheduleDue(m4)
+	m5 := time.Date(2026, 6, 1, 12, 5, 10, 0, time.UTC).UnixMilli()
+	svc.Scheduler.EvalScheduleDue(m5)
+	svc.Scheduler.EvalScheduleDue(m5 + 5_000) // same minute must not double fire
+	waitUntil(t, 2*time.Second, func() bool {
+		runs, _ := svc.ListRuns("bot-cron", 10)
+		return len(runs) == 1 && runs[0].Status == RunCompleted
+	})
+}

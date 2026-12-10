@@ -2,7 +2,10 @@
 // DAG execution engine, actor scheduler, entity ledger, HITL inbox, and DLQ.
 package bots
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 const SchemaVersion = 1
 
@@ -339,16 +342,34 @@ type RunDetail struct {
 	Checkpoints []StepCheckpoint `json:"checkpoints"`
 }
 
-// NormalizeDefaults fills zero-valued policy fields with safe M1 defaults.
+// NormalizeDefaults fills zero-valued policy fields with safe M1 defaults and guarantees non-nil slices.
 func (b *BotSpec) NormalizeDefaults() {
+	if strings.TrimSpace(b.Name) == "" {
+		b.Name = nonEmpty(b.ID, "Untitled Bot")
+	}
 	if b.Version <= 0 {
 		b.Version = SchemaVersion
 	}
 	if b.Source == "" {
 		b.Source = "user"
 	}
+	if b.Triggers == nil {
+		b.Triggers = []TriggerSpec{}
+	}
 	if b.Playbook.SchemaVersion <= 0 {
 		b.Playbook.SchemaVersion = SchemaVersion
+	}
+	if b.Playbook.Nodes == nil {
+		b.Playbook.Nodes = []DAGNode{}
+	}
+	if b.Playbook.Edges == nil {
+		b.Playbook.Edges = []DAGEdge{}
+	}
+	if b.Capabilities.Connections == nil {
+		b.Capabilities.Connections = []ConnectionGrant{}
+	}
+	if b.Capabilities.SafeOutputs == nil {
+		b.Capabilities.SafeOutputs = []SafeOutputRule{}
 	}
 	if b.SchedulePolicy.Mode == "" {
 		b.SchedulePolicy.Mode = ScheduleSerial

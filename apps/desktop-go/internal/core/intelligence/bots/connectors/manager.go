@@ -38,11 +38,12 @@ type Manager struct {
 	Webhook *WebhookServer
 	d       ManagerDeps
 
-	mu      sync.Mutex
-	started bool
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	mu            sync.Mutex
+	started       bool
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	pluginPresets []ConnectorCreateInput
 }
 
 func NewManager(d ManagerDeps) (*Manager, error) {
@@ -89,6 +90,24 @@ func (m *Manager) SetTunnelBaseURL(raw string) (WebhookRouteStatus, error) {
 	st := m.Webhook.Status()
 	m.emit("connectors.changed", st)
 	return st, nil
+}
+
+func (m *Manager) SetMCPExecute(fn func(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error)) {
+	m.mu.Lock()
+	m.d.MCPExecute = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) SetPluginPresets(presets []ConnectorCreateInput) {
+	m.mu.Lock()
+	m.pluginPresets = append([]ConnectorCreateInput(nil), presets...)
+	m.mu.Unlock()
+}
+
+func (m *Manager) PluginPresets() []ConnectorCreateInput {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]ConnectorCreateInput(nil), m.pluginPresets...)
 }
 
 func (m *Manager) Start(ctx context.Context) error {
@@ -434,8 +453,11 @@ func isMutatingConnectorAction(action string) bool {
 // enforcing ExternalJournal idempotency (intent -> done/failed) for mutating calls.
 func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error) {
 	lowerAction := strings.ToLower(strings.TrimSpace(req.Action))
-	if strings.HasPrefix(lowerAction, "mcp.") && m.d.MCPExecute != nil {
-		return m.d.MCPExecute(ctx, req)
+	m.mu.Lock()
+	mcpExec := m.d.MCPExecute
+	m.mu.Unlock()
+	if strings.HasPrefix(lowerAction, "mcp.") && mcpExec != nil {
+		return mcpExec(ctx, req)
 	}
 	cfg, sec, _, err := m.Store.GetWithSecrets(req.ConnectionID)
 	if err != nil {
