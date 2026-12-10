@@ -30,8 +30,8 @@
 - macOS (Intel): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22.dmg
 - Linux (AppImage): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22.AppImage
 - Linux (Debian/Ubuntu .deb): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/nomi_2.5.22_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v2.5.21/Nomi-2.5.21-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v2.5.21/Nomi-2.5.21-ios-unsigned.ipa
+- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22-android-arm64.apk
+- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](https://withnomi.app/docs.html) / [Docs Home (ZH)](https://withnomi.app/zh/docs.html)
