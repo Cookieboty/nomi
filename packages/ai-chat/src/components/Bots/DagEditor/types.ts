@@ -429,6 +429,10 @@ export const NODE_CATALOG: NodeCatalogEntry[] = [
   },
 ];
 
+export type BotDLQEntry = DLQEntry;
+export type BotHITLInboxItem = HITLInboxItem;
+export type BotLedgerRecord = LedgerRecord;
+
 export function nodeCategoryOf(type: string): NodeCategory {
   return NODE_CATALOG.find((c) => c.type === type)?.category ?? 'intelligence';
 }

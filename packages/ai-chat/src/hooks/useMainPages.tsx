@@ -5,12 +5,13 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 
 import { useAssetLibraryHost } from '../components/AssetLibrary';
+import { useBotsHost } from '../components/Bots';
 import { useFleetHost } from '../components/Fleet';
 import { usePluginPagesHost } from '../components/PluginPages';
 import type { SubagentPaneActions } from '../components/SubagentPane';
 import { useTasksHost } from '../components/Tasks';
 
-export type MainPage = 'tasks' | 'assets' | 'fleet' | `plugin:${string}`;
+export type MainPage = 'tasks' | 'assets' | 'fleet' | 'bots' | `plugin:${string}`;
 
 export function useMainPages(
   onOpenSchedule: () => void,
@@ -23,37 +24,51 @@ export function useMainPages(
   const tasks = useTasksHost(true, onOpenSchedule, paneActions);
   // Agent 看板：导航栏一项 + 标题栏负载指示（docs/development/agent-board.md）
   const fleet = useFleetHost(true, tasks.summary);
+  // 持久 Bot 工作台
+  const bots = useBotsHost(true);
   // 插件一级主视图（docs/design/plugin-system.md §4.2 workbench.page）
   const plugins = usePluginPagesHost(true);
   const closeAssets = assets.close;
   const closeTasks = tasks.close;
   const closeFleet = fleet.close;
+  const closeBots = bots.close;
   const closePlugins = plugins.close;
 
   useEffect(() => {
     if (!tasks.chatHidden) return;
     closeAssets();
     closeFleet();
+    closeBots();
     closePlugins();
-  }, [tasks.chatHidden, closeAssets, closeFleet, closePlugins]);
+  }, [tasks.chatHidden, closeAssets, closeFleet, closeBots, closePlugins]);
   useEffect(() => {
     if (!assets.chatHidden) return;
     closeTasks();
     closeFleet();
+    closeBots();
     closePlugins();
-  }, [assets.chatHidden, closeTasks, closeFleet, closePlugins]);
+  }, [assets.chatHidden, closeTasks, closeFleet, closeBots, closePlugins]);
   useEffect(() => {
     if (!fleet.chatHidden) return;
     closeTasks();
     closeAssets();
+    closeBots();
     closePlugins();
-  }, [fleet.chatHidden, closeTasks, closeAssets, closePlugins]);
+  }, [fleet.chatHidden, closeTasks, closeAssets, closeBots, closePlugins]);
+  useEffect(() => {
+    if (!bots.chatHidden) return;
+    closeTasks();
+    closeAssets();
+    closeFleet();
+    closePlugins();
+  }, [bots.chatHidden, closeTasks, closeAssets, closeFleet, closePlugins]);
   useEffect(() => {
     if (!plugins.chatHidden) return;
     closeTasks();
     closeAssets();
     closeFleet();
-  }, [plugins.chatHidden, closeTasks, closeAssets, closeFleet]);
+    closeBots();
+  }, [plugins.chatHidden, closeTasks, closeAssets, closeFleet, closeBots]);
 
   const openPage: MainPage | null = tasks.chatHidden
     ? 'tasks'
@@ -61,23 +76,27 @@ export function useMainPages(
       ? 'assets'
       : fleet.chatHidden
         ? 'fleet'
-        : plugins.chatHidden && plugins.openKey
-          ? `plugin:${plugins.openKey}`
-          : null;
+        : bots.chatHidden
+          ? 'bots'
+          : plugins.chatHidden && plugins.openKey
+            ? `plugin:${plugins.openKey}`
+            : null;
 
   // 侧栏是 React.memo：入口元素记住，流式生成时根组件重渲染不带着侧栏重渲染
   const tasksNav = tasks.nav;
   const assetNav = assets.nav;
   const fleetNav = fleet.nav;
+  const botsNav = bots.nav;
   const pluginNav = plugins.nav;
   const topNav = useMemo(() => {
     const nav = (item: React.ReactElement<{ active: boolean }> | null) =>
       item && React.cloneElement(item, { active: !inactive && item.props.active });
     const hasPlugin = !!pluginNav;
-    return assetNav || tasksNav || fleetNav || hasPlugin ? (
+    return assetNav || tasksNav || fleetNav || botsNav || hasPlugin ? (
       <div className="side-top-nav" onClickCapture={onNavigate}>
         {nav(tasksNav)}
         {nav(fleetNav)}
+        {nav(botsNav)}
         {nav(assetNav)}
         {pluginNav &&
           React.Children.map(pluginNav.props.children, (child) => {
@@ -88,21 +107,23 @@ export function useMainPages(
           })}
       </div>
     ) : null;
-  }, [tasksNav, assetNav, fleetNav, pluginNav, inactive, onNavigate]);
+  }, [tasksNav, assetNav, fleetNav, botsNav, pluginNav, inactive, onNavigate]);
 
   // 侧栏里点会话 / 新建 / 打开历史：关掉整页，直接回到对话
   const leave = useCallback(() => {
     closeAssets();
     closeTasks();
     closeFleet();
+    closeBots();
     closePlugins();
-  }, [closeAssets, closeTasks, closeFleet, closePlugins]);
+  }, [closeAssets, closeTasks, closeFleet, closeBots, closePlugins]);
 
   const pages = (
     <>
       {assets.page}
       {tasks.page}
       {fleet.page}
+      {bots.page}
       {plugins.page}
     </>
   );
@@ -113,6 +134,10 @@ export function useMainPages(
   const openFleet = useCallback(() => {
     fleetShow();
   }, [fleetShow]);
+  const botsShow = bots.show;
+  const openBots = useCallback(() => {
+    botsShow();
+  }, [botsShow]);
   const quickNav = useMemo(
     () => ({
       openPage,
@@ -120,8 +145,10 @@ export function useMainPages(
       tasksRunning: tasksSummary.running,
       agentsNeedsYou: fleetSummary.needsYou,
       agentsRunning: fleetSummary.running,
+      botsInboxCount: bots.inboxCount,
       onOpenTasks: tasksSummary.show,
       onOpenFleet: openFleet,
+      onOpenBots: openBots,
     }),
     [
       openPage,
@@ -130,7 +157,9 @@ export function useMainPages(
       tasksSummary.show,
       fleetSummary.needsYou,
       fleetSummary.running,
+      bots.inboxCount,
       openFleet,
+      openBots,
     ],
   );
 

@@ -316,6 +316,7 @@ const PAGE_TITLE = {
   tasks: 'ui.providers-schedule.tasks',
   assets: 'ui.media.asset-library',
   fleet: 'ui.cli-monitor.fleet-board',
+  bots: 'ui.bots.nav-title',
 } as const;
 
 export const TitleBarTitle: React.FC<{
@@ -332,7 +333,7 @@ export const TitleBarTitle: React.FC<{
       </span>
     );
   }
-  if (page === 'tasks' || page === 'assets' || page === 'fleet') {
+  if (page === 'tasks' || page === 'assets' || page === 'fleet' || page === 'bots') {
     return (
       <span className="app-titlebar-session" data-testid="titlebar-page">
         {t(PAGE_TITLE[page])}

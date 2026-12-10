@@ -118,13 +118,15 @@ interface SidebarProps {
   onOpenInFocus?: (sessionKey: string | null) => void;
   /** 侧栏顶部一级工作台入口（任务 & Agents 直达） */
   quickNav?: {
-    openPage: 'tasks' | 'assets' | 'fleet' | `plugin:${string}` | null;
+    openPage: 'tasks' | 'assets' | 'fleet' | 'bots' | `plugin:${string}` | null;
     tasksNeedsYou: number;
     tasksRunning: number;
     agentsNeedsYou: number;
     agentsRunning: number;
+    botsInboxCount?: number;
     onOpenTasks: () => void;
     onOpenFleet: () => void;
+    onOpenBots?: () => void;
   };
 }
 
@@ -811,6 +813,26 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                   <span className={quickStyles.quickBadgeCount}>{quickNav.agentsRunning}</span>
                 ) : null}
               </button>
+              {quickNav.onOpenBots && (
+                <button
+                  type="button"
+                  className={quickStyles.quickCard}
+                  aria-current={quickNav.openPage === 'bots' ? 'page' : undefined}
+                  onClick={() => {
+                    if (quickNav.openPage === 'bots') onLeavePage?.();
+                    else quickNav.onOpenBots?.();
+                  }}
+                  data-testid="sidebar-quick-bots"
+                >
+                  <span className={quickStyles.quickCardIcon} aria-hidden="true">
+                    <SIDEBAR_ICONS.bots size={14} />
+                  </span>
+                  <span className={quickStyles.quickCardLabel}>{t('ui.bots.nav-title')}</span>
+                  {(quickNav.botsInboxCount ?? 0) > 0 && (
+                    <span className={quickStyles.quickBadgeAlert}>{quickNav.botsInboxCount}</span>
+                  )}
+                </button>
+              )}
             </div>
           )}
 

@@ -2,6 +2,7 @@ import {
   IconClockHour8,
   IconDots as Ellipsis,
   IconPhotoSquareRounded,
+  IconRobot,
   IconSubtask,
   IconSmartHome,
   IconEdit as PenLine,
@@ -12,6 +13,7 @@ import {
 export const SIDEBAR_ICONS = {
   chats: IconSmartHome,
   tasks: IconClockHour8,
+  bots: IconRobot,
   agents: IconSubtask,
   assets: IconPhotoSquareRounded,
   settings: IconSettings,
