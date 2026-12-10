@@ -174,8 +174,10 @@ func initStoreSchema(db *sql.DB) error {
 			return fmt.Errorf("init bots schema: %w", err)
 		}
 	}
-	_, err := db.Exec(`INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', ?)`, strconv.Itoa(SchemaVersion))
-	return err
+	if _, err := db.Exec(`INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', ?)`, strconv.Itoa(SchemaVersion)); err != nil {
+		return err
+	}
+	return initBlackboardSchema(db)
 }
 
 func (s *Store) Close() error {

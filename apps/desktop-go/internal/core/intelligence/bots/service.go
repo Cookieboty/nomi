@@ -22,10 +22,12 @@ type ServiceDeps struct {
 // Service is the facade exposing durable Bot management, DAG validation,
 // scheduled execution, entity ledgers, HITL approvals, and DLQ operations.
 type Service struct {
-	Store     *Store
-	Engine    *Engine
-	Scheduler *Scheduler
-	d         ServiceDeps
+	Store       *Store
+	Blackboards *BlackboardService
+	EventBus    *EventBus
+	Engine      *Engine
+	Scheduler   *Scheduler
+	d           ServiceDeps
 }
 
 func NewService(d ServiceDeps) (*Service, error) {
@@ -33,12 +35,17 @@ func NewService(d ServiceDeps) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	bb := NewBlackboardService(store, d.Emit)
+	bbRunner := d.Blackboard
+	if bbRunner == nil {
+		bbRunner = bb.ExecuteNodeOp
+	}
 	engine := NewEngine(EngineDeps{
 		Store:      store,
 		LLM:        d.LLM,
 		Agent:      d.Agent,
 		Connector:  d.Connector,
-		Blackboard: d.Blackboard,
+		Blackboard: bbRunner,
 		EventBus:   d.EventBus,
 		Hook:       d.Hook,
 		Emit:       d.Emit,
@@ -50,11 +57,19 @@ func NewService(d ServiceDeps) (*Service, error) {
 		Emit:   d.Emit,
 		Now:    d.Now,
 	})
+	eb := NewEventBus(store, sched, d.Emit)
+	if engine.d.EventBus == nil {
+		engine.d.EventBus = eb.Emit
+	}
+	bb.OnEvent(eb.HandleBlackboardEvent)
+
 	return &Service{
-		Store:     store,
-		Engine:    engine,
-		Scheduler: sched,
-		d:         d,
+		Store:       store,
+		Blackboards: bb,
+		EventBus:    eb,
+		Engine:      engine,
+		Scheduler:   sched,
+		d:           d,
 	}, nil
 }
 
