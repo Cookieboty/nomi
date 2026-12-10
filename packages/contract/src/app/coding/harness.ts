@@ -290,6 +290,14 @@ export const harnessSessionProcedures = {
     input: z.object({ defaultPath: z.string().optional() }),
     output: z.string().nullable(),
   },
+  /** 原生多选文件夹选择器（附加项目目录用）；取消返回空数组 */
+  'harness.pickDirs': {
+    kind: 'mutation',
+    dangerous: true,
+    surfaces: ['chat'],
+    input: z.object({ defaultPath: z.string().max(4096).optional() }),
+    output: z.array(z.string()),
+  },
   'harness.recentCwds': {
     kind: 'query',
     surfaces: ['chat'],

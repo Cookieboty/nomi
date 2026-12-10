@@ -36,6 +36,7 @@ type Logger interface {
 // Ports = HarnessPorts（dialogs.pickDirectory / windows.anyFocused）。PickDirectory 取消返回 nil。
 type Ports interface {
 	PickDirectory(title string, createDirectory bool, defaultPath string) *string
+	PickDirectories(title string, createDirectory bool, defaultPath string) []string
 	AnyFocused() bool
 }
 
@@ -731,6 +732,15 @@ func anyStrings(xs []string) []any {
 // PickDirectory = pickDirectory(defaultPath?)（nil = 取消）。
 func (o *Orchestrator) PickDirectory(defaultPath string) *string {
 	return o.showDirectoryPicker(defaultPath)
+}
+
+// PickDirectories = 多选文件夹选择器（取消返回空切片）。
+func (o *Orchestrator) PickDirectories(defaultPath string) []string {
+	dirs := o.d.Ports.PickDirectories(i18n.T("electron.common.choose-coding-assistant-working-directory"), true, defaultPath)
+	if dirs == nil {
+		return []string{}
+	}
+	return dirs
 }
 
 func (o *Orchestrator) showDirectoryPicker(defaultPath string) *string {

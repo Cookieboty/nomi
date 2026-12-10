@@ -518,8 +518,10 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 	}
 	// Capture the old online state before invalidation turns live off. A disabled
 	// server must stay offline even when another connection field changed.
-	reconnect := prev != nil && e.Enabled && s.live[e.ID].Status == "connected"
+	wasConnected := prev != nil && s.live[e.ID].Status == "connected"
 	invalidate := prev != nil && (prev.Transport != e.Transport || prev.URL != e.URL || prev.OAuthClientID != e.OAuthClientID || !reflect.DeepEqual(prev.Headers, e.Headers) || prev.Command != e.Command || !reflect.DeepEqual(prev.Args, e.Args) || !reflect.DeepEqual(prev.Env, e.Env))
+	reconnect := invalidate && e.Enabled && wasConnected
+	rewrapInPlace := !invalidate && e.Enabled && wasConnected
 	var closing chan struct{}
 	var runtime McpRuntime
 	if invalidate {
@@ -540,6 +542,9 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 		}
 	} else {
 		s.servers = append(s.servers, &ne)
+	}
+	if rewrapInPlace {
+		s.rewrapToolsLocked(&ne)
 	}
 	s.saveServers()
 	s.audit("mcp_server_save", deps.O("id", e.ID, "transport", e.Transport, "trust", e.Trust), "user", "ok", "settings", 0)
@@ -565,6 +570,54 @@ func (s *Service) Upsert(ctx context.Context, raw map[string]any) (McpServerEntr
 		go func() { _, _ = s.connectOperation(reconnectOp.ctx, e.ID, reconnectOp) }()
 	}
 	return MaskServer(e), nil
+}
+
+func (s *Service) rewrapToolsLocked(e *McpServerEntry) {
+	if s.registry == nil || e == nil {
+		return
+	}
+	for _, t := range s.live[e.ID].Tools {
+		if def, ok := s.rawTools[t.Name]; ok {
+			s.registry.Register(s.withConfirm(def, e.ID, e.Name, e.Trust, e.Transport == "stdio"))
+		}
+	}
+}
+
+// SetTrustBatch 批量修改多个用户配置 MCP 服务器的调用确认策略；已连接的服务器仅原地重包工具，不重连。
+func (s *Service) SetTrustBatch(ids []string, trust string) (int, error) {
+	if trust != "ask" && trust != "read-auto" && trust != "auto" {
+		return 0, errors.New("invalid trust mode")
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			want[trimmed] = true
+		}
+	}
+	s.mu.Lock()
+	updated := 0
+	for _, srv := range s.servers {
+		if srv == nil || !want[srv.ID] {
+			continue
+		}
+		if srv.Trust != trust {
+			srv.Trust = trust
+			if srv.Enabled && s.live[srv.ID].Status == "connected" {
+				s.rewrapToolsLocked(srv)
+			}
+		}
+		updated++
+	}
+	if updated > 0 {
+		s.saveServers()
+		s.audit("mcp_set_trust_batch", deps.O("count", updated, "trust", trust), "user", "ok", "settings", 0)
+		s.changed()
+	}
+	s.mu.Unlock()
+	return updated, nil
 }
 
 func (s *Service) Remove(ctx context.Context, id string) bool {
