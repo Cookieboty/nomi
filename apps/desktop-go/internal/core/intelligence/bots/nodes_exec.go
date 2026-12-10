@@ -2,10 +2,12 @@ package bots
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -67,9 +69,10 @@ type BlackboardRequest struct {
 	RunID       string `json:"runId"`
 	CausationID string `json:"causationId,omitempty"`
 	HopCount    int    `json:"hopCount"`
+	MaxHops     int    `json:"maxHops,omitempty"`
 	Tainted     bool   `json:"tainted"`
 	BoardID     string `json:"boardId"`
-	Op          string `json:"op"` // read | write | claim | release | query
+	Op          string `json:"op"` // read | write | claim | renew | release | query
 	Key         string `json:"key,omitempty"`
 	Kind        string `json:"kind,omitempty"`
 	Value       any    `json:"value,omitempty"`
@@ -431,6 +434,7 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 		switch nctx.ResumeResolution.Action {
 		case HITLActionRejectWithFeedback:
 			return NodeExecResult{
+				SelectedPorts: []string{"rejected"},
 				Output: map[string]any{
 					"executed": false,
 					"rejected": true,
@@ -474,6 +478,9 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 
 	switch op {
 	case "get":
+		if strings.TrimSpace(entityKey) == "" {
+			return NodeExecResult{}, fmt.Errorf("ledger_op get requires non-empty entityKey")
+		}
 		rec, err := store.GetLedger(nctx.Bot.ID, entityKey)
 		if err != nil {
 			return NodeExecResult{}, err
@@ -489,14 +496,20 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		}
 		return NodeExecResult{Output: map[string]any{"records": recs, "count": len(recs)}}, nil
 	case "upsert":
+		if strings.TrimSpace(entityKey) == "" {
+			return NodeExecResult{}, fmt.Errorf("ledger_op upsert requires non-empty entityKey")
+		}
 		statusTpl, _ := configString(cfg, "status")
 		titleTpl, _ := configString(cfg, "title")
 		data, _ := RenderAny(cfg["data"], nctx.Env).(map[string]any)
 		var tags []string
-		if rawTags, ok := RenderAny(cfg["tags"], nctx.Env).([]any); ok {
+		switch rawTags := RenderAny(cfg["tags"], nctx.Env).(type) {
+		case []any:
 			for _, t := range rawTags {
 				tags = append(tags, fmt.Sprint(t))
 			}
+		case []string:
+			tags = append(tags, rawTags...)
 		}
 		rec, err := store.UpsertLedger(LedgerRecord{
 			BotID:     nctx.Bot.ID,
@@ -512,6 +525,9 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		}
 		return NodeExecResult{Output: rec}, nil
 	case "delete":
+		if strings.TrimSpace(entityKey) == "" {
+			return NodeExecResult{}, fmt.Errorf("ledger_op delete requires non-empty entityKey")
+		}
 		if err := store.DeleteLedger(nctx.Bot.ID, entityKey); err != nil {
 			return NodeExecResult{}, err
 		}
@@ -528,16 +544,10 @@ func execParallelMap(ctx context.Context, d NodeExecutorDeps, nctx NodeExecConte
 	if !ok {
 		return NodeExecResult{}, fmt.Errorf("parallel_map itemsExpr %q not found", itemsExpr)
 	}
+	rawItems = normalizeJSONValue(rawItems)
 	items, ok := rawItems.([]any)
 	if !ok {
-		if strSlice, ok2 := rawItems.([]string); ok2 {
-			items = make([]any, len(strSlice))
-			for i, s := range strSlice {
-				items[i] = s
-			}
-		} else {
-			return NodeExecResult{}, fmt.Errorf("parallel_map itemsExpr %q is not a slice", itemsExpr)
-		}
+		return NodeExecResult{}, fmt.Errorf("parallel_map itemsExpr %q is not a slice", itemsExpr)
 	}
 	if len(items) == 0 {
 		return NodeExecResult{
@@ -549,6 +559,9 @@ func execParallelMap(ctx context.Context, d NodeExecutorDeps, nctx NodeExecConte
 	maxConc, ok := configInt(cfg, "maxConcurrency")
 	if !ok || maxConc <= 0 {
 		maxConc = 3
+	}
+	if maxConc > len(items) {
+		maxConc = len(items)
 	}
 	subType, _ := configString(cfg, "subNodeType")
 	if subType == "" {
@@ -564,59 +577,65 @@ func execParallelMap(ctx context.Context, d NodeExecutorDeps, nctx NodeExecConte
 	var taintedAny bool
 	var firstErr error
 	var mu sync.Mutex
-	sem := make(chan struct{}, maxConc)
-	var wg sync.WaitGroup
+	subCtx, subCancel := context.WithCancel(ctx)
+	defer subCancel()
 
-	for idx, item := range items {
+	jobs := make(chan int, len(items))
+	for i := range items {
+		jobs <- i
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	for w := 0; w < maxConc; w++ {
 		wg.Add(1)
-		go func(i int, it any) {
+		go func() {
 			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
+			for i := range jobs {
+				if subCtx.Err() != nil {
+					return
+				}
+				childEnv := make(map[string]any, len(nctx.Env)+2)
+				maps.Copy(childEnv, nctx.Env)
+				childEnv["item"] = items[i]
+				childEnv["index"] = i
+
+				subNode := DAGNode{
+					ID:     fmt.Sprintf("%s[%d]", nctx.Node.ID, i),
+					Type:   subType,
+					Label:  nctx.Node.Label,
+					Config: subCfg,
+				}
+				res, err := executeNode(subCtx, d, NodeExecContext{
+					Bot:              nctx.Bot,
+					Run:              nctx.Run,
+					Node:             subNode,
+					Env:              childEnv,
+					ResumeResolution: nctx.ResumeResolution,
+				})
 				mu.Lock()
-				if firstErr == nil {
-					firstErr = ctx.Err()
+				if err != nil {
+					if firstErr == nil {
+						firstErr = err
+						var pauseErr *PauseForHITL
+						if !errors.As(err, &pauseErr) {
+							subCancel()
+						}
+					}
+					mu.Unlock()
+					return
+				}
+				results[i] = res.Output
+				totalUsage.InputTokens += res.Usage.InputTokens
+				totalUsage.OutputTokens += res.Usage.OutputTokens
+				totalUsage.TotalTokens += res.Usage.TotalTokens
+				totalUsage.CostUsd += res.Usage.CostUsd
+				if res.Tainted {
+					taintedAny = true
 				}
 				mu.Unlock()
-				return
 			}
-
-			childEnv := make(map[string]any, len(nctx.Env)+2)
-			maps.Copy(childEnv, nctx.Env)
-			childEnv["item"] = it
-			childEnv["index"] = i
-
-			subNode := DAGNode{
-				ID:     fmt.Sprintf("%s[%d]", nctx.Node.ID, i),
-				Type:   subType,
-				Label:  nctx.Node.Label,
-				Config: subCfg,
-			}
-			res, err := executeNode(ctx, d, NodeExecContext{
-				Bot:  nctx.Bot,
-				Run:  nctx.Run,
-				Node: subNode,
-				Env:  childEnv,
-			})
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				if firstErr == nil {
-					firstErr = err
-				}
-				return
-			}
-			results[i] = res.Output
-			totalUsage.InputTokens += res.Usage.InputTokens
-			totalUsage.OutputTokens += res.Usage.OutputTokens
-			totalUsage.TotalTokens += res.Usage.TotalTokens
-			totalUsage.CostUsd += res.Usage.CostUsd
-			if res.Tainted {
-				taintedAny = true
-			}
-		}(idx, item)
+		}()
 	}
 	wg.Wait()
 	if firstErr != nil {
@@ -636,6 +655,9 @@ func execEvaluatorLoop(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCon
 	if maxIter <= 0 || maxIter > 10 {
 		return NodeExecResult{}, fmt.Errorf("invalid evaluator_loop maxIterations %d", maxIter)
 	}
+	if nctx.Bot.Budget.MaxLoopIterations > 0 && maxIter > nctx.Bot.Budget.MaxLoopIterations {
+		maxIter = nctx.Bot.Budget.MaxLoopIterations
+	}
 	genCfg, _ := cfg["generator"].(map[string]any)
 	if genCfg == nil {
 		genCfg = map[string]any{}
@@ -653,6 +675,9 @@ func execEvaluatorLoop(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCon
 	for iter := 1; iter <= maxIter; iter++ {
 		if ctx.Err() != nil {
 			return NodeExecResult{}, ctx.Err()
+		}
+		if nctx.Bot.Budget.MaxTokensPerRun > 0 && nctx.Run.Usage.TotalTokens+totalUsage.TotalTokens > nctx.Bot.Budget.MaxTokensPerRun {
+			return NodeExecResult{}, fmt.Errorf("%w: evaluator loop token budget exceeded", ErrBudgetExceeded)
 		}
 		loopEnv := make(map[string]any, len(nctx.Env)+1)
 		maps.Copy(loopEnv, nctx.Env)
@@ -799,15 +824,24 @@ func execBlackboardOp(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCont
 	kind, _ := configString(cfg, "kind")
 	prefixTpl, _ := configString(cfg, "prefix")
 	ttl, _ := configInt(cfg, "ttlMs")
+	onConflict, _ := configString(cfg, "onConflict")
 	var expectedVer *int
 	if ev, ok := configInt(cfg, "expectedVersion"); ok {
 		expectedVer = &ev
+	} else if evTpl, ok := configString(cfg, "expectedVersion"); ok && strings.TrimSpace(evTpl) != "" {
+		resolved := strings.TrimSpace(EvalTemplate(evTpl, nctx.Env))
+		if resolved != "" {
+			if parsed, perr := strconv.Atoi(resolved); perr == nil {
+				expectedVer = &parsed
+			}
+		}
 	}
-	resp, err := d.Blackboard(ctx, BlackboardRequest{
+	bbReq := BlackboardRequest{
 		BotID:       nctx.Bot.ID,
 		RunID:       nctx.Run.ID,
 		CausationID: nctx.Run.CausationID,
 		HopCount:    nctx.Run.HopCount,
+		MaxHops:     nctx.Bot.Budget.MaxHops,
 		Tainted:     nctx.Run.TaintedFromExternal,
 		BoardID:     EvalTemplate(boardID, nctx.Env),
 		Op:          op,
@@ -817,7 +851,12 @@ func execBlackboardOp(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCont
 		TTLMs:       int64(ttl),
 		Prefix:      EvalTemplate(prefixTpl, nctx.Env),
 		ExpectedVer: expectedVer,
-	})
+	}
+	resp, err := d.Blackboard(ctx, bbReq)
+	if err != nil && errors.Is(err, ErrVersionConflict) && onConflict == "overwrite" && expectedVer != nil {
+		bbReq.ExpectedVer = nil
+		resp, err = d.Blackboard(ctx, bbReq)
+	}
 	if err != nil {
 		return NodeExecResult{}, err
 	}

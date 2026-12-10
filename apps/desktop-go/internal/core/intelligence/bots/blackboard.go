@@ -37,7 +37,10 @@ func (b *BlackboardService) notify(ev BlackboardEvent) {
 	b.mu.RUnlock()
 	for _, fn := range fns {
 		if fn != nil {
-			fn(ev)
+			func() {
+				defer func() { _ = recover() }()
+				fn(ev)
+			}()
 		}
 	}
 }
@@ -202,6 +205,9 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 		}
 		causation := nonEmpty(req.CausationID, req.RunID)
 		nextHop := req.HopCount + 1
+		if req.MaxHops > 0 && nextHop > req.MaxHops {
+			return BlackboardResponse{}, fmt.Errorf("%w: blackboard write hopCount %d > maxHops %d", ErrLoopLimitExceeded, nextHop, req.MaxHops)
+		}
 		saved, isCreated, err := b.store.PutBlackboardEntryWithLease(BlackboardEntry{
 			BoardID:     req.BoardID,
 			Key:         req.Key,
@@ -241,6 +247,23 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
 		}
 		lease, err := b.store.ClaimBlackboardLease(req.BoardID, req.Key, req.BotID, req.RunID, req.TTLMs)
+		if err != nil {
+			return BlackboardResponse{}, err
+		}
+		return BlackboardResponse{Output: lease}, nil
+
+	case "renew":
+		if !canAccess(board.ACL.Writers, req.BotID) {
+			return BlackboardResponse{}, fmt.Errorf("%w: bot %s cannot renew lease on board %s", ErrACLDenied, req.BotID, req.BoardID)
+		}
+		if strings.TrimSpace(req.Key) == "" {
+			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
+		}
+		token := ""
+		if m, ok := req.Value.(map[string]any); ok {
+			token, _ = m["token"].(string)
+		}
+		lease, err := b.store.RenewBlackboardLease(req.BoardID, req.Key, token, req.TTLMs)
 		if err != nil {
 			return BlackboardResponse{}, err
 		}

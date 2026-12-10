@@ -26,14 +26,44 @@ type EngineDeps struct {
 // Engine executes BotRun DAGs with per-step SQLite checkpoints, parallel branches,
 // branch pruning, durable HITL pauses, and step-level replay.
 type Engine struct {
-	d EngineDeps
+	d          EngineDeps
+	cancelMu   sync.Mutex
+	runCancels map[string]context.CancelFunc
 }
 
 func NewEngine(d EngineDeps) *Engine {
 	if d.Now == nil {
 		d.Now = func() int64 { return time.Now().UnixMilli() }
 	}
-	return &Engine{d: d}
+	return &Engine{
+		d:          d,
+		runCancels: map[string]context.CancelFunc{},
+	}
+}
+
+func (e *Engine) registerCancel(runID string, fn context.CancelFunc) {
+	e.cancelMu.Lock()
+	if e.runCancels == nil {
+		e.runCancels = map[string]context.CancelFunc{}
+	}
+	e.runCancels[runID] = fn
+	e.cancelMu.Unlock()
+}
+
+func (e *Engine) unregisterCancel(runID string) {
+	e.cancelMu.Lock()
+	delete(e.runCancels, runID)
+	e.cancelMu.Unlock()
+}
+
+// CancelRun aborts an active in-flight run context immediately.
+func (e *Engine) CancelRun(runID string) {
+	e.cancelMu.Lock()
+	fn := e.runCancels[runID]
+	e.cancelMu.Unlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 func (e *Engine) emit(ev string, payload any) {
@@ -58,14 +88,22 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		return e.failRun(run, errors.New(msg))
 	}
 
+	runCtx, cancelRun := context.WithCancel(ctx)
+	e.registerCancel(run.ID, cancelRun)
+	defer func() {
+		cancelRun()
+		e.unregisterCancel(run.ID)
+	}()
+
 	now := e.d.Now()
 	dayStart := now - (now % 86_400_000)
-	dailyUsage, _ := e.d.Store.DailyUsage(bot.ID, dayStart)
+	dailyUsage, _ := e.d.Store.DailyUsageExcluding(bot.ID, run.ID, dayStart)
 	if err := CheckBudget(&run, bot.Budget, 0, dailyUsage); err != nil {
 		return e.failRun(run, err)
 	}
 
 	run.Status = RunRunning
+	run.TriggerPayload = normalizeJSONValue(run.TriggerPayload)
 	_ = e.d.Store.UpdateRun(run)
 	e.emit("bots.runUpdated", run)
 
@@ -79,15 +117,20 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		cpMap[cp.NodeID] = cp
 	}
 
+	type indexedEdge struct {
+		idx int
+		ed  DAGEdge
+	}
 	nodeMap := make(map[string]DAGNode, len(bot.Playbook.Nodes))
-	inEdges := make(map[string][]DAGEdge, len(bot.Playbook.Nodes))
-	outEdges := make(map[string][]DAGEdge, len(bot.Playbook.Nodes))
+	inEdges := make(map[string][]indexedEdge, len(bot.Playbook.Nodes))
+	outEdges := make(map[string][]indexedEdge, len(bot.Playbook.Nodes))
 	for _, n := range bot.Playbook.Nodes {
 		nodeMap[n.ID] = n
 	}
-	for _, ed := range bot.Playbook.Edges {
-		inEdges[ed.Target] = append(inEdges[ed.Target], ed)
-		outEdges[ed.Source] = append(outEdges[ed.Source], ed)
+	for i, ed := range bot.Playbook.Edges {
+		ie := indexedEdge{idx: i, ed: ed}
+		inEdges[ed.Target] = append(inEdges[ed.Target], ie)
+		outEdges[ed.Source] = append(outEdges[ed.Source], ie)
 	}
 
 	type edgeState int
@@ -98,29 +141,28 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	)
 
 	var mu sync.Mutex
-	edgeStates := make(map[string]edgeState, len(bot.Playbook.Edges))
+	edgeStates := make([]edgeState, len(bot.Playbook.Edges))
 	stepOutputs := make(map[string]any, len(bot.Playbook.Nodes))
 	doneNodes := make(map[string]bool, len(bot.Playbook.Nodes))
 	inFlight := make(map[string]bool, len(bot.Playbook.Nodes))
 	executedCount := 0
 
-	markOutgoing := func(srcID string, skipped bool, selectedPorts []string) {
-		for _, ed := range outEdges[srcID] {
+	markOutgoing := func(srcID, srcType string, skipped bool, selectedPorts []string) {
+		strictReject := srcType == NodeHITLGate || slices.Contains(selectedPorts, "rejected")
+		for _, ie := range outEdges[srcID] {
 			if skipped {
-				edgeStates[ed.ID] = edgeInactive
+				edgeStates[ie.idx] = edgeInactive
 				continue
 			}
-			if len(selectedPorts) == 0 || ed.SourceHandle == "" || slices.Contains(selectedPorts, ed.SourceHandle) {
-				edgeStates[ed.ID] = edgeActive
+			if len(selectedPorts) == 0 || (!strictReject && ie.ed.SourceHandle == "") || slices.Contains(selectedPorts, ie.ed.SourceHandle) {
+				edgeStates[ie.idx] = edgeActive
 			} else {
-				edgeStates[ed.ID] = edgeInactive
+				edgeStates[ie.idx] = edgeInactive
 			}
 		}
 	}
 
-	// Hydrate already-completed/skipped nodes first? Only topological progression will verify ports,
-	// so inside the loop when a node already has StepCompleted/StepSkipped in cpMap, we emit its edges cleanly.
-	buildEnvLocked := func() map[string]any {
+	buildEnvLocked := func(r BotRun) map[string]any {
 		steps := make(map[string]any, len(stepOutputs))
 		for k, v := range stepOutputs {
 			steps[k] = map[string]any{"output": v}
@@ -131,13 +173,13 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				"name": bot.Name,
 			},
 			"trigger": map[string]any{
-				"kind":    run.TriggerKind,
-				"payload": run.TriggerPayload,
+				"kind":    r.TriggerKind,
+				"payload": r.TriggerPayload,
 			},
 			"run": map[string]any{
-				"id":       run.ID,
-				"hopCount": run.HopCount,
-				"tainted":  run.TaintedFromExternal,
+				"id":       r.ID,
+				"hopCount": r.HopCount,
+				"tainted":  r.TaintedFromExternal,
 			},
 			"steps": steps,
 		}
@@ -148,14 +190,14 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	var pausedNodeID string
 
 	for {
-		if ctx.Err() != nil {
+		if runCtx.Err() != nil {
 			run.Status = RunCancelled
 			fin := e.d.Now()
 			run.FinishedAt = &fin
-			run.Error = ctx.Err().Error()
+			run.Error = runCtx.Err().Error()
 			_ = e.d.Store.UpdateRun(run)
 			e.emit("bots.runUpdated", run)
-			return run, ctx.Err()
+			return run, runCtx.Err()
 		}
 
 		mu.Lock()
@@ -166,6 +208,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 		// Propagate skipped nodes & collect ready nodes.
 		var ready []DAGNode
+		var newlySkipped []string
 		progressed := false
 		for _, n := range bot.Playbook.Nodes {
 			if doneNodes[n.ID] || inFlight[n.ID] {
@@ -173,13 +216,21 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			}
 			inc := inEdges[n.ID]
 			if len(inc) == 0 {
+				if n.Type != NodeTrigger {
+					// Never auto-execute disconnected non-trigger draft nodes.
+					doneNodes[n.ID] = true
+					markOutgoing(n.ID, n.Type, true, nil)
+					newlySkipped = append(newlySkipped, n.ID)
+					progressed = true
+					continue
+				}
 				ready = append(ready, n)
 				continue
 			}
 			allResolved := true
 			anyActive := false
-			for _, ed := range inc {
-				st := edgeStates[ed.ID]
+			for _, ie := range inc {
+				st := edgeStates[ie.idx]
 				if st == edgeUnknown {
 					allResolved = false
 					break
@@ -193,15 +244,8 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			}
 			if !anyActive {
 				doneNodes[n.ID] = true
-				markOutgoing(n.ID, true, nil)
-				nowSkip := e.d.Now()
-				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-					RunID:      run.ID,
-					NodeID:     n.ID,
-					Status:     StepSkipped,
-					StartedAt:  nowSkip,
-					FinishedAt: &nowSkip,
-				})
+				markOutgoing(n.ID, n.Type, true, nil)
+				newlySkipped = append(newlySkipped, n.ID)
 				progressed = true
 				continue
 			}
@@ -212,6 +256,16 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			allDone := len(doneNodes) == len(bot.Playbook.Nodes)
 			hasInFlight := len(inFlight) > 0
 			mu.Unlock()
+			for _, nid := range newlySkipped {
+				nowSkip := e.d.Now()
+				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
+					RunID:      run.ID,
+					NodeID:     nid,
+					Status:     StepSkipped,
+					StartedAt:  nowSkip,
+					FinishedAt: &nowSkip,
+				})
+			}
 			if progressed {
 				continue
 			}
@@ -219,10 +273,8 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				break
 			}
 			if !hasInFlight {
-				// Deadlock / unexpected unresolved dependency
 				return e.failRun(run, errors.New("DAG execution stalled with unresolved edges"))
 			}
-			// Wait a short moment — actually we execute batches synchronously per wave below, so !hasInFlight is guaranteed.
 			break
 		}
 
@@ -230,6 +282,17 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			inFlight[n.ID] = true
 		}
 		mu.Unlock()
+
+		for _, nid := range newlySkipped {
+			nowSkip := e.d.Now()
+			_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
+				RunID:      run.ID,
+				NodeID:     nid,
+				Status:     StepSkipped,
+				StartedAt:  nowSkip,
+				FinishedAt: &nowSkip,
+			})
+		}
 
 		var wg sync.WaitGroup
 		for _, n := range ready {
@@ -243,21 +306,21 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					doneNodes[node.ID] = true
 					delete(inFlight, node.ID)
 					if cp.Status == StepCompleted {
-						stepOutputs[node.ID] = cp.Output
-						markOutgoing(node.ID, false, cp.SelectedPorts)
+						stepOutputs[node.ID] = normalizeJSONValue(cp.Output)
+						markOutgoing(node.ID, node.Type, false, cp.SelectedPorts)
 					} else {
-						markOutgoing(node.ID, true, nil)
+						markOutgoing(node.ID, node.Type, true, nil)
 					}
 					mu.Unlock()
 					return
 				}
 				executedCount++
 				stepNum := executedCount
-				env := buildEnvLocked()
-				taintedRun := run.TaintedFromExternal
+				runSnap := run
+				env := buildEnvLocked(runSnap)
 				mu.Unlock()
 
-				if err := CheckBudget(&run, bot.Budget, stepNum, dailyUsage); err != nil {
+				if err := CheckBudget(&runSnap, bot.Budget, stepNum, dailyUsage); err != nil {
 					mu.Lock()
 					if firstErr == nil {
 						firstErr = err
@@ -269,7 +332,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 				started := e.d.Now()
 				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-					RunID:     run.ID,
+					RunID:     runSnap.ID,
 					NodeID:    node.ID,
 					Attempt:   1,
 					Status:    StepRunning,
@@ -277,10 +340,10 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					StartedAt: started,
 				})
 
-				stepCtx := ctx
+				stepCtx := runCtx
 				var cancel context.CancelFunc
 				if bot.Budget.StepTimeoutMs > 0 {
-					stepCtx, cancel = context.WithTimeout(ctx, time.Duration(bot.Budget.StepTimeoutMs)*time.Millisecond)
+					stepCtx, cancel = context.WithTimeout(runCtx, time.Duration(bot.Budget.StepTimeoutMs)*time.Millisecond)
 				}
 
 				var resPtr *HITLResolution
@@ -297,7 +360,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					Hook:       e.d.Hook,
 				}, NodeExecContext{
 					Bot:              bot,
-					Run:              &run,
+					Run:              &runSnap,
 					Node:             node,
 					Env:              env,
 					ResumeResolution: resPtr,
@@ -311,7 +374,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					var pauseErr *PauseForHITL
 					if errors.As(err, &pauseErr) {
 						_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-							RunID:     run.ID,
+							RunID:     runSnap.ID,
 							NodeID:    node.ID,
 							Attempt:   1,
 							Status:    StepWaitingApproval,
@@ -329,7 +392,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					}
 
 					_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-						RunID:      run.ID,
+						RunID:      runSnap.ID,
 						NodeID:     node.ID,
 						Attempt:    1,
 						Status:     StepFailed,
@@ -348,36 +411,40 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					return
 				}
 
+				normOut := normalizeJSONValue(execRes.Output)
 				mu.Lock()
 				run.Usage.InputTokens += execRes.Usage.InputTokens
 				run.Usage.OutputTokens += execRes.Usage.OutputTokens
 				run.Usage.TotalTokens += execRes.Usage.TotalTokens
 				run.Usage.CostUsd += execRes.Usage.CostUsd
-				if execRes.Tainted || taintedRun {
+				if execRes.Tainted {
 					run.TaintedFromExternal = true
 				}
-				stepOutputs[node.ID] = execRes.Output
+				stepOutputs[node.ID] = normOut
 				doneNodes[node.ID] = true
 				delete(inFlight, node.ID)
-				markOutgoing(node.ID, false, execRes.SelectedPorts)
-				budgetErr := CheckBudget(&run, bot.Budget, stepNum, dailyUsage)
+				markOutgoing(node.ID, node.Type, false, execRes.SelectedPorts)
+				updatedRunSnap := run
+				budgetErr := CheckBudget(&updatedRunSnap, bot.Budget, stepNum, dailyUsage)
 				mu.Unlock()
 
 				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-					RunID:         run.ID,
+					RunID:         updatedRunSnap.ID,
 					NodeID:        node.ID,
 					Attempt:       1,
 					Status:        StepCompleted,
 					Input:         node.Config,
-					Output:        execRes.Output,
+					Output:        normOut,
 					SelectedPorts: execRes.SelectedPorts,
 					StartedAt:     started,
 					FinishedAt:    &fin,
 					DurationMs:    fin - started,
 					TokensUsed:    execRes.Usage.TotalTokens,
 				})
-				_ = e.d.Store.UpdateRun(run)
-				e.emit("bots.runUpdated", run)
+				if runCtx.Err() == nil {
+					_ = e.d.Store.UpdateRun(updatedRunSnap)
+					e.emit("bots.runUpdated", updatedRunSnap)
+				}
 
 				if budgetErr != nil {
 					mu.Lock()
@@ -389,6 +456,20 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			}()
 		}
 		wg.Wait()
+	}
+
+	if runCtx.Err() != nil {
+		run.Status = RunCancelled
+		fin := e.d.Now()
+		run.FinishedAt = &fin
+		run.Error = runCtx.Err().Error()
+		_ = e.d.Store.UpdateRun(run)
+		e.emit("bots.runUpdated", run)
+		return run, runCtx.Err()
+	}
+
+	if firstErr != nil {
+		return e.failRun(run, firstErr)
 	}
 
 	if pausedHITL != nil {
@@ -423,10 +504,6 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		return run, nil
 	}
 
-	if firstErr != nil {
-		return e.failRun(run, firstErr)
-	}
-
 	fin := e.d.Now()
 	run.Status = RunCompleted
 	run.FinishedAt = &fin
@@ -457,6 +534,16 @@ func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolu
 	if item.Status != HITLPending {
 		return BotRun{}, fmt.Errorf("inbox item %s is already %s", inboxID, item.Status)
 	}
+	if len(item.AllowedActions) > 0 && !slices.Contains(item.AllowedActions, res.Action) {
+		return BotRun{}, fmt.Errorf("%w: action %q not allowed for this inbox item", ErrInvalidResolution, res.Action)
+	}
+	run, err := e.d.Store.GetRun(item.RunID)
+	if err != nil {
+		return BotRun{}, err
+	}
+	if run.Status != RunWaitingApproval {
+		return BotRun{}, fmt.Errorf("run %s is %s, not waiting_approval", run.ID, run.Status)
+	}
 
 	newStatus := HITLApproved
 	switch res.Action {
@@ -472,10 +559,6 @@ func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolu
 	e.emit("bots.inboxChanged", updated)
 
 	bot, err := e.d.Store.GetBot(item.BotID)
-	if err != nil {
-		return BotRun{}, err
-	}
-	run, err := e.d.Store.GetRun(item.RunID)
 	if err != nil {
 		return BotRun{}, err
 	}
@@ -513,6 +596,9 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 	if err != nil {
 		return BotRun{}, err
 	}
+	if !bot.Enabled {
+		return BotRun{}, fmt.Errorf("bot %s is disabled", bot.ID)
+	}
 
 	adj := make(map[string][]string, len(bot.Playbook.Nodes))
 	nodeExists := false
@@ -547,7 +633,7 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 		Status:              RunQueued,
 		TriggerKind:         origRun.TriggerKind,
 		TriggerPayload:      origRun.TriggerPayload,
-		CausationID:         origRun.ID,
+		CausationID:         nonEmpty(origRun.CausationID, origRun.ID),
 		CorrelationID:       nonEmpty(origRun.CorrelationID, origRun.ID),
 		HopCount:            origRun.HopCount,
 		TaintedFromExternal: origRun.TaintedFromExternal,
@@ -566,7 +652,9 @@ func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (
 		}
 		if cp.Status == StepCompleted || cp.Status == StepSkipped {
 			cp.RunID = newRun.ID
-			_ = e.d.Store.UpsertCheckpoint(cp)
+			if err := e.d.Store.UpsertCheckpoint(cp); err != nil {
+				return BotRun{}, err
+			}
 		}
 	}
 

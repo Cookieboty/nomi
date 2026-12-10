@@ -137,7 +137,14 @@ func (s *Service) UpdateBot(bot BotSpec) (BotSpec, error) {
 
 func (s *Service) GetBot(id string) (BotSpec, error) { return s.Store.GetBot(id) }
 func (s *Service) ListBots() ([]BotSpec, error)      { return s.Store.ListBots() }
-func (s *Service) DeleteBot(id string) error         { return s.Store.DeleteBot(id) }
+func (s *Service) DeleteBot(id string) error {
+	s.Scheduler.CleanupBot(id)
+	if err := s.Store.DeleteBot(id); err != nil {
+		return err
+	}
+	s.emit("bots.changed", map[string]any{"deletedId": id})
+	return nil
+}
 
 func (s *Service) SetEnabled(id string, enabled bool) error {
 	if err := s.Store.SetBotEnabled(id, enabled); err != nil {
@@ -186,6 +193,11 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 	if err != nil {
 		return BotRun{}, err
 	}
+	switch run.Status {
+	case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
+		return run, fmt.Errorf("run %s is already terminal (%s)", runID, run.Status)
+	}
+	s.Engine.CancelRun(runID)
 	now := s.Engine.d.Now()
 	run.Status = RunCancelled
 	run.FinishedAt = &now
@@ -193,6 +205,7 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 	if err := s.Store.UpdateRun(run); err != nil {
 		return BotRun{}, err
 	}
+	_ = s.Store.ExpireInboxByRun(runID)
 	s.emit("bots.runUpdated", run)
 	return run, nil
 }

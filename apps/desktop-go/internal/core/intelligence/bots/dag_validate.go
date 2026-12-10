@@ -80,11 +80,14 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 
 	edgeIDs := make(map[string]struct{}, len(dag.Edges))
 	for _, e := range dag.Edges {
-		if strings.TrimSpace(e.ID) != "" {
-			if _, dup := edgeIDs[e.ID]; dup {
-				addErr("", e.ID, "duplicate_edge_id", "duplicate edge id: "+e.ID)
+		eid := strings.TrimSpace(e.ID)
+		if eid == "" {
+			addErr("", "", "empty_edge_id", "edge id cannot be empty")
+		} else {
+			if _, dup := edgeIDs[eid]; dup {
+				addErr("", eid, "duplicate_edge_id", "duplicate edge id: "+eid)
 			}
-			edgeIDs[e.ID] = struct{}{}
+			edgeIDs[eid] = struct{}{}
 		}
 		src, okSrc := nodeMap[e.Source]
 		_, okDst := nodeMap[e.Target]

@@ -233,7 +233,17 @@ func TestBlackboardReactiveChainCycleGuardAndHumanTrigger(t *testing.T) {
 		t.Fatalf("expected tainted=true hopCount=2 on doneEntry, got %+v", doneEntry)
 	}
 
-	// Verify Bot B was NOT self-retriggered by its own write, and cycle/hop guards prevent runaway loops.
+	// Verify Bot B was NOT self-retriggered by its own write, and causal cycle guard catches B->A immediately even with dynamic keys.
+	waitUntil(t, 2*time.Second, func() bool {
+		guardMu.Lock()
+		defer guardMu.Unlock()
+		for _, g := range guards {
+			if g == "cycle" {
+				return true
+			}
+		}
+		return false
+	})
 	bRuns, _ := svc.ListRuns("bot-b", 20)
 	if len(bRuns) > 2 {
 		t.Fatalf("unexpected runaway runs on bot-b: %d", len(bRuns))

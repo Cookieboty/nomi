@@ -99,4 +99,15 @@ func TestValidateDAG(t *testing.T) {
 			t.Fatalf("expected missing_trigger error, got %+v", res)
 		}
 	})
+
+	t.Run("rejects empty edge id", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{{ID: "t", Type: NodeTrigger}, {ID: "a", Type: NodeTransform}},
+			Edges: []DAGEdge{{ID: "", Source: "t", Target: "a"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if res.Valid || !hasIssueCode(res, "empty_edge_id") {
+			t.Fatalf("expected empty_edge_id error, got %+v", res)
+		}
+	})
 }

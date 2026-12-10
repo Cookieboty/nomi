@@ -12,14 +12,14 @@ import (
 const maxCausationCache = 512
 
 // EventBus routes Blackboard mutations and typed Bot events while enforcing
-// self-echo suppression, hopLimit bounds, cycle detection, and taint propagation.
+// self-echo suppression, hopLimit bounds, causal cycle detection, and taint propagation.
 type EventBus struct {
 	store     *Store
 	scheduler *Scheduler
 	emit      func(event string, payload any)
 
 	mu        sync.Mutex
-	seen      map[string]map[string]bool
+	ancestors map[string]map[string]map[string]bool // causationID -> botID -> set of ancestor bots
 	seenOrder []string
 }
 
@@ -28,32 +28,56 @@ func NewEventBus(store *Store, scheduler *Scheduler, emit func(event string, pay
 		store:     store,
 		scheduler: scheduler,
 		emit:      emit,
-		seen:      map[string]map[string]bool{},
+		ancestors: map[string]map[string]map[string]bool{},
 	}
 }
 
-func (eb *EventBus) recordEdge(causationID, visitKey string) bool {
-	if causationID == "" {
-		return true
-	}
-	eb.mu.Lock()
-	defer eb.mu.Unlock()
-	set, ok := eb.seen[causationID]
+func (eb *EventBus) ensureCausationLocked(causationID string) map[string]map[string]bool {
+	m, ok := eb.ancestors[causationID]
 	if !ok {
 		if len(eb.seenOrder) >= maxCausationCache {
 			evict := eb.seenOrder[0]
 			eb.seenOrder = eb.seenOrder[1:]
-			delete(eb.seen, evict)
+			delete(eb.ancestors, evict)
 		}
-		set = map[string]bool{}
-		eb.seen[causationID] = set
+		m = map[string]map[string]bool{}
+		eb.ancestors[causationID] = m
 		eb.seenOrder = append(eb.seenOrder, causationID)
 	}
-	if set[visitKey] {
+	return m
+}
+
+func (eb *EventBus) wouldCauseCycle(causationID, srcBot, dstBot string) bool {
+	if causationID == "" || srcBot == "" || dstBot == "" {
 		return false
 	}
-	set[visitKey] = true
-	return true
+	eb.mu.Lock()
+	defer eb.mu.Unlock()
+	m := eb.ancestors[causationID]
+	if m == nil {
+		return false
+	}
+	return m[srcBot][dstBot]
+}
+
+func (eb *EventBus) recordCausalTransition(causationID, srcBot, dstBot string) {
+	if causationID == "" || dstBot == "" {
+		return
+	}
+	eb.mu.Lock()
+	defer eb.mu.Unlock()
+	m := eb.ensureCausationLocked(causationID)
+	dstAnc := m[dstBot]
+	if dstAnc == nil {
+		dstAnc = map[string]bool{}
+		m[dstBot] = dstAnc
+	}
+	if srcBot != "" {
+		dstAnc[srcBot] = true
+		for anc := range m[srcBot] {
+			dstAnc[anc] = true
+		}
+	}
 }
 
 func (eb *EventBus) emitGuard(kind string, detail map[string]any) {
@@ -98,26 +122,27 @@ func (eb *EventBus) HandleBlackboardEvent(ev BlackboardEvent) {
 					"hop":     ev.HopCount,
 					"maxHops": bot.Budget.MaxHops,
 				})
-				continue
+				break
 			}
-			visitKey := fmt.Sprintf("bb:%s:%s:%s", bot.ID, ev.BoardID, ev.Key)
-			if !eb.recordEdge(ev.CausationID, visitKey) {
+			if ev.AuthorType == "bot" && eb.wouldCauseCycle(ev.CausationID, ev.AuthorBotID, bot.ID) {
 				eb.emitGuard("cycle", map[string]any{
 					"botId":       bot.ID,
+					"sourceBotId": ev.AuthorBotID,
 					"boardId":     ev.BoardID,
 					"key":         ev.Key,
 					"causationId": ev.CausationID,
 				})
-				continue
+				break
 			}
-			_, _ = eb.scheduler.Enqueue(TriggerEvent{
+			normEntry := normalizeJSONValue(ev.Entry)
+			_, enqErr := eb.scheduler.Enqueue(TriggerEvent{
 				BotID:       bot.ID,
 				TriggerKind: "blackboard_watch",
 				Payload: map[string]any{
 					"eventType":   ev.EventType,
 					"boardId":     ev.BoardID,
 					"key":         ev.Key,
-					"entry":       ev.Entry,
+					"entry":       normEntry,
 					"authorBotId": ev.AuthorBotID,
 					"authorType":  ev.AuthorType,
 				},
@@ -125,6 +150,9 @@ func (eb *EventBus) HandleBlackboardEvent(ev BlackboardEvent) {
 				HopCount:            ev.HopCount,
 				TaintedFromExternal: ev.Tainted,
 			})
+			if enqErr == nil && ev.AuthorType == "bot" {
+				eb.recordCausalTransition(ev.CausationID, ev.AuthorBotID, bot.ID)
+			}
 			break
 		}
 	}
@@ -179,17 +207,52 @@ func (eb *EventBus) Emit(_ context.Context, req EmitEventRequest) error {
 			eb.emitGuard("self_loop", map[string]any{"botId": req.SourceBotID, "event": req.EventName})
 			return fmt.Errorf("%w: bot %s cannot emit directly to itself", ErrCycleDetected, req.SourceBotID)
 		}
-		visitKey := fmt.Sprintf("ev:%s->%s:%s", req.SourceBotID, req.TargetBotID, req.EventName)
-		if !eb.recordEdge(req.CausationID, visitKey) {
+		targetBot, err := eb.store.GetBot(req.TargetBotID)
+		if err != nil {
+			return err
+		}
+		if !targetBot.Enabled {
+			return fmt.Errorf("target bot %s is disabled", targetBot.ID)
+		}
+		targetBot.NormalizeDefaults()
+		matchedTrigger := false
+		for _, tr := range targetBot.Triggers {
+			if !tr.Enabled || tr.Kind != "bot_event" {
+				continue
+			}
+			evName, _ := tr.Config["eventName"].(string)
+			srcFilter, _ := tr.Config["sourceBotId"].(string)
+			if evName != "" && evName != req.EventName {
+				continue
+			}
+			if srcFilter != "" && srcFilter != req.SourceBotID {
+				continue
+			}
+			matchedTrigger = true
+			break
+		}
+		if !matchedTrigger {
+			return fmt.Errorf("%w: target bot %s has no matching bot_event trigger for %q", ErrActionDenied, req.TargetBotID, req.EventName)
+		}
+		if req.HopCount > targetBot.Budget.MaxHops {
+			eb.emitGuard("hop_limit", map[string]any{
+				"botId":     targetBot.ID,
+				"eventName": req.EventName,
+				"hopCount":  req.HopCount,
+				"maxHops":   targetBot.Budget.MaxHops,
+			})
+			return fmt.Errorf("%w: hopCount %d > maxHops %d", ErrLoopLimitExceeded, req.HopCount, targetBot.Budget.MaxHops)
+		}
+		if eb.wouldCauseCycle(req.CausationID, req.SourceBotID, req.TargetBotID) {
 			eb.emitGuard("cycle", map[string]any{
 				"sourceBotId": req.SourceBotID,
 				"targetBotId": req.TargetBotID,
 				"eventName":   req.EventName,
 				"causationId": req.CausationID,
 			})
-			return fmt.Errorf("%w: %s", ErrCycleDetected, visitKey)
+			return fmt.Errorf("%w: %s->%s", ErrCycleDetected, req.SourceBotID, req.TargetBotID)
 		}
-		_, err := eb.scheduler.Enqueue(TriggerEvent{
+		_, err = eb.scheduler.Enqueue(TriggerEvent{
 			BotID:               req.TargetBotID,
 			TriggerKind:         "bot_event",
 			Payload:             map[string]any{"eventName": req.EventName, "sourceBotId": req.SourceBotID, "data": req.Payload},
@@ -198,6 +261,9 @@ func (eb *EventBus) Emit(_ context.Context, req EmitEventRequest) error {
 			HopCount:            req.HopCount,
 			TaintedFromExternal: req.Tainted,
 		})
+		if err == nil {
+			eb.recordCausalTransition(req.CausationID, req.SourceBotID, req.TargetBotID)
+		}
 		return err
 	}
 
@@ -229,14 +295,18 @@ func (eb *EventBus) Emit(_ context.Context, req EmitEventRequest) error {
 					"hopCount":  req.HopCount,
 					"maxHops":   bot.Budget.MaxHops,
 				})
-				continue
+				break
 			}
-			visitKey := fmt.Sprintf("ev:%s->%s:%s", req.SourceBotID, bot.ID, req.EventName)
-			if !eb.recordEdge(req.CausationID, visitKey) {
-				eb.emitGuard("cycle", map[string]any{"visitKey": visitKey})
-				continue
+			if eb.wouldCauseCycle(req.CausationID, req.SourceBotID, bot.ID) {
+				eb.emitGuard("cycle", map[string]any{
+					"sourceBotId": req.SourceBotID,
+					"targetBotId": bot.ID,
+					"eventName":   req.EventName,
+					"causationId": req.CausationID,
+				})
+				break
 			}
-			_, _ = eb.scheduler.Enqueue(TriggerEvent{
+			_, enqErr := eb.scheduler.Enqueue(TriggerEvent{
 				BotID:               bot.ID,
 				TriggerKind:         "bot_event",
 				Payload:             map[string]any{"eventName": req.EventName, "sourceBotId": req.SourceBotID, "data": req.Payload},
@@ -245,6 +315,9 @@ func (eb *EventBus) Emit(_ context.Context, req EmitEventRequest) error {
 				HopCount:            req.HopCount,
 				TaintedFromExternal: req.Tainted,
 			})
+			if enqErr == nil {
+				eb.recordCausalTransition(req.CausationID, req.SourceBotID, bot.ID)
+			}
 			break
 		}
 	}

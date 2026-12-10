@@ -292,18 +292,23 @@ type HITLInboxItem struct {
 }
 
 type DLQEntry struct {
-	ID             string           `json:"id"`
-	BotID          string           `json:"botId"`
-	RunID          string           `json:"runId"`
-	FailedNodeID   string           `json:"failedNodeId,omitempty"`
-	ErrorCode      string           `json:"errorCode,omitempty"`
-	ErrorMessage   string           `json:"errorMessage"`
-	TriggerPayload any              `json:"triggerPayload,omitempty"`
-	Checkpoints    []StepCheckpoint `json:"checkpoints,omitempty"`
-	LedgerSnapshot []LedgerRecord   `json:"ledgerSnapshot,omitempty"`
-	RetryCount     int              `json:"retryCount"`
-	Status         string           `json:"status"` // open | replayed | dismissed
-	CreatedAt      int64            `json:"createdAt"`
+	ID                  string           `json:"id"`
+	BotID               string           `json:"botId"`
+	RunID               string           `json:"runId"`
+	FailedNodeID        string           `json:"failedNodeId,omitempty"`
+	ErrorCode           string           `json:"errorCode,omitempty"`
+	ErrorMessage        string           `json:"errorMessage"`
+	TriggerKind         string           `json:"triggerKind,omitempty"`
+	TaintedFromExternal bool             `json:"taintedFromExternal,omitempty"`
+	CausationID         string           `json:"causationId,omitempty"`
+	CorrelationID       string           `json:"correlationId,omitempty"`
+	HopCount            int              `json:"hopCount,omitempty"`
+	TriggerPayload      any              `json:"triggerPayload,omitempty"`
+	Checkpoints         []StepCheckpoint `json:"checkpoints,omitempty"`
+	LedgerSnapshot      []LedgerRecord   `json:"ledgerSnapshot,omitempty"`
+	RetryCount          int              `json:"retryCount"`
+	Status              string           `json:"status"` // open | replayed | dismissed
+	CreatedAt           int64            `json:"createdAt"`
 }
 
 type TriggerEvent struct {

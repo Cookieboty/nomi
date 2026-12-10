@@ -306,7 +306,20 @@ func (s *Store) GetBlackboardEntry(boardID, key string) (BlackboardEntry, error)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BlackboardEntry{}, ErrNotFound
 	}
-	return e, err
+	if err != nil {
+		return BlackboardEntry{}, err
+	}
+	if e.ExpiresAt != nil && *e.ExpiresAt <= s.now() {
+		return BlackboardEntry{}, ErrNotFound
+	}
+	return e, nil
+}
+
+func escapeSQLiteLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
 }
 
 func (s *Store) ListBlackboardEntries(boardID, prefix, kind string, limit int) ([]BlackboardEntry, error) {
@@ -315,14 +328,21 @@ func (s *Store) ListBlackboardEntries(boardID, prefix, kind string, limit int) (
 	if limit <= 0 {
 		limit = 200
 	}
+	likePat := ""
+	if prefix != "" {
+		likePat = escapeSQLiteLike(prefix) + "%"
+	}
 	rows, err := s.db.Query(`
 		SELECT board_id, key, kind, value_json, version, author_bot_id, author_run_id,
 			causation_id, hop_count, tainted, tags_json, expires_at, updated_at
 		FROM blackboard_entries
-		WHERE board_id = ? AND (? = '' OR kind = ?)
+		WHERE board_id = ?
+			AND (? = '' OR kind = ?)
+			AND (? = '' OR key LIKE ? ESCAPE '\')
+			AND (expires_at IS NULL OR expires_at > ?)
 		ORDER BY updated_at DESC
 		LIMIT ?
-	`, boardID, kind, kind, limit)
+	`, boardID, kind, kind, likePat, likePat, s.now(), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -332,9 +352,6 @@ func (s *Store) ListBlackboardEntries(boardID, prefix, kind string, limit int) (
 		e, err := scanBBEntryRow(rows.Scan)
 		if err != nil {
 			return nil, err
-		}
-		if prefix != "" && !strings.HasPrefix(e.Key, prefix) {
-			continue
 		}
 		out = append(out, e)
 	}

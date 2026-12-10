@@ -25,7 +25,8 @@ func waitUntil(t *testing.T, timeout time.Duration, cond func() bool) {
 func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 	var mu sync.Mutex
 	var order []string
-	shouldFail := true
+	var shouldFail atomic.Bool
+	shouldFail.Store(true)
 
 	svc, err := NewService(ServiceDeps{
 		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
@@ -34,7 +35,7 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 			order = append(order, fmt.Sprint(m["seq"]))
 			mu.Unlock()
 			time.Sleep(15 * time.Millisecond)
-			if shouldFail {
+			if shouldFail.Load() {
 				return nil, errors.New("step exploded")
 			}
 			return map[string]any{"ok": true}, nil
@@ -49,7 +50,7 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 	}
 
 	// First test strict FIFO ordering on healthy serial bot.
-	shouldFail = false
+	shouldFail.Store(false)
 	botFIFO, err := svc.CreateBot(BotSpec{
 		ID:      "bot-fifo",
 		Name:    "FIFO Bot",
@@ -91,7 +92,7 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 	}
 
 	// Now test DLQ + circuit breaker tripping after 2 failures.
-	shouldFail = true
+	shouldFail.Store(true)
 	botCB, err := svc.CreateBot(BotSpec{
 		ID:      "bot-cb",
 		Name:    "CB Bot",
@@ -134,8 +135,8 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 		t.Fatalf("expected ledger snapshot preserved in DLQ entry")
 	}
 
-	// Re-enable and fix failure, then replay DLQ item cleanly.
-	shouldFail = false
+	// Re-enable and fix failure, then replay DLQ item cleanly preserving taint provenance.
+	shouldFail.Store(false)
 	if err := svc.SetEnabled(botCB.ID, true); err != nil {
 		t.Fatalf("SetEnabled: %v", err)
 	}
@@ -147,6 +148,19 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 		r, err := svc.GetRunDetail(replayedRun.ID)
 		return err == nil && r.Run.Status == RunCompleted
 	})
+
+	// Also verify SQL LIMIT doesn't starve QueryLedger tag filter past 200 rows.
+	for i := 0; i < 205; i++ {
+		tags := []string{"other"}
+		if i == 0 {
+			tags = []string{"needle"}
+		}
+		_, _ = svc.UpsertLedger(LedgerRecord{BotID: botCB.ID, EntityKey: fmt.Sprintf("k-%03d", i), Tags: tags})
+	}
+	foundNeedle, err := svc.ListLedger(botCB.ID, "", "needle", 10)
+	if err != nil || len(foundNeedle) != 1 {
+		t.Fatalf("expected 1 ledger record matching 'needle' beyond 200 rows, got %d err=%v", len(foundNeedle), err)
+	}
 }
 
 func TestSchedulerConcurrentDedupeBatchAndReactive(t *testing.T) {

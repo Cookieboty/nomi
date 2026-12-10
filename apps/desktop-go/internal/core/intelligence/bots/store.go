@@ -160,6 +160,11 @@ func initStoreSchema(db *sql.DB) error {
 			failed_node_id TEXT NOT NULL DEFAULT '',
 			error_code TEXT NOT NULL DEFAULT '',
 			error_message TEXT NOT NULL,
+			trigger_kind TEXT NOT NULL DEFAULT '',
+			tainted_from_external INTEGER NOT NULL DEFAULT 0,
+			causation_id TEXT NOT NULL DEFAULT '',
+			correlation_id TEXT NOT NULL DEFAULT '',
+			hop_count INTEGER NOT NULL DEFAULT 0,
 			trigger_payload_json TEXT NOT NULL DEFAULT 'null',
 			checkpoint_snapshot_json TEXT NOT NULL DEFAULT '[]',
 			ledger_snapshot_json TEXT NOT NULL DEFAULT '[]',
@@ -173,6 +178,15 @@ func initStoreSchema(db *sql.DB) error {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("init bots schema: %w", err)
 		}
+	}
+	for _, mig := range []string{
+		`ALTER TABLE bot_dlq ADD COLUMN trigger_kind TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE bot_dlq ADD COLUMN tainted_from_external INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE bot_dlq ADD COLUMN causation_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE bot_dlq ADD COLUMN correlation_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE bot_dlq ADD COLUMN hop_count INTEGER NOT NULL DEFAULT 0`,
+	} {
+		_, _ = db.Exec(mig)
 	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', ?)`, strconv.Itoa(SchemaVersion)); err != nil {
 		return err
@@ -487,9 +501,13 @@ func (s *Store) ListRunsByStatus(status string) ([]BotRun, error) {
 }
 
 func (s *Store) DailyUsage(botID string, sinceMs int64) (RunUsage, error) {
+	return s.DailyUsageExcluding(botID, "", sinceMs)
+}
+
+func (s *Store) DailyUsageExcluding(botID, excludeRunID string, sinceMs int64) (RunUsage, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT usage_json FROM bot_runs WHERE bot_id = ? AND started_at >= ?`, botID, sinceMs)
+	rows, err := s.db.Query(`SELECT usage_json FROM bot_runs WHERE bot_id = ? AND id != ? AND started_at >= ?`, botID, excludeRunID, sinceMs)
 	if err != nil {
 		return RunUsage{}, err
 	}
@@ -693,13 +711,17 @@ func (s *Store) QueryLedger(botID, status, tag string, limit int) ([]LedgerRecor
 	if limit <= 0 {
 		limit = 200
 	}
-	rows, err := s.db.Query(`
+	query := `
 		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
 		FROM bot_ledger
 		WHERE bot_id = ? AND (? = '' OR status = ?)
-		ORDER BY updated_at DESC
-		LIMIT ?
-	`, botID, status, status, limit)
+		ORDER BY updated_at DESC`
+	args := []any{botID, status, status}
+	if tag == "" {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -723,6 +745,9 @@ func (s *Store) QueryLedger(botID, status, tag string, limit int) ([]LedgerRecor
 			}
 		}
 		out = append(out, rec)
+		if len(out) >= limit {
+			break
+		}
 	}
 	return out, rows.Err()
 }
@@ -852,6 +877,14 @@ func (s *Store) ResolveInboxItem(id, newStatus string, res HITLResolution) (HITL
 	return s.GetInboxItem(id)
 }
 
+func (s *Store) ExpireInboxByRun(runID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE bot_hitl_inbox SET status = ?, resolved_at = ? WHERE run_id = ? AND status = ?`,
+		HITLExpired, s.now(), runID, HITLPending)
+	return err
+}
+
 func (s *Store) CreateDLQ(entry DLQEntry) (DLQEntry, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -864,11 +897,13 @@ func (s *Store) CreateDLQ(entry DLQEntry) (DLQEntry, error) {
 	_, err := s.db.Exec(`
 		INSERT INTO bot_dlq (
 			id, bot_id, run_id, failed_node_id, error_code, error_message,
+			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
 			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
 			retry_count, status, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		entry.ID, entry.BotID, entry.RunID, entry.FailedNodeID, entry.ErrorCode, entry.ErrorMessage,
+		entry.TriggerKind, boolToInt(entry.TaintedFromExternal), entry.CausationID, entry.CorrelationID, entry.HopCount,
 		marshalJSON(entry.TriggerPayload, "null"),
 		marshalJSON(entry.Checkpoints, "[]"),
 		marshalJSON(entry.LedgerSnapshot, "[]"),
@@ -879,13 +914,16 @@ func (s *Store) CreateDLQ(entry DLQEntry) (DLQEntry, error) {
 
 func scanDLQRow(scan func(dest ...any) error) (DLQEntry, error) {
 	var e DLQEntry
+	var tainted int
 	var payloadJSON, cpJSON, ledgerJSON string
 	if err := scan(
 		&e.ID, &e.BotID, &e.RunID, &e.FailedNodeID, &e.ErrorCode, &e.ErrorMessage,
+		&e.TriggerKind, &tainted, &e.CausationID, &e.CorrelationID, &e.HopCount,
 		&payloadJSON, &cpJSON, &ledgerJSON, &e.RetryCount, &e.Status, &e.CreatedAt,
 	); err != nil {
 		return DLQEntry{}, err
 	}
+	e.TaintedFromExternal = tainted != 0
 	if payloadJSON != "" && payloadJSON != "null" {
 		_ = json.Unmarshal([]byte(payloadJSON), &e.TriggerPayload)
 	}
@@ -899,6 +937,7 @@ func (s *Store) GetDLQ(id string) (DLQEntry, error) {
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(`
 		SELECT id, bot_id, run_id, failed_node_id, error_code, error_message,
+			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
 			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
 			retry_count, status, created_at
 		FROM bot_dlq WHERE id = ?
@@ -915,6 +954,7 @@ func (s *Store) ListDLQ(botID, status string) ([]DLQEntry, error) {
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
 		SELECT id, bot_id, run_id, failed_node_id, error_code, error_message,
+			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
 			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
 			retry_count, status, created_at
 		FROM bot_dlq

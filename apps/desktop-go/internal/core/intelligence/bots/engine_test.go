@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func newTestStore(t *testing.T) *Store {
@@ -381,4 +382,92 @@ func TestEngineBudgetAndHopLimit(t *testing.T) {
 	if !errors.Is(err, ErrLoopLimitExceeded) || failed.Status != RunFailed {
 		t.Fatalf("expected ErrLoopLimitExceeded and failed status, got err=%v status=%s", err, failed.Status)
 	}
+}
+
+func TestExprEdgeCasesAndNormalizeLiveOutputs(t *testing.T) {
+	env := map[string]any{
+		"a":       1,
+		"b":       2,
+		"c":       3,
+		"strNum":  "007",
+		"nanStr":  "NaN",
+		"nilStr":  "<nil>",
+		"payload": map[string]any{"quoted": `say "hi" && ok`},
+	}
+	if ok, err := EvalCondition(`(a == 9 || b == 2) && c == 3`, env); err != nil || !ok {
+		t.Fatalf("expected parens expression true, got ok=%v err=%v", ok, err)
+	}
+	if ok, err := EvalCondition(`strNum == "7"`, env); err != nil || ok {
+		t.Fatalf("expected \"007\" != \"7\", got ok=%v err=%v", ok, err)
+	}
+	if ok, err := EvalCondition(`nanStr == "NaN"`, env); err != nil || !ok {
+		t.Fatalf("expected \"NaN\" == \"NaN\", got ok=%v err=%v", ok, err)
+	}
+	if ok, err := EvalCondition(`nilStr == null`, env); err != nil || ok {
+		t.Fatalf("expected \"<nil>\" != null, got ok=%v err=%v", ok, err)
+	}
+	if ok, err := EvalCondition(`missing.nested == null`, env); err != nil || !ok {
+		t.Fatalf("expected missing path == null true, got ok=%v err=%v", ok, err)
+	}
+	// Live struct normalization lets ResolvePath read LedgerRecord & BlackboardEntry immediately.
+	norm := normalizeJSONValue(LedgerRecord{BotID: "b1", EntityKey: "k1", Status: "open"})
+	if val, ok := ResolvePath("status", map[string]any{"status": norm.(map[string]any)["status"]}); !ok || val != "open" {
+		t.Fatalf("expected normalized LedgerRecord field accessible, got %v ok=%v", val, ok)
+	}
+}
+
+func TestEngineSkipsDisconnectedNodesAndCancelsInFlight(t *testing.T) {
+	started := make(chan struct{})
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			if hookID == "slow" {
+				close(started)
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}
+			return map[string]any{"ran": true}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	_ = svc.Start(context.Background())
+
+	bot, err := svc.CreateBot(BotSpec{
+		ID:      "bot-cancel",
+		Name:    "Cancel & Skip Bot",
+		Enabled: true,
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "slow"}},
+				{ID: "draft_orphan", Type: NodeTransform, Config: map[string]any{"hookId": "orphan"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+	run, err := svc.TriggerManual(bot.ID, map[string]any{"x": 1})
+	if err != nil {
+		t.Fatalf("TriggerManual: %v", err)
+	}
+	<-started
+	if _, err := svc.CancelRun(run.ID); err != nil {
+		t.Fatalf("CancelRun: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		det, err := svc.GetRunDetail(run.ID)
+		if err != nil || det.Run.Status != RunCancelled {
+			return false
+		}
+		for _, cp := range det.Checkpoints {
+			if cp.NodeID == "draft_orphan" && cp.Status == StepSkipped {
+				return true
+			}
+		}
+		return false
+	})
 }
