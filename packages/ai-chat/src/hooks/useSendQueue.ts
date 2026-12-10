@@ -220,9 +220,9 @@ export function useSendQueue(
 
   // 工具开始：顺手再投一次等着的插入消息（后端本身不用等工具开始，这只是额外的安全点）
   useEffect(() => {
-    if (!steer) return;
+    if (!steer || !canSteer) return;
     return steer.onToolStart(() => void deliver());
-  }, [steer, deliver]);
+  }, [steer, canSteer, deliver]);
 
   useEffect(() => {
     if (busy) {

@@ -244,6 +244,7 @@ func RuntimeView(r *mainchat.Registry, id string) (any, error) {
 		"resume":          s.Capabilities.Resume,
 		"cancel":          s.Capabilities.Cancel,
 		"approval":        s.Capabilities.Approval,
+		"steer":           s.Capabilities.Steer,
 		"attachments":     s.Capabilities.Attachments,
 		"permissionModes": modes,
 		"degraded":        degraded,

@@ -426,8 +426,26 @@ func managedPermissionModesLookup(backend string) []string {
 	}
 }
 
+func managedSteerLookup(backend string) (bool, bool) {
+	if !builtin.IsBuiltinCliID(backend) {
+		return false, false
+	}
+	switch builtin.Transport(backend) {
+	case "stream-json", "app-server":
+		return true, true
+	case "acp":
+		cap := builtin.Acp(backend)
+		return cap != nil && strings.TrimSpace(cap.SteerMethod) != "", true
+	case "exec":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
 func WireManagedCLIs(r *mainchat.Registry, s *convstore.Store, p *projects.Store, deps Deps) func(cliID string) {
 	r.SetPermissionModesLookup(managedPermissionModesLookup)
+	r.SetSteerLookup(managedSteerLookup)
 	if deps.ContextMcp != nil {
 		r.SetBridgesLookup(func(backend, _ string) *cr.CapabilityBridges {
 			return liveBridgesFor(backend, deps)

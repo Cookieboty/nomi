@@ -308,6 +308,19 @@ func TestStateRefreshesStalePermissionModesFromLookup(t *testing.T) {
 	if !slices.Equal(stAfter.Capabilities.PermissionModes, wantModes) {
 		t.Fatalf("with lookup = %v, want %v", stAfter.Capabilities.PermissionModes, wantModes)
 	}
+	r.SetSteerLookup(func(backend string) (bool, bool) {
+		if backend == "claude" {
+			return true, true
+		}
+		return false, false
+	})
+	stSteer, err := r.State("c-stale-caps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stSteer.Capabilities.Steer {
+		t.Fatal("expected SetSteerLookup to refresh Capabilities.Steer=true in State")
+	}
 }
 
 func TestManagedLongContextSwitchAndReset(t *testing.T) {

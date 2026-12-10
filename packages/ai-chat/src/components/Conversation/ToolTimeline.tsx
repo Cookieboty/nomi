@@ -468,8 +468,18 @@ export const ToolCallRow = memo(
   (p, n) => sameCall(p.call, n.call) && p.hideGeneratedImage === n.hideGeneratedImage,
 );
 
+/** 汇总行里不把命令调用的失败计入告警（AI 探测/试错时非零退出很常见；展开单行仍保留原状态） */
+function summaryFailedCount(calls: readonly ToolCall[]): number {
+  let count = 0;
+  for (const c of calls) {
+    if (c.status === 'error' && classifyTool(c.name) !== 'command') count++;
+  }
+  return count;
+}
+
 const GroupSummaryMeta: React.FC<{ bucket: Bucket; calls: ToolCall[] }> = ({ bucket, calls }) => {
   const s = groupStats(calls);
+  const failed = summaryFailedCount(calls);
   return (
     <>
       {bucket === 'edit' && (s.added > 0 || s.removed > 0) && (
@@ -478,9 +488,7 @@ const GroupSummaryMeta: React.FC<{ bucket: Bucket; calls: ToolCall[] }> = ({ buc
           <span className={styles.del}>−{s.removed}</span>
         </>
       )}
-      {s.failed > 0 && (
-        <span className={styles.failedTag}>{t('ui.usage-tools.failed', s.failed)}</span>
-      )}
+      {failed > 0 && <span className={styles.failedTag}>{t('ui.usage-tools.failed', failed)}</span>}
     </>
   );
 };
@@ -496,7 +504,7 @@ const ToolGroupInner: React.FC<{
   const disclosure = useViewOpen((view) => view === 'verbose');
   const status: CallStatus = calls.some((c) => c.status === 'running')
     ? 'running'
-    : calls.some((c) => c.status === 'error')
+    : summaryFailedCount(calls) > 0
       ? 'error'
       : 'done';
   return (
@@ -837,6 +845,7 @@ function activityTitle(calls: readonly ToolCall[]): { buckets: Bucket[]; title: 
 
 const ActivityMeta: React.FC<{ calls: ToolCall[]; running: boolean }> = ({ calls, running }) => {
   const s = groupStats(calls);
+  const failed = summaryFailedCount(calls);
   return (
     <>
       {running && calls.length > 1 && (
@@ -848,9 +857,7 @@ const ActivityMeta: React.FC<{ calls: ToolCall[]; running: boolean }> = ({ calls
           <span className={styles.del}>−{s.removed}</span>
         </>
       )}
-      {s.failed > 0 && (
-        <span className={styles.failedTag}>{t('ui.usage-tools.failed', s.failed)}</span>
-      )}
+      {failed > 0 && <span className={styles.failedTag}>{t('ui.usage-tools.failed', failed)}</span>}
     </>
   );
 };
@@ -869,11 +876,7 @@ const ActivityRow: React.FC<{
   useLocale();
   const calls = activityCalls(steps);
   const active = activeStep(steps);
-  const status: CallStatus = active
-    ? 'running'
-    : calls.some((c) => c.status === 'error')
-      ? 'error'
-      : 'done';
+  const status: CallStatus = active ? 'running' : summaryFailedCount(calls) > 0 ? 'error' : 'done';
   let icon: IconGlyph = Brain;
   let label: React.ReactNode;
   if (active?.type === 'call') {

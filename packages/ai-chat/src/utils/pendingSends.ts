@@ -18,6 +18,8 @@ export type PendingMode = 'steer' | 'queue';
 export interface PendingImage {
   attachmentId?: string;
   id?: string;
+  originalData?: string;
+  originalName?: string;
   mime: string;
   data: string;
   width?: number;
@@ -149,13 +151,20 @@ export function toImageAttachments(images: readonly PendingImage[] | undefined):
     const source = IMAGE_SOURCES.has(img.source as ImageAttachment['source'])
       ? (img.source as ImageAttachment['source'])
       : 'paste';
+    const isAttachmentRef = img.data.startsWith('conversation-attachment:');
+    const attachmentId =
+      img.attachmentId ||
+      (isAttachmentRef ? img.data.slice('conversation-attachment:'.length) : undefined);
     return {
       id: img.id || `pimg-${Date.now().toString(36)}-${(imgSeq++).toString(36)}`,
+      ...(attachmentId ? { attachmentId } : {}),
+      ...(img.originalData !== undefined ? { originalData: img.originalData } : {}),
+      ...(img.originalName !== undefined ? { originalName: img.originalName } : {}),
       mime,
       data: img.data,
       width: img.width ?? 0,
       height: img.height ?? 0,
-      thumb: img.thumb || `data:${mime};base64,${img.data}`,
+      thumb: img.thumb || (isAttachmentRef ? '' : `data:${mime};base64,${img.data}`),
       source,
     };
   });
