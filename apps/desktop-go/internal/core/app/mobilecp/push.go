@@ -163,10 +163,13 @@ type pusher struct {
 	turnAt map[string]time.Time
 	// approvals：推过的批准卡（同一张卡只推一次）
 	approvals map[string]struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 }
 
 func newPusher(cfg PushSettings) *pusher {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &pusher{
 		cfg: cfg,
 		client: &http.Client{
@@ -177,6 +180,8 @@ func newPusher(cfg PushSettings) *pusher {
 		status:    map[string]string{},
 		turnAt:    map[string]time.Time{},
 		approvals: map[string]struct{}{},
+		ctx:       ctx,
+		cancel:    cancel,
 	}
 }
 
@@ -353,7 +358,7 @@ func (s *Service) pushFromEvent(sessionID string, ev SourceEvent) {
 	p.mu.Unlock()
 	go func() {
 		defer p.wg.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), pushTimeout)
+		ctx, cancel := context.WithTimeout(p.ctx, pushTimeout)
 		defer cancel()
 		_ = s.sendPush(ctx, cfg, kind)
 	}()
@@ -431,7 +436,10 @@ func (s *Service) pushResult(cfg PushSettings, err error) error {
 		p.sentAt = s.now().UnixMilli()
 	}
 	p.mu.Unlock()
-	if prev != class || class == "" {
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if !stopped && (prev != class || class == "") {
 		s.changed()
 	}
 	return pushErr(class)
@@ -444,5 +452,36 @@ func pushErr(class string) error {
 	return errCode(CodeUnavailable, "push failed: "+class)
 }
 
-// waitPushes：等发出去的推送都结束（测试 / Stop 用）
+// waitPushes：等发出去的推送都结束（测试用）
 func (s *Service) waitPushes() { s.pushes().wg.Wait() }
+
+func (s *Service) cancelPushes() {
+	s.mu.Lock()
+	p := s.push
+	s.mu.Unlock()
+	if p != nil && p.cancel != nil {
+		p.cancel()
+	}
+}
+
+func (s *Service) waitPushesBounded(timeout time.Duration) {
+	s.mu.Lock()
+	p := s.push
+	s.mu.Unlock()
+	if p == nil {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		p.wg.Wait()
+		close(done)
+	}()
+	if timeout <= 0 {
+		<-done
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(timeout):
+	}
+}

@@ -46,7 +46,6 @@ func (a *bootstrapApp) initFoundation() {
 	// log.Printf（[migrate] / [gateway] / [shell] …）也进日志文件（= 统一用 LoggerService），控制台由 rootLog 输出
 	log.SetFlags(0)
 	log.SetOutput(a.rootLog.StdWriter("go"))
-	a.addCleanup(a.rootLog.FlushSync)
 	if os.Getenv("NODE_ENV") == "development" {
 		a.rootLog.SetLevel(services.DEBUG)
 	}
@@ -234,7 +233,7 @@ func (a *bootstrapApp) initFoundation() {
 			g, _ := a.sh.(shell.Geometry)
 			return g
 		},
-		Quit:     func() { a.sh.Quit() },
+		Quit:     a.requestQuit,
 		OpenChat: func() { a.sh.Show(shell.Chat) },
 		AppName:  "Nomi",
 	})
@@ -259,7 +258,7 @@ func (a *bootstrapApp) initFoundation() {
 	a.desktopSvc.AttachWindows(desktopWindows(&a.sh, a.router, a.bundle.Startup, a.isl))
 	desktop.Register(a.router, a.desktopSvc)
 	closeComputer := wireComputer(a.router, a.userData, a.desktopSvc)
-	a.addCleanup(closeComputer)
+	a.addCleanup("computer", closeComputer)
 	initCheckpoints(a.router, a.userData, a.desktopSvc, a.bundle.Conversations)
 	a.desktopSvc.StartReminders()
 }

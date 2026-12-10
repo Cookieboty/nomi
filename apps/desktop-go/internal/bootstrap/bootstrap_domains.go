@@ -103,7 +103,7 @@ func (a *bootstrapApp) initDomains() {
 		Confirm:      knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 	})
 	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets())
-	a.addCleanup(closeContextMcp)
+	a.addCleanup("context-mcp", closeContextMcp)
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
 	// GatewayStore：userData/gateway/store.json（格式 / 迁移 / 归档见 gwstore）
@@ -133,7 +133,7 @@ func (a *bootstrapApp) initDomains() {
 		},
 	})
 	// UsageService（构造 + start；网关 init 后 autoSync）
-	a.addCleanup(wireUsage(a.router, a.userData, a.desktopSvc, a.gatewaySvc))
+	a.addCleanup("usage", wireUsage(a.router, a.userData, a.desktopSvc, a.gatewaySvc))
 	// 2.0.4 密钥迁移屏障。窗口先出（page-loaded mascot），再迁密钥（唯一一次钥匙串授权框），
 	// 之后才 gateway Init（含 EnsurePrivacyKey）+ Start；读密钥的契约过程先等它。被拒 = secretsFailed，当空。
 	secretGate := migrate.StartSecrets(a.userData, security.NewSecretBox("migrate"), security.NewElectronSafeStorage(),
@@ -152,7 +152,7 @@ func (a *bootstrapApp) initDomains() {
 			a.maybeWakeTasks()
 		})
 	a.router.GateBefore(secretGatedPrefixes, secretGate.Wait)
-	a.addCleanup(a.gatewaySvc.Dispose)
+	a.addCleanup("gateway", a.gatewaySvc.Dispose)
 	providerSvc, llmRegistry := shellhandlers.NewProviderRuntimeWithReason(providerBox, processEnv(), nomiUsageRecorder(), func(role string) (*aiproviders.GatewayResolution, string) {
 		r, reason := a.gatewaySvc.NomiRouteWithReason(role)
 		if r == nil {
@@ -245,7 +245,7 @@ func (a *bootstrapApp) initDomains() {
 		Servers:     mcpbridge.ServersFromEnv(os.LookupEnv),
 		AutoConnect: mcpbridge.AutoConnectFromEnv(os.LookupEnv),
 	}, mcpLog)
-	a.addCleanup(mcpSvc.Dispose)
+	a.addCleanup("mcp", mcpSvc.Dispose)
 	a.b8.Ext.Attach(func() extensions.McpRuntime { return mcpbridge.ExtRuntime{S: mcpSvc} }, mcpbridge.ExtRegistry{R: a.toolRegistry})
 	// ChatFacade + AiContractRouter 的 ai.chat.*
 	chatFacade := facade.NewChat(facade.Deps{
@@ -318,7 +318,7 @@ func (a *bootstrapApp) initDomains() {
 		}})
 	a.chatHandlers.Register(a.router)
 	a.bundle.ConversationRuntime.Register("api", a.chatHandlers.ManagedAgentTarget)
-	a.addCleanup(a.bundle.ConversationRuntime.Close)
+	a.addCleanup("mainchat", a.bundle.ConversationRuntime.Close)
 	computerChats = a.chatHandlers
 	shellhandlers.BeforeConversationArchive = func(id string) error {
 		meta, ok, err := a.bundle.Conversations.ConversationMeta(id)
@@ -375,8 +375,8 @@ func (a *bootstrapApp) initDomains() {
 			askBroker.CancelConversation(id)
 		}
 	}
-	a.addCleanup(a.chatHandlers.Dispose)
-	a.addCleanup(func() {
+	a.addCleanup("chat-handlers", a.chatHandlers.Dispose)
+	a.addCleanup("ask-broker", func() {
 		if askBroker != nil {
 			askBroker.CancelAll()
 		}
@@ -549,7 +549,7 @@ func (a *bootstrapApp) initDomains() {
 	// handlers 与密钥迁移均就绪前由 SetAdmit 拦住出队，防止恢复出的 running 任务抢跑
 	a.b8.Tasks.Runtime.SetAdmit(func(tasks.Task) bool { return a.bootTasksReady() })
 	a.b8.Start()
-	a.addCleanup(a.b8.Stop)
+	a.addCleanup("knowledge-b8", a.b8.Stop)
 }
 
 // mcpLogger：mcpbridge.Logger（ConsoleRuntimeLogger 的 [mcp] 前缀）

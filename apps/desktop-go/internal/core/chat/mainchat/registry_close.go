@@ -32,7 +32,7 @@ func releaseHooksParallel(id string, hooks []func(string)) {
 	wg.Wait()
 }
 
-func closeActorsBounded(ids []string, release func(string) error) {
+func closeActorsBounded(ids []string, timeout time.Duration, release func(string) error) {
 	if len(ids) == 0 {
 		return
 	}
@@ -50,7 +50,6 @@ func closeActorsBounded(ids []string, release func(string) error) {
 		wg.Wait()
 		close(done)
 	}()
-	timeout := closeWaitTimeout
 	if timeout <= 0 {
 		<-done
 		return
@@ -167,11 +166,42 @@ func (r *Registry) Close() {
 		delete(r.titleLookups, id)
 	}
 	r.mu.Unlock()
-	for _, wait := range loadingWaits {
-		<-wait
-	}
 	for _, cancel := range pendingCancels {
 		cancel()
 	}
-	closeActorsBounded(ids, r.Release)
+	timeout := closeWaitTimeout
+	if len(loadingWaits) > 0 {
+		if timeout <= 0 {
+			for _, wait := range loadingWaits {
+				<-wait
+			}
+		} else {
+			deadline := time.Now().Add(timeout)
+			var waitWg sync.WaitGroup
+			waitWg.Add(len(loadingWaits))
+			for _, wait := range loadingWaits {
+				ch := wait
+				go func() {
+					defer waitWg.Done()
+					<-ch
+				}()
+			}
+			loadingDone := make(chan struct{})
+			go func() {
+				waitWg.Wait()
+				close(loadingDone)
+			}()
+			select {
+			case <-loadingDone:
+			case <-time.After(time.Until(deadline)):
+				log.Printf("[mainchat] close timed out after %v waiting for %d loading actors", timeout, len(loadingWaits))
+				return
+			}
+			timeout = time.Until(deadline)
+			if timeout < time.Millisecond {
+				timeout = time.Millisecond
+			}
+		}
+	}
+	closeActorsBounded(ids, timeout, r.Release)
 }

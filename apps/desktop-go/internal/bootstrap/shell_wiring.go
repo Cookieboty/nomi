@@ -34,7 +34,7 @@ type shellProcs struct {
 	hp       hostPorts
 }
 
-func installShellProcs(router *contract.Router, userData string, sh *shell.Shell, gw *gwstore.Service) *shellProcs {
+func installShellProcs(router *contract.Router, userData string, sh *shell.Shell, gw *gwstore.Service, quitFn func()) *shellProcs {
 	hp := hostPorts{sh: sh}
 	sp := &shellProcs{userData: userData, hp: hp}
 	sp.Diagnostics = diagnostics.New(diagnostics.Deps{
@@ -104,6 +104,10 @@ func installShellProcs(router *contract.Router, userData string, sh *shell.Shell
 			Version:  func() string { return hostports.AppVersion },
 			CacheDir: filepath.Join(cache, "nomi-updater"),
 			Quit: func() {
+				if quitFn != nil {
+					quitFn()
+					return
+				}
 				if sh != nil && *sh != nil {
 					(*sh).Quit()
 				}

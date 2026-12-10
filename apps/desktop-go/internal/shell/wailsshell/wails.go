@@ -6,6 +6,7 @@ import (
 	goruntime "runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
@@ -49,6 +50,7 @@ type Wails struct {
 	// browsers：内置浏览器窗口（browserwindow.go），按视图定的标签 id
 	browsers     map[string]*browserWin
 	browserTimer *time.Timer
+	shuttingDown atomic.Bool
 }
 
 type pageLoad struct {
@@ -66,7 +68,12 @@ func New(cfg Config) *Wails {
 		Name:     hostports.GoProductName,
 		Services: w.notes.services(),
 		// 退出时在关窗之前跑（等对话窗口排着的会话写入写完，见 main.go）
-		OnShutdown: cfg.OnShutdown,
+		OnShutdown: func() {
+			w.shuttingDown.Store(true)
+			if cfg.OnShutdown != nil {
+				cfg.OnShutdown()
+			}
+		},
 		// Bundled：额外提供 /wails/runtime.js（完整运行时：--wails-draggable 拖动窗口、文件拖放；viewpage 插进页面）
 		// 最外层先挡浏览器标签窗口（外部网页）：它们不能请求应用页面与 /wails/runtime（见 shell.GuardBrowserWindowAssets）
 		Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(cfg.Assets), Middleware: assetMiddleware(cfg.Middleware)},
@@ -160,7 +167,7 @@ func (w *Wails) setupTray() {
 
 // RebuildTray = TrayManager.rebuild（模型 / 界面语言 / 角色变化后重建菜单）
 func (w *Wails) RebuildTray() {
-	if w.tray == nil {
+	if w.tray == nil || w.shuttingDown.Load() {
 		return
 	}
 	var items []shell.MenuItem

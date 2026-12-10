@@ -411,3 +411,39 @@ func TestPhoneConfiguresPushViaProtocol(t *testing.T) {
 		t.Fatalf("ntfy reqs = %+v", reqs)
 	}
 }
+
+// 远端推送服务器挂死时，Service.Stop() 必须立即取消在途请求并在短超时内返回，不拖慢退出流程。
+func TestStopCancelsBlockedPushPromptly(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer hs.Close()
+	defer close(release)
+
+	s, _, _, _ := newSessionService(t)
+	if err := s.SetPush(true, hs.URL+"/stuck-topic", nil); err != nil {
+		t.Fatal(err)
+	}
+	s.SourceEvent("c:stuck", SourceEvent{Type: EventApproval, Approval: PendingApproval{ID: "ap-stuck"}})
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("push request never reached test server")
+	}
+
+	t0 := time.Now()
+	s.Stop()
+	if elapsed := time.Since(t0); elapsed >= 1500*time.Millisecond {
+		t.Fatalf("Service.Stop took %v with blocked push, expected prompt cancellation", elapsed)
+	}
+}

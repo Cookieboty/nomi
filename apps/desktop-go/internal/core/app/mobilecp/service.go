@@ -358,7 +358,8 @@ func (s *Service) Stop() {
 	if s.discovery != nil {
 		s.discovery.Close()
 	}
-	s.waitPushes()
+	s.cancelPushes()
+	s.waitPushesBounded(500 * time.Millisecond)
 }
 
 // SetAllowPhone：设置页的「允许手机连接」。开 = 绑到局域网（仅限电脑上的有效局域网地址），

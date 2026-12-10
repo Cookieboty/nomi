@@ -91,3 +91,26 @@ func TestRegistryDeleteAllowsCorruptManagedConversation(t *testing.T) {
 		t.Fatalf("PurgeDeleted(corrupt) failed: %v", err)
 	}
 }
+
+func TestCloseBoundsStuckLoadingActor(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	prevTimeout := closeWaitTimeout
+	closeWaitTimeout = 80 * time.Millisecond
+	defer func() { closeWaitTimeout = prevTimeout }()
+
+	s := convstore.New(t.TempDir())
+	r := New(s, nil)
+	stuckWait := make(chan struct{})
+	defer close(stuckWait)
+	r.mu.Lock()
+	r.loading["stuck-conv"] = stuckWait
+	r.mu.Unlock()
+
+	start := time.Now()
+	r.Close()
+	if elapsed := time.Since(start); elapsed >= 500*time.Millisecond {
+		t.Fatalf("Registry.Close blocked on loading channel for %v, want < 500ms", elapsed)
+	}
+}
