@@ -8,7 +8,7 @@
 - Not these sites: https://nomi.ai, https://withnomi.com, https://withnomi.io, https://app.withnomi.ai
 - Repository: https://github.com/Cookieboty/nomi
 - Features: https://withnomi.app/features.html (https://withnomi.app/zh/features.html)
-- Download (v2.5.20): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
+- Download (v2.5.22): https://withnomi.app/download.html (https://withnomi.app/zh/download.html)
 - Changelog: https://withnomi.app/changelog.html (https://withnomi.app/zh/changelog.html)
 - Privacy & Security: https://withnomi.app/privacy.html (https://withnomi.app/zh/privacy.html)
 - Contributor cards: https://withnomi.app/contributors.html (https://withnomi.app/zh/contributors.html)
@@ -24,14 +24,14 @@
 - **Local-First Privacy & Sandbox**: No Nomi cloud account required. Chats, memories, and knowledge-base indexes stay local; API keys are stored in OS keychain; macOS system sandbox shields SSH/Git credentials and .env files.
 - **Optional Desktop Character**: Off by default on fresh installs; every workbench capability works identically with it off.
 
-## Installers (v2.5.20)
-- Windows (64-bit): https://github.com/Cookieboty/nomi/releases/download/v2.5.20/Nomi-Setup-2.5.20.exe
-- macOS (Apple silicon): https://github.com/Cookieboty/nomi/releases/download/v2.5.20/Nomi-2.5.20-arm64.dmg
-- macOS (Intel): https://github.com/Cookieboty/nomi/releases/download/v2.5.20/Nomi-2.5.20.dmg
-- Linux (AppImage): https://github.com/Cookieboty/nomi/releases/download/v2.5.20/Nomi-2.5.20.AppImage
-- Linux (Debian/Ubuntu .deb): https://github.com/Cookieboty/nomi/releases/download/v2.5.20/nomi_2.5.20_amd64.deb
-- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v2.5.18/Nomi-2.5.18-android-arm64.apk
-- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v2.5.18/Nomi-2.5.18-ios-unsigned.ipa
+## Installers (v2.5.22)
+- Windows (64-bit): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-Setup-2.5.22.exe
+- macOS (Apple silicon): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22-arm64.dmg
+- macOS (Intel): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22.dmg
+- Linux (AppImage): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22.AppImage
+- Linux (Debian/Ubuntu .deb): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/nomi_2.5.22_amd64.deb
+- Android Companion (debug-signed ARM64 APK): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22-android-arm64.apk
+- iOS Companion (unsigned IPA): https://github.com/Cookieboty/nomi/releases/download/v2.5.22/Nomi-2.5.22-ios-unsigned.ipa
 
 ## Documentation Index
 - [Docs Home (EN)](https://withnomi.app/docs.html) / [Docs Home (ZH)](https://withnomi.app/zh/docs.html)
