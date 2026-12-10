@@ -5,6 +5,14 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **chat:** 侧栏与项目行都能导入会话；perf(chat): 新建会话先切视图 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
+### Fixes
+
+- **desktop:** 蜂群首次启动报 Invalid output、历史会话缺原件时整轮失败 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.21
