@@ -184,9 +184,9 @@ func (s *Service) PostMessage(swarmID, from string, kind BoardKind, content stri
 		go s.dispatchWorkerTurn(w)
 	}
 	cp := created
-	cp.Mentions = append([]string(nil), created.Mentions...)
+	cp.Mentions = append(make([]string, 0, len(created.Mentions)), created.Mentions...)
 	if created.TriggeredWorkers != nil {
-		cp.TriggeredWorkers = append([]string(nil), created.TriggeredWorkers...)
+		cp.TriggeredWorkers = append(make([]string, 0, len(created.TriggeredWorkers)), created.TriggeredWorkers...)
 	}
 	return &cp, nil
 }

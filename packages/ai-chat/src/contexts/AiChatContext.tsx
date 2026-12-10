@@ -17,7 +17,7 @@ import { api, hasTransport } from '../services/api';
 import { notifyConversationsChanged, type ConversationStore } from '../services/conversationStore';
 import { splitSteerContent } from '../services/history';
 import { createIPCClient } from '../services/IPCClient';
-import { applyManagedDefaultToConversation } from '../services/managedDefaultRuntime';
+import { scheduleManagedDefaultApply } from '../services/managedDefaultRuntime';
 import { isActiveManagedPhase, type ManagedRuntimeState } from '../services/managedMainChat';
 import { stopReplySpeech } from '../services/replySpeech';
 import type { ImageAttachment } from '../services/screenClient';
@@ -526,12 +526,7 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         notifyConversationsChanged();
         trace.mark('switch-view');
         trace.end({ pendingWrites: store?.hasPendingWrites?.() });
-        void (async () => {
-          await store?.flush?.();
-          await applyManagedDefaultToConversation(convoId, store);
-        })().catch(() => {
-          // 后台收尾失败不影响已经打开的新会话：没落盘的内容还在写队列里，下次 flush 再写。
-        });
+        scheduleManagedDefaultApply(convoId, store);
       } catch (error) {
         trace.end({ error: errorMessage(error) });
         dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });

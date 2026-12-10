@@ -1268,4 +1268,30 @@ func TestStartOutputKeepsEmptyArraysNotNull(t *testing.T) {
 			t.Fatalf("reloaded %s must not be null: %s", field, raw)
 		}
 	}
+
+	// PostMessage 空 mentions 与 MergeWorktrees 空列表也必须保持 []，不能序列化成 null。
+	post, err := svc.PostMessage(sess.ID, "coordinator", swarm.KindUpdate, "纯记录消息", nil)
+	if err != nil {
+		t.Fatalf("PostMessage: %v", err)
+	}
+	postRaw, err := json.Marshal(post)
+	if err != nil {
+		t.Fatalf("marshal post: %v", err)
+	}
+	if strings.Contains(string(postRaw), `"mentions":null`) {
+		t.Fatalf("post mentions must not be null: %s", postRaw)
+	}
+	merged, err := svc.MergeWorktrees(context.Background(), sess.ID)
+	if err != nil {
+		t.Fatalf("MergeWorktrees: %v", err)
+	}
+	mergeRaw, err := json.Marshal(merged)
+	if err != nil {
+		t.Fatalf("marshal merge: %v", err)
+	}
+	for _, field := range []string{"mergedFiles", "conflictedFiles"} {
+		if strings.Contains(string(mergeRaw), `"`+field+`":null`) {
+			t.Fatalf("merge %s must not be null: %s", field, mergeRaw)
+		}
+	}
 }

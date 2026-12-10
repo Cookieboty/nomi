@@ -51,19 +51,27 @@ function fakeStore(id: string, messages: ChatMessage[]) {
       metas.delete(key);
     },
     switchTo: (key: string) => switches.push(key),
-    upsertFromTab: (tab: { id: string; title: string; backend: ConversationBackend }) => {
+    upsertFromTab: (tab: {
+      id: string;
+      title: string;
+      backend: ConversationBackend;
+      projectId?: string;
+    }) => {
       upserted.push(tab);
+      const convId = `conv_${tab.id}`;
       const meta = {
-        id: tab.id,
+        id: convId,
         name: tab.title,
         backend: tab.backend,
         tabId: tab.id,
+        ...(tab.projectId ? { projectId: tab.projectId } : {}),
         createdAt: 3,
         updatedAt: 4,
       } as never;
-      metas.set(tab.id, meta);
+      metas.set(convId, meta);
       return meta;
     },
+    refreshIndex: async () => undefined,
     loadMessagesForSend: async () => messages,
     invalidate: () => undefined,
     flush: async () => undefined,
@@ -118,12 +126,12 @@ describe('导入会话（ZIP）', () => {
     // 附件拷到标签名下，消息里的引用跟着改
     expect(seeded[1].content).toBe('done');
     expect(JSON.stringify(seeded)).toContain('chat-asset://attachments/tab-9/shot.png');
-    expect(upserted[0]).toMatchObject({ id: 'tab-9', backend: 'codex' });
+    expect(upserted[0]).toMatchObject({ id: 'tab-9', backend: 'codex', projectId: 'p1' });
     // 临时导入会话删掉，侧栏只剩标签那条
     expect(deleted).toEqual(['import_1']);
     // 切视图不归服务管：调用方拿返回的 id 走它们自己的打开路径
     expect(switches).toEqual([]);
-    expect(result).toEqual({ id: 'tab-9', backend: 'codex', tabId: 'tab-9' });
+    expect(result).toEqual({ id: 'conv_tab-9', backend: 'codex', tabId: 'tab-9' });
     // 文案随 i18n 加载状态变化，跟着同一个 t() 比
     expect(importedConversationNotice(result!)).toBe(t('ui.attachments.import-archive-cli-done'));
   });
@@ -163,6 +171,6 @@ describe('导入会话（ZIP）', () => {
     await expect(importConversationArchive({ store })).rejects.toThrow('copy failed');
     expect(closeTab).toHaveBeenCalledWith('tab-x');
     expect(switches).toEqual([]);
-    expect(deleted).toEqual([]);
+    expect(deleted).toEqual(['import_4']);
   });
 });

@@ -165,6 +165,7 @@ export function planTabUpsert(
     createdAt: number;
     updatedAt: number;
     cliSessionId?: string;
+    projectId?: string;
   },
   newId: () => string,
   now: () => number,
@@ -188,6 +189,7 @@ export function planTabUpsert(
         backend: tab.backend,
         tabId: tab.id,
         cliSessionId: tab.cliSessionId,
+        ...(tab.projectId && !existing.projectId ? { projectId: tab.projectId } : {}),
         // 重命名标签不一定会改 tab.updatedAt，镜像时间不能因此倒退。
         updatedAt: Math.max(existing.updatedAt, tab.updatedAt || now()),
       },
@@ -204,6 +206,7 @@ export function planTabUpsert(
       backend: tab.backend,
       tabId: tab.id,
       ...(tab.cliSessionId ? { cliSessionId: tab.cliSessionId } : {}),
+      ...(tab.projectId ? { projectId: tab.projectId } : {}),
     },
   };
 }

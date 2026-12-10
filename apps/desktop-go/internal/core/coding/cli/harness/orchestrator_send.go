@@ -280,6 +280,13 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 		if err == nil {
 			return o.turnOk(id, tabPtr, current, backend, runCwd, result, servedRef, stored, modelOf, quality, startedAt), nil
 		}
+		if stored != nil {
+			o.mu.Lock()
+			if o.tabLocked(id) == current && truthy(current.Get("cliSessionId")) {
+				o.setCarriedLocked(tabPtr, nil, "")
+			}
+			o.mu.Unlock()
+		}
 		return nil, o.turnFailed(id, current, err, modelOf, quality, startedAt)
 	})
 }

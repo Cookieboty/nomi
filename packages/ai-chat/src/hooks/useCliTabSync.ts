@@ -14,6 +14,22 @@ import {
 } from '../services/harnessClient';
 import type { ConversationBackend } from '../types/chat';
 
+const PENDING_TAB_TTL_MS = 10_000;
+const pendingCliTabs = new Map<string, number>();
+
+/** 刚新建的 CLI 标签（如导入归档时）先记下短暂保护期，避免 harness.tabs 推送到达前被 syncTabs 误清 */
+export function markCliTabPending(tabId: string): void {
+  pendingCliTabs.set(tabId, Date.now() + PENDING_TAB_TTL_MS);
+}
+
+function isCliTabPending(tabId: string, now: number): boolean {
+  const exp = pendingCliTabs.get(tabId);
+  if (exp === undefined) return false;
+  if (exp > now) return true;
+  pendingCliTabs.delete(tabId);
+  return false;
+}
+
 function asBackend(b: HarnessBackend): ConversationBackend {
   return b;
 }
@@ -79,9 +95,13 @@ export function useCliTabSync(onChange?: () => void): void {
           cliSessionId: t.cliSessionId ?? undefined,
         });
       }
-      // 侧栏里仍挂着已关闭标签的项 → 清掉
+      // 侧栏里仍挂着已关闭标签的项 → 清掉（刚创建的标签给短暂宽限，等 harness.tabs 推送落地）
+      const now = Date.now();
+      for (const id of liveIds) pendingCliTabs.delete(id);
       for (const c of store.list()) {
-        if (c.tabId && !liveIds.has(c.tabId)) store.removeByTabId(c.tabId);
+        if (c.tabId && !liveIds.has(c.tabId) && !isCliTabPending(c.tabId, now)) {
+          store.removeByTabId(c.tabId);
+        }
       }
       onChange?.();
     }

@@ -11,6 +11,7 @@
  */
 import { t } from '@nomi-ai/ui';
 
+import { markCliTabPending } from '../hooks/useCliTabSync';
 import type { ChatMessage, ConversationBackend } from '../types/chat';
 import { isConversationBackend } from '../types/chat';
 import { isInteractiveOnly } from '../utils/cliCaps';
@@ -56,16 +57,11 @@ export async function importConversationArchive(
     return null;
   }
   const backend: ConversationBackend = isConversationBackend(res.backend) ? res.backend : 'nomi';
-  notifyConversationsChanged();
-  const known = await waitForMeta(opts.store, importedId);
+  const known = await ensureImportedMeta(opts.store, importedId);
   trace.mark('index');
 
   const toTab =
-    known &&
-    backend !== 'nomi' &&
-    !isInteractiveOnly(backend) &&
-    harnessClient.available() &&
-    (res.messages ?? 0) > 0;
+    known && backend !== 'nomi' && !isInteractiveOnly(backend) && harnessClient.available();
   if (!toTab) {
     notifyConversationsChanged();
     trace.end({ backend, tab: false });
@@ -73,7 +69,8 @@ export async function importConversationArchive(
   }
 
   // 归档消息从内核读全量（索引里的条数只是概览，不能拿来灌历史）
-  const messages = await opts.store.loadMessagesForSend(importedId);
+  const hasMessages = (res.messages ?? 0) > 0;
+  const messages = hasMessages ? await opts.store.loadMessagesForSend(importedId) : [];
   trace.mark('load-messages');
   const title = res.name ?? messages[0]?.content?.slice(0, 40) ?? undefined;
   // 先建空标签：有了 tabId 才能把附件拷到标签名下，再把改写过的历史灌进标签日志
@@ -82,6 +79,7 @@ export async function importConversationArchive(
     ...(title ? { title } : {}),
     ...(opts.projectId ? { projectId: opts.projectId } : {}),
   });
+  markCliTabPending(tab.id);
   trace.mark('create-tab');
   try {
     await api.conversations.attachmentsFork({ from: importedId, to: tab.id });
@@ -90,6 +88,8 @@ export async function importConversationArchive(
     trace.mark('seed-tab');
   } catch (error) {
     await harnessClient.closeTab(tab.id).catch(() => undefined);
+    opts.store.delete(importedId);
+    await opts.store.flush?.().catch(() => undefined);
     throw error;
   }
 
@@ -101,6 +101,7 @@ export async function importConversationArchive(
     createdAt: tab.createdAt,
     updatedAt: tab.updatedAt,
     cliSessionId: tab.cliSessionId ?? undefined,
+    ...(opts.projectId ? { projectId: opts.projectId } : {}),
   });
   opts.store.delete(importedId);
   await opts.store.flush?.();
@@ -135,8 +136,13 @@ function retargetAssets(messages: readonly ChatMessage[], from: string, to: stri
   }));
 }
 
-/** 等这条会话出现在索引里（导入写盘后侧栏刷新有一次 IPC 的延迟） */
-async function waitForMeta(store: ConversationStore, id: string): Promise<boolean> {
+/** 确保导入的会话已进入索引：优先向内核主动拉一次最新索引，兼容无 refreshIndex 的测试桩 */
+async function ensureImportedMeta(store: ConversationStore, id: string): Promise<boolean> {
+  if (store.get(id)) return true;
+  if (typeof store.refreshIndex === 'function') {
+    await store.refreshIndex([id]).catch(() => undefined);
+    if (store.get(id)) return true;
+  }
   for (let attempt = 0; attempt < 20; attempt += 1) {
     if (store.get(id)) return true;
     await new Promise((resolve) => setTimeout(resolve, 25));

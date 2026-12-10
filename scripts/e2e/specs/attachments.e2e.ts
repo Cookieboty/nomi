@@ -513,7 +513,17 @@ describe('conversation attachment lifecycle (real app, contract, UI, disk and HT
           .getByTestId('history-item')
           .evaluateAll((els) => els.map((el) => el.getAttribute('data-conversation-id')))
       ).filter((rowId): rowId is string => Boolean(rowId));
-    await expect.poll(rowIds, { timeout: 20_000 }).toHaveLength(rowsBefore + 1);
+    await expect
+      .poll(
+        async () => {
+          const list = await rowIds();
+          return (
+            list.length === rowsBefore + 1 && !list.some((rowId) => rowId.startsWith('import_'))
+          );
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
     const ids = await rowIds();
     expect(ids.some((rowId) => rowId.startsWith('import_'))).toBe(false);
     const importedId = ids.find((rowId) => rowId !== sourceId)!;
