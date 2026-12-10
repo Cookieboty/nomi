@@ -57,3 +57,35 @@ func TestGuardBrowserWindowAssetsBlocksRuntimeAndPages(t *testing.T) {
 		t.Fatalf("app windows reached handler %d times, want 3", reached)
 	}
 }
+
+func TestAcceptPageMessageOriginCrossPlatform(t *testing.T) {
+	cases := []struct {
+		desc   string
+		goos   string
+		window string
+		origin *PageOrigin
+		want   bool
+	}{
+		{"nil origin on app window", "windows", "chat", nil, true},
+		{"nil origin on browser window", "windows", "browser-1", nil, false},
+		{"darwin main frame", "darwin", "chat", &PageOrigin{IsMainFrame: true}, true},
+		{"darwin child frame even with wails origin", "darwin", "chat", &PageOrigin{Origin: "wails://localhost/chat/index.html", IsMainFrame: false}, false},
+		{"darwin browser window", "darwin", "browser-1", &PageOrigin{IsMainFrame: true}, false},
+		{"windows app page http wails.localhost", "windows", "chat", &PageOrigin{Origin: "http://wails.localhost/chat/index.html#ws=1", TopOrigin: "http://wails.localhost/chat/index.html#ws=1"}, true},
+		{"windows app page https wails.localhost", "windows", "mascot", &PageOrigin{Origin: "https://wails.localhost/mascot/index.html", TopOrigin: "https://wails.localhost/mascot/index.html"}, true},
+		{"windows app page wails scheme", "windows", "chat", &PageOrigin{Origin: "wails://wails.localhost/chat/index.html", TopOrigin: "wails://wails.localhost/chat/index.html"}, true},
+		{"windows external iframe inside chat", "windows", "chat", &PageOrigin{Origin: "https://example.com/embed", TopOrigin: "http://wails.localhost/chat/index.html"}, false},
+		{"windows about:blank iframe inside chat", "windows", "chat", &PageOrigin{Origin: "about:blank", TopOrigin: "http://wails.localhost/chat/index.html"}, false},
+		{"windows missing top origin", "windows", "chat", &PageOrigin{Origin: "http://wails.localhost/chat/index.html"}, false},
+		{"windows browser window with app origin", "windows", "browser-abc", &PageOrigin{Origin: "http://wails.localhost/chat/index.html", TopOrigin: "http://wails.localhost/chat/index.html"}, false},
+		{"linux app page wails scheme", "linux", "chat", &PageOrigin{Origin: "wails://localhost/chat/index.html"}, true},
+		{"linux app page http wails.localhost", "linux", "chat", &PageOrigin{Origin: "http://wails.localhost/chat/index.html"}, true},
+		{"linux external origin rejected", "linux", "chat", &PageOrigin{Origin: "https://example.com/page"}, false},
+		{"linux browser window rejected", "linux", "browser-abc", &PageOrigin{Origin: "wails://localhost/chat/index.html"}, false},
+	}
+	for _, tc := range cases {
+		if got := AcceptPageMessageOrigin(tc.goos, tc.window, tc.origin); got != tc.want {
+			t.Errorf("%s: AcceptPageMessageOrigin(%q, %q, %+v) = %v, want %v", tc.desc, tc.goos, tc.window, tc.origin, got, tc.want)
+		}
+	}
+}

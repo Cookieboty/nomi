@@ -94,7 +94,15 @@ func New(cfg Config) *Wails {
 			if win != nil {
 				name = win.Name()
 			}
-			if !shell.AcceptPageMessage(name, origin == nil || origin.IsMainFrame) {
+			var pageOrigin *shell.PageOrigin
+			if origin != nil {
+				pageOrigin = &shell.PageOrigin{
+					Origin:      origin.Origin,
+					TopOrigin:   origin.TopOrigin,
+					IsMainFrame: origin.IsMainFrame,
+				}
+			}
+			if !shell.AcceptPageMessageOrigin(goruntime.GOOS, name, pageOrigin) {
 				return
 			}
 			// 开发态（devviews → viewpage）页面转来的 console 与报错
