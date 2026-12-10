@@ -1,5 +1,37 @@
 # @nomi-ai/contract
 
+## 0.7.2
+
+### Patch Changes
+
+- dc8166f: fix(desktop): 蜂群首次启动报 Invalid output、历史会话缺原件时整轮失败
+
+  - swarm 快照的 preferredCLIs / workers / board / mentions / changedFiles 保持 `[]`，不再因为
+    `append([]T(nil), 空...)` 变成 JSON null 而让 `swarm.start` 输出校验失败；顺手补契约侧回归测试
+  - 加附件索引之前的历史会话，图片 / 文件引用找不到原件时降级成一行说明，其余内容照常发送；
+    老图还留在 chat/images 下时补登记后照旧能看
+
+- dc8166f: feat(chat): 侧栏与项目行都能导入会话；perf(chat): 新建会话先切视图
+
+  - 「导入会话」入口从顶部挪到项目行（导进那个项目），侧栏单独留一个按钮把手上的归档导入成普通会话；
+    CLI 端点归档导入后建同端点标签，并把归档历史灌成标签消息
+  - CLI 标签已起过 session 时，「待带入前文」照样带上
+  - 新建会话先切视图，flush 与托管默认项写入挪到后台，不再等磁盘才跳转
+
+- 37cdbbe: feat(chat,cli,ext,projects): 2.5.22 修复与体验升级（#506, #507, #525, #537-#541, Codex 图片附件）
+
+  - 修复托管 Codex（app-server）运行时拦截图片附件的问题，恢复原生 `localImage` 图片发送与临时文件清理
+  - 新增 Cursor Agent（ACP）内置执行端接入，屏蔽新版 Grok Build CLI 同名 `agent` 命令误识别（#506）
+  - 完善 #507 第三方模型选择器 `gateway === null` 边界判断
+  - 优化 MCP 扩展面板体验：拆出可搜索/筛选的工具详情弹窗、支持内联修改信任级别（免重连）与批量应用信任级别，去掉内嵌滚动陷阱（#525）
+  - 升级项目管理：支持创建/编辑一次多选文件夹（#537）、项目内规则（`AGENTS.md` 等）与项目级技能管理标签页（#538）、项目颜色标记与全界面透出（#539）；无可用最近目录时直接打开系统文件夹选择器
+  - 将「插件市场」独立为设置页一级菜单并支持从供应商插件直接「去配置」，「扩展 / MCP」聚焦本地 MCP 与技能；将设置按钮移至会话栏底部（保留顶部悬浮菜单其余内容）
+  - 修复侧栏「已置顶」分区对比度与边框视觉问题（#540）
+  - 修复退出时系统托盘重建与关停队列竞争导致的 2.5s 假死/超时（#541），并异步合并托盘更新、保护关闭态 `InvokeSync` 与记录 Go 崩溃日志（`crash.log`）
+  - 修复 Windows 与 macOS Agents 安装/更新失败，以及 Agents 页支持多 CLI 并发安装/更新
+  - 修复 Windows / Linux 上 Wails `OriginInfo.IsMainFrame` 导致外链点击无反应的问题
+  - 修复项目 Skill 删除/改名软链校验、同名静默覆盖、改名前置体积校验与回滚，以及 `mainchat.Registry.Close` 超时释放与手机推送 `turnAt` 过期淘汰
+
 ## 0.7.1
 
 ### Patch Changes
