@@ -3,7 +3,7 @@
  * Both collapse to null when Safe Mode is on or there are no contributions
  * (no permanent empty status bar / drawer).
  */
-import { Button, Icon } from '@nomi-ai/ui';
+import { Button, Icon, t } from '@nomi-ai/ui';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
 
@@ -40,6 +40,11 @@ export const PluginBottomPanelHost: React.FC = () => {
           variant="ghost"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+          aria-label={t(
+            open
+              ? 'ui.chat-settings.plugin-bottom-panel-collapse'
+              : 'ui.chat-settings.plugin-bottom-panel-expand',
+          )}
           data-testid="plugin-bottom-panel-toggle"
         >
           <Icon icon={open ? IconChevronDown : IconChevronUp} size={14} />

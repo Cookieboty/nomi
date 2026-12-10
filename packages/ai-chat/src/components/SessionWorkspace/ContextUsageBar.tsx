@@ -3,6 +3,7 @@
  * - 空会话（0 条消息）也常驻展示 0% 空试管，点击即可随时展开查询任意底座/CLI 模型额度；
  * - 兼容悬停预览上下文与点击锁定展开双区浮窗（点击外部或 Esc 收起）。
  */
+import { isBuiltinCliId } from '@nomi-ai/cli-catalog';
 import { formatContext, t } from '@nomi-ai/ui';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -158,7 +159,11 @@ export const ContextUsageBar: React.FC<{
       : undefined;
   const managedThirdPartyRef =
     isManagedCli && isThirdParty
-      ? (explicitManagedModel ?? gateway?.clients?.[activeBackend]?.models?.main ?? null)
+      ? (explicitManagedModel ??
+        (isBuiltinCliId(activeBackend)
+          ? gateway?.clients?.[activeBackend]?.models?.main
+          : undefined) ??
+        null)
       : null;
   const explicitModel = isManagedCli ? explicitManagedModel : model?.trim() || undefined;
   const catalogSource: 'local' | 'thirdParty' | undefined = tab

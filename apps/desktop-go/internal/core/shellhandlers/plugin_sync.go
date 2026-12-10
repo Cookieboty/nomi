@@ -209,7 +209,7 @@ func syncPluginSkills(b *Bundle) {
 		if _, ok := wanted[name]; ok {
 			continue
 		}
-		_ = os.Remove(filepath.Join(skillsRoot, name))
+		removePluginSkillEntry(filepath.Join(skillsRoot, name))
 	}
 	for name, target := range wanted {
 		linkPath := filepath.Join(skillsRoot, name)
@@ -218,11 +218,61 @@ func syncPluginSkills(b *Bundle) {
 				if cur, err := os.Readlink(linkPath); err == nil && cur == target {
 					continue
 				}
+			} else if marker, err := os.ReadFile(filepath.Join(linkPath, ".plugin-sync-source")); err == nil && string(marker) == target {
+				continue
 			}
-			_ = os.Remove(linkPath)
+			removePluginSkillEntry(linkPath)
 		}
-		_ = os.Symlink(target, linkPath)
+		if err := os.Symlink(target, linkPath); err != nil {
+			// Windows without Developer Mode lacks symlink privilege; fall back to a read-only copy.
+			if copyErr := copyDirNoSymlinks(target, linkPath); copyErr == nil {
+				_ = os.WriteFile(filepath.Join(linkPath, ".plugin-sync-source"), []byte(target), 0o600)
+			}
+		}
 	}
+}
+
+func removePluginSkillEntry(p string) {
+	info, err := os.Lstat(p)
+	if err != nil {
+		return
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		_ = os.Remove(p)
+		return
+	}
+	_ = os.RemoveAll(p)
+}
+
+func copyDirNoSymlinks(src, dst string) error {
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, ent := range entries {
+		if ent.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		s := filepath.Join(src, ent.Name())
+		d := filepath.Join(dst, ent.Name())
+		if ent.IsDir() {
+			if err := copyDirNoSymlinks(s, d); err != nil {
+				return err
+			}
+			continue
+		}
+		data, err := os.ReadFile(s)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(d, data, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func syncPluginMcpSidecar(b *Bundle) {

@@ -36,12 +36,12 @@ var (
 	wasmModuleSeq atomic.Uint64
 )
 
-func wasmRuntime(ctx context.Context) wazero.Runtime {
+func wasmRuntime() wazero.Runtime {
 	wasmRTMu.Lock()
 	defer wasmRTMu.Unlock()
 	if wasmRT == nil {
 		// Interpreter keeps the sandbox portable; no WASI / FS / net is attached.
-		wasmRT = wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfigInterpreter())
+		wasmRT = wazero.NewRuntimeWithConfig(context.Background(), wazero.NewRuntimeConfigInterpreter())
 	}
 	return wasmRT
 }
@@ -65,7 +65,7 @@ func runWasmModule(ctx context.Context, rule HookRule, payload map[string]string
 		return "", errors.New("invalid wasm module magic header")
 	}
 
-	rt := wasmRuntime(ctx)
+	rt := wasmRuntime()
 	modCfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("hook-%s-%d", rule.ID, wasmModuleSeq.Add(1)))
 	compiled, err := rt.CompileModule(ctx, raw)
 	if err != nil {

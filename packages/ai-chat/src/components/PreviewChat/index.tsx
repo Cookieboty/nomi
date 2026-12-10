@@ -14,7 +14,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties
 import { createPortal } from 'react-dom';
 
 import type { ResourceScope } from '../../contexts/ResourceContext';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { endpointDisplayName } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
 import { NomiMark } from '../SettingsView/NomiMark';
 
@@ -89,7 +89,7 @@ export function PreviewChatHeader({
     };
   }, [open]);
   const shown = sessions.sessions.filter((item) =>
-    `${item.name} ${ENDPOINT_NAME[item.backend]}`
+    `${item.name} ${endpointDisplayName(item.backend)}`
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase()),
   );
@@ -233,7 +233,7 @@ export function PreviewChatHeader({
                   <Icon icon={MessagesSquare} size={14} />
                   <span>
                     {item.name}
-                    <small>{ENDPOINT_NAME[item.backend]}</small>
+                    <small>{endpointDisplayName(item.backend)}</small>
                   </span>
                   {item.id === sessions.currentId && <Icon icon={Check} size={14} />}
                 </button>

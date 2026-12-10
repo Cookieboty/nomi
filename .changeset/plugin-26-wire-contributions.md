@@ -1,5 +1,4 @@
 ---
-'@nomi-ai/ai-chat': patch
 '@nomi-ai/plugin-sdk': patch
 ---
 

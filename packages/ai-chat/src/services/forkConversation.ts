@@ -5,7 +5,7 @@ import { t } from '@nomi-ai/ui';
 
 import type { ChatMessage, ConversationBackend } from '../types/chat';
 import { isInteractiveOnly } from '../utils/cliCaps';
-import { ENDPOINT_FULL, isCliBackend } from '../utils/endpointBadge';
+import { ENDPOINT_FULL, endpointFullName, isCliBackend } from '../utils/endpointBadge';
 import {
   buildCliContextPreface,
   compactTranscript,
@@ -257,7 +257,7 @@ export async function forkCrossBackend(
     throw new Error(t('ui.cli-monitor.fork-interactive-only-disabled', labelForBackend(target)));
   }
   if (target === meta.backend) return forkSameBackend(store, sourceId, opts);
-  const title = `${meta.name} → ${ENDPOINT_FULL[target]()}`;
+  const title = `${meta.name} → ${endpointFullName(target)}`;
   const compact = forkedMessages(cutAfter(messages, opts.upto), opts.turns);
   // 项目：菜单里选的，否则沿用源会话的
   const projectOf = opts.projectId ?? (await sourceProject(meta));

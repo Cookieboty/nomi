@@ -7,7 +7,8 @@ import { t } from '@nomi-ai/ui';
 import { useCallback, useState } from 'react';
 
 import { historyClient, isHistoryBackend, type HistorySession } from '../../services/historyClient';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import type { ConversationBackend } from '../../types/chat';
+import { endpointDisplayName } from '../../utils/endpointBadge';
 import { confirmDialog } from '../ConfirmDialog';
 
 import type { Meta } from './types';
@@ -21,10 +22,10 @@ interface Deps {
 }
 
 /** 应用内确认框（不用系统弹窗：macOS / Windows 样式统一） */
-const confirmDelete = (title: string, backend: keyof typeof ENDPOINT_NAME) =>
+const confirmDelete = (title: string, backend: ConversationBackend) =>
   confirmDialog({
     title: t('ui.cli-monitor.delete-session-title', title),
-    message: t('ui.cli-monitor.delete-cli-session-body', ENDPOINT_NAME[backend]),
+    message: t('ui.cli-monitor.delete-cli-session-body', endpointDisplayName(backend)),
     confirmLabel: t('ui.cli-monitor.delete-permanently'),
     danger: true,
   });

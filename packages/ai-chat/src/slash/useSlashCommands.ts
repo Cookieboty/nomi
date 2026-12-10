@@ -29,7 +29,7 @@ import { setNomiModel } from '../services/nomiModel';
 import type { ConversationBackend } from '../types/chat';
 import type { ConvMessage } from '../types/conversation';
 import type { IPCClient } from '../types/ipc';
-import { ENDPOINT_FULL } from '../utils/endpointBadge';
+import { endpointFullName } from '../utils/endpointBadge';
 
 import { acpCommandsToSlashCommands } from './acpCommands';
 import { adapterFor, scopeOrderFor } from './adapters';
@@ -374,7 +374,7 @@ export function useSlashCommands(p: SlashHookParams): SlashHook {
               t(
                 'ui.slash-commands.expanded-the-command-into-a-character-prompt-and',
                 o.text.length,
-                ENDPOINT_FULL[target.backend](),
+                endpointFullName(target.backend),
               ),
             ),
           );

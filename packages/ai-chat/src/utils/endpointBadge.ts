@@ -39,6 +39,19 @@ export const ENDPOINT_CSS: Record<BuiltinEndpointBackend, string> = {
 
 export const CLI_BACKENDS: readonly BuiltinEndpointBackend[] = BUILTIN_CLI_ORDER;
 
+export function isBuiltinEndpointBackend(b: ConversationBackend): b is BuiltinEndpointBackend {
+  return b === 'nomi' || isBuiltinCliId(b);
+}
+
+export function endpointKeyOf(b: ConversationBackend): EndpointKey {
+  return isExtAgentBackend(b) ? 'other' : b;
+}
+
+export function endpointFullName(b: ConversationBackend): string {
+  if (isExtAgentBackend(b)) return b.slice(4) || b;
+  return ENDPOINT_FULL[b]();
+}
+
 export function isCliBackend(b: ConversationBackend): boolean {
   return b !== 'nomi' && !isExtAgentBackend(b);
 }

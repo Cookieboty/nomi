@@ -15,7 +15,7 @@ import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
 import type { LongContextInfo } from '../../services/longContext';
 import type { UsageQuotaWindow } from '../../services/usageClient';
 import type { ConversationBackend } from '../../types/chat';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { endpointDisplayName } from '../../utils/endpointBadge';
 import { EndpointIcon } from '../EndpointIcon';
 import { formatTokens, quotaWindowShort } from '../UsagePanel/format';
 import { quotaRemainingPct } from '../UsagePanel/QuotaWindows';
@@ -174,9 +174,7 @@ export const ContextQuotaPopover: React.FC<ContextQuotaPopoverProps> = ({
   const meniscusGlowId = `cap-vial-mglow-${uid}`;
   const capHighlightId = `cap-vial-cap-${uid}`;
   const leftSpecId = `cap-vial-spec-${uid}`;
-  const backendName = ENDPOINT_NAME[activeBackend]
-    ? t(ENDPOINT_NAME[activeBackend])
-    : activeBackend;
+  const backendName = endpointDisplayName(activeBackend);
 
   const meniscusColor =
     level === 'high'

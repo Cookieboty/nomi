@@ -18,7 +18,7 @@ import { nomiMainRef, nomiModelChoices, splitRef } from '../services/nomiModel';
 import { providerDisplayName } from '../services/providerClient';
 import { cacheHitRate, formatHitRate } from '../utils/cacheHit';
 import { localOnly, thirdPartyOnly } from '../utils/cliCaps';
-import { ENDPOINT_FULL } from '../utils/endpointBadge';
+import { endpointFullName } from '../utils/endpointBadge';
 import { rankItems } from '../utils/fuzzy';
 
 import {
@@ -239,7 +239,7 @@ export function costCard(ctx: SlashContext, data: SlashData): SlashCardInput {
 export function statusCard(ctx: SlashContext, data: SlashData): SlashCardInput {
   const m = currentModel(ctx, data);
   const rows: CardRow[] = [];
-  rows.push({ label: t('ui.slash-commands.endpoint'), value: ENDPOINT_FULL[ctx.backend]() });
+  rows.push({ label: t('ui.slash-commands.endpoint'), value: endpointFullName(ctx.backend) });
   rows.push(
     m.model
       ? { label: t('ui.foundation.model'), value: m.model }
@@ -405,7 +405,7 @@ async function tabModelCard(
   const thirdParty = tabSource === 'thirdParty';
   const source =
     catalog.provider?.name ||
-    (thirdParty ? t('ui.models.third-party-models') : ENDPOINT_FULL[ctx.backend]());
+    (thirdParty ? t('ui.models.third-party-models') : endpointFullName(ctx.backend));
   const defaultLabel = catalog.defaultModel?.label ?? catalog.defaultModel?.id;
   const pick = (model: string) => ctx.actions.setTabModel(model, tabSource);
   const choices: ModelChoice[] = [

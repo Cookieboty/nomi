@@ -36,9 +36,9 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { api, hostAssetUrl } from '../../services/api';
 import { gatewayClient, gatewayClientAvailable } from '../../services/gatewayClient';
-import type { ConversationBackend } from '../../types/chat';
+import { isExtAgentBackend, type ConversationBackend } from '../../types/chat';
 import { copyImage } from '../../utils/copyImage';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { ENDPOINT_NAME, endpointKeyOf, type EndpointKey } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
 import { FEATURE_ICONS } from '../AppIcons';
 import { confirmDialog } from '../ConfirmDialog';
@@ -77,7 +77,7 @@ const ASSET_URL =
 export const assetFileOf = (url: string): string | null => ASSET_URL.exec(url)?.[1] ?? null;
 const assetUrl = (file: string) => `chat-asset://images/${file}`;
 
-const isEndpoint = (s: string): s is ConversationBackend => s in ENDPOINT_NAME;
+const isEndpoint = (s: string): s is EndpointKey => s in ENDPOINT_NAME;
 /** 来源名：agents / Nomi 用端点名；user = 用户在对话里发送的原图 */
 export const sourceName = (s: string) =>
   s === 'assistant'
@@ -86,11 +86,19 @@ export const sourceName = (s: string) =>
       ? t('ui.media.source-user')
       : isEndpoint(s)
         ? t(ENDPOINT_NAME[s])
-        : s;
+        : isExtAgentBackend(s)
+          ? s.slice(4) || s
+          : s;
 
 export const SourceBadge: React.FC<{ source: string }> = ({ source }) => (
   <span className={styles.source} data-testid="asset-source">
-    {isEndpoint(source) && <EndpointIcon backend={source} size={14} decorative />}
+    {(isEndpoint(source) || isExtAgentBackend(source)) && (
+      <EndpointIcon
+        backend={isEndpoint(source) ? source : endpointKeyOf(source as ConversationBackend)}
+        size={14}
+        decorative
+      />
+    )}
     {sourceName(source)}
   </span>
 );

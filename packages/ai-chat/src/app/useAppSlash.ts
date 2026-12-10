@@ -11,6 +11,7 @@ import { useSlashCommands } from '../slash/useSlashCommands';
 import type { ConversationBackend } from '../types/chat';
 import type { ConvMessage } from '../types/conversation';
 import type { IPCClient } from '../types/ipc';
+import { isBuiltinEndpointBackend } from '../utils/endpointBadge';
 
 import type { AppPanels } from './useAppPanels';
 
@@ -63,7 +64,10 @@ export function useAppSlash(opts: {
     sendTo: async (target, text) => {
       if (target.tabId) {
         // CLI 标签：目标标签已关闭 / 后端或目录被改过（重置）→ false，什么都不发
-        const expect = { backend: target.backend, cwd: target.cwd };
+        const expect = {
+          backend: isBuiltinEndpointBackend(target.backend) ? target.backend : undefined,
+          cwd: target.cwd,
+        };
         return tabs.sendToTab(target.tabId, text, expect, undefined, 'queue');
       }
       // Nomi 主对话：只有它仍是当前这个会话才发（新建 / 切换过会话则丢弃）

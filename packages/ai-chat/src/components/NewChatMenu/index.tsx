@@ -36,7 +36,7 @@ import {
 import type { GatewayState } from '../../services/gatewayClient';
 import type { ConversationBackend } from '../../types/chat';
 import { isExtAgentBackend } from '../../types/chat';
-import { ENDPOINT_NAME, endpointDisplayName } from '../../utils/endpointBadge';
+import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
 import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 import { ProjectPicker } from '../ProjectPicker';
@@ -223,18 +223,20 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
               const selIdx = resolved.selectedClis.indexOf(cli);
               const canUp = checked && selIdx > 0;
               const canDown = checked && selIdx >= 0 && selIdx < resolved.selectedClis.length - 1;
+              const epKey = endpointKeyOf(cli);
+              const epLabel = endpointDisplayName(cli);
               return (
                 <div key={cli} className={styles.customizeRow}>
                   <label className={styles.customizeCheckLabel}>
                     <input
                       type="checkbox"
                       checked={checked}
-                      aria-label={t('ui.cli-monitor.new-chat-toggle-backend', ENDPOINT_NAME[cli])}
+                      aria-label={t('ui.cli-monitor.new-chat-toggle-backend', epLabel)}
                       data-testid={`new-chat-toggle-${cli}`}
                       onChange={() => toggleCli(cli)}
                     />
-                    <EndpointIcon backend={cli} size={15} decorative />
-                    <span>{ENDPOINT_NAME[cli]}</span>
+                    <EndpointIcon backend={epKey} size={15} decorative />
+                    <span>{epLabel}</span>
                     {missing(cli) && (
                       <span className={styles.hint}>{t('ui.mascot-theme.not-installed')}</span>
                     )}
@@ -244,7 +246,7 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
                       type="button"
                       className={styles.orderBtn}
                       disabled={!canUp}
-                      aria-label={t('ui.models.move-up', ENDPOINT_NAME[cli])}
+                      aria-label={t('ui.models.move-up', epLabel)}
                       data-testid={`new-chat-move-up-${cli}`}
                       onClick={() => moveCli(cli, -1)}
                     >
@@ -254,7 +256,7 @@ export const NewChatMenu: React.FC<NewChatMenuProps> = ({
                       type="button"
                       className={styles.orderBtn}
                       disabled={!canDown}
-                      aria-label={t('ui.models.move-down', ENDPOINT_NAME[cli])}
+                      aria-label={t('ui.models.move-down', epLabel)}
                       data-testid={`new-chat-move-down-${cli}`}
                       onClick={() => moveCli(cli, 1)}
                     >

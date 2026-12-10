@@ -10,7 +10,7 @@ import { harnessClient } from '../../services/harnessClient';
 import type { ConversationBackend } from '../../types/chat';
 import { CONVERSATION_BACKENDS } from '../../types/chat';
 import { isInteractiveOnly } from '../../utils/cliCaps';
-import { ENDPOINT_FULL } from '../../utils/endpointBadge';
+import { endpointFullName, endpointKeyOf } from '../../utils/endpointBadge';
 import { DEFAULT_FORK_TURNS, FORK_TURN_CHOICES } from '../../utils/forkTranscript';
 import { EndpointIcon } from '../EndpointIcon';
 import { ProjectPicker } from '../ProjectPicker';
@@ -130,12 +130,16 @@ export const ForkDialog: React.FC<{
       >
         {option(
           current,
-          t('ui.cli-monitor.fork-new-session-on', ENDPOINT_FULL[current]()),
+          t('ui.cli-monitor.fork-new-session-on', endpointFullName(current)),
           <Icon icon={MessageSquarePlus} size={18} />,
         )}
         {others.length > 0 && <div className={styles.sep} role="separator" />}
         {others.map((b) =>
-          option(b, ENDPOINT_FULL[b](), <EndpointIcon backend={b} size={18} decorative />),
+          option(
+            b,
+            endpointFullName(b),
+            <EndpointIcon backend={endpointKeyOf(b)} size={18} decorative />,
+          ),
         )}
       </div>
       <div className={styles.row}>

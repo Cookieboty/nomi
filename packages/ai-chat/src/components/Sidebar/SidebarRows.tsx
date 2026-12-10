@@ -14,7 +14,7 @@ import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
 import type { SwarmJoinableSession, SwarmSummary } from '../../services/swarmClient';
 import type { ConversationBackend } from '../../types/chat';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
 import { useIsSessionDragging } from '../../utils/sessionPaneDrag';
 import { EndpointIcon } from '../EndpointIcon';
@@ -91,9 +91,9 @@ const LeadBackendIcon: React.FC<{ backend: ConversationBackend | undefined }> = 
       data-testid="thread-backend"
       data-endpoint={backend}
       role="img"
-      aria-label={t('ui.cli-monitor.active-backend', ENDPOINT_NAME[backend])}
+      aria-label={t('ui.cli-monitor.active-backend', endpointDisplayName(backend))}
     >
-      <EndpointIcon backend={backend} size={14} variant="color" decorative />
+      <EndpointIcon backend={endpointKeyOf(backend)} size={14} variant="color" decorative />
     </span>
   );
 };

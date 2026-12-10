@@ -3,7 +3,7 @@ import { IconSearch as Search } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import type { HistorySession } from '../../services/historyClient';
-import { ENDPOINT_FULL } from '../../utils/endpointBadge';
+import { endpointFullName } from '../../utils/endpointBadge';
 import type { Range, SearchField } from '../../utils/fuzzy';
 
 import styles from './index.module.css';
@@ -41,12 +41,12 @@ export const fieldsOf = (e: SearchEntry): SearchField[] =>
         { text: e.title, weight: 3, highlight: true },
         { text: e.first, weight: 2 },
         { text: e.cwd, weight: 1.5 },
-        { text: ENDPOINT_FULL[e.meta.backend](), weight: 1 },
+        { text: endpointFullName(e.meta.backend), weight: 1 },
       ]
     : [
         { text: e.h.title, weight: 3, highlight: true },
         { text: e.h.cwd ?? '', weight: 1.5 },
-        { text: ENDPOINT_FULL[e.h.backend](), weight: 1 },
+        { text: endpointFullName(e.h.backend), weight: 1 },
       ];
 
 export function useDebounced<T>(value: T, ms: number): T {

@@ -451,10 +451,14 @@ export async function runManagedStreamSend({
   if (override) throw new Error(t('ui.chat-settings.managed-unsupported'));
   if (!client.sendManagedConversation) throw new Error(t('ui.chat-settings.managed-ingress'));
 
+  let runtimeBackend: string | undefined;
+  let hasRuntimeBackend = false;
   let encodedImages: string[] | undefined;
   if (images?.length) {
     if (!hasTransport()) throw new Error(t('ui.chat-settings.managed-unsupported'));
     const runtime = await api.conversations.runtimeState({ id: turn.convoId });
+    runtimeBackend = runtime.backend;
+    hasRuntimeBackend = true;
     if (!runtime.capabilities.attachments) {
       throw new Error(
         t('ui.chat-settings.managed-attachments-unsupported', runtime.backend || 'runtime'),
@@ -493,8 +497,11 @@ export async function runManagedStreamSend({
   let modelOverride: CustomAgentModelOverride | undefined;
   if (hasTransport()) {
     try {
-      const runtime = await api.conversations.runtimeState({ id: turn.convoId });
-      const prepared = await prepareManagedTurnExtras(content, runtime.backend);
+      if (!hasRuntimeBackend) {
+        const runtime = await api.conversations.runtimeState({ id: turn.convoId });
+        runtimeBackend = runtime.backend;
+      }
+      const prepared = await prepareManagedTurnExtras(content, runtimeBackend);
       sendContent = prepared.text;
       systemExtra = prepared.systemExtra;
       modelOverride = prepared.modelOverride;

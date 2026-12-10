@@ -3,7 +3,7 @@ import { Badge, t } from '@nomi-ai/ui';
 import { IconRobot as Bot, IconTerminal as Terminal } from '@tabler/icons-react';
 import React from 'react';
 
-import type { ConversationBackend } from '../../types/chat';
+import type { EndpointKey } from '../../utils/endpointBadge';
 import { AppIcon } from '../AppIcons';
 import { EndpointIcon } from '../EndpointIcon';
 
@@ -21,7 +21,7 @@ const BACKENDS = new Set<string>(['nomi', ...BUILTIN_CLI_ORDER]);
 /** 来源图标：Nomi / Claude Code / Codex / dsh 用端点品牌图标，其余用通用 Tabler 图标 */
 export const SourceIcon: React.FC<{ source: string; size?: number }> = ({ source, size = 16 }) =>
   BACKENDS.has(source) ? (
-    <EndpointIcon backend={source as ConversationBackend} size={size} decorative />
+    <EndpointIcon backend={source as EndpointKey} size={size} decorative />
   ) : (
     <AppIcon icon={source === 'other' ? Bot : Terminal} size={size} />
   );

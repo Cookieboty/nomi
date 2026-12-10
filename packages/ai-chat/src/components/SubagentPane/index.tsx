@@ -47,7 +47,7 @@ import { cliTabPlaceholder } from '../../utils/cliTabPlaceholder';
 import { fromHarnessMessage, tabLiveToConv } from '../../utils/convAdapters';
 import { delegateAlias } from '../../utils/delegateAlias';
 import { resolveDelegateTarget } from '../../utils/delegateTarget';
-import { ENDPOINT_NAME } from '../../utils/endpointBadge';
+import { ENDPOINT_NAME, isBuiltinEndpointBackend } from '../../utils/endpointBadge';
 import { shouldIgnoreEscape } from '../../utils/keyboard';
 import type { LiveAgent } from '../../utils/liveState';
 import { toImageAttachments, type PendingMode, type PendingSend } from '../../utils/pendingSends';
@@ -270,7 +270,10 @@ const HarnessChat: React.FC<{ tab: HarnessTabMeta; onClose: () => void; slot: Pa
         ? core.sendToTab(
             target.tabId,
             text,
-            { backend: target.backend, cwd: target.cwd },
+            {
+              backend: isBuiltinEndpointBackend(target.backend) ? target.backend : undefined,
+              cwd: target.cwd,
+            },
             undefined,
             'queue',
           )

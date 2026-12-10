@@ -1157,5 +1157,7 @@
   "ui.chat-settings.plugin-market-install": "下载安装",
   "ui.chat-settings.plugin-market-installed": "已装入",
   "ui.chat-settings.plugin-market-empty": "暂无市场插件条目，请添加有效目录源后刷新。",
-  "ui.chat-settings.plugin-market-delete-source": "移除此市场源"
+  "ui.chat-settings.plugin-market-delete-source": "移除此市场源",
+  "ui.chat-settings.plugin-bottom-panel-expand": "展开插件底栏面板",
+  "ui.chat-settings.plugin-bottom-panel-collapse": "收起插件底栏面板"
 }

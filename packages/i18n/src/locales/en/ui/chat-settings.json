@@ -1157,5 +1157,7 @@
   "ui.chat-settings.plugin-market-install": "Install Plugin",
   "ui.chat-settings.plugin-market-installed": "Installed",
   "ui.chat-settings.plugin-market-empty": "No catalog entries yet. Add a catalog feed URL and refresh.",
-  "ui.chat-settings.plugin-market-delete-source": "Remove marketplace source"
+  "ui.chat-settings.plugin-market-delete-source": "Remove marketplace source",
+  "ui.chat-settings.plugin-bottom-panel-expand": "Expand plugin bottom panel",
+  "ui.chat-settings.plugin-bottom-panel-collapse": "Collapse plugin bottom panel"
 }

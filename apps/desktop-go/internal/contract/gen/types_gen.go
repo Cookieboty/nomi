@@ -8374,7 +8374,7 @@ type ConversationsRuntimeSelectOutput struct {
 	Capabilities    ConversationsRuntimeSelectOutputCapabilities          `json:"capabilities"`
 }
 
-type ConversationsRuntimeSendModelOverride struct {
+type ConversationsRuntimeSendInputModelOverride struct {
 	ProviderId         *string  `json:"providerId,omitempty"`
 	ModelId            *string  `json:"modelId,omitempty"`
 	Temperature        *float64 `json:"temperature,omitempty"`
@@ -8384,15 +8384,15 @@ type ConversationsRuntimeSendModelOverride struct {
 }
 
 type ConversationsRuntimeSendInput struct {
-	Id                 string                                  `json:"id"`
-	ExpectedGeneration int64                                   `json:"expectedGeneration"`
-	MessageId          string                                  `json:"messageId"`
-	TurnId             string                                  `json:"turnId"`
-	Text               string                                  `json:"text"`
-	SystemExtra        *string                                 `json:"systemExtra,omitempty"`
-	ModelOverride      *ConversationsRuntimeSendModelOverride  `json:"modelOverride,omitempty"`
-	Images             []string                                `json:"images,omitempty"`
-	Retry              *bool                                   `json:"retry,omitempty"`
+	Id                 string                                      `json:"id"`
+	ExpectedGeneration int64                                       `json:"expectedGeneration"`
+	MessageId          string                                      `json:"messageId"`
+	TurnId             string                                      `json:"turnId"`
+	Text               string                                      `json:"text"`
+	SystemExtra        *string                                     `json:"systemExtra,omitempty"`
+	ModelOverride      *ConversationsRuntimeSendInputModelOverride `json:"modelOverride,omitempty"`
+	Images             []string                                    `json:"images,omitempty"`
+	Retry              *bool                                       `json:"retry,omitempty"`
 }
 
 type ConversationsRuntimeSendOutput struct {

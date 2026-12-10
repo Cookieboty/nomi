@@ -12,7 +12,12 @@ import { createPortal } from 'react-dom';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import { sessionPlace } from '../../services/projects';
-import { ENDPOINT_NAME, sessionEndpointKey, sessionEndpointLabel } from '../../utils/endpointBadge';
+import {
+  ENDPOINT_NAME,
+  endpointKeyOf,
+  sessionEndpointKey,
+  sessionEndpointLabel,
+} from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
 import { EndpointIcon } from '../EndpointIcon';
 
@@ -246,7 +251,11 @@ export const SessionPeek: React.FC<{
       {status && <span className={rail.peekMeta}>{status}</span>}
       {tab?.delegation?.by === 'nomi' && (
         <span className={rail.peekMeta} data-testid="session-peek-delegated">
-          {t('ui.cli-monitor.delegated-by-nomi', brand.appName, t(ENDPOINT_NAME[c.backend]))}
+          {t(
+            'ui.cli-monitor.delegated-by-nomi',
+            brand.appName,
+            t(ENDPOINT_NAME[endpointKeyOf(c.backend)]),
+          )}
         </span>
       )}
       {place.label && (

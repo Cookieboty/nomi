@@ -18,7 +18,7 @@ import {
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ConversationBackend } from '../../types/chat';
-import { ENDPOINT_FULL } from '../../utils/endpointBadge';
+import { endpointFullName, endpointKeyOf } from '../../utils/endpointBadge';
 import { EndpointIcon } from '../EndpointIcon';
 
 import styles from './AgentFilterRail.module.css';
@@ -26,7 +26,7 @@ import { isPinnedAgent, type AgentLive } from './agentStrip';
 import { AnchoredPopover } from './AnchoredPopover';
 import { SIDEBAR_ICONS } from './icons';
 
-const nameOf = (b: ConversationBackend) => ENDPOINT_FULL[b]();
+const nameOf = (b: ConversationBackend) => endpointFullName(b);
 
 export const AgentFilterRail: React.FC<{
   /** 条上显示的 agent（顺序即图标顺序，≤ 5 个：Nomi + 已装的 CLI） */
@@ -105,7 +105,7 @@ export const AgentFilterRail: React.FC<{
         role="group"
         aria-label={t('ui.chat-settings.agent-shown-row', name)}
       >
-        <EndpointIcon backend={b} size={16} variant="color" decorative />
+        <EndpointIcon backend={endpointKeyOf(b)} size={16} variant="color" decorative />
         <span className={styles.menuName}>{name}</span>
         <span className={styles.menuCount}>{counts[b] ?? 0}</span>
         <button
@@ -170,7 +170,7 @@ export const AgentFilterRail: React.FC<{
               data-testid={`agent-filter-${b}`}
               onClick={() => onPick(b)}
             >
-              <EndpointIcon backend={b} size={18} variant="color" decorative />
+              <EndpointIcon backend={endpointKeyOf(b)} size={18} variant="color" decorative />
               {/* 会话活动：图标正下方的小点（跑着亮、跑完留结果色，与行内提示灯同口径） */}
               {live && (
                 <span

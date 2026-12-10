@@ -119,7 +119,7 @@
   border-radius: var(--cd-radius-md);
   border: 1px solid var(--cd-color-border-subtle);
   background: var(--cd-color-surface-raised);
-  box-shadow: var(--cd-shadow-elevated, 0 8px 24px rgba(0, 0, 0, 0.18));
+  box-shadow: var(--cd-shadow-lg);
   overflow: hidden;
 }
 

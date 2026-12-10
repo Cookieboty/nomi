@@ -6,7 +6,7 @@ import { t } from '@nomi-ai/ui';
 
 import { harnessClient, type SlashDiscoveryEntry } from '../../services/harnessClient';
 import type { ConversationBackend } from '../../types/chat';
-import { ENDPOINT_FULL } from '../../utils/endpointBadge';
+import { endpointFullName, isBuiltinEndpointBackend } from '../../utils/endpointBadge';
 import {
   fallbackMode,
   modeHint,
@@ -182,10 +182,20 @@ const MODE_ARGS: Record<string, PermissionMode> = {
  * 不带参数时列出当前端支持的档位。
  */
 async function runMode(raw: string, backend: ConversationBackend): Promise<SlashOutcome> {
+  if (!isBuiltinEndpointBackend(backend)) {
+    return card(
+      notice(
+        t('ui.chat-settings.permission-mode-label'),
+        t('ui.slash-commands.not-supported', endpointFullName(backend)),
+        'info',
+      ),
+    );
+  }
+  const hb = backend;
   const arg = raw.trim().toLowerCase();
-  const list = supportedModes(backend)
+  const list = supportedModes(hb)
     .filter((m) => m !== 'bypass')
-    .map((m) => `${modeLabel(m, backend)}：${modeHint(m, backend)}`)
+    .map((m) => `${modeLabel(m, hb)}：${modeHint(m, hb)}`)
     .join('\n');
   if (!arg)
     return card(
@@ -218,18 +228,18 @@ async function runMode(raw: string, backend: ConversationBackend): Promise<Slash
     );
   const st = await harnessClient.tabs();
   const r = await harnessClient.setTabPermissionMode(st.activeTabId, want);
-  const got = r.permissionMode ?? fallbackMode(backend, want);
+  const got = r.permissionMode ?? fallbackMode(hb, want);
   return card(
     notice(
       t('ui.chat-settings.permission-mode-label'),
       r.degraded
         ? t(
             'ui.chat-settings.doesnt-support-using-period',
-            ENDPOINT_FULL[backend](),
-            modeLabel(want, backend),
-            modeLabel(got, backend),
+            endpointFullName(backend),
+            modeLabel(want, hb),
+            modeLabel(got, hb),
           )
-        : t('ui.chat-settings.switched-to', modeLabel(got, backend), modeHint(got, backend)),
+        : t('ui.chat-settings.switched-to', modeLabel(got, hb), modeHint(got, hb)),
       r.degraded ? 'warn' : 'info',
     ),
   );
@@ -251,7 +261,7 @@ export function unsupportedCommands(
   backend: ConversationBackend,
   list: Unsupported[],
 ): SlashCommand[] {
-  const who = ENDPOINT_FULL[backend]();
+  const who = endpointFullName(backend);
   return list.map((u) =>
     cmd({
       name: u.name,

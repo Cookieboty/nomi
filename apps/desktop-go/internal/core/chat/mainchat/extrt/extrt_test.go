@@ -3,6 +3,8 @@ package extrt
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +16,24 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 )
+
+func TestExtrtHelperProcess(t *testing.T) {
+	switch os.Getenv("GO_WANT_EXTRT_HELPER") {
+	case "exec":
+		_, _ = fmt.Fprint(os.Stdout, "hello-ext")
+		os.Exit(0)
+	case "stream-json":
+		if p := os.Getenv("EXTRT_STDIN_FILE"); p != "" {
+			data, _ := io.ReadAll(os.Stdin)
+			_ = os.WriteFile(p, data, 0o600)
+		}
+		_, _ = fmt.Fprintln(os.Stdout, `{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"hel"}}}`)
+		_, _ = fmt.Fprintln(os.Stdout, `{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"lo"}}}`)
+		_, _ = fmt.Fprintln(os.Stdout, `{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}`)
+		_, _ = fmt.Fprintln(os.Stdout, `{"type":"result","result":"hello"}`)
+		os.Exit(0)
+	}
+}
 
 func TestBackendIDHelpers(t *testing.T) {
 	if got := BackendID("My.Driver"); got != "ext.my.driver" {
@@ -45,19 +65,19 @@ func TestChoiceReadyAndUnsupported(t *testing.T) {
 
 func TestExecRuntimeStreamsStdout(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "reply.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf 'hello-ext'\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	d := extagents.ExternalAgentDriver{
 		ID: "reply", Name: "Reply", Enabled: true, Protocol: extagents.ProtocolExec,
-		Command: script, TimeoutMs: 5000,
+		Command: os.Args[0], TimeoutMs: 5000,
 	}
 	f := NewFactory(d,
 		func(string) (string, error) { return dir, nil },
 		func(string) string { return "" },
 		func(id, prompt, cwd string) (extagents.LaunchSpec, error) {
-			return extagents.LaunchSpec{Command: script, Args: nil, Env: os.Environ()}, nil
+			return extagents.LaunchSpec{
+				Command: os.Args[0],
+				Args:    []string{"-test.run=^TestExtrtHelperProcess$"},
+				Env:     append(os.Environ(), "GO_WANT_EXTRT_HELPER=exec"),
+			}, nil
 		},
 	)
 	target, err := f.Target("c1")
@@ -135,20 +155,20 @@ func TestHTTPRuntimeReturnsContent(t *testing.T) {
 
 func TestStreamJSONRuntimeDedupesAssistantSnapshot(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "sj.sh")
-	body := "#!/bin/sh\ncat > \"$0.stdin\"\nprintf '%s\\n' '{\"type\":\"stream_event\",\"event\":{\"delta\":{\"type\":\"text_delta\",\"text\":\"hel\"}}}'\nprintf '%s\\n' '{\"type\":\"stream_event\",\"event\":{\"delta\":{\"type\":\"text_delta\",\"text\":\"lo\"}}}'\nprintf '%s\\n' '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}'\nprintf '%s\\n' '{\"type\":\"result\",\"result\":\"hello\"}'\n"
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	stdinFile := filepath.Join(dir, "sj.stdin")
 	d := extagents.ExternalAgentDriver{
 		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON,
-		Command: script, TimeoutMs: 5000,
+		Command: os.Args[0], TimeoutMs: 5000,
 	}
 	f := NewFactory(d,
 		func(string) (string, error) { return dir, nil },
 		func(string) string { return "" },
 		func(id, prompt, cwd string) (extagents.LaunchSpec, error) {
-			return extagents.LaunchSpec{Command: script, Env: os.Environ()}, nil
+			return extagents.LaunchSpec{
+				Command: os.Args[0],
+				Args:    []string{"-test.run=^TestExtrtHelperProcess$"},
+				Env:     append(os.Environ(), "GO_WANT_EXTRT_HELPER=stream-json", "EXTRT_STDIN_FILE="+stdinFile),
+			}, nil
 		},
 	)
 	target, err := f.Target("c1")
@@ -181,7 +201,7 @@ func TestStreamJSONRuntimeDedupesAssistantSnapshot(t *testing.T) {
 	if text.String() != "hello" {
 		t.Fatalf("text = %q", text.String())
 	}
-	stdin, err := os.ReadFile(script + ".stdin")
+	stdin, err := os.ReadFile(stdinFile)
 	if err != nil {
 		t.Fatal(err)
 	}

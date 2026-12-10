@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/repotest"
 )
 
 func TestPluginPackUsedOnlyWithoutUserOverlay(t *testing.T) {
-	plugin := filepath.Join("..", "..", "..", "..", "..", "characters", "test-dummy")
+	plugin := repotest.RepoPath("characters", "test-dummy")
 	if _, err := os.Stat(filepath.Join(plugin, "manifest.json")); err != nil {
 		t.Skip(err)
 	}

@@ -12,7 +12,7 @@ import { extClient, type McpList, type SkillInfo } from '../../services/extClien
 import type { SlashDiscoveryEntry } from '../../services/harnessClient';
 import type { ConversationBackend } from '../../types/chat';
 import { hasSlashCommands } from '../../utils/cliCaps';
-import { ENDPOINT_FULL } from '../../utils/endpointBadge';
+import { endpointFullName } from '../../utils/endpointBadge';
 
 import styles from './index.module.css';
 
@@ -148,7 +148,7 @@ export const PluginPanel: React.FC<Props> = ({
     <Modal
       open={isVisible}
       onClose={onClose}
-      title={tr('ui.slash-commands.plugins-commands-detail', ENDPOINT_FULL[backend]())}
+      title={tr('ui.slash-commands.plugins-commands-detail', endpointFullName(backend))}
       size="lg"
       data-testid="plugin-panel"
     >
@@ -157,7 +157,7 @@ export const PluginPanel: React.FC<Props> = ({
           {cli
             ? tr(
                 'ui.slash-commands.read-only-view-commands-skills-plugins-and-mcp',
-                ENDPOINT_FULL[backend](),
+                endpointFullName(backend),
               )
             : tr('ui.slash-commands.nomi-s-own-skills-and-mcp-servers-type')}
         </Notice>
