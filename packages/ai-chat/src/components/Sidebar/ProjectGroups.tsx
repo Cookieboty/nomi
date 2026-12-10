@@ -19,6 +19,7 @@ import { hasTransport } from '../../services/api';
 import { useDelegatePresets, type RunnerPreset } from '../../services/delegateClient';
 import { useGatewayState } from '../../services/nomiModel';
 import { CONVERSATION_BACKENDS, type ConversationBackend } from '../../types/chat';
+import { projectColorVar } from '../../utils/projectColors';
 import { NewChatMenu } from '../NewChatMenu';
 
 import { AnchoredPopover } from './AnchoredPopover';
@@ -75,6 +76,7 @@ export const Rows: React.FC<{
         pinnedSection={pinnedSection}
         tree={tree}
         projectName={pinnedSection ? rows.projectNames?.get(c.id) : undefined}
+        projectColor={pinnedSection ? rows.projectColors?.get(c.id) : undefined}
       />
     ))}
   </>
@@ -256,6 +258,7 @@ export const ProjectGroups: React.FC<{
           const count = paging.countOf(g.key, WORKSPACE_PREVIEW);
           const shown = g.items.slice(0, count);
           const name = g.project.name;
+          const colorVar = projectColorVar(g.project.color);
           const toggleLabel = isCollapsed
             ? t('ui.cli-monitor.expand-workspace', name)
             : t('ui.cli-monitor.collapse-workspace', name);
@@ -288,7 +291,16 @@ export const ProjectGroups: React.FC<{
                   onClick={() => onToggleCollapsed(g.key, !isCollapsed)}
                   data-testid="workspace-toggle"
                 >
-                  <Icon icon={isCollapsed ? Folder : FolderOpen} size={16} />
+                  <span
+                    style={
+                      colorVar
+                        ? { color: colorVar, display: 'inline-flex', flex: 'none' }
+                        : { display: 'inline-flex', flex: 'none' }
+                    }
+                    aria-hidden
+                  >
+                    <Icon icon={isCollapsed ? Folder : FolderOpen} size={16} />
+                  </span>
                   <span className={ws.wsLabel}>{name}</span>
                   {g.pinnedAt ? (
                     <span className={ws.wsPin} data-testid="project-pinned" aria-hidden>

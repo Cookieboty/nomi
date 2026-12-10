@@ -32,6 +32,7 @@ import type { ConversationBackend } from '../../types/chat';
 import type { ConvMessage } from '../../types/conversation';
 import type { IPCClient } from '../../types/ipc';
 import { isInteractiveOnly } from '../../utils/cliCaps';
+import { type ProjectColor, projectColorVar } from '../../utils/projectColors';
 import { aggregateSessionChanges } from '../../utils/sessionChanges';
 import { nomiSessionKey } from '../../utils/sessionPanes';
 import { titlebarMenuTop } from '../../utils/titlebarMenu';
@@ -51,7 +52,7 @@ interface CurrentSession {
   backend?: ConversationBackend;
   name: string;
   /** 会话在哪（项目名 / agent 标签的目录名）；title 是悬停提示 */
-  place: { label: string; title: string };
+  place: { label: string; title: string; color?: ProjectColor };
   /** 会话的工作目录（顶栏右键菜单要拿它做路径守卫）；取不到时为空串 */
   cwd: string;
   hasMessages: boolean;
@@ -213,7 +214,16 @@ export const SessionTitle: React.FC<{
             );
           }}
         >
-          <Icon icon={IconFolder} size="nav" className="app-titlebar-session-icon" />
+          <span
+            style={
+              projectColorVar(s.place.color)
+                ? { color: projectColorVar(s.place.color), display: 'inline-flex', flex: 'none' }
+                : { display: 'inline-flex', flex: 'none' }
+            }
+            aria-hidden
+          >
+            <Icon icon={IconFolder} size="nav" className="app-titlebar-session-icon" />
+          </span>
           <span className="app-titlebar-session-name" title={s.name}>
             {s.name}
           </span>

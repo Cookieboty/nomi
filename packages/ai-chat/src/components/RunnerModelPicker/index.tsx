@@ -255,6 +255,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
 
   const staleProviderRef = useMemo(() => {
     if (!isThirdParty || !draft.model || selectedProviderId !== null) return null;
+    if (!gateway) return null;
     const pid = providerOfRef(draft.model);
     if (!pid) return null;
     return enabledProviders.some((p) => p.id === pid) ? null : providerLabel(gateway, pid);

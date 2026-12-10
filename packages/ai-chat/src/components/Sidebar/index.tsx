@@ -418,16 +418,20 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     pinnedOpen,
   );
   // 「已置顶」分区行上的项目名角标：会话自己 / 它的标签指向的项目（已移除的项目不标）
-  const projectNames = useMemo(() => {
+  const { projectNames, projectColors } = useMemo(() => {
     const byId = new Map(projects.map((p) => [p.id, p]));
-    const out = new Map<string, string>();
+    const names = new Map<string, string>();
+    const colors = new Map<string, NonNullable<(typeof projects)[number]['color']>>();
     for (const m of wsGroups.pinned) {
       const pid = m.projectId ?? (m.tabId ? tabById.get(m.tabId)?.projectId : undefined);
       const p = pid ? byId.get(pid) : undefined;
       // 角标只要项目名本身（悬停提示里才带文件夹）
-      if (p) out.set(m.id, p.name || projectTitle(p).split('\n')[0]!);
+      if (p) {
+        names.set(m.id, p.name || projectTitle(p).split('\n')[0]!);
+        if (p.color) colors.set(m.id, p.color);
+      }
     }
-    return out;
+    return { projectNames: names, projectColors: colors };
   }, [projects, wsGroups.pinned, tabById]);
 
   // 这一行当前算不算未读（菜单里切换「标记为未读 / 已读」）：手动标未读、刚跑完待看、或标签上还留着完成点
@@ -728,6 +732,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarmJoinables,
       swarmInboxCounts,
       projectNames,
+      projectColors,
     }),
     [
       ordered,
@@ -749,6 +754,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarmJoinables,
       swarmInboxCounts,
       projectNames,
+      projectColors,
     ],
   );
   // 收起退场动画（panelP.closing）期间，停靠面板保持宽位放推拉退场；浮层保持收起宽度。

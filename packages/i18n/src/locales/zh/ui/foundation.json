@@ -360,5 +360,18 @@
   "ui.foundation.plugin-uninstall-confirm": "确定卸载插件 {0} 吗？已保存的供应商密钥配置不会被删除，但对应的插件预设与网关规则会被移除。",
   "ui.foundation.plugin-uninstall": "卸载",
   "ui.foundation.plugin-tier-verified": "已认证",
-  "ui.foundation.plugin-tier-community": "社区"
+  "ui.foundation.plugin-tier-community": "社区",
+  "ui.foundation.mcp-toggle-details": "展开或收起 {0} 详情",
+  "ui.foundation.mcp-view-tools": "查看工具",
+  "ui.foundation.mcp-tools-modal-title": "{0} · 工具列表",
+  "ui.foundation.mcp-tools-search": "搜索工具名称或说明…",
+  "ui.foundation.mcp-tools-filter-readonly": "只读 ({0})",
+  "ui.foundation.mcp-tools-filter-write": "写入 / 执行 ({0})",
+  "ui.foundation.mcp-tools-empty-match": "没有匹配的工具",
+  "ui.foundation.mcp-tools-empty-match-hint": "尝试更换搜索关键词或筛选条件。",
+  "ui.foundation.mcp-tools-stats": "共 {0} 个工具 · {1} 个只读 · {2} 个写入/需要确认",
+  "ui.foundation.mcp-trust-level": "信任级别",
+  "ui.foundation.mcp-select-server": "选择 {0}",
+  "ui.foundation.mcp-batch-apply": "应用到所选",
+  "ui.foundation.mcp-write-badge": "写入/确认"
 }

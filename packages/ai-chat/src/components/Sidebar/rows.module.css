@@ -57,10 +57,10 @@
 /* 「已置顶」分区行上的项目名角标：轻量、不抢标题 */
 .threadProjectBadge {
   flex: none;
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
   padding: 0 6px;
   border-radius: var(--cd-radius-full);
   background: color-mix(in srgb, var(--cd-color-text) 7%, transparent);
@@ -68,6 +68,18 @@
   color: var(--cd-color-text-subtle);
   font-size: var(--cd-font-size-xs);
   line-height: 18px;
+}
+.threadProjectDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.threadProjectName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .threadLiveBadge {
   display: inline-flex;
