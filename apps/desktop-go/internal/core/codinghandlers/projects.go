@@ -31,6 +31,7 @@ func projectErr(err error) error {
 	if errors.Is(err, projects.ErrInvalidRulePath) ||
 		errors.Is(err, projects.ErrInvalidSkillDir) ||
 		errors.Is(err, projects.ErrInvalidSkillName) ||
+		errors.Is(err, projects.ErrSkillExists) ||
 		errors.Is(err, projects.ErrConfigTooLarge) ||
 		errors.Is(err, projects.ErrPathEscape) {
 		return &contract.Error{Code: "BAD_INPUT", Message: err.Error()}

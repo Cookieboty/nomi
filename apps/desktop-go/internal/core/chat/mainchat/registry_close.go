@@ -32,35 +32,6 @@ func releaseHooksParallel(id string, hooks []func(string)) {
 	wg.Wait()
 }
 
-func closeActorsBounded(ids []string, timeout time.Duration, release func(string) error) {
-	if len(ids) == 0 {
-		return
-	}
-	var wg sync.WaitGroup
-	wg.Add(len(ids))
-	for _, id := range ids {
-		convID := id
-		go func() {
-			defer wg.Done()
-			_ = release(convID)
-		}()
-	}
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-	if timeout <= 0 {
-		<-done
-		return
-	}
-	select {
-	case <-done:
-	case <-time.After(timeout):
-		log.Printf("[mainchat] close timed out after %v with %d actors", timeout, len(ids))
-	}
-}
-
 func (r *Registry) Release(id string) error {
 	for {
 		r.mu.Lock()
@@ -145,12 +116,19 @@ func (r *Registry) Close() {
 		return
 	}
 	r.closed = true
-	ids := []string{}
+	ids := make([]string, 0, len(r.actors)+len(r.releasing))
+	seenIDs := make(map[string]struct{}, len(r.actors)+len(r.releasing))
 	for id := range r.actors {
-		ids = append(ids, id)
+		if _, ok := seenIDs[id]; !ok {
+			seenIDs[id] = struct{}{}
+			ids = append(ids, id)
+		}
 	}
 	for id := range r.releasing {
-		ids = append(ids, id)
+		if _, ok := seenIDs[id]; !ok {
+			seenIDs[id] = struct{}{}
+			ids = append(ids, id)
+		}
 	}
 	var loadingWaits []chan struct{}
 	for _, wait := range r.loading {
@@ -169,39 +147,79 @@ func (r *Registry) Close() {
 	for _, cancel := range pendingCancels {
 		cancel()
 	}
-	timeout := closeWaitTimeout
-	if len(loadingWaits) > 0 {
-		if timeout <= 0 {
-			for _, wait := range loadingWaits {
-				<-wait
-			}
-		} else {
-			deadline := time.Now().Add(timeout)
-			var waitWg sync.WaitGroup
-			waitWg.Add(len(loadingWaits))
-			for _, wait := range loadingWaits {
-				ch := wait
-				go func() {
-					defer waitWg.Done()
-					<-ch
-				}()
-			}
-			loadingDone := make(chan struct{})
+
+	var releaseDone chan struct{}
+	if len(ids) > 0 {
+		releaseDone = make(chan struct{})
+		var releaseWg sync.WaitGroup
+		releaseWg.Add(len(ids))
+		for _, id := range ids {
+			convID := id
 			go func() {
-				waitWg.Wait()
-				close(loadingDone)
+				defer releaseWg.Done()
+				_ = r.Release(convID)
 			}()
-			select {
-			case <-loadingDone:
-			case <-time.After(time.Until(deadline)):
+		}
+		go func() {
+			releaseWg.Wait()
+			close(releaseDone)
+		}()
+	}
+
+	var loadDone chan struct{}
+	var stopLoadWait chan struct{}
+	if len(loadingWaits) > 0 {
+		loadDone = make(chan struct{})
+		stopLoadWait = make(chan struct{})
+		var waitWg sync.WaitGroup
+		waitWg.Add(len(loadingWaits))
+		for _, wait := range loadingWaits {
+			ch := wait
+			go func() {
+				defer waitWg.Done()
+				select {
+				case <-ch:
+				case <-stopLoadWait:
+				}
+			}()
+		}
+		go func() {
+			waitWg.Wait()
+			close(loadDone)
+		}()
+	}
+
+	timeout := closeWaitTimeout
+	if timeout <= 0 {
+		if releaseDone != nil {
+			<-releaseDone
+		}
+		if loadDone != nil {
+			<-loadDone
+		}
+		return
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	relDone, ldDone := releaseDone, loadDone
+	for relDone != nil || ldDone != nil {
+		select {
+		case <-relDone:
+			relDone = nil
+		case <-ldDone:
+			ldDone = nil
+		case <-timer.C:
+			if stopLoadWait != nil {
+				close(stopLoadWait)
+			}
+			if ldDone != nil {
 				log.Printf("[mainchat] close timed out after %v waiting for %d loading actors", timeout, len(loadingWaits))
-				return
 			}
-			timeout = time.Until(deadline)
-			if timeout < time.Millisecond {
-				timeout = time.Millisecond
+			if relDone != nil {
+				log.Printf("[mainchat] close timed out after %v with %d actors", timeout, len(ids))
 			}
+			return
 		}
 	}
-	closeActorsBounded(ids, timeout, r.Release)
 }

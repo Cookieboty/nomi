@@ -82,6 +82,7 @@ var (
 	ErrInvalidRulePath  = errors.New("unsupported project rule file path")
 	ErrInvalidSkillDir  = errors.New("unsupported project skill directory")
 	ErrInvalidSkillName = errors.New("skill name must be 1-64 lowercase alphanumeric or hyphen chars")
+	ErrSkillExists      = errors.New("skill already exists")
 	ErrConfigTooLarge   = errors.New("config file exceeds 512KB limit")
 	ErrPathEscape       = errors.New("path escapes project root")
 )
@@ -159,6 +160,61 @@ func (s *Store) resolveSafeTarget(primaryReal, rel string) (string, error) {
 		tail = append(tail, filepath.Base(probe))
 		probe = parent
 	}
+}
+
+func isPlainDir(info os.FileInfo) bool {
+	return info.Mode()&os.ModeType == os.ModeDir
+}
+
+func isPlainFile(info os.FileInfo) bool {
+	return info.Mode().IsRegular()
+}
+
+// resolveSafeEntry 安全解析父目录后拼回原始末级入口，不跟随末级自身的软链或挂载点。
+func (s *Store) resolveSafeEntry(primaryReal, rel string) (string, error) {
+	cleanRel := filepath.FromSlash(strings.TrimSpace(rel))
+	if cleanRel == "" || filepath.IsAbs(cleanRel) {
+		return "", ErrPathEscape
+	}
+	joined := filepath.Join(primaryReal, cleanRel)
+	if !s.withinPrimary(primaryReal, joined) {
+		return "", ErrPathEscape
+	}
+	base := filepath.Base(cleanRel)
+	if base == "" || base == "." || base == ".." {
+		return "", ErrPathEscape
+	}
+	parent := filepath.Dir(cleanRel)
+	realParent := primaryReal
+	if parent != "." {
+		var err error
+		realParent, err = s.resolveSafeTarget(primaryReal, filepath.ToSlash(parent))
+		if err != nil {
+			return "", err
+		}
+	}
+	entry := filepath.Join(realParent, base)
+	if !s.withinPrimary(primaryReal, entry) {
+		return "", ErrPathEscape
+	}
+	return entry, nil
+}
+
+func writeFileExclusive(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
 }
 
 func writeFileAtomic(path string, data []byte) error {
@@ -280,14 +336,16 @@ func (s *Store) WriteRule(projectID, rel, content string) error {
 	if err != nil {
 		return err
 	}
-	target, err := s.resolveSafeTarget(primaryReal, rel)
+	target, err := s.resolveSafeEntry(primaryReal, rel)
 	if err != nil {
 		return err
 	}
 	if info, err := os.Lstat(target); err == nil {
-		if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		if !isPlainFile(info) {
 			return ErrPathEscape
 		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 	return writeFileAtomic(target, []byte(content))
 }
@@ -302,7 +360,7 @@ func (s *Store) DeleteRule(projectID, rel string) error {
 	if err != nil {
 		return err
 	}
-	target, err := s.resolveSafeTarget(primaryReal, rel)
+	target, err := s.resolveSafeEntry(primaryReal, rel)
 	if err != nil {
 		return err
 	}
@@ -313,7 +371,7 @@ func (s *Store) DeleteRule(projectID, rel string) error {
 		}
 		return err
 	}
-	if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+	if !isPlainFile(info) {
 		return ErrPathEscape
 	}
 	return os.Remove(target)
@@ -504,7 +562,7 @@ func (s *Store) ReadSkill(projectID, scopeDir, name string) (SkillDoc, error) {
 	}, nil
 }
 
-// SaveSkill 保存或新建项目 Skill（支持改名：提供 originalName 时先校验新目标不存在后再重命名）。
+// SaveSkill 保存或新建项目 Skill（新建采用排他创建防止静默覆盖；改名前先完成全部校验并在写入失败时回滚）。
 func (s *Store) SaveSkill(projectID, scopeDir string, meta SkillMeta, body, originalName string) (SkillMeta, error) {
 	if !allowedSkillScopeDirs[scopeDir] {
 		return SkillMeta{}, ErrInvalidSkillDir
@@ -513,27 +571,78 @@ func (s *Store) SaveSkill(projectID, scopeDir string, meta SkillMeta, body, orig
 	if !skillNameRe.MatchString(meta.Name) {
 		return SkillMeta{}, ErrInvalidSkillName
 	}
+	originalName = strings.TrimSpace(originalName)
+	if originalName != "" && !skillNameRe.MatchString(originalName) {
+		return SkillMeta{}, ErrInvalidSkillName
+	}
 	if len(body) > maxConfigBytes {
+		return SkillMeta{}, ErrConfigTooLarge
+	}
+	rendered := buildProjectSkillMd(meta, body)
+	if len(rendered) > maxConfigBytes {
 		return SkillMeta{}, ErrConfigTooLarge
 	}
 	primaryReal, err := s.resolvePrimaryRoot(projectID)
 	if err != nil {
 		return SkillMeta{}, err
 	}
-	if originalName != "" && originalName != meta.Name {
-		if !skillNameRe.MatchString(originalName) {
-			return SkillMeta{}, ErrInvalidSkillName
-		}
-		oldDir, err := s.resolveSafeTarget(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, originalName)))
+	scopePath, err := s.resolveSafeTarget(primaryReal, scopeDir)
+	if err != nil {
+		return SkillMeta{}, err
+	}
+	if scopeInfo, sErr := os.Stat(scopePath); sErr == nil && !scopeInfo.IsDir() {
+		return SkillMeta{}, ErrPathEscape
+	}
+
+	switch {
+	case originalName == "":
+		targetDir, err := s.resolveSafeEntry(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, meta.Name)))
 		if err != nil {
 			return SkillMeta{}, err
 		}
-		newDir, err := s.resolveSafeTarget(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, meta.Name)))
+		if err := os.MkdirAll(filepath.Dir(targetDir), 0o755); err != nil {
+			return SkillMeta{}, err
+		}
+		if err := os.Mkdir(targetDir, 0o755); err != nil {
+			if os.IsExist(err) {
+				return SkillMeta{}, fmt.Errorf("%w: %q", ErrSkillExists, meta.Name)
+			}
+			return SkillMeta{}, err
+		}
+		mdTarget := filepath.Join(targetDir, "SKILL.md")
+		if err := writeFileExclusive(mdTarget, []byte(rendered)); err != nil {
+			_ = os.Remove(mdTarget)
+			_ = os.Remove(targetDir)
+			return SkillMeta{}, err
+		}
+	case originalName != meta.Name:
+		oldDir, err := s.resolveSafeEntry(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, originalName)))
 		if err != nil {
+			return SkillMeta{}, err
+		}
+		newDir, err := s.resolveSafeEntry(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, meta.Name)))
+		if err != nil {
+			return SkillMeta{}, err
+		}
+		oldInfo, err := os.Lstat(oldDir)
+		if err != nil {
+			return SkillMeta{}, err
+		}
+		if !isPlainDir(oldInfo) {
+			return SkillMeta{}, ErrPathEscape
+		}
+		oldMd := filepath.Join(oldDir, "SKILL.md")
+		if mdInfo, err := os.Lstat(oldMd); err == nil {
+			if !isPlainFile(mdInfo) {
+				return SkillMeta{}, ErrPathEscape
+			}
+		} else if !os.IsNotExist(err) {
 			return SkillMeta{}, err
 		}
 		if _, err := os.Lstat(newDir); err == nil {
-			return SkillMeta{}, fmt.Errorf("skill %q already exists", meta.Name)
+			return SkillMeta{}, fmt.Errorf("%w: %q", ErrSkillExists, meta.Name)
+		} else if !os.IsNotExist(err) {
+			return SkillMeta{}, err
 		}
 		if err := os.MkdirAll(filepath.Dir(newDir), 0o755); err != nil {
 			return SkillMeta{}, err
@@ -541,23 +650,45 @@ func (s *Store) SaveSkill(projectID, scopeDir string, meta SkillMeta, body, orig
 		if err := os.Rename(oldDir, newDir); err != nil {
 			return SkillMeta{}, err
 		}
-	}
-	mdTarget, err := s.resolveSafeTarget(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, meta.Name, "SKILL.md")))
-	if err != nil {
-		return SkillMeta{}, err
-	}
-	if info, err := os.Lstat(mdTarget); err == nil {
-		if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return SkillMeta{}, ErrPathEscape
+		mdTarget := filepath.Join(newDir, "SKILL.md")
+		if mdInfo, err := os.Lstat(mdTarget); err == nil {
+			if !isPlainFile(mdInfo) {
+				_ = os.Rename(newDir, oldDir)
+				return SkillMeta{}, ErrPathEscape
+			}
+		} else if !os.IsNotExist(err) {
+			_ = os.Rename(newDir, oldDir)
+			return SkillMeta{}, err
+		}
+		if err := writeFileAtomic(mdTarget, []byte(rendered)); err != nil {
+			_ = os.Rename(newDir, oldDir)
+			return SkillMeta{}, err
+		}
+	default:
+		targetDir, err := s.resolveSafeEntry(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, meta.Name)))
+		if err != nil {
+			return SkillMeta{}, err
+		}
+		if dirInfo, err := os.Lstat(targetDir); err == nil {
+			if !isPlainDir(dirInfo) {
+				return SkillMeta{}, ErrPathEscape
+			}
+		} else if !os.IsNotExist(err) {
+			return SkillMeta{}, err
+		}
+		mdTarget := filepath.Join(targetDir, "SKILL.md")
+		if mdInfo, err := os.Lstat(mdTarget); err == nil {
+			if !isPlainFile(mdInfo) {
+				return SkillMeta{}, ErrPathEscape
+			}
+		} else if !os.IsNotExist(err) {
+			return SkillMeta{}, err
+		}
+		if err := writeFileAtomic(mdTarget, []byte(rendered)); err != nil {
+			return SkillMeta{}, err
 		}
 	}
-	rendered := buildProjectSkillMd(meta, body)
-	if len(rendered) > maxConfigBytes {
-		return SkillMeta{}, ErrConfigTooLarge
-	}
-	if err := writeFileAtomic(mdTarget, []byte(rendered)); err != nil {
-		return SkillMeta{}, err
-	}
+
 	return SkillMeta{
 		Name:        meta.Name,
 		Description: strings.TrimSpace(meta.Description),
@@ -565,7 +696,7 @@ func (s *Store) SaveSkill(projectID, scopeDir string, meta SkillMeta, body, orig
 	}, nil
 }
 
-// DeleteSkill 删除项目级 Skill 目录（严格限制在 <primaryReal>/<scopeDir>/<validName>，绝不跟随逃逸软链）。
+// DeleteSkill 删除项目级 Skill 目录（严格限制在 <primaryReal>/<scopeDir>/<validName>，绝不跟随软链或目录连接点）。
 func (s *Store) DeleteSkill(projectID, scopeDir, name string) error {
 	if !allowedSkillScopeDirs[scopeDir] {
 		return ErrInvalidSkillDir
@@ -577,7 +708,7 @@ func (s *Store) DeleteSkill(projectID, scopeDir, name string) error {
 	if err != nil {
 		return err
 	}
-	skillDir, err := s.resolveSafeTarget(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, name)))
+	skillDir, err := s.resolveSafeEntry(primaryReal, filepath.ToSlash(filepath.Join(scopeDir, name)))
 	if err != nil {
 		return err
 	}
@@ -588,7 +719,7 @@ func (s *Store) DeleteSkill(projectID, scopeDir, name string) error {
 		}
 		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+	if !isPlainDir(info) {
 		return ErrPathEscape
 	}
 	return os.RemoveAll(skillDir)

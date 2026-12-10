@@ -323,7 +323,11 @@ func (s *Service) pushFromEvent(sessionID string, ev SourceEvent) {
 				p.status = map[string]string{sessionID: st}
 			}
 		}
-		if prev == StatusRunning && st == StatusIdle && s.now().Sub(p.turnAt[sessionID]) >= pushTurnGap {
+		now := s.now()
+		if len(p.turnAt) > 0 {
+			p.pruneTurnAtLocked(now)
+		}
+		if prev == StatusRunning && st == StatusIdle && now.Sub(p.turnAt[sessionID]) >= pushTurnGap {
 			kind = PushTurnDone
 		}
 	}
@@ -352,6 +356,7 @@ func (s *Service) pushFromEvent(sessionID string, ev SourceEvent) {
 	}
 	p.lastSent = now
 	if kind == PushTurnDone {
+		p.pruneTurnAtLocked(now)
 		p.turnAt[sessionID] = now
 	}
 	p.wg.Add(1)
@@ -362,6 +367,17 @@ func (s *Service) pushFromEvent(sessionID string, ev SourceEvent) {
 		defer cancel()
 		_ = s.sendPush(ctx, cfg, kind)
 	}()
+}
+
+func (p *pusher) pruneTurnAtLocked(now time.Time) {
+	for id, ts := range p.turnAt {
+		if now.Sub(ts) >= pushTurnGap {
+			delete(p.turnAt, id)
+		}
+	}
+	if len(p.turnAt) > 4096 {
+		p.turnAt = map[string]time.Time{}
+	}
 }
 
 // phoneWatching：有手机正订阅着这个会话

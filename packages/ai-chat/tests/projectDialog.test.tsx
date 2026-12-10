@@ -232,4 +232,77 @@ describe('ProjectDialog (#537 multi-folder, #538 rules/skills, #539 color)', () 
       }),
     );
   });
+
+  it('uses opened disk folder name rather than frontmatter name for save and delete', async () => {
+    const skillSave = vi.fn((input: Record<string, unknown>) => ({
+      scopeDir: input.scopeDir,
+      meta: input.meta,
+    }));
+    const skillDelete = vi.fn(() => ({ ok: true }));
+
+    let skills = [
+      {
+        scopeDir: '.agents/skills',
+        name: 'disk-folder',
+        description: 'Actual folder skill',
+        path: '.agents/skills/disk-folder/SKILL.md',
+        fileCount: 0,
+      },
+    ];
+
+    installFakeApi({
+      'project.rulesList': () => [],
+      'project.skillsList': () => skills,
+      'project.skillRead': (input) => {
+        const arg = input as { scopeDir: string; name: string };
+        return {
+          scopeDir: arg.scopeDir,
+          // Deliberately mismatch declared meta.name vs disk folder name
+          meta: { name: 'declared-other', description: 'Actual folder skill' },
+          body: 'Initial body',
+          files: [],
+        };
+      },
+      'project.skillSave': (input) => {
+        const arg = input as { scopeDir: string; meta: { name: string } };
+        return skillSave(arg);
+      },
+      'project.skillDelete': (input) => {
+        const arg = input as { name: string };
+        skills = skills.filter((s) => s.name !== arg.name);
+        return skillDelete(arg);
+      },
+    });
+
+    const r = render(<ProjectDialog project={sampleProject} onClose={() => undefined} />);
+    fireEvent.click(r.getByTestId('project-tab-skills'));
+
+    const item = await r.findByTestId('project-skill-item-disk-folder');
+    await waitFor(() => expect(item.getAttribute('data-active')).toBe('true'));
+
+    fireEvent.change(r.getByTestId('project-skill-body'), { target: { value: 'Edited body' } });
+    fireEvent.click(r.getByTestId('project-skill-save'));
+    await waitFor(() =>
+      expect(skillSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectId: 'p1',
+          scopeDir: '.agents/skills',
+          originalName: 'disk-folder',
+        }),
+      ),
+    );
+
+    // Re-open mismatched skill and delete immediately: must target disk folder, not frontmatter name
+    const diskItem = await r.findByTestId('project-skill-item-disk-folder');
+    fireEvent.click(diskItem);
+    await waitFor(() => expect(diskItem.getAttribute('data-active')).toBe('true'));
+    fireEvent.click(r.getByTestId('project-skill-delete'));
+    await waitFor(() =>
+      expect(skillDelete).toHaveBeenCalledWith({
+        projectId: 'p1',
+        scopeDir: '.agents/skills',
+        name: 'disk-folder',
+      }),
+    );
+  });
 });

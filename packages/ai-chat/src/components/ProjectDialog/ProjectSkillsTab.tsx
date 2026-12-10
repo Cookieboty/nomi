@@ -58,7 +58,7 @@ export const ProjectSkillsTab: React.FC<ProjectSkillsTabProps> = ({ projectId, o
       try {
         const doc = await projectSkillsClient.read(projectId, scopeDir, name);
         const next: SkillDraft = {
-          originalName: doc.meta.name,
+          originalName: name,
           scopeDir: doc.scopeDir,
           name: doc.meta.name,
           description: doc.meta.description,

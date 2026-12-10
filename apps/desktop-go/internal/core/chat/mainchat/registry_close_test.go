@@ -114,3 +114,53 @@ func TestCloseBoundsStuckLoadingActor(t *testing.T) {
 		t.Fatalf("Registry.Close blocked on loading channel for %v, want < 500ms", elapsed)
 	}
 }
+
+func TestCloseReleasesLoadedActorsEvenWhenAnotherActorLoadingStucks(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	prevTimeout := closeWaitTimeout
+	closeWaitTimeout = 80 * time.Millisecond
+	defer func() { closeWaitTimeout = prevTimeout }()
+
+	s := convstore.New(t.TempDir())
+	if _, err := s.Put(json.RawMessage(`{"id":"loaded-conv","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdoptManaged("loaded-conv"); err != nil {
+		t.Fatal(err)
+	}
+	r := New(s, nil)
+	if _, err := r.get("loaded-conv"); err != nil {
+		t.Fatal(err)
+	}
+
+	var released atomic.Int32
+	r.RegisterOwned("owned", func(string) (cr.Target, error) { return cr.Target{}, nil }, func(id string) {
+		if id == "loaded-conv" {
+			released.Add(1)
+		}
+	})
+
+	stuckWait := make(chan struct{})
+	r.mu.Lock()
+	r.loading["stuck-conv"] = stuckWait
+	r.mu.Unlock()
+
+	start := time.Now()
+	r.Close()
+	if elapsed := time.Since(start); elapsed >= 500*time.Millisecond {
+		t.Fatalf("Registry.Close took %v, want < 500ms", elapsed)
+	}
+	close(stuckWait)
+
+	r.mu.Lock()
+	remaining := len(r.actors)
+	r.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("remaining actors = %d, want 0", remaining)
+	}
+	if got := released.Load(); got != 1 {
+		t.Fatalf("release hook calls = %d, want 1", got)
+	}
+}

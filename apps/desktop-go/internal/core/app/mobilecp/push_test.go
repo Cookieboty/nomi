@@ -447,3 +447,35 @@ func TestStopCancelsBlockedPushPromptly(t *testing.T) {
 		t.Fatalf("Service.Stop took %v with blocked push, expected prompt cancellation", elapsed)
 	}
 }
+
+func TestPushTurnAtPrunesExpiredEntries(t *testing.T) {
+	s, clk, _ := pushReady(t)
+	for i := 0; i < 64; i++ {
+		clk.Advance(6 * time.Second)
+		id := "c:sess-" + string(rune('a'+i/26)) + string(rune('a'+i%26))
+		s.SourceEvent(id, SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: id, Status: StatusRunning}})
+		s.SourceEvent(id, SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: id, Status: StatusIdle}})
+	}
+	s.waitPushes()
+
+	p := s.pushes()
+	p.mu.Lock()
+	activeCount := len(p.turnAt)
+	p.mu.Unlock()
+	if activeCount > 12 {
+		t.Fatalf("len(turnAt) = %d during rolling pushes, expected expired entries pruned (<= 12)", activeCount)
+	}
+
+	clk.Advance(24 * time.Hour)
+	s.SourceEvent("c:latest", SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: "c:latest", Status: StatusRunning}})
+	s.SourceEvent("c:latest", SourceEvent{Type: EventUpdate, Summary: SessionSummary{ID: "c:latest", Status: StatusIdle}})
+	s.waitPushes()
+
+	p.mu.Lock()
+	afterCount := len(p.turnAt)
+	_, hasLatest := p.turnAt["c:latest"]
+	p.mu.Unlock()
+	if afterCount != 1 || !hasLatest {
+		t.Fatalf("after 24h prune turnAt len=%d hasLatest=%v, want len=1 with c:latest", afterCount, hasLatest)
+	}
+}
