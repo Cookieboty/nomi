@@ -1,4 +1,4 @@
-import { t, useLocale, usePresence } from '@nomi-ai/ui';
+import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useAiChat } from '../../contexts/AiChatContext';
@@ -90,8 +90,9 @@ interface SidebarProps {
   onExportRequest?: (id: string) => void;
   /** 打开历史会话失败 / 有提示时 */
   onNotice?: (message: string) => void;
-  /** 跳到设置的某个分区 / 标签：「按端」信息卡、「开始使用」清单 */
+  /** 跳到设置的某个分区 / 标签：「按端」信息卡、「开始使用」清单、底部设置按钮 */
   onOpenSettings?: (section: SettingsSectionInput, tab?: SettingsTab) => void;
+  settingsActive?: boolean;
   /**
    * 侧栏顶部的椭圆毛玻璃胶囊（小房子 / 用户菜单 / 模式切换 / 负载监控）。
    * 放在会话栏内部而不是应用顶栏：展开时与会话栏同宽、跟随拖动；收起时悬浮在左上角固定位置。
@@ -144,6 +145,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   onExportRequest,
   onNotice,
   onOpenSettings,
+  settingsActive,
   pill,
   pageOpen,
   onLeavePage,
@@ -951,6 +953,20 @@ const SidebarImpl: React.FC<SidebarProps> = ({
               />
             </nav>
           </div>
+          {onOpenSettings && (
+            <div className={styles.footer} data-testid="sidebar-footer">
+              <button
+                type="button"
+                className={styles.settingsBtn}
+                onClick={() => onOpenSettings('general')}
+                aria-current={settingsActive ? 'page' : undefined}
+                data-testid="sidebar-settings"
+              >
+                <Icon icon={SIDEBAR_ICONS.settings} size={16} />
+                <span>{t('ui.foundation.settings')}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

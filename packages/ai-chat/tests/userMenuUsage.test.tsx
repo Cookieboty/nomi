@@ -253,7 +253,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
   });
 
   it('展开个人菜单显示今日消耗（金额/Token/日预算/较昨日）与多 CLI 默认折叠并支持原地展开', async () => {
-    const r = render(<UserMenu onSettings={() => undefined} onOpenUsage={() => undefined} />);
+    const r = render(<UserMenu onOpenUsage={() => undefined} />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.query')).toBe(true));
     fireEvent.click(r.getByTestId('user-menu-toggle'));
 
@@ -299,7 +299,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
         unpriced: [],
       },
     });
-    const r = render(<UserMenu onSettings={() => undefined} />);
+    const r = render(<UserMenu />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.query')).toBe(true));
     fireEvent.click(r.getByTestId('user-menu-toggle'));
     expect((await r.findByTestId('user-menu-today-cost')).textContent).toBe('$0.00');
@@ -324,7 +324,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
         windows: [],
       },
     ];
-    const r = render(<UserMenu onSettings={() => undefined} />);
+    const r = render(<UserMenu />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.quota')).toBe(true));
     expect(calls.some((c) => c[0] === 'usage.quotaRefresh')).toBe(false);
 
@@ -336,7 +336,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
   it('币种为 CNY 时今日金额按汇率换算', async () => {
     state.settings.currency = 'CNY';
     state.settings.cnyPerUsd = 7.2;
-    const r = render(<UserMenu onSettings={() => undefined} />);
+    const r = render(<UserMenu />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.query')).toBe(true));
     fireEvent.click(r.getByTestId('user-menu-toggle'));
     expect((await r.findByTestId('user-menu-today-cost')).textContent).toBe('¥17.64');
@@ -344,7 +344,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
 
   it('点击今日消耗卡片关闭菜单并从右侧打开今日用量详情抽屉，头部「在设置中打开」跳转完整用量页', async () => {
     const onOpenUsage = vi.fn();
-    const r = render(<UserMenu onSettings={() => undefined} onOpenUsage={onOpenUsage} />);
+    const r = render(<UserMenu onOpenUsage={onOpenUsage} />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.query')).toBe(true));
 
     fireEvent.click(r.getByTestId('user-menu-toggle'));
@@ -366,7 +366,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
   });
 
   it('在个人菜单内点击刷新额度不关闭菜单且调用对应工具刷新', async () => {
-    const r = render(<UserMenu onSettings={() => undefined} onOpenUsage={() => undefined} />);
+    const r = render(<UserMenu onOpenUsage={() => undefined} />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.quota')).toBe(true));
 
     fireEvent.click(r.getByTestId('user-menu-toggle'));
@@ -378,7 +378,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
   });
 
   it('低额度预警圆点：余量 ≤ 20% 出现 mid，≤ 10% 出现 high，正常余量不出现', async () => {
-    const r1 = render(<UserMenu onSettings={() => undefined} />);
+    const r1 = render(<UserMenu />);
     await waitFor(() => expect(calls.some((c) => c[0] === 'usage.quota')).toBe(true));
     expect(r1.queryByTestId('user-menu-quota-dot')).toBeNull();
     r1.unmount();
@@ -393,7 +393,7 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
         windows: [{ id: 'five_hour', usedPercent: 85, windowMinutes: 300 }],
       },
     ];
-    const r2 = render(<UserMenu onSettings={() => undefined} />);
+    const r2 = render(<UserMenu />);
     const dotMid = await r2.findByTestId('user-menu-quota-dot');
     expect(dotMid.getAttribute('data-level')).toBe('mid');
     r2.unmount();
@@ -408,17 +408,18 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
         windows: [{ id: 'five_hour', usedPercent: 95, windowMinutes: 300 }],
       },
     ];
-    const r3 = render(<UserMenu onSettings={() => undefined} />);
+    const r3 = render(<UserMenu />);
     const dotHigh = await r3.findByTestId('user-menu-quota-dot');
     expect(dotHigh.getAttribute('data-level')).toBe('high');
   });
 
-  it('非桌面环境无 transport 时只展示原有设置菜单，不展示用量和额度区块', () => {
+  it('非桌面环境无 transport 时只展示传入的导航入口且不再显示设置、用量和额度区块', () => {
     resetFakeApi();
-    const r = render(<UserMenu onSettings={() => undefined} />);
+    const r = render(<UserMenu nav={<div data-testid="user-menu-nav-slot">nav</div>} />);
     fireEvent.click(r.getByTestId('user-menu-toggle'));
     expect(r.queryByTestId('user-menu-today-usage')).toBeNull();
     expect(r.queryByTestId('user-menu-quotas')).toBeNull();
-    expect(r.getByTestId('user-menu-settings')).toBeTruthy();
+    expect(r.queryByTestId('user-menu-settings')).toBeNull();
+    expect(r.getByTestId('user-menu-nav-slot')).toBeTruthy();
   });
 });
