@@ -54,7 +54,7 @@ func TestCursorAntiGrokCollisionDetection(t *testing.T) {
 	// PATH search skips ~/.grok/bin/agent.exe and resolves cursor's agent.exe further down PATH.
 	t.Setenv("NOMI_CURSOR_BIN", "")
 	t.Setenv("NOMI_USE_MOCK_CLI", "")
-	pathEnv := grokDir + string(os.PathListSeparator) + cursorDir
+	pathEnv := grokDir + ";" + cursorDir
 	env := util.NewObj("PATH", pathEnv, "PATHEXT", ".EXE;.CMD;.BAT")
 	if got := FindOnPath("agent", env, "win32", func(cand string) bool {
 		return isExecutableFor(cand, "win32") && !isGrokAgentCollision("cursor", cand)

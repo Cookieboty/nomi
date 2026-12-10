@@ -124,7 +124,7 @@ func TestGuessInstallMethodWindowsNpmShim(t *testing.T) {
 }
 
 func TestScriptInstallDirPerKindWindows(t *testing.T) {
-	localAppData := filepath.Join(`C:\Users`, "alice", "AppData", "Local")
+	localAppData := `C:\Users\alice\AppData\Local`
 	t.Setenv("LOCALAPPDATA", localAppData)
 
 	if got := scriptInstallDir("cursor", "win32"); got != localAppData+`\cursor-agent` {

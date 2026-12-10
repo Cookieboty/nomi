@@ -809,7 +809,9 @@ func GuessInstallMethod(bin string) string {
 	}
 	// ~/.local/bin/codex 等位置常放置指向 node_modules 或包管理器目录的软链；解析真实目标以识别包管理方式。
 	if resolved, err := filepath.EvalSymlinks(bin); err == nil && resolved != "" && resolved != bin {
-		return guessMethodByPath(resolved)
+		if method := guessMethodByPath(resolved); method != "unknown" {
+			return method
+		}
 	}
 	// Windows 自定义 npm prefix 下只有 .cmd/.bat shim、没有软链：检查同级 node_modules。
 	if isCmdBat(bin) {
