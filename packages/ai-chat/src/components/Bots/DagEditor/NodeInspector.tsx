@@ -63,6 +63,16 @@ export const NodeInspector: React.FC<{
     ...allNodes.filter((n) => n.id !== node.id).map((n) => `{{ steps.${n.id}.output }}`),
   ];
 
+  const clearJsonDraft = (fieldKey: string) => {
+    setJsonDrafts((prev) => {
+      if (!(fieldKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[fieldKey];
+      return next;
+    });
+    setJsonErr('');
+  };
+
   const appendVarToTarget = (token: string) => {
     switch (node.type) {
       case 'llm': {
@@ -83,6 +93,7 @@ export const NodeInspector: React.FC<{
       case 'connector_action': {
         const curParams = isPlainObject(cfg.params) ? cfg.params : {};
         const prevNote = typeof curParams.note === 'string' ? curParams.note : '';
+        clearJsonDraft('conn_params');
         setCfg({
           params: { ...curParams, note: prevNote ? `${prevNote} ${token}` : token },
         });
@@ -91,6 +102,7 @@ export const NodeInspector: React.FC<{
       case 'transform': {
         if (typeof cfg.template === 'string' || cfg.template === undefined) {
           const prev = typeof cfg.template === 'string' ? cfg.template : '';
+          clearJsonDraft('transform_template');
           setCfg({ template: prev ? `${prev} ${token}` : token });
         }
         break;
@@ -113,6 +125,7 @@ export const NodeInspector: React.FC<{
       }
       case 'emit_event': {
         const curPayload = isPlainObject(cfg.payload) ? cfg.payload : {};
+        clearJsonDraft('emit_payload');
         setCfg({ payload: { ...curPayload, data: token } });
         break;
       }

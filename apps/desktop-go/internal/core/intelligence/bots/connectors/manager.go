@@ -252,6 +252,9 @@ func validateConnectorConfig(store *Store, id, provider string, settings map[str
 		if wantRoute == "" {
 			wantRoute = id
 		}
+		if strings.Contains(wantRoute, "/") {
+			return fmt.Errorf("%w: routeId %q cannot contain '/'", ErrBadConfig, wantRoute)
+		}
 		list, err := store.List()
 		if err != nil {
 			return err
@@ -316,7 +319,7 @@ func (m *Manager) Create(in ConnectorCreateInput) (ConnectorConfig, error) {
 }
 
 func (m *Manager) Update(in ConnectorUpdateInput) (ConnectorConfig, error) {
-	existing, _, _, err := m.Store.GetWithSecrets(in.ID)
+	existing, _, existingWhSec, err := m.Store.GetWithSecrets(in.ID)
 	if err != nil {
 		return ConnectorConfig{}, err
 	}
@@ -333,7 +336,12 @@ func (m *Manager) Update(in ConnectorUpdateInput) (ConnectorConfig, error) {
 	if err := validateConnectorConfig(m.Store, existing.ID, existing.Provider, existing.Settings); err != nil {
 		return ConnectorConfig{}, err
 	}
-	saved, err := m.Store.SaveWithSecrets(existing, in.Secret, in.WebhookSecret, in.ClearSecret)
+	whSecPtr := in.WebhookSecret
+	if existing.Provider == ProviderGitHub && strSetting(existing.Settings, "mode") == "webhook" && existingWhSec == "" && whSecPtr == nil {
+		genSec := GenerateWebhookSecret()
+		whSecPtr = &genSec
+	}
+	saved, err := m.Store.SaveWithSecrets(existing, in.Secret, whSecPtr, in.ClearSecret)
 	if err != nil {
 		return ConnectorConfig{}, err
 	}
@@ -502,7 +510,8 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 	if idempKey != "" {
 		if err != nil {
 			var notApplied *connections.ExternalNotAppliedError
-			if errors.As(err, &notApplied) || errors.Is(err, ErrBadConfig) || errors.Is(err, ErrRecipientDenied) || errors.Is(err, bots.ErrNeverCapability) {
+			var blocked *gatewaynet.UpstreamBlockedError
+			if errors.As(err, &notApplied) || errors.As(err, &blocked) || errors.Is(err, ErrBadConfig) || errors.Is(err, ErrRecipientDenied) || errors.Is(err, ErrInsecureTransport) || errors.Is(err, bots.ErrNeverCapability) {
 				_ = m.Store.FinishExternalJournal(idempKey, "failed", "", "", err.Error())
 			}
 		} else {

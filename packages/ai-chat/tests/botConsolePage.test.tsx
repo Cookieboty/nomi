@@ -421,9 +421,24 @@ describe('BotsPage Console & Panels', () => {
         capabilities: {},
         budget: { maxStepsPerRun: 30, maxHops: 5 },
       },
+      {
+        id: 'bot-auto-2',
+        name: 'Auto Bot 2',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [{ id: 'tr2', type: 'trigger', label: 'T2', position: { x: 0, y: 0 } }],
+          edges: [],
+        },
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxHops: 5 },
+      },
     ]);
     mockApi.blackboards.list.mockResolvedValue([
       { id: 'board-auto', name: 'Auto Board', scope: 'global', acl: {} },
+      { id: 'board-auto-2', name: 'Auto Board 2', scope: 'global', acl: {} },
     ]);
 
     render(<BotsPage active />);
@@ -441,5 +456,23 @@ describe('BotsPage Console & Panels', () => {
         limit: 50,
       });
     });
+
+    // Switching bot & board must load new scopes once without re-calling reloadAll (bots.list) or re-subscribing
+    const listCallsBefore = mockApi.bots.list.mock.calls.length;
+    const onCallsBefore = mockApi.on.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: /Auto Bot 2/ }));
+    await waitFor(() => {
+      expect(mockApi.bots.listRuns).toHaveBeenCalledWith({ botId: 'bot-auto-2', limit: 30 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Blackboards|黑板空间/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Auto Board 2/ }));
+    await waitFor(() => {
+      expect(mockApi.blackboards.listEntries).toHaveBeenCalledWith({
+        boardId: 'board-auto-2',
+        limit: 200,
+      });
+    });
+    expect(mockApi.bots.list.mock.calls.length).toBe(listCallsBefore);
+    expect(mockApi.on.mock.calls.length).toBe(onCallsBefore);
   });
 });

@@ -96,11 +96,31 @@ func nonEmptyStr(a, b string) string {
 
 // imapClient implements a minimal pure-Go stdlib IMAP4rev1 client over TLS.
 type imapClient struct {
-	conn   net.Conn
-	r      *bufio.Reader
-	w      *bufio.Writer
-	seq    int
-	server string
+	ctx     context.Context
+	stopCtx func() bool
+	conn    net.Conn
+	r       *bufio.Reader
+	w       *bufio.Writer
+	seq     int
+	server  string
+}
+
+func applyConnDeadline(ctx context.Context, conn net.Conn, fallback time.Duration) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	if conn == nil {
+		return nil
+	}
+	dl := time.Now().Add(fallback)
+	if ctx != nil {
+		if ctxDL, ok := ctx.Deadline(); ok && ctxDL.Before(dl) {
+			dl = ctxDL
+		}
+	}
+	return conn.SetDeadline(dl)
 }
 
 var (
@@ -126,22 +146,33 @@ func dialIMAP(ctx context.Context, ep emailEndpoints) (*imapClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+	if err := applyConnDeadline(ctx, conn, 15*time.Second); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	stopCtx := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now())
+	})
 	c := &imapClient{
-		conn:   conn,
-		r:      bufio.NewReader(conn),
-		w:      bufio.NewWriter(conn),
-		server: addr,
+		ctx:     ctx,
+		stopCtx: stopCtx,
+		conn:    conn,
+		r:       bufio.NewReader(conn),
+		w:       bufio.NewWriter(conn),
+		server:  addr,
 	}
 	// Read greeting line.
 	if _, err := c.readLine(); err != nil {
-		_ = conn.Close()
+		c.Close()
 		return nil, err
 	}
 	return c, nil
 }
 
 func (c *imapClient) Close() {
+	if c.stopCtx != nil {
+		c.stopCtx()
+	}
 	if c.conn != nil {
 		_ = c.conn.Close()
 	}
@@ -170,8 +201,8 @@ func quoteIMAP(s string) (string, error) {
 }
 
 func (c *imapClient) cmd(command string) ([]string, error) {
-	if c.conn != nil {
-		_ = c.conn.SetDeadline(time.Now().Add(15 * time.Second))
+	if err := applyConnDeadline(c.ctx, c.conn, 15*time.Second); err != nil {
+		return nil, err
 	}
 	tag := c.nextTag()
 	if _, err := fmt.Fprintf(c.w, "%s %s\r\n", tag, command); err != nil {
@@ -341,8 +372,8 @@ func (c *imapClient) AppendDraft(draftsFolder, rawRFC5322 string) error {
 	if err != nil {
 		return err
 	}
-	if c.conn != nil {
-		_ = c.conn.SetDeadline(time.Now().Add(15 * time.Second))
+	if err := applyConnDeadline(c.ctx, c.conn, 15*time.Second); err != nil {
+		return err
 	}
 	tag := c.nextTag()
 	if _, err := fmt.Fprintf(c.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, qf, len(rawRFC5322)); err != nil {
@@ -455,7 +486,14 @@ func sendSMTPTLS(ctx context.Context, ep emailEndpoints, password string, rcpts 
 	if err != nil {
 		return err
 	}
-	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	if err := applyConnDeadline(ctx, conn, 20*time.Second); err != nil {
+		_ = conn.Close()
+		return err
+	}
+	stopCtx := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now())
+	})
+	defer stopCtx()
 	client, err := smtp.NewClient(conn, ep.SMTPHost)
 	if err != nil {
 		_ = conn.Close()
@@ -682,8 +720,12 @@ func ExecuteEmailAction(ctx context.Context, cfg ConnectorConfig, password strin
 		if _, err := c.cmd(fmt.Sprintf("UID COPY %d %s", uid, qf)); err != nil {
 			return bots.ConnectorResponse{}, err
 		}
-		_, _ = c.cmd(fmt.Sprintf(`UID STORE %d +FLAGS (\Deleted)`, uid))
-		_, _ = c.cmd("EXPUNGE")
+		if _, err := c.cmd(fmt.Sprintf(`UID STORE %d +FLAGS (\Deleted)`, uid)); err != nil {
+			return bots.ConnectorResponse{}, err
+		}
+		if _, err := c.cmd("EXPUNGE"); err != nil {
+			return bots.ConnectorResponse{}, err
+		}
 		return bots.ConnectorResponse{Output: map[string]any{"movedUid": uid, "targetFolder": targetFolder}}, nil
 
 	case "email.send", "email.reply":

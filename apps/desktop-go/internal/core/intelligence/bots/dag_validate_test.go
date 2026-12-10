@@ -110,4 +110,35 @@ func TestValidateDAG(t *testing.T) {
 			t.Fatalf("expected empty_edge_id error, got %+v", res)
 		}
 	})
+
+	t.Run("allows blackboard_op renew", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "bb", Type: NodeBlackboardOp, Config: map[string]any{"op": "renew", "boardId": "b1", "key": "k1"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "bb"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{})
+		if !res.Valid {
+			t.Fatalf("expected blackboard_op renew valid, got %+v", res)
+		}
+	})
+
+	t.Run("rejects wildcard allowlists and empty connection capabilities", func(t *testing.T) {
+		dag := PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "t", Type: NodeTrigger},
+				{ID: "c", Type: NodeConnectorAction, Config: map[string]any{"connectionId": "conn-1", "action": "github.read"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "c"}},
+		}
+		res := ValidateDAG(dag, budget, CapabilityGrant{
+			AllowedTools: []string{"*"},
+			Connections:  []ConnectionGrant{{ConnectionID: "conn-1", Capabilities: nil}},
+		})
+		if res.Valid || !hasIssueCode(res, "wildcard_capability_grant") || !hasIssueCode(res, "ungranted_connection") {
+			t.Fatalf("expected wildcard_capability_grant & ungranted_connection, got %+v", res)
+		}
+	})
 }

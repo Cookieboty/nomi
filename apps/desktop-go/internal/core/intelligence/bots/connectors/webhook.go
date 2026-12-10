@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	gatewaynet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	"github.com/google/uuid"
 )
@@ -544,8 +545,17 @@ func ExecuteWebhookOutboundGuarded(
 	if lastErr != nil {
 		return bots.ConnectorResponse{}, lastErr
 	}
+	if statusCode >= 300 && statusCode < 400 {
+		return bots.ConnectorResponse{}, &connections.ExternalNotAppliedError{
+			Msg: fmt.Sprintf("webhook upstream redirect blocked status=%d", statusCode),
+		}
+	}
 	if statusCode >= 400 {
-		return bots.ConnectorResponse{}, fmt.Errorf("webhook outbound failed status=%d body=%s", statusCode, string(respBody))
+		msg := fmt.Sprintf("webhook outbound failed status=%d body=%s", statusCode, string(respBody))
+		if statusCode < 500 && statusCode != 408 && statusCode != 429 {
+			return bots.ConnectorResponse{}, &connections.ExternalNotAppliedError{Msg: msg}
+		}
+		return bots.ConnectorResponse{}, errors.New(msg)
 	}
 	return bots.ConnectorResponse{
 		Output: map[string]any{

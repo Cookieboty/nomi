@@ -404,6 +404,7 @@ export const BotsPage: React.FC<{
                             void data
                               .setBotEnabled(draftBot.id, enabledVal)
                               .catch((err: unknown) => {
+                                updateDraftBot((prev) => ({ ...prev, enabled: !enabledVal }));
                                 setActionErr(err instanceof Error ? err.message : String(err));
                               });
                           }

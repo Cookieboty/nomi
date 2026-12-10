@@ -241,6 +241,7 @@ export {
 } from './coding';
 export {
   knowledgeEvents,
+  knowledgeEventSurfaces,
   knowledgeProcedures,
   type KnowledgeEventName,
   type KnowledgeProcedureName,

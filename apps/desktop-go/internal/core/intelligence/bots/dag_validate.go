@@ -40,6 +40,9 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 			addErr("", "", "wildcard_connection_grant", "wildcard '*' is forbidden in capabilities.connections")
 		}
 	}
+	if hasWildcardStr(caps.AllowedTools) || hasWildcardStr(caps.AllowedPaths) || hasWildcardStr(caps.AllowedCustomAgents) {
+		addErr("", "", "wildcard_capability_grant", "wildcard '*' is forbidden in capabilities allowlists")
+	}
 
 	if budget.MaxStepsPerRun <= 0 {
 		addErr("", "", "invalid_budget", "maxStepsPerRun must be > 0")
@@ -221,10 +224,13 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 				addErr(n.ID, "", "never_capability", fmt.Sprintf("capability %s is permanently forbidden for autonomous bots", action))
 			}
 		}
-		if connID, ok := configString(cfg, "connectionId"); ok && strings.TrimSpace(connID) != "" {
-			if len(caps.Connections) > 0 && !hasConnectionGrant(strings.TrimSpace(connID), action, caps) {
-				addErr(n.ID, "", "ungranted_connection", fmt.Sprintf("connectionId %q / action %q is not granted in capabilities.connections", connID, action))
-			}
+		connID, _ := configString(cfg, "connectionId")
+		connID = strings.TrimSpace(connID)
+		if connID == "" && strings.HasPrefix(strings.ToLower(action), "mcp.") {
+			connID = "mcp"
+		}
+		if connID != "" && len(caps.Connections) > 0 && !hasConnectionGrant(connID, action, caps) {
+			addErr(n.ID, "", "ungranted_connection", fmt.Sprintf("connectionId %q / action %q is not granted in capabilities.connections", connID, action))
 		}
 	case NodeLedgerOp:
 		op, _ := configString(cfg, "op")
@@ -233,8 +239,8 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 		}
 	case NodeBlackboardOp:
 		op, _ := configString(cfg, "op")
-		if !slices.Contains([]string{"read", "write", "claim", "release", "query"}, op) {
-			addErr(n.ID, "", "invalid_blackboard_op", "blackboard_op requires op in read|write|claim|release|query")
+		if !slices.Contains([]string{"read", "write", "claim", "renew", "release", "query"}, op) {
+			addErr(n.ID, "", "invalid_blackboard_op", "blackboard_op requires op in read|write|claim|renew|release|query")
 		}
 		boardID, _ := configString(cfg, "boardId")
 		if strings.TrimSpace(boardID) == "" {
@@ -243,13 +249,19 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 	}
 }
 
+func hasWildcardStr(items []string) bool {
+	for _, s := range items {
+		if strings.TrimSpace(s) == "*" {
+			return true
+		}
+	}
+	return false
+}
+
 func hasConnectionGrant(connID, action string, caps CapabilityGrant) bool {
 	for _, cg := range caps.Connections {
 		if cg.ConnectionID == "*" || cg.ConnectionID != connID {
 			continue
-		}
-		if len(cg.Capabilities) == 0 {
-			return true
 		}
 		for _, capAct := range cg.Capabilities {
 			if capAct != "*" && strings.EqualFold(capAct, action) {

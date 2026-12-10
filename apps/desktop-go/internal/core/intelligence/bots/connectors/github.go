@@ -129,7 +129,7 @@ func ExecuteGitHubActionGuarded(
 	var method, endpoint string
 	var bodyObj any
 
-	switch req.Action {
+	switch normAction {
 	case "github.read":
 		method = http.MethodGet
 		ep, _ := req.Params["endpoint"].(string)
@@ -226,16 +226,31 @@ func ExecuteGitHubActionGuarded(
 		}
 		return bots.ConnectorResponse{}, fmt.Errorf("github api rate limited status=%d retryAfter=%s", resp.StatusCode, retryAfter)
 	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return bots.ConnectorResponse{}, &connections.ExternalNotAppliedError{
+			Msg: fmt.Sprintf("github api redirect blocked status=%d", resp.StatusCode),
+		}
+	}
 	if resp.StatusCode >= 400 {
 		msg := string(raw)
 		if len(msg) > 512 {
 			msg = msg[:512]
 		}
-		return bots.ConnectorResponse{}, fmt.Errorf("github api error status=%d body=%s", resp.StatusCode, msg)
+		errMsg := fmt.Sprintf("github api error status=%d body=%s", resp.StatusCode, msg)
+		if resp.StatusCode < 500 && resp.StatusCode != 408 && resp.StatusCode != 429 {
+			return bots.ConnectorResponse{}, &connections.ExternalNotAppliedError{Msg: errMsg}
+		}
+		return bots.ConnectorResponse{}, fmt.Errorf("%s", errMsg)
 	}
 	var decoded any
 	_ = json.Unmarshal(raw, &decoded)
-	return bots.ConnectorResponse{Output: decoded, Tainted: req.Action == "github.read"}, nil
+	if incMeta, _ := req.Params["_includeMeta"].(bool); incMeta {
+		return bots.ConnectorResponse{
+			Output:  map[string]any{"items": decoded, "etag": resp.Header.Get("ETag")},
+			Tainted: normAction == "github.read",
+		}, nil
+	}
+	return bots.ConnectorResponse{Output: decoded, Tainted: normAction == "github.read"}, nil
 }
 
 type githubPollCursor struct {
@@ -309,7 +324,7 @@ func PollGitHubGuarded(
 				}
 			}
 		}
-		params := map[string]any{"endpoint": endpoint}
+		params := map[string]any{"endpoint": endpoint, "_includeMeta": true}
 		if repo != "" {
 			params["repo"] = repo
 		}
@@ -323,13 +338,20 @@ func PollGitHubGuarded(
 		if err != nil {
 			return allEvents, err
 		}
+		var payloadObj any = resp.Output
 		if m, ok := resp.Output.(map[string]any); ok {
 			if nm, _ := m["notModified"].(bool); nm {
 				continue
 			}
+			if etag, _ := m["etag"].(string); etag != "" {
+				cur.ETag = etag
+			}
+			if inner, hasItems := m["items"]; hasItems {
+				payloadObj = inner
+			}
 		}
-		items, _ := resp.Output.([]any)
-		if rawMap, ok := resp.Output.(map[string]any); ok {
+		items, _ := payloadObj.([]any)
+		if rawMap, ok := payloadObj.(map[string]any); ok {
 			if runs, ok2 := rawMap["workflow_runs"].([]any); ok2 {
 				items = runs
 			}

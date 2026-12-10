@@ -273,7 +273,7 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 	case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
 		return run, fmt.Errorf("run %s is already terminal (%s)", runID, run.Status)
 	}
-	s.Engine.CancelRun(runID)
+	s.Scheduler.CancelRun(runID)
 	now := s.Engine.d.Now()
 	run.Status = RunCancelled
 	run.FinishedAt = &now

@@ -287,7 +287,10 @@ func (s *Store) GetWithSecrets(id string) (ConnectorConfig, string, string, erro
 	if err != nil {
 		return ConnectorConfig{}, "", "", err
 	}
-	whSec := sec
+	var whSec string
+	if c.Provider == ProviderWebhook {
+		whSec = sec
+	}
 	if whEnc != "" {
 		whSec, err = s.decryptSecret(whEnc)
 		if err != nil {

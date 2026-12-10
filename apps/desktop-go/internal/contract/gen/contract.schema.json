@@ -8752,6 +8752,23 @@
       "errorMessage": {
        "type": "string"
       },
+      "triggerKind": {
+       "type": "string"
+      },
+      "taintedFromExternal": {
+       "type": "boolean"
+      },
+      "causationId": {
+       "type": "string"
+      },
+      "correlationId": {
+       "type": "string"
+      },
+      "hopCount": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
       "triggerPayload": {},
       "checkpoints": {
        "type": "array",
@@ -15355,6 +15372,9 @@
      },
      "secret": {
       "type": "string"
+     },
+     "webhookSecret": {
+      "type": "string"
      }
     },
     "required": [
@@ -15692,6 +15712,9 @@
       "additionalProperties": {}
      },
      "secret": {
+      "type": "string"
+     },
+     "webhookSecret": {
       "type": "string"
      },
      "clearSecret": {

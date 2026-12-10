@@ -136,7 +136,10 @@ func parsePluginBotTemplate(pluginID, entry, rawData string) (bots.BotTemplate, 
 	for i := range tpl.Bots {
 		b := &tpl.Bots[i]
 		b.Source = "plugin:" + pluginID
-		sanitizePluginBot(b)
+		if !sanitizePluginBot(b) {
+			log.Printf("[plugins] bot asset %s/%s rejected due to forbidden wildcard capability (%s)", pluginID, entry, b.Name)
+			return bots.BotTemplate{}, false
+		}
 		b.NormalizeDefaults()
 		res := bots.ValidateDAG(b.Playbook, b.Budget, b.Capabilities)
 		if !res.Valid {
@@ -147,26 +150,28 @@ func parsePluginBotTemplate(pluginID, entry, rawData string) (bots.BotTemplate, 
 	return tpl, true
 }
 
-func sanitizePluginBot(b *bots.BotSpec) {
+func sanitizePluginBot(b *bots.BotSpec) bool {
 	// Plugins cannot pre-grant taint bypass or wildcard tool/path/agent capabilities.
+	// Reject wildcards fail-closed rather than stripping to [] (which disables allowlist checks).
 	for i := range b.Capabilities.SafeOutputs {
 		b.Capabilities.SafeOutputs[i].AllowWhenTainted = false
 	}
-	b.Capabilities.AllowedTools = filterOutWildcard(b.Capabilities.AllowedTools)
-	b.Capabilities.AllowedPaths = filterOutWildcard(b.Capabilities.AllowedPaths)
-	b.Capabilities.AllowedCustomAgents = filterOutWildcard(b.Capabilities.AllowedCustomAgents)
+	if hasWildcard(b.Capabilities.AllowedTools) || hasWildcard(b.Capabilities.AllowedPaths) || hasWildcard(b.Capabilities.AllowedCustomAgents) {
+		return false
+	}
+	for _, cg := range b.Capabilities.Connections {
+		if strings.TrimSpace(cg.ConnectionID) == "*" || hasWildcard(cg.Capabilities) || hasWildcard(cg.Resources) {
+			return false
+		}
+	}
+	return true
 }
 
-func filterOutWildcard(in []string) []string {
-	if len(in) == 0 {
-		return in
-	}
-	out := make([]string, 0, len(in))
+func hasWildcard(in []string) bool {
 	for _, v := range in {
 		if strings.TrimSpace(v) == "*" {
-			continue
+			return true
 		}
-		out = append(out, v)
 	}
-	return out
+	return false
 }

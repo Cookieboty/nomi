@@ -47,9 +47,8 @@ Required node configs:
 			}
 			spec.Enabled = true
 			spec.Source = "user"
-			// Never trust LLM-generated auto-allow SafeOutputs or wildcard ConnectionGrants.
-			spec.Capabilities.SafeOutputs = nil
-			spec.Capabilities.Connections = nil
+			// Never trust LLM-generated capabilities (paths, tools, custom agents, or connections).
+			spec.Capabilities = CapabilityGrant{}
 			spec.NormalizeDefaults()
 			val := ValidateDAG(spec.Playbook, spec.Budget, spec.Capabilities)
 			if val.Valid {

@@ -229,6 +229,46 @@ edges: []
     expect(screen.getByTestId('xray-checkpoint-detail').textContent).toContain('rate limit');
     expect(screen.getByLabelText(/Routes|路由规则/i)).toBeTruthy();
 
+    // NodeInspector: editing transform textarea then clicking upstream variable chip must update textarea
+    const onTransformChange = vi.fn();
+    const StatefulInspector: React.FC = () => {
+      const [tfNode, setTfNode] = React.useState<{
+        id: string;
+        type: string;
+        label: string;
+        position: { x: number; y: number };
+        config?: Record<string, unknown>;
+      }>({
+        id: 'n_tf',
+        type: 'transform',
+        label: 'Transform',
+        position: { x: 0, y: 0 },
+        config: { template: 'hello' },
+      });
+      return (
+        <NodeInspector
+          node={tfNode}
+          allNodes={SAMPLE_DAG.nodes}
+          onChangeNode={(u) => {
+            setTfNode(u);
+            onTransformChange(u);
+          }}
+          onDeleteNode={vi.fn()}
+        />
+      );
+    };
+    render(<StatefulInspector />);
+    const tplArea = screen.getByLabelText(
+      /Output Template|输出模板|Template Expression/i,
+    ) as HTMLTextAreaElement;
+    fireEvent.change(tplArea, { target: { value: 'draft' } });
+    const chips = screen.getAllByRole('button', { name: '{{ trigger.payload }}' });
+    fireEvent.click(chips[chips.length - 1]);
+    expect(onTransformChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ config: { template: 'draft {{ trigger.payload }}' } }),
+    );
+    expect(tplArea.value).toBe('draft {{ trigger.payload }}');
+
     // Render BotFlowNode with failed checkpoint -> Replay button must work on failed steps too
     render(
       <ReactFlowProvider>

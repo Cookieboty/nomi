@@ -52,6 +52,8 @@ type Scheduler struct {
 	failures      map[string]int
 	cooldownEnd   map[string]int64
 	lastSchedFire map[string]int64
+	cancelledRuns map[string]struct{}
+	waitCancels   map[string]context.CancelFunc
 }
 
 func NewScheduler(d SchedulerDeps) *Scheduler {
@@ -69,6 +71,8 @@ func NewScheduler(d SchedulerDeps) *Scheduler {
 		failures:      map[string]int{},
 		cooldownEnd:   map[string]int64{},
 		lastSchedFire: map[string]int64{},
+		cancelledRuns: map[string]struct{}{},
+		waitCancels:   map[string]context.CancelFunc{},
 	}
 }
 
@@ -421,6 +425,51 @@ func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent) (*BotRun, 
 	return &run, nil
 }
 
+// CancelRun marks a queued, semaphore-waiting, retrying, or active run as cancelled.
+func (s *Scheduler) CancelRun(runID string) {
+	s.mu.Lock()
+	s.cancelledRuns[runID] = struct{}{}
+	for botID, q := range s.serialQueue {
+		filtered := q[:0]
+		for _, r := range q {
+			if r.ID != runID {
+				filtered = append(filtered, r)
+			}
+		}
+		if len(filtered) == 0 {
+			delete(s.serialQueue, botID)
+		} else {
+			s.serialQueue[botID] = filtered
+		}
+	}
+	waitCancel := s.waitCancels[runID]
+	s.mu.Unlock()
+	if waitCancel != nil {
+		waitCancel()
+	}
+	s.d.Engine.CancelRun(runID)
+}
+
+func (s *Scheduler) isRunCancelled(runID string) bool {
+	s.mu.Lock()
+	_, localCancelled := s.cancelledRuns[runID]
+	s.mu.Unlock()
+	if localCancelled {
+		return true
+	}
+	if r, err := s.d.Store.GetRun(runID); err == nil && r.Status == RunCancelled {
+		return true
+	}
+	return false
+}
+
+func (s *Scheduler) clearRunCancelState(runID string) {
+	s.mu.Lock()
+	delete(s.cancelledRuns, runID)
+	delete(s.waitCancels, runID)
+	s.mu.Unlock()
+}
+
 func (s *Scheduler) pumpSerial(botID string) {
 	defer s.wg.Done()
 	ctx := s.activeCtx()
@@ -439,6 +488,11 @@ func (s *Scheduler) pumpSerial(botID string) {
 		s.serialQueue[botID] = q[1:]
 		cdEnd := s.cooldownEnd[botID]
 		s.mu.Unlock()
+
+		if s.isRunCancelled(run.ID) {
+			s.clearRunCancelState(run.ID)
+			continue
+		}
 
 		bot, err := s.d.Store.GetBot(botID)
 		if err != nil || !bot.Enabled || (cdEnd > 0 && s.d.Now() < cdEnd) {
@@ -535,18 +589,32 @@ func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotR
 			}()
 		}
 		ctx := s.activeCtx()
+		waitCtx, waitCancel := context.WithCancel(ctx)
+		s.mu.Lock()
+		s.waitCancels[run.ID] = waitCancel
+		s.mu.Unlock()
+		defer func() {
+			waitCancel()
+			s.clearRunCancelState(run.ID)
+		}()
+
 		select {
 		case sem <- struct{}{}:
 			defer func() { <-sem }()
-		case <-ctx.Done():
-			now := s.d.Now()
-			run.Status = RunCancelled
-			run.FinishedAt = &now
-			run.Error = ctx.Err().Error()
-			_ = s.d.Store.UpdateRun(run)
+		case <-waitCtx.Done():
+			if !s.isRunCancelled(run.ID) {
+				now := s.d.Now()
+				run.Status = RunCancelled
+				run.FinishedAt = &now
+				run.Error = waitCtx.Err().Error()
+				_ = s.d.Store.UpdateRun(run)
+			}
 			return
 		}
-		s.runWithRetryAndDLQ(ctx, bot, run)
+		if s.isRunCancelled(run.ID) {
+			return
+		}
+		s.runWithRetryAndDLQ(waitCtx, bot, run)
 	}()
 	return &run, nil
 }
@@ -785,7 +853,19 @@ func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run Bot
 	attempts := 0
 	curRun := run
 
+	waitCtx, waitCancel := context.WithCancel(ctx)
+	s.mu.Lock()
+	s.waitCancels[run.ID] = waitCancel
+	s.mu.Unlock()
+	defer func() {
+		waitCancel()
+		s.clearRunCancelState(run.ID)
+	}()
+
 	for attempt := 0; attempt <= maxRetries; attempt++ {
+		if s.isRunCancelled(run.ID) {
+			return
+		}
 		attempts = attempt
 		if attempt > 0 {
 			backoff := time.Duration(50*(1<<(attempt-1))) * time.Millisecond
@@ -794,13 +874,16 @@ func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run Bot
 			}
 			t := time.NewTimer(backoff)
 			select {
-			case <-ctx.Done():
+			case <-waitCtx.Done():
 				t.Stop()
 				return
 			case <-t.C:
 			}
+			if s.isRunCancelled(run.ID) {
+				return
+			}
 		}
-		lastRun, lastErr = s.d.Engine.Execute(ctx, bot, curRun)
+		lastRun, lastErr = s.d.Engine.Execute(waitCtx, bot, curRun)
 		if lastErr == nil {
 			s.mu.Lock()
 			s.failures[bot.ID] = 0

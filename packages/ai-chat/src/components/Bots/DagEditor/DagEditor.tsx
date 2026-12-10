@@ -117,6 +117,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   const [showIssues, setShowIssues] = useState(false);
 
   const measuredRef = useRef<Record<string, Node['measured']>>({});
+  const edgeSeqRef = useRef(0);
   const dagRef = useRef(dag);
   dagRef.current = dag;
 
@@ -259,7 +260,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
     (conn: Connection) => {
       if (!conn.source || !conn.target) return;
       const newEdge: Edge = {
-        id: `e_${Date.now().toString(36)}`,
+        id: `e_${Date.now().toString(36)}_${++edgeSeqRef.current}`,
         source: conn.source,
         sourceHandle: conn.sourceHandle ?? undefined,
         target: conn.target,

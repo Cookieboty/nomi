@@ -400,3 +400,68 @@ func TestEvalScheduleDueIntervalAndCron(t *testing.T) {
 		return len(runs) == 1 && runs[0].Status == RunCompleted
 	})
 }
+
+func TestCancelRunPreventsQueuedExecution(t *testing.T) {
+	started1 := make(chan struct{})
+	release1 := make(chan struct{})
+	var count atomic.Int32
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			n := count.Add(1)
+			if n == 1 {
+				close(started1)
+				<-release1
+			}
+			return "ok", nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	_ = svc.Start(context.Background())
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-cancel-q",
+		Name:    "Cancel Queue",
+		Enabled: true,
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "q", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+
+	r1, err := svc.TriggerManual("bot-cancel-q", nil)
+	if err != nil {
+		t.Fatalf("trigger r1: %v", err)
+	}
+	<-started1
+
+	r2, err := svc.TriggerManual("bot-cancel-q", nil)
+	if err != nil {
+		t.Fatalf("trigger r2: %v", err)
+	}
+	if _, err := svc.CancelRun(r2.ID); err != nil {
+		t.Fatalf("CancelRun r2: %v", err)
+	}
+	close(release1)
+
+	waitUntil(t, 2*time.Second, func() bool {
+		d1, err1 := svc.GetRunDetail(r1.ID)
+		return err1 == nil && d1.Run.Status == RunCompleted
+	})
+	time.Sleep(50 * time.Millisecond)
+	if got := count.Load(); got != 1 {
+		t.Fatalf("expected cancelled queued run r2 not to execute, hook calls=%d", got)
+	}
+	d2, err := svc.GetRunDetail(r2.ID)
+	if err != nil || d2.Run.Status != RunCancelled {
+		t.Fatalf("expected r2 status cancelled, got err=%v status=%s", err, d2.Run.Status)
+	}
+}

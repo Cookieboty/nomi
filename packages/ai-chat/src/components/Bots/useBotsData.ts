@@ -133,6 +133,12 @@ export function useBotsData(
   const botScopeSeqRef = useRef(0);
   const boardScopeSeqRef = useRef(0);
   const reloadSeqRef = useRef(0);
+  const activeBotIdRef = useRef(activeBotId);
+  activeBotIdRef.current = activeBotId;
+  const activeBoardIdRef = useRef(activeBoardId);
+  activeBoardIdRef.current = activeBoardId;
+  const lastLoadedBotRef = useRef<string>('');
+  const lastLoadedBoardRef = useRef<string>('');
 
   const effectiveBotId = useMemo(() => {
     if (activeBotId && bots.some((b) => b.id === activeBotId)) {
@@ -238,29 +244,38 @@ export function useBotsData(
       setWebhookStatus(whStat);
       setError(null);
 
+      const curActiveBot = activeBotIdRef.current;
+      const curActiveBoard = activeBoardIdRef.current;
       const resolvedBot =
-        (activeBotId && bList.some((b) => b.id === activeBotId) ? activeBotId : bList[0]?.id) ?? '';
+        (curActiveBot && bList.some((b) => b.id === curActiveBot) ? curActiveBot : bList[0]?.id) ??
+        '';
       const resolvedBoard =
-        (activeBoardId && bbList.some((b) => b.id === activeBoardId)
-          ? activeBoardId
+        (curActiveBoard && bbList.some((b) => b.id === curActiveBoard)
+          ? curActiveBoard
           : bbList[0]?.id) ?? '';
+      lastLoadedBotRef.current = resolvedBot;
+      lastLoadedBoardRef.current = resolvedBoard;
       await Promise.all([loadBotScope(resolvedBot), loadBoardScope(resolvedBoard)]);
     } catch (err) {
       if (seq === reloadSeqRef.current) {
         captureErr('reloadAll', err);
       }
     }
-  }, [activeBotId, activeBoardId, captureErr, loadBoardScope, loadBotScope]);
+  }, [captureErr, loadBoardScope, loadBotScope]);
 
-  // Reload scoped data when selected Bot switches between existing items.
+  // Reload scoped data only when switching to a different Bot ID.
   useEffect(() => {
     if (!enabled || !hasTransport() || !effectiveBotId) return;
+    if (effectiveBotId === lastLoadedBotRef.current) return;
+    lastLoadedBotRef.current = effectiveBotId;
     void loadBotScope(effectiveBotId);
   }, [enabled, effectiveBotId, loadBotScope]);
 
-  // Reload scoped data when selected Blackboard switches between existing items.
+  // Reload scoped data only when switching to a different Blackboard ID.
   useEffect(() => {
     if (!enabled || !hasTransport() || !effectiveBoardId) return;
+    if (effectiveBoardId === lastLoadedBoardRef.current) return;
+    lastLoadedBoardRef.current = effectiveBoardId;
     void loadBoardScope(effectiveBoardId);
   }, [enabled, effectiveBoardId, loadBoardScope]);
 

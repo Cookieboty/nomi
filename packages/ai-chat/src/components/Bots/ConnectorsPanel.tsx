@@ -520,7 +520,8 @@ export const ConnectorsPanel: React.FC<{
                       >
                         {t('ui.bots.test-connector')}
                       </button>
-                      {c.provider === 'webhook' && (
+                      {(c.provider === 'webhook' ||
+                        (c.provider === 'github' && c.settings?.mode === 'webhook')) && (
                         <button
                           type="button"
                           disabled={busy}

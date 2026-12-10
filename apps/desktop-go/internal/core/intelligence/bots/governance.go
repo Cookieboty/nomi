@@ -61,9 +61,13 @@ func CheckActionPolicyWithConn(action, connectionID string, caps CapabilityGrant
 			return SafeModeDeny, fmt.Errorf("%w: %s", ErrNeverCapability, action)
 		}
 	}
-	if strings.TrimSpace(connectionID) != "" {
-		if !hasConnectionGrant(strings.TrimSpace(connectionID), action, caps) {
-			return SafeModeDeny, fmt.Errorf("%w: connection %q action %q not granted", ErrActionDenied, connectionID, action)
+	effectiveConnID := strings.TrimSpace(connectionID)
+	if effectiveConnID == "" && strings.HasPrefix(strings.ToLower(action), "mcp.") && len(caps.Connections) > 0 {
+		effectiveConnID = "mcp"
+	}
+	if effectiveConnID != "" {
+		if !hasConnectionGrant(effectiveConnID, action, caps) {
+			return SafeModeDeny, fmt.Errorf("%w: connection %q action %q not granted", ErrActionDenied, effectiveConnID, action)
 		}
 	}
 

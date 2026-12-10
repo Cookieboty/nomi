@@ -4491,19 +4491,24 @@ func (x BotsListDlqOutputItemLedgerSnapshotItem) MarshalJSON() ([]byte, error) {
 }
 
 type BotsListDlqOutputItem struct {
-	Id             string                                    `json:"id"`
-	BotId          string                                    `json:"botId"`
-	RunId          string                                    `json:"runId"`
-	FailedNodeId   *string                                   `json:"failedNodeId,omitempty"`
-	ErrorCode      *string                                   `json:"errorCode,omitempty"`
-	ErrorMessage   string                                    `json:"errorMessage"`
-	TriggerPayload any                                       `json:"triggerPayload,omitempty"`
-	Checkpoints    []BotsListDlqOutputItemCheckpointsItem    `json:"checkpoints,omitempty"`
-	LedgerSnapshot []BotsListDlqOutputItemLedgerSnapshotItem `json:"ledgerSnapshot,omitempty"`
-	RetryCount     int64                                     `json:"retryCount"`
-	Status         string                                    `json:"status"`
-	CreatedAt      float64                                   `json:"createdAt"`
-	Extra          map[string]json.RawMessage                `json:"-"`
+	Id                  string                                    `json:"id"`
+	BotId               string                                    `json:"botId"`
+	RunId               string                                    `json:"runId"`
+	FailedNodeId        *string                                   `json:"failedNodeId,omitempty"`
+	ErrorCode           *string                                   `json:"errorCode,omitempty"`
+	ErrorMessage        string                                    `json:"errorMessage"`
+	TriggerKind         *string                                   `json:"triggerKind,omitempty"`
+	TaintedFromExternal *bool                                     `json:"taintedFromExternal,omitempty"`
+	CausationId         *string                                   `json:"causationId,omitempty"`
+	CorrelationId       *string                                   `json:"correlationId,omitempty"`
+	HopCount            *int64                                    `json:"hopCount,omitempty"`
+	TriggerPayload      any                                       `json:"triggerPayload,omitempty"`
+	Checkpoints         []BotsListDlqOutputItemCheckpointsItem    `json:"checkpoints,omitempty"`
+	LedgerSnapshot      []BotsListDlqOutputItemLedgerSnapshotItem `json:"ledgerSnapshot,omitempty"`
+	RetryCount          int64                                     `json:"retryCount"`
+	Status              string                                    `json:"status"`
+	CreatedAt           float64                                   `json:"createdAt"`
+	Extra               map[string]json.RawMessage                `json:"-"`
 }
 
 func (x *BotsListDlqOutputItem) UnmarshalJSON(data []byte) error {
@@ -4519,7 +4524,7 @@ func (x *BotsListDlqOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "runId", "failedNodeId", "errorCode", "errorMessage", "triggerPayload", "checkpoints", "ledgerSnapshot", "retryCount", "status", "createdAt":
+			case "id", "botId", "runId", "failedNodeId", "errorCode", "errorMessage", "triggerKind", "taintedFromExternal", "causationId", "correlationId", "hopCount", "triggerPayload", "checkpoints", "ledgerSnapshot", "retryCount", "status", "createdAt":
 				delete(raw, k)
 			}
 		}
@@ -9350,12 +9355,13 @@ type ConnectionsRemoveInput struct {
 }
 
 type ConnectorsCreateInput struct {
-	Id       *string        `json:"id,omitempty"`
-	Provider string         `json:"provider"`
-	Name     string         `json:"name"`
-	Enabled  bool           `json:"enabled"`
-	Settings map[string]any `json:"settings"`
-	Secret   *string        `json:"secret,omitempty"`
+	Id            *string        `json:"id,omitempty"`
+	Provider      string         `json:"provider"`
+	Name          string         `json:"name"`
+	Enabled       bool           `json:"enabled"`
+	Settings      map[string]any `json:"settings"`
+	Secret        *string        `json:"secret,omitempty"`
+	WebhookSecret *string        `json:"webhookSecret,omitempty"`
 }
 
 type ConnectorsCreateOutput struct {
@@ -9665,12 +9671,13 @@ func (x ConnectorsTestOutput) MarshalJSON() ([]byte, error) {
 }
 
 type ConnectorsUpdateInput struct {
-	Id          string         `json:"id"`
-	Name        *string        `json:"name,omitempty"`
-	Enabled     *bool          `json:"enabled,omitempty"`
-	Settings    map[string]any `json:"settings,omitempty"`
-	Secret      *string        `json:"secret,omitempty"`
-	ClearSecret *bool          `json:"clearSecret,omitempty"`
+	Id            string         `json:"id"`
+	Name          *string        `json:"name,omitempty"`
+	Enabled       *bool          `json:"enabled,omitempty"`
+	Settings      map[string]any `json:"settings,omitempty"`
+	Secret        *string        `json:"secret,omitempty"`
+	WebhookSecret *string        `json:"webhookSecret,omitempty"`
+	ClearSecret   *bool          `json:"clearSecret,omitempty"`
 }
 
 type ConnectorsUpdateOutput struct {

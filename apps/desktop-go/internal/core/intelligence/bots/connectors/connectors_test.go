@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	gatewaynet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
@@ -642,5 +643,167 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 	// Also assert UID 11 body parsed cleanly from multi-literal RFC 3501 FETCH
 	if gotEvents[0].Payload["body"] != "Please review" {
 		t.Fatalf("expected multi-literal email body 'Please review', got %q", gotEvents[0].Payload["body"])
+	}
+}
+
+func TestFix5SecurityHardening(t *testing.T) {
+	prev := allowInsecureTransportForTest
+	allowInsecureTransportForTest = true
+	defer func() { allowInsecureTransportForTest = prev }()
+
+	var mu sync.Mutex
+	seenIfNoneMatch := []string{}
+	pollCalls := 0
+	mockDo := HTTPDo(func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Host, "redirect.example.com") {
+			return &http.Response{
+				StatusCode: http.StatusFound,
+				Header:     http.Header{"Location": []string{"http://127.0.0.1/evil"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		pollCalls++
+		seenIfNoneMatch = append(seenIfNoneMatch, r.Header.Get("If-None-Match"))
+		if pollCalls == 1 {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Etag": []string{`"etag-v1"`}},
+				Body:       io.NopCloser(strings.NewReader(`[{"id": 101, "title": "First issue"}]`)),
+			}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusNotModified,
+			Header:     http.Header{"Etag": []string{`"etag-v1"`}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}, nil
+	})
+
+	mgr, err := NewManager(ManagerDeps{
+		Secrets:     fakeSecretBox{},
+		WebhookPort: 0,
+		HTTPDo:      mockDo,
+		GuardLookup: func(context.Context, string) ([]gatewaynet.LookupAddress, error) {
+			return []gatewaynet.LookupAddress{{Address: "93.184.216.34", Family: 4}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	t.Cleanup(func() { _ = mgr.Stop() })
+
+	// 1. GitHub PAT must NOT fallback as webhookSecret; switching to webhook mode auto-generates separate webhookSecret.
+	_, err = mgr.Create(ConnectorCreateInput{
+		ID:       "gh-pat-iso",
+		Provider: ProviderGitHub,
+		Name:     "GitHub Poll Only",
+		Enabled:  true,
+		Settings: map[string]any{"repo": "acme/repo", "mode": "poll"},
+		Secret:   "ghp_super_secret_pat",
+	})
+	if err != nil {
+		t.Fatalf("Create gh-pat-iso: %v", err)
+	}
+	_, sec1, wh1, err := mgr.Store.GetWithSecrets("gh-pat-iso")
+	if err != nil || sec1 != "ghp_super_secret_pat" || wh1 != "" {
+		t.Fatalf("expected PAT isolated from webhook secret, got sec=%q wh=%q err=%v", sec1, wh1, err)
+	}
+	modeWebhook := "webhook"
+	_ = modeWebhook
+	if _, err := mgr.Update(ConnectorUpdateInput{
+		ID:       "gh-pat-iso",
+		Settings: map[string]any{"repo": "acme/repo", "mode": "webhook"},
+	}); err != nil {
+		t.Fatalf("Update to webhook mode: %v", err)
+	}
+	_, sec2, wh2, err := mgr.Store.GetWithSecrets("gh-pat-iso")
+	if err != nil || wh2 == "" || wh2 == sec2 {
+		t.Fatalf("expected separate generated webhookSecret != PAT, got sec=%q wh=%q err=%v", sec2, wh2, err)
+	}
+
+	// 2. routeId with '/' must be rejected cleanly.
+	if _, err := mgr.Create(ConnectorCreateInput{
+		Provider: ProviderWebhook,
+		Name:     "Slash Route",
+		Enabled:  true,
+		Settings: map[string]any{"routeId": "bad/slash"},
+	}); !errors.Is(err, ErrBadConfig) {
+		t.Fatalf("expected ErrBadConfig on slash in routeId, got %v", err)
+	}
+
+	// 3. 3xx redirect blocked must return ExternalNotAppliedError and record 'failed' in external journal.
+	_, err = mgr.Create(ConnectorCreateInput{
+		ID:       "wh-302",
+		Provider: ProviderWebhook,
+		Name:     "Redirect Hook",
+		Enabled:  true,
+		Settings: map[string]any{"outboundUrl": "https://redirect.example.com/hook"},
+	})
+	if err != nil {
+		t.Fatalf("Create wh-302: %v", err)
+	}
+	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		BotID:        "b1",
+		RunID:        "r-302",
+		NodeID:       "n1",
+		ConnectionID: "wh-302",
+		Action:       "webhook.send",
+		Params:       map[string]any{"body": map[string]any{"hello": "world"}},
+	})
+	var notApplied *connections.ExternalNotAppliedError
+	if !errors.As(err, &notApplied) {
+		t.Fatalf("expected ExternalNotAppliedError on 3xx, got %v", err)
+	}
+	jrec, found, jerr := mgr.Store.GetExternalJournal("bot:r-302:n1:webhook.send")
+	if jerr != nil || !found || jrec.Status != "failed" {
+		t.Fatalf("expected external journal status 'failed', got found=%v status=%q err=%v", found, jrec.Status, jerr)
+	}
+
+	// 4. GitHub polling must persist ETag and send If-None-Match on subsequent poll.
+	_, err = mgr.Create(ConnectorCreateInput{
+		ID:       "gh-etag",
+		Provider: ProviderGitHub,
+		Name:     "ETag Poller",
+		Enabled:  true,
+		Settings: map[string]any{"repo": "acme/repo", "mode": "poll", "watch": "issues"},
+		Secret:   "tok",
+	})
+	if err != nil {
+		t.Fatalf("Create gh-etag: %v", err)
+	}
+	cfgEtag, tokEtag, _, _ := mgr.Store.GetWithSecrets("gh-etag")
+	if _, err := PollGitHubGuarded(context.Background(), mgr.Store, cfgEtag, tokEtag, mockDo, nil, 0); err != nil {
+		t.Fatalf("first poll: %v", err)
+	}
+	if _, err := PollGitHubGuarded(context.Background(), mgr.Store, cfgEtag, tokEtag, mockDo, nil, 0); err != nil {
+		t.Fatalf("second poll: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seenIfNoneMatch) != 2 || seenIfNoneMatch[0] != "" || seenIfNoneMatch[1] != `"etag-v1"` {
+		t.Fatalf("expected ETag persistence for If-None-Match, got %v", seenIfNoneMatch)
+	}
+
+	// 5. Email dialIMAP / cmd must honor context cancellation immediately without waiting 15s.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen stall imap: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, aerr := ln.Accept()
+		if aerr == nil {
+			defer conn.Close()
+			time.Sleep(5 * time.Second)
+		}
+	}()
+	stallPort := ln.Addr().(*net.TCPAddr).Port
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, derr := dialIMAP(ctx, emailEndpoints{IMAPHost: "127.0.0.1", IMAPPort: stallPort, RequireTLS: false})
+	if derr == nil || time.Since(start) > 1*time.Second {
+		t.Fatalf("expected fast ctx cancellation from dialIMAP, err=%v elapsed=%v", derr, time.Since(start))
 	}
 }

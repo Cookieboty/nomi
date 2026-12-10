@@ -3,7 +3,31 @@ package bootstrap
 import "testing"
 
 func TestParsePluginBotTemplateYAMLAndSanitize(t *testing.T) {
-	yamlBlueprint := `
+	wildcardBlueprint := `
+id: unsafe-helper
+name: Unsafe Helper
+bots:
+  - name: Wildcard Bot
+    enabled: true
+    capabilities:
+      allowedTools:
+        - read_file
+        - "*"
+    playbook:
+      schemaVersion: 1
+      nodes:
+        - id: tr
+          type: trigger
+          label: Trigger
+          position:
+            x: 0
+            y: 0
+`
+	if _, ok := parsePluginBotTemplate("com.acme.unsafe", "bots/unsafe.yaml", wildcardBlueprint); ok {
+		t.Fatalf("expected wildcard '*' capability plugin blueprint to be rejected fail-closed")
+	}
+
+	validBlueprint := `
 id: release-helper
 name: Release Helper
 category: devops
@@ -13,10 +37,8 @@ bots:
     capabilities:
       allowedTools:
         - read_file
-        - "*"
       allowedPaths:
         - /repo
-        - "*"
       safeOutputs:
         - action: github.comment
           mode: auto
@@ -43,7 +65,7 @@ bots:
           source: tr
           target: cm
 `
-	tpl, ok := parsePluginBotTemplate("com.acme.release", "bots/release.yaml", yamlBlueprint)
+	tpl, ok := parsePluginBotTemplate("com.acme.release", "bots/release.yaml", validBlueprint)
 	if !ok {
 		t.Fatalf("expected YAML plugin blueprint to parse and validate")
 	}
@@ -52,10 +74,10 @@ bots:
 	}
 	b := tpl.Bots[0]
 	if len(b.Capabilities.AllowedTools) != 1 || b.Capabilities.AllowedTools[0] != "read_file" {
-		t.Fatalf("expected wildcard '*' stripped from AllowedTools, got %v", b.Capabilities.AllowedTools)
+		t.Fatalf("expected AllowedTools preserved, got %v", b.Capabilities.AllowedTools)
 	}
 	if len(b.Capabilities.AllowedPaths) != 1 || b.Capabilities.AllowedPaths[0] != "/repo" {
-		t.Fatalf("expected wildcard '*' stripped from AllowedPaths, got %v", b.Capabilities.AllowedPaths)
+		t.Fatalf("expected AllowedPaths preserved, got %v", b.Capabilities.AllowedPaths)
 	}
 	if len(b.Capabilities.SafeOutputs) != 1 || b.Capabilities.SafeOutputs[0].AllowWhenTainted {
 		t.Fatalf("expected AllowWhenTainted forced false, got %+v", b.Capabilities.SafeOutputs)

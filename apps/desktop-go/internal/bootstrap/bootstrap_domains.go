@@ -695,17 +695,49 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
 		},
 		func(ctx context.Context, req bots.AgentRequest) (bots.AgentResponse, error) {
 			role := "agent-tools"
+			var msgs []blm.ChatMessage
+			var sysParts []string
+			if req.AgentID != "" && a.bundle != nil && a.bundle.CustomAgents != nil {
+				if ca, ok := a.bundle.CustomAgents.Get(req.AgentID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
+					sysParts = append(sysParts, ca.SystemPrompt)
+				}
+			}
+			if req.Worktree {
+				sysParts = append(sysParts, "Execution isolation mode: operate as if in an isolated git worktree branch and avoid mutating unrelated workspace state.")
+			}
+			if len(sysParts) > 0 {
+				msgs = append(msgs, blm.ChatMessage{Role: "system", Content: strings.Join(sysParts, "\n\n")})
+			}
 			prompt := req.Brief
 			if req.Cwd != "" {
 				prompt = fmt.Sprintf("Working directory: %s\n\n%s", req.Cwd, req.Brief)
 			}
-			msgs := []blm.ChatMessage{{Role: "user", Content: prompt}}
-			resp, err := chatFacade.Agent(ctx, &facade.ChatStreamOptions{
+			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
+
+			bgRun := &desktop.BackgroundRun{
+				Level:     2,
+				Tainted:   req.Tainted,
+				Trusted:   !req.Tainted,
+				AutoJudge: false,
+				AutoAll:   func() bool { return false },
+			}
+			if req.Cwd != "" {
+				cwdCopy := req.Cwd
+				bgRun.Live = func() (desktop.LiveGrant, bool) {
+					return desktop.LiveGrant{
+						Level:     2,
+						Paths:     []string{cwdCopy},
+						AutoJudge: false,
+					}, true
+				}
+			}
+			bgCtx := desktop.WithBackground(ctx, bgRun)
+			resp, err := chatFacade.Agent(bgCtx, &facade.ChatStreamOptions{
 				Role:     &role,
 				Messages: msgs,
 				Tools:    req.Tools,
 				Quiet:    true,
-				Signal:   ctx.Done(),
+				Signal:   bgCtx.Done(),
 			})
 			if err != nil {
 				return bots.AgentResponse{}, err
@@ -736,7 +768,12 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
 			}
 			toolName, _ := req.Params["tool"].(string)
 			if toolName == "" {
-				toolName = strings.TrimPrefix(req.Action, "mcp.")
+				act := strings.TrimSpace(req.Action)
+				if strings.HasPrefix(strings.ToLower(act), "mcp.") {
+					toolName = act[4:]
+				} else {
+					toolName = act
+				}
 			}
 			def, ok := a.toolRegistry.Get(toolName)
 			if !ok || def.Execute == nil {

@@ -212,6 +212,11 @@ export const BotDLQEntry = z.looseObject({
   failedNodeId: z.string().optional(),
   errorCode: z.string().optional(),
   errorMessage: z.string(),
+  triggerKind: z.string().optional(),
+  taintedFromExternal: z.boolean().optional(),
+  causationId: z.string().optional(),
+  correlationId: z.string().optional(),
+  hopCount: z.number().int().optional(),
   triggerPayload: z.unknown().optional(),
   checkpoints: z.array(BotStepCheckpointView).optional(),
   ledgerSnapshot: z.array(BotLedgerRecord).optional(),
@@ -312,6 +317,7 @@ export const ConnectorCreateInput = z.object({
   enabled: z.boolean(),
   settings: z.record(z.string(), z.unknown()),
   secret: z.string().optional(),
+  webhookSecret: z.string().optional(),
 });
 
 export const ConnectorUpdateInput = z.object({
@@ -320,6 +326,7 @@ export const ConnectorUpdateInput = z.object({
   enabled: z.boolean().optional(),
   settings: z.record(z.string(), z.unknown()).optional(),
   secret: z.string().optional(),
+  webhookSecret: z.string().optional(),
   clearSecret: z.boolean().optional(),
 });
 
