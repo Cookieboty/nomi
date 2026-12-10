@@ -13,6 +13,8 @@ const mockApi = vi.hoisted(() => ({
     listDlq: vi.fn(async () => []),
     listRuns: vi.fn(async () => []),
     listLedger: vi.fn(async () => []),
+    setEnabled: vi.fn(async () => ({})),
+    validateDag: vi.fn(async () => ({ valid: true, issues: [] })),
   },
   blackboards: {
     list: vi.fn(async () => []),
@@ -472,7 +474,146 @@ describe('BotsPage Console & Panels', () => {
         limit: 200,
       });
     });
+    expect(
+      mockApi.blackboards.listEntries.mock.calls.filter(
+        ([arg]) => (arg as { boardId?: string })?.boardId === 'board-auto-2',
+      ),
+    ).toHaveLength(1);
+    expect(
+      mockApi.blackboards.listLeases.mock.calls.filter(
+        ([arg]) => (arg as { boardId?: string })?.boardId === 'board-auto-2',
+      ),
+    ).toHaveLength(1);
+    expect(
+      mockApi.blackboards.listRevisions.mock.calls.filter(
+        ([arg]) => (arg as { boardId?: string })?.boardId === 'board-auto-2',
+      ),
+    ).toHaveLength(1);
     expect(mockApi.bots.list.mock.calls.length).toBe(listCallsBefore);
     expect(mockApi.on.mock.calls.length).toBe(onCallsBefore);
+  });
+
+  it('ignores stale validateDag responses after switching bots and reverts enabled toggle on failure', async () => {
+    const controller = createMockController();
+    controller.bots = [
+      {
+        id: 'bot-a',
+        name: 'Bot A',
+        enabled: false,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [{ id: 'tr', type: 'trigger', label: 'Trigger', position: { x: 0, y: 0 } }],
+          edges: [],
+        },
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxHops: 5 },
+      },
+      {
+        id: 'bot-b',
+        name: 'Bot B',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [{ id: 'tr2', type: 'trigger', label: 'Trigger B', position: { x: 0, y: 0 } }],
+          edges: [],
+        },
+        capabilities: {},
+        budget: { maxStepsPerRun: 30, maxHops: 5 },
+      },
+    ];
+
+    let resolveVal!: (v: {
+      valid: boolean;
+      issues: Array<{ severity: 'error' | 'warning'; code: string; message: string }>;
+    }) => void;
+    controller.validateDag = vi.fn(
+      () =>
+        new Promise((r) => {
+          resolveVal = r;
+        }),
+    ) as BotsDataController['validateDag'];
+
+    let rejectToggle!: (err: Error) => void;
+    controller.setBotEnabled = vi.fn(
+      () =>
+        new Promise<void>((_res, rej) => {
+          rejectToggle = rej;
+        }),
+    );
+
+    render(<BotsPage active controller={controller} />);
+
+    // Trigger debounced validateDag on Bot A by adding a palette node in DagEditor
+    fireEvent.click(screen.getByRole('button', { name: /确定性转换|transform/i }));
+    await waitFor(() => {
+      expect(controller.validateDag).toHaveBeenCalledTimes(1);
+    });
+
+    // Toggle Bot A enabled checkbox (async rejection will fire later)
+    const toggleBox = screen.getByRole('checkbox', {
+      name: /启用 Bot|Enable Bot/,
+    }) as HTMLInputElement;
+    expect(toggleBox.checked).toBe(false);
+    fireEvent.click(toggleBox);
+    expect(toggleBox.checked).toBe(true);
+
+    // Switch to Bot B while validateDag + setBotEnabled from Bot A are still in flight
+    fireEvent.click(screen.getByRole('button', { name: /Bot B/ }));
+
+    // Resolve stale Bot A validateDag with an error issue: must NOT appear on Bot B
+    resolveVal({
+      valid: false,
+      issues: [{ severity: 'error', code: 'stale_err', message: 'Stale error from Bot A' }],
+    });
+    rejectToggle(new Error('enable failed'));
+
+    await waitFor(() => {
+      expect(screen.getByText('enable failed')).toBeTruthy();
+    });
+    expect(screen.queryByText('Stale error from Bot A')).toBeNull();
+
+    // Switching back to Bot A must reflect reverted enabled=false
+    fireEvent.click(screen.getByRole('button', { name: /Bot A/ }));
+    const toggleBack = screen.getByRole('checkbox', {
+      name: /启用 Bot|Enable Bot/,
+    }) as HTMLInputElement;
+    expect(toggleBack.checked).toBe(false);
+  });
+
+  it('shows Rotate Secret for GitHub webhook mode and hides it for poll mode', () => {
+    render(
+      <ConnectorsPanel
+        connectors={[
+          {
+            id: 'gh-wh',
+            provider: 'github',
+            name: 'GitHub Hook',
+            enabled: true,
+            settings: { repo: 'acme/repo', mode: 'webhook', routeId: 'gh-1' },
+            hasSecret: true,
+          },
+          {
+            id: 'gh-poll',
+            provider: 'github',
+            name: 'GitHub Poll',
+            enabled: true,
+            settings: { repo: 'acme/repo', mode: 'poll' },
+            hasSecret: true,
+          },
+        ]}
+        webhookStatus={null}
+        onCreate={vi.fn(async () => ({ connector: {} as never }))}
+        onUpdate={vi.fn(async () => ({ connector: {} as never }))}
+        onDelete={vi.fn(async () => {})}
+        onRotateSecret={vi.fn(async () => 'new-sec')}
+        onTest={vi.fn(async () => ({ ok: true, message: 'ok' }))}
+      />,
+    );
+    const rotateBtns = screen.getAllByRole('button', { name: /轮换密钥|Rotate Secret/ });
+    expect(rotateBtns).toHaveLength(1);
   });
 });

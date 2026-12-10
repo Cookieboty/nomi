@@ -511,7 +511,7 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 		if err != nil {
 			var notApplied *connections.ExternalNotAppliedError
 			var blocked *gatewaynet.UpstreamBlockedError
-			if errors.As(err, &notApplied) || errors.As(err, &blocked) || errors.Is(err, ErrBadConfig) || errors.Is(err, ErrRecipientDenied) || errors.Is(err, ErrInsecureTransport) || errors.Is(err, bots.ErrNeverCapability) {
+			if errors.As(err, &notApplied) || errors.As(err, &blocked) || errors.Is(err, ErrBadConfig) || errors.Is(err, ErrRecipientDenied) || errors.Is(err, ErrInsecureTransport) || errors.Is(err, bots.ErrNeverCapability) || errors.Is(err, bots.ErrActionDenied) {
 				_ = m.Store.FinishExternalJournal(idempKey, "failed", "", "", err.Error())
 			}
 		} else {

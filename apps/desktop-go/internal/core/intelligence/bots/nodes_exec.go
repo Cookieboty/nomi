@@ -31,15 +31,16 @@ type LLMResponse struct {
 }
 
 type AgentRequest struct {
-	BotID    string   `json:"botId"`
-	RunID    string   `json:"runId"`
-	NodeID   string   `json:"nodeId"`
-	AgentID  string   `json:"agentId,omitempty"`
-	Brief    string   `json:"brief"`
-	Cwd      string   `json:"cwd,omitempty"`
-	Worktree bool     `json:"worktree,omitempty"`
-	Tools    []string `json:"tools,omitempty"`
-	Tainted  bool     `json:"tainted"`
+	BotID        string   `json:"botId"`
+	RunID        string   `json:"runId"`
+	NodeID       string   `json:"nodeId"`
+	AgentID      string   `json:"agentId,omitempty"`
+	Brief        string   `json:"brief"`
+	Cwd          string   `json:"cwd,omitempty"`
+	Worktree     bool     `json:"worktree,omitempty"`
+	Tools        []string `json:"tools,omitempty"`
+	AllowedPaths []string `json:"allowedPaths,omitempty"`
+	Tainted      bool     `json:"tainted"`
 }
 
 type AgentResponse struct {
@@ -57,6 +58,7 @@ type ConnectorRequest struct {
 	Action       string         `json:"action"`
 	Params       map[string]any `json:"params,omitempty"`
 	Tainted      bool           `json:"tainted"`
+	HITLApproved bool           `json:"hitlApproved,omitempty"`
 }
 
 type ConnectorResponse struct {
@@ -358,15 +360,16 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
 	}
 	resp, err := d.Agent(ctx, AgentRequest{
-		BotID:    nctx.Bot.ID,
-		RunID:    nctx.Run.ID,
-		NodeID:   nctx.Node.ID,
-		AgentID:  agentID,
-		Brief:    EvalTemplate(briefTpl, nctx.Env),
-		Cwd:      resolvedCwd,
-		Worktree: worktree,
-		Tools:    tools,
-		Tainted:  nctx.Run.TaintedFromExternal,
+		BotID:        nctx.Bot.ID,
+		RunID:        nctx.Run.ID,
+		NodeID:       nctx.Node.ID,
+		AgentID:      agentID,
+		Brief:        EvalTemplate(briefTpl, nctx.Env),
+		Cwd:          resolvedCwd,
+		Worktree:     worktree,
+		Tools:        tools,
+		AllowedPaths: slices.Clone(nctx.Bot.Capabilities.AllowedPaths),
+		Tainted:      nctx.Run.TaintedFromExternal,
 	})
 	if err != nil {
 		return NodeExecResult{}, err
@@ -460,6 +463,7 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 		Action:       action,
 		Params:       params,
 		Tainted:      nctx.Run.TaintedFromExternal,
+		HITLApproved: nctx.ResumeResolution != nil && nctx.ResumeResolution.Action != HITLActionRejectWithFeedback,
 	})
 	if err != nil {
 		return NodeExecResult{}, err

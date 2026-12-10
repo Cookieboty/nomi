@@ -641,7 +641,7 @@ func ExecuteEmailAction(ctx context.Context, cfg ConnectorConfig, password strin
 	if err != nil {
 		return bots.ConnectorResponse{}, err
 	}
-	switch req.Action {
+	switch strings.ToLower(strings.TrimSpace(req.Action)) {
 	case "email.read":
 		c, err := dialIMAP(ctx, ep)
 		if err != nil {
@@ -668,9 +668,11 @@ func ExecuteEmailAction(ctx context.Context, cfg ConnectorConfig, password strin
 		}
 		msgs := make([]EmailMessage, 0, len(uids)-start)
 		for _, uid := range uids[start:] {
-			if m, err := c.FetchMessage(uid); err == nil {
-				msgs = append(msgs, m)
+			m, ferr := c.FetchMessage(uid)
+			if ferr != nil {
+				return bots.ConnectorResponse{}, ferr
 			}
+			msgs = append(msgs, m)
 		}
 		return bots.ConnectorResponse{Output: map[string]any{"messages": msgs, "count": len(msgs)}, Tainted: true}, nil
 

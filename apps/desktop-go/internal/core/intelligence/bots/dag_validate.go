@@ -36,7 +36,7 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 	}
 
 	for _, c := range caps.Connections {
-		if strings.TrimSpace(c.ConnectionID) == "*" || slices.Contains(c.Capabilities, "*") || slices.Contains(c.Resources, "*") {
+		if strings.TrimSpace(c.ConnectionID) == "*" || hasWildcardStr(c.Capabilities) || hasWildcardStr(c.Resources) {
 			addErr("", "", "wildcard_connection_grant", "wildcard '*' is forbidden in capabilities.connections")
 		}
 	}

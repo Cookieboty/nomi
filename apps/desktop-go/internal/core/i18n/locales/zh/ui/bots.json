@@ -188,5 +188,7 @@
   "ui.bots.node-value-json": "写入值 (JSON)",
   "ui.bots.node-event-name": "事件名",
   "ui.bots.node-target-bot": "目标 Bot ID (可选)",
-  "ui.bots.node-payload-json": "事件载荷 (JSON)"
+  "ui.bots.node-payload-json": "事件载荷 (JSON)",
+  "ui.bots.config-json": "触发配置 (JSON)",
+  "ui.bots.routes-array-required": "路由规则必须是 JSON 数组"
 }

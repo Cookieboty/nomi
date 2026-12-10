@@ -465,3 +465,82 @@ func TestCancelRunPreventsQueuedExecution(t *testing.T) {
 		t.Fatalf("expected r2 status cancelled, got err=%v status=%s", err, d2.Run.Status)
 	}
 }
+
+func TestCancelRunDuringConcurrentSemaphoreWaitAndUpdateGuard(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	svc, err := NewService(ServiceDeps{
+		Hook: func(ctx context.Context, hookID string, input any) (any, error) {
+			if calls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			return "ok", nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Stop() })
+	_ = svc.Start(context.Background())
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-conc-cancel",
+		Name:    "Concurrent Cancel",
+		Enabled: true,
+		SchedulePolicy: SchedulePolicy{
+			Mode:           ScheduleConcurrent,
+			MaxConcurrency: 1,
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "hk", Type: NodeTransform, Config: map[string]any{"hookId": "c", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "hk"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+
+	r1, err := svc.TriggerManual("bot-conc-cancel", nil)
+	if err != nil {
+		t.Fatalf("TriggerManual r1: %v", err)
+	}
+	<-started
+
+	// r2 blocks waiting on MaxConcurrency=1 semaphore.
+	r2, err := svc.TriggerManual("bot-conc-cancel", nil)
+	if err != nil {
+		t.Fatalf("TriggerManual r2: %v", err)
+	}
+	if _, err := svc.CancelRun(r2.ID); err != nil {
+		t.Fatalf("CancelRun r2: %v", err)
+	}
+	// Verify Store.UpdateRun refuses to overwrite a RunCancelled record back to RunCompleted/RunRunning.
+	staleUpdate := *r2
+	staleUpdate.Status = RunCompleted
+	if err := svc.Store.UpdateRun(staleUpdate); err != nil {
+		t.Fatalf("UpdateRun: %v", err)
+	}
+	afterStale, err := svc.GetRunDetail(r2.ID)
+	if err != nil || afterStale.Run.Status != RunCancelled {
+		t.Fatalf("expected UpdateRun guard to preserve RunCancelled, got status=%s err=%v", afterStale.Run.Status, err)
+	}
+
+	close(release)
+	waitUntil(t, 2*time.Second, func() bool {
+		d1, err1 := svc.GetRunDetail(r1.ID)
+		return err1 == nil && d1.Run.Status == RunCompleted
+	})
+	time.Sleep(50 * time.Millisecond)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("expected semaphore-cancelled r2 never to invoke hook, calls=%d", got)
+	}
+	d2, err := svc.GetRunDetail(r2.ID)
+	if err != nil || d2.Run.Status != RunCancelled {
+		t.Fatalf("expected r2 status cancelled after r1 finishes, got status=%s err=%v", d2.Run.Status, err)
+	}
+}

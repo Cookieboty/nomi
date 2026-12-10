@@ -66,6 +66,7 @@ export const BotsPage: React.FC<{
 
   // Clear X-Ray overlay & validation banner when switching Bots.
   useEffect(() => {
+    valSeqRef.current += 1;
     setRunDetail(null);
     setIssues([]);
     if (valTimerRef.current) {
@@ -76,6 +77,7 @@ export const BotsPage: React.FC<{
 
   useEffect(() => {
     return () => {
+      valSeqRef.current += 1;
       if (valTimerRef.current) clearTimeout(valTimerRef.current);
     };
   }, []);
@@ -281,7 +283,9 @@ export const BotsPage: React.FC<{
               revisions={data.boardRevisions}
               onSelectBoard={(bid) => {
                 setSelectedBoardId(bid);
-                void data.loadBoardScope(bid);
+                if (controller || bid === effectiveBoardId) {
+                  void data.loadBoardScope(bid);
+                }
               }}
               onCreateBoard={data.createBoard}
               onUpdateBoard={data.updateBoard}
@@ -399,12 +403,20 @@ export const BotsPage: React.FC<{
                         checked={draftBot.enabled}
                         onChange={(e) => {
                           const enabledVal = e.target.checked;
+                          const targetBotId = draftBot.id;
                           updateDraftBot((prev) => ({ ...prev, enabled: enabledVal }));
-                          if (draftBot.id) {
+                          if (targetBotId) {
                             void data
-                              .setBotEnabled(draftBot.id, enabledVal)
+                              .setBotEnabled(targetBotId, enabledVal)
                               .catch((err: unknown) => {
-                                updateDraftBot((prev) => ({ ...prev, enabled: !enabledVal }));
+                                setDraftByBot((prev) => {
+                                  const cur = prev[targetBotId];
+                                  if (!cur || cur.enabled !== enabledVal) return prev;
+                                  return {
+                                    ...prev,
+                                    [targetBotId]: { ...cur, enabled: !enabledVal },
+                                  };
+                                });
                                 setActionErr(err instanceof Error ? err.message : String(err));
                               });
                           }

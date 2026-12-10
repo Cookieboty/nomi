@@ -195,6 +195,7 @@ export function useBotsData(
 
   const loadBoardScope = useCallback(
     async (boardId: string) => {
+      lastLoadedBoardRef.current = boardId;
       const seq = ++boardScopeSeqRef.current;
       if (!hasTransport() || !boardId) {
         setBoardEntries([]);

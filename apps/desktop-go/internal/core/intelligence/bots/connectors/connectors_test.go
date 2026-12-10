@@ -806,4 +806,55 @@ func TestFix5SecurityHardening(t *testing.T) {
 	if derr == nil || time.Since(start) > 1*time.Second {
 		t.Fatalf("expected fast ctx cancellation from dialIMAP, err=%v elapsed=%v", derr, time.Since(start))
 	}
+
+	// 6. Case-insensitive email action routing must not silently fall through to unsupported action.
+	_, err = mgr.Create(ConnectorCreateInput{
+		ID:       "em-case",
+		Provider: ProviderEmail,
+		Name:     "Email Case",
+		Enabled:  true,
+		Settings: map[string]any{"imapHost": "127.0.0.1", "imapPort": stallPort, "username": "u@example.com", "requireTls": false},
+		Secret:   "pw",
+	})
+	if err != nil {
+		t.Fatalf("Create em-case: %v", err)
+	}
+	_, err = mgr.ExecuteAction(ctx, bots.ConnectorRequest{
+		BotID:        "b1",
+		RunID:        "r-em-case",
+		NodeID:       "n1",
+		ConnectionID: "em-case",
+		Action:       "EMAIL.READ",
+	})
+	if err == nil || strings.Contains(err.Error(), "unsupported email action") {
+		t.Fatalf("expected EMAIL.READ to route into email.read handler (dial fail), got %v", err)
+	}
+
+	// 7. bots.ErrActionDenied (GitHub repo allowlist check) must mark ExternalJournal as 'failed'.
+	_, err = mgr.Create(ConnectorCreateInput{
+		ID:       "gh-denied",
+		Provider: ProviderGitHub,
+		Name:     "GitHub Scoped",
+		Enabled:  true,
+		Settings: map[string]any{"repo": "acme/allowed"},
+		Secret:   "tok",
+	})
+	if err != nil {
+		t.Fatalf("Create gh-denied: %v", err)
+	}
+	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		BotID:        "b1",
+		RunID:        "r-gh-denied",
+		NodeID:       "n1",
+		ConnectionID: "gh-denied",
+		Action:       "github.comment",
+		Params:       map[string]any{"repo": "evil/other", "number": 1, "body": "hi"},
+	})
+	if !errors.Is(err, bots.ErrActionDenied) {
+		t.Fatalf("expected ErrActionDenied, got %v", err)
+	}
+	deniedRec, dfound, derr2 := mgr.Store.GetExternalJournal("bot:r-gh-denied:n1:github.comment")
+	if derr2 != nil || !dfound || deniedRec.Status != "failed" {
+		t.Fatalf("expected external journal status 'failed' on ErrActionDenied, got found=%v status=%q err=%v", dfound, deniedRec.Status, derr2)
+	}
 }

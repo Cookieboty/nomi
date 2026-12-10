@@ -239,6 +239,9 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 		if i.Signal.Err() != nil {
 			return "denied"
 		}
+		if run.Ask == nil {
+			return "denied"
+		}
 		ok := run.Ask(i.Tool, i.Summary, detail)
 		if i.Signal.Err() != nil || !ok {
 			return "denied"
@@ -315,6 +318,9 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	if run.autoAll() && !hard && !tainted &&
 		((command && reviewedSafe) || (!command && i.Danger == "write")) {
 		return "auto"
+	}
+	if run.Ask == nil {
+		return "denied"
 	}
 	ok := run.Ask(i.Tool, i.Summary, detail)
 	if i.Signal.Err() != nil {

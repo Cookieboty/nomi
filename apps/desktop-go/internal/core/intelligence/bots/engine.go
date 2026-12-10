@@ -116,6 +116,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		cancelRun()
 		e.unregisterCancel(run.ID)
 	}()
+	if runCtx.Err() != nil {
+		if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+			return cur, context.Canceled
+		}
+		return run, runCtx.Err()
+	}
+	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+		return cur, context.Canceled
+	}
 
 	now := e.d.Now()
 	dayStart := now - (now % 86_400_000)
@@ -464,7 +473,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					DurationMs:    fin - started,
 					TokensUsed:    execRes.Usage.TotalTokens,
 				})
-				if runCtx.Err() == nil {
+				if cur, cerr := e.d.Store.GetRun(run.ID); runCtx.Err() == nil && (cerr != nil || cur.Status != RunCancelled) {
 					_ = e.d.Store.UpdateRun(updatedRunSnap)
 					e.emit("bots.runUpdated", updatedRunSnap)
 				}
@@ -496,6 +505,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	}
 
 	if pausedHITL != nil {
+		if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+			return cur, context.Canceled
+		}
 		item := HITLInboxItem{
 			ID:           uuid.NewString(),
 			BotID:        bot.ID,
@@ -527,6 +539,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		return run, nil
 	}
 
+	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+		return cur, context.Canceled
+	}
 	fin := e.d.Now()
 	run.Status = RunCompleted
 	run.FinishedAt = &fin
@@ -536,6 +551,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 }
 
 func (e *Engine) failRun(run BotRun, err error) (BotRun, error) {
+	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+		return cur, context.Canceled
+	}
 	fin := e.d.Now()
 	run.Status = RunFailed
 	run.FinishedAt = &fin

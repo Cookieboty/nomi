@@ -570,3 +570,35 @@ func TestCheckSendBackgroundRoutesThroughRunAsk(t *testing.T) {
 		t.Fatalf("acked CheckSend = %q, want empty", res)
 	}
 }
+
+func TestBackgroundNilAskDeniedSafe(t *testing.T) {
+	b, _, _ := reviewBroker(t, &CommandReview{Risk: "low", Outcome: "allow"})
+
+	taintedCtx := WithBackground(context.Background(), &BackgroundRun{
+		Level:     2,
+		Tainted:   true,
+		Trusted:   false,
+		AutoJudge: false,
+		AutoAll:   func() bool { return false },
+		Paths:     []string{"/repo"},
+	})
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_write_text", Danger: "write", Signal: taintedCtx}); d != "denied" {
+		t.Fatalf("tainted write with nil Ask should return denied without panicking, got %s", d)
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_trash", Danger: "destructive", Signal: taintedCtx}); d != "denied" {
+		t.Fatalf("destructive tool with nil Ask should return denied without panicking, got %s", d)
+	}
+
+	mcpCtx := WithBackground(context.Background(), &BackgroundRun{
+		Level:   4,
+		Tainted: true,
+		Connections: []ConnGrant{{
+			ConnectionID: "mcp:srv",
+			Capabilities: []string{"mcp.call"},
+			Resources:    []string{"send"},
+		}},
+	})
+	if d := b.Authorize(AuthorizeInput{Tool: "srv__send", Danger: "destructive", Signal: mcpCtx}); d != "denied" {
+		t.Fatalf("tainted MCP external tool with nil Ask should return denied without panicking, got %s", d)
+	}
+}

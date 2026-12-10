@@ -125,8 +125,9 @@ export const NodeInspector: React.FC<{
       }
       case 'emit_event': {
         const curPayload = isPlainObject(cfg.payload) ? cfg.payload : {};
+        const prevData = typeof curPayload.data === 'string' ? curPayload.data : '';
         clearJsonDraft('emit_payload');
-        setCfg({ payload: { ...curPayload, data: token } });
+        setCfg({ payload: { ...curPayload, data: prevData ? `${prevData} ${token}` : token } });
         break;
       }
       case 'router': {
@@ -304,8 +305,12 @@ export const NodeInspector: React.FC<{
               <option value="bot_event">bot_event</option>
             </select>
           </div>
-          {renderJsonField('trigger_cfg', 'Config JSON', cfg.triggerConfig, '{}', (parsed) =>
-            setCfg({ triggerConfig: parsed }),
+          {renderJsonField(
+            'trigger_cfg',
+            String(t('ui.bots.config-json')),
+            cfg.triggerConfig,
+            '{}',
+            (parsed) => setCfg({ triggerConfig: parsed }),
           )}
         </>
       )}
@@ -345,7 +350,7 @@ export const NodeInspector: React.FC<{
             '[]',
             (parsed) => {
               if (!Array.isArray(parsed)) {
-                setJsonErr('routes must be a JSON array');
+                setJsonErr(String(t('ui.bots.routes-array-required')));
                 return;
               }
               setCfg({ routes: parsed });

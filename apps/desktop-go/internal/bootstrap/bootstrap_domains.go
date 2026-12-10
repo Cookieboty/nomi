@@ -17,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
@@ -305,7 +306,7 @@ func (a *bootstrapApp) initDomains() {
 		},
 	})
 	a.chatFacadeRef.Store(chatFacade)
-	a.wireBotRunners(chatFacade)
+	a.wireBotRunners(chatFacade, mcpSvc)
 	// desktop.attachRuntime（工具结果接收者 / 摘要补全）+ prepareChat（会话工作区 + 外发检查）
 	a.desktopSvc.AttachRuntime(shellhandlers.DesktopRuntimeHooks(a.providerSvc, llmRegistry, a.gatewaySvc,
 		func(ctx context.Context, role string, msgs []blm.ChatMessage) (string, error) {
@@ -626,7 +627,67 @@ func (mcpLogger) Error(m string, kv ...any) { log.Println(append([]any{"[mcp] ER
 // 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：2.0.4 密钥迁移完成前先等
 var secretGatedPrefixes = []string{"gateway.", "providers.", "ai.", "voice.", "tts.", "usage.", "harness.", "cli.", "cliAccount.", "delegate.", "local.", "bots.", "blackboards.", "connectors."}
 
-func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
+func buildBotAgentBackgroundRun(req bots.AgentRequest) *desktop.BackgroundRun {
+	var paths []string
+	if strings.TrimSpace(req.Cwd) != "" {
+		paths = []string{req.Cwd}
+	} else if len(req.AllowedPaths) > 0 {
+		paths = slices.Clone(req.AllowedPaths)
+	} else {
+		paths = []string{}
+	}
+	pathsCopy := slices.Clone(paths)
+	return &desktop.BackgroundRun{
+		Level:     2,
+		Ask:       func(string, string, string) bool { return false },
+		Tainted:   req.Tainted,
+		Trusted:   false,
+		AutoJudge: false,
+		AutoAll:   func() bool { return false },
+		Paths:     pathsCopy,
+		Live: func() (desktop.LiveGrant, bool) {
+			return desktop.LiveGrant{
+				Level:     2,
+				Paths:     pathsCopy,
+				AutoJudge: false,
+			}, true
+		},
+	}
+}
+
+func isConnectedMCPTool(mcpSvc *mcpbridge.Service, toolName string) bool {
+	if mcpSvc == nil || strings.TrimSpace(toolName) == "" {
+		return false
+	}
+	for _, srv := range mcpSvc.ListServers() {
+		if slices.Contains(srv.ToolNames, toolName) {
+			return true
+		}
+	}
+	return false
+}
+
+func buildBotMCPBackgroundRun(toolName string, req bots.ConnectorRequest) *desktop.BackgroundRun {
+	bgRun := &desktop.BackgroundRun{
+		Level:     4,
+		Ask:       func(string, string, string) bool { return false },
+		Tainted:   req.Tainted && !req.HITLApproved,
+		Trusted:   false,
+		AutoJudge: false,
+		AutoAll:   func() bool { return false },
+		Paths:     []string{},
+	}
+	if server, tool, ok := connections.SplitMcpTool(toolName); ok {
+		bgRun.Connections = []desktop.ConnGrant{{
+			ConnectionID: connections.McpConnectionID(server),
+			Capabilities: []string{"mcp.call"},
+			Resources:    []string{tool},
+		}}
+	}
+	return bgRun
+}
+
+func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Service) {
 	if a.b8 == nil || chatFacade == nil {
 		return
 	}
@@ -714,23 +775,7 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
 			}
 			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
 
-			bgRun := &desktop.BackgroundRun{
-				Level:     2,
-				Tainted:   req.Tainted,
-				Trusted:   !req.Tainted,
-				AutoJudge: false,
-				AutoAll:   func() bool { return false },
-			}
-			if req.Cwd != "" {
-				cwdCopy := req.Cwd
-				bgRun.Live = func() (desktop.LiveGrant, bool) {
-					return desktop.LiveGrant{
-						Level:     2,
-						Paths:     []string{cwdCopy},
-						AutoJudge: false,
-					}, true
-				}
-			}
+			bgRun := buildBotAgentBackgroundRun(req)
 			bgCtx := desktop.WithBackground(ctx, bgRun)
 			resp, err := chatFacade.Agent(bgCtx, &facade.ChatStreamOptions{
 				Role:     &role,
@@ -775,6 +820,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
 					toolName = act
 				}
 			}
+			if !isConnectedMCPTool(mcpSvc, toolName) {
+				return bots.ConnectorResponse{}, fmt.Errorf("%w: tool %q is not a connected MCP bridge tool", bots.ErrActionDenied, toolName)
+			}
 			def, ok := a.toolRegistry.Get(toolName)
 			if !ok || def.Execute == nil {
 				return bots.ConnectorResponse{}, fmt.Errorf("mcp tool %q not found", toolName)
@@ -783,7 +831,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat) {
 			if nested, exists := req.Params["arguments"]; exists {
 				args = nested
 			}
-			out, err := def.Execute(ctx, args, tools.ExecContext{
+			bgCtx := desktop.WithBackground(ctx, buildBotMCPBackgroundRun(toolName, req))
+			out, err := def.Execute(bgCtx, args, tools.ExecContext{
 				ConversationID: "bot:" + req.BotID,
 				ReqID:          req.RunID,
 			})

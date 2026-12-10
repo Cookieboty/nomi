@@ -188,5 +188,7 @@
   "ui.bots.node-value-json": "Value (JSON)",
   "ui.bots.node-event-name": "Event Name",
   "ui.bots.node-target-bot": "Target Bot ID (optional)",
-  "ui.bots.node-payload-json": "Payload (JSON)"
+  "ui.bots.node-payload-json": "Payload (JSON)",
+  "ui.bots.config-json": "Config (JSON)",
+  "ui.bots.routes-array-required": "Routes must be a JSON array"
 }

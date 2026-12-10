@@ -398,10 +398,10 @@ func (s *Store) UpdateRun(run BotRun) error {
 		UPDATE bot_runs SET
 			status = ?, trigger_payload_json = ?, hop_count = ?, tainted_from_external = ?,
 			usage_json = ?, finished_at = ?, error = ?
-		WHERE id = ?
+		WHERE id = ? AND (status != 'cancelled' OR ? = 'cancelled')
 	`,
 		run.Status, marshalJSON(run.TriggerPayload, "null"), run.HopCount, boolToInt(run.TaintedFromExternal),
-		marshalJSON(run.Usage, "{}"), run.FinishedAt, run.Error, run.ID,
+		marshalJSON(run.Usage, "{}"), run.FinishedAt, run.Error, run.ID, run.Status,
 	)
 	return err
 }
