@@ -156,8 +156,16 @@ func (s *Store) DeleteBlackboard(id string) error {
 // PutBlackboardEntry atomically inserts or updates an entry with optional CAS expectedVersion check,
 // and records an immutable revision in blackboard_revisions.
 func (s *Store) PutBlackboardEntry(entry BlackboardEntry, expectedVersion *int, authorType, authorID, reason string) (BlackboardEntry, bool, error) {
+	return s.PutBlackboardEntryWithLease(entry, expectedVersion, authorType, authorID, reason, "")
+}
+
+// PutBlackboardEntryWithLease adds lease fencing for bot writes when an active lease exists.
+func (s *Store) PutBlackboardEntryWithLease(entry BlackboardEntry, expectedVersion *int, authorType, authorID, reason, leaseToken string) (BlackboardEntry, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if strings.TrimSpace(entry.Key) == "" {
+		return BlackboardEntry{}, false, fmt.Errorf("blackboard entry key required")
+	}
 	if entry.Kind == "" {
 		entry.Kind = BlackboardKindState
 	}
@@ -173,16 +181,37 @@ func (s *Store) PutBlackboardEntry(entry BlackboardEntry, expectedVersion *int, 
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if authorType == "bot" {
+		var holderBot, holderRun, holderTok string
+		lerr := tx.QueryRow(`
+			SELECT bot_id, run_id, token FROM blackboard_leases
+			WHERE board_id = ? AND key = ? AND expires_at > ?
+		`, entry.BoardID, entry.Key, now).Scan(&holderBot, &holderRun, &holderTok)
+		if lerr == nil {
+			if leaseToken != "" {
+				if leaseToken != holderTok {
+					return BlackboardEntry{}, false, fmt.Errorf("%w: lease token mismatch (held by bot %s)", ErrLeaseHeld, holderBot)
+				}
+			} else if entry.AuthorBotID != holderBot || (entry.AuthorRunID != "" && holderRun != "" && entry.AuthorRunID != holderRun) {
+				return BlackboardEntry{}, false, fmt.Errorf("%w: key %s leased by bot %s run %s", ErrLeaseHeld, entry.Key, holderBot, holderRun)
+			}
+		} else if !errors.Is(lerr, sql.ErrNoRows) {
+			return BlackboardEntry{}, false, lerr
+		}
+	}
+
 	var prevVer int
 	err = tx.QueryRow(`SELECT version FROM blackboard_entries WHERE board_id = ? AND key = ?`, entry.BoardID, entry.Key).Scan(&prevVer)
 	isCreated := false
 	if errors.Is(err, sql.ErrNoRows) {
 		isCreated = true
-		prevVer = 0
 		if expectedVersion != nil && *expectedVersion != 0 {
 			return BlackboardEntry{}, false, fmt.Errorf("%w: entry does not exist (expected version %d)", ErrVersionConflict, *expectedVersion)
 		}
-		entry.Version = 1
+		var maxHistVer int
+		_ = tx.QueryRow(`SELECT COALESCE(MAX(new_version), 0) FROM blackboard_revisions WHERE board_id = ? AND key = ?`, entry.BoardID, entry.Key).Scan(&maxHistVer)
+		prevVer = maxHistVer
+		entry.Version = prevVer + 1
 	} else if err != nil {
 		return BlackboardEntry{}, false, err
 	} else {
@@ -313,16 +342,62 @@ func (s *Store) ListBlackboardEntries(boardID, prefix, kind string, limit int) (
 }
 
 func (s *Store) DeleteBlackboardEntry(boardID, key string) error {
+	return s.DeleteBlackboardEntryWithActor(boardID, key, "user", "user", "", "", "deleted")
+}
+
+func (s *Store) DeleteBlackboardEntryWithActor(boardID, key, authorType, authorID, runID, leaseToken, reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec(`DELETE FROM blackboard_entries WHERE board_id = ? AND key = ?`, boardID, key)
+	now := s.now()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer func() { _ = tx.Rollback() }()
+
+	if authorType == "bot" {
+		var holderBot, holderRun, holderTok string
+		lerr := tx.QueryRow(`
+			SELECT bot_id, run_id, token FROM blackboard_leases
+			WHERE board_id = ? AND key = ? AND expires_at > ?
+		`, boardID, key, now).Scan(&holderBot, &holderRun, &holderTok)
+		if lerr == nil {
+			if leaseToken != "" {
+				if leaseToken != holderTok {
+					return fmt.Errorf("%w: lease token mismatch (held by bot %s)", ErrLeaseHeld, holderBot)
+				}
+			} else if authorID != holderBot || (runID != "" && holderRun != "" && runID != holderRun) {
+				return fmt.Errorf("%w: key %s leased by bot %s run %s", ErrLeaseHeld, key, holderBot, holderRun)
+			}
+		} else if !errors.Is(lerr, sql.ErrNoRows) {
+			return lerr
+		}
+	}
+
+	var prevVer int
+	err = tx.QueryRow(`SELECT version FROM blackboard_entries WHERE board_id = ? AND key = ?`, boardID, key).Scan(&prevVer)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(`DELETE FROM blackboard_entries WHERE board_id = ? AND key = ?`, boardID, key); err != nil {
+		return err
+	}
+	if reason == "" {
+		reason = "deleted"
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO blackboard_revisions (
+			id, board_id, key, prev_version, new_version, value_json,
+			author_type, author_id, run_id, reason, created_at
+		) VALUES (?, ?, ?, ?, ?, 'null', ?, ?, ?, ?, ?)
+	`, uuid.NewString(), boardID, key, prevVer, prevVer+1, authorType, authorID, runID, reason, now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListBlackboardRevisions(boardID, key string, limit int) ([]BlackboardRevision, error) {
@@ -432,6 +507,10 @@ func (s *Store) RenewBlackboardLease(boardID, key, token string, ttlMs int64) (B
 }
 
 func (s *Store) ReleaseBlackboardLease(boardID, key, token string, force bool) error {
+	return s.ReleaseBlackboardLeaseByActor(boardID, key, token, "", force)
+}
+
+func (s *Store) ReleaseBlackboardLeaseByActor(boardID, key, token, botID string, force bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var res sql.Result
@@ -439,7 +518,14 @@ func (s *Store) ReleaseBlackboardLease(boardID, key, token string, force bool) e
 	if force {
 		res, err = s.db.Exec(`DELETE FROM blackboard_leases WHERE board_id = ? AND key = ?`, boardID, key)
 	} else {
-		res, err = s.db.Exec(`DELETE FROM blackboard_leases WHERE board_id = ? AND key = ? AND token = ?`, boardID, key, token)
+		if strings.TrimSpace(token) == "" {
+			return fmt.Errorf("%w: lease token required", ErrLeaseHeld)
+		}
+		if botID != "" {
+			res, err = s.db.Exec(`DELETE FROM blackboard_leases WHERE board_id = ? AND key = ? AND token = ? AND bot_id = ?`, boardID, key, token, botID)
+		} else {
+			res, err = s.db.Exec(`DELETE FROM blackboard_leases WHERE board_id = ? AND key = ? AND token = ?`, boardID, key, token)
+		}
 	}
 	if err != nil {
 		return err

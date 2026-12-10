@@ -86,6 +86,10 @@ func (w *WebhookServer) Start(port int) error {
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 	w.ln = ln
 	w.server = srv
@@ -194,6 +198,21 @@ func intSetting(m map[string]any, key string, def int) int {
 	return def
 }
 
+func (w *WebhookServer) Port() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.port
+}
+
+func (w *WebhookServer) DropBucket(routeID string) {
+	if routeID == "" {
+		return
+	}
+	w.mu.Lock()
+	delete(w.buckets, routeID)
+	w.mu.Unlock()
+}
+
 func (w *WebhookServer) allowRate(routeID string, perMin int) bool {
 	if perMin <= 0 {
 		perMin = DefaultRatePerMinute
@@ -234,9 +253,9 @@ func (w *WebhookServer) findConnectorByRoute(routeID string) (ConnectorConfig, s
 			continue
 		}
 		if routeIDFor(c) == routeID {
-			full, sec, err := w.store.GetWithSecret(c.ID)
+			full, _, whSec, err := w.store.GetWithSecrets(c.ID)
 			if err == nil {
-				return full, sec, true
+				return full, whSec, true
 			}
 		}
 	}
@@ -261,20 +280,21 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !w.allowRate(routeID, intSetting(cfg.Settings, "ratePerMinute", DefaultRatePerMinute)) {
-		http.Error(rw, ErrRateLimited.Error(), http.StatusTooManyRequests)
-		return
-	}
-
 	r.Body = http.MaxBytesReader(rw, r.Body, MaxWebhookBodyBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(rw, ErrPayloadTooLarge.Error(), http.StatusRequestEntityTooLarge)
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(rw, ErrPayloadTooLarge.Error(), http.StatusRequestEntityTooLarge)
+		} else {
+			http.Error(rw, "failed to read webhook body", http.StatusBadRequest)
+		}
 		return
 	}
 
-	// Optional timestamp replay window verification.
-	if tsRaw := firstHeader(r.Header, "X-Timestamp", "X-Signature-Timestamp"); tsRaw != "" {
+	// Mandatory timestamp window verification when timestamp headers are present.
+	tsRaw := firstHeader(r.Header, "X-Timestamp", "X-Signature-Timestamp")
+	if tsRaw != "" {
 		tsMs, ok := parseTimestampMs(tsRaw)
 		skew := w.now() - tsMs
 		if skew < 0 {
@@ -286,27 +306,42 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Mandatory authentication check.
+	// Mandatory authentication check BEFORE rate limiting so unauthenticated spam
+	// cannot exhaust route rate limits for legitimate callers.
 	authMode := strSetting(cfg.Settings, "authMode")
 	if authMode == "" {
 		authMode = "hmac_sha256"
 	}
-	if secret == "" || !verifyInboundAuth(authMode, secret, r.Header, body) {
+	if secret == "" || !verifyInboundAuth(authMode, secret, r.Header, tsRaw, body) {
 		http.Error(rw, ErrUnauthorized.Error(), http.StatusUnauthorized)
 		return
 	}
 
-	// Delivery / nonce replay check.
+	if !w.allowRate(routeID, intSetting(cfg.Settings, "ratePerMinute", DefaultRatePerMinute)) {
+		http.Error(rw, ErrRateLimited.Error(), http.StatusTooManyRequests)
+		return
+	}
+
+	// Mandatory delivery / nonce replay check; when a webhook omits an explicit delivery header,
+	// derive a fallback content+signature fingerprint so captured requests cannot be replayed.
 	nonce := firstHeader(r.Header, "X-GitHub-Delivery", "X-Webhook-Id", "X-Delivery-Id", "X-Idempotency-Key")
-	if nonce != "" {
-		if err := w.store.CheckAndRecordNonce(routeID, nonce, DefaultNonceTTLMs); err != nil {
-			status := http.StatusConflict
-			if !errors.Is(err, ErrReplayDetected) {
-				status = http.StatusInternalServerError
-			}
-			http.Error(rw, err.Error(), status)
-			return
+	replayKey := nonce
+	if replayKey == "" {
+		sum := sha256.New()
+		_, _ = sum.Write([]byte(routeID))
+		_, _ = sum.Write([]byte{':'})
+		_, _ = sum.Write([]byte(firstHeader(r.Header, "X-Hub-Signature-256", "X-Signature-256", "Authorization")))
+		_, _ = sum.Write([]byte{':'})
+		_, _ = sum.Write(body)
+		replayKey = "auto:" + hex.EncodeToString(sum.Sum(nil))
+	}
+	if err := w.store.CheckAndRecordNonce(routeID, replayKey, DefaultNonceTTLMs); err != nil {
+		status := http.StatusConflict
+		if !errors.Is(err, ErrReplayDetected) {
+			status = http.StatusInternalServerError
 		}
+		http.Error(rw, err.Error(), status)
+		return
 	}
 
 	var parsed any
@@ -359,7 +394,7 @@ func firstHeader(h http.Header, names ...string) string {
 
 func parseTimestampMs(raw string) (int64, bool) {
 	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil {
+	if err != nil || n <= 0 {
 		return 0, false
 	}
 	if n < 10_000_000_000 { // seconds -> ms
@@ -368,7 +403,7 @@ func parseTimestampMs(raw string) (int64, bool) {
 	return n, true
 }
 
-func verifyInboundAuth(mode, secret string, h http.Header, body []byte) bool {
+func verifyInboundAuth(mode, secret string, h http.Header, tsRaw string, body []byte) bool {
 	if mode == "bearer" {
 		auth := strings.TrimSpace(h.Get("Authorization"))
 		token := strings.TrimPrefix(auth, "Bearer ")
@@ -388,6 +423,16 @@ func verifyInboundAuth(mode, secret string, h http.Header, body []byte) bool {
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
+	if tsRaw != "" {
+		// Accept either signed timestamp format ("<ts>.<body>") or GitHub-compatible raw body signature.
+		_, _ = mac.Write([]byte(tsRaw))
+		_, _ = mac.Write([]byte{'.'})
+		_, _ = mac.Write(body)
+		if hmac.Equal(got, mac.Sum(nil)) {
+			return true
+		}
+		mac.Reset()
+	}
 	_, _ = mac.Write(body)
 	expected := mac.Sum(nil)
 	return hmac.Equal(got, expected)
@@ -409,9 +454,18 @@ func ExecuteWebhookOutbound(
 	httpDo HTTPDo,
 	guardLookup gatewaynet.LookupAll,
 ) (bots.ConnectorResponse, error) {
-	if httpDo == nil {
-		httpDo = http.DefaultClient.Do
-	}
+	return ExecuteWebhookOutboundGuarded(ctx, cfg, secret, req, httpDo, guardLookup, 0)
+}
+
+func ExecuteWebhookOutboundGuarded(
+	ctx context.Context,
+	cfg ConnectorConfig,
+	secret string,
+	req bots.ConnectorRequest,
+	httpDo HTTPDo,
+	guardLookup gatewaynet.LookupAll,
+	selfPort int,
+) (bots.ConnectorResponse, error) {
 	targetURL, _ := req.Params["url"].(string)
 	if targetURL == "" {
 		targetURL = strSetting(cfg.Settings, "outboundUrl")
@@ -426,11 +480,21 @@ func ExecuteWebhookOutbound(
 			allowedPrivate = append(allowedPrivate, fmt.Sprint(x))
 		}
 	}
-	if _, _, err := gatewaynet.ResolveUpstreamAddresses(ctx, targetURL, gatewaynet.GuardOpts{
+	guardOpts := gatewaynet.GuardOpts{
 		AllowedPrivateHosts: allowedPrivate,
 		LookupAll:           guardLookup,
-	}); err != nil {
-		return bots.ConnectorResponse{}, err
+		SelfPort:            selfPort,
+	}
+	if httpDo == nil {
+		// Pin resolved upstream IPs and block redirects to defeat DNS rebinding and 3xx SSRF.
+		fetch := gatewaynet.CreateUpstreamFetch(gatewaynet.FetchOptions{
+			GetGuard: func() gatewaynet.GuardOpts { return guardOpts },
+		})
+		httpDo = HTTPDo(fetch)
+	} else {
+		if _, _, err := gatewaynet.ResolveUpstreamAddresses(ctx, targetURL, guardOpts); err != nil {
+			return bots.ConnectorResponse{}, err
+		}
 	}
 
 	method, _ := req.Params["method"].(string)
@@ -439,6 +503,9 @@ func ExecuteWebhookOutbound(
 	}
 	bodyBytes, _ := json.Marshal(req.Params["body"])
 	idempKey := uuid.NewString()
+	if req.RunID != "" || req.NodeID != "" {
+		idempKey = fmt.Sprintf("bot:%s:%s:webhook", req.RunID, req.NodeID)
+	}
 
 	var respBody []byte
 	var statusCode int

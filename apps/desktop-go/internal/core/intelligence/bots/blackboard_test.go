@@ -60,10 +60,21 @@ func TestBlackboardConcurrentLeaseAndCAS(t *testing.T) {
 		t.Fatalf("expected expired lease reclaim, err=%v", err)
 	}
 
-	// CAS optimistic concurrency check + immutable revision history.
+	// Lease fencing: another bot cannot write while bot-late holds active lease.
+	if _, _, err := s.PutBlackboardEntry(BlackboardEntry{
+		BoardID:     "intel-board",
+		Key:         "paper/01",
+		AuthorBotID: "bot-intruder",
+		AuthorRunID: "run-intruder",
+		Value:       map[string]any{"hacked": true},
+	}, nil, "bot", "bot-intruder", "steal"); !errors.Is(err, ErrLeaseHeld) {
+		t.Fatalf("expected ErrLeaseHeld when intruder writes leased key, got %v", err)
+	}
+
+	// CAS optimistic concurrency check + immutable revision history on unleased key paper/02.
 	e1, created, err := s.PutBlackboardEntry(BlackboardEntry{
 		BoardID: "intel-board",
-		Key:     "paper/01",
+		Key:     "paper/02",
 		Kind:    BlackboardKindFinding,
 		Value:   map[string]any{"score": 1},
 	}, nil, "bot", "bot-a", "init")
@@ -74,7 +85,7 @@ func TestBlackboardConcurrentLeaseAndCAS(t *testing.T) {
 	wrongVer := 99
 	if _, _, err := s.PutBlackboardEntry(BlackboardEntry{
 		BoardID: "intel-board",
-		Key:     "paper/01",
+		Key:     "paper/02",
 		Value:   map[string]any{"score": 2},
 	}, &wrongVer, "bot", "bot-b", "stale"); !errors.Is(err, ErrVersionConflict) {
 		t.Fatalf("expected ErrVersionConflict, got %v", err)
@@ -83,14 +94,14 @@ func TestBlackboardConcurrentLeaseAndCAS(t *testing.T) {
 	okVer := 1
 	e2, created2, err := s.PutBlackboardEntry(BlackboardEntry{
 		BoardID: "intel-board",
-		Key:     "paper/01",
+		Key:     "paper/02",
 		Value:   map[string]any{"score": 2},
 	}, &okVer, "bot", "bot-b", "update")
 	if err != nil || created2 || e2.Version != 2 {
 		t.Fatalf("PutBlackboardEntry v2 err=%v created=%v ver=%d", err, created2, e2.Version)
 	}
 
-	revs, err := s.ListBlackboardRevisions("intel-board", "paper/01", 10)
+	revs, err := s.ListBlackboardRevisions("intel-board", "paper/02", 10)
 	if err != nil || len(revs) != 2 {
 		t.Fatalf("expected 2 revisions, got %d err=%v", len(revs), err)
 	}
@@ -228,7 +239,7 @@ func TestBlackboardReactiveChainCycleGuardAndHumanTrigger(t *testing.T) {
 		t.Fatalf("unexpected runaway runs on bot-b: %d", len(bRuns))
 	}
 
-	// Test ACL enforcement for Bot C (read-only, cannot write).
+	// Test ACL enforcement for Bot C (read-only: cannot write, cannot release lease).
 	_, err = svc.Blackboards.ExecuteNodeOp(context.Background(), BlackboardRequest{
 		BotID:   "bot-c",
 		RunID:   "run-c",
@@ -238,6 +249,41 @@ func TestBlackboardReactiveChainCycleGuardAndHumanTrigger(t *testing.T) {
 	})
 	if !errors.Is(err, ErrACLDenied) {
 		t.Fatalf("expected ErrACLDenied for bot-c write, got %v", err)
+	}
+	if _, err := svc.Blackboards.ExecuteNodeOp(context.Background(), BlackboardRequest{
+		BotID:   "bot-c",
+		RunID:   "run-c",
+		BoardID: "team-board",
+		Op:      "release",
+		Key:     "raw/101",
+	}); !errors.Is(err, ErrACLDenied) {
+		t.Fatalf("expected ErrACLDenied for bot-c release, got %v", err)
+	}
+	// Even a writer cannot force-release without a lease token.
+	if _, err := svc.Blackboards.ExecuteNodeOp(context.Background(), BlackboardRequest{
+		BotID:   "bot-a",
+		RunID:   "run-a",
+		BoardID: "team-board",
+		Op:      "release",
+		Key:     "raw/101",
+	}); !errors.Is(err, ErrLeaseHeld) {
+		t.Fatalf("expected ErrLeaseHeld when omitting token on release, got %v", err)
+	}
+
+	// Secret board ACL: bot-a (not in Readers) must NOT receive blackboard_watch triggers.
+	_, _ = svc.Blackboards.CreateBoard(Blackboard{
+		ID:   "secret-board",
+		Name: "Secret Board",
+		ACL:  BlackboardACL{Readers: []string{"bot-b"}, Writers: []string{"bot-b"}},
+	})
+	if _, err := svc.Blackboards.ExecuteNodeOp(context.Background(), BlackboardRequest{
+		BotID:   "bot-a",
+		RunID:   "run-a",
+		BoardID: "secret-board",
+		Op:      "read",
+		Key:     "k",
+	}); !errors.Is(err, ErrACLDenied) {
+		t.Fatalf("expected ErrACLDenied for secret-board read, got %v", err)
 	}
 
 	// Human-in-the-Blackboard manual entry triggers Bot B cleanly with hopCount=0.

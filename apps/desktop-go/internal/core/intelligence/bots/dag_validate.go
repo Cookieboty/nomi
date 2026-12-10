@@ -10,7 +10,7 @@ import (
 
 // ValidateDAG statically validates structure, acyclicity, node configuration,
 // capability safety, and budget invariants for a PlaybookDAG.
-func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, _ CapabilityGrant) ValidationResult {
+func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) ValidationResult {
 	issues := make([]ValidationIssue, 0)
 	addErr := func(nodeID, edgeID, code, msg string) {
 		issues = append(issues, ValidationIssue{
@@ -33,6 +33,12 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, _ CapabilityGrant) Valida
 	if len(dag.Nodes) == 0 {
 		addErr("", "", "empty_dag", "playbook must contain at least one node")
 		return ValidationResult{Valid: false, Issues: issues}
+	}
+
+	for _, c := range caps.Connections {
+		if strings.TrimSpace(c.ConnectionID) == "*" || slices.Contains(c.Capabilities, "*") || slices.Contains(c.Resources, "*") {
+			addErr("", "", "wildcard_connection_grant", "wildcard '*' is forbidden in capabilities.connections")
+		}
 	}
 
 	if budget.MaxStepsPerRun <= 0 {
@@ -65,7 +71,7 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, _ CapabilityGrant) Valida
 		if n.Type == NodeTrigger {
 			triggerIDs = append(triggerIDs, id)
 		}
-		validateNodeConfig(n, addErr)
+		validateNodeConfig(n, caps, addErr)
 	}
 
 	if len(triggerIDs) == 0 {
@@ -170,7 +176,7 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, _ CapabilityGrant) Valida
 
 func tidSlice(in []string) []string { return in }
 
-func validateNodeConfig(n DAGNode, addErr func(nodeID, edgeID, code, msg string)) {
+func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edgeID, code, msg string)) {
 	cfg := n.Config
 	switch n.Type {
 	case NodeEvaluatorLoop:
@@ -186,6 +192,14 @@ func validateNodeConfig(n DAGNode, addErr func(nodeID, edgeID, code, msg string)
 		if mc, ok := configInt(cfg, "maxConcurrency"); ok && (mc < 1 || mc > 16) {
 			addErr(n.ID, "", "invalid_concurrency", "parallel_map maxConcurrency must be between 1 and 16")
 		}
+		if subType, ok := configString(cfg, "subNodeType"); ok && strings.TrimSpace(subType) != "" {
+			if !slices.Contains(AllNodeTypes, subType) {
+				addErr(n.ID, "", "unknown_sub_node_type", "unsupported parallel_map subNodeType: "+subType)
+			} else {
+				subCfg, _ := cfg["subConfig"].(map[string]any)
+				validateNodeConfig(DAGNode{ID: n.ID, Type: subType, Config: subCfg}, caps, addErr)
+			}
+		}
 	case NodeRouter:
 		routes, _ := cfg["routes"].([]any)
 		defaultPort, _ := configString(cfg, "defaultPort")
@@ -199,8 +213,15 @@ func validateNodeConfig(n DAGNode, addErr func(nodeID, edgeID, code, msg string)
 			addErr(n.ID, "", "missing_action", "connector_action requires action")
 			return
 		}
-		if slices.Contains(connections.NeverCapabilities, action) {
-			addErr(n.ID, "", "never_capability", fmt.Sprintf("capability %s is permanently forbidden for autonomous bots", action))
+		for _, nev := range connections.NeverCapabilities {
+			if strings.EqualFold(nev, action) {
+				addErr(n.ID, "", "never_capability", fmt.Sprintf("capability %s is permanently forbidden for autonomous bots", action))
+			}
+		}
+		if connID, ok := configString(cfg, "connectionId"); ok && strings.TrimSpace(connID) != "" {
+			if len(caps.Connections) > 0 && !hasConnectionGrant(strings.TrimSpace(connID), action, caps) {
+				addErr(n.ID, "", "ungranted_connection", fmt.Sprintf("connectionId %q / action %q is not granted in capabilities.connections", connID, action))
+			}
 		}
 	case NodeLedgerOp:
 		op, _ := configString(cfg, "op")
@@ -217,6 +238,23 @@ func validateNodeConfig(n DAGNode, addErr func(nodeID, edgeID, code, msg string)
 			addErr(n.ID, "", "missing_board_id", "blackboard_op requires boardId")
 		}
 	}
+}
+
+func hasConnectionGrant(connID, action string, caps CapabilityGrant) bool {
+	for _, cg := range caps.Connections {
+		if cg.ConnectionID == "*" || cg.ConnectionID != connID {
+			continue
+		}
+		if len(cg.Capabilities) == 0 {
+			return true
+		}
+		for _, capAct := range cg.Capabilities {
+			if capAct != "*" && strings.EqualFold(capAct, action) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func configString(cfg map[string]any, key string) (string, bool) {

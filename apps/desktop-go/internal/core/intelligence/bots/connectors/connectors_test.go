@@ -133,6 +133,35 @@ func TestWebhookInboundSecurityAndOutboundSSRF(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
+	// 3b. Replay without X-Webhook-Id (captured request fallback fingerprint) -> 409 Conflict
+	bodyNoID := []byte(`{"issue":43}`)
+	for i := 0; i < 2; i++ {
+		rNoID, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyNoID))
+		rNoID.Header.Set("X-Signature-256", signBody("topsecret", bodyNoID))
+		resp, err = http.DefaultClient.Do(rNoID)
+		if err != nil {
+			t.Fatalf("no-id webhook err=%v", err)
+		}
+		_ = resp.Body.Close()
+		if i == 0 && resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("expected 202 on first no-id delivery, got %d", resp.StatusCode)
+		}
+		if i == 1 && resp.StatusCode != http.StatusConflict {
+			t.Fatalf("expected 409 on unsigned-header replay, got %d", resp.StatusCode)
+		}
+	}
+
+	// 3c. Negative timestamp overflow attempt -> 401
+	reqNegTs, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	reqNegTs.Header.Set("X-Timestamp", "-1")
+	reqNegTs.Header.Set("X-Signature-256", signBody("topsecret", body))
+	reqNegTs.Header.Set("X-Webhook-Id", "deliv-neg")
+	resp, err = http.DefaultClient.Do(reqNegTs)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for negative timestamp, got %v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
+
 	// 4. Payload > 1 MiB -> 413
 	huge := bytes.Repeat([]byte("a"), MaxWebhookBodyBytes+64)
 	reqHuge, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(huge))
@@ -165,14 +194,39 @@ func TestWebhookInboundSecurityAndOutboundSSRF(t *testing.T) {
 	if err != nil || outResp.Output.(map[string]any)["status"] != 200 {
 		t.Fatalf("expected outbound success, got out=%+v err=%v", outResp, err)
 	}
+	// 7. Outbound real Fetch (HTTPDo == nil) blocks HTTP 302 redirect to loopback/metadata SSRF
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:9999/internal", http.StatusFound)
+	}))
+	t.Cleanup(redirSrv.Close)
+	_, _ = mgr.Create(ConnectorCreateInput{
+		ID:       "wh-real",
+		Provider: ProviderWebhook,
+		Name:     "Real SSRF Hook",
+		Enabled:  true,
+		Secret:   "s",
+	})
+	mgr.d.HTTPDo = nil // exercise gatewaynet.CreateUpstreamFetch
+	if _, err := mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		ConnectionID: "wh-real",
+		Action:       "webhook.send",
+		Params:       map[string]any{"url": redirSrv.URL, "body": map[string]any{"a": 1}},
+	}); err == nil {
+		t.Fatalf("expected SSRF block on direct/redirect loopback target with nil HTTPDo")
+	}
 }
 
 func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 	pollStep := 0
 	var postedBody string
+	var commentPosts int
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/commits") {
+			_, _ = w.Write([]byte(`[{"sha":"abc1234","commit":{"message":"fix"}}]`))
+			return
+		}
 		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/issues") {
 			if pollStep == 0 {
 				_, _ = w.Write([]byte(`[{"id":1,"number":1,"title":"old issue"}]`))
@@ -182,6 +236,7 @@ func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 			return
 		}
 		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/comments") {
+			commentPosts++
 			b, _ := io.ReadAll(r.Body)
 			var m map[string]any
 			_ = json.Unmarshal(b, &m)
@@ -222,6 +277,17 @@ func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 		t.Fatalf("Create github: %v", err)
 	}
 
+	// Non-HTTPS apiBaseUrl must fail without test hook.
+	if _, err := mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		ConnectionID: "gh-1",
+		Action:       "github.read",
+	}); !errors.Is(err, ErrInsecureTransport) {
+		t.Fatalf("expected ErrInsecureTransport for http apiBaseUrl in production mode, got %v", err)
+	}
+
+	allowInsecureTransportForTest = true
+	t.Cleanup(func() { allowInsecureTransportForTest = false })
+
 	// Poll 0: baseline priming -> 0 events fired for old issues
 	mgr.PollOnce(context.Background())
 	if len(gotEvents) != 0 {
@@ -235,7 +301,7 @@ func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 		t.Fatalf("expected 1 new tainted github event, got %+v", gotEvents)
 	}
 
-	// Action: comment appends idempotency marker
+	// Action: comment appends idempotency marker AND ExternalJournal deduplicates retries
 	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
 		ConnectionID: "gh-1",
 		RunID:        "run-1",
@@ -246,15 +312,27 @@ func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 	if err != nil || !strings.Contains(postedBody, "<!-- nomi-task:run-1:n_comment -->") {
 		t.Fatalf("expected idempotency marker in comment, got err=%v body=%q", err, postedBody)
 	}
-
-	// Action: github.merge hard-denied
 	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
 		ConnectionID: "gh-1",
-		Action:       "github.merge",
-		Params:       map[string]any{"number": 2},
+		RunID:        "run-1",
+		NodeID:       "n_comment",
+		Action:       "github.comment",
+		Params:       map[string]any{"number": 2, "body": "On it!"},
 	})
-	if !errors.Is(err, bots.ErrNeverCapability) {
-		t.Fatalf("expected ErrNeverCapability for github.merge, got %v", err)
+	if err != nil || commentPosts != 1 {
+		t.Fatalf("expected ExternalJournal to short-circuit duplicate execution, posts=%d err=%v", commentPosts, err)
+	}
+
+	// Action: github.merge & uppercase GITHUB.MERGE hard-denied
+	for _, act := range []string{"github.merge", "GITHUB.MERGE"} {
+		_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+			ConnectionID: "gh-1",
+			Action:       act,
+			Params:       map[string]any{"number": 2},
+		})
+		if !errors.Is(err, bots.ErrNeverCapability) {
+			t.Fatalf("expected ErrNeverCapability for %s, got %v", act, err)
+		}
 	}
 }
 
@@ -320,7 +398,10 @@ func startMockIMAPServer(t *testing.T) (host string, port int, addUID func(uid i
 							mu.Lock()
 							pair := msgs[uid]
 							mu.Unlock()
-							_, _ = fmt.Fprintf(w, "* %d FETCH (BODY[HEADER]\r\nFrom: sender@allowed.com\r\nTo: bot@example.com\r\nSubject: %s\r\nMessage-ID: <uid-%d@allowed.com>\r\n\r\n%s\r\n)\r\n%s OK UID FETCH completed\r\n", uid, pair[0], uid, pair[1], tag)
+							hdr := fmt.Sprintf("From: sender@allowed.com\r\nTo: bot@example.com\r\nSubject: %s\r\nMessage-ID: <uid-%d@allowed.com>\r\n\r\n", pair[0], uid)
+							// Emit RFC 3501 multi-literal FETCH response to verify multi-literal parser.
+							_, _ = fmt.Fprintf(w, "* %d FETCH (BODY[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID)] {%d}\r\n%s BODY[TEXT] {%d}\r\n%s\r\n)\r\n%s OK UID FETCH completed\r\n",
+								uid, len(hdr), hdr, len(pair[1]), pair[1], tag)
 						}
 					case "APPEND":
 						idx := strings.LastIndex(arg, "{")
@@ -440,23 +521,27 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = mgr.Stop() })
 
-	// 1. Plaintext rejected unless test override
+	// 1. Plaintext rejected EVEN IF caller passes _allowInsecureForTest in Settings
 	_, _ = mgr.Create(ConnectorCreateInput{
 		ID:       "mail-bad",
 		Provider: ProviderEmail,
 		Name:     "Plain",
-		Enabled:  false,
+		Enabled:  true,
 		Settings: map[string]any{
-			"username":   "bot@example.com",
-			"requireTls": false,
+			"username":              "bot@example.com",
+			"requireTls":            false,
+			"_allowInsecureForTest": true,
 		},
 	})
 	if _, err := mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
 		ConnectionID: "mail-bad",
 		Action:       "email.read",
-	}); err == nil {
-		t.Fatalf("expected error for disabled/insecure connector")
+	}); !errors.Is(err, ErrInsecureTransport) {
+		t.Fatalf("expected ErrInsecureTransport even with fake setting, got %v", err)
 	}
+
+	allowInsecureTransportForTest = true
+	t.Cleanup(func() { allowInsecureTransportForTest = false })
 
 	_, err = mgr.Create(ConnectorCreateInput{
 		ID:       "mail-1",
@@ -473,7 +558,6 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 			"targetBotId":             "bot-mail",
 			"allowedRecipientDomains": []any{"allowed.com"},
 			"requireTls":              false,
-			"_allowInsecureForTest":   true,
 		},
 	})
 	if err != nil {
@@ -515,6 +599,36 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 		t.Fatalf("expected ErrRecipientDenied, got %v", err)
 	}
 
+	// Send denied on ESMTP ORCPT parameter injection bypass attempt
+	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		ConnectionID: "mail-1",
+		Action:       "email.send",
+		Params:       map[string]any{"to": "evil@attacker.com> ORCPT=rfc822;<x@allowed.com", "subject": "Hi", "body": "Nope"},
+	})
+	if !errors.Is(err, ErrRecipientDenied) {
+		t.Fatalf("expected ErrRecipientDenied on ESMTP ORCPT bypass, got %v", err)
+	}
+
+	// Send denied on SMTP CRLF header injection attempt
+	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		ConnectionID: "mail-1",
+		Action:       "email.send",
+		Params:       map[string]any{"to": "client@allowed.com", "subject": "Hi\r\nBcc: evil@attacker.com", "body": "Nope"},
+	})
+	if !errors.Is(err, ErrBadConfig) {
+		t.Fatalf("expected ErrBadConfig on CRLF header injection, got %v", err)
+	}
+
+	// Move label denied on IMAP CRLF command injection attempt
+	_, err = mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
+		ConnectionID: "mail-1",
+		Action:       "email.move_label",
+		Params:       map[string]any{"uid": 10, "targetFolder": "Archive\"\r\nA999 EXPUNGE"},
+	})
+	if !errors.Is(err, ErrBadConfig) {
+		t.Fatalf("expected ErrBadConfig on IMAP injection, got %v", err)
+	}
+
 	// Send allowed domain succeeds via SMTP
 	res, err := mgr.ExecuteAction(context.Background(), bots.ConnectorRequest{
 		ConnectionID: "mail-1",
@@ -523,5 +637,10 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 	})
 	if err != nil || len(*sentMails) != 1 || !strings.Contains((*sentMails)[0], "Message-ID:") {
 		t.Fatalf("email.send failed: err=%v res=%+v sent=%+v", err, res, *sentMails)
+	}
+
+	// Also assert UID 11 body parsed cleanly from multi-literal RFC 3501 FETCH
+	if gotEvents[0].Payload["body"] != "Please review" {
+		t.Fatalf("expected multi-literal email body 'Please review', got %q", gotEvents[0].Payload["body"])
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -326,13 +327,28 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	}
 	cfg := nctx.Node.Config
 	agentID, _ := configString(cfg, "agentId")
+	if len(nctx.Bot.Capabilities.AllowedCustomAgents) > 0 && agentID != "" && !slices.Contains(nctx.Bot.Capabilities.AllowedCustomAgents, agentID) {
+		return NodeExecResult{}, fmt.Errorf("%w: agent %q not in allowedCustomAgents", ErrActionDenied, agentID)
+	}
 	briefTpl, _ := configString(cfg, "brief")
-	cwd, _ := configString(cfg, "cwd")
+	cwdTpl, _ := configString(cfg, "cwd")
+	resolvedCwd := EvalTemplate(cwdTpl, nctx.Env)
+	if len(nctx.Bot.Capabilities.AllowedPaths) > 0 && strings.TrimSpace(resolvedCwd) != "" {
+		if !isPathWithinAllowed(resolvedCwd, nctx.Bot.Capabilities.AllowedPaths) {
+			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside allowedPaths", ErrActionDenied, resolvedCwd)
+		}
+	} else if nctx.Run.TaintedFromExternal && strings.TrimSpace(cwdTpl) != "" && strings.Contains(cwdTpl, "{{") && nctx.ResumeResolution == nil {
+		return NodeExecResult{}, fmt.Errorf("%w: tainted dynamic cwd %q requires HITL or allowedPaths", ErrActionDenied, resolvedCwd)
+	}
 	worktree, _ := cfg["worktree"].(bool)
 	var tools []string
 	if rawTools, ok := cfg["tools"].([]any); ok {
 		for _, t := range rawTools {
-			tools = append(tools, fmt.Sprint(t))
+			ts := fmt.Sprint(t)
+			if len(nctx.Bot.Capabilities.AllowedTools) > 0 && !slices.Contains(nctx.Bot.Capabilities.AllowedTools, ts) {
+				return NodeExecResult{}, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, ts)
+			}
+			tools = append(tools, ts)
 		}
 	}
 	resp, err := d.Agent(ctx, AgentRequest{
@@ -341,7 +357,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		NodeID:   nctx.Node.ID,
 		AgentID:  agentID,
 		Brief:    EvalTemplate(briefTpl, nctx.Env),
-		Cwd:      EvalTemplate(cwd, nctx.Env),
+		Cwd:      resolvedCwd,
 		Worktree: worktree,
 		Tools:    tools,
 		Tainted:  nctx.Run.TaintedFromExternal,
@@ -359,6 +375,27 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	}, nil
 }
 
+func isPathWithinAllowed(candidate string, allowed []string) bool {
+	absCand, err := filepath.Abs(filepath.Clean(candidate))
+	if err != nil {
+		return false
+	}
+	for _, base := range allowed {
+		absBase, err := filepath.Abs(filepath.Clean(base))
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(absBase, absCand)
+		if err != nil {
+			continue
+		}
+		if rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)) {
+			return true
+		}
+	}
+	return false
+}
+
 func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
 	cfg := nctx.Node.Config
 	action, _ := configString(cfg, "action")
@@ -368,7 +405,7 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 		params = map[string]any{}
 	}
 
-	mode, err := CheckActionPolicy(action, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal)
+	mode, err := CheckActionPolicyWithConn(action, connID, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal)
 	if err != nil {
 		return NodeExecResult{}, err
 	}

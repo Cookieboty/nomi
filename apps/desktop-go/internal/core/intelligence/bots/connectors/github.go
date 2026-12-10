@@ -7,19 +7,41 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	gatewaynet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
-func githubAPIBase(cfg ConnectorConfig) string {
-	if b := strSetting(cfg.Settings, "apiBaseUrl"); b != "" {
-		return strings.TrimRight(b, "/")
+func resolveGitHubAPIBase(ctx context.Context, cfg ConnectorConfig, hasCustomHTTPDo bool, guardLookup gatewaynet.LookupAll) (string, error) {
+	b := strSetting(cfg.Settings, "apiBaseUrl")
+	if b == "" {
+		return "https://api.github.com", nil
 	}
-	return "https://api.github.com"
+	b = strings.TrimRight(b, "/")
+	u, err := url.Parse(b)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("%w: invalid github apiBaseUrl %q", ErrBadConfig, b)
+	}
+	if u.User != nil {
+		return "", fmt.Errorf("%w: credentials not allowed in apiBaseUrl", ErrBadConfig)
+	}
+	if strings.ToLower(u.Scheme) != "https" && !(allowInsecureTransportForTest && strings.ToLower(u.Scheme) == "http") {
+		return "", fmt.Errorf("%w: github apiBaseUrl must use https", ErrInsecureTransport)
+	}
+	if !hasCustomHTTPDo && !allowInsecureTransportForTest {
+		if _, _, err := gatewaynet.ResolveUpstreamAddresses(ctx, b, gatewaynet.GuardOpts{
+			LookupAll: guardLookup,
+		}); err != nil {
+			return "", err
+		}
+	}
+	return b, nil
 }
 
 func githubAllowedRepo(cfg ConnectorConfig, repo string) bool {
@@ -45,15 +67,54 @@ func ExecuteGitHubAction(
 	req bots.ConnectorRequest,
 	httpDo HTTPDo,
 ) (bots.ConnectorResponse, error) {
-	if slices.Contains(connections.NeverCapabilities, req.Action) {
-		return bots.ConnectorResponse{}, fmt.Errorf("%w: %s", bots.ErrNeverCapability, req.Action)
+	return ExecuteGitHubActionGuarded(ctx, cfg, token, req, httpDo, nil, 0)
+}
+
+func ExecuteGitHubActionGuarded(
+	ctx context.Context,
+	cfg ConnectorConfig,
+	token string,
+	req bots.ConnectorRequest,
+	httpDo HTTPDo,
+	guardLookup gatewaynet.LookupAll,
+	selfPort int,
+) (bots.ConnectorResponse, error) {
+	normAction := strings.ToLower(strings.TrimSpace(req.Action))
+	for _, nev := range connections.NeverCapabilities {
+		if strings.EqualFold(nev, normAction) {
+			return bots.ConnectorResponse{}, fmt.Errorf("%w: %s", bots.ErrNeverCapability, req.Action)
+		}
+	}
+	hasCustomHTTP := httpDo != nil
+	base, err := resolveGitHubAPIBase(ctx, cfg, hasCustomHTTP, guardLookup)
+	if err != nil {
+		return bots.ConnectorResponse{}, err
 	}
 	if httpDo == nil {
-		httpDo = http.DefaultClient.Do
+		if allowInsecureTransportForTest {
+			cli := &http.Client{
+				Timeout:       20 * time.Second,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			}
+			httpDo = cli.Do
+		} else {
+			fetch := gatewaynet.CreateUpstreamFetch(gatewaynet.FetchOptions{
+				GetGuard: func() gatewaynet.GuardOpts {
+					return gatewaynet.GuardOpts{LookupAll: guardLookup, SelfPort: selfPort}
+				},
+			})
+			httpDo = HTTPDo(fetch)
+		}
 	}
+
 	repo, _ := req.Params["repo"].(string)
 	if repo == "" {
 		repo = strSetting(cfg.Settings, "repo")
+	}
+	if repo == "" {
+		if rawRepos, ok := cfg.Settings["repos"].([]any); ok && len(rawRepos) > 0 {
+			repo = strings.TrimSpace(fmt.Sprint(rawRepos[0]))
+		}
 	}
 	if !connections.IsRepo(repo) {
 		return bots.ConnectorResponse{}, fmt.Errorf("%w: invalid github repo %q", ErrBadConfig, repo)
@@ -62,7 +123,6 @@ func ExecuteGitHubAction(
 		return bots.ConnectorResponse{}, fmt.Errorf("%w: repo %s not in connector scope", bots.ErrActionDenied, repo)
 	}
 
-	base := githubAPIBase(cfg)
 	idempKey := req.RunID + ":" + req.NodeID
 	marker := "\n\n" + connections.MarkerOf(idempKey)
 
@@ -106,6 +166,9 @@ func ExecuteGitHubAction(
 		bodyObj = map[string]any{"labels": req.Params["labels"]}
 	case "github.issue.create":
 		title, _ := req.Params["title"].(string)
+		if strings.TrimSpace(title) == "" {
+			return bots.ConnectorResponse{}, fmt.Errorf("%w: issue title required", ErrBadConfig)
+		}
 		text, _ := req.Params["body"].(string)
 		method = http.MethodPost
 		endpoint = fmt.Sprintf("/repos/%s/issues", repo)
@@ -115,6 +178,9 @@ func ExecuteGitHubAction(
 		text, _ := req.Params["body"].(string)
 		head, _ := req.Params["head"].(string)
 		baseBranch, _ := req.Params["base"].(string)
+		if strings.TrimSpace(title) == "" || strings.TrimSpace(head) == "" || strings.TrimSpace(baseBranch) == "" {
+			return bots.ConnectorResponse{}, fmt.Errorf("%w: pr title, head, and base are required", ErrBadConfig)
+		}
 		method = http.MethodPost
 		endpoint = fmt.Sprintf("/repos/%s/pulls", repo)
 		bodyObj = map[string]any{"title": title, "body": text + marker, "head": head, "base": baseBranch, "draft": true}
@@ -135,6 +201,9 @@ func ExecuteGitHubAction(
 	if token != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
+	if etag, _ := req.Params["ifNoneMatch"].(string); etag != "" {
+		httpReq.Header.Set("If-None-Match", etag)
+	}
 	if bodyObj != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
@@ -144,16 +213,53 @@ func ExecuteGitHubAction(
 		return bots.ConnectorResponse{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return bots.ConnectorResponse{
+			Output: map[string]any{"notModified": true, "etag": resp.Header.Get("ETag")},
+		}, nil
+	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0") {
+		retryAfter := resp.Header.Get("Retry-After")
+		if retryAfter == "" {
+			retryAfter = resp.Header.Get("X-RateLimit-Reset")
+		}
+		return bots.ConnectorResponse{}, fmt.Errorf("github api rate limited status=%d retryAfter=%s", resp.StatusCode, retryAfter)
+	}
 	if resp.StatusCode >= 400 {
-		return bots.ConnectorResponse{}, fmt.Errorf("github api error status=%d body=%s", resp.StatusCode, string(raw))
+		msg := string(raw)
+		if len(msg) > 512 {
+			msg = msg[:512]
+		}
+		return bots.ConnectorResponse{}, fmt.Errorf("github api error status=%d body=%s", resp.StatusCode, msg)
 	}
 	var decoded any
 	_ = json.Unmarshal(raw, &decoded)
 	return bots.ConnectorResponse{Output: decoded, Tainted: req.Action == "github.read"}, nil
 }
 
-// PollGitHub checks new issues/releases/runs for a GitHub connector using baseline priming.
+type githubPollCursor struct {
+	SeenIDs []string `json:"seenIds"`
+	ETag    string   `json:"etag,omitempty"`
+}
+
+func githubPollRepos(cfg ConnectorConfig) []string {
+	var repos []string
+	if single := strSetting(cfg.Settings, "repo"); single != "" {
+		repos = append(repos, single)
+	}
+	if raw, ok := cfg.Settings["repos"].([]any); ok {
+		for _, x := range raw {
+			s := strings.TrimSpace(fmt.Sprint(x))
+			if s != "" && !slices.Contains(repos, s) {
+				repos = append(repos, s)
+			}
+		}
+	}
+	return repos
+}
+
+// PollGitHub checks new issues/releases/runs/commits for a GitHub connector using baseline priming.
 func PollGitHub(
 	ctx context.Context,
 	store *Store,
@@ -161,69 +267,121 @@ func PollGitHub(
 	token string,
 	httpDo HTTPDo,
 ) ([]bots.TriggerEvent, error) {
+	return PollGitHubGuarded(ctx, store, cfg, token, httpDo, nil, 0)
+}
+
+func PollGitHubGuarded(
+	ctx context.Context,
+	store *Store,
+	cfg ConnectorConfig,
+	token string,
+	httpDo HTTPDo,
+	guardLookup gatewaynet.LookupAll,
+	selfPort int,
+) ([]bots.TriggerEvent, error) {
 	endpoint := strSetting(cfg.Settings, "watch")
 	if endpoint == "" {
 		endpoint = "issues"
 	}
-	resp, err := ExecuteGitHubAction(ctx, cfg, token, bots.ConnectorRequest{
-		Action: "github.read",
-		Params: map[string]any{"endpoint": endpoint},
-	}, httpDo)
-	if err != nil {
-		return nil, err
+	repos := githubPollRepos(cfg)
+	if len(repos) == 0 {
+		repos = []string{""}
 	}
-	items, _ := resp.Output.([]any)
-	if rawMap, ok := resp.Output.(map[string]any); ok {
-		if runs, ok2 := rawMap["workflow_runs"].([]any); ok2 {
-			items = runs
-		}
-	}
-
-	cursorKey := "gh:" + endpoint
-	prevCursor, primed, _ := store.GetCursor(cfg.ID, cursorKey)
-	seen := map[string]bool{}
-	if prevCursor != "" {
-		var arr []string
-		_ = json.Unmarshal([]byte(prevCursor), &arr)
-		for _, id := range arr {
-			seen[id] = true
-		}
-	}
-
-	var nextSeen []string
-	var events []bots.TriggerEvent
+	var allEvents []bots.TriggerEvent
 	targetBot := strSetting(cfg.Settings, "targetBotId")
 
-	for _, raw := range items {
-		m, ok := raw.(map[string]any)
-		if !ok {
-			continue
+	for _, repo := range repos {
+		cursorKey := "gh:" + endpoint
+		if repo != "" {
+			cursorKey += ":" + repo
 		}
-		itemID := fmt.Sprint(m["id"])
-		if itemID == "" || itemID == "<nil>" {
-			continue
+		prevCursor, primed, err := store.GetCursor(cfg.ID, cursorKey)
+		if err != nil {
+			return allEvents, err
 		}
-		nextSeen = append(nextSeen, itemID)
-		if !primed || seen[itemID] {
-			continue
+		var cur githubPollCursor
+		if prevCursor != "" {
+			if err := json.Unmarshal([]byte(prevCursor), &cur); err != nil {
+				// Backward compatibility with legacy JSON string array format.
+				var legacy []string
+				if err2 := json.Unmarshal([]byte(prevCursor), &legacy); err2 == nil {
+					cur.SeenIDs = legacy
+				}
+			}
 		}
-		events = append(events, bots.TriggerEvent{
-			BotID:               targetBot,
-			TriggerKind:         "github",
-			TaintedFromExternal: true,
-			Payload: map[string]any{
-				"connectorId": cfg.ID,
-				"watch":       endpoint,
-				"item":        m,
-			},
-		})
+		params := map[string]any{"endpoint": endpoint}
+		if repo != "" {
+			params["repo"] = repo
+		}
+		if cur.ETag != "" {
+			params["ifNoneMatch"] = cur.ETag
+		}
+		resp, err := ExecuteGitHubActionGuarded(ctx, cfg, token, bots.ConnectorRequest{
+			Action: "github.read",
+			Params: params,
+		}, httpDo, guardLookup, selfPort)
+		if err != nil {
+			return allEvents, err
+		}
+		if m, ok := resp.Output.(map[string]any); ok {
+			if nm, _ := m["notModified"].(bool); nm {
+				continue
+			}
+		}
+		items, _ := resp.Output.([]any)
+		if rawMap, ok := resp.Output.(map[string]any); ok {
+			if runs, ok2 := rawMap["workflow_runs"].([]any); ok2 {
+				items = runs
+			}
+		}
+
+		seen := map[string]bool{}
+		for _, id := range cur.SeenIDs {
+			seen[id] = true
+		}
+
+		var freshIDs []string
+		for _, raw := range items {
+			m, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			itemID := fmt.Sprint(m["id"])
+			if itemID == "" || itemID == "<nil>" {
+				itemID = fmt.Sprint(m["sha"])
+			}
+			if itemID == "" || itemID == "<nil>" {
+				continue
+			}
+			if !seen[itemID] {
+				freshIDs = append(freshIDs, itemID)
+				seen[itemID] = true
+				if primed {
+					allEvents = append(allEvents, bots.TriggerEvent{
+						BotID:               targetBot,
+						TriggerKind:         "github",
+						TaintedFromExternal: true,
+						Payload: map[string]any{
+							"connectorId": cfg.ID,
+							"repo":        repo,
+							"watch":       endpoint,
+							"item":        m,
+						},
+					})
+				}
+			}
+		}
+		merged := append(freshIDs, cur.SeenIDs...)
+		if len(merged) > 500 {
+			merged = merged[:500]
+		}
+		cur.SeenIDs = merged
+		b, _ := json.Marshal(cur)
+		if err := store.SetCursor(cfg.ID, cursorKey, string(b), true); err != nil {
+			return allEvents, err
+		}
 	}
-	if len(nextSeen) > 200 {
-		nextSeen = nextSeen[:200]
-	}
-	b, _ := json.Marshal(nextSeen)
-	_ = store.SetCursor(cfg.ID, cursorKey, string(b), true)
-	return events, nil
+	return allEvents, nil
 }
 
 func paramInt(m map[string]any, key string) int {

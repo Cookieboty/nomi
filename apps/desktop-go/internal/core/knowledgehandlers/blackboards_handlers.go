@@ -139,9 +139,8 @@ func installBlackboardsAndConnectors(r *contract.Router, sv Services) {
 		return m.WebhookStatus()
 	}))
 
-	contract.CallTyped(r, gen.ProcConnectorsSetTunnelBaseUrl, callPureSvc[connectors.Manager, gen.ConnectorsSetTunnelBaseUrlInputT, gen.ConnectorsSetTunnelBaseUrlOutputT](sv.BotConnectors, "botConnectors", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsSetTunnelBaseUrlInputT) connectors.WebhookRouteStatus {
-		m.Webhook.SetTunnelBaseURL(in.Url)
-		return m.WebhookStatus()
+	contract.CallTyped(r, gen.ProcConnectorsSetTunnelBaseUrl, callMappedSvc[connectors.Manager, gen.ConnectorsSetTunnelBaseUrlInputT, gen.ConnectorsSetTunnelBaseUrlOutputT](sv.BotConnectors, "botConnectors", "CONNECTORS_INVALID", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsSetTunnelBaseUrlInputT) (connectors.WebhookRouteStatus, error) {
+		return m.SetTunnelBaseURL(in.Url)
 	}))
 
 	contract.CallTyped(r, gen.ProcConnectorsRotateWebhookSecret, callMappedSvc[connectors.Manager, gen.ConnectorsRotateWebhookSecretInputT, gen.ConnectorsRotateWebhookSecretOutputT](sv.BotConnectors, "botConnectors", "", func(_ context.Context, m *connectors.Manager, in gen.ConnectorsRotateWebhookSecretInputT) (map[string]any, error) {

@@ -282,8 +282,9 @@ func TestEngineDurableHITLAndTaintEscalation(t *testing.T) {
 		Name:    "Tainted HITL Bot",
 		Enabled: true,
 		Capabilities: CapabilityGrant{
+			Connections: []ConnectionGrant{{ConnectionID: "conn-mail", Capabilities: []string{"email.send"}}},
 			SafeOutputs: []SafeOutputRule{
-				{Action: "email.send", Mode: SafeModeAuto, AllowWhenTainted: false},
+				{Action: "email.send", Mode: SafeModeAuto, AllowWhenTainted: true},
 			},
 		},
 		Playbook: PlaybookDAG{

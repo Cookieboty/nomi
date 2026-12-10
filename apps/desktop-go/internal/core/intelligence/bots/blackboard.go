@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -42,8 +43,8 @@ func (b *BlackboardService) notify(ev BlackboardEvent) {
 }
 
 func canAccess(list []string, botID string) bool {
-	if len(list) == 0 {
-		return true
+	if strings.TrimSpace(botID) == "" || len(list) == 0 {
+		return false
 	}
 	return slices.Contains(list, "*") || slices.Contains(list, botID)
 }
@@ -126,14 +127,21 @@ func (b *BlackboardService) PutManual(entry BlackboardEntry, expectedVersion *in
 }
 
 func (b *BlackboardService) DeleteEntry(boardID, key string) error {
-	if err := b.store.DeleteBlackboardEntry(boardID, key); err != nil {
+	if strings.TrimSpace(key) == "" {
+		return fmt.Errorf("blackboard entry key required")
+	}
+	if _, err := b.store.GetBlackboard(boardID); err != nil {
+		return err
+	}
+	if err := b.store.DeleteBlackboardEntryWithActor(boardID, key, "user", "user", "", "", "deleted"); err != nil {
 		return err
 	}
 	b.notify(BlackboardEvent{
-		EventType:  "deleted",
-		BoardID:    boardID,
-		Key:        key,
-		AuthorType: "user",
+		EventType:   "deleted",
+		BoardID:     boardID,
+		Key:         key,
+		AuthorType:  "user",
+		CausationID: uuid.NewString(),
 	})
 	return nil
 }
@@ -156,6 +164,9 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 	case "read":
 		if !canAccess(board.ACL.Readers, req.BotID) {
 			return BlackboardResponse{}, fmt.Errorf("%w: bot %s cannot read board %s", ErrACLDenied, req.BotID, req.BoardID)
+		}
+		if strings.TrimSpace(req.Key) == "" {
+			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
 		}
 		entry, err := b.store.GetBlackboardEntry(req.BoardID, req.Key)
 		if err != nil {
@@ -186,9 +197,12 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 		if !canAccess(board.ACL.Writers, req.BotID) {
 			return BlackboardResponse{}, fmt.Errorf("%w: bot %s cannot write board %s", ErrACLDenied, req.BotID, req.BoardID)
 		}
+		if strings.TrimSpace(req.Key) == "" {
+			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
+		}
 		causation := nonEmpty(req.CausationID, req.RunID)
 		nextHop := req.HopCount + 1
-		saved, isCreated, err := b.store.PutBlackboardEntry(BlackboardEntry{
+		saved, isCreated, err := b.store.PutBlackboardEntryWithLease(BlackboardEntry{
 			BoardID:     req.BoardID,
 			Key:         req.Key,
 			Kind:        nonEmpty(req.Kind, BlackboardKindState),
@@ -198,7 +212,7 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 			CausationID: causation,
 			HopCount:    nextHop,
 			Tainted:     req.Tainted,
-		}, req.ExpectedVer, "bot", req.BotID, "blackboard_op")
+		}, req.ExpectedVer, "bot", req.BotID, "blackboard_op", "")
 		if err != nil {
 			return BlackboardResponse{}, err
 		}
@@ -223,6 +237,9 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 		if !canAccess(board.ACL.Writers, req.BotID) {
 			return BlackboardResponse{}, fmt.Errorf("%w: bot %s cannot claim on board %s", ErrACLDenied, req.BotID, req.BoardID)
 		}
+		if strings.TrimSpace(req.Key) == "" {
+			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
+		}
 		lease, err := b.store.ClaimBlackboardLease(req.BoardID, req.Key, req.BotID, req.RunID, req.TTLMs)
 		if err != nil {
 			return BlackboardResponse{}, err
@@ -230,11 +247,20 @@ func (b *BlackboardService) ExecuteNodeOp(_ context.Context, req BlackboardReque
 		return BlackboardResponse{Output: lease}, nil
 
 	case "release":
+		if !canAccess(board.ACL.Writers, req.BotID) {
+			return BlackboardResponse{}, fmt.Errorf("%w: bot %s cannot release lease on board %s", ErrACLDenied, req.BotID, req.BoardID)
+		}
+		if strings.TrimSpace(req.Key) == "" {
+			return BlackboardResponse{}, fmt.Errorf("blackboard entry key required")
+		}
 		token := ""
 		if m, ok := req.Value.(map[string]any); ok {
 			token, _ = m["token"].(string)
 		}
-		if err := b.store.ReleaseBlackboardLease(req.BoardID, req.Key, token, token == ""); err != nil {
+		if strings.TrimSpace(token) == "" {
+			return BlackboardResponse{}, fmt.Errorf("%w: lease token required to release", ErrLeaseHeld)
+		}
+		if err := b.store.ReleaseBlackboardLeaseByActor(req.BoardID, req.Key, token, req.BotID, false); err != nil {
 			return BlackboardResponse{}, err
 		}
 		return BlackboardResponse{Output: map[string]any{"released": req.Key}}, nil

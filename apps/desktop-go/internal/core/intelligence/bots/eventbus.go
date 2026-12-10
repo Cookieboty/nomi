@@ -67,12 +67,19 @@ func (eb *EventBus) emitGuard(kind string, detail map[string]any) {
 
 // HandleBlackboardEvent evaluates all enabled bots with matching blackboard_watch triggers.
 func (eb *EventBus) HandleBlackboardEvent(ev BlackboardEvent) {
+	board, berr := eb.store.GetBlackboard(ev.BoardID)
+	if berr != nil {
+		return
+	}
 	botsList, err := eb.store.ListBots()
 	if err != nil {
 		return
 	}
 	for _, bot := range botsList {
 		if !bot.Enabled {
+			continue
+		}
+		if !canAccess(board.ACL.Readers, bot.ID) {
 			continue
 		}
 		bot.NormalizeDefaults()
@@ -128,7 +135,7 @@ func matchBlackboardTrigger(cfg map[string]any, ev BlackboardEvent, subscriberBo
 		return false
 	}
 	boardID, _ := cfg["boardId"].(string)
-	if boardID != "" && boardID != ev.BoardID {
+	if strings.TrimSpace(boardID) == "" || boardID != ev.BoardID {
 		return false
 	}
 	allowSelf, _ := cfg["allowSelfEcho"].(bool)

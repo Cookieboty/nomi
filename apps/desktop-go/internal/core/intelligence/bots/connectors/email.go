@@ -2,11 +2,13 @@ package connectors
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"regexp"
@@ -18,6 +20,12 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/google/uuid"
 )
+
+const maxIMAPLiteralBytes = 10 << 20 // 10 MiB safety cap against malicious server OOM
+
+// allowInsecureTransportForTest is strictly toggled by internal Go unit tests only.
+// Never configurable via connector settings JSON/RPC.
+var allowInsecureTransportForTest bool
 
 type EmailPreset struct {
 	IMAPHost string
@@ -67,8 +75,7 @@ func resolveEmailEndpoints(cfg ConnectorConfig) (emailEndpoints, error) {
 		ep.SMTPPort = 465
 	}
 	if v, ok := cfg.Settings["requireTls"].(bool); ok && !v {
-		allowTest, _ := cfg.Settings["_allowInsecureForTest"].(bool)
-		if !allowTest {
+		if !allowInsecureTransportForTest {
 			return ep, ErrInsecureTransport
 		}
 		ep.AllowInsecure = true
@@ -97,19 +104,24 @@ type imapClient struct {
 }
 
 var (
-	uidValidityRE = regexp.MustCompile(`UIDVALIDITY\s+(\d+)`)
-	literalRE     = regexp.MustCompile(`\{(\d+)\}$`)
+	uidValidityRE  = regexp.MustCompile(`UIDVALIDITY\s+(\d+)`)
+	literalRE      = regexp.MustCompile(`\{(\d+)\}$`)
+	imapBodyFrameRE = regexp.MustCompile(`(?i)^\s*BODY(?:\.PEEK)?\[[^\]]*\]\s*(?:\{\d+\})?\s*$`)
 )
 
-func dialIMAP(ep emailEndpoints) (*imapClient, error) {
+func dialIMAP(ctx context.Context, ep emailEndpoints) (*imapClient, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	addr := net.JoinHostPort(ep.IMAPHost, strconv.Itoa(ep.IMAPPort))
 	var conn net.Conn
 	var err error
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if ep.RequireTLS {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, ep.TLSConfig)
+		tlsDialer := &tls.Dialer{NetDialer: dialer, Config: ep.TLSConfig}
+		conn, err = tlsDialer.DialContext(ctx, "tcp", addr)
 	} else {
-		conn, err = dialer.Dial("tcp", addr)
+		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
 		return nil, err
@@ -148,13 +160,19 @@ func (c *imapClient) nextTag() string {
 	return fmt.Sprintf("A%04d", c.seq)
 }
 
-func quoteIMAP(s string) string {
+func quoteIMAP(s string) (string, error) {
+	if strings.ContainsAny(s, "\r\n\x00") {
+		return "", fmt.Errorf("%w: invalid control character in IMAP argument", ErrBadConfig)
+	}
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
-	return `"` + s + `"`
+	return `"` + s + `"`, nil
 }
 
 func (c *imapClient) cmd(command string) ([]string, error) {
+	if c.conn != nil {
+		_ = c.conn.SetDeadline(time.Now().Add(15 * time.Second))
+	}
 	tag := c.nextTag()
 	if _, err := fmt.Fprintf(c.w, "%s %s\r\n", tag, command); err != nil {
 		return nil, err
@@ -168,15 +186,36 @@ func (c *imapClient) cmd(command string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if m := literalRE.FindStringSubmatch(line); len(m) == 2 {
-			n, _ := strconv.Atoi(m[1])
-			buf := make([]byte, n)
-			if _, err := io.ReadFull(c.r, buf); err != nil {
-				return nil, err
+		if literalRE.MatchString(line) {
+			lines = append(lines, line)
+			curLine := line
+			for {
+				m := literalRE.FindStringSubmatch(curLine)
+				if len(m) != 2 {
+					break
+				}
+				n, err := strconv.Atoi(m[1])
+				if err != nil || n < 0 || n > maxIMAPLiteralBytes {
+					return nil, fmt.Errorf("%w: imap literal size %d exceeds safety bound", ErrBadConfig, n)
+				}
+				buf := make([]byte, n)
+				if _, err := io.ReadFull(c.r, buf); err != nil {
+					return nil, err
+				}
+				lines = append(lines, strings.Split(strings.ReplaceAll(string(buf), "\r\n", "\n"), "\n")...)
+				tail, err := c.readLine()
+				if err != nil {
+					return nil, err
+				}
+				if tail != "" {
+					if !literalRE.MatchString(tail) {
+						lines = append(lines, tail)
+					} else if stripped := strings.TrimSpace(literalRE.ReplaceAllString(tail, "")); stripped != "" {
+						lines = append(lines, stripped)
+					}
+				}
+				curLine = tail
 			}
-			// Read trailing line up to CRLF after literal.
-			tail, _ := c.readLine()
-			lines = append(lines, line+"\n"+string(buf)+tail)
 			continue
 		}
 		if strings.HasPrefix(line, tag+" ") {
@@ -191,12 +230,24 @@ func (c *imapClient) cmd(command string) ([]string, error) {
 }
 
 func (c *imapClient) Login(user, pass string) error {
-	_, err := c.cmd("LOGIN " + quoteIMAP(user) + " " + quoteIMAP(pass))
+	qu, err := quoteIMAP(user)
+	if err != nil {
+		return err
+	}
+	qp, err := quoteIMAP(pass)
+	if err != nil {
+		return err
+	}
+	_, err = c.cmd("LOGIN " + qu + " " + qp)
 	return err
 }
 
 func (c *imapClient) Select(folder string) (uidValidity string, err error) {
-	lines, err := c.cmd("SELECT " + quoteIMAP(folder))
+	qf, err := quoteIMAP(folder)
+	if err != nil {
+		return "", err
+	}
+	lines, err := c.cmd("SELECT " + qf)
 	if err != nil {
 		return "", err
 	}
@@ -209,8 +260,12 @@ func (c *imapClient) Select(folder string) (uidValidity string, err error) {
 	return uidValidity, nil
 }
 
-func (c *imapClient) UIDSearchAll() ([]int, error) {
-	lines, err := c.cmd("UID SEARCH ALL")
+func (c *imapClient) UIDSearchRange(minUID int) ([]int, error) {
+	q := "UID SEARCH ALL"
+	if minUID > 1 {
+		q = fmt.Sprintf("UID SEARCH UID %d:*", minUID)
+	}
+	lines, err := c.cmd(q)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +274,7 @@ func (c *imapClient) UIDSearchAll() ([]int, error) {
 		if strings.HasPrefix(l, "* SEARCH") {
 			fields := strings.Fields(strings.TrimPrefix(l, "* SEARCH"))
 			for _, f := range fields {
-				if n, err := strconv.Atoi(f); err == nil && n > 0 {
+				if n, err := strconv.Atoi(f); err == nil && n > 0 && (minUID <= 1 || n >= minUID) {
 					uids = append(uids, n)
 				}
 			}
@@ -252,7 +307,7 @@ func (c *imapClient) FetchMessage(uid int) (EmailMessage, error) {
 	inBody := false
 	var bodyLines []string
 	for _, l := range parts {
-		if strings.HasPrefix(l, "* ") || l == ")" {
+		if strings.HasPrefix(l, "* ") || l == ")" || imapBodyFrameRE.MatchString(l) {
 			continue
 		}
 		if !inBody && l == "" && len(hdrLines) > 0 {
@@ -282,8 +337,15 @@ func (c *imapClient) FetchMessage(uid int) (EmailMessage, error) {
 }
 
 func (c *imapClient) AppendDraft(draftsFolder, rawRFC5322 string) error {
+	qf, err := quoteIMAP(draftsFolder)
+	if err != nil {
+		return err
+	}
+	if c.conn != nil {
+		_ = c.conn.SetDeadline(time.Now().Add(15 * time.Second))
+	}
 	tag := c.nextTag()
-	if _, err := fmt.Fprintf(c.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, quoteIMAP(draftsFolder), len(rawRFC5322)); err != nil {
+	if _, err := fmt.Fprintf(c.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, qf, len(rawRFC5322)); err != nil {
 		return err
 	}
 	if err := c.w.Flush(); err != nil {
@@ -316,7 +378,12 @@ func (c *imapClient) AppendDraft(draftsFolder, rawRFC5322 string) error {
 	}
 }
 
-func buildRFC5322(from, to, subject, body, inReplyTo string) (string, string) {
+func buildRFC5322(from, to, subject, body, inReplyTo string) (string, string, error) {
+	for _, field := range []string{from, to, subject, inReplyTo} {
+		if strings.ContainsAny(field, "\r\n\x00") {
+			return "", "", fmt.Errorf("%w: control character rejected in RFC5322 email header", ErrBadConfig)
+		}
+	}
 	msgID := fmt.Sprintf("<%s@nomi.local>", uuid.NewString())
 	var sb strings.Builder
 	sb.WriteString("From: " + from + "\r\n")
@@ -330,60 +397,80 @@ func buildRFC5322(from, to, subject, body, inReplyTo string) (string, string) {
 	sb.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n")
 	sb.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n")
 	sb.WriteString(body)
-	return msgID, sb.String()
+	return msgID, sb.String(), nil
 }
 
-func checkRecipientAllowlist(cfg ConnectorConfig, to string) error {
-	raw, ok := cfg.Settings["allowedRecipientDomains"].([]any)
-	if !ok || len(raw) == 0 {
-		return nil
+func parseAndCheckRecipients(cfg ConnectorConfig, to string) ([]string, error) {
+	if strings.ContainsAny(to, "\r\n\x00") {
+		return nil, fmt.Errorf("%w: invalid control character in recipient", ErrRecipientDenied)
+	}
+	parsed, err := mail.ParseAddressList(to)
+	if err != nil || len(parsed) == 0 {
+		return nil, fmt.Errorf("%w: valid email recipient required", ErrRecipientDenied)
 	}
 	var allowed []string
-	for _, x := range raw {
-		allowed = append(allowed, strings.ToLower(strings.TrimSpace(fmt.Sprint(x))))
-	}
-	for _, addr := range strings.Split(to, ",") {
-		addr = strings.TrimSpace(addr)
-		if addr == "" {
-			continue
-		}
-		at := strings.LastIndex(addr, "@")
-		if at < 0 {
-			return fmt.Errorf("%w: invalid recipient %s", ErrRecipientDenied, addr)
-		}
-		dom := strings.ToLower(strings.TrimRight(addr[at+1:], "> "))
-		if !slices.Contains(allowed, dom) {
-			return fmt.Errorf("%w: domain %s not allowed", ErrRecipientDenied, dom)
-		}
-	}
-	return nil
-}
-
-func sendSMTPTLS(ep emailEndpoints, password, to, msgRaw string) error {
-	addr := net.JoinHostPort(ep.SMTPHost, strconv.Itoa(ep.SMTPPort))
-	auth := smtp.PlainAuth("", ep.Username, password, ep.SMTPHost)
-
-	var client *smtp.Client
-	var err error
-	if ep.RequireTLS && ep.SMTPPort == 465 {
-		conn, derr := tls.Dial("tcp", addr, ep.TLSConfig)
-		if derr != nil {
-			return derr
-		}
-		client, err = smtp.NewClient(conn, ep.SMTPHost)
-	} else {
-		client, err = smtp.Dial(addr)
-		if err == nil && ep.RequireTLS {
-			if err = client.StartTLS(&tls.Config{ServerName: ep.SMTPHost, MinVersion: tls.VersionTLS12}); err != nil {
-				_ = client.Close()
-				return err
+	if raw, ok := cfg.Settings["allowedRecipientDomains"].([]any); ok && len(raw) > 0 {
+		for _, x := range raw {
+			d := strings.ToLower(strings.TrimSpace(fmt.Sprint(x)))
+			if d != "" {
+				allowed = append(allowed, d)
 			}
 		}
+	}
+	cleanAddrs := make([]string, 0, len(parsed))
+	for _, addr := range parsed {
+		clean := strings.TrimSpace(addr.Address)
+		if clean == "" || strings.ContainsAny(clean, "\r\n<> \t") {
+			return nil, fmt.Errorf("%w: invalid recipient %q", ErrRecipientDenied, clean)
+		}
+		at := strings.LastIndex(clean, "@")
+		if at <= 0 || at >= len(clean)-1 {
+			return nil, fmt.Errorf("%w: invalid recipient %q", ErrRecipientDenied, clean)
+		}
+		dom := strings.ToLower(clean[at+1:])
+		if len(allowed) > 0 && !slices.Contains(allowed, dom) {
+			return nil, fmt.Errorf("%w: domain %s not allowed", ErrRecipientDenied, dom)
+		}
+		cleanAddrs = append(cleanAddrs, clean)
+	}
+	return cleanAddrs, nil
+}
+
+func sendSMTPTLS(ctx context.Context, ep emailEndpoints, password string, rcpts []string, msgRaw string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	addr := net.JoinHostPort(ep.SMTPHost, strconv.Itoa(ep.SMTPPort))
+	auth := smtp.PlainAuth("", ep.Username, password, ep.SMTPHost)
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
+
+	var conn net.Conn
+	var err error
+	if ep.RequireTLS && ep.SMTPPort == 465 {
+		tlsDialer := &tls.Dialer{NetDialer: dialer, Config: ep.TLSConfig}
+		conn, err = tlsDialer.DialContext(ctx, "tcp", addr)
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
 		return err
 	}
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	client, err := smtp.NewClient(conn, ep.SMTPHost)
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
 	defer func() { _ = client.Close() }()
+	if ep.RequireTLS && ep.SMTPPort != 465 {
+		tlsCfg := &tls.Config{ServerName: ep.SMTPHost, MinVersion: tls.VersionTLS12}
+		if ep.TLSConfig != nil {
+			tlsCfg = ep.TLSConfig
+		}
+		if err = client.StartTLS(tlsCfg); err != nil {
+			return err
+		}
+	}
 
 	if password != "" {
 		if ok, _ := client.Extension("AUTH"); ok {
@@ -395,12 +482,9 @@ func sendSMTPTLS(ep emailEndpoints, password, to, msgRaw string) error {
 	if err := client.Mail(ep.Username); err != nil {
 		return err
 	}
-	for _, rcpt := range strings.Split(to, ",") {
-		rcpt = strings.TrimSpace(rcpt)
-		if rcpt != "" {
-			if err := client.Rcpt(rcpt); err != nil {
-				return err
-			}
+	for _, rcpt := range rcpts {
+		if err := client.Rcpt(rcpt); err != nil {
+			return err
 		}
 	}
 	wc, err := client.Data()
@@ -418,12 +502,12 @@ func sendSMTPTLS(ep emailEndpoints, password, to, msgRaw string) error {
 }
 
 // PollEmail checks an IMAP inbox using UIDVALIDITY + LastUID with baseline priming on first connect.
-func PollEmail(store *Store, cfg ConnectorConfig, password string) ([]bots.TriggerEvent, error) {
+func PollEmail(ctx context.Context, store *Store, cfg ConnectorConfig, password string) ([]bots.TriggerEvent, error) {
 	ep, err := resolveEmailEndpoints(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c, err := dialIMAP(ep)
+	c, err := dialIMAP(ctx, ep)
 	if err != nil {
 		return nil, err
 	}
@@ -436,43 +520,58 @@ func PollEmail(store *Store, cfg ConnectorConfig, password string) ([]bots.Trigg
 	if err != nil {
 		return nil, err
 	}
-	uids, err := c.UIDSearchAll()
-	if err != nil {
-		return nil, err
-	}
 
 	type uidCursor struct {
 		UIDValidity string `json:"uidValidity"`
 		LastUID     int    `json:"lastUid"`
 	}
 	cursorKey := "imap:" + ep.Folder
-	rawCur, primed, _ := store.GetCursor(cfg.ID, cursorKey)
+	rawCur, primed, err := store.GetCursor(cfg.ID, cursorKey)
+	if err != nil {
+		return nil, err
+	}
 	var cur uidCursor
 	if rawCur != "" {
 		_ = json.Unmarshal([]byte(rawCur), &cur)
 	}
 
-	maxUID := cur.LastUID
-	if len(uids) > 0 && uids[len(uids)-1] > maxUID {
-		maxUID = uids[len(uids)-1]
+	uidReset := !primed || (uidValidity != "" && cur.UIDValidity != "" && cur.UIDValidity != uidValidity)
+	minSearchUID := 0
+	if !uidReset && cur.LastUID > 0 {
+		minSearchUID = cur.LastUID + 1
+	}
+	uids, err := c.UIDSearchRange(minSearchUID)
+	if err != nil {
+		return nil, err
 	}
 
-	// First connect or UIDVALIDITY reset: prime baseline without firing old inbox messages.
-	if !primed || (uidValidity != "" && cur.UIDValidity != "" && cur.UIDValidity != uidValidity) {
-		b, _ := json.Marshal(uidCursor{UIDValidity: uidValidity, LastUID: maxUID})
-		_ = store.SetCursor(cfg.ID, cursorKey, string(b), true)
+	// First connect or UIDVALIDITY reset: prime baseline strictly using current mailbox UIDs (ignoring stale cur.LastUID).
+	if uidReset {
+		baseline := 0
+		if len(uids) > 0 {
+			baseline = uids[len(uids)-1]
+		}
+		b, _ := json.Marshal(uidCursor{UIDValidity: uidValidity, LastUID: baseline})
+		if err := store.SetCursor(cfg.ID, cursorKey, string(b), true); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 
 	var events []bots.TriggerEvent
 	targetBot := strSetting(cfg.Settings, "targetBotId")
+	advancedUID := cur.LastUID
 	for _, uid := range uids {
 		if uid <= cur.LastUID {
 			continue
 		}
 		msg, err := c.FetchMessage(uid)
 		if err != nil {
-			continue
+			// Stop advancing cursor past failed UID so no email is silently skipped.
+			break
+		}
+		if uid > advancedUID {
+			advancedUID = uid
 		}
 		events = append(events, bots.TriggerEvent{
 			BotID:               targetBot,
@@ -491,20 +590,22 @@ func PollEmail(store *Store, cfg ConnectorConfig, password string) ([]bots.Trigg
 			},
 		})
 	}
-	b, _ := json.Marshal(uidCursor{UIDValidity: uidValidity, LastUID: maxUID})
-	_ = store.SetCursor(cfg.ID, cursorKey, string(b), true)
+	b, _ := json.Marshal(uidCursor{UIDValidity: uidValidity, LastUID: advancedUID})
+	if err := store.SetCursor(cfg.ID, cursorKey, string(b), true); err != nil {
+		return nil, err
+	}
 	return events, nil
 }
 
 // ExecuteEmailAction executes email.read, email.draft.create, email.move_label, email.send, and email.reply.
-func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.ConnectorRequest) (bots.ConnectorResponse, error) {
+func ExecuteEmailAction(ctx context.Context, cfg ConnectorConfig, password string, req bots.ConnectorRequest) (bots.ConnectorResponse, error) {
 	ep, err := resolveEmailEndpoints(cfg)
 	if err != nil {
 		return bots.ConnectorResponse{}, err
 	}
 	switch req.Action {
 	case "email.read":
-		c, err := dialIMAP(ep)
+		c, err := dialIMAP(ctx, ep)
 		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
@@ -515,7 +616,7 @@ func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.Connector
 		if _, err := c.Select(ep.Folder); err != nil {
 			return bots.ConnectorResponse{}, err
 		}
-		uids, err := c.UIDSearchAll()
+		uids, err := c.UIDSearchRange(0)
 		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
@@ -540,8 +641,11 @@ func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.Connector
 		sub, _ := req.Params["subject"].(string)
 		body, _ := req.Params["body"].(string)
 		inReplyTo, _ := req.Params["inReplyTo"].(string)
-		msgID, raw := buildRFC5322(ep.Username, to, sub, body, inReplyTo)
-		c, err := dialIMAP(ep)
+		msgID, raw, err := buildRFC5322(ep.Username, to, sub, body, inReplyTo)
+		if err != nil {
+			return bots.ConnectorResponse{}, err
+		}
+		c, err := dialIMAP(ctx, ep)
 		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
@@ -560,7 +664,11 @@ func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.Connector
 		if uid <= 0 || strings.TrimSpace(targetFolder) == "" {
 			return bots.ConnectorResponse{}, fmt.Errorf("%w: uid and targetFolder required", ErrBadConfig)
 		}
-		c, err := dialIMAP(ep)
+		qf, err := quoteIMAP(targetFolder)
+		if err != nil {
+			return bots.ConnectorResponse{}, err
+		}
+		c, err := dialIMAP(ctx, ep)
 		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
@@ -571,10 +679,11 @@ func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.Connector
 		if _, err := c.Select(ep.Folder); err != nil {
 			return bots.ConnectorResponse{}, err
 		}
-		if _, err := c.cmd(fmt.Sprintf("UID COPY %d %s", uid, quoteIMAP(targetFolder))); err != nil {
+		if _, err := c.cmd(fmt.Sprintf("UID COPY %d %s", uid, qf)); err != nil {
 			return bots.ConnectorResponse{}, err
 		}
 		_, _ = c.cmd(fmt.Sprintf(`UID STORE %d +FLAGS (\Deleted)`, uid))
+		_, _ = c.cmd("EXPUNGE")
 		return bots.ConnectorResponse{Output: map[string]any{"movedUid": uid, "targetFolder": targetFolder}}, nil
 
 	case "email.send", "email.reply":
@@ -582,14 +691,18 @@ func ExecuteEmailAction(cfg ConnectorConfig, password string, req bots.Connector
 		sub, _ := req.Params["subject"].(string)
 		body, _ := req.Params["body"].(string)
 		inReplyTo, _ := req.Params["inReplyTo"].(string)
-		if err := checkRecipientAllowlist(cfg, to); err != nil {
+		rcpts, err := parseAndCheckRecipients(cfg, to)
+		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
-		msgID, raw := buildRFC5322(ep.Username, to, sub, body, inReplyTo)
-		if err := sendSMTPTLS(ep, password, to, raw); err != nil {
+		msgID, raw, err := buildRFC5322(ep.Username, strings.Join(rcpts, ", "), sub, body, inReplyTo)
+		if err != nil {
 			return bots.ConnectorResponse{}, err
 		}
-		return bots.ConnectorResponse{Output: map[string]any{"sent": true, "to": to, "messageId": msgID}}, nil
+		if err := sendSMTPTLS(ctx, ep, password, rcpts, raw); err != nil {
+			return bots.ConnectorResponse{}, err
+		}
+		return bots.ConnectorResponse{Output: map[string]any{"sent": true, "to": strings.Join(rcpts, ", "), "messageId": msgID}}, nil
 
 	default:
 		return bots.ConnectorResponse{}, fmt.Errorf("%w: unsupported email action %q", ErrBadConfig, req.Action)

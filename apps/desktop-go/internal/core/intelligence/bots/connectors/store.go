@@ -77,6 +77,7 @@ func initConnectorSchema(db *sql.DB) error {
 			enabled INTEGER NOT NULL DEFAULT 1,
 			settings_json TEXT NOT NULL DEFAULT '{}',
 			enc_secret TEXT NOT NULL DEFAULT '',
+			enc_webhook_secret TEXT NOT NULL DEFAULT '',
 			status TEXT NOT NULL DEFAULT 'ok',
 			last_error TEXT NOT NULL DEFAULT '',
 			created_at INTEGER NOT NULL,
@@ -97,12 +98,32 @@ func initConnectorSchema(db *sql.DB) error {
 			updated_at INTEGER NOT NULL,
 			PRIMARY KEY (connector_id, cursor_key)
 		)`,
+		`CREATE TABLE IF NOT EXISTS connector_meta (
+			meta_key TEXT PRIMARY KEY,
+			meta_value TEXT NOT NULL DEFAULT '',
+			updated_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS bot_external_journal (
+			idemp_key TEXT PRIMARY KEY,
+			connector_id TEXT NOT NULL,
+			action TEXT NOT NULL,
+			run_id TEXT NOT NULL DEFAULT '',
+			node_id TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL,
+			external_id TEXT NOT NULL DEFAULT '',
+			result_json TEXT NOT NULL DEFAULT '',
+			error_text TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("init connector schema: %w", err)
 		}
 	}
+	// Migrate older DBs missing enc_webhook_secret column cleanly.
+	_, _ = db.Exec(`ALTER TABLE bot_connectors ADD COLUMN enc_webhook_secret TEXT NOT NULL DEFAULT ''`)
 	return nil
 }
 
@@ -126,20 +147,31 @@ func (s *Store) encryptSecret(plain string) (string, error) {
 	return s.secrets.Encrypt(plain, "secret storage unavailable")
 }
 
-func (s *Store) decryptSecret(enc string) string {
-	if enc == "" || s.secrets == nil {
-		return ""
+func (s *Store) decryptSecret(enc string) (string, error) {
+	if enc == "" {
+		return "", nil
 	}
-	return s.secrets.Decrypt(enc)
+	if s.secrets == nil {
+		return "", ErrSecretDecrypt
+	}
+	plain := s.secrets.Decrypt(enc)
+	if plain == "" {
+		return "", ErrSecretDecrypt
+	}
+	return plain, nil
 }
 
 func (s *Store) Save(cfg ConnectorConfig, plainSecret *string, clearSecret bool) (ConnectorConfig, error) {
+	return s.SaveWithSecrets(cfg, plainSecret, nil, clearSecret)
+}
+
+func (s *Store) SaveWithSecrets(cfg ConnectorConfig, plainSecret *string, webhookSecret *string, clearSecret bool) (ConnectorConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var existingEnc string
+	var existingEnc, existingWhEnc string
 	var createdAt int64
-	err := s.db.QueryRow(`SELECT enc_secret, created_at FROM bot_connectors WHERE id = ?`, cfg.ID).Scan(&existingEnc, &createdAt)
+	err := s.db.QueryRow(`SELECT enc_secret, enc_webhook_secret, created_at FROM bot_connectors WHERE id = ?`, cfg.ID).Scan(&existingEnc, &existingWhEnc, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		createdAt = s.now()
 	} else if err != nil {
@@ -147,12 +179,22 @@ func (s *Store) Save(cfg ConnectorConfig, plainSecret *string, clearSecret bool)
 	}
 
 	enc := existingEnc
+	whEnc := existingWhEnc
 	if clearSecret {
 		enc = ""
-	} else if plainSecret != nil && *plainSecret != "" {
-		enc, err = s.encryptSecret(*plainSecret)
-		if err != nil {
-			return ConnectorConfig{}, err
+		whEnc = ""
+	} else {
+		if plainSecret != nil && *plainSecret != "" {
+			enc, err = s.encryptSecret(*plainSecret)
+			if err != nil {
+				return ConnectorConfig{}, err
+			}
+		}
+		if webhookSecret != nil && *webhookSecret != "" {
+			whEnc, err = s.encryptSecret(*webhookSecret)
+			if err != nil {
+				return ConnectorConfig{}, err
+			}
 		}
 	}
 
@@ -163,10 +205,13 @@ func (s *Store) Save(cfg ConnectorConfig, plainSecret *string, clearSecret bool)
 	if cfg.Status == "" {
 		cfg.Status = "ok"
 	}
-	cfg.HasSecret = enc != ""
+	cfg.HasSecret = enc != "" || whEnc != ""
 	cfg.CreatedAt = createdAt
 	cfg.UpdatedAt = now
-	settingsBytes, _ := json.Marshal(cfg.Settings)
+	settingsBytes, err := json.Marshal(cfg.Settings)
+	if err != nil {
+		return ConnectorConfig{}, fmt.Errorf("marshal settings: %w", err)
+	}
 	en := 0
 	if cfg.Enabled {
 		en = 1
@@ -174,51 +219,89 @@ func (s *Store) Save(cfg ConnectorConfig, plainSecret *string, clearSecret bool)
 
 	_, err = s.db.Exec(`
 		INSERT INTO bot_connectors (
-			id, provider, name, enabled, settings_json, enc_secret, status, last_error, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			id, provider, name, enabled, settings_json, enc_secret, enc_webhook_secret, status, last_error, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			provider = excluded.provider,
 			name = excluded.name,
 			enabled = excluded.enabled,
 			settings_json = excluded.settings_json,
 			enc_secret = excluded.enc_secret,
+			enc_webhook_secret = excluded.enc_webhook_secret,
 			status = excluded.status,
 			last_error = excluded.last_error,
 			updated_at = excluded.updated_at
-	`, cfg.ID, cfg.Provider, cfg.Name, en, string(settingsBytes), enc, cfg.Status, cfg.LastError, cfg.CreatedAt, cfg.UpdatedAt)
+	`, cfg.ID, cfg.Provider, cfg.Name, en, string(settingsBytes), enc, whEnc, cfg.Status, cfg.LastError, cfg.CreatedAt, cfg.UpdatedAt)
 	return cfg, err
 }
 
+// UpdatePollStatus updates only runtime poll health fields without resurrecting deleted rows
+// or overwriting concurrent configuration edits.
+func (s *Store) UpdatePollStatus(id, status, lastError string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(lastError) > 2048 {
+		lastError = lastError[:2048] + "...(truncated)"
+	}
+	res, err := s.db.Exec(`
+		UPDATE bot_connectors SET status = ?, last_error = ?, updated_at = ?
+		WHERE id = ?
+	`, status, lastError, s.now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) GetWithSecret(id string) (ConnectorConfig, string, error) {
+	cfg, sec, _, err := s.GetWithSecrets(id)
+	return cfg, sec, err
+}
+
+func (s *Store) GetWithSecrets(id string) (ConnectorConfig, string, string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var c ConnectorConfig
 	var enabled int
-	var settingsJSON, enc string
+	var settingsJSON, enc, whEnc string
 	err := s.db.QueryRow(`
-		SELECT id, provider, name, enabled, settings_json, enc_secret, status, last_error, created_at, updated_at
+		SELECT id, provider, name, enabled, settings_json, enc_secret, enc_webhook_secret, status, last_error, created_at, updated_at
 		FROM bot_connectors WHERE id = ?
-	`, id).Scan(&c.ID, &c.Provider, &c.Name, &enabled, &settingsJSON, &enc, &c.Status, &c.LastError, &c.CreatedAt, &c.UpdatedAt)
+	`, id).Scan(&c.ID, &c.Provider, &c.Name, &enabled, &settingsJSON, &enc, &whEnc, &c.Status, &c.LastError, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ConnectorConfig{}, "", ErrNotFound
+		return ConnectorConfig{}, "", "", ErrNotFound
 	}
 	if err != nil {
-		return ConnectorConfig{}, "", err
+		return ConnectorConfig{}, "", "", err
 	}
 	c.Enabled = enabled != 0
-	c.HasSecret = enc != ""
+	c.HasSecret = enc != "" || whEnc != ""
 	_ = json.Unmarshal([]byte(settingsJSON), &c.Settings)
 	if c.Settings == nil {
 		c.Settings = map[string]any{}
 	}
-	return c, s.decryptSecret(enc), nil
+	sec, err := s.decryptSecret(enc)
+	if err != nil {
+		return ConnectorConfig{}, "", "", err
+	}
+	whSec := sec
+	if whEnc != "" {
+		whSec, err = s.decryptSecret(whEnc)
+		if err != nil {
+			return ConnectorConfig{}, "", "", err
+		}
+	}
+	return c, sec, whSec, nil
 }
 
 func (s *Store) List() ([]ConnectorConfig, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
-		SELECT id, provider, name, enabled, settings_json, enc_secret, status, last_error, created_at, updated_at
+		SELECT id, provider, name, enabled, settings_json, enc_secret, enc_webhook_secret, status, last_error, created_at, updated_at
 		FROM bot_connectors ORDER BY created_at ASC, id ASC
 	`)
 	if err != nil {
@@ -229,12 +312,12 @@ func (s *Store) List() ([]ConnectorConfig, error) {
 	for rows.Next() {
 		var c ConnectorConfig
 		var enabled int
-		var settingsJSON, enc string
-		if err := rows.Scan(&c.ID, &c.Provider, &c.Name, &enabled, &settingsJSON, &enc, &c.Status, &c.LastError, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		var settingsJSON, enc, whEnc string
+		if err := rows.Scan(&c.ID, &c.Provider, &c.Name, &enabled, &settingsJSON, &enc, &whEnc, &c.Status, &c.LastError, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
 		c.Enabled = enabled != 0
-		c.HasSecret = enc != ""
+		c.HasSecret = enc != "" || whEnc != ""
 		_ = json.Unmarshal([]byte(settingsJSON), &c.Settings)
 		if c.Settings == nil {
 			c.Settings = map[string]any{}
@@ -261,12 +344,14 @@ func (s *Store) Delete(id string) error {
 // Returns ErrReplayDetected if the nonce already exists and has not expired.
 func (s *Store) CheckAndRecordNonce(routeID, nonce string, ttlMs int64) error {
 	if nonce == "" {
-		return nil
+		return fmt.Errorf("%w: nonce required", ErrReplayDetected)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	_, _ = s.db.Exec(`DELETE FROM webhook_nonces WHERE expires_at <= ?`, now)
+	if _, err := s.db.Exec(`DELETE FROM webhook_nonces WHERE expires_at <= ?`, now); err != nil {
+		return err
+	}
 	res, err := s.db.Exec(`
 		INSERT OR IGNORE INTO webhook_nonces (route_id, nonce, expires_at)
 		VALUES (?, ?, ?)
@@ -278,6 +363,86 @@ func (s *Store) CheckAndRecordNonce(routeID, nonce string, ttlMs int64) error {
 		return ErrReplayDetected
 	}
 	return nil
+}
+
+type ExternalJournalRecord struct {
+	IdempKey    string
+	ConnectorID string
+	Action      string
+	RunID       string
+	NodeID      string
+	Status      string // intent | done | failed
+	ExternalID  string
+	ResultJSON  string
+	ErrorText   string
+}
+
+func (s *Store) GetExternalJournal(idempKey string) (ExternalJournalRecord, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var r ExternalJournalRecord
+	err := s.db.QueryRow(`
+		SELECT idemp_key, connector_id, action, run_id, node_id, status, external_id, result_json, error_text
+		FROM bot_external_journal WHERE idemp_key = ?
+	`, idempKey).Scan(&r.IdempKey, &r.ConnectorID, &r.Action, &r.RunID, &r.NodeID, &r.Status, &r.ExternalID, &r.ResultJSON, &r.ErrorText)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ExternalJournalRecord{}, false, nil
+	}
+	if err != nil {
+		return ExternalJournalRecord{}, false, err
+	}
+	return r, true, nil
+}
+
+func (s *Store) RecordExternalIntent(r ExternalJournalRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	_, err := s.db.Exec(`
+		INSERT INTO bot_external_journal (
+			idemp_key, connector_id, action, run_id, node_id, status, external_id, result_json, error_text, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, 'intent', '', '', '', ?, ?)
+		ON CONFLICT(idemp_key) DO UPDATE SET
+			status = CASE WHEN bot_external_journal.status = 'done' THEN 'done' ELSE 'intent' END,
+			updated_at = excluded.updated_at
+	`, r.IdempKey, r.ConnectorID, r.Action, r.RunID, r.NodeID, now, now)
+	return err
+}
+
+func (s *Store) FinishExternalJournal(idempKey, status, externalID, resultJSON, errorText string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(errorText) > 2048 {
+		errorText = errorText[:2048] + "...(truncated)"
+	}
+	_, err := s.db.Exec(`
+		UPDATE bot_external_journal
+		SET status = ?, external_id = ?, result_json = ?, error_text = ?, updated_at = ?
+		WHERE idemp_key = ?
+	`, status, externalID, resultJSON, errorText, s.now(), idempKey)
+	return err
+}
+
+func (s *Store) GetMeta(key string) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var v string
+	err := s.db.QueryRow(`SELECT meta_value FROM connector_meta WHERE meta_key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+func (s *Store) SetMeta(key, val string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`
+		INSERT INTO connector_meta (meta_key, meta_value, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(meta_key) DO UPDATE SET meta_value = excluded.meta_value, updated_at = excluded.updated_at
+	`, key, val, s.now())
+	return err
 }
 
 func (s *Store) GetCursor(connectorID, key string) (value string, primed bool, err error) {

@@ -13,7 +13,12 @@ import { defineContract } from '../contract';
 
 import { aiEventSurfaces, aiEvents, aiProcedures } from './ai';
 import { codingErrors, codingEvents, codingEventSurfaces, codingProcedures } from './coding';
-import { knowledgeErrors, knowledgeEvents, knowledgeProcedures } from './knowledge';
+import {
+  knowledgeErrors,
+  knowledgeEvents,
+  knowledgeEventSurfaces,
+  knowledgeProcedures,
+} from './knowledge';
 import { mascotErrors, mascotEvents, mascotEventSurfaces, mascotProcedures } from './mascot';
 import { mediaErrors, mediaEvents, mediaEventSurfaces, mediaProcedures } from './media';
 import { shellErrors, shellEvents, shellEventSurfaces, shellProcedures } from './shell';
@@ -96,6 +101,7 @@ export const appContract = defineContract({
     ...mediaEventSurfaces,
     ...shellEventSurfaces,
     ...codingEventSurfaces,
+    ...knowledgeEventSurfaces,
     ...mascotEventSurfaces,
   },
   errors: [

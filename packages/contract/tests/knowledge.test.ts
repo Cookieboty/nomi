@@ -40,13 +40,25 @@ describe('knowledge 契约', () => {
     }
   });
 
-  it('旧通道都在 aiIPC 上：不限 surfaces；授权类过程是 dangerous', () => {
+  it('旧通道都在 aiIPC 上：不限 surfaces；bot 平台过程限 chat 且授权 / 变更类过程是 dangerous', () => {
     const dangerous = Object.entries(knowledgeProcedures)
       .filter(([, d]) => (d as { dangerous?: boolean }).dangerous)
       .map(([n]) => n);
     expect(dangerous.sort()).toEqual([
+      'blackboards.deleteEntry',
+      'blackboards.putEntry',
+      'blackboards.releaseLease',
+      'bots.create',
+      'bots.replayDlq',
+      'bots.replayFromStep',
+      'bots.resolveInbox',
+      'bots.update',
       'connections.addGithub',
       'connections.rebind',
+      'connectors.create',
+      'connectors.rotateWebhookSecret',
+      'connectors.setTunnelBaseUrl',
+      'connectors.update',
       'ext.mcpAuthorize',
       'ext.mcpConnect',
       'ext.mcpToggle',
@@ -59,8 +71,17 @@ describe('knowledge 契约', () => {
       'tasks.grant',
       'tasks.setMode',
     ]);
-    for (const d of Object.values(knowledgeProcedures)) {
-      expect((d as { surfaces?: unknown }).surfaces).toBeUndefined();
+    for (const [name, d] of Object.entries(knowledgeProcedures)) {
+      const surfaces = (d as { surfaces?: unknown }).surfaces;
+      if (
+        name.startsWith('bots.') ||
+        name.startsWith('blackboards.') ||
+        name.startsWith('connectors.')
+      ) {
+        expect(surfaces).toEqual(['chat']);
+      } else {
+        expect(surfaces).toBeUndefined();
+      }
     }
   });
 

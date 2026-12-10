@@ -17,6 +17,7 @@ var (
 	ErrInsecureTransport = errors.New("plaintext transport is not allowed")
 	ErrRecipientDenied   = errors.New("email recipient domain not in allowlist")
 	ErrBadConfig         = errors.New("invalid connector configuration")
+	ErrSecretDecrypt     = errors.New("failed to decrypt connector credential")
 )
 
 // ConnectorConfig represents a redacted persisted connector configuration returned to callers/UI.
@@ -38,8 +39,9 @@ type ConnectorCreateInput struct {
 	Provider string         `json:"provider"`
 	Name     string         `json:"name"`
 	Enabled  bool           `json:"enabled"`
-	Settings map[string]any `json:"settings"`
-	Secret   string         `json:"secret,omitempty"`
+	Settings      map[string]any `json:"settings"`
+	Secret        string         `json:"secret,omitempty"`
+	WebhookSecret string         `json:"webhookSecret,omitempty"`
 }
 
 type ConnectorUpdateInput struct {
@@ -48,7 +50,8 @@ type ConnectorUpdateInput struct {
 	Enabled     *bool          `json:"enabled,omitempty"`
 	Settings    map[string]any `json:"settings,omitempty"`
 	Secret      *string        `json:"secret,omitempty"`
-	ClearSecret bool           `json:"clearSecret,omitempty"`
+	WebhookSecret *string        `json:"webhookSecret,omitempty"`
+	ClearSecret   bool           `json:"clearSecret,omitempty"`
 }
 
 type TestResult struct {

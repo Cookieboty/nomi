@@ -3,7 +3,6 @@ package bots
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
@@ -48,27 +47,37 @@ func isReadOnlyAction(action string) bool {
 
 // CheckActionPolicy enforces NeverCapabilities, SafeOutputs rules, and taint-based escalation.
 func CheckActionPolicy(action string, caps CapabilityGrant, tainted bool) (string, error) {
+	return CheckActionPolicyWithConn(action, "", caps, tainted)
+}
+
+// CheckActionPolicyWithConn also enforces explicit CapabilityGrant.Connections allowlisting.
+func CheckActionPolicyWithConn(action, connectionID string, caps CapabilityGrant, tainted bool) (string, error) {
 	action = strings.TrimSpace(action)
 	if action == "" {
 		return SafeModeDeny, fmt.Errorf("%w: empty action", ErrActionDenied)
 	}
-	if slices.Contains(connections.NeverCapabilities, action) {
-		return SafeModeDeny, fmt.Errorf("%w: %s", ErrNeverCapability, action)
+	for _, nev := range connections.NeverCapabilities {
+		if strings.EqualFold(nev, action) {
+			return SafeModeDeny, fmt.Errorf("%w: %s", ErrNeverCapability, action)
+		}
+	}
+	if strings.TrimSpace(connectionID) != "" {
+		if !hasConnectionGrant(strings.TrimSpace(connectionID), action, caps) {
+			return SafeModeDeny, fmt.Errorf("%w: connection %q action %q not granted", ErrActionDenied, connectionID, action)
+		}
 	}
 
 	mode := SafeModeRequireApproval
-	allowWhenTainted := false
 	if isReadOnlyAction(action) {
 		mode = SafeModeAuto
 	}
 
 	for _, rule := range caps.SafeOutputs {
-		if rule.Action == action || rule.Action == "*" {
+		if strings.EqualFold(rule.Action, action) || rule.Action == "*" {
 			if rule.Mode != "" {
 				mode = rule.Mode
 			}
-			allowWhenTainted = rule.AllowWhenTainted
-			if rule.Action == action {
+			if strings.EqualFold(rule.Action, action) {
 				break
 			}
 		}
@@ -77,7 +86,8 @@ func CheckActionPolicy(action string, caps CapabilityGrant, tainted bool) (strin
 	if mode == SafeModeDeny {
 		return SafeModeDeny, fmt.Errorf("%w: %s", ErrActionDenied, action)
 	}
-	if tainted && !isReadOnlyAction(action) && mode == SafeModeAuto && !allowWhenTainted {
+	// Spec §3.4: write operations under external taint CANNOT bypass require_approval.
+	if tainted && !isReadOnlyAction(action) {
 		mode = SafeModeRequireApproval
 	}
 	return mode, nil

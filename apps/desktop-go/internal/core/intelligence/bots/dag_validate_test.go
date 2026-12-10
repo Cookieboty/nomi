@@ -74,17 +74,19 @@ func TestValidateDAG(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects NeverCapabilities", func(t *testing.T) {
-		dag := PlaybookDAG{
-			Nodes: []DAGNode{
-				{ID: "t", Type: NodeTrigger},
-				{ID: "c", Type: NodeConnectorAction, Config: map[string]any{"action": "github.merge"}},
-			},
-			Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "c"}},
-		}
-		res := ValidateDAG(dag, budget, CapabilityGrant{})
-		if res.Valid || !hasIssueCode(res, "never_capability") {
-			t.Fatalf("expected never_capability error, got %+v", res)
+	t.Run("rejects NeverCapabilities and wildcard connection grant", func(t *testing.T) {
+		for _, act := range []string{"github.merge", "GITHUB.MERGE"} {
+			dag := PlaybookDAG{
+				Nodes: []DAGNode{
+					{ID: "t", Type: NodeTrigger},
+					{ID: "c", Type: NodeConnectorAction, Config: map[string]any{"action": act}},
+				},
+				Edges: []DAGEdge{{ID: "e1", Source: "t", Target: "c"}},
+			}
+			res := ValidateDAG(dag, budget, CapabilityGrant{Connections: []ConnectionGrant{{ConnectionID: "*"}}})
+			if res.Valid || !hasIssueCode(res, "never_capability") || !hasIssueCode(res, "wildcard_connection_grant") {
+				t.Fatalf("expected never_capability & wildcard_connection_grant for %s, got %+v", act, res)
+			}
 		}
 	})
 
