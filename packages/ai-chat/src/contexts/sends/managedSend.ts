@@ -265,15 +265,24 @@ export function attachManagedSteer({
   void api.conversations
     .runtimeState({ id: convoId })
     .then((state) => {
-      const token = state.token;
-      if (state.capabilities?.steer !== true || !token) return;
+      if (state.capabilities?.steer !== true) return;
       const target = live();
       if (!target || target.steer) return;
       const deliver: ManagedSteerDeliver =
         steerManaged ??
         (async (id, text, opts) => {
+          let activeToken = state.token;
+          let canSteerNow = true;
+          try {
+            const latest = await api.conversations.runtimeState({ id });
+            canSteerNow = latest.capabilities?.steer === true;
+            if (latest.token) activeToken = latest.token;
+          } catch {
+            /* keep initial token fallback if refresh fails */
+          }
+          if (!canSteerNow || !activeToken) return false;
           const out = await client.steerManagedConversation?.(id, text, {
-            token,
+            token: activeToken,
             ...(opts?.silent ? { mode: 'queue' as const } : {}),
           });
           return out ?? false;

@@ -95,6 +95,7 @@ func TestHelperAcpProcess(t *testing.T) {
 				availModes = []any{
 					map[string]any{"id": "default"},
 					map[string]any{"id": "acceptEdits"},
+					map[string]any{"id": "auto"},
 					map[string]any{"id": "bypassPermissions"},
 					map[string]any{"id": "plan"},
 				}
@@ -128,6 +129,10 @@ func TestHelperAcpProcess(t *testing.T) {
 					},
 				}
 			}
+			if metaPath := os.Getenv("GO_ACP_META_LOG"); metaPath != "" {
+				b, _ := json.Marshal(req.Params["_meta"])
+				_ = os.WriteFile(metaPath, b, 0o600)
+			}
 			send(map[string]any{
 				"jsonrpc": "2.0",
 				"id":      req.ID,
@@ -146,7 +151,7 @@ func TestHelperAcpProcess(t *testing.T) {
 					_ = os.WriteFile(logPath, []byte(modeID), 0o600)
 				}
 			}
-			if (mode == "grok_unknown_accept_edits" && modeID == "acceptEdits") || (mode == "plan_rejected" && modeID == "plan") {
+			if (mode == "grok_unknown_accept_edits" && (modeID == "auto" || modeID == "accept-edits" || modeID == "acceptEdits")) || (mode == "plan_rejected" && modeID == "plan") {
 				send(map[string]any{
 					"jsonrpc": "2.0",
 					"id":      req.ID,
@@ -493,8 +498,10 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		metaPath := filepath.Join(dir, "session_meta.json")
 		t.Setenv("GO_ACP_HELPER_MODE", "set_mode_grok")
 		t.Setenv("GO_ACP_SET_MODE_LOG", logPath)
+		t.Setenv("GO_ACP_META_LOG", metaPath)
 		wrapper := filepath.Join(dir, "acp-cli")
 		script := fmt.Sprintf("#!/bin/sh\nexec %q -test.run=^TestHelperAcpProcess$\n", exe)
 		if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
@@ -529,12 +536,16 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 		if last.Kind != cr.EventCompleted {
 			t.Fatalf("last=%+v", last)
 		}
-		raw, err := os.ReadFile(logPath)
+		metaRaw, err := os.ReadFile(metaPath)
 		if err != nil {
-			t.Fatalf("expected session/set_mode to be invoked: %v", err)
+			t.Fatalf("expected session/new _meta to be logged: %v", err)
 		}
-		if string(raw) != "acceptEdits" {
-			t.Fatalf("session/set_mode modeId = %q, want acceptEdits", string(raw))
+		if string(metaRaw) != `{"autoMode":true}` {
+			t.Fatalf("session/new _meta = %s, want {\"autoMode\":true}", string(metaRaw))
+		}
+		if _, err := os.Stat(logPath); err == nil {
+			raw, _ := os.ReadFile(logPath)
+			t.Fatalf("unexpected session/set_mode call for Grok auto (already in default): %q", string(raw))
 		}
 	})
 
@@ -858,8 +869,8 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 			t.Fatal(err)
 		}
 		effort := "medium"
-		f := New("grok", func(string) (Config, error) {
-			return Config{BackendID: "grok", Executable: wrapper, Cwd: proj, ConfigDir: cfg, PermissionMode: "auto", Effort: effort}, nil
+		f := New("antigravity", func(string) (Config, error) {
+			return Config{BackendID: "antigravity", Executable: wrapper, Cwd: proj, ConfigDir: cfg, PermissionMode: "auto", Effort: effort}, nil
 		})
 		defer f.Release("conv-grok-fallback")
 		target, err := f.Target("conv-grok-fallback")
@@ -891,7 +902,7 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 		if last.Kind != cr.EventCompleted || text != "grok fallback ok" {
 			t.Fatalf("turn1 = %+v text=%q", last, text)
 		}
-		// 热复用且触发 applySessionSettings：不应再重发已被拒绝的 acceptEdits
+		// 热复用且触发 applySessionSettings：不应再重发已被拒绝的 accept-edits
 		effort = "high"
 		target2, err := f.Target("conv-grok-fallback")
 		if err != nil {
@@ -911,8 +922,8 @@ func TestStartTraceApprovalAndCancel(t *testing.T) {
 			t.Fatal(err)
 		}
 		lines := strings.Fields(string(raw))
-		if len(lines) != 2 || lines[0] != "acceptEdits" || lines[1] != "default" {
-			t.Fatalf("session/set_mode sequence = %v, want [acceptEdits default]", lines)
+		if len(lines) != 3 || lines[0] != "auto" || lines[1] != "accept-edits" || lines[2] != "default" {
+			t.Fatalf("session/set_mode sequence = %v, want [auto accept-edits default]", lines)
 		}
 	})
 

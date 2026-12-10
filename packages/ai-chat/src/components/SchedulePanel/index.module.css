@@ -38,9 +38,10 @@
   font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-xs);
   padding: 1px var(--cd-space-1-5);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-sm);
-  background: var(--cd-panel-surface-sunken);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 .selectBox {
   flex: none;
@@ -50,10 +51,10 @@
 .overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
   background: var(--cd-settings-card-bg);
-  box-shadow: var(--cd-shadow-sm);
+  box-shadow: var(--cd-prism-keycap-shadow);
   overflow: hidden;
 }
 .overviewCell {
@@ -71,7 +72,7 @@
   cursor: pointer;
 }
 .overviewCell + .overviewCell {
-  border-left: 1px solid var(--cd-panel-border);
+  border-left: 1px solid var(--cd-prism-divider-subtle);
 }
 .overviewCell:hover {
   background: var(--cd-control-hover-bg);
@@ -115,7 +116,7 @@
   }
   .overviewCell + .overviewCell {
     border-left: 0;
-    border-top: 1px solid var(--cd-panel-border);
+    border-top: 1px solid var(--cd-prism-divider-subtle);
   }
 }
 /* 任务编辑器：与设置分组同一种卡片 */
@@ -124,10 +125,10 @@
   flex-direction: column;
   gap: var(--cd-space-3);
   padding: var(--cd-space-4) var(--cd-space-5);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
   background: var(--cd-settings-card-bg);
-  box-shadow: var(--cd-shadow-sm);
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 .editorTitle {
   margin: 0;
@@ -146,8 +147,10 @@
   flex-direction: column;
   gap: var(--cd-space-1);
   padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-panel-surface-sunken);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .resultText {
   font-size: var(--cd-font-size-sm);
@@ -155,6 +158,13 @@
   white-space: pre-wrap;
 }
 
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+}
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -163,9 +173,12 @@
 .table th,
 .table td {
   text-align: left;
-  padding: var(--cd-space-1-5) var(--cd-space-2);
-  border-bottom: 1px solid var(--cd-panel-border);
-  vertical-align: top;
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-bottom: 1px solid var(--cd-prism-table-border);
+  vertical-align: middle;
+}
+.table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 /* 设置行右侧的固定宽度控件 */

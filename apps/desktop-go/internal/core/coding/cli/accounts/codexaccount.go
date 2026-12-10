@@ -112,12 +112,22 @@ func ReadCodexAccount(env *util.Obj, extraArgs []string, withAccountID bool, d C
 	if platform == "" {
 		platform = usage.Platform()
 	}
+	verbatim := false
 	if platform == "win32" && cmdBatRe.MatchString(bin) {
-		f, a, ok := usage.WindowsShimLaunch(bin, args, env)
-		if !ok {
+		launch := usage.ResolveCliLaunch(bin, args, env, platform, usage.UnwrapCmdDeps{})
+		if launch == nil {
 			return nil
 		}
-		file, args = f, a
+		file, args = launch.File, launch.Args
+		verbatim = launch.Via == usage.ViaCmdShim
+		if launch.Via == usage.ViaNodeScript {
+			if !filepath.IsAbs(file) {
+				if resolved := cli.ResolveNodeBin(); resolved != "" {
+					file = resolved
+				}
+			}
+			env = cli.WithCliPath(env)
+		}
 	}
 	spawn := d.SpawnFn
 	if spawn == nil {
@@ -135,7 +145,7 @@ func ReadCodexAccount(env *util.Obj, extraArgs []string, withAccountID bool, d C
 		})
 	}
 	child = spawn(file, args, nodeproc.Options{
-		Cwd: cwd, Env: usage.EnvSlice(env), Verbatim: file != bin, IgnoreStderr: true, RawCallbacks: true,
+		Cwd: cwd, Env: usage.EnvSlice(env), Verbatim: verbatim, IgnoreStderr: true, RawCallbacks: true,
 		Setup: attach,
 	})
 	attach(child)

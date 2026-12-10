@@ -1,12 +1,17 @@
 # 手机端 App（apps/mobile，Flutter）：分析 / 测试 + Android APK 构建 + iOS 无签名 IPA 构建。
 # - push main / release/** 或 PR → main / release/**（改动 apps/mobile / 图标脚本 / 本文件时触发）；
 # - push tag mobile-v* 或 workflow_dispatch 手动触发全量测试与双平台构建；
-# - GitHub Release（v*）正式发布后：再跑一遍测试与双平台构建，并把 APK / 无签名 IPA
+# - desktop-go-package 发布 v* 后调用，或手动正式发布 GitHub Release 后：再跑一遍测试与双平台构建，并把 APK / 无签名 IPA
 #   附加到同一个 Release（桌面安装包仍由 desktop-go-package 负责）。
 # Android 没有仓库内正式密钥时使用 debug 签名；iOS 使用 --no-codesign。详见 docs/RELEASE.md。
 name: mobile
 on:
   workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      attach_release:
+        type: boolean
+        default: false
   release:
     types: [published]
   push:
@@ -78,6 +83,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/**/*.gradle.kts
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -87,13 +96,20 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          # plugin portal 偶发给残缺 kotlin POM；清掉相关缓存后让解析重新走 mavenCentral/google。
-          rm -rf "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin" \
-                 "$HOME/.gradle/caches/modules-2/metadata-"*/descriptors/org.jetbrains.kotlin \
-                 "$HOME/.gradle/caches/modules-2/files-2.1/org.gradle.kotlin" \
-                 "$HOME/.gradle/caches/modules-2/metadata-"*/descriptors/org.gradle.kotlin || true
-          flutter build apk --release --target-platform android-arm64 \
-            --split-debug-info=build/symbols-release-arm64
+          # Flutter 会很快重试一遍 Gradle。遇到依赖仓库限流时，再留出退避时间。
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for delay in 60 120 0; do
+            if flutter build apk --release --target-platform android-arm64 \
+              --split-debug-info=build/symbols-release-arm64 2>&1 | tee "$log"; then
+              break
+            fi
+            if [ "$delay" -eq 0 ] || ! grep -qiE 'status code 429|429 Too Many Requests' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Gradle dependency download rate-limited, retrying in ${delay}s"
+            sleep "$delay"
+          done
           test -f build/app/outputs/flutter-apk/app-release.apk
           {
             echo '### Android ARM64 APK'
@@ -151,7 +167,7 @@ jobs:
           overwrite: true
 
   attach-release:
-    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && (inputs.attach_release || github.event_name == 'release') }}
     needs: [build-android, build-ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -162,7 +178,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:

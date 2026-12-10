@@ -1,0 +1,539 @@
+/* 单焦点 Agent 配置弹窗：Nomi Prism Facet 光学切面 + 凹陷暗盒键帽体系 */
+.body {
+  display: grid;
+  gap: var(--cd-space-4);
+  min-width: 0;
+}
+
+/* 顶部 Hero 舱：品牌微光带 + 立体微沉图标舱 + 版本等宽胶囊 */
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-3);
+  border-radius: var(--cd-radius-lg);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 22%, var(--cd-facet-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(
+        in srgb,
+        var(--agent-brand, var(--cd-color-accent-strong)) 7%,
+        var(--cd-panel-surface-raised)
+      )
+      0%,
+    var(--cd-prism-row-bg) 100%
+  );
+  box-shadow: var(--cd-prism-keycap-shadow);
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+      90deg,
+      color-mix(
+        in srgb,
+        var(--agent-brand, var(--cd-color-accent-strong)) 70%,
+        var(--cd-color-accent-strong)
+      ),
+      color-mix(in srgb, var(--cd-color-accent-strong) 18%, transparent) 68%,
+      transparent
+    )
+    top / 100% 2px no-repeat;
+  pointer-events: none;
+}
+
+.heroMain {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.heroIconTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--cd-radius-md);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--agent-brand, var(--cd-color-accent-strong)) 28%,
+      var(--cd-facet-border)
+    );
+  background: color-mix(
+    in srgb,
+    var(--agent-brand, var(--cd-color-accent-strong)) 10%,
+    var(--cd-panel-surface-raised)
+  );
+  box-shadow: var(--cd-facet-highlight);
+}
+
+.heroMeta {
+  display: grid;
+  gap: var(--cd-space-0-5);
+  min-width: 0;
+}
+
+.heroTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+}
+
+.heroVersion {
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-md);
+  font-weight: var(--cd-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text);
+}
+
+.verLatest {
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-warning);
+}
+
+.heroPath {
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.heroActions {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  flex: none;
+}
+
+/* 接入源三选一光学暗盒 + 立体键帽矩阵 */
+.sourceWrap {
+  display: grid;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
+
+.sourceHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+}
+
+.sourceLabel {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text-muted);
+}
+
+.modeWell {
+  position: relative;
+  padding: var(--cd-space-1-5);
+  border-radius: var(--cd-radius-lg);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+}
+
+.modeWell::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    180px circle at var(--rim-x, -240px) var(--rim-y, -240px),
+    var(--cd-prism-rim-color),
+    transparent 74%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--rim-opacity, 0);
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.modeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--cd-space-1-5);
+}
+
+@media (max-width: 600px) {
+  .modeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.modeKeycap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--cd-space-1);
+  min-width: 0;
+  padding: var(--cd-space-2) var(--cd-space-2);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
+  color: var(--cd-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--cd-duration-press) var(--cd-ease-out),
+    border-color var(--cd-duration-fast) var(--cd-ease),
+    background var(--cd-duration-fast) var(--cd-ease),
+    box-shadow var(--cd-duration-fast) var(--cd-ease);
+}
+
+.modeKeycap:hover {
+  transform: translateY(-1px);
+  background: var(--cd-panel-surface-raised);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, var(--cd-facet-border));
+  box-shadow: var(--cd-prism-keycap-shadow);
+}
+
+.modeKeycap:active {
+  transform: scale(0.98);
+}
+
+.modeKeycap:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
+.modeKeycapActive,
+.modeKeycapActive:hover {
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 54%, var(--cd-facet-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--cd-color-accent-soft) 72%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-panel-surface-raised) 100%
+  );
+  box-shadow: var(--cd-prism-keycap-shadow), var(--cd-prism-glow);
+}
+
+.modeTop {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+}
+
+.modeIconTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--cd-radius-xs);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-sunken);
+  color: var(--cd-color-text-muted);
+}
+
+.modeKeycapActive .modeIconTile {
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 38%, var(--cd-facet-border));
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 75%, var(--cd-panel-surface-raised));
+  color: var(--cd-color-accent-strong);
+}
+
+.modeTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-bold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modeCheck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent-strong);
+  color: var(--cd-color-text-on-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cd-color-accent-strong) 40%, transparent);
+}
+
+.modeSub {
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 去套娃焦点面板（第三方 / 本机终端） */
+.focusPane {
+  display: grid;
+  gap: var(--cd-space-3);
+  padding-top: var(--cd-space-1);
+  min-width: 0;
+}
+
+.tpChipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cd-space-1-5);
+}
+
+.tpChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-sm);
+  cursor: pointer;
+  transition:
+    transform var(--cd-duration-press) var(--cd-ease-out),
+    border-color var(--cd-duration-fast) var(--cd-ease),
+    background var(--cd-duration-fast) var(--cd-ease),
+    box-shadow var(--cd-duration-fast) var(--cd-ease);
+}
+
+.tpChip:hover {
+  transform: translateY(-1px);
+  background: var(--cd-panel-surface-raised);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, var(--cd-facet-border));
+  box-shadow: var(--cd-prism-keycap-shadow);
+}
+
+.tpChip:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
+.tpChipActive,
+.tpChipActive:hover {
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 54%, var(--cd-facet-border));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--cd-color-accent-soft) 72%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-panel-surface-raised) 100%
+  );
+  box-shadow: var(--cd-prism-keycap-shadow), var(--cd-prism-glow);
+}
+
+.tpProviderName {
+  font-weight: var(--cd-font-weight-medium);
+}
+
+.tpProviderCount {
+  font-family: var(--cd-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-muted);
+}
+
+.tpScopedWell {
+  display: grid;
+  gap: var(--cd-space-3);
+  padding: var(--cd-space-3);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+  min-width: 0;
+}
+
+.tpScopedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+  min-width: 0;
+}
+
+.tpScopedTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+}
+
+.tpEmptyWell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+}
+
+.tpFooterLink {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* 本机终端光学切面卡 */
+.localCard {
+  display: grid;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-lg);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
+  min-width: 0;
+}
+
+.localHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+}
+
+.localTitleLine {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+}
+
+.localIconTile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-sunken);
+  color: var(--cd-color-text-muted);
+}
+
+.localTitle {
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-bold);
+  color: var(--cd-color-text);
+}
+
+.sub {
+  margin: 0;
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
+  line-height: 1.5;
+}
+
+/* 玻璃菜单（「⋯」操作浮层） */
+.menuAnchor {
+  position: relative;
+}
+
+.glassMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: var(--cd-z-tooltip);
+  min-width: 164px;
+  display: grid;
+  gap: 2px;
+  padding: var(--cd-space-1);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-glass-bg);
+  backdrop-filter: var(--cd-prism-glass-blur);
+  -webkit-backdrop-filter: var(--cd-prism-glass-blur);
+  box-shadow: var(--cd-shadow-popover);
+}
+
+.glassMenuItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 0;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.glassMenuItem:hover:not(:disabled) {
+  background: var(--cd-control-hover-bg);
+}
+
+.glassMenuItem:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 自定义聊天背景图兼容 */
+:global(html[data-chat-bg]) .hero,
+:global(html[data-chat-bg]) .modeKeycap,
+:global(html[data-chat-bg]) .tpChip,
+:global(html[data-chat-bg]) .localCard {
+  background: var(--cd-overlay-surface);
+  border-color: var(--cd-panel-border);
+}
+
+:global(html[data-chat-bg]) .modeWell,
+:global(html[data-chat-bg]) .tpScopedWell,
+:global(html[data-chat-bg]) .tpEmptyWell {
+  background: var(--cd-panel-surface-sunken);
+  border-color: var(--cd-panel-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modeWell::before,
+  .modeKeycap,
+  .tpChip {
+    transition: none;
+  }
+  .modeKeycap:hover,
+  .modeKeycap:active,
+  .tpChip:hover {
+    transform: none;
+  }
+}

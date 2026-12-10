@@ -291,6 +291,7 @@ func (c *IdentityQuotaCache) Refresh(fp *string, load func() (FetchOutcome, erro
 			onCh = c.onChange
 			res = RefreshResult{State: "ok"}
 		case "transient":
+			c.lastAttemptAt = 0
 			if c.value != nil {
 				c.stale = true
 			}
@@ -300,6 +301,7 @@ func (c *IdentityQuotaCache) Refresh(fp *string, load func() (FetchOutcome, erro
 			c.value = nil
 			c.stale = false
 			c.identity = nil
+			c.lastAttemptAt = 0
 			needChange = true
 			onCh = c.onChange
 			res = RefreshResult{State: "auth", Reason: out.Reason}

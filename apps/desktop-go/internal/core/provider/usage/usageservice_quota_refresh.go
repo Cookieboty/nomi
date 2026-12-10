@@ -466,17 +466,38 @@ func (s *UsageService) refreshGrok(active bool) *ToolRefresh {
 	if !active {
 		return s.inactiveRefresh("grok", s.auth.DetectPassive("grok").Mode)
 	}
-	gx := s.detectFull("grok")
-	if gx != nil && gx.Mode == "subscription" {
-		if s.fresh(s.grokReading()) {
-			return &ToolRefresh{State: "fresh-local"}
-		}
-		r, _ := s.grokCache.Refresh(strOrNil(s.currentGrokFp()), s.grokFetcher.Fetch)
-		return s.mapRefresh(r, s.grokCache)
-	} else if gx != nil {
+	home := Homedir()
+	if s.d.Home != nil && *s.d.Home != "" {
+		home = *s.d.Home
+	}
+	env := s.d.Env
+	if s.d.OfficialAccount != nil {
+		env = s.accountEnv("grok", false)
+	}
+	if env == nil {
+		env = ProcessEnv()
+	}
+	if GrokAuthFromConfig(home, env) == AuthAPI {
 		return &ToolRefresh{State: "skipped", Reason: "not-subscription"}
 	}
-	return nil
+	fp := s.currentGrokFp()
+	if fp == "" && !HasGrokLocalPresence(home, env) && s.grokReading() == nil && s.auth.DetectPassive("grok").Mode != AuthSubscription {
+		return &ToolRefresh{State: "skipped", Reason: "not-subscription"}
+	}
+	if s.fresh(s.grokReading()) {
+		return &ToolRefresh{State: "fresh-local"}
+	}
+	r, _ := s.grokCache.Refresh(strOrNil(fp), s.grokFetcher.Fetch)
+	if r.State == "auth" {
+		s.grokCache.Clear()
+		s.auth.ForgetKnown("grok")
+		s.saveQuota()
+		return &ToolRefresh{State: "auth", Reason: r.Reason}
+	}
+	if r.State == "ok" {
+		s.auth.Invalidate("grok")
+	}
+	return s.mapRefresh(r, s.grokCache)
 }
 
 func (s *UsageService) refreshAntigravity(active bool) *ToolRefresh {

@@ -37,6 +37,8 @@ type AcpDriverOptions struct {
 	SessionNotifyMethod func(method string) bool
 	// ExtractToolName：可选，从 tool_call / tool_call_update 的扩展元数据提取真实工具名。
 	ExtractToolName func(u *util.Obj) string
+	// SessionMeta：ACP session/new 与 session/load 默认附带的 _meta（如 Grok 的 autoMode / yoloMode）。
+	SessionMeta Json
 }
 
 type acpTurn struct {
@@ -551,7 +553,13 @@ func acpClientCaps(caps Json, disableElicitation bool) Json {
 	return next
 }
 
-func (d *AcpDriver) withSessionDirs(params *util.Obj, extraDirs []string) *util.Obj {
+func (d *AcpDriver) withSessionParams(params *util.Obj, extraDirs []string, meta Json) *util.Obj {
+	if meta == nil {
+		meta = d.o.SessionMeta
+	}
+	if meta != nil && len(meta.Keys()) > 0 {
+		params.Set("_meta", meta.Clone())
+	}
 	if len(extraDirs) == 0 {
 		return params
 	}
@@ -650,7 +658,7 @@ func (d *AcpDriver) LoadSession(sessionID, cwd string, mcp any, extraDirs []stri
 		if mcp == nil {
 			mcp = []any{}
 		}
-		r, err := d.Conn.Request("session/load", d.withSessionDirs(O("sessionId", sessionID, "cwd", cwd, "mcpServers", mcp), extraDirs), sigOpts(signal)).Wait()
+		r, err := d.Conn.Request("session/load", d.withSessionParams(O("sessionId", sessionID, "cwd", cwd, "mcpServers", mcp), extraDirs, nil), sigOpts(signal)).Wait()
 		if err != nil {
 			return nil, err
 		}
@@ -673,7 +681,7 @@ func (d *AcpDriver) ResumeSession(sessionID, cwd string, mcp any, extraDirs []st
 		if mcp == nil {
 			mcp = []any{}
 		}
-		r, err := d.Conn.Request("session/resume", d.withSessionDirs(O("sessionId", sessionID, "cwd", cwd, "mcpServers", mcp), extraDirs), sigOpts(signal)).Wait()
+		r, err := d.Conn.Request("session/resume", d.withSessionParams(O("sessionId", sessionID, "cwd", cwd, "mcpServers", mcp), extraDirs, nil), sigOpts(signal)).Wait()
 		if err != nil {
 			return nil, err
 		}
@@ -741,7 +749,7 @@ func (d *AcpDriver) NewSession(cwd string, mcp any, extraDirs []string, signal *
 		if mcp == nil {
 			mcp = []any{}
 		}
-		r, err := d.Conn.Request("session/new", d.withSessionDirs(O("cwd", cwd, "mcpServers", mcp), extraDirs), sigOpts(signal)).Wait()
+		r, err := d.Conn.Request("session/new", d.withSessionParams(O("cwd", cwd, "mcpServers", mcp), extraDirs, nil), sigOpts(signal)).Wait()
 		if err != nil {
 			return nil, err
 		}
@@ -775,7 +783,7 @@ func (d *AcpDriver) Start(o clisdk.StartOptions) *util.Future[StartResult] {
 		var resumeErrs []string
 		if hadResume && d.supportsLoadSession() {
 			resumeID := *o.ResumeID
-			r, err := d.Conn.Request("session/load", d.withSessionDirs(O("sessionId", resumeID, "cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories), opts).Wait()
+			r, err := d.Conn.Request("session/load", d.withSessionParams(O("sessionId", resumeID, "cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories, o.SessionMeta), opts).Wait()
 			if err == nil {
 				if ret := parseReturnedSessionID(r); ret != "" && ret != resumeID {
 					resumeErrs = append(resumeErrs, "session/load returned mismatched sessionId")
@@ -793,7 +801,7 @@ func (d *AcpDriver) Start(o clisdk.StartOptions) *util.Future[StartResult] {
 		}
 		if sid == "" && hadResume && d.SupportsResumeSession() {
 			resumeID := *o.ResumeID
-			r, err := d.Conn.Request("session/resume", d.withSessionDirs(O("sessionId", resumeID, "cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories), opts).Wait()
+			r, err := d.Conn.Request("session/resume", d.withSessionParams(O("sessionId", resumeID, "cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories, o.SessionMeta), opts).Wait()
 			// 与 ResumeSession 一致：返回的 sessionId 不同视为续接失败
 			if err == nil {
 				if ret := parseReturnedSessionID(r); ret != "" && ret != resumeID {
@@ -811,7 +819,7 @@ func (d *AcpDriver) Start(o clisdk.StartOptions) *util.Future[StartResult] {
 			}
 		}
 		if sid == "" {
-			r, err := d.Conn.Request("session/new", d.withSessionDirs(O("cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories), opts).Wait()
+			r, err := d.Conn.Request("session/new", d.withSessionParams(O("cwd", o.Cwd, "mcpServers", mcp), o.AdditionalDirectories, o.SessionMeta), opts).Wait()
 			if err != nil {
 				return nil, err
 			}

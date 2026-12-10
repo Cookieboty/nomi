@@ -5,12 +5,11 @@
  */
 import React from 'react';
 
-import styles from './index.module.css';
 import { MobileCpSettings } from './MobileCpSettings';
 
 export const ExperimentalSection: React.FC = () => (
-  <div className={styles.groups} data-testid="settings-experimental">
-    <div className={styles.groups} data-testid="settings-phone">
+  <div data-testid="settings-experimental">
+    <div data-testid="settings-phone">
       <MobileCpSettings />
     </div>
   </div>

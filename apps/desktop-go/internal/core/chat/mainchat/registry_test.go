@@ -173,7 +173,7 @@ func TestCrossBackendSwitchResetsStalePermissionMode(t *testing.T) {
 			}, nil
 		})
 	}
-	registerModeStub("grok", "auto", []string{"deny", "ask", "acceptEdits", "auto", "bypass"})
+	registerModeStub("grok", "auto", []string{"deny", "ask", "auto", "bypass"})
 	registerModeStub("gemini", "acceptEdits", []string{"deny", "ask", "acceptEdits", "bypass"})
 
 	// 1. Adopt grok starts with default "auto", then explicitly set "ask".
@@ -307,6 +307,19 @@ func TestStateRefreshesStalePermissionModesFromLookup(t *testing.T) {
 	}
 	if !slices.Equal(stAfter.Capabilities.PermissionModes, wantModes) {
 		t.Fatalf("with lookup = %v, want %v", stAfter.Capabilities.PermissionModes, wantModes)
+	}
+	r.SetSteerLookup(func(backend string) (bool, bool) {
+		if backend == "claude" {
+			return true, true
+		}
+		return false, false
+	})
+	stSteer, err := r.State("c-stale-caps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stSteer.Capabilities.Steer {
+		t.Fatal("expected SetSteerLookup to refresh Capabilities.Steer=true in State")
 	}
 }
 

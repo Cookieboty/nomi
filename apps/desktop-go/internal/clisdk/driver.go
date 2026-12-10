@@ -20,6 +20,8 @@ type StartOptions struct {
 	// AdditionalDirectories：工作目录之外也能读写的目录（项目的其余文件夹，绝对路径）。
 	// ACP：agent 声明了 sessionCapabilities.additionalDirectories 才发；不支持的驱动忽略
 	AdditionalDirectories []string
+	// SessionMeta：ACP session/new 与 session/load 附带的 _meta（如 Grok 的 autoMode / yoloMode）。
+	SessionMeta *util.Obj
 }
 
 // TurnInput：一轮的输入。

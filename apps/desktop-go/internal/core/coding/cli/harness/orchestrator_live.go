@@ -224,9 +224,10 @@ type modeChangeReq struct {
 	mode       string
 	launchMode string
 	claudeLive *claudeLiveSession
-	acpLive    *acpLiveSession
-	change     *modeChange
-	modeNow    any
+	acpLive         *acpLiveSession
+	change          *modeChange
+	modeNow         any
+	relaunchForMeta bool
 }
 
 type modeChangeActions struct {

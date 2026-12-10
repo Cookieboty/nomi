@@ -35,13 +35,14 @@
   overflow: auto;
 }
 .card {
-  border: 1px solid var(--cd-color-border);
-  border-radius: var(--cd-radius-md);
-  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-lg);
+  padding: var(--cd-space-3) var(--cd-space-4);
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-2);
   background: var(--cd-panel-surface);
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 .cardHead {
   display: flex;
@@ -57,20 +58,23 @@
 }
 .presets {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: var(--cd-space-2);
 }
 .bar {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--cd-color-surface-sunken);
+  height: 8px;
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .bar > i {
   display: block;
   height: 100%;
-  background: var(--cd-color-accent);
-  transition: width 0.2s;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
+  box-shadow: var(--cd-prism-glow);
+  transition: width var(--cd-duration-fast) var(--cd-ease);
 }
 .dot {
   width: 10px;
@@ -97,7 +101,13 @@
   display: flex;
   gap: var(--cd-space-2);
   align-items: center;
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   font-size: var(--cd-font-size-sm);
+  cursor: pointer;
 }
 
 /* 工具栏：左边说明可换行，右边按钮组不换行 */
@@ -127,4 +137,34 @@
   font-size: var(--cd-font-size-md);
   font-weight: var(--cd-font-weight-bold);
   color: var(--cd-color-text);
+}
+
+.runtimeWell,
+.ollamaWell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+}
+
+.ollamaRow {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
+  font-size: var(--cd-font-size-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar > i {
+    transition: none;
+  }
 }

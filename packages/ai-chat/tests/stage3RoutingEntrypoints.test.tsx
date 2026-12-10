@@ -383,4 +383,101 @@ describe('阶段三：日常高频入口联动', () => {
     );
     await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
   });
+
+  it('6. 多家第三方供应商且未配默认第三方模型时，点「第三方」打开选择器而不静默盲选第一家', async () => {
+    const tab: HarnessTabMeta = {
+      id: 'tab-claude-multi',
+      title: 'Claude',
+      backend: 'claude',
+      cwd: '/w',
+      cliSessionId: null,
+      status: 'idle',
+      unread: 0,
+      createdAt: 0,
+      updatedAt: 0,
+      source: 'official',
+    };
+    const multiGateway = {
+      status: { state: 'running', port: 6129, url: 'http://127.0.0.1:6129' },
+      providers: [
+        {
+          id: 'amux',
+          name: 'Amux AI',
+          enabled: true,
+          urls: { chat: 'https://amux.example.com' },
+          keys: [],
+          models: [{ id: 'gpt-5', enabled: true, toolCalling: true }],
+          source: 'user',
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        {
+          id: 'deep',
+          name: 'DeepSeek',
+          enabled: true,
+          urls: { chat: 'https://api.deepseek.com' },
+          keys: [],
+          models: [{ id: 'deepseek-chat', enabled: true, toolCalling: true }],
+          source: 'user',
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+      clients: { claude: { models: {}, newTabSource: 'official' } },
+      allowedPrivateHosts: [],
+      port: 6129,
+    } as unknown as GatewayState;
+    const catalog: BackendModelCatalog = {
+      backend: 'claude',
+      defaultModel: { id: 'default', label: 'Opus 4.6', reasoning: true, efforts: ['low', 'high'] },
+      models: [{ id: 'opus', label: 'Opus 4.6', reasoning: true, efforts: ['low', 'high'] }],
+    };
+    const fake = installFakeApi({
+      'harness.modelCatalog': () => catalog,
+      'gateway.state': () => multiGateway,
+      'cli.launcherGet': () => ({
+        claude: { enabled: false, command: '', accountSource: 'nomi', hasLocalLogin: true },
+      }),
+      'delegate.settings': () => ({
+        enabled: true,
+        defaults: {},
+        installed: ['claude'],
+        presets: [],
+        routes: {},
+      }),
+      'harness.tabSource': () => ({
+        ...tab,
+        source: 'thirdParty',
+        modelOverride: 'deep/deepseek-chat',
+      }),
+      'cliAccount.list': () => [
+        {
+          id: 'acct-1',
+          kind: 'claude',
+          label: 'Work Pro',
+          loggedIn: true,
+          identity: null,
+          active: true,
+          inUse: 0,
+          createdAt: 0,
+        },
+      ],
+    });
+
+    const r = render(<ModelControls tab={tab} />);
+    fireEvent.click(await r.findByTestId('model-chip'));
+    const thirdBtn = await r.findByTestId('model-source-thirdParty');
+    fireEvent.click(thirdBtn);
+
+    // 不得静默发 harness.tabSource，应展示供应商标签页与模型列表由用户显式选择
+    expect(fake.inputs('harness.tabSource')).toHaveLength(0);
+    fireEvent.click(await r.findByTestId('model-picker-tab-deep'));
+    fireEvent.click(await r.findByTestId('model-deep/deepseek-chat'));
+    await waitFor(() =>
+      expect(fake.calls).toContainEqual([
+        'harness.tabSource',
+        { id: 'tab-claude-multi', source: 'thirdParty', model: 'deep/deepseek-chat' },
+      ]),
+    );
+  });
 });

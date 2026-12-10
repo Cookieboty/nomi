@@ -3,7 +3,8 @@
  * 权限 = 工作区文件操作免确认、命令自动审核；委派 = Nomi 把任务交给哪个 agent；
  * 工具权限 = 授权文件夹、各工具的确认策略、仅本地模型、活动日志（原「隐私与权限 → 桌面权限」）。
  */
-import { Button, SettingRow, SettingsGroup, t } from '@nomi-ai/ui';
+import { Badge, Button, Icon, SettingRow, SettingsGroup, t } from '@nomi-ai/ui';
+import { IconChevronRight as ChevronRight, IconRoute as RouteIcon } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import { delegateClient } from '../../services/delegateClient';
@@ -52,9 +53,27 @@ export const NomiSection: React.FC<{
             title={t('ui.chat-settings.handoff')}
             description={t('ui.chat-settings.nomi-can-hand-specific-coding-writing-review-and')}
             data-testid="nomi-handoff-summary"
+            actions={
+              delegateEnabled !== null && (
+                <Badge tone={delegateEnabled ? 'success' : 'neutral'}>
+                  {t(delegateEnabled ? 'ui.providers-schedule.on' : 'ui.providers-schedule.off')}
+                </Badge>
+              )
+            }
           >
             <SettingRow
-              title={t('ui.chat-settings.let-nomi-hand-off-tasks-to-coding-assistants')}
+              title={
+                <span className={styles.rowTitleLine}>
+                  <span
+                    className={styles.rowIconTile}
+                    data-tone={delegateEnabled ? 'accent' : undefined}
+                    aria-hidden="true"
+                  >
+                    <Icon icon={RouteIcon} size={13} />
+                  </span>
+                  {t('ui.chat-settings.let-nomi-hand-off-tasks-to-coding-assistants')}
+                </span>
+              }
               description={t(
                 delegateEnabled === false
                   ? 'ui.chat-settings.nomi-handoff-status-off'
@@ -69,6 +88,7 @@ export const NomiSection: React.FC<{
                 onClick={onOpenRouting}
               >
                 {t('ui.chat-settings.nomi-open-routing')}
+                <Icon icon={ChevronRight} size={13} />
               </Button>
             </SettingRow>
           </SettingsGroup>

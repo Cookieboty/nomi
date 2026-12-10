@@ -146,6 +146,24 @@ func TestLegacyCheckpointInheritsStreamRequestBudgetOnReattach(t *testing.T) {
 	}
 }
 
+func TestLegacyCheckpointInheritsSteerCapabilityOnReattach(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Steer = false
+	c := testSession(t, f, nil)
+	restored, err := RestoreCheckpoint(c.Checkpoint())
+	expectErrIs(t, err, nil)
+	if restored.State().Capabilities.Steer {
+		t.Fatal("expected seed checkpoint Steer=false")
+	}
+
+	upgraded := newFakeRuntime("fake")
+	upgraded.caps.Steer = true
+	expectErrIs(t, restored.Reattach(sessionTarget(upgraded, "claude")), nil)
+	if !restored.State().Capabilities.Steer {
+		t.Fatal("expected Reattach with steerable runtime to refresh Capabilities.Steer=true")
+	}
+}
+
 func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *testing.T) {
 	f := newFakeRuntime("fake")
 	f.caps.Attachments = true

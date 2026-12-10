@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,33 +21,79 @@ import (
 
 var GrokBillingArgs = []string{"agent", "stdio"}
 
-const GrokBillingTimeoutMs = 15_000
+const GrokBillingTimeoutMs = 30_000
 
 func grokDateMs(v any) (float64, bool) {
-	s, ok := v.(string)
-	if !ok || util.JSTrim(s) == "" {
-		return 0, false
+	switch x := v.(type) {
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) || x <= 0 {
+			return 0, false
+		}
+		if x < 1e11 {
+			return x * 1000, true
+		}
+		return x, true
+	case string:
+		if util.JSTrim(x) == "" {
+			return 0, false
+		}
+		n, ok := reminders.DateParse(x)
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
 	}
-	n, ok := reminders.DateParse(s)
-	if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
-		return 0, false
+	return 0, false
+}
+
+func firstNonEmptyStr(vals ...any) string {
+	for _, v := range vals {
+		if s, ok := v.(string); ok {
+			if t := util.JSTrim(s); t != "" {
+				return t
+			}
+		}
 	}
-	return n, true
+	return ""
 }
 
 // ParseGrokBilling = parseGrokBilling（nil = null）。
 func ParseGrokBilling(raw any, now float64) *QuotaReading {
 	root := recObj(raw)
-	var config, period *util.Obj
-	if root != nil {
-		config = recObj(root.Get("config"))
+	if root == nil {
+		return nil
 	}
-	if config != nil {
-		period = recObj(config.Get("currentPeriod"))
+	config := recObj(root.Get("config"))
+	if config == nil && (root.Get("currentPeriod") != nil || root.Get("current_period") != nil || root.Get("creditUsagePercent") != nil || root.Get("credit_usage_percent") != nil || root.Get("billingPeriodStart") != nil) {
+		config = root
+	}
+	if config == nil {
+		return nil
+	}
+	period := recObj(config.Get("currentPeriod"))
+	if period == nil {
+		period = recObj(config.Get("current_period"))
+	}
+	var ps, pe, pt any
+	if period != nil {
+		ps, pe, pt = period.Get("start"), period.Get("end"), period.Get("type")
+	} else {
+		ps, pe = config.Get("billingPeriodStart"), config.Get("billingPeriodEnd")
+	}
+	start, ok1 := grokDateMs(ps)
+	end, ok2 := grokDateMs(pe)
+	if !ok1 || !ok2 || end <= start {
+		return nil
+	}
+	rawUsed := config.Get("creditUsagePercent")
+	if rawUsed == nil {
+		rawUsed = config.Get("credit_usage_percent")
 	}
 	used := math.NaN()
-	if config != nil {
-		switch u := config.Get("creditUsagePercent").(type) {
+	if rawUsed == nil {
+		used = 0
+	} else {
+		switch u := rawUsed.(type) {
 		case float64:
 			used = u
 		case string:
@@ -59,27 +106,18 @@ func ParseGrokBilling(raw any, now float64) *QuotaReading {
 		return nil
 	}
 	usedPercent := math.Min(100, used)
-	var ps, pe, pt any
-	if period != nil {
-		ps, pe, pt = period.Get("start"), period.Get("end"), period.Get("type")
-	}
-	start, ok1 := grokDateMs(ps)
-	end, ok2 := grokDateMs(pe)
-	if !ok1 || !ok2 || end <= start {
-		return nil
-	}
 	typ, _ := pt.(string)
 	id := typ
 	if id == "" {
 		id = "current-period"
 	}
 	wm := math.Max(1, jsRound((end-start)/60_000))
-	tier := ""
-	if root != nil {
-		if s, ok := root.Get("subscription_tier").(string); ok {
-			tier = util.JSTrim(s)
-		}
-	}
+	tier := firstNonEmptyStr(
+		root.Get("subscription_tier"),
+		root.Get("subscriptionTier"),
+		config.Get("subscription_tier"),
+		config.Get("subscriptionTier"),
+	)
 	return &QuotaReading{
 		Windows:   []QuotaWindow{{ID: id, UsedPercent: usedPercent, WindowMinutes: f64p(wm), ResetAt: f64p(end)}},
 		UpdatedAt: now, Origin: "grok-acp", Plan: tier,
@@ -89,6 +127,7 @@ func ParseGrokBilling(raw any, now float64) *QuotaReading {
 // GrokBillingDeps = GrokBillingDeps（零值字段 = 默认）。
 type GrokBillingDeps struct {
 	ResolveBin func() (string, bool)
+	Invocation CliInvocation
 	SpawnFn    func(file string, args []string, o nodeproc.Options) *nodeproc.Child
 	Env        func() *util.Obj
 	TmpRoot    string
@@ -146,10 +185,24 @@ func parseGrokBillingError(e any) *grokBillingError {
 }
 
 type grokBillingResult struct {
-	raw      any
-	hasRaw   bool
-	err      *grokBillingError
-	timedOut bool
+	raw        any
+	hasRaw     bool
+	err        *grokBillingError
+	timedOut   bool
+	authFailed bool
+}
+
+func isGrokBillingAuthError(e *grokBillingError) bool {
+	if e == nil {
+		return false
+	}
+	if e.Code == "-32000" {
+		return true
+	}
+	msg := strings.ToLower(e.Message)
+	return strings.Contains(msg, "authentication required") ||
+		strings.Contains(msg, "not authenticated") ||
+		strings.Contains(msg, "auth token is invalid")
 }
 
 func (g *GrokBillingFetcher) fetch() (out FetchOutcome, retErr error) {
@@ -160,6 +213,14 @@ func (g *GrokBillingFetcher) fetch() (out FetchOutcome, retErr error) {
 		return FetchOutcome{Kind: "transient", Reason: "unsupported"}, nil
 	}
 	bin := resolveBinSafe(g.d.ResolveBin, DefaultGrokBin)
+	args := GrokBillingArgs
+	if g.d.Invocation != nil {
+		var invErr error
+		bin, args, invErr = g.d.Invocation("grok", bin, args)
+		if invErr != nil {
+			return FetchOutcome{Kind: "transient", Reason: "not-installed"}, nil
+		}
+	}
 	if bin == "" {
 		return FetchOutcome{Kind: "transient", Reason: "not-installed"}, nil
 	}
@@ -184,7 +245,7 @@ func (g *GrokBillingFetcher) fetch() (out FetchOutcome, retErr error) {
 	if platform == "" {
 		platform = Platform()
 	}
-	launch := ResolveCliLaunch(bin, GrokBillingArgs, env, platform, UnwrapCmdDeps{})
+	launch := ResolveCliLaunch(bin, args, env, platform, UnwrapCmdDeps{})
 	if launch == nil {
 		_ = nodefs.RmForce(dir)
 		return FetchOutcome{Kind: "transient", Reason: "spawn-failed"}, nil
@@ -282,6 +343,11 @@ func (g *GrokBillingFetcher) fetch() (out FetchOutcome, retErr error) {
 					}
 				}
 				if hasID && id == 1 && util.Truthy(m.Get("result")) {
+					resVal := m.Get("result")
+					if authPayload(resVal) != nil && ParseGrokAuthStatus(util.Stringify(resVal)) != AuthSubscription {
+						finish(grokBillingResult{authFailed: true})
+						return
+					}
 					mu.Lock()
 					shouldSend := !billingSent && !settled
 					if shouldSend {
@@ -349,6 +415,9 @@ func (g *GrokBillingFetcher) fetch() (out FetchOutcome, retErr error) {
 	result := <-resCh
 	if result.timedOut {
 		return FetchOutcome{Kind: "transient", Reason: "timeout"}, nil
+	}
+	if result.authFailed || isGrokBillingAuthError(result.err) {
+		return FetchOutcome{Kind: "auth", Reason: "not-signed-in"}, nil
 	}
 	if result.err != nil {
 		if result.err.Code == "-32601" {

@@ -64,7 +64,6 @@
   "ui.usage-tools.daily-budget": "每日预算",
   "ui.usage-tools.day-window": "{0} 天窗口",
   "ui.usage-tools.delete-this-row": "删除这一行",
-  "ui.usage-tools.details": "明细",
   "ui.usage-tools.details-time-range": "明细时间范围",
   "ui.usage-tools.detected-local-tools": "已检测到本机工具：{0}。",
   "ui.usage-tools.diagnostic-trace-id-matches-a-file-in-the": "诊断追踪 id：对应日志文件夹 gateway/trace 里的文件",

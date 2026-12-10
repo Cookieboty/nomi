@@ -16,7 +16,7 @@ import (
 
 var GrokAgentArgs = []string{"agent", "stdio"}
 
-const GrokAuthTimeoutMs = 6_000
+const GrokAuthTimeoutMs = 20_000
 
 func authPayload(v any) *util.Obj {
 	o, ok := v.(*util.Obj)
@@ -329,7 +329,7 @@ func readGrokProbe(d GrokAuthReaderDeps, withIdentity bool) GrokAccountProbe {
 						finish(snap)
 						return
 					}
-					bt := time.AfterFunc(1200*time.Millisecond, func() {
+					bt := time.AfterFunc(2500*time.Millisecond, func() {
 						mu.Lock()
 						if settled {
 							mu.Unlock()

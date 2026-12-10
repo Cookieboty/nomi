@@ -275,3 +275,12 @@ jobs:
       - name: publish
         if: github.event_name == 'push' || inputs.publish
         run: gh release edit "$TAG" --draft=false --latest
+
+  # GITHUB_TOKEN 发布 Release 不会触发 release.published 的工作流，直接调用移动端流程。
+  mobile-release:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish) }}
+    needs: release-draft
+    permissions: { contents: write }
+    uses: ./.github/workflows/mobile.yml
+    with:
+      attach_release: true

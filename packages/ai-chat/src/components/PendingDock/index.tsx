@@ -177,7 +177,7 @@ export const PendingDock = memo(function PendingDock({
                     : t('ui.usage-tools.queued')}
                 </span>
               )}
-              {first && (
+              {first && (first.thumb || !first.data.startsWith('conversation-attachment:')) && (
                 <span className={styles.images} data-testid="pending-images">
                   <img
                     src={first.thumb || `data:${first.mime};base64,${first.data}`}

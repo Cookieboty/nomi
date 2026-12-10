@@ -772,6 +772,33 @@ describe('托管主对话插入（#502）', () => {
     expect(s.fake.inputs('conversations.runtimeSteer')).toEqual([]);
   });
 
+  it('初始 runtimeState 尚未生成 token 时仍挂上 steer，并在投递时取最新 token 完成插话', async () => {
+    let calls = 0;
+    const s = runningSetup((input) => {
+      const id = (input as { id?: string })?.id;
+      calls += 1;
+      return calls === 1
+        ? { id, backend: 'codex', capabilities: { steer: true } }
+        : { id, backend: 'codex', capabilities: { steer: true }, token };
+    });
+    act(() => {
+      void s.hook.result.current.sendStreamMessage('跑一个长任务');
+    });
+    const stream = await vi.waitFor(() => {
+      const st = s.activeStream.current.get('c');
+      expect(st?.steer).toBeTypeOf('function');
+      return st!;
+    });
+    let ok = false;
+    await act(async () => {
+      ok = (await stream.steer!('补充一条约束')) === true;
+    });
+    expect(ok).toBe(true);
+    expect(s.fake.inputs('conversations.runtimeSteer')).toEqual([
+      { id: 'c', token, text: '补充一条约束' },
+    ]);
+  });
+
   it('内核不受理（accepted=false）：steer 返回 false，调用方照常排队', async () => {
     const fake = installFakeApi({
       'conversations.runtimeState': (input) => ({
