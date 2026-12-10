@@ -47,7 +47,7 @@ export const InlineAccountQuota: React.FC<{ kind: string }> = ({ kind }) => {
           <AppIcon icon={Gauge} size={13} />
           <span>{t('ui.usage-tools.subscription-quota')}</span>
           {entry.plan ? (
-            <Badge tone="neutral">{entry.plan}</Badge>
+            <span className={styles.inlineQuotaPlan}>{entry.plan}</span>
           ) : isLocal ? (
             <Badge tone="neutral">{t('ui.models.runner-picker-local-label')}</Badge>
           ) : null}

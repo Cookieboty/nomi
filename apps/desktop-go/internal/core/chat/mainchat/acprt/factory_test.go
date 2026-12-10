@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 )
 
 func TestFactorySupportsAllBuiltinAcpBackendsAndSeparatesCompatKeys(t *testing.T) {
@@ -89,7 +91,7 @@ func TestFactorySupportsAllBuiltinAcpBackendsAndSeparatesCompatKeys(t *testing.T
 }
 
 func TestFactoryPermissionModesAndCompatKeys(t *testing.T) {
-	wantGrok := []string{"deny", "ask", "acceptEdits", "auto", "bypass"}
+	wantGrok := []string{"deny", "ask", "auto", "bypass"}
 	gotGrok := PermissionModes("grok")
 	if len(gotGrok) != len(wantGrok) {
 		t.Fatalf("PermissionModes(grok) = %v, want %v", gotGrok, wantGrok)
@@ -172,5 +174,23 @@ func TestToCliPermissionModeNeverFailsOpen(t *testing.T) {
 		if got := toCliPermissionMode(in); got != want {
 			t.Errorf("toCliPermissionMode(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestOfficialEnvInheritsShellProxy(t *testing.T) {
+	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		t.Setenv(k, "")
+	}
+	cli.SetShellProxy(map[string]string{"https_proxy": "http://127.0.0.1:7890"})
+	t.Cleanup(func() { cli.SetShellProxy(nil) })
+
+	env := officialEnv(Config{BackendID: "antigravity", Source: "local"})
+	got := map[string]string{}
+	for _, e := range env {
+		k, v, _ := strings.Cut(e, "=")
+		got[k] = v
+	}
+	if got["HTTPS_PROXY"] != "http://127.0.0.1:7890" || got["https_proxy"] != "http://127.0.0.1:7890" {
+		t.Fatalf("acprt officialEnv missing proxy: %v / %v", got["HTTPS_PROXY"], got["https_proxy"])
 	}
 }

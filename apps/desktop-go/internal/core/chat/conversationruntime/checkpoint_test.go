@@ -146,6 +146,24 @@ func TestLegacyCheckpointInheritsStreamRequestBudgetOnReattach(t *testing.T) {
 	}
 }
 
+func TestLegacyCheckpointInheritsSteerCapabilityOnReattach(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Steer = false
+	c := testSession(t, f, nil)
+	restored, err := RestoreCheckpoint(c.Checkpoint())
+	expectErrIs(t, err, nil)
+	if restored.State().Capabilities.Steer {
+		t.Fatal("expected seed checkpoint Steer=false")
+	}
+
+	upgraded := newFakeRuntime("fake")
+	upgraded.caps.Steer = true
+	expectErrIs(t, restored.Reattach(sessionTarget(upgraded, "claude")), nil)
+	if !restored.State().Capabilities.Steer {
+		t.Fatal("expected Reattach with steerable runtime to refresh Capabilities.Steer=true")
+	}
+}
+
 func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *testing.T) {
 	f := newFakeRuntime("fake")
 	f.caps.Attachments = true
@@ -223,5 +241,34 @@ func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *tes
 		if _, ok := got.Bindings[0].Coverage.Delivered["extra"]; ok {
 			t.Fatalf("Binding delivered map aliased caller")
 		}
+	}
+}
+
+func TestLegacyCheckpointWithoutAttachmentsBridgeValidatesSafely(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Attachments = false
+	f.caps.Bridges = &CapabilityBridges{
+		Computer: BridgeState{Status: "native"}, MCP: BridgeState{Status: "native"},
+		Persona: BridgeState{Status: "native"}, Memory: BridgeState{Status: "native"},
+		Knowledge: BridgeState{Status: "native"}, Skills: BridgeState{Status: "native"},
+		Attachments: BridgeState{Status: "unsupported"},
+	}
+	c := testSession(t, f, nil)
+	cp := c.Checkpoint()
+	// 模拟历史落盘 JSON 中尚未包含 Bridges.Attachments（零值 Status == ""）
+	cp.Selected.Capabilities.Bridges.Attachments = BridgeState{}
+	if err := ValidateCheckpoint(cp); err != nil {
+		t.Fatalf("legacy checkpoint without Attachments bridge should validate, got %v", err)
+	}
+
+	cp.Selected.Capabilities.Attachments = true
+	if err := ValidateCheckpoint(cp); err == nil {
+		t.Fatal("checkpoint claiming Attachments=true without wired Attachments bridge must still fail")
+	}
+
+	cp.Selected.Capabilities.Attachments = false
+	cp.Selected.Capabilities.Bridges.Attachments.Status = "invalid"
+	if err := ValidateCheckpoint(cp); err == nil {
+		t.Fatal("invalid non-empty Attachments bridge status must fail")
 	}
 }

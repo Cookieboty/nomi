@@ -99,6 +99,9 @@ func LoadLoginShellPath(onMerged func(added []string), opts LoadLoginShellPathOp
 		return shellReady
 	}
 	if usage.Platform() == "win32" {
+		if opts.Run == nil {
+			EnableSystemProxyFallback()
+		}
 		shellReady = util.ResolvedFuture(struct{}{})
 		return shellReady
 	}
@@ -123,7 +126,13 @@ func LoadLoginShellPath(onMerged func(added []string), opts LoadLoginShellPathOp
 		raw := ""
 		func() { defer func() { _ = recover() }(); raw = run(shell, LoginShellArgs) }()
 		value := ParseShellPath(raw)
-		SetShellProxy(ParseShellEnv(raw))
+		parsedProxy := ParseShellEnv(raw)
+		if opts.Run != nil || hasProxyURL(parsedProxy) {
+			SetShellProxy(parsedProxy)
+		} else {
+			setShellProxyNoURLOnly(parsedProxy)
+			EnableSystemProxyFallback()
+		}
 		if value == "" {
 			return
 		}

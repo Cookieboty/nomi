@@ -72,6 +72,7 @@ type Registry struct {
 	probe                  func(string) []RuntimeChoice
 	ensureFactory          func(string)
 	permModes              func(string) []string
+	steerLookup            func(string) (bool, bool)
 	bridgesLookup          func(string, string) *cr.CapabilityBridges
 	beforeTurnCapture      func(convID, turnID, cwd string)
 	liveModes              map[string][]string
@@ -178,6 +179,13 @@ func (r *Registry) SetPermissionModesLookup(fn func(backend string) []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.permModes = fn
+}
+
+// SetSteerLookup 注册纯内存的 steer 能力查询函数，用于在持久化会话尚未 Reattach 前刷新展示态的 Capabilities.Steer。
+func (r *Registry) SetSteerLookup(fn func(backend string) (bool, bool)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.steerLookup = fn
 }
 
 // SetBridgesLookup 注册纯内存的能力桥接查询函数，用于在展示态实时反映开关状态。
@@ -792,6 +800,7 @@ func (r *Registry) State(id string) (cr.SessionState, error) {
 	st := a.session.State()
 	r.mu.Lock()
 	lookup := r.permModes
+	steerLookup := r.steerLookup
 	bridgesLookup := r.bridgesLookup
 	var live []string
 	if m := r.liveModes[id]; len(m) > 0 {
@@ -815,6 +824,11 @@ func (r *Registry) State(id string) (cr.SessionState, error) {
 	} else if lookup != nil && st.Backend != "" {
 		if modes := lookup(st.Backend); len(modes) > 0 {
 			st.Capabilities.PermissionModes = append([]string(nil), modes...)
+		}
+	}
+	if steerLookup != nil && st.Backend != "" {
+		if canSteer, ok := steerLookup(st.Backend); ok {
+			st.Capabilities.Steer = canSteer
 		}
 	}
 	if bridgesLookup != nil && st.Backend != "" {

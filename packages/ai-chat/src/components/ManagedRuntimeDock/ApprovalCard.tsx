@@ -1,29 +1,19 @@
-import { t } from '@nomi-ai/ui';
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Icon, t } from '@nomi-ai/ui';
+import { IconShieldExclamation as ShieldAlert } from '@tabler/icons-react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  formatApprovalContent,
+  isPrimaryAllowOption,
+  isRejectOptionKind,
+  localizeApprovalDanger,
+  localizeApprovalOptionLabel,
+  localizeApprovalRisk,
+  sortApprovalOptions,
+} from '../../utils/approvalLabels';
 
 import styles from './index.module.css';
 import type { ApprovalDetailView } from './types';
-
-function isRejectKind(kind?: string): boolean {
-  if (!kind) return false;
-  const k = kind.toLowerCase();
-  return k.includes('reject') || k.includes('deny');
-}
-
-function fallbackOptionName(kind?: string): string {
-  switch (kind?.toLowerCase()) {
-    case 'allow_once':
-      return t('ui.usage-tools.allow-once');
-    case 'allow_always':
-      return t('ui.chat-settings.sandbox-allow-always');
-    case 'reject_once':
-      return t('ui.usage-tools.reject-once');
-    case 'reject_always':
-      return t('ui.usage-tools.reject-always');
-    default:
-      return isRejectKind(kind) ? t('ui.chat-settings.deny') : t('ui.chat-settings.allow');
-  }
-}
 
 function needsPreviewExpand(text: string): boolean {
   if (!text) return false;
@@ -39,14 +29,19 @@ const ApprovalItemRow: React.FC<{
   const [overflows, setOverflows] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const summaryText = item.summary?.trim() || '';
-  const toolText = item.tool?.trim() || '';
-  const showSummary = Boolean(summaryText && summaryText !== toolText);
-  const argsText = item.argsPreview?.trim() || '';
-  const showArgs = Boolean(argsText && argsText !== summaryText);
-  const combinedText = [showSummary ? summaryText : '', showArgs ? argsText : '']
-    .filter(Boolean)
-    .join('\n');
+  const { title, previewSummary, previewArgs } = useMemo(() => formatApprovalContent(item), [item]);
+  const riskView = useMemo(() => localizeApprovalRisk(item.risk), [item.risk]);
+  const dangerLabel = useMemo(() => localizeApprovalDanger(item.danger), [item.danger]);
+  const sortedOptions = useMemo(
+    () => (item.options && item.options.length > 0 ? sortApprovalOptions(item.options) : []),
+    [item.options],
+  );
+  const hasExplicitPrimary = sortedOptions.some(
+    (opt) => !isRejectOptionKind(opt.kind) && isPrimaryAllowOption(opt),
+  );
+  const firstAllowIdx = sortedOptions.findIndex((opt) => !isRejectOptionKind(opt.kind));
+
+  const combinedText = [previewSummary, previewArgs].filter(Boolean).join('\n');
   const heuristicLong = needsPreviewExpand(combinedText);
 
   useLayoutEffect(() => {
@@ -56,22 +51,46 @@ const ApprovalItemRow: React.FC<{
   }, [combinedText, expanded]);
 
   const canToggleExpand = expanded || overflows || heuristicLong;
+  const riskClass =
+    riskView?.tone === 'high'
+      ? styles.riskHigh
+      : riskView?.tone === 'medium'
+        ? styles.riskMedium
+        : riskView?.tone === 'low'
+          ? styles.riskLow
+          : '';
 
   return (
     <div className={styles.approvalItem} data-testid={`managed-approval-item-${item.id}`}>
       <div className={styles.approvalHead}>
-        <span className={styles.approvalTool} title={item.tool || item.id}>
-          {item.tool || item.id}
+        <span className={styles.approvalTool} title={title}>
+          {title}
         </span>
-        {item.danger && <span className={styles.badge}>{item.danger}</span>}
+        <div className={styles.approvalBadges}>
+          {riskView && (
+            <span
+              className={`${styles.badge} ${riskClass}`}
+              data-testid={`managed-approval-risk-${item.id}`}
+            >
+              {riskView.label}
+            </span>
+          )}
+          {dangerLabel && <span className={styles.badge}>{dangerLabel}</span>}
+          {canToggleExpand && (
+            <button
+              type="button"
+              className={styles.expandToggle}
+              data-testid={`managed-approval-expand-${item.id}`}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? t('ui.chat-settings.collapse-full') : t('ui.chat-settings.expand-full')}
+            </button>
+          )}
+        </div>
       </div>
-      {item.risk && (
-        <p className={styles.note}>
-          {t('ui.chat-settings.managed-approval-risk', item.risk)}
-          {item.rationale ? ` · ${item.rationale}` : ''}
-        </p>
-      )}
-      {(showSummary || showArgs) && (
+      {item.rationale && <p className={styles.note}>{item.rationale}</p>}
+      {(previewSummary || previewArgs) && (
         <div
           ref={bodyRef}
           data-testid={`managed-approval-preview-${item.id}`}
@@ -80,45 +99,41 @@ const ApprovalItemRow: React.FC<{
             expanded ? styles.approvalPreviewExpanded : styles.approvalPreviewCollapsed
           }`}
         >
-          {showSummary && <pre className={styles.approvalText}>{summaryText}</pre>}
-          {showArgs && (
+          {previewSummary && <pre className={styles.approvalText}>{previewSummary}</pre>}
+          {previewArgs && (
             <div className={styles.approvalArgsBlock}>
-              {showSummary && (
+              {previewSummary && (
                 <span className={styles.approvalArgsLabel}>
                   {t('ui.chat-settings.managed-approval-args')}
                 </span>
               )}
-              <pre className={styles.approvalText}>{argsText}</pre>
+              <pre className={styles.approvalText}>{previewArgs}</pre>
             </div>
           )}
           {!expanded && canToggleExpand && <div className={styles.approvalFade} aria-hidden />}
         </div>
       )}
       <div className={`${styles.actions} ${styles.approvalActions}`}>
-        {canToggleExpand && (
-          <button
-            type="button"
-            className={styles.expandToggle}
-            data-testid={`managed-approval-expand-${item.id}`}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded ? t('ui.chat-settings.collapse-full') : t('ui.chat-settings.expand-full')}
-          </button>
-        )}
-        {item.options && item.options.length > 0 ? (
-          item.options.map((opt) => {
-            const reject = isRejectKind(opt.kind);
+        {sortedOptions.length > 0 ? (
+          sortedOptions.map((opt, idx) => {
+            const reject = isRejectOptionKind(opt.kind);
+            const primary =
+              !reject && (hasExplicitPrimary ? isPrimaryAllowOption(opt) : idx === firstAllowIdx);
+            const btnClass = primary
+              ? styles.btnPrimary
+              : reject
+                ? styles.btn
+                : styles.btnSecondary;
             return (
               <button
                 key={opt.id}
                 type="button"
-                className={reject ? styles.btn : styles.btnPrimary}
+                className={btnClass}
                 data-testid={`managed-approval-option-${item.id}-${opt.id}`}
                 disabled={disabled}
                 onClick={() => onApprove(item.id, !reject, opt.id)}
               >
-                {opt.name?.trim() || fallbackOptionName(opt.kind)}
+                {localizeApprovalOptionLabel(opt)}
               </button>
             );
           })
@@ -157,9 +172,12 @@ export const ApprovalCard: React.FC<{
   if (!approvals.length) return null;
   return (
     <div className={styles.approvalCard} data-testid="managed-approval-card">
-      <p className={styles.sectionLabel}>
-        {t('ui.chat-settings.managed-approval-title', approvals.length)}
-      </p>
+      <div className={styles.approvalCardHeader}>
+        <Icon icon={ShieldAlert} size={15} />
+        <p className={styles.sectionLabel}>
+          {t('ui.chat-settings.managed-approval-title', approvals.length)}
+        </p>
+      </div>
       {approvals.map((item) => (
         <ApprovalItemRow key={item.id} item={item} disabled={disabled} onApprove={onApprove} />
       ))}

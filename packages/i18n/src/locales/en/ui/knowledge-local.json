@@ -16,7 +16,6 @@
   "ui.knowledge-local.authorize-read-only": "Authorize (read-only)",
   "ui.knowledge-local.authorize-read-write": "Authorize (read-write)",
   "ui.knowledge-local.authorized-folders": "Authorized folders",
-  "ui.knowledge-local.built-in-llama-cpp-local-models-plus-optional": "Built-in llama.cpp local models, plus optional Ollama.",
   "ui.knowledge-local.built-into-nomi-no-ollama-needed-the-runtime": "Built into Nomi — no Ollama needed. The runtime is fetched the first time you download a model ({0}).",
   "ui.knowledge-local.by-default-nomi-can-t-see-any-of": "By default Nomi can't see any of your files. Always denied: .ssh / .gnupg / cloud credentials / browser profiles / keychains / *.kdbx / id_rsa / .env and the like, plus the app's own data directory.",
   "ui.knowledge-local.can-t-read-file": "Can't read file: {0}",

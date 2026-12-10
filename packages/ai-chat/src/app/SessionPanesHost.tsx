@@ -126,6 +126,10 @@ export function useCurrentSessionSnapshot(): () => string | null {
   const ipcClient = useAiChatSelector(selectIpcClient);
   const viewConvoId = useAiChatSelector(selectViewConvoId);
   const tabs = useHarnessTabs();
+  // 与 useActiveSessionInfo 一致：Agents 模式下独立 CLI 标签不属于「当前会话」，
+  // 否则冷启动会把 persisted activeTab 种进面板并在 layout 里 activateTab，
+  // 和 useModeRedirect 抢模式，把渲染进程打满。
+  const { isDev } = useChatMode();
   const [storeVersion, setStoreVersion] = useState(0);
   useEffect(() => {
     const onChanged = () => setStoreVersion((v) => v + 1);
@@ -135,7 +139,7 @@ export function useCurrentSessionSnapshot(): () => string | null {
   return useCallback(() => {
     void storeVersion;
     const meta = tabs.state?.tabs.find((x) => x.id === tabs.activeTabId);
-    if (meta && meta.id !== MAIN_TAB_ID) return cliSessionKey(meta);
+    if (isDev && meta && meta.id !== MAIN_TAB_ID) return cliSessionKey(meta);
     const store = ipcClient?.conversationStore?.();
     if (store) {
       const cur = store.currentId();
@@ -143,7 +147,7 @@ export function useCurrentSessionSnapshot(): () => string | null {
       return nomiSessionKey(store.lastNomiId() ?? viewConvoId);
     }
     return nomiSessionKey(viewConvoId ?? ipcClient?.currentConversationId?.());
-  }, [ipcClient, viewConvoId, tabs, storeVersion]);
+  }, [ipcClient, viewConvoId, tabs, storeVersion, isDev]);
 }
 
 /**

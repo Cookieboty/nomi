@@ -35,6 +35,13 @@
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: -2px;
 }
+.cellHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  width: 100%;
+}
 .label {
   display: inline-flex;
   align-items: center;
@@ -42,16 +49,43 @@
   font-size: var(--cd-font-size-xs);
   color: var(--cd-color-text-muted);
 }
+.iconTile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--cd-radius-xs);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-sunken);
+  box-shadow: var(--cd-facet-highlight);
+  color: var(--cd-color-text-muted);
+}
+.cellArrow {
+  flex: none;
+  color: var(--cd-color-text-subtle);
+  opacity: 0.7;
+  transition:
+    transform var(--cd-duration-fast) var(--cd-ease),
+    opacity var(--cd-duration-fast) var(--cd-ease);
+}
+.cell:hover .cellArrow {
+  transform: translateX(2px);
+  opacity: 1;
+}
 .value {
   max-width: 100%;
-  font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-lg);
   font-weight: var(--cd-font-weight-bold);
   letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.valueMono {
+  font-family: var(--cd-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .sub {
   display: inline-flex;
@@ -93,7 +127,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cell {
+  .cell,
+  .cellArrow {
     transition: none;
+  }
+  .cell:hover .cellArrow {
+    transform: none;
   }
 }

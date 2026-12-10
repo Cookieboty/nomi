@@ -13,7 +13,6 @@ import React, {
   type ReactNode,
 } from 'react';
 
-import { startupBrandIntro } from '../components/BrandIntro/state';
 import { api, hasTransport } from '../services/api';
 import { notifyConversationsChanged, type ConversationStore } from '../services/conversationStore';
 import { splitSteerContent } from '../services/history';
@@ -159,8 +158,6 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
   const steering = useRef<SteerLedger>(new Map());
   /** 历史加载序号：切换会话时后发起的加载为准，先发起的晚到结果直接丢弃 */
   const historySeq = useRef(0);
-  /** 只按加载本身计数：新建 / 清空会话也会推进 historySeq，但不能因此让开屏的 nomi 任务永远等不到完成 */
-  const historyLoadSeq = useRef(0);
   const observeExternalRuntimeRef = useRef<((state: ManagedRuntimeState) => void) | null>(null);
 
   // 当外部提供 ClientAIClient 时，使用绑定该 client 的 IPCClient（首屏已绑定的直接复用）；
@@ -372,9 +369,7 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
 
   // 加载对话历史
   const loadChatHistory = useCallback(async () => {
-    startupBrandIntro.taskStart('nomi');
     const my = ++historySeq.current;
-    const myLoad = ++historyLoadSeq.current;
     // 切换会话：停止朗读上一个会话的回复
     stopReplySpeech();
     // 换了会话：上一个会话的错误提示不再适用（#78）
@@ -441,9 +436,6 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
     } catch (error) {
       if (my !== historySeq.current) return;
       dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
-    } finally {
-      // 最新的一次加载结束就报完成；期间若被新建 / 清空会话打断（historySeq 变了）也要报，否则开屏一直等
-      if (myLoad === historyLoadSeq.current) startupBrandIntro.taskDone('nomi');
     }
   }, []);
 

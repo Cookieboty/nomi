@@ -5,12 +5,12 @@
   gap: var(--cd-space-2);
   min-width: 0;
   min-height: 46px;
-  padding: 9px 10px;
+  padding: var(--cd-space-2);
   overflow: hidden;
-  border: 1px solid var(--cd-color-border-subtle);
-  border-radius: var(--cd-radius-lg);
-  background: var(--cd-color-surface);
-  box-shadow: var(--cd-highlight-inset);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
   color: var(--cd-color-text);
   font: inherit;
   text-align: left;
@@ -24,7 +24,7 @@
   border-radius: inherit;
   background: radial-gradient(
     180px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(var(--cd-accent-rgb), 0.09),
+    color-mix(in srgb, var(--cd-color-accent-strong) 10%, transparent),
     transparent 70%
   );
   opacity: 0;
@@ -36,8 +36,9 @@
   z-index: 2;
 }
 .choice:hover {
-  background: var(--cd-color-hover);
-  border-color: var(--cd-color-border);
+  background: var(--cd-panel-surface-raised);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 34%, var(--cd-facet-border));
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 .choice:hover::before {
   opacity: 1;
@@ -50,27 +51,20 @@
   outline-offset: 2px;
 }
 .selected {
-  --theme-sel-a: 0.095;
-  --theme-sel-b: 0.03;
-  border-color: var(--cd-color-accent);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 54%, var(--cd-facet-border));
   background: linear-gradient(
     135deg,
-    rgba(var(--cd-accent-rgb), var(--theme-sel-a)),
-    rgba(var(--cd-accent-rgb), var(--theme-sel-b))
+    color-mix(in srgb, var(--cd-color-accent-soft) 68%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-panel-surface-raised) 100%
   );
-  box-shadow:
-    0 0 0 1px rgba(var(--cd-accent-rgb), 0.24),
-    var(--cd-shadow-sm),
-    var(--cd-highlight-inset);
+  box-shadow: var(--cd-prism-keycap-shadow), var(--cd-prism-glow);
 }
 .selected:hover {
-  --theme-sel-a: 0.12;
-  --theme-sel-b: 0.045;
-  border-color: var(--cd-color-accent);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 64%, var(--cd-facet-border));
   background: linear-gradient(
     135deg,
-    rgba(var(--cd-accent-rgb), var(--theme-sel-a)),
-    rgba(var(--cd-accent-rgb), var(--theme-sel-b))
+    color-mix(in srgb, var(--cd-color-accent-soft) 80%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-panel-surface-raised) 100%
   );
 }
 .label {

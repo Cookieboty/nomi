@@ -7,7 +7,7 @@
  * - 任意账号剩余额度 ≤ 20% 时在人像按钮右上角显示低额度预警圆点；
  * - 菜单挂在 body 上（fixed）：顶栏有 overflow 裁切，原地展开会被切掉。
  */
-import { Badge, Icon, t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import {
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
@@ -28,6 +28,7 @@ import { isCliKind } from '../../services/cliSource';
 import { USAGE_SOURCE_LABEL, usageClient, type UsageQuotaEntry } from '../../services/usageClient';
 import { localOnly } from '../../utils/cliCaps';
 import { AppIcon } from '../AppIcons';
+import { ENDPOINT_COLOR } from '../EndpointIcon';
 import type { SettingsTab } from '../SettingsView/sections';
 import {
   changePct,
@@ -114,18 +115,23 @@ const QuotaCompactCard: React.FC<{
       <SourceIcon source={e.id} size={14} />
       <span className={styles.quotaCardName}>{name}</span>
       {plan ? (
-        <Badge tone="neutral">{plan}</Badge>
+        <span className={styles.planPill}>{plan}</span>
       ) : showLocalBadge ? (
-        <Badge tone="neutral" data-testid={`user-menu-quota-local-${e.id}`}>
+        <span className={styles.planPill} data-testid={`user-menu-quota-local-${e.id}`}>
           {t('ui.models.runner-picker-local-label')}
-        </Badge>
+        </span>
       ) : null}
     </>
   );
 
+  const brandStyle = isCliKind(e.id)
+    ? ({ '--quota-brand': ENDPOINT_COLOR[e.id] } as React.CSSProperties)
+    : undefined;
+
   return (
     <div
       className={styles.quotaCard}
+      style={brandStyle}
       data-collapsed={collapsible && !expanded ? 'true' : undefined}
       data-testid={`user-menu-quota-${e.id}`}
     >

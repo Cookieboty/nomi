@@ -7,7 +7,7 @@
  * （codex `-c model=...`、grok `-m ... --reasoning-effort ...`、claude `--model ... --effort ...`），
  * 不改写用户的全局 CLI 配置；每轮新进程的后端下一条消息即生效，Claude 长驻进程空闲时重启复用。
  */
-import { Icon, isImageModel, t, type PickerModel } from '@nomi-ai/ui';
+import { Icon, isNonChatModel, t, type PickerModel } from '@nomi-ai/ui';
 import { IconRefresh as RefreshCw } from '@tabler/icons-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -109,7 +109,7 @@ export const ModelControls: React.FC<{
   // 官方来源：网关里的供应商也按标签列出来，可以直接换过去（与 Nomi 的模型选择器同形）
   const switchProviders = useMemo(
     () =>
-      source !== 'thirdParty' && isCliKind(tab.backend) && gateway?.clients[tab.backend]
+      source !== 'thirdParty' && isCliKind(tab.backend) && gateway
         ? codingProviders(gateway)
         : null,
     [source, tab.backend, gateway],
@@ -133,12 +133,12 @@ export const ModelControls: React.FC<{
       .filter((p) => has.has(p.id))
       .map((p) => ({ id: p.id, name: p.name, hint: label.get(p.id) }));
   }, [catalog, source, groups, gateway]);
-  // 第三方目录来自网关：生图模型不能给 agent 用，不列
+  // 第三方目录来自网关：非文本模型（生图、生视频、音频、向量等）不能给 agent 用，不列
   const chatCatalog = useMemo(() => {
     if (!catalog || source !== 'thirdParty') return catalog;
-    const models = catalog.models.filter((m) => !isImageModel(m.id));
+    const models = catalog.models.filter((m) => !isNonChatModel(m.id));
     const defaultModel =
-      catalog.defaultModel && !isImageModel(catalog.defaultModel.id)
+      catalog.defaultModel && !isNonChatModel(catalog.defaultModel.id)
         ? catalog.defaultModel
         : thirdRef
           ? (models.find((m) => m.id === thirdRef) ?? null)

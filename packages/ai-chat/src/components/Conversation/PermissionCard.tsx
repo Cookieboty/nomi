@@ -1,32 +1,17 @@
 /** 权限请求卡片：agent 标签的审批队列和 Nomi 派出的子任务卡片共用（注明来源子代理与自动拒绝倒计时） */
 import { Icon, t } from '@nomi-ai/ui';
 import { IconShieldExclamation as ShieldAlert } from '@tabler/icons-react';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { AcpPermissionOption } from '../../services/harnessClient';
+import {
+  isPrimaryAllowOption,
+  isRejectOptionKind,
+  localizeApprovalOptionLabel,
+  sortApprovalOptions,
+} from '../../utils/approvalLabels';
 
 import styles from './index.module.css';
-
-function isRejectOption(kind?: string): boolean {
-  if (!kind) return false;
-  const k = kind.toLowerCase();
-  return k.includes('reject') || k.includes('deny');
-}
-
-function optionFallbackLabel(kind?: string): string {
-  switch (kind?.toLowerCase()) {
-    case 'allow_once':
-      return t('ui.usage-tools.allow-once');
-    case 'allow_always':
-      return t('ui.chat-settings.sandbox-allow-always');
-    case 'reject_once':
-      return t('ui.usage-tools.reject-once');
-    case 'reject_always':
-      return t('ui.usage-tools.reject-always');
-    default:
-      return isRejectOption(kind) ? t('ui.chat-settings.deny') : t('ui.chat-settings.allow');
-  }
-}
 
 function needsSummaryExpand(text: string): boolean {
   return text.length > 140 || text.split('\n').length > 3;
@@ -56,6 +41,15 @@ export const PermissionCard: React.FC<{
   const [overflows, setOverflows] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
 
+  const sortedOptions = useMemo(
+    () => (options && options.length > 0 ? sortApprovalOptions(options) : []),
+    [options],
+  );
+  const hasExplicitPrimary = sortedOptions.some(
+    (opt) => !isRejectOptionKind(opt.kind) && isPrimaryAllowOption(opt),
+  );
+  const firstAllowIdx = sortedOptions.findIndex((opt) => !isRejectOptionKind(opt.kind));
+
   useLayoutEffect(() => {
     const el = summaryRef.current;
     if (!el || expanded) return;
@@ -83,11 +77,24 @@ export const PermissionCard: React.FC<{
             {t('ui.chat-settings.subagent', agent)}
           </span>
         )}
-        {left !== null && (
-          <span className={styles.permTimer} data-testid="conv-permission-timer">
-            {t('ui.chat-settings.auto-deny-in-s', String(left))}
-          </span>
-        )}
+        <div className={styles.permHeadRight}>
+          {left !== null && (
+            <span className={styles.permTimer} data-testid="conv-permission-timer">
+              {t('ui.chat-settings.auto-deny-in-s', String(left))}
+            </span>
+          )}
+          {canExpand && (
+            <button
+              type="button"
+              className={styles.permExpandToggle}
+              data-testid="conv-permission-expand"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? t('ui.chat-settings.collapse-full') : t('ui.chat-settings.expand-full')}
+            </button>
+          )}
+        </div>
       </div>
       <div
         ref={summaryRef}
@@ -101,29 +108,25 @@ export const PermissionCard: React.FC<{
         {!expanded && canExpand && <div className={styles.permSummaryFade} aria-hidden />}
       </div>
       <div className={styles.permActions}>
-        {canExpand && (
-          <button
-            type="button"
-            className={styles.permExpandToggle}
-            data-testid="conv-permission-expand"
-            aria-expanded={expanded}
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded ? t('ui.chat-settings.collapse-full') : t('ui.chat-settings.expand-full')}
-          </button>
-        )}
-        {options && options.length > 0 ? (
-          options.map((opt) => {
-            const reject = isRejectOption(opt.kind);
+        {sortedOptions.length > 0 ? (
+          sortedOptions.map((opt, idx) => {
+            const reject = isRejectOptionKind(opt.kind);
+            const primary =
+              !reject && (hasExplicitPrimary ? isPrimaryAllowOption(opt) : idx === firstAllowIdx);
+            const btnClass = primary
+              ? styles.permAllow
+              : reject
+                ? styles.permDeny
+                : styles.permAllowSecondary;
             return (
               <button
                 key={opt.id}
                 type="button"
-                className={reject ? styles.permDeny : styles.permAllow}
+                className={btnClass}
                 data-testid={`conv-permission-option-${opt.id}`}
                 onClick={() => onReply(!reject, opt.id)}
               >
-                {opt.name?.trim() || optionFallbackLabel(opt.kind)}
+                {localizeApprovalOptionLabel(opt)}
               </button>
             );
           })

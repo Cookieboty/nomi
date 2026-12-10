@@ -13,7 +13,6 @@ import {
   newTabOptions,
   newTabPatch,
   newTabSelectValue,
-  singleCodingProvider,
   type CliKind,
 } from '../../services/cliSource';
 import { gatewayClient, gatewayClientAvailable } from '../../services/gatewayClient';
@@ -62,7 +61,7 @@ export const CliDefaultSource: React.FC<{ backend: CliKind }> = ({ backend }) =>
   };
   const name = ENDPOINT_NAME[backend];
   const tpOnly = thirdPartyOnly(backend);
-  const pickerValue = client?.models.main ?? singleCodingProvider(gateway)?.models[0]?.ref ?? null;
+  const pickerValue = client?.models.main ?? null;
   return (
     <span className={styles.defaultSource} data-testid="cli-default-source" data-backend={backend}>
       <span className={styles.defaultLabel}>{t('ui.chat-settings.new-sessions-use')}</span>

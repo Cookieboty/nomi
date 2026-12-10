@@ -5,7 +5,17 @@
  * 「桌面权限」= 文件夹授权、工具权限、云端与仅本地开关与操作记录（桌面能力面板）；
  * 「数据导出」= 把本机数据打成 zip。
  */
-import { Button, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import { Button, Icon, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import {
+  IconChartBar as BarChart2,
+  IconDatabase as Database,
+  IconDownload as Download,
+  IconFolderLock as FolderLock,
+  IconShieldCheck as ShieldCheck,
+  IconSparkles as Sparkles,
+  IconTerminal2 as Terminal,
+  IconTrash as Trash2,
+} from '@tabler/icons-react';
 import React, { useState, useSyncExternalStore } from 'react';
 
 import {
@@ -32,7 +42,14 @@ const SmartTitleRow: React.FC = () => {
   const on = useSyncExternalStore(subscribeSmartTitle, getSmartTitle, getSmartTitle);
   return (
     <SettingRow
-      title={t('ui.chat-settings.smart-chat-titles')}
+      title={
+        <span className={styles.rowTitleLine}>
+          <span className={styles.rowIconTile} data-tone="accent" aria-hidden="true">
+            <Icon icon={Sparkles} size={14} />
+          </span>
+          <span>{t('ui.chat-settings.smart-chat-titles')}</span>
+        </span>
+      }
       description={t('ui.chat-settings.smart-chat-titles-desc')}
     >
       <Switch
@@ -121,7 +138,14 @@ const ClearCurrentChatRow: React.FC = () => {
   return (
     <>
       <SettingRow
-        title={t('ui.chat-settings.clear-current-conversation')}
+        title={
+          <span className={styles.rowTitleLine}>
+            <span className={styles.rowIconTile} data-tone="warning" aria-hidden="true">
+              <Icon icon={Trash2} size={14} />
+            </span>
+            <span>{t('ui.chat-settings.clear-current-conversation')}</span>
+          </span>
+        }
         description={t('ui.knowledge-local.deletes-only-the-current-chat-s-messages-other')}
       >
         <Button
@@ -163,7 +187,14 @@ export const PrivacySection: React.FC<{
           description={t('ui.knowledge-local.nomi-doesn-t-sync-to-the-cloud-jump')}
         >
           <SettingRow
-            title={t('ui.knowledge-local.chats-and-memory')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} aria-hidden="true">
+                  <Icon icon={Database} size={14} />
+                </span>
+                <span>{t('ui.knowledge-local.chats-and-memory')}</span>
+              </span>
+            }
             description={t('ui.knowledge-local.chats-memories-and-the-knowledge-base-index-are')}
           >
             <Button size="sm" onClick={() => go('knowledge', 'memory')}>
@@ -171,7 +202,14 @@ export const PrivacySection: React.FC<{
             </Button>
           </SettingRow>
           <SettingRow
-            title={t('ui.chat-settings.outbound-protection')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} data-tone="success" aria-hidden="true">
+                  <Icon icon={ShieldCheck} size={14} />
+                </span>
+                <span>{t('ui.chat-settings.outbound-protection')}</span>
+              </span>
+            }
             description={t(
               'ui.chat-settings.keys-in-chats-files-and-command-output-become-placeholders',
             )}
@@ -182,7 +220,14 @@ export const PrivacySection: React.FC<{
           </SettingRow>
           <SmartTitleRow />
           <SettingRow
-            title={t('ui.knowledge-local.desktop-files')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} aria-hidden="true">
+                  <Icon icon={FolderLock} size={14} />
+                </span>
+                <span>{t('ui.knowledge-local.desktop-files')}</span>
+              </span>
+            }
             description={t('ui.knowledge-local.each-folder-must-be-authorized-every-action-is')}
           >
             <Button
@@ -194,7 +239,14 @@ export const PrivacySection: React.FC<{
             </Button>
           </SettingRow>
           <SettingRow
-            title={t('ui.usage-tools.usage-cost')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} aria-hidden="true">
+                  <Icon icon={BarChart2} size={14} />
+                </span>
+                <span>{t('ui.usage-tools.usage-cost')}</span>
+              </span>
+            }
             description={t('ui.usage-tools.token-usage-and-cost-statistics-stay-on-this')}
           >
             <Button size="sm" data-testid="privacy-usage" onClick={() => go('usage')}>
@@ -202,13 +254,27 @@ export const PrivacySection: React.FC<{
             </Button>
           </SettingRow>
           <SettingRow
-            title={t('ui.providers-schedule.coding-agents')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} aria-hidden="true">
+                  <Icon icon={Terminal} size={14} />
+                </span>
+                <span>{t('ui.providers-schedule.coding-agents')}</span>
+              </span>
+            }
             description={t('ui.chat-settings.coding-agent-progress-only-reads-local-logs-status')}
           />
         </SettingsGroup>
         <SettingsGroup title={t('ui.knowledge-local.export-clear')}>
           <SettingRow
-            title={t('ui.chat-settings.export-local-data')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} data-tone="accent" aria-hidden="true">
+                  <Icon icon={Download} size={14} />
+                </span>
+                <span>{t('ui.chat-settings.export-local-data')}</span>
+              </span>
+            }
             description={t('ui.knowledge-local.pack-chats-memories-schedules-and-more-into-a')}
           >
             <Button size="sm" data-testid="privacy-export" onClick={() => onTab('export')}>

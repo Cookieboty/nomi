@@ -12,7 +12,7 @@ describe('tool approval (ACP request_permission)', () => {
     e = await E2E.launch();
     try {
       await e.openGrok();
-      await e.setPermission(/^默认/);
+      await e.setPermission('manual');
     } catch (error) {
       await e.dump('approval-setup');
       throw error;
@@ -37,11 +37,11 @@ describe('tool approval (ACP request_permission)', () => {
     const card = e.panel().getByRole('alertdialog', { name: '需要确认工具权限' });
     await expect(card).toBeVisible();
     await expect(card.getByText('Execute `echo hi`')).toBeVisible();
-    await card.getByRole('button', { name: 'Allow' }).click();
+    await card.getByRole('button', { name: '允许一次', exact: true }).click();
     await expect(card).toBeHidden();
     await e.waitIdle();
     await expect(
-      e.panel().getByText('【Mock Grok】acp new nokey: [e2e:perm] 第一次：允许'),
+      e.panel().getByText(/【Mock Grok】acp (new|resumed) nokey: \[e2e:perm\] 第一次：允许/),
     ).toBeVisible();
     expect(outcomes()).toEqual(['allow-once']);
   });
@@ -50,17 +50,20 @@ describe('tool approval (ACP request_permission)', () => {
     await e.send('[e2e:perm] 第二次：拒绝');
     const card = e.panel().getByRole('alertdialog', { name: '需要确认工具权限' });
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Reject' }).click();
+    await card.getByRole('button', { name: '拒绝一次', exact: true }).click();
     await expect(card).toBeHidden();
     await e.waitIdle();
     // CLI 以 cancelled 结束整轮：不会有这一轮的回复
-    await expect(e.panel().getByText(/acp new nokey: \[e2e:perm\] 第二次/)).toHaveCount(0);
+    await expect(e.panel().getByText('已拒绝这次工具调用，这一轮已结束')).toBeVisible();
+    await expect(e.panel().getByText(/acp (new|resumed) nokey: \[e2e:perm\] 第二次/)).toHaveCount(
+      0,
+    );
     expect(outcomes()).toEqual(['allow-once', 'reject-once']);
     // 拒绝后会话仍可继续
     await e.send('拒绝之后还能接着聊');
     await e.waitIdle();
     await expect(
-      e.panel().getByText('【Mock Grok】acp new nokey: 拒绝之后还能接着聊'),
+      e.panel().getByText(/【Mock Grok】acp (new|resumed) nokey: 拒绝之后还能接着聊/),
     ).toBeVisible();
   });
 

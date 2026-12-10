@@ -3,10 +3,17 @@
  * 正式版默认关、用户打开；开发版始终记录（开关显示为开且不可关）。
  * 用量面板旧的「调试模式」并入这里。另有打开日志文件夹、导出诊断包。
  */
-import { Button, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import { Button, Icon, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import {
+  IconArchive as Archive,
+  IconBug as Bug,
+  IconFolderOpen as FolderOpen,
+} from '@tabler/icons-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { diagnosticsClient, type DiagnosticsView } from '../../services/diagnosticsClient';
+
+import styles from './index.module.css';
 
 export const DiagnosticsSettings: React.FC = () => {
   const [view, setView] = useState<DiagnosticsView | null>(null);
@@ -48,27 +55,46 @@ export const DiagnosticsSettings: React.FC = () => {
       )}
       data-testid="settings-diagnostics"
     >
-      <SettingRow
-        title={t('ui.knowledge-local.save-diagnostic-logs')}
-        description={
-          view?.forced
-            ? t('ui.knowledge-local.always-on-in-development-builds')
-            : t('ui.knowledge-local.off-by-default-when-on-conversation-content-and')
-        }
-      >
-        <Switch
-          checked={view?.enabled ?? false}
-          disabled={busy || !view || view.forced}
-          onChange={(on) =>
-            void run(async () => {
-              setView(await diagnosticsClient.set(on));
-            })
+      <div className={styles.masterWell}>
+        <SettingRow
+          title={
+            <span className={styles.rowTitleLine}>
+              <span className={styles.rowIconTile} data-tone="warning" aria-hidden="true">
+                <Icon icon={Bug} size={14} />
+              </span>
+              <span>{t('ui.knowledge-local.save-diagnostic-logs')}</span>
+            </span>
           }
-          aria-label={t('ui.knowledge-local.save-diagnostic-logs')}
-          data-testid="diagnostics-switch"
-        />
-      </SettingRow>
-      <SettingRow title={t('ui.knowledge-local.log-folder')} description={view?.dir}>
+          description={
+            view?.forced
+              ? t('ui.knowledge-local.always-on-in-development-builds')
+              : t('ui.knowledge-local.off-by-default-when-on-conversation-content-and')
+          }
+        >
+          <Switch
+            checked={view?.enabled ?? false}
+            disabled={busy || !view || view.forced}
+            onChange={(on) =>
+              void run(async () => {
+                setView(await diagnosticsClient.set(on));
+              })
+            }
+            aria-label={t('ui.knowledge-local.save-diagnostic-logs')}
+            data-testid="diagnostics-switch"
+          />
+        </SettingRow>
+      </div>
+      <SettingRow
+        title={
+          <span className={styles.rowTitleLine}>
+            <span className={styles.rowIconTile} aria-hidden="true">
+              <Icon icon={FolderOpen} size={14} />
+            </span>
+            <span>{t('ui.knowledge-local.log-folder')}</span>
+          </span>
+        }
+        description={view?.dir ? <span className={styles.monoPath}>{view.dir}</span> : undefined}
+      >
         <Button
           size="sm"
           disabled={busy}
@@ -83,7 +109,14 @@ export const DiagnosticsSettings: React.FC = () => {
         </Button>
       </SettingRow>
       <SettingRow
-        title={t('ui.knowledge-local.export-diagnostics-bundle')}
+        title={
+          <span className={styles.rowTitleLine}>
+            <span className={styles.rowIconTile} aria-hidden="true">
+              <Icon icon={Archive} size={14} />
+            </span>
+            <span>{t('ui.knowledge-local.export-diagnostics-bundle')}</span>
+          </span>
+        }
         description={t('ui.knowledge-local.packs-the-last-24-hours-of-logs-into')}
       >
         <Button

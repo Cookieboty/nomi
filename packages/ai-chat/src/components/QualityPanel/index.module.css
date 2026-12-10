@@ -104,9 +104,10 @@
   gap: var(--cd-space-1);
   height: var(--cd-control-h-sm);
   padding: 0 var(--cd-space-2) 0 var(--cd-space-3);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-full);
-  background: transparent;
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   color: var(--cd-color-text-muted);
   font: inherit;
   font-size: var(--cd-font-size-sm);
@@ -148,7 +149,10 @@
 .cellBtn:focus-visible,
 .opt:focus-visible,
 .headHint:focus-visible,
-.burstMark:focus-visible,
+.burstMark:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
 .chipText {
   max-width: 240px;
   overflow: hidden;
@@ -199,8 +203,9 @@
   height: var(--cd-control-h-xs);
   padding: 0 var(--cd-space-1) 0 var(--cd-space-2);
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-bg-subtle);
-  border: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-prism-well-bg);
+  border: 1px solid var(--cd-prism-well-border);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text);
   font-size: var(--cd-font-size-xs);
 }
@@ -259,7 +264,7 @@
   max-width: 360px;
   padding: var(--cd-space-2);
   border-radius: var(--cd-radius-lg);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   background: var(--cd-settings-card-bg);
   box-shadow: var(--cd-shadow-popover);
   color: var(--cd-color-text);
@@ -413,8 +418,9 @@
   gap: var(--cd-space-3);
   padding: var(--cd-space-3) var(--cd-space-4);
   border-radius: var(--cd-radius-lg);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   background: var(--cd-panel-surface);
+  box-shadow: var(--cd-prism-keycap-shadow);
   min-width: 0;
 }
 .tableCard {
@@ -440,7 +446,9 @@
   gap: var(--cd-space-3);
   padding: var(--cd-space-4);
   border-radius: var(--cd-radius-lg);
-  border: 1px dashed var(--cd-panel-border);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text-muted);
 }
 .tableCard .inlineEmpty,
@@ -456,7 +464,9 @@
   width: var(--cd-control-h-sm);
   height: var(--cd-control-h-sm);
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-bg-subtle);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   color: var(--cd-color-text-subtle);
 }
 .inlineEmptyText {
@@ -479,8 +489,9 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0;
   border-radius: var(--cd-radius-lg);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   background: var(--cd-panel-surface);
+  box-shadow: var(--cd-prism-keycap-shadow);
   overflow: hidden;
 }
 @media (max-width: 900px) {
@@ -496,7 +507,7 @@
   min-width: 0;
 }
 .kpi + .kpi {
-  border-left: 1px solid var(--cd-color-border-subtle);
+  border-left: 1px solid var(--cd-prism-divider-subtle);
 }
 .kpi dt {
   color: var(--cd-color-text-muted);
@@ -588,7 +599,7 @@
 .table th,
 .table td {
   padding: var(--cd-space-2) var(--cd-space-3);
-  border-bottom: 1px solid var(--cd-color-border-subtle);
+  border-bottom: 1px solid var(--cd-prism-table-border);
   text-align: left;
   white-space: nowrap;
   font-weight: var(--cd-font-weight-regular);
@@ -607,7 +618,7 @@
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-xs);
   font-weight: var(--cd-font-weight-medium);
-  border-bottom: 1px solid var(--cd-panel-border);
+  border-bottom: 1px solid var(--cd-prism-table-border);
 }
 .treeTable thead tr + tr th {
   top: calc(var(--cd-font-size-xs) * 1.5 + var(--cd-space-3) + 1px);
@@ -796,16 +807,18 @@
 }
 .bar {
   position: relative;
-  height: 4px;
+  height: 6px;
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-bg-subtle);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .bar i {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: var(--cd-radius-full);
-  background: var(--cd-viz-1);
+  background: var(--cd-prism-fill);
+  box-shadow: var(--cd-prism-glow);
 }
 
 /* ------------------------------ 请求明细 ------------------------------ */
@@ -863,7 +876,7 @@
 }
 .logDetail td {
   padding: 0 var(--cd-space-3) var(--cd-space-3) calc(var(--cd-space-3) + 24px);
-  background: var(--cd-panel-bg-subtle);
+  background: var(--cd-prism-well-bg);
   white-space: normal;
 }
 .detailGrid {
@@ -903,7 +916,8 @@
   width: 120px;
   height: 6px;
   border-radius: var(--cd-radius-full);
-  background: var(--cd-panel-bg-subtle);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
   vertical-align: middle;
 }
@@ -998,8 +1012,10 @@
 }
 .tableWrap {
   overflow-x: auto;
-  border: 1px solid var(--cd-color-border-subtle);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .table tbody tr:last-child th,
 .table tbody tr:last-child td {

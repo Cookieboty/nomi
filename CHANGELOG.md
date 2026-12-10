@@ -7,6 +7,17 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.5.21
+
+## 2.5.21 — 2026-12-10
+
+### Fixes
+
+- **ai-chat:** 本地化 Grok 审批卡片的「拒绝一次」按钮 (`@nomi-ai/ai-chat` patch)
+- **ai-chat:** Agents 模式下会话快照忽略持久化的 CLI 标签，避免重启后恢复会话时渲染进程卡住 (`@nomi-ai/ai-chat` patch)
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.5.20
 
 ## 2.5.20 — 2026-12-09

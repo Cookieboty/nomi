@@ -144,6 +144,19 @@ func ForgetMissingCliBins() {
 	nodeBinCache = nil
 }
 
+// ForgetCliBin 清除指定 CLI（kind == "" 时清除全部）已缓存的可执行文件路径，避免刚安装/更新完还命中 30s 内的旧缓存。
+func ForgetCliBin(kind string) {
+	detMu.Lock()
+	defer detMu.Unlock()
+	if kind == "" {
+		binCache = map[string]binHit{}
+	} else {
+		delete(binCache, kind)
+	}
+	binCacheGen++
+	nodeBinCache = nil
+}
+
 // NpmPrefixBinDir = npmPrefixBinDir。
 func NpmPrefixBinDir(prefix, platform string) string {
 	if platform == "" {
@@ -802,12 +815,8 @@ var (
 	nvmPathRe = regexp.MustCompile(`/\.nvm/versions/node/|/\.volta/|/fnm|/\.asdf/|/mise/|/pnpm/|/\.bun/|/\.npm-packages/`)
 )
 
-// GuessInstallMethod = guessInstallMethod。
-func GuessInstallMethod(bin string) string {
-	if bin == "" {
-		return "unknown"
-	}
-	n := util.JSLower(strings.ReplaceAll(bin, `\`, "/"))
+func guessMethodByPath(p string) string {
+	n := util.JSLower(strings.ReplaceAll(p, `\`, "/"))
 	if strings.Contains(n, "node_modules") || strings.Contains(n, "npm-global") {
 		return "npm"
 	}
@@ -816,6 +825,21 @@ func GuessInstallMethod(bin string) string {
 	}
 	if strings.Contains(n, "/.local/share/claude") || strings.Contains(n, "/versions/") {
 		return "native"
+	}
+	return "unknown"
+}
+
+// GuessInstallMethod = guessInstallMethod。
+func GuessInstallMethod(bin string) string {
+	if bin == "" {
+		return "unknown"
+	}
+	if method := guessMethodByPath(bin); method != "unknown" {
+		return method
+	}
+	// ~/.local/bin/codex 等位置常放置指向 node_modules 或包管理器目录的软链；解析真实目标以识别包管理方式。
+	if resolved, err := filepath.EvalSymlinks(bin); err == nil && resolved != "" && resolved != bin {
+		return guessMethodByPath(resolved)
 	}
 	return "unknown"
 }

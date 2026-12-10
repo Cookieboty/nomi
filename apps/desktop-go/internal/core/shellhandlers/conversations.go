@@ -181,11 +181,20 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 			log.Printf("[conversations] state failed: %v", err)
 			return gen.ConversationsStateOutputT{}, fail(err)
 		}
+		if len(st.CorruptManaged) > 0 {
+			log.Printf("[conversations] isolated %d corrupt managed conversation(s): %v", len(st.CorruptManaged), st.CorruptManaged)
+		}
 		out, err := contract.Transcode[gen.ConversationsStateOutputT](st)
 		if err != nil {
 			return gen.ConversationsStateOutputT{}, err
 		}
 		out.Conversations = contract.NonNilSlice(out.Conversations)
+		if out.Previews == nil {
+			out.Previews = map[string]string{}
+		}
+		if out.Counts == nil {
+			out.Counts = map[string]int64{}
+		}
 		return out, nil
 	})
 	contract.CallTyped(r, gen.ProcConversationsMessages, func(_ context.Context, _ contract.Caller, in gen.ConversationsMessagesInputT) (gen.ConversationsMessagesOutputT, error) {
@@ -395,7 +404,7 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		}
 		if len(runtimes) > 0 {
 			err := runtimes[0].Delete(in.Id)
-			if err != nil && !errors.Is(err, convstore.ErrNotFound) && !errors.Is(err, convstore.ErrDeleted) {
+			if err != nil && !errors.Is(err, convstore.ErrNotFound) && !errors.Is(err, convstore.ErrDeleted) && !errors.Is(err, convstore.ErrManagedCorrupt) {
 				return nil, runtimeFail(err)
 			}
 		}

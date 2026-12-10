@@ -81,7 +81,11 @@ export function createSendHandler(
     }
     const sendFiles = prepared.files;
     const typed = trimmedMessage;
-    trimmedMessage = joinFileAttachments(trimmedMessage, sendFiles) + prepared.imageNote;
+    const joinedText = joinFileAttachments(trimmedMessage, sendFiles);
+    trimmedMessage =
+      prepared.imageNote && !joinedText.includes('[Original image attachments —')
+        ? joinedText + prepared.imageNote
+        : joinedText;
 
     if (ctx.busy) {
       if (images.length && ctx.imageCapability === 'none') {

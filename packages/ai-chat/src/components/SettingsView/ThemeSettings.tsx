@@ -291,38 +291,40 @@ export const ThemeSettings: React.FC = () => {
         </div>
       </SettingRow>
 
-      <div
-        className={styles.themes}
-        role="radiogroup"
-        aria-label={tr('ui.chat-settings.theme')}
-        id="settings-theme-options"
-      >
-        {shown.map((item) => (
-          <ThemeCard
-            key={item.id}
-            item={item}
-            on={cur.pref === item.id}
-            background={background}
-            lang={lang}
-            onPick={() => pick(item)}
-          />
-        ))}
-      </div>
-      {hiddenCount > 0 && (
-        <button
-          type="button"
-          className={styles.themeMore}
-          aria-expanded={expanded}
-          aria-controls="settings-theme-options"
-          onClick={() => setExpanded((v) => !v)}
-          data-testid="theme-more"
+      <div className={styles.themesWell}>
+        <div
+          className={styles.themes}
+          role="radiogroup"
+          aria-label={tr('ui.chat-settings.theme')}
+          id="settings-theme-options"
         >
-          {expanded
-            ? tr('ui.knowledge-local.collapse')
-            : tr('ui.chat-settings.more-themes', String(hiddenCount))}
-          <Icon icon={expanded ? ChevronUp : ChevronDown} size={14} />
-        </button>
-      )}
+          {shown.map((item) => (
+            <ThemeCard
+              key={item.id}
+              item={item}
+              on={cur.pref === item.id}
+              background={background}
+              lang={lang}
+              onPick={() => pick(item)}
+            />
+          ))}
+        </div>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            className={styles.themeMore}
+            aria-expanded={expanded}
+            aria-controls="settings-theme-options"
+            onClick={() => setExpanded((v) => !v)}
+            data-testid="theme-more"
+          >
+            {expanded
+              ? tr('ui.knowledge-local.collapse')
+              : tr('ui.chat-settings.more-themes', String(hiddenCount))}
+            <Icon icon={expanded ? ChevronUp : ChevronDown} size={14} />
+          </button>
+        )}
+      </div>
 
       {active && (
         <SettingRow

@@ -175,3 +175,38 @@ func TestClaudeIdentityFromConfigParsesDisplayName(t *testing.T) {
 		t.Fatalf("claude identity = %v", util.Stringify(id))
 	}
 }
+
+func TestEnsureGrokAccountHomeReplacesStaleRealBinDirWithSymlink(t *testing.T) {
+	userDir, accountDir := t.TempDir(), t.TempDir()
+	userBin := filepath.Join(userDir, "bin")
+	if err := os.MkdirAll(userBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(userBin, "grok"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	staleBin := filepath.Join(accountDir, "bin")
+	if err := os.MkdirAll(staleBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staleBin, "grok"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	problems, err := EnsureAccountHome("grok", accountDir, userDir, "darwin")
+	if err != nil {
+		t.Fatalf("EnsureAccountHome error: %v", err)
+	}
+	if len(problems) != 0 {
+		t.Fatalf("unexpected problems: %+v", problems)
+	}
+	st, err := os.Lstat(staleBin)
+	if err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("expected %s to be replaced with symlink, st=%v err=%v", staleBin, st, err)
+	}
+	target, err := os.Readlink(staleBin)
+	if err != nil || target != userBin {
+		t.Fatalf("symlink target = %q (err=%v), want %q", target, err, userBin)
+	}
+}

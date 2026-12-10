@@ -401,8 +401,12 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 			if builtin.InteractiveOnly(backend) {
 				mcpServers = []any{}
 			}
+			var sessMeta *util.Obj
+			if acpCap := builtin.Acp(backend); acpCap != nil && acpCap.SessionMeta != nil {
+				sessMeta = acpCap.SessionMeta(str(tabSnap, "permissionMode"))
+			}
 			r, err := driver.Start(clisdk.StartOptions{Cwd: tabCwd, ResumeID: resume, Signal: signal, AdditionalDirectories: o.extraDirs(tabSnap),
-				McpServers: mcpServers}).Wait()
+				McpServers: mcpServers, SessionMeta: sessMeta}).Wait()
 			if err == nil {
 				if cli.LocalAuthSupported(backend) {
 					cli.SetLocalAuthCache(backend, true)
@@ -512,7 +516,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 				o.flushChanged(*chEff)
 			}
 
-			if !adoptedHistoryMode && cli.AcpModeID(backend, initMode) != "" {
+			if !adoptedHistoryMode && acpWantModeID(backend, initMode) != "" {
 				appliedModeID, e := o.applyAcpSessionMode(live, initMode, modeNow, signal).Wait()
 				if e != nil {
 					why := rpc.InnermostMessage(e.Error())
@@ -583,11 +587,18 @@ func isUnsupportedAcpModeError(err error) bool {
 
 // updateAcpPermissionModeCli：当实际下发给 ACP 的模式退回到 default（对应 manual）而标签处于更高档位时，
 // 在 permissionModeCli 里记下实际下发档，防止对端推回 current_mode_update 时把标签的 permissionMode 顶掉。
+func acpWantModeID(backend, mode string) string {
+	if acpCap := builtin.Acp(backend); acpCap != nil && acpCap.AcpSetModeID != nil {
+		return acpCap.AcpSetModeID(mode)
+	}
+	return cli.AcpModeID(backend, mode)
+}
+
 func updateAcpPermissionModeCli(tab *util.Obj, backend, tabMode, appliedModeID string) {
 	if tab == nil {
 		return
 	}
-	if appliedModeID == "" || appliedModeID == cli.AcpModeID(backend, tabMode) {
+	if appliedModeID == "" || appliedModeID == acpWantModeID(backend, tabMode) {
 		tab.Delete("permissionModeCli")
 		return
 	}
@@ -599,11 +610,10 @@ func updateAcpPermissionModeCli(tab *util.Obj, backend, tabMode, appliedModeID s
 }
 
 // applyAcpSessionMode：下发 ACP session/set_mode；非只读（非 plan）且非 default 模式遇到不支持的 modeId
-// （如 Grok 1.0.89 仅接受 plan/default/agent/ask 而拒收 bypassPermissions/acceptEdits）时回退到 default
-// （非 bypass 工具权限由宿主审批回调接管）。plan 档绝不降级。
+// 时回退到 default（非 bypass 工具权限由宿主审批回调接管）。plan 档绝不降级。
 func (o *Orchestrator) applyAcpSessionMode(live *acpLiveSession, mode string, modeNow any, signal *util.AbortSignal) *util.Future[string] {
 	return util.AsyncFuture(func() (string, error) {
-		want := cli.AcpModeID(live.backend, mode)
+		want := acpWantModeID(live.backend, mode)
 		if want == "" {
 			return "", nil
 		}

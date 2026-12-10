@@ -35,14 +35,53 @@
   flex-direction: column;
   gap: var(--cd-space-2);
 }
+.emptyWell {
+  margin: 0;
+  padding: var(--cd-space-4);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-sm);
+  text-align: center;
+}
 .item {
   display: flex;
   align-items: center;
   gap: var(--cd-space-2);
   padding: var(--cd-space-2) var(--cd-space-3);
-  border: 1px solid var(--cd-color-border-subtle);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface);
+  background: var(--cd-prism-row-bg);
+  box-shadow: var(--cd-facet-highlight);
+}
+.detectedItem {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 34%, var(--cd-facet-border));
+  border-radius: var(--cd-radius-md);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--cd-color-accent-soft) 52%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-prism-row-bg) 100%
+  );
+  box-shadow: var(--cd-prism-keycap-shadow);
+}
+.itemIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cd-control-h-ms);
+  height: var(--cd-control-h-ms);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+  color: var(--cd-color-text-muted);
 }
 .itemBody {
   flex: 1;
@@ -59,8 +98,10 @@
   flex-direction: column;
   gap: var(--cd-space-1-5);
   padding: var(--cd-space-3);
-  border: 1px solid var(--cd-color-border-subtle);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   font-size: var(--cd-font-size-sm);
 }
 .field {
@@ -118,12 +159,14 @@
   align-items: center;
   gap: var(--cd-space-3);
   padding: var(--cd-space-3);
-  border: 1px solid var(--cd-color-border-subtle);
-  border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-lg);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 .app[data-soon] {
-  opacity: 0.7;
+  opacity: 0.58;
+  box-shadow: none;
 }
 .appIcon {
   flex: none;
@@ -132,8 +175,10 @@
   justify-content: center;
   width: var(--cd-control-h-md);
   height: var(--cd-control-h-md);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-bg-subtle);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text);
 }
 .appBody {
@@ -146,6 +191,12 @@
 .appName {
   font-size: var(--cd-font-size-sm);
   font-weight: var(--cd-font-weight-medium);
+}
+.appNameRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cd-space-1-5);
 }
 .appDesc {
   color: var(--cd-color-text-muted);
@@ -177,5 +228,5 @@
 }
 /* 对话框里两种方式各一块，边框比面板上的明显一点 */
 .dialog .option {
-  border-color: var(--cd-color-border);
+  border-color: var(--cd-prism-well-border);
 }

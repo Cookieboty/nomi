@@ -67,14 +67,17 @@ export async function persistComposerAttachments(
   const refs: string[] = [];
   const savedImages: ImageAttachment[] = [];
   for (const i of images) {
-    if (i.attachmentId && i.data.startsWith('conversation-attachment:')) {
-      const existing = await api.conversations.attachmentRead({
-        id: conversationId,
-        attachmentId: i.attachmentId,
-      });
-      refs.push(`${existing.attachment.name}: ${i.attachmentId}`);
-      savedImages.push(i);
-      continue;
+    if (i.data.startsWith('conversation-attachment:')) {
+      const existingId = i.attachmentId || i.data.slice('conversation-attachment:'.length);
+      if (existingId) {
+        const existing = await api.conversations.attachmentRead({
+          id: conversationId,
+          attachmentId: existingId,
+        });
+        refs.push(`${existing.attachment.name}: ${existingId}`);
+        savedImages.push(i.attachmentId ? i : { ...i, attachmentId: existingId });
+        continue;
+      }
     }
     const a = await importAttachment({
       id: conversationId,

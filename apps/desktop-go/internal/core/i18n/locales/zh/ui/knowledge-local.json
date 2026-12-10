@@ -16,7 +16,6 @@
   "ui.knowledge-local.authorize-read-only": "授权（只读）",
   "ui.knowledge-local.authorize-read-write": "授权（读写）",
   "ui.knowledge-local.authorized-folders": "已授权的文件夹",
-  "ui.knowledge-local.built-in-llama-cpp-local-models-plus-optional": "内置 llama.cpp 本地模型，以及可选的 Ollama。",
   "ui.knowledge-local.built-into-nomi-no-ollama-needed-the-runtime": "Nomi 自带，不需要安装 Ollama；运行时会在第一次下载模型时按需获取（{0}）。",
   "ui.knowledge-local.by-default-nomi-can-t-see-any-of": "默认 Nomi 看不到你的任何文件。始终拒绝：.ssh / .gnupg / 云凭据 / 浏览器配置 / 钥匙串 / *.kdbx / id_rsa / .env 等，以及应用自己的数据目录。",
   "ui.knowledge-local.can-t-read-file": "无法读取文件：{0}",

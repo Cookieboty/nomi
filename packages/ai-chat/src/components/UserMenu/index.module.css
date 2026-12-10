@@ -54,12 +54,12 @@
   width: 316px;
   max-width: min(340px, calc(100vw - 16px));
   padding: var(--cd-space-2);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-lg);
-  background: var(--cd-chat-popover-bg);
-  /* 与其它浮层同一套：图片主题下 45% 底 + 3px 毛玻璃 + 半透明描边 + 投影 */
-  backdrop-filter: var(--cd-overlay-blur, none);
-  -webkit-backdrop-filter: var(--cd-overlay-blur, none);
+  background: var(--cd-prism-glass-bg);
+  /* 默认主题享 24px 光学玻璃，图片主题自动回落 --cd-overlay-blur 四件套 */
+  backdrop-filter: var(--cd-prism-glass-blur);
+  -webkit-backdrop-filter: var(--cd-prism-glass-blur);
   box-shadow: var(--cd-embed-shadow, var(--cd-shadow-popover));
   color: var(--cd-color-text);
   display: flex;
@@ -71,27 +71,36 @@
   flex: 1;
 }
 
-/* 今日消耗卡片 */
+/* 今日消耗暖陶光学卡 */
 .todayCard {
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-1-5);
   width: 100%;
   padding: var(--cd-space-2) var(--cd-space-3);
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 22%, var(--cd-facet-border));
   border-radius: var(--cd-radius-md);
-  background: var(--cd-panel-surface-raised);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--cd-color-accent-soft) 55%, var(--cd-panel-surface-raised)) 0%,
+    var(--cd-prism-row-bg) 100%
+  );
+  box-shadow: var(--cd-prism-keycap-shadow);
   color: var(--cd-color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
-    background-color var(--cd-duration-fast) var(--cd-ease),
-    border-color var(--cd-duration-fast) var(--cd-ease);
+    transform var(--cd-duration-press) var(--cd-ease-out),
+    background var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease),
+    box-shadow var(--cd-duration-fast) var(--cd-ease);
 }
 .todayCard:hover {
-  background: var(--cd-color-hover);
-  border-color: var(--cd-color-border-strong);
+  transform: translateY(-1px);
+  background: var(--cd-panel-surface-raised);
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 42%, var(--cd-facet-border));
+  box-shadow: var(--cd-prism-keycap-shadow), var(--cd-prism-glow);
 }
 .todayCard:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
@@ -212,13 +221,35 @@
   overflow-y: auto;
 }
 .quotaCard {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-1);
-  padding: var(--cd-space-1-5) var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-2);
   border-radius: var(--cd-radius-md);
-  border: 1px solid var(--cd-panel-border);
-  background: var(--cd-panel-bg-subtle);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+  overflow: hidden;
+}
+.quotaCard::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    color-mix(
+      in srgb,
+      var(--quota-brand, var(--cd-color-accent-strong)) 70%,
+      var(--cd-color-accent-strong)
+    ),
+    color-mix(in srgb, var(--cd-color-accent-strong) 18%, transparent) 72%,
+    transparent
+  );
+  pointer-events: none;
 }
 .quotaCardHead {
   display: flex;
@@ -264,15 +295,15 @@
 .quotaMiniBar {
   width: 36px;
   height: 4px;
-  border-radius: 2px;
-  background: var(--cd-control-hover-bg);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .quotaMiniBar i {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--cd-chart-1);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
 }
 .quotaMiniBar[data-tone='mid'] i {
   background: var(--cd-color-warning);
@@ -286,11 +317,26 @@
 }
 .quotaCardName {
   font-size: var(--cd-font-size-xs);
-  font-weight: var(--cd-font-weight-medium);
+  font-weight: var(--cd-font-weight-bold);
   color: var(--cd-color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.planPill {
+  flex: none;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px var(--cd-space-1-5);
+  border-radius: var(--cd-radius-full);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 28%, var(--cd-facet-border));
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+  font-size: 10.5px;
+  font-weight: var(--cd-font-weight-medium);
+  line-height: 1.4;
 }
 .quotaAccount {
   font-size: var(--cd-font-size-xs);
@@ -327,6 +373,8 @@
   color: var(--cd-color-text-muted);
 }
 .quotaWinPct {
+  font-family: var(--cd-font-mono);
+  font-weight: var(--cd-font-weight-bold);
   font-variant-numeric: tabular-nums;
   color: var(--cd-color-text);
   white-space: nowrap;
@@ -339,15 +387,15 @@
 }
 .quotaBar {
   height: 4px;
-  border-radius: 2px;
-  background: var(--cd-control-hover-bg);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .quotaBar i {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--cd-chart-1);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
 }
 .quotaBar[data-tone='mid'] i {
   background: var(--cd-color-warning);

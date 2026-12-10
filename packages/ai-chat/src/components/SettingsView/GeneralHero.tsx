@@ -2,7 +2,12 @@
  * 「通用」页顶部的速览卡：版本 / 主题 / 语言三格。版本跳到「关于」，其余滚到本页对应设置。
  */
 import { getLocalePref, Icon, t, useLocale, type LocalePref } from '@nomi-ai/ui';
-import { IconGlobe as Globe, IconPalette as Palette, IconTag as Tag } from '@tabler/icons-react';
+import {
+  IconChevronRight as ChevronRight,
+  IconGlobe as Globe,
+  IconPalette as Palette,
+  IconTag as Tag,
+} from '@tabler/icons-react';
 import type { TablerIcon as IconGlyph } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
@@ -112,9 +117,10 @@ const Cell: React.FC<{
   value: string;
   sub: string;
   tone?: Tone;
+  monoValue?: boolean;
   onClick: () => void;
   testId: string;
-}> = ({ icon, label, value, sub, tone, onClick, testId }) => (
+}> = ({ icon, label, value, sub, tone, monoValue, onClick, testId }) => (
   <button
     type="button"
     className={styles.cell}
@@ -122,11 +128,16 @@ const Cell: React.FC<{
     data-testid={testId}
     onClick={onClick}
   >
-    <span className={styles.label}>
-      <Icon icon={icon} size={14} />
-      {label}
+    <span className={styles.cellHead}>
+      <span className={styles.label}>
+        <span className={styles.iconTile} aria-hidden="true">
+          <Icon icon={icon} size={13} />
+        </span>
+        {label}
+      </span>
+      <Icon icon={ChevronRight} size={13} className={styles.cellArrow} />
     </span>
-    <span className={styles.value}>{value}</span>
+    <span className={`${styles.value} ${monoValue ? styles.valueMono : ''}`}>{value}</span>
     <span className={styles.sub}>{sub}</span>
   </button>
 );
@@ -153,6 +164,7 @@ export const GeneralHero: React.FC<{ onOpenAbout: () => void }> = ({ onOpenAbout
           value={ver.value}
           sub={ver.sub}
           tone={ver.tone}
+          monoValue
           onClick={onOpenAbout}
           testId="settings-hero-version"
         />

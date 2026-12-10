@@ -9,6 +9,7 @@ import {
   Button,
   createLogger,
   EmptyState,
+  Icon,
   Notice,
   SettingRow,
   SettingsGroup,
@@ -190,17 +191,30 @@ export const CodingMonitor: React.FC<{
                 </Button>
               }
             >
-              <div className={styles.tools}>
+              <div
+                className={[styles.tools, agents.settings.enabled ? '' : styles.subDim]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
                 {(Object.keys(AGENT_LABEL) as AgentKind[]).map((k) => {
                   const found = agents.detected.includes(k);
                   return (
                     <div key={k} className={styles.tool}>
-                      <span className={styles.toolName}>
-                        {tr(AGENT_LABEL[k])}
-                        <span className={styles.toolState} data-found={found ? '1' : undefined}>
-                          {found
-                            ? tr('ui.providers-schedule.detected-label')
-                            : tr('ui.slash-commands.not-detected')}
+                      <span className={styles.toolLeft}>
+                        <span className={styles.iconTile} aria-hidden="true">
+                          {isBuiltinCliId(k) ? (
+                            <EndpointIcon backend={k} size={14} decorative />
+                          ) : (
+                            <Icon icon={SquareTerminal} size={14} />
+                          )}
+                        </span>
+                        <span className={styles.toolName}>
+                          {tr(AGENT_LABEL[k])}
+                          <span className={styles.toolState} data-found={found ? '1' : undefined}>
+                            {found
+                              ? tr('ui.providers-schedule.detected-label')
+                              : tr('ui.slash-commands.not-detected')}
+                          </span>
                         </span>
                       </span>
                       <Switch
@@ -235,7 +249,7 @@ export const CodingMonitor: React.FC<{
                   <Button
                     key={k}
                     size="sm"
-                    variant={agentFilter === k ? 'primary' : 'ghost'}
+                    variant={agentFilter === k ? 'secondary' : 'ghost'}
                     aria-pressed={agentFilter === k}
                     data-testid={`agents-filter-${k}`}
                     onClick={() => {
@@ -271,7 +285,9 @@ export const CodingMonitor: React.FC<{
                       title={
                         <span className={styles.sessionTitle} title={s.cwd || s.path}>
                           {s.kind === 'nomi' || isBuiltinCliId(s.kind) ? (
-                            <EndpointIcon backend={s.kind} size={16} />
+                            <span className={styles.iconTile} aria-hidden="true">
+                              <EndpointIcon backend={s.kind} size={15} decorative />
+                            </span>
                           ) : null}
                           <span className={styles.grow}>{s.title}</span>
                         </span>

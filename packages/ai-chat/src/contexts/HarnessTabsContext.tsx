@@ -22,7 +22,6 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 
-import { startupBrandIntro } from '../components/BrandIntro/state';
 import { confirmDialog } from '../components/ConfirmDialog';
 import { slimHarnessMessageForDisplay } from '../services/conversationStore/displayBounds';
 import type { RunnerPreset } from '../services/delegateClient';
@@ -195,10 +194,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
   });
 
   useEffect(() => {
-    if (!available) {
-      startupBrandIntro.taskDone('tabs');
-      return;
-    }
+    if (!available) return;
     // 实时事件按帧合批（两份实时进度），工具开始时交出等着的插入消息（见 harnessLiveEvents）。
     // 和标签状态 / 消息的订阅在同一个 effect 里、按这个顺序挂上：状态 / 定稿消息先落下已入队的实时事件
     const stream = createLiveEventStream({
@@ -212,7 +208,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
         syncDelegateAliases(s.tabs);
         setState((cur) => shareTabsState(cur, s));
       })
-      .catch(() => startupBrandIntro.taskDone('tabs'));
+      .catch(() => undefined);
     const off1 = harnessClient.onTabs((s) => {
       syncDelegateAliases(s.tabs);
       // 先落下已入队的实时事件（主进程保证它们先于本次标签状态到达），再清理已结束的标签

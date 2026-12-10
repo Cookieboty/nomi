@@ -1,8 +1,8 @@
 /**
  * 设置 → Nomi → 已归档的对话：侧栏里归档的 Nomi 对话都在这里，可以取消归档（回到侧栏）或永久删除。
  */
-import { Button, SettingsGroup, t, useLocale } from '@nomi-ai/ui';
-import { IconFolder as Folder } from '@tabler/icons-react';
+import { Badge, Button, SettingsGroup, t, useLocale } from '@nomi-ai/ui';
+import { IconArchive as ArchiveIcon, IconFolder as Folder } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { selectIpcClient, useAiChatActions, useAiChatSelector } from '../../contexts/aiChatStore';
@@ -71,16 +71,22 @@ export const ArchivedChats: React.FC = () => {
       title={t('ui.chat-settings.archived-chats')}
       description={t('ui.chat-settings.archived-chats-hint')}
       data-testid="settings-archived-chats"
+      actions={items.length > 0 ? <Badge tone="neutral">{items.length}</Badge> : undefined}
     >
       {items.length === 0 ? (
-        <p className={styles.empty} data-testid="archived-chats-empty">
-          {t('ui.chat-settings.no-archived-chats')}
-        </p>
+        <div className={styles.empty} data-testid="archived-chats-empty">
+          <span className={styles.emptyIcon} aria-hidden="true">
+            <ArchiveIcon size={16} />
+          </span>
+          <span>{t('ui.chat-settings.no-archived-chats')}</span>
+        </div>
       ) : (
         <ul className={styles.list}>
           {items.map((c) => (
             <li key={c.id} className={styles.row} data-testid="archived-chat" data-id={c.id}>
-              <EndpointIcon backend={sessionEndpointKey(c)} size={16} decorative />
+              <span className={styles.iconTile} aria-hidden="true">
+                <EndpointIcon backend={sessionEndpointKey(c)} size={16} decorative />
+              </span>
               <span className={styles.main}>
                 <span className={styles.name}>
                   {c.name ? t(c.name) : t('ui.chat-settings.new-chat')}
@@ -95,24 +101,27 @@ export const ArchivedChats: React.FC = () => {
                   <span>{t('ui.chat-settings.archived-at', rel(c.archivedAt ?? c.updatedAt))}</span>
                 </span>
               </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => restore(c.id)}
-                data-testid="archived-chat-restore"
-              >
-                {t('ui.chat-settings.unarchive')}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                onClick={() => void remove(c)}
-                data-testid="archived-chat-delete"
-              >
-                {t('ui.cli-monitor.delete-permanently')}
-              </Button>
+              <div className={styles.actions}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => restore(c.id)}
+                  data-testid="archived-chat-restore"
+                >
+                  {t('ui.chat-settings.unarchive')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={styles.deleteBtn}
+                  onClick={() => void remove(c)}
+                  data-testid="archived-chat-delete"
+                >
+                  {t('ui.cli-monitor.delete-permanently')}
+                </Button>
+              </div>
             </li>
           ))}
         </ul>

@@ -208,14 +208,16 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
             return (
               <div key={it.id} className={styles.card} data-testid={`plugin-card-${it.id}`}>
                 <div className={styles.cardHead}>
-                  <BrandIcon
-                    brand={it.id}
-                    name={it.name}
-                    customSvg={it.iconSvg}
-                    customMono={it.iconMono}
-                    size={28}
-                    fallbackIcon={Puzzle}
-                  />
+                  <span className={styles.iconTile} aria-hidden="true">
+                    <BrandIcon
+                      brand={it.id}
+                      name={it.name}
+                      customSvg={it.iconSvg}
+                      customMono={it.iconMono}
+                      size={24}
+                      fallbackIcon={Puzzle}
+                    />
+                  </span>
                   <div className={styles.titleWrap}>
                     <div className={styles.titleRow}>
                       <span className={styles.name}>{it.name}</span>

@@ -288,41 +288,43 @@ export const LocalPanel: React.FC<{
           </>
         }
       >
-        {srv?.error && <div className={styles.err}>{srv.error}</div>}
+        {srv?.error && <Notice tone="danger">{srv.error}</Notice>}
         {prog['llama-runtime'] && !st.runtime.installed && (
           <Bar p={prog['llama-runtime']} label={t('ui.knowledge-local.download-runtime')} />
         )}
-        <SettingRow title={t('ui.knowledge-local.run-when-the-app-starts')}>
-          <Switch
-            checked={st.settings.autoStart}
-            onChange={(v) => void run('as', () => localClient.setSettings({ autoStart: v }))}
-            aria-label={t('ui.knowledge-local.start-local-model-automatically')}
-          />
-        </SettingRow>
-        <SettingRow
-          title={t('ui.knowledge-local.offline-mode')}
-          description={t('ui.knowledge-local.only-use-local-models-and-never-send-requests')}
-        >
-          <Switch
-            checked={st.offline}
-            onChange={(v) => void run('off', () => localClient.offline(v))}
-            aria-label={t('ui.knowledge-local.offline-mode')}
-            data-testid="local-offline"
-          />
-        </SettingRow>
-        {st.runtime.installed && !running && (
-          <SettingRow
-            title={t('ui.knowledge-local.runtime-uses-about', fmtBytes(st.runtime.bytes))}
-          >
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void run('rr', () => localClient.removeRuntime())}
-            >
-              {t('ui.knowledge-local.delete-runtime')}
-            </Button>
+        <div className={styles.runtimeWell}>
+          <SettingRow title={t('ui.knowledge-local.run-when-the-app-starts')}>
+            <Switch
+              checked={st.settings.autoStart}
+              onChange={(v) => void run('as', () => localClient.setSettings({ autoStart: v }))}
+              aria-label={t('ui.knowledge-local.start-local-model-automatically')}
+            />
           </SettingRow>
-        )}
+          <SettingRow
+            title={t('ui.knowledge-local.offline-mode')}
+            description={t('ui.knowledge-local.only-use-local-models-and-never-send-requests')}
+          >
+            <Switch
+              checked={st.offline}
+              onChange={(v) => void run('off', () => localClient.offline(v))}
+              aria-label={t('ui.knowledge-local.offline-mode')}
+              data-testid="local-offline"
+            />
+          </SettingRow>
+          {st.runtime.installed && !running && (
+            <SettingRow
+              title={t('ui.knowledge-local.runtime-uses-about', fmtBytes(st.runtime.bytes))}
+            >
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void run('rr', () => localClient.removeRuntime())}
+              >
+                {t('ui.knowledge-local.delete-runtime')}
+              </Button>
+            </SettingRow>
+          )}
+        </div>
       </SettingsGroup>
       <h3 className={styles.groupTitle}>{t('ui.knowledge-local.downloadable-models')}</h3>
       <div className={`${styles.list} ${styles.listFlow}`} data-testid="local-models">
@@ -497,29 +499,27 @@ export const LocalPanel: React.FC<{
           />
         )
       ) : (
-        <div className={styles.list}>
+        <div className={styles.ollamaWell}>
           {ollama.map((m) => (
-            <div key={m.name} className={styles.card}>
-              <div className={styles.cardHead}>
-                <b className={styles.grow}>{t(m.name)}</b>
-                {m.params && <Badge tone="neutral">{m.params}</Badge>}
-                {m.quant && <Badge tone="neutral">{m.quant}</Badge>}
-                <span className={styles.hint}>{fmtBytes(m.size)}</span>
-                <IconButton
-                  size="sm"
-                  label={t('ui.knowledge-local.delete-from-ollama-action', m.name)}
-                  icon={<Icon icon={Trash2} size={14} />}
-                  onClick={async () => {
-                    if (
-                      await confirmDialog({
-                        message: t('ui.knowledge-local.delete-from-ollama', m.name),
-                        danger: true,
-                      })
-                    )
-                      void run(`od:${m.name}`, () => localClient.ollamaDelete(m.name), loadOllama);
-                  }}
-                />
-              </div>
+            <div key={m.name} className={styles.ollamaRow}>
+              <b className={styles.grow}>{t(m.name)}</b>
+              {m.params && <Badge tone="neutral">{m.params}</Badge>}
+              {m.quant && <Badge tone="neutral">{m.quant}</Badge>}
+              <span className={styles.hint}>{fmtBytes(m.size)}</span>
+              <IconButton
+                size="sm"
+                label={t('ui.knowledge-local.delete-from-ollama-action', m.name)}
+                icon={<Icon icon={Trash2} size={14} />}
+                onClick={async () => {
+                  if (
+                    await confirmDialog({
+                      message: t('ui.knowledge-local.delete-from-ollama', m.name),
+                      danger: true,
+                    })
+                  )
+                    void run(`od:${m.name}`, () => localClient.ollamaDelete(m.name), loadOllama);
+                }}
+              />
             </div>
           ))}
         </div>
@@ -628,8 +628,11 @@ export const LocalPanel: React.FC<{
         data-testid="local-license-dialog"
         footer={
           <>
-            <Button onClick={() => setConfirm(null)}>{t('ui.foundation.cancel')}</Button>
+            <Button size="sm" onClick={() => setConfirm(null)}>
+              {t('ui.foundation.cancel')}
+            </Button>
             <Button
+              size="sm"
               variant="primary"
               onClick={() => confirm && void doDownload(confirm)}
               data-testid="local-license-accept"

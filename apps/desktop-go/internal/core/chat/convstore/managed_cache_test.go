@@ -200,7 +200,7 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 		t.Fatal("expected Commit to invalidate managedCache entry")
 	}
 
-	// 任意篡改托管文档正文字节，冷启动并行扫描必须报 ErrManagedCorrupt
+	// 任意篡改托管文档正文字节，冷启动扫描必须隔离损坏会话而不拖垮其他正常会话，ReadManaged 仍拦截 ErrManagedCorrupt
 	tamperPath := s.managedPath("doc-3")
 	raw3, err := os.ReadFile(tamperPath)
 	if err != nil {
@@ -210,7 +210,198 @@ func TestManagedSummaryMatchesProjectionAndCommitsUpdateCacheInPlace(t *testing.
 	if err := os.WriteFile(tamperPath, []byte(tampered), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(dir).State(); !errors.Is(err, ErrManagedCorrupt) {
-		t.Fatalf("expected ErrManagedCorrupt on tampered file, got %v", err)
+	if _, err := New(dir).ReadManaged("doc-3"); !errors.Is(err, ErrManagedCorrupt) {
+		t.Fatalf("expected ErrManagedCorrupt on tampered file ReadManaged, got %v", err)
+	}
+	isolatedSt, err := New(dir).State()
+	if err != nil {
+		t.Fatalf("expected State to isolate tampered doc-3 instead of failing globally, got %v", err)
+	}
+	if len(isolatedSt.CorruptManaged) != 1 || isolatedSt.CorruptManaged[0] != "doc-3" {
+		t.Fatalf("expected doc-3 in CorruptManaged, got %+v", isolatedSt.CorruptManaged)
+	}
+	if isolatedSt.Counts["doc-1"] != len(projected) || isolatedSt.Counts["doc-2"] != 1 {
+		t.Fatalf("healthy managed conversations lost when doc-3 tampered: %+v", isolatedSt.Counts)
+	}
+}
+
+func TestPersistedSummaryCacheWarmColdStartAndCorruptionIsolation(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+
+	mustPut(t, s, `{"id":"ok-1","name":"OK One"}`, msgs(`{"id":"u1","role":"user","content":"hello world"}`))
+	mustPut(t, s, `{"id":"bad-1","name":"Bad One"}`, msgs(`{"id":"u2","role":"user","content":"will corrupt"}`))
+	if _, err := s.AdoptManaged("ok-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdoptManaged("bad-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 首次 State() 生成持久化 .summary-cache.json
+	st1, err := s.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st1.Counts["ok-1"] != 1 || st1.Previews["ok-1"] != "hello world" {
+		t.Fatalf("unexpected initial state: %+v", st1)
+	}
+	if _, err := os.Stat(s.summaryCachePath()); err != nil {
+		t.Fatalf("expected persisted summary cache file: %v", err)
+	}
+
+	// 2. 新建 Store（模拟冷启动重启）：先预加载 .summary-cache.json，ok-1 无需再次解析正文；
+	// 注入云盘冲突文件名 "ok-1 (1).json" 以及已删除会话的残损托管文件，均不得影响 State()
+	if err := os.WriteFile(s.managedPath("ok-1 (1)"), []byte("{broken conflict"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustPut(t, s, `{"id":"del-1","name":"Del One"}`, msgs(`{"id":"u3","role":"user","content":"bye"}`))
+	if _, err := s.AdoptManaged("del-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BeginDelete("del-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.managedPath("del-1"), []byte("{corrupt deleted"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.managedPath("bad-1"), []byte("{broken json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	badPtr := "bad-1"
+	if err := s.SetPointers(&badPtr, &badPtr); err != nil {
+		t.Fatal(err)
+	}
+
+	cold := New(dir)
+	st2, err := cold.State()
+	if err != nil {
+		t.Fatalf("cold State failed with conflict/deleted/corrupt artifacts: %v", err)
+	}
+	if st2.Current != "" || st2.LastNomi != "" {
+		t.Fatalf("expected pointers to corrupt conversation cleared, got current=%q lastNomi=%q", st2.Current, st2.LastNomi)
+	}
+	if st2.Counts["ok-1"] != 1 || st2.Previews["ok-1"] != "hello world" {
+		t.Fatalf("cold cache miss or wrong ok-1 state: %+v", st2)
+	}
+	if len(st2.CorruptManaged) != 1 || st2.CorruptManaged[0] != "bad-1" {
+		t.Fatalf("expected only bad-1 isolated, got %+v", st2.CorruptManaged)
+	}
+	for _, raw := range st2.Conversations {
+		var m map[string]any
+		_ = json.Unmarshal(raw, &m)
+		if m["id"] == "del-1" {
+			t.Fatalf("deleted conversation resurrected: %s", raw)
+		}
+		if m["id"] == "bad-1" && m["corrupt"] != true {
+			t.Fatalf("expected corrupt=true marker on bad-1 meta: %s", raw)
+		}
+	}
+}
+
+func TestStateSingleflightAndNonBlockingScan(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+	mustPut(t, s, `{"id":"c1","name":"C1"}`, msgs(`{"id":"u1","role":"user","content":"hi"}`))
+	if _, err := s.AdoptManaged("c1"); err != nil {
+		t.Fatal(err)
+	}
+	// 清空缓存迫使冷扫描
+	_ = os.Remove(s.summaryCachePath())
+	cold := New(dir)
+
+	const callers = 8
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			st, err := cold.State()
+			if err != nil {
+				errs <- err
+				return
+			}
+			if st.Counts["c1"] != 1 {
+				errs <- fmt.Errorf("unexpected count: %+v", st.Counts)
+				return
+			}
+			errs <- nil
+		}()
+	}
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDamagedManagedLoggedOncePerFingerprint(t *testing.T) {
+	requireManagedDurability(t)
+	dir := t.TempDir()
+	s := New(dir)
+	mustPut(t, s, `{"id":"c1","name":"C1"}`, msgs(`{"id":"u1","role":"user","content":"hi"}`))
+	if _, err := s.AdoptManaged("c1"); err != nil {
+		t.Fatal(err)
+	}
+	path := s.managedPath("c1")
+	validBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. 同一指纹坏文件多次调用 State()，仅记录一次指纹
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp1, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed")
+	}
+	key1 := damagedFingerprintKey(fp1, true, nil)
+	for i := 0; i < 3; i++ {
+		st, err := s.State()
+		if err != nil {
+			t.Fatalf("State failed on broken file: %v", err)
+		}
+		if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c1" {
+			t.Fatalf("expected c1 in CorruptManaged, got %+v", st.CorruptManaged)
+		}
+	}
+	if len(s.damagedLogged) != 1 || s.damagedLogged[path] != key1 {
+		t.Fatalf("expected damagedLogged[%q]=%q, got %+v", path, key1, s.damagedLogged)
+	}
+
+	// 2. 坏文件指纹变化时更新记录，便于观测持续损坏
+	if err := os.WriteFile(path, []byte("{broken-different-size"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fp2, ok := statFingerprint(path)
+	if !ok {
+		t.Fatal("statFingerprint failed after rewrite")
+	}
+	key2 := damagedFingerprintKey(fp2, true, nil)
+	if key2 == key1 {
+		t.Fatalf("expected fingerprint to change after size change: %s", key2)
+	}
+	if _, err := s.State(); err != nil {
+		t.Fatalf("State failed on rewritten broken file: %v", err)
+	}
+	if s.damagedLogged[path] != key2 {
+		t.Fatalf("expected updated damagedLogged key %q, got %q", key2, s.damagedLogged[path])
+	}
+
+	// 3. 文件恢复合法后清理 damagedLogged 记录
+	if err := os.WriteFile(path, validBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.State()
+	if err != nil {
+		t.Fatalf("State failed after restore: %v", err)
+	}
+	if len(st.CorruptManaged) != 0 {
+		t.Fatalf("expected no CorruptManaged after restore, got %+v", st.CorruptManaged)
+	}
+	if _, exists := s.damagedLogged[path]; exists {
+		t.Fatalf("expected damagedLogged entry cleared after restore, got %+v", s.damagedLogged)
 	}
 }

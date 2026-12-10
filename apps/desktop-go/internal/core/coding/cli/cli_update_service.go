@@ -7,7 +7,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"math"
 	"os"
 	"path/filepath"
@@ -18,11 +17,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodepath"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
 // UpdateRecipe = UpdateRecipe（Via "self" | "npm"）。
@@ -268,108 +267,6 @@ func (defaultCliProbe) CanWrite(dir string) bool {
 	return accessWritable(d)
 }
 
-// CliRunOutput = runner 的结果（Code nil = null）。
-type CliRunOutput struct {
-	Code   *int
-	Output string
-}
-
-// CliRunner = CliRunner。
-type CliRunner func(argv []string, onLine func(string), timeoutMs int) CliRunOutput
-
-var lineSplitRe = regexp.MustCompile(`\r?\n`)
-
-// DefaultCliRunner = defaultRunner。
-func DefaultCliRunner(argv []string, onLine func(string), timeoutMs int) CliRunOutput {
-	env := usage.EnvSlice(WithCliPath(nil))
-
-	var mu sync.Mutex
-	output, pending := "", ""
-	settled := false
-	var res CliRunOutput
-	doneCh := make(chan struct{})
-	var timer *time.Timer
-
-	finish := func(code *int, extra string) {
-		mu.Lock()
-		if settled {
-			mu.Unlock()
-			return
-		}
-		settled = true
-		rem := pending
-		pending = ""
-		out := output
-		if extra != "" {
-			out = out + "\n" + extra
-		}
-		t := timer
-		timer = nil
-		res = CliRunOutput{Code: code, Output: util.JSTrim(out)}
-		close(doneCh)
-		mu.Unlock()
-		if t != nil {
-			t.Stop()
-		}
-		if util.JSTrim(rem) != "" && onLine != nil {
-			onLine(rem)
-		}
-	}
-
-	feed := func(text string) {
-		mu.Lock()
-		if settled {
-			mu.Unlock()
-			return
-		}
-		output = util.UTF16Tail(output+text, 64*1024)
-		pending += text
-		lines := lineSplitRe.Split(pending, -1)
-		pending = lines[len(lines)-1]
-		mu.Unlock()
-		if onLine != nil {
-			for _, l := range lines[:len(lines)-1] {
-				if util.JSTrim(l) != "" {
-					onLine(l)
-				}
-			}
-		}
-	}
-
-	setup := func(c *nodeproc.Child) {
-		c.OnStdout(feed)
-		c.OnStderr(feed)
-		mu.Lock()
-		if !settled {
-			timer = time.AfterFunc(time.Duration(timeoutMs)*time.Millisecond, func() {
-				mu.Lock()
-				if !settled {
-					output += "\n" + i18n.T("electron.common.timed-out-and-stopped")
-				}
-				mu.Unlock()
-				c.Kill("")
-			})
-		}
-		mu.Unlock()
-		c.OnError(func(e error) {
-			finish(nil, e.Error())
-		})
-		c.OnClose(func(code *int, _ string) {
-			finish(code, "")
-		})
-	}
-
-	if cuIsWin() && isCmdBat(argv[0]) {
-		f, a, verbatim := execOpts(CommandLine(argv), nil, true)
-		nodeproc.Spawn(f, a, nodeproc.Options{Env: env, Verbatim: verbatim, IgnoreStdin: true, Setup: setup})
-	} else {
-		nodeproc.Spawn(argv[0], argv[1:], nodeproc.Options{Env: env, IgnoreStdin: true, Setup: setup})
-	}
-
-	<-doneCh
-	return res
-}
-
 var inspectKinds = append(slices.Clone(builtin.Ordered), "cursor")
 var latestKinds = builtin.Ordered
 
@@ -582,11 +479,12 @@ func (s *CliUpdateService) setPreferred(kind, bin string) {
 	}
 }
 
-// userBin：用户目录前缀里这个 CLI 的可执行文件（"" = 没有）
-func (s *CliUpdateService) userBin(kind string) string {
+func (s *CliUpdateService) binInDir(kind, dir string) string {
+	if dir == "" {
+		return ""
+	}
 	platform := s.effectivePlatform()
 	lib := nodepath.Lib(platform)
-	dir := NpmPrefixBinDir(UserPrefix(), platform)
 	names := append([]string{}, builtin.Binaries(kind)...)
 	if len(names) == 0 {
 		names = []string{kind}
@@ -604,6 +502,18 @@ func (s *CliUpdateService) userBin(kind string) string {
 		}
 	}
 	return ""
+}
+
+func (s *CliUpdateService) prefixBin(kind, prefix string) string {
+	if prefix == "" {
+		return ""
+	}
+	return s.binInDir(kind, NpmPrefixBinDir(prefix, s.effectivePlatform()))
+}
+
+// userBin：用户目录前缀里这个 CLI 的可执行文件（"" = 没有）
+func (s *CliUpdateService) userBin(kind string) string {
+	return s.prefixBin(kind, UserPrefix())
 }
 
 func (s *CliUpdateService) effectivePlatform() string {
@@ -1510,6 +1420,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 	var logs []string
 	ok := false
 	usedScript := false
+	usedVia := ""
 	recipes := planned.recipes
 	for i, recipe := range recipes {
 		if recipe.Via == "npm" && i != 0 {
@@ -1551,6 +1462,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 		if res.Code != nil && *res.Code == 0 {
 			if recipe.Via == "self" && expectUpgrade {
 				ForgetMissingCliBins()
+				ForgetCliBin(kind)
 				curBin := ResolveCliBinAsync(kind)
 				curVer := ""
 				if curBin != "" {
@@ -1573,6 +1485,7 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 				}
 			}
 			ok = true
+			usedVia = recipe.Via
 			usedScript = recipe.Via == "script"
 			break
 		}
@@ -1585,35 +1498,69 @@ func (s *CliUpdateService) runJob(kind, scope string) *util.Obj {
 	log := util.UTF16Tail(strings.Join(logs, "\n"), 8000)
 	if ok {
 		ForgetMissingCliBins()
+		ForgetCliBin(kind)
 		if usedScript {
 			RememberCliDir(scriptInstallDir(platform))
 		}
 	}
-	bin := ResolveCliBinAsync(kind)
 	npmBinDir := ""
-	if bin == "" && ok {
-		prefix := ""
-		if scope == "user" {
-			prefix = UserPrefix()
-		} else {
-			prefix = s.probe.NpmPrefix()
-		}
-		if prefix != "" {
-			npmBinDir = NpmPrefixBinDir(prefix, "")
-			RememberCliDir(npmBinDir)
-			bin = ResolveCliBinAsync(kind)
-		}
-	}
-	// 用户目录安装：PATH 上可能还有更早的旧版本挡在前面，记下装好的这一份，之后探测与启动都优先用它；
-	// 改用全局安装就回到按 PATH 找
-	if ok {
-		own := ""
-		if scope == "user" {
-			own = s.userBin(kind)
-		}
+	bin := ""
+	if ok && scope == "user" {
+		own := s.userBin(kind)
 		s.setPreferred(kind, own)
 		if own != "" {
 			bin = own
+		} else {
+			bin = ResolveCliBinAsync(kind)
+		}
+	} else {
+		if ok {
+			// 切回 global 或重新通过 npm / 官方脚本安装时，先清掉旧的 user-scope 优先记录，再比对刚写入路径
+			s.setPreferred(kind, "")
+			ForgetCliBin(kind)
+		}
+		bin = ResolveCliBinAsync(kind)
+		if ok {
+			preferCandidate := func(cand string, dir string) {
+				if cand == "" {
+					return
+				}
+				if dir != "" {
+					RememberCliDir(dir)
+				}
+				if bin == "" {
+					if dir != "" {
+						npmBinDir = dir
+					}
+					s.setPreferred(kind, cand)
+					bin = cand
+					return
+				}
+				if cand != bin {
+					candVer := ReadVersionAsync(cand)
+					pathVer := ReadVersionAsync(bin)
+					if candVer != "" && (pathVer == "" || IsNewer(candVer, pathVer)) {
+						s.setPreferred(kind, cand)
+						bin = cand
+					}
+				}
+			}
+			if usedVia == "npm" {
+				if pf := s.probe.NpmPrefix(); pf != "" {
+					dir := NpmPrefixBinDir(pf, "")
+					preferCandidate(s.prefixBin(kind, pf), dir)
+				}
+			} else if usedVia == "script" {
+				dir := scriptInstallDir(platform)
+				preferCandidate(s.binInDir(kind, dir), dir)
+			} else if bin == "" {
+				if pf := s.probe.NpmPrefix(); pf != "" {
+					dir := NpmPrefixBinDir(pf, "")
+					RememberCliDir(dir)
+					npmBinDir = dir
+					bin = ResolveCliBinAsync(kind)
+				}
+			}
 		}
 	}
 	version := ""

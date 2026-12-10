@@ -2,7 +2,7 @@
  * 设置 → 快捷键：列出全部快捷键，点击「修改」后按下新组合键即可改绑；
  * 与其他快捷键或系统快捷键（复制 / 粘贴 / 退出…）冲突时给出提示。
  */
-import { Button, t } from '@nomi-ai/ui';
+import { Badge, Button, Notice, SettingsGroup, t } from '@nomi-ai/ui';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -55,116 +55,134 @@ export const ShortcutSettings: React.FC = () => {
   const anyCustom = SHORTCUT_DEFS.some((d) => bindings[d.id] !== d.combo);
 
   return (
-    <section className={styles.block} data-testid="settings-shortcuts">
+    <SettingsGroup
+      title={t('ui.chat-settings.shortcuts')}
+      description={t('ui.mascot-theme.click-change-then-press-the-new-key-combination')}
+      data-testid="settings-shortcuts"
+      actions={
+        anyCustom ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={resetBindings}
+            data-testid="shortcut-reset-all"
+          >
+            {t('ui.mascot-theme.restore-all-defaults')}
+          </Button>
+        ) : undefined
+      }
+    >
       {Object.keys(conflicts).length > 0 && (
-        <div className={styles.conflictBanner} role="alert" data-testid="shortcut-conflict-banner">
+        <Notice
+          tone="warning"
+          className={styles.conflictBanner}
+          role="alert"
+          data-testid="shortcut-conflict-banner"
+        >
           {t(
             'ui.chat-settings.shortcut-conflict-detected-click-edit-on-that-row',
             SHORTCUT_DEFS.filter((d) => conflicts[d.id])
               .map((d) => `${t(d.label)}（${formatCombo(bindings[d.id])}）`)
               .join('、'),
           )}
-        </div>
+        </Notice>
       )}
-      <p className={styles.note}>
-        {t('ui.mascot-theme.click-change-then-press-the-new-key-combination')}
-      </p>
-      <table className={styles.shortcutTable}>
-        <thead>
-          <tr>
-            <th scope="col">{t('ui.chat-settings.action')}</th>
-            <th scope="col">{t('ui.chat-settings.shortcuts')}</th>
-            <th scope="col" className={styles.shortcutActions}>
-              {t('ui.foundation.action')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {SHORTCUT_DEFS.map((d) => {
-            const c = conflicts[d.id];
-            const rec = recording === d.id;
-            const custom = bindings[d.id] !== d.combo;
-            return (
-              <tr key={d.id} data-testid={`shortcut-row-${d.id}`}>
-                <th scope="row">{t(d.label)}</th>
-                <td>
-                  <kbd
-                    className={styles.kbd}
-                    data-testid={`shortcut-combo-${d.id}`}
-                    data-shortcut-recording={rec ? 'true' : undefined}
-                  >
-                    {rec
-                      ? t('ui.mascot-theme.press-the-new-key-combination')
-                      : formatCombo(bindings[d.id])}
-                  </kbd>
-                  {rec && invalid && (
-                    <div className={styles.warn} role="alert">
-                      {t('ui.mascot-theme.must-include-ctrl-or-alt-or-use-f1')}
-                    </div>
-                  )}
-                  {!rec && c && (
-                    <div
-                      className={styles.warn}
-                      role="alert"
-                      data-testid={`shortcut-conflict-${d.id}`}
+      <div className={styles.shortcutTableWrap}>
+        <table className={styles.shortcutTable}>
+          <thead>
+            <tr>
+              <th scope="col">{t('ui.chat-settings.action')}</th>
+              <th scope="col">{t('ui.chat-settings.shortcuts')}</th>
+              <th scope="col" className={styles.shortcutActions}>
+                {t('ui.foundation.action')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {SHORTCUT_DEFS.map((d) => {
+              const c = conflicts[d.id];
+              const rec = recording === d.id;
+              const custom = bindings[d.id] !== d.combo;
+              return (
+                <tr key={d.id} data-testid={`shortcut-row-${d.id}`}>
+                  <th scope="row">{t(d.label)}</th>
+                  <td>
+                    <kbd
+                      className={styles.kbd}
+                      data-testid={`shortcut-combo-${d.id}`}
+                      data-shortcut-recording={rec ? 'true' : undefined}
                     >
-                      {c.with.length > 0 &&
-                        t(
-                          'ui.mascot-theme.conflicts-with-only-one-will-work',
-                          c.with.map(labelOf).join('、'),
-                        )}
-                      {c.with.length > 0 && c.reserved && ' · '}
-                      {c.reserved &&
-                        t('ui.mascot-theme.conflicts-with-the-system-shortcut', t(c.reserved))}
-                    </div>
-                  )}
-                </td>
-                <td className={styles.shortcutActions}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-testid={`shortcut-edit-${d.id}`}
-                    aria-label={t('ui.mascot-theme.change-the-shortcut-for', t(d.label))}
-                    onClick={() => {
-                      setInvalid(false);
-                      setRecording(rec ? null : d.id);
-                    }}
-                  >
-                    {rec ? t('ui.foundation.cancel') : t('ui.mascot-theme.change')}
-                  </Button>
-                  {custom && !rec && (
+                      {rec
+                        ? t('ui.mascot-theme.press-the-new-key-combination')
+                        : formatCombo(bindings[d.id])}
+                    </kbd>
+                    {rec && invalid && (
+                      <div className={styles.warn} role="alert">
+                        {t('ui.mascot-theme.must-include-ctrl-or-alt-or-use-f1')}
+                      </div>
+                    )}
+                    {!rec && c && (
+                      <div
+                        className={styles.warn}
+                        role="alert"
+                        data-testid={`shortcut-conflict-${d.id}`}
+                      >
+                        {c.with.length > 0 &&
+                          t(
+                            'ui.mascot-theme.conflicts-with-only-one-will-work',
+                            c.with.map(labelOf).join('、'),
+                          )}
+                        {c.with.length > 0 && c.reserved && ' · '}
+                        {c.reserved &&
+                          t('ui.mascot-theme.conflicts-with-the-system-shortcut', t(c.reserved))}
+                      </div>
+                    )}
+                  </td>
+                  <td className={styles.shortcutActions}>
                     <Button
                       size="sm"
                       variant="ghost"
-                      data-testid={`shortcut-reset-${d.id}`}
-                      aria-label={t('ui.mascot-theme.restore-the-default-shortcut-for', t(d.label))}
-                      onClick={() => setBinding(d.id, null)}
+                      data-testid={`shortcut-edit-${d.id}`}
+                      aria-label={t('ui.mascot-theme.change-the-shortcut-for', t(d.label))}
+                      onClick={() => {
+                        setInvalid(false);
+                        setRecording(rec ? null : d.id);
+                      }}
                     >
-                      {t('ui.providers-schedule.restore-defaults')}
+                      {rec ? t('ui.foundation.cancel') : t('ui.mascot-theme.change')}
                     </Button>
-                  )}
+                    {custom && !rec && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-testid={`shortcut-reset-${d.id}`}
+                        aria-label={t(
+                          'ui.mascot-theme.restore-the-default-shortcut-for',
+                          t(d.label),
+                        )}
+                        onClick={() => setBinding(d.id, null)}
+                      >
+                        {t('ui.providers-schedule.restore-defaults')}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {FIXED_SHORTCUTS.map(([k, label]) => (
+              <tr key={k}>
+                <th scope="row">{t(label)}</th>
+                <td>
+                  <kbd className={styles.kbd}>{t(k)}</kbd>
+                </td>
+                <td className={styles.shortcutActions}>
+                  <Badge tone="neutral">{t('ui.knowledge-local.pin')}</Badge>
                 </td>
               </tr>
-            );
-          })}
-          {FIXED_SHORTCUTS.map(([k, label]) => (
-            <tr key={k}>
-              <th scope="row">{t(label)}</th>
-              <td>
-                <kbd className={styles.kbd}>{t(k)}</kbd>
-              </td>
-              <td className={styles.shortcutActions}>
-                <span className={styles.note}>{t('ui.knowledge-local.pin')}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {anyCustom && (
-        <Button size="sm" onClick={resetBindings} data-testid="shortcut-reset-all">
-          {t('ui.mascot-theme.restore-all-defaults')}
-        </Button>
-      )}
-    </section>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </SettingsGroup>
   );
 };

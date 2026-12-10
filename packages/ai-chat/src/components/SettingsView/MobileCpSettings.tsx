@@ -399,7 +399,8 @@ const DeviceRows: React.FC<{
         >
           <Button
             size="sm"
-            variant="danger"
+            variant="ghost"
+            className={styles.revokeBtn}
             disabled={busy}
             data-testid="mobile-revoke"
             aria-label={t('ui.chat-settings.mobile-revoke-device', d.name)}
@@ -753,18 +754,20 @@ export const MobileCpSettings: React.FC = () => {
     <div className={styles.groups}>
       {/* 卡片 A：手机连接总开关 + 线路状态 */}
       <SettingsGroup title={t('ui.chat-settings.mobile-title')}>
-        <SettingRow
-          title={t('ui.chat-settings.mobile-allow-phone-title')}
-          description={t('ui.chat-settings.mobile-allow-phone-desc')}
-        >
-          <Switch
-            checked={enabled}
-            disabled={busy || state === null}
-            onChange={toggle}
-            aria-label={t('ui.chat-settings.mobile-allow-phone-title')}
-            data-testid="mobile-allow-switch"
-          />
-        </SettingRow>
+        <div className={styles.masterWell}>
+          <SettingRow
+            title={t('ui.chat-settings.mobile-allow-phone-title')}
+            description={t('ui.chat-settings.mobile-allow-phone-desc')}
+          >
+            <Switch
+              checked={enabled}
+              disabled={busy || state === null}
+              onChange={toggle}
+              aria-label={t('ui.chat-settings.mobile-allow-phone-title')}
+              data-testid="mobile-allow-switch"
+            />
+          </SettingRow>
+        </div>
         {!enabled ? (
           <Notice tone="info" data-testid="mobile-off-hint">
             {t('ui.chat-settings.mobile-off-desc')}
@@ -804,40 +807,42 @@ export const MobileCpSettings: React.FC = () => {
       </SettingsGroup>
 
       {/* 卡片 2：我的手机（已绑定列表 + 右上角弹窗触发按钮） */}
-      <SettingsGroup
-        title={t('ui.chat-settings.mobile-phones-title')}
-        description={t('ui.chat-settings.mobile-phones-desc')}
-        data-testid="mobile-phones"
-        actions={
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!canPair}
-            data-testid="mobile-pair-open"
-            onClick={openPairModal}
-          >
-            <Icon icon={IconQrcode} size={14} />
-            {t('ui.chat-settings.mobile-pair-title')}
-          </Button>
-        }
-      >
-        {!pairModalOpen && state?.pendingPair && (
-          <PendingPairCard
-            pending={state.pendingPair}
-            busy={busy}
-            onConfirm={(id) => void confirmPending(id)}
-            onReject={(id) => void rejectPending(id)}
-          />
-        )}
+      <div className={enabled ? undefined : styles.subDim}>
+        <SettingsGroup
+          title={t('ui.chat-settings.mobile-phones-title')}
+          description={t('ui.chat-settings.mobile-phones-desc')}
+          data-testid="mobile-phones"
+          actions={
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!canPair}
+              data-testid="mobile-pair-open"
+              onClick={openPairModal}
+            >
+              <Icon icon={IconQrcode} size={14} />
+              {t('ui.chat-settings.mobile-pair-title')}
+            </Button>
+          }
+        >
+          {!pairModalOpen && state?.pendingPair && (
+            <PendingPairCard
+              pending={state.pendingPair}
+              busy={busy}
+              onConfirm={(id) => void confirmPending(id)}
+              onReject={(id) => void rejectPending(id)}
+            />
+          )}
 
-        <DeviceRows
-          devices={state?.devices ?? []}
-          relayEnabled={state?.relay?.enabled ?? false}
-          hasRelayReadyState={typeof state?.relay?.ready === 'number'}
-          busy={busy}
-          onRevoke={(d) => void revoke(d)}
-        />
-      </SettingsGroup>
+          <DeviceRows
+            devices={state?.devices ?? []}
+            relayEnabled={state?.relay?.enabled ?? false}
+            hasRelayReadyState={typeof state?.relay?.ready === 'number'}
+            busy={busy}
+            onRevoke={(d) => void revoke(d)}
+          />
+        </SettingsGroup>
+      </div>
 
       {/* 卡片 D：外网访问（中继 + 自建通道折叠区，默认收起） */}
       {enabled && (

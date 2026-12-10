@@ -249,6 +249,34 @@ describe('启动（conversationBoot）', () => {
     expect(firstSignal?.aborted).toBe(true);
   });
 
+  it('重试前调用 beforeRetry 钩子恢复传输并支持自定义重试次数', async () => {
+    const kernel = createMemoryConversationKernel();
+    await kernel.put({
+      meta: { id: 'keep', name: 'K', createdAt: 1, updatedAt: 1, backend: 'nomi' },
+    });
+    let calls = 0;
+    let recovered = false;
+    const orig = kernel.state.bind(kernel);
+    kernel.state = (opts) => {
+      calls++;
+      if (!recovered) return Promise.reject(new Error('transport closed'));
+      return orig(opts);
+    };
+    const beforeRetryCalls: number[] = [];
+    const r = await prepareConversationStore({
+      kernel,
+      stateTries: 5,
+      stateBackoffMs: 1,
+      beforeRetry: (attempt) => {
+        beforeRetryCalls.push(attempt);
+        if (attempt === 3) recovered = true;
+      },
+    });
+    expect(r.ok).toBe(true);
+    expect(calls).toBe(4);
+    expect(beforeRetryCalls).toEqual([1, 2, 3]);
+  });
+
   it('导入时报进度；几个会话并行导入', async () => {
     const kernel = createMemoryConversationKernel();
     const ls = window.localStorage;

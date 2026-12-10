@@ -5,6 +5,7 @@
  * 主进程 startup/StartupService（ai:startup:*）持久化，下次启动生效；首次引导里有同一个选项。
  */
 import {
+  Notice,
   SegmentedControl,
   SettingRow,
   SettingsGroup,
@@ -195,27 +196,29 @@ export const StartupSettings: React.FC<{
         title={tName('ui.mascot-theme.desktop-nomi', name)}
         data-testid="settings-mascot-group"
       >
-        <SettingRow
-          title={tName('ui.mascot-theme.show-nomi', name)}
-          description={
-            view === 'mascot'
-              ? tName('ui.mascot-theme.when-off-nomi-is-hidden-from-your-desktop', name)
-              : tName('ui.mascot-theme.when-off-mascot-hidden-island-ok', name)
-          }
-        >
-          <Switch
-            checked={showMascot}
-            onChange={toggleMascot}
-            aria-label={tName('ui.mascot-theme.show-nomi', name)}
-            data-testid="startup-show-mascot"
-          />
-        </SettingRow>
+        <div className={base.masterWell}>
+          <SettingRow
+            title={tName('ui.mascot-theme.show-nomi', name)}
+            description={
+              view === 'mascot'
+                ? tName('ui.mascot-theme.when-off-nomi-is-hidden-from-your-desktop', name)
+                : tName('ui.mascot-theme.when-off-mascot-hidden-island-ok', name)
+            }
+          >
+            <Switch
+              checked={showMascot}
+              onChange={toggleMascot}
+              aria-label={tName('ui.mascot-theme.show-nomi', name)}
+              data-testid="startup-show-mascot"
+            />
+          </SettingRow>
+        </div>
         {switchedNotice && (
-          <p className={base.muted} role="status" data-testid="startup-mascot-switched">
+          <Notice tone="info" role="status" data-testid="startup-mascot-switched">
             {tName('ui.mascot-theme.nomi-is-closed-show-on-startup-has-been', name)}
-          </p>
+          </Notice>
         )}
-        {mascotSize?.(showMascot)}
+        <div className={!showMascot ? base.subDim : undefined}>{mascotSize?.(showMascot)}</div>
       </SettingsGroup>
     </>
   );

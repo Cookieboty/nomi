@@ -273,12 +273,14 @@ func (c *CodexRateLimitReader) fetch() (out FetchOutcome, retErr error) {
 		platform = Platform()
 	}
 	file := bin
+	verbatim := false
 	if platform == "win32" && cmdBatRe.MatchString(bin) {
-		f, a, ok := WindowsShimLaunch(bin, args, env)
-		if !ok {
+		launch := ResolveCliLaunch(bin, args, env, platform, UnwrapCmdDeps{})
+		if launch == nil {
 			return FetchOutcome{Kind: "transient", Reason: "spawn-failed"}, nil
 		}
-		file, args = f, a
+		file, args = launch.File, launch.Args
+		verbatim = launch.Via == ViaCmdShim
 	}
 	sp := c.d.SpawnFn
 	if sp == nil {
@@ -295,7 +297,7 @@ func (c *CodexRateLimitReader) fetch() (out FetchOutcome, retErr error) {
 			}
 		}()
 		child = sp(file, args, nodeproc.Options{
-			Cwd: dir, Env: EnvSlice(env), IgnoreStderr: true, Verbatim: file != bin, RawCallbacks: true,
+			Cwd: dir, Env: EnvSlice(env), IgnoreStderr: true, Verbatim: verbatim, RawCallbacks: true,
 			Setup: func(ch *nodeproc.Child) {
 				setupCalled = true
 				setup(ch)

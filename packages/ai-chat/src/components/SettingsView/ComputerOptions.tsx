@@ -8,6 +8,7 @@ import {
   Icon,
   IconButton,
   Input,
+  Notice,
   Select,
   SettingRow,
   SettingsGroup,
@@ -267,7 +268,7 @@ export const ComputerOptions: React.FC<Props> = ({ part, state, update, reload }
               />
             </div>
           </SettingRow>
-          {sandboxError ? <p className={styles.hint}>{sandboxError}</p> : null}
+          {sandboxError ? <Notice tone="danger">{sandboxError}</Notice> : null}
           <Disclosure summary={t('ui.chat-settings.computer-sandbox-howto')}>
             <pre className={styles.log}>
               {

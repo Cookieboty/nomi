@@ -177,19 +177,15 @@ func TestFileWriterOverlappingCancelDoesNotResurrectAndFailedCommitRetries(t *te
 	}
 
 	retryPath := filepath.Join(dir, "retry.json")
-	var errMu sync.Mutex
-	var errCount int
+	commitErr := errors.New("injected commit failure")
+	reported := make(chan error, 1)
 	w2 := NewFileWriter(60_000, func(_ string, err error) {
-		if err != nil {
-			errMu.Lock()
-			errCount++
-			errMu.Unlock()
-		}
+		reported <- err
 	})
 	defer w2.Dispose()
 
 	w2.SetCommitHook(func(string) error {
-		return errors.New("injected commit failure")
+		return commitErr
 	})
 	w2.Schedule(retryPath, func() (string, error) {
 		return `["latest-retry"]`, nil
@@ -208,9 +204,13 @@ func TestFileWriterOverlappingCancelDoesNotResurrectAndFailedCommitRetries(t *te
 	if string(got) != `["latest-retry"]` {
 		t.Fatalf("expected retried content, got %q", string(got))
 	}
-	errMu.Lock()
-	if errCount == 0 {
+	// Flush waits for the write, but dispatches onError separately.
+	select {
+	case err := <-reported:
+		if !errors.Is(err, commitErr) {
+			t.Fatalf("onError got %v, want %v", err, commitErr)
+		}
+	case <-time.After(5 * time.Second):
 		t.Fatal("expected onError to be called on failed commit")
 	}
-	errMu.Unlock()
 }

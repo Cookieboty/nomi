@@ -3,7 +3,7 @@
  * 允许 Nomi 委派 agent 的总开关，以及按任务类型（编程开发 / PRD / 代码审查 / 调研分析）的默认 agent。
  * 对话里可以用 `/agent 名字` 临时指定，优先于这里的默认。
  */
-import { Input, Select, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import { Input, Notice, Select, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
 import React, { useEffect, useState } from 'react';
 
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../services/delegateClient';
 import { ENDPOINT_NAME } from '../../utils/endpointBadge';
 
-import styles from './index.module.css';
+import styles from './DelegateSettings.module.css';
 
 const AUTO = 'auto';
 
@@ -34,7 +34,12 @@ export const DelegateSettings: React.FC = () => {
     };
   }, []);
 
-  if (err) return <p className={styles.sub}>{err}</p>;
+  if (err)
+    return (
+      <Notice tone="danger" role="alert">
+        {err}
+      </Notice>
+    );
   if (!s) return null;
 
   const save = (
@@ -116,16 +121,18 @@ export const DelegateSettings: React.FC = () => {
         >
           {DELEGATE_KINDS.map((k) => (
             <SettingRow key={k} title={delegateKindLabel(k)}>
-              <Select
-                size="sm"
-                value={s.defaults[k] ?? AUTO}
-                disabled={!s.enabled}
-                aria-label={t('ui.chat-settings.default-for', delegateKindLabel(k))}
-                data-testid={`delegate-default-${k}`}
-                onChange={(e) => setDefault(k, e.target.value)}
-                options={optionsFor(k)}
-                menuMinWidth={140}
-              />
+              <div className={styles.ctrl}>
+                <Select
+                  size="sm"
+                  value={s.defaults[k] ?? AUTO}
+                  disabled={!s.enabled}
+                  aria-label={t('ui.chat-settings.default-for', delegateKindLabel(k))}
+                  data-testid={`delegate-default-${k}`}
+                  onChange={(e) => setDefault(k, e.target.value)}
+                  options={optionsFor(k)}
+                  menuMinWidth={140}
+                />
+              </div>
             </SettingRow>
           ))}
         </SettingsGroup>

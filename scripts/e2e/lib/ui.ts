@@ -258,12 +258,12 @@ export class E2E {
     await box.press('Enter');
   }
 
-  async setPermission(label: RegExp): Promise<void> {
+  async setPermission(mode: string): Promise<void> {
     await this.page
       .getByRole('button', { name: /^权限模式/ })
       .first()
       .click();
-    await this.page.getByRole('menuitemradio', { name: label }).click();
+    await this.page.getByTestId(`permission-mode-${mode}`).click();
     await expect(this.page.getByRole('menu', { name: '权限模式' })).toBeHidden();
   }
 

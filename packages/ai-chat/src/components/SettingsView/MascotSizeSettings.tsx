@@ -5,7 +5,7 @@
  * 它们改动后会广播到这里，滑块同步。
  */
 import type { MascotScaleState } from '@nomi-ai/types';
-import { Button, SettingRow, Slider, t, tName } from '@nomi-ai/ui';
+import { Button, IconButton, SettingRow, Slider, t, tName } from '@nomi-ai/ui';
 import { IconMinus as Minus, IconPlus as Plus } from '@tabler/icons-react';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -78,17 +78,14 @@ export const MascotSizeSettings: React.FC<{ disabled?: boolean }> = ({ disabled 
       }
     >
       <div className={styles.sizeRow}>
-        <Button
-          type="button"
-          variant="ghost"
+        <IconButton
           size="sm"
-          aria-label={t('ui.usage-tools.zoom-out')}
+          label={t('ui.usage-tools.zoom-out')}
           data-testid="mascot-size-minus"
           disabled={off || shown <= s.min + 1e-6}
+          icon={<Minus size={14} strokeWidth={1.75} aria-hidden />}
           onClick={() => s && set(Math.max(s.min, Math.round((shown - s.step) * 100) / 100))}
-        >
-          <Minus size={16} strokeWidth={1.75} aria-hidden />
-        </Button>
+        />
         <Slider
           className={styles.range}
           min={s?.min ?? 0.3}
@@ -107,17 +104,14 @@ export const MascotSizeSettings: React.FC<{ disabled?: boolean }> = ({ disabled 
           onBlur={release}
           onChange={(e) => set(Number(e.target.value))}
         />
-        <Button
-          type="button"
-          variant="ghost"
+        <IconButton
           size="sm"
-          aria-label={t('ui.usage-tools.zoom-in')}
+          label={t('ui.usage-tools.zoom-in')}
           data-testid="mascot-size-plus"
           disabled={off || shown >= s.max - 1e-6}
+          icon={<Plus size={14} strokeWidth={1.75} aria-hidden />}
           onClick={() => s && set(Math.min(s.max, Math.round((shown + s.step) * 100) / 100))}
-        >
-          <Plus size={16} strokeWidth={1.75} aria-hidden />
-        </Button>
+        />
         <span className={styles.sizeValue} data-testid="mascot-size-value">
           {pct(shown)}%
         </span>

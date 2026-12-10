@@ -10,6 +10,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+}
+.statusWell,
+.permWell {
+  padding: var(--cd-space-1) var(--cd-space-3);
+  margin-bottom: var(--cd-space-2);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .status {
   display: inline-flex;
@@ -23,36 +34,54 @@
   gap: var(--cd-space-2);
 }
 .hint {
-  margin: 0;
+  margin: var(--cd-space-2) 0 0;
   font-size: var(--cd-font-size-sm);
   color: var(--cd-color-text-muted);
 }
 .log {
   margin: var(--cd-space-2) 0 0;
+  padding: var(--cd-space-3);
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text);
 }
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--cd-space-2);
-  padding: var(--cd-space-2) 0;
+  padding: var(--cd-space-2) var(--cd-space-3);
+  margin-bottom: var(--cd-space-2);
+  min-height: var(--cd-control-h-md);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .chip {
   display: inline-flex;
   align-items: center;
   gap: var(--cd-space-1);
-  padding-left: var(--cd-space-2);
-  border: 1px solid var(--cd-panel-border);
-  border-radius: var(--cd-radius-md);
+  padding: 0 var(--cd-space-1) 0 var(--cd-space-2);
+  min-height: var(--cd-control-h-sm);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text);
 }
 .addRow {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--cd-space-2);
-  padding-bottom: var(--cd-space-2);
+  padding-bottom: var(--cd-space-1);
 }

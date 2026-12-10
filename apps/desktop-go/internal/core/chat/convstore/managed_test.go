@@ -206,8 +206,21 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 			if _, err := s.Messages("c", 0); !errors.Is(err, ErrManagedCorrupt) {
 				t.Fatalf("corrupt authority fell back: %v", err)
 			}
-			if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("corrupt managed authority hidden by sidebar: %v", err)
+			st, err := s.State()
+			if err != nil {
+				t.Fatalf("single corrupt managed authority broke State(): %v", err)
+			}
+			if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c" {
+				t.Fatalf("expected c in CorruptManaged, got %+v", st.CorruptManaged)
+			}
+			if len(st.Managed) != 1 || st.Managed[0] != "c" {
+				t.Fatalf("corrupt managed authority dropped from Managed: %+v", st.Managed)
+			}
+			if _, hasCount := st.Counts["c"]; hasCount {
+				t.Fatalf("corrupt managed conversation exposed stale count: %+v", st.Counts)
+			}
+			if _, hasPreview := st.Previews["c"]; hasPreview {
+				t.Fatalf("corrupt managed conversation exposed stale preview: %+v", st.Previews)
 			}
 			if err := s.Append(AppendInput{ID: "c", Messages: msgs(`{"id":"x"}`)}); !errors.Is(err, ErrManaged) {
 				t.Fatal("corruption enabled second writer")
@@ -216,10 +229,9 @@ func TestManagedCorruptionNeverFallsBackToOldAPIHistory(t *testing.T) {
 	}
 }
 
-
 func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
 	// 回归：写入路径曾 putManagedSummaryCacheLocked；同字节长度的 Version/Revision 篡改在部分
-	// 文件系统上不改变 size/mtime_ns/ino，State() 命中旧 cache 会藏住损坏。写入后必须删 cache。
+	// 文件系统上不改变 size/mtime_ns/ino，State() 命中旧 cache 会藏住损坏。写入后必须使 cache 失效。
 	for _, mode := range []string{"version", "revision"} {
 		t.Run(mode, func(t *testing.T) {
 			_, s, lease, _, _ := diskFixture(t)
@@ -263,8 +275,12 @@ func TestManagedSameSizeCorruptionNotHiddenByWriteWarmedCache(t *testing.T) {
 			if _, err := s.Messages("c", 0); !errors.Is(err, ErrManagedCorrupt) {
 				t.Fatalf("Messages: want ErrManagedCorrupt, got %v", err)
 			}
-			if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-				t.Fatalf("State hid same-size %s corruption: %v", mode, err)
+			st, err := s.State()
+			if err != nil {
+				t.Fatalf("State failed on same-size %s corruption: %v", mode, err)
+			}
+			if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c" {
+				t.Fatalf("State hid same-size %s corruption: CorruptManaged=%+v", mode, st.CorruptManaged)
 			}
 		})
 	}
@@ -860,8 +876,12 @@ func TestManagedReadCompatibleAcrossCapabilityFieldEvolution(t *testing.T) {
 	if _, err := s.ReadManaged("c"); !errors.Is(err, ErrManagedCorrupt) {
 		t.Fatalf("tampered legacy payload should fail with ErrManagedCorrupt, got %v", err)
 	}
-	if _, err := s.State(); !errors.Is(err, ErrManagedCorrupt) {
-		t.Fatalf("tampered legacy State should fail with ErrManagedCorrupt, got %v", err)
+	st, err := s.State()
+	if err != nil {
+		t.Fatalf("tampered legacy State should isolate instead of failing globally, got %v", err)
+	}
+	if len(st.CorruptManaged) != 1 || st.CorruptManaged[0] != "c" {
+		t.Fatalf("expected c in CorruptManaged, got %+v", st.CorruptManaged)
 	}
 }
 

@@ -202,6 +202,8 @@ type AcpCapability struct {
 	IsUntrustedModeError func(msg string) bool
 	IsUntrustedExit      func(exitCode *int, stderr string) bool
 	AuthRequiredKey      string
+	SessionMeta          func(mode string) *util.Obj
+	AcpSetModeID         func(mode string) string
 }
 
 type CliMainImpl struct {
