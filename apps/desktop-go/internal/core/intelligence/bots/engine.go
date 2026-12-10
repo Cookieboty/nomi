@@ -136,6 +136,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	run.Status = RunRunning
 	run.TriggerPayload = normalizeJSONValue(run.TriggerPayload)
 	_ = e.d.Store.UpdateRun(run)
+	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
+		return cur, context.Canceled
+	}
 	e.emit("bots.runUpdated", run)
 
 	// Load existing checkpoints for crash recovery / step replay.

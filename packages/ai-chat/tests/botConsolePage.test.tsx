@@ -584,7 +584,8 @@ describe('BotsPage Console & Panels', () => {
     expect(toggleBack.checked).toBe(false);
   });
 
-  it('shows Rotate Secret for GitHub webhook mode and hides it for poll mode', () => {
+  it('shows Rotate Secret for GitHub webhook mode and hides it for poll mode', async () => {
+    const onRotate = vi.fn(async () => ({ secret: 'new-sec' }));
     render(
       <ConnectorsPanel
         connectors={[
@@ -606,14 +607,19 @@ describe('BotsPage Console & Panels', () => {
           },
         ]}
         webhookStatus={null}
-        onCreate={vi.fn(async () => ({ connector: {} as never }))}
-        onUpdate={vi.fn(async () => ({ connector: {} as never }))}
+        onCreate={vi.fn(async () => null)}
+        onUpdate={vi.fn(async () => null)}
         onDelete={vi.fn(async () => {})}
-        onRotateSecret={vi.fn(async () => 'new-sec')}
+        onRotateWebhookSecret={onRotate}
+        onSetTunnelBaseUrl={vi.fn(async () => {})}
         onTest={vi.fn(async () => ({ ok: true, message: 'ok' }))}
       />,
     );
     const rotateBtns = screen.getAllByRole('button', { name: /轮换密钥|Rotate Secret/ });
     expect(rotateBtns).toHaveLength(1);
+    fireEvent.click(rotateBtns[0]!);
+    await waitFor(() => {
+      expect(onRotate).toHaveBeenCalledWith('gh-wh');
+    });
   });
 });

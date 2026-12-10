@@ -431,11 +431,14 @@ func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent) (*BotRun, 
 func (s *Scheduler) CancelRun(runID string) {
 	s.mu.Lock()
 	s.cancelledRuns[runID] = struct{}{}
+	removedFromSerial := false
 	for botID, q := range s.serialQueue {
 		filtered := q[:0]
 		for _, r := range q {
 			if r.ID != runID {
 				filtered = append(filtered, r)
+			} else {
+				removedFromSerial = true
 			}
 		}
 		if len(filtered) == 0 {
@@ -445,6 +448,9 @@ func (s *Scheduler) CancelRun(runID string) {
 		}
 	}
 	waitCancel := s.waitCancels[runID]
+	if removedFromSerial && waitCancel == nil {
+		delete(s.cancelledRuns, runID)
+	}
 	s.mu.Unlock()
 	if waitCancel != nil {
 		waitCancel()

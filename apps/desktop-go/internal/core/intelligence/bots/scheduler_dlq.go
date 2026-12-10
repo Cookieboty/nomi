@@ -7,6 +7,9 @@ import (
 )
 
 func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, attempts int) {
+	if s.isRunCancelled(lastRun.ID) {
+		return
+	}
 	// Quarantine into DLQ with full checkpoints + ledger snapshot + taint provenance.
 	cps, _ := s.d.Store.ListCheckpoints(lastRun.ID)
 	ledgerSnap, _ := s.d.Store.QueryLedger(bot.ID, "", "", 0)
@@ -16,6 +19,9 @@ func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, 
 			failedNode = cp.NodeID
 			break
 		}
+	}
+	if s.isRunCancelled(lastRun.ID) {
+		return
 	}
 	dlq, err := s.d.Store.CreateDLQ(DLQEntry{
 		ID:                  uuid.NewString(),
