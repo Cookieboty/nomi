@@ -47,6 +47,29 @@ func TestClassifySkipsChatGPTCodexFramework(t *testing.T) {
 	}
 }
 
+func TestClassifyCursorAgentAndSkipsGenericAgentArgs(t *testing.T) {
+	procs := []RawProc{
+		{Pid: 10, Name: "agent", Cmd: "/System/Library/CoreServices/foo --mode agent"},
+		{Pid: 11, Name: "launcher", Cmd: "/usr/libexec/something agent"},
+		{Pid: 12, Name: "agent", Cmd: "/Users/alice/.grok/bin/agent"},
+		{Pid: 17, Name: "worker", Cmd: "/opt/runner/bin/worker --mode agent"},
+		{Pid: 13, Name: "cursor-agent", Cmd: "/Users/alice/.local/share/cursor-agent/versions/1.0/cursor-agent", Ppid: 1, RSS: 10},
+		{Pid: 14, Name: "agent.exe", Cmd: `C:\Users\alice\AppData\Local\cursor-agent\agent.exe acp`, Ppid: 1, RSS: 20},
+		{Pid: 15, Name: "node", Cmd: "agent acp --model gpt-5", Ppid: 1, RSS: 30},
+		{Pid: 16, Name: "agent", Cmd: "/Users/alice/.local/bin/agent", Ppid: 1, RSS: 40},
+	}
+	got := Classify(procs, 999)
+	want := []AgentProc{
+		{Pid: 13, Kind: "cursor", Ppid: 1, RSS: 10},
+		{Pid: 14, Kind: "cursor", Ppid: 1, RSS: 20},
+		{Pid: 15, Kind: "cursor", Ppid: 1, RSS: 30},
+		{Pid: 16, Kind: "cursor", Ppid: 1, RSS: 40},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Classify = %+v, want %+v", got, want)
+	}
+}
+
 // 进程树：
 //
 //	1 launchd
