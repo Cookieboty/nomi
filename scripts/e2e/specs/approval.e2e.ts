@@ -37,7 +37,7 @@ describe('tool approval (ACP request_permission)', () => {
     const card = e.panel().getByRole('alertdialog', { name: '需要确认工具权限' });
     await expect(card).toBeVisible();
     await expect(card.getByText('Execute `echo hi`')).toBeVisible();
-    await card.getByRole('button', { name: 'Allow' }).click();
+    await card.getByRole('button', { name: '允许一次', exact: true }).click();
     await expect(card).toBeHidden();
     await e.waitIdle();
     await expect(
@@ -50,7 +50,7 @@ describe('tool approval (ACP request_permission)', () => {
     await e.send('[e2e:perm] 第二次：拒绝');
     const card = e.panel().getByRole('alertdialog', { name: '需要确认工具权限' });
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Reject' }).click();
+    await card.getByRole('button', { name: '拒绝一次', exact: true }).click();
     await expect(card).toBeHidden();
     await e.waitIdle();
     // CLI 以 cancelled 结束整轮：不会有这一轮的回复

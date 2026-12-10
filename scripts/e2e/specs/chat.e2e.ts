@@ -9,6 +9,7 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   beforeAll(async () => {
     e = await E2E.launch(() => ({ NOMI_MOCK_GROK_COMMANDS: '1' }));
     await e.openGrok();
+    await e.setPermission(/^自动/);
   });
   afterEach(async (ctx) => {
     if (ctx.task.result?.state === 'fail') await e?.dump(`chat-${ctx.task.name}`);
@@ -74,11 +75,24 @@ describe('chat (Grok over ACP, mock CLI)', () => {
   });
 
   it('switches permission modes and forwards them to the CLI', async () => {
+    expect(e.acpRequests('session/new').at(-1)?.params._meta).toMatchObject({ autoMode: true });
+    const before = e.acpRequests().length;
     await e.setPermission(/^计划/);
     await expect(e.page.getByRole('button', { name: /^权限模式：计划/ })).toBeVisible();
-    await expect
-      .poll(() => e.acpRequests('session/set_mode').map((r) => r.params.modeId))
-      .toContain('plan');
+    // 离开自动档要清掉会话启动时的 _meta，下一次发送时先恢复会话，再设置计划档。
+    await e.send('切换到计划档后继续对话');
+    await e.waitIdle();
+    await expect(e.panel().getByText(/acp resumed nokey: 切换到计划档后继续对话/)).toBeVisible();
+    const requests = e.acpRequests().slice(before);
+    const load = requests.findIndex((r) => r.method === 'session/load');
+    const setPlan = requests.findIndex(
+      (r) => r.method === 'session/set_mode' && r.params.modeId === 'plan',
+    );
+    const prompt = requests.findIndex((r) => r.method === 'session/prompt');
+    expect(load).toBeGreaterThanOrEqual(0);
+    expect(requests[load].params._meta).toBeUndefined();
+    expect(setPlan).toBeGreaterThan(load);
+    expect(prompt).toBeGreaterThan(setPlan);
     await e.setPermission(/^默认/);
     await expect(e.page.getByRole('button', { name: /^权限模式：默认/ })).toBeVisible();
     await expect
@@ -99,9 +113,9 @@ describe('chat (Grok over ACP, mock CLI)', () => {
     await box.pressSequentially(' src');
     await box.press('Enter');
     await e.waitIdle();
-    await expect(e.panel().getByText(/acp new nokey: \/mock-review\s+src/)).toBeVisible();
-    expect(String(JSON.stringify(e.acpRequests('session/prompt').at(-1)?.params))).toContain(
-      '/mock-review',
-    );
+    await expect(e.panel().getByText(/acp (new|resumed) nokey: \/mock-review\s+src/)).toBeVisible();
+    expect(e.acpRequests('session/prompt').at(-1)?.params).toMatchObject({
+      prompt: [expect.objectContaining({ text: '/mock-review src' })],
+    });
   });
 });

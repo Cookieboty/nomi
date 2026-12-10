@@ -99,14 +99,14 @@ describe('ACP multi-option permission cards and dynamic slash commands', () => {
         summary="Edit file"
         options={[
           { id: 'allow-always', kind: 'allow_always', name: 'Always allow' },
-          { id: 'reject-once', kind: 'reject_once', name: 'Reject once' },
+          { id: 'reject-once', kind: 'reject_once', name: 'Reject' },
         ]}
         onReply={onReply}
       />,
     );
     fireEvent.click(screen.getByTestId('conv-permission-option-allow-always'));
     expect(onReply).toHaveBeenCalledWith(true, 'allow-always');
-    fireEvent.click(screen.getByTestId('conv-permission-option-reject-once'));
+    fireEvent.click(screen.getByRole('button', { name: '拒绝一次' }));
     expect(onReply).toHaveBeenCalledWith(false, 'reject-once');
   });
 

@@ -111,7 +111,13 @@ export function localizeApprovalOptionLabel(opt: ApprovalOptionLike): string {
     return t('ui.chat-settings.approval-reject-always-target', rejectTargetMatch[1].trim());
   }
 
-  if (low === 'reject once' || low === 'deny once' || low === 'no' || low === 'deny') {
+  if (
+    low === 'reject once' ||
+    low === 'deny once' ||
+    low === 'no' ||
+    low === 'deny' ||
+    low === 'reject'
+  ) {
     return t('ui.usage-tools.reject-once');
   }
 
