@@ -212,15 +212,22 @@ func (s *Store) load() error {
 			}
 		}
 	}
-	// 去掉坏行（没有合法 id 的）与重复 id
+	// 去掉坏行（没有合法 id 的）与重复 id。丢掉的都要留一行日志：索引行没了就无法从界面
+	// 再找到这个会话（消息文件还在，但按约定不再算存在），静默丢行等于静默丢会话。
 	kept := s.doc.Conversations[:0]
 	s.pos = map[string]int{}
 	for _, e := range s.doc.Conversations {
 		id := metaID(e.Meta)
 		if !ValidID(id) {
+			log.Printf("[convstore] dropping index row without a usable id: %.160s", strings.TrimSpace(string(e.Meta)))
 			continue
 		}
-		if _, dup := s.pos[id]; dup {
+		if prev, dup := s.pos[id]; dup {
+			// 同一个 id 出现多次：留条数多的那一行，别把聊过的内容换成空壳
+			if e.Count > kept[prev].Count {
+				kept[prev] = e
+			}
+			log.Printf("[convstore] dropped duplicate index row for %s", id)
 			continue
 		}
 		s.pos[id] = len(kept)
@@ -247,16 +254,8 @@ func (s *Store) load() error {
 // 反过来不会“收养”没进索引的消息文件：没进索引就是不存在（见 TestIndexConsistency），
 // 删除是先改索引再删消息文件，孤儿文件可能正是删除没跑完的残留，捧回来等于把删掉的会话变回去。
 func (s *Store) healLocked() bool {
-	fences := map[string]bool{}
-	if ents, err := os.ReadDir(filepath.Join(s.dir, deletedDir)); err == nil {
-		for _, de := range ents {
-			id := strings.TrimSuffix(de.Name(), ".json")
-			if de.IsDir() || !ValidID(id) {
-				continue
-			}
-			fences[id] = true
-		}
-	} else if !os.IsNotExist(err) {
+	fences, ok := s.deletionFences()
+	if !ok {
 		return false // 围栏目录读不出来：这轮不修，别拿不准的判断去删索引行
 	}
 	changed := false
@@ -294,13 +293,18 @@ func (s *Store) healLocked() bool {
 
 // Heal 启动时调一次：持写锁把索引按围栏校正一遍（详见 healLocked），
 // 不依赖“启动后有写入/读索引”才修，删掉的会话重启后不会再回到列表里。
+// 顺手把“消息文件在、索引行和围栏都没有”的会话报一次日志（不收养也不删）。
 func (s *Store) Heal() error {
 	done, err := s.lockStore()
 	if err != nil {
 		return err
 	}
 	defer done()
-	return s.load()
+	if err := s.load(); err != nil {
+		return err
+	}
+	s.reportOrphanMessagesLocked()
+	return nil
 }
 
 // setAside 把坏文件挪开（不覆盖之前挪开的）
