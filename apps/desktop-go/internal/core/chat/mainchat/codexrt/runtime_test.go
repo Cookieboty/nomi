@@ -1,7 +1,10 @@
 package codexrt
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +17,75 @@ import (
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("GO_WANT_FAKE_CODEX") == "1" {
+		runFakeCodexImageServer()
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func runFakeCodexImageServer() {
+	capPath := os.Getenv("CAPTURE_INPUT_PATH")
+	send := func(v any) {
+		b, _ := json.Marshal(v)
+		os.Stdout.Write(append(b, '\n'))
+	}
+	scanner := bufio.NewScanner(os.Stdin)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var msg map[string]any
+		if err := json.Unmarshal([]byte(line), &msg); err != nil {
+			continue
+		}
+		method, _ := msg["method"].(string)
+		mid, hasID := msg["id"]
+		switch method {
+		case "initialize":
+			send(map[string]any{"jsonrpc": "2.0", "id": mid, "result": map[string]any{"userAgent": "fake-codex/0"}})
+		case "thread/start":
+			send(map[string]any{"jsonrpc": "2.0", "id": mid, "result": map[string]any{"thread": map[string]any{"id": "th-img-1"}}})
+		case "turn/start":
+			params, _ := msg["params"].(map[string]any)
+			inp, _ := params["input"].([]any)
+			recorded := make([]map[string]any, 0, len(inp))
+			for _, rawBlk := range inp {
+				blk, _ := rawBlk.(map[string]any)
+				item := map[string]any{}
+				for k, v := range blk {
+					item[k] = v
+				}
+				if item["type"] == "localImage" {
+					p, _ := item["path"].(string)
+					if data, err := os.ReadFile(p); err == nil {
+						item["existsDuringTurn"] = true
+						item["size"] = len(data)
+					} else {
+						item["existsDuringTurn"] = false
+					}
+				}
+				recorded = append(recorded, item)
+			}
+			if capPath != "" {
+				b, _ := json.Marshal(recorded)
+				_ = os.WriteFile(capPath, b, 0600)
+			}
+			tid := "turn-1"
+			send(map[string]any{"jsonrpc": "2.0", "id": mid, "result": map[string]any{"turn": map[string]any{"id": tid}}})
+			send(map[string]any{"jsonrpc": "2.0", "method": "turn/started", "params": map[string]any{"threadId": "th-img-1", "turn": map[string]any{"id": tid}}})
+			send(map[string]any{"jsonrpc": "2.0", "method": "turn/completed", "params": map[string]any{"threadId": "th-img-1", "turn": map[string]any{"id": tid, "status": "completed"}}})
+		default:
+			if hasID && mid != nil {
+				send(map[string]any{"jsonrpc": "2.0", "id": mid, "result": map[string]any{}})
+			}
+		}
+	}
+}
 
 // fakeServer is a local JSON-RPC app-server fixture. It NEVER reads credentials
 // and never touches the network; resumeMode selects the official surface.
@@ -313,4 +385,112 @@ func FuzzMissingThread(f *testing.F) {
 			t.Fatalf("%q classified as %v", s, got)
 		}
 	})
+}
+
+func TestCapabilitiesAndStartImages(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	captureFile := filepath.Join(dir, "turn_input.json")
+	t.Setenv("GO_WANT_FAKE_CODEX", "1")
+	t.Setenv("CAPTURE_INPUT_PATH", captureFile)
+	proj := filepath.Join(dir, "proj")
+	cfgDir := filepath.Join(dir, "cfg")
+	if err := os.MkdirAll(proj, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(cfgDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	f := New(func(string) (Config, error) {
+		return Config{Executable: exe, Cwd: proj, ConfigDir: cfgDir}, nil
+	})
+	defer f.Release("conv-img")
+
+	target, err := f.Target("conv-img")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := target.Runtime.(*Runtime)
+	caps := r.Capabilities()
+	if !caps.Attachments || caps.Bridges == nil || caps.Bridges.Attachments.Status != "bridged" {
+		t.Fatalf("codexrt capabilities must advertise bridged Attachments, got %+v", caps)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	tok := cr.AttemptToken{ConversationID: "conv-img", AttemptID: "a1", Generation: 1}
+	rec := r.Recover(ctx, cr.RecoveryRequest{Token: tok})
+	if rec.Kind != cr.RecoveryNew || rec.NativeSessionID != "th-img-1" {
+		t.Fatalf("recover = %+v", rec)
+	}
+
+	// 非法图片输入必须在修改状态前拒绝。
+	bad := r.Start(ctx, cr.RuntimeRequest{
+		Token:           tok,
+		NativeSessionID: "th-img-1",
+		Plan:            cr.Plan{ID: "p-bad", Payload: "bad"},
+		Images:          []string{"not-a-data-url"},
+	}, func(cr.Event) error { return nil })
+	if bad.Kind != cr.SubmitNotSent {
+		t.Fatalf("expected SubmitNotSent for invalid image, got %+v", bad)
+	}
+
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3}
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
+	done := make(chan cr.Event, 1)
+	sub := r.Start(ctx, cr.RuntimeRequest{
+		Token:           tok,
+		NativeSessionID: "th-img-1",
+		Plan:            cr.Plan{ID: "p-ok", Payload: "see this image"},
+		Images:          []string{dataURL},
+	}, func(e cr.Event) error {
+		if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+			done <- e
+		}
+		return nil
+	})
+	if sub.Kind != cr.SubmitAccepted {
+		t.Fatalf("start = %+v", sub)
+	}
+	ev := <-done
+	if ev.Kind != cr.EventCompleted {
+		t.Fatalf("turn = %+v", ev)
+	}
+
+	rawCap, err := os.ReadFile(captureFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocks []struct {
+		Type             string `json:"type"`
+		Text             string `json:"text"`
+		Path             string `json:"path"`
+		ExistsDuringTurn bool   `json:"existsDuringTurn"`
+		Size             int    `json:"size"`
+	}
+	if err := json.Unmarshal(rawCap, &blocks); err != nil {
+		t.Fatal(err)
+	}
+	if len(blocks) != 2 || blocks[0].Type != "text" || blocks[1].Type != "localImage" {
+		t.Fatalf("unexpected turn/start input blocks: %s", rawCap)
+	}
+	if !blocks[1].ExistsDuringTurn || blocks[1].Size != len(pngBytes) {
+		t.Fatalf("staged localImage not readable during turn: %+v", blocks[1])
+	}
+	// 轮次结束后暂存目录必须清理干净。
+	stageDir := filepath.Dir(blocks[1].Path)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(stageDir); os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := os.Stat(stageDir); !os.IsNotExist(err) {
+		t.Fatalf("staged image dir %s was not cleaned up", stageDir)
+	}
 }

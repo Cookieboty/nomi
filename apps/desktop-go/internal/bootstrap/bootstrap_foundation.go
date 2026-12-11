@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
@@ -39,13 +41,14 @@ func (a *bootstrapApp) initFoundation() {
 	if err := os.MkdirAll(a.userData, 0o700); err != nil {
 		log.Fatal(err)
 	}
+	logDir := filepath.Join(a.userData, "logs")
 	// LoggerService：最先创建（日志目录 = paths.logs() = userData/logs），各服务共用（deps.Root）
-	a.rootLog = services.NewLogger(services.LoggerOptions{LogDir: filepath.Join(a.userData, "logs"), Packaged: hostports.IsPackaged})
+	a.rootLog = services.NewLogger(services.LoggerOptions{LogDir: logDir, Packaged: hostports.IsPackaged})
 	deps.Root = a.rootLog
 	// log.Printf（[migrate] / [gateway] / [shell] …）也进日志文件（= 统一用 LoggerService），控制台由 rootLog 输出
 	log.SetFlags(0)
 	log.SetOutput(a.rootLog.StdWriter("go"))
-	a.addCleanup(a.rootLog.FlushSync)
+	setupCrashOutput(logDir)
 	if os.Getenv("NODE_ENV") == "development" {
 		a.rootLog.SetLevel(services.DEBUG)
 	}
@@ -57,6 +60,8 @@ func (a *bootstrapApp) initFoundation() {
 	// （自定义 prefix 且 shell 里没配 PATH 时也能找到已装的 CLI；稍后再跑，不和启动抢资源）
 	// 同时读终端里的代理变量，开关（默认开）打开时加给 agent 子进程（cli/shellproxy.go）
 	cli.ConfigureShellProxy(a.userData, nil)
+	cli.EnableSystemProxyFallback()
+	gwnet.FallbackProxyEnv = cli.EffectiveCliProxyEnv
 	cli.ConfigureLaunchers(a.userData)
 	go a.mergeLoginShellPath()
 	// 这里只复制 2.0.4 文件（不碰钥匙串）；密钥迁移在桌面角色窗口出来后后台跑（secretGate）
@@ -234,7 +239,7 @@ func (a *bootstrapApp) initFoundation() {
 			g, _ := a.sh.(shell.Geometry)
 			return g
 		},
-		Quit:     func() { a.sh.Quit() },
+		Quit:     a.requestQuit,
 		OpenChat: func() { a.sh.Show(shell.Chat) },
 		AppName:  "Nomi",
 	})
@@ -259,7 +264,7 @@ func (a *bootstrapApp) initFoundation() {
 	a.desktopSvc.AttachWindows(desktopWindows(&a.sh, a.router, a.bundle.Startup, a.isl))
 	desktop.Register(a.router, a.desktopSvc)
 	closeComputer := wireComputer(a.router, a.userData, a.desktopSvc)
-	a.addCleanup(closeComputer)
+	a.addCleanup("computer", closeComputer)
 	initCheckpoints(a.router, a.userData, a.desktopSvc, a.bundle.Conversations)
 	a.desktopSvc.StartReminders()
 }
@@ -404,4 +409,24 @@ func desktopWindows(shp *shell.Shell, router *contract.Router, st *startup.Servi
 			return isl.Notify(notice, false)
 		},
 	}
+}
+
+// setupCrashOutput directs Go runtime fatal crash reports to userData/logs/crash.log so GUI builds without a console still preserve crash traces.
+func setupCrashOutput(logDir string) {
+	if logDir == "" {
+		return
+	}
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		log.Printf("[bootstrap] warn: create crash log dir failed: %v", err)
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(logDir, "crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		log.Printf("[bootstrap] warn: open crash log failed: %v", err)
+		return
+	}
+	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+		log.Printf("[bootstrap] warn: SetCrashOutput failed: %v", err)
+	}
+	_ = f.Close()
 }

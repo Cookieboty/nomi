@@ -144,37 +144,25 @@ func DefaultConfig(backendID, cwd string) (Config, error) {
 		if homeErr != nil || home == "" {
 			return ""
 		}
-		for _, bin := range builtin.Binaries(backendID) {
-			if bin == "" {
-				continue
+		var dirs []string
+		if runtime.GOOS == "windows" {
+			localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+			if localAppData == "" {
+				localAppData = filepath.Join(home, "AppData", "Local")
 			}
-			var candidates []string
-			if runtime.GOOS == "windows" {
-				localAppData := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
-				if localAppData == "" {
-					localAppData = filepath.Join(home, "AppData", "Local")
-				}
-				winDir := filepath.Join(localAppData, "agy", "bin")
-				candidates = []string{
-					filepath.Join(winDir, bin+".exe"),
-					filepath.Join(winDir, bin+".cmd"),
-					filepath.Join(winDir, bin),
-				}
-			} else {
-				candidates = []string{filepath.Join(home, ".local", "bin", bin)}
+			dirs = []string{
+				filepath.Join(localAppData, "agy", "bin"),
+				filepath.Join(localAppData, "cursor-agent"),
+				filepath.Join(home, ".cursor", "bin"),
+				filepath.Join(home, ".local", "bin"),
 			}
-			for _, candidate := range candidates {
-				st, err := os.Stat(candidate)
-				if err != nil || st.IsDir() {
-					continue
-				}
-				if runtime.GOOS != "windows" && st.Mode()&0o111 == 0 {
-					continue
-				}
-				return candidate
+		} else {
+			dirs = []string{
+				filepath.Join(home, ".cursor", "bin"),
+				filepath.Join(home, ".local", "bin"),
 			}
 		}
-		return ""
+		return cli.FindBinInDirs(backendID, dirs)
 	})
 	if executable == "" {
 		return Config{}, fmt.Errorf("%s executable not found on PATH", builtin.FullName(backendID))

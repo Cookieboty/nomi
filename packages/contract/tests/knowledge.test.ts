@@ -61,6 +61,7 @@ describe('knowledge 契约', () => {
       'connectors.update',
       'ext.mcpAuthorize',
       'ext.mcpConnect',
+      'ext.mcpSetTrustBatch',
       'ext.mcpToggle',
       'ext.mcpUpsert',
       'kb.consentCloud',

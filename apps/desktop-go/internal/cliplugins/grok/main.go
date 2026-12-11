@@ -11,15 +11,15 @@ import (
 
 const HomeEnv = "GROK_HOME"
 
-// Modes：Grok 没有能自己判断风险的档，「自动」落到 acceptEdits（自动改文件、其余仍按本地权限逻辑）。
-var Modes = []string{"plan", "manual", "acceptEdits", "auto", "bypass"}
+// Modes：Grok 1.0.77+ ACP 真实只有 4 档：plan / manual(default) / auto(_meta.autoMode) / bypass(_meta.yoloMode)。
+var Modes = []string{"plan", "manual", "auto", "bypass"}
 
 func ModeID(mode string) string {
 	if mode == "manual" {
 		return "default"
 	}
 	if mode == "auto" {
-		return "acceptEdits"
+		return "auto"
 	}
 	return sh.ClaudeMode[mode]
 }
@@ -111,6 +111,22 @@ var Acp = &clisdk.AcpCapability{
 			}
 		}
 		return ""
+	},
+	SessionMeta: func(mode string) *util.Obj {
+		switch mode {
+		case "auto":
+			return util.NewObj("autoMode", true)
+		case "bypass":
+			return util.NewObj("yoloMode", true)
+		default:
+			return nil
+		}
+	},
+	AcpSetModeID: func(mode string) string {
+		if mode == "plan" {
+			return "plan"
+		}
+		return "default"
 	},
 }
 

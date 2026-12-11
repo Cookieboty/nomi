@@ -229,6 +229,7 @@ const VolcSection: React.FC<{
         >
           <div className="cd-voice-row">
             <Input
+              size="sm"
               type="password"
               autoComplete="off"
               value={key}
@@ -288,6 +289,7 @@ const VolcSection: React.FC<{
           hint={t('ui.voice-mascot.choose-the-plan-you-activated-in-the-console')}
         >
           <Select
+            size="sm"
             value={s.volcResourceId}
             onChange={(e) => set({ volcResourceId: e.target.value })}
             options={(v.resources.length
@@ -489,6 +491,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
                 hint={t('ui.voice-mascot.leave-empty-to-auto-detect')}
               >
                 <Input
+                  size="sm"
                   defaultValue={s.whisperCliPath}
                   placeholder={
                     config.platform.startsWith('win')
@@ -532,6 +535,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
                 hint={t('ui.voice-mascot.calls-audio-transcriptions-with-its-api-key')}
               >
                 <Select
+                  size="sm"
                   value={s.customBaseURL ? '__custom' : s.providerId}
                   placeholder={t('ui.voice-mascot.choose-a-saved-provider')}
                   onChange={(e) =>
@@ -560,6 +564,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
                 hint={t('ui.voice-mascot.e-g-whisper-1-gpt-4o-mini-transcribe')}
               >
                 <Input
+                  size="sm"
                   defaultValue={s.cloudModel}
                   onBlur={(e) =>
                     e.target.value !== s.cloudModel && set({ cloudModel: e.target.value })
@@ -574,6 +579,7 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
                 hint={t('ui.voice-mascot.up-to-v1-requests-go-to-audio-transcriptions')}
               >
                 <Input
+                  size="sm"
                   defaultValue={s.customBaseURL}
                   onBlur={(e) => set({ customBaseURL: e.target.value })}
                   data-testid="voice-custom-url"

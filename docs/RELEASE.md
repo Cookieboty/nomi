@@ -85,6 +85,8 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
 | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | push `main` / `release/**` 或 PR（改动了 `apps/mobile` / 图标脚本 / 本 workflow） | 分析、测试，并构建 Android arm64 APK 与 iOS 无签名 IPA，产物留在 artifact                                             |
 | `workflow_dispatch` 或 tag `mobile-v*`                                            | 同上                                                                                                                  |
-| GitHub Release 正式发布（`v*` tag，由 `desktop-go-package` 发布桌面包之后）       | 再跑一遍测试与双平台构建，并把 `Nomi-X.Y.Z-android-arm64.apk`、`Nomi-X.Y.Z-ios-unsigned.ipa` 附加到**同一个** Release |
+| `desktop-go-package` 发布 `v*` 后直接调用，或手动正式发布 `v*` Release            | 再跑一遍测试与双平台构建，并把 `Nomi-X.Y.Z-android-arm64.apk`、`Nomi-X.Y.Z-ios-unsigned.ipa` 附加到**同一个** Release |
+
+如果桌面 Release 已发布、移动端构建或上传失败，在原 `desktop-go-package` 运行中选择 **Re-run failed jobs** 补跑。
 
 签名：Android 若仓库里没有正式 `key.properties` / 密钥，release 构建会回退到 debug 签名，这样的包不能上架。iOS 使用 `flutter build ios --release --no-codesign`，产物是无签名 IPA。不要把这两个包称为已签名。

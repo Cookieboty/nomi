@@ -34,6 +34,7 @@ import { accountDisplayLabel, type AccountKind } from '../../services/cliAccount
 import { useHasLocalLogin } from '../../services/cliLauncherClient';
 import {
   codingModelChoices,
+  providerLabel,
   providerOfRef,
   switchTabSource,
   tabSourceOf,
@@ -236,6 +237,12 @@ export function useCliModelEffortSource({
   const hookLocalLogin = useHasLocalLogin(hasLocalLoginProp === undefined ? tab.backend : null);
   const hasLocalLogin = hasLocalLoginProp ?? hookLocalLogin;
   const [note, setNote] = useState<string | null>(null);
+  const [preferThirdPartyTab, setPreferThirdPartyTab] = useState(false);
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    if (!open) setPreferThirdPartyTab(false);
+  }
 
   const current = tab.modelOverride?.trim() || sessionRef || null;
   const backendName = ENDPOINT_NAME[tab.backend as keyof typeof ENDPOINT_NAME];
@@ -756,102 +763,127 @@ export function useCliModelEffortSource({
       }),
     [presets, tab.backend, hasLocalLogin, accountsReady, loggedInAccounts.length, tabSource],
   );
+  const currentTpPid = thirdParty ? providerOfRef(current ?? catalog.defaultModel?.id) : null;
+  const modelProviderBadge =
+    thirdParty && (thirdPartyTabs?.length ?? 0) > 1 && currentTpPid
+      ? providerLabel(gateway, currentTpPid)
+      : null;
+
   const topBar =
-    showSourceTabs || cliPresets.length > 0 ? (
-      <div className={menuStyles.topBar}>
-        {showSourceTabs && (
-          <div className={menuStyles.sourceTabs} data-testid="model-source-tabs">
-            {visibleSources.map((src) => {
-              const active = tabSource === src.id;
-              return (
-                <button
-                  key={src.id}
-                  type="button"
-                  className={menuStyles.sourceTab}
-                  aria-pressed={active}
-                  disabled={src.disabled}
-                  data-testid={`model-source-${src.id}`}
-                  onClick={() => {
-                    if (active) return;
-                    const model =
-                      src.id === 'thirdParty'
-                        ? (tpRefOf(tab, tab.backend, gateway) ?? tpChoices[0]?.ref)
-                        : undefined;
-                    void run(() =>
-                      switchTabSource(tab, src.id, {
-                        model,
-                        hasMessages: !!tab.cliSessionId || (tab.carriedMessages ?? 0) > 0,
-                      }),
-                    );
-                  }}
-                >
-                  {src.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {cliPresets.length > 0 && (
-          <div
-            className={menuStyles.presetRow}
-            data-testid="model-preset-pills"
-            aria-label={t('ui.models.quick-switch-preset')}
-          >
-            <span className={menuStyles.topSectionLabel}>{t('ui.models.quick-switch-preset')}</span>
-            {cliPresets.map((p) => {
-              const activeModel = thirdParty ? thirdPartyRef : (tab.modelOverride ?? null);
-              const samePreset =
-                p.source === tabSource &&
-                (p.model ?? null) === (activeModel ?? null) &&
-                (p.source !== 'official' || (p.accountId ?? null) === (tab.accountId ?? null)) &&
-                (!p.reasoningEffort || p.reasoningEffort === effort);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={menuStyles.presetPill}
-                  aria-pressed={samePreset}
-                  data-testid={`model-preset-pill-${p.id}`}
-                  onClick={() => {
-                    const hasMessages = !!tab.cliSessionId || (tab.carriedMessages ?? 0) > 0;
-                    void run(async () => {
-                      let latest: HarnessTabMeta | null = null;
-                      if (p.source !== tabSource) {
-                        const switched = await switchTabSource(tab, p.source, {
-                          model: p.model ?? undefined,
-                          accountId: p.source === 'official' ? (p.accountId ?? null) : null,
-                          hasMessages,
+    showSourceTabs || cliPresets.length > 0
+      ? ({ openModelPicker }: { openModelPicker: () => void }) => (
+          <div className={menuStyles.topBar}>
+            {showSourceTabs && (
+              <div className={menuStyles.sourceTabs} data-testid="model-source-tabs">
+                {visibleSources.map((src) => {
+                  const active = tabSource === src.id;
+                  return (
+                    <button
+                      key={src.id}
+                      type="button"
+                      className={menuStyles.sourceTab}
+                      aria-pressed={active}
+                      disabled={src.disabled}
+                      data-testid={`model-source-${src.id}`}
+                      onClick={() => {
+                        if (active) return;
+                        if (src.id === 'thirdParty') {
+                          const explicitRef = tpRefOf(tab, tab.backend, gateway);
+                          if (explicitRef) {
+                            void run(() =>
+                              switchTabSource(tab, 'thirdParty', {
+                                model: explicitRef,
+                                hasMessages: !!tab.cliSessionId || (tab.carriedMessages ?? 0) > 0,
+                              }),
+                            );
+                          } else {
+                            setPreferThirdPartyTab(true);
+                            openModelPicker();
+                          }
+                          return;
+                        }
+                        setPreferThirdPartyTab(false);
+                        void run(() =>
+                          switchTabSource(tab, src.id, {
+                            hasMessages: !!tab.cliSessionId || (tab.carriedMessages ?? 0) > 0,
+                          }),
+                        );
+                      }}
+                    >
+                      {src.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {cliPresets.length > 0 && (
+              <div
+                className={menuStyles.presetRow}
+                data-testid="model-preset-pills"
+                aria-label={t('ui.models.quick-switch-preset')}
+              >
+                <span className={menuStyles.topSectionLabel}>
+                  {t('ui.models.quick-switch-preset')}
+                </span>
+                {cliPresets.map((p) => {
+                  const activeModel = thirdParty ? thirdPartyRef : (tab.modelOverride ?? null);
+                  const samePreset =
+                    p.source === tabSource &&
+                    (p.model ?? null) === (activeModel ?? null) &&
+                    (p.source !== 'official' ||
+                      (p.accountId ?? null) === (tab.accountId ?? null)) &&
+                    (!p.reasoningEffort || p.reasoningEffort === effort);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={menuStyles.presetPill}
+                      aria-pressed={samePreset}
+                      data-testid={`model-preset-pill-${p.id}`}
+                      onClick={() => {
+                        const hasMessages = !!tab.cliSessionId || (tab.carriedMessages ?? 0) > 0;
+                        void run(async () => {
+                          let latest: HarnessTabMeta | null = null;
+                          if (p.source !== tabSource) {
+                            const switched = await switchTabSource(tab, p.source, {
+                              model: p.model ?? undefined,
+                              accountId: p.source === 'official' ? (p.accountId ?? null) : null,
+                              hasMessages,
+                            });
+                            if (!switched) return null;
+                            latest = switched;
+                          } else {
+                            if (
+                              p.source === 'official' &&
+                              (p.accountId ?? null) !== (tab.accountId ?? null)
+                            ) {
+                              latest = await harnessClient.setTabAccount(
+                                tab.id,
+                                p.accountId ?? null,
+                              );
+                            }
+                            if ((p.model ?? '') !== (tab.modelOverride ?? '')) {
+                              latest = await harnessClient.setTabModel(tab.id, p.model ?? '', {
+                                expectSource: p.source,
+                              });
+                            }
+                          }
+                          if (p.reasoningEffort) {
+                            latest = await harnessClient.setTabEffort(tab.id, p.reasoningEffort);
+                          }
+                          return latest;
                         });
-                        if (!switched) return null;
-                        latest = switched;
-                      } else {
-                        if (
-                          p.source === 'official' &&
-                          (p.accountId ?? null) !== (tab.accountId ?? null)
-                        ) {
-                          latest = await harnessClient.setTabAccount(tab.id, p.accountId ?? null);
-                        }
-                        if ((p.model ?? '') !== (tab.modelOverride ?? '')) {
-                          latest = await harnessClient.setTabModel(tab.id, p.model ?? '', {
-                            expectSource: p.source,
-                          });
-                        }
-                      }
-                      if (p.reasoningEffort) {
-                        latest = await harnessClient.setTabEffort(tab.id, p.reasoningEffort);
-                      }
-                      return latest;
-                    });
-                  }}
-                >
-                  {presetDisplayLabel(p)}
-                </button>
-              );
-            })}
+                      }}
+                    >
+                      {presetDisplayLabel(p)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    ) : undefined;
+        )
+      : undefined;
 
   const modelPage: ModelPageSource = {
     providers: pickerList,
@@ -866,9 +898,11 @@ export function useCliModelEffortSource({
     footer: long ? <LongContextRow long={long} onPick={pickLong} /> : null,
     focusProvider: thirdParty
       ? (providerOfRef(current ?? catalog.defaultModel?.id) ?? thirdPartyTabs?.[0]?.id ?? undefined)
-      : officialNeedsPick
-        ? (defaultProviderId ?? switchProviders?.[0]?.id ?? OWN_TAB)
-        : OWN_TAB,
+      : preferThirdPartyTab && switchProviders?.length
+        ? (defaultProviderId ?? switchProviders[0]?.id ?? OWN_TAB)
+        : officialNeedsPick
+          ? (defaultProviderId ?? switchProviders?.[0]?.id ?? OWN_TAB)
+          : OWN_TAB,
     purpose: 'coding',
     optionTestId,
     onPick,
@@ -939,6 +973,7 @@ export function useCliModelEffortSource({
       <BrandIcon brand={chipBrand} name={modelLabel} size={15} inline />
     ) : null,
     modelLabel,
+    modelProviderBadge,
     modelRowAria: t('ui.chat-settings.switch-model', modelLabel),
   };
 }

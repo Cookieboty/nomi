@@ -379,10 +379,40 @@ func (c *Session) Reattach(target Target) error {
 		return ErrStaleBinding
 	}
 	c.target.Runtime = target.Runtime
-	if liveReqBudget := target.Runtime.Capabilities().RequestBudget; liveReqBudget > c.caps.RequestBudget {
-		c.caps.RequestBudget = liveReqBudget
-		if c.active != nil && liveReqBudget > c.active.caps.RequestBudget {
-			c.active.caps.RequestBudget = liveReqBudget
+	liveCaps := target.Runtime.Capabilities()
+	if liveCaps.RequestBudget > c.caps.RequestBudget {
+		c.caps.RequestBudget = liveCaps.RequestBudget
+		if c.active != nil && liveCaps.RequestBudget > c.active.caps.RequestBudget {
+			c.active.caps.RequestBudget = liveCaps.RequestBudget
+		}
+	}
+	if liveCaps.Steer != c.caps.Steer {
+		c.caps.Steer = liveCaps.Steer
+		if c.active != nil {
+			c.active.caps.Steer = liveCaps.Steer
+		}
+	}
+	wiredAttachments := liveCaps.Bridges != nil && (liveCaps.Bridges.Attachments.Status == "bridged" || liveCaps.Bridges.Attachments.Status == "native")
+	if liveCaps.Attachments && wiredAttachments && !c.caps.Attachments {
+		c.caps.Attachments = true
+		if c.active != nil {
+			c.active.caps.Attachments = true
+		}
+	}
+	if liveCaps.Bridges != nil && liveCaps.Bridges.Attachments.Status != "" {
+		if c.caps.Bridges == nil {
+			b := *liveCaps.Bridges
+			c.caps.Bridges = &b
+		} else {
+			c.caps.Bridges.Attachments = liveCaps.Bridges.Attachments
+		}
+		if c.active != nil {
+			if c.active.caps.Bridges == nil {
+				b := *liveCaps.Bridges
+				c.active.caps.Bridges = &b
+			} else {
+				c.active.caps.Bridges.Attachments = liveCaps.Bridges.Attachments
+			}
 		}
 	}
 	if c.active != nil {

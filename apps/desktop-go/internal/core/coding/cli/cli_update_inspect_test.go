@@ -738,3 +738,95 @@ func TestUpdateFailsWhenVersionUnchangedButAllowsReinstallAtLatest(t *testing.T)
 		t.Fatalf("reinstall result = %v, want ok=true version=0.7.9", util.Stringify(res2))
 	}
 }
+
+func TestGuessInstallMethodFollowsSymlinkToNodeModules(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX symlink test")
+	}
+	home := t.TempDir()
+	realBin := filepath.Join(home, "node", "lib", "node_modules", "@openai", "codex", "bin", "codex.js")
+	if err := os.MkdirAll(filepath.Dir(realBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(realBin, []byte("#!/usr/bin/env node\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	localBinDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(localBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(localBinDir, "codex")
+	if err := os.Symlink(realBin, linkPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := GuessInstallMethod(linkPath); got != "npm" {
+		t.Fatalf("GuessInstallMethod(symlink -> node_modules) = %q, want %q", got, "npm")
+	}
+}
+
+func TestSelfUpdateFailsFallsBackToNpmShadowedByOlderLocalBin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX script fixture uses shell executable")
+	}
+	ResetCliBinCache()
+	t.Cleanup(func() {
+		PreferCliBin("codex", "")
+		ResetCliBinCache()
+	})
+
+	home := t.TempDir()
+	localBinDir := filepath.Join(home, ".local", "bin")
+	npmPrefix := filepath.Join(home, "nvm-prefix")
+	npmBinDir := filepath.Join(npmPrefix, "bin")
+
+	// 旧版 0.174.0 在 PATH 前面（~/.local/bin/codex）
+	oldCodex := writeFakeCliBin(t, localBinDir, "codex", "0.174.0")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", localBinDir+string(os.PathListSeparator)+npmBinDir)
+	t.Setenv("NOMI_CODEX_BIN", "")
+	t.Setenv("NOMI_USE_MOCK_CLI", "")
+
+	// 先热一下 binCache，复现运行前 binCache 里已缓存了 oldCodex
+	if got := ResolveCliBin("codex"); got != oldCodex {
+		t.Fatalf("initial ResolveCliBin = %q, want %q", got, oldCodex)
+	}
+
+	var ran [][]string
+	npmCodex := filepath.Join(npmBinDir, "codex")
+	s, err := NewCliUpdateService(CliUpdateOptions{
+		Root:     t.TempDir(),
+		Platform: "darwin",
+		Probe:    mockNpmProbe{prefix: npmPrefix},
+		Runner: func(argv []string, _ func(string), _ int) CliRunOutput {
+			ran = append(ran, append([]string{}, argv...))
+			if len(argv) == 2 && argv[1] == "update" {
+				c1 := 1
+				return CliRunOutput{Code: &c1, Output: "curl: (35) LibreSSL SSL_connect"}
+			}
+			// 回退 npm install -g @openai/codex@latest 写入 npm 全局目录新版 0.175.0，但没有覆盖 ~/.local/bin/codex
+			writeFakeCliBin(t, npmBinDir, "codex", "0.175.0")
+			c0 := 0
+			return CliRunOutput{Code: &c0, Output: "changed 2 packages in 4s"}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest := util.NewObj()
+	latest.Set("codex", "0.175.0")
+	s.cache = util.NewObj("checkedAt", cuNow(), "latest", latest)
+
+	res, err := s.Run("codex", "global")
+	if err != nil {
+		t.Fatalf("Run codex: %v", err)
+	}
+	if res.Get("ok") != true || res.Get("version") != "0.175.0" || res.Get("path") != npmCodex {
+		t.Fatalf("result = %s, want ok=true version=0.175.0 path=%q", util.Stringify(res), npmCodex)
+	}
+	if len(ran) != 2 || ran[0][1] != "update" || ran[1][1] != "install" {
+		t.Fatalf("expected [self update, npm install], got %#v", ran)
+	}
+	if got := ResolveCliBin("codex"); got != npmCodex {
+		t.Fatalf("ResolveCliBin after upgrade = %q, want %q (not shadowed by %q)", got, npmCodex, oldCodex)
+	}
+}

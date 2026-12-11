@@ -8,7 +8,7 @@ import {
 } from '../src/components/SettingsView/sections';
 
 describe('设置分区：合并后的菜单', () => {
-  it('12 个分区；工作台定制与 Nomi 自己的设置紧跟通用；模型与 Agents合并为 ai；新增实验性功能', () => {
+  it('13 个分区；工作台定制与 Nomi 紧跟通用；模型与 Agents 合并为 ai；插件市场与实验性功能独立分区', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'general',
       'studio',
@@ -18,6 +18,7 @@ describe('设置分区：合并后的菜单', () => {
       'computer',
       'knowledge',
       'ext',
+      'marketplace',
       'connections',
       'privacy',
       'experimental',
@@ -34,6 +35,7 @@ describe('设置分区：合并后的菜单', () => {
       'ui.chat-settings.computer-section',
       'ui.chat-settings.knowledge-memory',
       'ui.foundation.extensions-mcp',
+      'ui.foundation.plugin-marketplace',
       'ui.providers-schedule.connections',
       'ui.chat-settings.privacy-permissions',
       'ui.chat-settings.experimental-section',

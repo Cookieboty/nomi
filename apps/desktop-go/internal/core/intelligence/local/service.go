@@ -659,7 +659,7 @@ func (s *Service) Stop() bool {
 		_ = terminate(p.Process)
 		select {
 		case <-ex:
-		case <-time.After(3 * time.Second):
+		case <-time.After(1500 * time.Millisecond):
 			_ = p.Process.Kill()
 		}
 	}

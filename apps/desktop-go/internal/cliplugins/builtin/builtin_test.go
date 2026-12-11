@@ -21,7 +21,7 @@ func TestDerivedLists(t *testing.T) {
 		"accounts":        {Where(WithAccounts), []string{"claude", "codex", "grok", "kimi", "minimax"}},
 		"history":         {Where(WithHistory), []string{"claude", "codex", "dsh", "grok", "gemini"}},
 		"quota":           {Where(WithQuota), []string{"claude", "codex", "grok", "antigravity"}},
-		"localOnly":       {Where(LocalOnly), []string{"antigravity"}},
+		"localOnly":       {Where(LocalOnly), []string{"antigravity", "cursor"}},
 		"interactiveOnly": {Where(InteractiveOnly), []string{}},
 	} {
 		if !slices.Equal(c.got, c.want) {
@@ -32,6 +32,7 @@ func TestDerivedLists(t *testing.T) {
 		"claude": {"Claude Code", "Claude Code"}, "codex": {"Codex", "Codex"}, "grok": {"Grok", "Grok"},
 		"gemini": {"Gemini", "Gemini CLI"}, "dsh": {"dsh", "DeepSeek Harness"}, "kimi": {"Kimi Code", "Kimi Code"},
 		"minimax": {"MiniMax Code", "MiniMax Code"}, "antigravity": {"Antigravity", "Antigravity CLI"},
+		"cursor": {"Cursor", "Cursor Agent"},
 	} {
 		if DisplayName(id) != want[0] || FullName(id) != want[1] {
 			t.Errorf("%s names = %q / %q", id, DisplayName(id), FullName(id))
@@ -77,6 +78,12 @@ func TestAcpPermissionsFromManifest(t *testing.T) {
 			t.Errorf("antigravity %s → %s, want %s", mode, got, id)
 		}
 	}
+	cu := Impl("cursor").Permissions
+	for mode, id := range map[string]string{"plan": "plan", "manual": "ask", "auto": "agent", "acceptEdits": "ask", "bypass": "ask"} {
+		if got := cu.ModeID(mode); got != id {
+			t.Errorf("cursor %s → %s, want %s", mode, got, id)
+		}
+	}
 }
 
 // 清单 host.homeEnv 与插件账号能力的 HomeEnv 一致（沙箱按清单放行这个变量指向的目录）；每个内置 CLI 都要有
@@ -98,13 +105,12 @@ func TestHomeEnvMatchesPlugin(t *testing.T) {
 // 「自动」在各 CLI 上都必须是「由 CLI 自己判断哪些动作要确认」，不能退化成完全放开。
 func TestAutoModeIsCliJudgement(t *testing.T) {
 	auto := func(id string) string { return Impl(id).Permissions.ModeID("auto") }
-	// Claude / Grok：acceptEdits（判据是工具类型：编辑自动，命令仍同）；
-	// Grok 没能力自己判风险，也落到 acceptEdits。
+	// Claude / Grok：原生 auto；第三方或较老版本由 runtime 自动降级到 acceptEdits。
 	if got := auto("claude"); got != "auto" {
 		t.Errorf("claude auto → %q, want auto（官方直连用分类器；第三方端点由 orchestrator 降到 acceptEdits）", got)
 	}
-	if got := auto("grok"); got != "acceptEdits" {
-		t.Errorf("grok auto → %q, want acceptEdits", got)
+	if got := auto("grok"); got != "auto" {
+		t.Errorf("grok auto → %q, want auto", got)
 	}
 	if got := auto("kimi"); got != "yolo" {
 		t.Errorf("kimi auto → %q, want yolo（危险动作仍询问）", got)

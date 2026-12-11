@@ -9,6 +9,10 @@ import { api, hasTransport } from '../services/api';
 import { importChatImages } from '../services/chatImages';
 import { clearTurnPin } from '../services/delegateClient';
 import { fireTurnFinishedHook } from '../services/hooks';
+import {
+  hasPendingManagedDefault,
+  waitPendingManagedDefault,
+} from '../services/managedDefaultRuntime';
 import { nomiModelLabel } from '../services/nomiModel';
 import { stopReplySpeech } from '../services/replySpeech';
 import { screenClient, type ImageAttachment } from '../services/screenClient';
@@ -81,6 +85,9 @@ export function useChatSends(options: SendsOptions) {
       let outcome: ConvoOutcome = 'done';
       // 用户发了新消息：正在朗读的上一条回复立即停
       if (!bgFollow) stopReplySpeech();
+      if (turn.convoId && hasPendingManagedDefault(turn.convoId)) {
+        await waitPendingManagedDefault(turn.convoId);
+      }
       const managed = !!(turn.convoId && client.isManagedConversation?.(turn.convoId));
       const markOwned = () => {
         owned = true;

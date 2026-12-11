@@ -66,6 +66,7 @@ import {
   McpLive,
   McpServerEntry,
   McpServerInput,
+  McpTrust,
   MemEpisode,
   MemEpisodePatch,
   MemFact,
@@ -590,6 +591,15 @@ export const knowledgeProcedures = {
     kind: 'mutation',
     input: McpServerInput,
     output: McpServerEntry,
+    dangerous: true,
+  },
+  'ext.mcpSetTrustBatch': {
+    kind: 'mutation',
+    input: z.object({
+      ids: z.array(z.string().min(1).max(200)).min(1).max(200),
+      trust: McpTrust,
+    }),
+    output: z.number().int().nonnegative(),
     dangerous: true,
   },
   'ext.mcpRemove': { kind: 'mutation', input: id, output: ok },

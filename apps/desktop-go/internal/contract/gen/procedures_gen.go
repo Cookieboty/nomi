@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 689：mutation 491 / query 193 / stream 5
+// 合计 699：mutation 497 / query 197 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -257,6 +257,7 @@ var Procedures = []Procedure{
 	{Name: "ext.mcpImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.mcpList", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ext.mcpRemove", Kind: "mutation", Dangerous: false, Surfaces: nil},
+	{Name: "ext.mcpSetTrustBatch", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ext.mcpToggle", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ext.mcpUpsert", Kind: "mutation", Dangerous: true, Surfaces: nil},
 	{Name: "ext.migrateImport", Kind: "mutation", Dangerous: false, Surfaces: nil},
@@ -339,6 +340,7 @@ var Procedures = []Procedure{
 	{Name: "harness.openTerminal", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.permissionDefaults", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "harness.pickDir", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "harness.pickDirs", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.previewClose", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "harness.previewExternal", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "harness.previewListDirectory", Kind: "query", Dangerous: true, Surfaces: []string{"chat"}},
@@ -518,6 +520,14 @@ var Procedures = []Procedure{
 	{Name: "project.create", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "project.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "project.remove", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.ruleDelete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.ruleRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "project.ruleWrite", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.rulesList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "project.skillDelete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.skillRead", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "project.skillSave", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "project.skillsList", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "project.update", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "providerLink.accept", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "providerLink.connect", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -1076,6 +1086,7 @@ var ProcExtMcpDisconnect = CallSpec[ExtMcpDisconnectInputT, ExtMcpDisconnectOutp
 var ProcExtMcpImport = CallSpec[ExtMcpImportInputT, ExtMcpImportOutputT]{Name: "ext.mcpImport"}
 var ProcExtMcpList = CallSpec[ExtMcpListInputT, ExtMcpListOutputT]{Name: "ext.mcpList"}
 var ProcExtMcpRemove = CallSpec[ExtMcpRemoveInputT, ExtMcpRemoveOutputT]{Name: "ext.mcpRemove"}
+var ProcExtMcpSetTrustBatch = CallSpec[ExtMcpSetTrustBatchInputT, ExtMcpSetTrustBatchOutputT]{Name: "ext.mcpSetTrustBatch"}
 var ProcExtMcpToggle = CallSpec[ExtMcpToggleInputT, ExtMcpToggleOutputT]{Name: "ext.mcpToggle"}
 var ProcExtMcpUpsert = CallSpec[ExtMcpUpsertInputT, ExtMcpUpsertOutputT]{Name: "ext.mcpUpsert"}
 var ProcExtMigrateImport = CallSpec[ExtMigrateImportInputT, ExtMigrateImportOutputT]{Name: "ext.migrateImport"}
@@ -1158,6 +1169,7 @@ var ProcHarnessModelCatalog = CallSpec[HarnessModelCatalogInputT, HarnessModelCa
 var ProcHarnessOpenTerminal = CallSpec[HarnessOpenTerminalInputT, HarnessOpenTerminalOutputT]{Name: "harness.openTerminal"}
 var ProcHarnessPermissionDefaults = CallSpec[HarnessPermissionDefaultsInputT, HarnessPermissionDefaultsOutputT]{Name: "harness.permissionDefaults"}
 var ProcHarnessPickDir = CallSpec[HarnessPickDirInputT, HarnessPickDirOutputT]{Name: "harness.pickDir"}
+var ProcHarnessPickDirs = CallSpec[HarnessPickDirsInputT, HarnessPickDirsOutputT]{Name: "harness.pickDirs"}
 var ProcHarnessPreviewClose = CallSpec[HarnessPreviewCloseInputT, HarnessPreviewCloseOutputT]{Name: "harness.previewClose"}
 var ProcHarnessPreviewExternal = CallSpec[HarnessPreviewExternalInputT, HarnessPreviewExternalOutputT]{Name: "harness.previewExternal"}
 var ProcHarnessPreviewListDirectory = CallSpec[HarnessPreviewListDirectoryInputT, HarnessPreviewListDirectoryOutputT]{Name: "harness.previewListDirectory"}
@@ -1337,6 +1349,14 @@ var ProcPluginsUninstall = CallSpec[PluginsUninstallInputT, PluginsUninstallOutp
 var ProcProjectCreate = CallSpec[ProjectCreateInputT, ProjectCreateOutputT]{Name: "project.create"}
 var ProcProjectList = CallSpec[ProjectListInputT, ProjectListOutputT]{Name: "project.list"}
 var ProcProjectRemove = CallSpec[ProjectRemoveInputT, ProjectRemoveOutputT]{Name: "project.remove"}
+var ProcProjectRuleDelete = CallSpec[ProjectRuleDeleteInputT, ProjectRuleDeleteOutputT]{Name: "project.ruleDelete"}
+var ProcProjectRuleRead = CallSpec[ProjectRuleReadInputT, ProjectRuleReadOutputT]{Name: "project.ruleRead"}
+var ProcProjectRuleWrite = CallSpec[ProjectRuleWriteInputT, ProjectRuleWriteOutputT]{Name: "project.ruleWrite"}
+var ProcProjectRulesList = CallSpec[ProjectRulesListInputT, ProjectRulesListOutputT]{Name: "project.rulesList"}
+var ProcProjectSkillDelete = CallSpec[ProjectSkillDeleteInputT, ProjectSkillDeleteOutputT]{Name: "project.skillDelete"}
+var ProcProjectSkillRead = CallSpec[ProjectSkillReadInputT, ProjectSkillReadOutputT]{Name: "project.skillRead"}
+var ProcProjectSkillSave = CallSpec[ProjectSkillSaveInputT, ProjectSkillSaveOutputT]{Name: "project.skillSave"}
+var ProcProjectSkillsList = CallSpec[ProjectSkillsListInputT, ProjectSkillsListOutputT]{Name: "project.skillsList"}
 var ProcProjectUpdate = CallSpec[ProjectUpdateInputT, ProjectUpdateOutputT]{Name: "project.update"}
 var ProcProviderLinkAccept = CallSpec[ProviderLinkAcceptInputT, ProviderLinkAcceptOutputT]{Name: "providerLink.accept"}
 var ProcProviderLinkConnect = CallSpec[ProviderLinkConnectInputT, ProviderLinkConnectOutputT]{Name: "providerLink.connect"}
@@ -1768,6 +1788,7 @@ var SpecNames = map[string]string{
 	"ProcExtMcpImport":                     "ext.mcpImport",
 	"ProcExtMcpList":                       "ext.mcpList",
 	"ProcExtMcpRemove":                     "ext.mcpRemove",
+	"ProcExtMcpSetTrustBatch":              "ext.mcpSetTrustBatch",
 	"ProcExtMcpToggle":                     "ext.mcpToggle",
 	"ProcExtMcpUpsert":                     "ext.mcpUpsert",
 	"ProcExtMigrateImport":                 "ext.migrateImport",
@@ -1850,6 +1871,7 @@ var SpecNames = map[string]string{
 	"ProcHarnessOpenTerminal":              "harness.openTerminal",
 	"ProcHarnessPermissionDefaults":        "harness.permissionDefaults",
 	"ProcHarnessPickDir":                   "harness.pickDir",
+	"ProcHarnessPickDirs":                  "harness.pickDirs",
 	"ProcHarnessPreviewClose":              "harness.previewClose",
 	"ProcHarnessPreviewExternal":           "harness.previewExternal",
 	"ProcHarnessPreviewListDirectory":      "harness.previewListDirectory",
@@ -2029,6 +2051,14 @@ var SpecNames = map[string]string{
 	"ProcProjectCreate":                    "project.create",
 	"ProcProjectList":                      "project.list",
 	"ProcProjectRemove":                    "project.remove",
+	"ProcProjectRuleDelete":                "project.ruleDelete",
+	"ProcProjectRuleRead":                  "project.ruleRead",
+	"ProcProjectRuleWrite":                 "project.ruleWrite",
+	"ProcProjectRulesList":                 "project.rulesList",
+	"ProcProjectSkillDelete":               "project.skillDelete",
+	"ProcProjectSkillRead":                 "project.skillRead",
+	"ProcProjectSkillSave":                 "project.skillSave",
+	"ProcProjectSkillsList":                "project.skillsList",
 	"ProcProjectUpdate":                    "project.update",
 	"ProcProviderLinkAccept":               "providerLink.accept",
 	"ProcProviderLinkConnect":              "providerLink.connect",

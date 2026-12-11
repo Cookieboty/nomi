@@ -15,6 +15,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom';
 
 import { projectRoots } from '../../services/projects';
+import { projectColorVar } from '../../utils/projectColors';
 import { workspaceKey } from '../../utils/workspacePath';
 
 import type { ProjectGroup } from './projectGrouping';
@@ -183,7 +184,15 @@ export const ProjectPeek: React.FC<{
       onMouseLeave={onRelease}
     >
       <div className={styles.header}>
-        <span className={styles.folderLead} aria-hidden>
+        <span
+          className={styles.folderLead}
+          style={
+            projectColorVar(group.project.color)
+              ? { color: projectColorVar(group.project.color) }
+              : undefined
+          }
+          aria-hidden
+        >
           <Icon icon={Folder} size={16} />
         </span>
         <span className={styles.title} title={group.project.name}>

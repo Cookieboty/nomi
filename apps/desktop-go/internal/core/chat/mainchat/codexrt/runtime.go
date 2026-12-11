@@ -2,6 +2,7 @@ package codexrt
 
 import (
 	"context"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -179,9 +181,10 @@ func (r *Runtime) target() cr.Target {
 
 func (r *Runtime) Capabilities() cr.Capabilities {
 	return cr.Capabilities{
-		Resume:   true,
-		Cancel:   true,
-		Approval: true,
+		Resume:      true,
+		Cancel:      true,
+		Approval:    true,
+		Attachments: true,
 		// The app-server turn/steer RPC injects into the running turn at the
 		// next safe point; no tool start is required for delivery.
 		Steer:           true,
@@ -192,7 +195,7 @@ func (r *Runtime) Capabilities() cr.Capabilities {
 			"Experimental official Codex profile: executable present; version and login not probed",
 			"Warm-process resume only; cold thread/resume is proven solely by an exact same-ID result or the official JSON-RPC message \"thread not found\"",
 			"Official app-server enforces the selected permission policy (default auto via auto_review; read-only plan fails closed on edits/commands); interactive approvals route via Nomi",
-			"No Nomi computer/MCP/persona/memory/knowledge/skills/attachment bridge; no silent fallback to codex exec",
+			"No Nomi computer/MCP/persona/memory/knowledge/skills bridge; no silent fallback to codex exec",
 			"Assistant text is buffered until a successful native turn result; no reasoning or native tool state is transferred",
 		},
 		Bridges: &cr.CapabilityBridges{
@@ -202,7 +205,7 @@ func (r *Runtime) Capabilities() cr.Capabilities {
 			Memory:      cr.BridgeState{Status: "degraded", Detail: "Conversation history is synced via delta/full handoff only; Nomi memory store is not shared"},
 			Knowledge:   cr.BridgeState{Status: "unsupported", Detail: "Nomi knowledge base is not mounted into Codex"},
 			Skills:      cr.BridgeState{Status: "unsupported", Detail: "Nomi skills are not bridged into Codex app-server"},
-			Attachments: cr.BridgeState{Status: "unsupported", Detail: "Image attachments cannot be bridged in official Codex profile"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "Current-turn image attachments supported via Codex app-server localImage input"},
 		},
 	}
 }
@@ -335,6 +338,16 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 		payload = codex.Permissions.PlanPrefix + payload
 	}
 	policy := drivers.CodexTurnPolicy(cliMode, true, false, nil)
+	var imgs []cli.NormalizedImage
+	if len(q.Images) > 0 {
+		for _, rawImg := range q.Images {
+			im, ok := cli.ParseManagedDataImage(rawImg)
+			if !ok {
+				return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: "invalid image attachment"}
+			}
+			imgs = append(imgs, im)
+		}
+	}
 	r.mu.Lock()
 	closed := r.closed
 	w := r.worker
@@ -353,9 +366,31 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	if failed || busy || !sidMatch || drv == nil || drv.Closed() {
 		return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: "native transport not ready; no user frame queued"}
 	}
+	stageDir := ""
+	in := clisdk.TurnInput{Text: payload, Params: policy}
+	if len(imgs) > 0 {
+		dir, err := os.MkdirTemp("", "nomi-codex-img-*")
+		if err != nil {
+			return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: "failed to stage image attachments"}
+		}
+		staged, err := cli.StageImages(dir, imgs)
+		if err != nil {
+			cli.CleanupStagedDir(dir)
+			return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: "failed to stage image attachments"}
+		}
+		stageDir = dir
+		in.Blocks = cli.CodexTurnInput(payload, staged)
+	}
+	cleanupStage := func() {
+		if stageDir != "" {
+			cli.CleanupStagedDir(stageDir)
+			stageDir = ""
+		}
+	}
 	w.mu.Lock()
 	if w.failure != "" || w.active != nil || w.sid != q.NativeSessionID || w.driver == nil {
 		w.mu.Unlock()
+		cleanupStage()
 		return cr.SubmitResult{Kind: cr.SubmitNotSent, Detail: "native transport not ready; no user frame queued"}
 	}
 	w.active = t
@@ -368,8 +403,9 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	drv = w.driver
 	w.mu.Unlock()
 
-	p := drv.Send(clisdk.TurnInput{Text: payload, Params: policy})
+	p := drv.Send(in)
 	if p == nil {
+		cleanupStage()
 		w.mu.Lock()
 		if w.active == t {
 			w.active = nil
@@ -381,6 +417,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	go func() {
 		defer close(t.finished)
 		defer unwatch()
+		defer cleanupStage()
 		for {
 			select {
 			case e := <-t.events:

@@ -171,7 +171,6 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 		var runEff changedEffect
 		var stored *string
 		var permMode string
-		var hasSID bool
 
 		var stoppedErr error
 		o.mu.Lock()
@@ -205,7 +204,6 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 			o.partial[id] = &partialTurn{text: "", breaks: []float64{}, events: []*util.Obj{}, q: &turnQuality{}}
 			runCwd = str(current, "cwd")
 			permMode = str(current, "permissionMode")
-			hasSID = truthy(current.Get("cliSessionId"))
 			currentSnap = current.Clone()
 			runEff = o.prepareChangedLocked(sbxStatus)
 		}()
@@ -227,7 +225,10 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 			case <-time.After(900 * time.Millisecond):
 			}
 		}
-		if !builtin.InteractiveOnly(backend) && !hasSID {
+		if !builtin.InteractiveOnly(backend) {
+			// 「待带入前文」只要还在就带一次，与标签本机是否已有 session 无关：
+			// 标签被激活时会先把 CLI 拉起来（带上了 sessionId），新建的标签因此很容易错过第一次。
+			// 原文只在真带上时清掉（见 turnOk），所以不会重发。
 			stored = o.carriedText(id)
 		}
 		var carried *string
@@ -278,6 +279,13 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 		result, err := o.runTurn(currentSnap, backend, toCli, abort, normalized, stageDir, userMessageID)
 		if err == nil {
 			return o.turnOk(id, tabPtr, current, backend, runCwd, result, servedRef, stored, modelOf, quality, startedAt), nil
+		}
+		if stored != nil {
+			o.mu.Lock()
+			if o.tabLocked(id) == current && truthy(current.Get("cliSessionId")) {
+				o.setCarriedLocked(tabPtr, nil, "")
+			}
+			o.mu.Unlock()
 		}
 		return nil, o.turnFailed(id, current, err, modelOf, quality, startedAt)
 	})

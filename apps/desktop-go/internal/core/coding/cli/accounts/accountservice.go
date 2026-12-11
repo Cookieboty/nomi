@@ -1043,8 +1043,8 @@ func (s *AccountService) Refresh(id string) (v *util.Obj, err error) {
 		if s.d.Identity != nil {
 			d = *s.d.Identity
 		}
-		if d.Env == nil {
-			d.Env = s.env()
+		if d.Env == nil && s.d.Env != nil {
+			d.Env = s.d.Env
 		}
 		d.Home = s.d.Home
 		d.WithAccountID = kind == "codex" && !truthy(opt(prev, "accountIdChecked"))

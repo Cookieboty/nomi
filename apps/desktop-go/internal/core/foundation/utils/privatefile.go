@@ -4,10 +4,12 @@ package utils
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -41,7 +43,24 @@ func WritePrivateFileAtomic(path string, data []byte) (err error) {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	return renameWithRetry(tmp, path)
+	mu := atomicRenameLockFor(path)
+	mu.Lock()
+	err = renameWithRetry(tmp, path)
+	mu.Unlock()
+	return err
+}
+
+var atomicRenameLocks [64]sync.Mutex
+
+// atomicRenameLockFor serializes in-process atomic renames targeting the same path without unbounded map growth.
+func atomicRenameLockFor(path string) *sync.Mutex {
+	h := fnv.New32a()
+	clean := filepath.Clean(path)
+	if isWindows {
+		clean = strings.ToLower(clean)
+	}
+	_, _ = h.Write([]byte(clean))
+	return &atomicRenameLocks[h.Sum32()%uint32(len(atomicRenameLocks))]
 }
 
 // rename 的重试参数（renameWithRetry）

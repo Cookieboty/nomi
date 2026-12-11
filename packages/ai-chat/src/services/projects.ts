@@ -11,11 +11,49 @@
  */
 import { useSyncExternalStore } from 'react';
 
+import type { ProjectColor } from '../utils/projectColors';
+
 import { api, hasTransport } from './api';
+
+export type ProjectSkillScopeDir = '.agents/skills' | '.claude/skills' | '.grok/skills';
+
+export interface ProjectRuleFile {
+  path: string;
+  exists: boolean;
+  size: number;
+  updatedAt?: number;
+}
+
+export interface ProjectRuleContent {
+  path: string;
+  exists: boolean;
+  content: string;
+}
+
+export interface ProjectSkillInfo {
+  scopeDir: ProjectSkillScopeDir;
+  name: string;
+  description: string;
+  version?: string;
+  path: string;
+  fileCount: number;
+}
+
+export interface ProjectSkillDoc {
+  scopeDir: ProjectSkillScopeDir;
+  meta: {
+    name: string;
+    description: string;
+    version?: string;
+  };
+  body: string;
+  files: string[];
+}
 
 export interface Project {
   id: string;
   name: string;
+  color?: ProjectColor;
   primary: string;
   folders: string[];
   /** 此刻不存在或不再允许当项目目录的文件夹 */
@@ -107,9 +145,9 @@ export const projectTitle = (p: Project) =>
 export function sessionPlace(
   meta: { projectId?: string },
   tab: { projectId?: string; cwd?: string } | undefined,
-): { label: string; title: string } {
+): { label: string; title: string; color?: ProjectColor } {
   const p = projectById(meta.projectId ?? tab?.projectId);
-  if (p) return { label: p.name, title: projectTitle(p) };
+  if (p) return { label: p.name, title: projectTitle(p), color: p.color };
   const cwd = tab?.cwd ?? '';
   return { label: cwd ? baseName(cwd) : '', title: cwd };
 }
@@ -141,14 +179,50 @@ const apply = (p: Project) => {
 
 export const projectsClient = {
   available: () => hasTransport(),
-  create: async (input: { name?: string; primary: string; folders?: string[] }) =>
-    apply(norm([await api.project.create(input)])[0]!),
-  update: async (input: { id: string; name?: string; primary?: string; folders?: string[] }) =>
-    apply(norm([await api.project.update(input)])[0]!),
+  create: async (input: {
+    name?: string;
+    color?: ProjectColor;
+    primary: string;
+    folders?: string[];
+  }) => apply(norm([await api.project.create(input)])[0]!),
+  update: async (input: {
+    id: string;
+    name?: string;
+    color?: ProjectColor | '';
+    primary?: string;
+    folders?: string[];
+  }) => apply(norm([await api.project.update(input)])[0]!),
   remove: async (id: string) => {
     await api.project.remove({ id });
     set(projects.filter((p) => p.id !== id));
   },
+};
+
+export const projectRulesClient = {
+  list: (projectId: string): Promise<ProjectRuleFile[]> => api.project.rulesList({ projectId }),
+  read: (projectId: string, path: string): Promise<ProjectRuleContent> =>
+    api.project.ruleRead({ projectId, path }),
+  write: (projectId: string, path: string, content: string) =>
+    api.project.ruleWrite({ projectId, path, content }),
+  delete: (projectId: string, path: string) => api.project.ruleDelete({ projectId, path }),
+};
+
+export const projectSkillsClient = {
+  list: (projectId: string): Promise<ProjectSkillInfo[]> => api.project.skillsList({ projectId }),
+  read: (
+    projectId: string,
+    scopeDir: ProjectSkillScopeDir,
+    name: string,
+  ): Promise<ProjectSkillDoc> => api.project.skillRead({ projectId, scopeDir, name }),
+  save: (input: {
+    projectId: string;
+    scopeDir: ProjectSkillScopeDir;
+    meta: { name: string; description: string; version?: string };
+    body: string;
+    originalName?: string;
+  }) => api.project.skillSave(input),
+  delete: (projectId: string, scopeDir: ProjectSkillScopeDir, name: string) =>
+    api.project.skillDelete({ projectId, scopeDir, name }),
 };
 
 /** 测试用：换掉本地列表 */

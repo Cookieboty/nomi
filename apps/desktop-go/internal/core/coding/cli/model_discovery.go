@@ -59,6 +59,8 @@ func DiscoverModels(backend string, deps ModelDiscoveryDeps) (*util.Obj, error) 
 		return discoverGrok(deps, timeoutMs)
 	case "antigravity":
 		return discoverAntigravity(deps, timeoutMs)
+	case "cursor":
+		return discoverModelsViaAcp("cursor", deps, timeoutMs)
 	}
 	return nil, fmt.Errorf("no model discovery for %s", backend)
 }

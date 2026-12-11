@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -274,5 +275,25 @@ func TestVerifyIdentityBeforeUse(t *testing.T) {
 	}
 	if apiCalls() != 1 {
 		t.Fatalf("api calls %d", apiCalls())
+	}
+}
+
+func TestResolveGhBinFallback(t *testing.T) {
+	home := t.TempDir()
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ghPath := filepath.Join(binDir, "gh")
+	if err := os.WriteFile(ghPath, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	notFound := func(string) (string, error) { return "", exec.ErrNotFound }
+	missing := filepath.Join(home, "nonexistent", "gh")
+	if got := resolveGhBinWith(notFound, []string{missing, ghPath}); got != ghPath {
+		t.Fatalf("resolveGhBinWith() = %q, want %q", got, ghPath)
+	}
+	if got := resolveGhBinWith(func(string) (string, error) { return "/custom/gh", nil }, []string{ghPath}); got != "/custom/gh" {
+		t.Fatalf("resolveGhBinWith(lookPath hit) = %q, want /custom/gh", got)
 	}
 }

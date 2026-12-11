@@ -90,7 +90,8 @@
 }
 
 .btn,
-.btnPrimary {
+.btnPrimary,
+.btnSecondary {
   height: var(--cd-control-h-xs);
   padding: 0 var(--cd-space-2);
   border-radius: var(--cd-radius-sm);
@@ -99,6 +100,7 @@
   border: 1px solid var(--cd-color-border);
   background: var(--cd-color-surface-raised);
   color: var(--cd-color-text);
+  white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
@@ -111,14 +113,26 @@
   color: var(--cd-color-accent-strong);
 }
 
+.btnSecondary {
+  border-color: color-mix(in srgb, var(--cd-color-accent-strong) 45%, var(--cd-color-border));
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cd-color-accent-soft) 140%, var(--cd-color-hover));
+}
+
 .btn:disabled,
-.btnPrimary:disabled {
+.btnPrimary:disabled,
+.btnSecondary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 .btn:focus-visible,
 .btnPrimary:focus-visible,
+.btnSecondary:focus-visible,
 .select:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: 1px;
@@ -153,22 +167,43 @@
 .recovery {
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-1);
-  padding: var(--cd-space-2);
-  border-radius: var(--cd-radius-sm);
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
   border: 1px solid var(--cd-color-border);
   background: var(--cd-color-surface-sunken);
+}
+
+.approvalCard {
+  border-color: color-mix(in srgb, var(--cd-color-warning) 35%, var(--cd-color-border));
+}
+
+.approvalCardHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  color: var(--cd-color-warning);
+}
+
+.approvalCardHeader .sectionLabel {
+  color: var(--cd-color-text);
 }
 
 .approvalItem {
   display: flex;
   flex-direction: column;
-  gap: var(--cd-space-1);
+  gap: var(--cd-space-2);
+}
+
+.approvalItem + .approvalItem {
+  padding-top: var(--cd-space-2);
+  border-top: 1px solid var(--cd-color-border-subtle);
 }
 
 .approvalHead {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--cd-space-2);
   font-size: var(--cd-font-size-xs);
   min-width: 0;
@@ -180,8 +215,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--cd-font-mono);
   font-weight: 600;
+  color: var(--cd-color-text);
+}
+
+.approvalBadges {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cd-space-1-5);
 }
 
 .badge {
@@ -193,11 +235,30 @@
   font-size: var(--cd-font-size-xs);
   background: var(--cd-color-surface-raised);
   border: 1px solid var(--cd-color-border);
+  color: var(--cd-color-text-muted);
+}
+
+.riskHigh {
+  background: var(--cd-color-danger-soft);
+  border-color: color-mix(in srgb, var(--cd-color-danger) 35%, transparent);
+  color: var(--cd-color-danger);
+}
+
+.riskMedium {
+  background: var(--cd-color-warning-soft);
+  border-color: color-mix(in srgb, var(--cd-color-warning) 35%, transparent);
+  color: var(--cd-color-warning);
+}
+
+.riskLow {
+  background: var(--cd-color-success-soft);
+  border-color: color-mix(in srgb, var(--cd-color-success) 35%, transparent);
+  color: var(--cd-color-success);
 }
 
 .approvalPreview {
   position: relative;
-  padding: var(--cd-space-1-5) var(--cd-space-2);
+  padding: var(--cd-space-2);
   border-radius: var(--cd-radius-sm);
   border: 1px solid var(--cd-color-border-subtle);
   background: var(--cd-color-surface);
@@ -208,7 +269,7 @@
 }
 
 .approvalPreviewCollapsed {
-  max-height: 68px;
+  max-height: 76px;
   overflow: hidden;
 }
 
@@ -252,16 +313,37 @@
 .approvalActions {
   justify-content: flex-end;
   align-items: center;
+  gap: var(--cd-space-1-5);
+  padding-top: var(--cd-space-1);
+}
+
+.approvalActions .btn,
+.approvalActions .btnPrimary,
+.approvalActions .btnSecondary {
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  font-weight: 500;
+}
+
+.approvalActions .btnPrimary {
+  border-color: transparent;
+  background: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+}
+
+.approvalActions .btnPrimary:hover:not(:disabled) {
+  background: var(--cd-color-accent-hover);
 }
 
 .expandToggle {
-  margin-right: auto;
-  padding: 2px 0;
+  padding: 2px var(--cd-space-1);
   border: none;
   background: transparent;
   color: var(--cd-color-accent-strong);
   font-size: var(--cd-font-size-xs);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .expandToggle:hover {

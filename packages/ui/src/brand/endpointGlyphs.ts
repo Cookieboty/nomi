@@ -9,6 +9,7 @@ export type EndpointGlyphKey =
   | 'kimi'
   | 'minimax'
   | 'antigravity'
+  | 'cursor'
   | 'external';
 
 export interface GlyphPath {
@@ -67,6 +68,7 @@ export const ENDPOINT_GLYPHS: Readonly<Record<EndpointGlyphKey, EndpointGlyph>> 
   kimi: { brand: 'kimi', tile: 'transparent', paths: [] },
   minimax: { brand: 'minimax', tile: 'transparent', paths: [] },
   antigravity: { brand: 'antigravity', tile: 'transparent', paths: [] },
+  cursor: { brand: 'cursor', tile: 'transparent', paths: [] },
   external: {
     tile: '#5b6472',
     paths: [
@@ -87,5 +89,6 @@ export const ENDPOINT_COLOR: Readonly<Record<EndpointGlyphKey, string>> = {
   kimi: '#1783FF',
   minimax: '#F23F5D',
   antigravity: '#4285F4',
+  cursor: '#111111',
   external: '#5b6472',
 };

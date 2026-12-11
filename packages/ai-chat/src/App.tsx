@@ -504,12 +504,7 @@ const AiChatContent: React.FC = () => {
       >
         <Icon icon={House} size={16} />
       </button>
-      <UserMenu
-        nav={mainPages.topNav}
-        settingsActive={!!panels.settings}
-        onSettings={panels.openSettings}
-        onOpenUsage={(tab) => panels.openSettings('usage', tab)}
-      />
+      <UserMenu nav={mainPages.topNav} onOpenUsage={(tab) => panels.openSettings('usage', tab)} />
       <MobileAppButton
         active={panels.settings === 'experimental'}
         onOpenSettings={openExperimentalSettings}
@@ -689,6 +684,7 @@ const AiChatContent: React.FC = () => {
               onExportRequest={commands.onExportRequest}
               onNotice={setToast}
               onOpenSettings={panels.openSettings}
+              settingsActive={!!panels.settings}
               pageOpen={mainHidden}
               onLeavePage={leaveSettingsPage}
               onOpenTask={mainPages.openTask}

@@ -99,14 +99,14 @@ describe('ACP multi-option permission cards and dynamic slash commands', () => {
         summary="Edit file"
         options={[
           { id: 'allow-always', kind: 'allow_always', name: 'Always allow' },
-          { id: 'reject-once', kind: 'reject_once', name: 'Reject once' },
+          { id: 'reject-once', kind: 'reject_once', name: 'Reject' },
         ]}
         onReply={onReply}
       />,
     );
     fireEvent.click(screen.getByTestId('conv-permission-option-allow-always'));
     expect(onReply).toHaveBeenCalledWith(true, 'allow-always');
-    fireEvent.click(screen.getByTestId('conv-permission-option-reject-once'));
+    fireEvent.click(screen.getByRole('button', { name: '拒绝一次' }));
     expect(onReply).toHaveBeenCalledWith(false, 'reject-once');
   });
 
@@ -146,6 +146,95 @@ describe('ACP multi-option permission cards and dynamic slash commands', () => {
     };
     render(<ManagedRuntimePanel view={view} onResolve={vi.fn()} />);
     expect(screen.getByTestId('managed-runtime-notice').textContent).toBe('Sandbox active');
+  });
+
+  it('localizes Grok English HITL options, sorts allow_once first, deduplicates Execute title, and localizes risk', () => {
+    const onApprove = vi.fn();
+    render(
+      <ApprovalCard
+        approvals={[
+          {
+            id: 'ap-grok',
+            tool: 'Execute `Invoke-RestMethod https://wttr.in/Beijing`',
+            summary: 'Execute `Invoke-RestMethod https://wttr.in/Beijing`',
+            risk: 'high',
+            options: [
+              {
+                id: 'allow-bash',
+                kind: 'allow_always',
+                name: "Yes, and don't ask again for bash commands",
+              },
+              { id: 'allow-once', kind: 'allow_once', name: 'Yes, proceed' },
+              {
+                id: 'reject-guide',
+                kind: 'reject_once',
+                name: 'No, and tell Grok what to do differently',
+              },
+              {
+                id: 'reject-cmd',
+                kind: 'reject_always',
+                name: "No, and don't ask again for this command",
+              },
+            ],
+          },
+        ]}
+        onApprove={onApprove}
+      />,
+    );
+
+    const card = screen.getByTestId('managed-approval-item-ap-grok');
+    expect(card.textContent).toContain('执行命令');
+    expect(screen.getByTestId('managed-approval-risk-ap-grok').textContent).toBe('高风险');
+    expect(screen.getByTestId('managed-approval-preview-ap-grok').textContent).toBe(
+      'Invoke-RestMethod https://wttr.in/Beijing',
+    );
+    expect(card.textContent).not.toContain('Yes, proceed');
+
+    const optButtons = card.querySelectorAll('[data-testid^="managed-approval-option-ap-grok-"]');
+    expect(Array.from(optButtons).map((el) => el.textContent)).toEqual([
+      '允许一次',
+      '始终允许执行命令',
+      '拒绝并说明做法',
+      '始终拒绝此命令',
+    ]);
+
+    fireEvent.click(screen.getByTestId('managed-approval-option-ap-grok-allow-once'));
+    expect(onApprove).toHaveBeenCalledWith('ap-grok', true, 'allow-once');
+    fireEvent.click(screen.getByTestId('managed-approval-option-ap-grok-reject-cmd'));
+    expect(onApprove).toHaveBeenCalledWith('ap-grok', false, 'reject-cmd');
+  });
+
+  it('localizes Grok English options inside PermissionCard', () => {
+    const onReply = vi.fn();
+    render(
+      <PermissionCard
+        summary="Run bash command"
+        options={[
+          {
+            id: 'allow-bash',
+            kind: 'allow_always',
+            name: "Yes, and don't ask again for bash commands",
+          },
+          { id: 'allow-once', kind: 'allow_once', name: 'Yes, proceed' },
+          {
+            id: 'reject-once',
+            kind: 'reject_once',
+            name: 'No, and tell Grok what to do differently',
+          },
+        ]}
+        onReply={onReply}
+      />,
+    );
+
+    const card = screen.getByTestId('conv-permission-card');
+    const buttons = card.querySelectorAll('[data-testid^="conv-permission-option-"]');
+    expect(Array.from(buttons).map((el) => el.textContent)).toEqual([
+      '允许一次',
+      '始终允许执行命令',
+      '拒绝并说明做法',
+    ]);
+    fireEvent.click(screen.getByTestId('conv-permission-option-allow-once'));
+    expect(onReply).toHaveBeenCalledWith(true, 'allow-once');
   });
 
   it('converts ACP dynamic commands and deduplicates via buildRegistry', () => {

@@ -77,7 +77,15 @@ export const conversationAttachmentProcedures = {
     dangerous: true,
     // Destination is selected locally, never restored from archive metadata.
     input: z.object({ projectId: z.string().max(200).optional() }),
-    output: z.object({ ok: z.boolean(), id: z.string().optional() }),
+    // backend：归档自己的端点（CLI 会话导出的 zip 导回来仍属于那个端点）；
+    // name / messages：给调用方决定是当作 Nomi 会话直接打开，还是建一个同端点的标签接上历史。
+    output: z.object({
+      ok: z.boolean(),
+      id: z.string().optional(),
+      backend: z.string().max(64).optional(),
+      name: z.string().max(512).optional(),
+      messages: z.number().int().nonnegative().optional(),
+    }),
   },
   'conversations.detachTab': {
     kind: 'mutation',

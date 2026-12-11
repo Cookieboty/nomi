@@ -7,11 +7,11 @@
  */
 import {
   Button,
-  FormField,
-  Input,
   Notice,
   Select,
+  SettingRow,
   SettingsGroup,
+  Slider,
   Switch,
   t,
   tName,
@@ -200,38 +200,44 @@ export const TtsEngineCard: React.FC = () => {
     <>
       <SettingsGroup
         title={t('ui.voice-mascot.nomi-prompt-voice')}
-        description={t('ui.voice-mascot.nomi-prompt-voice-hint')}
         data-testid="settings-prompt-voice"
       >
-        <Switch
-          checked={cfg.promptVoice !== false}
-          data-testid="prompt-voice-switch"
-          onChange={(v) => void setFlag('promptVoice', v)}
-          label={t('ui.voice-mascot.nomi-prompt-voice')}
-        />
-      </SettingsGroup>
-      <SettingsGroup
-        title={t('ui.voice-mascot.read-ai-replies')}
-        description={t('ui.voice-mascot.read-ai-replies-hint')}
-        data-testid="settings-read-replies"
-      >
-        <Switch
-          checked={cfg.readReplies !== false && cfg.enabled !== false && p === 'edge'}
-          disabled={cfg.enabled === false || p !== 'edge'}
-          data-testid="read-replies-switch"
-          onChange={(v) => void setFlag('readReplies', v)}
-          label={t('ui.voice-mascot.read-ai-replies')}
-        />
+        <SettingRow
+          title={t('ui.voice-mascot.nomi-prompt-voice')}
+          description={t('ui.voice-mascot.nomi-prompt-voice-hint')}
+        >
+          <Switch
+            checked={cfg.promptVoice !== false}
+            data-testid="prompt-voice-switch"
+            onChange={(v) => void setFlag('promptVoice', v)}
+            aria-label={t('ui.voice-mascot.nomi-prompt-voice')}
+          />
+        </SettingRow>
+        <SettingRow
+          data-testid="settings-read-replies"
+          title={t('ui.voice-mascot.read-ai-replies')}
+          description={t('ui.voice-mascot.read-ai-replies-hint')}
+        >
+          <Switch
+            checked={cfg.readReplies !== false && cfg.enabled !== false && p === 'edge'}
+            disabled={cfg.enabled === false || p !== 'edge'}
+            data-testid="read-replies-switch"
+            onChange={(v) => void setFlag('readReplies', v)}
+            aria-label={t('ui.voice-mascot.read-ai-replies')}
+          />
+        </SettingRow>
       </SettingsGroup>
       <SettingsGroup
         title={t('ui.voice-mascot.realtime-tts-engine')}
         description={t('ui.voice-mascot.realtime-tts-engine-hint')}
         data-testid="settings-tts-engine"
       >
-        <div className={card.form}>
-          <FormField label={t('ui.voice-mascot.provider')}>
+        <SettingRow title={t('ui.voice-mascot.provider')}>
+          <div className={card.ctrl}>
             <Select
+              size="sm"
               value={p}
+              aria-label={t('ui.voice-mascot.provider')}
               data-testid="tts-provider"
               onChange={(e) => set({ provider: e.target.value as TtsProvider })}
               options={[
@@ -241,21 +247,27 @@ export const TtsEngineCard: React.FC = () => {
                 { value: 'openai', label: t('ui.voice-mascot.engine-openai') },
               ]}
             />
-          </FormField>
+          </div>
+        </SettingRow>
 
-          {p === 'edge' && (
-            <>
-              <FormField label={t('ui.voice-mascot.edge-voice')}>
+        {p === 'edge' && (
+          <>
+            <SettingRow title={t('ui.voice-mascot.edge-voice')}>
+              <div className={card.ctrl}>
                 <Select
+                  size="sm"
                   value={voice}
+                  aria-label={t('ui.voice-mascot.edge-voice')}
                   data-testid="tts-edge-voice"
                   onChange={(e) => set({ edgeVoice: e.target.value })}
                   options={voiceOptions}
                 />
-              </FormField>
-              <FormField label={t('ui.voice-mascot.edge-rate', String(rate))}>
-                <Input
-                  type="range"
+              </div>
+            </SettingRow>
+            <SettingRow title={t('ui.voice-mascot.edge-rate', String(rate))}>
+              <div className={card.sliderWrap}>
+                <Slider
+                  className={card.slider}
                   min={-50}
                   max={50}
                   step={5}
@@ -264,22 +276,23 @@ export const TtsEngineCard: React.FC = () => {
                   aria-label={t('ui.voice-mascot.edge-rate', String(rate))}
                   onChange={(e) => set({ rate: Number(e.target.value) })}
                 />
-              </FormField>
-              <Notice data-testid="tts-edge-note">{t('ui.voice-mascot.edge-network-note')}</Notice>
-              {failing && (
-                <Notice tone="warning" data-testid="tts-edge-failing">
-                  {t('ui.voice-mascot.edge-failing-hint')}
-                </Notice>
-              )}
-            </>
-          )}
+                <span className={card.rateValue}>{rate >= 0 ? `+${rate}%` : `${rate}%`}</span>
+              </div>
+            </SettingRow>
+            <Notice data-testid="tts-edge-note">{t('ui.voice-mascot.edge-network-note')}</Notice>
+            {failing && (
+              <Notice tone="warning" data-testid="tts-edge-failing">
+                {t('ui.voice-mascot.edge-failing-hint')}
+              </Notice>
+            )}
+          </>
+        )}
 
-          {pending && (
-            <Notice data-testid="tts-engine-pending">
-              {t('ui.voice-mascot.engine-not-available-yet-hint')}
-            </Notice>
-          )}
-        </div>
+        {pending && (
+          <Notice data-testid="tts-engine-pending">
+            {t('ui.voice-mascot.engine-not-available-yet-hint')}
+          </Notice>
+        )}
 
         {result && (
           <Notice
@@ -293,6 +306,7 @@ export const TtsEngineCard: React.FC = () => {
 
         <div className={styles.actions}>
           <Button
+            size="sm"
             variant="primary"
             disabled={!dirty || busy !== null}
             data-testid="tts-engine-save"
@@ -302,6 +316,7 @@ export const TtsEngineCard: React.FC = () => {
           </Button>
           {p === 'edge' && (
             <Button
+              size="sm"
               disabled={busy !== null}
               data-testid="tts-engine-preview"
               onClick={() => void preview()}
@@ -310,6 +325,7 @@ export const TtsEngineCard: React.FC = () => {
             </Button>
           )}
           <Button
+            size="sm"
             disabled={busy !== null}
             data-testid="tts-engine-test"
             onClick={() => void test()}
@@ -317,6 +333,7 @@ export const TtsEngineCard: React.FC = () => {
             {busy === 'test' ? t('ui.voice-mascot.checking') : t('ui.voice-mascot.test-connection')}
           </Button>
           <Button
+            size="sm"
             variant="ghost"
             disabled={busy !== null}
             data-testid="tts-engine-reset"

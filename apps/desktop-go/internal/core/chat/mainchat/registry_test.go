@@ -173,7 +173,7 @@ func TestCrossBackendSwitchResetsStalePermissionMode(t *testing.T) {
 			}, nil
 		})
 	}
-	registerModeStub("grok", "auto", []string{"deny", "ask", "acceptEdits", "auto", "bypass"})
+	registerModeStub("grok", "auto", []string{"deny", "ask", "auto", "bypass"})
 	registerModeStub("gemini", "acceptEdits", []string{"deny", "ask", "acceptEdits", "bypass"})
 
 	// 1. Adopt grok starts with default "auto", then explicitly set "ask".
@@ -307,6 +307,19 @@ func TestStateRefreshesStalePermissionModesFromLookup(t *testing.T) {
 	}
 	if !slices.Equal(stAfter.Capabilities.PermissionModes, wantModes) {
 		t.Fatalf("with lookup = %v, want %v", stAfter.Capabilities.PermissionModes, wantModes)
+	}
+	r.SetSteerLookup(func(backend string) (bool, bool) {
+		if backend == "claude" {
+			return true, true
+		}
+		return false, false
+	})
+	stSteer, err := r.State("c-stale-caps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stSteer.Capabilities.Steer {
+		t.Fatal("expected SetSteerLookup to refresh Capabilities.Steer=true in State")
 	}
 }
 
@@ -521,5 +534,49 @@ func TestRegistryConcurrentGetStateSingleflightAndCloseSafety(t *testing.T) {
 		if _, err := r2.State(id); err != nil {
 			t.Fatalf("reopen after Close failed for %s: %v", id, err)
 		}
+	}
+}
+
+func TestRegistryStateRefreshesAttachmentCapabilityFromBridges(t *testing.T) {
+	if !convstore.ManagedSupported() {
+		t.Skip("managed durability gate")
+	}
+	s := convstore.New(t.TempDir())
+	if _, err := s.Put(json.RawMessage(`{"id":"c_codex_legacy","name":"codex","backend":"nomi"}`), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	r := New(s, nil)
+	t.Cleanup(r.Close)
+	r.Register("codex", func(string) (cr.Target, error) {
+		return cr.Target{
+			Runtime:  stubRuntime{},
+			Identity: cr.NativeIdentity{DriverID: "codex", Transport: "app-server", DriverVersion: "1", ResumeProtocol: "none", Executable: "codex", Source: "local", ConfigDir: "/tmp/cfg", Cwd: "/tmp/ws", ConfigGen: 1},
+			Env:      cr.CompatibilityKey{PermissionMode: "ask"},
+		}, nil
+	})
+	if err := r.Adopt("c_codex_legacy", "codex", true); err != nil {
+		t.Fatal(err)
+	}
+	r.SetBridgesLookup(func(backend, _ string) *cr.CapabilityBridges {
+		if backend != "codex" {
+			return nil
+		}
+		return &cr.CapabilityBridges{
+			Computer:    cr.BridgeState{Status: "unsupported"},
+			MCP:         cr.BridgeState{Status: "unsupported"},
+			Persona:     cr.BridgeState{Status: "degraded"},
+			Memory:      cr.BridgeState{Status: "degraded"},
+			Knowledge:   cr.BridgeState{Status: "unsupported"},
+			Skills:      cr.BridgeState{Status: "unsupported"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "codex localImage"},
+		}
+	})
+
+	st, err := r.State("c_codex_legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Capabilities.Attachments || st.Capabilities.Bridges == nil || st.Capabilities.Bridges.Attachments.Status != "bridged" {
+		t.Fatalf("expected Registry.State to refresh Attachments=true from Bridges, got %+v", st.Capabilities)
 	}
 }

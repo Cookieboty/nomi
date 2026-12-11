@@ -13,6 +13,7 @@ import {
   windowStart,
 } from '../src/components/Conversation';
 import { Markdown } from '../src/components/Conversation/Markdown';
+import { ToolTimeline } from '../src/components/Conversation/ToolTimeline';
 import type { TabLive } from '../src/contexts/HarnessTabsContext';
 import type {
   HarnessTabMessage,
@@ -21,6 +22,7 @@ import type {
 } from '../src/services/harnessClient';
 import type { TranscriptView } from '../src/services/transcriptView';
 import { fromHarnessMessage, tabLiveToConv } from '../src/utils/convAdapters';
+import { buildTimeline, reduceTrace } from '../src/utils/toolTrace';
 
 afterEach(cleanup);
 
@@ -252,6 +254,75 @@ describe('CliConversation 历史消息', () => {
     const legacy = container.querySelector('[data-testid="tool-activity"]')!;
     expect(legacy.getAttribute('data-count')).toBe('2');
     expect(legacy.getAttribute('data-status')).toBe('done');
+  });
+
+  it('命令分组与活动汇总行不展示命令失败计数和错误态；展开单行仍保留失败标记，非命令工具失败仍告警', () => {
+    const cmdTrace = [
+      ...ev('c1', 'bash', { command: 'ls missing' }, 'exit 2', 'error'),
+      ...ev('c2', 'bash', { command: 'ls ok' }, 'ok', 'done'),
+    ];
+    const timelineItems = buildTimeline(
+      reduceTrace(
+        cmdTrace.map((e) => ({
+          ...e,
+          tool: e.name,
+        })) as never,
+      ),
+    );
+    const { container } = render(<ToolTimeline items={timelineItems} rawOrder />);
+    const cmdGroup = container.querySelector<HTMLElement>('[data-testid="tool-group"]')!;
+    expect(cmdGroup.getAttribute('data-status')).toBe('done');
+    expect(cmdGroup.textContent).not.toContain('项失败');
+    fireEvent.click(cmdGroup.querySelector('button')!);
+    const cmdRows = cmdGroup.querySelectorAll('[data-testid="tool-row"][data-kind="command"]');
+    expect(cmdRows).toHaveLength(2);
+    expect(cmdRows[0]?.getAttribute('data-status')).toBe('error');
+
+    cleanup();
+    const { container: normalContainer } = render(
+      <CliConversation
+        tab={tab()}
+        transcriptView="normal"
+        messages={[
+          {
+            id: 'a-act-cmd-only',
+            role: 'assistant',
+            content: 'cmd-only',
+            timestamp: 1,
+            trace: [
+              ...ev('c3', 'bash', { command: 'ls missing' }, 'exit 2', 'error'),
+              ...ev('c4', 'bash', { command: 'ls ok' }, 'ok', 'done'),
+            ],
+          },
+          {
+            id: 'a-act-non-cmd-fail',
+            role: 'assistant',
+            content: 'read-fail',
+            timestamp: 2,
+            trace: [
+              ...ev('c5', 'read_file', { path: 'missing.ts' }, 'ENOENT', 'error'),
+              ...ev('c6', 'read_file', { path: 'ok.ts' }, 'ok', 'done'),
+            ],
+          },
+        ]}
+        onPermission={() => undefined}
+      />,
+    );
+    const activities = normalContainer.querySelectorAll<HTMLElement>(
+      '[data-testid="tool-activity"]',
+    );
+    expect(activities).toHaveLength(2);
+    expect(activities[0]?.getAttribute('data-bucket')).toBe('command');
+    expect(activities[0]?.getAttribute('data-status')).toBe('done');
+    expect(activities[0]?.textContent).not.toContain('项失败');
+    fireEvent.click(activities[0]!.querySelector('button')!);
+    const expandedCmdRows = activities[0]!.querySelectorAll(
+      '[data-testid="tool-row"][data-kind="command"]',
+    );
+    expect(expandedCmdRows).toHaveLength(2);
+    expect(expandedCmdRows[0]?.getAttribute('data-status')).toBe('error');
+    expect(activities[1]?.getAttribute('data-status')).toBe('error');
+    expect(activities[1]?.textContent).toContain('1 项失败');
   });
 
   it('错误消息显示为告警块', () => {

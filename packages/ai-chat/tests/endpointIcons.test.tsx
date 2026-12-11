@@ -23,6 +23,7 @@ describe('EndpointIcon', () => {
         kimi: 'Kimi Code',
         minimax: 'MiniMax Code',
         antigravity: 'Antigravity',
+        cursor: 'Cursor',
       }[b];
       expect(icon.getAttribute('role')).toBe('img');
       expect(icon.getAttribute('aria-label')).toBe(name);

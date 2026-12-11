@@ -4,7 +4,11 @@
  *   Agents 的「全部自动」（老用户行为不变）。工作区外未授权的路径与敏感文件照旧拒绝。
  * - 命令自动审核：Nomi 跑命令（workspace_run）前先让辅助模型判风险，低风险直接执行，其余交给你确认。
  */
-import { SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import { Icon, Notice, SettingRow, SettingsGroup, Switch, t } from '@nomi-ai/ui';
+import {
+  IconFolderCheck as FolderCheck,
+  IconShieldCheck as ShieldCheck,
+} from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
@@ -66,32 +70,59 @@ export const NomiPermissionSettings: React.FC = () => {
     await files.change(next);
   };
   return (
-    <div className={styles.groups} data-testid="settings-nomi-permissions">
-      <SettingsGroup title={t('ui.chat-settings.permissions')}>
-        <SettingRow
-          title={t('ui.chat-settings.nomi-workspace-auto-approve')}
-          description={t('ui.chat-settings.nomi-workspace-auto-approve-description')}
-        >
-          <Switch
-            checked={files.on}
-            onChange={(v) => void enableFiles(v)}
-            aria-label={t('ui.chat-settings.nomi-workspace-auto-approve')}
-            data-testid="nomi-auto-approve"
-          />
-        </SettingRow>
-        <SettingRow
-          title={t('ui.chat-settings.ai-review-commands')}
-          description={t('ui.chat-settings.ai-review-commands-description')}
-        >
-          <Switch
-            checked={review.on}
-            onChange={(v) => void review.change(v)}
-            aria-label={t('ui.chat-settings.ai-review-commands')}
-            data-testid="ai-review"
-          />
-        </SettingRow>
-      </SettingsGroup>
-      {err && <p className={styles.note}>{err}</p>}
-    </div>
+    <SettingsGroup
+      title={t('ui.chat-settings.permissions')}
+      data-testid="settings-nomi-permissions"
+    >
+      <SettingRow
+        title={
+          <span className={styles.rowTitleLine}>
+            <span
+              className={styles.rowIconTile}
+              data-tone={files.on ? 'warning' : undefined}
+              aria-hidden="true"
+            >
+              <Icon icon={FolderCheck} size={13} />
+            </span>
+            {t('ui.chat-settings.nomi-workspace-auto-approve')}
+          </span>
+        }
+        description={t('ui.chat-settings.nomi-workspace-auto-approve-description')}
+      >
+        <Switch
+          checked={files.on}
+          onChange={(v) => void enableFiles(v)}
+          aria-label={t('ui.chat-settings.nomi-workspace-auto-approve')}
+          data-testid="nomi-auto-approve"
+        />
+      </SettingRow>
+      <SettingRow
+        title={
+          <span className={styles.rowTitleLine}>
+            <span
+              className={styles.rowIconTile}
+              data-tone={review.on ? 'success' : undefined}
+              aria-hidden="true"
+            >
+              <Icon icon={ShieldCheck} size={13} />
+            </span>
+            {t('ui.chat-settings.ai-review-commands')}
+          </span>
+        }
+        description={t('ui.chat-settings.ai-review-commands-description')}
+      >
+        <Switch
+          checked={review.on}
+          onChange={(v) => void review.change(v)}
+          aria-label={t('ui.chat-settings.ai-review-commands')}
+          data-testid="ai-review"
+        />
+      </SettingRow>
+      {err && (
+        <Notice tone="danger" role="alert">
+          {err}
+        </Notice>
+      )}
+    </SettingsGroup>
   );
 };

@@ -273,57 +273,59 @@ export const ComputerSection: React.FC<{
             title={t('ui.chat-settings.computer-executor')}
             description={t('ui.chat-settings.computer-executor-desc')}
           >
-            <SettingRow
-              data-testid="computer-status"
-              title={
-                <span className={styles.status}>
-                  {statusText}
-                  {state.installed ? (
-                    <Badge tone="success">{t('ui.chat-settings.computer-ready')}</Badge>
-                  ) : null}
-                </span>
-              }
-              description={
-                state.installed ? (
-                  <span className={styles.path} title={state.path}>
-                    {state.path}
+            <div className={styles.statusWell}>
+              <SettingRow
+                data-testid="computer-status"
+                title={
+                  <span className={styles.status}>
+                    {statusText}
+                    {state.installed ? (
+                      <Badge tone="success">{t('ui.chat-settings.computer-ready')}</Badge>
+                    ) : null}
                   </span>
-                ) : (
-                  t('ui.chat-settings.computer-install-hint')
-                )
-              }
-            >
-              <div className={styles.buttons}>
-                {state.installed ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={checking || busy}
-                    onClick={() => void check()}
-                    data-testid="computer-check-update"
-                  >
-                    {checking
-                      ? t('ui.mascot-theme.onb-agents-checking')
-                      : t('ui.mascot-theme.check-for-updates')}
-                  </Button>
-                ) : null}
-                {!state.installed || state.updateAvailable ? (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={busy || !state.npmAvailable}
-                    onClick={() => void install()}
-                    data-testid="computer-install"
-                  >
-                    {busy
-                      ? t('ui.chat-settings.computer-installing')
-                      : state.installed
-                        ? t('ui.chat-settings.computer-update-to').replace('{0}', state.latest)
-                        : t('ui.models.install')}
-                  </Button>
-                ) : null}
-              </div>
-            </SettingRow>
+                }
+                description={
+                  state.installed ? (
+                    <span className={styles.path} title={state.path}>
+                      {state.path}
+                    </span>
+                  ) : (
+                    t('ui.chat-settings.computer-install-hint')
+                  )
+                }
+              >
+                <div className={styles.buttons}>
+                  {state.installed ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={checking || busy}
+                      onClick={() => void check()}
+                      data-testid="computer-check-update"
+                    >
+                      {checking
+                        ? t('ui.mascot-theme.onb-agents-checking')
+                        : t('ui.mascot-theme.check-for-updates')}
+                    </Button>
+                  ) : null}
+                  {!state.installed || state.updateAvailable ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy || !state.npmAvailable}
+                      onClick={() => void install()}
+                      data-testid="computer-install"
+                    >
+                      {busy
+                        ? t('ui.chat-settings.computer-installing')
+                        : state.installed
+                          ? t('ui.chat-settings.computer-update-to').replace('{0}', state.latest)
+                          : t('ui.models.install')}
+                    </Button>
+                  ) : null}
+                </div>
+              </SettingRow>
+            </div>
             {busy ? (
               <CliInstallProgressBar
                 name={t('ui.chat-settings.computer-executor')}
@@ -408,7 +410,7 @@ export const ComputerSection: React.FC<{
             }
           >
             {state.installed ? (
-              <>
+              <div className={styles.permWell}>
                 <SettingRow
                   data-testid="computer-perm-accessibility"
                   title={t('ui.chat-settings.computer-perm-accessibility')}
@@ -436,7 +438,7 @@ export const ComputerSection: React.FC<{
                 >
                   <Badge tone={PERM_TONE[screen ?? ''] ?? 'warning'}>{permLabel(screen)}</Badge>
                 </SettingRow>
-              </>
+              </div>
             ) : null}
             {/* 紧急停止、agents、视觉兜底：同一张卡里的几行，不再单独成块 */}
             <ComputerOptions part="rows" state={state} update={update} reload={() => load(false)} />

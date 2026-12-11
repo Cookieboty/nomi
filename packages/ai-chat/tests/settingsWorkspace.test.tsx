@@ -16,8 +16,10 @@ it('以全屏弹窗打开设置，底层侧栏与草稿保持不变，关闭后�
   fireEvent.change(input, { target: { value: '尚未发送的草稿' } });
   const sidebar = r.getByTestId('chat-sidebar');
   const sidebarPanel = r.getByTestId('sidebar-panel');
+  // 顶部用户菜单不再放设置按钮（其它 hover 内容保留），改由会话栏底部打开
   fireEvent.click(r.getByTestId('user-menu-toggle'));
-  fireEvent.click(await r.findByTestId('user-menu-settings'));
+  expect(r.queryByTestId('user-menu-settings')).toBeNull();
+  fireEvent.click(r.getByTestId('sidebar-settings'));
   const settings = await r.findByTestId('settings-view');
   // 弹窗挂在 body 上，不再替换工作台内容区，也不撤下侧栏会话面板
   expect(settings.closest('[data-testid="settings-modal"]')).toBeTruthy();
@@ -31,9 +33,8 @@ it('以全屏弹窗打开设置，底层侧栏与草稿保持不变，关闭后�
   expect(r.getByTestId('chat-input')).toBe(input);
   expect(input.value).toBe('尚未发送的草稿');
   expect(r.getByTestId('sidebar-panel')).toBe(sidebarPanel);
-  // 再打开设置 → Esc 也能关
-  fireEvent.click(r.getByTestId('user-menu-toggle'));
-  fireEvent.click(await r.findByTestId('user-menu-settings'));
+  // 再从会话栏底部打开设置 → Esc 也能关
+  fireEvent.click(r.getByTestId('sidebar-settings'));
   await r.findByTestId('settings-view');
   fireEvent.keyDown(document, { key: 'Escape' });
   await waitFor(() => expect(r.queryByTestId('settings-view')).toBeNull());

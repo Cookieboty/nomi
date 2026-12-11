@@ -224,6 +224,13 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
   const usable = !override && providers.length > 0;
   const hasGateway = gatewayClientAvailable() && Boolean(state);
   const [menuOpen, setMenuOpen] = useState(false);
+  const parts = activeRef && state ? splitRef(activeRef) : null;
+  const provider =
+    parts && state ? state.providers.find((p) => p.id === parts.provider) : undefined;
+  const modelName = parts
+    ? (provider?.models.find((m) => m.id === parts.model)?.label ?? parts.model)
+    : '';
+  const apiModelLabel = parts ? modelName : (legacyModel ?? '');
   const runtimeSource = useMemo(
     () =>
       managed
@@ -231,9 +238,11 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
             managed,
             hasApiProviders: providers.length > 0,
             projectId: activeProjectId,
+            gateway: state,
+            apiModelLabel,
           })
         : null,
-    [managed, providers.length, activeProjectId],
+    [managed, providers.length, activeProjectId, state, apiModelLabel],
   );
   const cliSource = useCliManagedSource({
     managed,
@@ -260,12 +269,6 @@ export const NomiModelSwitch: React.FC<{ binding?: NomiModelBinding }> = ({ bind
     );
   }
 
-  const parts = activeRef && state ? splitRef(activeRef) : null;
-  const provider =
-    parts && state ? state.providers.find((p) => p.id === parts.provider) : undefined;
-  const modelName = parts
-    ? (provider?.models.find((m) => m.id === parts.model)?.label ?? parts.model)
-    : '';
   const modelLabel = parts ? modelName : (legacyModel ?? t('ui.models.choose-a-model'));
   const chipLabel = level ? `${modelLabel} · ${thinkingLevelLabel(level)}` : modelLabel;
   // 与 CLI 一致：优先模型厂商图标，认不出再回退到供应商品牌 / 通用芯片图标。

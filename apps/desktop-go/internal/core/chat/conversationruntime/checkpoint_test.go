@@ -146,6 +146,24 @@ func TestLegacyCheckpointInheritsStreamRequestBudgetOnReattach(t *testing.T) {
 	}
 }
 
+func TestLegacyCheckpointInheritsSteerCapabilityOnReattach(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Steer = false
+	c := testSession(t, f, nil)
+	restored, err := RestoreCheckpoint(c.Checkpoint())
+	expectErrIs(t, err, nil)
+	if restored.State().Capabilities.Steer {
+		t.Fatal("expected seed checkpoint Steer=false")
+	}
+
+	upgraded := newFakeRuntime("fake")
+	upgraded.caps.Steer = true
+	expectErrIs(t, restored.Reattach(sessionTarget(upgraded, "claude")), nil)
+	if !restored.State().Capabilities.Steer {
+		t.Fatal("expected Reattach with steerable runtime to refresh Capabilities.Steer=true")
+	}
+}
+
 func TestRestoreCheckpointDeepCloneIsolatesAllSlicesMapsAndClearsPlanSeal(t *testing.T) {
 	f := newFakeRuntime("fake")
 	f.caps.Attachments = true
@@ -252,5 +270,44 @@ func TestLegacyCheckpointWithoutAttachmentsBridgeValidatesSafely(t *testing.T) {
 	cp.Selected.Capabilities.Bridges.Attachments.Status = "invalid"
 	if err := ValidateCheckpoint(cp); err == nil {
 		t.Fatal("invalid non-empty Attachments bridge status must fail")
+	}
+}
+
+func TestLegacyCheckpointInheritsAttachmentsOnReattach(t *testing.T) {
+	f := newFakeRuntime("fake")
+	f.caps.Attachments = false
+	f.caps.Bridges = &CapabilityBridges{
+		Computer: BridgeState{Status: "native"}, MCP: BridgeState{Status: "native"},
+		Persona: BridgeState{Status: "native"}, Memory: BridgeState{Status: "native"},
+		Knowledge: BridgeState{Status: "native"}, Skills: BridgeState{Status: "native"},
+		Attachments: BridgeState{Status: "unsupported"},
+	}
+	c := testSession(t, f, nil)
+	restored, err := RestoreCheckpoint(c.Checkpoint())
+	expectErrIs(t, err, nil)
+	if restored.State().Capabilities.Attachments {
+		t.Fatal("expected seed checkpoint Attachments=false")
+	}
+
+	upgraded := newFakeRuntime("fake")
+	upgraded.caps.Attachments = true
+	upgraded.caps.Bridges = &CapabilityBridges{
+		Computer: BridgeState{Status: "native"}, MCP: BridgeState{Status: "native"},
+		Persona: BridgeState{Status: "native"}, Memory: BridgeState{Status: "native"},
+		Knowledge: BridgeState{Status: "native"}, Skills: BridgeState{Status: "native"},
+		Attachments: BridgeState{Status: "bridged", Detail: "codex localImage"},
+	}
+	expectErrIs(t, restored.Reattach(sessionTarget(upgraded, "claude")), nil)
+	st := restored.State()
+	if !st.Capabilities.Attachments || st.Capabilities.Bridges == nil || st.Capabilities.Bridges.Attachments.Status != "bridged" {
+		t.Fatalf("expected Reattach to upgrade Attachments capability, got %+v", st.Capabilities)
+	}
+	if _, err := restored.StartAt(context.Background(), Request{
+		MessageID: "m_img",
+		TurnID:    "t_img",
+		Text:      "see image",
+		Images:    []string{"data:image/png;base64,iVBORw0KGgo="},
+	}, st.Generation); err != nil {
+		t.Fatalf("upgraded session after Reattach should accept images, got %v", err)
 	}
 }

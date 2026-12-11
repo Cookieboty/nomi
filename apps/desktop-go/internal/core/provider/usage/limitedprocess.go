@@ -21,6 +21,7 @@ func (e *ProcessFailure) Error() string { return string(e.Kind) }
 
 type RunResult struct {
 	Stdout string
+	Stderr string
 	Code   *int
 }
 
@@ -28,11 +29,12 @@ type RunResult struct {
 type CliInvocation func(kind, command string, args []string) (string, []string, error)
 
 type RunOptions struct {
-	Cwd       string
-	Env       *util.Obj
-	TimeoutMs int
-	MaxBytes  int
-	Platform  string // "" = process.platform
+	Cwd           string
+	Env           *util.Obj
+	TimeoutMs     int
+	MaxBytes      int
+	Platform      string // "" = process.platform
+	CaptureStderr bool
 }
 
 const StdoutLimit = 256 * 1024
@@ -242,7 +244,9 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 	var mu sync.Mutex
 	settled := false
 	bytesCount := 0
+	errBytes := 0
 	var chunks strings.Builder
+	var errChunks strings.Builder
 	var timer *time.Timer
 	var child *nodeproc.Child
 	finish := func(err *ProcessFailure, code *int) {
@@ -255,9 +259,10 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 		t := timer
 		timer = nil
 		c := child
-		var stdout string
+		var stdout, stderr string
 		if err == nil {
 			stdout = chunks.String()
+			stderr = errChunks.String()
 		}
 		mu.Unlock()
 		if t != nil {
@@ -269,12 +274,12 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 			}
 			ch <- resultMsg{err: err}
 		} else {
-			ch <- resultMsg{res: RunResult{Stdout: stdout, Code: code}}
+			ch <- resultMsg{res: RunResult{Stdout: stdout, Stderr: stderr, Code: code}}
 		}
 	}
 	nodeproc.Spawn(launch.File, launch.Args, nodeproc.Options{
 		Cwd: o.Cwd, Env: EnvSlice(o.Env), Verbatim: launch.Via == ViaCmdShim,
-		IgnoreStdin: true, IgnoreStderr: true, RawCallbacks: true,
+		IgnoreStdin: true, IgnoreStderr: !o.CaptureStderr, RawCallbacks: true,
 		Setup: func(c *nodeproc.Child) {
 			mu.Lock()
 			child = c
@@ -302,6 +307,22 @@ func RunLimited(command string, args []string, o RunOptions) (RunResult, error) 
 				chunks.Write(b)
 				mu.Unlock()
 			})
+			if o.CaptureStderr {
+				c.OnStderr(func(s string) {
+					mu.Lock()
+					if settled || errBytes >= o.MaxBytes {
+						mu.Unlock()
+						return
+					}
+					remain := o.MaxBytes - errBytes
+					if len(s) > remain {
+						s = s[:remain]
+					}
+					errBytes += len(s)
+					errChunks.WriteString(s)
+					mu.Unlock()
+				})
+			}
 			t := time.AfterFunc(time.Duration(o.TimeoutMs)*time.Millisecond, func() { finish(&ProcessFailure{"timeout"}, nil) })
 			mu.Lock()
 			if settled {

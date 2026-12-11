@@ -194,6 +194,9 @@ func RegisterHarness(r *contract.Router, get func() *harness.Orchestrator) {
 	contract.CallTyped(r, gen.ProcHarnessPickDir, plainFn(func(in gen.HarnessPickDirInputT) (gen.HarnessPickDirOutputT, error) {
 		return h().PickDirectory(derefOpt(in.DefaultPath)), nil
 	}))
+	contract.CallTyped(r, gen.ProcHarnessPickDirs, plainFn(func(in gen.HarnessPickDirsInputT) (gen.HarnessPickDirsOutputT, error) {
+		return contract.NonNilSlice(h().PickDirectories(derefOpt(in.DefaultPath))), nil
+	}))
 	contract.CallTyped(r, gen.ProcHarnessRecentCwds, plainFn(func(gen.HarnessRecentCwdsInputT) (gen.HarnessRecentCwdsOutputT, error) {
 		return contract.NonNilSlice(h().RecentCwds()), nil
 	}))

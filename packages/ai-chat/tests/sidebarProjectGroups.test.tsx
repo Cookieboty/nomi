@@ -374,6 +374,17 @@ describe('sidebar project groups', () => {
     await waitFor(() => expect(r.queryByTestId('workspace-new-chat-menu')).toBeNull());
   });
 
+  it('项目行上单独的导入按钮：导进这个项目，不用先开菜单', async () => {
+    const r = mount();
+    const app = (await r.findAllByTestId('workspace-group')).find(
+      (g) => g.dataset.project === 'p_app',
+    )!;
+    fireEvent.click(within(app).getByTestId('project-import-p_app'));
+    await waitFor(() =>
+      expect(calls).toContainEqual(['conversations.importArchive', { projectId: 'p_app' }]),
+    );
+  });
+
   it('新建失败时提示原因，不再静默', async () => {
     failCreate = true;
     mockIpc();
@@ -736,5 +747,26 @@ describe('project hover peek card & pinning', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(r.queryByTestId('project-peek')).toBeNull());
+  });
+
+  it('项目颜色在分组文件夹图标与已置顶角标点上显示 (#539)', async () => {
+    __setProjectsForTest([{ ...proj('p_app', 'app', '/work/app'), color: 'teal' }]);
+    convs = [
+      conv('n1', 'pinned colored', 'nomi', 1, { projectId: 'p_app', pinnedAt: 1000 }),
+      conv('n2', 'unpinned colored', 'nomi', 2, { projectId: 'p_app' }),
+    ];
+    mockIpc();
+    const r = mount();
+
+    const groups = await r.findAllByTestId('workspace-group');
+    const appGroup = groups.find((g) => g.dataset.project === 'p_app')!;
+    const toggle = within(appGroup).getByTestId('workspace-toggle');
+    expect((toggle.firstElementChild as HTMLElement).style.color).toContain(
+      '--cd-project-color-teal',
+    );
+
+    const pinned = r.getByTestId('pinned-section');
+    const dot = within(pinned).getByTestId('thread-project-dot');
+    expect(dot.style.background).toContain('--cd-project-color-teal');
   });
 });

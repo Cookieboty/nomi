@@ -27,6 +27,7 @@ import {
   extClient,
   type PluginCatalogItem,
   type PluginCatalogState,
+  type PluginKind,
   type PluginTier,
 } from '../../services/extClient';
 import { confirmDialog } from '../ConfirmDialog';
@@ -43,19 +44,28 @@ const TIER_BADGE: Record<PluginTier, { tone: BadgeTone; label: string }> = {
   local: { tone: 'warning', label: 'ui.providers-schedule.local' },
 };
 
+const KIND_LABEL: Record<PluginKind, string> = {
+  'model-provider': 'ui.foundation.plugin-kind-model-provider',
+};
+
 const isSafeExternalUrl = (u?: string): u is string => Boolean(u && /^https:\/\//i.test(u));
 
 export interface PluginMarketplaceTabProps {
   onPluginChanged?: () => void;
+  onConfigureProvider?: (pluginId: string) => void;
 }
 
-export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPluginChanged }) => {
+export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({
+  onPluginChanged,
+  onConfigureProvider,
+}) => {
   const [state, setState] = useState<PluginCatalogState | null>(null);
   const [err, setErr] = useState('');
   const [actionErr, setActionErr] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'installed'>('all');
+  const [kindFilter, setKindFilter] = useState<'all' | PluginKind>('all');
 
   const load = useCallback(async () => {
     try {
@@ -88,11 +98,14 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
     }
   };
 
+  const kinds = useMemo(() => [...new Set((state?.items ?? []).map((it) => it.kind))], [state]);
+
   const items = useMemo(() => {
     const list = state?.items ?? [];
     const q = query.trim().toLowerCase();
     return list.filter((it) => {
       if (filter === 'installed' && !it.installed) return false;
+      if (kindFilter !== 'all' && it.kind !== kindFilter) return false;
       if (!q) return true;
       return (
         it.id.toLowerCase().includes(q) ||
@@ -102,7 +115,7 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
         Boolean(it.keywords?.some((k) => k.toLowerCase().includes(q)))
       );
     });
-  }, [state, query, filter]);
+  }, [state, query, filter, kindFilter]);
 
   const installedCount = useMemo(
     () => (state?.items ?? []).filter((it) => it.installed).length,
@@ -130,6 +143,17 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
           aria-label={tr('ui.foundation.plugin-search-placeholder')}
           data-testid="plugin-search"
         />
+        {kinds.length > 1 && (
+          <SegmentedControl<'all' | PluginKind>
+            value={kindFilter}
+            onChange={setKindFilter}
+            aria-label={tr('ui.foundation.plugin-kind-filter-aria')}
+            options={[
+              { value: 'all', label: tr('ui.foundation.plugin-kind-all') },
+              ...kinds.map((k) => ({ value: k, label: tr(KIND_LABEL[k] ?? k) })),
+            ]}
+          />
+        )}
         <SegmentedControl<'all' | 'installed'>
           value={filter}
           onChange={setFilter}
@@ -208,19 +232,22 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
             return (
               <div key={it.id} className={styles.card} data-testid={`plugin-card-${it.id}`}>
                 <div className={styles.cardHead}>
-                  <BrandIcon
-                    brand={it.id}
-                    name={it.name}
-                    customSvg={it.iconSvg}
-                    customMono={it.iconMono}
-                    size={28}
-                    fallbackIcon={Puzzle}
-                  />
+                  <span className={styles.iconTile} aria-hidden="true">
+                    <BrandIcon
+                      brand={it.id}
+                      name={it.name}
+                      customSvg={it.iconSvg}
+                      customMono={it.iconMono}
+                      size={24}
+                      fallbackIcon={Puzzle}
+                    />
+                  </span>
                   <div className={styles.titleWrap}>
                     <div className={styles.titleRow}>
                       <span className={styles.name}>{it.name}</span>
                       <span className={styles.version}>v{it.version}</span>
                       <Badge tone={tierInfo.tone}>{tr(tierInfo.label)}</Badge>
+                      <Badge tone="neutral">{tr(KIND_LABEL[it.kind] ?? it.kind)}</Badge>
                     </div>
                   </div>
                 </div>
@@ -261,6 +288,17 @@ export const PluginMarketplaceTab: React.FC<PluginMarketplaceTabProps> = ({ onPl
                       </Button>
                     ) : (
                       <>
+                        {it.enabled && it.kind === 'model-provider' && onConfigureProvider && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busyThis}
+                            onClick={() => onConfigureProvider(it.id)}
+                            data-testid={`plugin-configure-${it.id}`}
+                          >
+                            {tr('ui.models.cli-welcome-configure')}
+                          </Button>
+                        )}
                         {it.updateAvailable && (
                           <Button
                             size="sm"

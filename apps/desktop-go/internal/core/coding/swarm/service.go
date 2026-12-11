@@ -332,7 +332,7 @@ func (s *Service) Propose(ctx context.Context, in ProposalInput) (accepted bool,
 		Title:            title,
 		Goal:             goal,
 		Summary:          strings.TrimSpace(in.Summary),
-		SuggestedWorkers: append([]ProposedWorker(nil), in.SuggestedWorkers...),
+		SuggestedWorkers: append(make([]ProposedWorker, 0, len(in.SuggestedWorkers)), in.SuggestedWorkers...),
 		Status:           "pending",
 		CreatedAt:        s.nowMs(),
 	}
@@ -526,7 +526,8 @@ func (s *Service) MergeWorktreesWithOptions(ctx context.Context, swarmID string,
 	mergedSet := map[string]bool{}
 	conflictedSet := map[string]bool{}
 	trackedWorktrees := map[string]bool{}
-	var mergedList, conflictedList []string
+	mergedList := []string{}
+	conflictedList := []string{}
 	var skippedWorkers, degradedWorkers []string
 	var releaseTargets []*delegate.IsolationHandle
 	mergeableWorkers := 0

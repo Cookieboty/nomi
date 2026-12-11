@@ -300,5 +300,26 @@ describe('RunnerModelPicker (#507 先选第三方供应商，再显示其模型�
     expect(await r5.findByTestId('runner-picker-tp-error')).toBeTruthy();
     expect(r5.queryByTestId('runner-picker-tp-panel')).toBeNull();
     expect((r5.getByTestId('runner-picker-confirm') as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+
+    // 6. gateway === null 且 draft.model 已含供应商前缀时，不应误报 staleProviderRef
+    const r6 = render(
+      <RunnerModelPicker
+        open
+        value={{
+          cli: 'codex',
+          source: 'thirdParty',
+          accountId: null,
+          model: 'prov-a/gpt-6.2-sol',
+        }}
+        installed={['codex']}
+        localAvailable={{ codex: false }}
+        gateway={null}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await r6.findByTestId('runner-picker-tp-error')).toBeTruthy();
+    expect(r6.queryByTestId('runner-picker-tp-invalid')).toBeNull();
   });
 });

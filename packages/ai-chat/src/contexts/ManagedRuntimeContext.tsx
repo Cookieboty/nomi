@@ -18,7 +18,11 @@ import { useNomiProject } from '../hooks/useNomiProject';
 import { api, hasTransport } from '../services/api';
 import { getManagedDefaultRuntime, saveManagedDefaultRuntime } from '../services/chatPrefs';
 import { CONVERSATIONS_CHANGED_EVENT, type ConversationStore } from '../services/conversationStore';
-import { buildManagedRuntimeInitFromPref } from '../services/managedDefaultRuntime';
+import {
+  buildManagedRuntimeInitFromPref,
+  cancelManagedDefaultApply,
+  defaultManagedPermissionMode,
+} from '../services/managedDefaultRuntime';
 import { formatManagedRuntimeError, isAutoAbandonableState } from '../services/managedMainChat';
 import { isInteractiveOnly } from '../utils/cliCaps';
 
@@ -327,8 +331,10 @@ export const ManagedRuntimeProvider: React.FC<{
       if (!choice?.available) return false;
       setPendingProjectBackend(null);
       const startedConvId = conversationId;
+      cancelManagedDefaultApply(startedConvId);
       const targetId = await ensurePersistedTarget();
       if (!targetId) return false;
+      cancelManagedDefaultApply(targetId);
       if (startedConvId && activeConvIdRef.current !== startedConvId) return false;
       const store = ipc?.conversationStore?.() as ConversationStore | undefined;
       const fallbackInit =
@@ -450,6 +456,7 @@ export const ManagedRuntimeProvider: React.FC<{
       if (view?.managed) return false;
       const capturedConvId = conversationId;
       const targetBackend = pendingProjectBackend;
+      cancelManagedDefaultApply(capturedConvId);
       nomiProject.set(projectId);
       const store = ipc?.conversationStore?.() as ConversationStore | undefined;
       await store?.flush?.();

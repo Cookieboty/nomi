@@ -14,7 +14,7 @@ var (
 	cachedTokenAcpAuthRe       = regexp.MustCompile("(?i)^cached[_-]?token$")
 	personalOAuthAcpAuthRe     = regexp.MustCompile("(?i)^oauth[_-]?personal$")
 	browserOAuthAcpAuthRe      = regexp.MustCompile("(?i)^oauth[_-]")
-	explicitInteractiveAuthRe  = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|browser|interactive|terminal|device[_-]?code)$`)
+	explicitInteractiveAuthRe  = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|browser|interactive|terminal|device[_-]?code|cursor[_-]?login)$`)
 	explicitInteractiveTypeMap = map[string]bool{
 		"terminal":    true,
 		"interactive": true,

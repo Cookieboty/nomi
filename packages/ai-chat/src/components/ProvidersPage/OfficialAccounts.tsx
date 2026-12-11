@@ -16,7 +16,9 @@ import {
   t,
 } from '@nomi-ai/ui';
 import {
+  IconCheck as Check,
   IconCopy as Copy,
+  IconDots as MoreHorizontal,
   IconExternalLink as ExternalLink,
   IconLogin as LogIn,
   IconRotateClockwise as RotateCw,
@@ -49,23 +51,17 @@ const NAME: Record<AccountKind, string> = byCli(cliName);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * 官方服务以 403 拒绝了登录（地区不受支持 / 代理没生效）：说清原因，按「沿用终端代理」的状态给出下一步。
- * Nomi 从 Finder / Dock 启动时拿不到 ~/.zshrc 里的代理变量，见 apps/desktop-go/internal/core/coding/cli/shellproxy.go。
+ * 官方服务以 403 拒绝了登录（地区不受支持 / 代理没生效）：说清原因并给出重试入口。
  */
 const BlockedNotice: React.FC<{
   kind: AccountKind;
   event: LoginEvent;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onRetry }) => {
   const proxy = event.shellProxy;
-  let next: string;
-  if (proxy && event.useShellProxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-used', proxy);
-  } else if (proxy) {
-    next = t('ui.chat-settings.login-blocked-proxy-off', proxy);
-  } else {
-    next = t('ui.chat-settings.login-blocked-no-proxy');
-  }
+  const next = proxy
+    ? t('ui.chat-settings.login-blocked-proxy-used', proxy)
+    : t('ui.chat-settings.login-blocked-no-proxy');
   return (
     <Notice tone="danger" data-testid="cli-account-login-error" data-hint="network-blocked">
       <div className={styles.blocked}>
@@ -73,21 +69,10 @@ const BlockedNotice: React.FC<{
         <span>{t('ui.chat-settings.login-blocked-why')}</span>
         <span data-testid="cli-account-login-blocked-next">{next}</span>
         <div className={ppStyles.inline}>
-          {proxy && !event.useShellProxy ? (
-            <Button
-              size="sm"
-              variant="primary"
-              data-testid="cli-account-login-use-proxy"
-              onClick={() => onRetry(true)}
-            >
-              {t('ui.chat-settings.login-blocked-use-proxy-and-retry')}
-            </Button>
-          ) : (
-            <Button size="sm" data-testid="cli-account-login-retry" onClick={() => onRetry()}>
-              <Icon icon={RotateCw} size={13} />
-              {t('ui.mascot-theme.retry')}
-            </Button>
-          )}
+          <Button size="sm" data-testid="cli-account-login-retry" onClick={onRetry}>
+            <Icon icon={RotateCw} size={13} />
+            {t('ui.mascot-theme.retry')}
+          </Button>
         </div>
         {event.message && <code className={styles.blockedRaw}>{event.message}</code>}
       </div>
@@ -100,7 +85,7 @@ const LoginDialog: React.FC<{
   kind: AccountKind;
   event: LoginEvent;
   onClose: () => void;
-  onRetry: (useShellProxy?: boolean) => void;
+  onRetry: () => void;
 }> = ({ kind, event, onClose, onRetry }) => {
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
@@ -222,7 +207,19 @@ const LoginDialog: React.FC<{
   );
 };
 
-export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
+export const OfficialAccounts: React.FC<{
+  kind: AccountKind;
+  embedded?: boolean;
+  compactModal?: boolean;
+  isDefaultSource?: boolean;
+  onUseForNewTab?: (accountId: string | null) => void;
+}> = ({
+  kind,
+  embedded = false,
+  compactModal = false,
+  isDefaultSource = false,
+  onUseForNewTab,
+}) => {
   const [accounts, setAccounts] = useState<CliAccount[]>([]);
   const [login, setLogin] = useState<LoginEvent | null>(null);
   const [loginGeneration, setLoginGeneration] = useState(0);
@@ -232,6 +229,27 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
   const [busy, setBusy] = useState<string | null>(null);
   /** 上次登录用的账号（undefined = 新建账号），给「重试」用 */
   const [loginAccount, setLoginAccount] = useState<string | undefined>(undefined);
+  /** compactModal 模式下当前展开「⋯」菜单的账号 id */
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenuId]);
 
   const reload = useCallback(
     () =>
@@ -326,49 +344,146 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
         setMsg({ tone: 'danger', text: errorText(e) });
       });
   };
-  // 登录被拒时「沿用终端代理并重试」：开关本身在「通用」里（对所有 agent 生效）
-  const setUseShellProxy = (on: boolean) =>
-    cliAccountClient
-      .setNetwork(on)
-      .then(() => undefined)
-      .catch((e) => setMsg({ tone: 'danger', text: errorText(e) }));
-  const retryLogin = async (useShellProxy?: boolean) => {
-    if (useShellProxy) await setUseShellProxy(true);
+  const retryLogin = () => {
     startLogin(loginAccount);
   };
 
-  return (
-    <SettingsGroup
-      title={t('ui.chat-settings.official-accounts')}
-      data-testid={`cli-accounts-${kind}`}
-      description={t(
-        'ui.providers-schedule.each-account-has-its-own-configuration-folder-and',
-        NAME[kind],
-      )}
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!!busy}
-            data-testid="cli-accounts-refresh"
-            onClick={() => void run('refresh', () => cliAccountClient.refresh(kind))}
-          >
-            {busy === 'refresh' ? t('ui.usage-tools.refreshing') : t('ui.knowledge-local.refresh')}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!!busy || loginBusy}
-            data-testid="cli-accounts-add"
-            onClick={() => startLogin()}
-          >
-            <Icon icon={LogIn} size={14} />
-            {t('ui.chat-settings.add-official-account')}
-          </Button>
-        </>
+  const activateAccount = (a: CliAccount, display: string) =>
+    void run(
+      `a:${a.id}`,
+      async () => {
+        await cliAccountClient.setDefault(kind, a.id);
+        onUseForNewTab?.(null);
+      },
+      t('ui.providers-schedule.default-account-changed-to-tabs-that-follow-the', display),
+    );
+
+  const copyTerminalCommand = (cmd: string) =>
+    void navigator.clipboard?.writeText(cmd).then(() =>
+      setMsg({
+        tone: 'success',
+        text: t('ui.providers-schedule.copied-the-terminal-command', cmd),
+      }),
+    );
+
+  const renameAccount = async (a: CliAccount) => {
+    const next = await promptDialog({
+      title: t('ui.chat-settings.account-name'),
+      defaultValue: a.label,
+    });
+    if (next && next.trim() && next.trim() !== a.label)
+      void run(`r:${a.id}`, () => cliAccountClient.rename(a.id, next.trim()));
+  };
+
+  const removeAccount = async (a: CliAccount, display: string) => {
+    if (
+      !(await confirmDialog({
+        message: t(
+          'ui.providers-schedule.remove-the-account-will-be-signed-out-in',
+          display,
+          NAME[kind],
+        ),
+        danger: true,
+      }))
+    )
+      return;
+    void run(`d:${a.id}`, async () => {
+      try {
+        await cliAccountClient.remove(a.id);
+      } catch (e) {
+        if ((e as { code?: unknown }).code === 'external-busy') {
+          const failed = await stopConfirmedProcesses(
+            a.id,
+            confirmedPids(e, busySnapshot(e) ?? []),
+            e,
+            (list, retry) =>
+              confirmDialog({
+                message: retry
+                  ? t('ui.chat-settings.stop-processes-range-changed', display, list.join(', '))
+                  : t(
+                      'ui.chat-settings.stop-these-cli-processes-and-remove-the-account',
+                      (e as Error).message,
+                      display,
+                    ),
+                confirmLabel: t('ui.chat-settings.stop-processes-and-remove'),
+                danger: true,
+              }),
+            (rid, opts) => cliAccountClient.remove(rid, opts),
+          );
+          if (failed) throw failed;
+          return;
+        }
+        if (
+          (e as { code?: unknown }).code === 'unknown-live' &&
+          (await confirmDialog({
+            message: t('ui.chat-settings.nomi-could-not-confirm-whether-a-cli-is', display),
+            danger: true,
+          }))
+        ) {
+          await cliAccountClient.remove(a.id, { force: true });
+          return;
+        }
+        throw e;
       }
-    >
+    });
+  };
+
+  const actions = (
+    <>
+      {embedded &&
+        !compactModal &&
+        !isDefaultSource &&
+        accounts.some((a) => a.loggedIn) &&
+        onUseForNewTab && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!!busy}
+            data-testid={`cli-source-official-${kind}`}
+            onClick={() => onUseForNewTab(null)}
+          >
+            {t('ui.models.set-as-new-session-default')}
+          </Button>
+        )}
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={!!busy}
+        data-testid="cli-accounts-refresh"
+        onClick={() => void run('refresh', () => cliAccountClient.refresh(kind))}
+      >
+        {busy === 'refresh' ? t('ui.usage-tools.refreshing') : t('ui.knowledge-local.refresh')}
+      </Button>
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={!!busy || loginBusy}
+        data-testid="cli-accounts-add"
+        onClick={() => startLogin()}
+      >
+        <Icon icon={LogIn} size={14} />
+        {t('ui.chat-settings.add-official-account')}
+      </Button>
+    </>
+  );
+
+  const loginDialog = login ? (
+    <ModalHostContext.Provider value={null}>
+      <LoginDialog
+        key={loginGeneration}
+        kind={kind}
+        event={login}
+        onClose={() => {
+          loginAttempt.current = null;
+          setLogin(null);
+        }}
+        onRetry={retryLogin}
+      />
+    </ModalHostContext.Provider>
+  ) : null;
+
+  const notices = (
+    <>
       {msg && (
         <Notice tone={msg.tone} data-testid="cli-accounts-msg">
           {msg.text}
@@ -379,6 +494,193 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
           {t('ui.chat-settings.some-account-shared-directory-links-failed-common-on')}
         </Notice>
       )}
+    </>
+  );
+
+  if (compactModal) {
+    return (
+      <section className={styles.compactAccounts} data-testid={`cli-accounts-${kind}`}>
+        <header className={styles.compactAccountsHead}>
+          <span className={styles.compactAccountsTitle}>
+            {t('ui.chat-settings.official-accounts')}
+          </span>
+          <div className={styles.compactAccountsActions}>{actions}</div>
+        </header>
+        {notices}
+        {accounts.length === 0 ? (
+          <div className={styles.compactEmpty} data-testid="cli-accounts-empty">
+            <Icon icon={UserRound} size={16} />
+            <span>{t('ui.providers-schedule.no-official-accounts-yet')}</span>
+          </div>
+        ) : (
+          <div className={styles.compactAccountList}>
+            {accounts.map((a) => {
+              const display = accountDisplayLabel(a);
+              const desc = accountSubtitle(a, { includePlan: false });
+              const showInlineQuota = a.active && a.loggedIn && !a.needsLogin;
+              const menuOpen = openMenuId === a.id;
+              return (
+                <React.Fragment key={a.id}>
+                  <div
+                    className={`${styles.compactAccountRow} ${a.active ? styles.compactAccountRowActive : ''}`}
+                    data-testid="cli-account-card"
+                    data-active={a.active ? '1' : undefined}
+                  >
+                    <button
+                      type="button"
+                      className={styles.compactAccountSelect}
+                      disabled={!!busy}
+                      onClick={() => {
+                        if (!a.active) activateAccount(a, display);
+                      }}
+                    >
+                      {a.active ? (
+                        <span className={styles.compactAccountCheck} aria-hidden="true">
+                          <Icon icon={Check} size={10} />
+                        </span>
+                      ) : (
+                        <span className={styles.radioDot} aria-hidden="true" />
+                      )}
+                      <span className={styles.compactAccountIconTile} aria-hidden="true">
+                        <EndpointIcon backend={kind} size={17} decorative />
+                      </span>
+                      <span className={styles.compactAccountInfo}>
+                        <span className={styles.compactAccountLine}>
+                          <span className={styles.compactAccountName}>{display}</span>
+                          {a.identity?.plan && <Badge tone="neutral">{a.identity.plan}</Badge>}
+                          {a.active && (
+                            <Badge tone="success" data-testid="cli-account-current">
+                              {t('ui.providers-schedule.default')}
+                            </Badge>
+                          )}
+                          {a.needsLogin ? (
+                            <Badge tone="warning" data-testid="cli-account-needs-login">
+                              {t('ui.providers-schedule.sign-in-again')}
+                            </Badge>
+                          ) : (
+                            !a.loggedIn && (
+                              <Badge tone="warning">{t('ui.models.not-signed-in')}</Badge>
+                            )
+                          )}
+                          {a.inUse > 0 && (
+                            <Badge tone="neutral">
+                              {t('ui.providers-schedule.used-by-tab-s', String(a.inUse))}
+                            </Badge>
+                          )}
+                        </span>
+                        {desc && <span className={styles.compactAccountSub}>{desc}</span>}
+                      </span>
+                    </button>
+                    <div
+                      className={styles.compactAccountControls}
+                      ref={menuOpen ? menuWrapRef : undefined}
+                    >
+                      {(!a.loggedIn || a.needsLogin) && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={!!busy || loginBusy}
+                          data-testid="cli-account-login"
+                          onClick={() => startLogin(a.id)}
+                        >
+                          {a.needsLogin
+                            ? t('ui.providers-schedule.sign-in-again-action')
+                            : t('ui.providers-schedule.sign-in')}
+                        </Button>
+                      )}
+                      <div className={styles.menuAnchor}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={!!busy}
+                          aria-label={t('ui.cli-monitor.more-actions')}
+                          aria-expanded={menuOpen}
+                          data-testid={`cli-account-more-${a.id}`}
+                          onClick={() => setOpenMenuId(menuOpen ? null : a.id)}
+                        >
+                          <Icon icon={MoreHorizontal} size={14} />
+                        </Button>
+                        {menuOpen && (
+                          <div className={styles.rowMenu} role="menu">
+                            {!a.active && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.rowMenuItem}
+                                data-testid="cli-account-activate"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  activateAccount(a, display);
+                                }}
+                              >
+                                {t('ui.providers-schedule.make-default')}
+                              </button>
+                            )}
+                            {a.terminalCommand && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={styles.rowMenuItem}
+                                data-testid="cli-account-terminal"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  copyTerminalCommand(a.terminalCommand!);
+                                }}
+                              >
+                                {t('ui.providers-schedule.terminal-command')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={styles.rowMenuItem}
+                              data-testid={`cli-account-rename-${a.id}`}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void renameAccount(a);
+                              }}
+                            >
+                              {t('ui.cli-monitor.rename')}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className={`${styles.rowMenuItem} ${styles.rowMenuItemDanger}`}
+                              data-testid="cli-account-remove"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                void removeAccount(a, display);
+                              }}
+                            >
+                              {t('ui.foundation.delete')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {a.duplicateOf && (
+                    <Notice tone="warning" data-testid="cli-account-duplicate">
+                      {t(
+                        'ui.providers-schedule.this-identity-is-also-signed-in-under-when',
+                        a.duplicateOf,
+                      )}
+                    </Notice>
+                  )}
+                  {showInlineQuota && <InlineAccountQuota kind={kind} />}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
+        {loginDialog}
+      </section>
+    );
+  }
+
+  const innerContent = (
+    <>
+      {notices}
       {accounts.map((a) => {
         const display = accountDisplayLabel(a);
         const desc = accountSubtitle(a, { includePlan: false });
@@ -432,16 +734,7 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
                   variant="secondary"
                   disabled={!!busy}
                   data-testid="cli-account-activate"
-                  onClick={() =>
-                    void run(
-                      `a:${a.id}`,
-                      () => cliAccountClient.setDefault(kind, a.id),
-                      t(
-                        'ui.providers-schedule.default-account-changed-to-tabs-that-follow-the',
-                        display,
-                      ),
-                    )
-                  }
+                  onClick={() => activateAccount(a, display)}
                 >
                   {busy === `a:${a.id}`
                     ? t('ui.providers-schedule.setting')
@@ -467,17 +760,7 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
                   variant="ghost"
                   data-testid="cli-account-terminal"
                   title={a.terminalCommand}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(a.terminalCommand!).then(() =>
-                      setMsg({
-                        tone: 'success',
-                        text: t(
-                          'ui.providers-schedule.copied-the-terminal-command',
-                          a.terminalCommand!,
-                        ),
-                      }),
-                    )
-                  }
+                  onClick={() => copyTerminalCommand(a.terminalCommand!)}
                 >
                   <Icon icon={Copy} size={13} />
                   {t('ui.providers-schedule.terminal-command')}
@@ -487,14 +770,7 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
                 size="sm"
                 variant="ghost"
                 disabled={!!busy}
-                onClick={async () => {
-                  const next = await promptDialog({
-                    title: t('ui.chat-settings.account-name'),
-                    defaultValue: a.label,
-                  });
-                  if (next && next.trim() && next.trim() !== a.label)
-                    void run(`r:${a.id}`, () => cliAccountClient.rename(a.id, next.trim()));
-                }}
+                onClick={() => void renameAccount(a)}
               >
                 {t('ui.cli-monitor.rename')}
               </Button>
@@ -503,70 +779,7 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
                 variant="ghost"
                 disabled={!!busy}
                 data-testid="cli-account-remove"
-                onClick={async () => {
-                  if (
-                    !(await confirmDialog({
-                      message: t(
-                        'ui.providers-schedule.remove-the-account-will-be-signed-out-in',
-                        display,
-                        NAME[kind],
-                      ),
-                      danger: true,
-                    }))
-                  )
-                    return;
-                  void run(`d:${a.id}`, async () => {
-                    try {
-                      await cliAccountClient.remove(a.id);
-                    } catch (e) {
-                      // Nomi 之外还有 CLI 进程在用这个账号：说明是哪些进程，用户确认后由 Nomi 结束它们再删除。
-                      // 确认的是弹窗列出的这批进程（#426）：内核只结束它们，范围变了会再报 external-busy，再确认一次；
-                      // 取消就什么都不结束，也不报成功
-                      if ((e as { code?: unknown }).code === 'external-busy') {
-                        const failed = await stopConfirmedProcesses(
-                          a.id,
-                          confirmedPids(e, busySnapshot(e) ?? []),
-                          e,
-                          (list, retry) =>
-                            confirmDialog({
-                              // 第一次用内核给的文案（和弹窗里列出的进程一致）；范围变了就明说没结束任何进程、重新确认
-                              message: retry
-                                ? t(
-                                    'ui.chat-settings.stop-processes-range-changed',
-                                    display,
-                                    list.join(', '),
-                                  )
-                                : t(
-                                    'ui.chat-settings.stop-these-cli-processes-and-remove-the-account',
-                                    (e as Error).message,
-                                    display,
-                                  ),
-                              confirmLabel: t('ui.chat-settings.stop-processes-and-remove'),
-                              danger: true,
-                            }),
-                          (rid, opts) => cliAccountClient.remove(rid, opts),
-                        );
-                        if (failed) throw failed;
-                        return;
-                      }
-                      // 按错误码判断（文案随语言变）：无法确认 Nomi 之外的 CLI 进程是否在用 → 让用户再确认一次后强制删除
-                      if (
-                        (e as { code?: unknown }).code === 'unknown-live' &&
-                        (await confirmDialog({
-                          message: t(
-                            'ui.chat-settings.nomi-could-not-confirm-whether-a-cli-is',
-                            display,
-                          ),
-                          danger: true,
-                        }))
-                      ) {
-                        await cliAccountClient.remove(a.id, { force: true });
-                        return;
-                      }
-                      throw e;
-                    }
-                  });
-                }}
+                onClick={() => void removeAccount(a, display)}
               >
                 {t('ui.foundation.delete')}
               </Button>
@@ -581,21 +794,45 @@ export const OfficialAccounts: React.FC<{ kind: AccountKind }> = ({ kind }) => {
           {t('ui.providers-schedule.no-official-accounts-yet')}
         </p>
       )}
-      {login && (
-        // 设置页本身是内嵌面板；登录始终使用独立弹窗，不继承外层的宿主模式。
-        <ModalHostContext.Provider value={null}>
-          <LoginDialog
-            key={loginGeneration}
-            kind={kind}
-            event={login}
-            onClose={() => {
-              loginAttempt.current = null;
-              setLogin(null);
-            }}
-            onRetry={(p) => void retryLogin(p)}
-          />
-        </ModalHostContext.Provider>
+      {loginDialog}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section className={styles.sourceSection} data-testid={`cli-accounts-${kind}`}>
+        <header className={styles.sourceSectionHead}>
+          <div className={styles.sourceSectionHeading}>
+            <span className={styles.sourceSectionTitle}>
+              {t('ui.chat-settings.official-accounts')}
+            </span>
+            {isDefaultSource && (
+              <Badge tone="success" data-testid={`cli-source-default-official-${kind}`}>
+                {t('ui.chat-settings.new-sessions-use')}
+              </Badge>
+            )}
+          </div>
+          <div className={styles.sourceSectionActions}>{actions}</div>
+        </header>
+        <p className={styles.sub}>
+          {t('ui.providers-schedule.each-account-has-its-own-configuration-folder-and', NAME[kind])}
+        </p>
+        {innerContent}
+      </section>
+    );
+  }
+
+  return (
+    <SettingsGroup
+      title={t('ui.chat-settings.official-accounts')}
+      data-testid={`cli-accounts-${kind}`}
+      description={t(
+        'ui.providers-schedule.each-account-has-its-own-configuration-folder-and',
+        NAME[kind],
       )}
+      actions={actions}
+    >
+      {innerContent}
     </SettingsGroup>
   );
 };

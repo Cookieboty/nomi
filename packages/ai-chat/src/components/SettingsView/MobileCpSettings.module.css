@@ -18,9 +18,11 @@
   display: inline-flex;
   align-self: center;
   gap: var(--cd-space-0-5);
-  padding: var(--cd-space-0-5);
+  padding: 3px;
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface-sunken);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 
 .pairModalCard {
@@ -29,9 +31,10 @@
   align-items: center;
   gap: var(--cd-space-3);
   padding: var(--cd-space-4);
-  border: 1px solid var(--cd-facet-border);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface-sunken);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   text-align: center;
 }
 
@@ -40,10 +43,10 @@
   align-items: center;
   justify-content: center;
   padding: var(--cd-space-2);
-  border: 1px solid var(--cd-color-border-subtle);
+  border: 1px solid var(--cd-facet-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface);
-  box-shadow: var(--cd-shadow-sm);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 
 .qr {
@@ -159,10 +162,11 @@
 .link {
   display: block;
   margin-top: var(--cd-space-2);
-  padding: var(--cd-space-2);
-  border-radius: var(--cd-radius-xs);
-  background: var(--cd-color-surface);
-  border: 1px solid var(--cd-color-border-subtle);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-prism-well-bg);
+  border: 1px solid var(--cd-prism-well-border);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text);
   font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-xs);
@@ -187,6 +191,7 @@
 /* 对外公布地址：输入框 + 保存按钮同一行、同一个高度 */
 .hostCtl {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cd-space-2);
 }
@@ -212,8 +217,8 @@
 .reachLabel {
   padding: 0 var(--cd-space-2);
   border-radius: var(--cd-radius-xs);
-  border: 1px solid var(--cd-color-border-subtle);
-  background: var(--cd-color-surface-sunken);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-raised);
   color: var(--cd-color-text);
   font-size: var(--cd-font-size-xs);
   line-height: var(--cd-control-h-2xs);
@@ -222,18 +227,24 @@
 
 .empty {
   margin: 0;
-  padding: var(--cd-space-3) var(--cd-space-4);
+  padding: var(--cd-space-4);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-sm);
+  text-align: center;
 }
 
 /* 短码：等宽、大号、可点选复制；不要把短码写进日志 */
 .code {
   display: block;
   padding: var(--cd-space-3) var(--cd-space-4);
-  border-radius: var(--cd-radius-sm);
-  background: var(--cd-color-surface);
-  border: 1px solid var(--cd-color-border-subtle);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  border: 1px solid var(--cd-prism-well-border);
+  box-shadow: var(--cd-prism-well-shadow);
   color: var(--cd-color-text);
   font-family: var(--cd-font-mono);
   font-size: var(--cd-font-size-lg);
@@ -248,9 +259,10 @@
   flex-direction: column;
   gap: var(--cd-space-2);
   padding: var(--cd-space-3) var(--cd-space-4);
-  border: 1px solid var(--cd-color-accent-strong);
+  border: 1px solid color-mix(in srgb, var(--cd-color-accent-strong) 38%, var(--cd-facet-border));
   border-radius: var(--cd-radius-md);
-  background: var(--cd-color-accent-soft);
+  background: color-mix(in srgb, var(--cd-color-accent) 6%, var(--cd-panel-surface-raised));
+  box-shadow: var(--cd-prism-keycap-shadow);
 }
 
 .pendingName {
@@ -273,8 +285,8 @@
   padding: 0 var(--cd-space-2);
   min-height: var(--cd-control-h-2xs);
   border-radius: var(--cd-radius-xs);
-  border: 1px solid var(--cd-color-border-subtle);
-  background: var(--cd-color-surface-sunken);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-raised);
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-xs);
   line-height: var(--cd-line-height-xs);
@@ -333,4 +345,33 @@
   color: var(--cd-color-text-muted);
   font-size: var(--cd-font-size-xs);
   line-height: var(--cd-line-height-xs);
+}
+
+.masterWell {
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
+}
+
+.subDim {
+  opacity: 0.6;
+  transition: opacity var(--cd-duration-fast) var(--cd-ease-out);
+}
+
+.revokeBtn {
+  color: var(--cd-color-danger-text);
+}
+
+.revokeBtn:hover:not(:disabled) {
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qrZoom,
+  .subDim {
+    transition: none;
+  }
 }

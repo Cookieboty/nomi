@@ -2,6 +2,7 @@ package shell
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -23,10 +24,62 @@ const wailsWindowNameHeader = "x-wails-window-name"
 // IsBrowserWindow：窗口名是不是浏览器标签的窗口。
 func IsBrowserWindow(name string) bool { return strings.HasPrefix(name, BrowserWindowPrefix) }
 
+// PageOrigin 描述 WebView RawMessageHandler 上报的页面来源信息。
+type PageOrigin struct {
+	Origin      string
+	TopOrigin   string
+	IsMainFrame bool
+}
+
 // AcceptPageMessage：这条页面消息能不能交给宿主处理。
 // 浏览器标签窗口的一律拒（含主框架）；其它窗口只收顶层文档的（内嵌 iframe 不能伪造 nomi:* 信号）。
 func AcceptPageMessage(windowName string, mainFrame bool) bool {
 	return mainFrame && !IsBrowserWindow(windowName)
+}
+
+func isAppPageOrigin(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Scheme, "wails") {
+		return u.Host != ""
+	}
+	return (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https")) &&
+		strings.EqualFold(u.Hostname(), "wails.localhost")
+}
+
+func sameURLOrigin(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil || ua.Scheme == "" || ub.Scheme == "" {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// AcceptPageMessageOrigin 按平台补齐 Wails v3 OriginInfo 语义：
+//   - darwin：始终填充 IsMainFrame，严格以其为准；
+//   - windows：WebView2 只填 Origin/TopOrigin 而未置 IsMainFrame，校验二者同源且均来自应用内 Wails 源；
+//   - linux：WebKitGTK 只填 Origin 而未置 IsMainFrame，校验其来自应用内 Wails 源且顶层不跨源。
+func AcceptPageMessageOrigin(goos, windowName string, origin *PageOrigin) bool {
+	if IsBrowserWindow(windowName) {
+		return false
+	}
+	if origin == nil || origin.IsMainFrame {
+		return true
+	}
+	switch goos {
+	case "windows":
+		return isAppPageOrigin(origin.Origin) &&
+			isAppPageOrigin(origin.TopOrigin) &&
+			sameURLOrigin(origin.Origin, origin.TopOrigin)
+	case "linux":
+		return isAppPageOrigin(origin.Origin) &&
+			(origin.TopOrigin == "" || sameURLOrigin(origin.Origin, origin.TopOrigin))
+	default:
+		return false
+	}
 }
 
 // GuardBrowserWindowAssets：资产服务器最外层中间件，浏览器标签窗口发来的请求一律 403。

@@ -29,7 +29,15 @@ func (w *Wails) Recreate(k shell.WindowKind) {
 	w.createMu.Unlock()
 	// 新页面画出来前旧窗口留在原地，之后再关：只有一瞬间的替换，不露空
 	time.AfterFunc(700*time.Millisecond, func() {
-		application.InvokeSync(func() { old.Close() })
+		if w.shuttingDown.Load() {
+			return
+		}
+		application.InvokeSync(func() {
+			if w.shuttingDown.Load() {
+				return
+			}
+			old.Close()
+		})
 		log.Printf("[shell] %s recreated", k)
 	})
 }

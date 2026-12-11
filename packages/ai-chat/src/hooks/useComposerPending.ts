@@ -75,10 +75,11 @@ export function useComposerPending(
   // Nomi 原生对话本身支持；能力未知 / 明确不支持时一律按排队处理，不假标「插入」。
   const nomiSteerable =
     !cli && (pendingTarget?.managed?.hosted ? pendingTarget.managed.canSteer === true : true);
-  // 插入通道只给支持插入的 Nomi 对话：不支持时不给（useSendQueue 一律排队，不再传非空 steer 对象）
+  // 非 CLI 标签始终挂上 stop/steer 通道：useSendQueue 内部已按 canSteer (nomiSteerable) 控制是否允许插入，
+  // 不可插入的底座（如 dsh / 无 steer 扩展的 ACP）仍需要 steer.stop 来执行 PendingDock「停止并立即发送」
   const steer = useMemo<SteerChannel | undefined>(
     () =>
-      nomiSteerable
+      !cli
         ? {
             deliver: actions.steerStream,
             toolRunning: actions.nomiToolRunning,
@@ -87,7 +88,7 @@ export function useComposerPending(
           }
         : undefined,
     [
-      nomiSteerable,
+      cli,
       actions.steerStream,
       actions.nomiToolRunning,
       actions.onNomiToolStart,

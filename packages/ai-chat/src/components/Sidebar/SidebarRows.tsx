@@ -18,6 +18,7 @@ import type { SwarmJoinableSession, SwarmSummary } from '../../services/swarmCli
 import type { ConversationBackend } from '../../types/chat';
 import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
 import { isImeComposing } from '../../utils/keyboard';
+import { type ProjectColor, projectColorVar } from '../../utils/projectColors';
 import { useIsSessionDragging } from '../../utils/sessionPaneDrag';
 import { EndpointIcon } from '../EndpointIcon';
 
@@ -193,6 +194,8 @@ const ThreadItemImpl: React.FC<{
   pinnedSection?: boolean;
   /** 这一行所在项目名（「已置顶」分区的角标用） */
   projectName?: string;
+  /** 这一行所在项目颜色（「已置顶」分区的角标点用） */
+  projectColor?: ProjectColor;
   /** 项目树里的会话行：左侧让出一点内边距，行首状态点 / 底座图标不贴住树形导引线 */
   tree?: boolean;
   style?: React.CSSProperties;
@@ -218,6 +221,7 @@ const ThreadItemImpl: React.FC<{
   unreadSwarmNotifyCount = 0,
   pinnedSection = false,
   projectName,
+  projectColor,
   tree = false,
   style,
 }) => {
@@ -263,10 +267,19 @@ const ThreadItemImpl: React.FC<{
         <span className={styles.srOnly}>{badgeLabel(live, labels)}</span>
       </span>
     ) : null;
+  const dotColor = projectColorVar(projectColor);
   const projectBadge =
     pinnedSection && projectName ? (
       <span className={rowStyles.threadProjectBadge} data-testid="thread-project-badge">
-        {projectName}
+        {dotColor && (
+          <span
+            className={rowStyles.threadProjectDot}
+            style={{ background: dotColor }}
+            data-testid="thread-project-dot"
+            aria-hidden
+          />
+        )}
+        <span className={rowStyles.threadProjectName}>{projectName}</span>
       </span>
     ) : null;
   if (renaming) {
@@ -457,6 +470,8 @@ export type VirtualProps = {
   swarmInboxCounts?: ReadonlyMap<string, number>;
   /** 会话 id → 项目名（「已置顶」分区行上的角标） */
   projectNames?: ReadonlyMap<string, string>;
+  /** 会话 id → 项目颜色（「已置顶」分区行上的角标点） */
+  projectColors?: ReadonlyMap<string, ProjectColor>;
 };
 
 /** react-window 2 already memoizes rowComponent (shallow props compare); no extra memo here. */
@@ -482,6 +497,7 @@ export const VirtualRow = ({
   swarmJoinables,
   swarmInboxCounts,
   projectNames,
+  projectColors,
   ariaAttributes,
 }: RowComponentProps<VirtualProps>) => {
   const c = items[index]!;
@@ -508,6 +524,7 @@ export const VirtualRow = ({
         joinableRolePrompt={c.tabId ? undefined : swarmJoinables?.get(c.id)?.rolePrompt}
         unreadSwarmNotifyCount={c.tabId ? 0 : (swarmInboxCounts?.get(c.id) ?? 0)}
         projectName={projectNames?.get(c.id)}
+        projectColor={projectColors?.get(c.id)}
       />
     </div>
   );

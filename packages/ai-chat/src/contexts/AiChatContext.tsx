@@ -17,11 +17,12 @@ import { api, hasTransport } from '../services/api';
 import { notifyConversationsChanged, type ConversationStore } from '../services/conversationStore';
 import { splitSteerContent } from '../services/history';
 import { createIPCClient } from '../services/IPCClient';
-import { applyManagedDefaultToConversation } from '../services/managedDefaultRuntime';
+import { scheduleManagedDefaultApply } from '../services/managedDefaultRuntime';
 import { isActiveManagedPhase, type ManagedRuntimeState } from '../services/managedMainChat';
 import { stopReplySpeech } from '../services/replySpeech';
 import type { ImageAttachment } from '../services/screenClient';
 import type { ChatConfig, ChatMessage } from '../types/chat';
+import { perfTrace } from '../utils/perfTrace';
 
 import {
   aiChatReducer,
@@ -493,8 +494,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
       historySeq.current++;
       stopReplySpeech();
       dispatch({ type: 'SET_ERROR', payload: undefined });
+      const trace = perfTrace('new-chat:create');
       try {
         ingestCurrent();
+        trace.mark('ingest-current');
         // 不能当空对话复用：当前会话界面上有消息；任何正在准备 / 生成回复的会话（含切到后台的）——
         // 这一轮结束才落盘，期间存储里它们是零消息，复用会把旧轮的回包写回「新」对话（#276）
         const { messages, isLoading, busyConvos, ipcClient } = stateRef.current;
@@ -510,16 +513,22 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
           projectId: opts?.projectId,
           notReuse,
         });
+        trace.mark('create');
         const store = ipcClient.conversationStore?.() as ConversationStore | undefined;
-        await store?.flush?.();
-        await applyManagedDefaultToConversation(convoId, store);
+        // 先切到新会话（本地内存里已经建好了），再在后台落盘、套用托管默认运行时：
+        // flush 要等整个写队列（旧会话的整份写入可能很大），托管默认要问一次运行时能力，
+        // 两者都不该挡「点一下就到新会话」。
         historySeq.current++;
         dispatch({
           type: 'CLEAR_MESSAGES',
           convoId: stateRef.current.ipcClient.currentConversationId?.(),
         });
         notifyConversationsChanged();
+        trace.mark('switch-view');
+        trace.end({ pendingWrites: store?.hasPendingWrites?.() });
+        scheduleManagedDefaultApply(convoId, store);
       } catch (error) {
+        trace.end({ error: errorMessage(error) });
         dispatch({ type: 'SET_ERROR', payload: errorMessage(error) });
       }
     },

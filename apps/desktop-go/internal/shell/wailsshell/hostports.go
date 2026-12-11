@@ -14,6 +14,7 @@ import (
 // 截图脚本 / CI 用的对话框预设答案：只在设置了 NOMI_POC_CTL 时生效，直接返回这些路径、不弹系统对话框
 const (
 	testPickDirEnv   = "NOMI_TEST_PICK_DIR"
+	testPickDirsEnv  = "NOMI_TEST_PICK_DIRS"
 	testPickFilesEnv = "NOMI_TEST_PICK_FILES" // 用系统路径分隔符（: / ;）隔开
 )
 
@@ -41,6 +42,27 @@ func (w *Wails) PickDirectory(title, buttonLabel, defaultPath string, createDire
 		d.SetDirectory(defaultPath)
 	}
 	return d.PromptForSingleSelection()
+}
+
+// PickDirectories：原生多选文件夹对话框；取消 → nil
+func (w *Wails) PickDirectories(title, buttonLabel, defaultPath string, createDirectory bool) ([]string, error) {
+	if v, ok := testPreset(testPickDirsEnv); ok {
+		return filepath.SplitList(v), nil
+	}
+	if v, ok := testPreset(testPickDirEnv); ok {
+		return []string{v}, nil
+	}
+	d := w.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(createDirectory)
+	if title != "" {
+		d.SetTitle(title)
+	}
+	if buttonLabel != "" {
+		d.SetButtonText(buttonLabel)
+	}
+	if defaultPath != "" {
+		d.SetDirectory(defaultPath)
+	}
+	return d.PromptForMultipleSelection()
 }
 
 // SaveFileFilter：文件类型筛选 { name, extensions }

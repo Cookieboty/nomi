@@ -95,6 +95,68 @@ describe('ExtensionsPanel', () => {
     await waitFor(() => expect(r.getByText('weekly-report')).toBeTruthy());
     expect(r.getByText('内置示例')).toBeTruthy();
   });
+  it('opens searchable tools modal, changes inline trust, and applies batch trust (#525)', async () => {
+    const invoke = mockIpc([
+      {
+        id: 'w',
+        name: '天气',
+        transport: 'stdio',
+        command: 'node',
+        args: ['w.mjs'],
+        enabled: true,
+        trust: 'ask',
+        origin: 'user',
+        status: 'connected',
+        tools: [
+          { name: 'w__get_weather', description: '查天气', readOnly: true, dangerous: false },
+          { name: 'w__set_alert', description: '写警报', readOnly: false, dangerous: true },
+        ],
+      },
+    ]);
+    const r = render(<ExtensionsPanel isVisible onClose={() => undefined} />);
+    await waitFor(() => expect(r.getByText('已连接')).toBeTruthy());
+
+    // 卡片未展开，且展开后也不内联渲染 ul.tools，避免长列表撑爆卡片
+    fireEvent.click(r.getByRole('button', { expanded: false }));
+    expect(r.queryByTestId('mcp-tools-list')).toBeNull();
+
+    // 内联切换信任级别直接触发 mcpUpsert
+    const inlineTrust = r.getByTestId('mcp-trust-w') as HTMLSelectElement;
+    fireEvent.change(inlineTrust, { target: { value: 'read-auto' } });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        'ext.mcpUpsert',
+        expect.objectContaining({ id: 'w', trust: 'read-auto' }),
+      ),
+    );
+
+    // 点击「N 个工具」胶囊打开工具详情弹窗，支持筛选和搜索
+    fireEvent.click(r.getByTestId('mcp-tools-pill-w'));
+    const modal = await r.findByTestId('mcp-tools-modal');
+    expect(modal.textContent).toContain('get_weather');
+    expect(modal.textContent).toContain('set_alert');
+    fireEvent.click(r.getByTestId('mcp-tools-filter-readonly'));
+    expect(modal.textContent).toContain('get_weather');
+    expect(modal.textContent).not.toContain('set_alert');
+    fireEvent.click(r.getByTestId('mcp-tools-filter-all'));
+    fireEvent.change(r.getByTestId('mcp-tools-search'), { target: { value: 'alert' } });
+    expect(modal.textContent).toContain('set_alert');
+    expect(modal.textContent).not.toContain('get_weather');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(r.queryByTestId('mcp-tools-modal')).toBeNull());
+
+    // 批量信任栏全选并应用
+    fireEvent.click(r.getByTestId('mcp-select-all'));
+    fireEvent.change(r.getByTestId('mcp-batch-trust-select'), { target: { value: 'auto' } });
+    fireEvent.click(r.getByTestId('mcp-batch-apply'));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('ext.mcpSetTrustBatch', {
+        ids: ['w'],
+        trust: 'auto',
+      }),
+    );
+  });
+
   it('helpers', () => {
     expect(splitArgs('-y "a b" c')).toEqual(['-y', 'a b', 'c']);
     expect(parseKv('A=1\nbad\nB = x=y')).toEqual({ A: '1', B: 'x=y' });

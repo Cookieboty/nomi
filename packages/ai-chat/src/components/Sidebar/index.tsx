@@ -1,4 +1,4 @@
-import { t, useLocale, usePresence } from '@nomi-ai/ui';
+import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useAiChat } from '../../contexts/AiChatContext';
@@ -27,6 +27,10 @@ import {
 } from '../../services/conversationStore';
 import { MAIN_TAB_ID, harnessClient, type HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import {
+  importConversationArchive,
+  importedConversationNotice,
+} from '../../services/importConversation';
 import { projectTitle, useProjects, type Project } from '../../services/projects';
 import { formatCombo, useShortcutBindings } from '../../services/shortcuts';
 import { type ConversationBackend } from '../../types/chat';
@@ -87,8 +91,9 @@ interface SidebarProps {
   onExportRequest?: (id: string) => void;
   /** 打开历史会话失败 / 有提示时 */
   onNotice?: (message: string) => void;
-  /** 跳到设置的某个分区 / 标签：「按端」信息卡、「开始使用」清单 */
+  /** 跳到设置的某个分区 / 标签：「按端」信息卡、「开始使用」清单、底部设置按钮 */
   onOpenSettings?: (section: SettingsSectionInput, tab?: SettingsTab) => void;
+  settingsActive?: boolean;
   /**
    * 侧栏顶部的椭圆毛玻璃胶囊（小房子 / 用户菜单 / 模式切换 / 负载监控）。
    * 放在会话栏内部而不是应用顶栏：展开时与会话栏同宽、跟随拖动；收起时悬浮在左上角固定位置。
@@ -143,6 +148,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   onExportRequest,
   onNotice,
   onOpenSettings,
+  settingsActive,
   pill,
   pageOpen,
   onLeavePage,
@@ -417,16 +423,20 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     pinnedOpen,
   );
   // 「已置顶」分区行上的项目名角标：会话自己 / 它的标签指向的项目（已移除的项目不标）
-  const projectNames = useMemo(() => {
+  const { projectNames, projectColors } = useMemo(() => {
     const byId = new Map(projects.map((p) => [p.id, p]));
-    const out = new Map<string, string>();
+    const names = new Map<string, string>();
+    const colors = new Map<string, NonNullable<(typeof projects)[number]['color']>>();
     for (const m of wsGroups.pinned) {
       const pid = m.projectId ?? (m.tabId ? tabById.get(m.tabId)?.projectId : undefined);
       const p = pid ? byId.get(pid) : undefined;
       // 角标只要项目名本身（悬停提示里才带文件夹）
-      if (p) out.set(m.id, p.name || projectTitle(p).split('\n')[0]!);
+      if (p) {
+        names.set(m.id, p.name || projectTitle(p).split('\n')[0]!);
+        if (p.color) colors.set(m.id, p.color);
+      }
     }
-    return out;
+    return { projectNames: names, projectColors: colors };
   }, [projects, wsGroups.pinned, tabById]);
 
   // 这一行当前算不算未读（菜单里切换「标记为未读 / 已读」）：手动标未读、刚跑完待看、或标签上还留着完成点
@@ -590,6 +600,38 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     setNewMenu((v) => !v);
   };
 
+  // 导入会话（ZIP）：Agents / CLI 两种模式同一个按钮。CLI 归档会建一个同端点的标签接上历史，
+  // 导完直接打开这条会话（落在对应端点视图）。
+  const [importing, setImporting] = useState(false);
+  const handleImportArchive = useCallback(
+    async (projectId?: string | null) => {
+      if (importing) return;
+      const store = ipc?.conversationStore?.();
+      if (!store) return;
+      setImporting(true);
+      try {
+        const result = await importConversationArchive({
+          store,
+          projectId: projectId === undefined ? (ws.chosen ?? null) : projectId,
+        });
+        ws.reset();
+        if (!result) return;
+        refresh();
+        void open(result.id);
+        const notice = importedConversationNotice(result);
+        if (notice) onNotice?.(notice);
+      } catch (error) {
+        onNotice?.(
+          `${t('ui.attachments.import-archive')}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        setImporting(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ws 每次渲染都是新对象，只取其中的值
+    [importing, ipc, ws.chosen, open, refresh, onNotice],
+  );
+
   const cliMissing = (b: ConversationBackend) => b !== 'nomi' && !bins[b];
 
   const openHistory = useCallback(
@@ -647,6 +689,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       project={ws}
       onPick={(b) => void createFor(b)}
       onPickPreset={(p) => void createFor(p.cli, undefined, p)}
+      onImportArchive={(projectId) => void handleImportArchive(projectId)}
     />
   );
 
@@ -694,6 +737,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarmJoinables,
       swarmInboxCounts,
       projectNames,
+      projectColors,
     }),
     [
       ordered,
@@ -715,6 +759,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
       swarmJoinables,
       swarmInboxCounts,
       projectNames,
+      projectColors,
     ],
   );
   // 收起退场动画（panelP.closing）期间，停靠面板保持宽位放推拉退场；浮层保持收起宽度。
@@ -755,7 +800,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           aria-hidden={panelP.closing || undefined}
         >
           <ConversationCleanupNotice />
-          {/* 顶行：新对话在左，搜索在右；整理与新建项目在「项目」标题右侧 */}
+          {/* 顶行：新对话在左，搜索在右；导入在项目行上（导进那个项目） */}
           <div className={styles.top}>
             {newBtn}
             <button
@@ -904,6 +949,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 bins={bins}
                 onProjectPeek={handleProjectPeek}
                 onHideProjectPeek={hideProjectPeek}
+                onImportArchive={(projectId) => void handleImportArchive(projectId)}
+                importing={importing}
                 listLabel={t('ui.chat-settings.chats')}
                 listOpen={listOpen}
                 onToggleList={() => setWorkspaceCollapsed(SECTION_WORKSPACES, listOpen)}
@@ -933,6 +980,20 @@ const SidebarImpl: React.FC<SidebarProps> = ({
               />
             </nav>
           </div>
+          {onOpenSettings && (
+            <div className={styles.footer} data-testid="sidebar-footer">
+              <button
+                type="button"
+                className={styles.settingsBtn}
+                onClick={() => onOpenSettings('general')}
+                aria-current={settingsActive ? 'page' : undefined}
+                data-testid="sidebar-settings"
+              >
+                <Icon icon={SIDEBAR_ICONS.settings} size={16} />
+                <span>{t('ui.foundation.settings')}</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import {
   type BadgeTone,
   Button,
   createLogger,
+  ModalHostContext,
   Notice,
   SettingRow,
   SettingsGroup,
@@ -17,6 +18,7 @@ import {
 } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { supportsCustomLauncher, useCliLauncher } from '../../services/cliLauncherClient';
 import {
   cliUpdateClient,
   inspectGeneration,
@@ -31,6 +33,7 @@ import {
 } from '../../services/cliUpdateClient';
 import { EndpointIcon } from '../EndpointIcon';
 
+import { CliLauncherModal } from './CliLauncherCard';
 import { CliPlanDialog } from './CliPlanDialog';
 import styles from './index.module.css';
 
@@ -49,7 +52,35 @@ export function versionState(info: CliInstallInfo | null): VersionState {
 const cachedInfo = (kind: CliUpdatableKind): CliInstallInfo | null =>
   cliUpdateClient.cached()?.find((r) => r.kind === kind) ?? null;
 
-export const CliVersionCard: React.FC<{ kind: CliUpdatableKind }> = ({ kind }) => {
+export interface CliVersionController {
+  kind: CliUpdatableKind;
+  name: string;
+  info: CliInstallInfo | null;
+  state: VersionState;
+  loaded: boolean;
+  checking: boolean;
+  running: boolean;
+  lines: string[];
+  result: CliRunResult | null;
+  error: string;
+  plan: CliInstallPlan | null;
+  setPlan: React.Dispatch<React.SetStateAction<CliInstallPlan | null>>;
+  logRef: React.RefObject<HTMLPreElement | null>;
+  canCustomLauncher: boolean;
+  customCommandActive: boolean;
+  installSpec: (typeof BUILTIN_MANIFESTS)[CliUpdatableKind]['binary']['install'];
+  hasNpm: boolean;
+  statusText: string;
+  statusTone: BadgeTone;
+  actionLabel: string;
+  load: (refreshLatest: boolean) => Promise<void>;
+  start: (scope?: CliInstallScope) => Promise<void>;
+  run: (scope: CliInstallScope) => Promise<void>;
+  dismissResult: () => void;
+}
+
+/** 共享单个 CLI 的检测、更新、安装前置检查与主进程日志订阅，供卡片与弹窗复用 */
+export function useCliVersion(kind: CliUpdatableKind): CliVersionController {
   // 先用上次的检测结果渲染（切换助手不闪「检测中」），挂载后再在后台校验
   const [info, setInfo] = useState<CliInstallInfo | null>(() => cachedInfo(kind));
   const [checking, setChecking] = useState(false);
@@ -60,6 +91,9 @@ export const CliVersionCard: React.FC<{ kind: CliUpdatableKind }> = ({ kind }) =
   const [lines, setLines] = useState<string[]>([]);
   const [result, setResult] = useState<CliRunResult | null>(null);
   const [error, setError] = useState('');
+  const canCustomLauncher = supportsCustomLauncher(kind);
+  const launcher = useCliLauncher(canCustomLauncher ? kind : null);
+  const customCommandActive = canCustomLauncher && launcher.enabled;
   const logRef = useRef<HTMLPreElement>(null);
   // kind 切换时渲染期同步清空本卡片的瞬态状态（setState-during-render 模式）
   const [lastKind, setLastKind] = useState(kind);
@@ -262,67 +296,57 @@ export const CliVersionCard: React.FC<{ kind: CliUpdatableKind }> = ({ kind }) =
           ? t('ui.cli-monitor.reinstall-latest')
           : t('ui.provider-link.update');
 
-  return (
-    <SettingsGroup
-      title={
-        <span className={styles.cliTitle}>
-          <EndpointIcon backend={kind} size={20} decorative />
-          {name}
-        </span>
-      }
-      description={
-        info?.path ? (
-          <span className={styles.path} title={info.path}>
-            {info.path}
-          </span>
-        ) : undefined
-      }
-      data-testid={`cli-version-card-${kind}`}
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={checking || running}
-            data-testid={`cli-version-check-${kind}`}
-            onClick={() => void load(true)}
-          >
-            {checking ? t('ui.cli-monitor.checking') : t('ui.mascot-theme.check-for-updates')}
-          </Button>
-          {/* 第一次检测完成前不知道该装还是该更新：先不显示主操作。
-              假 CLI（updateSupported = false）不提供「更新到正式版」，避免盖掉 mock。 */}
-          {loaded && info?.updateSupported !== false && (
-            <Button
-              size="sm"
-              variant={state === 'missing' || state === 'outdated' ? 'primary' : 'secondary'}
-              disabled={checking || running || !info}
-              data-testid={`cli-version-action-${kind}`}
-              onClick={() => void start()}
-            >
-              {running ? t('ui.cli-monitor.working') : actionLabel}
-            </Button>
-          )}
-        </>
-      }
-    >
-      <SettingRow title={t('ui.foundation.version')}>
-        <span className={styles.ver} data-testid={`cli-version-installed-${kind}`}>
-          {info?.version ?? '—'}
-        </span>
-        {/* 有更新（或未安装）时才单独写出最新版本；已是最新时徽标已经说明 */}
-        {info?.latest && info.latest !== info.version && (
-          <span className={styles.verLatest}>
-            {t('ui.cli-monitor.latest-version')}{' '}
-            <span className={styles.ver} data-testid={`cli-version-latest-${kind}`}>
-              {info.latest}
-            </span>
-          </span>
-        )}
-        <Badge tone={statusTone} data-testid={`cli-version-state-${kind}`} data-state={state}>
-          {statusText}
-        </Badge>
-      </SettingRow>
+  return {
+    kind,
+    name,
+    info,
+    state,
+    loaded,
+    checking,
+    running,
+    lines,
+    result,
+    error,
+    plan,
+    setPlan,
+    logRef,
+    canCustomLauncher,
+    customCommandActive,
+    installSpec,
+    hasNpm,
+    statusText,
+    statusTone,
+    actionLabel,
+    load,
+    start,
+    run,
+    dismissResult,
+  };
+}
 
+/** 共享安装引导、运行环境告警、实时安装日志、结果提示及前置检查确认框 */
+export const CliVersionFeedback: React.FC<{ ctrl: CliVersionController }> = ({ ctrl }) => {
+  const {
+    kind,
+    name,
+    info,
+    state,
+    loaded,
+    running,
+    lines,
+    result,
+    error,
+    plan,
+    setPlan,
+    logRef,
+    installSpec,
+    start,
+    run,
+    dismissResult,
+  } = ctrl;
+
+  return (
+    <>
       {state === 'missing' &&
         loaded &&
         info &&
@@ -392,14 +416,119 @@ export const CliVersionCard: React.FC<{ kind: CliUpdatableKind }> = ({ kind }) =
         </Notice>
       )}
 
-      <CliPlanDialog
-        plan={plan}
-        name={name}
-        testKind={kind}
-        onClose={() => setPlan(null)}
-        onConfirm={() => plan && void run(plan.scope)}
-        onUserScope={() => void start('user')}
-      />
+      <ModalHostContext.Provider value={null}>
+        <CliPlanDialog
+          plan={plan}
+          name={name}
+          testKind={kind}
+          onClose={() => setPlan(null)}
+          onConfirm={() => plan && void run(plan.scope)}
+          onUserScope={() => void start('user')}
+        />
+      </ModalHostContext.Provider>
+    </>
+  );
+};
+
+export const CliVersionCard: React.FC<{ kind: CliUpdatableKind }> = ({ kind }) => {
+  const ctrl = useCliVersion(kind);
+  const {
+    name,
+    info,
+    state,
+    loaded,
+    checking,
+    running,
+    canCustomLauncher,
+    customCommandActive,
+    statusText,
+    statusTone,
+    actionLabel,
+    load,
+    start,
+  } = ctrl;
+  const [launcherOpen, setLauncherOpen] = useState(false);
+
+  return (
+    <SettingsGroup
+      title={
+        <span className={styles.cliTitle}>
+          <EndpointIcon backend={kind} size={20} decorative />
+          {name}
+        </span>
+      }
+      description={
+        info?.path ? (
+          <span className={styles.path} title={info.path}>
+            {info.path}
+          </span>
+        ) : undefined
+      }
+      data-testid={`cli-version-card-${kind}`}
+      actions={
+        <>
+          {canCustomLauncher && (
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid={`cli-launcher-open-${kind}`}
+              onClick={() => setLauncherOpen(true)}
+            >
+              {t('ui.chat-settings.cli-launcher-command')}
+              {customCommandActive && (
+                <Badge tone="accent" data-testid={`cli-launcher-custom-badge-${kind}`}>
+                  {t('ui.providers-schedule.custom')}
+                </Badge>
+              )}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={checking || running}
+            data-testid={`cli-version-check-${kind}`}
+            onClick={() => void load(true)}
+          >
+            {checking ? t('ui.cli-monitor.checking') : t('ui.mascot-theme.check-for-updates')}
+          </Button>
+          {/* 第一次检测完成前不知道该装还是该更新：先不显示主操作。
+              假 CLI（updateSupported = false）不提供「更新到正式版」，避免盖掉 mock。 */}
+          {loaded && info?.updateSupported !== false && (
+            <Button
+              size="sm"
+              variant={state === 'missing' || state === 'outdated' ? 'primary' : 'secondary'}
+              disabled={checking || running || !info}
+              data-testid={`cli-version-action-${kind}`}
+              onClick={() => void start()}
+            >
+              {running ? t('ui.cli-monitor.working') : actionLabel}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <SettingRow title={t('ui.foundation.version')}>
+        <span className={styles.ver} data-testid={`cli-version-installed-${kind}`}>
+          {info?.version ?? '—'}
+        </span>
+        {/* 有更新（或未安装）时才单独写出最新版本；已是最新时徽标已经说明 */}
+        {info?.latest && info.latest !== info.version && (
+          <span className={styles.verLatest}>
+            {t('ui.cli-monitor.latest-version')}{' '}
+            <span className={styles.ver} data-testid={`cli-version-latest-${kind}`}>
+              {info.latest}
+            </span>
+          </span>
+        )}
+        <Badge tone={statusTone} data-testid={`cli-version-state-${kind}`} data-state={state}>
+          {statusText}
+        </Badge>
+      </SettingRow>
+
+      <CliVersionFeedback ctrl={ctrl} />
+      {canCustomLauncher && (
+        <CliLauncherModal kind={kind} open={launcherOpen} onClose={() => setLauncherOpen(false)} />
+      )}
     </SettingsGroup>
   );
 };

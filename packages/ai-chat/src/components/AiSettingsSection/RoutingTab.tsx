@@ -7,6 +7,7 @@ import {
   IconButton,
   Input,
   ModelPicker,
+  Notice,
   Select,
   SettingRow,
   SettingsGroup,
@@ -365,9 +366,9 @@ export const RoutingTab: React.FC<{ onOpenProviders: () => void }> = ({ onOpenPr
   return (
     <div className={styles.stack} data-testid="ai-routing-tab">
       {error && (
-        <p className={styles.error} role="alert">
+        <Notice tone="danger" role="alert">
           {error}
-        </p>
+        </Notice>
       )}
 
       {delegateState && (

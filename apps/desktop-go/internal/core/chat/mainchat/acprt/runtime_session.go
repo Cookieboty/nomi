@@ -338,11 +338,14 @@ func (r *Runtime) applySessionMode(ctx context.Context, w *worker) error {
 		return nil
 	}
 	wantMode := impl.Permissions.ModeID(cliMode)
+	if acpCap := builtin.Acp(r.config.BackendID); acpCap != nil && acpCap.AcpSetModeID != nil {
+		wantMode = acpCap.AcpSetModeID(cliMode)
+	}
 	if wantMode == "" {
 		return nil
 	}
 	var editMode string
-	if cliMode == "auto" {
+	if cliMode == "auto" && slices.Contains(impl.Permissions.Supported, "acceptEdits") {
 		editMode = impl.Permissions.ModeID("acceptEdits")
 	}
 	var modeNow string

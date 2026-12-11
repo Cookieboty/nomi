@@ -7,6 +7,32 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.5.22
+
+## 2.5.22 — 2026-12-10
+
+### Features
+
+- **chat,cli,ext,projects:** 2.5.22 修复与体验升级（#506, #507, #525, #537-#541, Codex 图片附件） (`@nomi-ai/cli-catalog` patch, `@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ui` patch)
+- **chat:** 侧栏与项目行都能导入会话；perf(chat): 新建会话先切视图 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
+### Fixes
+
+- **desktop:** 蜂群首次启动报 Invalid output、历史会话缺原件时整轮失败 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
+### Maintenance
+
+- **release:** empty changeset after archiving 2.5.21
+
+## 2.5.21 — 2026-12-10
+
+### Fixes
+
+- **ai-chat:** 本地化 Grok 审批卡片的「拒绝一次」按钮 (`@nomi-ai/ai-chat` patch)
+- **ai-chat:** Agents 模式下会话快照忽略持久化的 CLI 标签，避免重启后恢复会话时渲染进程卡住 (`@nomi-ai/ai-chat` patch)
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.5.20
 
 ### Other

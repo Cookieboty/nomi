@@ -1,7 +1,25 @@
 /**
  * 设置 → 通知：灵动岛式通知开关 / 样式 / 类型，测试按钮。主进程 IslandService（island:*）。
  */
-import { Button, Select, SettingRow, SettingsGroup, Switch, t, tName } from '@nomi-ai/ui';
+import {
+  Button,
+  Icon,
+  Notice,
+  Select,
+  SettingRow,
+  SettingsGroup,
+  Switch,
+  t,
+  tName,
+} from '@nomi-ai/ui';
+import {
+  IconBell as Bell,
+  IconClock as Clock,
+  IconCpu as Cpu,
+  IconEye as Eye,
+  IconMessageCircle as MessageCircle,
+  IconShieldCheck as ShieldCheck,
+} from '@tabler/icons-react';
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
@@ -29,30 +47,34 @@ export const IslandSettings: React.FC = () => {
 
   if (!hasTransport())
     return (
-      <section className={styles.block} data-testid="settings-island">
-        <p className={styles.muted}>{t('ui.mascot-theme.available-in-the-desktop-app-only')}</p>
-      </section>
+      <SettingsGroup title={t('ui.chat-settings.dynamic-island')} data-testid="settings-island">
+        <Notice tone="info">{t('ui.mascot-theme.available-in-the-desktop-app-only')}</Notice>
+      </SettingsGroup>
     );
   if (!s) return null;
   const mac = s.platform === 'darwin';
   const KINDS = [
     [
       'approval',
+      ShieldCheck,
       t('ui.mascot-theme.island-kind-approval'),
       t('ui.mascot-theme.island-kind-approval-desc'),
     ],
     [
       'message',
+      MessageCircle,
       t('ui.mascot-theme.proactive-ai-messages'),
       t('ui.chat-settings.nomi-starting-a-chat-daily-briefings-and-more'),
     ],
     [
       'agent',
+      Cpu,
       t('ui.mascot-theme.coding-agent-progress'),
       t('ui.chat-settings.when-a-coding-assistant-finishes-needs-confirmation-or'),
     ],
     [
       'reminder',
+      Clock,
       t('ui.mascot-theme.schedule-reminders'),
       t('ui.chat-settings.due-reminders-and-scheduled-task-results'),
     ],
@@ -77,73 +99,98 @@ export const IslandSettings: React.FC = () => {
             data-testid="island-test"
             onClick={() => void api.island.test().catch(() => undefined)}
           >
+            <Icon icon={Eye} size={14} />
             {t('ui.mascot-theme.preview-a-notification')}
           </Button>
         }
       >
-        <SettingRow
-          title={t('ui.mascot-theme.enable-dynamic-island-notifications')}
-          description={tName(
-            'ui.chat-settings.when-off-system-notifications-are-used-while-nomi',
-            name,
-          )}
-        >
-          <Switch
-            checked={s.enabled}
-            onChange={(v) => set({ enabled: v })}
-            aria-label={t('ui.mascot-theme.enable-dynamic-island-notifications')}
-            data-testid="island-enabled"
-          />
-        </SettingRow>
-        <SettingRow
-          title={t('ui.mascot-theme.island-size')}
-          description={t('ui.mascot-theme.island-size-description')}
-        >
-          <Select
-            size="sm"
-            value={s.size ?? 'large'}
-            disabled={!s.enabled}
-            aria-label={t('ui.mascot-theme.island-size')}
-            data-testid="island-size"
-            onChange={(e) => set({ size: e.target.value as IslandState['size'] })}
-            options={[
-              { value: 'large', label: t('ui.mascot-theme.island-size-large') },
-              { value: 'medium', label: t('ui.chat-settings.medium') },
-              { value: 'small', label: t('ui.mascot-theme.island-size-small') },
-            ]}
-          />
-        </SettingRow>
-        {mac && (
+        <div className={styles.masterWell}>
           <SettingRow
-            title={t('ui.chat-settings.always-use-the-top-pill')}
-            description={t('ui.chat-settings.show-centered-at-the-top-of-the-screen')}
+            title={
+              <span className={styles.rowTitleLine}>
+                <span className={styles.rowIconTile} data-tone={s.enabled ? 'accent' : undefined}>
+                  <Icon icon={Bell} size={14} />
+                </span>
+                {t('ui.mascot-theme.enable-dynamic-island-notifications')}
+              </span>
+            }
+            description={tName(
+              'ui.chat-settings.when-off-system-notifications-are-used-while-nomi',
+              name,
+            )}
           >
             <Switch
-              checked={s.style === 'pill'}
-              disabled={!s.enabled}
-              onChange={(v) => set({ style: v ? 'pill' : 'auto' })}
-              aria-label={t('ui.mascot-theme.always-use-the-top-pill-not-the-notch')}
-              data-testid="island-pill"
+              checked={s.enabled}
+              onChange={(v) => set({ enabled: v })}
+              aria-label={t('ui.mascot-theme.enable-dynamic-island-notifications')}
+              data-testid="island-enabled"
             />
           </SettingRow>
-        )}
-      </SettingsGroup>
-      <SettingsGroup
-        title={t('ui.chat-settings.notification-types')}
-        description={t('ui.mascot-theme.nothing-pops-up-during-quiet-hours-schedule')}
-      >
-        {KINDS.map(([k, label, desc]) => (
-          <SettingRow key={k} title={label} description={desc}>
-            <Switch
-              checked={s.kinds[k]}
+        </div>
+        <div className={!s.enabled ? styles.subDim : undefined}>
+          <SettingRow
+            title={t('ui.mascot-theme.island-size')}
+            description={t('ui.mascot-theme.island-size-description')}
+          >
+            <Select
+              size="sm"
+              value={s.size ?? 'large'}
               disabled={!s.enabled}
-              onChange={(v) => set({ kinds: { ...s.kinds, [k]: v } })}
-              aria-label={label}
-              data-testid={`island-kind-${k}`}
+              aria-label={t('ui.mascot-theme.island-size')}
+              data-testid="island-size"
+              onChange={(e) => set({ size: e.target.value as IslandState['size'] })}
+              options={[
+                { value: 'large', label: t('ui.mascot-theme.island-size-large') },
+                { value: 'medium', label: t('ui.chat-settings.medium') },
+                { value: 'small', label: t('ui.mascot-theme.island-size-small') },
+              ]}
             />
           </SettingRow>
-        ))}
+          {mac && (
+            <SettingRow
+              title={t('ui.chat-settings.always-use-the-top-pill')}
+              description={t('ui.chat-settings.show-centered-at-the-top-of-the-screen')}
+            >
+              <Switch
+                checked={s.style === 'pill'}
+                disabled={!s.enabled}
+                onChange={(v) => set({ style: v ? 'pill' : 'auto' })}
+                aria-label={t('ui.mascot-theme.always-use-the-top-pill-not-the-notch')}
+                data-testid="island-pill"
+              />
+            </SettingRow>
+          )}
+        </div>
       </SettingsGroup>
+      <div className={!s.enabled ? styles.subDim : undefined}>
+        <SettingsGroup
+          title={t('ui.chat-settings.notification-types')}
+          description={t('ui.mascot-theme.nothing-pops-up-during-quiet-hours-schedule')}
+        >
+          {KINDS.map(([k, KindIcon, label, desc]) => (
+            <SettingRow
+              key={k}
+              title={
+                <span className={styles.rowTitleLine}>
+                  <span className={styles.rowIconTile} aria-hidden="true">
+                    <Icon icon={KindIcon} size={13} />
+                  </span>
+                  {label}
+                </span>
+              }
+              description={desc}
+            >
+              <Switch
+                checked={s.kinds[k]}
+                disabled={!s.enabled}
+                onChange={(v) => set({ kinds: { ...s.kinds, [k]: v } })}
+                aria-label={label}
+                data-testid={`island-kind-${k}`}
+              />
+            </SettingRow>
+          ))}
+        </SettingsGroup>
+      </div>
     </div>
   );
 };

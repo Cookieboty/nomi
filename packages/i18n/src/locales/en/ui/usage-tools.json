@@ -64,7 +64,6 @@
   "ui.usage-tools.daily-budget": "Daily budget",
   "ui.usage-tools.day-window": "{0}-day window",
   "ui.usage-tools.delete-this-row": "Delete this row",
-  "ui.usage-tools.details": "Details",
   "ui.usage-tools.details-time-range": "Details time range",
   "ui.usage-tools.detected-local-tools": "Detected local tools: {0}.",
   "ui.usage-tools.diagnostic-trace-id-matches-a-file-in-the": "Diagnostic trace id: matches a file in the gateway/trace log folder",

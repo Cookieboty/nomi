@@ -1,0 +1,37 @@
+/* 委派设置卡片布局与从属状态 */
+.delegate {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--cd-space-4);
+  min-width: 0;
+}
+
+.delegatePair {
+  display: grid;
+  gap: var(--cd-space-4);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+}
+
+@container (min-width: 680px) {
+  .delegatePair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.delegatePair[data-off='1'] {
+  opacity: 0.55;
+}
+
+.ctrl {
+  width: 180px;
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delegatePair {
+    transition: none;
+  }
+}

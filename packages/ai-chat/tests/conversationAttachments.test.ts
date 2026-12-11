@@ -10,6 +10,7 @@ import {
   storedPendingSends,
 } from '../src/services/pendingSendsStore';
 import { attachmentFromFile } from '../src/services/screenClient';
+import { toImageAttachments } from '../src/utils/pendingSends';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
@@ -115,5 +116,48 @@ describe('immutable composer snapshots', () => {
     const restored = mergeRestoredPending([], readStoredPendingSends(stored));
     expect(restored.items[0]?.images?.[0]?.data).toBe(`conversation-attachment:${ID}`);
     expect(restored.items[0]?.attachmentsMissing).toBeUndefined();
+  });
+  it('reuses persisted conversation-attachment refs on re-send without calling attachmentImport', async () => {
+    const imported: unknown[] = [];
+    const readIds: string[] = [];
+    installFakeApi({
+      'conversations.attachmentImport': (input: unknown) => {
+        imported.push(input);
+        return original;
+      },
+      'conversations.attachmentRead': (input: unknown) => {
+        const req = input as { attachmentId: string };
+        readIds.push(req.attachmentId);
+        return { attachment: { ...original, id: req.attachmentId, name: 'shot.png' } };
+      },
+    });
+    const restoredWithoutField = toImageAttachments([
+      { mime: 'image/png', data: `conversation-attachment:${ID}` },
+    ]);
+    expect(restoredWithoutField[0]?.attachmentId).toBe(ID);
+    expect(restoredWithoutField[0]?.thumb).toBe('');
+
+    const result = await persistComposerAttachments(
+      'c',
+      [],
+      [
+        ...restoredWithoutField,
+        {
+          id: 'pimg-legacy',
+          mime: 'image/png',
+          data: `conversation-attachment:${ID}`,
+          thumb: '',
+          width: 100,
+          height: 100,
+          source: 'paste',
+        },
+      ],
+    );
+    expect(imported).toEqual([]);
+    expect(readIds).toEqual([ID, ID]);
+    expect(result.images).toHaveLength(2);
+    expect(result.images[0]?.attachmentId).toBe(ID);
+    expect(result.images[1]?.attachmentId).toBe(ID);
+    expect(result.imageNote).toContain(`shot.png: ${ID}`);
   });
 });

@@ -116,34 +116,39 @@ export const PrivacyModeSettings: React.FC = () => {
         title={t('ui.chat-settings.outbound-protection')}
         data-testid="settings-privacy-mode"
       >
-        <SettingRow
-          title={t('ui.chat-settings.hide-keys-before-sending-to-third-party-providers')}
-          description={
-            on
-              ? t('ui.chat-settings.keys-in-chats-files-and-command-output-become-placeholders')
-              : t('ui.chat-settings.privacy-mode-is-off-keys-are-sent-as-is')
-          }
-        >
-          <Switch
-            checked={on}
-            disabled={busy}
-            onChange={setMode}
-            aria-label={t('ui.chat-settings.hide-keys-before-sending-to-third-party-providers')}
-            data-testid="privacy-mode-switch"
-          />
-        </SettingRow>
-        {state.privacy &&
-          SUB_SWITCHES.map(({ key, field, title, description }) => (
-            <SettingRow key={key} title={title()} description={description()}>
-              <Switch
-                checked={state.privacy![field]}
-                disabled={!on || busy}
-                onChange={(v) => void run(gatewayClient.setOptions({ [key]: v }))}
-                aria-label={title()}
-                data-testid={`privacy-${field}-switch`}
-              />
-            </SettingRow>
-          ))}
+        <div className={styles.masterWell}>
+          <SettingRow
+            title={t('ui.chat-settings.hide-keys-before-sending-to-third-party-providers')}
+            description={
+              on
+                ? t('ui.chat-settings.keys-in-chats-files-and-command-output-become-placeholders')
+                : t('ui.chat-settings.privacy-mode-is-off-keys-are-sent-as-is')
+            }
+          >
+            <Switch
+              checked={on}
+              disabled={busy}
+              onChange={setMode}
+              aria-label={t('ui.chat-settings.hide-keys-before-sending-to-third-party-providers')}
+              data-testid="privacy-mode-switch"
+            />
+          </SettingRow>
+        </div>
+        {state.privacy && (
+          <div className={on ? undefined : styles.subDim}>
+            {SUB_SWITCHES.map(({ key, field, title, description }) => (
+              <SettingRow key={key} title={title()} description={description()}>
+                <Switch
+                  checked={state.privacy![field]}
+                  disabled={!on || busy}
+                  onChange={(v) => void run(gatewayClient.setOptions({ [key]: v }))}
+                  aria-label={title()}
+                  data-testid={`privacy-${field}-switch`}
+                />
+              </SettingRow>
+            ))}
+          </div>
+        )}
         {error && (
           <Notice tone="danger" role="alert" data-testid="privacy-error">
             {error}
@@ -151,7 +156,9 @@ export const PrivacyModeSettings: React.FC = () => {
         )}
       </SettingsGroup>
       {state.privacy && (
-        <PrivacyDetails settings={state.privacy} disabled={!on || busy} run={run} />
+        <div className={on ? undefined : styles.subDim}>
+          <PrivacyDetails settings={state.privacy} disabled={!on || busy} run={run} />
+        </div>
       )}
     </>
   );
@@ -248,7 +255,7 @@ const PrivacyDetails: React.FC<{
           }
         >
           <form
-            className={styles.inlineForm}
+            className={styles.formWell}
             onSubmit={(e) => {
               e.preventDefault();
               addSecret();
@@ -306,7 +313,7 @@ const PrivacyDetails: React.FC<{
         ))}
         <SettingRow title={t('ui.foundation.add')}>
           <form
-            className={styles.inlineForm}
+            className={styles.formWell}
             onSubmit={(e) => {
               e.preventDefault();
               addAllow();
@@ -442,11 +449,11 @@ const TryIt: React.FC = () => {
           </Button>
         </div>
         {result && (
-          <div aria-live="polite" data-testid="privacy-try-result">
+          <div className={styles.tryResultWell} aria-live="polite" data-testid="privacy-try-result">
             {result.hits.length ? (
               <ul className={styles.tryHits}>
                 {result.hits.map((h, i) => (
-                  <li key={i}>
+                  <li key={i} className={styles.tryHitChip}>
                     {summary(h)} · {actionLabel(h.action)}
                   </li>
                 ))}

@@ -25,7 +25,7 @@
 .table td {
   text-align: left;
   padding: var(--cd-space-1-5) var(--cd-space-2);
-  border-bottom: 1px solid var(--cd-color-border);
+  border-bottom: 1px solid var(--cd-prism-table-border);
   vertical-align: top;
 }
 

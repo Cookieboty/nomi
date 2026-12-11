@@ -208,6 +208,11 @@ export class ConversationStore {
     this.cache.clear();
   }
 
+  /** 向内核重新拉取最新会话索引（不依赖异步推送到达顺序） */
+  async refreshIndex(ids: string[] = []): Promise<void> {
+    await this.sync.refreshFromKernel(ids);
+  }
+
   listByBackend(backend: ConversationBackend): ConversationMeta[] {
     return this.index.filter((c) => c.backend === backend);
   }
@@ -484,6 +489,7 @@ export class ConversationStore {
     createdAt: number;
     updatedAt: number;
     cliSessionId?: string;
+    projectId?: string;
   }): ConversationMeta {
     const plan = planTabUpsert(this.index, tab, this.newId, this.now);
     if (plan.kind === 'update') return this.updateMeta(plan.id, plan.patch);

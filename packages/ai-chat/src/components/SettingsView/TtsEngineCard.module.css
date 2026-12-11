@@ -1,50 +1,33 @@
-.progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: var(--cd-space-1-5) 0 10px;
-}
-.bar {
-  flex: 1 1 200px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--cd-panel-border);
-  overflow: hidden;
-}
-.fill {
-  height: 100%;
-  background: var(--cd-color-accent-strong);
-  transition: width 0.2s ease;
-}
-.label {
-  font-size: var(--cd-font-size-xs);
-  color: var(--cd-color-text-muted);
-}
-.error {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: var(--cd-space-1-5) 0 10px;
-  font-size: var(--cd-font-size-sm);
-  color: var(--cd-color-danger);
+/* 朗读引擎（TtsEngineCard）对齐控件尺寸与凹陷滑块槽 */
+.ctrl {
+  width: 240px;
+  max-width: 100%;
 }
 
-/* 朗读引擎（TtsEngineCard）表单 */
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cd-space-3);
-  max-width: 560px;
-  margin-top: var(--cd-space-3);
+.sliderWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: 2px var(--cd-space-2);
+  border: 1px solid var(--cd-prism-well-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
-.grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: var(--cd-space-3);
+
+.slider {
+  width: 180px;
 }
+
+.rateValue {
+  min-width: 40px;
+  text-align: right;
+  font-family: var(--cd-font-mono);
+  font-size: var(--cd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-muted);
+}
+
 .result {
-  max-width: 560px;
-  margin-top: var(--cd-space-3);
+  margin-top: var(--cd-space-2);
 }

@@ -102,34 +102,19 @@ p.dim {
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 44px;
+  height: 2px;
   pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-chart-1) 9%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-chart-1);
+  opacity: 0.78;
 }
 .card:nth-child(2)::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-chart-2) 9%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-chart-2);
 }
 .card:nth-child(3)::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-chart-3) 9%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-chart-3);
 }
 .card:nth-child(4)::before {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--cd-chart-4) 9%, transparent) 0%,
-    transparent 100%
-  );
+  background: var(--cd-chart-4);
 }
 .cardLabel {
   position: relative;
@@ -209,8 +194,9 @@ p.dim {
   max-width: 100%;
   padding: 4px var(--cd-space-2);
   border-radius: var(--cd-radius-full);
-  border: 1px solid var(--cd-panel-border);
-  background: var(--cd-panel-bg-subtle);
+  border: 1px solid var(--cd-facet-border);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-prism-keycap-shadow);
   font-size: var(--cd-font-size-xs);
   color: var(--cd-color-text-muted);
 }
@@ -230,16 +216,17 @@ p.dim {
   margin-top: 2px;
 }
 .budgetMiniBar {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--cd-control-hover-bg);
+  height: 5px;
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .budgetMiniBar i {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--cd-chart-1);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
 }
 .budgetMiniBar i[data-over] {
   background: var(--cd-color-danger);
@@ -257,8 +244,9 @@ p.dim {
   gap: var(--cd-space-2);
   padding: 10px var(--cd-space-3);
   border-radius: var(--cd-radius-md);
-  border: 1px solid var(--cd-panel-border);
-  background: var(--cd-panel-surface-raised);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   min-width: 0;
 }
 .quotaMiniHead {
@@ -495,16 +483,18 @@ p.dim {
 }
 .bar {
   margin-top: 5px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--cd-control-hover-bg);
+  height: 6px;
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-track);
   overflow: hidden;
 }
 .bar i {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: var(--usage-in, var(--cd-chart-1));
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-prism-fill);
+  box-shadow: var(--cd-prism-glow);
 }
 
 /* 热力图 */
@@ -609,8 +599,10 @@ i.heatCell {
 .tableWrap {
   container-type: inline-size;
   overflow-x: auto;
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .table {
   width: 100%;
@@ -621,7 +613,7 @@ i.heatCell {
 .table td {
   padding: 7px 9px;
   text-align: left;
-  border-bottom: 1px solid var(--cd-panel-border);
+  border-bottom: 1px solid var(--cd-prism-table-border);
   vertical-align: middle;
 }
 .table tbody tr:last-child td {
@@ -780,7 +772,9 @@ i.heatCell {
   gap: var(--cd-space-2);
   padding: 10px var(--cd-space-3);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-control-hover-bg);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .quotaHook > p {
   margin: 0;
@@ -827,9 +821,25 @@ i.heatCell {
   gap: var(--cd-space-3);
 }
 .toolCard {
-  gap: 10px;
-  padding: var(--cd-space-3) 14px;
-  overflow: visible;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3) var(--cd-space-4);
+  overflow: hidden;
+}
+.toolCard::before {
+  background: var(--cd-color-accent-strong);
+  opacity: 0.55;
+}
+.toolIconTile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .toolHead {
   display: flex;
@@ -876,9 +886,10 @@ i.heatCell {
 .apiList {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--cd-panel-border);
+  border: 1px solid var(--cd-prism-well-border);
   border-radius: var(--cd-radius-md);
-  background: var(--cd-panel-surface-raised);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
   overflow: hidden;
 }
 .apiRow {
@@ -888,7 +899,7 @@ i.heatCell {
   justify-content: space-between;
   gap: var(--cd-space-2) var(--cd-space-3);
   padding: var(--cd-space-2) var(--cd-space-3);
-  border-bottom: 1px solid var(--cd-panel-border);
+  border-bottom: 1px solid var(--cd-prism-table-border);
 }
 .apiRow:last-child {
   border-bottom: none;
@@ -930,6 +941,11 @@ i.heatCell {
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-1-5);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-prism-well-border);
+  background: var(--cd-prism-well-bg);
+  box-shadow: var(--cd-prism-well-shadow);
 }
 .toolBody .cardLabel {
   display: flex;
@@ -944,7 +960,7 @@ i.heatCell {
   gap: var(--cd-space-0-5) 10px;
   margin-top: auto;
   padding-top: var(--cd-space-2);
-  border-top: 1px solid var(--cd-panel-border);
+  border-top: 1px solid var(--cd-prism-divider-subtle);
   font-size: var(--cd-font-size-xs);
 }
 .toolFoot .err {

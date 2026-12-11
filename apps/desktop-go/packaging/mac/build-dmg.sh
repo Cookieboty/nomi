@@ -41,14 +41,19 @@ for i in 1 2 3 4 5; do
 done
 
 # 4. 静默挂载读写卷，写入 .DS_Store、隐藏辅助文件并启用自定义卷标图标
+DEV=""
 cleanup_mnt() {
-  if [ -d "$MNT" ]; then
+  if [ -n "$DEV" ]; then
+    hdiutil detach "$DEV" -force -quiet 2>/dev/null || true
+  elif [ -d "$MNT" ]; then
     hdiutil detach "$MNT" -force -quiet 2>/dev/null || true
   fi
 }
 trap cleanup_mnt EXIT
 
-hdiutil attach "$RW_DMG" -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MNT"
+ATTACH_OUT="$(hdiutil attach "$RW_DMG" -readwrite -noverify -noautoopen -nobrowse -mountpoint "$MNT")"
+printf '%s\n' "$ATTACH_OUT"
+DEV="$(printf '%s\n' "$ATTACH_OUT" | awk '/^\/dev\// {print $1; exit}')"
 
 python3 "$HERE/write-dsstore.py" "$MNT" "$VOLNAME"
 
@@ -62,11 +67,17 @@ else
 fi
 
 sync
-for i in 1 2 3 4 5; do
-  hdiutil detach "$MNT" -quiet && break
-  [ "$i" = 5 ] && hdiutil detach "$MNT" -force -quiet
+sleep 1
+detached=0
+for i in 1 2 3 4 5 6 7 8; do
+  if [ "$i" -le 4 ]; then
+    hdiutil detach "${DEV:-$MNT}" -quiet && { detached=1; break; }
+  else
+    hdiutil detach "${DEV:-$MNT}" -force && { detached=1; break; }
+  fi
   sleep 2
 done
+[ "$detached" = 1 ] || { echo "hdiutil detach failed for ${DEV:-$MNT}" >&2; exit 1; }
 trap - EXIT
 
 # 5. 转为高压缩只读 UDZO DMG

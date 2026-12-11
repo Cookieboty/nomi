@@ -429,8 +429,26 @@ func managedPermissionModesLookup(backend string) []string {
 	}
 }
 
+func managedSteerLookup(backend string) (bool, bool) {
+	if !builtin.IsBuiltinCliID(backend) {
+		return false, false
+	}
+	switch builtin.Transport(backend) {
+	case "stream-json", "app-server":
+		return true, true
+	case "acp":
+		cap := builtin.Acp(backend)
+		return cap != nil && strings.TrimSpace(cap.SteerMethod) != "", true
+	case "exec":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
 func WireManagedCLIs(r *mainchat.Registry, s *convstore.Store, p *projects.Store, deps Deps) func(cliID string) {
 	r.SetPermissionModesLookup(managedPermissionModesLookup)
+	r.SetSteerLookup(managedSteerLookup)
 	if deps.ContextMcp != nil {
 		r.SetBridgesLookup(func(backend, _ string) *cr.CapabilityBridges {
 			return liveBridgesFor(backend, deps)
@@ -860,7 +878,7 @@ func baseBridgesFor(backend string) *cr.CapabilityBridges {
 			Memory:      cr.BridgeState{Status: "degraded", Detail: "Conversation history is synced via delta/full handoff only; Nomi memory store is not shared"},
 			Knowledge:   cr.BridgeState{Status: "unsupported", Detail: "Nomi knowledge base is not mounted into Codex"},
 			Skills:      cr.BridgeState{Status: "unsupported", Detail: "Nomi skills are not bridged into Codex app-server"},
-			Attachments: cr.BridgeState{Status: "unsupported", Detail: "Image attachments cannot be bridged in official Codex profile"},
+			Attachments: cr.BridgeState{Status: "bridged", Detail: "Current-turn image attachments supported via Codex app-server localImage input"},
 		}
 	case "acp":
 		name := builtin.FullName(backend)

@@ -11,6 +11,58 @@ import { clampThinkingLevel, thinkingProfileOf } from './thinkingDepth';
 
 const IDLE_PHASES = new Set(['idle', 'completed', 'canceled', 'failed-pre-submit']);
 
+const pendingDefaultApply = new Map<string, { promise: Promise<void>; cancel: () => void }>();
+
+/** 后台为新建会话套用默认托管运行时：若用户在完成前手动切端或立即发送，可取消或等待它收尾 */
+export function scheduleManagedDefaultApply(
+  convoId: string | undefined,
+  store?: Partial<ManagedPrefStore> | null,
+): void {
+  if (!convoId) return;
+  cancelManagedDefaultApply(convoId);
+  let cancelled = false;
+  const entry = {
+    cancel: () => {
+      cancelled = true;
+    },
+    promise: Promise.resolve(),
+  };
+  entry.promise = (async () => {
+    try {
+      await store?.flush?.();
+      if (cancelled) return;
+      await applyManagedDefaultToConversation(convoId, store, { isCancelled: () => cancelled });
+    } catch {
+      // 后台收尾失败不影响已经打开的新会话：没落盘的内容还在写队列里，下次 flush 再写。
+    } finally {
+      if (pendingDefaultApply.get(convoId) === entry) {
+        pendingDefaultApply.delete(convoId);
+      }
+    }
+  })();
+  pendingDefaultApply.set(convoId, entry);
+}
+
+/** 用户显式切换执行方式时取消尚未落地的默认运行时后台套用，避免覆盖用户选择 */
+export function cancelManagedDefaultApply(convoId: string | undefined): void {
+  if (!convoId) return;
+  const entry = pendingDefaultApply.get(convoId);
+  if (!entry) return;
+  entry.cancel();
+  pendingDefaultApply.delete(convoId);
+}
+
+export function hasPendingManagedDefault(convoId: string | undefined): boolean {
+  return Boolean(convoId && pendingDefaultApply.has(convoId));
+}
+
+export async function waitPendingManagedDefault(convoId: string | undefined): Promise<void> {
+  if (!convoId) return;
+  const entry = pendingDefaultApply.get(convoId);
+  if (!entry) return;
+  await entry.promise.catch(() => undefined);
+}
+
 type ManagedPrefStore = Pick<
   ConversationStore,
   'flush' | 'hasMessages' | 'isManaged' | 'refreshManaged'
@@ -90,10 +142,12 @@ export function buildManagedRuntimeInitFromPref(
 export async function applyManagedDefaultToConversation(
   convoId: string | undefined,
   store?: Partial<ManagedPrefStore> | null,
+  options?: { isCancelled?: () => boolean },
 ): Promise<boolean> {
   try {
     if (
       !convoId ||
+      options?.isCancelled?.() ||
       !hasTransport() ||
       typeof api.conversations?.runtimeCapabilities !== 'function'
     ) {
@@ -103,12 +157,15 @@ export async function applyManagedDefaultToConversation(
       return false;
     }
     await store?.flush?.();
+    if (options?.isCancelled?.() || store?.hasMessages?.(convoId)) {
+      return false;
+    }
     const pref = getManagedDefaultRuntime();
     if (!pref) {
       return false;
     }
     const caps = await api.conversations.runtimeCapabilities({ id: convoId });
-    if (!caps.supported) {
+    if (!caps.supported || options?.isCancelled?.() || store?.hasMessages?.(convoId)) {
       return false;
     }
     let managed = store?.isManaged?.(convoId);
@@ -152,6 +209,7 @@ export async function applyManagedDefaultToConversation(
           const existingMeta = store?.get?.(convoId);
           if (!existingMeta || existingMeta.reasoningEffort !== targetEffort) {
             const nowManaged = store?.isManaged?.(convoId) ?? managed;
+            if (options?.isCancelled?.() || store?.hasMessages?.(convoId)) return false;
             if (nowManaged && typeof api.conversations?.runtimeUpdateMeta === 'function') {
               await updateManagedConversationMeta(api, convoId, {
                 reasoningEffort: targetEffort,
@@ -180,6 +238,9 @@ export async function applyManagedDefaultToConversation(
     const hasInit = Object.keys(initPayload).length > 0;
 
     if (!managed) {
+      if (options?.isCancelled?.() || store?.hasMessages?.(convoId)) {
+        return false;
+      }
       try {
         await api.conversations.runtimeAdopt({
           id: convoId,
@@ -224,7 +285,7 @@ export async function applyManagedDefaultToConversation(
       (initPayload.effort ? curEffort === initPayload.effort : !curEffort) &&
       (!initPayload.accountId || curAccount === initPayload.accountId) &&
       (!initPayload.permissionMode || st.permissionMode === initPayload.permissionMode);
-    if (sameConfig) {
+    if (sameConfig || options?.isCancelled?.() || store?.hasMessages?.(convoId)) {
       return false;
     }
 

@@ -477,14 +477,31 @@ describe('Composer runtime switching (scheme 1)', () => {
     expect(modelRow.querySelector('[data-testid^="endpoint-icon-"]')).toBeNull();
     expect(modelRow.querySelector('[data-brand="openai"]')).toBeTruthy();
 
-    // 点开底座页并无确认框直接切换到 Claude Code（空会话）
+    // 点开底座页并无确认框直接切换到 Claude Code（空会话）：
+    // 使用棱镜键帽矩阵展示，api 为置顶 Hero 键帽并展示主模型名 GPT-5，不渲染冗余「内置底座 / 本机」，未安装的 Codex 不出现
     fireEvent.click(runtimeRow);
-    expect(screen.getByTestId('runtime-option-api').textContent).toContain('内置底座');
-    const codexOpt = screen.getByTestId('runtime-option-codex');
-    expect(codexOpt.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(codexOpt);
-    expect(fake.inputs('conversations.runtimeAdopt')).toHaveLength(0);
+    const runtimeListbox = screen.getByTestId('nomi-model-runtime-picker');
+    expect(runtimeListbox.getAttribute('role')).toBe('listbox');
+    const apiOption = screen.getByTestId('runtime-option-api');
+    expect(apiOption.getAttribute('data-hero')).toBe('1');
+    expect(apiOption.getAttribute('aria-selected')).toBe('true');
+    expect(apiOption.textContent).toContain('GPT-5');
+    expect(apiOption.textContent).not.toContain('内置底座');
+    expect(screen.getByTestId('runtime-option-claude').textContent).not.toContain('本机');
+    expect(screen.queryByTestId('runtime-option-codex')).toBeNull();
 
+    // 支持键盘方向键在键帽之间移动焦点以及 Escape 关闭菜单
+    apiOption.focus();
+    fireEvent.keyDown(apiOption, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByTestId('runtime-option-claude'));
+    fireEvent.keyDown(screen.getByTestId('runtime-option-claude'), { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(apiOption);
+    fireEvent.keyDown(apiOption, { key: 'Escape' });
+    expect(screen.queryByTestId('nomi-model-runtime-picker')).toBeNull();
+
+    // 重新打开并点击切换底座
+    fireEvent.click(screen.getByTestId('nomi-model-chip'));
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-runtime-open')));
     fireEvent.click(screen.getByTestId('runtime-option-claude'));
     await waitFor(() => {
       expect(fake.inputs('conversations.runtimeAdopt')).toContainEqual({
@@ -1712,11 +1729,7 @@ describe('Composer runtime switching (scheme 1)', () => {
 
     fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-chip')));
     fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-runtime-open')));
-    expect(
-      (await waitFor(() => screen.getByTestId('runtime-option-codex'))).getAttribute(
-        'aria-disabled',
-      ),
-    ).toBe('true');
+    expect(screen.queryByTestId('runtime-option-codex')).toBeNull();
 
     // 模拟冷启动登录 shell PATH 合并完成并广播 cli.launcherChanged
     dynamicChoices[1] = {
@@ -2225,5 +2238,107 @@ describe('Composer runtime switching (scheme 1)', () => {
     } finally {
       harness.store.flush = origFlush;
     }
+  });
+
+  it('多供应商且当前 CLI 未设默认第三方模型时，点击「第三方」先打开选择器而非静默盲选第一家', async () => {
+    const multiNoMainGateway = {
+      status: { state: 'running', port: 1, url: 'http://127.0.0.1:1' },
+      providers: [
+        gatewayWithProviders.providers[0],
+        {
+          id: 'deep',
+          name: 'DeepX',
+          enabled: true,
+          urls: { chat: 'https://deep.example.com/v1' },
+          keys: [],
+          models: [
+            {
+              id: 'ds-reasoner',
+              label: 'DeepSeek Reasoner',
+              enabled: true,
+              effective: {
+                ctx: 1,
+                maxOutput: 1,
+                source: 'catalog',
+                maxOutputSource: 'catalog',
+                thinking: {
+                  control: 'effort',
+                  levels: ['low', 'medium', 'high'],
+                  default: 'medium',
+                },
+              },
+            },
+          ],
+          source: 'user',
+        },
+      ],
+      clients: {
+        nomi: { models: { main: 'amux/gpt-5' } },
+        claude: { models: {} },
+      },
+      allowedPrivateHosts: [],
+      port: 1,
+    };
+    const fake = setupBackendApi({
+      gateway: multiNoMainGateway,
+      initialManaged: true,
+      initialBackend: 'claude',
+      initialSource: 'local',
+    });
+    mountComposer();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('nomi-model-chip').textContent).toContain('Claude Code');
+    });
+
+    fireEvent.click(screen.getByTestId('nomi-model-chip'));
+    fireEvent.click(await waitFor(() => screen.getByTestId('managed-source-thirdParty')));
+
+    // 禁止静默盲抓 amux/gpt-5 直接切过去
+    expect(fake.inputs('conversations.runtimeSwitch')).toHaveLength(0);
+
+    // 切换到 DeepX 供应商标签并显式点选模型后才真正发送 runtimeSwitch
+    fireEvent.click(await waitFor(() => screen.getByTestId('model-picker-tab-deep')));
+    fireEvent.click(await waitFor(() => screen.getByTestId('model-deep/ds-reasoner')));
+    await waitFor(() => {
+      expect(fake.inputs('conversations.runtimeSwitch')).toContainEqual(
+        expect.objectContaining({
+          backend: 'claude',
+          source: 'thirdParty',
+          model: 'deep/ds-reasoner',
+        }),
+      );
+    });
+  });
+
+  it('在底座键帽矩阵中展示激活与预配底座的对应模型名，且不出现冗余标签', async () => {
+    harness.setManaged(true);
+    setupBackendApi({
+      gateway: {
+        ...gatewayWithProviders,
+        clients: {
+          nomi: { models: { main: 'amux/gpt-5' } },
+          gemini: { models: { main: 'amux/gpt-5' }, newTabSource: 'thirdParty' },
+        },
+      },
+      initialManaged: true,
+      initialBackend: 'claude',
+      initialSource: 'local',
+      initialModel: 'claude-sonnet-4-5',
+    });
+    mountComposer();
+
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-chip')));
+    fireEvent.click(await waitFor(() => screen.getByTestId('nomi-model-runtime-open')));
+
+    const apiKeycap = await waitFor(() => screen.getByTestId('runtime-option-api'));
+    const claudeKeycap = screen.getByTestId('runtime-option-claude');
+    const geminiKeycap = screen.getByTestId('runtime-option-gemini');
+
+    expect(apiKeycap.getAttribute('data-hero')).toBe('1');
+    expect(apiKeycap.textContent).toContain('GPT-5');
+    expect(claudeKeycap.getAttribute('aria-selected')).toBe('true');
+    expect(claudeKeycap.textContent).toContain('Claude Sonnet 4.5');
+    expect(geminiKeycap.textContent).toContain('GPT-5');
   });
 });

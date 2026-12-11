@@ -76,6 +76,9 @@ func steerPayload(t *testing.T, c *convSession, text string) string {
 	t.Helper()
 	b, _ := json.Marshal(requireOK(t, c.call("conversations.runtimeState", `{"id":"c"}`)))
 	var st struct {
+		Capabilities struct {
+			Steer *bool `json:"steer"`
+		} `json:"capabilities"`
 		Token struct {
 			ConversationID string `json:"conversationId"`
 			AttemptID      string `json:"attemptId"`
@@ -84,6 +87,9 @@ func steerPayload(t *testing.T, c *convSession, text string) string {
 	}
 	if err := json.Unmarshal(b, &st); err != nil || st.Token.AttemptID == "" {
 		t.Fatalf("running state without token: %s", b)
+	}
+	if st.Capabilities.Steer == nil {
+		t.Fatalf("runtimeState must serialize capabilities.steer explicitly: %s", b)
 	}
 	return fmt.Sprintf(`{"id":"c","token":{"conversationId":%q,"attemptId":%q,"generation":%d},"text":%q}`,
 		st.Token.ConversationID, st.Token.AttemptID, st.Token.Generation, text)
@@ -145,6 +151,10 @@ func TestManagedIPCRuntimeSteerReportsNativeRefusalWithoutQueueLoss(t *testing.T
 func TestManagedIPCRuntimeSteerRefusedForHonestQueueOnlyBackend(t *testing.T) {
 	f := &steeringFake{ingressFake: &ingressFake{name: "dsh", hold: true}, steerCaps: false, ok: true}
 	c := steerFixture(t, f, "dsh")
+	stateBytes, _ := json.Marshal(requireOK(t, c.call("conversations.runtimeState", `{"id":"c"}`)))
+	if !strings.Contains(string(stateBytes), `"steer":false`) {
+		t.Fatalf("queue-only runtime must serialize capabilities.steer=false: %s", stateBytes)
+	}
 	got := c.call("conversations.runtimeSteer", steerPayload(t, c, "不该插进去"))
 	if got.T != "err" || got.Error == nil || got.Error.Code != "BAD_INPUT" {
 		t.Fatalf("non-steerable runtime accepted an IPC steer: %+v", got)

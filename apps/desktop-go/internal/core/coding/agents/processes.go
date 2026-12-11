@@ -60,10 +60,16 @@ var (
 	reDshN      = ri(`^dsh(\.exe)?$`)
 	reDshPkg    = ri(`@deepseek-ai[\\/]dsh[\\/]`)
 	reDshTok    = tok(`dsh(\.exe)?`)
-	reGrokN     = ri(`^grok(\.exe)?$`)
-	reGrokPkg   = ri(`@xai-official[\\/]grok`)
-	reGrokTok   = tok(`grok(\.exe)?`)
-	reSelfTools = ri(`^(ps|grep|rg|lsof|tasklist)(\.exe)?$`)
+	reGrokN          = ri(`^grok(\.exe)?$`)
+	reGrokPkg        = ri(`@xai-official[\\/]grok`)
+	reGrokTok        = tok(`grok(\.exe)?`)
+	reCursorN        = ri(`^cursor-agent(\.exe)?$`)
+	reCursorPath     = ri(`[\\/](?:cursor-agent|\.cursor)[\\/]`)
+	reCursorTok      = tok(`cursor-agent(\.exe)?`)
+	reCursorLocalBin = ri(`(?:^|` + ws + `)(?:~|/(?:Users|home)/[^/` + ws[1:len(ws)-1] + `]+)/\.local/bin/agent(?:` + ws + `|$)`)
+	reCursorSubcmd   = ri(`(?:^|[\\/]|` + ws + `)agent(?:\.exe)?` + ws + `+(?:acp|--resume)(?:` + ws + `|$)`)
+	reNonCursor      = ri(`[\\/]\.grok[\\/]|^/(?:System|usr/(?:bin|sbin|libexec)|Library/Apple|sbin)/`)
+	reSelfTools      = ri(`^(ps|grep|rg|lsof|tasklist)(\.exe)?$`)
 )
 
 var rules = []struct {
@@ -84,6 +90,13 @@ var rules = []struct {
 	}},
 	{"grok", func(n, c string) bool {
 		return reGrokN.MatchString(n) || reGrokPkg.MatchString(c) || reGrokTok.MatchString(c)
+	}},
+	{"cursor", func(n, c string) bool {
+		if reNonCursor.MatchString(c) {
+			return false
+		}
+		return reCursorN.MatchString(n) || reCursorPath.MatchString(c) || reCursorTok.MatchString(c) ||
+			reCursorLocalBin.MatchString(c) || reCursorSubcmd.MatchString(c)
 	}},
 }
 

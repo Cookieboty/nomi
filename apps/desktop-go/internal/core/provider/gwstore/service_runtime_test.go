@@ -119,3 +119,13 @@ func TestNomiRouteWithReasonExplainsFailures(t *testing.T) {
 		t.Fatalf("expected no usable key/url reason, got r=%+v reason=%q", r, reason)
 	}
 }
+
+func TestDisposeDoesNotFireOnChangeListeners(t *testing.T) {
+	s := newTestGateway(t, t.TempDir())
+	calls := 0
+	s.OnChange(func() { calls++ })
+	s.Dispose()
+	if calls != 0 {
+		t.Fatalf("Dispose fired OnChange %d times, want 0 (avoid shutdown main-thread tray deadlock)", calls)
+	}
+}

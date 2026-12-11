@@ -13,6 +13,7 @@ export type SettingsSection =
   | 'usage'
   | 'knowledge'
   | 'ext'
+  | 'marketplace'
   | 'connections'
   | 'privacy'
   | 'experimental'
@@ -33,10 +34,6 @@ export const SETTINGS_SECTIONS: Array<{
   label: string;
   /** 页头说明（i18n key）：设置页统一在右侧顶部渲染「标题 + 说明」 */
   intro: string;
-  /**
-   * 内容需要整页宽度（宽表格等）：不显示右侧「配置说明」栏，改为页头的「说明」按钮展开在页头下面
-   */
-  wide?: boolean;
 }> = [
   {
     id: 'general',
@@ -49,7 +46,6 @@ export const SETTINGS_SECTIONS: Array<{
     icon: SETTINGS_ICONS.studio,
     label: 'ui.chat-settings.workbench-studio',
     intro: 'ui.chat-settings.workbench-studio-intro',
-    wide: true,
   },
   {
     id: 'nomi',
@@ -68,7 +64,6 @@ export const SETTINGS_SECTIONS: Array<{
     icon: SETTINGS_ICONS.usage,
     label: 'ui.chat-settings.usage-and-analytics',
     intro: 'ui.chat-settings.token-usage-cost-and-how-each-provider-performs',
-    wide: true,
   },
   {
     id: 'computer',
@@ -87,6 +82,12 @@ export const SETTINGS_SECTIONS: Array<{
     icon: SETTINGS_ICONS.ext,
     label: 'ui.foundation.extensions-mcp',
     intro: 'ui.chat-settings.manage-mcp-servers-plugins-and-skills-to-extend',
+  },
+  {
+    id: 'marketplace',
+    icon: SETTINGS_ICONS.marketplace,
+    label: 'ui.foundation.plugin-marketplace',
+    intro: 'ui.chat-settings.plugin-marketplace-section-intro',
   },
   {
     id: 'connections',
@@ -131,7 +132,7 @@ export const SETTINGS_SECTIONS: Array<{
 export const SETTINGS_NAV_GROUPS: SettingsSection[][] = [
   ['general', 'studio', 'nomi'],
   ['ai', 'usage', 'computer'],
-  ['knowledge', 'ext', 'connections', 'privacy', 'experimental'],
+  ['knowledge', 'ext', 'marketplace', 'connections', 'privacy', 'experimental'],
   DEV ? ['about', 'debug'] : ['about'],
 ];
 
@@ -179,7 +180,7 @@ export const SECTION_TABS = {
     { id: 'schedule', label: 'ui.chat-settings.schedule' },
   ],
   computer: [
-    // 安装、权限、紧急停止、agents、视觉兜底放一页；打码、禁止的应用、隔离模式放一页；安全说明在右侧「配置说明」
+    // 安装、权限、紧急停止、agents、视觉兜底放一页；打码、禁止的应用、隔离模式放一页
     { id: 'setup', label: 'ui.chat-settings.computer-tab-setup' },
     { id: 'privacy', label: 'ui.chat-settings.computer-tab-privacy' },
   ],

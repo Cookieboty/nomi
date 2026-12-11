@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -69,13 +68,7 @@ func (a *bootstrapApp) runLifecycle() error {
 	// 窗口生命周期：桌面角色控制器先收事件；是否退出进程由 closepolicy.DecideOnUserClose 决定
 	// （closeMain=quit 时关主界面退出；关桌面角色窗口不退出，见下面的 turnOffMascot）。规则与测试在
 	// internal/shell/closepolicy：那里不碰 Wails 与 package main，能单独 go test。
-	var quitting atomic.Bool
-	quit := func() {
-		if quitting.CompareAndSwap(false, true) {
-			a.armForceQuitWatchdog()
-			a.sh.Quit()
-		}
-	}
+	quit := a.requestQuit
 	// 关掉桌面角色 = 收起她（与工具栏「关闭诺米」同一条路径：持久化 showMascot=false，
 	// 再由 OnStartupChange 销毁窗口、必要时打开主界面）。进程、手机控制服务与正在跑的 agent 都留着。
 	// 只在偏好确实还开着时写：startup.Set 每次都会触发 OnStartupChange，而那条回调会在主界面不可见时
@@ -90,7 +83,7 @@ func (a *bootstrapApp) runLifecycle() error {
 	}
 	onWindow := func(k shell.WindowKind, event string) {
 		a.mascotCtl.WindowEvent(k, event)
-		if event != "user-closed" || quitting.Load() {
+		if event != "user-closed" || a.shuttingDown.Load() {
 			return
 		}
 		if k == shell.Mascot {
@@ -134,6 +127,7 @@ func (a *bootstrapApp) runLifecycle() error {
 		// 退出：关窗之前先等对话窗口排着的会话写入落盘（最多 600ms；最近没写过的立刻返回），
 		// 再限时并发执行全部注册清理，避免在 macOS [NSApp terminate:] 直接 exit(0) 前卡死主线程或遗漏释放锁与子进程
 		OnShutdown: func() {
+			a.shuttingDown.Store(true)
 			a.armForceQuitWatchdog()
 			if !a.bundle.ConversationWrites.WaitIdle(600*time.Millisecond, 150*time.Millisecond) {
 				log.Printf("[conversations] quit before pending writes finished")
@@ -280,10 +274,16 @@ func (a *bootstrapApp) runLifecycle() error {
 	}
 	// 托盘菜单随模型（网关 / 供应商锁定）、界面语言、角色变化重建
 	if rt, ok := a.sh.(interface{ RebuildTray() }); ok {
-		a.gatewaySvc.OnChange(rt.RebuildTray)
-		a.providerSvc.OnChange(rt.RebuildTray)
-		a.bundle.OnLocaleChange = append(a.bundle.OnLocaleChange, rt.RebuildTray)
-		a.personaSvc.OnChange(func(persona.Persona) { rt.RebuildTray() })
+		rebuildTray := func() {
+			if a.shuttingDown.Load() {
+				return
+			}
+			rt.RebuildTray()
+		}
+		a.gatewaySvc.OnChange(rebuildTray)
+		a.providerSvc.OnChange(rebuildTray)
+		a.bundle.OnLocaleChange = append(a.bundle.OnLocaleChange, rebuildTray)
+		a.personaSvc.OnChange(func(persona.Persona) { rebuildTray() })
 	}
 	a.isl.SetHost(islandHost(a.sh, a.desktopSvc, a.isl))
 

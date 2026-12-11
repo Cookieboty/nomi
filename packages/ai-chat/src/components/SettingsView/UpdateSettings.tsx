@@ -12,6 +12,8 @@ import {
   subscribeShowReleaseNotesAfterUpdate,
 } from '../../services/releaseNotesPrefs';
 
+import styles from './index.module.css';
+
 type UpdateStatus =
   | 'idle'
   | 'checking'
@@ -187,7 +189,7 @@ export const UpdatePrefsModal: React.FC<{
   state: UpdateState | null;
   setState: (s: UpdateState) => void;
 }> = ({ open, onClose, state, setState }) => {
-  const [, run] = useUpdateRunner(setState);
+  const [busy, run] = useUpdateRunner(setState);
   const [showReleaseNotes, setShowReleaseNotes] = useState(getShowReleaseNotesAfterUpdate);
   useEffect(
     () =>
@@ -205,34 +207,39 @@ export const UpdatePrefsModal: React.FC<{
         title={t('ui.chat-settings.about-update-settings')}
         data-testid="updates-prefs-modal"
       >
-        {u && (
+        <div className={styles.masterWell}>
+          {u && (
+            <SettingRow
+              data-testid="updates-auto-check"
+              title={t('ui.mascot-theme.check-for-updates-on-launch-and-periodically')}
+              description={t(
+                'ui.mascot-theme.updates-come-from-github-releases-cookieboty-nomi-ai',
+              )}
+            >
+              <Switch
+                checked={state?.autoCheck ?? true}
+                disabled={busy || !state || state.status === 'unavailable'}
+                onChange={(on) => void run(() => u.setAutoCheck(on))}
+                aria-label={t('ui.mascot-theme.check-for-updates-on-launch-and-periodically')}
+              />
+            </SettingRow>
+          )}
           <SettingRow
-            data-testid="updates-auto-check"
-            title={t('ui.mascot-theme.check-for-updates-on-launch-and-periodically')}
-            description={t('ui.mascot-theme.updates-come-from-github-releases-cookieboty-nomi-ai')}
+            data-testid="updates-show-release-notes"
+            title={t('ui.mascot-theme.show-release-notes-after-update')}
+            description={t('ui.mascot-theme.show-release-notes-after-update-hint')}
           >
             <Switch
-              checked={state?.autoCheck ?? true}
-              disabled={!state || state.status === 'unavailable'}
-              onChange={(on) => void run(() => u.setAutoCheck(on))}
-              aria-label={t('ui.mascot-theme.check-for-updates-on-launch-and-periodically')}
+              checked={showReleaseNotes}
+              disabled={busy}
+              onChange={(on) => {
+                setShowReleaseNotesAfterUpdate(on);
+                setShowReleaseNotes(on);
+              }}
+              aria-label={t('ui.mascot-theme.show-release-notes-after-update')}
             />
           </SettingRow>
-        )}
-        <SettingRow
-          data-testid="updates-show-release-notes"
-          title={t('ui.mascot-theme.show-release-notes-after-update')}
-          description={t('ui.mascot-theme.show-release-notes-after-update-hint')}
-        >
-          <Switch
-            checked={showReleaseNotes}
-            onChange={(on) => {
-              setShowReleaseNotesAfterUpdate(on);
-              setShowReleaseNotes(on);
-            }}
-            aria-label={t('ui.mascot-theme.show-release-notes-after-update')}
-          />
-        </SettingRow>
+        </div>
       </Modal>
     </ModalHostContext.Provider>
   );

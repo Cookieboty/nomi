@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/rpc"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -336,5 +337,24 @@ func TestDefaultConfigLookPathIsNotLogin(t *testing.T) {
 	t.Setenv("PATH", filepath.Join(dir, "empty"))
 	if _, err := DefaultConfig(dir); err == nil {
 		t.Fatal("missing executable reported as present")
+	}
+}
+
+func TestCodexOfficialEnvInheritsShellProxy(t *testing.T) {
+	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		t.Setenv(k, "")
+	}
+	cli.SetShellProxy(map[string]string{"https_proxy": "http://127.0.0.1:7890"})
+	t.Cleanup(func() { cli.SetShellProxy(nil) })
+
+	dir := t.TempDir()
+	env := officialEnv(Config{Cwd: dir, ConfigDir: dir, Source: "official"})
+	got := map[string]string{}
+	for _, e := range env {
+		k, v, _ := strings.Cut(e, "=")
+		got[k] = v
+	}
+	if got["HTTPS_PROXY"] != "http://127.0.0.1:7890" || got["https_proxy"] != "http://127.0.0.1:7890" {
+		t.Fatalf("codexrt officialEnv missing proxy: %v / %v", got["HTTPS_PROXY"], got["https_proxy"])
 	}
 }

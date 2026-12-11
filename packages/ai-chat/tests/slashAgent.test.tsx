@@ -138,6 +138,7 @@ describe('输入框里的 /agent 补全', () => {
     expect(r.getAllByRole('menuitem').map((b) => b.dataset.testid)).toEqual([
       'slash-agent-codex',
       'slash-agent-claude',
+      'slash-agent-cursor',
     ]);
     fireEvent.click(r.getByTestId('slash-agent-claude'));
     expect(ta.value).toBe('/cli C');

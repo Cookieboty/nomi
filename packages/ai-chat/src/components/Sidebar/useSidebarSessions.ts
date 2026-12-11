@@ -18,6 +18,7 @@ import {
   type UnreadTarget,
 } from '../../services/unreadMarks';
 import { isExtAgentBackend, type ConversationBackend } from '../../types/chat';
+import { perfTrace } from '../../utils/perfTrace';
 import { startSessionPaneDrag } from '../../utils/sessionPaneDrag';
 import {
   canDropSessionOnSide,
@@ -207,16 +208,20 @@ export function useSidebarSessions({
     projectId?: string | null,
     preset?: Parameters<Tabs['create']>[2],
   ) => {
+    const trace = perfTrace('new-chat');
+    trace.mark('click');
     setNewMenu(false);
     leaveRef.current?.();
     const pid = projectId === undefined ? (chosenProject ?? null) : projectId;
     resetChosenProject(); // 菜单里选的项目只管这一次新建，不带到下一次
     try {
       if (backend === 'nomi' || isExtAgentBackend(backend)) {
-        if (tabs.available) await tabs.activate(MAIN_TAB_ID);
+        // 切主标签不挡新建：主标签大多数时候已经是当前标签，等它一次 IPC 只是多一拍
+        const activating = tabs.available ? tabs.activate(MAIN_TAB_ID) : undefined;
         // 新建是异步操作。必须等它创建并切换到新的 Nomi 会话后再刷新侧栏，
         // 否则 ensureCurrent() 可能读到旧的 CLI 镜像项并把它改写成 Nomi。
         await onNewChat({ projectId: pid });
+        trace.mark('new-chat');
         if (isExtAgentBackend(backend) && hasTransport()) {
           const id = ipc?.currentConversationId?.();
           if (id && typeof api.conversations?.runtimeSwitch === 'function') {
@@ -233,11 +238,16 @@ export function useSidebarSessions({
           }
         }
         refresh();
+        trace.mark('sidebar-refresh');
+        trace.end({ backend });
+        void activating?.catch(() => undefined);
         return;
       }
       if (!tabs.available) return;
       await tabs.create(backend, pid ?? undefined, preset);
+      trace.mark('create-tab');
       refresh();
+      trace.end({ backend });
     } catch (e) {
       onNotice?.(t('ui.cli-monitor.new-chat-failed', e instanceof Error ? e.message : String(e)));
     }

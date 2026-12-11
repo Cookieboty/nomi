@@ -51,8 +51,8 @@ func TestInstallCoversKnowledge(t *testing.T) {
 	r := contract.NewRouter()
 	n := Install(r, Services{})
 	reg := r.Registered()
-	if n != 162 || len(reg) != 162 {
-		t.Fatalf("got n=%d len=%d, want 162", n, len(reg))
+	if n != 163 || len(reg) != 163 {
+		t.Fatalf("got n=%d len=%d, want 163", n, len(reg))
 	}
 	counts := map[string]int{}
 	for name, kind := range reg {
@@ -68,7 +68,7 @@ func TestInstallCoversKnowledge(t *testing.T) {
 		}
 	}
 	core := counts["kb"] + counts["mem"] + counts["sched"] + counts["local"] + counts["hub"] + counts["ext"]
-	if core != 83 || counts["tasks"] != 31 || counts["connections"] != 6 || counts["bots"] != 23 || counts["blackboards"] != 11 || counts["connectors"] != 8 {
+	if core != 84 || counts["tasks"] != 31 || counts["connections"] != 6 || counts["bots"] != 23 || counts["blackboards"] != 11 || counts["connectors"] != 8 {
 		t.Fatalf("unexpected counts: core=%d tasks=%d connections=%d bots=%d blackboards=%d connectors=%d (%v)",
 			core, counts["tasks"], counts["connections"], counts["bots"], counts["blackboards"], counts["connectors"], counts)
 	}

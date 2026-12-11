@@ -2,7 +2,6 @@ package cli
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
@@ -34,7 +33,7 @@ func FindBinInDirs(kind string, dirs []string) string {
 		}
 		for _, name := range names {
 			p := filepath.Join(dir, name)
-			if isProbeCandidate(p, platform) {
+			if isProbeCandidate(p, platform) && !isGrokAgentCollision(kind, p) {
 				return p
 			}
 		}
@@ -43,24 +42,28 @@ func FindBinInDirs(kind string, dirs []string) string {
 }
 
 // DiscoverBuiltinExecutable 按只读元数据顺序查找内置 CLI 可执行文件（不执行 CLI）：
-// NOMI_<ID>_BIN → 应用内优先路径(PreferredBin) → PATH(exec.LookPath) → 可选回退 → RememberedDirs。
+// NOMI_<ID>_BIN → 应用内优先路径(PreferredBin) → PATH(FindOnPath) → 可选回退 → RememberedDirs。
 func DiscoverBuiltinExecutable(kind string, extraFallback func() string) string {
-	if e := EnvBin(kind); e != "" {
+	if e := EnvBin(kind); e != "" && !isGrokAgentCollision(kind, e) {
 		return e
 	}
-	if p := PreferredBin(kind); p != "" {
+	if p := PreferredBin(kind); p != "" && !isGrokAgentCollision(kind, p) {
 		return p
 	}
+	platform := usage.Platform()
+	env := usage.ProcessEnv()
 	for _, bin := range builtin.Binaries(kind) {
 		if bin == "" {
 			continue
 		}
-		if p, err := exec.LookPath(bin); err == nil {
+		if p := FindOnPath(bin, env, platform, func(cand string) bool {
+			return isExecutableFor(cand, platform) && !isGrokAgentCollision(kind, cand)
+		}); p != "" {
 			return p
 		}
 	}
 	if extraFallback != nil {
-		if p := extraFallback(); p != "" {
+		if p := extraFallback(); p != "" && !isGrokAgentCollision(kind, p) {
 			return p
 		}
 	}

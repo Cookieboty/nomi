@@ -7,7 +7,7 @@
  * - 任意账号剩余额度 ≤ 20% 时在人像按钮右上角显示低额度预警圆点；
  * - 菜单挂在 body 上（fixed）：顶栏有 overflow 裁切，原地展开会被切掉。
  */
-import { Badge, Icon, t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import {
   IconChevronDown as ChevronDown,
   IconChevronRight as ChevronRight,
@@ -15,7 +15,6 @@ import {
   IconLoader2 as LoaderCircle,
   IconLogout as LeaveIcon,
   IconRefresh as RefreshCw,
-  IconSettings as SettingsIcon,
   IconUser as UserIcon,
 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +27,7 @@ import { isCliKind } from '../../services/cliSource';
 import { USAGE_SOURCE_LABEL, usageClient, type UsageQuotaEntry } from '../../services/usageClient';
 import { localOnly } from '../../utils/cliCaps';
 import { AppIcon } from '../AppIcons';
+import { ENDPOINT_COLOR } from '../EndpointIcon';
 import type { SettingsTab } from '../SettingsView/sections';
 import {
   changePct,
@@ -74,10 +74,8 @@ function getEntryLowestWindow(e: UsageQuotaEntry): { usedPct: number; remPct: nu
 export interface UserMenuProps {
   /** 任务 / Agents / 素材库的入口行（由 useMainPages 生成，点一下自己打开对应整页） */
   nav?: React.ReactNode;
-  onSettings: () => void;
   /** 跳到「设置 → 用量与分析」的指定标签（如 'overview' / 'quota'） */
   onOpenUsage?: (tab?: SettingsTab) => void;
-  settingsActive?: boolean;
   /** 菜单开合（顶栏据此避让 / 上报） */
   onOpenChange?: (open: boolean) => void;
 }
@@ -114,18 +112,23 @@ const QuotaCompactCard: React.FC<{
       <SourceIcon source={e.id} size={14} />
       <span className={styles.quotaCardName}>{name}</span>
       {plan ? (
-        <Badge tone="neutral">{plan}</Badge>
+        <span className={styles.planPill}>{plan}</span>
       ) : showLocalBadge ? (
-        <Badge tone="neutral" data-testid={`user-menu-quota-local-${e.id}`}>
+        <span className={styles.planPill} data-testid={`user-menu-quota-local-${e.id}`}>
           {t('ui.models.runner-picker-local-label')}
-        </Badge>
+        </span>
       ) : null}
     </>
   );
 
+  const brandStyle = isCliKind(e.id)
+    ? ({ '--quota-brand': ENDPOINT_COLOR[e.id] } as React.CSSProperties)
+    : undefined;
+
   return (
     <div
       className={styles.quotaCard}
+      style={brandStyle}
       data-collapsed={collapsible && !expanded ? 'true' : undefined}
       data-testid={`user-menu-quota-${e.id}`}
     >
@@ -241,13 +244,7 @@ const QuotaCompactCard: React.FC<{
   );
 };
 
-export const UserMenu: React.FC<UserMenuProps> = ({
-  nav,
-  onSettings,
-  onOpenUsage,
-  settingsActive,
-  onOpenChange,
-}) => {
+export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChange }) => {
   const [open, setOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -468,89 +465,69 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             )}
 
             {nav}
-            {nav ? <div className={styles.divider} role="separator" /> : null}
+            {nav && hasUsage ? <div className={styles.divider} role="separator" /> : null}
 
             {hasUsage && (
-              <>
-                <div className={styles.quotaSection} data-testid="user-menu-quotas">
-                  <div className={styles.quotaSectionHead}>
-                    <span className={styles.quotaSectionTitle}>
-                      {t('ui.usage-tools.account-quotas')}
-                    </span>
-                    <span className={styles.grow} />
-                    {subEntries.length > 0 && (
-                      <button
-                        type="button"
-                        className={styles.iconActionBtn}
-                        data-keep-open="true"
-                        disabled={anyLoading}
-                        onClick={() => void refreshAll()}
-                        aria-label={t('ui.usage-tools.refresh-all-quotas')}
-                        data-testid="user-menu-quota-refresh-all"
-                      >
-                        <AppIcon
-                          icon={anyLoading ? LoaderCircle : RefreshCw}
-                          size={12}
-                          className={anyLoading ? styles.spin : undefined}
-                        />
-                      </button>
-                    )}
-                    {onOpenUsage && (
-                      <button
-                        type="button"
-                        className={styles.manageLink}
-                        onClick={() => {
-                          show(false);
-                          onOpenUsage('quota');
-                        }}
-                        data-testid="user-menu-quota-manage"
-                      >
-                        {t('ui.usage-tools.manage')}
-                      </button>
-                    )}
-                  </div>
-                  {subEntries.length > 0 ? (
-                    <div className={styles.quotaScroll}>
-                      {subEntries.map((e) => (
-                        <QuotaCompactCard
-                          key={e.id}
-                          entry={e}
-                          account={activeAccounts[e.id]}
-                          now={now}
-                          loading={quotaCards[e.id]?.phase === 'loading'}
-                          collapsible={collapsible}
-                          expanded={Boolean(expandedIds[e.id])}
-                          onToggleExpand={() => setExpandedIds((p) => ({ ...p, [e.id]: !p[e.id] }))}
-                          onRefresh={() => isQuotaTool(e.id) && void refreshTool(e.id)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <p className={styles.quotaEmpty} data-testid="user-menu-quotas-empty">
-                      {t('ui.usage-tools.no-subscription-accounts')}
-                    </p>
+              <div className={styles.quotaSection} data-testid="user-menu-quotas">
+                <div className={styles.quotaSectionHead}>
+                  <span className={styles.quotaSectionTitle}>
+                    {t('ui.usage-tools.account-quotas')}
+                  </span>
+                  <span className={styles.grow} />
+                  {subEntries.length > 0 && (
+                    <button
+                      type="button"
+                      className={styles.iconActionBtn}
+                      data-keep-open="true"
+                      disabled={anyLoading}
+                      onClick={() => void refreshAll()}
+                      aria-label={t('ui.usage-tools.refresh-all-quotas')}
+                      data-testid="user-menu-quota-refresh-all"
+                    >
+                      <AppIcon
+                        icon={anyLoading ? LoaderCircle : RefreshCw}
+                        size={12}
+                        className={anyLoading ? styles.spin : undefined}
+                      />
+                    </button>
+                  )}
+                  {onOpenUsage && (
+                    <button
+                      type="button"
+                      className={styles.manageLink}
+                      onClick={() => {
+                        show(false);
+                        onOpenUsage('quota');
+                      }}
+                      data-testid="user-menu-quota-manage"
+                    >
+                      {t('ui.usage-tools.manage')}
+                    </button>
                   )}
                 </div>
-
-                <div className={styles.divider} role="separator" />
-              </>
+                {subEntries.length > 0 ? (
+                  <div className={styles.quotaScroll}>
+                    {subEntries.map((e) => (
+                      <QuotaCompactCard
+                        key={e.id}
+                        entry={e}
+                        account={activeAccounts[e.id]}
+                        now={now}
+                        loading={quotaCards[e.id]?.phase === 'loading'}
+                        collapsible={collapsible}
+                        expanded={Boolean(expandedIds[e.id])}
+                        onToggleExpand={() => setExpandedIds((p) => ({ ...p, [e.id]: !p[e.id] }))}
+                        onRefresh={() => isQuotaTool(e.id) && void refreshTool(e.id)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className={styles.quotaEmpty} data-testid="user-menu-quotas-empty">
+                    {t('ui.usage-tools.no-subscription-accounts')}
+                  </p>
+                )}
+              </div>
             )}
-            <button
-              type="button"
-              className={styles.row}
-              onClick={() => {
-                show(false);
-                onSettings();
-              }}
-              aria-current={settingsActive ? 'page' : undefined}
-              role="menuitem"
-              data-testid="user-menu-settings"
-            >
-              <span className={styles.rowIcon}>
-                <Icon icon={SettingsIcon} size={16} />
-              </span>
-              <span className={styles.rowLabel}>{t('ui.foundation.settings')}</span>
-            </button>
           </div>,
           document.body,
         )}

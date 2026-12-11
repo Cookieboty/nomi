@@ -101,12 +101,12 @@ describe('权限模式表', () => {
     expect(fallbackMode('dsh', 'manual')).toBe('plan');
     // Codex / Grok 走长驻会话后都能逐项确认
     expect(fallbackMode('codex', 'manual')).toBe('manual');
-    // Grok 没有能自己判风险的档：「自动」映射到 acceptEdits（与 Go 侧 builtin 保持一致）
-    expect(supportedModes('grok')).toContain('auto');
+    // Grok 支持自动档，不单独提供「自动改文件」。
+    expect(supportedModes('grok')).toEqual(['plan', 'manual', 'auto', 'bypass']);
     expect(fallbackMode('grok', 'auto')).toBe('auto');
     expect(
       BUILTIN_MANIFESTS.grok.capabilities.permissionModes?.find((m) => m.mode === 'auto')?.modeId,
-    ).toBe('acceptEdits');
+    ).toBe('auto');
     // Gemini 没有「自动」档：降到自动改文件
     expect(fallbackMode('gemini', 'auto')).toBe('acceptEdits');
     expect(nextMode('claude', 'auto')).toBe('plan');

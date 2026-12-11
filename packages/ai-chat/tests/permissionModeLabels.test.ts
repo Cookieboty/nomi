@@ -17,7 +17,8 @@ describe('per-CLI permission labels', () => {
     }
   });
 
-  it('Grok acceptEdits and auto are labelled differently', () => {
-    expect(modeLabel('acceptEdits', 'grok')).not.toBe(modeLabel('auto', 'grok'));
+  it('Grok exposes only its 4 real ACP modes (plan, manual, auto, bypass)', () => {
+    expect(supportedModes('grok')).toEqual(['plan', 'manual', 'auto', 'bypass']);
+    expect(modeLabel('auto', 'grok')).toBe('自动策略');
   });
 });

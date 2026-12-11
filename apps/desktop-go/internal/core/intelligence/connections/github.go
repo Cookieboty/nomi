@@ -12,7 +12,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -227,12 +229,67 @@ func GhEnv(base []string) []string {
 // RunGh：返回 stdout 与退出码；没装 gh 时 127
 type RunGh func(ctx context.Context, args []string) (stdout []byte, code int)
 
+func resolveGhBinWith(lookPath func(string) (string, error), candidates []string) string {
+	if p, err := lookPath("gh"); err == nil && p != "" {
+		return p
+	}
+	for _, c := range candidates {
+		if c == "" {
+			continue
+		}
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			return c
+		}
+	}
+	return "gh"
+}
+
+// resolveGhBin：优先 PATH 里的 gh；桌面应用从 Finder 启动时 PATH 精简，兜底探测 macOS/Unix 常见安装路径
+func resolveGhBin() string {
+	if runtime.GOOS == "windows" {
+		return resolveGhBinWith(exec.LookPath, nil)
+	}
+	candidates := []string{"/opt/homebrew/bin/gh", "/usr/local/bin/gh"}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates,
+			filepath.Join(home, ".local", "bin", "gh"),
+			filepath.Join(home, ".nix-profile", "bin", "gh"),
+		)
+	}
+	return resolveGhBinWith(exec.LookPath, candidates)
+}
+
+func withBinDirInPath(env []string, bin string) []string {
+	if !filepath.IsAbs(bin) {
+		return env
+	}
+	dir := filepath.Dir(bin)
+	for i, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "PATH" {
+			for _, part := range filepath.SplitList(v) {
+				if part == dir {
+					return env
+				}
+			}
+			out := append([]string(nil), env...)
+			if v == "" {
+				out[i] = "PATH=" + dir
+			} else {
+				out[i] = "PATH=" + dir + string(os.PathListSeparator) + v
+			}
+			return out
+		}
+	}
+	return append(env, "PATH="+dir)
+}
+
 func DefaultRunGh(ctx context.Context, args []string) ([]byte, int) {
 	ctx, cancel := context.WithTimeout(ctx, ghTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", args...)
+	bin := resolveGhBin()
+	cmd := exec.CommandContext(ctx, bin, args...)
 	hideWindow(cmd)
-	cmd.Env = GhEnv(os.Environ())
+	cmd.Env = withBinDirInPath(GhEnv(os.Environ()), bin)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()

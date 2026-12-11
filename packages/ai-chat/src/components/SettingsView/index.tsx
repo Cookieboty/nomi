@@ -2,9 +2,8 @@
  * 统一设置页（参考 Codex app 的 Settings：左侧分区导航，右侧内容）。
  * 各分区直接复用原有面板，通过 ModalHostContext 以「内嵌」方式渲染，功能与 test id 不变。
  */
-import { Button, Icon, SettingRow, SettingsGroup, t } from '@nomi-ai/ui';
+import { Button, SettingRow, SettingsGroup, t } from '@nomi-ai/ui';
 import { ModalHostContext } from '@nomi-ai/ui';
-import { IconBulb as Lightbulb } from '@tabler/icons-react';
 import React, { Suspense, useEffect, useMemo, useState } from 'react';
 
 import { setProviderEndpoint } from '../../services/chatPrefs';
@@ -14,6 +13,7 @@ import { AppIcon } from '../AppIcons';
 import {
   ConnectionsPanel,
   ExtensionsPanel,
+  PluginMarketplaceTab,
   QualityPanel,
   UsagePanel,
   WorkbenchStudioSection,
@@ -34,7 +34,6 @@ import { MascotRendererSettings } from './MascotRendererSettings';
 import { MascotSizeSettings } from './MascotSizeSettings';
 import { NomiSection } from './NomiSection';
 import { PrivacySection } from './PrivacySection';
-import { SECTION_HELP } from './sectionHelp';
 import { SectionPage } from './SectionPage';
 import {
   DEV_SECTIONS,
@@ -93,8 +92,6 @@ export const SettingsView: React.FC<Props> = ({
   const section = normalized.section;
   const linkTab = normalized.tab;
 
-  // 宽分区（不显示右侧说明栏）的页头「说明」是否展开
-  const [helpOpen, setHelpOpen] = useState(false);
   // 有标签页的分区各自记住当前标签（离开设置页后重置）
   const [tabs, setTabs] = useState<TabState>(() =>
     linkTab && section in SECTION_TABS ? { [section]: linkTab } : {},
@@ -142,11 +139,6 @@ export const SettingsView: React.FC<Props> = ({
 
   const noop = () => undefined;
   const current = SETTINGS_SECTIONS.find((s) => s.id === section) ?? SETTINGS_SECTIONS[0]!;
-  // 右侧「配置说明」：通用 / 关于没有
-  const help =
-    section === 'general' || section === 'about' || section === 'debug'
-      ? null
-      : SECTION_HELP[section];
   const body = (() => {
     switch (section) {
       case 'general': {
@@ -272,6 +264,8 @@ export const SettingsView: React.FC<Props> = ({
         return <KnowledgeSection tab={tabOf('knowledge')} onTab={(x) => setTab('knowledge', x)} />;
       case 'ext':
         return <ExtensionsPanel isVisible onClose={noop} />;
+      case 'marketplace':
+        return <PluginMarketplaceTab onConfigureProvider={() => go('ai', 'providers')} />;
       case 'computer':
         return <ComputerSection tab={tabOf('computer')} onTab={(x) => setTab('computer', x)} />;
       case 'connections':
@@ -336,77 +330,15 @@ export const SettingsView: React.FC<Props> = ({
               </h1>
               <p className={styles.pageIntro}>{t(current.intro)}</p>
             </div>
-            {current.wide && help && (
-              <button
-                type="button"
-                className={styles.helpToggle}
-                aria-expanded={helpOpen}
-                aria-controls="settings-help-inline"
-                onClick={() => setHelpOpen((o) => !o)}
-                data-testid="settings-help-toggle"
-              >
-                <Icon icon={Lightbulb} size={14} />
-                {t('ui.chat-settings.about')}
-              </button>
-            )}
           </header>
-          {current.wide && helpOpen && help && (
-            <aside
-              id="settings-help-inline"
-              className={styles.helpInline}
-              aria-label={t('ui.chat-settings.about-these-settings')}
-              data-testid="settings-help-inline"
-            >
-              <ul className={styles.helpList}>
-                {help.map((h) => (
-                  <li key={h.title} className={styles.helpItem}>
-                    <span className={styles.helpIcon} aria-hidden="true">
-                      <Icon icon={h.icon} size={15} />
-                    </span>
-                    <span>
-                      <span className={styles.helpItemTitle}>{t(h.title)}</span>
-                      <span className={styles.helpDesc}>{t(h.desc)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </aside>
-          )}
           <div className={styles.columns}>
             <div
-              // 宽分区、或没有右侧说明栏的分区（通用、关于…）：用满内容区，不在右边空出说明栏的位置
-              className={
-                current.wide || !help ? `${styles.mainCol} ${styles.mainColWide}` : styles.mainCol
-              }
+              // 所有分区均用满内容区，不再留右侧说明栏
+              className={`${styles.mainCol} ${styles.mainColWide}`}
               data-testid="settings-main-col"
             >
               <ModalHostContext.Provider value={inline}>{body}</ModalHostContext.Provider>
             </div>
-            {help && !current.wide && (
-              <aside
-                className={styles.help}
-                aria-label={t('ui.chat-settings.about-these-settings')}
-                data-testid="settings-help"
-              >
-                <h2 className={styles.helpTitle}>
-                  <Icon icon={Lightbulb} size={16} />
-                  {t('ui.chat-settings.about-these-settings')}
-                </h2>
-                <ul className={styles.helpList}>
-                  {help.map((h) => (
-                    <li key={h.title} className={styles.helpItem}>
-                      <span className={styles.helpIcon} aria-hidden="true">
-                        <Icon icon={h.icon} size={15} />
-                      </span>
-                      <span>
-                        <span className={styles.helpItemTitle}>{t(h.title)}</span>
-                        <span className={styles.helpDesc}>{t(h.desc)}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </aside>
-            )}
           </div>
         </div>
       </main>

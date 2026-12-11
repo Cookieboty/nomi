@@ -23,8 +23,9 @@ func (taskRuntimeTestLog) Warn(string, ...any) {}
 
 type taskHarnessTestPorts struct{}
 
-func (taskHarnessTestPorts) PickDirectory(string, bool, string) *string { return nil }
-func (taskHarnessTestPorts) AnyFocused() bool                           { return false }
+func (taskHarnessTestPorts) PickDirectory(string, bool, string) *string   { return nil }
+func (taskHarnessTestPorts) PickDirectories(string, bool, string) []string { return nil }
+func (taskHarnessTestPorts) AnyFocused() bool                              { return false }
 
 func TestTaskCLIPlanLifecycle(t *testing.T) {
 	for _, action := range []string{"inbox-approve", "pane-approve", "pane-deny", "cancel", "close", "followup-cancel"} {
