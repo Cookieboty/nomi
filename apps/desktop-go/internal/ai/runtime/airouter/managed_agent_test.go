@@ -1049,3 +1049,106 @@ func TestManagedAgentLeavesUnresolvableFallbackUnused(t *testing.T) {
 		t.Fatalf("prepared = %d (no fallback retry expected)", len(prepared))
 	}
 }
+
+func TestManagedAgentFallbackUsesCleanMessagesAndSkipsWhenCanceled(t *testing.T) {
+	// 1) 模拟 PrepareChat 向 messages 原地追加系统提示；验证 fallback attempt 拿到的是干净副本（不会重复注入）
+	prov := &agentStubProvider{}
+	var seenMsgCounts []int
+	prov.onRun = func(_ context.Context, r *blm.ChatRequest, emit func(blm.ChatChunk)) error {
+		seenMsgCounts = append(seenMsgCounts, len(r.Messages))
+		if r.Model == "primary-model" {
+			return errors.New("primary error")
+		}
+		emit(blm.ChatChunk{Type: "delta", Content: "ok"})
+		return nil
+	}
+	h := New(Options{
+		Chat: facade.NewChat(facade.Deps{
+			LLM:  func() facade.Registry { return stubLLMRegistry{prov} },
+			Emit: func(string, *u.Obj) {},
+		}),
+		ManagedConfig: func(string) ManagedAPIConfig {
+			return ManagedAPIConfig{Model: "session-model", PermissionMode: "deny"}
+		},
+		PrepareChat: func(options map[string]any, _ string, _ <-chan struct{}) error {
+			msgs, _ := options["messages"].([]any)
+			options["messages"] = append([]any{map[string]any{"role": "system", "content": "INJECTED"}}, msgs...)
+			return nil
+		},
+	})
+	target, err := h.ManagedAgentTarget("c-clean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	target.Runtime.Start(context.Background(), cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c-clean", AttemptID: "att-clean", Generation: 1},
+		NativeSessionID: "api-clean",
+		Plan:            cr.Plan{ID: "p-clean", Payload: "hello"},
+		ModelOverride: cr.ModelOverride{
+			ProviderID:         "openai",
+			ModelID:            "primary-model",
+			FallbackProviderID: "anthropic",
+			FallbackModelID:    "fallback-model",
+		},
+	}, func(e cr.Event) error {
+		if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+			close(done)
+		}
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out")
+	}
+	if len(seenMsgCounts) != 2 || seenMsgCounts[0] != 2 || seenMsgCounts[1] != 2 {
+		t.Fatalf("expected clean 2-msg snapshot on both attempts (no duplicated system prompt), got %v", seenMsgCounts)
+	}
+
+	// 2) 当 ctx 已被取消时，禁止触发 fallback
+	provCancel := &agentStubProvider{}
+	var cancelModels []string
+	provCancel.onRun = func(runCtx context.Context, r *blm.ChatRequest, _ func(blm.ChatChunk)) error {
+		cancelModels = append(cancelModels, r.Model)
+		return runCtx.Err()
+	}
+	hCancel := New(Options{
+		Chat: facade.NewChat(facade.Deps{LLM: func() facade.Registry { return stubLLMRegistry{provCancel} }}),
+		ManagedConfig: func(string) ManagedAPIConfig {
+			return ManagedAPIConfig{Model: "session-model", PermissionMode: "deny"}
+		},
+		PrepareChat: func(map[string]any, string, <-chan struct{}) error { return nil },
+	})
+	tCancel, err := hCancel.ManagedAgentTarget("c-canceled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceledCtx, cancelFn := context.WithCancel(context.Background())
+	cancelFn()
+	doneCancel := make(chan struct{})
+	tCancel.Runtime.Start(canceledCtx, cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c-canceled", AttemptID: "att-canceled", Generation: 1},
+		NativeSessionID: "api-canceled",
+		Plan:            cr.Plan{ID: "p-canceled", Payload: "hello"},
+		ModelOverride: cr.ModelOverride{
+			ProviderID:         "openai",
+			ModelID:            "primary-model",
+			FallbackProviderID: "anthropic",
+			FallbackModelID:    "fallback-model",
+		},
+	}, func(e cr.Event) error {
+		if e.Kind == cr.EventCompleted || e.Kind == cr.EventFailed {
+			close(doneCancel)
+		}
+		return nil
+	})
+	select {
+	case <-doneCancel:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for canceled attempt")
+	}
+	if len(cancelModels) != 0 {
+		t.Fatalf("expected canceled request not to run or fallback, got models=%v", cancelModels)
+	}
+}

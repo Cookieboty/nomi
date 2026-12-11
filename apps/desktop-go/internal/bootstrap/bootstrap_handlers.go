@@ -187,6 +187,7 @@ func (a *bootstrapApp) initHandlers() {
 	if a.bundle.ExtAgents != nil {
 		extReg := extrt.NewRegistrar(
 			a.bundle.ConversationRuntime,
+			a.userData,
 			func(id string) (string, error) { return mainchathost.ProjectCwd(a.bundle.Conversations, projs, id) },
 			a.desktopSvc.Broker.CheckCliWorkspace,
 			a.bundle.ExtAgents.BuildLaunchSpec,

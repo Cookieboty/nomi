@@ -59,9 +59,10 @@ type ProbeResult struct {
 
 // LaunchSpec represents an executable invocation derived safely without shell expansion.
 type LaunchSpec struct {
-	Command string   `json:"command"`
-	Args    []string `json:"args"`
-	Env     []string `json:"env,omitempty"`
+	Command  string   `json:"command"`
+	Args     []string `json:"args"`
+	Env      []string `json:"env,omitempty"`
+	UseStdin bool     `json:"useStdin,omitempty"`
 }
 
 // NormalizeID normalizes and validates a driver ID.

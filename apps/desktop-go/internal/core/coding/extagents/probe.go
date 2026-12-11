@@ -2,10 +2,17 @@ package extagents
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	gatewaynet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // Probe checks availability of a CLI executable or HTTP endpoint for the given driver.
@@ -39,10 +46,10 @@ func probeCLI(ctx context.Context, d ExternalAgentDriver, start time.Time) Probe
 		ID:       d.ID,
 		Protocol: d.Protocol,
 	}
-	resolved, err := exec.LookPath(d.Command)
-	if err != nil {
+	resolved := cli.ResolveExecutable(d.Command, cli.WithCliPath(nil), "")
+	if resolved == "" {
 		res.LatencyMs = time.Since(start).Milliseconds()
-		res.Error = err.Error()
+		res.Error = "executable not found on PATH"
 		return res
 	}
 	res.Available = true
@@ -69,13 +76,14 @@ func probeHTTP(ctx context.Context, d ExternalAgentDriver, start time.Time) Prob
 		ID:       d.ID,
 		Protocol: d.Protocol,
 	}
-	if IsLoopbackHost(d.Endpoint) && !d.AllowLoopback {
+	client, targetURL, err := NewGuardedHTTPClient(ctx, d.Endpoint, d.Source, d.AllowLoopback, 5*time.Second)
+	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
-		res.Error = ErrLoopbackBlocked.Error()
+		res.Error = err.Error()
 		return res
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.Endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
 		res.Error = err.Error()
@@ -87,7 +95,6 @@ func probeHTTP(ctx context.Context, d ExternalAgentDriver, start time.Time) Prob
 		}
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
@@ -101,3 +108,73 @@ func probeHTTP(ctx context.Context, d ExternalAgentDriver, start time.Time) Prob
 	res.LatencyMs = time.Since(start).Milliseconds()
 	return res
 }
+
+// NewGuardedHTTPClient builds an HTTP client that resolves and pins upstream IPs via gateway/net
+// and disables HTTP redirects. Loopback access is permitted only for user-defined drivers.
+func NewGuardedHTTPClient(
+	ctx context.Context,
+	rawEndpoint string,
+	source string,
+	allowLoopback bool,
+	timeout time.Duration,
+) (*http.Client, string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(rawEndpoint))
+	if err != nil || parsed.Hostname() == "" {
+		return nil, "", ErrInvalidDriver
+	}
+	isUser := source == "user" || source == ""
+	allowLB := isUser && allowLoopback
+	guard := gatewaynet.GuardOpts{}
+	if IsLoopbackHost(rawEndpoint) {
+		if !allowLB {
+			return nil, "", ErrLoopbackBlocked
+		}
+		guard.AllowedPrivateHosts = []string{gatewaynet.HostPort(parsed)}
+	}
+	u, addrs, err := gatewaynet.ResolveUpstreamAddresses(ctx, rawEndpoint, guard)
+	if err != nil {
+		if IsLoopbackHost(rawEndpoint) {
+			return nil, "", ErrLoopbackBlocked
+		}
+		return nil, "", err
+	}
+	var mu sync.Mutex
+	pinned := map[string][]gatewaynet.LookupAddress{
+		gatewaynet.HostPort(u): addrs,
+	}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
+		key := strings.ToLower(addr)
+		_, port, splitErr := net.SplitHostPort(addr)
+		if splitErr != nil {
+			return nil, splitErr
+		}
+		mu.Lock()
+		list := pinned[key]
+		mu.Unlock()
+		if len(list) == 0 {
+			return nil, ErrLoopbackBlocked
+		}
+		var lastErr error
+		for _, a := range list {
+			conn, dialErr := dialer.DialContext(dctx, network, net.JoinHostPort(a.Address, port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			lastErr = dialErr
+		}
+		return nil, lastErr
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return ErrLoopbackBlocked
+		},
+	}, u.String(), nil
+}
+
+// Unused import guard for jsutil (referenced via cli.WithCliPath signature if needed).
+var _ *util.Obj

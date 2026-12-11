@@ -60,14 +60,14 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 		t.Fatalf("expected available loopback endpoint, got %+v", probeOK)
 	}
 
-	// CLI launch spec safely injects arguments and scrubs secret env vars.
+	// CLI launch spec safely injects arguments only after `--` and scrubs secret env vars.
 	cliDriver, err := svc.Save(ExternalAgentDriver{
 		ID:       "echo-cli",
 		Name:     "Echo CLI",
 		Enabled:  true,
 		Protocol: ProtocolExec,
 		Command:  "go",
-		Args:     []string{"run", "--prompt", "{{prompt}}", "--cwd", "{{cwd}}"},
+		Args:     []string{"run", "--cwd", "{{cwd}}", "--", "--prompt", "{{prompt}}"},
 		Env:      map[string]string{"CUSTOM_DRIVER_MODE": "sandbox"},
 	})
 	if err != nil {
@@ -77,8 +77,8 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildLaunchSpec failed: %v", err)
 	}
-	if len(spec.Args) != 5 || spec.Args[2] != "hello $(whoami)" || spec.Args[4] != `d:\repo` {
-		t.Fatalf("unexpected expanded args: %+v", spec.Args)
+	if len(spec.Args) != 6 || spec.Args[2] != `d:\repo` || spec.Args[5] != "hello $(whoami)" || spec.UseStdin {
+		t.Fatalf("unexpected expanded args: %+v", spec)
 	}
 	envJoined := strings.Join(spec.Env, "\n")
 	if strings.Contains(envJoined, "OPENAI_API_KEY") {
@@ -88,8 +88,48 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 		t.Fatal("driver env override missing from LaunchSpec.Env")
 	}
 
-	// Plugin-managed driver cannot be deleted directly.
+	// {{prompt}} before `--` must be rejected; driver without {{prompt}} uses stdin.
+	badPromptDrv, err := svc.Save(ExternalAgentDriver{
+		ID:       "bad-prompt-pos",
+		Name:     "Bad Prompt",
+		Enabled:  true,
+		Protocol: ProtocolExec,
+		Command:  "go",
+		Args:     []string{"--prompt", "{{prompt}}"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BuildLaunchSpec(badPromptDrv.ID, "hi", "/tmp"); err == nil {
+		t.Fatal("expected error when {{prompt}} appears without '--'")
+	}
+	stdinDrv, err := svc.Save(ExternalAgentDriver{
+		ID:       "stdin-cli",
+		Name:     "Stdin CLI",
+		Enabled:  true,
+		Protocol: ProtocolExec,
+		Command:  "go",
+		Args:     []string{"version"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdinSpec, err := svc.BuildLaunchSpec(stdinDrv.ID, "hello stdin", "/tmp")
+	if err != nil || !stdinSpec.UseStdin {
+		t.Fatalf("expected UseStdin=true when {{prompt}} is omitted: spec=%+v err=%v", stdinSpec, err)
+	}
+
+	// Plugin-managed driver cannot bypass AllowLoopback even when set to true.
 	svc.SetPluginDrivers([]ExternalAgentDriver{
+		{
+			ID:            "plugin-http-lb",
+			Name:          "Plugin HTTP LB",
+			Source:        "plugin:acme.http",
+			Enabled:       true,
+			Protocol:      ProtocolHTTPOpenAI,
+			Endpoint:      srv.URL,
+			AllowLoopback: true,
+		},
 		{
 			ID:       "plugin-acp",
 			Name:     "Plugin ACP",
@@ -99,6 +139,10 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 			Command:  "acme-acp",
 		},
 	})
+	probePluginLB := svc.Probe(context.Background(), "plugin-http-lb")
+	if probePluginLB.Available || !strings.Contains(probePluginLB.Error, ErrLoopbackBlocked.Error()) {
+		t.Fatalf("expected plugin-managed loopback blocked even if AllowLoopback=true, got %+v", probePluginLB)
+	}
 	if err := svc.Delete("plugin-acp"); !errors.Is(err, ErrPluginManaged) {
 		t.Fatalf("expected ErrPluginManaged, got %v", err)
 	}

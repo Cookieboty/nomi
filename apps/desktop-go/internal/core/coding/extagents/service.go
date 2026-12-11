@@ -3,14 +3,18 @@ package extagents
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 )
 
 var (
@@ -229,8 +233,10 @@ func (s *Service) SetPluginDrivers(drivers []ExternalAgentDriver) {
 	}
 }
 
-// BuildLaunchSpec safely expands {{prompt}} and {{cwd}} in argv without shell interpolation,
-// and strips secret host environment variables before applying driver Env overrides.
+const maxPromptArgBytes = 32 * 1024
+
+// BuildLaunchSpec safely expands {{cwd}} (and {{prompt}} only after a `--` separator
+// within length bounds) without shell interpolation, injects login-shell PATH, and strips secrets.
 func (s *Service) BuildLaunchSpec(id, prompt, cwd string) (LaunchSpec, error) {
 	d, ok := s.Get(id)
 	if !ok {
@@ -239,21 +245,52 @@ func (s *Service) BuildLaunchSpec(id, prompt, cwd string) (LaunchSpec, error) {
 	if IsHTTPProtocol(d.Protocol) {
 		return LaunchSpec{}, ErrInvalidDriver
 	}
+	// Windows 下拒绝直接执行 .bat/.cmd 批处理，防止经 cmd.exe 二次解析注入
+	if runtime.GOOS == "windows" {
+		lowerCmd := strings.ToLower(strings.TrimSpace(d.Command))
+		if strings.HasSuffix(lowerCmd, ".bat") || strings.HasSuffix(lowerCmd, ".cmd") {
+			return LaunchSpec{}, fmt.Errorf("%w: batch files (.bat/.cmd) are not allowed", ErrInvalidDriver)
+		}
+	}
+	usesPromptPlaceholder := false
+	seenDoubleDash := false
 	args := make([]string, len(d.Args))
 	for i, arg := range d.Args {
+		if arg == "--" {
+			seenDoubleDash = true
+		}
+		if strings.Contains(arg, "{{prompt}}") {
+			if !seenDoubleDash {
+				return LaunchSpec{}, fmt.Errorf("%w: {{prompt}} argument placeholder must appear after '--'", ErrInvalidDriver)
+			}
+			if len(prompt) > maxPromptArgBytes {
+				return LaunchSpec{}, fmt.Errorf("%w: prompt exceeds %d byte arg limit", ErrInvalidDriver, maxPromptArgBytes)
+			}
+			usesPromptPlaceholder = true
+		}
 		replaced := strings.ReplaceAll(arg, "{{prompt}}", prompt)
 		replaced = strings.ReplaceAll(replaced, "{{cwd}}", cwd)
 		args[i] = replaced
 	}
+	baseEnvObj := cli.WithCliPath(usage.ProcessEnv())
+	if scrubbed, _ := cli.ScrubSecretEnv(baseEnvObj, nil); scrubbed != nil {
+		baseEnvObj = scrubbed
+	}
+	baseEnv := filterSecretHostEnv(usage.EnvSlice(baseEnvObj))
+	resolvedCmd := cli.ResolveExecutable(d.Command, baseEnvObj, "")
+	if resolvedCmd == "" {
+		resolvedCmd = d.Command
+	}
 	return LaunchSpec{
-		Command: d.Command,
-		Args:    args,
-		Env:     buildScrubbedEnv(os.Environ(), d.Env),
+		Command:  resolvedCmd,
+		Args:     args,
+		Env:      mergeDriverEnv(baseEnv, d.Env),
+		UseStdin: !usesPromptPlaceholder,
 	}, nil
 }
 
-func buildScrubbedEnv(base []string, extra map[string]string) []string {
-	out := make([]string, 0, len(base)+len(extra))
+func filterSecretHostEnv(base []string) []string {
+	out := make([]string, 0, len(base))
 	for _, entry := range base {
 		k, _, ok := strings.Cut(entry, "=")
 		if !ok || isSecretEnvKey(k) {
@@ -261,6 +298,12 @@ func buildScrubbedEnv(base []string, extra map[string]string) []string {
 		}
 		out = append(out, entry)
 	}
+	return out
+}
+
+func mergeDriverEnv(base []string, extra map[string]string) []string {
+	out := make([]string, 0, len(base)+len(extra))
+	out = append(out, base...)
 	keys := make([]string, 0, len(extra))
 	for k := range extra {
 		keys = append(keys, k)
@@ -268,12 +311,25 @@ func buildScrubbedEnv(base []string, extra map[string]string) []string {
 	sort.Strings(keys)
 	for _, k := range keys {
 		trimmed := strings.TrimSpace(k)
-		if trimmed == "" || strings.Contains(trimmed, "=") {
+		if trimmed == "" || strings.Contains(trimmed, "=") || isSecretEnvKey(trimmed) {
 			continue
 		}
 		out = append(out, trimmed+"="+extra[k])
 	}
 	return out
+}
+
+// Unused buildScrubbedEnv alias preserved for compatibility.
+func buildScrubbedEnv(base []string, extra map[string]string) []string {
+	filtered := make([]string, 0, len(base))
+	for _, entry := range base {
+		k, _, ok := strings.Cut(entry, "=")
+		if !ok || isSecretEnvKey(k) {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return mergeDriverEnv(filtered, extra)
 }
 
 func isSecretEnvKey(key string) bool {

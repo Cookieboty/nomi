@@ -1,6 +1,9 @@
 package extrt
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +17,11 @@ import (
 
 var errExtNoProject = errors.New("external agent requires an existing selected project; no implicit home-directory access")
 
+type registeredEntry struct {
+	fp      string
+	release func()
+}
+
 // Registrar keeps managed mainchat factories aligned with enabled external drivers.
 type Registrar struct {
 	mu       sync.Mutex
@@ -21,24 +29,65 @@ type Registrar struct {
 	cwd      func(convID string) (string, error)
 	checkCwd CheckWorkspaceFn
 	launch   func(id, prompt, cwd string) (extagents.LaunchSpec, error)
-	home     string
-	active   map[string]string // backendID -> protocol
+	userData string
+	active   map[string]registeredEntry
 }
 
 // NewRegistrar binds external drivers into a managed registry.
-func NewRegistrar(r *mainchat.Registry, cwd func(string) (string, error), check CheckWorkspaceFn, launch func(string, string, string) (extagents.LaunchSpec, error)) *Registrar {
-	home, _ := os.UserHomeDir()
+// Base config directory for ACP external agents is <userData>/ext-agents/<driverId> (created lazily on use).
+func NewRegistrar(
+	r *mainchat.Registry,
+	userData string,
+	cwd func(string) (string, error),
+	check CheckWorkspaceFn,
+	launch func(string, string, string) (extagents.LaunchSpec, error),
+) *Registrar {
+	base := strings.TrimSpace(userData)
+	if base == "" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			base = filepath.Join(home, ".nomi-ext-data")
+		} else {
+			base = os.TempDir()
+		}
+	}
 	return &Registrar{
 		registry: r,
 		cwd:      cwd,
 		checkCwd: check,
 		launch:   launch,
-		home:     home,
-		active:   map[string]string{},
+		userData: base,
+		active:   map[string]registeredEntry{},
 	}
 }
 
-// Sync replaces registered external backends with the current enabled driver set.
+func driverFingerprint(d extagents.ExternalAgentDriver) string {
+	raw, _ := json.Marshal(struct {
+		Protocol      string
+		Command       string
+		Args          []string
+		Endpoint      string
+		Headers       map[string]string
+		Env           map[string]string
+		AllowLoopback bool
+		TimeoutMs     int
+		Source        string
+	}{
+		Protocol:      d.Protocol,
+		Command:       d.Command,
+		Args:          d.Args,
+		Endpoint:      d.Endpoint,
+		Headers:       d.Headers,
+		Env:           d.Env,
+		AllowLoopback: d.AllowLoopback,
+		TimeoutMs:     d.TimeoutMs,
+		Source:        d.Source,
+	})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// Sync reconciles registered external backends with the current enabled driver set,
+// skipping unchanged drivers and tearing down replaced or removed factories outside registry locks.
 func (reg *Registrar) Sync(drivers []extagents.ExternalAgentDriver) {
 	if reg == nil || reg.registry == nil {
 		return
@@ -57,42 +106,52 @@ func (reg *Registrar) Sync(drivers []extagents.ExternalAgentDriver) {
 
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
-	for backend := range reg.active {
+	for backend, prev := range reg.active {
 		if _, ok := wanted[backend]; !ok {
 			reg.registry.Unregister(backend)
+			if prev.release != nil {
+				prev.release()
+			}
 			delete(reg.active, backend)
 		}
 	}
 	for backend, d := range wanted {
-		if prev, ok := reg.active[backend]; ok && prev == d.Protocol {
-			// Re-register to pick up command/endpoint changes.
+		fp := driverFingerprint(d)
+		if prev, ok := reg.active[backend]; ok {
+			if prev.fp == fp {
+				continue
+			}
+			reg.registry.Unregister(backend)
+			if prev.release != nil {
+				prev.release()
+			}
+			delete(reg.active, backend)
 		}
-		if err := reg.registerLocked(backend, d); err == nil {
-			reg.active[backend] = d.Protocol
+		if entry, ok := reg.registerLocked(backend, d, fp); ok {
+			reg.active[backend] = entry
 		}
 	}
 }
 
-func (reg *Registrar) registerLocked(backend string, d extagents.ExternalAgentDriver) error {
+func (reg *Registrar) registerLocked(backend string, d extagents.ExternalAgentDriver, fp string) (registeredEntry, bool) {
 	switch d.Protocol {
 	case extagents.ProtocolACP:
-		return reg.registerACP(backend, d)
+		return reg.registerACP(backend, d, fp)
 	case extagents.ProtocolExec, extagents.ProtocolHTTPOpenAI, extagents.ProtocolHTTPSSE, extagents.ProtocolStreamJSON:
 		f := NewFactory(d, reg.cwd, reg.checkCwd, reg.launch)
 		reg.registry.RegisterOwned(backend, f.Target, func(string) {})
-		return nil
+		return registeredEntry{fp: fp}, true
 	default:
-		return nil
+		return registeredEntry{}, false
 	}
 }
 
-func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDriver) error {
+func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDriver, fp string) (registeredEntry, bool) {
 	exe := AbsExecutable(d.Command)
 	if exe == "" {
-		return nil
+		return registeredEntry{}, false
 	}
-	cfgDir := filepath.Join(reg.home, ".nomi-ext", d.ID)
-	_ = os.MkdirAll(cfgDir, 0o700)
+	cfgDir := filepath.Join(reg.userData, "ext-agents", d.ID)
 	args := append([]string(nil), d.Args...)
 	factory := acprt.New(backend, func(convID string) (acprt.Config, error) {
 		cwd := ""
@@ -111,6 +170,10 @@ func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDrive
 				return acprt.Config{}, errors.New(reason)
 			}
 		}
+		// Lazy creation only when an ACP session is actually started.
+		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+			return acprt.Config{}, err
+		}
 		env := map[string]string{}
 		for k, v := range d.Env {
 			env[k] = v
@@ -127,7 +190,7 @@ func (reg *Registrar) registerACP(backend string, d extagents.ExternalAgentDrive
 		}, nil
 	})
 	reg.registry.RegisterOwned(backend, factory.Target, factory.Release)
-	return nil
+	return registeredEntry{fp: fp, release: factory.ReleaseAll}, true
 }
 
 // Choice builds a runtime choice for an enabled external driver.
@@ -151,8 +214,8 @@ func Choice(d extagents.ExternalAgentDriver, hasProject bool) mainchat.RuntimeCh
 			c.Status, c.Detail = "no-project", "Attach a project folder before chatting through this external agent"
 			return c
 		}
-		if strings.TrimSpace(d.Command) == "" {
-			c.Status, c.Detail = "missing-executable", "External agent command is empty"
+		if AbsExecutable(d.Command) == "" {
+			c.Status, c.Detail = "missing-executable", "External agent executable not found on PATH"
 			c.Available = false
 			return c
 		}

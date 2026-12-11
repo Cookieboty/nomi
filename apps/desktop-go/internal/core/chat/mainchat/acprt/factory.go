@@ -333,7 +333,12 @@ func identityFor(cfg Config, bin, dir os.FileInfo) cr.NativeIdentity {
 }
 
 // Release tears down all cached native ACP runtimes owned by one conversation.
+// When id is empty, ReleaseAll is invoked to tear down every cached runtime for this factory.
 func (f *Factory) Release(id string) {
+	if id == "" {
+		f.ReleaseAll()
+		return
+	}
 	f.mu.Lock()
 	runtimes := f.instances[id]
 	delete(f.instances, id)
@@ -342,6 +347,22 @@ func (f *Factory) Release(id string) {
 		r.close()
 		if r.config.OnRelease != nil {
 			r.config.OnRelease()
+		}
+	}
+}
+
+// ReleaseAll tears down every cached ACP runtime across all conversations.
+func (f *Factory) ReleaseAll() {
+	f.mu.Lock()
+	all := f.instances
+	f.instances = map[string]map[string]*Runtime{}
+	f.mu.Unlock()
+	for _, runtimes := range all {
+		for _, r := range runtimes {
+			r.close()
+			if r.config.OnRelease != nil {
+				r.config.OnRelease()
+			}
 		}
 	}
 }

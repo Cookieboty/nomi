@@ -32,12 +32,26 @@ func (r *Registry) RegisterOwned(name string, f Factory, release func(string)) {
 	}
 }
 
-// Unregister removes a dynamically registered backend factory.
+// Unregister removes a dynamically registered backend factory and invokes its release hook outside locks.
 func (r *Registry) Unregister(name string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	rel := r.releases[name]
 	delete(r.factories, name)
 	delete(r.releases, name)
+	var convIDs []string
+	if rel != nil {
+		for id := range r.actors {
+			convIDs = append(convIDs, id)
+		}
+	}
+	r.mu.Unlock()
+	if rel != nil {
+		for _, id := range convIDs {
+			rel(id)
+		}
+		// Sentinel "" lets factories with ReleaseAll-style hooks know the whole backend was unregistered.
+		rel("")
+	}
 }
 
 type RuntimeAccountOption struct {

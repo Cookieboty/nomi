@@ -3,6 +3,7 @@
 package extrt
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -18,11 +19,60 @@ import (
 	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"github.com/google/uuid"
 )
 
-const backendPrefix = "ext."
+const (
+	backendPrefix       = "ext."
+	maxExecOutputBytes  = 2 << 20   // 2 MiB
+	maxSSEResponseBytes = 4 << 20   // 4 MiB
+	maxSSELineBytes     = 256 << 10 // 256 KiB
+)
+
+type limitedBuffer struct {
+	buf       bytes.Buffer
+	limit     int
+	truncated bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if b.limit <= 0 {
+		return len(p), nil
+	}
+	rem := b.limit - b.buf.Len()
+	if rem > 0 {
+		if len(p) <= rem {
+			_, _ = b.buf.Write(p)
+		} else {
+			_, _ = b.buf.Write(p[:rem])
+			b.truncated = true
+		}
+	} else {
+		b.truncated = true
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string { return b.buf.String() }
+
+type osTreeChild struct{ proc *os.Process }
+
+func (c osTreeChild) PID() int {
+	if c.proc == nil {
+		return 0
+	}
+	return c.proc.Pid
+}
+
+func (c osTreeChild) Kill(_ string) bool {
+	if c.proc == nil {
+		return false
+	}
+	return c.proc.Kill() == nil
+}
 
 // BackendID returns the managed-runtime backend id for a driver.
 func BackendID(driverID string) string {
@@ -103,10 +153,10 @@ func (f *Factory) Target(convID string) (cr.Target, error) {
 }
 
 type runtime struct {
-	f      *Factory
-	convID string
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	f       *Factory
+	convID  string
+	mu      sync.Mutex
+	cancels map[string]context.CancelFunc
 }
 
 func (r *runtime) Capabilities() cr.Capabilities {
@@ -127,9 +177,25 @@ func (r *runtime) Recover(context.Context, cr.RecoveryRequest) cr.RecoveryResult
 
 func (r *runtime) Approve(context.Context, cr.ApprovalDecision) error { return nil }
 
-func (r *runtime) Cancel(_ context.Context, _ cr.AttemptToken) cr.CancelResult {
+func cancelKey(tok cr.AttemptToken, fallback string) string {
+	if strings.TrimSpace(tok.AttemptID) != "" {
+		return tok.ConversationID + ":" + tok.AttemptID
+	}
+	if strings.TrimSpace(tok.ConversationID) != "" {
+		return tok.ConversationID
+	}
+	return fallback
+}
+
+func (r *runtime) Cancel(_ context.Context, tok cr.AttemptToken) cr.CancelResult {
+	key := cancelKey(tok, r.convID)
 	r.mu.Lock()
-	cancel := r.cancel
+	cancel := r.cancels[key]
+	delete(r.cancels, key)
+	if cancel == nil && key != r.convID {
+		cancel = r.cancels[r.convID]
+		delete(r.cancels, r.convID)
+	}
 	r.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -139,12 +205,21 @@ func (r *runtime) Cancel(_ context.Context, _ cr.AttemptToken) cr.CancelResult {
 
 func (r *runtime) Start(ctx context.Context, req cr.RuntimeRequest, accept func(cr.Event) error) cr.SubmitResult {
 	operation, cancel := context.WithCancel(ctx)
+	key := cancelKey(req.Token, r.convID)
 	r.mu.Lock()
-	r.cancel = cancel
+	if r.cancels == nil {
+		r.cancels = map[string]context.CancelFunc{}
+	}
+	r.cancels[key] = cancel
 	r.mu.Unlock()
 
 	go func() {
-		defer cancel()
+		defer func() {
+			r.mu.Lock()
+			delete(r.cancels, key)
+			r.mu.Unlock()
+			cancel()
+		}()
 		event := func(kind cr.EventKind) cr.Event {
 			return cr.Event{Token: req.Token, NativeSessionID: req.NativeSessionID, Kind: kind}
 		}
@@ -218,13 +293,53 @@ func (r *runtime) runExec(ctx context.Context, prompt string, emit func(string))
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, spec.Command, spec.Args...)
-	cmd.Dir = cwd
-	cmd.Env = spec.Env
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+
+	timeout := time.Duration(r.f.driver.TimeoutMs) * time.Millisecond
+	if timeout <= 0 || timeout > time.Duration(extagents.MaxTimeoutMs)*time.Millisecond {
+		timeout = 5 * time.Minute
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	stdout := &limitedBuffer{limit: maxExecOutputBytes}
+	stderr := &limitedBuffer{limit: maxExecOutputBytes}
+
+	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI})
+	defer func() { _ = box.Close() }()
+
+	runCmd, err := box.StartFactory(func() (*exec.Cmd, error) {
+		stdout.buf.Reset()
+		stderr.buf.Reset()
+		cmd := exec.CommandContext(runCtx, spec.Command, spec.Args...)
+		cmd.WaitDelay = 2 * time.Second
+		cmd.Dir = cwd
+		cmd.Env = spec.Env
+		if spec.UseStdin {
+			cmd.Stdin = strings.NewReader(prompt)
+		}
+		cmd.Stdout = stdout
+		cmd.Stderr = stderr
+		return cmd, nil
+	})
+	if err != nil {
+		return fmt.Errorf("external exec agent failed to start: %w", err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-runCtx.Done():
+			if runCmd != nil && runCmd.Process != nil {
+				cli.KillProcessTree(osTreeChild{proc: runCmd.Process})
+			}
+			_ = box.Terminate()
+		case <-done:
+		}
+	}()
+
+	err = box.Wait()
+	close(done)
+	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
@@ -244,15 +359,17 @@ func (r *runtime) runExec(ctx context.Context, prompt string, emit func(string))
 
 func (r *runtime) runHTTP(ctx context.Context, prompt string, emit func(string)) error {
 	d := r.f.driver
-	if extagents.IsLoopbackHost(d.Endpoint) && !d.AllowLoopback {
-		return extagents.ErrLoopbackBlocked
-	}
 	timeout := time.Duration(d.TimeoutMs) * time.Millisecond
-	if timeout <= 0 {
+	if timeout <= 0 || timeout > time.Duration(extagents.MaxTimeoutMs)*time.Millisecond {
 		timeout = time.Duration(extagents.DefaultTimeoutMs) * time.Millisecond
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	client, targetURL, err := extagents.NewGuardedHTTPClient(reqCtx, d.Endpoint, d.Source, d.AllowLoopback, timeout)
+	if err != nil {
+		return err
+	}
 
 	body := map[string]any{
 		"model":    "ext-default",
@@ -262,7 +379,7 @@ func (r *runtime) runHTTP(ctx context.Context, prompt string, emit func(string))
 		body["stream"] = true
 	}
 	raw, _ := json.Marshal(body)
-	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, d.Endpoint, bytes.NewReader(raw))
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, targetURL, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -272,7 +389,7 @@ func (r *runtime) runHTTP(ctx context.Context, prompt string, emit func(string))
 			httpReq.Header.Set(k, v)
 		}
 	}
-	resp, err := http.DefaultClient.Do(httpReq)
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -284,7 +401,7 @@ func (r *runtime) runHTTP(ctx context.Context, prompt string, emit func(string))
 	if d.Protocol == extagents.ProtocolHTTPSSE {
 		return streamOpenAISSE(resp.Body, emit)
 	}
-	slurp, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	slurp, err := io.ReadAll(io.LimitReader(resp.Body, maxExecOutputBytes))
 	if err != nil {
 		return err
 	}
@@ -297,47 +414,31 @@ func (r *runtime) runHTTP(ctx context.Context, prompt string, emit func(string))
 }
 
 func streamOpenAISSE(body io.Reader, emit func(string)) error {
-	buf := make([]byte, 0, 4096)
-	tmp := make([]byte, 1024)
-	for {
-		n, err := body.Read(tmp)
-		if n > 0 {
-			buf = append(buf, tmp[:n]...)
-			for {
-				idx := bytes.IndexByte(buf, '\n')
-				if idx < 0 {
-					break
-				}
-				line := strings.TrimSpace(string(buf[:idx]))
-				buf = buf[idx+1:]
-				if line == "" || !strings.HasPrefix(line, "data:") {
-					continue
-				}
-				payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-				if payload == "[DONE]" {
-					return nil
-				}
-				var chunk struct {
-					Choices []struct {
-						Delta struct {
-							Content string `json:"content"`
-						} `json:"delta"`
-					} `json:"choices"`
-				}
-				if json.Unmarshal([]byte(payload), &chunk) == nil && len(chunk.Choices) > 0 {
-					if c := chunk.Choices[0].Delta.Content; c != "" {
-						emit(c)
-					}
-				}
-			}
+	scanner := bufio.NewScanner(io.LimitReader(body, maxSSEResponseBytes))
+	scanner.Buffer(make([]byte, 0, 4096), maxSSELineBytes)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || !strings.HasPrefix(line, "data:") {
+			continue
 		}
-		if err == io.EOF {
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "[DONE]" {
 			return nil
 		}
-		if err != nil {
-			return err
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content string `json:"content"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if json.Unmarshal([]byte(payload), &chunk) == nil && len(chunk.Choices) > 0 {
+			if c := chunk.Choices[0].Delta.Content; c != "" {
+				emit(c)
+			}
 		}
 	}
+	return scanner.Err()
 }
 
 func extractOpenAIContent(raw []byte) (string, error) {
@@ -370,23 +471,17 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// AbsExecutable resolves a driver command to an absolute path when possible.
+// AbsExecutable resolves a driver command to an absolute path when possible without CWD fallback.
 func AbsExecutable(command string) string {
 	command = strings.TrimSpace(command)
 	if command == "" {
 		return ""
 	}
 	if filepath.IsAbs(command) {
-		return command
-	}
-	if resolved, err := exec.LookPath(command); err == nil {
-		return resolved
-	}
-	if wd, err := os.Getwd(); err == nil {
-		cand := filepath.Join(wd, command)
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			return cand
+		if st, err := os.Stat(command); err == nil && !st.IsDir() {
+			return command
 		}
+		return ""
 	}
-	return command
+	return cli.ResolveExecutable(command, cli.WithCliPath(nil), "")
 }

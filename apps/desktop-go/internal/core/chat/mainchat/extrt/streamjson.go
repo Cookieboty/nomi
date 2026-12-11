@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 )
 
@@ -47,6 +48,7 @@ func (r *runtime) runStreamJSON(ctx context.Context, prompt string, emit func(st
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, spec.Command, spec.Args...)
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = cwd
 	cmd.Env = spec.Env
 	stdin, err := cmd.StdinPipe()
@@ -62,6 +64,18 @@ func (r *runtime) runStreamJSON(ctx context.Context, prompt string, emit func(st
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("external stream-json agent failed to start: %w", err)
 	}
+
+	watchDone := make(chan struct{})
+	go func() {
+		select {
+		case <-runCtx.Done():
+			if cmd.Process != nil {
+				cli.KillProcessTree(osTreeChild{proc: cmd.Process})
+			}
+		case <-watchDone:
+		}
+	}()
+	defer close(watchDone)
 
 	frame, err := streamJSONUserFrame(prompt)
 	if err != nil {

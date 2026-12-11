@@ -14,6 +14,7 @@ import (
 	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/extagents"
 )
 
@@ -56,7 +57,7 @@ func TestChoiceReadyAndUnsupported(t *testing.T) {
 		t.Fatalf("exec choice = %+v", ready)
 	}
 	streamJSON := Choice(extagents.ExternalAgentDriver{
-		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON, Command: "x",
+		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON, Command: "go",
 	}, true)
 	if !streamJSON.Available || streamJSON.Status != "ready" {
 		t.Fatalf("stream-json choice = %+v", streamJSON)
@@ -207,5 +208,109 @@ func TestStreamJSONRuntimeDedupesAssistantSnapshot(t *testing.T) {
 	}
 	if !strings.Contains(string(stdin), "ping") || !strings.Contains(string(stdin), "\"type\":\"user\"") {
 		t.Fatalf("stdin = %s", stdin)
+	}
+}
+
+func TestRegistrarSyncAndPluginLoopbackAndAbsExecutable(t *testing.T) {
+	reg := mainchat.New(nil, nil)
+	defer reg.Close()
+
+	userData := t.TempDir()
+	r := NewRegistrar(reg, userData, func(string) (string, error) { return t.TempDir(), nil }, nil, nil)
+
+	drivers := []extagents.ExternalAgentDriver{
+		{
+			ID:       "echo-drv",
+			Name:     "Echo",
+			Source:   "user",
+			Enabled:  true,
+			Protocol: extagents.ProtocolExec,
+			Command:  "go",
+		},
+	}
+	r.Sync(drivers)
+	if len(r.active) != 1 {
+		t.Fatalf("expected 1 registered backend, got %d", len(r.active))
+	}
+	prevFP := r.active["ext.echo-drv"].fp
+	r.Sync(drivers)
+	if r.active["ext.echo-drv"].fp != prevFP {
+		t.Fatal("expected unchanged fingerprint")
+	}
+
+	drivers[0].Enabled = false
+	r.Sync(drivers)
+	if len(r.active) != 0 {
+		t.Fatalf("expected backend unregistered after disable, got %d", len(r.active))
+	}
+
+	missingDrv := extagents.ExternalAgentDriver{
+		ID:       "missing-acp",
+		Name:     "Missing",
+		Source:   "user",
+		Enabled:  true,
+		Protocol: extagents.ProtocolACP,
+		Command:  "definitely-not-installed-nomi-binary-xyz",
+	}
+	choice := Choice(missingDrv, true)
+	if choice.Available || choice.Status != "missing-executable" {
+		t.Fatalf("expected missing-executable, got %+v", choice)
+	}
+	r.Sync([]extagents.ExternalAgentDriver{missingDrv})
+	if _, err := os.Stat(filepath.Join(userData, "ext-agents", "missing-acp")); err == nil {
+		t.Fatal("expected ACP config dir not created eagerly")
+	}
+
+	// 插件源即使 AllowLoopback=true 也必须被拒绝访问回环地址
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+
+	f := NewFactory(extagents.ExternalAgentDriver{
+		ID:            "plug-http",
+		Source:        "plugin:acme.plug",
+		Enabled:       true,
+		Protocol:      extagents.ProtocolHTTPOpenAI,
+		Endpoint:      srv.URL,
+		AllowLoopback: true,
+	}, nil, nil, nil)
+	tgt, err := f.Target("c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed cr.Event
+	done := make(chan struct{})
+	_ = tgt.Runtime.Start(context.Background(), cr.RuntimeRequest{
+		Token:           cr.AttemptToken{ConversationID: "c1", AttemptID: "a-pl", Generation: 1},
+		NativeSessionID: "ns-1",
+		Plan:            cr.Plan{ID: "p1", Payload: "hello"},
+	}, func(ev cr.Event) error {
+		if ev.Kind == cr.EventFailed || ev.Kind == cr.EventCompleted {
+			failed = ev
+			close(done)
+		}
+		return nil
+	})
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timeout waiting for plugin http failure")
+	}
+	if failed.Kind != cr.EventFailed || !strings.Contains(failed.Detail, extagents.ErrLoopbackBlocked.Error()) {
+		t.Fatalf("expected plugin loopback blocked, got %+v", failed)
+	}
+
+	// AbsExecutable 不得拼接 os.Getwd()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relFake := filepath.Join(wd, "tmp_no_cwd_fallback_test_bin")
+	if err := os.WriteFile(relFake, []byte("#!/bin/sh\n"), 0o755); err == nil {
+		defer func() { _ = os.Remove(relFake) }()
+		if got := AbsExecutable("tmp_no_cwd_fallback_test_bin"); got != "" {
+			t.Fatalf("AbsExecutable must not fall back to os.Getwd(), got %q", got)
+		}
 	}
 }
