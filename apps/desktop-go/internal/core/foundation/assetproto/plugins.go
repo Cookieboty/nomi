@@ -172,7 +172,7 @@ func serveFileWithRange(w http.ResponseWriter, r *http.Request, file string, mim
 	h.Set("Cache-Control", "no-store")
 	ext := strings.ToLower(extname(file))
 	if ext == ".html" || ext == ".htm" {
-		h.Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'none';")
+		h.Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'self';")
 	}
 	http.ServeContent(w, r, filepath.Base(file), st.ModTime(), f)
 }

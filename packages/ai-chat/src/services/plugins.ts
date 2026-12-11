@@ -89,6 +89,8 @@ export interface InstalledPlugin {
   settings?: Record<string, unknown>;
   devPath?: string;
   installedAt: number;
+  grantedPermissions?: string[];
+  grantedAt?: number;
   error?: string;
   resolvedStyles?: PluginStyleAsset[];
   resolvedUISlots?: PluginResolvedUISlot[];
@@ -124,6 +126,17 @@ export interface PluginMarketplaceSource {
   enabled: boolean;
   allowLoopback: boolean;
   updatedAt: number;
+}
+
+export interface PluginMarketplaceSourceStatus {
+  id: string;
+  ok: boolean;
+  error?: string;
+}
+
+export interface PluginMarketplaceCatalogResult {
+  entries: PluginMarketplaceCatalogEntry[];
+  sources: PluginMarketplaceSourceStatus[];
 }
 
 export interface PluginMarketplaceCatalogEntry {
@@ -233,9 +246,19 @@ export async function installPluginData(data: Uint8Array): Promise<InstalledPlug
   return p;
 }
 
-export async function mountDevPlugin(dir?: string): Promise<InstalledPlugin | null> {
+export async function mountDevPlugin(): Promise<InstalledPlugin | null> {
   if (!hasTransport()) return null;
-  const p = (await api.plugins.mountDev(dir ? { dir } : {})) as InstalledPlugin | null;
+  const p = (await api.plugins.mountDev({})) as InstalledPlugin | null;
+  await refreshPlugins();
+  return p;
+}
+
+export async function grantPlugin(
+  id: string,
+  permissions: string[],
+): Promise<InstalledPlugin | null> {
+  if (!hasTransport()) return null;
+  const p = (await api.plugins.grant({ id, permissions })) as InstalledPlugin;
   await refreshPlugins();
   return p;
 }
@@ -290,21 +313,25 @@ export async function deleteMarketplaceSource(id: string): Promise<void> {
   await api.plugins.deleteMarketplaceSource({ id });
 }
 
-export async function fetchMarketplaceCatalog(): Promise<PluginMarketplaceCatalogEntry[]> {
-  if (!hasTransport()) return [];
-  return (await api.plugins.marketplaceCatalog()) as PluginMarketplaceCatalogEntry[];
+export async function fetchMarketplaceCatalog(): Promise<PluginMarketplaceCatalogResult> {
+  if (!hasTransport()) return { entries: [], sources: [] };
+  const raw = await api.plugins.marketplaceCatalog();
+  if (Array.isArray(raw)) {
+    return { entries: raw as PluginMarketplaceCatalogEntry[], sources: [] };
+  }
+  return raw as PluginMarketplaceCatalogResult;
 }
 
 export async function installFromMarketplace(
   sourceId: string,
-  downloadUrl: string,
-  sha256: string,
+  pluginId: string,
+  version?: string,
 ): Promise<InstalledPlugin | null> {
   if (!hasTransport()) return null;
   const p = (await api.plugins.installFromMarketplace({
     sourceId,
-    downloadUrl,
-    sha256,
+    pluginId,
+    ...(version ? { version } : {}),
   })) as InstalledPlugin;
   await refreshPlugins();
   return p;

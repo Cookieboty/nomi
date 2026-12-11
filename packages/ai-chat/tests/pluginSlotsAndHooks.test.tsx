@@ -11,7 +11,10 @@ import {
 } from '../src/components/PluginSlots';
 import { PluginSlotFrame } from '../src/components/PluginSlots/PluginSlotFrame';
 import { HooksTab } from '../src/components/SettingsView/WorkbenchStudio/HooksTab';
+import { PluginsTab } from '../src/components/SettingsView/WorkbenchStudio/PluginsTab';
+import { sanitizePluginCss } from '../src/components/WorkbenchRuntime/WorkbenchRuntime';
 import { initHooks } from '../src/services/hooks';
+import { teardownPluginBridges } from '../src/services/pluginBridge';
 import { initPlugins, refreshPlugins } from '../src/services/plugins';
 import {
   DEFAULT_WORKBENCH_STATE,
@@ -430,6 +433,8 @@ describe('Plugin bottom chrome & workbench.page main views', () => {
           enabled: true,
           tier: 'sandboxed',
           installedAt: 1,
+          grantedAt: 1,
+          grantedPermissions: ['bridge:kv'],
           manifest: {
             schemaVersion: 1,
             id: 'acme.bridge',
@@ -547,5 +552,242 @@ describe('Plugin bottom chrome & workbench.page main views', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(replies.some((r) => r.id === 'rpc-after-safe')).toBe(false);
     port2.close();
+  });
+
+  it('S4: blocks secondary iframe navigation after initial handshake and tears down bridge', async () => {
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.nav',
+          enabled: true,
+          tier: 'safe',
+          installedAt: 1,
+          manifest: { schemaVersion: 1, id: 'acme.nav', version: '1.0.0', name: { en: 'Nav' } },
+          resolvedUISlots: [
+            {
+              slot: 'workbench.widget',
+              id: 'w1',
+              title: 'W1',
+              entry: 'slots/w1.html',
+              url: 'plugin://acme.nav/slots/w1.html',
+            },
+          ],
+        },
+      ],
+    });
+    initPlugins();
+    await refreshPlugins();
+
+    render(
+      <PluginSlotFrame
+        slotItem={{
+          pluginId: 'acme.nav',
+          slot: 'workbench.widget',
+          id: 'w1',
+          title: 'W1',
+          entry: 'slots/w1.html',
+          url: 'plugin://acme.nav/slots/w1.html',
+        }}
+      />,
+    );
+    const frame = (await screen.findByTestId('plugin-slot-frame-acme.nav-w1')) as HTMLIFrameElement;
+    const posted: Array<{ data: unknown; transfer?: Transferable[] }> = [];
+    Object.defineProperty(frame, 'contentWindow', {
+      configurable: true,
+      value: {
+        postMessage: (data: unknown, _origin: string, transfer?: Transferable[]) => {
+          posted.push({ data, transfer });
+        },
+      },
+    });
+
+    // 首次 load：只发 nomi:bridge-handshake（不再广播 legacy nomi:plugin-init）
+    fireEvent.load(frame);
+    expect(posted.some((p) => (p.data as { type?: string })?.type === 'nomi:plugin-init')).toBe(
+      false,
+    );
+    const hs = posted.find((p) => (p.data as { type?: string })?.type === 'nomi:bridge-handshake');
+    const port2 = hs?.transfer?.[0] as MessagePort;
+    const nonce = (hs?.data as { nonce: string }).nonce;
+    expect(port2).toBeTruthy();
+
+    // 二次 load（导航切换）：断开 port 并渲染阻断提示
+    fireEvent.load(frame);
+    expect(await screen.findByTestId('plugin-slot-nav-blocked-acme.nav-w1')).toBeTruthy();
+    expect(screen.queryByTestId('plugin-slot-frame-acme.nav-w1')).toBeNull();
+
+    const replies: unknown[] = [];
+    port2.onmessage = (ev) => replies.push(ev.data);
+    port2.start?.();
+    port2.postMessage({ jsonrpc: '2.0', id: 'after-nav', nonce, method: 'host.ready' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(replies).toHaveLength(0);
+    port2.close();
+  });
+
+  it('S12: enforces bridge:ui.dialog permission, prefixes dialog title, rate-limits, and sanitizes CSS', async () => {
+    // 1) CSS @import & 外链 url() 净化验证
+    const cleaned = sanitizePluginCss(
+      `@import url("https://evil.com/steal.css");\n.a{background:url("https://evil.com/track.png");mask:url(plugin://ok.id/a.png);border-image:url(data:image/png;base64,AAA)}`,
+    );
+    expect(cleaned).not.toContain('@import');
+    expect(cleaned).not.toContain('evil.com');
+    expect(cleaned).toContain('url("about:blank")');
+    expect(cleaned).toContain('plugin://ok.id/a.png');
+    expect(cleaned).toContain('data:image/png;base64,AAA');
+
+    // 2) 未授予 bridge:ui.dialog 时拒绝 ui.confirm
+    teardownPluginBridges();
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.list': () => [
+        {
+          id: 'acme.dialog',
+          enabled: true,
+          tier: 'sandboxed',
+          installedAt: 1,
+          grantedAt: 1,
+          grantedPermissions: [],
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.dialog',
+            version: '1.0.0',
+            name: { en: 'Dialog Plugin', zh: '弹窗插件' },
+            permissions: ['bridge:ui.dialog'],
+          },
+          resolvedUISlots: [
+            {
+              slot: 'workbench.widget',
+              id: 'dlg',
+              title: 'Dlg',
+              entry: 'slots/dlg.html',
+              url: 'plugin://acme.dialog/slots/dlg.html',
+            },
+          ],
+        },
+      ],
+    });
+    initPlugins();
+    await refreshPlugins();
+
+    render(
+      <PluginSlotFrame
+        slotItem={{
+          pluginId: 'acme.dialog',
+          slot: 'workbench.widget',
+          id: 'dlg',
+          title: 'Dlg',
+          entry: 'slots/dlg.html',
+          url: 'plugin://acme.dialog/slots/dlg.html',
+        }}
+      />,
+    );
+    const frame = (await screen.findByTestId(
+      'plugin-slot-frame-acme.dialog-dlg',
+    )) as HTMLIFrameElement;
+    const posted: Array<{ data: unknown; transfer?: Transferable[] }> = [];
+    Object.defineProperty(frame, 'contentWindow', {
+      configurable: true,
+      value: {
+        postMessage: (data: unknown, _origin: string, transfer?: Transferable[]) => {
+          posted.push({ data, transfer });
+        },
+      },
+    });
+    fireEvent.load(frame);
+    const hs = posted.find((p) => (p.data as { type?: string })?.type === 'nomi:bridge-handshake');
+    const port2 = hs?.transfer?.[0] as MessagePort;
+    const nonce = (hs?.data as { nonce: string }).nonce;
+    const replies: Array<{ id?: string; error?: { code?: string }; result?: unknown }> = [];
+    port2.onmessage = (ev) => replies.push(ev.data);
+    port2.start?.();
+
+    port2.postMessage({
+      jsonrpc: '2.0',
+      id: 'dlg-denied',
+      nonce,
+      method: 'ui.confirm',
+      params: { message: 'Proceed?' },
+    });
+    await waitFor(() => expect(replies.some((r) => r.id === 'dlg-denied')).toBe(true));
+    expect(replies.find((r) => r.id === 'dlg-denied')?.error?.code).toBe('PERMISSION_DENIED');
+    port2.close();
+  });
+
+  it('S2: prompts user permission confirmation before granting and enabling sandboxed plugins in PluginsTab', async () => {
+    const confirmMod = await import('../src/components/ConfirmDialog');
+    const confirmSpy = vi.spyOn(confirmMod, 'confirmDialog').mockResolvedValue(true);
+    const calls: string[] = [];
+
+    installFakeApi({
+      'workbench.get': () => DEFAULT_WORKBENCH_STATE,
+      'plugins.marketplaceSources': () => [],
+      'plugins.marketplaceCatalog': () => ({ entries: [], sources: [] }),
+      'plugins.list': () => [
+        {
+          id: 'acme.pending',
+          enabled: false,
+          tier: 'sandboxed',
+          installedAt: 1,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.pending',
+            version: '1.0.0',
+            name: { en: 'Pending Plugin', zh: '待授权插件' },
+            permissions: ['ui:slots', 'bridge:kv'],
+          },
+        },
+      ],
+      'plugins.grant': (input: { id: string; permissions: string[] }) => {
+        calls.push(`grant:${input.id}:${input.permissions.join(',')}`);
+        return {
+          id: input.id,
+          enabled: false,
+          tier: 'sandboxed',
+          installedAt: 1,
+          grantedAt: 2,
+          grantedPermissions: input.permissions,
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.pending',
+            version: '1.0.0',
+            name: { en: 'Pending Plugin', zh: '待授权插件' },
+            permissions: ['ui:slots', 'bridge:kv'],
+          },
+        };
+      },
+      'plugins.setEnabled': (input: { id: string; enabled: boolean }) => {
+        calls.push(`enable:${input.id}:${input.enabled}`);
+        return {
+          id: input.id,
+          enabled: input.enabled,
+          tier: 'sandboxed',
+          installedAt: 1,
+          grantedAt: 2,
+          grantedPermissions: ['ui:slots', 'bridge:kv'],
+          manifest: {
+            schemaVersion: 1,
+            id: 'acme.pending',
+            version: '1.0.0',
+            name: { en: 'Pending Plugin', zh: '待授权插件' },
+            permissions: ['ui:slots', 'bridge:kv'],
+          },
+        };
+      },
+    });
+
+    initPlugins();
+    await refreshPlugins();
+    render(<PluginsTab wb={DEFAULT_WORKBENCH_STATE} />);
+
+    const sw = await screen.findByTestId('plugin-enable-switch-acme.pending');
+    fireEvent.click(sw);
+
+    await waitFor(() => {
+      expect(calls).toEqual(['grant:acme.pending:ui:slots,bridge:kv', 'enable:acme.pending:true']);
+    });
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    confirmSpy.mockRestore();
   });
 });

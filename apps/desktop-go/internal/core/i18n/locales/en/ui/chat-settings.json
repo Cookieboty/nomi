@@ -1136,5 +1136,19 @@
   "ui.chat-settings.plugin-market-empty": "No catalog entries yet. Add a catalog feed URL and refresh.",
   "ui.chat-settings.plugin-market-delete-source": "Remove marketplace source",
   "ui.chat-settings.plugin-bottom-panel-expand": "Expand plugin bottom panel",
-  "ui.chat-settings.plugin-bottom-panel-collapse": "Collapse plugin bottom panel"
+  "ui.chat-settings.plugin-bottom-panel-collapse": "Collapse plugin bottom panel",
+  "ui.chat-settings.plugin-frame-navigation-blocked": "Plugin frame attempted an unexpected navigation and was disconnected for isolation.",
+  "ui.chat-settings.plugin-dialog-title-prefix": "[{0}] Plugin Dialog",
+  "ui.chat-settings.plugin-grant-confirm-title": "Grant Workbench Plugin Permissions",
+  "ui.chat-settings.plugin-grant-confirm-body": "Plugin \"{0}\" (trust tier: {1}) requests permissions: {2}. Grant permissions and enable it?",
+  "ui.chat-settings.plugin-tier-safe": "Safe",
+  "ui.chat-settings.plugin-tier-sandboxed": "Sandboxed",
+  "ui.chat-settings.plugin-tier-native": "Native",
+  "ui.chat-settings.plugin-no-declared-permissions": "No extra permissions declared",
+  "ui.chat-settings.plugin-error-permission-required": "Please review and grant required permissions before enabling this plugin.",
+  "ui.chat-settings.plugin-error-bad-input": "Invalid plugin or marketplace input. Please check and try again.",
+  "ui.chat-settings.plugin-error-not-found": "The requested plugin or marketplace entry was not found.",
+  "ui.chat-settings.plugin-error-unavailable": "Plugin service or picker dialog is currently unavailable.",
+  "ui.chat-settings.plugin-error-generic": "Plugin operation failed: {0}",
+  "ui.chat-settings.plugin-market-source-errors": "Some marketplace feeds failed to load: {0}"
 }

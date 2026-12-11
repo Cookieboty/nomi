@@ -145,16 +145,19 @@ func (s *Service) SyncConsumers() {
 	if s == nil || s.registry == nil {
 		return
 	}
-	var active []InstalledPlugin
-	if !s.IsSafeMode() {
+	errs := s.registry.SyncAllWithSnapshot(context.Background(), func() []InstalledPlugin {
+		if s.IsSafeMode() {
+			return nil
+		}
 		all := s.List()
+		var active []InstalledPlugin
 		for _, p := range all {
 			if p.Enabled && p.Error == "" {
 				active = append(active, p)
 			}
 		}
-	}
-	errs := s.registry.SyncAll(context.Background(), active)
+		return active
+	})
 	for kind, err := range errs {
 		s.logWarn("plugin contribution sync error", "kind", kind, "err", err)
 	}

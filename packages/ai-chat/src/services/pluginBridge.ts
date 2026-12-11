@@ -1,4 +1,4 @@
-import { createLogger } from '@nomi-ai/ui';
+import { createLogger, t } from '@nomi-ai/ui';
 
 import { confirmDialog, promptDialog } from '../components/ConfirmDialog';
 
@@ -21,6 +21,7 @@ interface MountRecord {
   pluginId: string;
   slot: string;
   slotId: string;
+  locale: string;
   port: MessagePort;
   disposed: boolean;
 }
@@ -44,6 +45,9 @@ export interface AttachedPluginBridge {
 
 const mounts = new Map<string, MountRecord>();
 const localHandlers = new Map<string, LocalBridgeHandler>();
+const dialogRateWindow = new Map<string, number[]>();
+const DIALOG_RATE_MAX = 3;
+const DIALOG_RATE_WINDOW_MS = 10_000;
 let seq = 0;
 let workbenchSubscribed = false;
 
@@ -92,10 +96,39 @@ function ensureWorkbenchWatch(): void {
 
 function isPluginEnabledNow(pluginId: string): boolean {
   const list = getInstalledPlugins();
-  if (list.length === 0) return true;
+  // Fail-closed：插件列表未就绪或为空时不允许任何 Bridge 调用
+  if (list.length === 0) return false;
   const found = list.find((p) => p.id === pluginId);
-  if (!found) return false;
-  return found.enabled && !found.error;
+  if (!found || !found.enabled || found.error) return false;
+  return found.tier === 'safe' || (found.grantedAt ?? 0) > 0;
+}
+
+export function hasEffectivePluginPermission(pluginId: string, permission: string): boolean {
+  const found = getInstalledPlugins().find((p) => p.id === pluginId);
+  if (!found || !found.enabled || found.error) return false;
+  if (found.tier !== 'safe' && !(found.grantedAt && found.grantedAt > 0)) return false;
+  const declared = found.manifest.permissions ?? [];
+  const granted = found.grantedPermissions ?? [];
+  return declared.includes(permission) && granted.includes(permission);
+}
+
+function resolvePluginDisplayName(pluginId: string, locale: string): string {
+  const found = getInstalledPlugins().find((p) => p.id === pluginId);
+  if (!found) return pluginId;
+  const lang = locale.startsWith('zh') ? 'zh' : 'en';
+  return found.manifest.name[lang] || found.manifest.name.en || found.manifest.name.zh || pluginId;
+}
+
+function checkDialogRateLimit(pluginId: string): void {
+  const now = Date.now();
+  const prev = dialogRateWindow.get(pluginId) ?? [];
+  const recent = prev.filter((ts) => now - ts < DIALOG_RATE_WINDOW_MS);
+  if (recent.length >= DIALOG_RATE_MAX) {
+    dialogRateWindow.set(pluginId, recent);
+    throw Object.assign(new Error('Dialog rate limit exceeded'), { code: 'RATE_LIMITED' });
+  }
+  recent.push(now);
+  dialogRateWindow.set(pluginId, recent);
 }
 
 export function registerLocalBridgeHandler(
@@ -146,16 +179,33 @@ async function handleBridgeRpc(
     return collectThemeTokens();
   }
   if (method === 'ui.confirm') {
+    if (!hasEffectivePluginPermission(rec.pluginId, 'bridge:ui.dialog')) {
+      throw Object.assign(new Error('Missing bridge:ui.dialog permission'), {
+        code: 'PERMISSION_DENIED',
+      });
+    }
+    checkDialogRateLimit(rec.pluginId);
+    const pluginName = resolvePluginDisplayName(rec.pluginId, rec.locale);
+    const prefix = t('ui.chat-settings.plugin-dialog-title-prefix', pluginName);
     const message = typeof params.message === 'string' ? params.message : '';
-    const title = typeof params.title === 'string' ? params.title : undefined;
+    const rawTitle = typeof params.title === 'string' ? params.title.trim() : '';
+    const title = rawTitle ? `[${pluginName}] ${rawTitle}` : prefix;
     const danger = typeof params.danger === 'boolean' ? params.danger : undefined;
     const confirmed = await confirmDialog({ title, message, danger });
     return { confirmed };
   }
   if (method === 'ui.prompt') {
+    if (!hasEffectivePluginPermission(rec.pluginId, 'bridge:ui.dialog')) {
+      throw Object.assign(new Error('Missing bridge:ui.dialog permission'), {
+        code: 'PERMISSION_DENIED',
+      });
+    }
+    checkDialogRateLimit(rec.pluginId);
+    const pluginName = resolvePluginDisplayName(rec.pluginId, rec.locale);
+    const prefix = t('ui.chat-settings.plugin-dialog-title-prefix', pluginName);
     const message = typeof params.message === 'string' ? params.message : '';
-    const title =
-      typeof params.title === 'string' && params.title ? params.title : message || 'Input';
+    const rawTitle = typeof params.title === 'string' ? params.title.trim() : '';
+    const title = rawTitle ? `[${pluginName}] ${rawTitle}` : prefix;
     const defaultValue = typeof params.defaultValue === 'string' ? params.defaultValue : undefined;
     const placeholder = typeof params.placeholder === 'string' ? params.placeholder : undefined;
     const value = await promptDialog({ title, message, defaultValue, placeholder });
@@ -208,20 +258,6 @@ export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPlu
     };
   }
 
-  // Legacy init payload preserved for Phase-1 UI slots that do not use @nomi-ai/plugin-sdk/client yet.
-  targetWindow.postMessage(
-    {
-      type: 'nomi:plugin-init',
-      slot: opts.slot,
-      id: opts.slotId,
-      pluginId: opts.pluginId,
-      locale: opts.locale,
-      themeVars,
-      settings: opts.settings ?? {},
-    },
-    '*',
-  );
-
   const channel = new MessageChannel();
   const rec: MountRecord = {
     mountId,
@@ -229,6 +265,7 @@ export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPlu
     pluginId: opts.pluginId,
     slot: opts.slot,
     slotId: opts.slotId,
+    locale: opts.locale,
     port: channel.port1,
     disposed: false,
   };
@@ -361,6 +398,11 @@ export function broadcastBridgeEvent(
 }
 
 export function teardownPluginBridges(pluginId?: string): void {
+  if (pluginId) {
+    dialogRateWindow.delete(pluginId);
+  } else {
+    dialogRateWindow.clear();
+  }
   for (const [id, rec] of [...mounts.entries()]) {
     if (!pluginId || rec.pluginId === pluginId) {
       disposeMount(id);

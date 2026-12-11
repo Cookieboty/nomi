@@ -102,8 +102,11 @@ func TestServePluginAssetCSPAndRange(t *testing.T) {
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("missing nosniff header")
 	}
-	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "connect-src 'none'") {
-		t.Fatalf("missing isolated CSP header: %q", rec.Header().Get("Content-Security-Policy"))
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, directive := range []string{"connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-src 'self'"} {
+		if !strings.Contains(csp, directive) {
+			t.Fatalf("missing directive %q in CSP header: %q", directive, csp)
+		}
 	}
 
 	req := httptest.NewRequest("GET", "/__scheme/workbench-asset/media/loop.mp4", nil)

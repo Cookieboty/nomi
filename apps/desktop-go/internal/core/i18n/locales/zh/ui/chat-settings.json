@@ -1136,5 +1136,19 @@
   "ui.chat-settings.plugin-market-empty": "暂无市场插件条目，请添加有效目录源后刷新。",
   "ui.chat-settings.plugin-market-delete-source": "移除此市场源",
   "ui.chat-settings.plugin-bottom-panel-expand": "展开插件底栏面板",
-  "ui.chat-settings.plugin-bottom-panel-collapse": "收起插件底栏面板"
+  "ui.chat-settings.plugin-bottom-panel-collapse": "收起插件底栏面板",
+  "ui.chat-settings.plugin-frame-navigation-blocked": "检测到插件面板试图跳转到其他页面，出于安全隔离已断开连接。",
+  "ui.chat-settings.plugin-dialog-title-prefix": "[{0}] 插件请求确认",
+  "ui.chat-settings.plugin-grant-confirm-title": "授予工作台插件权限",
+  "ui.chat-settings.plugin-grant-confirm-body": "插件「{0}」（信任等级：{1}）请求以下权限：{2}。确认授予并启用吗？",
+  "ui.chat-settings.plugin-tier-safe": "安全（纯静态）",
+  "ui.chat-settings.plugin-tier-sandboxed": "沙箱隔离",
+  "ui.chat-settings.plugin-tier-native": "原生权限",
+  "ui.chat-settings.plugin-no-declared-permissions": "无额外权限声明",
+  "ui.chat-settings.plugin-error-permission-required": "请先确认并授予插件所需权限后再启用。",
+  "ui.chat-settings.plugin-error-bad-input": "输入参数或目录源配置格式无效，请检查后重试。",
+  "ui.chat-settings.plugin-error-not-found": "未找到对应的插件或市场条目。",
+  "ui.chat-settings.plugin-error-unavailable": "插件服务或文件选择对话框当前不可用。",
+  "ui.chat-settings.plugin-error-generic": "插件操作失败：{0}",
+  "ui.chat-settings.plugin-market-source-errors": "部分市场源拉取失败：{0}"
 }

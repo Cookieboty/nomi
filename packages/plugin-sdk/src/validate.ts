@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { PluginManifest, PluginTrustTier, ValidationIssue, ValidationReport } from './types';
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
-const PERMISSION_RE = /^[a-z0-9][a-z0-9:._-]{1,95}$/;
+const PERMISSION_RE = /^[a-z0-9][a-z0-9:*._-]{1,95}$/;
 const STUDIO_CAPABILITIES = new Set([
   'multiPage',
   'pinComment',
@@ -47,6 +47,7 @@ export function computeTrustTier(m: PluginManifest): PluginTrustTier {
       p === 'ui:slots' ||
       p === 'background:sandbox-html' ||
       p === 'hooks:wasm' ||
+      p === 'hooks:read-tool-output' ||
       p.startsWith('network:') ||
       p.startsWith('bridge:')
     ) {

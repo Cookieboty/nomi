@@ -164,6 +164,12 @@ type syncSnapshotItem struct {
 // SyncAll reconciles every registered consumer with the current active plugin snapshot,
 // serialized via syncMu with generation tracking to prevent out-of-order replays.
 func (r *ContributionRegistry) SyncAll(ctx context.Context, active []InstalledPlugin) map[string]error {
+	return r.SyncAllWithSnapshot(ctx, func() []InstalledPlugin { return active })
+}
+
+// SyncAllWithSnapshot serializes consumer syncs while taking the active snapshot inside
+// syncMu so concurrent SetSafeMode/SyncConsumers calls never apply a stale snapshot out of order.
+func (r *ContributionRegistry) SyncAllWithSnapshot(ctx context.Context, snapshotActive func() []InstalledPlugin) map[string]error {
 	if r == nil {
 		return nil
 	}
@@ -178,6 +184,7 @@ func (r *ContributionRegistry) SyncAll(ctx context.Context, active []InstalledPl
 	if r.syncGen.Load() != gen {
 		return nil
 	}
+	active := snapshotActive()
 
 	r.mu.Lock()
 	snapshot := make([]syncSnapshotItem, 0, len(r.order))

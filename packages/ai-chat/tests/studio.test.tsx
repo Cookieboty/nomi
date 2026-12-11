@@ -112,6 +112,7 @@ describe('Studio frontend service & StudioArtifactCard', () => {
           enabled: true,
           tier: 'sandboxed',
           installedAt: 1,
+          grantedAt: 1,
           manifest: {
             schemaVersion: 1,
             id: 'nomi.canvas',

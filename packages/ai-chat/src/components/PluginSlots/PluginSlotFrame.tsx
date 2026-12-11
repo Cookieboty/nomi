@@ -1,5 +1,5 @@
-import { useLocale } from '@nomi-ai/ui';
-import React, { useEffect, useRef } from 'react';
+import { t, useLocale } from '@nomi-ai/ui';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { hostAssetUrl } from '../../services/api';
 import {
@@ -31,6 +31,8 @@ export const PluginSlotFrame: React.FC<Props> = ({
 }) => {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<AttachedPluginBridge | null>(null);
+  const handshakedRef = useRef(false);
+  const [navBlocked, setNavBlocked] = useState(false);
   const locale = useLocale();
 
   const teardownBridge = () => {
@@ -39,6 +41,12 @@ export const PluginSlotFrame: React.FC<Props> = ({
   };
 
   const mountBridge = () => {
+    // S4: 同一次挂载只允许首次 load 建立握手，二次 load 说明发生了导航，立即断开并阻断
+    if (handshakedRef.current) {
+      teardownBridge();
+      setNavBlocked(true);
+      return;
+    }
     const frame = ref.current;
     if (!frame?.contentWindow) return;
     if (getWorkbenchState().safeMode) {
@@ -46,6 +54,7 @@ export const PluginSlotFrame: React.FC<Props> = ({
       return;
     }
     teardownBridge();
+    handshakedRef.current = true;
     bridgeRef.current = attachPluginBridge({
       frame,
       pluginId: slotItem.pluginId,
@@ -85,10 +94,25 @@ export const PluginSlotFrame: React.FC<Props> = ({
   }, []);
 
   useEffect(() => {
+    handshakedRef.current = false;
+    setNavBlocked(false);
     return () => {
+      handshakedRef.current = false;
       teardownBridge();
     };
   }, [slotItem.pluginId, slotItem.id, slotItem.url]);
+
+  if (navBlocked) {
+    return (
+      <div
+        className={styles.navBlocked}
+        data-testid={`plugin-slot-nav-blocked-${slotItem.pluginId}-${slotItem.id}`}
+        role="alert"
+      >
+        {t('ui.chat-settings.plugin-frame-navigation-blocked')}
+      </div>
+    );
+  }
 
   const resolvedUrl = hostAssetUrl(slotItem.url);
 

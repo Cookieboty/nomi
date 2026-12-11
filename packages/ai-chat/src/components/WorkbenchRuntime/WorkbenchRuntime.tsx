@@ -16,6 +16,25 @@ import styles from './WorkbenchRuntime.module.css';
 
 const SNIPPET_ATTR = 'data-nomi-snippet';
 
+/** 净化插件 CSS：剥离 @import、阻断外链 url()（仅放行 plugin://、workbench-asset://、data: 与同文档锚点 #），并将内部 url() 重写为宿主网关地址 */
+export function sanitizePluginCss(css: string): string {
+  const withoutImport = css.replace(/@import\b[^;\n]*(?:;|\n|$)/gi, '');
+  return withoutImport.replace(
+    /url\(\s*(?:'([^']*)'|"([^"]*)"|([^)'"\s]+))\s*\)/gi,
+    (_m, q1?: string, q2?: string, q3?: string) => {
+      const rawUrl = (q1 ?? q2 ?? q3 ?? '').trim();
+      const lower = rawUrl.toLowerCase();
+      if (lower.startsWith('plugin://') || lower.startsWith('workbench-asset://')) {
+        return `url("${hostAssetUrl(rawUrl).replace(/"/g, '\\"')}")`;
+      }
+      if (lower.startsWith('data:') || lower.startsWith('#')) {
+        return `url("${rawUrl.replace(/"/g, '\\"')}")`;
+      }
+      return 'url("about:blank")';
+    },
+  );
+}
+
 /** 把插件/工作台 CSS 里的 plugin:// 和 workbench-asset:// 地址转为当前宿主的网关 URL */
 export function rewriteCssAssetUrls(css: string): string {
   return css.replace(
@@ -122,7 +141,7 @@ export const WorkbenchRuntime: React.FC = () => {
     clearInjectedStyles();
     if (wb.safeMode) return;
 
-    const entries: Array<{ key: string; code: string; priority: number }> = [];
+    const entries: Array<{ key: string; code: string; priority: number; isPlugin?: boolean }> = [];
     for (const snip of wb.cssSnippets) {
       if (!snip.enabled || (snip.scope !== 'global' && snip.scope !== 'chat')) continue;
       if (!snip.code.trim()) continue;
@@ -140,6 +159,7 @@ export const WorkbenchRuntime: React.FC = () => {
           key: `plugin:${p.id}:${st.path}`,
           code: st.code,
           priority: 1000,
+          isPlugin: true,
         });
       }
     }
@@ -147,7 +167,9 @@ export const WorkbenchRuntime: React.FC = () => {
     for (const item of entries) {
       const styleEl = document.createElement('style');
       styleEl.setAttribute(SNIPPET_ATTR, item.key);
-      styleEl.textContent = rewriteCssAssetUrls(item.code);
+      styleEl.textContent = item.isPlugin
+        ? `@layer plugin {\n${sanitizePluginCss(item.code)}\n}`
+        : rewriteCssAssetUrls(item.code);
       document.head.appendChild(styleEl);
     }
 

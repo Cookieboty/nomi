@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import { confirmDialog } from '../components/ConfirmDialog';
 import type { SelectionActions } from '../contexts/SelectionActionsContext';
-import { registerLocalBridgeHandler } from '../services/pluginBridge';
+import { hasEffectivePluginPermission, registerLocalBridgeHandler } from '../services/pluginBridge';
 import { getInstalledPlugins } from '../services/plugins';
 import { findPluginForStudioType, initStudio, subscribeStudioHandoff } from '../services/studio';
 import type { PluginStudioTarget } from '../utils/sideTabs';
@@ -23,12 +23,6 @@ interface BridgeCommentSummary {
 
 const SEND_RATE_MAX = 10;
 const SEND_RATE_WINDOW_MS = 60_000;
-
-function hasPermission(pluginId: string, permission: string): boolean {
-  const found = getInstalledPlugins().find((p) => p.id === pluginId);
-  if (!found || !found.enabled || found.error) return false;
-  return !!found.manifest.permissions?.includes(permission);
-}
 
 function buildStudioContextMarkdown(params: Record<string, unknown>): {
   source: string;
@@ -104,7 +98,7 @@ export function useStudioHostBridge(opts: {
     const stopStudio = initStudio();
 
     const offAttach = registerLocalBridgeHandler('chat.attachContext', (ctx, params) => {
-      if (!hasPermission(ctx.pluginId, 'bridge:chat.attach')) {
+      if (!hasEffectivePluginPermission(ctx.pluginId, 'bridge:chat.attach')) {
         throw Object.assign(new Error('missing required permission: bridge:chat.attach'), {
           code: 'PERMISSION_DENIED',
         });
@@ -120,7 +114,7 @@ export function useStudioHostBridge(opts: {
     });
 
     const offSend = registerLocalBridgeHandler('chat.sendPrompt', async (ctx, params) => {
-      if (!hasPermission(ctx.pluginId, 'bridge:chat.send')) {
+      if (!hasEffectivePluginPermission(ctx.pluginId, 'bridge:chat.send')) {
         throw Object.assign(new Error('missing required permission: bridge:chat.send'), {
           code: 'PERMISSION_DENIED',
         });

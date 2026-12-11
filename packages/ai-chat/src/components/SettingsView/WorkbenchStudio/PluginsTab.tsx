@@ -27,6 +27,7 @@ import {
   exportPluginBundle,
   fetchMarketplaceCatalog,
   getInstalledPlugins,
+  grantPlugin,
   installFromMarketplace,
   installPluginData,
   installPluginFile,
@@ -59,11 +60,44 @@ interface ValveProperty {
   enum?: string[];
 }
 
+function formatPluginError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  if (code === 'PERMISSION_REQUIRED' || msg.includes('PERMISSION_REQUIRED')) {
+    return t('ui.chat-settings.plugin-error-permission-required');
+  }
+  if (code === 'BAD_INPUT' || msg.includes('BAD_INPUT')) {
+    return t('ui.chat-settings.plugin-error-bad-input');
+  }
+  if (code === 'NOT_FOUND' || msg.includes('NOT_FOUND')) {
+    return t('ui.chat-settings.plugin-error-not-found');
+  }
+  if (code === 'UNAVAILABLE' || msg.includes('UNAVAILABLE')) {
+    return t('ui.chat-settings.plugin-error-unavailable');
+  }
+  return t('ui.chat-settings.plugin-error-generic', msg);
+}
+
+function tierLabel(tier: InstalledPlugin['tier']): string {
+  if (tier === 'native') return t('ui.chat-settings.plugin-tier-native');
+  if (tier === 'sandboxed') return t('ui.chat-settings.plugin-tier-sandboxed');
+  return t('ui.chat-settings.plugin-tier-safe');
+}
+
+function needsPermissionGrant(p: InstalledPlugin): boolean {
+  if (p.tier === 'safe') return false;
+  if (!p.grantedAt || p.grantedAt <= 0) return true;
+  const granted = new Set(p.grantedPermissions ?? []);
+  return (p.manifest.permissions ?? []).some((perm) => !granted.has(perm));
+}
+
 export const PluginsTab: React.FC<Props> = ({ wb }) => {
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const locale = useLocale();
   const [dragOver, setDragOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [sourceWarn, setSourceWarn] = useState('');
   const [exportId, setExportId] = useState('studio.my-workbench');
   const [exportName, setExportName] = useState('My Custom Workbench');
   const [exportAuthor, setExportAuthor] = useState('');
@@ -76,14 +110,25 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
 
   const refreshMarket = async () => {
     try {
-      const [srcList, catList] = await Promise.all([
+      const [srcList, catRes] = await Promise.all([
         listMarketplaceSources(),
         fetchMarketplaceCatalog(),
       ]);
       setSources(srcList);
-      setCatalog(catList);
+      setCatalog(catRes.entries);
+      const failed = catRes.sources.filter((s) => !s.ok);
+      if (failed.length > 0) {
+        setSourceWarn(
+          t(
+            'ui.chat-settings.plugin-market-source-errors',
+            failed.map((s) => `${s.id}: ${s.error || 'error'}`).join('; '),
+          ),
+        );
+      } else {
+        setSourceWarn('');
+      }
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -121,7 +166,7 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
       setNewSourceUrl('');
       await refreshMarket();
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -131,16 +176,16 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
       await deleteMarketplaceSource(id);
       await refreshMarket();
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
   const handleInstallMarket = async (entry: PluginMarketplaceCatalogEntry) => {
     setErrorMsg('');
     try {
-      await installFromMarketplace(entry.sourceId, entry.downloadUrl, entry.sha256);
+      await installFromMarketplace(entry.sourceId, entry.id, entry.version);
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -154,7 +199,7 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
     try {
       await installPluginFile();
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -163,7 +208,35 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
     try {
       await mountDevPlugin();
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
+    }
+  };
+
+  const handleToggleEnabled = async (p: InstalledPlugin, enabled: boolean) => {
+    setErrorMsg('');
+    try {
+      if (enabled && needsPermissionGrant(p)) {
+        const declared = p.manifest.permissions ?? [];
+        const permsSummary =
+          declared.length > 0
+            ? declared.join(', ')
+            : t('ui.chat-settings.plugin-no-declared-permissions');
+        const confirmed = await confirmDialog({
+          title: t('ui.chat-settings.plugin-grant-confirm-title'),
+          message: t(
+            'ui.chat-settings.plugin-grant-confirm-body',
+            localizedName(p),
+            tierLabel(p.tier),
+            permsSummary,
+          ),
+          danger: p.tier === 'native',
+        });
+        if (!confirmed) return;
+        await grantPlugin(p.id, declared);
+      }
+      await setPluginEnabled(p.id, enabled);
+    } catch (e) {
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -177,7 +250,7 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
       const buf = new Uint8Array(await file.arrayBuffer());
       await installPluginData(buf);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setErrorMsg(formatPluginError(err));
     }
   };
 
@@ -204,7 +277,7 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
       });
       if (saved) setExportSuccess(saved);
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
+      setErrorMsg(formatPluginError(e));
     }
   };
 
@@ -322,8 +395,9 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
             <div className={styles.rowGroup}>
               <Switch
                 checked={p.enabled}
-                onChange={(en) => void setPluginEnabled(p.id, en)}
+                onChange={(en) => void handleToggleEnabled(p, en)}
                 aria-label={t('ui.chat-settings.plugin-enable')}
+                data-testid={`plugin-enable-switch-${p.id}`}
               />
               <IconButton
                 icon={<Icon icon={IconRefresh} size={14} />}
@@ -439,6 +513,8 @@ export const PluginsTab: React.FC<Props> = ({ wb }) => {
             {t('ui.chat-settings.plugin-market-add-source')}
           </Button>
         </div>
+
+        {sourceWarn ? <p className={styles.errorText}>{sourceWarn}</p> : null}
 
         {sources.map((src) => (
           <div key={src.id} className={styles.cardHeader}>

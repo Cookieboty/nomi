@@ -186,3 +186,15 @@
 .statusBar .compactFrame {
   height: calc(var(--cd-control-h-xs) - 2px);
 }
+
+.navBlocked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-sm);
+  border: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-danger);
+  font-size: var(--cd-font-size-xs);
+}

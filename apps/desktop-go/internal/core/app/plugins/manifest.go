@@ -24,7 +24,7 @@ var (
 
 var (
 	idRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`)
-	permissionRe = regexp.MustCompile(`^[a-z0-9][a-z0-9:._-]{1,95}$`)
+	permissionRe = regexp.MustCompile(`^[a-z0-9][a-z0-9:*._-]{1,95}$`)
 )
 
 type AgentContrib struct {
@@ -285,7 +285,7 @@ func ComputeTrustTier(m Manifest) string {
 		}
 	}
 	for _, p := range m.Permissions {
-		if p == "ui:css" || p == "ui:slots" || p == "background:sandbox-html" || p == "hooks:wasm" || strings.HasPrefix(p, "network:") || strings.HasPrefix(p, "bridge:") {
+		if p == "ui:css" || p == "ui:slots" || p == "background:sandbox-html" || p == "hooks:wasm" || p == "hooks:read-tool-output" || strings.HasPrefix(p, "network:") || strings.HasPrefix(p, "bridge:") {
 			return TierSandboxed
 		}
 	}

@@ -42,7 +42,7 @@ export function initPluginTemplate(targetDir: string, pluginId = 'studio.starter
   );
   fs.writeFileSync(
     path.join(abs, 'slots', 'widget.html'),
-    `<!doctype html>\n<html>\n<body>\n  <div id="app">Nomi Plugin Widget</div>\n  <script>\n    window.addEventListener('message', (e) => {\n      if (e.data && e.data.type === 'nomi:plugin-init') {\n        document.getElementById('app').textContent = 'Loaded ' + e.data.pluginId + ' (' + e.data.locale + ')';\n      }\n    });\n  </script>\n</body>\n</html>\n`,
+    `<!doctype html>\n<html>\n<body>\n  <div id="app">Nomi Plugin Widget</div>\n  <script>\n    window.addEventListener('message', (e) => {\n      if (e.data && e.data.type === 'nomi:bridge-handshake' && e.data.init) {\n        document.getElementById('app').textContent = 'Loaded ' + e.data.init.pluginId + ' (' + e.data.init.locale + ')';\n      }\n    });\n  </script>\n</body>\n</html>\n`,
   );
   return abs;
 }
