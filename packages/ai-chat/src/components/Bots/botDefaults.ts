@@ -13,6 +13,24 @@ export function findUnboundExternalTriggers(triggers: readonly TriggerSpec[]): T
   });
 }
 
+export const BOT_STARTER_EXAMPLES = [
+  {
+    id: 'assistant',
+    nameKey: 'ui.bots.create-example-assistant-name',
+    roleKey: 'ui.bots.create-example-assistant-role',
+  },
+  {
+    id: 'dev',
+    nameKey: 'ui.bots.create-example-dev-name',
+    roleKey: 'ui.bots.create-example-dev-role',
+  },
+  {
+    id: 'digest',
+    nameKey: 'ui.bots.create-example-digest-name',
+    roleKey: 'ui.bots.create-example-digest-role',
+  },
+] as const;
+
 export type BotTab = 'chat' | 'dag' | 'runs' | 'ledger' | 'dlq';
 
 export interface SidebarBotItem {

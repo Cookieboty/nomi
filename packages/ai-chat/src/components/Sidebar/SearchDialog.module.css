@@ -463,6 +463,7 @@
 
 .tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -540,7 +541,7 @@
   line-height: 1;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 660px) {
   .keyHints {
     display: none;
   }

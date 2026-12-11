@@ -349,14 +349,14 @@ describe('sidebar project groups', () => {
     await waitFor(() => expect(again.getAllByTestId('workspace-group').length).toBeGreaterThan(0));
   });
 
-  it('项目上的「新建」在该项目里新建；「其他对话」标题上没有新建（与别处的新建重复）', async () => {
+  it('项目行与「其他对话」提供对应的新建入口', async () => {
     setChatMode('normal');
     const r = mount();
     const app = (await r.findAllByTestId('workspace-group'))[0]!;
     fireEvent.click(within(app).getByTestId('workspace-new-chat'));
     await waitFor(() => expect(onNewChat).toHaveBeenCalledWith({ projectId: 'p_app' }));
     const other = r.getByTestId('workspace-recent');
-    expect(within(other).queryByTestId('new-chat')).toBeNull();
+    expect(within(other).getByTestId('new-chat')).toBeTruthy();
     expect(other.textContent).toContain('其他对话');
   });
 
@@ -505,22 +505,24 @@ describe('sidebar project groups', () => {
     ).toBe('running');
   });
 
-  it('「项目」标题：「+」是新建项目，笔形是新对话且不放进任何项目', async () => {
+  it('「项目」可以新建项目，「其他对话」可以创建独立会话', async () => {
     setChatMode('normal');
     const r = mount();
     const plus = await r.findByTestId('new-project');
     expect(plus.getAttribute('aria-label')).toBe('创建项目');
-    fireEvent.click(r.getByTestId('new-chat'));
+    fireEvent.click(within(r.getByTestId('workspace-recent')).getByTestId('new-chat'));
     await waitFor(() => expect(onNewChat).toHaveBeenCalledWith({ projectId: null }));
   });
 
-  it('没有「其他对话」时整个分区不显示', async () => {
+  it('没有「其他对话」时保留新建会话入口', async () => {
     convs = convs.filter((c) => (c as { projectId?: string }).projectId);
     mockIpc();
     const r = mount();
     await r.findAllByTestId('workspace-group');
-    expect(r.queryByTestId('workspace-recent')).toBeNull();
-    expect(r.queryByTestId('recent-section-toggle')).toBeNull();
+    const recent = within(r.getByTestId('workspace-recent'));
+    expect(recent.getByTestId('recent-section-toggle')).toBeTruthy();
+    expect(recent.getByTestId('new-chat')).toBeTruthy();
+    expect(recent.queryByTestId('conversation-row')).toBeNull();
   });
 
   it('「项目」标题上的按钮打开「创建项目」，不开对话；项目上的「…」打开「编辑项目」', async () => {
@@ -579,8 +581,8 @@ describe('sidebar pinned sessions', () => {
     const app = groups.find((g) => g.getAttribute('data-project') === 'p_app')!;
     expect(names(app)).toHaveLength(5);
     expect(names(app).join('|')).not.toContain('app chat 5');
-    // n9 是「其他对话」里唯一一条，去重后整个分区都不显示
-    expect(r.queryByTestId('workspace-recent')).toBeNull();
+    // n9 置顶后，「其他对话」只留下新建入口
+    expect(within(r.getByTestId('workspace-recent')).queryByTestId('conversation-row')).toBeNull();
     // 整个侧栏里每条会话只出现一次
     expect(
       r.getAllByTestId('history-item').filter((x) => x.textContent?.includes('app chat 5')),

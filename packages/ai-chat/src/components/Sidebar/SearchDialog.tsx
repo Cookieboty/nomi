@@ -22,6 +22,8 @@ import { rankItems, type Ranked } from '../../utils/fuzzy';
 import { isImeComposing } from '../../utils/keyboard';
 import { useAssets } from '../AssetLibrary';
 import { sourceName, type AssetItem } from '../AssetLibrary/ImageViewer';
+import { BotAvatar } from '../Bots/BotAvatar';
+import type { SidebarBotItem } from '../Bots/botDefaults';
 import { EndpointIcon } from '../EndpointIcon';
 import { useTasks } from '../Tasks';
 
@@ -30,16 +32,15 @@ import { Highlight, SearchIcon, type SearchEntry } from './searchSupport';
 import { liveOf, rel } from './SidebarRows';
 import type { Meta } from './types';
 
-type SearchTab = 'all' | 'chats' | 'tasks' | 'assets';
+const TAB_LABELS = {
+  all: 'ui.providers-schedule.all',
+  chats: 'ui.chat-settings.chats',
+  bots: 'ui.bots.quick-nav-bots',
+  tasks: 'ui.providers-schedule.tasks',
+  assets: 'ui.media.asset-library',
+} as const;
 
-const tabLabel = (id: SearchTab): string =>
-  id === 'all'
-    ? t('ui.providers-schedule.all')
-    : id === 'chats'
-      ? t('ui.chat-settings.chats')
-      : id === 'tasks'
-        ? t('ui.providers-schedule.tasks')
-        : t('ui.media.asset-library');
+type SearchTab = keyof typeof TAB_LABELS;
 
 const parseKeyHints = (raw: string) =>
   raw
@@ -65,15 +66,12 @@ export const SearchDialog: React.FC<{
   query: string;
   onQuery: (q: string) => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
-  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onClose: () => void;
   /** 有输入（防抖后）：显示搜索结果 */
   searching: boolean;
   shown: ReadonlyArray<Ranked<SearchEntry>>;
   total: number;
   max: number;
-  activeIdx: number;
-  onActive: (i: number) => void;
   indexing: boolean;
   canSearchMore: boolean;
   onSearchMore: () => void;
@@ -88,20 +86,19 @@ export const SearchDialog: React.FC<{
   newHint: string;
   onNew: () => void;
   /** 打开某个任务 / 素材（没有时不显示对应的标签页） */
+  bots?: readonly SidebarBotItem[];
+  onOpenBot?: (id: string) => void;
   onOpenTask?: (id: string) => void;
   onOpenAsset?: (file: string) => void;
 }> = ({
   query,
   onQuery,
   inputRef,
-  onKeyDown,
   onClose,
   searching,
   shown,
   total,
   max,
-  activeIdx,
-  onActive,
   indexing,
   canSearchMore,
   onSearchMore,
@@ -114,6 +111,8 @@ export const SearchDialog: React.FC<{
   newLabel,
   newHint,
   onNew,
+  bots,
+  onOpenBot,
   onOpenTask,
   onOpenAsset,
 }) => {
@@ -147,7 +146,27 @@ export const SearchDialog: React.FC<{
       ),
     [assetItems, q],
   );
+  const searchLabel = onOpenBot
+    ? t('ui.bots.sidebar-search')
+    : t('ui.cli-monitor.search-conversations');
+  const showBots = !!onOpenBot && (tab === 'bots' || (tab === 'all' && !!q));
+  const botResults = useMemo(
+    () =>
+      showBots
+        ? rankItems(
+            (bots ?? []).filter((bot) => bot.enabled),
+            q,
+            (bot) => [
+              { text: bot.name, weight: 3, highlight: true },
+              { text: bot.description ?? '', weight: 1 },
+            ],
+            tab === 'all' ? 5 : 50,
+          )
+        : [],
+    [bots, q, showBots, tab],
+  );
   const tabs: SearchTab[] = ['all', 'chats'];
+  if (onOpenBot) tabs.push('bots');
   if (onOpenTask) tabs.push('tasks');
   if (onOpenAsset) tabs.push('assets');
   const showChats = tab === 'all' || tab === 'chats';
@@ -160,41 +179,68 @@ export const SearchDialog: React.FC<{
     onPointerMove: onRimMove,
     onPointerLeave: onRimLeave,
   } = usePrismRim<HTMLDivElement>();
-  const [idleIdx, setIdleIdx] = useState(0);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const showRecent = showChats && !q;
+  const showChatResults = showChats && searching;
+  const chatCount = showChatResults ? shown.length : 0;
+  const resultCount = showRecent ? 1 + recent.length : chatCount + botResults.length;
+  const selected = Math.min(activeIdx, Math.max(resultCount - 1, 0));
   useEffect(() => {
     inputRef.current?.focus();
   }, [inputRef]);
-  const sel = Math.min(activeIdx, Math.max(shown.length - 1, 0));
-  const idleCount = showChats && !searching ? 1 + recent.length : 0;
-  const activeIdleIdx = idleCount > 0 ? Math.min(idleIdx, idleCount - 1) : 0;
+  useEffect(() => {
+    if (!showRecent && resultCount > 0) {
+      document.getElementById(`sb-result-${selected}`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [resultCount, selected, showRecent]);
   const placeOf = (m: Meta) => sessionPlace(m, m.tabId ? tabById.get(m.tabId) : undefined);
   const keyHints = parseKeyHints(t('ui.slash-commands.select-enter-run-tab-complete-esc-close'));
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!searching && showChats && idleCount > 0 && !isImeComposing(e)) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setIdleIdx((i) => (i + 1) % idleCount);
-        return;
+  const updateQuery = (text: string) => {
+    setActiveIdx(0);
+    onQuery(text);
+  };
+  const openBot = (id: string) => {
+    onClose();
+    onOpenBot?.(id);
+  };
+  const openSelected = () => {
+    if (showRecent) {
+      if (selected === 0) {
+        onClose();
+        onNew();
+      } else {
+        const target = recent[selected - 1];
+        if (target) onOpenConv(target.id);
       }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setIdleIdx((i) => (i - 1 + idleCount) % idleCount);
-        return;
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        if (activeIdleIdx === 0) {
-          onClose();
-          onNew();
-        } else {
-          const target = recent[activeIdleIdx - 1];
-          if (target) onOpenConv(target.id);
-        }
-        return;
-      }
+      return;
     }
-    onKeyDown(e);
+    const chat = selected < chatCount ? shown[selected]?.item : undefined;
+    if (chat?.kind === 'conv') onOpenConv(chat.id);
+    else if (chat?.kind === 'hist') onOpenHist(chat.h);
+    else {
+      const bot = botResults[selected - chatCount]?.item;
+      if (bot) openBot(bot.id);
+    }
+  };
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (isImeComposing(e)) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (query) updateQuery('');
+      else onClose();
+    } else if (resultCount > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      const next = selected + (e.key === 'ArrowDown' ? 1 : -1);
+      setActiveIdx(
+        showRecent
+          ? (next + resultCount) % resultCount
+          : Math.max(0, Math.min(next, resultCount - 1)),
+      );
+    } else if (resultCount > 0 && e.key === 'Enter') {
+      e.preventDefault();
+      openSelected();
+    }
   };
 
   return createPortal(
@@ -212,7 +258,7 @@ export const SearchDialog: React.FC<{
         className={styles.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label={t('ui.cli-monitor.search-conversations')}
+        aria-label={searchLabel}
         data-testid="sidebar-search"
       >
         <div className={styles.header}>
@@ -226,14 +272,18 @@ export const SearchDialog: React.FC<{
               type="text"
               role="searchbox"
               value={query}
-              placeholder={t('ui.cli-monitor.search-conversations-ellipsis')}
-              aria-label={t('ui.cli-monitor.search-conversations')}
-              aria-controls="sidebar-search-results"
-              aria-activedescendant={searching && shown.length ? `sb-result-${sel}` : undefined}
+              placeholder={
+                onOpenBot ? searchLabel : t('ui.cli-monitor.search-conversations-ellipsis')
+              }
+              aria-label={searchLabel}
+              aria-controls={showChatResults || showBots ? 'sidebar-search-results' : undefined}
+              aria-activedescendant={
+                !showRecent && resultCount ? `sb-result-${selected}` : undefined
+              }
               autoComplete="off"
               spellCheck={false}
               data-testid="sidebar-search-input"
-              onChange={(e) => onQuery(e.target.value)}
+              onChange={(e) => updateQuery(e.target.value)}
               onKeyDown={handleKeyDown}
             />
             <button
@@ -243,7 +293,7 @@ export const SearchDialog: React.FC<{
                 query ? t('ui.cli-monitor.clear-search') : t('ui.cli-monitor.close-search')
               }
               data-testid="sidebar-search-clear"
-              onClick={() => (query ? (onQuery(''), inputRef.current?.focus()) : onClose())}
+              onClick={() => (query ? (updateQuery(''), inputRef.current?.focus()) : onClose())}
             >
               <Icon icon={X} size={13} />
             </button>
@@ -251,14 +301,14 @@ export const SearchDialog: React.FC<{
         </div>
 
         <div className={styles.body}>
-          {showChats && !searching && (
+          {showRecent && (
             <>
               <div className={styles.groupLabel}>{t('ui.cli-monitor.quick-actions')}</div>
               <button
                 type="button"
-                className={`${styles.row} ${activeIdleIdx === 0 ? styles.rowActive : ''}`}
+                className={`${styles.row} ${selected === 0 ? styles.rowActive : ''}`}
                 data-testid="search-new-chat"
-                onMouseMove={() => setIdleIdx(0)}
+                onMouseMove={() => setActiveIdx(0)}
                 onClick={() => {
                   onClose();
                   onNew();
@@ -287,10 +337,10 @@ export const SearchDialog: React.FC<{
                   <button
                     key={c.id}
                     type="button"
-                    className={`${styles.row} ${activeIdleIdx === rowIdx ? styles.rowActive : ''}`}
+                    className={`${styles.row} ${selected === rowIdx ? styles.rowActive : ''}`}
                     data-testid="search-recent"
                     data-conversation-id={c.id}
-                    onMouseMove={() => setIdleIdx(rowIdx)}
+                    onMouseMove={() => setActiveIdx(rowIdx)}
                     onClick={() => onOpenConv(c.id)}
                   >
                     <span className={styles.iconBadge} aria-hidden>
@@ -316,121 +366,175 @@ export const SearchDialog: React.FC<{
               })}
             </>
           )}
-          {showChats && searching && (
+          {(showChatResults || showBots) && (
             <div
               id="sidebar-search-results"
               role="listbox"
               aria-label={t('ui.cli-monitor.search-results')}
               data-testid="sidebar-search-results"
             >
-              <div
-                className={styles.groupLabel}
-                aria-live="polite"
-                data-testid="sidebar-search-count"
-              >
-                {t('ui.cli-monitor.search-results-count', total)}
-                {indexing ? ['', t('ui.cli-monitor.indexing-history')].join(' · ') : ''}
-              </div>
-              {shown.map(({ item, ranges }, i) => {
-                const selected = i === sel;
-                const cls = `${styles.row} ${selected ? styles.rowActive : ''}`;
-                if (item.kind === 'conv') {
-                  const c = item.meta;
-                  const live = liveOf(c.tabId ? tabById.get(c.tabId) : undefined);
-                  const place = placeOf(c);
-                  return (
-                    <button
-                      key={item.id}
-                      id={`sb-result-${i}`}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      className={cls}
-                      data-testid="search-result"
-                      data-kind="conv"
-                      data-backend={c.backend}
-                      data-conversation-id={c.id}
-                      onMouseMove={() => onActive(i)}
-                      onClick={() => onOpenConv(c.id)}
-                      onContextMenu={(e) => onCtx(c.id, e)}
+              {showChatResults &&
+                (total > 0 || !botResults.length || canSearchMore || indexing) && (
+                  <div role="group" aria-label={t('ui.chat-settings.chats')}>
+                    <div
+                      className={styles.groupLabel}
+                      aria-live="polite"
+                      data-testid="sidebar-search-count"
                     >
-                      <span className={styles.iconBadge} aria-hidden>
-                        <EndpointIcon
-                          backend={sessionEndpointKey(c)}
-                          size={15}
-                          variant="color"
-                          decorative
-                        />
-                        {live && <span className={styles.liveDot} data-live={live} />}
-                      </span>
-                      <span className={styles.rowMain}>
-                        <span className={styles.rowTitle}>
-                          <Highlight text={item.title} ranges={ranges} />
+                      {onOpenBot && tab === 'all' && `${t(TAB_LABELS.chats)} · `}
+                      {t('ui.cli-monitor.search-results-count', total)}
+                      {indexing ? ['', t('ui.cli-monitor.indexing-history')].join(' · ') : ''}
+                    </div>
+                    {shown.map(({ item, ranges }, i) => {
+                      const isSelected = i === selected;
+                      const cls = `${styles.row} ${isSelected ? styles.rowActive : ''}`;
+                      if (item.kind === 'conv') {
+                        const c = item.meta;
+                        const live = liveOf(c.tabId ? tabById.get(c.tabId) : undefined);
+                        const place = placeOf(c);
+                        return (
+                          <button
+                            key={item.id}
+                            id={`sb-result-${i}`}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            className={cls}
+                            data-testid="search-result"
+                            data-kind="conv"
+                            data-backend={c.backend}
+                            data-conversation-id={c.id}
+                            onMouseMove={() => setActiveIdx(i)}
+                            onClick={() => onOpenConv(c.id)}
+                            onContextMenu={(e) => onCtx(c.id, e)}
+                          >
+                            <span className={styles.iconBadge} aria-hidden>
+                              <EndpointIcon
+                                backend={sessionEndpointKey(c)}
+                                size={15}
+                                variant="color"
+                                decorative
+                              />
+                              {live && <span className={styles.liveDot} data-live={live} />}
+                            </span>
+                            <span className={styles.rowMain}>
+                              <span className={styles.rowTitle}>
+                                <Highlight text={item.title} ranges={ranges} />
+                              </span>
+                            </span>
+                            <span className={styles.rowMeta}>
+                              {place.label && (
+                                <span className={styles.placePill}>{place.label}</span>
+                              )}
+                              <span className={styles.timeMono}>{rel(c.updatedAt)}</span>
+                            </span>
+                          </button>
+                        );
+                      }
+                      const h = item.h;
+                      return (
+                        <button
+                          key={item.id}
+                          id={`sb-result-${i}`}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={cls}
+                          data-testid="search-result"
+                          data-kind="hist"
+                          data-backend={h.backend}
+                          data-session-id={h.sessionId}
+                          data-cwd-missing={h.cwdMissing || undefined}
+                          aria-busy={openingKey === h.key}
+                          onMouseMove={() => setActiveIdx(i)}
+                          onClick={() => onOpenHist(h)}
+                        >
+                          <span className={styles.iconBadge} aria-hidden>
+                            <EndpointIcon
+                              backend={h.backend}
+                              size={15}
+                              variant="color"
+                              decorative
+                            />
+                          </span>
+                          <span className={styles.rowMain}>
+                            <span className={styles.rowTitle}>
+                              <Highlight text={h.title} ranges={ranges} />
+                            </span>
+                          </span>
+                          <span className={styles.rowMeta}>
+                            <span className={styles.timeMono}>{rel(h.updatedAt)}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {total > max && (
+                      <div className={styles.cappedNote} data-testid="sidebar-search-capped">
+                        {t('ui.cli-monitor.showing-the-first-only-type-more-to-narrow', max)}
+                      </div>
+                    )}
+                    {total === 0 && !botResults.length && (
+                      <div className={styles.empty} data-testid="sidebar-search-empty">
+                        {indexing
+                          ? t('ui.cli-monitor.searching')
+                          : t('ui.cli-monitor.no-matching-conversations')}
+                      </div>
+                    )}
+                    {canSearchMore && (
+                      <button
+                        type="button"
+                        className={styles.moreBtn}
+                        onClick={onSearchMore}
+                        disabled={indexing}
+                        data-testid="sidebar-search-more"
+                      >
+                        {indexing
+                          ? t('ui.mascot-theme.loading')
+                          : t('ui.cli-monitor.search-older-history')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              {showBots && (tab === 'bots' || botResults.length > 0) && (
+                <div role="group" aria-label={t(TAB_LABELS.bots)}>
+                  <div className={styles.groupLabel}>{t(TAB_LABELS.bots)}</div>
+                  {botResults.map(({ item: bot, ranges }, index) => {
+                    const i = chatCount + index;
+                    const isSelected = i === selected;
+                    return (
+                      <button
+                        key={bot.id}
+                        id={`sb-result-${i}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className={`${styles.row} ${isSelected ? styles.rowActive : ''}`}
+                        data-testid="search-bot"
+                        onMouseMove={() => setActiveIdx(i)}
+                        onClick={() => openBot(bot.id)}
+                      >
+                        <span className={styles.iconBadge} aria-hidden>
+                          <BotAvatar seed={bot.id} icon={bot.icon} size="xs" />
                         </span>
-                      </span>
-                      <span className={styles.rowMeta}>
-                        {place.label && <span className={styles.placePill}>{place.label}</span>}
-                        <span className={styles.timeMono}>{rel(c.updatedAt)}</span>
-                      </span>
-                    </button>
-                  );
-                }
-                const h = item.h;
-                return (
-                  <button
-                    key={item.id}
-                    id={`sb-result-${i}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    className={cls}
-                    data-testid="search-result"
-                    data-kind="hist"
-                    data-backend={h.backend}
-                    data-session-id={h.sessionId}
-                    data-cwd-missing={h.cwdMissing || undefined}
-                    aria-busy={openingKey === h.key}
-                    onMouseMove={() => onActive(i)}
-                    onClick={() => onOpenHist(h)}
-                  >
-                    <span className={styles.iconBadge} aria-hidden>
-                      <EndpointIcon backend={h.backend} size={15} variant="color" decorative />
-                    </span>
-                    <span className={styles.rowMain}>
-                      <span className={styles.rowTitle}>
-                        <Highlight text={h.title} ranges={ranges} />
-                      </span>
-                    </span>
-                    <span className={styles.rowMeta}>
-                      <span className={styles.timeMono}>{rel(h.updatedAt)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-              {total > max && (
-                <div className={styles.cappedNote} data-testid="sidebar-search-capped">
-                  {t('ui.cli-monitor.showing-the-first-only-type-more-to-narrow', max)}
+                        <span className={styles.rowMain}>
+                          <span className={styles.rowTitle}>
+                            <Highlight text={bot.name} ranges={ranges} />
+                          </span>
+                          {bot.description && (
+                            <span className={styles.rowSnippet}>{bot.description}</span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {botResults.length === 0 && (
+                    <div className={styles.empty} role="status">
+                      {q
+                        ? t('ui.bots.sidebar-search-no-results')
+                        : t('ui.bots.sidebar-search-empty')}
+                    </div>
+                  )}
                 </div>
-              )}
-              {total === 0 && (
-                <div className={styles.empty} data-testid="sidebar-search-empty">
-                  {indexing
-                    ? t('ui.cli-monitor.searching')
-                    : t('ui.cli-monitor.no-matching-conversations')}
-                </div>
-              )}
-              {canSearchMore && (
-                <button
-                  type="button"
-                  className={styles.moreBtn}
-                  onClick={onSearchMore}
-                  disabled={indexing}
-                  data-testid="sidebar-search-more"
-                >
-                  {indexing
-                    ? t('ui.mascot-theme.loading')
-                    : t('ui.cli-monitor.search-older-history')}
-                </button>
               )}
             </div>
           )}
@@ -532,11 +636,7 @@ export const SearchDialog: React.FC<{
 
         {/* 底部栏：左侧内凹分段胶囊（全部 / 对话 / 任务 / 素材库），右侧键盘提示 */}
         <div className={styles.footer}>
-          <div
-            className={styles.tabs}
-            role="tablist"
-            aria-label={t('ui.cli-monitor.search-conversations')}
-          >
+          <div className={styles.tabs} role="tablist" aria-label={searchLabel}>
             {tabs.map((id) => (
               <button
                 key={id}
@@ -546,11 +646,12 @@ export const SearchDialog: React.FC<{
                 className={styles.tab}
                 onClick={() => {
                   setTab(id);
+                  setActiveIdx(0);
                   inputRef.current?.focus();
                 }}
                 data-testid={`search-tab-${id}`}
               >
-                {tabLabel(id)}
+                {t(TAB_LABELS[id])}
               </button>
             ))}
           </div>

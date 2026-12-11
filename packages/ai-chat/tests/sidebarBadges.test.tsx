@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('Sidebar rows', () => {
-  it('52px 导航栏已整条移除：面板顶行是 新建会话 + 搜索，没有 logo / 模式菜单 / 收起按钮', async () => {
+  it('52px 导航栏已整条移除：面板顶行是搜索，没有 logo / 模式菜单 / 收起按钮', async () => {
     const props = { onToggle: vi.fn(), onNewChat: () => undefined };
     const view = render(<Sidebar {...props} collapsed={false} />);
     // 导航栏（含「对话」入口）整条移除，任务 / 看板 / 素材库 / 设置都收进用户菜单
@@ -64,10 +64,9 @@ describe('Sidebar rows', () => {
     expect(view.queryByTestId('sidebar-toggle')).toBeNull();
     expect(view.queryByTestId('sidebar-brand-mark')).toBeNull();
     expect(view.queryByTestId('chat-mode-trigger')).toBeNull();
-    const top = view.getByTestId('new-chat').parentElement!.parentElement!;
-    const buttons = Array.from(top.querySelectorAll('button'));
-    expect(buttons[0]!.textContent).toBe('新建会话');
-    expect(buttons[buttons.length - 1]!.getAttribute('data-testid')).toBe('sidebar-search-toggle');
+    const search = view.getByTestId('sidebar-search-toggle');
+    expect(search.parentElement?.querySelectorAll('button')).toHaveLength(1);
+    expect(view.getByTestId('conversation-list').contains(view.getByTestId('new-chat'))).toBe(true);
   });
 
   it('收起时胶囊仍然渲染并悬浮，点里面的小房子能展开；展开态胶囊跟着会话栏', async () => {

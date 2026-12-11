@@ -13,7 +13,7 @@ import { useProjects } from '../../services/projects';
 import { BotAvatarPicker } from './BotAvatarPicker';
 import { BRAND_AVATAR_PRESETS } from './botAvatarPresets';
 import styles from './BotCreateView.module.css';
-import { buildNewBotSpec } from './botDefaults';
+import { BOT_STARTER_EXAMPLES, buildNewBotSpec } from './botDefaults';
 import { BotRuntimeModelPicker, type BotRuntimeModelValue } from './BotRuntimeModelPicker';
 import type { BotSpec, ConnectorConfig } from './DagEditor/types';
 
@@ -24,24 +24,6 @@ interface BotCreateViewProps {
   onCancel: () => void;
   onCreate: (spec: BotSpec) => Promise<void>;
 }
-
-const EXAMPLES = [
-  {
-    id: 'assistant',
-    nameKey: 'ui.bots.create-example-assistant-name',
-    roleKey: 'ui.bots.create-example-assistant-role',
-  },
-  {
-    id: 'dev',
-    nameKey: 'ui.bots.create-example-dev-name',
-    roleKey: 'ui.bots.create-example-dev-role',
-  },
-  {
-    id: 'digest',
-    nameKey: 'ui.bots.create-example-digest-name',
-    roleKey: 'ui.bots.create-example-digest-role',
-  },
-] as const;
 
 export const BotCreateView: React.FC<BotCreateViewProps> = ({
   existingCount,
@@ -89,7 +71,7 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
   }, [name]);
 
   const handleApplyExample = (exampleId: string) => {
-    const found = EXAMPLES.find((e) => e.id === exampleId);
+    const found = BOT_STARTER_EXAMPLES.find((e) => e.id === exampleId);
     if (!found) return;
     setRoleText(String(t(found.roleKey)));
     if (!name.trim()) {
@@ -185,7 +167,7 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
               }}
               options={[
                 { value: '', label: String(t('ui.bots.create-from-example')) },
-                ...EXAMPLES.map((ex) => ({
+                ...BOT_STARTER_EXAMPLES.map((ex) => ({
                   value: ex.id,
                   label: String(t(ex.nameKey)),
                 })),

@@ -36,14 +36,11 @@ const mount = (query = '', extra: Partial<React.ComponentProps<typeof SearchDial
       query={query}
       onQuery={() => undefined}
       inputRef={createRef()}
-      onKeyDown={() => undefined}
       onClose={onClose}
       searching={!!query}
       shown={[]}
       total={0}
       max={50}
-      activeIdx={0}
-      onActive={() => undefined}
       indexing={false}
       canSearchMore={false}
       onSearchMore={() => undefined}

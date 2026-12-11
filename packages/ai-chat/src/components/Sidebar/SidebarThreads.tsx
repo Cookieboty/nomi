@@ -26,6 +26,8 @@ interface SidebarThreadsProps {
   activeId?: string;
   rows: VirtualProps;
   headerActions: React.ReactNode;
+  newChatAction: React.ReactNode;
+  botsSection?: React.ReactNode;
   isDev: boolean;
   bins: Record<string, string | null>;
   onProjectPeek?: Groups['onProjectPeek'];
@@ -66,6 +68,8 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   activeId,
   rows,
   headerActions,
+  newChatAction,
+  botsSection,
   isDev,
   bins,
   onProjectPeek,
@@ -141,6 +145,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
           activeId={activeId}
           rows={rowsWithStudio}
           headerActions={headerActions}
+          recentActions={newChatAction}
           canPickBackend={isDev}
           bins={bins}
           onProjectPeek={onProjectPeek}
@@ -155,8 +160,19 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
           open={listOpen}
           onToggle={onToggleList}
           testId="list-section-toggle"
-          actions={headerActions}
+          actions={
+            <>
+              {headerActions}
+              {newChatAction}
+            </>
+          }
+          showActions
         />
+      )}
+      {!grouped && listOpen && flatRows.length === 0 && !isDev && (
+        <div className={styles.empty} data-testid="conversation-list-empty">
+          {t('ui.chat-settings.no-past-conversations')}
+        </div>
       )}
       {!grouped &&
         listOpen &&
@@ -224,6 +240,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
           onToggle={() => onToggleCollapsed(SECTION_LOCAL_HISTORY, histOpen)}
         />
       )}
+      {botsSection}
     </>
   );
 };

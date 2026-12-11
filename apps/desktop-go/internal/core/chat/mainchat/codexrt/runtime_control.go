@@ -113,13 +113,15 @@ func (r *Runtime) SteerWithOptions(ctx context.Context, token cr.AttemptToken, t
 	if w.active != t || t.terminal || w.failure != "" {
 		return false, nil
 	}
+	now := time.Now().UnixMilli()
+	textAt := util.UTF16Len(t.text)
 	tr := event(t, cr.EventTrace)
 	tr.Trace = &cr.TraceEntry{
-		ID:      "interject-" + strconv.FormatInt(time.Now().UnixMilli(), 36),
+		ID:      "interject-" + strconv.FormatInt(now, 36),
 		Kind:    "interject",
 		Summary: text,
-		Status:  "start",
-		At:      time.Now().UnixMilli(),
+		At:      now,
+		TextAt:  &textAt,
 	}
 	if failure := w.queueLocked(tr); failure != "" {
 		return false, errors.New(failure)

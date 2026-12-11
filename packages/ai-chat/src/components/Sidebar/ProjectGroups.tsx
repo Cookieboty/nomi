@@ -184,6 +184,7 @@ export const ProjectGroups: React.FC<{
   rows: VirtualProps;
   /** 「项目」标题右侧：整理「…」+ 新建项目 */
   headerActions?: React.ReactNode;
+  recentActions: React.ReactNode;
   /** 开发模式「全部」视图下点击项目新建按钮弹出后端选择菜单，允许为同一项目选不同 CLI */
   canPickBackend?: boolean;
   /** 各 CLI 可执行文件探测结果，用于标记未安装项 */
@@ -206,6 +207,7 @@ export const ProjectGroups: React.FC<{
   activeId,
   rows,
   headerActions,
+  recentActions,
   canPickBackend = false,
   bins,
   onProjectPeek,
@@ -460,29 +462,33 @@ export const ProjectGroups: React.FC<{
           />
         </AnchoredPopover>
       )}
-      {/* 「其他对话」：不在任何项目里的会话；一个都没有时整个分区不显示 */}
-      {rest.length > 0 && (
-        <div className={ws.wsRecent} data-testid="workspace-recent">
-          <SectionHeader
-            label={t('ui.cli-monitor.other-chats')}
-            open={recentOpen}
-            onToggle={() => onToggleCollapsed(SECTION_RECENT, recentOpen)}
-            testId="recent-section-toggle"
+      <div className={ws.wsRecent} data-testid="workspace-recent">
+        <SectionHeader
+          label={t('ui.cli-monitor.other-chats')}
+          open={recentOpen}
+          onToggle={() => onToggleCollapsed(SECTION_RECENT, recentOpen)}
+          testId="recent-section-toggle"
+          actions={recentActions}
+          showActions
+        />
+        {recentOpen && rest.length === 0 && !canPickBackend && (
+          <div className={ws.wsEmpty} data-testid="conversation-list-empty">
+            {t('ui.chat-settings.no-past-conversations')}
+          </div>
+        )}
+        {recentOpen && (
+          <Rows items={rest.slice(0, restCount)} activeId={activeId} rows={rowsWithStudio} />
+        )}
+        {recentOpen && rest.length > RECENT_PREVIEW && (
+          <MoreToggle
+            shown={restCount}
+            total={rest.length}
+            onMore={() => paging.more(restKey, RECENT_PREVIEW)}
+            onLess={() => paging.less(restKey)}
+            testId="workspace-recent-more"
           />
-          {recentOpen && (
-            <Rows items={rest.slice(0, restCount)} activeId={activeId} rows={rowsWithStudio} />
-          )}
-          {recentOpen && rest.length > RECENT_PREVIEW && (
-            <MoreToggle
-              shown={restCount}
-              total={rest.length}
-              onMore={() => paging.more(restKey, RECENT_PREVIEW)}
-              onLess={() => paging.less(restKey)}
-              testId="workspace-recent-more"
-            />
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 };

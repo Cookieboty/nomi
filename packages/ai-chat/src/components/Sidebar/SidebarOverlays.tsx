@@ -136,13 +136,12 @@ interface SidebarOverlaysProps {
   query: string;
   setQuery: (v: string) => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
-  onSearchKey: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   closeSearch: () => void;
   searching: boolean;
   shown: React.ComponentProps<typeof SearchDialog>['shown'];
+  bots?: React.ComponentProps<typeof SearchDialog>['bots'];
+  onOpenBot?: (id: string) => void;
   results: { length: number };
-  activeIdx: number;
-  setActiveIdx: (i: number) => void;
   searchIndex: {
     loading: boolean;
     more: () => void;
@@ -196,13 +195,12 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
   query,
   setQuery,
   inputRef,
-  onSearchKey,
   closeSearch,
   searching,
   shown,
+  bots,
+  onOpenBot,
   results,
-  activeIdx,
-  setActiveIdx,
   searchIndex,
   canSearchMore,
   openingKey,
@@ -327,14 +325,11 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
         query={query}
         onQuery={setQuery}
         inputRef={inputRef}
-        onKeyDown={onSearchKey}
         onClose={closeSearch}
         searching={searching}
         shown={shown}
         total={results.length}
         max={MAX_RESULTS}
-        activeIdx={activeIdx}
-        onActive={setActiveIdx}
         indexing={searchIndex.loading}
         canSearchMore={canSearchMore}
         onSearchMore={searchIndex.more}
@@ -349,6 +344,8 @@ export const SidebarOverlays: React.FC<SidebarOverlaysProps> = ({
         onNew={onNew}
         onOpenTask={onOpenTask}
         onOpenAsset={onOpenAsset}
+        bots={bots}
+        onOpenBot={onOpenBot}
       />
     )}
     {histMenuP.value && (

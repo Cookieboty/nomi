@@ -18,7 +18,7 @@ interface NewChatButtonProps {
   hasMenu: boolean;
   menuOpen: boolean;
   menuP: { value: boolean | null; closing: boolean };
-  menuRef: React.RefObject<HTMLDivElement | null>;
+  menuRef: React.RefObject<HTMLSpanElement | null>;
   newBtnRef: React.RefObject<HTMLButtonElement | null>;
   newPopRef: React.RefObject<HTMLDivElement | null>;
   bins: Record<string, string | null>;
@@ -29,7 +29,7 @@ interface NewChatButtonProps {
   onImportArchive?: (projectId?: string | null) => void;
 }
 
-/** 顶行左侧的「新对话」按钮与它的后端选择菜单 */
+/** 对话分区的「新建会话」和后端选择菜单 */
 export const NewChatButton: React.FC<NewChatButtonProps> = ({
   label,
   onClick,
@@ -49,11 +49,11 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
   const gateway = useGatewayState();
   const menuPrefs = useNewChatMenuPrefs();
   return (
-    <div className={styles.newWrap} ref={menuRef}>
+    <span className={styles.newWrap} ref={menuRef}>
       <button
         ref={newBtnRef}
         type="button"
-        className={styles.newChatBtn}
+        className={styles.headBtn}
         onClick={onClick}
         aria-label={label}
         aria-haspopup={hasMenu ? 'menu' : undefined}
@@ -61,7 +61,6 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
         data-testid="new-chat"
       >
         <Icon icon={SIDEBAR_ICONS.newChat} size={16} />
-        <span className={styles.newChatLabel}>{label}</span>
       </button>
       {menuP.value && (
         <AnchoredPopover anchor={newBtnRef.current} popRef={newPopRef}>
@@ -81,6 +80,6 @@ export const NewChatButton: React.FC<NewChatButtonProps> = ({
           />
         </AnchoredPopover>
       )}
-    </div>
+    </span>
   );
 };

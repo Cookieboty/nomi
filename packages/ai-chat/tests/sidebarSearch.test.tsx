@@ -125,10 +125,18 @@ function mockIpc() {
 }
 
 /** 「本机历史」默认折叠：这里的用例要看历史行，挂载后自动点开一次 */
-const mount = (onNewChat = vi.fn()) => {
+const mount = (
+  onNewChat = vi.fn(),
+  quickNav?: React.ComponentProps<typeof Sidebar>['quickNav'],
+) => {
   const r = render(
     <HarnessTabsProvider>
-      <Sidebar collapsed={false} onToggle={() => undefined} onNewChat={onNewChat} />
+      <Sidebar
+        collapsed={false}
+        onToggle={() => undefined}
+        onNewChat={onNewChat}
+        quickNav={quickNav}
+      />
     </HarnessTabsProvider>,
   );
   void r
@@ -173,7 +181,7 @@ afterEach(() => {
 });
 
 describe('sidebar search', () => {
-  it('top row: 新建会话 button (icon + text) on the left, search icon on the right', async () => {
+  it('search is in the top row and new chat is in the conversation section', async () => {
     setGroupByWorkspace(false);
     const r = mount();
     await waitFor(() => r.getAllByTestId('history-item'));
@@ -183,7 +191,50 @@ describe('sidebar search', () => {
     const nb = r.getByTestId('new-chat');
     expect(nb.getAttribute('aria-label')).toBe('新建会话');
     expect(nb.hasAttribute('title')).toBe(false); // 不加悬停提示
-    expect(nb.textContent).toBe('新建会话'); // 图标 + 文字
+    expect(r.getByTestId('sidebar-search-toggle').parentElement?.contains(nb)).toBe(false);
+    expect(r.getByTestId('conversation-list').contains(nb)).toBe(true);
+  });
+
+  it('searches Bot roles alongside chat titles and opens a Bot with the keyboard', async () => {
+    const onOpenBotChat = vi.fn();
+    const r = mount(vi.fn(), {
+      openPage: null,
+      tasksNeedsYou: 0,
+      tasksRunning: 0,
+      agentsNeedsYou: 0,
+      agentsRunning: 0,
+      onOpenTasks: vi.fn(),
+      onOpenFleet: vi.fn(),
+      onOpenBotChat,
+      onCreateBot: vi.fn(),
+      botsList: [
+        {
+          id: 'report',
+          name: '写作助手',
+          enabled: true,
+          description: '整理每周周报',
+          pendingCount: 0,
+        },
+        { id: 'disabled', name: '周报 Bot', enabled: false, pendingCount: 0 },
+      ],
+    });
+    const conversations = await r.findByTestId('workspace-recent');
+    const bots = r.getByTestId('sidebar-bots-section');
+    expect(
+      conversations.compareDocumentPosition(bots) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(r.getByTestId('sidebar-search-toggle').textContent).toBe('搜索会话与 Bot');
+    const input = await type(r, '周报');
+    await r.findByTestId('search-result');
+    expect(r.getByTestId('search-bot').textContent).toContain('写作助手');
+    expect(r.queryByText('周报 Bot')).toBeNull();
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(r.getByTestId('search-bot').getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(r.getByTestId('search-tab-bots'));
+    expect(r.queryByTestId('search-result')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onOpenBotChat).toHaveBeenCalledWith('report');
+    expect(r.queryByTestId('sidebar-search')).toBeNull();
   });
 
   it('settles after mount instead of refreshing the list in a loop', async () => {

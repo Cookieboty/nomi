@@ -5,7 +5,6 @@ import { MAX_RESULTS, useHistorySearchIndex } from '../../hooks/useHistorySearch
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistoryBackend, HistorySession } from '../../services/historyClient';
 import { rankItems } from '../../utils/fuzzy';
-import { isImeComposing } from '../../utils/keyboard';
 
 import { firstUserMessageCache, fieldsOf, useDebounced, type SearchEntry } from './searchSupport';
 import type { Meta } from './types';
@@ -23,11 +22,9 @@ interface SidebarSearchOptions {
   tabsKey: string;
   historyItems: (backend?: HistoryBackend) => HistorySession[];
   openSessionKeys: ReadonlySet<string>;
-  open: (id: string) => void;
-  openHistory: (h: HistorySession) => void;
 }
 
-/** 侧栏搜索：展开状态、防抖查询、结果排序、键盘选择与「打开」 */
+/** 侧栏搜索：展开状态、防抖查询、对话结果排序 */
 export function useSidebarSearch({
   isDev,
   visible,
@@ -37,28 +34,19 @@ export function useSidebarSearch({
   tabsKey,
   historyItems,
   openSessionKeys,
-  open,
-  openHistory,
 }: SidebarSearchOptions) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounced = useDebounced(query, 150);
-  const searching = searchOpen && debounced.trim() !== '';
-  const searchIndex = useHistorySearchIndex(isDev && searching, histBackends, tabsKey);
+  const hasDebouncedQuery = searchOpen && debounced.trim() !== '';
+  const searching = hasDebouncedQuery && debounced === query;
+  const searchIndex = useHistorySearchIndex(isDev && hasDebouncedQuery, histBackends, tabsKey);
 
   useSidebarSearchShortcut(setSearchOpen, inputRef);
   useEffect(() => {
     if (searchOpen) inputRef.current?.focus();
   }, [searchOpen]);
-  // 普通 / 开发模式切换后搜索范围变了，丢掉光标（在渲染期根据键变化重置，避免 effect 内 setState 触发级联渲染）
-  const activeIdxKey = `${debounced}\u0001${isDev ? 1 : 0}`;
-  const [prevActiveIdxKey, setPrevActiveIdxKey] = useState(activeIdxKey);
-  if (prevActiveIdxKey !== activeIdxKey) {
-    setPrevActiveIdxKey(activeIdxKey);
-    if (activeIdx !== 0) setActiveIdx(0);
-  }
 
   const firstUserMessage = useCallback(
     (m: Meta): string => {
@@ -117,42 +105,11 @@ export function useSidebarSearch({
     firstUserMessage,
   ]);
   const shown = results.slice(0, MAX_RESULTS);
-  const activeEntry = shown[Math.min(activeIdx, Math.max(shown.length - 1, 0))]?.item;
 
   const closeSearch = () => {
     setQuery('');
     setSearchOpen(false);
   };
-  const openEntry = (e: SearchEntry | undefined) => {
-    if (!e) return;
-    closeSearch();
-    if (e.kind === 'conv') void open(e.id);
-    else void openHistory(e.h);
-  };
-  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      if (query) setQuery('');
-      else closeSearch();
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIdx((i) => Math.min(i + 1, Math.max(shown.length - 1, 0)));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIdx((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter' && !isImeComposing(e.nativeEvent)) {
-      e.preventDefault();
-      openEntry(activeEntry);
-    }
-  };
-  useEffect(() => {
-    if (!searching) return;
-    document
-      .getElementById(`sb-result-${Math.min(activeIdx, Math.max(shown.length - 1, 0))}`)
-      ?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeIdx, searching, shown.length]);
-
   const canSearchMore = isDev && searchIndex.hasMore;
 
   return {
@@ -165,11 +122,7 @@ export function useSidebarSearch({
     searchIndex,
     results,
     shown,
-    activeIdx,
-    setActiveIdx,
-    openEntry,
     closeSearch,
-    onSearchKey,
     canSearchMore,
   };
 }

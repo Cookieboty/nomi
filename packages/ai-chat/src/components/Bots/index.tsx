@@ -9,8 +9,10 @@ import { lazyComponent } from '../lazyPanels';
 import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
 
+import { BRAND_AVATAR_PRESETS } from './botAvatarPresets';
 import {
   BOT_PREVIEW_EVENT,
+  buildNewBotSpec,
   readBotPreview,
   type BotsRouteTarget,
   type SidebarBotItem,
@@ -108,11 +110,19 @@ function useBotsSummary(enabled: boolean) {
       }));
   }, [bots, inbox, previewTick]);
 
+  const addBot = useCallback(
+    (bot: BotSpec) => {
+      seqRef.current += 1;
+      setBots((prev) => [...prev.filter((item) => item.id !== bot.id), bot]);
+      refresh();
+    },
+    [refresh],
+  );
+
   return {
-    botsCount: bots.length,
     inboxCount: inbox.length,
     sidebarBots,
-    refresh,
+    addBot,
   };
 }
 
@@ -138,7 +148,7 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     if (open) setMounted(true);
   }, [open]);
 
-  const { inboxCount, sidebarBots } = useBotsSummary(available);
+  const { inboxCount, sidebarBots, addBot } = useBotsSummary(available);
 
   const onOpenCtrl = control?.onOpen;
   const onCloseCtrl = control?.onClose;
@@ -174,11 +184,17 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     [show],
   );
 
-  const quickCreateBot = useCallback(() => {
-    setRouteTarget({ mode: 'create', nonce: ++routeNonceRef.current });
-    setActiveStudioBotId(null);
-    show();
-  }, [show]);
+  const botCount = sidebarBots.length;
+  const createSidebarBot = useCallback(
+    async (name: string, roleText: string) => {
+      const icon = BRAND_AVATAR_PRESETS[botCount % BRAND_AVATAR_PRESETS.length]?.id;
+      const saved = await api.bots.create(buildNewBotSpec({ name, roleText, icon }));
+      if (!saved?.id) throw new Error('Missing Bot ID after create');
+      addBot(saved);
+      openBotChat(saved.id);
+    },
+    [addBot, botCount, openBotChat],
+  );
 
   const first = useAiChatSelector(selectFirstMessageId);
   const tabId = useHarnessTabs().state?.activeTabId;
@@ -215,7 +231,7 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
       show: openHub,
       openHub,
       openBotChat,
-      quickCreateBot,
+      createSidebarBot: undefined,
     };
   }
 
@@ -241,6 +257,6 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     show: openHub,
     openHub,
     openBotChat,
-    quickCreateBot,
+    createSidebarBot,
   };
 }

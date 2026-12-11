@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { joinFileAttachments } from '../src/services/fileAttachments';
 import {
   formatManagedRuntimeError,
+  projectManagedDraftMessage,
   rewindManagedConversation,
   sendManagedConversation,
 } from '../src/services/managedMainChat';
@@ -87,6 +88,30 @@ function fixture(mode: 'fast' | 'pending' | 'admitted' | 'never' = 'fast', hangR
   };
 }
 afterEach(() => vi.useRealTimers());
+
+it('projects live Codex follow-ups as user interjections while preserving real tool calls', () => {
+  const followUp = 'Check the tests too.\nFocus on the changed files.';
+  const draft = projectManagedDraftMessage(
+    {
+      ...base,
+      backend: 'codex',
+      phase: 'running',
+      token,
+      partial: 'I am reviewing the changes.',
+      trace: [
+        { id: 'legacy', kind: 'interject', summary: 'Start with tests.', status: 'start', at: 1 },
+        { id: 'followup', kind: 'interject', summary: followUp, at: 2, textAt: 26 },
+        { id: 'tool', kind: 'tool', tool: 'bash', status: 'start', at: 3 },
+      ],
+    },
+    0,
+  );
+  expect(draft?.trace).toEqual([
+    { type: 'interject', text: 'Start with tests.', at: 1 },
+    { type: 'interject', text: followUp, at: 2, textAt: 26 },
+    { type: 'tool', id: 'tool', name: 'bash', status: 'start', at: 3 },
+  ]);
+});
 it('typed wire: completion before admission response renders authoritative projection once, never upserts', async () => {
   const f = fixture();
   const update = vi.fn();

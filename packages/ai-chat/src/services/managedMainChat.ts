@@ -166,6 +166,18 @@ function buildDraftTrace(state: ManagedRuntimeState): HarnessTraceEvent[] | unde
       }
       continue;
     }
+    if (tr.kind === 'interject') {
+      const text = tr.summary || tr.detail;
+      if (text) {
+        out.push({
+          type: 'interject',
+          text,
+          ...(tr.at ? { at: tr.at } : {}),
+          ...(tr.textAt !== undefined ? { textAt: tr.textAt } : {}),
+        });
+      }
+      continue;
+    }
     if (tr.kind === 'plan') {
       if (!tr.detail) continue;
       let parsed: Record<string, unknown> | null = null;

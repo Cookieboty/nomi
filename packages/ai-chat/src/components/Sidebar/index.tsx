@@ -1,5 +1,4 @@
 import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
-import { IconPlus } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useAiChat } from '../../contexts/AiChatContext';
@@ -39,7 +38,6 @@ import { type ConversationBackend } from '../../types/chat';
 import { CLI_BACKENDS } from '../../utils/endpointBadge';
 import { isSessionPaneDragging } from '../../utils/sessionPaneDrag';
 import type { SessionPaneSide } from '../../utils/sessionPanes';
-import { BotAvatar } from '../Bots/BotAvatar';
 import type { SidebarBotItem } from '../Bots/botDefaults';
 import { GettingStarted } from '../GettingStarted';
 import { PluginSlotHost } from '../PluginSlots';
@@ -66,11 +64,10 @@ import {
   SECTION_WORKSPACES,
 } from './ProjectGroups';
 import { useProjectPeekController } from './ProjectPeek';
-import quickStyles from './quickWorkbench.module.css';
 import rowsStyles from './rows.module.css';
 import { SearchIcon } from './searchSupport';
-import { SectionHeader } from './SectionHeader';
 import { useSessionPeekController } from './SessionPeek';
+import { SidebarBots, type CreateSidebarBot } from './SidebarBots';
 import { SidebarOverlays } from './SidebarOverlays';
 import { SidebarThreads } from './SidebarThreads';
 import type { Meta } from './types';
@@ -140,7 +137,7 @@ interface SidebarProps {
     onOpenFleet: () => void;
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
-    onQuickCreateBot?: () => void;
+    onCreateBot?: CreateSidebarBot;
   };
   /** 底栏左侧自定义入口（个人中心） */
   footerLeading?: React.ReactNode;
@@ -201,7 +198,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
 }) => {
   // Sidebar 是 React.memo，props 稳定时不随根组件重渲染：自己订阅语言，切换后文案才会刷新
   useLocale();
-  const [botsExpanded, setBotsExpanded] = useState(true);
   const hasUpdateBadge = useSidebarUpdateBadge();
   const { actions } = useAiChatActions();
   // 旧接口（测试里 mock 的 useAiChat）没有 unreadConvos：只读内存里的手动未读
@@ -301,7 +297,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   const projects = useProjects();
   // 创建 / 编辑项目的弹窗：'new' = 新建
   const [projectDialog, setProjectDialog] = useState<Project | 'new' | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLSpanElement>(null);
   const newBtnRef = useRef<HTMLButtonElement>(null);
   const newPopRef = useRef<HTMLDivElement | null>(null);
 
@@ -697,10 +693,7 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     searchIndex,
     results,
     shown,
-    activeIdx,
-    setActiveIdx,
     closeSearch,
-    onSearchKey,
     canSearchMore,
   } = useSidebarSearch({
     isDev,
@@ -711,10 +704,11 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     tabsKey,
     historyItems,
     openSessionKeys,
-    open,
-    openHistory,
   });
 
+  const searchLabel = quickNav?.onOpenBotChat
+    ? t('ui.bots.sidebar-search')
+    : t('ui.cli-monitor.search-conversations');
   const newLabel = t('ui.cli-monitor.new-conversation');
 
   const newBtn = (
@@ -745,7 +739,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
     />
   );
   // 「项目」标题右侧：整理「…」+ 新建项目（「+」），悬停标题时才显示；不分组时（「对话」）只有整理。
-  // 新对话在顶行（不放进任何项目）
   const listOpen = !collapsedWorkspaces.includes(SECTION_WORKSPACES);
   const organize = <OrganizeMenu grouped={groupByWorkspace} onChange={setGroupByWorkspace} />;
   const listActions = wsGroups.grouped ? (
@@ -842,17 +835,16 @@ const SidebarImpl: React.FC<SidebarProps> = ({
           aria-hidden={panelP.closing || undefined}
         >
           <ConversationCleanupNotice />
-          {/* 顶行：新对话在左，搜索在右；导入在项目行上（导进那个项目） */}
           <div className={styles.top}>
-            {newBtn}
             <button
               type="button"
-              className={styles.headBtn}
+              className={styles.searchTrigger}
               onClick={() => setSearchOpen(true)}
-              aria-label={t('ui.cli-monitor.search-conversations')}
+              aria-label={searchLabel}
               data-testid="sidebar-search-toggle"
             >
               <SearchIcon />
+              <span>{searchLabel}</span>
             </button>
           </div>
 
@@ -891,76 +883,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                   onStart={handleNewClick}
                 />
               )}
-              {/* CLI 模式视图为空时不再写说明文字：这一列就是切换器，空着更安静；助手模式保留原来的空态 */}
-              {!isDev &&
-                visible.length === 0 &&
-                !(histVisible && histItems.length > 0) &&
-                !histScanning && (
-                  <div className={styles.empty} data-testid="conversation-list-empty">
-                    {t('ui.chat-settings.no-past-conversations')}
-                  </div>
-                )}
-              {quickNav?.onOpenBots &&
-                (() => {
-                  const enabledBots = (quickNav.botsList ?? []).filter((b) => b.enabled);
-                  if (enabledBots.length === 0) return null;
-                  return (
-                    <div data-testid="sidebar-bots-section">
-                      <SectionHeader
-                        label={t('ui.bots.quick-nav-bots')}
-                        open={botsExpanded}
-                        onToggle={() => setBotsExpanded((v) => !v)}
-                        testId="sidebar-bots-toggle"
-                        actions={
-                          quickNav.onQuickCreateBot ? (
-                            <button
-                              type="button"
-                              className={styles.headBtn}
-                              aria-label={t('ui.bots.sidebar-new-bot')}
-                              onClick={() => quickNav.onQuickCreateBot?.()}
-                              data-testid="sidebar-quick-bots-new"
-                            >
-                              <IconPlus size={14} />
-                            </button>
-                          ) : undefined
-                        }
-                      />
-                      {botsExpanded && (
-                        <div className={quickStyles.botsGroup} data-testid="sidebar-bots-list">
-                          {enabledBots.map((b) => {
-                            const isActive =
-                              quickNav.openPage === 'bots' && quickNav.activeBotId === b.id;
-                            return (
-                              <button
-                                key={b.id}
-                                type="button"
-                                className={`${quickStyles.botRow} ${
-                                  isActive ? quickStyles.botRowActive : ''
-                                }`}
-                                aria-current={isActive ? 'page' : undefined}
-                                onClick={() => quickNav.onOpenBotChat?.(b.id)}
-                                data-testid={`sidebar-bot-item-${b.id}`}
-                              >
-                                <BotAvatar
-                                  seed={b.id}
-                                  icon={b.icon}
-                                  size="xs"
-                                  className={quickStyles.botRowAvatar}
-                                />
-                                <span className={quickStyles.botRowName}>{b.name}</span>
-                                {b.pendingCount > 0 && (
-                                  <span className={quickStyles.quickBadgeAlert}>
-                                    {b.pendingCount}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
               <SidebarThreads
                 grouped={wsGroups.grouped}
                 wsGroups={wsGroups}
@@ -981,6 +903,17 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                 activeId={rowActiveId}
                 rows={rowProps}
                 headerActions={listActions}
+                newChatAction={newBtn}
+                botsSection={
+                  quickNav?.onCreateBot && (
+                    <SidebarBots
+                      items={quickNav.botsList ?? []}
+                      activeId={quickNav.openPage === 'bots' ? quickNav.activeBotId : undefined}
+                      onOpenChat={quickNav.onOpenBotChat}
+                      onCreate={quickNav.onCreateBot}
+                    />
+                  )
+                }
                 isDev={isDev}
                 bins={bins}
                 onProjectPeek={handleProjectPeek}
@@ -1085,13 +1018,10 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         query={query}
         setQuery={setQuery}
         inputRef={inputRef}
-        onSearchKey={onSearchKey}
         closeSearch={closeSearch}
         searching={searching}
         shown={shown}
         results={results}
-        activeIdx={activeIdx}
-        setActiveIdx={setActiveIdx}
         searchIndex={searchIndex}
         canSearchMore={canSearchMore}
         openingKey={openingKey}
@@ -1102,6 +1032,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
         onNew={handleNewClick}
         onOpenTask={onOpenTask}
         onOpenAsset={onOpenAsset}
+        bots={quickNav?.botsList}
+        onOpenBot={quickNav?.onOpenBotChat}
         histMenuP={histMenuP}
         setHistMenu={setHistMenu}
         deleteHistory={(h) => void deleteHistory(h)}

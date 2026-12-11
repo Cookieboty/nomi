@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -897,9 +897,9 @@ describe('BotsPage Console & Panels', () => {
     });
   });
 
-  it('renders compact enabled Bots section in Sidebar without top quick cards and filters out disabled bots', () => {
+  it('renders enabled Bots and opens the inline creation form', async () => {
     const onOpenBotChat = vi.fn();
-    const onQuickCreateBot = vi.fn();
+    const onCreateBot = vi.fn(async (_name: string, _role: string) => {});
     render(
       <Sidebar
         collapsed={false}
@@ -939,7 +939,7 @@ describe('BotsPage Console & Panels', () => {
           onOpenFleet: vi.fn(),
           onOpenBots: vi.fn(),
           onOpenBotChat,
-          onQuickCreateBot,
+          onCreateBot,
         }}
       />,
     );
@@ -959,7 +959,18 @@ describe('BotsPage Console & Panels', () => {
     expect(onOpenBotChat).toHaveBeenCalledWith('bot-2');
 
     fireEvent.click(screen.getByTestId('sidebar-quick-bots-new'));
-    expect(onQuickCreateBot).toHaveBeenCalledTimes(1);
+    const form = screen.getByTestId('sidebar-bot-form');
+    const [name, role] = within(form).getAllByRole('textbox');
+    fireEvent.change(name!, { target: { value: 'PRD review' } });
+    fireEvent.change(role!, { target: { value: 'Check acceptance criteria' } });
+    onCreateBot.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.submit(form);
+    expect(await within(form).findByRole('alert')).toBeTruthy();
+    expect((name as HTMLInputElement).value).toBe('PRD review');
+    expect((role as HTMLTextAreaElement).value).toBe('Check acceptance criteria');
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.queryByTestId('sidebar-bot-form')).toBeNull());
+    expect(onCreateBot).toHaveBeenLastCalledWith('PRD review', 'Check acceptance criteria');
   });
 
   it('blocks enabling unbound external trigger with inline guidance and saves+enables once connector is bound', async () => {

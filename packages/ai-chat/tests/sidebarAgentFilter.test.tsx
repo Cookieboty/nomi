@@ -403,7 +403,9 @@ describe('CLI 模式的 agent 视图条', () => {
     // 空态文案已下线：这一列空着就行
     expect(r.queryByTestId('conversation-list-empty')).toBeNull();
     expect(r.queryAllByTestId('workspace-group')).toHaveLength(0);
-    expect(r.queryByTestId('workspace-recent')).toBeNull();
+    expect(
+      r.getByTestId('workspace-recent').querySelector('[data-testid="conversation-row"]'),
+    ).toBeNull();
   });
 
   it('设置菜单只列已装的 agent（未安装的不能加回来，也不能调序）', async () => {

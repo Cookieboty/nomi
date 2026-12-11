@@ -13,11 +13,11 @@ export const SectionHeader: React.FC<{
   open: boolean;
   onToggle: () => void;
   testId: string;
-  /** 悬停提示（缺省用 label） */
-  title?: string;
   /** 标题右侧的按钮（整理「…」、新建「+」、刷新） */
   actions?: React.ReactNode;
-}> = ({ label, open, onToggle, testId, title, actions }) => (
+  title?: string;
+  showActions?: boolean;
+}> = ({ label, open, onToggle, testId, actions, showActions }) => (
   <div className={styles.secHead}>
     <button
       type="button"
@@ -31,6 +31,10 @@ export const SectionHeader: React.FC<{
         <Icon icon={ChevronRight} size={14} />
       </span>
     </button>
-    {actions && <span className={styles.secActions}>{actions}</span>}
+    {actions && (
+      <span className={styles.secActions} data-visible={showActions || undefined}>
+        {actions}
+      </span>
+    )}
   </div>
 );

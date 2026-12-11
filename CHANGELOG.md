@@ -20,6 +20,8 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 ### Other
 
 - Apply custom-agent per-turn model overrides (without runtimeSwitch), auto-fire remaining lifecycle hooks, execute WASM hooks via wazero, and host the remaining sandboxed UI slot surfaces. (`@nomi-ai/contract` patch)
+- Fix Codex follow-ups sent during a running turn so they appear as user-side messages in live and saved conversations. (`@nomi-ai/ai-chat` patch)
+- Keep conversation sections together, add a separate Bot section with inline creation, and let sidebar search find chats and Bots. (`@nomi-ai/ai-chat` patch, `@nomi-ai/i18n` patch)
 - Prevent duplicate Bot deliveries on retry, resume interrupted runs after stale leases expire, and preserve schedule cursors when admission fails. Keep the previous plugin version and Studio revision available after a failed write. (`@nomi-ai/contract` patch)
 - Resolve custom-agent fallbackChainId as provider/model for per-turn fallback retry, auto-fire file:changed via inotify on project roots, and mount UI slots inside their matching controls. (`@nomi-ai/contract` patch)
 - Wire 2.6.0 plugin contributions: apply exported workbench themes, backgrounds, and layout-only presets on enable; require a hex sha256 and block private addresses after DNS resolution for marketplace installs; expose plugin skills, MCP servers, and character packs to the services that use them; connect custom agents and prompt lifecycle hooks into the non-managed chat path. (`@nomi-ai/plugin-sdk` patch)
