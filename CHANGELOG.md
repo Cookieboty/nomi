@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **chat:** move the CLI-mode toggle into the sidebar user menu, show the computer name at the bottom, and remove the empty-chat prompt cards (`@nomi-ai/ai-chat` patch, `@nomi-ai/i18n` patch, `@nomi-ai/contract` patch)
+
 ### Fixes
 
 - **workbench:** harden 2.6 plugin permissions, studio bridge scopes, bot governance, and workbench UI architecture (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ai-sdk-client` patch, `@nomi-ai/plugin-sdk` patch)

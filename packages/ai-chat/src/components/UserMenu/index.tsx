@@ -21,6 +21,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 
 import { useActiveCliAccounts, type ActiveCliAccountInfo } from '../../hooks/useActiveCliAccounts';
+import { useChatMode } from '../../hooks/useChatMode';
+import { useComputerName } from '../../hooks/useComputerName';
 import { useTodayUsage } from '../../hooks/useTodayUsage';
 import { isQuotaTool, useToolQuota } from '../../hooks/useToolQuota';
 import { isCliKind } from '../../services/cliSource';
@@ -46,6 +48,7 @@ import { quotaRemainingPct } from '../UsagePanel/QuotaWindows';
 import { moneyOf, SourceIcon } from '../UsagePanel/shared';
 
 import styles from './index.module.css';
+import { ModeSwitchRow } from './ModeSwitchRow';
 import { TodayUsageModal } from './TodayUsageModal';
 
 const GAP = 6;
@@ -271,6 +274,8 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const closeTimerRef = useRef<number | null>(null);
 
   const hasUsage = usageClient.available();
+  // 开关本身没装 agent 时返回 null；分隔线要跟着它一起消失，所以这里也订阅一次
+  const { hasAgents } = useChatMode();
   const {
     data: todayData,
     state: usageState,
@@ -404,7 +409,10 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     if (btn && btn.dataset.keepOpen !== 'true') show(false);
   };
 
-  const footerDisplayText = triggerText ?? t('ui.providers-schedule.local');
+  // 底部那一行显示这台电脑的名字（内核给的电脑名，见 services/computerName）；
+  // 取不到时（旧内核 / 内核还没起来）回退到原来的「本地」
+  const computerName = useComputerName();
+  const footerDisplayText = triggerText ?? (computerName || t('ui.providers-schedule.local'));
   const baseLabel = variant === 'footer' ? footerDisplayText : t('ui.foundation.app-menu');
   const label = lowQuotaLevel
     ? `${baseLabel} · ${t('ui.usage-tools.quota-low-warning')}`
@@ -535,7 +543,12 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             )}
 
             {nav}
-            {nav && hasUsage ? <div className={styles.divider} role="separator" /> : null}
+            {nav && (hasAgents || hasUsage) ? (
+              <div className={styles.divider} role="separator" />
+            ) : null}
+
+            <ModeSwitchRow />
+            {hasAgents && hasUsage ? <div className={styles.divider} role="separator" /> : null}
 
             {hasUsage && (
               <div className={styles.quotaSection} data-testid="user-menu-quotas">

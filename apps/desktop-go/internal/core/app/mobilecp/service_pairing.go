@@ -47,7 +47,7 @@ func (s *Service) PairingLinkInfo() (PairingLinkResult, error) {
 	secret, exp := s.pairing.start(s.now, withRelay)
 	p := PairPayload{
 		Version: PairPayloadVersion, Host: s.PreferredHost(), Port: port,
-		Secret: secret, Hostname: Hostname(), TLS: &TLSInfo{SPKISHA256: pin},
+		Secret: secret, Hostname: ComputerName(), TLS: &TLSInfo{SPKISHA256: pin},
 		Relay: pairRelay,
 	}
 	payload := EncodePairPayload(p)
@@ -196,6 +196,10 @@ type State struct {
 	Listening    bool     `json:"listening"`
 	Address      string   `json:"address"` // 正在监听的地址（开关关着时是 127.0.0.1:端口）
 	LANAddresses []string `json:"lanAddresses"`
+	// Hostname：界面上显示的电脑名（macOS 用系统「电脑名称」，其它平台用 hostname；
+	// 不参与认证，也不是 mDNS 用的那个 hostname，见 computer_name.go）。
+	// 侧栏底部的用户入口也用它显示这台机器，不再写死「本地」。
+	Hostname string `json:"hostname"`
 	// AdvertisedHost：用户在设置里填的「配对链接对外公布的地址」（空 = 自动用本机局域网 IPv4）
 	AdvertisedHost string `json:"advertisedHost"`
 	// Discoverable：「在局域网里被发现」（mDNS 广告，settings.json 的 mobileCp.discoverable，默认开）。
@@ -254,6 +258,7 @@ func (s *Service) State() State {
 	st := State{
 		Enabled: enabled, Listening: addr != "", Address: addr,
 		LANAddresses:   []string{},
+		Hostname:       ComputerName(),
 		AdvertisedHost: s.AdvertisedHost(),
 		Discoverable:   s.Discoverable(),
 		PairingHost:    host, PairingReachability: s.reachabilityOf(host),

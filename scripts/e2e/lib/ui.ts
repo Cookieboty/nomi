@@ -115,34 +115,66 @@ export class E2E {
     return (scope ?? this.page).getByRole('textbox', { name: '消息输入框' }).first();
   }
 
+  /** 用户菜单的触发按钮（顶栏 icon 形态与底栏 footer 形态共用同一个 testid） */
+  userMenuToggle(): Locator {
+    return this.page.getByTestId('user-menu-toggle').first();
+  }
+
+  /**
+   * 打开用户菜单（已打开则不动）。
+   * 浮层支持鼠标移上自动展开：直接点会先触发 hover 展开、再被这次点击关掉，所以先 hover；
+   * 不支持 hover 的形态再补一次点击。
+   */
+  async openUserMenu(): Promise<void> {
+    const toggle = this.userMenuToggle();
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute('aria-expanded')) === 'true') return;
+    await toggle.hover();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  /** 关掉用户菜单（Esc 由浮层统一处理，焦点也还回触发按钮） */
+  async closeUserMenu(): Promise<void> {
+    if ((await this.userMenuToggle().getAttribute('aria-expanded')) === 'true') {
+      await this.page.keyboard.press('Escape');
+    }
+  }
+
   /**
    * 进入 CLI 模式：2.5.6 默认 Agents 模式只有 Nomi，侧边端点栏只在 CLI 模式出现。
-   * 右上角模式切换按钮（装了 agent 才渲染）写的是要去的模式：无障碍名称是「切换到 CLI 模式…」就是在
-   * Agents 模式，点一下切过去，等按钮变成「切换到 Agents 模式…」再返回。已经在 CLI 模式就不点。
+   * 2.6 起模式开关收进了用户菜单（原来在右上角胶囊）：先点开菜单，菜单里的开关（role="switch"，
+   * 名称写的是要去的模式）关了就是 Agents 模式，点一下切到 CLI 模式，再点一次切回来。
+   * 开关带 data-keep-open，点完菜单不会自动收起，最后统一 Esc 关掉。
    *
    * 模式存在 localStorage，按页面地址（回环端口）分：重启应用后端口变了，视图又会回到默认 Agents
    * 模式，所以每次 start() 之后都要重新进一次。模式存的是所有窗口共用的，但新页面的 localStorage
    * 要等视图与内核握手、读写过存储之后才可靠，只连上端口就立刻点可能被旧值当成「已经是 CLI 模式」，
-   * 所以以按钮文案为准，实在变了再点一次。
+   * 所以以 data-mode 为准，实在变了再点一次。
    *
    * 没渲染 = 本机没装 agent，没有模式可切，交给调用方去点端点栏时报错。
    */
   async enterCliMode(): Promise<void> {
+    await this.openUserMenu();
     const modeSwitch = this.page.getByTestId('mode-switch');
-    const inAgents = modeSwitch.and(this.page.getByRole('button', { name: /^切换到 CLI 模式/ }));
-    const inCli = modeSwitch.and(this.page.getByRole('button', { name: /^切换到 Agents 模式/ }));
-    if (!(await modeSwitch.isVisible().catch(() => false))) return;
-    for (let click = 3; click > 0; click--) {
-      if ((await modeSwitch.getAttribute('data-mode')) === 'cli') return;
-      await inAgents.click();
-      if (await inCli.isVisible({ timeout: 1000 }).catch(() => false)) return;
+    if (!(await modeSwitch.isVisible().catch(() => false))) {
+      await this.closeUserMenu();
+      return;
     }
-    await expect(inCli).toBeVisible();
+    for (let click = 3; click > 0; click--) {
+      if ((await modeSwitch.getAttribute('data-mode')) === 'cli') break;
+      await this.page.getByRole('switch', { name: /^切换到 CLI 模式/ }).click();
+      if ((await modeSwitch.getAttribute('data-mode')) === 'cli') break;
+    }
+    await expect(modeSwitch).toHaveAttribute('data-mode', 'cli');
+    await this.closeUserMenu();
   }
 
   /** 从「新建会话」菜单新建一个 Grok 会话（先进入 CLI 模式再从菜单选 Grok） */
   async openGrok(): Promise<void> {
     await this.waitSplash();
+    // 装了 agent 才有模式开关；开关在用户菜单里，打开菜单看一眼再进 CLI 模式
+    await this.openUserMenu();
     await expect(this.page.getByTestId('mode-switch')).toBeVisible();
     await this.enterCliMode();
     // CLI presence arrives asynchronously at startup; data-mode alone can

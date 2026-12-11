@@ -47096,6 +47096,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -47277,6 +47281,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -47321,6 +47326,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -47502,6 +47511,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -47557,6 +47567,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -47738,6 +47752,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -47827,6 +47842,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -48008,6 +48027,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -48063,6 +48083,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -48244,6 +48268,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -48298,6 +48323,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -48479,6 +48508,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -48532,6 +48562,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -48713,6 +48747,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -48766,6 +48801,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -48947,6 +48986,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -49010,6 +49050,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -49191,6 +49235,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -49254,6 +49299,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -49435,6 +49484,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -49507,6 +49557,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -49688,6 +49742,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -49732,6 +49787,10 @@
        "type": "string"
       }
      },
+     "hostname": {
+      "default": "",
+      "type": "string"
+     },
      "advertisedHost": {
       "type": "string"
      },
@@ -49913,6 +49972,7 @@
      "listening",
      "address",
      "lanAddresses",
+     "hostname",
      "advertisedHost",
      "discoverable",
      "pairingHost",
@@ -84056,6 +84116,10 @@
       "type": "string"
      }
     },
+    "hostname": {
+     "default": "",
+     "type": "string"
+    },
     "advertisedHost": {
      "type": "string"
     },
@@ -84237,6 +84301,7 @@
     "listening",
     "address",
     "lanAddresses",
+    "hostname",
     "advertisedHost",
     "discoverable",
     "pairingHost",

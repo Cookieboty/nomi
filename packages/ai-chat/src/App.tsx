@@ -37,7 +37,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FileMenuProvider } from './components/FileContextMenu';
 import { prefetchPanels } from './components/lazyPanels';
 import { MobileAppButton } from './components/MobileAppButton';
-import { ModeSwitch } from './components/ModeSwitch';
 import { onboardingClient } from './components/Onboarding/client';
 import { OnboardingHost } from './components/Onboarding/host';
 import {
@@ -540,7 +539,6 @@ const AiChatContent: React.FC = () => {
           </button>
         </>
       )}
-      <ModeSwitch />
       {mainPages.fleetIndicator}
     </>
   );

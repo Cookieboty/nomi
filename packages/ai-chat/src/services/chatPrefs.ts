@@ -1,6 +1,6 @@
 /**
  * 对话 UI 偏好：界面形态、新对话是否用模型起标题。
- * 界面形态由两件事决定：本机装没装 agent（services/cliPresence 写入）与用户在右上角选的模式
+ * 界面形态由两件事决定：本机装没装 agent（services/cliPresence 写入）与用户在用户菜单里选的模式
  * （agents = 默认，只有 Nomi，可以切底座；cli = CLI 的图形界面，即原来的工作台）。
  * 只有「装了 agent 且选了 CLI 模式」时才是 dev（工作台），其余都是 normal。
  * 持久化在 localStorage（与 ConversationStore 同层）；桌面端无需主进程同步。

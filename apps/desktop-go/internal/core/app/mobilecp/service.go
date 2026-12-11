@@ -654,7 +654,7 @@ func (s *Service) hello(dev Device, reachability string) Hello {
 		Server:         hostports.GoProductName,
 		DeviceID:       dev.ID,
 		DeviceName:     dev.Name,
-		Hostname:       Hostname(),
+		Hostname:       ComputerName(),
 		Reachability:   reachability,
 		AdvertisedHost: advertised,
 		Port:           port,

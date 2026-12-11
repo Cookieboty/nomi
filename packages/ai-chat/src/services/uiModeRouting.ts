@@ -32,7 +32,7 @@ export function consumeExplicitCliEntry(): boolean {
   return v;
 }
 
-/** 右上角按钮的后台提醒：独立 CLI 会话有几个、几个在跑 / 排队、有没有等授权的 */
+/** 用户菜单里模式开关的后台提醒：独立 CLI 会话有几个、几个在跑 / 排队、有没有等授权的 */
 export function standaloneActivity(
   tabs:
     | readonly Pick<HarnessTabMeta, 'id' | 'backend' | 'delegation' | 'status' | 'sandboxPending'>[]

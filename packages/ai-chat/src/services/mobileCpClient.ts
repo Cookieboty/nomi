@@ -82,6 +82,8 @@ export interface MobileCpState {
   address: string;
   /** 本机局域网 IPv4（关着时为空） */
   lanAddresses: string[];
+  /** 电脑名（内核 os.Hostname()；手机发现与界面共用，不参与认证。旧内核没有这个字段） */
+  hostname?: string;
   /** 设置里填的「配对链接对外公布的地址」（空 = 自动用本机局域网 IPv4） */
   advertisedHost: string;
   /** 配对链接现在实际会广告的地址（用户填的、或本机第一个局域网 IPv4、或回环） */

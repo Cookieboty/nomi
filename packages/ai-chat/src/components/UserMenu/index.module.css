@@ -78,6 +78,11 @@
   font-weight: var(--cd-font-weight-medium);
   color: var(--cd-color-text);
   white-space: nowrap;
+  /* 底下那一行现在是电脑名（可能是更长的 MacBook-xxx）：宽了就省略，不撑破侧栏底部 */
+  min-width: 0;
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .triggerFooter .warnDot {

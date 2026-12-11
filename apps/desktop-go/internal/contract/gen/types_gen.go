@@ -43373,6 +43373,7 @@ type MobileCpCancelPairingOutput struct {
 	Listening           bool                                           `json:"listening"`
 	Address             string                                         `json:"address"`
 	LanAddresses        []string                                       `json:"lanAddresses"`
+	Hostname            string                                         `json:"hostname"`
 	AdvertisedHost      string                                         `json:"advertisedHost"`
 	Discoverable        bool                                           `json:"discoverable"`
 	PairingHost         string                                         `json:"pairingHost"`
@@ -43402,7 +43403,7 @@ func (x *MobileCpCancelPairingOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -43723,6 +43724,7 @@ type MobileCpCancelShortCodeOutput struct {
 	Listening           bool                                             `json:"listening"`
 	Address             string                                           `json:"address"`
 	LanAddresses        []string                                         `json:"lanAddresses"`
+	Hostname            string                                           `json:"hostname"`
 	AdvertisedHost      string                                           `json:"advertisedHost"`
 	Discoverable        bool                                             `json:"discoverable"`
 	PairingHost         string                                           `json:"pairingHost"`
@@ -43752,7 +43754,7 @@ func (x *MobileCpCancelShortCodeOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -44077,6 +44079,7 @@ type MobileCpConfirmPairOutput struct {
 	Listening           bool                                         `json:"listening"`
 	Address             string                                       `json:"address"`
 	LanAddresses        []string                                     `json:"lanAddresses"`
+	Hostname            string                                       `json:"hostname"`
 	AdvertisedHost      string                                       `json:"advertisedHost"`
 	Discoverable        bool                                         `json:"discoverable"`
 	PairingHost         string                                       `json:"pairingHost"`
@@ -44106,7 +44109,7 @@ func (x *MobileCpConfirmPairOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -44485,6 +44488,7 @@ type MobileCpRejectPairOutput struct {
 	Listening           bool                                        `json:"listening"`
 	Address             string                                      `json:"address"`
 	LanAddresses        []string                                    `json:"lanAddresses"`
+	Hostname            string                                      `json:"hostname"`
 	AdvertisedHost      string                                      `json:"advertisedHost"`
 	Discoverable        bool                                        `json:"discoverable"`
 	PairingHost         string                                      `json:"pairingHost"`
@@ -44514,7 +44518,7 @@ func (x *MobileCpRejectPairOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -44839,6 +44843,7 @@ type MobileCpRevokeDeviceOutput struct {
 	Listening           bool                                          `json:"listening"`
 	Address             string                                        `json:"address"`
 	LanAddresses        []string                                      `json:"lanAddresses"`
+	Hostname            string                                        `json:"hostname"`
 	AdvertisedHost      string                                        `json:"advertisedHost"`
 	Discoverable        bool                                          `json:"discoverable"`
 	PairingHost         string                                        `json:"pairingHost"`
@@ -44868,7 +44873,7 @@ func (x *MobileCpRevokeDeviceOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -45193,6 +45198,7 @@ type MobileCpSetAdvertisedHostOutput struct {
 	Listening           bool                                               `json:"listening"`
 	Address             string                                             `json:"address"`
 	LanAddresses        []string                                           `json:"lanAddresses"`
+	Hostname            string                                             `json:"hostname"`
 	AdvertisedHost      string                                             `json:"advertisedHost"`
 	Discoverable        bool                                               `json:"discoverable"`
 	PairingHost         string                                             `json:"pairingHost"`
@@ -45222,7 +45228,7 @@ func (x *MobileCpSetAdvertisedHostOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -45547,6 +45553,7 @@ type MobileCpSetAllowPhoneOutput struct {
 	Listening           bool                                           `json:"listening"`
 	Address             string                                         `json:"address"`
 	LanAddresses        []string                                       `json:"lanAddresses"`
+	Hostname            string                                         `json:"hostname"`
 	AdvertisedHost      string                                         `json:"advertisedHost"`
 	Discoverable        bool                                           `json:"discoverable"`
 	PairingHost         string                                         `json:"pairingHost"`
@@ -45576,7 +45583,7 @@ func (x *MobileCpSetAllowPhoneOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -45901,6 +45908,7 @@ type MobileCpSetDiscoverableOutput struct {
 	Listening           bool                                             `json:"listening"`
 	Address             string                                           `json:"address"`
 	LanAddresses        []string                                         `json:"lanAddresses"`
+	Hostname            string                                           `json:"hostname"`
 	AdvertisedHost      string                                           `json:"advertisedHost"`
 	Discoverable        bool                                             `json:"discoverable"`
 	PairingHost         string                                           `json:"pairingHost"`
@@ -45930,7 +45938,7 @@ func (x *MobileCpSetDiscoverableOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -46257,6 +46265,7 @@ type MobileCpSetPushOutput struct {
 	Listening           bool                                     `json:"listening"`
 	Address             string                                   `json:"address"`
 	LanAddresses        []string                                 `json:"lanAddresses"`
+	Hostname            string                                   `json:"hostname"`
 	AdvertisedHost      string                                   `json:"advertisedHost"`
 	Discoverable        bool                                     `json:"discoverable"`
 	PairingHost         string                                   `json:"pairingHost"`
@@ -46286,7 +46295,7 @@ func (x *MobileCpSetPushOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -46613,6 +46622,7 @@ type MobileCpSetRelayOutput struct {
 	Listening           bool                                      `json:"listening"`
 	Address             string                                    `json:"address"`
 	LanAddresses        []string                                  `json:"lanAddresses"`
+	Hostname            string                                    `json:"hostname"`
 	AdvertisedHost      string                                    `json:"advertisedHost"`
 	Discoverable        bool                                      `json:"discoverable"`
 	PairingHost         string                                    `json:"pairingHost"`
@@ -46642,7 +46652,7 @@ func (x *MobileCpSetRelayOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -47015,6 +47025,7 @@ type MobileCpStateOutput struct {
 	Listening           bool                                   `json:"listening"`
 	Address             string                                 `json:"address"`
 	LanAddresses        []string                               `json:"lanAddresses"`
+	Hostname            string                                 `json:"hostname"`
 	AdvertisedHost      string                                 `json:"advertisedHost"`
 	Discoverable        bool                                   `json:"discoverable"`
 	PairingHost         string                                 `json:"pairingHost"`
@@ -47044,7 +47055,7 @@ func (x *MobileCpStateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -47365,6 +47376,7 @@ type MobileCpTestPushOutput struct {
 	Listening           bool                                      `json:"listening"`
 	Address             string                                    `json:"address"`
 	LanAddresses        []string                                  `json:"lanAddresses"`
+	Hostname            string                                    `json:"hostname"`
 	AdvertisedHost      string                                    `json:"advertisedHost"`
 	Discoverable        bool                                      `json:"discoverable"`
 	PairingHost         string                                    `json:"pairingHost"`
@@ -47394,7 +47406,7 @@ func (x *MobileCpTestPushOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}
@@ -75414,6 +75426,7 @@ type EventMobileCpChanged struct {
 	Listening           bool                                    `json:"listening"`
 	Address             string                                  `json:"address"`
 	LanAddresses        []string                                `json:"lanAddresses"`
+	Hostname            string                                  `json:"hostname"`
 	AdvertisedHost      string                                  `json:"advertisedHost"`
 	Discoverable        bool                                    `json:"discoverable"`
 	PairingHost         string                                  `json:"pairingHost"`
@@ -75443,7 +75456,7 @@ func (x *EventMobileCpChanged) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "enabled", "listening", "address", "lanAddresses", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
+			case "enabled", "listening", "address", "lanAddresses", "hostname", "advertisedHost", "discoverable", "pairingHost", "pairingReachability", "pairingOpen", "pairingSecs", "shortCodeOpen", "shortCodeSecs", "pendingPair", "devices", "relay", "push", "fileTransfer":
 				delete(raw, k)
 			}
 		}

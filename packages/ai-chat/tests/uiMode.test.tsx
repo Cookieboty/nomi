@@ -2,7 +2,7 @@
 /**
  * Agents 模式 / CLI 模式：
  * - 默认 Agents 模式；只有装了 agent 且选了 CLI 模式才是工作台（dev）；
- * - 右上角按钮写「要去的模式」，只在装了 agent 时出现；
+ * - 模式开关在用户菜单里（原来在右上角），只在装了 agent 时出现；
  * - 看板的「派出」：Agents 模式只能派出 Nomi，CLI 模式还能直接开 CLI；
  * - Nomi 派出的 agent 不算独立 CLI 会话，打开独立 CLI 会话前先进 CLI 模式。
  */
@@ -11,7 +11,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FleetPage } from '../src/components/Fleet/FleetPage';
-import { ModeSwitch } from '../src/components/ModeSwitch';
+import { ModeSwitchRow } from '../src/components/UserMenu/ModeSwitchRow';
 import {
   getChatMode,
   getCliPresent,
@@ -155,29 +155,33 @@ describe('会话归属', () => {
   });
 });
 
-describe('右上角的模式切换', () => {
+describe('用户菜单里的模式开关', () => {
   it('没装 agent 时不出现', () => {
-    render(<ModeSwitch />);
+    render(<ModeSwitchRow />);
     expect(screen.queryByTestId('mode-switch')).toBeNull();
   });
 
-  it('写要去的模式：Agents 模式里点它进 CLI 模式，再点回到 Agents 模式', () => {
+  it('是一个 switch：Agents 模式里点一下进 CLI 模式，再点回到 Agents 模式', () => {
     setCliPresent(true);
-    render(<ModeSwitch />);
+    render(<ModeSwitchRow />);
     const btn = screen.getByTestId('mode-switch');
+    expect(btn.getAttribute('role')).toBe('switch');
     expect(btn.getAttribute('data-mode')).toBe('agents');
+    expect(btn.getAttribute('aria-checked')).toBe('false');
     expect(btn.getAttribute('title')).toBeNull();
-    expect(btn.getAttribute('aria-label')).toBeTruthy();
     fireEvent.click(btn);
     expect(getUiMode()).toBe('cli');
-    expect(screen.getByTestId('mode-switch').getAttribute('data-mode')).toBe('cli');
-    fireEvent.click(screen.getByTestId('mode-switch'));
+    const on = screen.getByTestId('mode-switch');
+    expect(on.getAttribute('data-mode')).toBe('cli');
+    expect(on.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(on);
     expect(getUiMode()).toBe('agents');
+    expect(screen.getByTestId('mode-switch').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('agent 被卸载时按钮随之消失', () => {
+  it('agent 被卸载时开关随之消失', () => {
     setCliPresent(true);
-    render(<ModeSwitch />);
+    render(<ModeSwitchRow />);
     expect(screen.getByTestId('mode-switch')).toBeTruthy();
     act(() => setCliPresent(false));
     expect(screen.queryByTestId('mode-switch')).toBeNull();

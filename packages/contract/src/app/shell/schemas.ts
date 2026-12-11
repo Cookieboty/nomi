@@ -720,6 +720,11 @@ export const MobileCpState = loose({
   address: z.string(),
   /** 本机的局域网 IPv4（关着时为空） */
   lanAddresses: z.array(z.string()),
+  /**
+   * 界面上显示的电脑名（macOS 用系统「电脑名称」，其它平台用 hostname；不是 mDNS 用的那个 hostname），手机发现与界面共用；不参与认证。
+   * 侧栏底部的用户入口用它，不再写死「本地」；旧内核没有这个字段，缺了按空串处理。
+   */
+  hostname: z.string().optional().default(''),
   /** 用户在设置里填的「配对链接对外公布的地址」（空 = 自动用本机局域网 IPv4） */
   advertisedHost: z.string(),
   /**

@@ -1,0 +1,107 @@
+/* 用户菜单里的 CLI 模式开关：克制版光学风格 —— 玻璃底 + 微弱阴影，不做发光。
+   整行就是一个 role="switch"，右边是 18px 高的轨道开关（与 .cd-switch 同尺度但不复用它的外观）。 */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  width: 100%;
+  padding: var(--cd-space-2) var(--cd-space-2) var(--cd-space-2) var(--cd-space-3);
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-prism-glass-bg);
+  backdrop-filter: var(--cd-prism-glass-blur);
+  -webkit-backdrop-filter: var(--cd-prism-glass-blur);
+  box-shadow: var(--cd-prism-keycap-shadow);
+  color: var(--cd-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease);
+}
+.row:hover {
+  border-color: var(--cd-prism-well-border);
+  background: var(--cd-color-hover);
+}
+.row:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 2px;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+.title {
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-medium);
+  color: var(--cd-color-text);
+}
+.desc {
+  font-size: var(--cd-font-size-xs);
+  line-height: 1.35;
+  color: var(--cd-color-text-muted);
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cd-space-2);
+}
+
+/* 后台还在跑的独立 CLI 会话数；等授权时换成提醒色 */
+.count {
+  font-size: var(--cd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-muted);
+  white-space: nowrap;
+}
+.count[data-attention] {
+  color: var(--cd-color-warning);
+}
+
+.track {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border: 1px solid var(--cd-facet-border);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-switch-off);
+  box-shadow: var(--cd-prism-keycap-shadow);
+  transition:
+    background-color var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease);
+}
+.thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-switch-thumb);
+  box-shadow: var(--cd-shadow-sm);
+  transition: left var(--cd-duration-fast) var(--cd-ease);
+}
+/* 打开时品牌色实底；克制版不加发光阴影 */
+.row[aria-checked='true'] .track {
+  border-color: var(--cd-color-brand);
+  background: var(--cd-color-brand);
+}
+.row[aria-checked='true'] .thumb {
+  left: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .track,
+  .thumb {
+    transition: none;
+  }
+}
