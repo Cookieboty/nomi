@@ -13,8 +13,14 @@ import (
 )
 
 func TestDualTrackStorageAndSymlinkRejection(t *testing.T) {
-	userData := t.TempDir()
-	projRoot := t.TempDir()
+	userData, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	projRoot, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	svc := New(Options{
 		UserData: userData,
 		ResolveProjectRoot: func(pid string) string {
