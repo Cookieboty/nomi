@@ -5,9 +5,20 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Fixes
+
+- **workbench:** harden 2.6 plugin permissions, studio bridge scopes, bot governance, and workbench UI architecture (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch, `@nomi-ai/ai-sdk-client` patch, `@nomi-ai/plugin-sdk` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.5.22
+
+### Other
+
+- Apply custom-agent per-turn model overrides (without runtimeSwitch), auto-fire remaining lifecycle hooks, execute WASM hooks via wazero, and host the remaining sandboxed UI slot surfaces. (`@nomi-ai/contract` patch)
+- Resolve custom-agent fallbackChainId as provider/model for per-turn fallback retry, auto-fire file:changed via inotify on project roots, and mount UI slots inside their matching controls. (`@nomi-ai/contract` patch)
+- Wire 2.6.0 plugin contributions: apply exported workbench themes, backgrounds, and layout-only presets on enable; require a hex sha256 and block private addresses after DNS resolution for marketplace installs; expose plugin skills, MCP servers, and character packs to the services that use them; connect custom agents and prompt lifecycle hooks into the non-managed chat path. (`@nomi-ai/plugin-sdk` patch)
+- Wire managed-conversation custom agents and prompt hooks via runtimeSend systemExtra, register enabled external agent drivers into mainchat as ext.<id> (exec/HTTP/ACP/stream-json), and fire turn:finished hooks after chat turns. (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
 
 ## 2.5.22 — 2026-12-10
 

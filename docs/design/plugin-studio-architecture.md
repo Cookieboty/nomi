@@ -392,3 +392,24 @@ StudioDocument
    - **备选 B**：在 M2 同步引入完整图层属性面板（坐标/阴影/圆角/布尔运算）。
 3. **默认落盘与插件分发方式**：
    - **推荐 A**：绑定项目时默认落盘在 `<project>/.nomi/studios/<docId>/`（Git 可跟踪），未绑定项目落盘 `userData/studios/`；`nomi-studio-canvas` 与 `nomi-studio-slides` 既可随安装包作为内置官方插件默认启用，也可独立更新与停用。
+
+---
+
+## 8. 2.6.0 落地状态与 2.6.x 演进边界
+
+### 8.1 2.6.0 已落地与加固基线
+
+1. **Custom Agent 内核级解析与幂等 Fallback**：
+   - 托管对话通过 `customAgentId` 与 `customAgentVars` 由 Go 内核权威解析系统提示词、per-turn 模型覆盖及 `fallbackChainId`，杜绝前端覆盖提示词或篡改模型配置；per-turn fallback 仅作用于尚无字节流输出的单轮幂等安全边界，避免半截响应重跑产生重复副产物。
+2. **External Agent 网关隔离与进程树治理**：
+   - `ext.<id>` 的 HTTP / ACP 驱动统一经网关 SSRF 拨号守卫校验目标地址；子进程执行剥离宿主敏感环境变量，并通过独立进程组在取消或超时时清理整棵子进程树，进程输出流设置上限防内存放大。
+3. **Studio 双轨存储并发与定向事件广播**：
+   - 文档绑定的 `projectId` 由内核实时校验所有权，防止跨项目路径越权；`studio.Service` 采用按 `docId` 分片互斥锁与内存轻量索引缓存加速 `list/getOutline`。
+   - `studio.docChanged` 按活跃前端挂载状态精准定向下发；`plugin://` 与 `studio-asset://` 协议注入严格 CSP 阻断未授权外联与内联脚本逃逸，并强制执行 `EvalSymlinks` 边界核验。
+4. **Host ↔ Plugin Bridge 握手与作用域隔离**：
+   - 每次插件挂起桥接要求一次性 `handshakeToken` 校验，支持同窗口多 Studio 实例并发挂载且互不覆盖消息句柄；后端强制校验 `docId` 所属活跃挂载范围与已授予 `bridge:studio.*` 权限。
+
+### 8.2 规划至 `2.6.x` 的演进项
+
+- **Custom Agent 细粒度运行时策略**：针对 `ToolScope` 与 `MemoryPolicy` 的运行时逐工具过滤及多 Agent `Squad` 协作编排。
+- **首方 Studio 插件商业级深化**：`nomi-studio-canvas` 三级 LOD 超大图层性能调优与自由排版进阶交互，`nomi-studio-slides` 复杂母版及 `.pptx`/PDF 商业级导出引擎持续打磨。

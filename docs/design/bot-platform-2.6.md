@@ -239,3 +239,25 @@ flowchart TB
 | **M4：契约、Handlers、插件同步与 NL-to-DAG**                | `packages/contract` 生成 Go 契约、`knowledgehandlers/bots_handlers.go`、`app/plugins` `contributes.bots` + `plugin_sync.go`、`nl_compile.go`       | `node scripts/go-contract/gen.mjs --check` 通过、插件同步与 NL-to-DAG 测试通过                                                                                                               |
 | **M5：可视化 DAG 拖拽编辑器**                               | `@xyflow/react` + `@dagrejs/dagre` 画布、12 种节点卡片、连线校验、检查器、变量补全、双向 YAML 同步、X-Ray 运行态与单步重放                         | `pnpm check:licenses` / `pnpm check:frontend` / `pnpm lint` / `pnpm typecheck` / `pnpm check:i18n` + Vitest 全绿                                                                             |
 | **M6：Bot 控制台、Blackboard 监视器、连接器向导与全量验收** | 懒加载 Bot 工作台（Ledger / Runs / HITL Inbox / DLQ / Blackboard 监视器 / 连接器向导）、侧栏状态栏角标、3 套模板、全量中英文 i18n                  | 全仓 CI 门禁全绿：`format:check`、`build`、`typecheck`、`lint`、`check:i18n`、`check:frontend`、`check:character-leak`、`check:licenses`、`pnpm test`、`go vet ./...`、`go test -race ./...` |
+
+---
+
+## 8. 2.6.0 实施基线与 `2.6.x` 收敛路线
+
+### 8.1 2.6.0 实际实施现状与加固闭环
+
+1. **存储与连接器现实架构**：
+   - 2.6.0 采用 `bots.db` 与 `connectors.db` 双 SQLite WAL 实例隔离自动化编排状态与连接器运行时数据，并以独立 GitHub / IMAP 轮询连接器引擎落地（与 `foundation/storage` 单库共享及 `ConnectionService`、`go-imap/v2` 的进一步收口规划至 `2.6.x`）。
+   - 内置轻量 IMAP 客户端已支持 `{n}` 字面量精确字节读取，并在 `move_label` 动作中严格执行先 `UID COPY` 成功确认后再标记 `\Deleted` + `EXPUNGE`，避免网络异常丢失原邮件；游标状态与 `ExternalJournal` 幂等键持久化落盘以防重复触发或乱序跳过。
+2. **高可靠入站与 Webhook 防护**：
+   - Webhook 路由强绑定 `bot_id` 并强制校验 HMAC 签名、时间戳窗口与 nonce 防重放，监听端口冲突回退后的实际端口自动持久化保存。
+   - 所有触发通道（Webhook / Cron / Polling）均遵循「先原子写入 `queued` Run 记录后再响应 2xx 或推进外部游标」；服务停机等待活跃 Run 排空并对未完成 `running`/`queued` 状态做确定性恢复或标记中断。
+3. **运行时治理与历史存储裁剪**：
+   - `safe_outputs` 工具白名单、MCP 只读 `readOnly` 强制拦截、`allowedPaths` 工作区路径边界、HITL 审批超时自动拒绝以及 `maxRunsPerHour` / `dailyTokenCap` 配额在执行层闭环生效。
+   - 内置 30 天保留期与单 Bot 500 条历史 Run 自动裁剪，并对 DLQ 失败负载执行摘要截断，控制磁盘持续增长。
+   - 前端 Bot 控制台完成草稿冲突保护（保留未保存编辑并提示加载远端冲突）、按域防抖分批刷新、`useMainPages` 单一导航状态机及全量 `@nomi-ai/ui` 组件重构；尚未实现的节点 `cfg.worktree` 入口已从 UI 隐藏。
+
+### 8.2 规划至 `2.6.x` 的收敛与增强项
+
+- **底层存储与连接器收敛**：合并 `bots.db` / `connectors.db` 与主存储 schema 协同机制，将独立轮询器与凭证链路进一步收敛至统一 `ConnectionService` 与标准 `go-imap/v2`。
+- **Agent 节点独立 Worktree 隔离**：完成并发 Agent 节点的 Git worktree 生命周期隔离后，再在 `NodeInspector` 重新开放配置入口。

@@ -58,3 +58,23 @@ my-workbench-pack.nomiplugin (zip)
 | **Phase 2**             | Agents A + B 深度定制               | `Custom Workbench Agents`（可视化人设/模型路由/工具/MCP/记忆策略 + 团队委派）；声明式外部 `ACP / CLI / HTTP Agent Driver` 加载器（自动接网关 `nomi-tab-` 与沙箱）                                                                                                                                                                                                        |
 | **Phase 3**             | Agents C + UI 插槽生态              | `internal/core/hooks`（声明式规则 + `wazero` WASM + 外部进程）打通 Provider / Filter / Tool Hook / Evaluator；10+ 沙箱 UI Slots 与 `workbench.canvas` 全屏自定义画布                                                                                                                                                                                                     |
 | **Phase 4**             | 开发者工具链与开放市场              | `@nomi-ai/plugin-sdk` + CLI 热重载；去中心化 Marketplace（官方源 + 第三方源 + 权限审计 + 版本更新）                                                                                                                                                                                                                                                                      |
+
+---
+
+## 4. 2.6.0 实施落定与安全治理说明
+
+本节补充记录 `2.6.0` 在 Go 内核与视图侧的实际落定基线：
+
+1. **默认未授予（Deny-by-Default）权限模型与提权治理**：
+   - 插件首次安装或启用时不自动授予高危权限（`ui:css`、`ui:slots`、`background:sandbox-html`、`agent:define`、`cli:spawn`、`hooks:wasm`、`hooks:process`、`network:hosts:*`），运行时由各执行引擎强制校验已授予权限。
+   - 插件升级若引入新的权限声明，内核自动将其禁用并标记待重审，待用户通过 `confirmDialog` 逐项确认后方可重新启用。
+2. **Manifest 锁定与供应链安全校验**：
+   - Hook 与外部 Agent 的运行时类型、目标端点、`allowLoopback` 开关及进程命令/参数全量锁定于插件 `plugin.json` 清单内，禁止通过用户配置或运行时参数覆盖及拼接 Shell。
+   - Marketplace 安装强制要求 HTTPS 来源、`64` 位 hex `sha256` 校验与 DNS 解析后私网/回环地址阻断；Zip 解压强制校验 `plugin.json` 中 `id`/`version` 与目录条目一致性，并实施单文件/总解压上限与符号链接拒绝策略。
+3. **10 域统一 `ContributionConsumer` 与非侵入激活**：
+   - `themes`、`styles`、`backgrounds`、`layouts`、`characters`、`agents`、`skills`、`mcpServers`、`hooks`、`uiSlots`（含扩展至 Bot/Connector 贡献）统一收敛为对称 `Apply`/`Remove` 生命周期消费者，卸载或停用自动回滚对应注册项。
+   - 插件贡献的角色包仅登记进角色候选目录，绝不静默替换用户当前激活角色。
+4. **按需文件监听、有界 Hook 池与前端短路机制**：
+   - `filewatch` 在无启用 `file:changed` 规则时保持 0 轮询休眠，存在启用规则后按 2s → 15s 自适应退避并以 300ms 窗口合批；生命周期异步 Hook 通过 `4-worker / 64-slot` 有界协程池与 `5s` 单次超时隔离执行，WASM Hook 按模块 SHA-256 复用已编译实例。
+   - `prompt:beforeBuild` 与 `prompt:afterBuild` 统一接入托管与非托管对话路径：无启用规则时执行 `0-RPC` 本地短路，任意规则返回 `blocked` 时通过 `PromptHookBlockedError` 硬阻断发送。
+   - 工作台「插件」设置页接入按需点击加载「工作台插件市场」（与「角色包市场」严格区分命名），并完善卸载时关联自定义图层清理与宿主重连后状态全量重拉。
