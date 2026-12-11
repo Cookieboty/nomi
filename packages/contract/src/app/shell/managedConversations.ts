@@ -243,6 +243,10 @@ export const managedConversationProcedures = {
       text: z.string().max(1048576),
       /** Optional system prompt extras (custom agents / prompt hooks) for managed API turns. */
       systemExtra: z.string().max(1048576).optional(),
+      /** Optional custom agent ID resolved and applied by Go runtime (system prompt + variables + model/fallback). */
+      customAgentId: z.string().max(128).optional(),
+      /** Template variables expanded into customAgent system prompt. */
+      customAgentVars: z.record(z.string(), z.string()).optional(),
       /** Per-turn model override from a custom agent; does not persist a session model switch. */
       modelOverride: z
         .object({

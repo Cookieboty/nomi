@@ -186,6 +186,21 @@ export const PluginInstallMarketplaceInput = z.object({
   version: z.string().max(32).optional(),
 });
 
+export const PluginMountOpenInput = z.object({
+  pluginId: z.string().min(1).max(64),
+  mountId: z.string().min(1).max(128),
+  slot: z.string().min(1).max(64),
+  slotId: z.string().min(1).max(128),
+  docId: z.string().max(128).optional(),
+  projectId: z.string().max(128).optional(),
+  sessionId: z.string().max(128).optional(),
+  studioType: z.string().max(64).optional(),
+});
+
+export const PluginMountCloseInput = z.object({
+  mountId: z.string().min(1).max(128),
+});
+
 export const PluginBridgeCallInput = z.object({
   pluginId: z.string().min(1).max(64),
   mountId: z.string().min(1).max(128),

@@ -139,7 +139,7 @@ type StudioDocIndexEntry struct {
 	Title        string `json:"title"`
 	ProjectID    string `json:"projectId,omitempty"`
 	SessionID    string `json:"sessionId,omitempty"`
-	StorageDir   string `json:"storageDir,omitempty"`
+	StorageDir   string `json:"-"`
 	PageCount    int    `json:"pageCount"`
 	ItemCount    int    `json:"itemCount"`
 	ChangedCount int    `json:"changedCount"`
@@ -155,6 +155,8 @@ type StudioRevision struct {
 	Timestamp       int64                 `json:"timestamp"`
 	AffectedItemIDs []string              `json:"affectedItemIds"`
 	ItemSnapshots   map[string]StudioItem `json:"itemSnapshots,omitempty"`
+	PagesSnapshot   []StudioPage          `json:"pagesSnapshot,omitempty"`
+	EdgesSnapshot   []StudioEdge          `json:"edgesSnapshot,omitempty"`
 }
 
 type RevisionDiffItem struct {

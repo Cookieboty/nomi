@@ -14,6 +14,7 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
 )
 
 func boolVal(p *bool) bool {
@@ -493,6 +494,11 @@ func InstallConversationRuntime(router *contract.Router, s *convstore.Store) *ma
 // InstallConversationRuntimeWith：同 InstallConversationRuntime，另把可后挂的订阅表交给调用方
 // （Bundle.RuntimeListeners；nil = 不暴露）。
 func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store, listeners *RuntimeListeners) *mainchat.Registry {
+	return InstallConversationRuntimeFull(router, s, listeners, nil)
+}
+
+// InstallConversationRuntimeFull mounts conversation runtime procedures and binds custom agent resolution.
+func InstallConversationRuntimeFull(router *contract.Router, s *convstore.Store, listeners *RuntimeListeners, customAgentSvc *customagents.Service) *mainchat.Registry {
 	if listeners == nil {
 		listeners = &RuntimeListeners{} // 没人要后挂口：仍然有一个（nil 方法在 nil 接收者上是安全的，但这里不靠它）
 	}
@@ -621,7 +627,7 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 		}
 		systemExtra := ""
 		if in.SystemExtra != nil {
-			systemExtra = *in.SystemExtra
+			systemExtra = strings.TrimSpace(*in.SystemExtra)
 		}
 		var modelOver cr.ModelOverride
 		if in.ModelOverride != nil {
@@ -641,6 +647,61 @@ func InstallConversationRuntimeWith(router *contract.Router, s *convstore.Store,
 			}
 			if in.ModelOverride.FallbackModelId != nil {
 				modelOver.FallbackModelID = strings.TrimSpace(*in.ModelOverride.FallbackModelId)
+			}
+		}
+		if customAgentSvc != nil && in.CustomAgentId != nil {
+			if agentID := strings.TrimSpace(*in.CustomAgentId); agentID != "" {
+				agent, ok := customAgentSvc.Get(agentID)
+				if !ok || !agent.Enabled {
+					return gen.ConversationsRuntimeSendOutputT{}, &contract.Error{
+						Code:    "NOT_FOUND",
+						Message: "custom agent not found or disabled",
+					}
+				}
+				vars := make(map[string]string, len(in.CustomAgentVars)+1)
+				for k, v := range in.CustomAgentVars {
+					vars[k] = v
+				}
+				if _, hasMsg := vars["message"]; !hasMsg {
+					vars["message"] = in.Text
+				}
+				rendered, err := customAgentSvc.RenderPrompt(customagents.RenderPromptInput{
+					ID:        agent.ID,
+					Variables: vars,
+				})
+				if err != nil {
+					return gen.ConversationsRuntimeSendOutputT{}, &contract.Error{
+						Code:    "INTERNAL_ERROR",
+						Message: err.Error(),
+					}
+				}
+				if trimmed := strings.TrimSpace(rendered); trimmed != "" {
+					if systemExtra != "" {
+						systemExtra = systemExtra + "\n\n" + trimmed
+					} else {
+						systemExtra = trimmed
+					}
+				}
+				if modelOver.ProviderID == "" && strings.TrimSpace(agent.Model.ProviderID) != "" {
+					modelOver.ProviderID = strings.TrimSpace(agent.Model.ProviderID)
+				}
+				if modelOver.ModelID == "" && strings.TrimSpace(agent.Model.ModelID) != "" {
+					modelOver.ModelID = strings.TrimSpace(agent.Model.ModelID)
+				}
+				if modelOver.Temperature == nil && (agent.Model.Temperature > 0 || agent.Model.ProviderID != "" || agent.Model.ModelID != "") {
+					t := agent.Model.Temperature
+					modelOver.Temperature = &t
+				}
+				if modelOver.MaxTokens == nil && agent.Model.MaxTokens > 0 {
+					mt := agent.Model.MaxTokens
+					modelOver.MaxTokens = &mt
+				}
+				if modelOver.FallbackProviderID == "" && modelOver.FallbackModelID == "" && strings.TrimSpace(agent.Model.FallbackChainID) != "" {
+					if fp, fm, ok := customagents.ResolveFallbackChainID(agent.Model.FallbackChainID); ok {
+						modelOver.FallbackProviderID = fp
+						modelOver.FallbackModelID = fm
+					}
+				}
 			}
 		}
 		token, err := sendWithStaleHeal(ctx, registry, in.Id, cr.Request{

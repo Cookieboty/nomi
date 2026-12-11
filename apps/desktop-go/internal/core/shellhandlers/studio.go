@@ -243,6 +243,18 @@ func installStudio(r *contract.Router, svc *studio.Service) {
 		return contract.Transcode[gen.StudioGetRevisionDiffOutputT](diff)
 	})
 
+	contract.CallTyped(r, gen.ProcStudioRestoreRevision, func(_ context.Context, _ contract.Caller, in gen.StudioRestoreRevisionInputT) (gen.StudioRestoreRevisionOutputT, error) {
+		author := ""
+		if in.Author != nil {
+			author = *in.Author
+		}
+		doc, err := svc.RestoreRevision(in.DocId, int(in.Revision), author)
+		if err != nil {
+			return gen.StudioRestoreRevisionOutputT{}, studioError(err)
+		}
+		return contract.Transcode[gen.StudioRestoreRevisionOutputT](doc)
+	})
+
 	contract.CallTyped(r, gen.ProcStudioSummary, func(context.Context, contract.Caller, gen.StudioSummaryInputT) (gen.StudioSummaryOutputT, error) {
 		return contract.Transcode[gen.StudioSummaryOutputT](svc.Summary())
 	})

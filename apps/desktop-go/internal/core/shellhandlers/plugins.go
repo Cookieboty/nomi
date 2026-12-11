@@ -51,6 +51,9 @@ func installPlugins(
 	dlg ThemeDialogs,
 	pickDir func(title string) (string, error),
 ) {
+	if svc != nil && svc.Bridge() != nil {
+		svc.Bridge().SetRequireRegisteredMount(true)
+	}
 	contract.CallTyped(r, gen.ProcPluginsList, func(context.Context, contract.Caller, gen.PluginsListInputT) (gen.PluginsListOutputT, error) {
 		out, err := contract.Transcode[gen.PluginsListOutputT](svc.List())
 		if err != nil {
@@ -276,6 +279,28 @@ func installPlugins(
 			return gen.PluginsInstallFromMarketplaceOutputT{}, pluginError(err)
 		}
 		return contract.Transcode[gen.PluginsInstallFromMarketplaceOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsMountOpen, func(_ context.Context, _ contract.Caller, in gen.PluginsMountOpenInputT) (gen.PluginsMountOpenOutputT, error) {
+		err := svc.Bridge().OpenMount(plugins.BridgeMount{
+			MountID:    in.MountId,
+			PluginID:   in.PluginId,
+			Slot:       in.Slot,
+			SlotID:     in.SlotId,
+			DocID:      strVal(in.DocId),
+			ProjectID:  strVal(in.ProjectId),
+			SessionID:  strVal(in.SessionId),
+			StudioType: strVal(in.StudioType),
+		})
+		if err != nil {
+			return nil, pluginError(err)
+		}
+		return nil, nil
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsMountClose, func(_ context.Context, _ contract.Caller, in gen.PluginsMountCloseInputT) (gen.PluginsMountCloseOutputT, error) {
+		svc.Bridge().CloseMount(in.MountId)
+		return nil, nil
 	})
 
 	contract.CallTyped(r, gen.ProcPluginsBridgeCall, func(ctx context.Context, _ contract.Caller, in gen.PluginsBridgeCallInputT) (gen.PluginsBridgeCallOutputT, error) {

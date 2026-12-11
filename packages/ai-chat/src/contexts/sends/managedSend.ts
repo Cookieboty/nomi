@@ -8,7 +8,7 @@ import { useCallback, type Dispatch, type MutableRefObject } from 'react';
 import { api, hasTransport } from '../../services/api';
 import { isCompaction } from '../../services/compaction';
 import {
-  resolveCustomAgentSystemExtra,
+  resolveActiveCustomAgentTurn,
   type CustomAgentModelOverride,
 } from '../../services/customAgents';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
@@ -64,10 +64,12 @@ export interface SendsOptions {
 export type ManagedTurnExtras = {
   text: string;
   systemExtra?: string;
+  customAgentId?: string;
+  customAgentVars?: Record<string, string>;
   modelOverride?: CustomAgentModelOverride;
 };
 
-/** Build stripped user text + systemExtra/modelOverride for managed API turns. */
+/** Build stripped user text + customAgentId/vars & modified prompt-hook delta for managed API turns. */
 export async function prepareManagedTurnExtras(
   content: string,
   backend?: string | null,
@@ -76,49 +78,29 @@ export async function prepareManagedTurnExtras(
   if (backend && backend !== 'api') {
     return { text: content };
   }
-  const agent = await resolveCustomAgentSystemExtra(content);
-  let base: string | undefined;
+  const resolved = resolveActiveCustomAgentTurn(content);
+  let hookedExtra: string | undefined;
   if (hasTransport()) {
     try {
       const persona = (await api.persona.systemPrompt()) ?? '';
       const hooked = await applyPromptHooks(persona);
-      if (hooked !== undefined) base = hooked;
+      // Go managed_agent already injects the active persona; forward hook output only when modified.
+      if (hooked !== undefined && hooked !== persona && hooked.trim()) {
+        hookedExtra = hooked;
+      }
     } catch {
-      base = undefined;
+      hookedExtra = undefined;
     }
   }
-  const parts = [base, agent.extra].filter((s): s is string => Boolean(s && s.trim()));
-  // Wire contract fields. fallbackChainId is only forwarded when resolved to provider/model.
-  const modelOverride = agent.modelOverride
-    ? {
-        ...(agent.modelOverride.providerId ? { providerId: agent.modelOverride.providerId } : {}),
-        ...(agent.modelOverride.modelId ? { modelId: agent.modelOverride.modelId } : {}),
-        ...(typeof agent.modelOverride.temperature === 'number'
-          ? { temperature: agent.modelOverride.temperature }
-          : {}),
-        ...(typeof agent.modelOverride.maxTokens === 'number'
-          ? { maxTokens: agent.modelOverride.maxTokens }
-          : {}),
-        ...(agent.modelOverride.fallbackProviderId
-          ? { fallbackProviderId: agent.modelOverride.fallbackProviderId }
-          : {}),
-        ...(agent.modelOverride.fallbackModelId
-          ? { fallbackModelId: agent.modelOverride.fallbackModelId }
-          : {}),
-      }
-    : undefined;
-  const hasModelOverride =
-    modelOverride &&
-    (modelOverride.providerId ||
-      modelOverride.modelId ||
-      typeof modelOverride.temperature === 'number' ||
-      typeof modelOverride.maxTokens === 'number' ||
-      modelOverride.fallbackProviderId ||
-      modelOverride.fallbackModelId);
   return {
-    text: agent.message,
-    ...(parts.length ? { systemExtra: parts.join('\n\n') } : {}),
-    ...(hasModelOverride ? { modelOverride } : {}),
+    text: resolved.message,
+    ...(hookedExtra ? { systemExtra: hookedExtra } : {}),
+    ...(resolved.agent
+      ? {
+          customAgentId: resolved.agent.id,
+          customAgentVars: { message: resolved.message },
+        }
+      : {}),
   };
 }
 
@@ -130,6 +112,8 @@ export interface ManagedSendParams {
   images?: ImageAttachment[];
   encodedImages?: string[];
   systemExtra?: string;
+  customAgentId?: string;
+  customAgentVars?: Record<string, string>;
   modelOverride?: CustomAgentModelOverride;
   baseMessagesOverride?: ChatMessage[];
   stateRef: MutableRefObject<AiChatState>;
@@ -152,6 +136,8 @@ export async function runManagedSend({
   images,
   encodedImages,
   systemExtra,
+  customAgentId,
+  customAgentVars,
   modelOverride,
   baseMessagesOverride,
   stateRef,
@@ -230,6 +216,7 @@ export async function runManagedSend({
     await client.sendManagedConversation(turn.convoId, content, onUpdate, signal, {
       messageId,
       ...(systemExtra?.trim() ? { systemExtra } : {}),
+      ...(customAgentId ? { customAgentId, customAgentVars } : {}),
       ...(modelOverride ? { modelOverride } : {}),
       ...(encodedImages?.length ? { images: encodedImages } : {}),
       onWindowMeta: (meta) => {
@@ -503,6 +490,8 @@ export async function runManagedStreamSend({
   dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
   let sendContent = content;
   let systemExtra: string | undefined;
+  let customAgentId: string | undefined;
+  let customAgentVars: Record<string, string> | undefined;
   let modelOverride: CustomAgentModelOverride | undefined;
   if (hasTransport()) {
     try {
@@ -513,6 +502,8 @@ export async function runManagedStreamSend({
       const prepared = await prepareManagedTurnExtras(content, runtimeBackend);
       sendContent = prepared.text;
       systemExtra = prepared.systemExtra;
+      customAgentId = prepared.customAgentId;
+      customAgentVars = prepared.customAgentVars;
       modelOverride = prepared.modelOverride;
     } catch {
       // Fall back to the original content when runtime/state prep fails.
@@ -526,6 +517,8 @@ export async function runManagedStreamSend({
     images,
     encodedImages,
     systemExtra,
+    customAgentId,
+    customAgentVars,
     modelOverride,
     stateRef,
     dispatch,

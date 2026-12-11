@@ -20,55 +20,42 @@ func docStats(doc StudioDocument) (changedCount, openComments int) {
 	return changedCount, openComments
 }
 
-func (s *Service) computeSummaryLocked(idx indexFile) StudioSummary {
+func (s *Service) computeSummaryLocked() StudioSummary {
 	byProj := map[string]StudioBucketSummary{}
 	bySess := map[string]StudioBucketSummary{}
-	totalDocs := 0
+	totalDocs := len(s.entries)
 
-	// Sort doc IDs deterministically, tracking latest updatedAt per bucket.
 	projLatest := map[string]int64{}
 	sessLatest := map[string]int64{}
 
-	for _, rec := range idx.Docs {
-		dir, ok := s.store.verifyDocDir(rec)
-		if !ok {
-			continue
-		}
-		doc, err := s.store.loadManifest(dir)
-		if err != nil {
-			continue
-		}
-		totalDocs++
-		changed, open := docStats(doc)
-		itemCount := len(doc.Items)
-
-		if doc.ProjectID != "" {
-			b := byProj[doc.ProjectID]
+	for _, entry := range s.entries {
+		if entry.ProjectID != "" {
+			b := byProj[entry.ProjectID]
 			b.DocCount++
-			b.ItemCount += itemCount
-			b.ChangedCount += changed
-			b.OpenComments += open
-			if doc.UpdatedAt >= projLatest[doc.ProjectID] {
-				projLatest[doc.ProjectID] = doc.UpdatedAt
-				b.LatestDocID = doc.ID
-				b.LatestStudioType = doc.StudioType
-				b.LatestTitle = doc.Title
+			b.ItemCount += entry.ItemCount
+			b.ChangedCount += entry.ChangedCount
+			b.OpenComments += entry.OpenComments
+			if entry.UpdatedAt >= projLatest[entry.ProjectID] {
+				projLatest[entry.ProjectID] = entry.UpdatedAt
+				b.LatestDocID = entry.ID
+				b.LatestStudioType = entry.StudioType
+				b.LatestTitle = entry.Title
 			}
-			byProj[doc.ProjectID] = b
+			byProj[entry.ProjectID] = b
 		}
-		if doc.SessionID != "" {
-			b := bySess[doc.SessionID]
+		if entry.SessionID != "" {
+			b := bySess[entry.SessionID]
 			b.DocCount++
-			b.ItemCount += itemCount
-			b.ChangedCount += changed
-			b.OpenComments += open
-			if doc.UpdatedAt >= sessLatest[doc.SessionID] {
-				sessLatest[doc.SessionID] = doc.UpdatedAt
-				b.LatestDocID = doc.ID
-				b.LatestStudioType = doc.StudioType
-				b.LatestTitle = doc.Title
+			b.ItemCount += entry.ItemCount
+			b.ChangedCount += entry.ChangedCount
+			b.OpenComments += entry.OpenComments
+			if entry.UpdatedAt >= sessLatest[entry.SessionID] {
+				sessLatest[entry.SessionID] = entry.UpdatedAt
+				b.LatestDocID = entry.ID
+				b.LatestStudioType = entry.StudioType
+				b.LatestTitle = entry.Title
 			}
-			bySess[doc.SessionID] = b
+			bySess[entry.SessionID] = b
 		}
 	}
 	return StudioSummary{
@@ -79,9 +66,10 @@ func (s *Service) computeSummaryLocked(idx indexFile) StudioSummary {
 }
 
 func (s *Service) Summary() StudioSummary {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.computeSummaryLocked(s.store.readIndex())
+	return s.computeSummaryLocked()
 }
 
 func (s *Service) AddComment(in AddCommentInput) (StudioAnnotation, StudioDocument, error) {
@@ -255,9 +243,10 @@ func (s *Service) AcceptRevision(docID string, itemIDs []string) (StudioDocument
 }
 
 func (s *Service) ListRevisions(docID string) ([]StudioRevision, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir, _, err := s.loadDocLocked(docID)
+	dir, _, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return nil, err
 	}
@@ -265,9 +254,10 @@ func (s *Service) ListRevisions(docID string) ([]StudioRevision, error) {
 }
 
 func (s *Service) GetRevisionDiff(docID string, revision int) (RevisionDiffView, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir, doc, err := s.loadDocLocked(docID)
+	dir, doc, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return RevisionDiffView{}, err
 	}
@@ -315,14 +305,79 @@ func (s *Service) GetRevisionDiff(docID string, revision int) (RevisionDiffView,
 	return out, nil
 }
 
+// RestoreRevision rolls a Studio document back to the snapshot captured at target revision.
+func (s *Service) RestoreRevision(docID string, revision int, author string) (StudioDocument, error) {
+	if revision < 1 {
+		return StudioDocument{}, fmt.Errorf("%w: revision must be >= 1", ErrBadInput)
+	}
+	auth := strings.TrimSpace(author)
+	if auth == "" {
+		auth = "user"
+	}
+
+	s.mu.Lock()
+	dir, doc, err := s.loadDocLocked(docID)
+	if err != nil {
+		s.mu.Unlock()
+		return StudioDocument{}, err
+	}
+	revs := s.store.loadRevisions(dir)
+	var target *StudioRevision
+	for i := range revs {
+		if revs[i].Revision == revision {
+			target = &revs[i]
+			break
+		}
+	}
+	if target == nil {
+		s.mu.Unlock()
+		return StudioDocument{}, fmt.Errorf("%w: revision %d not found", ErrNotFound, revision)
+	}
+
+	restoredItems := make(map[string]StudioItem, len(target.ItemSnapshots))
+	affectedMap := make(map[string]bool)
+	for id := range doc.Items {
+		affectedMap[id] = true
+	}
+	for id, snap := range target.ItemSnapshots {
+		snap.Changed = snap.CurrentHash != snap.BaselineHash
+		restoredItems[id] = snap
+		affectedMap[id] = true
+	}
+	doc.Items = restoredItems
+	if target.PagesSnapshot != nil {
+		doc.Pages = append([]StudioPage(nil), target.PagesSnapshot...)
+	}
+	if target.EdgesSnapshot != nil {
+		doc.Edges = append([]StudioEdge(nil), target.EdgesSnapshot...)
+	}
+	affected := make([]string, 0, len(affectedMap))
+	for id := range affectedMap {
+		affected = append(affected, id)
+	}
+	sort.Strings(affected)
+
+	summary, err := s.commitDocLocked(dir, &doc, "restore", auth, fmt.Sprintf("restored revision %d", revision), affected)
+	s.mu.Unlock()
+	if err != nil {
+		return StudioDocument{}, err
+	}
+	s.emitDocAndSummary(DocChangedEvent{
+		DocID: doc.ID, StudioType: doc.StudioType, ProjectID: doc.ProjectID, SessionID: doc.SessionID,
+		Revision: doc.HeadRevision, Reason: "restore", UpdatedItemIDs: affected,
+	}, summary)
+	return doc, nil
+}
+
 func (s *Service) Handoff(in HandoffInput) (HandoffResult, error) {
 	targetType := strings.TrimSpace(in.TargetStudioType)
 	if targetType == "" || strings.TrimSpace(in.SourceDocID) == "" {
 		return HandoffResult{}, ErrBadInput
 	}
 
+	s.ensureLoaded()
 	s.mu.RLock()
-	srcDir, srcDoc, err := s.loadDocLocked(in.SourceDocID)
+	srcDir, srcDoc, err := s.loadDocReadOnlyLocked(in.SourceDocID)
 	if err != nil {
 		s.mu.RUnlock()
 		return HandoffResult{}, err

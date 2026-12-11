@@ -125,7 +125,24 @@ export function initStudio(): () => void {
   });
   const offDoc = api.on('studio.docChanged', (ev) => {
     const typed = ev as StudioDocChangedEvent;
-    broadcastBridgeEvent('studio.docChanged', typed);
+    const allowedPluginIds = new Set(
+      getPluginStudios()
+        .filter((s) => s.studioType === typed.studioType)
+        .map((s) => s.pluginId),
+    );
+    const pluginPayload = {
+      docId: typed.docId,
+      studioType: typed.studioType,
+      revision: typed.revision,
+      reason: typed.reason,
+      ...(typed.updatedItemIds ? { updatedItemIds: typed.updatedItemIds } : {}),
+    };
+    broadcastBridgeEvent('studio.docChanged', pluginPayload, (mount) => {
+      if (!allowedPluginIds.has(mount.pluginId)) return false;
+      if (mount.studioType && mount.studioType !== typed.studioType) return false;
+      if (mount.docId && mount.docId !== typed.docId) return false;
+      return true;
+    });
     for (const fn of docChangedListeners) fn(typed);
   });
   const offHandoff = api.on('studio.handoffRequested', (ev) => {

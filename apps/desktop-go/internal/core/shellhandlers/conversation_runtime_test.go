@@ -14,6 +14,7 @@ import (
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 )
 
@@ -1350,5 +1351,72 @@ func TestRuntimeViewSlimsHugeTraceAndThinkingWithoutMutatingSession(t *testing.T
 	}
 	if len([]rune(rawState.Trace[0].Detail)) != 20_000 || len([]rune(rawState.Trace[0].Output)) != 20_000 {
 		t.Fatalf("underlying Session trace was mutated: detail=%d output=%d", len([]rune(rawState.Trace[0].Detail)), len([]rune(rawState.Trace[0].Output)))
+	}
+}
+
+func TestRuntimeSendWithCustomAgentId(t *testing.T) {
+	dir := t.TempDir()
+	s := convstore.New(dir)
+	r := contract.NewRouter()
+	ca := customagents.New(dir, nil)
+	if _, err := ca.Save(customagents.CustomAgent{
+		ID:           "reviewer",
+		Name:         "Reviewer",
+		Enabled:      true,
+		SystemPrompt: "Review carefully: {{message}}",
+		OutputStyle:  customagents.OutputStyleConcise,
+		Model: customagents.ModelRoute{
+			ProviderID:      "openai",
+			ModelID:         "gpt-4o",
+			Temperature:     0.2,
+			MaxTokens:       1024,
+			FallbackChainID: "anthropic/claude-sonnet",
+		},
+	}); err != nil {
+		t.Fatalf("Save custom agent: %v", err)
+	}
+	if _, err := ca.Save(customagents.CustomAgent{
+		ID:      "disabled_ag",
+		Name:    "Disabled",
+		Enabled: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	managed := shellhandlers.InstallConversationRuntimeFull(r, s, nil, ca)
+	shellhandlers.InstallConversations(r, s, managed)
+	f := &ingressFake{name: "api"}
+	managed.Register("api", f.target)
+	ch := make(chan contract.ServerFrame, 256)
+	sess := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(fr contract.ServerFrame) { ch <- fr })
+	t.Cleanup(func() { managed.Close(); sess.Close() })
+	c := &convSession{t: t, s: sess, ch: ch}
+
+	requireOK(t, c.call("conversations.put", `{"meta":{"id":"ca_conv","backend":"nomi","name":"ca","createdAt":1000,"updatedAt":1000},"messages":[]}`))
+	requireOK(t, c.call("conversations.runtimeAdopt", `{"id":"ca_conv","backend":"api","confirm":true}`))
+	stRaw := requireOK(t, c.call("conversations.runtimeState", `{"id":"ca_conv"}`))
+	stBytes, _ := json.Marshal(stRaw)
+	var st struct{ Generation uint64 }
+	_ = json.Unmarshal(stBytes, &st)
+
+	// Missing / disabled custom agent fails loudly.
+	badResp := c.call("conversations.runtimeSend", fmt.Sprintf(`{"id":"ca_conv","messageId":"m_bad","turnId":"t_bad","text":"hi","customAgentId":"disabled_ag","expectedGeneration":%d}`, st.Generation))
+	if badResp.T != "err" || badResp.Error == nil || badResp.Error.Code != "NOT_FOUND" {
+		t.Fatalf("expected NOT_FOUND for disabled agent, got %+v", badResp)
+	}
+
+	// Enabled agent renders prompt + populates model/fallback overrides server-side.
+	requireOK(t, c.call("conversations.runtimeSend", fmt.Sprintf(`{"id":"ca_conv","messageId":"m_ok","turnId":"t_ok","text":"my diff","systemExtra":"HookExtra","customAgentId":"reviewer","customAgentVars":{"message":"my diff"},"expectedGeneration":%d}`, st.Generation)))
+	if f.count() != 1 {
+		t.Fatalf("expected 1 runtime call, got %d", f.count())
+	}
+	req := f.call(0)
+	if !strings.Contains(req.SystemExtra, "HookExtra") || !strings.Contains(req.SystemExtra, "Review carefully: my diff") {
+		t.Fatalf("unexpected SystemExtra: %q", req.SystemExtra)
+	}
+	if req.ModelOverride.ProviderID != "openai" || req.ModelOverride.ModelID != "gpt-4o" ||
+		req.ModelOverride.FallbackProviderID != "anthropic" || req.ModelOverride.FallbackModelID != "claude-sonnet" ||
+		req.ModelOverride.MaxTokens == nil || *req.ModelOverride.MaxTokens != 1024 {
+		t.Fatalf("unexpected ModelOverride: %+v", req.ModelOverride)
 	}
 }

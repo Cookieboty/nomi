@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 697：mutation 497 / query 195 / stream 5
+// 合计 700：mutation 500 / query 195 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -276,10 +276,10 @@ var Procedures = []Procedure{
 	{Name: "ext.skillToggle", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillsContext", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "ext.skillsList", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "extAgents.delete", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "extAgents.delete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "extAgents.list", Kind: "query", Dangerous: false, Surfaces: nil},
-	{Name: "extAgents.probe", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "extAgents.save", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "extAgents.probe", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "extAgents.save", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "fleet.archive", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "fleet.closeIdle", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "fleet.pause", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -508,7 +508,9 @@ var Procedures = []Procedure{
 	{Name: "plugins.list", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "plugins.marketplaceCatalog", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.marketplaceSources", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.mountClose", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.mountDev", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "plugins.mountOpen", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveLoopbackMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "plugins.saveMarketplaceSource", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
@@ -565,22 +567,23 @@ var Procedures = []Procedure{
 	{Name: "studio.acceptRevision", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.addComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.arrangeLayout", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "studio.createDoc", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "studio.deleteDoc", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.createDoc", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.deleteDoc", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.getDoc", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.getItems", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.getOutline", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.getRevisionDiff", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "studio.handoff", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.handoff", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.listDocs", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.listRevisions", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.patchItems", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.replyComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.resolveComment", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.restoreRevision", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.summary", Kind: "query", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.updatePages", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "studio.upsertEdges", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
-	{Name: "studio.upsertItems", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
+	{Name: "studio.upsertItems", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat", "settings"}},
 	{Name: "swarm.ackNotification", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "swarm.clusters", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "swarm.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -1335,7 +1338,9 @@ var ProcPluginsInstallFromMarketplace = CallSpec[PluginsInstallFromMarketplaceIn
 var ProcPluginsList = CallSpec[PluginsListInputT, PluginsListOutputT]{Name: "plugins.list"}
 var ProcPluginsMarketplaceCatalog = CallSpec[PluginsMarketplaceCatalogInputT, PluginsMarketplaceCatalogOutputT]{Name: "plugins.marketplaceCatalog"}
 var ProcPluginsMarketplaceSources = CallSpec[PluginsMarketplaceSourcesInputT, PluginsMarketplaceSourcesOutputT]{Name: "plugins.marketplaceSources"}
+var ProcPluginsMountClose = CallSpec[PluginsMountCloseInputT, PluginsMountCloseOutputT]{Name: "plugins.mountClose"}
 var ProcPluginsMountDev = CallSpec[PluginsMountDevInputT, PluginsMountDevOutputT]{Name: "plugins.mountDev"}
+var ProcPluginsMountOpen = CallSpec[PluginsMountOpenInputT, PluginsMountOpenOutputT]{Name: "plugins.mountOpen"}
 var ProcPluginsReload = CallSpec[PluginsReloadInputT, PluginsReloadOutputT]{Name: "plugins.reload"}
 var ProcPluginsSaveLoopbackMarketplaceSource = CallSpec[PluginsSaveLoopbackMarketplaceSourceInputT, PluginsSaveLoopbackMarketplaceSourceOutputT]{Name: "plugins.saveLoopbackMarketplaceSource"}
 var ProcPluginsSaveMarketplaceSource = CallSpec[PluginsSaveMarketplaceSourceInputT, PluginsSaveMarketplaceSourceOutputT]{Name: "plugins.saveMarketplaceSource"}
@@ -1404,6 +1409,7 @@ var ProcStudioListRevisions = CallSpec[StudioListRevisionsInputT, StudioListRevi
 var ProcStudioPatchItems = CallSpec[StudioPatchItemsInputT, StudioPatchItemsOutputT]{Name: "studio.patchItems"}
 var ProcStudioReplyComment = CallSpec[StudioReplyCommentInputT, StudioReplyCommentOutputT]{Name: "studio.replyComment"}
 var ProcStudioResolveComment = CallSpec[StudioResolveCommentInputT, StudioResolveCommentOutputT]{Name: "studio.resolveComment"}
+var ProcStudioRestoreRevision = CallSpec[StudioRestoreRevisionInputT, StudioRestoreRevisionOutputT]{Name: "studio.restoreRevision"}
 var ProcStudioSummary = CallSpec[StudioSummaryInputT, StudioSummaryOutputT]{Name: "studio.summary"}
 var ProcStudioUpdatePages = CallSpec[StudioUpdatePagesInputT, StudioUpdatePagesOutputT]{Name: "studio.updatePages"}
 var ProcStudioUpsertEdges = CallSpec[StudioUpsertEdgesInputT, StudioUpsertEdgesOutputT]{Name: "studio.upsertEdges"}
@@ -2035,7 +2041,9 @@ var SpecNames = map[string]string{
 	"ProcPluginsList":                          "plugins.list",
 	"ProcPluginsMarketplaceCatalog":            "plugins.marketplaceCatalog",
 	"ProcPluginsMarketplaceSources":            "plugins.marketplaceSources",
+	"ProcPluginsMountClose":                    "plugins.mountClose",
 	"ProcPluginsMountDev":                      "plugins.mountDev",
+	"ProcPluginsMountOpen":                     "plugins.mountOpen",
 	"ProcPluginsReload":                        "plugins.reload",
 	"ProcPluginsSaveLoopbackMarketplaceSource": "plugins.saveLoopbackMarketplaceSource",
 	"ProcPluginsSaveMarketplaceSource":         "plugins.saveMarketplaceSource",
@@ -2104,6 +2112,7 @@ var SpecNames = map[string]string{
 	"ProcStudioPatchItems":                     "studio.patchItems",
 	"ProcStudioReplyComment":                   "studio.replyComment",
 	"ProcStudioResolveComment":                 "studio.resolveComment",
+	"ProcStudioRestoreRevision":                "studio.restoreRevision",
 	"ProcStudioSummary":                        "studio.summary",
 	"ProcStudioUpdatePages":                    "studio.updatePages",
 	"ProcStudioUpsertEdges":                    "studio.upsertEdges",

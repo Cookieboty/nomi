@@ -21999,6 +21999,19 @@
       "type": "string",
       "maxLength": 1048576
      },
+     "customAgentId": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "customAgentVars": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
      "modelOverride": {
       "type": "object",
       "properties": {
@@ -30776,7 +30789,7 @@
   },
   "extAgents.delete": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -30895,7 +30908,7 @@
   },
   "extAgents.probe": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -30956,7 +30969,7 @@
   },
   "extAgents.save": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -52961,6 +52974,31 @@
     }
    }
   },
+  "plugins.mountClose": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "mountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "mountId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   }
+  },
   "plugins.mountDev": {
    "kind": "mutation",
    "dangerous": true,
@@ -53420,6 +53458,65 @@
       "type": "null"
      }
     ]
+   }
+  },
+  "plugins.mountOpen": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "pluginId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "mountId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "slot": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "slotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "docId": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "projectId": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "sessionId": {
+      "type": "string",
+      "maxLength": 128
+     },
+     "studioType": {
+      "type": "string",
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "pluginId",
+     "mountId",
+     "slot",
+     "slotId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
    }
   },
   "plugins.reload": {
@@ -58986,7 +59083,7 @@
   },
   "studio.createDoc": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -59368,7 +59465,7 @@
   },
   "studio.deleteDoc": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -60289,7 +60386,7 @@
   },
   "studio.handoff": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"
@@ -60719,9 +60816,6 @@
        "type": "string"
       },
       "sessionId": {
-       "type": "string"
-      },
-      "storageDir": {
        "type": "string"
       },
       "pageCount": {
@@ -62300,6 +62394,360 @@
     "additionalProperties": false
    }
   },
+  "studio.restoreRevision": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat",
+    "settings"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "docId": {
+      "type": "string"
+     },
+     "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+     },
+     "author": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "docId",
+     "revision"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "studioType": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "sessionId": {
+      "type": "string"
+     },
+     "themePreset": {
+      "type": "string"
+     },
+     "pages": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "order": {
+         "type": "integer",
+         "minimum": -9007199254740991,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "id",
+        "title",
+        "order"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "items": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "pageId": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "group": {
+         "type": "string"
+        },
+        "variant": {
+         "type": "string"
+        },
+        "layout": {
+         "type": "object",
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "w": {
+           "type": "number"
+          },
+          "h": {
+           "type": "number"
+          },
+          "order": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "zIndex": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          }
+         },
+         "required": [
+          "x",
+          "y",
+          "w",
+          "h",
+          "order",
+          "zIndex"
+         ],
+         "additionalProperties": false
+        },
+        "contentType": {
+         "type": "string"
+        },
+        "payloadRef": {
+         "type": "string"
+        },
+        "thumbnailRef": {
+         "type": "string"
+        },
+        "currentHash": {
+         "type": "string"
+        },
+        "baselineHash": {
+         "type": "string"
+        },
+        "changed": {
+         "type": "boolean"
+        },
+        "provenance": {
+         "type": "object",
+         "properties": {
+          "sessionId": {
+           "type": "string"
+          },
+          "messageId": {
+           "type": "string"
+          },
+          "botRunId": {
+           "type": "string"
+          },
+          "derivedFromItemIds": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "tainted": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "meta": {
+         "type": "object",
+         "propertyNames": {
+          "type": "string"
+         },
+         "additionalProperties": {}
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "pageId",
+        "title",
+        "layout",
+        "contentType",
+        "payloadRef",
+        "currentHash",
+        "baselineHash",
+        "changed",
+        "updatedAt"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "edges": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "fromItemId": {
+         "type": "string"
+        },
+        "toItemId": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string"
+        },
+        "label": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "fromItemId",
+        "toItemId",
+        "kind"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "annotations": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "itemId": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "anchor": {
+         "type": "object",
+         "properties": {
+          "xPct": {
+           "type": "number"
+          },
+          "yPct": {
+           "type": "number"
+          },
+          "selector": {
+           "type": "string"
+          },
+          "elementText": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "xPct",
+          "yPct"
+         ],
+         "additionalProperties": false
+        },
+        "body": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string"
+        },
+        "replies": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "author": {
+            "type": "string"
+           },
+           "body": {
+            "type": "string"
+           },
+           "createdAt": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "id",
+           "author",
+           "body",
+           "createdAt"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "resolvedByRunId": {
+         "type": "string"
+        },
+        "resolutionSummary": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "number"
+        },
+        "updatedAt": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "id",
+        "itemId",
+        "author",
+        "body",
+        "status",
+        "replies",
+        "createdAt",
+        "updatedAt"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "headRevision": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "updatedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "id",
+     "studioType",
+     "title",
+     "pages",
+     "items",
+     "edges",
+     "annotations",
+     "headRevision",
+     "createdAt",
+     "updatedAt"
+    ],
+    "additionalProperties": false
+   }
+  },
   "studio.summary": {
    "kind": "query",
    "dangerous": false,
@@ -63182,7 +63630,7 @@
   },
   "studio.upsertItems": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat",
     "settings"

@@ -871,6 +871,18 @@ export const shellProcedures = {
     surfaces: CHAT_AND_SETTINGS,
     dangerous: true,
   },
+  'plugins.mountOpen': {
+    kind: 'mutation',
+    input: P.PluginMountOpenInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
+  'plugins.mountClose': {
+    kind: 'mutation',
+    input: P.PluginMountCloseInput,
+    output: v,
+    surfaces: CHAT_AND_SETTINGS,
+  },
   'plugins.bridgeCall': {
     kind: 'mutation',
     input: P.PluginBridgeCallInput,
@@ -974,18 +986,21 @@ export const shellProcedures = {
     input: A.ExternalAgentDriver,
     output: A.ExternalAgentDriver,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'extAgents.delete': {
     kind: 'mutation',
     input: A.CustomAgentIdInput,
     output: v,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'extAgents.probe': {
     kind: 'mutation',
     input: A.CustomAgentIdInput,
     output: A.ExternalAgentProbeResult,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
 
   // ---- hooks（生命周期 Hooks 引擎）----

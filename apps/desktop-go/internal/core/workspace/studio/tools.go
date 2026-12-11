@@ -61,10 +61,24 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				if err != nil {
 					return nil, err
 				}
-				if f.ProjectID == "" && ec.ProjectID != "" {
+				if ec.ProjectID != "" {
+					if f.ProjectID != "" && f.ProjectID != ec.ProjectID {
+						return nil, fmt.Errorf("%w: cross-project studio list forbidden", ErrEscape)
+					}
 					f.ProjectID = ec.ProjectID
 				}
-				return map[string]any{"docs": svc.ListDocs(f)}, nil
+				docs := svc.ListDocs(f)
+				if ec.ProjectID == "" {
+					filtered := make([]StudioDocIndexEntry, 0, len(docs))
+					for _, d := range docs {
+						if d.ProjectID != "" && (ec.ConversationID == "" || d.SessionID != ec.ConversationID) {
+							continue
+						}
+						filtered = append(filtered, d)
+					}
+					docs = filtered
+				}
+				return map[string]any{"docs": docs}, nil
 			},
 		},
 		{
@@ -84,8 +98,13 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				if err != nil {
 					return nil, err
 				}
-				if in.ProjectID == "" {
+				if ec.ProjectID != "" {
+					if in.ProjectID != "" && in.ProjectID != ec.ProjectID {
+						return nil, fmt.Errorf("%w: cross-project studio create forbidden", ErrEscape)
+					}
 					in.ProjectID = ec.ProjectID
+				} else if strings.TrimSpace(in.ProjectID) != "" {
+					return nil, fmt.Errorf("%w: unbound session cannot create project doc", ErrEscape)
 				}
 				if in.SessionID == "" {
 					in.SessionID = ec.ConversationID
@@ -114,11 +133,14 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 			Input: mustSchemaObj(`{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{` +
 				`"docId":{"type":"string","minLength":1}` +
 				`},"required":["docId"],"additionalProperties":false}`),
-			Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[struct {
 					DocID string `json:"docId"`
 				}](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				return svc.GetOutline(in.DocID)
@@ -133,12 +155,15 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				`"docId":{"type":"string","minLength":1},` +
 				`"itemIds":{"type":"array","items":{"type":"string"}}` +
 				`},"required":["docId"],"additionalProperties":false}`),
-			Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[struct {
 					DocID   string   `json:"docId"`
 					ItemIDs []string `json:"itemIds"`
 				}](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				items, err := svc.GetItems(in.DocID, in.ItemIDs)
@@ -167,6 +192,9 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[UpsertItemsInput](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				if in.Author == "" {
@@ -210,9 +238,12 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				`"columns":{"type":"integer","minimum":1},` +
 				`"gapX":{"type":"number"},"gapY":{"type":"number"}` +
 				`},"required":["docId","mode"],"additionalProperties":false}`),
-			Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[ArrangeLayoutInput](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				doc, err := svc.ArrangeLayout(in)
@@ -239,13 +270,16 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				`"status":{"type":"string","enum":["open","resolved"]},` +
 				`"itemId":{"type":"string"}` +
 				`},"required":["docId"],"additionalProperties":false}`),
-			Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[struct {
 					DocID  string `json:"docId"`
-					Status string `json:"status"`
 					ItemID string `json:"itemId"`
+					Status string `json:"status"`
 				}](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				view, err := svc.GetDoc(in.DocID, false)
@@ -288,6 +322,9 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				if strings.TrimSpace(in.Status) == "" {
 					in.Status = "resolved"
 				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
+					return nil, err
+				}
 				ann, doc, err := svc.ResolveComment(in.DocID, in.AnnotationID, in.Status, ec.ReqID, in.Summary)
 				if err != nil {
 					return nil, err
@@ -313,13 +350,16 @@ func ToolDefinitions(svc *Service) []tools.Definition {
 				`"id":{"type":"string"},"fromItemId":{"type":"string"},"toItemId":{"type":"string"},"kind":{"type":"string"},"label":{"type":"string"}` +
 				`},"required":["fromItemId","toItemId","kind"]}}` +
 				`},"required":["docId","edges"],"additionalProperties":false}`),
-			Execute: func(_ context.Context, input any, _ tools.ExecContext) (any, error) {
+			Execute: func(_ context.Context, input any, ec tools.ExecContext) (any, error) {
 				in, err := decodeToolInput[struct {
 					DocID   string       `json:"docId"`
 					Replace bool         `json:"replace"`
 					Edges   []StudioEdge `json:"edges"`
 				}](input)
 				if err != nil {
+					return nil, err
+				}
+				if _, err := svc.AuthorizeDocScope(in.DocID, ec.ProjectID, ec.ConversationID); err != nil {
 					return nil, err
 				}
 				for _, e := range in.Edges {

@@ -118,10 +118,19 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 		t.Fatalf("expected SAFE_MODE_ACTIVE while Safe Mode on, got %s err=%v", string(brBytes), err)
 	}
 
-	// Turn Safe Mode OFF -> host.ping succeeds, kv.set denied without permission
+	// Turn Safe Mode OFF -> unregistered mount is rejected, mountOpen + host.ping succeeds, kv.set denied without permission
 	res = callRouter(t, s, ch, `{"t":"req","id":"9","kind":"call","name":"workbench.setSafeMode","input":{"enabled":false}}`)
 	if res.T != "res" {
 		t.Fatalf("workbench.setSafeMode off failed: %+v", res)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"9u","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-unreg","method":"host.ping"}}`)
+	brBytes, _ = json.Marshal(res.Output)
+	if err := json.Unmarshal(brBytes, &br); err != nil || br.OK || br.ErrorCode != "UNAUTHORIZED" {
+		t.Fatalf("expected UNAUTHORIZED for unregistered mountId, got %s err=%v", string(brBytes), err)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"9m","kind":"call","name":"plugins.mountOpen","input":{"pluginId":"test.wb","mountId":"mnt-1","slot":"sidebar","slotId":"main"}}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.mountOpen failed: %+v", res)
 	}
 	res = callRouter(t, s, ch, `{"t":"req","id":"10","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-1","method":"host.ping"}}`)
 	brBytes, _ = json.Marshal(res.Output)
@@ -132,5 +141,14 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 	brBytes, _ = json.Marshal(res.Output)
 	if err := json.Unmarshal(brBytes, &br); err != nil || br.OK || br.ErrorCode != "PERMISSION_DENIED" {
 		t.Fatalf("expected PERMISSION_DENIED for kv.set, got %s err=%v", string(brBytes), err)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"12","kind":"call","name":"plugins.mountClose","input":{"mountId":"mnt-1"}}`)
+	if res.T != "res" {
+		t.Fatalf("plugins.mountClose failed: %+v", res)
+	}
+	res = callRouter(t, s, ch, `{"t":"req","id":"13","kind":"call","name":"plugins.bridgeCall","input":{"pluginId":"test.wb","mountId":"mnt-1","method":"host.ping"}}`)
+	brBytes, _ = json.Marshal(res.Output)
+	if err := json.Unmarshal(brBytes, &br); err != nil || br.OK || br.ErrorCode != "UNAUTHORIZED" {
+		t.Fatalf("expected UNAUTHORIZED after mountClose, got %s err=%v", string(brBytes), err)
 	}
 }

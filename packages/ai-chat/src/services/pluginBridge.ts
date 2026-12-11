@@ -24,6 +24,9 @@ interface MountRecord {
   locale: string;
   port: MessagePort;
   disposed: boolean;
+  studioType?: string;
+  docId?: string;
+  openPromise?: Promise<void>;
 }
 
 export interface AttachPluginBridgeOptions {
@@ -40,6 +43,7 @@ export interface AttachPluginBridgeOptions {
 export interface AttachedPluginBridge {
   mountId: string;
   postEvent: (event: string, payload?: unknown) => void;
+  updateContext?: (ctx?: Record<string, unknown>) => void;
   dispose: () => void;
 }
 
@@ -228,6 +232,12 @@ async function handleBridgeRpc(
   if (!hasTransport()) {
     throw Object.assign(new Error('Host transport unavailable'), { code: 'UNAVAILABLE' });
   }
+  if (rec.openPromise) {
+    await rec.openPromise;
+  }
+  if (rec.disposed) {
+    throw Object.assign(new Error('Bridge mount disposed'), { code: 'UNAVAILABLE' });
+  }
   const res = await api.plugins.bridgeCall({
     pluginId: rec.pluginId,
     mountId: rec.mountId,
@@ -242,6 +252,51 @@ async function handleBridgeRpc(
   return res.result;
 }
 
+function extractMountBinding(ctx?: Record<string, unknown>): {
+  docId?: string;
+  projectId?: string;
+  sessionId?: string;
+  studioType?: string;
+} {
+  if (!ctx || typeof ctx !== 'object') return {};
+  const str = (key: string): string | undefined =>
+    typeof ctx[key] === 'string' && ctx[key].trim() ? ctx[key].trim() : undefined;
+  return {
+    docId: str('docId'),
+    projectId: str('projectId'),
+    sessionId: str('sessionId'),
+    studioType: str('studioType'),
+  };
+}
+
+function registerHostMount(rec: MountRecord, ctx?: Record<string, unknown>): void {
+  const binding = extractMountBinding(ctx);
+  rec.docId = binding.docId;
+  rec.studioType = binding.studioType;
+  if (!hasTransport() || rec.disposed) {
+    rec.openPromise = undefined;
+    return;
+  }
+  const promise = api.plugins
+    .mountOpen({
+      pluginId: rec.pluginId,
+      mountId: rec.mountId,
+      slot: rec.slot,
+      slotId: rec.slotId,
+      ...(binding.docId ? { docId: binding.docId } : {}),
+      ...(binding.projectId ? { projectId: binding.projectId } : {}),
+      ...(binding.sessionId ? { sessionId: binding.sessionId } : {}),
+      ...(binding.studioType ? { studioType: binding.studioType } : {}),
+    })
+    .then(
+      () => undefined,
+      (err) => {
+        log.debug('plugins.mountOpen failed', { mountId: rec.mountId, err: String(err) });
+      },
+    );
+  rec.openPromise = promise;
+}
+
 export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPluginBridge {
   ensureWorkbenchWatch();
 
@@ -254,6 +309,7 @@ export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPlu
     return {
       mountId,
       postEvent: () => undefined,
+      updateContext: () => undefined,
       dispose: () => undefined,
     };
   }
@@ -270,6 +326,7 @@ export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPlu
     disposed: false,
   };
   mounts.set(mountId, rec);
+  registerHostMount(rec, opts.context);
 
   channel.port1.onmessage = (ev: MessageEvent) => {
     if (rec.disposed) return;
@@ -358,6 +415,10 @@ export function attachPluginBridge(opts: AttachPluginBridgeOptions): AttachedPlu
         // Ignore closed port errors.
       }
     },
+    updateContext: (ctx?: Record<string, unknown>) => {
+      if (rec.disposed) return;
+      registerHostMount(rec, ctx);
+    },
     dispose: () => disposeMount(mountId),
   };
 }
@@ -367,6 +428,10 @@ function disposeMount(mountId: string): void {
   if (!rec) return;
   mounts.delete(mountId);
   rec.disposed = true;
+  rec.openPromise = undefined;
+  if (hasTransport()) {
+    void api.plugins.mountClose({ mountId }).catch(() => undefined);
+  }
   rec.port.onmessage = null;
   try {
     rec.port.close();
@@ -375,15 +440,37 @@ function disposeMount(mountId: string): void {
   }
 }
 
+export interface BridgeMountFilterTarget {
+  pluginId: string;
+  slot: string;
+  slotId: string;
+  studioType?: string;
+  docId?: string;
+}
+
 export function broadcastBridgeEvent(
   event: string,
   payload?: unknown,
-  filterPluginId?: string,
+  filter?: string | ((target: BridgeMountFilterTarget) => boolean),
 ): void {
   if (getWorkbenchState().safeMode) return;
   for (const [, rec] of mounts) {
     if (rec.disposed) continue;
-    if (filterPluginId && rec.pluginId !== filterPluginId) continue;
+    if (typeof filter === 'string') {
+      if (filter && rec.pluginId !== filter) continue;
+    } else if (typeof filter === 'function') {
+      if (
+        !filter({
+          pluginId: rec.pluginId,
+          slot: rec.slot,
+          slotId: rec.slotId,
+          studioType: rec.studioType,
+          docId: rec.docId,
+        })
+      ) {
+        continue;
+      }
+    }
     try {
       rec.port.postMessage({
         jsonrpc: '2.0',

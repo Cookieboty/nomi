@@ -5,7 +5,7 @@ import type { ChatMessage } from '../types/chat';
 import { normalizePlanEntries } from '../utils/toolTrace';
 
 import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types';
-import type { CustomAgentModelOverride } from './customAgents';
+import { toWireModelOverride, type CustomAgentModelOverride } from './customAgents';
 import { stripInlineTextForPathAttachments } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
 
@@ -17,6 +17,10 @@ export type ManagedSendOptions = {
   turnId?: string;
   /** System prompt extras for managed API turns (persona hooks + custom agents). */
   systemExtra?: string;
+  /** Optional custom agent ID resolved and rendered by the Go runtime. */
+  customAgentId?: string;
+  /** Variable bindings expanded into customAgent system prompt. */
+  customAgentVars?: Record<string, string>;
   /** Per-turn custom-agent model routing; does not persist a session model switch. */
   modelOverride?: CustomAgentModelOverride;
   retry?: { messageId: string; turnId: string };
@@ -459,6 +463,7 @@ export async function sendManagedConversation(
     const isCliBackend = Boolean(initial.backend && initial.backend !== 'api');
     const wireText =
       !options?.retry && isCliBackend ? stripInlineTextForPathAttachments(text) : text;
+    const wireModelOverride = toWireModelOverride(options?.modelOverride);
     token = await Promise.race([
       api.conversations.runtimeSend({
         id,
@@ -467,30 +472,9 @@ export async function sendManagedConversation(
         text: wireText,
         expectedGeneration: initial.generation,
         ...(options?.systemExtra?.trim() ? { systemExtra: options.systemExtra } : {}),
-        ...(options?.modelOverride
-          ? {
-              modelOverride: {
-                ...(options.modelOverride.providerId
-                  ? { providerId: options.modelOverride.providerId }
-                  : {}),
-                ...(options.modelOverride.modelId
-                  ? { modelId: options.modelOverride.modelId }
-                  : {}),
-                ...(typeof options.modelOverride.temperature === 'number'
-                  ? { temperature: options.modelOverride.temperature }
-                  : {}),
-                ...(typeof options.modelOverride.maxTokens === 'number'
-                  ? { maxTokens: options.modelOverride.maxTokens }
-                  : {}),
-                ...(options.modelOverride.fallbackProviderId
-                  ? { fallbackProviderId: options.modelOverride.fallbackProviderId }
-                  : {}),
-                ...(options.modelOverride.fallbackModelId
-                  ? { fallbackModelId: options.modelOverride.fallbackModelId }
-                  : {}),
-              },
-            }
-          : {}),
+        ...(options?.customAgentId?.trim() ? { customAgentId: options.customAgentId } : {}),
+        ...(options?.customAgentVars ? { customAgentVars: options.customAgentVars } : {}),
+        ...(wireModelOverride ? { modelOverride: wireModelOverride } : {}),
         ...(options?.images?.length ? { images: options.images } : {}),
         ...(options?.retry ? { retry: true } : {}),
       }),

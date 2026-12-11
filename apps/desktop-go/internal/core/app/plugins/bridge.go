@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,6 +33,7 @@ type BridgeResponse struct {
 type BridgeCallContext struct {
 	Plugin  InstalledPlugin
 	MountID string
+	Mount   *BridgeMount
 }
 
 type BridgeHandler func(ctx context.Context, call BridgeCallContext, params map[string]any) (any, error)
@@ -46,14 +48,17 @@ type BridgeMethodSpec struct {
 // BridgeRouter validates Safe Mode, active plugin state, mount ID, declared permissions,
 // and per-plugin rate limits before dispatching UI plugin RPCs to kernel handlers.
 type BridgeRouter struct {
-	svc        *Service
-	mu         sync.RWMutex
-	methods    map[string]BridgeMethodSpec
-	rlMu       sync.Mutex
-	rlWindow   time.Duration
-	rlMax      int
-	rlHistory  map[string][]int64
-	now        func() time.Time
+	svc                    *Service
+	mu                     sync.RWMutex
+	methods                map[string]BridgeMethodSpec
+	mountMu                sync.RWMutex
+	mounts                 map[string]BridgeMount
+	requireRegisteredMount atomic.Bool
+	rlMu                   sync.Mutex
+	rlWindow               time.Duration
+	rlMax                  int
+	rlHistory              map[string][]int64
+	now                    func() time.Time
 }
 
 func NewBridgeRouter(svc *Service) *BridgeRouter {
@@ -144,10 +149,15 @@ func (r *BridgeRouter) Dispatch(ctx context.Context, req BridgeRequest) BridgeRe
 		return BridgeResponse{OK: false, ErrorCode: "RATE_LIMITED", ErrorMessage: "bridge call rate limit exceeded"}
 	}
 
+	mount, okMount, mountErrMsg := r.resolveMount(mountID, pluginID)
+	if !okMount {
+		return BridgeResponse{OK: false, ErrorCode: "UNAUTHORIZED", ErrorMessage: mountErrMsg}
+	}
+
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	res, err := spec.Handler(ctx, BridgeCallContext{Plugin: p, MountID: mountID}, req.Params)
+	res, err := spec.Handler(ctx, BridgeCallContext{Plugin: p, MountID: mountID, Mount: mount}, req.Params)
 	if err != nil {
 		return BridgeResponse{
 			OK:           false,

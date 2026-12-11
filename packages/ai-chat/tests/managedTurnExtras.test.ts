@@ -39,7 +39,7 @@ describe('prepareManagedTurnExtras', () => {
     expect(res).toEqual({ text: '/review please' });
   });
 
-  it('applies persona hooks and custom-agent extras for api backend', async () => {
+  it('forwards customAgentId/vars and skips redundant persona when hooks do not modify it', async () => {
     installFakeApi({
       'persona.systemPrompt': () => 'PERSONA',
       'hooks.dispatch': ({
@@ -57,9 +57,9 @@ describe('prepareManagedTurnExtras', () => {
         },
         steps: [],
       }),
-      'customAgents.renderPrompt': ({ id }: { id: string }) => ({
-        renderedPrompt: id === 'reviewer' ? 'Review please' : '',
-      }),
+      'customAgents.renderPrompt': () => {
+        throw new Error('should not call customAgents.renderPrompt for managed api backend');
+      },
     });
     __setCustomAgentsForTest([
       {
@@ -76,15 +76,15 @@ describe('prepareManagedTurnExtras', () => {
         updatedAt: 1,
       },
     ]);
-    const res = await prepareManagedTurnExtras('/review please', 'api');
-    expect(res.text).toBe('please');
-    expect(res.systemExtra).toContain('[H] PERSONA');
-    expect(res.systemExtra).toContain('Review please');
-  });
+    const modified = await prepareManagedTurnExtras('/review please', 'api');
+    expect(modified.text).toBe('please');
+    expect(modified.systemExtra).toBe('[H] PERSONA');
+    expect(modified.customAgentId).toBe('reviewer');
+    expect(modified.customAgentVars).toEqual({ message: 'please' });
 
-  it('applies custom-agent modelOverride for api backend without session switch fields', async () => {
+    // When hooks return the unmodified persona string, systemExtra must stay undefined (no double injection).
     installFakeApi({
-      'persona.systemPrompt': () => '',
+      'persona.systemPrompt': () => 'PERSONA',
       'hooks.dispatch': ({
         event,
         payload,
@@ -97,86 +97,11 @@ describe('prepareManagedTurnExtras', () => {
         payload: payload ?? {},
         steps: [],
       }),
-      'customAgents.renderPrompt': () => ({ renderedPrompt: 'Review please' }),
     });
-    __setCustomAgentsForTest([
-      {
-        id: 'reviewer',
-        name: 'Reviewer',
-        source: 'user',
-        enabled: true,
-        systemPrompt: 'Review {{message}}',
-        outputStyle: 'balanced',
-        model: {
-          providerId: 'openai',
-          modelId: 'gpt-4o-mini',
-          temperature: 0.15,
-          maxTokens: 2048,
-          fallbackChainId: 'missing-chain',
-        },
-        tools: { memoryPolicy: 'shared' },
-        appearance: {},
-        triggerPrefix: '/review',
-        updatedAt: 1,
-      },
-    ]);
-    const res = await prepareManagedTurnExtras('/review please', 'api');
-    expect(res.text).toBe('please');
-    expect(res.modelOverride).toEqual({
-      providerId: 'openai',
-      modelId: 'gpt-4o-mini',
-      temperature: 0.15,
-      maxTokens: 2048,
-    });
-    expect(res.modelOverride).not.toHaveProperty('fallbackChainId');
-    expect(res.modelOverride).not.toHaveProperty('fallbackProviderId');
-  });
-
-  it('resolves fallbackChainId provider/model into fallbackProviderId/fallbackModelId', async () => {
-    installFakeApi({
-      'persona.systemPrompt': () => '',
-      'hooks.dispatch': ({
-        event,
-        payload,
-      }: {
-        event: string;
-        payload?: Record<string, string>;
-      }) => ({
-        event,
-        blocked: false,
-        payload: payload ?? {},
-        steps: [],
-      }),
-      'customAgents.renderPrompt': () => ({ renderedPrompt: 'Review please' }),
-    });
-    __setCustomAgentsForTest([
-      {
-        id: 'reviewer',
-        name: 'Reviewer',
-        source: 'user',
-        enabled: true,
-        systemPrompt: 'Review {{message}}',
-        outputStyle: 'balanced',
-        model: {
-          providerId: 'openai',
-          modelId: 'gpt-4o-mini',
-          temperature: 0.15,
-          fallbackChainId: 'acme/backup-model',
-        },
-        tools: { memoryPolicy: 'shared' },
-        appearance: {},
-        triggerPrefix: '/review',
-        updatedAt: 1,
-      },
-    ]);
-    const res = await prepareManagedTurnExtras('/review please', 'api');
-    expect(res.modelOverride).toEqual({
-      providerId: 'openai',
-      modelId: 'gpt-4o-mini',
-      temperature: 0.15,
-      fallbackProviderId: 'acme',
-      fallbackModelId: 'backup-model',
-    });
-    expect(res.modelOverride).not.toHaveProperty('fallbackChainId');
+    const unmodified = await prepareManagedTurnExtras('/review please', 'api');
+    expect(unmodified.text).toBe('please');
+    expect(unmodified.systemExtra).toBeUndefined();
+    expect(unmodified.customAgentId).toBe('reviewer');
+    expect(unmodified.customAgentVars).toEqual({ message: 'please' });
   });
 });

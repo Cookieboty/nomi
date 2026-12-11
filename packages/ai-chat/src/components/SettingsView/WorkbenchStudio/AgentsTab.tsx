@@ -21,7 +21,6 @@ import {
   saveCustomAgent,
   subscribeCustomAgents,
   type CustomAgent,
-  type CustomAgentMemoryPolicy,
   type CustomAgentOutputStyle,
 } from '../../../services/customAgents';
 import {
@@ -329,39 +328,6 @@ export const AgentsTab: React.FC = () => {
                         { value: 'concise', label: 'Concise' },
                         { value: 'balanced', label: 'Balanced' },
                         { value: 'detailed', label: 'Detailed' },
-                      ]}
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.custom-agent-memory-policy')}
-                    </span>
-                    <Select
-                      size="sm"
-                      value={agent.tools.memoryPolicy}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchAgentDraft(agent.id, rawAgent, {
-                          tools: {
-                            ...agent.tools,
-                            memoryPolicy: e.target.value as CustomAgentMemoryPolicy,
-                          },
-                        })
-                      }
-                      options={[
-                        {
-                          value: 'shared',
-                          label: t('ui.chat-settings.custom-agent-memory-shared'),
-                        },
-                        {
-                          value: 'isolated',
-                          label: t('ui.chat-settings.custom-agent-memory-isolated'),
-                        },
-                        {
-                          value: 'readonly',
-                          label: t('ui.chat-settings.custom-agent-memory-readonly'),
-                        },
-                        { value: 'none', label: t('ui.chat-settings.custom-agent-memory-none') },
                       ]}
                     />
                   </div>

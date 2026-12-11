@@ -145,9 +145,12 @@ func Install(d Deps) *Bundle {
 	if _, err := b.Conversations.Assets().CollectOrphans(time.Now(), 7*24*time.Hour); err != nil {
 		log.Printf("[conversation-assets] orphan cleanup pending: %v", err)
 	}
+	b.CustomAgents = customagents.New(d.UserData, func(list []customagents.CustomAgent) {
+		r.Emit("customAgents.changed", list)
+	})
 	b.RuntimeListeners = &RuntimeListeners{}
 	b.ConvListeners = &ConversationListeners{}
-	b.ConversationRuntime = InstallConversationRuntimeWith(r, b.Conversations, b.RuntimeListeners)
+	b.ConversationRuntime = InstallConversationRuntimeFull(r, b.Conversations, b.RuntimeListeners, b.CustomAgents)
 	b.ConversationWrites = InstallConversationsWith(r, b.Conversations, b.ConvListeners, b.ConversationRuntime)
 	installConversationExport(r, d.ThemeDialogs)
 	installConversationAttachments(r, b.Conversations, d.ThemeDialogs)
@@ -191,9 +194,6 @@ func Install(d Deps) *Bundle {
 	installStudio(r, b.Studio)
 	studio.RegisterBridgeMethods(b.Plugins.Bridge(), b.Studio, b.Plugins, d.ThemeDialogs.SaveFile)
 
-	b.CustomAgents = customagents.New(d.UserData, func(list []customagents.CustomAgent) {
-		r.Emit("customAgents.changed", list)
-	})
 	b.ExtAgents = extagents.New(d.UserData, func(list []extagents.ExternalAgentDriver) {
 		b.notifyExtAgentsChange(list)
 		r.Emit("extAgents.changed", list)

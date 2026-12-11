@@ -73,6 +73,8 @@ describe('Studio frontend service & StudioArtifactCard', () => {
     await fake.emit('studio.docChanged', {
       docId: 'doc_1',
       studioType: 'ui-canvas',
+      projectId: 'proj_secret',
+      sessionId: 'sess_secret',
       revision: 3,
       reason: 'upsert',
       updatedItemIds: ['itm_1'],
@@ -80,7 +82,11 @@ describe('Studio frontend service & StudioArtifactCard', () => {
     expect(broadcastSpy).toHaveBeenCalledWith(
       'studio.docChanged',
       expect.objectContaining({ docId: 'doc_1', revision: 3 }),
+      expect.any(Function),
     );
+    const broadcastedPayload = broadcastSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(broadcastedPayload).not.toHaveProperty('projectId');
+    expect(broadcastedPayload).not.toHaveProperty('sessionId');
 
     await fake.emit('studio.handoffRequested', {
       sourceDocId: 'doc_1',

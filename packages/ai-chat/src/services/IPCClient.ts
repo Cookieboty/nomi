@@ -13,7 +13,7 @@ import { chunkToTrace, chunkToUsage } from '../utils/chunkTrace';
 
 import { api, hasTransport } from './api';
 import { createConversationStore } from './conversationBoot';
-import { resolveCustomAgentSystemExtra } from './customAgents';
+import { resolveCustomAgentSystemExtra, toWireModelOverride } from './customAgents';
 import { buildProviderMessages, type ProviderMessage } from './history';
 import { applyPromptHooks } from './hooks';
 import { nomiContextTokensOverride, nomiLongContextOverride } from './longContext';
@@ -221,35 +221,10 @@ export class SdkIPCClient implements IPCClient {
     const sys = [base, agent.extra, extra].filter((s) => s && s.trim()).join('\n\n');
     // 首屏 display 去掉了 steps：发送前按会话再取 full，提示缓存才对得上
     const sendHistory = await this.resolveSendHistory(history, conversationId);
-    const modelOverride = agent.modelOverride
-      ? {
-          ...(agent.modelOverride.providerId ? { providerId: agent.modelOverride.providerId } : {}),
-          ...(agent.modelOverride.modelId ? { modelId: agent.modelOverride.modelId } : {}),
-          ...(typeof agent.modelOverride.temperature === 'number'
-            ? { temperature: agent.modelOverride.temperature }
-            : {}),
-          ...(typeof agent.modelOverride.maxTokens === 'number'
-            ? { maxTokens: agent.modelOverride.maxTokens }
-            : {}),
-          ...(agent.modelOverride.fallbackProviderId
-            ? { fallbackProviderId: agent.modelOverride.fallbackProviderId }
-            : {}),
-          ...(agent.modelOverride.fallbackModelId
-            ? { fallbackModelId: agent.modelOverride.fallbackModelId }
-            : {}),
-        }
-      : undefined;
+    const modelOverride = toWireModelOverride(agent.modelOverride);
     return {
       messages: buildProviderMessages(sendHistory, agent.message, sys, images, memory),
-      ...(modelOverride &&
-      (modelOverride.providerId ||
-        modelOverride.modelId ||
-        typeof modelOverride.temperature === 'number' ||
-        typeof modelOverride.maxTokens === 'number' ||
-        modelOverride.fallbackProviderId ||
-        modelOverride.fallbackModelId)
-        ? { modelOverride }
-        : {}),
+      ...(modelOverride ? { modelOverride } : {}),
     };
   }
 
@@ -342,10 +317,8 @@ export class SdkIPCClient implements IPCClient {
       const id = conversation?.id ?? this.currentConversationId();
       if (id && this.store.isManaged(id)) throw new Error(t('ui.chat-settings.managed-ingress'));
       const built = await this.buildMessages(message, history, extraSystem, undefined, memory, id);
-      const resp = await this.chat.sendMessage({
+      const baseReq = {
         messages: built.messages,
-        ...(built.modelOverride?.providerId ? { provider: built.modelOverride.providerId } : {}),
-        ...(built.modelOverride?.modelId ? { model: built.modelOverride.modelId } : {}),
         ...(typeof built.modelOverride?.temperature === 'number'
           ? { temperature: built.modelOverride.temperature }
           : {}),
@@ -353,7 +326,24 @@ export class SdkIPCClient implements IPCClient {
           ? { maxTokens: built.modelOverride.maxTokens }
           : {}),
         ...(id ? { extra: { conversationId: id } } : {}),
-      });
+      };
+      let resp;
+      try {
+        resp = await this.chat.sendMessage({
+          ...baseReq,
+          ...(built.modelOverride?.providerId ? { provider: built.modelOverride.providerId } : {}),
+          ...(built.modelOverride?.modelId ? { model: built.modelOverride.modelId } : {}),
+        });
+      } catch (primaryErr) {
+        const fp = built.modelOverride?.fallbackProviderId;
+        const fm = built.modelOverride?.fallbackModelId;
+        if (!fp || !fm) throw primaryErr;
+        resp = await this.chat.sendMessage({
+          ...baseReq,
+          provider: fp,
+          model: fm,
+        });
+      }
       return typeof resp?.content === 'string' ? resp.content : '';
     } catch (error) {
       throw Object.assign(
@@ -429,62 +419,84 @@ export class SdkIPCClient implements IPCClient {
           : {}),
       };
       if (signal?.aborted) return;
-      // 对话走工具循环（role 仍是 chat，按 chat 路由选 provider）
-      const iterable =
-        typeof this.chat.agentStream === 'function'
-          ? this.chat.agentStream({ ...opts, role: 'chat' })
-          : this.chat.stream(opts);
-      const it = iterable[Symbol.asyncIterator]();
-      // 中止：通知主进程中止上游请求，同时让本地循环立即退出（不依赖上游及时收尾）
-      let onAbort: (() => void) | undefined;
-      const aborted = new Promise<'aborted'>((resolve) => {
-        onAbort = () => {
-          if (reqId) this.abortStream(reqId);
-          resolve('aborted');
+      const runStreamPass = async (passOpts: typeof opts): Promise<void> => {
+        let producedOutput = false;
+        const iterable =
+          typeof this.chat.agentStream === 'function'
+            ? this.chat.agentStream({ ...passOpts, role: 'chat' })
+            : this.chat.stream(passOpts);
+        const it = iterable[Symbol.asyncIterator]();
+        let onAbort: (() => void) | undefined;
+        const aborted = new Promise<'aborted'>((resolve) => {
+          onAbort = () => {
+            if (reqId) this.abortStream(reqId);
+            resolve('aborted');
+          };
+          if (signal) signal.addEventListener('abort', onAbort, { once: true });
+        });
+        let thinking: boolean | undefined;
+        const noteThinking = (active: boolean) => {
+          if (thinking === active) return;
+          thinking = active;
+          streamOpts?.onThinking?.(active);
         };
-        if (signal) signal.addEventListener('abort', onAbort, { once: true });
-      });
-      let thinking: boolean | undefined;
-      const noteThinking = (active: boolean) => {
-        if (thinking === active) return;
-        thinking = active;
-        streamOpts?.onThinking?.(active);
-      };
-      try {
-        for (;;) {
-          const r = await Promise.race([it.next(), aborted]);
-          if (r === 'aborted' || signal?.aborted) break;
-          if (r.done) break;
-          const chunk = r.value;
-          if (!chunk || typeof chunk !== 'object') continue;
-          const c = chunk as SdkChatChunk;
-          if (c.type === 'reasoning') noteThinking(c.phase !== 'end');
-          else if (
-            ['delta', 'tool_call.delta', 'tool_call.result', 'done', 'error'].includes(c.type)
-          )
-            noteThinking(false);
-          if (c.type === 'delta' && typeof (c as { content?: string }).content === 'string') {
-            onChunk?.((c as { content: string }).content);
-          } else if (c.type === 'steps') {
-            const steps = (c as { steps?: unknown }).steps;
-            if (typeof steps === 'string' && steps) streamOpts?.onSteps?.(steps);
-          } else if (c.type === 'error') {
-            throw new Error((c as { error: string }).error);
-          } else if (streamOpts?.onTrace || streamOpts?.onUsage) {
-            const ev = chunkToTrace(c);
-            if (ev) streamOpts.onTrace?.(ev);
-            const u = chunkToUsage(c);
-            if (u) streamOpts.onUsage?.(u);
+        try {
+          for (;;) {
+            const r = await Promise.race([it.next(), aborted]);
+            if (r === 'aborted' || signal?.aborted) break;
+            if (r.done) break;
+            const chunk = r.value;
+            if (!chunk || typeof chunk !== 'object') continue;
+            const c = chunk as SdkChatChunk;
+            if (c.type === 'reasoning') noteThinking(c.phase !== 'end');
+            else if (
+              ['delta', 'tool_call.delta', 'tool_call.result', 'done', 'error'].includes(c.type)
+            )
+              noteThinking(false);
+            if (c.type === 'delta' && typeof (c as { content?: string }).content === 'string') {
+              producedOutput = true;
+              onChunk?.((c as { content: string }).content);
+            } else if (c.type === 'steps') {
+              const steps = (c as { steps?: unknown }).steps;
+              if (typeof steps === 'string' && steps) streamOpts?.onSteps?.(steps);
+            } else if (c.type === 'error') {
+              const streamErr = new Error((c as { error: string }).error);
+              throw Object.assign(streamErr, { producedOutput });
+            } else if (streamOpts?.onTrace || streamOpts?.onUsage) {
+              if (c.type === 'tool_call.delta' || c.type === 'tool_call.result') {
+                producedOutput = true;
+              }
+              const ev = chunkToTrace(c);
+              if (ev) streamOpts.onTrace?.(ev);
+              const u = chunkToUsage(c);
+              if (u) streamOpts.onUsage?.(u);
+            }
           }
+        } catch (error) {
+          if (!signal?.aborted) {
+            throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
+              producedOutput,
+            });
+          }
+        } finally {
+          noteThinking(false);
+          if (onAbort) signal?.removeEventListener('abort', onAbort);
+          void Promise.resolve(it.return?.()).catch(() => undefined);
         }
-      } catch (error) {
-        // 主动中止时上游常以 abort 错误收尾：不是失败
-        if (!signal?.aborted) throw error;
-      } finally {
-        noteThinking(false);
-        if (onAbort) signal?.removeEventListener('abort', onAbort);
-        // 通知迭代器清理（ClientAIClient.return 会再发一次 ai:chat:abort 并退订 chunk）
-        void Promise.resolve(it.return?.()).catch(() => undefined);
+      };
+
+      try {
+        await runStreamPass(opts);
+      } catch (primaryErr) {
+        const hadOutput = Boolean(
+          primaryErr &&
+          typeof primaryErr === 'object' &&
+          (primaryErr as { producedOutput?: boolean }).producedOutput,
+        );
+        const fp = built.modelOverride?.fallbackProviderId;
+        const fm = built.modelOverride?.fallbackModelId;
+        if (signal?.aborted || hadOutput || !fp || !fm) throw primaryErr;
+        await runStreamPass({ ...opts, provider: fp, model: fm });
       }
     } catch (error) {
       const msg = (error as Error).message ?? String(error);

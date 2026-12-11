@@ -87,13 +87,28 @@ func TestDualTrackStorageAndSymlinkRejection(t *testing.T) {
 
 func TestRevisionDiffCommentsLayoutHandoffAndSummary(t *testing.T) {
 	userData := t.TempDir()
+	projADir := t.TempDir()
 	var handoffEvents []HandoffEvent
 	svc := New(Options{
 		UserData: userData,
+		ResolveProjectRoot: func(pid string) string {
+			if pid == "proj_a" {
+				return projADir
+			}
+			return ""
+		},
 		OnHandoff: func(ev HandoffEvent) {
 			handoffEvents = append(handoffEvents, ev)
 		},
 	})
+
+	if _, err := svc.CreateDoc(CreateDocInput{
+		StudioType: "ui-canvas",
+		Title:      "Unknown Proj",
+		ProjectID:  "proj_missing",
+	}); err == nil {
+		t.Fatal("expected ErrEscape for unresolved projectId")
+	}
 
 	doc, err := svc.CreateDoc(CreateDocInput{
 		StudioType: "ui-canvas",
@@ -237,7 +252,27 @@ func TestBridgeMethodsAndTools(t *testing.T) {
 	if _, err := psvc.MountDevDir(devDir); err != nil {
 		t.Fatalf("MountDevDir: %v", err)
 	}
-	svc := New(Options{UserData: userData})
+	if _, err := psvc.Grant("demo.studio", []string{"bridge:studio.read", "bridge:studio.write", "bridge:studio.export"}); err != nil {
+		t.Fatalf("Grant: %v", err)
+	}
+	if _, err := psvc.SetEnabled("demo.studio", true); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
+	p1Root := t.TempDir()
+	p2Root := t.TempDir()
+	svc := New(Options{
+		UserData: userData,
+		ResolveProjectRoot: func(pid string) string {
+			switch pid {
+			case "p1":
+				return p1Root
+			case "p2":
+				return p2Root
+			default:
+				return ""
+			}
+		},
+	})
 	exportTarget := filepath.Join(t.TempDir(), "out.png")
 	RegisterBridgeMethods(psvc.Bridge(), svc, psvc, func(_, _, _ string, _ []string) (string, error) {
 		return exportTarget, nil
@@ -248,6 +283,15 @@ func TestBridgeMethodsAndTools(t *testing.T) {
 	for _, def := range ToolDefinitions(svc) {
 		toolMap[def.Name] = def
 	}
+	// Cross-project create must be rejected.
+	if _, err := toolMap["studio_create_doc"].Execute(context.Background(), map[string]any{
+		"studioType": "ui-canvas",
+		"title":      "Evil Cross Proj",
+		"projectId":  "p2",
+	}, tools.ExecContext{ProjectID: "p1", ConversationID: "c1"}); err == nil {
+		t.Fatal("expected cross-project studio_create_doc rejection")
+	}
+
 	resCreate, err := toolMap["studio_create_doc"].Execute(context.Background(), map[string]any{
 		"studioType": "ui-canvas",
 		"title":      "Tool Canvas",
@@ -257,17 +301,107 @@ func TestBridgeMethodsAndTools(t *testing.T) {
 	}
 	docID := resCreate.(map[string]any)["docId"].(string)
 
+	// Cross-project upsert must be rejected cleanly.
+	if _, err := toolMap["studio_upsert_items"].Execute(context.Background(), map[string]any{
+		"docId": docID,
+		"items": []map[string]any{{"title": "Nope", "contentType": "html", "payload": "x"}},
+	}, tools.ExecContext{ProjectID: "p2", ConversationID: "c2"}); err == nil {
+		t.Fatal("expected cross-project studio_upsert_items rejection")
+	}
+
 	resUpsert, err := toolMap["studio_upsert_items"].Execute(context.Background(), map[string]any{
 		"docId": docID,
 		"items": []map[string]any{
 			{"title": "Screen 1", "contentType": "html", "payload": "<h1>Hi</h1>"},
 		},
-	}, tools.ExecContext{ConversationID: "c1"})
+	}, tools.ExecContext{ProjectID: "p1", ConversationID: "c1"})
 	if err != nil {
 		t.Fatalf("studio_upsert_items tool: %v", err)
 	}
 	if resUpsert.(map[string]any)["itemCount"] != 1 {
 		t.Fatalf("unexpected upsert result: %#v", resUpsert)
+	}
+
+	// Open host mount bound to docID + project p1 + studioType ui-canvas.
+	if err := psvc.Bridge().OpenMount(plugins.BridgeMount{
+		MountID:    "m1",
+		PluginID:   "demo.studio",
+		Slot:       "studio",
+		SlotID:     "canvas",
+		DocID:      docID,
+		ProjectID:  "p1",
+		StudioType: "ui-canvas",
+	}); err != nil {
+		t.Fatalf("OpenMount: %v", err)
+	}
+
+	// Bridge RPC upsert forces Author = plugin:demo.studio and content-addressed payload.
+	bridgeUp := psvc.Bridge().Dispatch(context.Background(), plugins.BridgeRequest{
+		PluginID: "demo.studio",
+		MountID:  "m1",
+		Method:   "studio.upsertItems",
+		Params: map[string]any{
+			"docId":  docID,
+			"author": "spoofed-user",
+			"items": []map[string]any{
+				{"id": "Card_1", "title": "From Plugin", "contentType": "html", "payload": "<div>v1</div>"},
+			},
+		},
+	})
+	if !bridgeUp.OK {
+		t.Fatalf("bridge studio.upsertItems failed: %+v", bridgeUp)
+	}
+	revs, err := svc.ListRevisions(docID)
+	if err != nil || len(revs) == 0 || revs[len(revs)-1].Author != "plugin:demo.studio" {
+		t.Fatalf("expected author=plugin:demo.studio, got %+v err=%v", revs, err)
+	}
+
+	// Case-insensitive conflict in UpsertItems must fail atomically before writing any items.
+	if _, _, err := svc.UpsertItems(UpsertItemsInput{
+		DocID: docID,
+		Items: []UpsertItemSpec{
+			{ID: "card_new", Title: "OK", ContentType: "html", Payload: "<p>new</p>"},
+			{ID: "card_1", Title: "Conflict", ContentType: "html", Payload: "<p>dup</p>"},
+		},
+	}); err == nil {
+		t.Fatal("expected case-insensitive item ID conflict error")
+	}
+	vAfter, _ := svc.GetDoc(docID, false)
+	if _, exists := vAfter.Document.Items["card_new"]; exists {
+		t.Fatal("expected atomic validation to prevent partial upsert of card_new")
+	}
+
+	// Create other doc of uncontributed studioType; bridge access must be FORBIDDEN.
+	otherDoc, err := svc.CreateDoc(CreateDocInput{
+		StudioType: "slides-ppt",
+		Title:      "Other Deck",
+		ProjectID:  "p1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crossResp := psvc.Bridge().Dispatch(context.Background(), plugins.BridgeRequest{
+		PluginID: "demo.studio",
+		MountID:  "m1",
+		Method:   "studio.getOutline",
+		Params:   map[string]any{"docId": otherDoc.ID},
+	})
+	if crossResp.OK || crossResp.ErrorCode != "FORBIDDEN" {
+		t.Fatalf("expected FORBIDDEN on cross-doc/cross-studioType bridge access, got %+v", crossResp)
+	}
+
+	// Revision pruning + orphan payload GC across 25 commits (retains 20 newest).
+	for i := 0; i < 25; i++ {
+		if _, _, err := svc.UpsertItems(UpsertItemsInput{
+			DocID: docID,
+			Items: []UpsertItemSpec{{ID: "Card_1", Title: "Iter", ContentType: "html", Payload: string(rune('a'+i)) + strings.Repeat("x", 10)}},
+		}); err != nil {
+			t.Fatalf("iter %d upsert: %v", i, err)
+		}
+	}
+	prunedRevs, err := svc.ListRevisions(docID)
+	if err != nil || len(prunedRevs) != maxRetainedRevisions {
+		t.Fatalf("expected %d retained revisions, got %d (err=%v)", maxRetainedRevisions, len(prunedRevs), err)
 	}
 
 	// Read outline via Bridge RPC.
@@ -321,6 +455,12 @@ func TestBridgeMethodsAndTools(t *testing.T) {
 	}
 	if _, err := psvc.MountDevDir(roDir); err != nil {
 		t.Fatalf("MountDevDir ro: %v", err)
+	}
+	if _, err := psvc.Grant("ro.studio", []string{"bridge:studio.read"}); err != nil {
+		t.Fatalf("Grant ro: %v", err)
+	}
+	if _, err := psvc.SetEnabled("ro.studio", true); err != nil {
+		t.Fatalf("SetEnabled ro: %v", err)
 	}
 	denied := psvc.Bridge().Dispatch(context.Background(), plugins.BridgeRequest{
 		PluginID: "ro.studio",

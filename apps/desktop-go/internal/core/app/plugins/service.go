@@ -137,6 +137,9 @@ func (s *Service) SetSafeMode(enabled bool) {
 	}
 	prev := s.safeMode.Swap(enabled)
 	if prev != enabled {
+		if enabled && s.bridge != nil {
+			s.bridge.CloseAllMounts()
+		}
 		s.SyncConsumers()
 	}
 }
@@ -737,6 +740,9 @@ func (s *Service) Reload(id string) (InstalledPlugin, error) {
 	s.plugins[id] = reloaded
 	snap := s.listLocked()
 	s.mu.Unlock()
+	if s.bridge != nil {
+		s.bridge.ClosePluginMounts(id)
+	}
 	s.emitList(snap)
 	return cloneInstalled(reloaded), nil
 }
@@ -793,6 +799,9 @@ func (s *Service) SetEnabled(id string, enabled bool) (InstalledPlugin, error) {
 	}
 	snap := s.listLocked()
 	s.mu.Unlock()
+	if !enabled && s.bridge != nil {
+		s.bridge.ClosePluginMounts(id)
+	}
 	s.emitList(snap)
 	return cloneInstalled(p), nil
 }
@@ -841,6 +850,9 @@ func (s *Service) Uninstall(id string) error {
 	}
 	snap := s.listLocked()
 	s.mu.Unlock()
+	if s.bridge != nil {
+		s.bridge.ClosePluginMounts(id)
+	}
 	s.emitList(snap)
 	return nil
 }

@@ -104,9 +104,13 @@ type HandoffInput struct {
 // Service manages Studio documents, revisions, comments, layout operations,
 // dual-track persistence, and live change notifications.
 type Service struct {
-	mu    sync.RWMutex
-	store *Store
-	opts  Options
+	mu          sync.RWMutex
+	store       *Store
+	opts        Options
+	cacheLoaded bool
+	idxCache    indexFile
+	entries     map[string]StudioDocIndexEntry
+	docDirs     map[string]string
 }
 
 func New(opts Options) *Service {
@@ -114,8 +118,10 @@ func New(opts Options) *Service {
 		opts.Now = time.Now
 	}
 	return &Service{
-		store: newStore(opts.UserData, opts.ResolveProjectRoot),
-		opts:  opts,
+		store:   newStore(opts.UserData, opts.ResolveProjectRoot),
+		opts:    opts,
+		entries: make(map[string]StudioDocIndexEntry),
+		docDirs: make(map[string]string),
 	}
 }
 
@@ -125,23 +131,110 @@ func (s *Service) SetProjectRootResolver(fn func(projectID string) string) {
 	defer s.mu.Unlock()
 	s.opts.ResolveProjectRoot = fn
 	s.store.resolveProjectRoot = fn
+	s.cacheLoaded = false
 }
 
 func (s *Service) nowMs() int64 {
 	return s.opts.Now().UnixMilli()
 }
 
+func buildDocIndexEntry(dir string, doc StudioDocument) StudioDocIndexEntry {
+	changed, openComments := docStats(doc)
+	return StudioDocIndexEntry{
+		ID:           doc.ID,
+		StudioType:   doc.StudioType,
+		Title:        doc.Title,
+		ProjectID:    doc.ProjectID,
+		SessionID:    doc.SessionID,
+		StorageDir:   dir,
+		PageCount:    len(doc.Pages),
+		ItemCount:    len(doc.Items),
+		ChangedCount: changed,
+		OpenComments: openComments,
+		HeadRevision: doc.HeadRevision,
+		UpdatedAt:    doc.UpdatedAt,
+	}
+}
+
+func (s *Service) ensureCacheLocked() {
+	if s.cacheLoaded {
+		return
+	}
+	idx := s.store.readIndex()
+	entries := make(map[string]StudioDocIndexEntry, len(idx.Docs))
+	dirs := make(map[string]string, len(idx.Docs))
+	for id, rec := range idx.Docs {
+		dir, ok := s.store.verifyDocDir(rec)
+		if !ok {
+			continue
+		}
+		doc, err := s.store.loadManifest(dir)
+		if err != nil {
+			continue
+		}
+		entries[id] = buildDocIndexEntry(dir, doc)
+		dirs[id] = dir
+	}
+	s.idxCache = idx
+	s.entries = entries
+	s.docDirs = dirs
+	s.cacheLoaded = true
+}
+
+func (s *Service) ensureLoaded() {
+	s.mu.RLock()
+	loaded := s.cacheLoaded
+	s.mu.RUnlock()
+	if loaded {
+		return
+	}
+	s.mu.Lock()
+	s.ensureCacheLocked()
+	s.mu.Unlock()
+}
+
+func (s *Service) upsertCacheLocked(dir string, doc StudioDocument) {
+	s.ensureCacheLocked()
+	if s.idxCache.Docs == nil {
+		s.idxCache.Docs = make(map[string]indexRecord)
+	}
+	s.idxCache.Docs[doc.ID] = indexRecord{
+		DocID:      doc.ID,
+		StudioType: doc.StudioType,
+		Title:      doc.Title,
+		ProjectID:  doc.ProjectID,
+		SessionID:  doc.SessionID,
+		StorageDir: dir,
+		UpdatedAt:  doc.UpdatedAt,
+	}
+	s.entries[doc.ID] = buildDocIndexEntry(dir, doc)
+	s.docDirs[doc.ID] = dir
+}
+
+func (s *Service) deleteCacheLocked(docID string) {
+	s.ensureCacheLocked()
+	delete(s.idxCache.Docs, docID)
+	delete(s.entries, docID)
+	delete(s.docDirs, docID)
+}
+
 func (s *Service) ResolveDocRoot(docID string) (string, bool) {
+	if !IsValidID(docID) {
+		return "", false
+	}
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.store.ResolveDocRoot(docID)
+	dir, ok := s.docDirs[docID]
+	return dir, ok
 }
 
 func (s *Service) loadDocLocked(docID string) (string, StudioDocument, error) {
 	if !IsValidID(docID) {
 		return "", StudioDocument{}, ErrBadInput
 	}
-	dir, ok := s.store.ResolveDocRoot(docID)
+	s.ensureCacheLocked()
+	dir, ok := s.docDirs[docID]
 	if !ok {
 		return "", StudioDocument{}, ErrNotFound
 	}
@@ -150,6 +243,46 @@ func (s *Service) loadDocLocked(docID string) (string, StudioDocument, error) {
 		return "", StudioDocument{}, err
 	}
 	return dir, doc, nil
+}
+
+// loadDocReadOnlyLocked loads a document under an existing s.mu.RLock() after ensureLoaded().
+func (s *Service) loadDocReadOnlyLocked(docID string) (string, StudioDocument, error) {
+	if !IsValidID(docID) {
+		return "", StudioDocument{}, ErrBadInput
+	}
+	dir, ok := s.docDirs[docID]
+	if !ok {
+		return "", StudioDocument{}, ErrNotFound
+	}
+	doc, err := s.store.loadManifest(dir)
+	if err != nil {
+		return "", StudioDocument{}, err
+	}
+	return dir, doc, nil
+}
+
+// AuthorizeDocScope verifies the document exists and is permitted for the given project/session scope.
+func (s *Service) AuthorizeDocScope(docID, projectID, sessionID string) (StudioDocument, error) {
+	s.ensureLoaded()
+	s.mu.RLock()
+	_, doc, err := s.loadDocReadOnlyLocked(docID)
+	s.mu.RUnlock()
+	if err != nil {
+		return StudioDocument{}, err
+	}
+	reqProj := strings.TrimSpace(projectID)
+	reqSess := strings.TrimSpace(sessionID)
+	if reqProj != "" {
+		if doc.ProjectID != reqProj {
+			return StudioDocument{}, ErrEscape
+		}
+		return doc, nil
+	}
+	// Without a project scope, project-bound documents are only accessible inside the same session.
+	if doc.ProjectID != "" && (reqSess == "" || doc.SessionID != reqSess) {
+		return StudioDocument{}, ErrEscape
+	}
+	return doc, nil
 }
 
 func (s *Service) emitDocAndSummary(ev DocChangedEvent, summary StudioSummary) {
@@ -162,43 +295,21 @@ func (s *Service) emitDocAndSummary(ev DocChangedEvent, summary StudioSummary) {
 }
 
 func (s *Service) ListDocs(filter ListFilter) []StudioDocIndexEntry {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	idx := s.store.readIndex()
-	out := make([]StudioDocIndexEntry, 0, len(idx.Docs))
-	for _, rec := range idx.Docs {
-		if filter.ProjectID != "" && rec.ProjectID != filter.ProjectID {
+	out := make([]StudioDocIndexEntry, 0, len(s.entries))
+	for _, entry := range s.entries {
+		if filter.ProjectID != "" && entry.ProjectID != filter.ProjectID {
 			continue
 		}
-		if filter.SessionID != "" && rec.SessionID != filter.SessionID {
+		if filter.SessionID != "" && entry.SessionID != filter.SessionID {
 			continue
 		}
-		if filter.StudioType != "" && rec.StudioType != filter.StudioType {
+		if filter.StudioType != "" && entry.StudioType != filter.StudioType {
 			continue
 		}
-		dir, ok := s.store.verifyDocDir(rec)
-		if !ok {
-			continue
-		}
-		doc, err := s.store.loadManifest(dir)
-		if err != nil {
-			continue
-		}
-		changed, openComments := docStats(doc)
-		out = append(out, StudioDocIndexEntry{
-			ID:           doc.ID,
-			StudioType:   doc.StudioType,
-			Title:        doc.Title,
-			ProjectID:    doc.ProjectID,
-			SessionID:    doc.SessionID,
-			StorageDir:   dir,
-			PageCount:    len(doc.Pages),
-			ItemCount:    len(doc.Items),
-			ChangedCount: changed,
-			OpenComments: openComments,
-			HeadRevision: doc.HeadRevision,
-			UpdatedAt:    doc.UpdatedAt,
-		})
+		out = append(out, entry)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].UpdatedAt > out[j].UpdatedAt
@@ -247,21 +358,26 @@ func (s *Service) CreateDoc(in CreateDocInput) (StudioDocument, error) {
 		s.mu.Unlock()
 		return StudioDocument{}, err
 	}
-	idx := s.store.readIndex()
-	idx.Docs[doc.ID] = indexRecord{
-		DocID:      doc.ID,
-		StudioType: doc.StudioType,
-		Title:      doc.Title,
-		ProjectID:  doc.ProjectID,
-		SessionID:  doc.SessionID,
-		StorageDir: dir,
-		UpdatedAt:  doc.UpdatedAt,
-	}
-	if err := s.store.writeIndex(idx); err != nil {
+	if err := s.store.saveRevision(dir, StudioRevision{
+		Revision:        doc.HeadRevision,
+		Author:          "user",
+		Summary:         "created document",
+		Timestamp:       doc.UpdatedAt,
+		AffectedItemIDs: []string{},
+		ItemSnapshots:   map[string]StudioItem{},
+		PagesSnapshot:   append([]StudioPage(nil), doc.Pages...),
+		EdgesSnapshot:   []StudioEdge{},
+	}); err != nil {
 		s.mu.Unlock()
 		return StudioDocument{}, err
 	}
-	summary := s.computeSummaryLocked(idx)
+	s.upsertCacheLocked(dir, doc)
+	if err := s.store.writeIndex(s.idxCache); err != nil {
+		s.deleteCacheLocked(doc.ID)
+		s.mu.Unlock()
+		return StudioDocument{}, err
+	}
+	summary := s.computeSummaryLocked()
 	s.mu.Unlock()
 
 	s.emitDocAndSummary(DocChangedEvent{
@@ -276,9 +392,10 @@ func (s *Service) CreateDoc(in CreateDocInput) (StudioDocument, error) {
 }
 
 func (s *Service) GetDoc(docID string, includePayloads bool) (StudioDocView, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir, doc, err := s.loadDocLocked(docID)
+	dir, doc, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return StudioDocView{}, err
 	}
@@ -304,13 +421,13 @@ func (s *Service) DeleteDoc(docID string) error {
 		s.mu.Unlock()
 		return err
 	}
-	idx := s.store.readIndex()
-	delete(idx.Docs, docID)
-	if err := s.store.writeIndex(idx); err != nil {
+	s.deleteCacheLocked(docID)
+	if err := s.store.writeIndex(s.idxCache); err != nil {
+		s.cacheLoaded = false
 		s.mu.Unlock()
 		return err
 	}
-	summary := s.computeSummaryLocked(idx)
+	summary := s.computeSummaryLocked()
 	s.mu.Unlock()
 
 	if s.opts.OnSummaryChanged != nil {
@@ -320,9 +437,10 @@ func (s *Service) DeleteDoc(docID string) error {
 }
 
 func (s *Service) GetOutline(docID string) (OutlineView, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	_, doc, err := s.loadDocLocked(docID)
+	_, doc, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return OutlineView{}, err
 	}
@@ -383,9 +501,10 @@ func (s *Service) GetOutline(docID string) (OutlineView, error) {
 }
 
 func (s *Service) GetItems(docID string, itemIDs []string) ([]ItemWithPayload, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir, doc, err := s.loadDocLocked(docID)
+	dir, doc, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return nil, err
 	}

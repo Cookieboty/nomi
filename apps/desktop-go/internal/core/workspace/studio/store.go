@@ -73,15 +73,19 @@ func (s *Store) writeIndex(idx indexFile) error {
 }
 
 func (s *Store) allowedBaseDir(projectID string) (string, error) {
-	if projectID != "" && s.resolveProjectRoot != nil {
-		root := strings.TrimSpace(s.resolveProjectRoot(projectID))
-		if root != "" {
-			abs, err := filepath.Abs(root)
-			if err != nil {
-				return "", err
-			}
-			return filepath.Join(abs, ".nomi", "studios"), nil
+	if projectID != "" {
+		if s.resolveProjectRoot == nil {
+			return "", fmt.Errorf("%w: unresolved project %q", ErrEscape, projectID)
 		}
+		root := strings.TrimSpace(s.resolveProjectRoot(projectID))
+		if root == "" {
+			return "", fmt.Errorf("%w: unresolved project %q", ErrEscape, projectID)
+		}
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(abs, ".nomi", "studios"), nil
 	}
 	return s.globalBaseDir(), nil
 }
@@ -239,10 +243,17 @@ func (s *Store) writeItemPayload(docDir, itemID, contentType, payload string) (s
 	if len(payload) > maxPayloadBytes {
 		return "", fmt.Errorf("%w: payload exceeds %d bytes", ErrBadInput, maxPayloadBytes)
 	}
-	rel := "items/" + itemID + extForContentType(contentType)
+	contentHash := hashContent(payload)
+	if len(contentHash) > 32 {
+		contentHash = contentHash[:32]
+	}
+	rel := "items/" + strings.ToLower(itemID) + "." + contentHash + extForContentType(contentType)
 	target, err := resolveInsideDocDir(docDir, rel)
 	if err != nil {
 		return "", err
+	}
+	if st, err := os.Stat(target); err == nil && !st.IsDir() {
+		return rel, nil
 	}
 	if err := writeBytesAtomic(target, []byte(payload)); err != nil {
 		return "", err
@@ -299,6 +310,57 @@ func (s *Store) loadRevisions(docDir string) []StudioRevision {
 		}
 	}
 	return out
+}
+
+const maxRetainedRevisions = 20
+
+// pruneRevisionsAndPayloads keeps at most `keep` newest revisions and removes
+// item payloads no longer referenced by either the head document or retained revisions.
+func (s *Store) pruneRevisionsAndPayloads(docDir string, head StudioDocument, keep int) {
+	if keep <= 0 {
+		keep = maxRetainedRevisions
+	}
+	revDir := filepath.Join(docDir, "revisions")
+	if entries, err := os.ReadDir(revDir); err == nil {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+				names = append(names, e.Name())
+			}
+		}
+		sort.Strings(names)
+		if len(names) > keep {
+			for _, old := range names[:len(names)-keep] {
+				_ = os.Remove(filepath.Join(revDir, old))
+			}
+		}
+	}
+
+	referenced := make(map[string]bool, len(head.Items))
+	for _, it := range head.Items {
+		if it.PayloadRef != "" {
+			referenced[filepath.ToSlash(it.PayloadRef)] = true
+		}
+	}
+	for _, rev := range s.loadRevisions(docDir) {
+		for _, it := range rev.ItemSnapshots {
+			if it.PayloadRef != "" {
+				referenced[filepath.ToSlash(it.PayloadRef)] = true
+			}
+		}
+	}
+	itemsDir := filepath.Join(docDir, "items")
+	if entries, err := os.ReadDir(itemsDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			rel := "items/" + e.Name()
+			if !referenced[rel] {
+				_ = os.Remove(filepath.Join(itemsDir, e.Name()))
+			}
+		}
+	}
 }
 
 func writeJSONAtomic(filePath string, v any) error {

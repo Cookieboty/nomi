@@ -108,7 +108,6 @@ export const StudioDocIndexEntrySchema = z.object({
   title: z.string(),
   projectId: z.string().optional(),
   sessionId: z.string().optional(),
-  storageDir: z.string().optional(),
   pageCount: z.number().int(),
   itemCount: z.number().int(),
   changedCount: z.number().int(),
@@ -256,12 +255,14 @@ export const studioProcedures = {
     }),
     output: StudioDocumentSchema,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'studio.deleteDoc': {
     kind: 'mutation',
     input: z.object({ docId: z.string() }),
     output: z.void(),
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'studio.getOutline': {
     kind: 'query',
@@ -301,6 +302,7 @@ export const studioProcedures = {
     }),
     output: z.object({ document: StudioDocumentSchema, updatedItemIds: z.array(z.string()) }),
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'studio.patchItems': {
     kind: 'mutation',
@@ -417,6 +419,17 @@ export const studioProcedures = {
     output: StudioRevisionDiffSchema,
     surfaces: CHAT_AND_SETTINGS,
   },
+  'studio.restoreRevision': {
+    kind: 'mutation',
+    input: z.object({
+      docId: z.string(),
+      revision: z.number().int().min(1),
+      author: z.string().optional(),
+    }),
+    output: StudioDocumentSchema,
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
   'studio.summary': {
     kind: 'query',
     input: z.void(),
@@ -436,6 +449,7 @@ export const studioProcedures = {
     }),
     output: StudioHandoffResultSchema,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
 } as const satisfies ProcedureMap;
 

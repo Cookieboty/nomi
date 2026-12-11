@@ -175,6 +175,49 @@ export interface CustomAgentTurnExtras {
   agentId?: string;
 }
 
+export interface WireModelOverride {
+  providerId?: string;
+  modelId?: string;
+  temperature?: number;
+  maxTokens?: number;
+  fallbackProviderId?: string;
+  fallbackModelId?: string;
+}
+
+/** Map a CustomAgentModelOverride to wire-format fields (returns undefined when empty). */
+export function toWireModelOverride(
+  override?: CustomAgentModelOverride | null,
+): WireModelOverride | undefined {
+  if (!override) return undefined;
+  const out: WireModelOverride = {
+    ...(override.providerId ? { providerId: override.providerId } : {}),
+    ...(override.modelId ? { modelId: override.modelId } : {}),
+    ...(typeof override.temperature === 'number' ? { temperature: override.temperature } : {}),
+    ...(typeof override.maxTokens === 'number' && override.maxTokens > 0
+      ? { maxTokens: override.maxTokens }
+      : {}),
+    ...(override.fallbackProviderId ? { fallbackProviderId: override.fallbackProviderId } : {}),
+    ...(override.fallbackModelId ? { fallbackModelId: override.fallbackModelId } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Resolve matched custom agent and stripped message locally without issuing a renderPrompt RPC. */
+export function resolveActiveCustomAgentTurn(message: string): {
+  agent?: CustomAgent;
+  message: string;
+  modelOverride?: CustomAgentModelOverride;
+} {
+  const triggered = matchCustomAgentTrigger(message);
+  const agent = triggered?.agent ?? getActiveChatCustomAgent();
+  if (!agent) return { message };
+  return {
+    agent,
+    message: triggered ? triggered.rest : message,
+    modelOverride: customAgentModelOverride(agent),
+  };
+}
+
 /** Collect non-empty model routing fields from an enabled custom agent. */
 export function customAgentModelOverride(agent: CustomAgent): CustomAgentModelOverride | undefined {
   const providerId = agent.model?.providerId?.trim() || undefined;

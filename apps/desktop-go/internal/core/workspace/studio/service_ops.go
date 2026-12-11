@@ -14,31 +14,31 @@ func (s *Service) commitDocLocked(dir string, doc *StudioDocument, reason, autho
 	if err := s.store.saveManifest(dir, *doc); err != nil {
 		return StudioSummary{}, err
 	}
-	snaps := make(map[string]StudioItem, len(affected))
-	for _, id := range affected {
-		if it, ok := doc.Items[id]; ok {
-			snaps[id] = it
-		}
+	snaps := make(map[string]StudioItem, len(doc.Items))
+	for id, it := range doc.Items {
+		snaps[id] = it
 	}
 	if affected == nil {
 		affected = []string{}
 	}
-	_ = s.store.saveRevision(dir, StudioRevision{
+	if err := s.store.saveRevision(dir, StudioRevision{
 		Revision:        doc.HeadRevision,
 		Author:          author,
 		Summary:         summary,
 		Timestamp:       doc.UpdatedAt,
 		AffectedItemIDs: affected,
 		ItemSnapshots:   snaps,
-	})
-	idx := s.store.readIndex()
-	if rec, ok := idx.Docs[doc.ID]; ok {
-		rec.Title = doc.Title
-		rec.UpdatedAt = doc.UpdatedAt
-		idx.Docs[doc.ID] = rec
-		_ = s.store.writeIndex(idx)
+		PagesSnapshot:   append([]StudioPage(nil), doc.Pages...),
+		EdgesSnapshot:   append([]StudioEdge(nil), doc.Edges...),
+	}); err != nil {
+		return StudioSummary{}, err
 	}
-	return s.computeSummaryLocked(idx), nil
+	s.upsertCacheLocked(dir, *doc)
+	if err := s.store.writeIndex(s.idxCache); err != nil {
+		return StudioSummary{}, err
+	}
+	s.store.pruneRevisionsAndPayloads(dir, *doc, maxRetainedRevisions)
+	return s.computeSummaryLocked(), nil
 }
 
 func (s *Service) UpsertItems(in UpsertItemsInput) (StudioDocument, []string, error) {
@@ -74,7 +74,12 @@ func (s *Service) UpsertItems(in UpsertItemsInput) (StudioDocument, []string, er
 	}
 
 	now := s.nowMs()
-	updated := make([]string, 0, len(in.Items))
+	lowerExisting := make(map[string]string, len(doc.Items)+len(in.Items))
+	for existingID := range doc.Items {
+		lowerExisting[strings.ToLower(existingID)] = existingID
+	}
+	resolvedIDs := make([]string, len(in.Items))
+	batchSeenLower := make(map[string]string, len(in.Items))
 	for idx, spec := range in.Items {
 		itemID := strings.TrimSpace(spec.ID)
 		if itemID == "" {
@@ -83,6 +88,26 @@ func (s *Service) UpsertItems(in UpsertItemsInput) (StudioDocument, []string, er
 			s.mu.Unlock()
 			return StudioDocument{}, nil, fmt.Errorf("%w: invalid item id", ErrBadInput)
 		}
+		if len(spec.Payload) > maxPayloadBytes {
+			s.mu.Unlock()
+			return StudioDocument{}, nil, fmt.Errorf("%w: payload exceeds %d bytes", ErrBadInput, maxPayloadBytes)
+		}
+		lower := strings.ToLower(itemID)
+		if orig, conflict := lowerExisting[lower]; conflict && orig != itemID {
+			s.mu.Unlock()
+			return StudioDocument{}, nil, fmt.Errorf("%w: item id %q case-conflicts with %q", ErrBadInput, itemID, orig)
+		}
+		if prevBatch, dup := batchSeenLower[lower]; dup {
+			s.mu.Unlock()
+			return StudioDocument{}, nil, fmt.Errorf("%w: duplicate item id %q (%q)", ErrBadInput, itemID, prevBatch)
+		}
+		batchSeenLower[lower] = itemID
+		resolvedIDs[idx] = itemID
+	}
+
+	updated := make([]string, 0, len(in.Items))
+	for idx, spec := range in.Items {
+		itemID := resolvedIDs[idx]
 		pageID := strings.TrimSpace(spec.PageID)
 		if pageID == "" {
 			pageID = defaultPageID
@@ -465,8 +490,9 @@ func (s *Service) WriteAsset(docID, relPath string, data []byte) (string, error)
 	if len(data) > maxAssetBytes {
 		return "", fmt.Errorf("%w: asset exceeds %d bytes", ErrBadInput, maxAssetBytes)
 	}
+	s.ensureLoaded()
 	s.mu.RLock()
-	dir, _, err := s.loadDocLocked(docID)
+	dir, _, err := s.loadDocReadOnlyLocked(docID)
 	s.mu.RUnlock()
 	if err != nil {
 		return "", err
@@ -489,8 +515,9 @@ func (s *Service) WriteAsset(docID, relPath string, data []byte) (string, error)
 }
 
 func (s *Service) ReadAssetURL(docID, relPath string) (string, error) {
+	s.ensureLoaded()
 	s.mu.RLock()
-	dir, _, err := s.loadDocLocked(docID)
+	dir, _, err := s.loadDocReadOnlyLocked(docID)
 	s.mu.RUnlock()
 	if err != nil {
 		return "", err

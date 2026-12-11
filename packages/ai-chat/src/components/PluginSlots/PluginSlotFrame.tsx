@@ -76,6 +76,7 @@ export const PluginSlotFrame: React.FC<Props> = ({
   }, [slotItem.settings]);
 
   useEffect(() => {
+    bridgeRef.current?.updateContext?.(context);
     bridgeRef.current?.postEvent('context.changed', context ?? {});
   }, [context]);
 

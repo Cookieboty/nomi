@@ -72,6 +72,13 @@ func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
 		SystemLangs: []string{"zh-CN"},
 		PickDir:     func(string) (string, error) { return devPlugin, nil },
 	})
+	projDir := t.TempDir()
+	bundle.Studio.SetProjectRootResolver(func(pid string) string {
+		if pid == "proj_1" {
+			return projDir
+		}
+		return ""
+	})
 	procs.Install(r)
 
 	ch := make(chan contract.ServerFrame, 32)
@@ -116,6 +123,30 @@ func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
 		t.Fatalf("decode created doc failed: err=%v data=%s", err, string(createBytes))
 	}
 
+	// Unresolved project must be rejected (S13)
+	badCreate := callRouterRPC(t, s, ch, "2b", "studio.createDoc", map[string]any{
+		"studioType": "ui-canvas",
+		"title":      "Unresolved Proj",
+		"projectId":  "proj_unknown",
+	})
+	if badCreate.T != "err" || badCreate.Error == nil || badCreate.Error.Code != "FORBIDDEN" {
+		t.Fatalf("expected FORBIDDEN for unresolved project, got %+v", badCreate)
+	}
+
+	// Open host mount before Bridge RPC
+	mountOpen := callRouterRPC(t, s, ch, "2m", "plugins.mountOpen", map[string]any{
+		"pluginId":   "studio.test",
+		"mountId":    "mnt_1",
+		"slot":       "studio",
+		"slotId":     "canvas",
+		"docId":      created.ID,
+		"projectId":  "proj_1",
+		"studioType": "ui-canvas",
+	})
+	if mountOpen.T != "res" {
+		t.Fatalf("plugins.mountOpen failed: %+v", mountOpen)
+	}
+
 	// Upsert item via Bridge RPC (plugins.bridgeCall -> studio.upsertItems)
 	bridgeUpsert := callRouterRPC(t, s, ch, "3", "plugins.bridgeCall", map[string]any{
 		"pluginId": "studio.test",
@@ -140,6 +171,35 @@ func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
 	}
 	if err := json.Unmarshal(bridgeBytes, &bridgeOut); err != nil || !bridgeOut.OK || len(bridgeOut.Result.UpdatedItemIDs) != 1 {
 		t.Fatalf("unexpected bridgeOut: %+v raw=%s", bridgeOut, string(bridgeBytes))
+	}
+
+	// storageDir must not be leaked in studio.listDocs
+	listRes := callRouterRPC(t, s, ch, "3l", "studio.listDocs", map[string]any{})
+	listBytes, _ := json.Marshal(listRes.Output)
+	var listMaps []map[string]any
+	if err := json.Unmarshal(listBytes, &listMaps); err != nil || len(listMaps) != 1 {
+		t.Fatalf("unexpected listDocs: err=%v raw=%s", err, string(listBytes))
+	}
+	if _, hasStorageDir := listMaps[0]["storageDir"]; hasStorageDir {
+		t.Fatalf("storageDir must not be exposed in studio.listDocs: %s", string(listBytes))
+	}
+
+	// studio.restoreRevision restores revision 1, then re-upsert for summary check
+	restoreRes := callRouterRPC(t, s, ch, "3r", "studio.restoreRevision", map[string]any{
+		"docId":    created.ID,
+		"revision": 1,
+	})
+	if restoreRes.T != "res" {
+		t.Fatalf("studio.restoreRevision failed: %+v", restoreRes)
+	}
+	reUpsert := callRouterRPC(t, s, ch, "3u", "studio.upsertItems", map[string]any{
+		"docId": created.ID,
+		"items": []map[string]any{
+			{"id": "card_1", "title": "Login Screen", "contentType": "html", "payload": "<div>ok2</div>"},
+		},
+	})
+	if reUpsert.T != "res" {
+		t.Fatalf("reUpsert failed: %+v", reUpsert)
 	}
 
 	// Summary reflects project + session counts

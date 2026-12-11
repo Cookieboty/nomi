@@ -12861,6 +12861,8 @@ type ConversationsRuntimeSendInput struct {
 	TurnId             string                                      `json:"turnId"`
 	Text               string                                      `json:"text"`
 	SystemExtra        *string                                     `json:"systemExtra,omitempty"`
+	CustomAgentId      *string                                     `json:"customAgentId,omitempty"`
+	CustomAgentVars    map[string]string                           `json:"customAgentVars,omitempty"`
 	ModelOverride      *ConversationsRuntimeSendInputModelOverride `json:"modelOverride,omitempty"`
 	Images             []string                                    `json:"images,omitempty"`
 	Retry              *bool                                       `json:"retry,omitempty"`
@@ -48722,6 +48724,10 @@ type PluginsMarketplaceSourcesOutputItem struct {
 	UpdatedAt     int64  `json:"updatedAt"`
 }
 
+type PluginsMountCloseInput struct {
+	MountId string `json:"mountId"`
+}
+
 // PluginsMountDevOutputManifestContributesAgentsItemType 枚举：custom | acp | http
 type PluginsMountDevOutputManifestContributesAgentsItemType = string
 
@@ -48854,6 +48860,17 @@ type PluginsMountDevOutput struct {
 	ResolvedStyles     []PluginsMountDevOutputResolvedStylesItem  `json:"resolvedStyles,omitempty"`
 	ResolvedUISlots    []PluginsMountDevOutputResolvedUISlotsItem `json:"resolvedUISlots,omitempty"`
 	ResolvedStudios    []PluginsMountDevOutputResolvedStudiosItem `json:"resolvedStudios,omitempty"`
+}
+
+type PluginsMountOpenInput struct {
+	PluginId   string  `json:"pluginId"`
+	MountId    string  `json:"mountId"`
+	Slot       string  `json:"slot"`
+	SlotId     string  `json:"slotId"`
+	DocId      *string `json:"docId,omitempty"`
+	ProjectId  *string `json:"projectId,omitempty"`
+	SessionId  *string `json:"sessionId,omitempty"`
+	StudioType *string `json:"studioType,omitempty"`
 }
 
 type PluginsReloadInput struct {
@@ -53501,7 +53518,6 @@ type StudioListDocsOutputItem struct {
 	Title        string  `json:"title"`
 	ProjectId    *string `json:"projectId,omitempty"`
 	SessionId    *string `json:"sessionId,omitempty"`
-	StorageDir   *string `json:"storageDir,omitempty"`
 	PageCount    int64   `json:"pageCount"`
 	ItemCount    int64   `json:"itemCount"`
 	ChangedCount int64   `json:"changedCount"`
@@ -53944,6 +53960,105 @@ type StudioResolveCommentOutputDocument struct {
 type StudioResolveCommentOutput struct {
 	Annotation StudioResolveCommentOutputAnnotation `json:"annotation"`
 	Document   StudioResolveCommentOutputDocument   `json:"document"`
+}
+
+type StudioRestoreRevisionInput struct {
+	DocId    string  `json:"docId"`
+	Revision int64   `json:"revision"`
+	Author   *string `json:"author,omitempty"`
+}
+
+type StudioRestoreRevisionOutputPagesItem struct {
+	Id    string `json:"id"`
+	Title string `json:"title"`
+	Order int64  `json:"order"`
+}
+
+type StudioRestoreRevisionOutputItemsValueLayout struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	W      float64 `json:"w"`
+	H      float64 `json:"h"`
+	Order  int64   `json:"order"`
+	ZIndex int64   `json:"zIndex"`
+}
+
+type StudioRestoreRevisionOutputItemsValueProvenance struct {
+	SessionId          *string  `json:"sessionId,omitempty"`
+	MessageId          *string  `json:"messageId,omitempty"`
+	BotRunId           *string  `json:"botRunId,omitempty"`
+	DerivedFromItemIds []string `json:"derivedFromItemIds,omitempty"`
+	Tainted            *bool    `json:"tainted,omitempty"`
+}
+
+type StudioRestoreRevisionOutputItemsValue struct {
+	Id           string                                           `json:"id"`
+	PageId       string                                           `json:"pageId"`
+	Title        string                                           `json:"title"`
+	Group        *string                                          `json:"group,omitempty"`
+	Variant      *string                                          `json:"variant,omitempty"`
+	Layout       StudioRestoreRevisionOutputItemsValueLayout      `json:"layout"`
+	ContentType  string                                           `json:"contentType"`
+	PayloadRef   string                                           `json:"payloadRef"`
+	ThumbnailRef *string                                          `json:"thumbnailRef,omitempty"`
+	CurrentHash  string                                           `json:"currentHash"`
+	BaselineHash string                                           `json:"baselineHash"`
+	Changed      bool                                             `json:"changed"`
+	Provenance   *StudioRestoreRevisionOutputItemsValueProvenance `json:"provenance,omitempty"`
+	Meta         map[string]any                                   `json:"meta,omitempty"`
+	UpdatedAt    float64                                          `json:"updatedAt"`
+}
+
+type StudioRestoreRevisionOutputEdgesItem struct {
+	Id         string  `json:"id"`
+	FromItemId string  `json:"fromItemId"`
+	ToItemId   string  `json:"toItemId"`
+	Kind       string  `json:"kind"`
+	Label      *string `json:"label,omitempty"`
+}
+
+type StudioRestoreRevisionOutputAnnotationsItemAnchor struct {
+	XPct        float64 `json:"xPct"`
+	YPct        float64 `json:"yPct"`
+	Selector    *string `json:"selector,omitempty"`
+	ElementText *string `json:"elementText,omitempty"`
+}
+
+type StudioRestoreRevisionOutputAnnotationsItemRepliesItem struct {
+	Id        string  `json:"id"`
+	Author    string  `json:"author"`
+	Body      string  `json:"body"`
+	CreatedAt float64 `json:"createdAt"`
+}
+
+type StudioRestoreRevisionOutputAnnotationsItem struct {
+	Id                string                                                  `json:"id"`
+	ItemId            string                                                  `json:"itemId"`
+	Author            string                                                  `json:"author"`
+	Anchor            *StudioRestoreRevisionOutputAnnotationsItemAnchor       `json:"anchor,omitempty"`
+	Body              string                                                  `json:"body"`
+	Status            string                                                  `json:"status"`
+	Replies           []StudioRestoreRevisionOutputAnnotationsItemRepliesItem `json:"replies"`
+	ResolvedByRunId   *string                                                 `json:"resolvedByRunId,omitempty"`
+	ResolutionSummary *string                                                 `json:"resolutionSummary,omitempty"`
+	CreatedAt         float64                                                 `json:"createdAt"`
+	UpdatedAt         float64                                                 `json:"updatedAt"`
+}
+
+type StudioRestoreRevisionOutput struct {
+	Id           string                                           `json:"id"`
+	StudioType   string                                           `json:"studioType"`
+	Title        string                                           `json:"title"`
+	ProjectId    *string                                          `json:"projectId,omitempty"`
+	SessionId    *string                                          `json:"sessionId,omitempty"`
+	ThemePreset  *string                                          `json:"themePreset,omitempty"`
+	Pages        []StudioRestoreRevisionOutputPagesItem           `json:"pages"`
+	Items        map[string]StudioRestoreRevisionOutputItemsValue `json:"items"`
+	Edges        []StudioRestoreRevisionOutputEdgesItem           `json:"edges"`
+	Annotations  []StudioRestoreRevisionOutputAnnotationsItem     `json:"annotations"`
+	HeadRevision int64                                            `json:"headRevision"`
+	CreatedAt    float64                                          `json:"createdAt"`
+	UpdatedAt    float64                                          `json:"updatedAt"`
 }
 
 type StudioSummaryOutputByProjectValue struct {
@@ -79654,9 +79769,17 @@ type PluginsMarketplaceCatalogOutputT = PluginsMarketplaceCatalogOutput
 type PluginsMarketplaceSourcesInputT = any
 type PluginsMarketplaceSourcesOutputT = []PluginsMarketplaceSourcesOutputItem
 
+// PluginsMountCloseInputT 是 plugins.mountClose 的入参
+type PluginsMountCloseInputT = PluginsMountCloseInput
+type PluginsMountCloseOutputT = any
+
 // PluginsMountDevInputT 是 plugins.mountDev 的入参
 type PluginsMountDevInputT = map[string]any
 type PluginsMountDevOutputT = *PluginsMountDevOutput
+
+// PluginsMountOpenInputT 是 plugins.mountOpen 的入参
+type PluginsMountOpenInputT = PluginsMountOpenInput
+type PluginsMountOpenOutputT = any
 
 // PluginsReloadInputT 是 plugins.reload 的入参
 type PluginsReloadInputT = PluginsReloadInput
@@ -79929,6 +80052,10 @@ type StudioReplyCommentOutputT = StudioReplyCommentOutput
 // StudioResolveCommentInputT 是 studio.resolveComment 的入参
 type StudioResolveCommentInputT = StudioResolveCommentInput
 type StudioResolveCommentOutputT = StudioResolveCommentOutput
+
+// StudioRestoreRevisionInputT 是 studio.restoreRevision 的入参
+type StudioRestoreRevisionInputT = StudioRestoreRevisionInput
+type StudioRestoreRevisionOutputT = StudioRestoreRevisionOutput
 
 // StudioSummaryInputT 是 studio.summary 的入参
 type StudioSummaryInputT = any
