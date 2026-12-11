@@ -243,7 +243,10 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         ? `${newText ?? target.content}\n\n${extra.join('\n\n')}`
         : (newText ?? target.content);
       if (convoId && s.ipcClient.isManagedConversation?.(convoId)) {
-        await resendManagedMessage(userMessageId, body);
+        // 内容没改、也没插过新话：就是点了一下重试。接着这一轮往下跑，
+        // 不把整轮丢掉重来（已经跑完的步骤和工具结果都留着，半截回复内核会挡在上下文外）。
+        const plainRetry = !newText && extra.length === 0;
+        await resendManagedMessage(userMessageId, body, { resume: plainRetry });
         return;
       }
       let kept = s.messages.slice(0, idx);
