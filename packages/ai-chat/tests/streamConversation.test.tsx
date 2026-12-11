@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatContextProvider, useAiChat } from '../src/contexts/AiChatContext';
 import { selectBusyHere, selectStreamingHere } from '../src/contexts/aiChatStore';
 import { INTERRUPTED_REPLY_PREFIX } from '../src/contexts/chatTurn';
+import {
+  prepareConversationStore,
+  resetPreparedConversationStore,
+} from '../src/services/conversationBoot';
+import { createMemoryConversationKernel } from '../src/services/conversationKernel';
 import { bindNextDelegateConversation, setNextDelegate } from '../src/services/delegateClient';
 import { SdkIPCClient } from '../src/services/IPCClient';
 import { nomiLive, settledNomiMessages } from '../src/utils/convAdapters';
@@ -105,9 +110,14 @@ const flush = () => act(async () => void (await new Promise((r) => setTimeout(r,
 
 describe('Nomi 流式回复 · 会话固定与停止生成', () => {
   beforeEach(() => localStorage.clear());
-  afterEach(cleanup);
+  afterEach(() => {
+    resetPreparedConversationStore();
+    cleanup();
+  });
 
   it('删除最后一个会话后首次发送仍显示等待、计时和停止状态', async () => {
+    // 删除要内核确认过才算删掉（否则行会被放回列表），所以这里接一个内存内核
+    await prepareConversationStore({ kernel: createMemoryConversationKernel() });
     const f = fakeClient();
     const ref = mount(f.client);
     await flush();
@@ -430,6 +440,7 @@ describe('Nomi 流式回复 · 会话固定与停止生成', () => {
 
   describe('流式中途删除会话（#36）', () => {
     const start = async (f: ReturnType<typeof fakeClient>) => {
+      await prepareConversationStore({ kernel: createMemoryConversationKernel() });
       const ref = mount(f.client);
       await flush();
       const ipc = ref.api.state.ipcClient as SdkIPCClient;

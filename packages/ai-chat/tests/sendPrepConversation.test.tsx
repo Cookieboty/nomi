@@ -5,6 +5,11 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AiChatContextProvider, useAiChat } from '../src/contexts/AiChatContext';
+import {
+  prepareConversationStore,
+  resetPreparedConversationStore,
+} from '../src/services/conversationBoot';
+import { createMemoryConversationKernel } from '../src/services/conversationKernel';
 import { extClient } from '../src/services/extClient';
 import { type SdkIPCClient } from '../src/services/IPCClient';
 
@@ -93,6 +98,7 @@ function holdPreparation() {
 describe('Nomi 发送准备期间切换会话（#184）', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
+    resetPreparedConversationStore();
     vi.restoreAllMocks();
     cleanup();
   });
@@ -165,6 +171,8 @@ describe('Nomi 发送准备期间切换会话（#184）', () => {
   });
 
   it('准备期间 A 被删除：不发送，也不落到 B', async () => {
+    // 删除要内核确认过才算删掉（否则行会被放回列表），所以这里接一个内存内核
+    await prepareConversationStore({ kernel: createMemoryConversationKernel() });
     const { f, ref, ipc, store, A, B } = await setupAB();
     const hold = holdPreparation();
     let done!: Promise<void>;
