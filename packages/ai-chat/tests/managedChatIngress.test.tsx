@@ -669,12 +669,34 @@ it('AiChatContext resendFrom：改了文字走 managed rewind，没改文字从�
     'answered:翻译成英文',
   ]);
 
-  // 2. 没改文字的重发 / 重试：不 rewind，带着 retry 交给内核，从最后一个完整步骤续接
+  // 2. 已完成的回复点「重新生成」：不能直接传 retry（内核会以 ErrAlreadyExecuted 拒收），仍走 rewind
+  const completedUserId = api.state.messages[2]!.id;
+  await act(async () => {
+    await api.actions.resendFrom(completedUserId);
+  });
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(2);
+  expect(sendManagedConversation.mock.calls.at(-1)![4]?.retry).toBeUndefined();
+
+  // 3. 最新一轮掉线 / 报错 / 中断后点重试（没改文字）：跳过 rewind，带着 retry 交给内核续接
   const latestUserId = api.state.messages[2]!.id;
+  canonicalHistory = [
+    ...canonicalHistory.slice(0, 3),
+    {
+      id: 'partial_u2',
+      role: 'assistant',
+      content: 'half reply',
+      stopped: true,
+      error: 'gateway disconnected',
+      timestamp: 13,
+    },
+  ];
+  await act(async () => {
+    await api.actions.loadChatHistory();
+  });
   await act(async () => {
     await api.actions.resendFrom(latestUserId);
   });
-  expect(rewindManagedConversation).toHaveBeenCalledTimes(1); // 只有上面那次编辑走了 rewind
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(2); // 没再触发 rewind
   const lastSend = sendManagedConversation.mock.calls.at(-1)!;
   expect(lastSend[4]).toMatchObject({
     retry: { messageId: latestUserId, turnId: `turn_${latestUserId}` },
@@ -685,6 +707,13 @@ it('AiChatContext resendFrom：改了文字走 managed rewind，没改文字从�
     '翻译成英文',
     'answered:翻译成英文',
   ]);
+
+  // 4. 更早的一轮重新生成（后面还有别的用户轮次）：仍走 rewind
+  await act(async () => {
+    await api.actions.resendFrom('u1');
+  });
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(3);
+  expect(sendManagedConversation.mock.calls.at(-1)![4]?.retry).toBeUndefined();
 });
 
 describe('托管主对话插入（#502）', () => {

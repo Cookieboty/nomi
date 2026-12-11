@@ -37,12 +37,14 @@ describe('会话删除要拿到内核确认', () => {
     expect(store.list().some((c) => c.id === id)).toBe(true);
   });
 
-  it('写不进去（重试用尽）：返回 false，行放回列表', async () => {
+  it('写不进去（重试用尽）：返回 false，行和当前指针放回列表，且后续不再静默偷删', async () => {
     const memory = createMemoryConversationKernel();
+    let failRemove = true;
     const kernel = {
       ...memory,
-      remove: async () => {
-        throw new Error('disk busy');
+      remove: async (id: string) => {
+        if (failRemove) throw new Error('disk busy');
+        return memory.remove(id);
       },
     };
     const store = new ConversationStore({
@@ -50,11 +52,22 @@ describe('会话删除要拿到内核确认', () => {
       retryDelays: [1, 1, 1],
       stalledRetryMs: 60_000,
     });
+    const other = store.create('保留的').id;
     const id = store.create('写不进去').id;
+    expect(store.currentId()).toBe(id);
     await store.flush();
 
     await expect(store.delete(id)).resolves.toBe(false);
     expect(store.list().some((c) => c.id === id)).toBe(true);
+    expect(store.currentId()).toBe(id);
+
+    // 即使之后磁盘恢复且触发了别的写入，刚才失败并回滚的删除也不能在后台静默执行
+    failRemove = false;
+    store.updateMeta(other, { name: '改名触发队列排空' });
+    await store.flush();
+    expect(store.list().some((c) => c.id === id)).toBe(true);
+    const state = await memory.state();
+    expect(state.conversations.some((c) => c.id === id)).toBe(true);
   });
 
   it('这个窗口没有内核：返回 false，不当成功', async () => {

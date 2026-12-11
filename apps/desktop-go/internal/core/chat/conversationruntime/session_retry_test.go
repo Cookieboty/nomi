@@ -55,3 +55,76 @@ func TestSessionNewRequestStillCarriesThePreservedPartialReply(t *testing.T) {
 		t.Fatalf("new request dropped the preserved partial reply: %q", plan.Payload)
 	}
 }
+
+// 已有安全原生绑定时（Claude / Codex / ACP 走 TargetResume），重试同样不能被 HistoryBeforeOrder 拦死，
+// 且半截 Stopped 回复仍被挡在上下文之外。
+func TestSessionRetryOnResumedBindingDropsPartialTailWithoutStaleError(t *testing.T) {
+	claude, codex := newFakeRuntime("claude"), newFakeRuntime("codex")
+	c := testSession(t, claude, nil)
+
+	// 先在 claude 上完成一轮，建立可复用的安全原生绑定
+	sendFake(t, c, "u1")
+	claude.call(t, 0).complete(t, "reply 1", Activity{Known: true})
+
+	// 切到 codex 发 u2，生成半截后被取消，留下 Stopped 回复（claude 绑定仍保持安全可恢复）
+	expectErrIs(t, c.Select(sessionTarget(codex, "codex")), nil)
+	if _, err := c.Start(context.Background(), Request{
+		MessageID: "u2", TurnID: "turn_u2", Text: "request u2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	call2 := codex.call(t, 0)
+	if err := call2.deliver(); err != nil {
+		t.Fatal(err)
+	}
+	ev := call2.event(EventText)
+	ev.Text = "half of turn two"
+	if err := call2.emit(ev); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Cancel(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// 切回 claude 走 RecoveryResumed (TargetResume) 重试 u2：不能报 ErrStaleBinding，且不含半截回复
+	expectErrIs(t, c.Select(sessionTarget(claude, "claude")), nil)
+	if _, err := c.Start(context.Background(), Request{
+		MessageID: "u2", TurnID: "turn_u2", Text: "request u2", Retry: true,
+	}); err != nil {
+		t.Fatalf("retry on resumed binding failed: %v", err)
+	}
+	if got := c.State().Recovery.Kind; got != RecoveryResumed {
+		t.Fatalf("recovery = %s, want %s", got, RecoveryResumed)
+	}
+	plan := claude.call(t, 1).request.Plan
+	if strings.Contains(plan.Payload, "half of turn two") {
+		t.Fatalf("retry on resumed binding kept partial reply: %q", plan.Payload)
+	}
+}
+
+// 同一轮多次重试后，只挡掉 Stopped 的半截，中间已经完整完成的步骤必须保留。
+func TestSessionRetryAcrossMultipleInterruptsKeepsCompletedMiddleStep(t *testing.T) {
+	f := newFakeRuntime("r")
+	c := testSession(t, f, []Entry{
+		{ID: "u1", Role: "user", Text: "request u1", TurnID: "turn_u1"},
+		{ID: "a1", Role: "assistant", Text: "first partial", TurnID: "turn_u1", Stopped: true},
+		{ID: "a2", Role: "assistant", Text: "middle step done", TurnID: "turn_u1"},
+		{ID: "a3", Role: "assistant", Text: "second partial", TurnID: "turn_u1", Stopped: true},
+	})
+
+	if _, err := c.Start(context.Background(), Request{
+		MessageID: "u1", TurnID: "turn_u1", Text: "request u1", Retry: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plan := f.call(t, 0).request.Plan
+	if !strings.Contains(plan.Payload, "middle step done") {
+		t.Fatalf("retry dropped completed middle step: %q", plan.Payload)
+	}
+	if strings.Contains(plan.Payload, "first partial") || strings.Contains(plan.Payload, "second partial") {
+		t.Fatalf("retry kept partial replies: %q", plan.Payload)
+	}
+	if !strings.Contains(plan.Payload, "request u1") {
+		t.Fatalf("retry lost current request: %q", plan.Payload)
+	}
+}

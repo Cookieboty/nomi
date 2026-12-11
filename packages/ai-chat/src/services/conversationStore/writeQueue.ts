@@ -109,6 +109,7 @@ export class ConversationWriteQueue {
     this.disposed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    for (const [op] of [...this.settles]) this.settle(op, false);
   }
 
   /**
@@ -217,6 +218,13 @@ export class ConversationWriteQueue {
         this.inflight = undefined;
         if (ok) this.applied++;
         if (!ok) {
+          if (this.settles.has(op)) {
+            // 调用方在等确认结果（如永久删除），会自行回滚列表并提示用户稍后再试；
+            // 不能把失败的删除留在队首，否则 15 秒后静默重试会把用户以为保留下来的会话删掉。
+            this.settle(op, false);
+            this.notifyWriteFailure();
+            continue;
+          }
           // 写不进去：留在队首（不丢），过一会儿再试；提示用户一次
           this.ops.unshift(op);
           this.settle(op, false); // 等结果的人先别当成功，真写进去之后再算
@@ -277,8 +285,8 @@ export class ConversationWriteQueue {
         if (isPermanentWriteError(e)) {
           if (id && name === 'delete') {
             this.queueRefresh([id]);
-            this.settle(op, false); // 被拒收：真的没删掉
           }
+          this.settle(op, false); // 被拒收：未成功落地
           // 重试也没用（被拒收）：不再重试，记下并提示
           log.error('conversation write rejected', { name, id, error });
           this.notifyWriteFailure();

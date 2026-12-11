@@ -597,6 +597,9 @@ export class ConversationStore {
    */
   async delete(id: string, detach = false): Promise<boolean> {
     clearNomiAutoTitle(id);
+    const prevCurrent = this.current;
+    const prevLastNomi = this.lastNomi;
+    const savedPos = this.index.findIndex((c) => c.id === id);
     const { remaining, removed, shouldMoveCurrent, nextActive } = planDelete(
       this.index,
       id,
@@ -625,9 +628,16 @@ export class ConversationStore {
     });
     if (!settled) {
       log.warn('conversation delete not confirmed by the store, restoring the row', { id });
-      this.index = [...this.index, removed];
+      if (!this.index.some((c) => c.id === id)) {
+        const insertAt =
+          savedPos >= 0 && savedPos <= this.index.length ? savedPos : this.index.length;
+        this.index = [...this.index.slice(0, insertAt), removed, ...this.index.slice(insertAt)];
+      }
       if (savedCount !== undefined) this.counts.set(id, savedCount);
       if (savedPreview !== undefined) this.previews[id] = savedPreview;
+      if (shouldMoveCurrent && this.current === (nextActive?.id ?? null)) {
+        this.setPointers(prevCurrent, prevLastNomi);
+      }
       notifyConversationsChanged();
     }
     return settled;

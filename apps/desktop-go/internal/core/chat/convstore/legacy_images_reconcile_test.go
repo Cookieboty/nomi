@@ -64,7 +64,7 @@ func TestReconcileLegacyImagesStillImportsLiveLegacyFile(t *testing.T) {
 }
 
 // 只有文件名真的像老别名（`<前缀>-<随机>.png`）才进迁移：文本里的
-// `a.png`、`new.png`、`panel-bg...` 之类不该被当成待迁移图片。
+// `a.png`、`new.png`、`123-abc.png` 之类不该被当成待迁移图片。
 func TestLegacyImageLinkIgnoresNonAliasFileNames(t *testing.T) {
 	for _, s := range []string{
 		"chat-asset://images/new.png",

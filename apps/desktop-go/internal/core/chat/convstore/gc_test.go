@@ -32,6 +32,8 @@ func TestGCReapsOnlyStaleEmptyShells(t *testing.T) {
 	mustPut(t, s, `{"id":"old-empty","name":"新对话","createdAt":`+ms(old)+`}`, nil)
 	mustPut(t, s, `{"id":"fresh-empty","name":"新对话","createdAt":`+ms(fresh)+`}`, nil)
 	mustPut(t, s, `{"id":"old-cli","name":"CLI 壳","createdAt":`+ms(old)+`,"tabId":"tab-1"}`, nil)
+	mustPut(t, s, `{"id":"old-managed","name":"托管快照","createdAt":`+ms(old)+`}`, nil)
+	writeFile(t, filepath.Join(ud, Dir, "managed-v2", "old-managed.json"), `{"Version":1}`)
 	mustPut(t, s, `{"id":"chatted","name":"聊过","createdAt":`+ms(old)+`}`, msgs(`{"id":"m1","role":"user","content":"hi"}`))
 	mustPut(t, s, `{"id":"current","name":"新对话","createdAt":`+ms(old)+`}`, nil)
 	if err := s.SetPointers(ptr("current"), nil); err != nil {
@@ -48,7 +50,7 @@ func TestGCReapsOnlyStaleEmptyShells(t *testing.T) {
 	// 重启后看结果：只有 old-empty 没了，消息文件也一起收走
 	after := New(ud)
 	have := listedIDs(stateOf(t, after))
-	for _, id := range []string{"fresh-empty", "old-cli", "chatted", "current"} {
+	for _, id := range []string{"fresh-empty", "old-cli", "old-managed", "chatted", "current"} {
 		if !have[id] {
 			t.Fatalf("%s was reaped from the list", id)
 		}

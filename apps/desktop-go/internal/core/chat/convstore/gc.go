@@ -195,6 +195,9 @@ func (s *Store) isEmptyShellLocked(now time.Time, e entry, fences map[string]boo
 	if fi, err := os.Stat(s.msgPath(id)); err == nil && fi.Size() > 0 {
 		return false
 	}
+	if _, err := os.Stat(s.managedPath(id)); err == nil {
+		return false
+	}
 	// CLI 标签壳：正文在 harness/tabs，0 条消息是正常的，不能当空壳收掉
 	var m nativeMeta
 	if json.Unmarshal(e.Meta, &m) == nil && m.Tab != "" {

@@ -103,7 +103,7 @@ func (c *Session) launch(a *activeAttempt) error {
 		target = TargetResume
 	}
 	plan, err := c.ledger.Plan(PlanInput{AttemptID: a.token.AttemptID, Binding: a.binding, Identity: a.target.Identity, Env: a.target.Env, Target: target,
-		RequestText: a.request.Text, CurrentEntryID: a.request.MessageID, CurrentTurnID: a.request.TurnID, RequestInLedger: true, Budget: a.caps.Budget, RequestBudget: a.caps.RequestBudget, Wrapper: a.caps.Wrapper, HoldIDs: copyHeld(c.held), HistoryBeforeOrder: c.retryHistoryCutLocked(a)})
+		RequestText: a.request.Text, CurrentEntryID: a.request.MessageID, CurrentTurnID: a.request.TurnID, RequestInLedger: true, Budget: a.caps.Budget, RequestBudget: a.caps.RequestBudget, Wrapper: a.caps.Wrapper, HoldIDs: c.retryHoldIDsLocked(a)})
 	if err != nil || plan.Strategy == StrategyBlocked {
 		// No turn has been submitted. Recovery itself must not execute user tools.
 		a.phase = PhaseFailed
@@ -558,25 +558,32 @@ func copyHeld(in map[string]bool) map[string]bool {
 	return out
 }
 
-// retryHistoryCutLocked 给出显式 retry 时要挡在历史外的起点（0 = 不挡）。
-// 掉线 / 网关断开 / 用户取消都会给这一轮的最后一步留一条 Stopped 的半截回复：重试时把它挡在外面，
+// retryHoldIDsLocked 在显式 retry 时把当前轮的 Stopped 半截回复加入 HoldIDs（挡在上下文外）。
+// 掉线 / 网关断开 / 用户取消都会给这一轮留下一条 Stopped 的半截回复：重试时把它挡在外面，
 // 已完成的步骤照旧带上，模型从最后一个完整步骤接着往下走，而不是把整轮从头重跑（工具白跑一遍、
-// 上下文翻倍、工作区却不回滚）。只扫最后一轮：遇到前一条用户消息就停，早先某轮留下的半截不影响这次。
-func (c *Session) retryHistoryCutLocked(a *activeAttempt) int64 {
+// 上下文翻倍、工作区却不回滚）。只扫最后一轮（遇到当前轮起点的 user 条目即停），并且不切掉中间
+// 已完成的步骤；同时用 HoldIDs 而非 HistoryBeforeOrder，使可热复用的 TargetResume 同样合法。
+func (c *Session) retryHoldIDsLocked(a *activeAttempt) map[string]bool {
+	held := copyHeld(c.held)
 	if a == nil || !a.request.Retry {
-		return 0
+		return held
 	}
-	cut := int64(0)
 	snap := c.ledger.Snapshot()
 	for i := len(snap) - 1; i >= 0; i-- {
 		e := snap[i]
+		if e.Tombstone {
+			continue
+		}
 		if e.Role == "user" {
 			break // 到了这一轮的起点
 		}
-		if e.Tombstone || !e.Stopped {
+		if !e.Stopped {
 			continue
 		}
-		cut = e.Order // 继续往前扫，留下最靠前的那一条
+		if held == nil {
+			held = map[string]bool{}
+		}
+		held[e.ID] = true
 	}
-	return cut
+	return held
 }
