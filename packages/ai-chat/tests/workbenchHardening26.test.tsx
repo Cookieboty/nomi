@@ -309,49 +309,49 @@ describe('2.6 Architecture Hardening Regressions (C9, C12, C13, A9, A10, A12)', 
   it('C12: keeps dirty local draft on remote update, flags conflict banner, and decouples enabled from draft', async () => {
     const initialBot = makeBot('bot-1', 'Initial Bot', 100);
     const ctrl1 = makeController([initialBot]);
-    const { rerender } = render(<BotsPage active controller={ctrl1} />);
+    // 直接落进工作室：hub 只负责挑 Bot，这条用例的契约是草稿状态机
+    const { rerender } = render(<BotsPage active controller={ctrl1} initialMode="studio" />);
 
-    // Open Bot Settings & make a local edit -> draft is dirty
-    fireEvent.click(screen.getByRole('button', { name: /Bot 配置|Bot Settings/ }));
-    const nameInput = screen.getByPlaceholderText(/Bot 名称|Bot Name/) as HTMLInputElement;
+    // 打开「Bot 详情」抽屉再改名字 -> 草稿变脏
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    const nameInput = (await screen.findByTestId('bot-details-name-input')) as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: 'My Local Draft' } });
     expect(nameInput.value).toBe('My Local Draft');
 
-    // Toggle enabled checkbox -> goes directly through setBotEnabled without corrupting draft
-    const enableBox = screen.getByRole('checkbox', { name: /启用 Bot|Enable Bot/ });
-    fireEvent.click(enableBox);
+    // 拨「启用」开关 -> 直接走 setBotEnabled，不改草稿
+    fireEvent.click(screen.getByRole('switch', { name: /启用 Bot|Enabled/ }));
     expect(ctrl1.setBotEnabled).toHaveBeenCalledWith('bot-1', false);
     expect(nameInput.value).toBe('My Local Draft');
 
-    // Remote push updates bot-1 -> dirty local draft MUST NOT be overwritten, conflict banner shows
+    // 远端推来 bot-1 的新版本 -> 脏草稿不能被覆盖，冲突横幅出现
     const remoteUpdatedBot = makeBot('bot-1', 'Remote Bot V2', 200);
     const ctrl2 = makeController([remoteUpdatedBot]);
-    rerender(<BotsPage active controller={ctrl2} />);
+    rerender(<BotsPage active controller={ctrl2} initialMode="studio" />);
 
     expect(screen.getByTestId('bot-conflict-banner')).toBeTruthy();
-    expect((screen.getByPlaceholderText(/Bot 名称|Bot Name/) as HTMLInputElement).value).toBe(
+    expect((screen.getByTestId('bot-details-name-input') as HTMLInputElement).value).toBe(
       'My Local Draft',
     );
 
-    // Choose "Keep Local Draft" -> dismisses conflict banner while retaining local edit
+    // 选「保留我的草稿」-> 横幅消失，本地编辑还在
     fireEvent.click(screen.getByRole('button', { name: /保留我的草稿|Keep Local Draft/ }));
     expect(screen.queryByTestId('bot-conflict-banner')).toBeNull();
-    expect((screen.getByPlaceholderText(/Bot 名称|Bot Name/) as HTMLInputElement).value).toBe(
+    expect((screen.getByTestId('bot-details-name-input') as HTMLInputElement).value).toBe(
       'My Local Draft',
     );
 
-    // Remote push V3 triggers conflict again -> choose "Reload Remote" -> syncs remote name
+    // 远端再推 V3 又冲突 -> 这次选「加载远端版本」-> 名字同步成远端
     const remoteV3 = makeBot('bot-1', 'Remote Bot V3', 300);
-    rerender(<BotsPage active controller={makeController([remoteV3])} />);
+    rerender(<BotsPage active controller={makeController([remoteV3])} initialMode="studio" />);
     expect(screen.getByTestId('bot-conflict-banner')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /加载远端版本|Reload Remote/ }));
     expect(screen.queryByTestId('bot-conflict-banner')).toBeNull();
-    expect((screen.getByPlaceholderText(/Bot 名称|Bot Name/) as HTMLInputElement).value).toBe(
+    expect((screen.getByTestId('bot-details-name-input') as HTMLInputElement).value).toBe(
       'Remote Bot V3',
     );
   });
 
-  it('A9: useMainPages uses single state machine for mutual exclusion and exposes Bots only via quickNav', async () => {
+  it('A9: useMainPages uses a single state machine for mutual exclusion and lists Bots in topNav alongside the other pages', async () => {
     installFakeApi({
       'chatAssets.list': () => [],
       'tasks.list': () => ({ tasks: [] }),
@@ -379,8 +379,8 @@ describe('2.6 Architecture Hardening Regressions (C9, C12, C13, A9, A10, A12)', 
     render(<HostProbe />);
 
     expect(screen.getByTestId('open-page').textContent).toBe('none');
-    // Bots must NOT appear inside topNav (single entry in quickNav sidebar card only)
-    expect(screen.queryByTestId('bots-open')).toBeNull();
+    // Bots 与任务 / 看板 / 素材库一样挂在 topNav（用户菜单）里：侧栏快捷卡与这里都是同一个受控状态
+    expect(screen.getByTestId('bots-open')).toBeTruthy();
 
     // Switch between pages sequentially via single controlled state machine
     act(() => {
