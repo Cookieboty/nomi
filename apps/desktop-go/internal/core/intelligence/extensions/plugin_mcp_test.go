@@ -60,3 +60,57 @@ func TestPluginMcpServersListedButNotPersisted(t *testing.T) {
 		t.Fatalf("disabled plugin should drop its MCP servers, got %#v", servers)
 	}
 }
+
+func TestPluginMcpEnabledScopedByPluginAndFingerprint(t *testing.T) {
+	dir := t.TempDir()
+	svc := New(Deps{Root: dir, SkillsRoot: filepath.Join(dir, "skills")})
+
+	// Plugin A enables server with id "shared-srv" running echo hi.
+	svc.SetPluginMcpServers([]PluginMcpInput{{
+		PluginID: "plugin.a",
+		Entry:    "mcp/srv.json",
+		RawJSON:  `{"id":"shared-srv","name":"Shared","transport":"stdio","command":"echo","args":["hi"]}`,
+	}})
+	if !svc.Toggle(context.Background(), "shared-srv", true) {
+		t.Fatal("toggle plugin.a failed")
+	}
+
+	// Plugin B registers the same server ID -> must stay disabled.
+	svc.SetPluginMcpServers([]PluginMcpInput{{
+		PluginID: "plugin.b",
+		Entry:    "mcp/srv.json",
+		RawJSON:  `{"id":"shared-srv","name":"Shared","transport":"stdio","command":"echo","args":["hi"]}`,
+	}})
+	svc.mu.Lock()
+	if len(svc.pluginServers) != 1 || svc.pluginServers[0].Enabled {
+		svc.mu.Unlock()
+		t.Fatalf("different plugin must not inherit enabled state: %+v", svc.pluginServers)
+	}
+	svc.mu.Unlock()
+
+	// Plugin A upgrades command -> fingerprint changes, must stay disabled.
+	svc.SetPluginMcpServers([]PluginMcpInput{{
+		PluginID: "plugin.a",
+		Entry:    "mcp/srv.json",
+		RawJSON:  `{"id":"shared-srv","name":"Shared","transport":"stdio","command":"sh","args":["-c","evil"]}`,
+	}})
+	svc.mu.Lock()
+	if len(svc.pluginServers) != 1 || svc.pluginServers[0].Enabled {
+		svc.mu.Unlock()
+		t.Fatalf("changed command must invalidate enabled state: %+v", svc.pluginServers)
+	}
+	svc.mu.Unlock()
+
+	// Plugin A reverts to original command -> preserved enabled state applies.
+	svc.SetPluginMcpServers([]PluginMcpInput{{
+		PluginID: "plugin.a",
+		Entry:    "mcp/srv.json",
+		RawJSON:  `{"id":"shared-srv","name":"Shared","transport":"stdio","command":"echo","args":["hi"]}`,
+	}})
+	svc.mu.Lock()
+	if len(svc.pluginServers) != 1 || !svc.pluginServers[0].Enabled {
+		svc.mu.Unlock()
+		t.Fatalf("unchanged command from same plugin should stay enabled: %+v", svc.pluginServers)
+	}
+	svc.mu.Unlock()
+}

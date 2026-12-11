@@ -2,10 +2,14 @@ package extensions
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
 // PluginMcpInput is one MCP server JSON file contributed by an enabled plugin.
@@ -37,18 +41,43 @@ func (s *Service) loadPluginEnabledLocked() map[string]bool {
 	return s.pluginEnabled
 }
 
-func (s *Service) savePluginEnabledLocked() {
+func (s *Service) savePluginEnabledLocked() error {
 	b, err := json.MarshalIndent(s.pluginEnabled, "", "  ")
 	if err != nil {
-		return
+		return err
 	}
-	_ = os.WriteFile(s.pluginEnabledPath(), b, 0o600)
+	return utils.WritePrivateFileAtomic(s.pluginEnabledPath(), b)
+}
+
+func pluginServerFingerprint(e McpServerEntry) string {
+	h := sha256.New()
+	h.Write([]byte(e.Transport))
+	h.Write([]byte{0})
+	h.Write([]byte(e.Command))
+	h.Write([]byte{0})
+	h.Write([]byte(strings.Join(e.Args, "\x00")))
+	h.Write([]byte{0})
+	h.Write([]byte(e.URL))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func pluginServerStateKey(pluginID string, e McpServerEntry) string {
+	return pluginID + "/" + e.ID + "#" + pluginServerFingerprint(e)
+}
+
+func (s *Service) pluginEnableKey(e *McpServerEntry) string {
+	if s.pluginEnableKeys != nil {
+		if k, ok := s.pluginEnableKeys[e.ID]; ok && k != "" {
+			return k
+		}
+	}
+	return pluginServerStateKey("unknown", *e)
 }
 
 // SetPluginMcpServers replaces MCP servers contributed by enabled plugins.
 // They are listed beside user servers but are not written into mcp.json, so
 // disabling the plugin removes them. New plugin servers stay disabled until the
-// user turns them on; that choice is remembered in plugin-mcp-enabled.json.
+// user turns them on; that choice is keyed by pluginId/serverId#sha256(cmd/url).
 func (s *Service) SetPluginMcpServers(inputs []PluginMcpInput) {
 	s.mu.Lock()
 	enabled := s.loadPluginEnabledLocked()
@@ -57,19 +86,22 @@ func (s *Service) SetPluginMcpServers(inputs []PluginMcpInput) {
 		taken[e.ID] = true
 	}
 	next := make([]*McpServerEntry, 0, len(inputs))
+	nextKeys := make(map[string]string, len(inputs))
 	for _, in := range inputs {
 		entries := parsePluginMcpJSON(in.RawJSON, taken)
 		for i := range entries {
 			e := entries[i]
 			e.Origin = "plugin"
-			e.Enabled = enabled[e.ID]
 			if in.Dir != "" && e.Transport == "stdio" && e.Command != "" && !filepath.IsAbs(e.Command) && strings.ContainsAny(e.Command, `/\`) {
 				cand := filepath.Join(in.Dir, filepath.FromSlash(e.Command))
 				if st, err := os.Stat(cand); err == nil && !st.IsDir() {
 					e.Command = cand
 				}
 			}
+			key := pluginServerStateKey(in.PluginID, e)
+			e.Enabled = enabled[key]
 			taken[e.ID] = true
+			nextKeys[e.ID] = key
 			cp := e
 			next = append(next, &cp)
 		}
@@ -85,6 +117,7 @@ func (s *Service) SetPluginMcpServers(inputs []PluginMcpInput) {
 		}
 	}
 	s.pluginServers = next
+	s.pluginEnableKeys = nextKeys
 	s.mu.Unlock()
 	for _, id := range removed {
 		s.Disconnect(context.Background(), id)

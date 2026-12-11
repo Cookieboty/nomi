@@ -2,6 +2,8 @@ package hooks
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,26 +26,102 @@ import (
 //   - Output: plain text (treated as payload text replacement) or JSON object
 //     {"text":"...","blocked":true,"reason":"..."}.
 const (
-	wasmHookExport  = "hook"
-	wasmAllocExport = "alloc"
-	wasmDefaultBase = 64
-	wasmMaxIOBytes  = 64 * 1024
+	wasmHookExport      = "hook"
+	wasmAllocExport     = "alloc"
+	wasmDefaultBase     = 64
+	wasmMaxIOBytes      = 64 * 1024
+	wasmMemoryLimitPage = 256 // 256 * 64KiB = 16 MiB
 )
 
-var (
-	wasmRT        wazero.Runtime
-	wasmRTMu      sync.Mutex
-	wasmModuleSeq atomic.Uint64
-)
+type wasmCacheKey struct {
+	path    string
+	mtimeNs int64
+	size    int64
+	sha256  string
+}
 
-func wasmRuntime() wazero.Runtime {
-	wasmRTMu.Lock()
-	defer wasmRTMu.Unlock()
-	if wasmRT == nil {
-		// Interpreter keeps the sandbox portable; no WASI / FS / net is attached.
-		wasmRT = wazero.NewRuntimeWithConfig(context.Background(), wazero.NewRuntimeConfigInterpreter())
+type wasmEngine struct {
+	mu     sync.Mutex
+	rt     wazero.Runtime
+	cache  map[wasmCacheKey]wazero.CompiledModule
+	seq    atomic.Uint64
+	closed bool
+}
+
+func newWasmEngine() *wasmEngine {
+	return &wasmEngine{
+		cache: make(map[wasmCacheKey]wazero.CompiledModule),
 	}
-	return wasmRT
+}
+
+func (e *wasmEngine) runtimeLocked() wazero.Runtime {
+	if e.rt == nil {
+		// Interpreter keeps the sandbox portable; CloseOnContextDone enforces timeouts,
+		// and MemoryLimitPages caps guest linear memory at 16 MiB.
+		cfg := wazero.NewRuntimeConfigInterpreter().
+			WithCloseOnContextDone(true).
+			WithMemoryLimitPages(wasmMemoryLimitPage)
+		e.rt = wazero.NewRuntimeWithConfig(context.Background(), cfg)
+	}
+	return e.rt
+}
+
+func (e *wasmEngine) compileCached(ctx context.Context, path string, mtimeNs, size int64, raw []byte) (wazero.Runtime, wazero.CompiledModule, error) {
+	sum := sha256.Sum256(raw)
+	key := wasmCacheKey{
+		path:    path,
+		mtimeNs: mtimeNs,
+		size:    size,
+		sha256:  hex.EncodeToString(sum[:]),
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return nil, nil, errors.New("wasm engine closed")
+	}
+	rt := e.runtimeLocked()
+	if mod, ok := e.cache[key]; ok {
+		return rt, mod, nil
+	}
+	compiled, err := rt.CompileModule(ctx, raw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("compile wasm: %w", err)
+	}
+	// Evict stale entries for the same file path if the binary changed on disk.
+	for oldKey, oldMod := range e.cache {
+		if oldKey.path == path && oldKey != key {
+			_ = oldMod.Close(context.Background())
+			delete(e.cache, oldKey)
+		}
+	}
+	e.cache[key] = compiled
+	return rt, compiled, nil
+}
+
+func (e *wasmEngine) Close() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return
+	}
+	e.closed = true
+	cache := e.cache
+	e.cache = nil
+	rt := e.rt
+	e.rt = nil
+	e.mu.Unlock()
+
+	ctx := context.Background()
+	for _, mod := range cache {
+		_ = mod.Close(ctx)
+	}
+	if rt != nil {
+		_ = rt.Close(ctx)
+	}
 }
 
 type wasmHookResult struct {
@@ -52,10 +130,14 @@ type wasmHookResult struct {
 	Reason  string `json:"reason"`
 }
 
-func runWasmModule(ctx context.Context, rule HookRule, payload map[string]string) (string, error) {
+func runWasmModule(ctx context.Context, eng *wasmEngine, rule HookRule, payload map[string]string) (string, error) {
 	path := strings.TrimSpace(rule.WasmEntry)
 	if path == "" {
 		return "", errors.New("missing wasmEntry")
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return "", err
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -65,19 +147,35 @@ func runWasmModule(ctx context.Context, rule HookRule, payload map[string]string
 		return "", errors.New("invalid wasm module magic header")
 	}
 
-	rt := wasmRuntime()
-	modCfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("hook-%s-%d", rule.ID, wasmModuleSeq.Add(1)))
-	compiled, err := rt.CompileModule(ctx, raw)
-	if err != nil {
-		return "", fmt.Errorf("compile wasm: %w", err)
+	var rt wazero.Runtime
+	var compiled wazero.CompiledModule
+	var seq uint64
+	if eng != nil {
+		rt, compiled, err = eng.compileCached(ctx, path, st.ModTime().UnixNano(), st.Size(), raw)
+		if err != nil {
+			return "", err
+		}
+		seq = eng.seq.Add(1)
+	} else {
+		cfg := wazero.NewRuntimeConfigInterpreter().
+			WithCloseOnContextDone(true).
+			WithMemoryLimitPages(wasmMemoryLimitPage)
+		rt = wazero.NewRuntimeWithConfig(context.Background(), cfg)
+		defer func() { _ = rt.Close(context.Background()) }()
+		compiled, err = rt.CompileModule(ctx, raw)
+		if err != nil {
+			return "", fmt.Errorf("compile wasm: %w", err)
+		}
+		defer func() { _ = compiled.Close(context.Background()) }()
+		seq = 1
 	}
-	defer compiled.Close(ctx)
 
+	modCfg := wazero.NewModuleConfig().WithName(fmt.Sprintf("hook-%s-%d", rule.ID, seq))
 	mod, err := rt.InstantiateModule(ctx, compiled, modCfg)
 	if err != nil {
 		return "", fmt.Errorf("instantiate wasm: %w", err)
 	}
-	defer mod.Close(ctx)
+	defer func() { _ = mod.Close(context.Background()) }()
 
 	mem := mod.ExportedMemory("memory")
 	if mem == nil {

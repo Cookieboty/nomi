@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { defaultPluginIdForDir, parseCliArgs } from '../src/cli';
 import { connectNomiHost, defineStudioPlugin, PluginBridgeRpcError } from '../src/client';
 import {
+  computeTrustTier,
   initPluginTemplate,
   packPluginDir,
   validateManifest,
   validatePluginDir,
 } from '../src/index';
+import { collectDirectoryEntries } from '../src/zip';
 
 const tmpDirs: string[] = [];
 
@@ -145,6 +147,50 @@ describe('Manifest v1.1 validation and browser bridge client', () => {
     });
     expect(bad.valid).toBe(false);
     expect(bad.issues.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('matches Go manifest id and trust tier rules on shared fixture', () => {
+    const fixturePath = path.resolve(__dirname, 'fixtures/manifest-cases.json');
+    const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as {
+      idCases: Array<{ id: string; valid: boolean }>;
+      tierCases: Array<{
+        name: string;
+        manifest: Parameters<typeof computeTrustTier>[0];
+        tier: string;
+      }>;
+    };
+    for (const tc of fixture.idCases) {
+      const report = validateManifest({
+        schemaVersion: 1,
+        id: tc.id,
+        version: '1.0.0',
+        name: { en: 'Test' },
+      });
+      expect(report.valid).toBe(tc.valid);
+    }
+    for (const tc of fixture.tierCases) {
+      expect(computeTrustTier(tc.manifest)).toBe(tc.tier);
+    }
+  });
+
+  it('excludes dotfiles and .nomipluginignore entries when collecting zip files', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-sdk-ignore-'));
+    tmpDirs.push(dir);
+    initPluginTemplate(dir, 'acme.clean');
+    fs.writeFileSync(path.join(dir, '.env'), 'SECRET=123');
+    fs.writeFileSync(path.join(dir, '.DS_Store'), 'junk');
+    fs.mkdirSync(path.join(dir, 'scratch'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'scratch', 'notes.txt'), 'skip');
+    fs.writeFileSync(path.join(dir, 'debug.log'), 'skip');
+    fs.writeFileSync(path.join(dir, '.nomipluginignore'), '# ignore\nscratch/\n*.log\n');
+
+    const names = collectDirectoryEntries(dir).map((e) => e.name);
+    expect(names).not.toContain('.env');
+    expect(names).not.toContain('.DS_Store');
+    expect(names).not.toContain('.nomipluginignore');
+    expect(names).not.toContain('scratch/notes.txt');
+    expect(names).not.toContain('debug.log');
+    expect(names).toContain('manifest.json');
   });
 
   it('connects over MessageChannel handshake, performs RPCs, handles errors, and receives events', async () => {

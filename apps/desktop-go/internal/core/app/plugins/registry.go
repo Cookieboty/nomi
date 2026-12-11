@@ -3,8 +3,8 @@ package plugins
 import (
 	"context"
 	"fmt"
-	"log"
 	"sync"
+	"sync/atomic"
 )
 
 // PluginScope tracks side-effect cleanup callbacks registered during a contribution sync
@@ -13,6 +13,7 @@ type PluginScope struct {
 	mu        sync.Mutex
 	disposers []func()
 	disposed  bool
+	logFn     func(string, ...any)
 }
 
 // OnDispose registers a cleanup callback to run when this scope is torn down.
@@ -22,8 +23,9 @@ func (s *PluginScope) OnDispose(fn func()) {
 	}
 	s.mu.Lock()
 	if s.disposed {
+		logFn := s.logFn
 		s.mu.Unlock()
-		runProtectedDispose(fn)
+		runProtectedDispose(fn, logFn)
 		return
 	}
 	s.disposers = append(s.disposers, fn)
@@ -43,17 +45,18 @@ func (s *PluginScope) Dispose() {
 	s.disposed = true
 	list := s.disposers
 	s.disposers = nil
+	logFn := s.logFn
 	s.mu.Unlock()
 
 	for i := len(list) - 1; i >= 0; i-- {
-		runProtectedDispose(list[i])
+		runProtectedDispose(list[i], logFn)
 	}
 }
 
-func runProtectedDispose(fn func()) {
+func runProtectedDispose(fn func(), logFn func(string, ...any)) {
 	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("[plugins] scope disposer panic: %v", r)
+		if r := recover(); r != nil && logFn != nil {
+			logFn("scope disposer panic", "panic", fmt.Sprintf("%v", r))
 		}
 	}()
 	fn()
@@ -89,15 +92,28 @@ type registeredConsumer struct {
 
 // ContributionRegistry manages decoupled contribution consumers and their PluginScopes.
 type ContributionRegistry struct {
+	syncMu    sync.Mutex
+	syncGen   atomic.Uint64
 	mu        sync.Mutex
 	order     []string
 	consumers map[string]*registeredConsumer
+	logFn     func(string, ...any)
 }
 
 func NewContributionRegistry() *ContributionRegistry {
 	return &ContributionRegistry{
 		consumers: make(map[string]*registeredConsumer),
 	}
+}
+
+// SetLogger injects a structured logger function used for consumer panic/error reporting.
+func (r *ContributionRegistry) SetLogger(fn func(string, ...any)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.logFn = fn
+	r.mu.Unlock()
 }
 
 // Register adds or replaces a ContributionConsumer while preserving registration order.
@@ -110,17 +126,20 @@ func (r *ContributionRegistry) Register(c ContributionConsumer) {
 		return
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	var oldScope *PluginScope
 	if prev, exists := r.consumers[kind]; exists {
-		if prev.scope != nil {
-			prev.scope.Dispose()
-		}
+		oldScope = prev.scope
 		prev.consumer = c
 		prev.scope = nil
+		r.mu.Unlock()
+		if oldScope != nil {
+			oldScope.Dispose()
+		}
 		return
 	}
 	r.order = append(r.order, kind)
 	r.consumers[kind] = &registeredConsumer{kind: kind, consumer: c}
+	r.mu.Unlock()
 }
 
 // Kinds returns the currently registered consumer kinds in sync order.
@@ -135,8 +154,15 @@ func (r *ContributionRegistry) Kinds() []string {
 	return out
 }
 
+type syncSnapshotItem struct {
+	kind      string
+	consumer  ContributionConsumer
+	prevScope *PluginScope
+	nextScope *PluginScope
+}
+
 // SyncAll reconciles every registered consumer with the current active plugin snapshot,
-// disposing each previous scope in LIFO order before running the fresh pass.
+// serialized via syncMu with generation tracking to prevent out-of-order replays.
 func (r *ContributionRegistry) SyncAll(ctx context.Context, active []InstalledPlugin) map[string]error {
 	if r == nil {
 		return nil
@@ -145,31 +171,45 @@ func (r *ContributionRegistry) SyncAll(ctx context.Context, active []InstalledPl
 		ctx = context.Background()
 	}
 
+	gen := r.syncGen.Add(1)
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+	// If another caller already bumped the generation while we waited, this snapshot is stale.
+	if r.syncGen.Load() != gen {
+		return nil
+	}
+
 	r.mu.Lock()
-	snapshot := make([]*registeredConsumer, 0, len(r.order))
-	prevScopes := make([]*PluginScope, 0, len(r.order))
-	nextScopes := make([]*PluginScope, 0, len(r.order))
+	snapshot := make([]syncSnapshotItem, 0, len(r.order))
+	logFn := r.logFn
 	for _, kind := range r.order {
 		rc := r.consumers[kind]
-		snapshot = append(snapshot, rc)
-		prevScopes = append(prevScopes, rc.scope)
-		ns := &PluginScope{}
+		ns := &PluginScope{logFn: logFn}
+		snapshot = append(snapshot, syncSnapshotItem{
+			kind:      kind,
+			consumer:  rc.consumer,
+			prevScope: rc.scope,
+			nextScope: ns,
+		})
 		rc.scope = ns
-		nextScopes = append(nextScopes, ns)
 	}
 	r.mu.Unlock()
 
 	var errs map[string]error
-	for i, rc := range snapshot {
-		if prevScopes[i] != nil {
-			prevScopes[i].Dispose()
+	for _, item := range snapshot {
+		if item.prevScope != nil {
+			item.prevScope.Dispose()
 		}
-		err := callConsumerProtected(ctx, rc.consumer, active, nextScopes[i])
+		if r.syncGen.Load() != gen {
+			item.nextScope.Dispose()
+			break
+		}
+		err := callConsumerProtected(ctx, item.consumer, active, item.nextScope)
 		if err != nil {
 			if errs == nil {
 				errs = make(map[string]error)
 			}
-			errs[rc.kind] = err
+			errs[item.kind] = err
 		}
 	}
 	return errs
@@ -180,6 +220,9 @@ func (r *ContributionRegistry) DisposeAll() {
 	if r == nil {
 		return
 	}
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+
 	r.mu.Lock()
 	scopes := make([]*PluginScope, 0, len(r.order))
 	for _, kind := range r.order {

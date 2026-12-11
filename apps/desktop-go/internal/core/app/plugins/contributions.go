@@ -88,27 +88,46 @@ func resolveSafeAssetFile(dir, rel string) (string, []byte, bool) {
 	return realTarget, data, true
 }
 
+func resolveSafeAssetDir(dir, rel string) (string, bool) {
+	if ValidateRelPath(rel) != nil {
+		return "", false
+	}
+	baseAbs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", false
+	}
+	target := filepath.Join(baseAbs, filepath.FromSlash(rel))
+	if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+		return "", false
+	}
+	realBase, err := filepath.EvalSymlinks(baseAbs)
+	if err != nil {
+		return "", false
+	}
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", false
+	}
+	if !strings.HasPrefix(realTarget, realBase+string(filepath.Separator)) {
+		return "", false
+	}
+	info, err := os.Stat(realTarget)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	return realTarget, true
+}
+
 func resolveUISlots(pluginID, dir string, contribs []UISlotContrib) []PluginUISlotAsset {
 	if len(contribs) == 0 {
 		return nil
 	}
-	baseAbs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil
-	}
 	out := make([]PluginUISlotAsset, 0, len(contribs))
 	for _, c := range contribs {
-		if ValidateRelPath(c.Entry) != nil {
+		cleanEntry, ok := resolveSafeFileCleanEntry(dir, c.Entry)
+		if !ok {
 			continue
 		}
-		target := filepath.Join(baseAbs, filepath.FromSlash(c.Entry))
-		if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
-			continue
-		}
-		if info, err := os.Stat(target); err != nil || info.IsDir() {
-			continue
-		}
-		cleanEntry := strings.TrimPrefix(path.Clean(c.Entry), "/")
 		out = append(out, PluginUISlotAsset{
 			Slot:  strings.TrimSpace(c.Slot),
 			ID:    strings.TrimSpace(c.ID),
@@ -191,37 +210,54 @@ func resolveStudios(pluginID, dir string, contribs []StudioContrib) []PluginStud
 	return out
 }
 
-// ActiveAgentAssets returns readable agent contributions across all enabled plugins.
-func (s *Service) ActiveAgentAssets() []PluginAgentAsset {
+type activePluginSnapshot struct {
+	id       string
+	dir      string
+	manifest Manifest
+}
+
+// snapshotEnabledContrib copies enabled plugin metadata under s.mu so disk I/O runs outside the lock.
+func (s *Service) snapshotEnabledContrib(need func(Manifest) bool) []activePluginSnapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.IsSafeMode() {
 		return nil
 	}
-
 	ids := make([]string, 0, len(s.plugins))
 	for id, p := range s.plugins {
-		if p.Enabled && p.Error == "" && len(p.Manifest.Contributes.Agents) > 0 {
+		if p.Enabled && p.Error == "" && (need == nil || need(p.Manifest)) {
 			ids = append(ids, id)
 		}
 	}
 	sort.Strings(ids)
-
-	var out []PluginAgentAsset
+	out := make([]activePluginSnapshot, 0, len(ids))
 	for _, id := range ids {
 		p := s.plugins[id]
 		entry, ok := s.entries[id]
 		if !ok {
 			continue
 		}
-		dir := s.dirForEntry(entry)
-		for _, a := range p.Manifest.Contributes.Agents {
-			_, data, ok := resolveSafeAssetFile(dir, a.Entry)
+		out = append(out, activePluginSnapshot{
+			id:       id,
+			dir:      s.dirForEntry(entry),
+			manifest: p.Manifest,
+		})
+	}
+	return out
+}
+
+// ActiveAgentAssets returns readable agent contributions across all enabled plugins.
+func (s *Service) ActiveAgentAssets() []PluginAgentAsset {
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Agents) > 0 })
+	var out []PluginAgentAsset
+	for _, sn := range snaps {
+		for _, a := range sn.manifest.Contributes.Agents {
+			_, data, ok := resolveSafeAssetFile(sn.dir, a.Entry)
 			if !ok {
 				continue
 			}
 			out = append(out, PluginAgentAsset{
-				PluginID: id,
+				PluginID: sn.id,
 				Type:     a.Type,
 				Entry:    a.Entry,
 				RawJSON:  string(data),
@@ -233,35 +269,16 @@ func (s *Service) ActiveAgentAssets() []PluginAgentAsset {
 
 // ActiveHookAssets returns readable hook contributions across all enabled plugins.
 func (s *Service) ActiveHookAssets() []PluginHookAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.IsSafeMode() {
-		return nil
-	}
-
-	ids := make([]string, 0, len(s.plugins))
-	for id, p := range s.plugins {
-		if p.Enabled && p.Error == "" && len(p.Manifest.Contributes.Hooks) > 0 {
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Hooks) > 0 })
 	var out []PluginHookAsset
-	for _, id := range ids {
-		p := s.plugins[id]
-		entry, ok := s.entries[id]
-		if !ok {
-			continue
-		}
-		dir := s.dirForEntry(entry)
-		for _, h := range p.Manifest.Contributes.Hooks {
-			absPath, data, ok := resolveSafeAssetFile(dir, h.Entry)
+	for _, sn := range snaps {
+		for _, h := range sn.manifest.Contributes.Hooks {
+			absPath, data, ok := resolveSafeAssetFile(sn.dir, h.Entry)
 			if !ok {
 				continue
 			}
 			asset := PluginHookAsset{
-				PluginID: id,
+				PluginID: sn.id,
 				Event:    h.Event,
 				Runtime:  h.Runtime,
 				Entry:    h.Entry,
@@ -383,205 +400,152 @@ func rewriteBackgroundPluginMedia(pluginID string, raw []byte) string {
 	return string(out)
 }
 
-func (s *Service) walkEnabledContrib(need func(Manifest) bool, fn func(id, dir string, m Manifest)) {
-	if s.IsSafeMode() {
-		return
-	}
-	ids := make([]string, 0, len(s.plugins))
-	for id, p := range s.plugins {
-		if p.Enabled && p.Error == "" && need(p.Manifest) {
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
-		p := s.plugins[id]
-		entry, ok := s.entries[id]
-		if !ok {
-			continue
-		}
-		fn(id, s.dirForEntry(entry), p.Manifest)
-	}
-}
-
 // ActiveThemeAssets returns theme JSON contributed by enabled plugins.
 func (s *Service) ActiveThemeAssets() []PluginThemeAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Themes) > 0 })
 	var out []PluginThemeAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Themes) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.Themes {
-			_, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Themes {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginThemeAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
+			out = append(out, PluginThemeAsset{PluginID: sn.id, Entry: rel, RawJSON: string(data)})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveBackgroundAssets returns background definitions contributed by enabled plugins.
 func (s *Service) ActiveBackgroundAssets() []PluginBackgroundAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Backgrounds) > 0 })
 	var out []PluginBackgroundAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Backgrounds) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.Backgrounds {
-			_, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Backgrounds {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
 			out = append(out, PluginBackgroundAsset{
-				PluginID: id,
+				PluginID: sn.id,
 				Entry:    rel,
-				RawJSON:  rewriteBackgroundPluginMedia(id, data),
+				RawJSON:  rewriteBackgroundPluginMedia(sn.id, data),
 			})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveLayoutAssets returns layout presets contributed by enabled plugins.
 func (s *Service) ActiveLayoutAssets() []PluginLayoutAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Layouts) > 0 })
 	var out []PluginLayoutAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Layouts) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.Layouts {
-			_, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Layouts {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginLayoutAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
+			out = append(out, PluginLayoutAsset{PluginID: sn.id, Entry: rel, RawJSON: string(data)})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveSkillAssets returns skill directories contributed by enabled plugins.
 func (s *Service) ActiveSkillAssets() []PluginSkillAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Skills) > 0 })
 	var out []PluginSkillAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Skills) > 0 }, func(id, dir string, m Manifest) {
-		baseAbs, err := filepath.Abs(dir)
-		if err != nil {
-			return
-		}
-		for _, rel := range m.Contributes.Skills {
-			if ValidateRelPath(rel) != nil {
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Skills {
+			realTarget, ok := resolveSafeAssetDir(sn.dir, rel)
+			if !ok {
 				continue
 			}
-			target := filepath.Join(baseAbs, filepath.FromSlash(rel))
-			if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
+			if _, err := os.Stat(filepath.Join(realTarget, "SKILL.md")); err != nil {
 				continue
 			}
-			info, err := os.Stat(target)
-			if err != nil || !info.IsDir() {
-				continue
-			}
-			if _, err := os.Stat(filepath.Join(target, "SKILL.md")); err != nil {
-				continue
-			}
-			name := filepath.Base(target)
 			out = append(out, PluginSkillAsset{
-				PluginID: id,
+				PluginID: sn.id,
 				Entry:    rel,
-				AbsPath:  target,
-				Name:     name,
+				AbsPath:  realTarget,
+				Name:     filepath.Base(realTarget),
 			})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveMcpAssets returns MCP server JSON contributed by enabled plugins.
 func (s *Service) ActiveMcpAssets() []PluginMcpAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.McpServers) > 0 })
 	var out []PluginMcpAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.McpServers) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.McpServers {
-			target, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.McpServers {
+			target, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginMcpAsset{PluginID: id, Entry: rel, RawJSON: string(data), Dir: filepath.Dir(target)})
+			out = append(out, PluginMcpAsset{PluginID: sn.id, Entry: rel, RawJSON: string(data), Dir: filepath.Dir(target)})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveCharacterAssets returns character-pack directories contributed by enabled plugins.
 func (s *Service) ActiveCharacterAssets() []PluginCharacterAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Characters) > 0 })
 	var out []PluginCharacterAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Characters) > 0 }, func(id, dir string, m Manifest) {
-		baseAbs, err := filepath.Abs(dir)
-		if err != nil {
-			return
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Characters {
+			realTarget, ok := resolveSafeAssetDir(sn.dir, rel)
+			if !ok {
+				continue
+			}
+			out = append(out, PluginCharacterAsset{PluginID: sn.id, Entry: rel, AbsPath: realTarget})
 		}
-		for _, rel := range m.Contributes.Characters {
-			if ValidateRelPath(rel) != nil {
-				continue
-			}
-			target := filepath.Join(baseAbs, filepath.FromSlash(rel))
-			if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
-				continue
-			}
-			info, err := os.Stat(target)
-			if err != nil || !info.IsDir() {
-				continue
-			}
-			out = append(out, PluginCharacterAsset{PluginID: id, Entry: rel, AbsPath: target})
-		}
-	})
+	}
 	return out
 }
 
 // ActiveBotAssets returns Bot blueprint files contributed by enabled plugins.
 func (s *Service) ActiveBotAssets() []PluginBotAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Bots) > 0 })
 	var out []PluginBotAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Bots) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.Bots {
-			_, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Bots {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginBotAsset{PluginID: id, Entry: rel, RawData: string(data)})
+			out = append(out, PluginBotAsset{PluginID: sn.id, Entry: rel, RawData: string(data)})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveConnectorAssets returns Connector preset JSON files contributed by enabled plugins.
 func (s *Service) ActiveConnectorAssets() []PluginConnectorAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Connectors) > 0 })
 	var out []PluginConnectorAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Connectors) > 0 }, func(id, dir string, m Manifest) {
-		for _, rel := range m.Contributes.Connectors {
-			_, data, ok := resolveSafeAssetFile(dir, rel)
+	for _, sn := range snaps {
+		for _, rel := range sn.manifest.Contributes.Connectors {
+			_, data, ok := resolveSafeAssetFile(sn.dir, rel)
 			if !ok {
 				continue
 			}
-			out = append(out, PluginConnectorAsset{PluginID: id, Entry: rel, RawJSON: string(data)})
+			out = append(out, PluginConnectorAsset{PluginID: sn.id, Entry: rel, RawJSON: string(data)})
 		}
-	})
+	}
 	return out
 }
 
 // ActiveStudioAssets returns enabled Studio surfaces across enabled plugins.
 func (s *Service) ActiveStudioAssets() []PluginStudioAsset {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	snaps := s.snapshotEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Studios) > 0 })
 	var out []PluginStudioAsset
-	s.walkEnabledContrib(func(m Manifest) bool { return len(m.Contributes.Studios) > 0 }, func(id, dir string, m Manifest) {
-		out = append(out, resolveStudios(id, dir, m.Contributes.Studios)...)
-	})
+	for _, sn := range snaps {
+		out = append(out, resolveStudios(sn.id, sn.dir, sn.manifest.Contributes.Studios)...)
+	}
 	return out
 }

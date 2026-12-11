@@ -210,7 +210,8 @@ func (a *bootstrapApp) initHandlers() {
 			return out
 		})
 		syncExt := func(list []extagents.ExternalAgentDriver) { extReg.Sync(list) }
-		a.bundle.OnExtAgentsChange = append(a.bundle.OnExtAgentsChange, syncExt)
+		unsubExt := a.bundle.SubscribeExtAgentsChange(syncExt)
+		a.addCleanup("ext-agents-sub", unsubExt)
 		syncExt(a.bundle.ExtAgents.List())
 	}
 

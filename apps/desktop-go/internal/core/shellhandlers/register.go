@@ -5,6 +5,7 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -68,8 +69,41 @@ type Bundle struct {
 	ConvListeners *ConversationListeners
 	// OnPluginSync：插件启用/禁用并同步贡献之后的订阅者（角色包、MCP 扩展等不在本 Bundle 里的服务）。
 	OnPluginSync []func()
-	// OnExtAgentsChange：外部 Agent 驱动列表变化时的订阅者（例如注册进 mainchat）。
-	OnExtAgentsChange []func([]extagents.ExternalAgentDriver)
+	extAgentsMu  sync.Mutex
+	extAgentSubs map[uint64]func([]extagents.ExternalAgentDriver)
+	extAgentSeq  uint64
+}
+
+// SubscribeExtAgentsChange thread-safely subscribes to external agent driver changes.
+func (b *Bundle) SubscribeExtAgentsChange(fn func([]extagents.ExternalAgentDriver)) func() {
+	if b == nil || fn == nil {
+		return func() {}
+	}
+	b.extAgentsMu.Lock()
+	if b.extAgentSubs == nil {
+		b.extAgentSubs = make(map[uint64]func([]extagents.ExternalAgentDriver))
+	}
+	b.extAgentSeq++
+	id := b.extAgentSeq
+	b.extAgentSubs[id] = fn
+	b.extAgentsMu.Unlock()
+	return func() {
+		b.extAgentsMu.Lock()
+		delete(b.extAgentSubs, id)
+		b.extAgentsMu.Unlock()
+	}
+}
+
+func (b *Bundle) notifyExtAgentsChange(list []extagents.ExternalAgentDriver) {
+	b.extAgentsMu.Lock()
+	subs := make([]func([]extagents.ExternalAgentDriver), 0, len(b.extAgentSubs))
+	for _, fn := range b.extAgentSubs {
+		subs = append(subs, fn)
+	}
+	b.extAgentsMu.Unlock()
+	for _, fn := range subs {
+		fn(list)
+	}
 }
 
 func Install(d Deps) *Bundle {
@@ -161,11 +195,7 @@ func Install(d Deps) *Bundle {
 		r.Emit("customAgents.changed", list)
 	})
 	b.ExtAgents = extagents.New(d.UserData, func(list []extagents.ExternalAgentDriver) {
-		for _, fn := range b.OnExtAgentsChange {
-			if fn != nil {
-				fn(list)
-			}
-		}
+		b.notifyExtAgentsChange(list)
 		r.Emit("extAgents.changed", list)
 	})
 	b.Hooks = hooks.New(d.UserData, func(list []hooks.HookRule) {

@@ -1,0 +1,109 @@
+{
+  "idCases": [
+    { "id": "ab", "valid": true },
+    { "id": "acme.starter", "valid": true },
+    { "id": "my-plugin_01", "valid": true },
+    { "id": "a", "valid": false },
+    { "id": ".hidden", "valid": false },
+    { "id": "Upper.Case", "valid": false },
+    { "id": "bad/slash", "valid": false },
+    { "id": "with space", "valid": false }
+  ],
+  "tierCases": [
+    {
+      "name": "empty-safe",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.safe",
+        "version": "1.0.0",
+        "name": { "en": "Safe" }
+      },
+      "tier": "safe"
+    },
+    {
+      "name": "declarative-hook-safe",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.decl",
+        "version": "1.0.0",
+        "name": { "en": "Decl" },
+        "contributes": {
+          "hooks": [{ "event": "prompt:beforeBuild", "runtime": "declarative", "entry": "h.json" }]
+        }
+      },
+      "tier": "safe"
+    },
+    {
+      "name": "styles-sandboxed",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.styles",
+        "version": "1.0.0",
+        "name": { "en": "Styles" },
+        "contributes": { "styles": ["a.css"] }
+      },
+      "tier": "sandboxed"
+    },
+    {
+      "name": "bridge-perm-sandboxed",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.bridge",
+        "version": "1.0.0",
+        "name": { "en": "Bridge" },
+        "permissions": ["bridge:kv"]
+      },
+      "tier": "sandboxed"
+    },
+    {
+      "name": "wasm-hook-sandboxed",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.wasm",
+        "version": "1.0.0",
+        "name": { "en": "Wasm" },
+        "contributes": {
+          "hooks": [{ "event": "tool:beforeCall", "runtime": "wasm", "entry": "h.wasm" }]
+        }
+      },
+      "tier": "sandboxed"
+    },
+    {
+      "name": "acp-agent-native",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.acp",
+        "version": "1.0.0",
+        "name": { "en": "ACP" },
+        "contributes": {
+          "agents": [{ "type": "acp", "entry": "a.json" }]
+        }
+      },
+      "tier": "native"
+    },
+    {
+      "name": "process-hook-native",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.proc",
+        "version": "1.0.0",
+        "name": { "en": "Proc" },
+        "contributes": {
+          "hooks": [{ "event": "tool:beforeCall", "runtime": "process", "entry": "h.json" }]
+        }
+      },
+      "tier": "native"
+    },
+    {
+      "name": "fs-perm-native",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "t.fs",
+        "version": "1.0.0",
+        "name": { "en": "FS" },
+        "permissions": ["fs:read"]
+      },
+      "tier": "native"
+    }
+  ]
+}

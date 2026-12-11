@@ -38,22 +38,33 @@ type persistedHooks struct {
 type Service struct {
 	mu          sync.RWMutex
 	filePath    string
+	workDir     string
 	userHooks   map[string]HookRule
 	pluginHooks map[string]HookRule
 	onChange    func([]HookRule)
 	wasmInvoker WasmInvoker
+	wasm        *wasmEngine
 }
 
 // New initializes the hooks service backed by filepath.Join(userData, "hooks.json").
 func New(userData string, onChange func([]HookRule)) *Service {
 	s := &Service{
 		filePath:    filepath.Join(userData, "hooks.json"),
+		workDir:     userData,
 		userHooks:   make(map[string]HookRule),
 		pluginHooks: make(map[string]HookRule),
 		onChange:    onChange,
+		wasm:        newWasmEngine(),
 	}
 	s.load()
 	return s
+}
+
+// Close releases cached WASM modules and the interpreter runtime.
+func (s *Service) Close() {
+	if s != nil && s.wasm != nil {
+		s.wasm.Close()
+	}
 }
 
 // SetWasmInvoker registers an external WASM runner function if available.
@@ -104,6 +115,9 @@ func cloneHook(h HookRule) HookRule {
 		for k, v := range h.Headers {
 			out.Headers[k] = v
 		}
+	}
+	if len(h.GrantedPermissions) > 0 {
+		out.GrantedPermissions = append([]string(nil), h.GrantedPermissions...)
 	}
 	return out
 }
@@ -239,14 +253,34 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 
 	s.mu.RLock()
 	rules := s.snapshotLocked()
+	wasmEng := s.wasm
 	wasmFn := s.wasmInvoker
+	workDir := s.workDir
 	s.mu.RUnlock()
 
 	for _, rule := range rules {
 		if !rule.Enabled || rule.Event != in.Event {
 			continue
 		}
-		step, blocked, blockReason := runHookRule(ctx, rule, trace.Payload, wasmFn)
+		rulePayload := trace.Payload
+		filteredCopy := false
+		if isPluginRule(rule) && rule.Event == "tool:afterCall" && !hasPermission(rule.GrantedPermissions, "hooks:read-tool-output") {
+			filteredCopy = true
+			rulePayload = make(map[string]string, len(trace.Payload))
+			for k, v := range trace.Payload {
+				if k != "output" {
+					rulePayload[k] = v
+				}
+			}
+		}
+		step, blocked, blockReason := runHookRule(ctx, rule, rulePayload, workDir, wasmEng, wasmFn)
+		if filteredCopy {
+			for k, v := range rulePayload {
+				if k != "output" {
+					trace.Payload[k] = v
+				}
+			}
+		}
 		trace.Steps = append(trace.Steps, step)
 		if blocked {
 			trace.Blocked = true

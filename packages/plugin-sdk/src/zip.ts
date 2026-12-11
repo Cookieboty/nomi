@@ -98,24 +98,53 @@ export function buildZipBuffer(entries: ZipEntryInput[]): Buffer {
   return Buffer.concat([...localChunks, centralBuf, eocd]);
 }
 
+function loadPluginIgnoreRules(rootDir: string): string[] {
+  const ignoreFile = path.join(rootDir, '.nomipluginignore');
+  if (!fs.existsSync(ignoreFile)) return [];
+  const raw = fs.readFileSync(ignoreFile, 'utf8');
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, ''));
+}
+
+function isIgnoredEntry(rel: string, name: string, rules: string[]): boolean {
+  for (const rule of rules) {
+    const trimmed = rule.replace(/\/+$/, '');
+    if (!trimmed) continue;
+    if (name === trimmed || rel === trimmed || rel.startsWith(`${trimmed}/`)) {
+      return true;
+    }
+    if (trimmed.startsWith('*.') && name.endsWith(trimmed.slice(1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function collectDirectoryEntries(rootDir: string): ZipEntryInput[] {
+  const ignoreRules = loadPluginIgnoreRules(rootDir);
   const entries: ZipEntryInput[] = [];
   const walk = (dir: string) => {
     for (const dirent of fs
       .readdirSync(dir, { withFileTypes: true })
       .sort((a, b) => a.name.localeCompare(b.name))) {
       if (
+        dirent.name.startsWith('.') ||
         dirent.name === 'node_modules' ||
-        dirent.name === '.git' ||
         dirent.name.endsWith('.nomiplugin')
       ) {
         continue;
       }
       const abs = path.join(dir, dirent.name);
+      const rel = path.relative(rootDir, abs).replace(/\\/g, '/');
+      if (isIgnoredEntry(rel, dirent.name, ignoreRules)) {
+        continue;
+      }
       if (dirent.isDirectory()) {
         walk(abs);
       } else if (dirent.isFile()) {
-        const rel = path.relative(rootDir, abs).replace(/\\/g, '/');
         entries.push({ name: rel, data: fs.readFileSync(abs) });
       }
     }

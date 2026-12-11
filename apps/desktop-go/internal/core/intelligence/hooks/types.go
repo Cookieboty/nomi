@@ -69,6 +69,8 @@ type HookRule struct {
 	Action        string            `json:"action,omitempty"` // prepend | append | replace | block | log
 	Value         string            `json:"value,omitempty"`
 	UpdatedAt     int64             `json:"updatedAt"`
+	// GrantedPermissions 是插件规则在内存中的有效权限（granted ∩ declared），不落盘。
+	GrantedPermissions []string `json:"-"`
 }
 
 // DispatchInput carries an event name and mutable string payload into Dispatch.

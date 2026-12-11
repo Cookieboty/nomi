@@ -277,6 +277,19 @@ func (a *bootstrapApp) initDomains() {
 	}, mcpLog)
 	a.addCleanup("mcp", mcpSvc.Dispose)
 	a.b8.Ext.Attach(func() extensions.McpRuntime { return mcpbridge.ExtRuntime{S: mcpSvc} }, mcpbridge.ExtRegistry{R: a.toolRegistry})
+	if a.bundle != nil {
+		if a.bundle.Plugins != nil {
+			a.bundle.Plugins.SetLogger(func(msg string, kv ...any) {
+				if a.rootLog != nil {
+					a.rootLog.Warn(msg, kv...)
+				}
+			})
+			a.addCleanup("plugins", a.bundle.Plugins.Dispose)
+		}
+		if a.bundle.Hooks != nil {
+			a.addCleanup("hooks", a.bundle.Hooks.Close)
+		}
+	}
 	a.wirePluginContributionConsumers()
 	// ChatFacade + AiContractRouter 的 ai.chat.*
 	chatFacade := facade.NewChat(facade.Deps{

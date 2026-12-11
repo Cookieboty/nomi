@@ -109,8 +109,9 @@ type Service struct {
 	servers []*McpServerEntry
 	// pluginServers are MCP servers contributed by enabled plugins. They are listed
 	// and can be toggled, but they are never written into mcp.json.
-	pluginServers []*McpServerEntry
-	pluginEnabled map[string]bool
+	pluginServers    []*McpServerEntry
+	pluginEnabled    map[string]bool
+	pluginEnableKeys map[string]string
 	live          map[string]Live
 	oauth         map[string]*oauthSession
 	operations    map[string]*mcpOperation
@@ -133,7 +134,7 @@ func New(d Deps) *Service {
 	if d.Secrets == nil {
 		d.Secrets = security.NewMemoryBox()
 	}
-	s := &Service{d: d, live: map[string]Live{}, oauth: map[string]*oauthSession{}, operations: map[string]*mcpOperation{}, closing: map[string]chan struct{}{}, disabled: map[string]bool{}, migrateCache: map[string]any{}, rawTools: map[string]ToolDef{}}
+	s := &Service{d: d, pluginEnableKeys: map[string]string{}, live: map[string]Live{}, oauth: map[string]*oauthSession{}, operations: map[string]*mcpOperation{}, closing: map[string]chan struct{}{}, disabled: map[string]bool{}, migrateCache: map[string]any{}, rawTools: map[string]ToolDef{}}
 	_ = os.MkdirAll(d.Root, 0o755)
 	_ = os.MkdirAll(d.SkillsRoot, 0o755)
 	s.servers = s.loadServers()
@@ -561,8 +562,11 @@ func (s *Service) Toggle(ctx context.Context, id string, enabled bool) bool {
 	}
 	e.Enabled = enabled
 	if e.Origin == "plugin" {
-		s.loadPluginEnabledLocked()[e.ID] = enabled
-		s.savePluginEnabledLocked()
+		key := s.pluginEnableKey(e)
+		s.loadPluginEnabledLocked()[key] = enabled
+		if err := s.savePluginEnabledLocked(); err != nil {
+			s.audit("mcp_plugin_toggle", deps.O("id", id, "err", err.Error()), "user", "error", "settings", 0)
+		}
 	} else {
 		s.saveServers()
 	}

@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -70,6 +72,7 @@ type Service struct {
 	kv       *KVStore
 	bridge   *BridgeRouter
 	safeMode atomic.Bool
+	logFn    func(string, ...any)
 }
 
 func New(root string, onChange func([]InstalledPlugin)) *Service {
@@ -84,6 +87,31 @@ func New(root string, onChange func([]InstalledPlugin)) *Service {
 	s.bridge = NewBridgeRouter(s)
 	s.load()
 	return s
+}
+
+// SetLogger injects a structured logger function used for consumer sync and error reporting.
+func (s *Service) SetLogger(fn func(string, ...any)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.logFn = fn
+	s.mu.Unlock()
+	if s.registry != nil {
+		s.registry.SetLogger(fn)
+	}
+}
+
+func (s *Service) logWarn(msg string, kv ...any) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	fn := s.logFn
+	s.mu.Unlock()
+	if fn != nil {
+		fn(msg, kv...)
+	}
 }
 
 func (s *Service) Registry() *ContributionRegistry { return s.registry }
@@ -119,7 +147,10 @@ func (s *Service) SyncConsumers() {
 			}
 		}
 	}
-	s.registry.SyncAll(context.Background(), active)
+	errs := s.registry.SyncAll(context.Background(), active)
+	for kind, err := range errs {
+		s.logWarn("plugin contribution sync error", "kind", kind, "err", err)
+	}
 }
 
 func (s *Service) Dispose() {
@@ -208,33 +239,53 @@ func readManifestDir(dir string) (Manifest, error) {
 	return m, nil
 }
 
+var (
+	cssImportRe = regexp.MustCompile(`(?is)@import\b[^;]*(?:;|$)`)
+	cssURLRe    = regexp.MustCompile(`(?is)url\(\s*(?:'([^']*)'|"([^"]*)"|([^)'"\s]+))\s*\)`)
+)
+
+// SanitizePluginCSS strips @import rules and blocks external/scripted url(...) schemes.
+func SanitizePluginCSS(raw string) string {
+	cleaned := cssImportRe.ReplaceAllString(raw, "")
+	return cssURLRe.ReplaceAllStringFunc(cleaned, func(match string) string {
+		sub := cssURLRe.FindStringSubmatch(match)
+		if len(sub) < 4 {
+			return `url("about:invalid")`
+		}
+		target := sub[1]
+		if target == "" {
+			target = sub[2]
+		}
+		if target == "" {
+			target = sub[3]
+		}
+		target = strings.TrimSpace(target)
+		lower := strings.ToLower(target)
+		if target == "" ||
+			strings.HasPrefix(lower, "plugin:") ||
+			strings.HasPrefix(lower, "workbench-asset:") ||
+			strings.HasPrefix(lower, "data:") ||
+			strings.HasPrefix(target, "#") {
+			return match
+		}
+		if !strings.Contains(target, ":") && !strings.HasPrefix(target, "//") {
+			return match
+		}
+		return `url("about:invalid")`
+	})
+}
+
 func readStyles(dir string, paths []string) []PluginStyleAsset {
 	if len(paths) == 0 {
 		return nil
 	}
 	out := make([]PluginStyleAsset, 0, len(paths))
-	baseAbs, err := filepath.Abs(dir)
-	if err != nil {
-		return nil
-	}
 	for _, rel := range paths {
-		if ValidateRelPath(rel) != nil {
+		_, data, ok := resolveSafeAssetFile(dir, rel)
+		if !ok || len(data) > MaxStyleBytes {
 			continue
 		}
-		target := filepath.Join(baseAbs, filepath.FromSlash(rel))
-		if !strings.HasPrefix(target, baseAbs+string(filepath.Separator)) {
-			continue
-		}
-		f, err := os.Open(target)
-		if err != nil {
-			continue
-		}
-		data, err := io.ReadAll(io.LimitReader(f, MaxStyleBytes+1))
-		_ = f.Close()
-		if err != nil || len(data) > MaxStyleBytes {
-			continue
-		}
-		out = append(out, PluginStyleAsset{Path: rel, Code: string(data)})
+		out = append(out, PluginStyleAsset{Path: rel, Code: SanitizePluginCSS(string(data))})
 	}
 	return out
 }
@@ -383,9 +434,62 @@ func (s *Service) InstallData(zipBytes []byte) (InstalledPlugin, error) {
 	return cloneInstalled(installed), nil
 }
 
-func readZipManifest(zr *zip.Reader) (Manifest, error) {
+func normalizeZipEntryName(raw string) (string, bool) {
+	if strings.ContainsRune(raw, '\x00') || strings.ContainsRune(raw, '\\') {
+		return "", false
+	}
+	if strings.HasPrefix(raw, "/") || (len(raw) >= 2 && raw[1] == ':') {
+		return "", false
+	}
+	clean := path.Clean(raw)
+	clean = strings.TrimPrefix(clean, "./")
+	if clean == "" || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	return clean, true
+}
+
+func validateZipEntriesUnique(zr *zip.Reader) error {
+	seen := make(map[string]bool, len(zr.File))
+	manifestCount := 0
 	for _, f := range zr.File {
-		if f.Name != manifestFileName {
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlinks are not allowed in plugin packages", ErrInvalid)
+		}
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		norm, ok := normalizeZipEntryName(f.Name)
+		if !ok {
+			return fmt.Errorf("%w: unsafe archive entry %q", ErrInvalid, f.Name)
+		}
+		if seen[norm] {
+			return fmt.Errorf("%w: duplicate archive entry %q", ErrInvalid, norm)
+		}
+		seen[norm] = true
+		if norm == manifestFileName {
+			manifestCount++
+		}
+	}
+	if manifestCount == 0 {
+		return fmt.Errorf("%w: missing %s at archive root", ErrInvalid, manifestFileName)
+	}
+	if manifestCount > 1 {
+		return fmt.Errorf("%w: duplicate %s in archive", ErrInvalid, manifestFileName)
+	}
+	return nil
+}
+
+func readZipManifest(zr *zip.Reader) (Manifest, error) {
+	if err := validateZipEntriesUnique(zr); err != nil {
+		return Manifest{}, err
+	}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		norm, ok := normalizeZipEntryName(f.Name)
+		if !ok || norm != manifestFileName {
 			continue
 		}
 		if f.UncompressedSize64 > 1<<20 {
@@ -416,6 +520,9 @@ func readZipManifest(zr *zip.Reader) (Manifest, error) {
 }
 
 func extractZipSafe(zr *zip.Reader, dest string) error {
+	if err := validateZipEntriesUnique(zr); err != nil {
+		return err
+	}
 	baseAbs, err := filepath.Abs(dest)
 	if err != nil {
 		return err
