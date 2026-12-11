@@ -500,3 +500,47 @@ func TestUpgradeAndReloadPrivilegeEscalationResetsGrantAndDisables(t *testing.T)
 		t.Fatalf("expected tier escalation on Reload to disable and clear grants, got %+v", reloaded)
 	}
 }
+
+func TestFailedPluginUpdateKeepsCommittedPackage(t *testing.T) {
+	root := t.TempDir()
+	svc := New(root, nil)
+	const pluginID = "test.update"
+	bundle := func(version string) []byte {
+		return buildTestZip(t, map[string]string{
+			"manifest.json": `{"schemaVersion":1,"id":"test.update","version":"` + version + `","name":{"en":"Update"}}`,
+		})
+	}
+	if _, err := svc.InstallData(bundle("1.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	registry := svc.registryPath()
+	saved := registry + ".saved"
+	if err := os.Rename(registry, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(registry, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.InstallData(bundle("2.0.0")); err == nil {
+		t.Fatal("update succeeded while registry was unwritable")
+	}
+	if err := os.Remove(registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(saved, registry); err != nil {
+		t.Fatal(err)
+	}
+	for _, service := range []*Service{svc, New(root, nil)} {
+		installed, ok := service.Get(pluginID)
+		if !ok || installed.Manifest.Version != "1.0.0" {
+			t.Fatalf("failed update changed installed plugin: %+v", installed)
+		}
+	}
+	if _, err := svc.InstallData(bundle("2.0.0")); err != nil {
+		t.Fatal(err)
+	}
+	installed, ok := New(root, nil).Get(pluginID)
+	if !ok || installed.Manifest.Version != "2.0.0" {
+		t.Fatalf("successful retry did not persist: %+v", installed)
+	}
+}

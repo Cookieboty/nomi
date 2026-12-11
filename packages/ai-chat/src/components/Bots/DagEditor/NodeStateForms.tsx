@@ -12,6 +12,8 @@ export const NodeStateForms: React.FC<NodeFormSectionProps> = ({
   jsonDrafts,
   setJsonDrafts,
   setJsonErr,
+  boards = [],
+  bots = [],
 }) => {
   if (node.type === 'ledger_op') {
     return (
@@ -88,6 +90,27 @@ export const NodeStateForms: React.FC<NodeFormSectionProps> = ({
           <label className={styles.label} htmlFor={`node-bid-${node.id}`}>
             {t('ui.bots.node-board-id')}
           </label>
+          {boards.length > 0 && (
+            <Select
+              size="sm"
+              aria-label={t('ui.bots.node-select-board')}
+              value={
+                boards.some((b) => b.id === strCfg(cfg, 'boardId')) ? strCfg(cfg, 'boardId') : ''
+              }
+              onChange={(e) => {
+                if (e.target.value) setCfg({ boardId: e.target.value });
+              }}
+              options={[
+                { value: '', label: String(t('ui.bots.node-select-board')) },
+                ...boards
+                  .filter((b): b is typeof b & { id: string } => Boolean(b.id))
+                  .map((b) => ({
+                    value: b.id,
+                    label: `${b.name} (${b.scope})`,
+                  })),
+              ]}
+            />
+          )}
           <Input
             size="sm"
             id={`node-bid-${node.id}`}
@@ -170,6 +193,27 @@ export const NodeStateForms: React.FC<NodeFormSectionProps> = ({
           <label className={styles.label} htmlFor={`node-target-${node.id}`}>
             {t('ui.bots.node-target-bot')}
           </label>
+          {bots.length > 0 && (
+            <Select
+              size="sm"
+              aria-label={t('ui.bots.node-select-bot')}
+              value={
+                bots.some((b) => b.id === strCfg(cfg, 'targetBotId'))
+                  ? strCfg(cfg, 'targetBotId')
+                  : ''
+              }
+              onChange={(e) => setCfg({ targetBotId: e.target.value })}
+              options={[
+                { value: '', label: String(t('ui.bots.node-select-bot')) },
+                ...bots
+                  .filter((b): b is typeof b & { id: string } => Boolean(b.id))
+                  .map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                  })),
+              ]}
+            />
+          )}
           <Input
             size="sm"
             id={`node-target-${node.id}`}

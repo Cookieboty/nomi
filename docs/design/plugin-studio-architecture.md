@@ -28,16 +28,16 @@
 
 ## 1. 现状代码审计与插件内核解耦缺口
 
-基于对 `release/2.6.0` 代码基线的直接核查，Nomi 已具备“多标签侧边工作区 + `.nomiplugin` 打包与资产网关 + Bot 编排内核”，但在**支撑类 Figma / PPT 这类富交互对话延伸插件**时，当前插件系统存在 **6 处核心缺口**：
+下表保留 Studio 与插件内核 v2 实施前的差距分析。第 2 至 7 节描述目标设计与分期方案，第 8 节记录 2.6.0 已交付的行为。
 
-| 审计维度                       | 当前代码现状（`release/2.6.0` 基线）                                                                                                                                                                                                                                                                                                                                                                   | 为何尚不足以支撑 Figma / PPT 插件                                                                                            | 插件内核 v2 解决方向                                                                                                                             |
-| :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. 前端通信通道**            | [`PluginSlotFrame.tsx`](../../packages/ai-chat/src/components/PluginSlots/PluginSlotFrame.tsx#L38-L75) 仅在加载时发一次单向 `postMessage({ type: 'nomi:plugin-init' })`，且目标源为 `'*'`                                                                                                                                                                                                              | 插件**无法调用宿主**读写画布/评论、**无法收听 Agent 增量输出**、**无法把选中画框回注到主对话输入框**                         | 引入基于 **`MessageChannel` 私有端口的双向 JSON-RPC 2.0 `ScopedPluginBridge`**                                                                   |
-| **2. 工作区级插件页面**        | [`usePluginPagesHost.tsx`](../../packages/ai-chat/src/components/PluginPages/usePluginPagesHost.tsx) 仅渲染左侧栏全局 `workbench.page`；[`sideTabs.ts`](../../packages/ai-chat/src/utils/sideTabs.ts#L27-L42) 的 `WorkspacePage` 只有内置 7 类，[`NewTabPage.tsx`](../../packages/ai-chat/src/components/SideWorkspace/NewTabPage.tsx) 无插件磁贴                                                      | 画布无法作为某个具体会话/项目的右侧或铺满标签（参考图中平级多标签 + 分栏对比），也无法随会话切换自动保活/还原                | 在 `contributes` 新增 **`studios`**；扩展 `WorkspacePage` 为 `plugin-studio`，直接复用分栏/铺满/向右拆分                                         |
-| **3. Slot 声明与宿主落地脱节** | [`PluginSlotHost.tsx`](../../packages/ai-chat/src/components/PluginSlots/PluginSlotHost.tsx#L12-L37) 声明了 `workspace.tab`、`composer.pill`、`conversation.toolRenderer`、`selection.action` 等 24 个槽位名，但宿主实际只挂载了少数面板                                                                                                                                                               | 插件无法把「打开画布入口」「产物缩略预览卡」「画框引用胶囊」优雅融入对话流与输入栏                                           | 沉淀 **6 大真实可接入的宿主扩展面**，其中对话与输入框保持语义化渲染（宿主渲染标准卡片/胶囊，不强塞 20 个零碎 iframe）                            |
-| **4. 后端贡献消费硬编码**      | [`plugin_contribution_consumers.go`](../../apps/desktop-go/internal/bootstrap/plugin_contribution_consumers.go#L16-L90) 硬编码同步 MCP / Bot / Connector / Character；[`manifest.go`](../../apps/desktop-go/internal/core/app/plugins/manifest.go#L48-L61) 缺 `studios`/`commands`；[`plugins/service.go`](../../apps/desktop-go/internal/core/app/plugins/service.go) 缺 `PluginScope` 与插件 KV 存储 | 每新增一种贡献类型都要改 `bootstrap` 组合根；插件卸载/停用缺乏逆序资源清理账本；插件 UI 配置与轻量草稿无法按插件作用域持久化 | 抽象 Go 侧 **`ContributionRegistry`** + **`PluginScope` 逆序清理** + **插件隔离 KV** + **`PluginBridgeRouter` 统一鉴权路由**                     |
-| **5. 产物资产与本地导出沙箱**  | `plugin://` 只提供插件包自身静态文件且 `CSP connect-src 'none'`；[`contributions.go`](../../apps/desktop-go/internal/core/app/plugins/contributions.go#L13) 单贡献文件硬限 `512KB`；无项目产出资产授权访问与原生另存导出桥接                                                                                                                                                                           | 画布内若需展示“会话/Agent 生成的本地图片、HTML/React 构建产物、字体”，或导出 PNG / `.pptx` / PDF 时会被 CSP 与沙箱阻断       | 保持 `connect-src 'none'` 不变，新增宿主代理 **`studio-asset://<docId>/...`**（`EvalSymlinks`+会话鉴权）与 **`bridge:studio.export`** 原生保存流 |
-| **6. SDK 与开发者工具链**      | [`packages/plugin-sdk/src/types.ts`](../../packages/plugin-sdk/src/types.ts) 滞后于 Go `manifest.go`（缺少 `bots`/`connectors` 字段），且没有任何运行期 Bridge 客户端封装与类型声明                                                                                                                                                                                                                    | 第三方或内部开发 Studio 类插件需要手写脆弱的 `window.addEventListener('message')` 协议细节                                   | 提供 `@nomi-ai/plugin-sdk/client`（类型安全 `createPluginClient()`、`defineStudioClient()`）与清单严格校验                                       |
+| 审计维度                       | 实施前的状态                                                                                                                                                                                                                                                                                                                                      | 为何尚不足以支撑 Figma / PPT 插件                                                                                            | 插件内核 v2 解决方向                                                                                                                             |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. 前端通信通道**            | [`PluginSlotFrame.tsx`](../../packages/ai-chat/src/components/PluginSlots/PluginSlotFrame.tsx#L38-L75) 仅在加载时发一次单向 `postMessage({ type: 'nomi:plugin-init' })`，且目标源为 `'*'`                                                                                                                                                         | 插件**无法调用宿主**读写画布/评论、**无法收听 Agent 增量输出**、**无法把选中画框回注到主对话输入框**                         | 引入基于 **`MessageChannel` 私有端口的双向 JSON-RPC 2.0 `ScopedPluginBridge`**                                                                   |
+| **2. 工作区级插件页面**        | [`usePluginPagesHost.tsx`](../../packages/ai-chat/src/components/PluginPages/usePluginPagesHost.tsx) 仅渲染左侧栏全局 `workbench.page`；[`sideTabs.ts`](../../packages/ai-chat/src/utils/sideTabs.ts#L27-L42) 的 `WorkspacePage` 只有内置 7 类，[`NewTabPage.tsx`](../../packages/ai-chat/src/components/SideWorkspace/NewTabPage.tsx) 无插件磁贴 | 画布无法作为某个具体会话/项目的右侧或铺满标签（参考图中平级多标签 + 分栏对比），也无法随会话切换自动保活/还原                | 在 `contributes` 新增 **`studios`**；扩展 `WorkspacePage` 为 `plugin-studio`，直接复用分栏/铺满/向右拆分                                         |
+| **3. Slot 声明与宿主落地脱节** | [`PluginSlotHost.tsx`](../../packages/ai-chat/src/components/PluginSlots/PluginSlotHost.tsx#L12-L37) 声明了 `workspace.tab`、`composer.pill`、`conversation.toolRenderer`、`selection.action` 等 24 个槽位名，但宿主实际只挂载了少数面板                                                                                                          | 插件无法把「打开画布入口」「产物缩略预览卡」「画框引用胶囊」优雅融入对话流与输入栏                                           | 沉淀 **6 大真实可接入的宿主扩展面**，其中对话与输入框保持语义化渲染（宿主渲染标准卡片/胶囊，不强塞 20 个零碎 iframe）                            |
+| **4. 后端贡献消费硬编码**      | 原 `plugin_contribution_consumers.go` 硬编码同步 MCP / Bot / Connector / Character；[`manifest.go`](../../apps/desktop-go/internal/core/app/plugins/manifest.go#L48-L61) 缺 `studios`/`commands`；[`plugins/service.go`](../../apps/desktop-go/internal/core/app/plugins/service.go) 缺 `PluginScope` 与插件 KV 存储                              | 每新增一种贡献类型都要改 `bootstrap` 组合根；插件卸载/停用缺乏逆序资源清理账本；插件 UI 配置与轻量草稿无法按插件作用域持久化 | 抽象 Go 侧 **`ContributionRegistry`** + **`PluginScope` 逆序清理** + **插件隔离 KV** + **`PluginBridgeRouter` 统一鉴权路由**                     |
+| **5. 产物资产与本地导出沙箱**  | `plugin://` 只提供插件包自身静态文件且 `CSP connect-src 'none'`；[`contributions.go`](../../apps/desktop-go/internal/core/app/plugins/contributions.go#L13) 单贡献文件硬限 `512KB`；无项目产出资产授权访问与原生另存导出桥接                                                                                                                      | 画布内若需展示“会话/Agent 生成的本地图片、HTML/React 构建产物、字体”，或导出 PNG / `.pptx` / PDF 时会被 CSP 与沙箱阻断       | 保持 `connect-src 'none'` 不变，新增宿主代理 **`studio-asset://<docId>/...`**（`EvalSymlinks`+会话鉴权）与 **`bridge:studio.export`** 原生保存流 |
+| **6. SDK 与开发者工具链**      | [`packages/plugin-sdk/src/types.ts`](../../packages/plugin-sdk/src/types.ts) 滞后于 Go `manifest.go`（缺少 `bots`/`connectors` 字段），且没有任何运行期 Bridge 客户端封装与类型声明                                                                                                                                                               | 第三方或内部开发 Studio 类插件需要手写脆弱的 `window.addEventListener('message')` 协议细节                                   | 提供 `@nomi-ai/plugin-sdk/client`（类型安全 `createPluginClient()`、`defineStudioClient()`）与清单严格校验                                       |
 
 > **关键认知**：只要把上述 **6 处插件内核与宿主解耦缺口**补齐，后续做 Figma 画布、PPT 工坊、思维导图或代码架构看板时，**宿主几乎不需要再写一行特定领域代码**。
 
@@ -79,7 +79,7 @@ flowchart TB
   StudioCore <--> Proto
 ```
 
-### 2.1 清单规范扩展（Manifest Schema v1.1 · 向后兼容 v1）
+### 2.1 清单规范扩展（Schema v1）
 
 保留 `schemaVersion: 1` 完整兼容旧包，在 `apps/desktop-go/internal/core/app/plugins/manifest.go` 与 `packages/plugin-sdk/src/types.ts` 对齐扩展以下字段（并由 CLI/校验器单测守住双向一致）：
 
@@ -134,7 +134,7 @@ export interface PluginContributes {
      ```go
      type ContributionConsumer interface {
          Kind() string
-         Sync(ctx context.Context, active []InstalledPlugin) error
+         Sync(ctx context.Context, active []InstalledPlugin, scope *PluginScope) error
      }
      ```
    - `bootstrap` 启动时把 `mcp`、`bots`、`connectors`、`characters`、`skills`、`hooks`、`studios` 各自注册为独立 consumer；`PluginManager` 在启停/热重载/Safe Mode 切换时自动按注册表驱动同步，并记录 **`PluginScope` 逆序清理钩子**（类似 Cordis/DSH 的 `disposers`，停用即零残留卸载）。
@@ -269,15 +269,15 @@ StudioDocument
 1. **有项目上下文（`projectId != ""`）**：
    - 经 `core/projects` 实时解析并校验项目根目录，落盘于 **`<projectRoot>/.nomi/studios/<docId>/`**：
      - `manifest.json`（Document + Pages + Items 元数据 + Edges + Annotations）
-     - `items/<itemId>.(html|json|md|svg)`
+     - `items/<itemId>.<contentHash>.<ext>`
      - `assets/*`（截图、缩略图、局部图片）
-     - `revisions/<rev>.patch.json`（轻量历史版本，支持 Diff 回退）
+     - `revisions/%06d.json`（条目、页面与连线的历史快照，供 Diff 和恢复使用）
    - 优势：天然兼容 Git 版本管理与团队共享，Agent/Coding CLI 也能直接按项目路径读取源码级产物（如把 UI 画框 HTML/React 组件转成正式前端代码）。
 2. **无项目（全局草稿/临时对话）**：
-   - 落盘于 `userData/studios/<docId>/`，结构完全一致，后续绑定项目时支持一键迁移归档。
+   - 落盘于 `userData/studios/<docId>/`，结构完全一致，绑定项目后的迁移归档属于演进方案。
 3. **并发写与 `assetproto` 资产协议**：
    - 所有来自插件、Agent 工具、MCP 的写操作统一在 Go `studio.Service` 内经互斥锁/乐观版本号（`expectedRevision`）串行提交，防止多 Agent 并行改画框覆盖彼此坐标；
-   - 在 `foundation/assetproto` 新增 `studio-asset://<docId>/<relPath>`，强制 `EvalSymlinks` 逃逸校验与权限作用域核查。
+   - 在 `foundation/assetproto` 新增 `studio-asset://<docId>/<relPath>`，资产请求通过已登记的文档根目录、路径边界和 MIME 白名单校验。插件 Bridge 的文档访问单独检查挂载作用域。
 
 ### 3.3 面向 AI 运行时 / Coding CLI / Bot 的统一 Studio 工具集
 
@@ -404,10 +404,12 @@ StudioDocument
 2. **External Agent 网关隔离与进程树治理**：
    - `ext.<id>` 的 HTTP / ACP 驱动统一经网关 SSRF 拨号守卫校验目标地址；子进程执行剥离宿主敏感环境变量，并通过独立进程组在取消或超时时清理整棵子进程树，进程输出流设置上限防内存放大。
 3. **Studio 双轨存储并发与定向事件广播**：
-   - 文档绑定的 `projectId` 由内核实时校验所有权，防止跨项目路径越权；`studio.Service` 采用按 `docId` 分片互斥锁与内存轻量索引缓存加速 `list/getOutline`。
-   - `studio.docChanged` 按活跃前端挂载状态精准定向下发；`plugin://` 与 `studio-asset://` 协议注入严格 CSP 阻断未授权外联与内联脚本逃逸，并强制执行 `EvalSymlinks` 边界核验。
+   - 项目 ID 由 Go 内核解析为受限项目根目录。`studio.Service` 使用服务级读写锁，写入会跨文档串行，并通过 `expectedRevision` 检查支持乐观并发的操作。
+   - 创建文档先写第一个快照和索引定位记录，再发布 manifest。更新文档先写内容和新快照，再原子替换 manifest 以提交版本。历史 API 只返回当前 head 及之前的修订，重试可以覆盖未提交的同版本快照。
+   - 全局索引负责定位文档，启动时用 manifest 重建内存中的文档元数据，跳过缺少 manifest 的索引项。已有文档的版本提交无需重写全局索引。
+   - 宿主视图接收 `studio.docChanged`，再按插件、Studio 类型和已绑定的文档过滤转发。两类资产路由分别应用各自的 CSP，并校验符号链接解析后的路径边界。
 4. **Host ↔ Plugin Bridge 握手与作用域隔离**：
-   - 每次插件挂起桥接要求一次性 `handshakeToken` 校验，支持同窗口多 Studio 实例并发挂载且互不覆盖消息句柄；后端强制校验 `docId` 所属活跃挂载范围与已授予 `bridge:studio.*` 权限。
+   - 每个 Studio 实例有自己的 MessageChannel 和挂载标识。视图校验握手响应，Go Bridge 校验挂载归属、文档作用域及已授予的 `bridge:studio.*` 权限。
 
 ### 8.2 规划至 `2.6.x` 的演进项
 

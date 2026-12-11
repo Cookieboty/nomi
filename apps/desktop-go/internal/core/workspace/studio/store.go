@@ -285,7 +285,7 @@ func (s *Store) saveRevision(docDir string, rev StudioRevision) error {
 	return writeJSONAtomic(target, rev)
 }
 
-func (s *Store) loadRevisions(docDir string) []StudioRevision {
+func (s *Store) loadRevisions(docDir string, headRevision int) []StudioRevision {
 	revDir := filepath.Join(docDir, "revisions")
 	entries, err := os.ReadDir(revDir)
 	if err != nil {
@@ -305,7 +305,7 @@ func (s *Store) loadRevisions(docDir string) []StudioRevision {
 			continue
 		}
 		var rev StudioRevision
-		if json.Unmarshal(raw, &rev) == nil {
+		if json.Unmarshal(raw, &rev) == nil && rev.Revision <= headRevision {
 			out = append(out, rev)
 		}
 	}
@@ -342,7 +342,7 @@ func (s *Store) pruneRevisionsAndPayloads(docDir string, head StudioDocument, ke
 			referenced[filepath.ToSlash(it.PayloadRef)] = true
 		}
 	}
-	for _, rev := range s.loadRevisions(docDir) {
+	for _, rev := range s.loadRevisions(docDir, head.HeadRevision) {
 		for _, it := range rev.ItemSnapshots {
 			if it.PayloadRef != "" {
 				referenced[filepath.ToSlash(it.PayloadRef)] = true

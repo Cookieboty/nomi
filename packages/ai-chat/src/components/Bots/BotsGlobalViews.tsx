@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { BlackboardPanel } from './BlackboardPanel';
-import styles from './Bots.module.css';
 import { ConnectorsPanel } from './ConnectorsPanel';
 import { InboxPanel } from './InboxPanel';
 import type { BotsDataController } from './useBotsData';
@@ -24,52 +23,44 @@ export const BotsGlobalViews: React.FC<BotsGlobalViewsProps> = ({
   onSelectBoardId,
 }) => {
   if (globalView === 'inbox') {
-    return (
-      <div className={styles.content}>
-        <InboxPanel items={data.inbox} onResolve={data.resolveInbox} />
-      </div>
-    );
+    return <InboxPanel items={data.inbox} onResolve={data.resolveInbox} />;
   }
 
   if (globalView === 'blackboards') {
     return (
-      <div className={styles.content}>
-        <BlackboardPanel
-          boards={data.boards}
-          activeBoardId={effectiveBoardId}
-          entries={data.boardEntries}
-          leases={data.boardLeases}
-          revisions={data.boardRevisions}
-          onSelectBoard={(bid) => {
-            onSelectBoardId(bid);
-            if (hasController || bid === effectiveBoardId) void data.loadBoardScope(bid);
-          }}
-          onCreateBoard={data.createBoard}
-          onUpdateBoard={data.updateBoard}
-          onDeleteBoard={async (id) => {
-            await data.deleteBoard(id);
-            if (id === selectedBoardId || id === effectiveBoardId) onSelectBoardId('');
-          }}
-          onPutEntry={data.putBoardEntry}
-          onDeleteEntry={data.deleteBoardEntry}
-          onReleaseLease={data.releaseBoardLease}
-        />
-      </div>
+      <BlackboardPanel
+        boards={data.boards}
+        activeBoardId={effectiveBoardId}
+        entries={data.boardEntries}
+        leases={data.boardLeases}
+        revisions={data.boardRevisions}
+        onSelectBoard={(bid) => {
+          onSelectBoardId(bid);
+          if (hasController || bid === effectiveBoardId) void data.loadBoardScope(bid);
+        }}
+        onCreateBoard={data.createBoard}
+        onUpdateBoard={data.updateBoard}
+        onDeleteBoard={async (id) => {
+          await data.deleteBoard(id);
+          if (id === selectedBoardId || id === effectiveBoardId) onSelectBoardId('');
+        }}
+        onPutEntry={data.putBoardEntry}
+        onDeleteEntry={data.deleteBoardEntry}
+        onReleaseLease={data.releaseBoardLease}
+      />
     );
   }
 
   return (
-    <div className={styles.content}>
-      <ConnectorsPanel
-        connectors={data.connectors}
-        webhookStatus={data.webhookStatus}
-        onCreate={data.createConnector}
-        onUpdate={data.updateConnector}
-        onDelete={data.deleteConnector}
-        onTest={data.testConnector}
-        onSetTunnelBaseUrl={data.setTunnelBaseUrl}
-        onRotateWebhookSecret={data.rotateWebhookSecret}
-      />
-    </div>
+    <ConnectorsPanel
+      connectors={data.connectors}
+      webhookStatus={data.webhookStatus}
+      onCreate={data.createConnector}
+      onUpdate={data.updateConnector}
+      onDelete={data.deleteConnector}
+      onTest={data.testConnector}
+      onSetTunnelBaseUrl={data.setTunnelBaseUrl}
+      onRotateWebhookSecret={data.rotateWebhookSecret}
+    />
   );
 };

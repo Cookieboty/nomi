@@ -45,6 +45,7 @@ export const ConnectorsPanel: React.FC<{
   const [rotatedSecret, setRotatedSecret] = useState<{ name: string; secret: string } | null>(null);
   const [errMsg, setErrMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const copyText = async (val: string) => {
     try {
@@ -96,8 +97,6 @@ export const ConnectorsPanel: React.FC<{
         onError={setErrMsg}
       />
 
-      <ConnectorCreateForm busy={busy} setBusy={setBusy} onCreate={onCreate} onError={setErrMsg} />
-
       {feedback && (
         <div className={styles.rowBetween}>
           <span className={styles.muted}>{feedback}</span>
@@ -111,12 +110,22 @@ export const ConnectorsPanel: React.FC<{
         connectors={connectors}
         busy={busy}
         setBusy={setBusy}
+        onOpenCreate={() => setCreateOpen(true)}
         onUpdate={onUpdate}
         onDelete={onDelete}
         onTest={onTest}
         onRotateWebhookSecret={onRotateWebhookSecret}
         onFeedback={setFeedback}
         onRotatedSecret={setRotatedSecret}
+        onError={setErrMsg}
+      />
+
+      <ConnectorCreateForm
+        open={createOpen}
+        busy={busy}
+        setBusy={setBusy}
+        onClose={() => setCreateOpen(false)}
+        onCreate={onCreate}
         onError={setErrMsg}
       />
     </>

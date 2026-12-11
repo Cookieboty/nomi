@@ -1295,3 +1295,82 @@ func TestStartOutputKeepsEmptyArraysNotNull(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadFromDiskReconcilesGatewayUsage(t *testing.T) {
+	root := t.TempDir()
+	now := time.Unix(1700000000, 0)
+	svc := swarm.New(swarm.Deps{
+		Root:          root,
+		Harness:       newFakeHarness(),
+		Events:        &fakeEvents{},
+		InstalledCLIs: func() []string { return []string{"claude"} },
+		Now:           func() time.Time { return now },
+	})
+	sess, err := svc.Start(swarm.StartInput{
+		ConversationID: "conv-reconcile",
+		Title:          "从main拉最新的分支",
+		Goal:           "检查新模型参数",
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	w, err := svc.AddWorker(context.Background(), sess.ID, swarm.AddWorkerInput{
+		Name:          "kling-v3",
+		Role:          "只读审查",
+		CLI:           "claude",
+		Model:         "provider/deepseek-v4.1-flash",
+		WorkspaceMode: swarm.WorkspaceInherit,
+		Brief:         "检查参数",
+	})
+	if err != nil {
+		t.Fatalf("AddWorker: %v", err)
+	}
+	// 写入虚高历史费用到会话文件，模拟升级前落盘的错账
+	sessPath := filepath.Join(root, "sessions", sess.ID+".json")
+	raw, err := os.ReadFile(sessPath)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	var disk swarm.Session
+	if err := json.Unmarshal(raw, &disk); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	disk.Status = swarm.StatusDone
+	disk.Workers[0].Status = swarm.WorkerDone
+	disk.Workers[0].Usage = &swarm.Usage{InputTokens: 541123, OutputTokens: 5188, CacheReadTokens: 533248, CostUsd: 35.237178}
+	disk.Usage = &swarm.Usage{InputTokens: 541123, OutputTokens: 5188, CacheReadTokens: 533248, CostUsd: 35.237178}
+	patched, _ := json.MarshalIndent(&disk, "", "  ")
+	if err := os.WriteFile(sessPath, patched, 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	// 重启后通过 TabUsageInWindow 从网关账本重新核算，自动修正内存与磁盘
+	reloaded := swarm.New(swarm.Deps{
+		Root: root,
+		TabUsageInWindow: func(tabID, model string, fromMs, toMs int64) *swarm.Usage {
+			if tabID != w.TabID || model != "provider/deepseek-v4.1-flash" {
+				t.Fatalf("unexpected lookup tabID=%s model=%s", tabID, model)
+			}
+			return &swarm.Usage{InputTokens: 6107423, OutputTokens: 70711, CacheReadTokens: 5864576, CostUsd: 0.7809}
+		},
+	})
+	got := reloaded.Get(sess.ID)
+	if got == nil || got.Usage == nil {
+		t.Fatal("expected reconciled session usage")
+	}
+	if got.Usage.CostUsd != 0.7809 || got.Workers[0].Usage.CostUsd != 0.7809 {
+		t.Fatalf("expected reconciled cost 0.7809, got session=%v worker=%v", got.Usage.CostUsd, got.Workers[0].Usage.CostUsd)
+	}
+	// 验证磁盘文件也已同步自愈
+	rawAfter, err := os.ReadFile(sessPath)
+	if err != nil {
+		t.Fatalf("ReadFile after: %v", err)
+	}
+	var diskAfter swarm.Session
+	if err := json.Unmarshal(rawAfter, &diskAfter); err != nil {
+		t.Fatalf("Unmarshal after: %v", err)
+	}
+	if diskAfter.Usage == nil || diskAfter.Usage.CostUsd != 0.7809 {
+		t.Fatalf("expected persisted session cost updated to 0.7809, got %+v", diskAfter.Usage)
+	}
+}

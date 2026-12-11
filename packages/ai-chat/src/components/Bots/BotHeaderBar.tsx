@@ -1,261 +1,121 @@
-import { Button, Checkbox, Input, Select, t } from '@nomi-ai/ui';
+import { Badge, Button, Icon, t } from '@nomi-ai/ui';
+import {
+  IconArrowLeft,
+  IconDeviceFloppy,
+  IconInfoSquareRounded,
+  IconPlayerPlay,
+} from '@tabler/icons-react';
 import React from 'react';
 
-import { confirmDialog } from '../ConfirmDialog';
-
+import { BotAvatar } from './BotAvatar';
+import type { BotTab } from './botDefaults';
 import styles from './Bots.module.css';
 import type { BotSpec } from './DagEditor/types';
 
-export type BotTab = 'dag' | 'runs' | 'ledger' | 'dlq';
+export type { BotTab };
 
 interface BotHeaderBarProps {
   draftBot: BotSpec;
   displayedEnabled: boolean;
+  dirty: boolean;
   botTab: BotTab;
-  settingsOpen: boolean;
+  detailsOpen: boolean;
   busy: boolean;
-  runsCount: number;
-  ledgerCount: number;
-  dlqCount: number;
-  onSelectTab: (tab: BotTab) => void;
-  onToggleSettings: () => void;
-  onUpdateDraft: (updater: (prev: BotSpec) => BotSpec) => void;
-  onToggleEnabled: (enabled: boolean) => void;
-  onDeleteBot: (botId: string) => Promise<void>;
+  onToggleDetails: () => void;
+  onBackToChat: () => void;
+  onSave: () => void;
+  onTestRun: () => void;
 }
+
+const SUBVIEW_TITLE_KEY: Record<Exclude<BotTab, 'chat'>, string> = {
+  dag: 'ui.bots.tab-dag',
+  runs: 'ui.bots.tab-runs',
+  ledger: 'ui.bots.tab-ledger',
+  dlq: 'ui.bots.tab-dlq',
+};
 
 export const BotHeaderBar: React.FC<BotHeaderBarProps> = ({
   draftBot,
   displayedEnabled,
+  dirty,
   botTab,
-  settingsOpen,
+  detailsOpen,
   busy,
-  runsCount,
-  ledgerCount,
-  dlqCount,
-  onSelectTab,
-  onToggleSettings,
-  onUpdateDraft,
-  onToggleEnabled,
-  onDeleteBot,
-}) => (
-  <>
-    <div className={styles.topbar}>
-      <div className={styles.tabs} role="tablist" aria-label={t('ui.bots.nav-title')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={botTab === 'dag'}
-          className={`${styles.tab} ${botTab === 'dag' ? styles.tabActive : ''}`}
-          onClick={() => onSelectTab('dag')}
-        >
-          {t('ui.bots.tab-dag')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={botTab === 'runs'}
-          className={`${styles.tab} ${botTab === 'runs' ? styles.tabActive : ''}`}
-          onClick={() => onSelectTab('runs')}
-        >
-          {t('ui.bots.tab-runs')} ({runsCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={botTab === 'ledger'}
-          className={`${styles.tab} ${botTab === 'ledger' ? styles.tabActive : ''}`}
-          onClick={() => onSelectTab('ledger')}
-        >
-          {t('ui.bots.tab-ledger')} ({ledgerCount})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={botTab === 'dlq'}
-          className={`${styles.tab} ${botTab === 'dlq' ? styles.tabActive : ''}`}
-          onClick={() => onSelectTab('dlq')}
-        >
-          {t('ui.bots.tab-dlq')} ({dlqCount})
-        </button>
-      </div>
+  onToggleDetails,
+  onBackToChat,
+  onSave,
+  onTestRun,
+}) => {
+  const isChat = botTab === 'chat';
 
-      <div className={styles.row}>
-        <Button size="sm" variant="secondary" onClick={onToggleSettings}>
-          {t('ui.bots.bot-settings')}
-        </Button>
-        <Select
-          size="sm"
-          aria-label={t('ui.bots.schedule-mode')}
-          value={draftBot.schedulePolicy.mode}
-          onChange={(e) =>
-            onUpdateDraft((prev) => ({
-              ...prev,
-              schedulePolicy: { ...prev.schedulePolicy, mode: e.target.value },
-            }))
-          }
-          options={[
-            { value: 'serial', label: t('ui.bots.schedule-mode-serial') },
-            { value: 'concurrent', label: t('ui.bots.schedule-mode-concurrent') },
-            { value: 'batch', label: t('ui.bots.schedule-mode-batch') },
-            { value: 'reactive', label: t('ui.bots.schedule-mode-reactive') },
-          ]}
-        />
-        <label className={styles.muted}>
-          <Checkbox
-            checked={displayedEnabled}
-            onChange={(e) => onToggleEnabled(e.target.checked)}
-          />{' '}
-          {t('ui.bots.bot-enabled')}
-        </label>
-        {draftBot.id && (
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              const targetId = draftBot.id;
-              const targetName = draftBot.name;
-              if (!targetId) return;
-              void (async () => {
-                if (
-                  !(await confirmDialog({
-                    message: t('ui.bots.confirm-delete-bot', targetName),
-                    danger: true,
-                  }))
-                ) {
-                  return;
-                }
-                await onDeleteBot(targetId);
-              })();
-            }}
-          >
-            {t('ui.bots.delete-action')}
-          </Button>
-        )}
-      </div>
-    </div>
-
-    {settingsOpen && (
-      <div className={styles.settingsBar}>
-        <Input
-          size="sm"
-          aria-label={t('ui.bots.bot-name')}
-          placeholder={t('ui.bots.bot-name')}
-          value={draftBot.name}
-          onChange={(e) => onUpdateDraft((prev) => ({ ...prev, name: e.target.value }))}
-        />
-        <Input
-          size="sm"
-          aria-label={t('ui.bots.bot-description')}
-          placeholder={t('ui.bots.bot-description')}
-          value={draftBot.description ?? ''}
-          onChange={(e) => onUpdateDraft((prev) => ({ ...prev, description: e.target.value }))}
-        />
-        {draftBot.schedulePolicy.mode === 'concurrent' && (
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.schedule-concurrency')}
-            type="number"
-            min={1}
-            max={16}
-            value={draftBot.schedulePolicy.maxConcurrency ?? 3}
-            onChange={(e) =>
-              onUpdateDraft((prev) => ({
-                ...prev,
-                schedulePolicy: {
-                  ...prev.schedulePolicy,
-                  maxConcurrency: Math.max(1, Math.min(16, Number(e.target.value) || 1)),
-                },
-              }))
-            }
-          />
-        )}
-        {draftBot.schedulePolicy.mode === 'batch' && (
+  return (
+    <header className={styles.chatTopbar} data-subview={!isChat || undefined}>
+      <div className={styles.chatTopLeft}>
+        {isChat ? (
           <>
-            <Input
+            <BotAvatar
+              seed={draftBot.id || draftBot.name}
+              icon={draftBot.icon}
               size="sm"
-              aria-label={t('ui.bots.schedule-batch-max')}
-              type="number"
-              min={1}
-              value={draftBot.schedulePolicy.batchMaxItems ?? 20}
-              onChange={(e) =>
-                onUpdateDraft((prev) => ({
-                  ...prev,
-                  schedulePolicy: {
-                    ...prev.schedulePolicy,
-                    batchMaxItems: Math.max(1, Number(e.target.value) || 1),
-                  },
-                }))
-              }
+              badge={displayedEnabled ? 'none' : 'disabled'}
             />
-            <Input
-              size="sm"
-              aria-label={t('ui.bots.schedule-batch-window')}
-              type="number"
-              min={100}
-              value={draftBot.schedulePolicy.batchWindowMs ?? 5000}
-              onChange={(e) =>
-                onUpdateDraft((prev) => ({
-                  ...prev,
-                  schedulePolicy: {
-                    ...prev.schedulePolicy,
-                    batchWindowMs: Math.max(100, Number(e.target.value) || 1000),
-                  },
-                }))
-              }
-            />
+            <span className={styles.chatHeaderTitle} title={draftBot.name}>
+              {draftBot.name}
+            </span>
+            {!displayedEnabled && <Badge tone="neutral">{t('ui.bots.filter-disabled')}</Badge>}
+            {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
+          </>
+        ) : (
+          <>
+            <Button size="sm" variant="ghost" onClick={onBackToChat} data-testid="bot-back-to-chat">
+              <Icon icon={IconArrowLeft} size={15} />
+              {t('ui.bots.back-to-bot-chat')}
+            </Button>
+            <span className={styles.chatHeaderSep} aria-hidden="true" />
+            <span className={styles.chatHeaderTitle}>{t(SUBVIEW_TITLE_KEY[botTab])}</span>
+            <span className={styles.chatHeaderSubName} title={draftBot.name}>
+              {draftBot.name}
+            </span>
+            {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
           </>
         )}
-        {draftBot.schedulePolicy.mode === 'reactive' && (
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.schedule-debounce')}
-            type="number"
-            min={0}
-            value={draftBot.schedulePolicy.debounceMs ?? 200}
-            onChange={(e) =>
-              onUpdateDraft((prev) => ({
-                ...prev,
-                schedulePolicy: {
-                  ...prev.schedulePolicy,
-                  debounceMs: Math.max(0, Number(e.target.value) || 0),
-                },
-              }))
-            }
-          />
-        )}
-        <Input
-          size="sm"
-          aria-label={t('ui.bots.budget-max-steps')}
-          type="number"
-          min={1}
-          value={draftBot.budget.maxStepsPerRun ?? 30}
-          onChange={(e) =>
-            onUpdateDraft((prev) => ({
-              ...prev,
-              budget: { ...prev.budget, maxStepsPerRun: Math.max(1, Number(e.target.value) || 1) },
-            }))
-          }
-        />
-        <Input
-          size="sm"
-          aria-label={t('ui.bots.budget-max-hops')}
-          type="number"
-          min={1}
-          value={draftBot.budget.maxHops ?? 5}
-          onChange={(e) =>
-            onUpdateDraft((prev) => ({
-              ...prev,
-              budget: { ...prev.budget, maxHops: Math.max(1, Number(e.target.value) || 1) },
-            }))
-          }
-        />
-        <span className={styles.muted}>
-          {t('ui.bots.triggers-config')}:{' '}
-          {draftBot.triggers.map((tr) => tr.kind).join(', ') || t('ui.bots.trigger-kind-manual')}
-        </span>
       </div>
-    )}
-  </>
-);
+
+      <div className={styles.chatTopRight}>
+        {botTab === 'dag' && (
+          <>
+            {draftBot.id && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={onTestRun}>
+                <Icon icon={IconPlayerPlay} size={14} />
+                {t('ui.bots.test-run')}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant={dirty ? 'primary' : 'secondary'}
+              disabled={busy}
+              onClick={onSave}
+            >
+              <Icon icon={IconDeviceFloppy} size={14} />
+              {t('ui.bots.save-bot')}
+            </Button>
+          </>
+        )}
+
+        <button
+          type="button"
+          className={styles.detailsToggleBtn}
+          aria-label={t('ui.bots.bot-settings')}
+          aria-expanded={detailsOpen}
+          data-active={detailsOpen || undefined}
+          data-testid="bot-details-toggle"
+          onClick={onToggleDetails}
+        >
+          <Icon icon={IconInfoSquareRounded} size={16} />
+          <span>{t('ui.bots.bot-settings')}</span>
+          {dirty && <span className={styles.detailsDirtyDot} aria-hidden="true" />}
+        </button>
+      </div>
+    </header>
+  );
+};

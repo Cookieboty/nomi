@@ -207,6 +207,14 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		Accounts:   accPort,
 		Gateway:    gatewayPort(gw),
 		Quality:    quality.CliSink{S: q},
+		CostOfTokens: func(model string, in, out, cacheRead, cacheWrite float64) (float64, bool) {
+			return usageCostTokens(model, usage.CostInput{
+				Input:      in,
+				Output:     out,
+				CacheRead:  cacheRead,
+				CacheWrite: cacheWrite,
+			})
+		},
 		Root:       filepath.Join(userData, "harness"), Logger: stdLogger{}, Home: home,
 		DefaultCwd: filepath.Join(docs, "nomi"), LegacyDefaultCwd: docs,
 		Ports:          harnessPorts{hp},

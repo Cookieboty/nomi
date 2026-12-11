@@ -1,4 +1,16 @@
-import { Button, Input, Textarea, t, useLocale } from '@nomi-ai/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  FormField,
+  Icon,
+  Input,
+  Modal,
+  Textarea,
+  t,
+  useLocale,
+} from '@nomi-ai/ui';
+import { IconPlus, IconSearch, IconTable } from '@tabler/icons-react';
 import React, { useMemo, useState } from 'react';
 
 import { confirmDialog } from '../ConfirmDialog';
@@ -18,6 +30,7 @@ export const LedgerPanel: React.FC<{
 }> = ({ botId, records, onUpsert, onDelete }) => {
   useLocale();
   const [filter, setFilter] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
   const [entityKey, setEntityKey] = useState('');
   const [status, setStatus] = useState('open');
   const [title, setTitle] = useState('');
@@ -78,6 +91,7 @@ export const LedgerPanel: React.FC<{
       setTitle('');
       setDataJson('');
       setTagsText('');
+      setModalOpen(false);
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : String(err));
     } finally {
@@ -96,64 +110,39 @@ export const LedgerPanel: React.FC<{
         </div>
       )}
 
-      <form className={styles.card} onSubmit={(e) => void submit(e)}>
-        <div className={styles.row}>
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.ledger-key')}
-            placeholder={t('ui.bots.ledger-key')}
-            value={entityKey}
-            onChange={(e) => setEntityKey(e.target.value)}
-          />
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.ledger-status')}
-            placeholder={t('ui.bots.ledger-status')}
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          />
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.ledger-title')}
-            placeholder={t('ui.bots.ledger-title')}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.ledger-tags')}
-            placeholder={t('ui.bots.ledger-tags')}
-            value={tagsText}
-            onChange={(e) => setTagsText(e.target.value)}
-          />
-          <Button type="submit" size="sm" variant="primary" disabled={busy}>
-            {t('ui.bots.ledger-upsert')}
-          </Button>
-        </div>
-        <Textarea
-          aria-label={t('ui.bots.ledger-data-json')}
-          className={styles.monoArea}
-          placeholder={t('ui.bots.ledger-data-json')}
-          value={dataJson}
-          onChange={(e) => setDataJson(e.target.value)}
-        />
-      </form>
-
       <div className={styles.card}>
         <div className={styles.rowBetween}>
           <strong>{t('ui.bots.tab-ledger')}</strong>
-          <Input
-            size="sm"
-            aria-label={t('ui.bots.ledger-search')}
-            type="search"
-            placeholder={t('ui.bots.ledger-search')}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div className={styles.row}>
+            <div className={styles.search}>
+              <Icon icon={IconSearch} size={14} />
+              <input
+                type="search"
+                className={styles.searchInput}
+                aria-label={t('ui.bots.ledger-search')}
+                placeholder={t('ui.bots.ledger-search')}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </div>
+            <Button size="sm" variant="primary" onClick={() => setModalOpen(true)}>
+              <Icon icon={IconPlus} size={14} />
+              {t('ui.bots.ledger-add-btn')}
+            </Button>
+          </div>
         </div>
 
         {visible.length === 0 ? (
-          <div className={styles.muted}>{t('ui.bots.empty-ledger')}</div>
+          <EmptyState
+            icon={IconTable}
+            title={t('ui.bots.empty-ledger')}
+            action={
+              <Button size="sm" variant="primary" onClick={() => setModalOpen(true)}>
+                <Icon icon={IconPlus} size={14} />
+                {t('ui.bots.ledger-add-btn')}
+              </Button>
+            }
+          />
         ) : (
           <table className={styles.table}>
             <thead>
@@ -168,8 +157,12 @@ export const LedgerPanel: React.FC<{
             <tbody>
               {visible.map((rec) => (
                 <tr key={rec.entityKey}>
-                  <td>{rec.entityKey}</td>
-                  <td>{rec.status}</td>
+                  <td>
+                    <code>{rec.entityKey}</code>
+                  </td>
+                  <td>
+                    <Badge tone="neutral">{rec.status}</Badge>
+                  </td>
                   <td>{rec.title}</td>
                   <td>v{rec.version ?? 1}</td>
                   <td>
@@ -206,6 +199,68 @@ export const LedgerPanel: React.FC<{
           </table>
         )}
       </div>
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={t('ui.bots.ledger-modal-title')}
+      >
+        <form className={styles.modalStack} onSubmit={(e) => void submit(e)}>
+          <FormField label={t('ui.bots.ledger-key')}>
+            <Input
+              size="sm"
+              placeholder={t('ui.bots.ledger-key')}
+              value={entityKey}
+              onChange={(e) => setEntityKey(e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('ui.bots.ledger-status')}>
+            <Input
+              size="sm"
+              placeholder={t('ui.bots.ledger-status')}
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('ui.bots.ledger-title')}>
+            <Input
+              size="sm"
+              placeholder={t('ui.bots.ledger-title')}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('ui.bots.ledger-tags')}>
+            <Input
+              size="sm"
+              placeholder={t('ui.bots.ledger-tags')}
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+            />
+          </FormField>
+          <FormField label={t('ui.bots.ledger-data-json')}>
+            <Textarea
+              className={styles.monoArea}
+              placeholder={t('ui.bots.ledger-data-json')}
+              value={dataJson}
+              onChange={(e) => setDataJson(e.target.value)}
+            />
+          </FormField>
+          <div className={styles.modalActions}>
+            <Button size="sm" variant="secondary" onClick={() => setModalOpen(false)}>
+              {t('ui.foundation.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={busy || !entityKey.trim() || !title.trim()}
+            >
+              {t('ui.bots.ledger-upsert')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 };

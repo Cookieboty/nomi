@@ -91,7 +91,7 @@ export function useMainPages(
   const tasks = useTasksHost(true, onOpenSchedule, paneActions, tasksControl);
   // Agent 看板：导航栏一项 + 标题栏负载指示（docs/development/agent-board.md）
   const fleet = useFleetHost(true, tasks.summary, fleetControl);
-  // 持久 Bot 工作台（仅经侧栏快捷卡 quickNav.onOpenBots 进入，不放在 topNav 菜单避免双入口）
+  // 持久 Bot 工作台（侧栏原生折叠分组直达对话，控制入口收拢进个人中心菜单 topNav）
   const bots = useBotsHost(true, botsControl);
   // 插件一级主视图（docs/design/plugin-system.md §4.2 workbench.page）
   const plugins = usePluginPagesHost(true, pluginsControl);
@@ -104,17 +104,19 @@ export function useMainPages(
   const tasksNav = tasks.nav;
   const assetNav = assets.nav;
   const fleetNav = fleet.nav;
+  const botsNav = bots.nav;
   const pluginNav = plugins.nav;
   const topNav = useMemo(() => {
-    return assetNav || tasksNav || fleetNav || pluginNav ? (
+    return assetNav || tasksNav || fleetNav || botsNav || pluginNav ? (
       <div className="side-top-nav" onClickCapture={onNavigate}>
         {tasksNav}
         {fleetNav}
+        {botsNav}
         {assetNav}
         {pluginNav}
       </div>
     ) : null;
-  }, [tasksNav, assetNav, fleetNav, pluginNav, onNavigate]);
+  }, [tasksNav, fleetNav, botsNav, assetNav, pluginNav, onNavigate]);
 
   const pages = (
     <>
@@ -132,10 +134,10 @@ export function useMainPages(
   const openFleet = useCallback(() => {
     fleetShow();
   }, [fleetShow]);
-  const botsShow = bots.show;
+  const botsOpenHub = bots.openHub;
   const openBots = useCallback(() => {
-    botsShow();
-  }, [botsShow]);
+    botsOpenHub();
+  }, [botsOpenHub]);
   const quickNav = useMemo(
     () => ({
       openPage,
@@ -144,9 +146,13 @@ export function useMainPages(
       agentsNeedsYou: fleetSummary.needsYou,
       agentsRunning: fleetSummary.running,
       botsInboxCount: bots.inboxCount,
+      botsList: bots.sidebarBots,
+      activeBotId: bots.activeBotId,
       onOpenTasks: tasksSummary.show,
       onOpenFleet: openFleet,
       onOpenBots: openBots,
+      onOpenBotChat: bots.openBotChat,
+      onQuickCreateBot: bots.quickCreateBot,
     }),
     [
       openPage,
@@ -156,6 +162,10 @@ export function useMainPages(
       fleetSummary.needsYou,
       fleetSummary.running,
       bots.inboxCount,
+      bots.sidebarBots,
+      bots.activeBotId,
+      bots.openBotChat,
+      bots.quickCreateBot,
       openFleet,
       openBots,
     ],

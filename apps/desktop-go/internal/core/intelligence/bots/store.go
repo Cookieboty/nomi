@@ -224,6 +224,11 @@ func initStoreSchema(db *sql.DB) error {
 			consumed_at INTEGER
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_trigger_inbox_status ON bot_trigger_inbox(status, created_at ASC)`,
+		`CREATE TABLE IF NOT EXISTS bot_trigger_deliveries (
+   inbox_id TEXT NOT NULL,
+   bot_id TEXT NOT NULL,
+   PRIMARY KEY (inbox_id, bot_id)
+  )`,
 		`CREATE TABLE IF NOT EXISTS bot_trigger_state (
 			key TEXT PRIMARY KEY,
 			last_fire_at INTEGER NOT NULL DEFAULT 0,

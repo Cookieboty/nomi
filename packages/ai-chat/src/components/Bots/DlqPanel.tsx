@@ -1,4 +1,5 @@
-import { Badge, Button, Textarea, t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, EmptyState, Icon, Textarea, t, useLocale } from '@nomi-ai/ui';
+import { IconArchive, IconInbox, IconRefresh } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -20,9 +21,11 @@ export const DlqPanel: React.FC<{
 
   if (items.length === 0) {
     return (
-      <div className={styles.card}>
-        <span className={styles.muted}>{t('ui.bots.empty-dlq')}</span>
-      </div>
+      <EmptyState
+        icon={IconInbox}
+        title={t('ui.bots.empty-dlq')}
+        description={t('ui.bots.dlq-empty-desc')}
+      />
     );
   }
 
@@ -46,7 +49,7 @@ export const DlqPanel: React.FC<{
               <strong>
                 {item.failedNodeId || item.runId} — {item.errorMessage}
               </strong>
-              <Badge tone="neutral">{t('ui.bots.dlq-retries', item.retryCount)}</Badge>
+              <Badge tone="danger">{t('ui.bots.dlq-retries', item.retryCount)}</Badge>
             </div>
 
             <div className={styles.muted}>
@@ -95,6 +98,7 @@ export const DlqPanel: React.FC<{
                   }
                 }}
               >
+                <Icon icon={IconRefresh} size={14} />
                 {t('ui.bots.dlq-replay')}
               </Button>
               <Button
@@ -113,6 +117,7 @@ export const DlqPanel: React.FC<{
                   }
                 }}
               >
+                <Icon icon={IconArchive} size={14} />
                 {t('ui.bots.dlq-dismiss')}
               </Button>
             </div>

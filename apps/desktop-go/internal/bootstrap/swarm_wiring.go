@@ -20,6 +20,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/shadowgit"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/swarm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/codinghandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer/mcpserve"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
@@ -99,7 +100,39 @@ func (a swarmHarnessAdapter) ListTabs() *util.Obj { return a.o.ListTabs() }
 func (a swarmHarnessAdapter) RecentCwds() []string { return a.o.RecentCwds() }
 
 func (a swarmHarnessAdapter) LastTabUsage(id string) *swarm.Usage {
-	u := a.o.TabTotalUsage(id)
+	return resolveSwarmTabUsage(a.o, id, "", 0, 0)
+}
+
+func resolveSwarmTabUsage(o *harness.Orchestrator, tabID, model string, fromMs, toMs int64) *swarm.Usage {
+	if tabID == "" {
+		return nil
+	}
+	if q := qualityRef.Load(); q != nil {
+		if gw := q.TabGatewayUsage(tabID, float64(fromMs), float64(toMs)); gw != nil && gw.Calls > 0 {
+			cost := gw.CostUsd
+			if cost == 0 && model != "" {
+				if c, ok := usageCostTokens(model, usage.CostInput{
+					Input:      gw.InputTokens,
+					Output:     gw.OutputTokens,
+					CacheRead:  gw.CacheReadTokens,
+					CacheWrite: gw.CacheWriteTokens,
+				}); ok {
+					cost = c
+				}
+			}
+			return &swarm.Usage{
+				InputTokens:      gw.InputTokens,
+				OutputTokens:     gw.OutputTokens,
+				CacheReadTokens:  gw.CacheReadTokens,
+				CacheWriteTokens: gw.CacheWriteTokens,
+				CostUsd:          cost,
+			}
+		}
+	}
+	if o == nil {
+		return nil
+	}
+	u := o.TabTotalUsage(tabID)
 	if u == nil {
 		return nil
 	}
@@ -118,6 +151,32 @@ func (a swarmHarnessAdapter) LastTabUsage(id string) *swarm.Usage {
 	}
 	if v, ok := u.Get("costUsd").(float64); ok {
 		out.CostUsd = v
+	}
+	m := strings.TrimSpace(model)
+	if m == "" {
+		msgs := o.TabMessages(tabID)
+		for i := len(msgs) - 1; i >= 0; i-- {
+			msg := msgs[i]
+			if msg == nil || msg.Get("role") != "assistant" {
+				continue
+			}
+			if mm, _ := msg.Get("model").(string); strings.TrimSpace(mm) != "" {
+				m = strings.TrimSpace(mm)
+				break
+			}
+		}
+	}
+	if m != "" {
+		if c, ok := usageCostTokens(m, usage.CostInput{
+			Input:      out.InputTokens,
+			Output:     out.OutputTokens,
+			CacheRead:  out.CacheReadTokens,
+			CacheWrite: out.CacheWriteTokens,
+		}); ok {
+			out.CostUsd = c
+		} else if strings.HasPrefix(m, "provider/") || strings.HasPrefix(m, "proxy/") || !strings.HasPrefix(usage.NormalizeModel(m), "claude-") {
+			out.CostUsd = 0
+		}
 	}
 	return out
 }
@@ -326,6 +385,9 @@ func wireSwarm(
 		RouteRunner:         routeFn,
 		ListConversations:   listConvsFn,
 		ConsultConversation: consultConvFn,
+		TabUsageInWindow: func(tabID, model string, fromMs, toMs int64) *swarm.Usage {
+			return resolveSwarmTabUsage(harnessOrch, tabID, model, fromMs, toMs)
+		},
 		DefaultCwd: func() string {
 			if harnessOrch != nil {
 				return harnessOrch.EnsureDefaultDir("")

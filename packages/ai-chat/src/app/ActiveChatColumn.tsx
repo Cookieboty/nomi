@@ -257,6 +257,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
           onClose={() => setBoardOpen(false)}
           availablePeers={peerChoices}
           notifications={notifications}
+          containerRef={chatColumnRef}
           onToast={setToast}
         />
       )}

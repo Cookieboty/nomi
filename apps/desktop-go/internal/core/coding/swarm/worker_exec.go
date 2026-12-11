@@ -521,6 +521,8 @@ func (s *Service) OnTabFinished(tabID string, ok bool, text, errText string) {
 	if cwd == "" {
 		cwd = sess.Workers[idx].SourceCwd
 	}
+	createdAt := sess.CreatedAt
+	workerModel := sess.Workers[idx].Model
 	s.mu.Unlock()
 
 	var changed []string
@@ -534,7 +536,10 @@ func (s *Service) OnTabFinished(tabID string, ok bool, text, errText string) {
 		}
 	}
 	var tabUsage *Usage
-	if s.d.Harness != nil {
+	if s.d.TabUsageInWindow != nil && createdAt > 0 {
+		tabUsage = s.d.TabUsageInWindow(tabID, workerModel, createdAt-60_000, s.nowMs()+60_000)
+	}
+	if tabUsage == nil && s.d.Harness != nil {
 		tabUsage = s.d.Harness.LastTabUsage(tabID)
 	}
 

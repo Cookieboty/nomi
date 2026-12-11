@@ -1,0 +1,96 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  width: fit-content;
+  max-width: 100%;
+  height: var(--cd-control-h-sm);
+  padding: 0 var(--cd-space-2);
+  border: 1px solid var(--cd-panel-border);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-panel-surface-raised);
+  color: var(--cd-color-text);
+  font: inherit;
+  font-size: var(--cd-font-size-xs);
+  cursor: pointer;
+  transition:
+    background var(--cd-duration-fast) var(--cd-ease),
+    border-color var(--cd-duration-fast) var(--cd-ease);
+}
+
+.chip:hover {
+  background: var(--cd-color-hover);
+  border-color: var(--cd-color-border-strong);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: 1px;
+}
+
+.chipLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + var(--cd-space-2));
+  left: 0;
+  z-index: var(--cd-z-modal-top);
+  width: min(440px, 88vw);
+  padding: var(--cd-space-3);
+  border-radius: var(--cd-radius-lg);
+  border: 1px solid var(--cd-panel-border);
+  background: var(--cd-modal-bg);
+  box-shadow: var(--cd-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-3);
+}
+
+.popHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-bold);
+}
+
+.emptyNotice {
+  padding: var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-color-surface-sunken);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+}
+
+.cliCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3);
+  border: 1px solid var(--cd-panel-border);
+  border-radius: var(--cd-radius-md);
+  background: var(--cd-panel-surface-raised);
+}
+
+.cliInfo {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  min-width: 0;
+  font-size: var(--cd-font-size-xs);
+}

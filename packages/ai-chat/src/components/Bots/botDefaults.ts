@@ -1,0 +1,287 @@
+import { t } from '@nomi-ai/ui';
+
+import type { BotRuntimeModelValue } from './BotRuntimeModelPicker';
+import type { BotRun, BotRunDetail, BotSpec, PlaybookDAG, TriggerSpec } from './DagEditor/types';
+
+export const EXTERNAL_TRIGGER_KINDS = new Set(['webhook', 'github', 'email']);
+
+export function findUnboundExternalTriggers(triggers: readonly TriggerSpec[]): TriggerSpec[] {
+  return triggers.filter((tr) => {
+    if (!tr.enabled || !EXTERNAL_TRIGGER_KINDS.has(tr.kind)) return false;
+    const cid = tr.config?.connectorId;
+    return typeof cid !== 'string' || !cid.trim();
+  });
+}
+
+export type BotTab = 'chat' | 'dag' | 'runs' | 'ledger' | 'dlq';
+
+export interface SidebarBotItem {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  enabled: boolean;
+  preview?: string;
+  pendingCount: number;
+}
+
+export type BotsRouteTarget =
+  | { mode: 'hub'; nonce: number }
+  | { mode: 'create'; nonce: number }
+  | { mode: 'studio'; botId: string; tab: BotTab; nonce: number };
+
+export const BOT_PREVIEW_EVENT = 'nomi:bot-preview-updated';
+const PREVIEW_STORAGE_KEY = 'nomi.bots.preview.v1';
+
+const memoryPreviews = new Map<string, string>();
+
+export interface NewBotDraftOptions {
+  name: string;
+  icon?: string;
+  roleText?: string;
+  model?: string;
+  runtime?: BotRuntimeModelValue;
+  triggerKind?: string;
+  projectId?: string;
+  connectorIds?: string[];
+}
+
+export function extractRoleSummary(roleText?: string): string | undefined {
+  if (!roleText) return undefined;
+  const firstLine = roleText
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .find(Boolean);
+  if (!firstLine) return undefined;
+  return firstLine.length > 120 ? `${firstLine.slice(0, 120)}...` : firstLine;
+}
+
+export function createStarterDag(opts?: {
+  triggerKind?: string;
+  roleText?: string;
+  model?: string;
+  runtime?: BotRuntimeModelValue;
+}): PlaybookDAG {
+  const triggerKind = opts?.triggerKind || 'manual';
+  const roleText = opts?.roleText?.trim() ?? '';
+  const model = opts?.model?.trim() ?? '';
+  const rt = opts?.runtime;
+
+  const replyNode =
+    rt && rt.kind === 'cli'
+      ? {
+          id: 'n_reply',
+          type: 'agent',
+          label: String(t('ui.bots.starter-reply-label')),
+          position: { x: 380, y: 140 },
+          config: {
+            agentId: rt.cli,
+            source: rt.source,
+            ...(rt.accountId ? { accountId: rt.accountId } : {}),
+            ...(rt.model ? { model: rt.model } : {}),
+            ...(rt.reasoningEffort ? { reasoningEffort: rt.reasoningEffort } : {}),
+            brief: roleText
+              ? `${roleText}\n\n{{ trigger.payload.message }}`
+              : '{{ trigger.payload.message }}',
+            worktree: false,
+          },
+        }
+      : {
+          id: 'n_reply',
+          type: 'llm',
+          label: String(t('ui.bots.starter-reply-label')),
+          position: { x: 380, y: 140 },
+          config: {
+            prompt: String(t('ui.bots.starter-reply-prompt')),
+            ...(roleText ? { system: roleText } : {}),
+            ...(rt?.kind === 'nomi' && rt.modelRef
+              ? { model: rt.modelRef }
+              : model
+                ? { model }
+                : {}),
+          },
+        };
+
+  return {
+    schemaVersion: 1,
+    nodes: [
+      {
+        id: 'n_trigger',
+        type: 'trigger',
+        label: String(t('ui.bots.node-trigger')),
+        position: { x: 80, y: 140 },
+        config: { kind: triggerKind },
+      },
+      replyNode,
+    ],
+    edges: [
+      {
+        id: 'e_starter_1',
+        source: 'n_trigger',
+        target: 'n_reply',
+      },
+    ],
+  };
+}
+
+export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
+  const triggerKind = opts.triggerKind || 'manual';
+  const roleText = opts.roleText?.trim() ?? '';
+  const description = extractRoleSummary(roleText);
+  const connections = (opts.connectorIds ?? [])
+    .filter(Boolean)
+    .map((connectionId) => ({ connectionId, capabilities: ['read'], resources: ['*'] }));
+  const allowedCustomAgents = opts.runtime?.kind === 'cli' ? [opts.runtime.cli] : undefined;
+
+  return {
+    name: opts.name.trim(),
+    ...(description ? { description } : {}),
+    ...(opts.icon ? { icon: opts.icon } : {}),
+    enabled: true,
+    triggers: [{ id: 'tr1', kind: triggerKind, enabled: true }],
+    schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+    playbook: createStarterDag({
+      triggerKind,
+      roleText,
+      model: opts.model,
+      runtime: opts.runtime,
+    }),
+    capabilities: {
+      ...(opts.projectId ? { projectId: opts.projectId } : {}),
+      ...(allowedCustomAgents ? { allowedCustomAgents } : {}),
+      ...(connections.length > 0 ? { connections } : {}),
+    },
+    budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+  };
+}
+
+export function createStarterBotInput(index: number): BotSpec {
+  return buildNewBotSpec({
+    name: String(t('ui.bots.default-bot-name', index)),
+  });
+}
+
+export function extractTriggerMessage(payload: unknown): string {
+  if (typeof payload === 'string') return payload.trim();
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return '';
+  const obj = payload as Record<string, unknown>;
+  for (const key of ['message', 'text', 'prompt', 'query', 'content']) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+  }
+  const keys = Object.keys(obj);
+  if (keys.length === 0) return '';
+  try {
+    return JSON.stringify(obj);
+  } catch {
+    return '';
+  }
+}
+
+function looksLikeRawJson(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return false;
+  if (trimmed.endsWith('}') || trimmed.endsWith(']')) {
+    try {
+      JSON.parse(trimmed);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return /^\{\s*"[a-zA-Z0-9_]+"/.test(trimmed);
+}
+
+function isRawTriggerOutput(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const rec = value as Record<string, unknown>;
+  return (
+    'kind' in rec && 'payload' in rec && !('output' in rec) && !('text' in rec) && !('reply' in rec)
+  );
+}
+
+function stringifyOutput(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const rec = value as Record<string, unknown>;
+    for (const k of ['output', 'text', 'message', 'summary', 'content', 'reply']) {
+      if (typeof rec[k] === 'string' && String(rec[k]).trim()) {
+        return String(rec[k]).trim();
+      }
+    }
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
+}
+
+export function extractRunReplyText(run: BotRun, detail?: BotRunDetail | null): string {
+  if (detail && detail.checkpoints.length > 0) {
+    const completed = [...detail.checkpoints]
+      .reverse()
+      .find(
+        (cp) =>
+          cp.status === 'completed' &&
+          cp.output !== undefined &&
+          cp.nodeId !== 'n_trigger' &&
+          !isRawTriggerOutput(cp.output),
+      );
+    if (completed) {
+      const text = stringifyOutput(completed.output);
+      if (text) return text;
+    }
+    const failed = detail.checkpoints.find((cp) => cp.error);
+    if (failed?.error) return failed.error;
+  }
+  if (run.error) return run.error;
+  return '';
+}
+
+export function extractRunPreviewText(run: BotRun, detail?: BotRunDetail | null): string {
+  const reply = extractRunReplyText(run, detail).replace(/\s+/g, ' ').trim();
+  if (reply && !looksLikeRawJson(reply)) return reply;
+  const prompt = extractTriggerMessage(run.triggerPayload).replace(/\s+/g, ' ').trim();
+  if (prompt && !looksLikeRawJson(prompt)) return prompt;
+  return '';
+}
+
+export function readBotPreview(botId: string): string {
+  if (!botId) return '';
+  const cached = memoryPreviews.get(botId);
+  if (cached !== undefined) return looksLikeRawJson(cached) ? '' : cached;
+  try {
+    const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
+    if (!raw) return '';
+    const map = JSON.parse(raw) as Record<string, string>;
+    const val = typeof map[botId] === 'string' ? map[botId] : '';
+    if (looksLikeRawJson(val)) return '';
+    if (val) memoryPreviews.set(botId, val);
+    return val;
+  } catch {
+    return '';
+  }
+}
+
+export function writeBotPreview(botId: string, preview: string): void {
+  const trimmed = preview.replace(/\s+/g, ' ').trim().slice(0, 140);
+  if (!botId || !trimmed || looksLikeRawJson(trimmed)) return;
+  if (memoryPreviews.get(botId) === trimmed) return;
+  memoryPreviews.set(botId, trimmed);
+  try {
+    const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[botId] = trimmed;
+    localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore storage error */
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(BOT_PREVIEW_EVENT, { detail: { botId, preview: trimmed } }),
+    );
+  }
+}

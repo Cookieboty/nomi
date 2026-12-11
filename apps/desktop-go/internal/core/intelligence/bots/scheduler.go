@@ -30,14 +30,12 @@ type SchedulerDeps struct {
 type batchState struct {
 	events []TriggerEvent
 	timer  *time.Timer
-	gen    uint64
 }
 
 type reactiveState struct {
-	latest  TriggerEvent
-	timer   *time.Timer
-	gen     uint64
-	firstAt int64
+	reactiveBuffer
+	timer *time.Timer
+	gen   uint64
 }
 
 // Scheduler coordinates Meso-level execution per Bot (serial, concurrent, batch, reactive),
@@ -112,8 +110,10 @@ func (s *Scheduler) Start(ctx context.Context) {
 	s.mu.Unlock()
 
 	_, _ = s.d.Store.PruneHistory(defaultRetentionMaxAgeMs, defaultRetentionMaxRuns)
+	pending := s.recoverRuns()
+	s.RecoverBufferedTriggers()
 	go s.scheduleLoop(loopCtx)
-	go s.inboxLoop(loopCtx)
+	go s.inboxLoop(loopCtx, pending)
 }
 
 func (s *Scheduler) scheduleLoop(ctx context.Context) {
@@ -220,6 +220,10 @@ func (s *Scheduler) activeCtx() context.Context {
 
 // Enqueue admits a TriggerEvent according to the Bot's SchedulePolicy.
 func (s *Scheduler) Enqueue(ev TriggerEvent) (*BotRun, error) {
+	return s.enqueue(ev, triggerAdmission{})
+}
+
+func (s *Scheduler) enqueue(ev TriggerEvent, source triggerAdmission) (*BotRun, error) {
 	bot, err := s.d.Store.GetBot(ev.BotID)
 	if err != nil {
 		return nil, err
@@ -245,29 +249,25 @@ func (s *Scheduler) Enqueue(ev TriggerEvent) (*BotRun, error) {
 
 	switch bot.SchedulePolicy.Mode {
 	case ScheduleBatch:
-		return s.enqueueBatchLocked(bot, ev)
+		return s.enqueueBatchLocked(bot, ev, source)
 	case ScheduleReactive:
-		return s.enqueueReactiveLocked(bot, ev)
+		return s.enqueueReactiveLocked(bot, ev, source)
 	case ScheduleConcurrent:
-		return s.enqueueConcurrentLocked(bot, ev)
+		return s.enqueueConcurrentLocked(bot, ev, source)
 	default:
-		return s.enqueueSerialLocked(bot, ev)
+		return s.enqueueSerialLocked(bot, ev, source)
 	}
 }
 
-func (s *Scheduler) newRunFromEvent(bot BotSpec, ev TriggerEvent) (BotRun, error) {
-	return s.newRunWithID(uuid.NewString(), bot, ev)
-}
-
-func (s *Scheduler) newRunWithID(runID string, bot BotSpec, ev TriggerEvent) (BotRun, error) {
+func newQueuedRun(bot BotSpec, ev TriggerEvent) BotRun {
 	normPayload, _ := normalizeJSONValue(ev.Payload).(map[string]any)
 	snap := &PlaybookSnapshot{
 		Playbook:     bot.Playbook,
 		Capabilities: bot.Capabilities,
 		Budget:       bot.Budget,
 	}
-	run := BotRun{
-		ID:                  runID,
+	return BotRun{
+		ID:                  uuid.NewString(),
 		BotID:               bot.ID,
 		Status:              RunQueued,
 		TriggerKind:         ev.TriggerKind,
@@ -278,7 +278,6 @@ func (s *Scheduler) newRunWithID(runID string, bot BotSpec, ev TriggerEvent) (Bo
 		TaintedFromExternal: ev.TaintedFromExternal || isExternalTrigger(ev.TriggerKind),
 		PlaybookSnapshot:    snap,
 	}
-	return s.d.Store.CreateRun(run)
 }
 
 func isExternalTrigger(kind string) bool {
@@ -290,18 +289,14 @@ func isExternalTrigger(kind string) bool {
 	}
 }
 
-func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
-	s.mu.Unlock()
-	run, err := s.newRunFromEvent(bot, ev)
-	if err != nil {
+func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent, source triggerAdmission) (*BotRun, error) {
+	run := newQueuedRun(bot, ev)
+	admitted, err := s.d.Store.admitTrigger(source, bot.ID, &run, "", "")
+	if err != nil || !admitted {
+		s.mu.Unlock()
 		return nil, err
 	}
 
-	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
-		return &run, ErrShutdown
-	}
 	s.serialQueue[bot.ID] = append(s.serialQueue[bot.ID], run)
 	shouldPump := !s.serialBusy[bot.ID]
 	if shouldPump {
@@ -391,46 +386,37 @@ func (s *Scheduler) isShutdownInterrupted(ctx context.Context, runID string) boo
 	return errors.Is(context.Cause(ctx), ErrShutdown) && !s.isRunCancelled(runID)
 }
 
-func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
-	runID := uuid.NewString()
+func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent, source triggerAdmission) (*BotRun, error) {
 	var dedupeKey string
 	if expr := strings.TrimSpace(bot.SchedulePolicy.DedupeKeyExpr); expr != "" {
 		env := map[string]any{"trigger": map[string]any{"kind": ev.TriggerKind, "payload": normalizeJSONValue(ev.Payload)}}
 		if val, ok := ResolvePath(expr, env); ok && val != nil {
 			dedupeKey = fmt.Sprint(val)
 		}
-		if dedupeKey != "" {
-			if existing, exists := s.activeKeys[bot.ID][dedupeKey]; exists {
-				s.mu.Unlock()
-				return &existing, nil
+		if existing, exists := s.activeKeys[bot.ID][dedupeKey]; exists {
+			_, err := s.d.Store.admitTrigger(source, bot.ID, nil, "", "")
+			s.mu.Unlock()
+			if err != nil {
+				return nil, err
 			}
-			if s.activeKeys[bot.ID] == nil {
-				s.activeKeys[bot.ID] = map[string]BotRun{}
-			}
-			s.activeKeys[bot.ID][dedupeKey] = BotRun{ID: runID, BotID: bot.ID, Status: RunQueued}
+			return &existing, nil
 		}
 	}
 
-	sem := s.concSlotForLocked(bot)
-	s.mu.Unlock()
-
-	run, err := s.newRunWithID(runID, bot, ev)
-	if err != nil {
-		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
+	run := newQueuedRun(bot, ev)
+	admitted, err := s.d.Store.admitTrigger(source, bot.ID, &run, "", "")
+	if err != nil || !admitted {
+		s.mu.Unlock()
 		return nil, err
 	}
-
-	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
-		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
-		return &run, ErrShutdown
-	}
+	sem := s.concSlotForLocked(bot)
 	waitCtx, waitCancel, ok := s.registerWaitCancelLocked(run.ID, s.ctx)
 	if !ok {
 		s.mu.Unlock()
-		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
 		return &run, nil
+	}
+	if dedupeKey != "" && s.activeKeys[bot.ID] == nil {
+		s.activeKeys[bot.ID] = map[string]BotRun{}
 	}
 	if dedupeKey != "" {
 		s.activeKeys[bot.ID][dedupeKey] = run
@@ -490,104 +476,91 @@ func (s *Scheduler) releaseDedupeKey(botID, dedupeKey, runID string) {
 	s.mu.Unlock()
 }
 
-func (s *Scheduler) persistBatchBuffer(botID string, events []TriggerEvent) {
-	if len(events) == 0 {
-		_ = s.d.Store.SaveTriggerBuffer("batch:"+botID, "")
-		return
-	}
-	if b, err := json.Marshal(events); err == nil {
-		_ = s.d.Store.SaveTriggerBuffer("batch:"+botID, string(b))
-	}
-}
-
-func (s *Scheduler) persistReactiveBuffer(botID string, st *reactiveState) {
-	if st == nil {
-		_ = s.d.Store.SaveTriggerBuffer("reactive:"+botID, "")
-		return
-	}
-	if b, err := json.Marshal(struct {
-		Latest  TriggerEvent `json:"latest"`
-		FirstAt int64        `json:"firstAt"`
-	}{Latest: st.latest, FirstAt: st.firstAt}); err == nil {
-		_ = s.d.Store.SaveTriggerBuffer("reactive:"+botID, string(b))
-	}
-}
-
-func (s *Scheduler) enqueueBatchLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
+func (s *Scheduler) enqueueBatchLocked(bot BotSpec, ev TriggerEvent, source triggerAdmission) (*BotRun, error) {
 	st := s.batches[bot.ID]
 	if st == nil {
 		st = &batchState{}
-		s.batches[bot.ID] = st
 	}
-	st.events = append(st.events, ev)
-	maxItems := bot.SchedulePolicy.BatchMaxItems
-	if maxItems <= 0 {
-		maxItems = 20
-	}
-	if len(st.events) >= maxItems {
+	events := append(st.events, ev)
+	if len(events) >= bot.SchedulePolicy.BatchMaxItems {
+		run := batchRun(bot, events)
+		admitted, err := s.d.Store.admitTrigger(source, bot.ID, &run, "batch:"+bot.ID, "")
+		if err != nil || !admitted {
+			s.mu.Unlock()
+			return nil, err
+		}
 		if st.timer != nil {
 			st.timer.Stop()
-			st.timer = nil
 		}
-		st.gen++
-		events := st.events
-		st.events = nil
+		delete(s.batches, bot.ID)
 		s.mu.Unlock()
-		s.persistBatchBuffer(bot.ID, nil)
-		return s.dispatchBatch(bot, events)
+		s.dispatchBufferedRun(bot, run)
+		return &run, nil
 	}
-	snapshot := append([]TriggerEvent(nil), st.events...)
+	data, err := json.Marshal(events)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	if admitted, err := s.d.Store.admitTrigger(source, bot.ID, nil, "batch:"+bot.ID, string(data)); err != nil || !admitted {
+		s.mu.Unlock()
+		return nil, err
+	}
+	st.events = events
+	s.batches[bot.ID] = st
 	if st.timer == nil {
-		st.gen++
-		gen := st.gen
-		winMs := bot.SchedulePolicy.BatchWindowMs
-		if winMs <= 0 {
-			winMs = 5000
+		windowMs := bot.SchedulePolicy.BatchWindowMs
+		if windowMs <= 0 {
+			windowMs = 5000
 		}
-		st.timer = time.AfterFunc(time.Duration(winMs)*time.Millisecond, func() {
-			s.flushBatch(bot.ID, gen)
+		st.timer = time.AfterFunc(time.Duration(windowMs)*time.Millisecond, func() {
+			s.flushBatch(bot.ID, st)
 		})
 	}
 	s.mu.Unlock()
-	s.persistBatchBuffer(bot.ID, snapshot)
 	return nil, nil
 }
 
-func (s *Scheduler) flushBatch(botID string, gen uint64) {
+func (s *Scheduler) flushBatch(botID string, st *batchState) {
 	s.mu.Lock()
-	if s.stopped {
+	if s.stopped || s.batches[botID] != st {
 		s.mu.Unlock()
 		return
 	}
-	st := s.batches[botID]
-	if st == nil || st.gen != gen || len(st.events) == 0 {
-		s.mu.Unlock()
-		return
-	}
-	if cd, ok := s.cooldownEnd[botID]; ok && s.d.Now() < cd {
-		st.events = nil
-		st.timer = nil
-		s.mu.Unlock()
-		s.persistBatchBuffer(botID, nil)
-		return
-	}
-	events := st.events
-	st.events = nil
-	if st.timer != nil {
-		st.timer.Stop()
-		st.timer = nil
-	}
-	s.mu.Unlock()
-	s.persistBatchBuffer(botID, nil)
-
 	bot, err := s.d.Store.GetBot(botID)
-	if err != nil || !bot.Enabled {
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		st.timer = time.AfterFunc(time.Second, func() { s.flushBatch(botID, st) })
+		s.mu.Unlock()
 		return
 	}
-	_, _ = s.dispatchBatch(bot, events)
+	var run *BotRun
+	if cooldown := s.cooldownEnd[botID] - s.d.Now(); bot.Enabled && cooldown > 0 {
+		st.timer = time.AfterFunc(time.Duration(cooldown)*time.Millisecond, func() { s.flushBatch(botID, st) })
+		s.mu.Unlock()
+		return
+	}
+	if bot.Enabled {
+		queued := batchRun(bot, st.events)
+		run = &queued
+	}
+	if _, err := s.d.Store.admitTrigger(triggerAdmission{}, botID, run, "batch:"+botID, ""); err != nil {
+		st.timer = time.AfterFunc(time.Second, func() { s.flushBatch(botID, st) })
+		s.mu.Unlock()
+		return
+	}
+	delete(s.batches, botID)
+	s.mu.Unlock()
+	if run != nil {
+		s.dispatchBufferedRun(bot, *run)
+	}
 }
 
-func (s *Scheduler) dispatchBatch(bot BotSpec, events []TriggerEvent) (*BotRun, error) {
+func (s *Scheduler) dispatchBufferedRun(bot BotSpec, run BotRun) {
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
+	s.ScheduleExistingRun(bot, run, nil)
+}
+
+func batchRun(bot BotSpec, events []TriggerEvent) BotRun {
 	items := make([]any, 0, len(events))
 	tainted := false
 	maxHop := 0
@@ -607,7 +580,7 @@ func (s *Scheduler) dispatchBatch(bot BotSpec, events []TriggerEvent) (*BotRun, 
 			correlation = ev.CorrelationID
 		}
 	}
-	run, err := s.newRunFromEvent(bot, TriggerEvent{
+	return newQueuedRun(bot, TriggerEvent{
 		BotID:               bot.ID,
 		TriggerKind:         "batch",
 		Payload:             map[string]any{"items": items, "count": len(items)},
@@ -616,113 +589,83 @@ func (s *Scheduler) dispatchBatch(bot BotSpec, events []TriggerEvent) (*BotRun, 
 		HopCount:            maxHop,
 		TaintedFromExternal: tainted,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
-		return &run, ErrShutdown
-	}
-	s.wg.Add(1)
-	ctx := s.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	s.mu.Unlock()
-
-	s.emit("bots.runUpdated", run.ToUpdatedEvent())
-	go func() {
-		defer s.wg.Done()
-		s.executeWithLeaseAndRetry(ctx, bot, run, nil)
-	}()
-	return &run, nil
 }
 
-func (s *Scheduler) enqueueReactiveLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
+type reactiveBuffer struct {
+	Latest  TriggerEvent `json:"latest"`
+	FirstAt int64        `json:"firstAt"`
+}
+
+func (s *Scheduler) enqueueReactiveLocked(bot BotSpec, ev TriggerEvent, source triggerAdmission) (*BotRun, error) {
 	now := s.d.Now()
 	st := s.reactives[bot.ID]
 	if st == nil {
-		st = &reactiveState{firstAt: now}
-		s.reactives[bot.ID] = st
+		st = &reactiveState{reactiveBuffer: reactiveBuffer{FirstAt: now}}
 	}
-	st.latest = ev
+	data, err := json.Marshal(reactiveBuffer{Latest: ev, FirstAt: st.FirstAt})
+	if err != nil {
+		s.mu.Unlock()
+		return nil, err
+	}
+	if admitted, err := s.d.Store.admitTrigger(source, bot.ID, nil, "reactive:"+bot.ID, string(data)); err != nil || !admitted {
+		s.mu.Unlock()
+		return nil, err
+	}
+	s.reactives[bot.ID] = st
+	st.Latest = ev
 	debounceMs := bot.SchedulePolicy.DebounceMs
 	if debounceMs <= 0 {
 		debounceMs = 500
 	}
-	maxWait := debounceMs * 4
-	if maxWait < 2000 {
-		maxWait = 2000
+	maxWait := max(debounceMs*4, 2000)
+	if st.timer == nil || now-st.FirstAt < maxWait {
+		if st.timer != nil {
+			st.timer.Stop()
+		}
+		s.armReactiveLocked(bot.ID, st, time.Duration(debounceMs)*time.Millisecond)
 	}
-	snapCopy := *st
-	if st.timer != nil && now-st.firstAt >= maxWait {
-		s.mu.Unlock()
-		s.persistReactiveBuffer(bot.ID, &snapCopy)
-		return nil, nil
-	}
-	if st.timer != nil {
-		st.timer.Stop()
-	}
-	st.gen++
-	gen := st.gen
-	st.timer = time.AfterFunc(time.Duration(debounceMs)*time.Millisecond, func() {
-		s.flushReactive(bot.ID, gen)
-	})
 	s.mu.Unlock()
-	s.persistReactiveBuffer(bot.ID, &snapCopy)
 	return nil, nil
 }
 
-func (s *Scheduler) flushReactive(botID string, gen uint64) {
+func (s *Scheduler) armReactiveLocked(botID string, st *reactiveState, delay time.Duration) {
+	st.gen++
+	gen := st.gen
+	st.timer = time.AfterFunc(delay, func() { s.flushReactive(botID, st, gen) })
+}
+
+func (s *Scheduler) flushReactive(botID string, st *reactiveState, gen uint64) {
 	s.mu.Lock()
-	if s.stopped {
+	if s.stopped || s.reactives[botID] != st || st.gen != gen {
 		s.mu.Unlock()
 		return
 	}
-	st := s.reactives[botID]
-	if st == nil || st.gen != gen {
+	bot, err := s.d.Store.GetBot(botID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		s.armReactiveLocked(botID, st, time.Second)
 		s.mu.Unlock()
 		return
 	}
-	if cd, ok := s.cooldownEnd[botID]; ok && s.d.Now() < cd {
-		delete(s.reactives, botID)
+	var run *BotRun
+	if cooldown := s.cooldownEnd[botID] - s.d.Now(); bot.Enabled && cooldown > 0 {
+		s.armReactiveLocked(botID, st, time.Duration(cooldown)*time.Millisecond)
 		s.mu.Unlock()
-		s.persistReactiveBuffer(botID, nil)
 		return
 	}
-	ev := st.latest
+	if bot.Enabled {
+		queued := newQueuedRun(bot, st.Latest)
+		run = &queued
+	}
+	if _, err := s.d.Store.admitTrigger(triggerAdmission{}, botID, run, "reactive:"+botID, ""); err != nil {
+		s.armReactiveLocked(botID, st, time.Second)
+		s.mu.Unlock()
+		return
+	}
 	delete(s.reactives, botID)
 	s.mu.Unlock()
-	s.persistReactiveBuffer(botID, nil)
-
-	bot, err := s.d.Store.GetBot(botID)
-	if err != nil || !bot.Enabled {
-		return
+	if run != nil {
+		s.dispatchBufferedRun(bot, *run)
 	}
-	run, err := s.newRunFromEvent(bot, ev)
-	if err != nil {
-		return
-	}
-
-	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
-		return
-	}
-	s.wg.Add(1)
-	ctx := s.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	s.mu.Unlock()
-
-	s.emit("bots.runUpdated", run.ToUpdatedEvent())
-	go func() {
-		defer s.wg.Done()
-		s.executeWithLeaseAndRetry(ctx, bot, run, nil)
-	}()
 }
 
 func isNonRetryableErr(err error) bool {

@@ -1,8 +1,9 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { Icon, t, useLocale } from '@nomi-ai/ui';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import React from 'react';
 
 import styles from './BotFlowNode.module.css';
+import { nodeIconOf, nodeTypeTitle, summarizeNodeConfig } from './nodeVisuals';
 import { nodeCategoryOf, type StepCheckpoint } from './types';
 
 export interface BotFlowNodeData extends Record<string, unknown> {
@@ -39,7 +40,7 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   useLocale();
   const nd = data as BotFlowNodeData;
   const cat = nodeCategoryOf(nd.nodeType);
-  const headerClass =
+  const accentClass =
     cat === 'trigger'
       ? styles.catTrigger
       : cat === 'flow'
@@ -48,6 +49,9 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
           ? styles.catState
           : styles.catIntelligence;
 
+  const NodeIcon = nodeIconOf(nd.nodeType);
+  const typeTitle = nodeTypeTitle(nd.nodeType);
+  const summary = summarizeNodeConfig(nd.nodeType, nd.config);
   const ports = sourcePortsForNode(nd.nodeType, nd.config);
   const cp = nd.checkpoint;
   const statusClass =
@@ -62,17 +66,31 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
             : styles.statusSkipped;
 
   return (
-    <div className={`${styles.node} ${selected ? styles.nodeSelected : ''}`}>
-      {nd.nodeType !== 'trigger' && <Handle type="target" position={Position.Left} id="in" />}
+    <div
+      className={`${styles.node} ${selected ? styles.nodeSelected : ''} ${
+        nd.hasIssue ? styles.nodeIssue : ''
+      }`}
+    >
+      <div className={`${styles.topStripe} ${accentClass}`} />
+      {nd.nodeType !== 'trigger' && (
+        <Handle type="target" position={Position.Left} id="in" className={styles.handle} />
+      )}
 
-      <div className={`${styles.header} ${headerClass}`}>
-        <span>{nd.nodeType}</span>
-        {nd.hasIssue && <span>!</span>}
+      <div className={styles.header}>
+        <span className={`${styles.iconBadge} ${accentClass}`} aria-hidden="true">
+          <Icon icon={NodeIcon} size={13} />
+        </span>
+        <span className={styles.typeTitle}>{typeTitle}</span>
+        {nd.hasIssue && (
+          <span className={styles.issueDot} aria-hidden="true">
+            !
+          </span>
+        )}
       </div>
 
       <div className={styles.body}>
-        <div className={styles.label}>{nd.label || id}</div>
-        <div className={styles.meta}>{id}</div>
+        <div className={styles.label}>{nd.label || typeTitle || id}</div>
+        {summary && <div className={styles.summary}>{summary}</div>}
         {ports.length > 1 && (
           <div className={styles.ports}>
             {ports.map((p) => (
@@ -126,6 +144,7 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
             type="source"
             position={Position.Right}
             id={port || undefined}
+            className={styles.handle}
             style={{ top: `${topPct}%` }}
           />
         );

@@ -331,8 +331,18 @@ func (s *Store) ListPendingTriggerInbox(limit int) ([]TriggerInboxItem, error) {
 func (s *Store) MarkTriggerInboxConsumed(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE bot_trigger_inbox SET status = 'consumed', consumed_at = ? WHERE id = ?`, s.now(), id)
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE bot_trigger_inbox SET status = 'consumed', consumed_at = ? WHERE id = ? AND status = 'pending'`, s.now(), id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM bot_trigger_deliveries WHERE inbox_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) GetTriggerState(key string) (TriggerState, bool, error) {
@@ -350,21 +360,14 @@ func (s *Store) GetTriggerState(key string) (TriggerState, bool, error) {
 	return st, true, nil
 }
 
-func (s *Store) SetLastFireAt(key string, ts int64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec(`
-		INSERT INTO bot_trigger_state(key, last_fire_at, buffer_json, updated_at)
-		VALUES (?, ?, '', ?)
-		ON CONFLICT(key) DO UPDATE SET last_fire_at = excluded.last_fire_at, updated_at = excluded.updated_at
-	`, key, ts, s.now())
-	return err
-}
-
 func (s *Store) SaveTriggerBuffer(key string, bufferJSON string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`
+	return s.saveTriggerBuffer(s.db, key, bufferJSON)
+}
+
+func (s *Store) saveTriggerBuffer(db sqlExecer, key, bufferJSON string) error {
+	_, err := db.Exec(`
 		INSERT INTO bot_trigger_state(key, last_fire_at, buffer_json, updated_at)
 		VALUES (?, 0, ?, ?)
 		ON CONFLICT(key) DO UPDATE SET buffer_json = excluded.buffer_json, updated_at = excluded.updated_at

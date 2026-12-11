@@ -1,13 +1,16 @@
 .bar {
+  flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cd-space-2);
+  row-gap: var(--cd-space-1-5);
   padding: var(--cd-space-1-5) var(--cd-space-3);
   border-bottom: 1px solid var(--cd-color-border-subtle);
   background: var(--cd-color-surface-sunken);
   font-size: var(--cd-font-size-xs);
   min-height: var(--cd-control-h-sm);
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .statusBadge {
@@ -62,7 +65,9 @@
   align-items: center;
   gap: var(--cd-space-1);
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: min(120px, 100%);
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .workerBtn {
@@ -70,7 +75,7 @@
   align-items: center;
   gap: var(--cd-space-1);
   height: var(--cd-control-h-sm);
-  max-width: 240px;
+  max-width: 180px;
   padding: 0 var(--cd-space-2);
   border-radius: var(--cd-radius-full);
   border: 1px solid var(--cd-color-border-subtle);

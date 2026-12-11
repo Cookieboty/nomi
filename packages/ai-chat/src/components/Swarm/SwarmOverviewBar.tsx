@@ -1,4 +1,4 @@
-import { Icon, Tooltip, t } from '@nomi-ai/ui';
+import { Icon, t } from '@nomi-ai/ui';
 import {
   IconAlertTriangle as AlertIcon,
   IconGitMerge as GitMerge,
@@ -20,6 +20,7 @@ import {
 import { confirmDialog } from '../ConfirmDialog';
 import { EndpointIcon } from '../EndpointIcon';
 
+import { SwarmHoverTip } from './SwarmHoverTip';
 import styles from './SwarmOverviewBar.module.css';
 
 const STATUS_LABEL: Record<SwarmSnapshot['status'], string> = {
@@ -124,7 +125,8 @@ export const SwarmOverviewBar: React.FC<{
       </span>
 
       {swarm.overlappingSwarms && swarm.overlappingSwarms.length > 0 && (
-        <Tooltip
+        <SwarmHoverTip
+          placement="bottom"
           content={t(
             'ui.session-workspace.swarm-overlap-warning-tip',
             swarm.overlappingSwarms
@@ -142,7 +144,7 @@ export const SwarmOverviewBar: React.FC<{
               {t('ui.session-workspace.swarm-overlap-warning', swarm.overlappingSwarms.length)}
             </span>
           </span>
-        </Tooltip>
+        </SwarmHoverTip>
       )}
 
       <div className={styles.workers}>
@@ -204,7 +206,8 @@ export const SwarmOverviewBar: React.FC<{
         )}
 
         {isRunning && (
-          <Tooltip
+          <SwarmHoverTip
+            placement="bottom"
             content={
               swarm.status === 'paused'
                 ? t('ui.session-workspace.swarm-resume-all')
@@ -225,11 +228,11 @@ export const SwarmOverviewBar: React.FC<{
             >
               <Icon icon={swarm.status === 'paused' ? PlayIcon : PauseIcon} size={13} />
             </button>
-          </Tooltip>
+          </SwarmHoverTip>
         )}
 
         {isRunning && (
-          <Tooltip content={t('ui.session-workspace.swarm-stop-all')}>
+          <SwarmHoverTip placement="bottom" content={t('ui.session-workspace.swarm-stop-all')}>
             <button
               type="button"
               className={`${styles.actionBtn} ${styles.iconBtn}`}
@@ -240,7 +243,7 @@ export const SwarmOverviewBar: React.FC<{
             >
               <Icon icon={StopIcon} size={13} />
             </button>
-          </Tooltip>
+          </SwarmHoverTip>
         )}
       </div>
     </div>

@@ -477,3 +477,40 @@ func TestBridgeMethodsAndTools(t *testing.T) {
 		t.Fatalf("exported file mismatch: err=%v data=%q", err, string(b))
 	}
 }
+
+func TestFailedStudioRevisionWriteLeavesHeadRetryable(t *testing.T) {
+	svc := New(Options{UserData: t.TempDir()})
+	doc, err := svc.CreateDoc(CreateDocInput{StudioType: "ui-canvas"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, ok := svc.ResolveDocRoot(doc.ID)
+	if !ok {
+		t.Fatal("document directory not found")
+	}
+	blocked := filepath.Join(dir, "revisions", "000002.json")
+	if err := os.Mkdir(blocked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pages := []StudioPage{{ID: "page_1", Title: "Updated", Order: 0}}
+	if _, err := svc.UpdatePages(doc.ID, 1, pages); err == nil {
+		t.Fatal("update succeeded while revision path was blocked")
+	}
+	view, err := svc.GetDoc(doc.ID, false)
+	if err != nil || view.Document.HeadRevision != 1 {
+		t.Fatalf("failed update changed document head: %+v, %v", view, err)
+	}
+	if err := os.Remove(blocked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdatePages(doc.ID, 1, pages); err != nil {
+		t.Fatalf("retry at original head failed: %v", err)
+	}
+	if err := svc.store.saveRevision(dir, StudioRevision{Revision: 3}); err != nil {
+		t.Fatal(err)
+	}
+	revisions, err := svc.ListRevisions(doc.ID)
+	if err != nil || len(revisions) != 2 || revisions[1].Revision != 2 {
+		t.Fatalf("unexpected committed history: %+v, %v", revisions, err)
+	}
+}

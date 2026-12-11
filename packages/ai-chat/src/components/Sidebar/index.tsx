@@ -1,4 +1,5 @@
 import { Icon, t, useLocale, usePresence } from '@nomi-ai/ui';
+import { IconPlus } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useAiChat } from '../../contexts/AiChatContext';
@@ -20,6 +21,7 @@ import { useCliTabSync } from '../../hooks/useCliTabSync';
 import { useConversationListView } from '../../hooks/useConversationListView';
 import { useNewProject } from '../../hooks/useNewProject';
 import { useSwarmIndex, useSwarmJoinables, useSwarmUnreadInboxCounts } from '../../hooks/useSwarm';
+import { api, hasTransport } from '../../services/api';
 import { cliUpdateClient } from '../../services/cliUpdateClient';
 import {
   CONVERSATIONS_CHANGED_EVENT,
@@ -37,6 +39,8 @@ import { type ConversationBackend } from '../../types/chat';
 import { CLI_BACKENDS } from '../../utils/endpointBadge';
 import { isSessionPaneDragging } from '../../utils/sessionPaneDrag';
 import type { SessionPaneSide } from '../../utils/sessionPanes';
+import { BotAvatar } from '../Bots/BotAvatar';
+import type { SidebarBotItem } from '../Bots/botDefaults';
 import { GettingStarted } from '../GettingStarted';
 import { PluginSlotHost } from '../PluginSlots';
 import type { SettingsSectionInput, SettingsTab } from '../SettingsView/sections';
@@ -65,6 +69,7 @@ import { useProjectPeekController } from './ProjectPeek';
 import quickStyles from './quickWorkbench.module.css';
 import rowsStyles from './rows.module.css';
 import { SearchIcon } from './searchSupport';
+import { SectionHeader } from './SectionHeader';
 import { useSessionPeekController } from './SessionPeek';
 import { SidebarOverlays } from './SidebarOverlays';
 import { SidebarThreads } from './SidebarThreads';
@@ -121,7 +126,7 @@ interface SidebarProps {
    * 由 App 经主区的会话面板状态给出；没给时整块不动（独立渲染侧栏）。
    */
   onOpenInFocus?: (sessionKey: string | null) => void;
-  /** 侧栏顶部一级工作台入口（任务 & Agents 直达） */
+  /** 侧栏顶部一级工作台数据（Bots 直达列表与新建回调） */
   quickNav?: {
     openPage: 'tasks' | 'assets' | 'fleet' | 'bots' | `plugin:${string}` | null;
     tasksNeedsYou: number;
@@ -129,10 +134,43 @@ interface SidebarProps {
     agentsNeedsYou: number;
     agentsRunning: number;
     botsInboxCount?: number;
+    botsList?: SidebarBotItem[];
+    activeBotId?: string | null;
     onOpenTasks: () => void;
     onOpenFleet: () => void;
     onOpenBots?: () => void;
+    onOpenBotChat?: (botId: string) => void;
+    onQuickCreateBot?: () => void;
   };
+  /** 底栏左侧自定义入口（个人中心） */
+  footerLeading?: React.ReactNode;
+  /** 底栏右侧扩展工具（多端二维码入口等，紧邻设置图标左侧） */
+  footerTrailing?: React.ReactNode;
+}
+
+const UPDATE_BADGE_STATUSES = new Set(['available', 'downloading', 'installing', 'downloaded']);
+
+function useSidebarUpdateBadge(): boolean {
+  const [hasUpdate, setHasUpdate] = useState(false);
+  useEffect(() => {
+    if (!hasTransport() || typeof api.updates?.get !== 'function') return undefined;
+    let alive = true;
+    const apply = (s: unknown) => {
+      if (!alive || !s || typeof s !== 'object') return;
+      const status = (s as { status?: string }).status;
+      setHasUpdate(Boolean(status && UPDATE_BADGE_STATUSES.has(status)));
+    };
+    void api.updates
+      .get()
+      .then(apply)
+      .catch(() => undefined);
+    const unsub = typeof api.on === 'function' ? api.on('updates.changed', apply) : () => undefined;
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, []);
+  return hasUpdate;
 }
 
 /** 侧栏：全部 / 按端 + 端点徽标；点击按后端路由到主对话或 CLI 标签 */
@@ -158,9 +196,13 @@ const SidebarImpl: React.FC<SidebarProps> = ({
   onOpenOnSide,
   onOpenInFocus,
   quickNav,
+  footerLeading,
+  footerTrailing,
 }) => {
   // Sidebar 是 React.memo，props 稳定时不随根组件重渲染：自己订阅语言，切换后文案才会刷新
   useLocale();
+  const [botsExpanded, setBotsExpanded] = useState(true);
+  const hasUpdateBadge = useSidebarUpdateBadge();
   const { actions } = useAiChatActions();
   // 旧接口（测试里 mock 的 useAiChat）没有 unreadConvos：只读内存里的手动未读
   const legacyState = useAiChat().state;
@@ -814,73 +856,6 @@ const SidebarImpl: React.FC<SidebarProps> = ({
             </button>
           </div>
 
-          {quickNav && (
-            <div className={quickStyles.quickWorkbench} data-testid="sidebar-quick-workbench">
-              <button
-                type="button"
-                className={quickStyles.quickCard}
-                aria-current={quickNav.openPage === 'tasks' ? 'page' : undefined}
-                onClick={() => {
-                  if (quickNav.openPage === 'tasks') onLeavePage?.();
-                  else quickNav.onOpenTasks();
-                }}
-                data-testid="sidebar-quick-tasks"
-              >
-                <span className={quickStyles.quickCardIcon} aria-hidden="true">
-                  <SIDEBAR_ICONS.tasks size={14} />
-                </span>
-                <span className={quickStyles.quickCardLabel}>
-                  {t('ui.providers-schedule.tasks')}
-                </span>
-                {quickNav.tasksNeedsYou > 0 ? (
-                  <span className={quickStyles.quickBadgeAlert}>{quickNav.tasksNeedsYou}</span>
-                ) : quickNav.tasksRunning > 0 ? (
-                  <span className={quickStyles.quickBadgeCount}>{quickNav.tasksRunning}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={quickStyles.quickCard}
-                aria-current={quickNav.openPage === 'fleet' ? 'page' : undefined}
-                onClick={() => {
-                  if (quickNav.openPage === 'fleet') onLeavePage?.();
-                  else quickNav.onOpenFleet();
-                }}
-                data-testid="sidebar-quick-fleet"
-              >
-                <span className={quickStyles.quickCardIcon} aria-hidden="true">
-                  <SIDEBAR_ICONS.agents size={14} />
-                </span>
-                <span className={quickStyles.quickCardLabel}>{t('ui.cli-monitor.fleet')}</span>
-                {quickNav.agentsNeedsYou > 0 ? (
-                  <span className={quickStyles.quickBadgeAlert}>{quickNav.agentsNeedsYou}</span>
-                ) : quickNav.agentsRunning > 0 ? (
-                  <span className={quickStyles.quickBadgeCount}>{quickNav.agentsRunning}</span>
-                ) : null}
-              </button>
-              {quickNav.onOpenBots && (
-                <button
-                  type="button"
-                  className={quickStyles.quickCard}
-                  aria-current={quickNav.openPage === 'bots' ? 'page' : undefined}
-                  onClick={() => {
-                    if (quickNav.openPage === 'bots') onLeavePage?.();
-                    else quickNav.onOpenBots?.();
-                  }}
-                  data-testid="sidebar-quick-bots"
-                >
-                  <span className={quickStyles.quickCardIcon} aria-hidden="true">
-                    <SIDEBAR_ICONS.bots size={14} />
-                  </span>
-                  <span className={quickStyles.quickCardLabel}>{t('ui.bots.nav-title')}</span>
-                  {(quickNav.botsInboxCount ?? 0) > 0 && (
-                    <span className={quickStyles.quickBadgeAlert}>{quickNav.botsInboxCount}</span>
-                  )}
-                </button>
-              )}
-            </div>
-          )}
-
           {/* CLI 模式：agent 竖排 rail 固定在会话列表左侧（不做 52px 那条独立左侧边） */}
           <div className={styles.listBody}>
             {isDev && (
@@ -925,6 +900,67 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                     {t('ui.chat-settings.no-past-conversations')}
                   </div>
                 )}
+              {quickNav?.onOpenBots &&
+                (() => {
+                  const enabledBots = (quickNav.botsList ?? []).filter((b) => b.enabled);
+                  if (enabledBots.length === 0) return null;
+                  return (
+                    <div data-testid="sidebar-bots-section">
+                      <SectionHeader
+                        label={t('ui.bots.quick-nav-bots')}
+                        open={botsExpanded}
+                        onToggle={() => setBotsExpanded((v) => !v)}
+                        testId="sidebar-bots-toggle"
+                        actions={
+                          quickNav.onQuickCreateBot ? (
+                            <button
+                              type="button"
+                              className={styles.headBtn}
+                              aria-label={t('ui.bots.sidebar-new-bot')}
+                              onClick={() => quickNav.onQuickCreateBot?.()}
+                              data-testid="sidebar-quick-bots-new"
+                            >
+                              <IconPlus size={14} />
+                            </button>
+                          ) : undefined
+                        }
+                      />
+                      {botsExpanded && (
+                        <div className={quickStyles.botsGroup} data-testid="sidebar-bots-list">
+                          {enabledBots.map((b) => {
+                            const isActive =
+                              quickNav.openPage === 'bots' && quickNav.activeBotId === b.id;
+                            return (
+                              <button
+                                key={b.id}
+                                type="button"
+                                className={`${quickStyles.botRow} ${
+                                  isActive ? quickStyles.botRowActive : ''
+                                }`}
+                                aria-current={isActive ? 'page' : undefined}
+                                onClick={() => quickNav.onOpenBotChat?.(b.id)}
+                                data-testid={`sidebar-bot-item-${b.id}`}
+                              >
+                                <BotAvatar
+                                  seed={b.id}
+                                  icon={b.icon}
+                                  size="xs"
+                                  className={quickStyles.botRowAvatar}
+                                />
+                                <span className={quickStyles.botRowName}>{b.name}</span>
+                                {b.pendingCount > 0 && (
+                                  <span className={quickStyles.quickBadgeAlert}>
+                                    {b.pendingCount}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               <SidebarThreads
                 grouped={wsGroups.grouped}
                 wsGroups={wsGroups}
@@ -980,18 +1016,31 @@ const SidebarImpl: React.FC<SidebarProps> = ({
               />
             </nav>
           </div>
-          {onOpenSettings && (
+          {(footerLeading || footerTrailing || onOpenSettings) && (
             <div className={styles.footer} data-testid="sidebar-footer">
-              <button
-                type="button"
-                className={styles.settingsBtn}
-                onClick={() => onOpenSettings('general')}
-                aria-current={settingsActive ? 'page' : undefined}
-                data-testid="sidebar-settings"
-              >
-                <Icon icon={SIDEBAR_ICONS.settings} size={16} />
-                <span>{t('ui.foundation.settings')}</span>
-              </button>
+              <div className={styles.footerLeft}>{footerLeading}</div>
+              <div className={styles.footerRight}>
+                {footerTrailing}
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    className={styles.settingsIconBtn}
+                    onClick={() => onOpenSettings('general')}
+                    aria-label={t('ui.foundation.settings')}
+                    aria-current={settingsActive ? 'page' : undefined}
+                    data-testid="sidebar-settings"
+                  >
+                    <Icon icon={SIDEBAR_ICONS.settings} size={18} />
+                    {hasUpdateBadge && (
+                      <span
+                        className={styles.settingsUpdateDot}
+                        data-testid="sidebar-settings-update-dot"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -59,6 +59,8 @@
 .svg {
   display: block;
   width: 100%;
+  height: auto;
+  margin: 0 auto;
 }
 
 .arrowHead {
@@ -110,7 +112,7 @@
 }
 
 .edgeActive .edgePill {
-  fill: var(--cd-color-accent-soft);
+  fill: color-mix(in srgb, var(--cd-color-accent-strong) 14%, var(--cd-color-surface-raised));
   stroke: var(--cd-color-accent-strong);
 }
 
@@ -207,11 +209,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-1-5);
-}
-
-.compact .hopList {
-  max-height: 220px;
-  overflow-y: auto;
 }
 
 .hopRow {

@@ -1,4 +1,5 @@
-import { Badge, Button, Input, Textarea, t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, EmptyState, Input, Notice, Textarea, t, useLocale } from '@nomi-ai/ui';
+import { IconAlertTriangle, IconShieldCheck } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -23,9 +24,11 @@ export const InboxPanel: React.FC<{
 
   if (items.length === 0) {
     return (
-      <div className={styles.card}>
-        <span className={styles.muted}>{t('ui.bots.empty-inbox')}</span>
-      </div>
+      <EmptyState
+        icon={IconShieldCheck}
+        title={t('ui.bots.empty-inbox')}
+        description={t('ui.bots.inbox-empty-desc')}
+      />
     );
   }
 
@@ -68,22 +71,26 @@ export const InboxPanel: React.FC<{
           <div key={item.id} className={styles.card}>
             <div className={styles.rowBetween}>
               <strong>{item.title || item.targetAction || item.nodeId}</strong>
-              <div className={styles.row}>
-                <Badge tone="neutral">{item.provenance.triggerKind}</Badge>
-                {item.provenance.tainted && (
-                  <Badge tone="warning">{t('ui.bots.tainted-source')}</Badge>
-                )}
-              </div>
+              <Badge tone="neutral">{item.provenance.triggerKind}</Badge>
             </div>
+
+            {item.provenance.tainted && (
+              <Notice tone="warning" icon={IconAlertTriangle}>
+                {t('ui.bots.tainted-source')} · {item.provenance.summary}
+              </Notice>
+            )}
 
             <div className={styles.muted}>
               Bot: {item.botId} · Run: {item.runId}
               {item.provenance.causationId
                 ? ` · Causation: ${item.provenance.causationId}`
-                : ''} · {item.provenance.summary}
+                : ''}{' '}
+              {!item.provenance.tainted && item.provenance.summary
+                ? ` · ${item.provenance.summary}`
+                : ''}
             </div>
 
-            {allowed.has('edit_payload') && (
+            {allowed.has('edit_payload') ? (
               <div>
                 <div className={styles.muted}>{t('ui.bots.impact-diff')}</div>
                 <Textarea
@@ -95,6 +102,14 @@ export const InboxPanel: React.FC<{
                   }
                 />
               </div>
+            ) : (
+              item.impactDiff &&
+              Object.keys(item.impactDiff).length > 0 && (
+                <div>
+                  <div className={styles.muted}>{t('ui.bots.impact-diff')}</div>
+                  <pre className={styles.pre}>{JSON.stringify(item.impactDiff, null, 2)}</pre>
+                </div>
+              )
             )}
 
             <div className={styles.row}>

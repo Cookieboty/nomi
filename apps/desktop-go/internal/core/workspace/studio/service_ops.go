@@ -11,9 +11,6 @@ import (
 func (s *Service) commitDocLocked(dir string, doc *StudioDocument, reason, author, summary string, affected []string) (StudioSummary, error) {
 	doc.HeadRevision++
 	doc.UpdatedAt = s.nowMs()
-	if err := s.store.saveManifest(dir, *doc); err != nil {
-		return StudioSummary{}, err
-	}
 	snaps := make(map[string]StudioItem, len(doc.Items))
 	for id, it := range doc.Items {
 		snaps[id] = it
@@ -33,10 +30,11 @@ func (s *Service) commitDocLocked(dir string, doc *StudioDocument, reason, autho
 	}); err != nil {
 		return StudioSummary{}, err
 	}
-	s.upsertCacheLocked(dir, *doc)
-	if err := s.store.writeIndex(s.idxCache); err != nil {
+	if err := s.store.saveManifest(dir, *doc); err != nil {
 		return StudioSummary{}, err
 	}
+	// The index locates the document. Its current metadata comes from the manifest.
+	s.upsertCacheLocked(dir, *doc)
 	s.store.pruneRevisionsAndPayloads(dir, *doc, maxRetainedRevisions)
 	return s.computeSummaryLocked(), nil
 }

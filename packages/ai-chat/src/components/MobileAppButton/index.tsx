@@ -21,10 +21,15 @@ const HOVER_CLOSE_DELAY_MS = 150;
 
 export interface MobileAppButtonProps {
   active?: boolean;
+  placement?: 'bottom' | 'top';
   onOpenSettings: () => void;
 }
 
-export const MobileAppButton: React.FC<MobileAppButtonProps> = ({ active, onOpenSettings }) => {
+export const MobileAppButton: React.FC<MobileAppButtonProps> = ({
+  active,
+  placement = 'bottom',
+  onOpenSettings,
+}) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const trigger = useRef<HTMLButtonElement>(null);
@@ -63,9 +68,10 @@ export const MobileAppButton: React.FC<MobileAppButtonProps> = ({ active, onOpen
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const left = Math.max(EDGE, Math.min(b.left, window.innerWidth - EDGE - w));
-    const top = Math.max(EDGE, Math.min(b.bottom + GAP, window.innerHeight - EDGE - h));
+    const rawTop = placement === 'top' ? b.top - GAP - h : b.bottom + GAP;
+    const top = Math.max(EDGE, Math.min(rawTop, window.innerHeight - EDGE - h));
     setPos({ left, top });
-  }, [open]);
+  }, [open, placement]);
 
   useEffect(() => {
     if (!open) return;

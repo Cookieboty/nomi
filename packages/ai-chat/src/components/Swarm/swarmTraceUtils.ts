@@ -292,20 +292,83 @@ function shortModelName(model?: string): string {
   return idx >= 0 ? model.slice(idx + 1) : model;
 }
 
+function quadPoint(
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  t: number,
+): { x: number; y: number } {
+  const mt = 1 - t;
+  return {
+    x: mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+    y: mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+  };
+}
+
 /**
  * 为一组 SwarmCluster 计算确定性双层有向拓扑坐标（上排 Superagent Nomi，下排 Subagents），
  * 并聚合相同起终点的调用次数与当前活跃高亮连线。
  */
-export function buildTopologyLayout(cluster: SwarmCluster): TopologyLayout {
-  const nomiW = 138;
+export function buildTopologyLayout(
+  cluster: SwarmCluster,
+  opts?: { compact?: boolean },
+): TopologyLayout {
+  const compact = Boolean(opts?.compact);
+  const nomiW = compact ? 136 : 138;
   const nomiH = 38;
-  const workerW = 114;
+  const workerW = compact ? 108 : 114;
   const workerH = 34;
-  const groupGap = 26;
-  const workerGap = 12;
-  const padX = 20;
-  const topY = 26;
-  const bottomY = 116;
+  const groupGap = compact ? 20 : 26;
+  const workerGap = compact ? 10 : 12;
+  const padX = compact ? 12 : 20;
+
+  const nodeKinds = new Map<string, 'nomi' | 'worker'>();
+  for (const sa of cluster.superagents) {
+    nodeKinds.set(nomiNodeId(sa.conversationId), 'nomi');
+    for (const w of sa.workers) {
+      nodeKinds.set(workerNodeId(sa.conversationId, w.name), 'worker');
+    }
+  }
+
+  type Agg = {
+    fromId: string;
+    toId: string;
+    count: number;
+    lastAction: SwarmTraceAction;
+    triggered: boolean;
+  };
+  const aggMap = new Map<string, Agg>();
+  let hasCrossNomi = false;
+  let hasPeerWorker = false;
+  for (const h of cluster.hops) {
+    if (h.fromId === h.toId) continue;
+    const fk = nodeKinds.get(h.fromId);
+    const tk = nodeKinds.get(h.toId);
+    if (!fk || !tk) continue;
+    if (fk === 'nomi' && tk === 'nomi') hasCrossNomi = true;
+    if (fk === 'worker' && tk === 'worker') hasPeerWorker = true;
+    const key = `${h.fromId}->${h.toId}`;
+    const cur = aggMap.get(key);
+    if (cur) {
+      cur.count += 1;
+      cur.lastAction = h.action;
+      cur.triggered = cur.triggered || h.triggered;
+    } else {
+      aggMap.set(key, {
+        fromId: h.fromId,
+        toId: h.toId,
+        count: 1,
+        lastAction: h.action,
+        triggered: h.triggered,
+      });
+    }
+  }
+
+  const topY = hasCrossNomi ? 46 : 26;
+  const bottomY = topY + 90;
 
   const nodes: TopologyNodeLayout[] = [];
   const nodeMap = new Map<string, TopologyNodeLayout>();
@@ -360,35 +423,9 @@ export function buildTopologyLayout(cluster: SwarmCluster): TopologyLayout {
 
   const totalWidth = Math.max(360, cursorX - groupGap + padX);
   const hasWorkers = cluster.superagents.some((s) => s.workers.length > 0);
-  const totalHeight = hasWorkers ? bottomY + workerH + 38 : topY + nomiH + 30;
-
-  type Agg = {
-    fromId: string;
-    toId: string;
-    count: number;
-    lastAction: SwarmTraceAction;
-    triggered: boolean;
-  };
-  const aggMap = new Map<string, Agg>();
-  for (const h of cluster.hops) {
-    if (h.fromId === h.toId) continue;
-    if (!nodeMap.has(h.fromId) || !nodeMap.has(h.toId)) continue;
-    const key = `${h.fromId}->${h.toId}`;
-    const cur = aggMap.get(key);
-    if (cur) {
-      cur.count += 1;
-      cur.lastAction = h.action;
-      cur.triggered = cur.triggered || h.triggered;
-    } else {
-      aggMap.set(key, {
-        fromId: h.fromId,
-        toId: h.toId,
-        count: 1,
-        lastAction: h.action,
-        triggered: h.triggered,
-      });
-    }
-  }
+  const totalHeight = hasWorkers
+    ? bottomY + workerH + (hasPeerWorker ? 54 : 38)
+    : topY + nomiH + 30;
 
   const edges: TopologyEdgeLayout[] = [];
   for (const [key, agg] of aggMap.entries()) {
@@ -400,9 +437,7 @@ export function buildTopologyLayout(cluster: SwarmCluster): TopologyLayout {
     const live = dst.status === 'working' && agg.triggered;
 
     const sx = src.x + src.w / 2;
-    const sy = src.y + src.h / 2;
     const dx = dst.x + dst.w / 2;
-    const dy = dst.y + dst.h / 2;
 
     let path: string;
     let labelX: number;
@@ -411,36 +446,48 @@ export function buildTopologyLayout(cluster: SwarmCluster): TopologyLayout {
     if (crossNomi) {
       const yStart = src.y;
       const yEnd = dst.y;
-      const arcTop = Math.min(yStart, yEnd) - (reverseExists && sx > dx ? 24 : 18);
-      path = `M ${sx} ${yStart} Q ${(sx + dx) / 2} ${arcTop} ${dx} ${yEnd}`;
-      labelX = (sx + dx) / 2;
-      labelY = (yStart + arcTop) / 2 + 2;
+      const arcH = reverseExists && sx > dx ? 44 : 16;
+      const cx = (sx + dx) / 2;
+      const cy = Math.min(yStart, yEnd) - arcH;
+      const tPos = reverseExists ? 0.4 : 0.5;
+      path = `M ${sx} ${yStart} Q ${cx} ${cy} ${dx} ${yEnd}`;
+      const pt = quadPoint(sx, yStart, cx, cy, dx, yEnd, tPos);
+      labelX = pt.x;
+      labelY = pt.y;
     } else if (peerWorker) {
       const yStart = src.y + src.h;
       const yEnd = dst.y + dst.h;
-      const depth = reverseExists && sx > dx ? 28 : 20;
-      const ctrlY = Math.max(yStart, yEnd) + depth;
-      path = `M ${sx} ${yStart} Q ${(sx + dx) / 2} ${ctrlY} ${dx} ${yEnd}`;
-      labelX = (sx + dx) / 2;
-      labelY = (yStart + ctrlY) / 2 + 4;
-    } else if (src.kind === 'nomi' && dst.kind === 'worker') {
-      const y1 = src.y + src.h;
-      const y2 = dst.y;
-      const offset = reverseExists ? -10 : 0;
-      const cx = (sx + dx) / 2 + offset;
-      const cy = (y1 + y2) / 2;
-      path = `M ${sx + offset * 0.4} ${y1} Q ${cx} ${cy} ${dx + offset * 0.4} ${y2}`;
-      labelX = cx;
-      labelY = cy;
+      const depth = reverseExists && sx > dx ? 44 : 16;
+      const cx = (sx + dx) / 2;
+      const cy = Math.max(yStart, yEnd) + depth;
+      const tPos = reverseExists ? 0.4 : 0.5;
+      path = `M ${sx} ${yStart} Q ${cx} ${cy} ${dx} ${yEnd}`;
+      const pt = quadPoint(sx, yStart, cx, cy, dx, yEnd, tPos);
+      labelX = pt.x;
+      labelY = pt.y;
     } else {
-      const y1 = src.y;
-      const y2 = dst.y + dst.h;
-      const offset = reverseExists ? 12 : 0;
-      const cx = (sx + dx) / 2 + offset;
-      const cy = (y1 + y2) / 2;
-      path = `M ${sx + offset * 0.4} ${y1} Q ${cx} ${cy} ${dx + offset * 0.4} ${y2}`;
-      labelX = cx;
-      labelY = cy;
+      const isDown = src.kind === 'nomi' && dst.kind === 'worker';
+      const x0 = sx;
+      const y0 = isDown ? src.y + src.h : src.y;
+      const x1 = dx;
+      const y1 = isDown ? dst.y - 1 : dst.y + dst.h + 1;
+      const vx = x1 - x0;
+      const vy = y1 - y0;
+      const len = Math.hypot(vx, vy) || 1;
+      const nx = -vy / len;
+      const ny = vx / len;
+      const endOffset = reverseExists ? 4 : 0;
+      const ctrlOffset = reverseExists ? 20 : 0;
+      const sx0 = x0 + nx * endOffset;
+      const sy0 = y0 + ny * endOffset;
+      const sx1 = x1 + nx * endOffset;
+      const sy1 = y1 + ny * endOffset;
+      const cx = (sx0 + sx1) / 2 + nx * ctrlOffset;
+      const cy = (sy0 + sy1) / 2 + ny * ctrlOffset;
+      path = `M ${sx0} ${sy0} Q ${cx} ${cy} ${sx1} ${sy1}`;
+      const pt = quadPoint(sx0, sy0, cx, cy, sx1, sy1, 0.5);
+      labelX = pt.x;
+      labelY = pt.y;
     }
 
     edges.push({

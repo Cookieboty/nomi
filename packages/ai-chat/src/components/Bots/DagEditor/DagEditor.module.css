@@ -3,9 +3,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 460px;
-  border: 1px solid var(--cd-color-border);
-  border-radius: var(--cd-radius-md);
-  background: var(--cd-color-bg);
+  background: transparent;
   overflow: hidden;
 }
 
@@ -13,15 +11,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--cd-space-2);
-  padding: var(--cd-space-2) var(--cd-space-3);
-  border-bottom: 1px solid var(--cd-color-border);
-  background: var(--cd-color-surface);
+  padding: var(--cd-space-1-5) var(--cd-space-4);
+  border-bottom: 1px solid var(--cd-color-border-subtle);
+  background: var(--cd-panel-bg-subtle);
 }
 
-.nlInput {
-  flex: 1 1 220px;
-  min-width: 180px;
+.toolbarLeft,
+.toolbarRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cd-space-1-5);
 }
 
 .workspace {
@@ -38,11 +40,35 @@
   position: relative;
 }
 
+.nlFloatingDock {
+  position: absolute;
+  left: 50%;
+  bottom: var(--cd-space-3);
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(560px, calc(100% - 260px));
+  min-width: 300px;
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-1-5) var(--cd-space-2) var(--cd-space-1-5) var(--cd-space-3);
+  border-radius: var(--cd-radius-full);
+  border: 1px solid var(--cd-panel-border);
+  background: var(--cd-panel-surface-raised);
+  box-shadow: var(--cd-shadow-md);
+  color: var(--cd-color-accent-strong);
+}
+
+.nlInput {
+  flex: 1;
+  min-width: 0;
+}
+
 .yamlWrap {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: var(--cd-space-3);
+  padding: var(--cd-space-4);
   gap: var(--cd-space-2);
   background: var(--cd-color-surface-sunken);
 }
@@ -54,9 +80,26 @@
 }
 
 .issueBanner {
-  padding: var(--cd-space-2) var(--cd-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2) var(--cd-space-4);
   background: var(--cd-color-danger-soft);
   color: var(--cd-color-danger);
   border-bottom: 1px solid var(--cd-color-danger-border);
   font-size: var(--cd-font-size-xs);
+}
+
+.issueRowBtn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issueRowBtn:hover {
+  text-decoration: underline;
 }

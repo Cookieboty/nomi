@@ -2,6 +2,7 @@ package swarm
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -112,6 +113,32 @@ func (s *Service) loadFromDisk() {
 			}
 			reconciled = true
 		}
+		if s.d.TabUsageInWindow != nil && sess.CreatedAt > 0 {
+			endMs := sess.UpdatedAt
+			if sess.EndedAt != nil && *sess.EndedAt > endMs {
+				endMs = *sess.EndedAt
+			}
+			if endMs < sess.CreatedAt {
+				endMs = sess.CreatedAt
+			}
+			usageChanged := false
+			for i := range sess.Workers {
+				w := &sess.Workers[i]
+				if w.TabID == "" {
+					continue
+				}
+				fresh := s.d.TabUsageInWindow(w.TabID, w.Model, sess.CreatedAt-60_000, endMs+60_000)
+				if fresh == nil || usageEqual(w.Usage, fresh) {
+					continue
+				}
+				w.Usage = fresh
+				usageChanged = true
+			}
+			if usageChanged {
+				recomputeSessionUsageLocked(&sess)
+				reconciled = true
+			}
+		}
 		s.sessions[sess.ID] = &sess
 		for _, w := range sess.Workers {
 			if w.TabID != "" {
@@ -168,6 +195,17 @@ func (s *Service) loadFromDisk() {
 			s.consults = cs
 		}
 	}
+}
+
+func usageEqual(a, b *Usage) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.InputTokens == b.InputTokens &&
+		a.OutputTokens == b.OutputTokens &&
+		a.CacheReadTokens == b.CacheReadTokens &&
+		a.CacheWriteTokens == b.CacheWriteTokens &&
+		math.Abs(a.CostUsd-b.CostUsd) <= 1e-6
 }
 
 func cloneSession(src *Session) *Session {

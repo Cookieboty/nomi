@@ -6,8 +6,17 @@ import { afterEach, expect, it } from 'vitest';
 
 import App from '../src/App';
 import { onboardingClient } from '../src/components/Onboarding/client';
+import {
+  DEFAULT_WORKBENCH_PRESETS,
+  resetWorkbench,
+  saveLayoutPreset,
+} from '../src/services/workbench';
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await resetWorkbench();
+  localStorage.clear();
+});
 
 it('以全屏弹窗打开设置，底层侧栏与草稿保持不变，关闭后继续使用', async () => {
   onboardingClient.setPreparedDone(true);
@@ -40,4 +49,33 @@ it('以全屏弹窗打开设置，底层侧栏与草稿保持不变，关闭后�
   await waitFor(() => expect(r.queryByTestId('settings-view')).toBeNull());
   expect(r.getByTestId('chat-input')).toBe(input);
   expect(input.value).toBe('尚未发送的草稿');
+});
+
+it('主题预设隐藏侧栏或收起侧栏时，个人中心菜单与设置入口自动回退顶栏保持唯一可达', async () => {
+  onboardingClient.setPreparedDone(true);
+  const r = render(<App />);
+  await r.findByTestId('chat-input');
+
+  // 初始侧栏展开态：顶栏不重复渲染设置按钮，只有 1 个个人中心入口在侧栏底栏
+  expect(r.queryByTestId('titlebar-settings')).toBeNull();
+  expect(r.getAllByTestId('user-menu-toggle')).toHaveLength(1);
+
+  // 激活 hideSidebar: true 预设（模拟 Focus Writing）
+  await saveLayoutPreset({
+    ...DEFAULT_WORKBENCH_PRESETS[0]!,
+    id: 'focus',
+    name: 'Focus Writing',
+    hideSidebar: true,
+  });
+
+  await waitFor(() => expect(r.getByTestId('titlebar-settings')).toBeTruthy());
+  expect(r.getAllByTestId('user-menu-toggle')).toHaveLength(1);
+
+  // 鼠标移入回退到顶栏的个人中心，可正常弹出菜单
+  fireEvent.mouseEnter(r.getByTestId('user-menu-toggle'));
+  expect(r.getByTestId('user-menu')).toBeTruthy();
+
+  // 点击顶栏设置图标可打开设置弹窗
+  fireEvent.click(r.getByTestId('titlebar-settings'));
+  expect(await r.findByTestId('settings-view')).toBeTruthy();
 });

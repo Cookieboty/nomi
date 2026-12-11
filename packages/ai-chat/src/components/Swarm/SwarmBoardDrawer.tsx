@@ -1,4 +1,4 @@
-import { Button, Icon, Tooltip, t } from '@nomi-ai/ui';
+import { Button, Icon, t } from '@nomi-ai/ui';
 import {
   IconBellRinging as NotifyIcon,
   IconBinaryTree2 as SwarmIcon,
@@ -8,14 +8,13 @@ import {
   IconSearch as SearchIcon,
   IconUserCog as RoleIcon,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useSwarmJoinables } from '../../hooks/useSwarm';
 import { requestOpenConversation } from '../../services/conversationStore';
 import {
   swarmClient,
-  swarmEndpointKey,
   type SwarmNotification,
   type SwarmSnapshot,
 } from '../../services/swarmClient';
@@ -24,19 +23,11 @@ import {
   toggleJoinableWithRolePrompt,
 } from '../../utils/joinableRolePrompt';
 import { promptDialog } from '../ConfirmDialog';
-import { EndpointIcon } from '../EndpointIcon';
 
 import styles from './SwarmBoardDrawer.module.css';
+import { SwarmHoverTip } from './SwarmHoverTip';
 import { snapshotToCluster } from './swarmTraceUtils';
 import { SwarmTraceView } from './SwarmTraceView';
-
-function fmtTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
-}
 
 export interface PeerChoice {
   id: string;
@@ -54,11 +45,22 @@ export const SwarmBoardDrawer: React.FC<{
   availablePeers?: readonly PeerChoice[];
   notifications?: readonly SwarmNotification[];
   selfTitle?: string;
+  containerRef?: React.RefObject<HTMLElement | null>;
   onToast?: (msg: string) => void;
-}> = ({ swarm, open, onClose, availablePeers, notifications = [], selfTitle, onToast }) => {
+}> = ({
+  swarm,
+  open,
+  onClose,
+  availablePeers,
+  notifications = [],
+  selfTitle,
+  containerRef,
+  onToast,
+}) => {
   const pane = useSubagentPane();
   const joinables = useSwarmJoinables();
-  const [tab, setTab] = useState<'trace' | 'board'>('trace');
+  const drawerRef = useRef<HTMLElement>(null);
+  const [topOffset, setTopOffset] = useState(0);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [peerBusy, setPeerBusy] = useState(false);
@@ -69,6 +71,38 @@ export const SwarmBoardDrawer: React.FC<{
     () => (swarm ? snapshotToCluster(swarm, notifications, selfTitle) : null),
     [swarm, notifications, selfTitle],
   );
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const host =
+      containerRef?.current ??
+      (drawerRef.current?.offsetParent instanceof HTMLElement
+        ? drawerRef.current.offsetParent
+        : null);
+    if (!host) {
+      setTopOffset(0);
+      return;
+    }
+    const measure = () => {
+      const chatEl = host.querySelector<HTMLElement>('.chat-container');
+      setTopOffset(chatEl ? chatEl.offsetTop : 0);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    let ro: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(host);
+      const bar = host.querySelector('[data-testid="swarm-overview-bar"]');
+      const inbox = host.querySelector('[data-testid="swarm-inbox-banner"]');
+      if (bar) ro.observe(bar);
+      if (inbox) ro.observe(inbox);
+    }
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, [open, containerRef, swarm?.id, swarm?.workers.length, notifications.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -195,13 +229,20 @@ export const SwarmBoardDrawer: React.FC<{
 
   return (
     <aside
+      ref={drawerRef}
       className={styles.drawer}
+      style={
+        topOffset > 0
+          ? ({ '--swarm-drawer-top': `${topOffset}px` } as React.CSSProperties)
+          : undefined
+      }
       aria-label={t('ui.session-workspace.swarm-board-title')}
       data-testid="swarm-board-drawer"
     >
       <div className={styles.head}>
         <h3 className={styles.headTitle}>{t('ui.session-workspace.swarm-board-title')}</h3>
-        <Tooltip
+        <SwarmHoverTip
+          placement="bottom"
           content={
             isJoinable
               ? t('ui.session-workspace.swarm-joinable-disable')
@@ -220,34 +261,8 @@ export const SwarmBoardDrawer: React.FC<{
             <Icon icon={SwarmIcon} size={12} />
             <span>{t('ui.session-workspace.swarm-joinable-tag')}</span>
           </button>
-        </Tooltip>
-        <div
-          className={styles.tabs}
-          role="tablist"
-          aria-label={t('ui.session-workspace.swarm-board-title')}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'trace'}
-            className={styles.tabBtn}
-            onClick={() => setTab('trace')}
-            data-testid="swarm-tab-trace"
-          >
-            {t('ui.session-workspace.swarm-tab-trace')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'board'}
-            className={styles.tabBtn}
-            onClick={() => setTab('board')}
-            data-testid="swarm-tab-board"
-          >
-            {t('ui.session-workspace.swarm-tab-board')}
-          </button>
-        </div>
-        <Tooltip content={t('ui.providers-schedule.close')}>
+        </SwarmHoverTip>
+        <SwarmHoverTip placement="bottom" content={t('ui.providers-schedule.close')}>
           <button
             type="button"
             className={styles.closeBtn}
@@ -257,7 +272,7 @@ export const SwarmBoardDrawer: React.FC<{
           >
             <Icon icon={CloseIcon} size={14} />
           </button>
-        </Tooltip>
+        </SwarmHoverTip>
       </div>
 
       {isJoinable && joinableRolePrompt && (
@@ -274,34 +289,6 @@ export const SwarmBoardDrawer: React.FC<{
           </span>
           <span className={styles.roleBannerText}>{joinableRolePrompt}</span>
         </button>
-      )}
-
-      {tab === 'board' && swarm.workers.length > 0 && (
-        <div className={styles.roster} data-testid="swarm-board-roster">
-          {swarm.workers.map((w) => (
-            <div key={w.name} className={styles.workerRow}>
-              <EndpointIcon backend={swarmEndpointKey(w.cli)} size={13} decorative />
-              <span className={styles.workerMeta}>
-                @{w.name} · {w.role}
-                {w.changedFiles.length > 0 ? ` (${w.changedFiles.length})` : ''}
-              </span>
-              <span className={styles.workerMode}>
-                {w.workspaceMode === 'worktree'
-                  ? t('ui.session-workspace.swarm-mode-worktree')
-                  : t('ui.session-workspace.swarm-mode-inherit')}
-              </span>
-              {w.tabId && pane && (
-                <button
-                  type="button"
-                  className={styles.viewBtn}
-                  onClick={() => pane.openSubagent(w.tabId!)}
-                >
-                  {t('ui.session-workspace.view-subtask')}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
       )}
 
       {(linkedPeers.length > 0 || linkablePeers.length > 0) && (
@@ -399,7 +386,10 @@ export const SwarmBoardDrawer: React.FC<{
                       <Icon icon={NotifyIcon} size={11} />
                       <span>{t('ui.session-workspace.swarm-peers-notify-btn')}</span>
                     </button>
-                    <Tooltip content={t('ui.session-workspace.swarm-peers-unlink-aria', p.title)}>
+                    <SwarmHoverTip
+                      placement="bottom"
+                      content={t('ui.session-workspace.swarm-peers-unlink-aria', p.title)}
+                    >
                       <button
                         type="button"
                         className={styles.peerUnlinkBtn}
@@ -410,7 +400,7 @@ export const SwarmBoardDrawer: React.FC<{
                       >
                         <Icon icon={CloseIcon} size={11} />
                       </button>
-                    </Tooltip>
+                    </SwarmHoverTip>
                   </div>
                 );
               })}
@@ -419,7 +409,7 @@ export const SwarmBoardDrawer: React.FC<{
         </div>
       )}
 
-      {tab === 'trace' && cluster ? (
+      {cluster && (
         <div className={styles.timeline} data-testid="swarm-trace-panel">
           <SwarmTraceView
             cluster={cluster}
@@ -430,23 +420,6 @@ export const SwarmBoardDrawer: React.FC<{
             }}
             onOpenTab={pane ? (tabId) => pane.openSubagent(tabId) : undefined}
           />
-        </div>
-      ) : (
-        <div className={styles.timeline} data-testid="swarm-board-timeline">
-          {swarm.board.length === 0 ? (
-            <p className={styles.empty}>{t('ui.session-workspace.swarm-board-empty')}</p>
-          ) : (
-            swarm.board.map((p) => (
-              <article key={p.id} className={styles.post} data-testid={`swarm-post-${p.seq}`}>
-                <div className={styles.postHead}>
-                  <span className={styles.postFrom}>@{p.from}</span>
-                  <span className={styles.postKind}>{p.kind}</span>
-                  <span className={styles.postTime}>{fmtTime(p.createdAt)}</span>
-                </div>
-                <div className={styles.postBody}>{p.content}</div>
-              </article>
-            ))
-          )}
         </div>
       )}
 

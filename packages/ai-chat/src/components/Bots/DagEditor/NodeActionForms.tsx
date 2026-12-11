@@ -1,4 +1,4 @@
-import { Input, Textarea, t } from '@nomi-ai/ui';
+import { Input, Select, Textarea, t } from '@nomi-ai/ui';
 import React from 'react';
 
 import { isPlainObject, prettyJson, strCfg, type NodeFormSectionProps } from './nodeConfigHelpers';
@@ -12,6 +12,7 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
   jsonDrafts,
   setJsonDrafts,
   setJsonErr,
+  connectors = [],
 }) => {
   if (node.type === 'llm') {
     return (
@@ -129,6 +130,27 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
           <label className={styles.label} htmlFor={`node-conn-${node.id}`}>
             {t('ui.bots.connector-id')}
           </label>
+          {connectors.length > 0 && (
+            <Select
+              size="sm"
+              aria-label={t('ui.bots.node-select-connector')}
+              value={
+                connectors.some((c) => c.id === strCfg(cfg, 'connectionId'))
+                  ? strCfg(cfg, 'connectionId')
+                  : ''
+              }
+              onChange={(e) => {
+                if (e.target.value) setCfg({ connectionId: e.target.value });
+              }}
+              options={[
+                { value: '', label: String(t('ui.bots.node-select-connector')) },
+                ...connectors.map((c) => ({
+                  value: c.id,
+                  label: `${c.name} (${c.provider})`,
+                })),
+              ]}
+            />
+          )}
           <Input
             size="sm"
             id={`node-conn-${node.id}`}

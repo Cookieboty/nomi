@@ -371,10 +371,6 @@ func (s *Service) CreateDoc(in CreateDocInput) (StudioDocument, error) {
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if err := s.store.saveManifest(dir, doc); err != nil {
-		s.mu.Unlock()
-		return StudioDocument{}, err
-	}
 	if err := s.store.saveRevision(dir, StudioRevision{
 		Revision:        doc.HeadRevision,
 		Author:          "user",
@@ -390,6 +386,13 @@ func (s *Service) CreateDoc(in CreateDocInput) (StudioDocument, error) {
 	}
 	s.upsertCacheLocked(dir, doc)
 	if err := s.store.writeIndex(s.idxCache); err != nil {
+		s.deleteCacheLocked(doc.ID)
+		s.mu.Unlock()
+		return StudioDocument{}, err
+	}
+	// Persist the locator before publishing the first manifest. An index entry
+	// without a committed manifest is skipped when the cache is loaded.
+	if err := s.store.saveManifest(dir, doc); err != nil {
 		s.deleteCacheLocked(doc.ID)
 		s.mu.Unlock()
 		return StudioDocument{}, err

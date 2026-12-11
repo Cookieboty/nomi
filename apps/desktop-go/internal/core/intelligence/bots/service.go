@@ -100,47 +100,7 @@ func NewService(d ServiceDeps) (*Service, error) {
 
 func (s *Service) Start(ctx context.Context) error {
 	s.Scheduler.Start(ctx)
-	s.Scheduler.RecoverBufferedTriggers()
-	snapshot := s.collectRecoveryRuns()
-	if len(snapshot) > 0 {
-		go s.dispatchRecoveryRuns(snapshot)
-	}
-	s.Scheduler.WakeInbox()
 	return nil
-}
-
-type recoveryPair struct {
-	bot BotSpec
-	run BotRun
-}
-
-func (s *Service) collectRecoveryRuns() []recoveryPair {
-	var out []recoveryPair
-	seen := make(map[string]struct{})
-	for _, status := range []string{RunRunning, RunQueued} {
-		runs, err := s.Store.ListRunsByStatus(status)
-		if err != nil {
-			continue
-		}
-		for _, run := range runs {
-			if _, ok := seen[run.ID]; ok {
-				continue
-			}
-			bot, err := s.Store.GetBot(run.BotID)
-			if err != nil || !bot.Enabled {
-				continue
-			}
-			seen[run.ID] = struct{}{}
-			out = append(out, recoveryPair{bot: bot, run: run})
-		}
-	}
-	return out
-}
-
-func (s *Service) dispatchRecoveryRuns(items []recoveryPair) {
-	for _, item := range items {
-		s.Scheduler.ScheduleExistingRun(item.bot, item.run, nil)
-	}
 }
 
 func (s *Service) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {

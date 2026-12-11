@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	"github.com/google/uuid"
 )
 
 const (
@@ -55,6 +56,7 @@ type InstalledPlugin struct {
 }
 
 type registryEntry struct {
+	PackageRevision    string         `json:"packageRevision,omitempty"`
 	ID                 string         `json:"id"`
 	Enabled            bool           `json:"enabled"`
 	Settings           map[string]any `json:"settings,omitempty"`
@@ -187,7 +189,7 @@ func (s *Service) load() {
 		return
 	}
 	for id, entry := range disk.Plugins {
-		if !IsValidID(id) {
+		if !IsValidID(id) || (entry.PackageRevision != "" && !validPackageRevision(entry.PackageRevision)) {
 			continue
 		}
 		entry.ID = id
@@ -200,7 +202,15 @@ func (s *Service) dirForEntry(entry registryEntry) string {
 	if entry.DevPath != "" {
 		return entry.DevPath
 	}
+	if entry.PackageRevision != "" {
+		return filepath.Join(s.installedDir(), entry.ID+"@"+entry.PackageRevision)
+	}
 	return s.pluginDir(entry.ID)
+}
+
+func validPackageRevision(revision string) bool {
+	id, err := uuid.Parse(revision)
+	return err == nil && id.String() == revision
 }
 
 func tierRank(tier string) int {
@@ -469,39 +479,15 @@ func (s *Service) InstallData(zipBytes []byte) (InstalledPlugin, error) {
 	}
 
 	s.mu.Lock()
-	targetDir := s.pluginDir(manifest.ID)
-	if err := os.MkdirAll(s.installedDir(), 0o700); err != nil {
-		s.mu.Unlock()
-		return InstalledPlugin{}, err
-	}
-	backupDir := ""
-	if _, err := os.Stat(targetDir); err == nil {
-		backupDir = filepath.Join(s.tmpDir(), fmt.Sprintf("bak-%s-%d", manifest.ID, time.Now().UnixNano()))
-		if err := os.Rename(targetDir, backupDir); err != nil {
-			s.mu.Unlock()
-			return InstalledPlugin{}, err
-		}
-	}
-	if err := os.Rename(stageDir, targetDir); err != nil {
-		if backupDir != "" {
-			_ = os.Rename(backupDir, targetDir)
-		}
-		s.mu.Unlock()
-		return InstalledPlugin{}, err
-	}
-	cleanupStage = false
-	if backupDir != "" {
-		_ = os.RemoveAll(backupDir)
-	}
-
 	prev, existed := s.entries[manifest.ID]
 	prevPlug := s.plugins[manifest.ID]
 	newTier := ComputeTrustTier(manifest)
 	entry := registryEntry{
-		ID:          manifest.ID,
-		Enabled:     newTier == TierSafe,
-		Settings:    prev.Settings,
-		InstalledAt: time.Now().UnixMilli(),
+		ID:              manifest.ID,
+		PackageRevision: uuid.NewString(),
+		Enabled:         newTier == TierSafe,
+		Settings:        prev.Settings,
+		InstalledAt:     time.Now().UnixMilli(),
 	}
 	if existed {
 		if hasPrivilegeEscalation(prevPlug.Manifest, manifest, prevPlug.Tier, newTier) {
@@ -514,12 +500,32 @@ func (s *Service) InstallData(zipBytes []byte) (InstalledPlugin, error) {
 			entry.GrantedPermissions = intersectPermissions(prev.GrantedPermissions, manifest.Permissions)
 		}
 	}
-	s.entries[manifest.ID] = entry
-	installed := s.loadOne(entry)
-	s.plugins[manifest.ID] = installed
-	if err := s.persistLocked(); err != nil {
+	if err := os.MkdirAll(s.installedDir(), 0o700); err != nil {
 		s.mu.Unlock()
 		return InstalledPlugin{}, err
+	}
+	targetDir := s.dirForEntry(entry)
+	if err := os.Rename(stageDir, targetDir); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	cleanupStage = false
+
+	installed := s.loadOne(entry)
+	s.entries[manifest.ID] = entry
+	if err := s.persistLocked(); err != nil {
+		if existed {
+			s.entries[manifest.ID] = prev
+		} else {
+			delete(s.entries, manifest.ID)
+		}
+		_ = os.RemoveAll(targetDir)
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	s.plugins[manifest.ID] = installed
+	if existed && prev.DevPath == "" {
+		_ = os.RemoveAll(s.dirForEntry(prev))
 	}
 	snap := s.listLocked()
 	s.mu.Unlock()
@@ -704,11 +710,16 @@ func (s *Service) MountDevDir(dir string) (InstalledPlugin, error) {
 	}
 	s.entries[m.ID] = entry
 	installed := s.loadOne(entry)
-	s.plugins[m.ID] = installed
 	if err := s.persistLocked(); err != nil {
+		if existed {
+			s.entries[m.ID] = prev
+		} else {
+			delete(s.entries, m.ID)
+		}
 		s.mu.Unlock()
 		return InstalledPlugin{}, err
 	}
+	s.plugins[m.ID] = installed
 	snap := s.listLocked()
 	s.mu.Unlock()
 	s.emitList(snap)
@@ -836,17 +847,17 @@ func (s *Service) Uninstall(id string) error {
 		return ErrNotFound
 	}
 	delete(s.entries, id)
+	if err := s.persistLocked(); err != nil {
+		s.entries[id] = entry
+		s.mu.Unlock()
+		return err
+	}
 	delete(s.plugins, id)
-	// 只删除内核托管目录 installed/<id>；DevPath 指向用户开发目录，绝不删除
 	if entry.DevPath == "" {
-		_ = os.RemoveAll(s.pluginDir(id))
+		_ = os.RemoveAll(s.dirForEntry(entry))
 	}
 	if s.kv != nil {
 		_ = s.kv.ClearPlugin(id)
-	}
-	if err := s.persistLocked(); err != nil {
-		s.mu.Unlock()
-		return err
 	}
 	snap := s.listLocked()
 	s.mu.Unlock()

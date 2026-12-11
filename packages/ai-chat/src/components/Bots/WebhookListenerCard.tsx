@@ -1,4 +1,5 @@
-import { Badge, Button, Input, t } from '@nomi-ai/ui';
+import { Badge, Button, Icon, Input, t } from '@nomi-ai/ui';
+import { IconCopy, IconWorld } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -30,38 +31,41 @@ export const WebhookListenerCard: React.FC<WebhookListenerCardProps> = ({
   return (
     <div className={styles.card}>
       <div className={styles.rowBetween}>
-        <strong>{t('ui.bots.webhook-listener')}</strong>
-        <Badge tone="neutral">
-          {webhookStatus?.listening ? webhookStatus.listenAddr : t('ui.bots.listener-stopped')}
-        </Badge>
-      </div>
+        <div className={styles.row}>
+          <Icon icon={IconWorld} size={16} />
+          <strong>{t('ui.bots.webhook-listener')}</strong>
+          <Badge tone={webhookStatus?.listening ? 'success' : 'neutral'}>
+            {webhookStatus?.listening ? webhookStatus.listenAddr : t('ui.bots.listener-stopped')}
+          </Badge>
+        </div>
 
-      <div className={styles.row}>
-        <Input
-          size="sm"
-          aria-label={t('ui.bots.tunnel-url-placeholder')}
-          placeholder={t('ui.bots.tunnel-url-placeholder')}
-          value={tunnelUrl}
-          onChange={(e) => setTunnelUrl(e.target.value)}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            onError('');
-            try {
-              await onSetTunnelBaseUrl(tunnelUrl.trim());
-            } catch (err) {
-              onError(err instanceof Error ? err.message : String(err));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {t('ui.bots.apply-tunnel')}
-        </Button>
+        <div className={styles.row}>
+          <Input
+            size="sm"
+            aria-label={t('ui.bots.tunnel-url-placeholder')}
+            placeholder={t('ui.bots.tunnel-url-placeholder')}
+            value={tunnelUrl}
+            onChange={(e) => setTunnelUrl(e.target.value)}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              onError('');
+              try {
+                await onSetTunnelBaseUrl(tunnelUrl.trim());
+              } catch (err) {
+                onError(err instanceof Error ? err.message : String(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {t('ui.bots.apply-tunnel')}
+          </Button>
+        </div>
       </div>
 
       {webhookStatus && webhookStatus.routes.length > 0 && (
@@ -78,20 +82,21 @@ export const WebhookListenerCard: React.FC<WebhookListenerCardProps> = ({
             {webhookStatus.routes.map((rt) => (
               <tr key={rt.connectorId}>
                 <td>{rt.name}</td>
-                <td>{rt.localUrl}</td>
+                <td>
+                  <code>{rt.localUrl}</code>
+                </td>
                 <td>
                   <div className={styles.row}>
-                    <span>{rt.publicUrl}</span>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void onCopyText(rt.publicUrl)}
-                    >
+                    <code>{rt.publicUrl}</code>
+                    <Button size="sm" variant="ghost" onClick={() => void onCopyText(rt.publicUrl)}>
+                      <Icon icon={IconCopy} size={13} />
                       {t('ui.knowledge-local.copy')}
                     </Button>
                   </div>
                 </td>
-                <td>{rt.authMode}</td>
+                <td>
+                  <Badge tone="neutral">{rt.authMode}</Badge>
+                </td>
               </tr>
             ))}
           </tbody>

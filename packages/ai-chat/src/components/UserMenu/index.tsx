@@ -50,6 +50,7 @@ import { TodayUsageModal } from './TodayUsageModal';
 
 const GAP = 6;
 const EDGE = 8;
+const HOVER_CLOSE_DELAY_MS = 160;
 const USER_MENU_AUTO_REFRESH_COOLDOWN_MS = 60_000;
 const USER_MENU_CACHE_STALE_MS = 5 * 60_000;
 const userMenuAutoRefreshedAt = new Map<string, number>();
@@ -72,12 +73,20 @@ function getEntryLowestWindow(e: UsageQuotaEntry): { usedPct: number; remPct: nu
 }
 
 export interface UserMenuProps {
-  /** 任务 / Agents / 素材库的入口行（由 useMainPages 生成，点一下自己打开对应整页） */
+  /** 任务 / Agents / Bots / 素材库的入口行（由 useMainPages 生成，点一下自己打开对应整页） */
   nav?: React.ReactNode;
   /** 跳到「设置 → 用量与分析」的指定标签（如 'overview' / 'quota'） */
   onOpenUsage?: (tab?: SettingsTab) => void;
   /** 菜单开合（顶栏据此避让 / 上报） */
   onOpenChange?: (open: boolean) => void;
+  /** 菜单弹出方向（底栏用 top 向上展开，顶栏默认 bottom 向下展开） */
+  placement?: 'bottom' | 'top';
+  /** 触发按钮形态：icon 仅图标；footer 带圆形头像与「本地」标签 */
+  variant?: 'icon' | 'footer';
+  /** 是否支持鼠标移上去自动展开浮层 */
+  hoverOpen?: boolean;
+  /** footer 形态显示的名称标签 */
+  label?: string;
 }
 
 const QuotaCompactCard: React.FC<{
@@ -244,13 +253,22 @@ const QuotaCompactCard: React.FC<{
   );
 };
 
-export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChange }) => {
+export const UserMenu: React.FC<UserMenuProps> = ({
+  nav,
+  onOpenUsage,
+  onOpenChange,
+  placement = 'bottom',
+  variant = 'icon',
+  hoverOpen = false,
+  label: triggerText,
+}) => {
   const [open, setOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [pos, setPos] = useState<React.CSSProperties>({ visibility: 'hidden' });
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const hasUsage = usageClient.available();
   const {
@@ -304,15 +322,42 @@ export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChan
     }
   }, [open, hasUsage, active, quotaRows, subEntries, quotaCards, refreshTool]);
 
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+
   const show = useCallback(
     (next: boolean) => {
+      clearCloseTimer();
       setOpen(next);
       onOpenChange?.(next);
     },
-    [onOpenChange],
+    [clearCloseTimer, onOpenChange],
   );
 
-  // 贴着按钮下方展开（左对齐按钮）；右边放不下就往左推，上下不超出窗口
+  const scheduleHoverClose = useCallback(() => {
+    if (!hoverOpen) return;
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+      onOpenChange?.(false);
+    }, HOVER_CLOSE_DELAY_MS);
+  }, [clearCloseTimer, hoverOpen, onOpenChange]);
+
+  const handleHoverEnter = useCallback(() => {
+    if (!hoverOpen) return;
+    clearCloseTimer();
+    setOpen(true);
+    onOpenChange?.(true);
+  }, [clearCloseTimer, hoverOpen, onOpenChange]);
+
+  // 贴着按钮上方（top）或下方（bottom）展开（左对齐按钮）；右边放不下就往左推，上下不超出窗口
   useLayoutEffect(() => {
     if (!open) return;
     const el = pop.current;
@@ -322,9 +367,10 @@ export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChan
     const w = el.offsetWidth;
     const h = el.offsetHeight;
     const left = Math.max(EDGE, Math.min(b.left, window.innerWidth - EDGE - w));
-    const top = Math.max(EDGE, Math.min(b.bottom + GAP, window.innerHeight - EDGE - h));
+    const rawTop = placement === 'top' ? b.top - GAP - h : b.bottom + GAP;
+    const top = Math.max(EDGE, Math.min(rawTop, window.innerHeight - EDGE - h));
     setPos({ left, top });
-  }, [open, todayData, subEntries.length, expandedIds]);
+  }, [open, placement, todayData, subEntries.length, expandedIds]);
 
   // 点外面 / Esc / 窗口缩放时关掉（位置会失效）
   useEffect(() => {
@@ -358,7 +404,8 @@ export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChan
     if (btn && btn.dataset.keepOpen !== 'true') show(false);
   };
 
-  const baseLabel = t('ui.foundation.app-menu');
+  const footerDisplayText = triggerText ?? t('ui.providers-schedule.local');
+  const baseLabel = variant === 'footer' ? footerDisplayText : t('ui.foundation.app-menu');
   const label = lowQuotaLevel
     ? `${baseLabel} · ${t('ui.usage-tools.quota-low-warning')}`
     : baseLabel;
@@ -378,22 +425,43 @@ export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChan
       <button
         ref={trigger}
         type="button"
-        className={styles.trigger}
+        className={variant === 'footer' ? styles.triggerFooter : styles.trigger}
         onClick={() => show(!open)}
+        onMouseEnter={hoverOpen ? handleHoverEnter : undefined}
+        onMouseLeave={hoverOpen ? scheduleHoverClose : undefined}
         aria-label={label}
         aria-expanded={open}
         aria-haspopup="menu"
         data-testid="user-menu-toggle"
         data-open={open || undefined}
       >
-        <Icon icon={UserIcon} size={16} />
-        {lowQuotaLevel && (
-          <span
-            className={styles.warnDot}
-            data-level={lowQuotaLevel}
-            data-testid="user-menu-quota-dot"
-            aria-hidden="true"
-          />
+        {variant === 'footer' ? (
+          <>
+            <span className={styles.avatarCircle} aria-hidden="true">
+              <Icon icon={UserIcon} size={15} />
+              {lowQuotaLevel && (
+                <span
+                  className={styles.warnDot}
+                  data-level={lowQuotaLevel}
+                  data-testid="user-menu-quota-dot"
+                  aria-hidden="true"
+                />
+              )}
+            </span>
+            <span className={styles.triggerLabel}>{footerDisplayText}</span>
+          </>
+        ) : (
+          <>
+            <Icon icon={UserIcon} size={16} />
+            {lowQuotaLevel && (
+              <span
+                className={styles.warnDot}
+                data-level={lowQuotaLevel}
+                data-testid="user-menu-quota-dot"
+                aria-hidden="true"
+              />
+            )}
+          </>
         )}
       </button>
       {open &&
@@ -406,6 +474,8 @@ export const UserMenu: React.FC<UserMenuProps> = ({ nav, onOpenUsage, onOpenChan
             aria-label={baseLabel}
             data-testid="user-menu"
             onClick={onPopClick}
+            onMouseEnter={hoverOpen ? handleHoverEnter : undefined}
+            onMouseLeave={hoverOpen ? scheduleHoverClose : undefined}
           >
             {hasUsage && (
               <button

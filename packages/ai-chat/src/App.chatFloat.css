@@ -124,3 +124,13 @@
   pointer-events: auto;
   margin-bottom: 0;
 }
+.main-content--with-changes[data-chat-covered]
+  > .session-panes:not([data-preview-chat-open])
+  .chat-column
+  > :is(
+    [data-testid='swarm-overview-bar'],
+    [data-testid='swarm-inbox-banner'],
+    [data-testid='swarm-board-drawer']
+  ) {
+  display: none;
+}

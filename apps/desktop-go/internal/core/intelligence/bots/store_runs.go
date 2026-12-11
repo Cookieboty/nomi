@@ -10,6 +10,14 @@ import (
 func (s *Store) CreateRun(run BotRun) (BotRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.insertRun(s.db, run)
+}
+
+type sqlExecer interface {
+	Exec(string, ...any) (sql.Result, error)
+}
+
+func (s *Store) insertRun(db sqlExecer, run BotRun) (BotRun, error) {
 	if run.StartedAt == 0 {
 		run.StartedAt = s.now()
 	}
@@ -17,7 +25,7 @@ func (s *Store) CreateRun(run BotRun) (BotRun, error) {
 	if run.PlaybookSnapshot != nil {
 		snapJSON = marshalJSON(run.PlaybookSnapshot, "")
 	}
-	_, err := s.db.Exec(`
+	_, err := db.Exec(`
 		INSERT INTO bot_runs (
 			id, bot_id, status, trigger_kind, trigger_payload_json,
 			causation_id, correlation_id, hop_count, tainted_from_external,
@@ -76,7 +84,7 @@ func (s *Store) ClaimRunLease(runID, owner string, ttlMs int64) (bool, error) {
 		SET lease_owner = ?, lease_expires = ?
 		WHERE id = ?
 		  AND status NOT IN (?, ?, ?, ?)
-		  AND (lease_owner = '' OR lease_owner = ? OR lease_expires < ?)
+		  AND (lease_owner = '' OR lease_owner = ? OR lease_expires <= ?)
 	`, owner, now+ttlMs, runID,
 		RunCompleted, RunFailed, RunCancelled, RunDeadLettered,
 		owner, now,

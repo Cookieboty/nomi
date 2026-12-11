@@ -1,5 +1,7 @@
 # Nomi Bot 平台第一期架构与实施方案（v1 Spec）
 
+> 第 1 至 7 节记录第一期设计与验收目标。部署和故障排查以第 8 节的实现基线为准。
+>
 > **设计定位**：在 `release/2.6.0` 插件化工作台底座之上，构建通用桌面 AI 工作台的 **有状态持久执行体（Stateful Durable Actor）+ 可视化 DAG 编排 + 多 Bot 共享黑板（Blackboard）+ 多协议连接器（Webhook / GitHub / Email）** 体系。
 >
 > **工程纪律**：严格遵守 `AGENTS.md` 与 `apps/desktop-go/internal/archguard/archguard_test.go` 分层约束——不新增 `internal/core` 顶层目录、非测试 Go 单文件严格 `< 1000` 行、全强类型契约、全部凭据与副作用收口 Go 内核、仅引入 MIT/开源合规依赖、向后兼容现有 `tasks` / `connections` 契约。
@@ -63,7 +65,7 @@ flowchart TB
 
 | 层级                     | 精确路径                                                                                                                | 职责与边界                                                                                                                      |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Go Bot 引擎与 Blackboard | `apps/desktop-go/internal/core/intelligence/bots/`                                                                      | 位于 `intelligence` 限界上下文内部，不新增 `internal/core` 顶层目录；单文件保持 `< 600` 行                                      |
+| Go Bot 引擎与 Blackboard | `apps/desktop-go/internal/core/intelligence/bots/`                                                                      | 位于 `intelligence` 限界上下文内部，归入 `intelligence` 并遵循 `archguard` 的文件大小约束                                       |
 | Go 连接器扩展            | `apps/desktop-go/internal/core/intelligence/connections/` 与 `bots/connectors/`                                         | 扩展 `ConnectionService` 支持 `github` / `webhook` / `email` / `mcp`，凭据全部走 `SecretBox`，写操作走 `ExternalJournal`        |
 | Go 契约处理器            | `apps/desktop-go/internal/core/knowledgehandlers/bots_handlers.go`                                                      | 在 `knowledge` 域注册强类型过程，复用 `WireDeps`（`Secrets` / `Desktop` / `Router` / `Complete` / `Conns` / `Tasks` / `Sched`） |
 | 插件清单扩展             | `apps/desktop-go/internal/core/app/plugins/manifest.go` 与 `apps/desktop-go/internal/core/shellhandlers/plugin_sync.go` | `Contributes` 增加 `Bots []string` 与 `Connectors []string`，启停插件时热同步至 `bots.Service`                                  |
@@ -96,7 +98,7 @@ flowchart TB
 
 - `bot_runs`：`id`, `bot_id`, `status`（`queued | running | waiting_approval | completed | failed | cancelled | dead_lettered`）, `trigger_kind`, `trigger_payload_json`, `causation_id`, `correlation_id`, `hop_count`, `tainted_from_external`, `usage_json`, `started_at`, `finished_at`, `error`。
 - `bot_step_checkpoints`：`(run_id, node_id, attempt)` 记录 `status`, `input_json`, `output_json`, `selected_ports_json`, `started_at`, `finished_at`, `duration_ms`, `tokens_used`, `error`。
-- **崩溃/重启恢复**：内核启动扫描 `status = 'running'` 的 Run，从最后一个已提交 `StepCheckpoint` 接着执行后续节点；`waiting_approval` 状态保持零内存休眠，审批后原址恢复。
+- **崩溃与重启恢复**覆盖 `queued` 和 `running`。启动时发现仍持有旧租约的 Run 会进入待接管列表，调度器每 5 秒复查一次。取得租约后复用已提交的步骤检查点。`waiting_approval` 由审批路径恢复。
 
 ### 2.3 `bot_ledger`（Bot 专属实体账本）
 
@@ -220,7 +222,7 @@ flowchart TB
 
 ### 6.2 2.6.0 插件清单扩展与内置模板
 
-- `apps/desktop-go/internal/core/app/plugins/manifest.go` 的 `Contributes` 增加 `Bots []string` 与 `Connectors []string`，并在 `shellhandlers/plugin_sync.go` 热同步到 `bots.Service`。
+- `apps/desktop-go/internal/core/app/plugins/manifest.go` 的 `Contributes` 增加 `Bots []string` 与 `Connectors []string`，由 `bootstrap/plugin_consumers.go` 注册的 Bot 和 Connector 消费者分别同步。
 - 内置 3 套跨领域开箱模板：
   1. **GitHub 仓库协作 Bot**（GitHub Trigger + Router + Agent Worktree + HITL + PR Draft + Ledger）
   2. **邮件 & Webhook 智能收件箱分诊 Bot**（IMAP IDLE / Webhook + Router + LLM 摘要 + 草稿 / HITL 外发 + Ledger）
@@ -247,14 +249,16 @@ flowchart TB
 ### 8.1 2.6.0 实际实施现状与加固闭环
 
 1. **存储与连接器现实架构**：
-   - 2.6.0 采用 `bots.db` 与 `connectors.db` 双 SQLite WAL 实例隔离自动化编排状态与连接器运行时数据，并以独立 GitHub / IMAP 轮询连接器引擎落地（与 `foundation/storage` 单库共享及 `ConnectionService`、`go-imap/v2` 的进一步收口规划至 `2.6.x`）。
+   - 2.6.0 分别使用 `bots.db` 与 `connectors.db`隔离自动化编排状态与连接器运行时数据，并以独立 GitHub / IMAP 轮询连接器引擎落地（与 `foundation/storage` 单库共享及 `ConnectionService`、`go-imap/v2` 的进一步收口规划至 `2.6.x`）。
    - 内置轻量 IMAP 客户端已支持 `{n}` 字面量精确字节读取，并在 `move_label` 动作中严格执行先 `UID COPY` 成功确认后再标记 `\Deleted` + `EXPUNGE`，避免网络异常丢失原邮件；游标状态与 `ExternalJournal` 幂等键持久化落盘以防重复触发或乱序跳过。
 2. **高可靠入站与 Webhook 防护**：
    - Webhook 路由强绑定 `bot_id` 并强制校验 HMAC 签名、时间戳窗口与 nonce 防重放，监听端口冲突回退后的实际端口自动持久化保存。
-   - 所有触发通道（Webhook / Cron / Polling）均遵循「先原子写入 `queued` Run 记录后再响应 2xx 或推进外部游标」；服务停机等待活跃 Run 排空并对未完成 `running`/`queued` 状态做确定性恢复或标记中断。
+   - Webhook 与轮询连接器先持久化 `bot_trigger_inbox`，再确认请求或推进外部游标。投递到每个 Bot 时，`(inbox_id, bot_id)` 回执与 Run 或批处理、防抖缓冲区在同一个事务提交。若尚有目标因熔断或存储失败等待重试，已投递的目标可以凭回执跳过。最终确认 inbox 时同时清除回执。
+   - 计划触发的 `last_fire_at` 和 Run 或缓冲区一起提交。Cron 以本地时区匹配当前分钟，同一分钟内可以重试，跨过匹配窗口后跳过该次触发。间隔计划从首次观测建立基线，下一次成功接收后才推进游标。
+   - 批处理和防抖在生成 Run 的同一事务清空缓冲区。停机时保留持久缓冲和未完成 Run。重启后按调度策略恢复执行，租约和步骤检查点用于协调接管，外部操作的幂等仍由各连接器负责。
 3. **运行时治理与历史存储裁剪**：
-   - `safe_outputs` 工具白名单、MCP 只读 `readOnly` 强制拦截、`allowedPaths` 工作区路径边界、HITL 审批超时自动拒绝以及 `maxRunsPerHour` / `dailyTokenCap` 配额在执行层闭环生效。
-   - 内置 30 天保留期与单 Bot 500 条历史 Run 自动裁剪，并对 DLQ 失败负载执行摘要截断，控制磁盘持续增长。
+   - `safe_outputs` 工具白名单、MCP 只读策略、`allowedPaths` 工作区边界及 `dailyTokenLimit`、`dailyCostUsdLimit` 预算由执行层检查。HITL 门将 Run 持久化为 `waiting_approval`，由审批流程继续。
+   - 内置 30 天保留期与单 Bot 500 条历史 Run 自动裁剪，以裁剪已结束 Run 的历史记录。
    - 前端 Bot 控制台完成草稿冲突保护（保留未保存编辑并提示加载远端冲突）、按域防抖分批刷新、`useMainPages` 单一导航状态机及全量 `@nomi-ai/ui` 组件重构；尚未实现的节点 `cfg.worktree` 入口已从 UI 隐藏。
 
 ### 8.2 规划至 `2.6.x` 的收敛与增强项

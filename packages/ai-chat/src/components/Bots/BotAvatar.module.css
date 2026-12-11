@@ -1,0 +1,196 @@
+.avatar {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  border-radius: var(--cd-radius-md);
+  box-shadow: var(--cd-shadow-sm);
+  transform-style: preserve-3d;
+  transition:
+    transform var(--cd-duration-fast) var(--cd-ease-out),
+    box-shadow var(--cd-duration-fast) var(--cd-ease-out);
+}
+
+.avatarInteractive:hover {
+  box-shadow: var(--cd-shadow-md);
+}
+
+.floatAnim {
+  animation: avatarFloat 4.2s ease-in-out infinite;
+}
+
+.runningAnim {
+  animation: avatarBounce 1.3s ease-in-out infinite;
+}
+
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.06) 42%,
+    transparent 65%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  pointer-events: none;
+}
+
+.sizeXs {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--cd-radius-xs);
+}
+
+.sizeSm {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--cd-radius-sm);
+}
+
+.sizeMd {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--cd-radius-md);
+}
+
+.sizeLg {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--cd-radius-lg);
+}
+
+.sizeXl {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--cd-radius-lg);
+}
+
+.svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+}
+
+.img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.eyeBlink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: avatarBlink 4.6s ease-in-out infinite;
+}
+
+.starTwinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starTwinkle 3.2s ease-in-out infinite;
+}
+
+.beaconPulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: beaconPulse 1.8s ease-in-out infinite;
+}
+
+.badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--cd-radius-full);
+  border: 2px solid var(--cd-color-surface);
+}
+
+.badgePending {
+  background: var(--cd-color-warning);
+}
+
+.badgeRunning {
+  background: var(--cd-color-success);
+  box-shadow: 0 0 0 2px var(--cd-color-success-soft);
+}
+
+.badgeDisabled {
+  background: var(--cd-color-neutral);
+}
+
+@keyframes avatarFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes avatarBounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.04);
+  }
+}
+
+@keyframes avatarBlink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.1);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes starTwinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.16) rotate(12deg);
+    opacity: 0.82;
+  }
+}
+
+@keyframes beaconPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar,
+  .floatAnim,
+  .runningAnim,
+  .eyeBlink,
+  .starTwinkle,
+  .beaconPulse {
+    animation: none;
+    transition: none;
+  }
+}

@@ -413,6 +413,8 @@ type Deps struct {
 	RouteRunner         func(kind, complexity string) *RunnerSpec
 	ListConversations   func() []PeerConversation
 	ConsultConversation func(ctx context.Context, targetConvID, fromTitle, question string) (string, error)
+	// TabUsageInWindow 按标签与时间窗获取权威用量与费用（优先本机网关实测记录，供实时更新与历史自愈共用）。
+	TabUsageInWindow    func(tabID, model string, fromMs, toMs int64) *Usage
 	DefaultCwd          func() string
 	Now                 func() time.Time
 }

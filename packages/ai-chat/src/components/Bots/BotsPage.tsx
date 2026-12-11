@@ -1,42 +1,48 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { useLocale } from '@nomi-ai/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 
-import type { BotTab } from './BotHeaderBar';
+import { BotCreateView } from './BotCreateView';
+import { type BotsRouteTarget, type BotTab } from './botDefaults';
 import styles from './Bots.module.css';
-import { BotsGlobalViews } from './BotsGlobalViews';
-import { BotsSidebar, type GlobalView } from './BotsSidebar';
+import { BotsHubView, type HubTab } from './BotsHubView';
 import { BotsStatusBanners } from './BotsStatusBanners';
 import { BotWorkspacePanel } from './BotWorkspacePanel';
-import type { BotRunDetail, PlaybookDAG } from './DagEditor/types';
+import type { BotRunDetail } from './DagEditor/types';
 import { TemplateGalleryModal } from './TemplateGalleryModal';
 import { useBotDraftState } from './useBotDraftState';
 import { useBotsData, type BotsDataController } from './useBotsData';
-
-function createEmptyDag(): PlaybookDAG {
-  return {
-    schemaVersion: 1,
-    nodes: [
-      {
-        id: 'n_trigger',
-        type: 'trigger',
-        label: String(t('ui.bots.node-trigger')),
-        position: { x: 80, y: 140 },
-      },
-    ],
-    edges: [],
-  };
-}
 
 export const BotsPage: React.FC<{
   active?: boolean;
   onBack?: () => void;
   controller?: BotsDataController;
-}> = ({ active = true, onBack, controller }) => {
+  routeTarget?: BotsRouteTarget;
+  initialMode?: 'hub' | 'create' | 'studio';
+  onActiveBotChange?: (botId: string | null) => void;
+}> = ({
+  active = true,
+  onBack,
+  controller,
+  routeTarget,
+  initialMode = 'hub',
+  onActiveBotChange,
+}) => {
   useLocale();
-  const [selectedBotId, setSelectedBotId] = useState('');
+  const [pageMode, setPageMode] = useState<'hub' | 'create' | 'studio'>(() =>
+    routeTarget?.mode === 'studio'
+      ? 'studio'
+      : routeTarget?.mode === 'create'
+        ? 'create'
+        : initialMode,
+  );
+  const [hubTab, setHubTab] = useState<HubTab>('bots');
+  const [selectedBotId, setSelectedBotId] = useState(
+    routeTarget?.mode === 'studio' ? routeTarget.botId : '',
+  );
   const [selectedBoardId, setSelectedBoardId] = useState('');
-  const [globalView, setGlobalView] = useState<GlobalView>('bot');
-  const [botTab, setBotTab] = useState<BotTab>('dag');
+  const [botTab, setBotTab] = useState<BotTab>(
+    routeTarget?.mode === 'studio' ? routeTarget.tab : 'chat',
+  );
   const [tplOpen, setTplOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [runDetail, setRunDetail] = useState<BotRunDetail | null>(null);
@@ -60,6 +66,29 @@ export const BotsPage: React.FC<{
     }
     return data.boards[0]?.id ?? '';
   }, [data.boards, selectedBoardId]);
+
+  // 响应来自侧边栏的路由指令
+  const routeNonce = routeTarget?.nonce ?? 0;
+  useEffect(() => {
+    if (!routeTarget || routeNonce === 0) return;
+    if (routeTarget.mode === 'hub') {
+      setPageMode('hub');
+      setHubTab('bots');
+      setSettingsOpen(false);
+    } else if (routeTarget.mode === 'create') {
+      setPageMode('create');
+      setSettingsOpen(false);
+    } else {
+      setSelectedBotId(routeTarget.botId);
+      setPageMode('studio');
+      setBotTab(routeTarget.tab);
+      setSettingsOpen(false);
+    }
+  }, [routeNonce, routeTarget]);
+
+  useEffect(() => {
+    onActiveBotChange?.(pageMode === 'studio' ? effectiveBotId || null : null);
+  }, [effectiveBotId, onActiveBotChange, pageMode]);
 
   useEffect(() => {
     setRunDetail(null);
@@ -97,107 +126,149 @@ export const BotsPage: React.FC<{
     }
   };
 
-  const handleCreateBlankBot = () =>
+  const openCreateBot = () => {
+    setSettingsOpen(false);
+    setPageMode('create');
+  };
+
+  const handleSubmitNewBot = (spec: Parameters<typeof data.createBot>[0]) =>
     runSafe(async () => {
-      const created = await data.createBot({
-        name: t('ui.bots.default-bot-name', data.bots.length + 1),
-        enabled: true,
-        triggers: [{ id: 'tr1', kind: 'manual', enabled: true }],
-        schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
-        playbook: createEmptyDag(),
-        capabilities: {},
-        budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
-      });
+      const created = await data.createBot(spec);
       if (created?.id) {
         setSelectedBotId(created.id);
-        setGlobalView('bot');
-        setBotTab('dag');
+        setPageMode('studio');
+        setBotTab('chat');
       }
     });
 
+  const openBotInStudio = (botId: string, tab: BotTab) => {
+    setSelectedBotId(botId);
+    setPageMode('studio');
+    setBotTab(tab);
+    setSettingsOpen(false);
+  };
+
   return (
     <div className={styles.page} data-testid="bots-page">
-      <BotsSidebar
-        globalView={globalView}
-        effectiveBotId={effectiveBotId}
-        busy={busy}
-        bots={data.bots}
-        inbox={data.inbox}
-        boards={data.boards}
-        connectors={data.connectors}
-        onBack={onBack}
-        onSelectGlobalView={setGlobalView}
-        onCreateBlankBot={() => void handleCreateBlankBot()}
-        onOpenTemplates={() => setTplOpen(true)}
-        onSelectBot={(id) => {
-          setSelectedBotId(id);
-          setGlobalView('bot');
+      <BotsStatusBanners
+        bannerErr={actionErr || data.error || ''}
+        loopAlert={data.loopAlert}
+        showConflict={Boolean(
+          pageMode === 'studio' && draftEntry?.hasRemoteConflict && effectiveBotId,
+        )}
+        onDismissErr={() => {
+          setActionErr('');
+          data.clearError?.();
+        }}
+        onDismissLoopAlert={data.clearLoopAlert}
+        onReloadRemote={() => {
+          if (effectiveBotId) clearDraftForBot(effectiveBotId);
+        }}
+        onKeepLocalDraft={() => {
+          if (effectiveBotId) keepLocalDraftOverRemote(effectiveBotId);
         }}
       />
 
-      <section className={styles.main}>
-        <BotsStatusBanners
-          bannerErr={actionErr || data.error || ''}
-          loopAlert={data.loopAlert}
-          showConflict={Boolean(
-            globalView === 'bot' && draftEntry?.hasRemoteConflict && effectiveBotId,
-          )}
-          onDismissErr={() => {
-            setActionErr('');
-            data.clearError?.();
+      {pageMode === 'hub' ? (
+        <BotsHubView
+          hubTab={hubTab}
+          onSelectHubTab={setHubTab}
+          data={data}
+          effectiveBoardId={effectiveBoardId}
+          selectedBoardId={selectedBoardId}
+          hasController={Boolean(controller)}
+          busy={busy}
+          onSelectBoardId={setSelectedBoardId}
+          onBack={onBack}
+          onCreateBlankBot={openCreateBot}
+          onOpenTemplates={() => setTplOpen(true)}
+          onOpenBotChat={(id) => openBotInStudio(id, 'chat')}
+          onOpenBotStudio={(id) => openBotInStudio(id, 'dag')}
+          onTestRunBot={(id) =>
+            void runSafe(async () => {
+              const run = await data.triggerManual(id, {});
+              setSelectedBotId(id);
+              setPageMode('studio');
+              if (run?.id) {
+                const detail = await data.getRunDetail(run.id);
+                if (detail) setRunDetail(detail);
+                setBotTab('dag');
+              } else {
+                setBotTab('runs');
+              }
+            })
+          }
+          onToggleBotEnabled={(id, enabled) => {
+            void runSafe(async () => {
+              await data.setBotEnabled(id, enabled);
+            });
           }}
-          onDismissLoopAlert={data.clearLoopAlert}
-          onReloadRemote={() => {
-            if (effectiveBotId) clearDraftForBot(effectiveBotId);
-          }}
-          onKeepLocalDraft={() => {
-            if (effectiveBotId) keepLocalDraftOverRemote(effectiveBotId);
+          onInstantiateTemplate={async (tplId) => {
+            await runSafe(async () => {
+              const created = await data.instantiateTemplate(tplId);
+              if (created[0]?.id) {
+                setSelectedBotId(created[0].id);
+                setPageMode('studio');
+                setBotTab('dag');
+              }
+            });
           }}
         />
-
-        {globalView !== 'bot' ? (
-          <BotsGlobalViews
-            globalView={globalView}
-            data={data}
-            effectiveBoardId={effectiveBoardId}
-            selectedBoardId={selectedBoardId}
-            hasController={Boolean(controller)}
-            onSelectBoardId={setSelectedBoardId}
-          />
-        ) : (
-          <BotWorkspacePanel
-            draftBot={draftBot}
-            activeBot={activeBot}
-            effectiveBotId={effectiveBotId}
-            displayedEnabled={displayedEnabled}
-            botTab={botTab}
-            settingsOpen={settingsOpen}
-            busy={busy}
-            data={data}
-            botDlq={botDlq}
-            issues={issues}
-            scopedRunDetail={scopedRunDetail}
-            onSelectTab={setBotTab}
-            onToggleSettings={() => setSettingsOpen((v) => !v)}
-            onUpdateDraft={updateDraftBot}
-            onToggleEnabled={handleToggleEnabled}
-            onScheduleValidate={scheduleValidate}
-            onCreateBlankBot={() => void handleCreateBlankBot()}
-            onOpenTemplates={() => setTplOpen(true)}
-            onDeleteBot={async (id) => {
-              await runSafe(async () => {
-                await data.deleteBot(id);
-                setSelectedBotId('');
-              });
-            }}
-            onClearDraft={clearDraftForBot}
-            onSetIssues={setIssues}
-            onSetRunDetail={setRunDetail}
-            onOpenHITL={() => setGlobalView('inbox')}
-            runSafe={runSafe}
-          />
-        )}
-      </section>
+      ) : pageMode === 'create' ? (
+        <BotCreateView
+          existingCount={data.bots.length}
+          connectors={data.connectors}
+          busy={busy}
+          onCancel={() => setPageMode('hub')}
+          onCreate={handleSubmitNewBot}
+        />
+      ) : (
+        <BotWorkspacePanel
+          draftBot={draftBot}
+          activeBot={activeBot}
+          effectiveBotId={effectiveBotId}
+          displayedEnabled={displayedEnabled}
+          dirty={Boolean(draftEntry?.dirty)}
+          botTab={botTab}
+          settingsOpen={settingsOpen}
+          busy={busy}
+          data={data}
+          botDlq={botDlq}
+          issues={issues}
+          scopedRunDetail={scopedRunDetail}
+          onBackToHub={() => {
+            setSettingsOpen(false);
+            setPageMode('hub');
+          }}
+          onSelectTab={setBotTab}
+          onSetSettingsOpen={setSettingsOpen}
+          onUpdateDraft={updateDraftBot}
+          onToggleEnabled={handleToggleEnabled}
+          onScheduleValidate={scheduleValidate}
+          onCreateBlankBot={openCreateBot}
+          onOpenTemplates={() => setTplOpen(true)}
+          onDeleteBot={async (id) => {
+            await runSafe(async () => {
+              await data.deleteBot(id);
+              setSelectedBotId('');
+              setPageMode('hub');
+            });
+          }}
+          onClearDraft={clearDraftForBot}
+          onSetIssues={setIssues}
+          onSetRunDetail={setRunDetail}
+          onOpenHITL={() => {
+            setPageMode('hub');
+            setHubTab('inbox');
+          }}
+          onOpenConnectors={() => {
+            setSettingsOpen(false);
+            setPageMode('hub');
+            setHubTab('connectors');
+          }}
+          runSafe={runSafe}
+        />
+      )}
 
       <TemplateGalleryModal
         open={tplOpen}
@@ -207,7 +278,7 @@ export const BotsPage: React.FC<{
           const created = await data.instantiateTemplate(tplId);
           if (created[0]?.id) {
             setSelectedBotId(created[0].id);
-            setGlobalView('bot');
+            setPageMode('studio');
             setBotTab('dag');
           }
         }}

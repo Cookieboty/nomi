@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func (s *Scheduler) inboxLoop(ctx context.Context) {
+func (s *Scheduler) inboxLoop(ctx context.Context, pending []string) {
 	defer s.wg.Done()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -21,6 +21,7 @@ func (s *Scheduler) inboxLoop(ctx context.Context) {
 			return
 		case <-s.inboxWake:
 		case <-ticker.C:
+			pending = s.recoverPendingRuns(pending)
 		}
 	}
 }
@@ -82,7 +83,7 @@ func (s *Scheduler) PumpTriggerInbox() {
 
 		keepPending := false
 		for _, bt := range targets {
-			_, enqErr := s.Enqueue(TriggerEvent{
+			_, enqErr := s.enqueue(TriggerEvent{
 				BotID:               bt.ID,
 				TriggerKind:         item.TriggerKind,
 				Payload:             item.Payload,
@@ -90,8 +91,8 @@ func (s *Scheduler) PumpTriggerInbox() {
 				CorrelationID:       item.CorrelationID,
 				HopCount:            item.HopCount,
 				TaintedFromExternal: item.TaintedFromExternal,
-			})
-			if errors.Is(enqErr, ErrCircuitOpen) || errors.Is(enqErr, ErrShutdown) {
+			}, triggerAdmission{inboxID: item.ID})
+			if enqErr != nil && !errors.Is(enqErr, ErrLoopLimitExceeded) && !errors.Is(enqErr, ErrDisabled) && !errors.Is(enqErr, ErrNotFound) {
 				keepPending = true
 			}
 		}
@@ -124,35 +125,87 @@ func (s *Scheduler) RecoverBufferedTriggers() {
 	if s == nil || s.d.Store == nil {
 		return
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
 	states, err := s.d.Store.ListTriggerBuffers("")
 	if err != nil {
 		return
 	}
 	for _, st := range states {
-		switch {
-		case strings.HasPrefix(st.Key, "batch:"):
-			botID := strings.TrimPrefix(st.Key, "batch:")
+		mode, botID, _ := strings.Cut(st.Key, ":")
+		bot, err := s.d.Store.GetBot(botID)
+		if err != nil || !bot.Enabled {
+			continue
+		}
+		switch mode {
+		case "batch":
 			var events []TriggerEvent
-			if json.Unmarshal([]byte(st.BufferJSON), &events) == nil && len(events) > 0 {
-				if bot, gerr := s.d.Store.GetBot(botID); gerr == nil && bot.Enabled {
-					s.persistBatchBuffer(botID, nil)
-					_, _ = s.dispatchBatch(bot, events)
-				}
+			if s.batches[botID] == nil && json.Unmarshal([]byte(st.BufferJSON), &events) == nil && len(events) > 0 {
+				restored := &batchState{events: events}
+				s.batches[botID] = restored
+				restored.timer = time.AfterFunc(0, func() { s.flushBatch(botID, restored) })
 			}
-		case strings.HasPrefix(st.Key, "reactive:"):
-			botID := strings.TrimPrefix(st.Key, "reactive:")
-			var decoded struct {
-				Latest  TriggerEvent `json:"latest"`
-				FirstAt int64        `json:"firstAt"`
-			}
-			if json.Unmarshal([]byte(st.BufferJSON), &decoded) == nil && decoded.Latest.TriggerKind != "" {
-				if bot, gerr := s.d.Store.GetBot(botID); gerr == nil && bot.Enabled {
-					s.persistReactiveBuffer(botID, nil)
-					_, _ = s.Enqueue(decoded.Latest)
-				}
+		case "reactive":
+			var buffer reactiveBuffer
+			if s.reactives[botID] == nil && json.Unmarshal([]byte(st.BufferJSON), &buffer) == nil && buffer.Latest.TriggerKind != "" {
+				restored := &reactiveState{reactiveBuffer: buffer}
+				s.reactives[botID] = restored
+				s.armReactiveLocked(botID, restored, 0)
 			}
 		}
 	}
+}
+
+// recoverRuns takes a startup snapshot. Only runs held by a previous lease
+// are polled later, keeping live scheduler queues out of the recovery scan.
+func (s *Scheduler) recoverRuns() []string {
+	var pending []string
+	for _, status := range []string{RunRunning, RunQueued} {
+		runs, err := s.d.Store.ListRunsByStatus(status)
+		if err != nil {
+			continue
+		}
+		for _, run := range runs {
+			if !s.recoverRun(run) {
+				pending = append(pending, run.ID)
+			}
+		}
+	}
+	return pending
+}
+
+func (s *Scheduler) recoverPendingRuns(pending []string) []string {
+	remaining := pending[:0]
+	for _, id := range pending {
+		run, err := s.d.Store.GetRun(id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil || !s.recoverRun(run) {
+			remaining = append(remaining, id)
+		}
+	}
+	return remaining
+}
+
+func (s *Scheduler) recoverRun(run BotRun) bool {
+	if run.Status != RunRunning && run.Status != RunQueued {
+		return true
+	}
+	if run.LeaseOwner != "" && run.LeaseExpires > s.d.Now() {
+		return false
+	}
+	bot, err := s.d.Store.GetBot(run.BotID)
+	if err != nil {
+		return errors.Is(err, ErrNotFound)
+	}
+	if bot.Enabled {
+		s.ScheduleExistingRun(bot, run, nil)
+	}
+	return true
 }
 
 // RunExistingAsync dispatches an already-prepared BotRun through ScheduleExistingRun.

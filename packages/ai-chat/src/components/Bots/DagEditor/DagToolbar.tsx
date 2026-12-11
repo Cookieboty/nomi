@@ -1,85 +1,98 @@
-import { Badge, Button, Input, t } from '@nomi-ai/ui';
-import React, { useState } from 'react';
+import { Badge, Button, Icon, t } from '@nomi-ai/ui';
+import {
+  IconAlertCircle,
+  IconCheck,
+  IconCode,
+  IconEyeOff,
+  IconLayoutDistributeHorizontal,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconVectorBezier,
+} from '@tabler/icons-react';
+import React from 'react';
 
 import styles from './DagEditor.module.css';
 import type { BotRunDetail, ValidationIssue } from './types';
 
 interface DagToolbarProps {
   viewMode: 'canvas' | 'yaml';
+  paletteOpen: boolean;
   errorIssues: ValidationIssue[];
   runDetail?: BotRunDetail | null;
   showIssues: boolean;
+  onTogglePalette: () => void;
   onToggleIssues: () => void;
   onAutoLayout: () => void;
   onSwitchMode: () => void;
   onSave?: () => void;
   onTestRun?: () => void;
-  onGenerateFromPrompt?: (prompt: string) => Promise<void> | void;
   onExitXRay?: () => void;
+  onFocusNode?: (nodeId: string) => void;
 }
 
 export const DagToolbar: React.FC<DagToolbarProps> = ({
   viewMode,
+  paletteOpen,
   errorIssues,
   runDetail,
   showIssues,
+  onTogglePalette,
   onToggleIssues,
   onAutoLayout,
   onSwitchMode,
   onSave,
   onTestRun,
-  onGenerateFromPrompt,
   onExitXRay,
-}) => {
-  const [nlPrompt, setNlPrompt] = useState('');
-
-  return (
-    <>
-      <div className={styles.toolbar}>
-        {onGenerateFromPrompt && (
-          <>
-            <Input
-              size="sm"
-              type="text"
-              aria-label={t('ui.bots.nl-prompt-placeholder')}
-              className={styles.nlInput}
-              placeholder={t('ui.bots.nl-prompt-placeholder')}
-              value={nlPrompt}
-              onChange={(e) => setNlPrompt(e.target.value)}
+  onFocusNode,
+}) => (
+  <>
+    <div className={styles.toolbar}>
+      <div className={styles.toolbarLeft}>
+        {viewMode === 'canvas' && (
+          <Button size="sm" variant={paletteOpen ? 'secondary' : 'ghost'} onClick={onTogglePalette}>
+            <Icon
+              icon={paletteOpen ? IconLayoutSidebarLeftCollapse : IconLayoutSidebarLeftExpand}
+              size={14}
             />
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                if (nlPrompt.trim()) void onGenerateFromPrompt(nlPrompt.trim());
-              }}
-            >
-              {t('ui.bots.nl-generate')}
-            </Button>
-          </>
+            {t('ui.bots.palette-toggle')}
+          </Button>
         )}
 
-        <Button size="sm" variant="secondary" onClick={onAutoLayout}>
-          {t('ui.bots.auto-layout')}
-        </Button>
-
-        <Button size="sm" variant="secondary" onClick={onSwitchMode}>
-          {viewMode === 'canvas' ? t('ui.bots.view-yaml') : t('ui.bots.view-canvas')}
-        </Button>
-
         {errorIssues.length === 0 ? (
-          <Badge tone="success">{t('ui.bots.dag-valid')}</Badge>
+          <Badge tone="success">
+            <Icon icon={IconCheck} size={12} />
+            {t('ui.bots.dag-valid')}
+          </Badge>
         ) : (
           <Button size="sm" variant="danger" onClick={onToggleIssues}>
+            <Icon icon={IconAlertCircle} size={14} />
             {t('ui.bots.dag-issues', errorIssues.length)}
           </Button>
         )}
 
+        {runDetail && (
+          <Badge tone="accent">{t('ui.bots.xray-running-bar', runDetail.run.status)}</Badge>
+        )}
         {runDetail && onExitXRay && (
           <Button size="sm" variant="secondary" onClick={onExitXRay}>
+            <Icon icon={IconEyeOff} size={14} />
             {t('ui.bots.exit-xray')}
           </Button>
         )}
+      </div>
+
+      <div className={styles.toolbarRight}>
+        {viewMode === 'canvas' && (
+          <Button size="sm" variant="ghost" onClick={onAutoLayout}>
+            <Icon icon={IconLayoutDistributeHorizontal} size={14} />
+            {t('ui.bots.auto-layout')}
+          </Button>
+        )}
+
+        <Button size="sm" variant="ghost" onClick={onSwitchMode}>
+          <Icon icon={viewMode === 'canvas' ? IconCode : IconVectorBezier} size={14} />
+          {viewMode === 'canvas' ? t('ui.bots.view-yaml') : t('ui.bots.view-canvas')}
+        </Button>
 
         {onTestRun && (
           <Button size="sm" variant="secondary" onClick={onTestRun}>
@@ -92,17 +105,22 @@ export const DagToolbar: React.FC<DagToolbarProps> = ({
           </Button>
         )}
       </div>
+    </div>
 
-      {showIssues && errorIssues.length > 0 && (
-        <div className={styles.issueBanner}>
-          {errorIssues.map((iss, idx) => (
-            <div key={`${iss.code}-${idx}`}>
-              [{iss.code}] {iss.nodeId ? `${iss.nodeId}: ` : ''}
-              {iss.message}
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
-};
+    {showIssues && errorIssues.length > 0 && (
+      <div className={styles.issueBanner}>
+        {errorIssues.map((iss, idx) => (
+          <button
+            key={`${iss.code}-${idx}`}
+            type="button"
+            className={styles.issueRowBtn}
+            onClick={() => iss.nodeId && onFocusNode?.(iss.nodeId)}
+          >
+            [{iss.code}] {iss.nodeId ? `${iss.nodeId}: ` : ''}
+            {iss.message}
+          </button>
+        ))}
+      </div>
+    )}
+  </>
+);

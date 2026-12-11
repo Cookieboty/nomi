@@ -1,4 +1,12 @@
-import { Badge, Button, Checkbox, Input, t } from '@nomi-ai/ui';
+import { Badge, Button, EmptyState, Icon, Input, Switch, t } from '@nomi-ai/ui';
+import {
+  IconBrandGithub,
+  IconKey,
+  IconMail,
+  IconPlugConnected,
+  IconPlus,
+  IconWebhook,
+} from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import { confirmDialog } from '../ConfirmDialog';
@@ -10,6 +18,7 @@ interface ConnectorListCardProps {
   connectors: ConnectorConfig[];
   busy: boolean;
   setBusy: (v: boolean) => void;
+  onOpenCreate: () => void;
   onUpdate?: (input: {
     id: string;
     name?: string;
@@ -27,10 +36,17 @@ interface ConnectorListCardProps {
   onError: (msg: string) => void;
 }
 
+function providerIcon(provider: string) {
+  if (provider === 'github') return IconBrandGithub;
+  if (provider === 'email') return IconMail;
+  return IconWebhook;
+}
+
 export const ConnectorListCard: React.FC<ConnectorListCardProps> = ({
   connectors,
   busy,
   setBusy,
+  onOpenCreate,
   onUpdate,
   onDelete,
   onTest,
@@ -45,58 +61,53 @@ export const ConnectorListCard: React.FC<ConnectorListCardProps> = ({
 
   return (
     <div className={styles.card}>
-      <strong>{t('ui.bots.configured-connectors')}</strong>
+      <div className={styles.rowBetween}>
+        <strong>{t('ui.bots.configured-connectors')}</strong>
+        <Button size="sm" variant="primary" onClick={onOpenCreate} data-testid="connectors-add-btn">
+          <Icon icon={IconPlus} size={14} />
+          {t('ui.bots.conn-add-btn')}
+        </Button>
+      </div>
+
       {connectors.length === 0 ? (
-        <div className={styles.muted}>{t('ui.bots.empty-connectors')}</div>
+        <EmptyState
+          icon={IconPlugConnected}
+          title={t('ui.bots.empty-connectors')}
+          action={
+            <Button size="sm" variant="primary" onClick={onOpenCreate}>
+              <Icon icon={IconPlus} size={14} />
+              {t('ui.bots.conn-add-btn')}
+            </Button>
+          }
+        />
       ) : (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>{t('ui.foundation.name')}</th>
-              <th>{t('ui.bots.col-provider')}</th>
-              <th>{t('ui.foundation.enable-label')}</th>
-              <th>{t('ui.bots.col-secret')}</th>
-              <th>{t('ui.cli-monitor.status')}</th>
-              <th>{t('ui.foundation.action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {connectors.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  {editingId === c.id ? (
-                    <div className={styles.row}>
-                      <Input
-                        size="sm"
-                        aria-label={t('ui.bots.connector-name')}
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                      />
-                      <Input
-                        size="sm"
-                        aria-label={t('ui.bots.connector-secret')}
-                        type="password"
-                        placeholder={t('ui.bots.connector-secret')}
-                        value={editSecret}
-                        onChange={(e) => setEditSecret(e.target.value)}
-                      />
+        <div className={styles.connectorGrid}>
+          {connectors.map((c) => {
+            const PIcon = providerIcon(c.provider);
+            return (
+              <div key={c.id} className={styles.card}>
+                <div className={styles.rowBetween}>
+                  <div className={styles.row}>
+                    <span className={styles.connectorIconBox} aria-hidden="true">
+                      <Icon icon={PIcon} size={18} />
+                    </span>
+                    <div>
+                      <div>
+                        <strong>{c.name}</strong>
+                      </div>
+                      <div className={styles.muted}>{c.provider}</div>
                     </div>
-                  ) : (
-                    c.name
-                  )}
-                </td>
-                <td>{c.provider}</td>
-                <td>
-                  <Checkbox
+                  </div>
+                  <Switch
                     aria-label={`${t('ui.foundation.enable-label')} ${c.name}`}
                     checked={c.enabled}
                     disabled={!onUpdate || busy}
-                    onChange={async (e) => {
+                    onChange={async (checked) => {
                       if (!onUpdate) return;
                       setBusy(true);
                       onError('');
                       try {
-                        await onUpdate({ id: c.id, enabled: e.target.checked });
+                        await onUpdate({ id: c.id, enabled: checked });
                       } catch (err) {
                         onError(err instanceof Error ? err.message : String(err));
                       } finally {
@@ -104,64 +115,110 @@ export const ConnectorListCard: React.FC<ConnectorListCardProps> = ({
                       }
                     }}
                   />
-                </td>
-                <td>
-                  <Badge tone="neutral">
-                    {c.hasSecret
-                      ? t('ui.chat-settings.mobile-configured')
-                      : t('ui.providers-schedule.not-configured-plain')}
-                  </Badge>
-                </td>
-                <td>
-                  <div>{c.status}</div>
-                  {c.lastError && <div className={styles.muted}>{c.lastError}</div>}
-                </td>
-                <td>
+                </div>
+
+                {editingId === c.id ? (
+                  <div className={styles.modalStack}>
+                    <Input
+                      size="sm"
+                      aria-label={t('ui.bots.connector-name')}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                    />
+                    <Input
+                      size="sm"
+                      aria-label={t('ui.bots.connector-secret')}
+                      type="password"
+                      placeholder={t('ui.bots.connector-secret')}
+                      value={editSecret}
+                      onChange={(e) => setEditSecret(e.target.value)}
+                    />
+                  </div>
+                ) : (
                   <div className={styles.row}>
-                    {onUpdate && editingId !== c.id && (
+                    <Badge tone={c.status === 'ok' ? 'success' : 'neutral'}>{c.status}</Badge>
+                    <Badge tone="neutral">
+                      {c.hasSecret
+                        ? t('ui.chat-settings.mobile-configured')
+                        : t('ui.providers-schedule.not-configured-plain')}
+                    </Badge>
+                  </div>
+                )}
+
+                {c.lastError && <div className={styles.muted}>{c.lastError}</div>}
+
+                <div className={styles.row}>
+                  {onUpdate && editingId !== c.id && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setEditingId(c.id);
+                        setEditName(c.name);
+                        setEditSecret('');
+                      }}
+                    >
+                      {t('ui.foundation.edit')}
+                    </Button>
+                  )}
+                  {onUpdate && editingId === c.id && (
+                    <>
                       <Button
                         size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setEditingId(c.id);
-                          setEditName(c.name);
-                          setEditSecret('');
+                        variant="primary"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          onError('');
+                          try {
+                            await onUpdate({
+                              id: c.id,
+                              name: editName.trim() || c.name,
+                              ...(editSecret.trim() ? { secret: editSecret.trim() } : {}),
+                            });
+                            setEditingId(null);
+                            setEditSecret('');
+                          } catch (err) {
+                            onError(err instanceof Error ? err.message : String(err));
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                       >
-                        {t('ui.foundation.edit')}
+                        {t('ui.foundation.save')}
                       </Button>
-                    )}
-                    {onUpdate && editingId === c.id && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          disabled={busy}
-                          onClick={async () => {
-                            setBusy(true);
-                            onError('');
-                            try {
-                              await onUpdate({
-                                id: c.id,
-                                name: editName.trim() || c.name,
-                                ...(editSecret.trim() ? { secret: editSecret.trim() } : {}),
-                              });
-                              setEditingId(null);
-                              setEditSecret('');
-                            } catch (err) {
-                              onError(err instanceof Error ? err.message : String(err));
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
-                        >
-                          {t('ui.foundation.save')}
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={() => setEditingId(null)}>
-                          {t('ui.foundation.cancel')}
-                        </Button>
-                      </>
-                    )}
+                      <Button size="sm" variant="secondary" onClick={() => setEditingId(null)}>
+                        {t('ui.foundation.cancel')}
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      onError('');
+                      try {
+                        const r = await onTest(c.id);
+                        onFeedback(
+                          t(
+                            r.ok ? 'ui.bots.test-result-ok' : 'ui.bots.test-result-err',
+                            c.name,
+                            r.message,
+                          ),
+                        );
+                      } catch (err) {
+                        onError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t('ui.bots.test-connector')}
+                  </Button>
+                  {(c.provider === 'webhook' ||
+                    (c.provider === 'github' && c.settings?.mode === 'webhook')) && (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -170,64 +227,10 @@ export const ConnectorListCard: React.FC<ConnectorListCardProps> = ({
                         setBusy(true);
                         onError('');
                         try {
-                          const r = await onTest(c.id);
-                          onFeedback(
-                            t(
-                              r.ok ? 'ui.bots.test-result-ok' : 'ui.bots.test-result-err',
-                              c.name,
-                              r.message,
-                            ),
-                          );
-                        } catch (err) {
-                          onError(err instanceof Error ? err.message : String(err));
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      {t('ui.bots.test-connector')}
-                    </Button>
-                    {(c.provider === 'webhook' ||
-                      (c.provider === 'github' && c.settings?.mode === 'webhook')) && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={async () => {
-                          setBusy(true);
-                          onError('');
-                          try {
-                            const r = await onRotateWebhookSecret(c.id);
-                            if (r?.secret) {
-                              onRotatedSecret({ name: c.name, secret: r.secret });
-                            }
-                          } catch (err) {
-                            onError(err instanceof Error ? err.message : String(err));
-                          } finally {
-                            setBusy(false);
+                          const r = await onRotateWebhookSecret(c.id);
+                          if (r?.secret) {
+                            onRotatedSecret({ name: c.name, secret: r.secret });
                           }
-                        }}
-                      >
-                        {t('ui.bots.rotate-secret')}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      disabled={busy}
-                      onClick={async () => {
-                        if (
-                          !(await confirmDialog({
-                            message: t('ui.bots.confirm-delete-connector', c.name),
-                            danger: true,
-                          }))
-                        ) {
-                          return;
-                        }
-                        setBusy(true);
-                        onError('');
-                        try {
-                          await onDelete(c.id);
                         } catch (err) {
                           onError(err instanceof Error ? err.message : String(err));
                         } finally {
@@ -235,14 +238,41 @@ export const ConnectorListCard: React.FC<ConnectorListCardProps> = ({
                         }
                       }}
                     >
-                      {t('ui.bots.delete-action')}
+                      <Icon icon={IconKey} size={13} />
+                      {t('ui.bots.rotate-secret')}
                     </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (
+                        !(await confirmDialog({
+                          message: t('ui.bots.confirm-delete-connector', c.name),
+                          danger: true,
+                        }))
+                      ) {
+                        return;
+                      }
+                      setBusy(true);
+                      onError('');
+                      try {
+                        await onDelete(c.id);
+                      } catch (err) {
+                        onError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    {t('ui.bots.delete-action')}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

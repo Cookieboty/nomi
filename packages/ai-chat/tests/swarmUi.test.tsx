@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +19,8 @@ import { SwarmBoardDrawer } from '../src/components/Swarm/SwarmBoardDrawer';
 import { SwarmInboxBanner } from '../src/components/Swarm/SwarmInboxBanner';
 import { SwarmOverviewBar } from '../src/components/Swarm/SwarmOverviewBar';
 import { SwarmProposalDock } from '../src/components/Swarm/SwarmProposalDock';
+import { buildTopologyLayout } from '../src/components/Swarm/swarmTraceUtils';
+import { SwarmTraceView } from '../src/components/Swarm/SwarmTraceView';
 import type { AiChatState } from '../src/contexts/aiChatState';
 import { AiChatStoreContext, createAiChatStore } from '../src/contexts/aiChatStore';
 import { resolveSwarmPin } from '../src/contexts/sends/swarmSend';
@@ -301,7 +306,10 @@ describe('蜂群 UI 触点', () => {
     fireEvent.click(r.getByTestId('swarm-stop-btn'));
     await waitFor(() => expect(mockStop).toHaveBeenCalledWith('sw-1'));
 
-    // 抽屉默认停在调用轨迹 Tab（含 SVG 拓扑节点筛选与调用跳数流）
+    // 抽屉默认即展示协作轨迹（移除冗余消息板 Tab，保留插话输入框）
+    expect(r.getByTestId('swarm-trace-panel')).toBeTruthy();
+    expect(r.queryByTestId('swarm-tab-board')).toBeNull();
+    expect(r.queryByTestId('swarm-board-timeline')).toBeNull();
     expect(r.getByTestId('swarm-topology-graph')).toBeTruthy();
     expect(r.getAllByTestId(/^swarm-hop-b/).length).toBe(2);
     fireEvent.click(r.getByTestId('swarm-node-worker:c1:reviewer'));
@@ -309,9 +317,25 @@ describe('蜂群 UI 触点', () => {
     fireEvent.click(r.getByTestId('swarm-topology-clear-filter'));
     expect(r.getAllByTestId(/^swarm-hop-b/).length).toBe(2);
 
-    // 切到消息板 Tab 并插话发帖
-    fireEvent.click(r.getByTestId('swarm-tab-board'));
-    expect(r.getByTestId('swarm-board-timeline')).toBeTruthy();
+    // 悬停「可被蜂群」和概览栏操作按钮时，通过 Portal FloatingTip 挂载到 document.body，不被抽屉/概览栏裁剪
+    const drawerEl = r.getByTestId('swarm-board-drawer');
+    const joinableBtn = r.getByTestId('swarm-drawer-joinable-toggle');
+    fireEvent.mouseEnter(joinableBtn);
+    const bodyTip = document.body.querySelector('.cd-floating-tip');
+    expect(bodyTip).toBeTruthy();
+    expect(drawerEl.contains(bodyTip)).toBe(false);
+    fireEvent.mouseLeave(joinableBtn);
+    expect(document.body.querySelector('.cd-floating-tip')).toBeNull();
+
+    const barEl = r.getByTestId('swarm-overview-bar');
+    const pauseBtn = r.getByTestId('swarm-pause-toggle');
+    fireEvent.mouseEnter(pauseBtn);
+    const barTip = document.body.querySelector('.cd-floating-tip');
+    expect(barTip).toBeTruthy();
+    expect(barEl.contains(barTip)).toBe(false);
+    fireEvent.mouseLeave(pauseBtn);
+
+    // 直接使用底部插话输入框发帖唤醒成员
     fireEvent.change(r.getByTestId('swarm-board-input'), {
       target: { value: '@reviewer 重点看边界' },
     });
@@ -1049,5 +1073,287 @@ describe('蜂群 UI 触点', () => {
       }),
     );
     expect(mockPrompt.mock.calls.length).toBe(promptCallsBeforeClose);
+  });
+
+  it('buildTopologyLayout：compact 模式下 3 worker 适配抽屉宽度且双向边徽章不重叠不越界', () => {
+    const cluster: SwarmCluster = {
+      clusterId: 'cluster_bi',
+      title: '双向拓扑测试',
+      status: 'active',
+      nomiCount: 2,
+      workerCount: 3,
+      activeWorkerCount: 2,
+      hopCount: 6,
+      totalTurns: 6,
+      superagents: [
+        {
+          conversationId: 'c1',
+          title: '从main拉最新的分支',
+          status: 'active',
+          totalTurns: 4,
+          workers: [
+            {
+              name: 'kling-v3',
+              role: '审查',
+              cli: 'claude',
+              workspaceMode: 'inherit',
+              status: 'working',
+              brief: '1',
+              changedFiles: [],
+              turns: 1,
+              reviewRound: 0,
+              updatedAt: 1,
+            },
+            {
+              name: 'banana3',
+              role: '审查',
+              cli: 'claude',
+              workspaceMode: 'inherit',
+              status: 'working',
+              brief: '2',
+              changedFiles: [],
+              turns: 1,
+              reviewRound: 0,
+              updatedAt: 1,
+            },
+            {
+              name: 'wan-happywan',
+              role: '审查',
+              cli: 'claude',
+              workspaceMode: 'inherit',
+              status: 'working',
+              brief: '3',
+              changedFiles: [],
+              turns: 1,
+              reviewRound: 0,
+              updatedAt: 1,
+            },
+          ],
+          updatedAt: 1,
+        },
+        {
+          conversationId: 'c2',
+          title: '协作会话',
+          status: 'idle',
+          totalTurns: 2,
+          workers: [],
+          updatedAt: 1,
+        },
+      ],
+      hops: [
+        {
+          id: 'h1',
+          at: 1,
+          conversationId: 'c1',
+          fromId: 'nomi:c1',
+          fromKind: 'nomi',
+          fromLabel: '主1',
+          toId: 'worker:c1:banana3',
+          toKind: 'worker',
+          toLabel: '@banana3',
+          action: 'dispatch',
+          triggered: true,
+          summary: '派发',
+        },
+        {
+          id: 'h2',
+          at: 2,
+          conversationId: 'c1',
+          fromId: 'worker:c1:banana3',
+          fromKind: 'worker',
+          fromLabel: '@banana3',
+          toId: 'nomi:c1',
+          toKind: 'nomi',
+          toLabel: '主1',
+          action: 'report',
+          triggered: false,
+          summary: '汇报',
+        },
+        {
+          id: 'h3',
+          at: 3,
+          conversationId: 'c1',
+          fromId: 'nomi:c1',
+          fromKind: 'nomi',
+          fromLabel: '主1',
+          toId: 'nomi:c2',
+          toKind: 'nomi',
+          toLabel: '主2',
+          action: 'peer_notify',
+          triggered: true,
+          summary: '跨主1',
+        },
+        {
+          id: 'h4',
+          at: 4,
+          conversationId: 'c2',
+          fromId: 'nomi:c2',
+          fromKind: 'nomi',
+          fromLabel: '主2',
+          toId: 'nomi:c1',
+          toKind: 'nomi',
+          toLabel: '主1',
+          action: 'peer_notify',
+          triggered: true,
+          summary: '跨主2',
+        },
+        {
+          id: 'h5',
+          at: 5,
+          conversationId: 'c1',
+          fromId: 'worker:c1:kling-v3',
+          fromKind: 'worker',
+          fromLabel: '@kling-v3',
+          toId: 'worker:c1:banana3',
+          toKind: 'worker',
+          toLabel: '@banana3',
+          action: 'handoff',
+          triggered: true,
+          summary: '互审1',
+        },
+        {
+          id: 'h6',
+          at: 6,
+          conversationId: 'c1',
+          fromId: 'worker:c1:banana3',
+          fromKind: 'worker',
+          fromLabel: '@banana3',
+          toId: 'worker:c1:kling-v3',
+          toKind: 'worker',
+          toLabel: '@kling-v3',
+          action: 'review',
+          triggered: true,
+          summary: '互审2',
+        },
+      ],
+      updatedAt: 1,
+    };
+
+    const singleCluster: SwarmCluster = {
+      ...cluster,
+      nomiCount: 1,
+      superagents: [cluster.superagents[0]!],
+      hops: cluster.hops.filter((h) => h.fromId !== 'nomi:c2' && h.toId !== 'nomi:c2'),
+    };
+    const singleCompact = buildTopologyLayout(singleCluster, { compact: true });
+    expect(singleCompact.width).toBeLessThanOrEqual(378);
+
+    const bi = buildTopologyLayout(cluster, { compact: true });
+    const dist = (a: { labelX: number; labelY: number }, b: { labelX: number; labelY: number }) =>
+      Math.hypot(a.labelX - b.labelX, a.labelY - b.labelY);
+
+    const down = bi.edges.find((e) => e.key === 'nomi:c1->worker:c1:banana3')!;
+    const up = bi.edges.find((e) => e.key === 'worker:c1:banana3->nomi:c1')!;
+    expect(dist(down, up)).toBeGreaterThanOrEqual(24);
+
+    const cn1 = bi.edges.find((e) => e.key === 'nomi:c1->nomi:c2')!;
+    const cn2 = bi.edges.find((e) => e.key === 'nomi:c2->nomi:c1')!;
+    expect(dist(cn1, cn2)).toBeGreaterThanOrEqual(10);
+
+    const pw1 = bi.edges.find((e) => e.key === 'worker:c1:kling-v3->worker:c1:banana3')!;
+    const pw2 = bi.edges.find((e) => e.key === 'worker:c1:banana3->worker:c1:kling-v3')!;
+    expect(dist(pw1, pw2)).toBeGreaterThanOrEqual(10);
+
+    for (const edge of bi.edges) {
+      expect(edge.labelX).toBeGreaterThanOrEqual(11);
+      expect(edge.labelX).toBeLessThanOrEqual(bi.width - 11);
+      expect(edge.labelY).toBeGreaterThanOrEqual(9);
+      expect(edge.labelY).toBeLessThanOrEqual(bi.height - 9);
+    }
+  });
+
+  it('SwarmTraceView：SVG 分层渲染、mask 镂空数字徽章及长中文标题截断', () => {
+    const cluster: SwarmCluster = {
+      clusterId: 'cluster_mask',
+      title: '非常长的中文主对话标题用于验证节点截断保护',
+      status: 'active',
+      nomiCount: 1,
+      workerCount: 1,
+      activeWorkerCount: 1,
+      hopCount: 1,
+      totalTurns: 1,
+      superagents: [
+        {
+          conversationId: 'c1',
+          title: '非常长的中文主对话标题用于验证节点截断保护',
+          status: 'active',
+          totalTurns: 1,
+          workers: [
+            {
+              name: 'wan-happywan-long-worker',
+              role: '审查',
+              cli: 'claude',
+              workspaceMode: 'inherit',
+              status: 'working',
+              brief: 'b',
+              changedFiles: [],
+              turns: 1,
+              reviewRound: 0,
+              updatedAt: 1,
+            },
+          ],
+          updatedAt: 1,
+        },
+      ],
+      hops: [
+        {
+          id: 'h1',
+          at: 1,
+          conversationId: 'c1',
+          fromId: 'nomi:c1',
+          fromKind: 'nomi',
+          fromLabel: '主',
+          toId: 'worker:c1:wan-happywan-long-worker',
+          toKind: 'worker',
+          toLabel: '@wan-happywan-long-worker',
+          action: 'dispatch',
+          triggered: true,
+          summary: '派发',
+        },
+      ],
+      updatedAt: 1,
+    };
+
+    const r = render(<SwarmTraceView cluster={cluster} compact />);
+    const svg = r.getByTestId('swarm-topology-graph');
+    const children = Array.from(svg.children);
+    const layers = children.map((el) => el.getAttribute('data-layer')).filter(Boolean);
+    expect(layers).toEqual(['edges', 'edge-labels', 'nodes']);
+
+    const edgesLayer = svg.querySelector('g[data-layer="edges"]')!;
+    const maskAttr = edgesLayer.getAttribute('mask') ?? '';
+    const maskId = /^url\(#([^)]+)\)$/.exec(maskAttr)?.[1];
+    expect(maskId).toBeTruthy();
+    const maskEl = svg.querySelector(`mask[id="${maskId}"]`);
+    expect(maskEl).toBeTruthy();
+    expect(maskEl!.querySelectorAll('rect[fill="#000"]').length).toBe(1);
+
+    const nomiNode = r.getByTestId('swarm-node-nomi:c1');
+    const titleText = nomiNode.querySelector('text')?.textContent ?? '';
+    expect(titleText.endsWith('…')).toBe(true);
+    expect(titleText.length).toBeLessThan(12);
+  });
+
+  it('蜂群布局 CSS 契约：抽屉避让概览栏、防压扁与实心徽章背景', () => {
+    const readCss = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8');
+    const drawerCss = readCss('src/components/Swarm/SwarmBoardDrawer.module.css');
+    expect(drawerCss).toContain('--swarm-drawer-top');
+    expect(drawerCss).toMatch(/\.drawer\s*\{[^}]*bottom:\s*var\(--cd-space-3\)/s);
+    expect(drawerCss).toMatch(/\.timeline\s*\{[^}]*min-height:\s*0/s);
+    for (const sel of ['.head', '.peersSection', '.composer']) {
+      const esc = sel.replace('.', '\\.');
+      expect(drawerCss, `${sel} 应包含 flex-shrink: 0`).toMatch(
+        new RegExp(`${esc}\\s*\\{[^}]*flex-shrink:\\s*0`, 's'),
+      );
+    }
+
+    const traceCss = readCss('src/components/Swarm/SwarmTraceView.module.css');
+    expect(traceCss).not.toMatch(/\.edgeActive\s+\.edgePill\s*\{[^}]*--cd-color-accent-soft/s);
+    expect(traceCss).not.toContain('.compact .hopList');
+
+    const barCss = readCss('src/components/Swarm/SwarmOverviewBar.module.css');
+    expect(barCss).toMatch(/\.bar\s*\{[^}]*flex-shrink:\s*0/s);
+    expect(barCss).toMatch(/\.bar\s*\{[^}]*flex-wrap:\s*wrap/s);
+    expect(barCss).toMatch(/\.workers\s*\{[^}]*overflow-x:\s*auto/s);
   });
 });

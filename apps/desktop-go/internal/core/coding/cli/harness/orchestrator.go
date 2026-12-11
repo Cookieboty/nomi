@@ -100,6 +100,8 @@ type Deps struct {
 	// BeforeTurnSnapshot / CloseTabCleanup：非侵入工作区检查点（shadowgit，失败不影响正常发送）
 	BeforeTurnSnapshot func(tabID, turnID, cwd string)
 	CloseTabCleanup    func(tabID string)
+	// CostOfTokens：按权威定价表计算每轮 CLI 费用；未设置或未命中时按 CLI 自身规则回落。
+	CostOfTokens func(model string, in, out, cacheRead, cacheWrite float64) (float64, bool)
 }
 
 const (

@@ -1,7 +1,9 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { Icon, t, useLocale } from '@nomi-ai/ui';
+import { IconSearch } from '@tabler/icons-react';
 import React, { useMemo, useState } from 'react';
 
 import styles from './NodePalette.module.css';
+import { nodeIconOf } from './nodeVisuals';
 import { NODE_CATALOG, type DagNodeType, type NodeCategory } from './types';
 
 const CATEGORY_ORDER: Array<{ key: NodeCategory; labelKey: string }> = [
@@ -32,39 +34,49 @@ export const NodePalette: React.FC<{
 
   return (
     <aside className={styles.palette} aria-label={t('ui.bots.node-palette')}>
-      <input
-        type="search"
-        aria-label={t('ui.bots.search-nodes')}
-        className={styles.search}
-        placeholder={t('ui.bots.search-nodes')}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {CATEGORY_ORDER.map((cat) => {
-        const items = filtered.filter((n) => n.category === cat.key);
-        if (items.length === 0) return null;
-        return (
-          <div key={cat.key}>
-            <div className={styles.groupTitle}>{t(cat.labelKey)}</div>
-            {items.map((item) => (
-              <button
-                key={item.type}
-                type="button"
-                className={styles.item}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(DND_NODE_MIME, item.type);
-                  e.dataTransfer.effectAllowed = 'move';
-                }}
-                onClick={() => onInsertNode(item.type)}
-              >
-                <span>{t(item.titleKey)}</span>
-                <span className={styles.typeTag}>{item.type}</span>
-              </button>
-            ))}
-          </div>
-        );
-      })}
+      <div className={styles.searchWrap}>
+        <Icon icon={IconSearch} size={13} />
+        <input
+          type="search"
+          aria-label={t('ui.bots.search-nodes')}
+          className={styles.search}
+          placeholder={t('ui.bots.search-nodes')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      <div className={styles.groups}>
+        {CATEGORY_ORDER.map((cat) => {
+          const items = filtered.filter((n) => n.category === cat.key);
+          if (items.length === 0) return null;
+          return (
+            <div key={cat.key} className={styles.group}>
+              <div className={styles.groupTitle}>{t(cat.labelKey)}</div>
+              {items.map((item) => {
+                const ItemIcon = nodeIconOf(item.type);
+                return (
+                  <button
+                    key={item.type}
+                    type="button"
+                    className={styles.item}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(DND_NODE_MIME, item.type);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onClick={() => onInsertNode(item.type)}
+                  >
+                    <span className={styles.itemIcon} aria-hidden="true">
+                      <Icon icon={ItemIcon} size={14} />
+                    </span>
+                    <span className={styles.itemLabel}>{t(item.titleKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
     </aside>
   );
 };

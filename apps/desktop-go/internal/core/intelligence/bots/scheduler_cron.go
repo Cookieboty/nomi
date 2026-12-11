@@ -157,50 +157,36 @@ func (s *Scheduler) EvalScheduleDue(nowMs int64) {
 			}
 			stateKey := "sched:" + bot.ID + ":" + tr.ID
 			intervalMs := parseScheduleIntervalMs(tr.Config)
-			if intervalMs > 0 {
-				st, found, err := s.d.Store.GetTriggerState(stateKey)
-				if err != nil {
+			fireAt := nowMs / 60_000
+			if intervalMs == 0 {
+				cronStr, _ := configString(tr.Config, "cron")
+				parsed, ok := ParseCronExpr(cronStr)
+				if !ok || !parsed.matchesTime(localNow) {
 					continue
 				}
-				if !found || st.LastFireAt == 0 {
-					_ = s.d.Store.SetLastFireAt(stateKey, nowMs)
+			} else {
+				fireAt = nowMs
+			}
+
+			st, found, err := s.d.Store.GetTriggerState(stateKey)
+			if err != nil || (found && st.LastFireAt == fireAt) {
+				continue
+			}
+			source := triggerAdmission{scheduleKey: stateKey, previousFire: st.LastFireAt, fireAt: fireAt}
+			if intervalMs > 0 {
+				if st.LastFireAt == 0 {
+					_, _ = s.d.Store.admitTrigger(source, bot.ID, nil, "", "")
 					continue
 				}
 				if nowMs-st.LastFireAt < intervalMs {
 					continue
 				}
-				if err := s.d.Store.SetLastFireAt(stateKey, nowMs); err != nil {
-					continue
-				}
-				_, _ = s.Enqueue(TriggerEvent{
-					BotID:       bot.ID,
-					TriggerKind: "schedule",
-					Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
-				})
-				continue
 			}
-
-			cronStr, _ := configString(tr.Config, "cron")
-			parsed, ok := ParseCronExpr(cronStr)
-			if !ok || !parsed.matchesTime(localNow) {
-				continue
-			}
-			curMin := nowMs / 60_000
-			st, found, err := s.d.Store.GetTriggerState(stateKey)
-			if err != nil {
-				continue
-			}
-			if found && st.LastFireAt == curMin {
-				continue
-			}
-			if err := s.d.Store.SetLastFireAt(stateKey, curMin); err != nil {
-				continue
-			}
-			_, _ = s.Enqueue(TriggerEvent{
+			_, _ = s.enqueue(TriggerEvent{
 				BotID:       bot.ID,
 				TriggerKind: "schedule",
 				Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
-			})
+			}, source)
 		}
 	}
 }

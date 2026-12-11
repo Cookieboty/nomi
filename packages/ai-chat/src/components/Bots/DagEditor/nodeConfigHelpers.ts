@@ -1,4 +1,4 @@
-import type { DAGNode } from './types';
+import type { Blackboard, BotSpec, ConnectorConfig, DAGNode } from './types';
 
 export function strCfg(
   cfg: Record<string, unknown> | undefined,
@@ -113,4 +113,7 @@ export interface NodeFormSectionProps {
   numDrafts: Record<string, string>;
   setNumDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   setJsonErr: (msg: string) => void;
+  connectors?: ConnectorConfig[];
+  boards?: Blackboard[];
+  bots?: BotSpec[];
 }

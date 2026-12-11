@@ -70,3 +70,44 @@ func TestRequestsTabFilter(t *testing.T) {
 		t.Fatalf("bad tab id must not filter: %v", all.Get("total"))
 	}
 }
+
+func TestTabGatewayUsage(t *testing.T) {
+	now := 1_800_000_000_000.0
+	svc := New(ServiceDeps{Dir: t.TempDir(), FlushMs: -1, Now: func() float64 { return now }})
+	defer svc.Dispose()
+
+	// 只应汇总 layer=="gateway" 且匹配 tabId 的记录
+	svc.Ledger.Append(u.NewObj("id", "g-1", "ts", now-3000, "layer", "gateway",
+		"client", "claude", "source", "thirdParty", "stream", true, "status", 200.0, "outcome", "ok",
+		"timing", u.NewObj("endMs", 1.0), "tabId", "tab-target",
+		"tokens", u.NewObj("input", 1000.0, "output", 200.0, "cacheRead", 800.0, "cacheWrite", 0.0),
+		"cost", 0.015, "model", "deepseek-v4.1-flash"))
+	svc.Ledger.Append(u.NewObj("id", "g-2", "ts", now-2000, "layer", "gateway",
+		"client", "claude", "source", "thirdParty", "stream", true, "status", 200.0, "outcome", "ok",
+		"timing", u.NewObj("endMs", 1.0), "tabId", "tab-target",
+		"tokens", u.NewObj("input", 2000.0, "output", 100.0, "cacheRead", 1000.0, "cacheWrite", 50.0),
+		"cost", 0.025, "model", "deepseek-v4.1-flash"))
+	// 同 tabId 的 CLI 虚高汇总记录必须被排除
+	svc.Ledger.Append(u.NewObj("id", "c-1", "ts", now-1500, "layer", "cli",
+		"client", "claude", "source", "thirdParty", "stream", true, "status", 200.0, "outcome", "ok",
+		"timing", u.NewObj("endMs", 1.0), "tabId", "tab-target",
+		"tokens", u.NewObj("input", 5000.0, "output", 500.0),
+		"cost", 99.0, "model", "deepseek-v4.1-flash"))
+	// 其他 tabId 的记录必须被排除
+	svc.Ledger.Append(u.NewObj("id", "g-other", "ts", now-1000, "layer", "gateway",
+		"client", "claude", "source", "thirdParty", "stream", true, "status", 200.0, "outcome", "ok",
+		"timing", u.NewObj("endMs", 1.0), "tabId", "tab-other",
+		"tokens", u.NewObj("input", 9999.0, "output", 999.0),
+		"cost", 12.0, "model", "deepseek-v4.1-flash"))
+
+	got := svc.TabGatewayUsage("tab-target", now-10_000, now)
+	if got == nil {
+		t.Fatal("expected non-nil TabGatewayUsage")
+	}
+	if got.Calls != 2 || got.InputTokens != 3000 || got.OutputTokens != 300 || got.CacheReadTokens != 1800 || got.CacheWriteTokens != 50 {
+		t.Fatalf("unexpected token aggregation: %+v", got)
+	}
+	if got.CostUsd < 0.0399 || got.CostUsd > 0.0401 {
+		t.Fatalf("expected cost 0.04, got %v", got.CostUsd)
+	}
+}

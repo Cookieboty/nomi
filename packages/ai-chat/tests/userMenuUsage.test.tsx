@@ -422,4 +422,27 @@ describe('UserMenu 今日消耗、详情弹窗与账号订阅额度', () => {
     expect(r.queryByTestId('user-menu-settings')).toBeNull();
     expect(r.getByTestId('user-menu-nav-slot')).toBeTruthy();
   });
+
+  it('底部 footer 形态支持鼠标移入展示浮层且移出延迟收起', async () => {
+    resetFakeApi();
+    const r = render(
+      <UserMenu
+        variant="footer"
+        placement="top"
+        hoverOpen
+        nav={<div data-testid="user-menu-footer-nav">tasks-agents-bots</div>}
+      />,
+    );
+
+    const toggle = r.getByTestId('user-menu-toggle');
+    expect(toggle.textContent).toContain('本地');
+    expect(r.queryByTestId('user-menu')).toBeNull();
+
+    fireEvent.mouseEnter(toggle);
+    expect(r.getByTestId('user-menu')).toBeTruthy();
+    expect(r.getByTestId('user-menu-footer-nav')).toBeTruthy();
+
+    fireEvent.mouseLeave(toggle);
+    await waitFor(() => expect(r.queryByTestId('user-menu')).toBeNull(), { timeout: 1000 });
+  });
 });

@@ -407,9 +407,11 @@ func (o *Orchestrator) turnOk(id string, tab, current *util.Obj, backend, runCwd
 	}
 	trace := clisdk.BuildTrace(events)
 	use := clisdk.MergeUsage(events)
+	turnModel := modelOf(events, use)
+	o.normalizeTurnUsage(backend, turnModel, use)
 	durationMs := nowMs() - startedAt
 	msg := util.NewObj("id", newMsgID(), "role", "assistant", "content", result.Get("text"), "timestamp", nowMs(), "durationMs", durationMs)
-	withModel(msg, modelOf(events, use))
+	withModel(msg, turnModel)
 	noteResponseModel(msg, id, startedAt)
 	if use != nil {
 		msg.Set("usage", use)
@@ -429,7 +431,7 @@ func (o *Orchestrator) turnOk(id string, tab, current *util.Obj, backend, runCwd
 		outcome = "cli-exit"
 	}
 	delete(o.turnExits, id)
-	m, _ := modelOf(events, use).(string)
+	m, _ := turnModel.(string)
 	qRec := o.prepareQualityLocked(id, quality, startedAt, outcome, "", use, m)
 	hasTask := o.taskSends[id] != nil
 	fin := o.prepareFinishLocked(current, true, str(result, "text"), nil, sbxStatus)
@@ -695,6 +697,48 @@ func (o *Orchestrator) prepareQualityLocked(id string, base *util.Obj, startedAt
 		rec.Set("burst", true)
 	}
 	return rec
+}
+
+func (o *Orchestrator) normalizeTurnUsage(backend string, turnModel any, use *util.Obj) {
+	if use == nil {
+		return
+	}
+	model, _ := turnModel.(string)
+	if model == "" {
+		model, _ = use.Get("model").(string)
+	}
+	model = strings.TrimSpace(model)
+	numOr0 := func(k string) float64 {
+		if p := numP(use.Get(k)); p != nil {
+			return *p
+		}
+		return 0
+	}
+	inTok := numOr0("inputTokens")
+	outTok := numOr0("outputTokens")
+	crTok := numOr0("cacheReadTokens")
+	cwTok := numOr0("cacheWriteTokens")
+	if inTok == 0 && outTok == 0 && crTok == 0 && cwTok == 0 {
+		return
+	}
+	effIn := inTok
+	if backend == "codex" && crTok > 0 {
+		if effIn > crTok {
+			effIn -= crTok
+		} else {
+			effIn = 0
+		}
+	}
+	if o.d.CostOfTokens != nil && model != "" {
+		if c, ok := o.d.CostOfTokens(model, effIn, outTok, crTok, cwTok); ok {
+			use.Set("costUsd", c)
+			return
+		}
+	}
+	if model != "" && (strings.HasPrefix(model, "provider/") || strings.HasPrefix(model, "proxy/") ||
+		(backend == "claude" && !strings.HasPrefix(usage.NormalizeModel(model), "claude-"))) {
+		use.Delete("costUsd")
+	}
 }
 
 func (o *Orchestrator) emitQuality(rec *util.Obj) {

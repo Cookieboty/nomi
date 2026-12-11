@@ -414,6 +414,84 @@ func (s *Service) Clear() error {
 	return nil
 }
 
+// TabGatewayUsage 汇总指定标签在时间窗内经由本机网关实际发出的请求用量与费用。
+type TabGatewayUsage struct {
+	InputTokens      float64
+	OutputTokens     float64
+	CacheReadTokens  float64
+	CacheWriteTokens float64
+	CostUsd          float64
+	Calls            int
+}
+
+// TabGatewayUsage 仅统计 layer=="gateway" 且匹配 tabID 的记录，避免 CLI 汇总自报费用失真。
+func (s *Service) TabGatewayUsage(tabID string, fromMs, toMs float64) *TabGatewayUsage {
+	if s == nil || tabID == "" {
+		return nil
+	}
+	now := s.now()
+	to := toMs
+	if to <= 0 {
+		to = now + 1
+	}
+	from := fromMs
+	if from <= 0 {
+		from = to - 30*dayMs
+	}
+	if minFrom := to - maxRangeDays*dayMs; from < minFrom {
+		from = minFrom
+	}
+	if to <= from {
+		return nil
+	}
+	s.Ledger.FlushSync()
+	recs := s.Ledger.Range(from, to)
+	var out TabGatewayUsage
+	for _, r := range recs {
+		if r == nil || r.Get("layer") != "gateway" {
+			continue
+		}
+		tid, _ := r.Get("tabId").(string)
+		if tid != tabID {
+			continue
+		}
+		out.Calls++
+		tk := obj(r.Get("tokens"))
+		if tk != nil {
+			out.InputTokens += pos(tk.Get("input"))
+			out.OutputTokens += pos(tk.Get("output"))
+			out.CacheReadTokens += pos(tk.Get("cacheRead"))
+			out.CacheWriteTokens += pos(tk.Get("cacheWrite"))
+		}
+		if c, ok := finite(r.Get("cost")); ok && c >= 0 {
+			out.CostUsd += c
+			continue
+		}
+		if s.d.Cost != nil {
+			model, ok := strOf(r.Get("upstreamModel"))
+			if !ok {
+				model, ok = strOf(r.Get("modelFamily"))
+			}
+			if !ok {
+				model, ok = strOf(r.Get("model"))
+			}
+			if ok {
+				arg := tk
+				if arg == nil {
+					arg = u.NewObj()
+				}
+				if c, ok := s.d.Cost(model, arg); ok && !math.IsNaN(c) && !math.IsInf(c, 0) && c >= 0 {
+					out.CostUsd += c
+				}
+			}
+		}
+	}
+	if out.Calls == 0 {
+		return nil
+	}
+	return &out
+}
+
 // ExportCsv = exportCsv
 func (s *Service) ExportCsv(raw any) (*u.Obj, error) {
 	req := obj(raw)

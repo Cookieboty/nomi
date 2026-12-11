@@ -246,11 +246,11 @@ func (s *Service) ListRevisions(docID string) ([]StudioRevision, error) {
 	s.ensureLoaded()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	dir, _, err := s.loadDocReadOnlyLocked(docID)
+	dir, doc, err := s.loadDocReadOnlyLocked(docID)
 	if err != nil {
 		return nil, err
 	}
-	return s.store.loadRevisions(dir), nil
+	return s.store.loadRevisions(dir, doc.HeadRevision), nil
 }
 
 func (s *Service) GetRevisionDiff(docID string, revision int) (RevisionDiffView, error) {
@@ -261,7 +261,7 @@ func (s *Service) GetRevisionDiff(docID string, revision int) (RevisionDiffView,
 	if err != nil {
 		return RevisionDiffView{}, err
 	}
-	revs := s.store.loadRevisions(dir)
+	revs := s.store.loadRevisions(dir, doc.HeadRevision)
 	var target *StudioRevision
 	if revision <= 0 && len(revs) > 0 {
 		target = &revs[len(revs)-1]
@@ -321,7 +321,7 @@ func (s *Service) RestoreRevision(docID string, revision int, author string) (St
 		s.mu.Unlock()
 		return StudioDocument{}, err
 	}
-	revs := s.store.loadRevisions(dir)
+	revs := s.store.loadRevisions(dir, doc.HeadRevision)
 	var target *StudioRevision
 	for i := range revs {
 		if revs[i].Revision == revision {

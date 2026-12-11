@@ -180,33 +180,34 @@ describe('Sidebar rows', () => {
     ]);
   });
 
-  it('展开态侧栏顶部一级工作台：仅展示等宽的任务与 Agents 按钮，不附带双联蜂群胶囊', async () => {
-    const onOpenTasks = vi.fn();
-    const onOpenFleet = vi.fn();
+  it('顶部不渲染快捷工作台卡片；底栏左/右扩展与设置齿轮正常工作', async () => {
+    const onOpenSettings = vi.fn();
     const r = render(
       <Sidebar
         collapsed={false}
         onToggle={() => undefined}
         onNewChat={() => undefined}
+        onOpenSettings={onOpenSettings}
+        footerLeading={<span data-testid="footer-user-slot">本地</span>}
+        footerTrailing={<span data-testid="footer-mobile-slot">mobile</span>}
         quickNav={{
           openPage: null,
           tasksNeedsYou: 1,
           tasksRunning: 2,
           agentsNeedsYou: 0,
           agentsRunning: 3,
-          onOpenTasks,
-          onOpenFleet,
+          onOpenTasks: vi.fn(),
+          onOpenFleet: vi.fn(),
         }}
       />,
     );
-    await waitFor(() => expect(r.getByTestId('sidebar-quick-workbench')).toBeTruthy());
+    await waitFor(() => expect(r.getByTestId('sidebar-footer')).toBeTruthy());
+    expect(r.queryByTestId('sidebar-quick-workbench')).toBeNull();
     expect(r.queryByTestId('sidebar-quick-swarms')).toBeNull();
+    expect(r.getByTestId('footer-user-slot')).toBeTruthy();
+    expect(r.getByTestId('footer-mobile-slot')).toBeTruthy();
 
-    fireEvent.click(r.getByTestId('sidebar-quick-tasks'));
-    expect(onOpenTasks).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(r.getByTestId('sidebar-quick-fleet'));
-    expect(onOpenFleet).toHaveBeenCalledTimes(1);
-    expect(onOpenFleet).toHaveBeenCalledWith();
+    fireEvent.click(r.getByTestId('sidebar-settings'));
+    expect(onOpenSettings).toHaveBeenCalledWith('general');
   });
 });
