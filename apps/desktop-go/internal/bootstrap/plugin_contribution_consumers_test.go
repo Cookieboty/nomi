@@ -32,7 +32,7 @@ bots:
             x: 0
             y: 0
 `
-	if _, ok := parsePluginBotTemplate("com.acme.unsafe", "bots/unsafe.yaml", wildcardBlueprint); ok {
+	if _, ok := bots.ParsePluginBotTemplate("com.acme.unsafe", "bots/unsafe.yaml", wildcardBlueprint); ok {
 		t.Fatalf("expected wildcard '*' capability plugin blueprint to be rejected fail-closed")
 	}
 
@@ -74,7 +74,7 @@ bots:
           source: tr
           target: cm
 `
-	tpl, ok := parsePluginBotTemplate("com.acme.release", "bots/release.yaml", validBlueprint)
+	tpl, ok := bots.ParsePluginBotTemplate("com.acme.release", "bots/release.yaml", validBlueprint)
 	if !ok {
 		t.Fatalf("expected YAML plugin blueprint to parse and validate")
 	}

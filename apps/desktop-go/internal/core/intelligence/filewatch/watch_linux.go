@@ -7,25 +7,32 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
 
-// Watcher watches project roots via inotify and fires file:changed with debouncing.
+// Watcher watches project roots via inotify on demand and fires batched file:changed events.
 type Watcher struct {
 	roots RootsFunc
 	deb   *debounce
 
-	mu       sync.Mutex
-	fd       int
-	wdToPath map[int]string
-	pathToWd map[string]int
-	rootOf   map[string]string // watched dir -> project root (for depth)
-	stop     chan struct{}
-	done     chan struct{}
-	started  bool
+	mu          sync.Mutex
+	fd          int
+	wdToPath    map[int]string
+	pathToWd    map[string]int
+	rootOf      map[string]string // watched dir -> project root (for depth)
+	demand      DemandFunc
+	stop        chan struct{}
+	done        chan struct{}
+	resyncCh    chan struct{}
+	demandCh    chan struct{}
+	baselineCh  chan struct{}
+	baselineSet atomic.Bool
+	scanCount   atomic.Int64
+	started     bool
 }
 
 // New builds a watcher. Call Start to begin; Stop to tear down.
@@ -34,18 +41,58 @@ func New(roots RootsFunc, fire FireFunc) *Watcher {
 		roots = func() []string { return nil }
 	}
 	return &Watcher{
-		roots:    roots,
-		deb:      newDebounce(fire),
-		fd:       -1,
-		wdToPath: map[int]string{},
-		pathToWd: map[string]int{},
-		rootOf:   map[string]string{},
-		stop:     make(chan struct{}),
-		done:     make(chan struct{}),
+		roots:      roots,
+		deb:        newDebounce(fire),
+		fd:         -1,
+		wdToPath:   map[int]string{},
+		pathToWd:   map[string]int{},
+		rootOf:     map[string]string{},
+		stop:       make(chan struct{}),
+		done:       make(chan struct{}),
+		resyncCh:   make(chan struct{}, 1),
+		demandCh:   make(chan struct{}, 1),
+		baselineCh: make(chan struct{}),
 	}
 }
 
-// Start opens inotify and begins watching. Idempotent.
+// SetDemand installs a predicate controlling whether inotify watches stay active.
+func (w *Watcher) SetDemand(fn DemandFunc) {
+	w.mu.Lock()
+	w.demand = fn
+	w.mu.Unlock()
+	w.NotifyDemandChanged()
+}
+
+// NotifyDemandChanged wakes the watcher loop asynchronously to re-evaluate DemandFunc.
+func (w *Watcher) NotifyDemandChanged() {
+	select {
+	case w.demandCh <- struct{}{}:
+	default:
+	}
+}
+
+// ScanCount returns the number of completed watch sync passes (used by tests).
+func (w *Watcher) ScanCount() int64 {
+	return w.scanCount.Load()
+}
+
+func (w *Watcher) isDemanded() bool {
+	w.mu.Lock()
+	fn := w.demand
+	w.mu.Unlock()
+	if fn == nil {
+		return true
+	}
+	return fn()
+}
+
+func (w *Watcher) markBaselineReady() {
+	if w.baselineSet.CompareAndSwap(false, true) {
+		close(w.baselineCh)
+	}
+}
+
+// Start begins watching asynchronously without blocking callers. Idempotent.
 func (w *Watcher) Start() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -59,7 +106,6 @@ func (w *Watcher) Start() error {
 	w.fd = fd
 	w.started = true
 	go w.loop()
-	w.resyncLocked()
 	return nil
 }
 
@@ -83,17 +129,31 @@ func (w *Watcher) Stop() {
 	<-w.done
 }
 
-// Resync refreshes watches from the current roots snapshot.
+// Resync schedules an asynchronous watch refresh from current roots without blocking callers.
 func (w *Watcher) Resync() {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if !w.started {
+	started := w.started
+	w.mu.Unlock()
+	if !started {
 		return
 	}
-	w.resyncLocked()
+	select {
+	case w.resyncCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *Watcher) clearWatchesLocked() {
+	for path, wd := range w.pathToWd {
+		_, _ = unix.InotifyRmWatch(w.fd, uint32(wd))
+		delete(w.pathToWd, path)
+		delete(w.wdToPath, wd)
+		delete(w.rootOf, path)
+	}
 }
 
 func (w *Watcher) resyncLocked() {
+	w.scanCount.Add(1)
 	wanted := map[string]struct{}{}
 	for _, root := range cleanRoots(w.roots()) {
 		w.addTreeLocked(root, root, 1, wanted)
@@ -163,14 +223,69 @@ func depthFromRoot(root, dir string) int {
 
 func (w *Watcher) loop() {
 	defer close(w.done)
+	defer w.markBaselineReady()
+
+	active := false
+	activate := func() {
+		w.mu.Lock()
+		w.resyncLocked()
+		w.mu.Unlock()
+		w.markBaselineReady()
+		active = true
+	}
+	deactivate := func() {
+		w.deb.flush()
+		w.mu.Lock()
+		w.clearWatchesLocked()
+		w.mu.Unlock()
+		active = false
+	}
+
+	if w.isDemanded() {
+		activate()
+	} else {
+		w.markBaselineReady()
+	}
+
 	buf := make([]byte, 64*1024)
 	for {
+		if !active {
+			select {
+			case <-w.stop:
+				w.deb.flush()
+				return
+			case <-w.demandCh:
+				if w.isDemanded() {
+					activate()
+				}
+			case <-w.resyncCh:
+				if w.isDemanded() {
+					activate()
+				}
+			}
+			continue
+		}
+
 		select {
 		case <-w.stop:
 			w.deb.flush()
 			return
+		case <-w.demandCh:
+			if !w.isDemanded() {
+				deactivate()
+				continue
+			}
+		case <-w.resyncCh:
+			if !w.isDemanded() {
+				deactivate()
+				continue
+			}
+			w.mu.Lock()
+			w.resyncLocked()
+			w.mu.Unlock()
 		default:
 		}
+
 		n, err := unix.Read(w.fd, buf)
 		if err != nil {
 			if err == unix.EAGAIN || err == unix.EWOULDBLOCK {
@@ -178,6 +293,18 @@ func (w *Watcher) loop() {
 				case <-w.stop:
 					w.deb.flush()
 					return
+				case <-w.demandCh:
+					if !w.isDemanded() {
+						deactivate()
+					}
+				case <-w.resyncCh:
+					if w.isDemanded() {
+						w.mu.Lock()
+						w.resyncLocked()
+						w.mu.Unlock()
+					} else {
+						deactivate()
+					}
 				case <-time.After(50 * time.Millisecond):
 				}
 				continue

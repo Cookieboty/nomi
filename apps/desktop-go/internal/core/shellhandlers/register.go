@@ -38,6 +38,8 @@ type Deps struct {
 	ThemeDialogs ThemeDialogs
 	// PickDir：插件开发目录挂载的系统目录选择框
 	PickDir func(title string) (string, error)
+	// DeferPluginSync：由宿主 bootstrap 统一追加领域 consumer 后单次触发 SyncConsumers（A1）。
+	DeferPluginSync bool
 }
 
 type Bundle struct {
@@ -67,9 +69,7 @@ type Bundle struct {
 	RuntimeListeners *RuntimeListeners
 	// ConvListeners：convstore 写入后的订阅表（供非托管 Nomi 会话同步到手机控制面）。
 	ConvListeners *ConversationListeners
-	// OnPluginSync：插件启用/禁用并同步贡献之后的订阅者（角色包、MCP 扩展等不在本 Bundle 里的服务）。
-	OnPluginSync []func()
-	extAgentsMu  sync.Mutex
+	extAgentsMu   sync.Mutex
 	extAgentSubs map[uint64]func([]extagents.ExternalAgentDriver)
 	extAgentSeq  uint64
 }
@@ -202,7 +202,9 @@ func Install(d Deps) *Bundle {
 		r.Emit("hooks.changed", list)
 	})
 	registerShellPluginConsumers(b)
-	b.Plugins.SyncConsumers()
+	if !d.DeferPluginSync {
+		b.Plugins.SyncConsumers()
+	}
 	installCustomAgents(r, b.CustomAgents)
 	installExtAgents(r, b.ExtAgents)
 	installHooks(r, b.Hooks)

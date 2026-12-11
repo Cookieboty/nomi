@@ -16,6 +16,14 @@ func Fire(ctx context.Context, svc *Service, event string, payload map[string]st
 	return svc.Dispatch(ctx, DispatchInput{Event: event, Payload: payload})
 }
 
+// FireAsync dispatches non-blocking lifecycle notifications on svc via its bounded pool.
+func FireAsync(svc *Service, event string, payload map[string]string) bool {
+	if svc == nil {
+		return false
+	}
+	return svc.DispatchAsync(DispatchInput{Event: event, Payload: payload})
+}
+
 // FireBefore returns a blocking error when a before-* hook blocks the action.
 func FireBefore(ctx context.Context, svc *Service, event string, payload map[string]string) (map[string]string, error) {
 	trace := Fire(ctx, svc, event, payload)

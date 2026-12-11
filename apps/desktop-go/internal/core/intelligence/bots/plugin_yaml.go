@@ -1,4 +1,4 @@
-package bootstrap
+package bots
 
 import (
 	"encoding/json"
@@ -86,7 +86,6 @@ func parseYAMLBlock(lines []yamlLine, idx, baseIndent int) (any, int) {
 				} else {
 					item[k] = parseYAMLScalar(v)
 				}
-				// Merge sibling map keys aligned under the "- key:" entry.
 				if idx < len(lines) && lines[idx].indent > baseIndent && !strings.HasPrefix(lines[idx].text, "- ") {
 					subIndent := lines[idx].indent
 					var extra any

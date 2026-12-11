@@ -25,8 +25,7 @@ func TestWatcherFiresOnceOnChangeAndNotWhenIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Stop()
-
-	// Idle: no events.
+	<-w.baselineCh
 	time.Sleep(400 * time.Millisecond)
 	mu.Lock()
 	if len(paths) != 0 {
@@ -111,6 +110,7 @@ func TestWatcherSeesDeepNestedChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Stop()
+	<-w.baselineCh
 
 	target := filepath.Join(deep, "note.txt")
 	if err := os.WriteFile(target, []byte("deep"), 0o644); err != nil {

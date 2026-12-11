@@ -75,8 +75,9 @@ func (a *bootstrapApp) initFoundation() {
 	a.router = contract.NewRouter()
 
 	a.bundle = shellhandlers.Install(shellhandlers.Deps{
-		UserData: a.userData,
-		Router:   a.router,
+		UserData:        a.userData,
+		Router:          a.router,
+		DeferPluginSync: true,
 		OpenChat: func() {
 			if a.sh != nil {
 				a.sh.Show(shell.Chat)

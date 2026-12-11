@@ -2,6 +2,7 @@ package bots
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -37,6 +38,17 @@ type Service struct {
 	d               ServiceDeps
 	mu              sync.RWMutex
 	pluginTemplates []BotTemplate
+	onBotsChange    func()
+}
+
+// SetOnBotsChange registers a listener notified whenever bot specs/enabled state change.
+func (s *Service) SetOnBotsChange(fn func()) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onBotsChange = fn
+	s.mu.Unlock()
 }
 
 func NewService(d ServiceDeps) (*Service, error) {
@@ -139,35 +151,84 @@ func (s *Service) SetActionHelpers(isMCPReadOnly func(action string) bool, resol
 	s.Engine.SetActionHelpers(isMCPReadOnly, resolveProjRoot)
 }
 
-// TriggerFileWatch dispatches filesystem change events to enabled bots declaring filewatch triggers.
+// HasActiveFileWatchTriggers reports whether at least one enabled Bot uses a filewatch trigger.
+func (s *Service) HasActiveFileWatchTriggers() bool {
+	if s == nil || s.Store == nil {
+		return false
+	}
+	list, err := s.Store.ListBots()
+	if err != nil {
+		return false
+	}
+	for _, b := range list {
+		if !b.Enabled {
+			continue
+		}
+		for _, tr := range b.Triggers {
+			if tr.Enabled && tr.Kind == "filewatch" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TriggerFileWatch dispatches batched filesystem change events to enabled bots declaring filewatch triggers.
 func (s *Service) TriggerFileWatch(event string, payload map[string]string) {
 	list, err := s.Store.ListBots()
 	if err != nil {
 		return
 	}
-	rawPayload := make(map[string]any, len(payload)+1)
+	var paths []string
+	if rawArr := payload["paths"]; rawArr != "" {
+		_ = json.Unmarshal([]byte(rawArr), &paths)
+	}
+	if len(paths) == 0 && payload["path"] != "" {
+		paths = []string{payload["path"]}
+	}
+
+	rawPayload := make(map[string]any, len(payload)+2)
 	rawPayload["event"] = event
 	for k, v := range payload {
 		rawPayload[k] = v
 	}
-	filePath := payload["path"]
+	if len(paths) > 0 {
+		rawPayload["paths"] = paths
+		if _, ok := rawPayload["path"]; !ok {
+			rawPayload["path"] = paths[0]
+		}
+	}
+
 	for _, bot := range list {
 		if !bot.Enabled {
 			continue
 		}
+		matched := false
 		for _, tr := range bot.Triggers {
 			if !tr.Enabled || tr.Kind != "filewatch" {
 				continue
 			}
-			if prefix, _ := tr.Config["pathPrefix"].(string); prefix != "" && !strings.HasPrefix(filePath, prefix) {
-				continue
+			prefix, _ := tr.Config["pathPrefix"].(string)
+			if prefix == "" {
+				matched = true
+				break
 			}
+			for _, p := range paths {
+				if strings.HasPrefix(p, prefix) {
+					matched = true
+					break
+				}
+			}
+			if matched {
+				break
+			}
+		}
+		if matched {
 			_, _ = s.Scheduler.Enqueue(TriggerEvent{
 				BotID:       bot.ID,
 				TriggerKind: "filewatch",
 				Payload:     rawPayload,
 			})
-			break
 		}
 	}
 }
@@ -180,6 +241,14 @@ func (s *Service) Stop() error {
 func (s *Service) emit(ev string, payload any) {
 	if s.d.Emit != nil {
 		s.d.Emit(ev, payload)
+	}
+	if ev == "bots.changed" {
+		s.mu.RLock()
+		fn := s.onBotsChange
+		s.mu.RUnlock()
+		if fn != nil {
+			fn()
+		}
 	}
 }
 

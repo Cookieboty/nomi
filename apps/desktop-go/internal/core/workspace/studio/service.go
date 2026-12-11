@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
 )
 
 type Options struct {
@@ -104,13 +106,14 @@ type HandoffInput struct {
 // Service manages Studio documents, revisions, comments, layout operations,
 // dual-track persistence, and live change notifications.
 type Service struct {
-	mu          sync.RWMutex
-	store       *Store
-	opts        Options
-	cacheLoaded bool
-	idxCache    indexFile
-	entries     map[string]StudioDocIndexEntry
-	docDirs     map[string]string
+	mu            sync.RWMutex
+	store         *Store
+	opts          Options
+	cacheLoaded   bool
+	idxCache      indexFile
+	entries       map[string]StudioDocIndexEntry
+	docDirs       map[string]string
+	pluginStudios []plugins.PluginStudioAsset
 }
 
 func New(opts Options) *Service {
@@ -123,6 +126,20 @@ func New(opts Options) *Service {
 		entries: make(map[string]StudioDocIndexEntry),
 		docDirs: make(map[string]string),
 	}
+}
+
+// SetPluginStudios records enabled plugin Studio surfaces (A1).
+func (s *Service) SetPluginStudios(assets []plugins.PluginStudioAsset) {
+	s.mu.Lock()
+	s.pluginStudios = append([]plugins.PluginStudioAsset(nil), assets...)
+	s.mu.Unlock()
+}
+
+// ListPluginStudios returns a snapshot of enabled plugin Studio surfaces.
+func (s *Service) ListPluginStudios() []plugins.PluginStudioAsset {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]plugins.PluginStudioAsset(nil), s.pluginStudios...)
 }
 
 // SetProjectRootResolver binds or updates the project root resolver after wireProjects completes.

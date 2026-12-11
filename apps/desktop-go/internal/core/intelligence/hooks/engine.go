@@ -4,15 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
+
+const (
+	asyncHookWorkers   = 4
+	asyncHookQueueSize = 64
+)
+
+type dispatchDepthKey struct{}
 
 var (
 	// ErrInvalidHook is returned when a hook fails validation.
@@ -36,14 +45,22 @@ type persistedHooks struct {
 
 // Service manages persisted user hooks, plugin-contributed hooks, and event dispatch.
 type Service struct {
-	mu          sync.RWMutex
-	filePath    string
-	workDir     string
-	userHooks   map[string]HookRule
-	pluginHooks map[string]HookRule
-	onChange    func([]HookRule)
-	wasmInvoker WasmInvoker
-	wasm        *wasmEngine
+	mu            sync.RWMutex
+	filePath      string
+	workDir       string
+	userHooks     map[string]HookRule
+	pluginHooks   map[string]HookRule
+	onChange      func([]HookRule)
+	extraOnChange []func()
+	wasmInvoker   WasmInvoker
+	wasm          *wasmEngine
+
+	asyncOnce sync.Once
+	asyncCh   chan DispatchInput
+	asyncStop chan struct{}
+	asyncWG   sync.WaitGroup
+	closeOnce sync.Once
+	closed    atomic.Bool
 }
 
 // New initializes the hooks service backed by filepath.Join(userData, "hooks.json").
@@ -55,16 +72,88 @@ func New(userData string, onChange func([]HookRule)) *Service {
 		pluginHooks: make(map[string]HookRule),
 		onChange:    onChange,
 		wasm:        newWasmEngine(),
+		asyncCh:     make(chan DispatchInput, asyncHookQueueSize),
+		asyncStop:   make(chan struct{}),
 	}
 	s.load()
 	return s
 }
 
-// Close releases cached WASM modules and the interpreter runtime.
+func (s *Service) startAsyncPool() {
+	s.asyncOnce.Do(func() {
+		for i := 0; i < asyncHookWorkers; i++ {
+			s.asyncWG.Add(1)
+			go func() {
+				defer s.asyncWG.Done()
+				for {
+					select {
+					case <-s.asyncStop:
+						return
+					case in := <-s.asyncCh:
+						s.Dispatch(context.Background(), in)
+					}
+				}
+			}()
+		}
+	})
+}
+
+// Close releases bounded async workers, cached WASM modules, and runtime state.
 func (s *Service) Close() {
-	if s != nil && s.wasm != nil {
-		s.wasm.Close()
+	if s == nil {
+		return
 	}
+	s.closeOnce.Do(func() {
+		s.closed.Store(true)
+		if s.asyncStop != nil {
+			close(s.asyncStop)
+		}
+		s.asyncWG.Wait()
+		if s.wasm != nil {
+			s.wasm.Close()
+		}
+	})
+}
+
+// AddOnChange registers a sidecar callback invoked after hook rules change (e.g. filewatch demand wake).
+func (s *Service) AddOnChange(fn func()) {
+	if s == nil || fn == nil {
+		return
+	}
+	s.mu.Lock()
+	s.extraOnChange = append(s.extraOnChange, fn)
+	s.mu.Unlock()
+}
+
+func (s *Service) notifyChange(cb func([]HookRule), snap []HookRule, extras []func()) {
+	if cb != nil {
+		cb(snap)
+	}
+	for _, fn := range extras {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+// HasActivePrefix reports whether any enabled hook rule matches the given event prefix.
+func (s *Service) HasActivePrefix(prefix string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, r := range s.userHooks {
+		if r.Enabled && strings.HasPrefix(r.Event, prefix) {
+			return true
+		}
+	}
+	for _, r := range s.pluginHooks {
+		if r.Enabled && strings.HasPrefix(r.Event, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // SetWasmInvoker registers an external WASM runner function if available.
@@ -173,11 +262,10 @@ func (s *Service) Save(input HookRule) (HookRule, error) {
 	}
 	snap := s.snapshotLocked()
 	cb := s.onChange
+	extras := append([]func(){}, s.extraOnChange...)
 	s.mu.Unlock()
 
-	if cb != nil {
-		cb(snap)
-	}
+	s.notifyChange(cb, snap, extras)
 	return cloneHook(input), nil
 }
 
@@ -204,11 +292,10 @@ func (s *Service) Delete(id string) error {
 	}
 	snap := s.snapshotLocked()
 	cb := s.onChange
+	extras := append([]func(){}, s.extraOnChange...)
 	s.mu.Unlock()
 
-	if cb != nil {
-		cb(snap)
-	}
+	s.notifyChange(cb, snap, extras)
 	return nil
 }
 
@@ -228,11 +315,10 @@ func (s *Service) SetPluginHooks(hooksList []HookRule) {
 	s.pluginHooks = next
 	snap := s.snapshotLocked()
 	cb := s.onChange
+	extras := append([]func(){}, s.extraOnChange...)
 	s.mu.Unlock()
 
-	if cb != nil {
-		cb(snap)
-	}
+	s.notifyChange(cb, snap, extras)
 }
 
 // Dispatch runs enabled hooks matching input.Event in ascending Priority order.
@@ -250,6 +336,13 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 	if !IsValidEvent(in.Event) {
 		return trace
 	}
+	if ctx != nil && ctx.Value(dispatchDepthKey{}) != nil {
+		return trace
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	dispatchCtx := context.WithValue(ctx, dispatchDepthKey{}, 1)
 
 	s.mu.RLock()
 	rules := s.snapshotLocked()
@@ -273,7 +366,7 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 				}
 			}
 		}
-		step, blocked, blockReason := runHookRule(ctx, rule, rulePayload, workDir, wasmEng, wasmFn)
+		step, blocked, blockReason := runHookRule(dispatchCtx, rule, rulePayload, workDir, wasmEng, wasmFn)
 		if filteredCopy {
 			for k, v := range rulePayload {
 				if k != "output" {
@@ -289,4 +382,47 @@ func (s *Service) Dispatch(ctx context.Context, in DispatchInput) DispatchTrace 
 		}
 	}
 	return trace
+}
+
+// DispatchAsync enqueues a fire-and-forget lifecycle hook into a bounded worker pool (A8).
+// Drops with a warning log when the bounded queue is full instead of spawning unbounded goroutines.
+func (s *Service) DispatchAsync(in DispatchInput) bool {
+	if s == nil || s.closed.Load() || !IsValidEvent(in.Event) {
+		return false
+	}
+	hasMatch := false
+	s.mu.RLock()
+	for _, r := range s.userHooks {
+		if r.Enabled && r.Event == in.Event {
+			hasMatch = true
+			break
+		}
+	}
+	if !hasMatch {
+		for _, r := range s.pluginHooks {
+			if r.Enabled && r.Event == in.Event {
+				hasMatch = true
+				break
+			}
+		}
+	}
+	s.mu.RUnlock()
+	if !hasMatch {
+		return true
+	}
+	s.startAsyncPool()
+	copied := make(map[string]string, len(in.Payload))
+	for k, v := range in.Payload {
+		copied[k] = v
+	}
+	in.Payload = copied
+	select {
+	case <-s.asyncStop:
+		return false
+	case s.asyncCh <- in:
+		return true
+	default:
+		log.Printf("[hooks] async queue full; dropping event %s", in.Event)
+		return false
+	}
 }
