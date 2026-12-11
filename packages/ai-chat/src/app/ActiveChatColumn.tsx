@@ -351,7 +351,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             onExtClick={panels.openExt}
             onLocalClick={panels.openLocal}
           />
-          {/* 空会话主对话、输入框下方：缺模型时常驻「添加 / 选择模型」引导卡，否则是示例问题卡片；
+          {/* 空会话主对话、输入框下方：缺模型时常驻「添加 / 选择模型」引导卡；
                     Agents 标签未选模型或未配置账号时在对应位置展示引导卡 */}
           {nomiEmpty && <WelcomeActions onOpenModels={panels.openProviders} />}
           {cliEmpty && cliActive && (

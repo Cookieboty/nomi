@@ -48,7 +48,7 @@
   outline-offset: 1px;
 }
 
-/* 空会话居中时：贴在输入框下沿（不占布局），与示例问题卡片同一位置 */
+/* 空会话居中时：贴在输入框下沿（不占布局） */
 .floating {
   position: absolute;
   inset-block-start: calc(100% + var(--cd-space-2));

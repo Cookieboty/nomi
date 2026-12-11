@@ -381,7 +381,7 @@ const AiChatContent: React.FC = () => {
   const chatEmpty =
     slash.cards.length === 0 &&
     (tabs.isCliTab ? cliConvMessages.length === 0 : nomiMessages.length === 0);
-  /** 空会话的 Nomi 主对话：示例问题卡片与输入框缺省文案只在它成立时出现（agent 标签不参与） */
+  /** 空会话的 Nomi 主对话：缺模型引导卡与输入框缺省文案只在它成立时出现（agent 标签不参与） */
   const nomiEmpty = chatEmpty && !tabs.isCliTab;
   const commands = useAppCommands({
     actions,

@@ -1,5 +1,5 @@
-// 空会话首页的布局契约：欢迎区 + 聊天框 + 示例问题卡片 作为一整块垂直居中；
-// 缺模型时输入框下方常驻「添加 / 选择模型」引导卡（替代示例问题卡片），不靠悬停。
+// 空会话首页的布局契约：欢迎区 + 聊天框 作为一整块垂直居中；
+// 缺模型时输入框下方常驻「添加 / 选择模型」引导卡，不靠悬停。
 // 说明：happy-dom 不做布局计算，这里对 CSS 源码做契约断言（与 chatLayerOrder.test.ts 同一手法）；
 // 真实视觉效果在 dev 里目视确认。
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,6 @@ const activeChatColTsx = read('src/app/ActiveChatColumn.tsx');
 const chatColTsx = read('src/components/SessionPane/ChatColumn.tsx');
 const chatBody = read('src/app/ChatBody.tsx');
 const guideCss = read('src/components/ConversationWelcome/ModelSetupCard.module.css');
-const cardsCss = read('src/components/ConversationWelcome/PromptCards.module.css');
 
 /** 取某个选择器的规则体（可能有多段，合并后断言） */
 function ruleBody(css: string, selector: string): string {
@@ -51,8 +50,8 @@ describe('空会话首页：整块居中', () => {
     expect(activeChatColTsx).toMatch(/empty=\{chatEmpty && mainShown\}/);
   });
 
-  it('示例问题卡片 / 模型引导在输入框下方渲染，且只在空会话的主对话里', () => {
-    // footer 里 <MessageInput> 之后才是 WelcomeActions（缺模型：引导卡；否则：示例问题卡片）
+  it('模型引导在输入框下方渲染，且只在空会话的主对话里', () => {
+    // footer 里 <MessageInput> 之后才是 WelcomeActions（缺模型时才有引导卡）
     const inputAt = activeChatColTsx.indexOf('<MessageInput');
     const cardsAt = activeChatColTsx.indexOf('{nomiEmpty && <WelcomeActions');
     expect(inputAt).toBeGreaterThan(0);
@@ -87,12 +86,9 @@ describe('欢迎区：图标彩色 + 结构', () => {
     expect(chatBody).not.toMatch(/modelStatus=/);
     expect(chatBody).not.toMatch(/quick-action|PromptCards/);
   });
-});
 
-describe('示例问题卡片：与输入框同宽居中', () => {
-  it('宽度走对话内容列宽并水平居中', () => {
-    const prompts = ruleBody(cardsCss, '.prompts');
-    expect(prompts).toMatch(/max-width:\s*var\(--cd-chat-content-w\)/);
-    expect(prompts).toMatch(/margin:\s*[^;]*auto/);
+  it('示例问题卡片已整排下线：组件与渲染入口都不再存在', () => {
+    expect(activeChatColTsx).not.toMatch(/PromptCards|quick-action/);
+    expect(chatBody).not.toMatch(/PromptCards/);
   });
 });

@@ -166,7 +166,7 @@ export const CliBody: React.FC<{
 
 /**
  * Nomi 主对话还没有消息：欢迎屏（图标 + 标题 + 小标题）。
- * 示例问题卡片与模型引导都在输入框一侧，由 App 层渲染。
+ * 缺模型时的引导卡在输入框一侧，由 App 层渲染（见 WelcomeActions）。
  */
 /** 空会话的欢迎屏（非焦点面板没有消息时也用它） */
 export const NomiWelcome: React.FC = () => (

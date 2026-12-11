@@ -1,7 +1,10 @@
 /**
  * 空会话主对话输入框下方的内容：
- * - 还没有可用模型（none / unassigned）：常驻显示「添加模型 / 选择模型」引导卡，隐藏示例问题（点了也只会报错）；
- * - 模型就绪或状态还没读到：示例问题卡片（PromptCards）。
+ * - 还没有可用模型（none / unassigned）：常驻显示「添加模型 / 选择模型」引导卡；
+ * - 模型就绪或状态还没读到：什么都不显示。
+ *
+ * 这里原来还有一排示例问题卡片（打招呼 / 写代码 / 整理待办…），已整排下线：
+ * 空会话已经够干净，示例问题点了只是一句客套话，占地方又不像用户自己要说的话。
  * 引导卡默认可见、按钮可用键盘 Tab 聚焦 / 触屏点按，不依赖鼠标悬停。
  */
 import { Button, Icon, t } from '@nomi-ai/ui';
@@ -12,7 +15,6 @@ import { useManagedRuntime } from '../../contexts/ManagedRuntimeContext';
 import { useNomiModelStatus, type NomiModelStatus } from '../../hooks/useNomiModelStatus';
 
 import styles from './ModelSetupCard.module.css';
-import { PromptCards } from './PromptCards';
 
 export const ModelSetupCard: React.FC<{
   status: 'none' | 'unassigned';
@@ -55,9 +57,10 @@ export const WelcomeActions: React.FC<{
 }> = ({ onOpenModels, status: injected }) => {
   const fromGateway = useNomiModelStatus();
   const managed = useManagedRuntime();
+  // CLI 底座自己管模型（在标签里选），没有「Nomi 还没配模型」这回事
+  if (managed?.isCliBackend) return null;
   const status = injected !== undefined ? injected : fromGateway;
-  if (managed?.isCliBackend) return <PromptCards />;
   if (status === 'none' || status === 'unassigned')
     return <ModelSetupCard status={status} onOpenModels={onOpenModels} />;
-  return <PromptCards />;
+  return null;
 };

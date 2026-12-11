@@ -12,8 +12,7 @@ describe('新会话欢迎区（图标 + 标题 + 小标题）', () => {
     const r = render(<ConversationWelcome title="开始" />);
     expect(r.getByTestId('welcome-screen')).toBeTruthy();
     expect(r.getByText('开始')).toBeTruthy();
-    // 示例问题卡片移到了输入框下方（PromptCards），欢迎区不再有
-    expect(r.queryByTestId('quick-action-hello')).toBeNull();
+    // 示例问题卡片整排已下线，欢迎区也不自己渲染
     expect(r.queryByTestId('welcome-prompts')).toBeNull();
   });
 
