@@ -385,6 +385,7 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		w.begin()
 		defer w.end()
 		if err := s.ReconcileLegacyImages(); err != nil {
+			log.Printf("[conversations] delete %s: legacy image reconcile failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
 		if err := s.BeginDelete(in.Id); err != nil {
