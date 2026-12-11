@@ -1,4 +1,4 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, Input, Textarea, t, useLocale } from '@nomi-ai/ui';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -49,9 +49,9 @@ export const InboxPanel: React.FC<{
       {parseErr && (
         <div className={styles.errorBanner} role="alert">
           <span>{parseErr}</span>
-          <button type="button" className={styles.btn} onClick={() => setParseErr('')}>
+          <Button size="sm" variant="secondary" onClick={() => setParseErr('')}>
             {t('ui.providers-schedule.close')}
-          </button>
+          </Button>
         </div>
       )}
       {items.map((item) => {
@@ -69,9 +69,9 @@ export const InboxPanel: React.FC<{
             <div className={styles.rowBetween}>
               <strong>{item.title || item.targetAction || item.nodeId}</strong>
               <div className={styles.row}>
-                <span className={styles.badgeNeutral}>{item.provenance.triggerKind}</span>
+                <Badge tone="neutral">{item.provenance.triggerKind}</Badge>
                 {item.provenance.tainted && (
-                  <span className={styles.taintedTag}>{t('ui.bots.tainted-source')}</span>
+                  <Badge tone="warning">{t('ui.bots.tainted-source')}</Badge>
                 )}
               </div>
             </div>
@@ -86,9 +86,9 @@ export const InboxPanel: React.FC<{
             {allowed.has('edit_payload') && (
               <div>
                 <div className={styles.muted}>{t('ui.bots.impact-diff')}</div>
-                <textarea
+                <Textarea
                   aria-label={t('ui.bots.impact-diff')}
-                  className={styles.textarea}
+                  className={styles.monoArea}
                   value={draftPayload}
                   onChange={(e) =>
                     setPayloadById((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -99,9 +99,9 @@ export const InboxPanel: React.FC<{
 
             <div className={styles.row}>
               {allowed.has('reject_with_feedback') && (
-                <input
+                <Input
+                  size="sm"
                   aria-label={t('ui.bots.reject-feedback-placeholder')}
-                  className={styles.input}
                   placeholder={t('ui.bots.reject-feedback-placeholder')}
                   value={fb}
                   onChange={(e) =>
@@ -110,20 +110,20 @@ export const InboxPanel: React.FC<{
                 />
               )}
               {allowed.has('approve') && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={isBusy}
-                  className={`${styles.btn} ${styles.btnPrimary}`}
                   onClick={() => void runResolve(item.id, { action: 'approve' })}
                 >
                   {t('ui.bots.action-approve')}
-                </button>
+                </Button>
               )}
               {allowed.has('edit_payload') && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="secondary"
                   disabled={isBusy}
-                  className={styles.btn}
                   onClick={() => {
                     try {
                       const parsed = JSON.parse(draftPayload) as unknown;
@@ -138,13 +138,13 @@ export const InboxPanel: React.FC<{
                   }}
                 >
                   {t('ui.bots.action-edit-approve')}
-                </button>
+                </Button>
               )}
               {allowed.has('reject_with_feedback') && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="secondary"
                   disabled={isBusy || !fb.trim()}
-                  className={styles.btn}
                   onClick={() => {
                     if (!fb.trim()) return;
                     void runResolve(item.id, {
@@ -154,17 +154,17 @@ export const InboxPanel: React.FC<{
                   }}
                 >
                   {t('ui.bots.action-reject')}
-                </button>
+                </Button>
               )}
               {allowed.has('abort') && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="danger"
                   disabled={isBusy}
-                  className={`${styles.btn} ${styles.btnDanger}`}
                   onClick={() => void runResolve(item.id, { action: 'abort' })}
                 >
                   {t('ui.bots.action-abort')}
-                </button>
+                </Button>
               )}
             </div>
           </div>

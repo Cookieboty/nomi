@@ -15,7 +15,6 @@ import { api, hasTransport } from './api';
 import { createConversationStore } from './conversationBoot';
 import { resolveCustomAgentSystemExtra, toWireModelOverride } from './customAgents';
 import { buildProviderMessages, type ProviderMessage } from './history';
-import { applyPromptHooks } from './hooks';
 import { nomiContextTokensOverride, nomiLongContextOverride } from './longContext';
 import {
   rewindManagedConversation as rewindManaged,
@@ -23,6 +22,7 @@ import {
   steerManagedConversation as steerManaged,
   type ManagedSendOptions,
 } from './managedMainChat';
+import { isPromptHookBlockedError, runPromptHooks } from './promptHooks';
 import { currentNomiThinking } from './thinkingDepth';
 import { upstreamErrorText } from './upstreamErrorText';
 
@@ -115,10 +115,13 @@ const systemPromptFromCore: SystemPromptGetter = async () => {
   try {
     if (!hasTransport()) return undefined;
     const base = (await api.persona.systemPrompt()) ?? '';
-    const hooked = await applyPromptHooks(base);
+    const hooked = await runPromptHooks(base);
     if (!hooked) return undefined;
     return hooked;
   } catch (e) {
+    if (isPromptHookBlockedError(e)) {
+      throw e;
+    }
     log.warn('default system prompt unavailable', e);
     return undefined;
   }
@@ -211,11 +214,7 @@ export class SdkIPCClient implements IPCClient {
     let base = systemPrompt === undefined ? await this.defaultSystemPrompt() : systemPrompt;
     // Custom prompts still go through lifecycle hooks; default path already applied them.
     if (base !== undefined && systemPrompt !== undefined) {
-      base = await applyPromptHooks(base);
-    }
-    if (base === undefined && systemPrompt !== undefined) {
-      // Hook blocked the custom prompt — fall back to empty system section.
-      base = '';
+      base = await runPromptHooks(base);
     }
     const agent = await resolveCustomAgentSystemExtra(message);
     const sys = [base, agent.extra, extra].filter((s) => s && s.trim()).join('\n\n');

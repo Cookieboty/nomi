@@ -1,62 +1,16 @@
 import { createLogger } from '@nomi-ai/ui';
 
-import { api, hasTransport } from './api';
+import { api, hasTransport, type AppClient } from './api';
+import { onHostTransportReconnect } from './hostReconnect';
 
 const log = createLogger('hooks');
 
-export type HookEventName =
-  | 'prompt:beforeBuild'
-  | 'prompt:afterBuild'
-  | 'llm:beforeRequest'
-  | 'llm:afterResponse'
-  | 'tool:beforeCall'
-  | 'tool:afterCall'
-  | 'turn:finished'
-  | 'mascot:moodChanged'
-  | 'schedule:tick'
-  | 'file:changed';
-
-export type HookRuntime = 'declarative' | 'process' | 'http' | 'wasm';
-export type HookAction = 'prepend' | 'append' | 'replace' | 'block' | 'log';
-
-export interface HookRule {
-  id: string;
-  name: string;
-  source: string;
-  enabled: boolean;
-  event: HookEventName;
-  runtime: HookRuntime;
-  priority: number;
-  timeoutMs: number;
-  command?: string;
-  args?: string[];
-  endpoint?: string;
-  headers?: Record<string, string>;
-  allowLoopback: boolean;
-  wasmEntry?: string;
-  pattern?: string;
-  action?: HookAction;
-  value?: string;
-  updatedAt: number;
-}
-
-export interface HookExecution {
-  hookId: string;
-  hookName: string;
-  runtime: string;
-  status: 'applied' | 'skipped' | 'blocked' | 'error';
-  output?: string;
-  durationMs: number;
-  error?: string;
-}
-
-export interface HookDispatchTrace {
-  event: string;
-  blocked: boolean;
-  blockReason?: string;
-  payload: Record<string, string>;
-  steps: HookExecution[];
-}
+export type HookRule = Parameters<AppClient['hooks']['save']>[0];
+export type HookEventName = HookRule['event'];
+export type HookRuntime = HookRule['runtime'];
+export type HookAction = NonNullable<HookRule['action']>;
+export type HookDispatchTrace = Awaited<ReturnType<AppClient['hooks']['dispatch']>>;
+export type HookExecution = HookDispatchTrace['steps'][number];
 
 export const HOOK_EVENTS: HookEventName[] = [
   'prompt:beforeBuild',
@@ -72,10 +26,15 @@ export const HOOK_EVENTS: HookEventName[] = [
 ];
 
 let hookRules: HookRule[] = [];
+let loadedOnce = false;
+let inflightLoad: Promise<HookRule[]> | null = null;
+let loadSeq = 0;
+let initialized = false;
 const listeners = new Set<() => void>();
 
 function emit(next: HookRule[]): void {
   hookRules = next;
+  loadedOnce = true;
   for (const fn of listeners) fn();
 }
 
@@ -83,24 +42,68 @@ export function getHookRules(): HookRule[] {
   return hookRules;
 }
 
+export function hasEnabledHookForEvent(event: HookEventName): boolean {
+  return hookRules.some((r) => r.enabled && r.event === event);
+}
+
 export function subscribeHookRules(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-let initialized = false;
+export async function refreshHooks(): Promise<HookRule[]> {
+  if (!hasTransport()) {
+    loadedOnce = true;
+    return hookRules;
+  }
+  const seq = ++loadSeq;
+  try {
+    const list = await api.hooks.list();
+    if (seq === loadSeq) {
+      emit(list);
+    }
+    return hookRules;
+  } catch (err) {
+    log.warn('hooks.list failed', { err: String(err) });
+    return hookRules;
+  }
+}
+
+export async function ensureHooksLoaded(): Promise<HookRule[]> {
+  initHooks();
+  if (!hasTransport() || loadedOnce) {
+    return hookRules;
+  }
+  if (!inflightLoad) {
+    inflightLoad = refreshHooks().finally(() => {
+      inflightLoad = null;
+    });
+  }
+  return inflightLoad;
+}
 
 export function initHooks(): void {
   if (initialized) return;
   initialized = true;
   if (!hasTransport()) return;
 
-  api.hooks
-    .list()
-    .then(emit)
-    .catch((err) => log.warn('hooks.list failed', { err: String(err) }));
+  void refreshHooks();
+  api.on('hooks.changed', (next) => {
+    loadSeq += 1;
+    emit(next);
+  });
+  onHostTransportReconnect(() => {
+    void refreshHooks();
+  });
+}
 
-  api.on('hooks.changed', emit);
+/** Test-only helper to reset cached hook rules between vitest runs. */
+export function resetHooksCacheForTest(): void {
+  hookRules = [];
+  loadedOnce = false;
+  inflightLoad = null;
+  loadSeq = 0;
+  initialized = false;
 }
 
 export async function saveHookRule(rule: HookRule): Promise<HookRule> {
@@ -121,39 +124,14 @@ export async function dispatchHookDryRun(
   return api.hooks.dispatch({ event, payload });
 }
 
-/** Run prompt lifecycle hooks around a system prompt string. Returns the (possibly mutated) text, or undefined when blocked. */
-export async function applyPromptHooks(text: string): Promise<string | undefined> {
-  if (!hasTransport()) return text;
-  try {
-    let payload: Record<string, string> = { text };
-    const before = await api.hooks.dispatch({ event: 'prompt:beforeBuild', payload });
-    if (before.blocked) {
-      log.warn('prompt:beforeBuild blocked', { reason: before.blockReason });
-      return undefined;
-    }
-    payload = before.payload ?? payload;
-    const after = await api.hooks.dispatch({ event: 'prompt:afterBuild', payload });
-    if (after.blocked) {
-      log.warn('prompt:afterBuild blocked', { reason: after.blockReason });
-      return undefined;
-    }
-    return after.payload?.text ?? payload.text ?? text;
-  } catch (err) {
-    log.warn('applyPromptHooks failed; using original prompt', { err: String(err) });
-    return text;
-  }
-}
-
-async function refreshHooks(): Promise<void> {
-  if (!hasTransport()) return;
-  const list = await api.hooks.list();
-  emit(list);
-}
-
-/** Fire turn:finished lifecycle hooks (best-effort; never throws). */
+/** Fire turn:finished lifecycle hooks only when at least one enabled rule listens for turn:finished. */
 export async function fireTurnFinishedHook(payload?: Record<string, string>): Promise<void> {
   if (!hasTransport()) return;
   try {
+    await ensureHooksLoaded();
+    if (!hasEnabledHookForEvent('turn:finished')) {
+      return;
+    }
     await api.hooks.dispatch({ event: 'turn:finished', payload });
   } catch (err) {
     log.warn('turn:finished hook failed', { err: String(err) });

@@ -63,30 +63,52 @@ export const TasksNav: React.FC<{
   );
 };
 
+export interface TasksHostControl {
+  open: boolean;
+  navActive?: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}
+
 export function useTasksHost(
   collapsed: boolean,
   onOpenSchedule?: () => void,
   paneActions?: SubagentPaneActions,
+  control?: TasksHostControl,
 ) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const open = control ? control.open : localOpen;
+  const navActive = control?.navActive ?? open;
+  const effectiveMounted = mounted || open;
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
   const { data } = useTasks(tasksAvailable());
   const activeTasks = (data?.tasks ?? []).filter((x) => x.archivedAt == null);
   const needsYou = activeTasks.filter((x) => needsUserAttention(x)).length;
   const running = activeTasks.filter((x) => groupOf(x) === 'running').length;
+  const onOpenCtrl = control?.onOpen;
+  const onCloseCtrl = control?.onClose;
   const show = useCallback(() => {
-    setOpen(true);
     setMounted(true);
-  }, []);
-  const close = useCallback(() => setOpen(false), []);
+    if (onOpenCtrl) onOpenCtrl();
+    else setLocalOpen(true);
+  }, [onOpenCtrl]);
+  const close = useCallback(() => {
+    if (onCloseCtrl) onCloseCtrl();
+    else setLocalOpen(false);
+  }, [onCloseCtrl]);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [createNonce, setCreateNonce] = useState(0);
   /** 搜索里点了任务：打开任务页并选中它 */
-  const openTask = useCallback((id: string) => {
-    setFocus((f) => ({ id, nonce: (f?.nonce ?? 0) + 1 }));
-    setOpen(true);
-    setMounted(true);
-  }, []);
+  const openTask = useCallback(
+    (id: string) => {
+      setFocus((f) => ({ id, nonce: (f?.nonce ?? 0) + 1 }));
+      show();
+    },
+    [show],
+  );
   useEffect(() => {
     const on = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
@@ -95,8 +117,7 @@ export function useTasksHost(
     window.addEventListener(OPEN_TASK_EVENT, on);
     const onPage = (e: Event) => {
       const create = (e as CustomEvent<{ create?: boolean }>).detail?.create;
-      setOpen(true);
-      setMounted(true);
+      show();
       if (create) setCreateNonce((n) => n + 1);
     };
     window.addEventListener(OPEN_TASKS_PAGE_EVENT, onPage);
@@ -104,14 +125,16 @@ export function useTasksHost(
       window.removeEventListener(OPEN_TASK_EVENT, on);
       window.removeEventListener(OPEN_TASKS_PAGE_EVENT, onPage);
     };
-  }, [openTask]);
+  }, [openTask, show]);
   const first = useAiChatSelector(selectFirstMessageId);
   const tabId = useHarnessTabs().state?.activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
-    if (last.current.first !== first || last.current.tabId !== tabId) setOpen(false);
+    if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
+      setLocalOpen(false);
+    }
     last.current = { first, tabId };
-  }, [first, tabId]);
+  }, [control, first, tabId]);
   const available = tasksAvailable();
   // 记住入口元素：侧栏是 React.memo，每次给新元素会让它跟着 App 根组件每帧重渲染
   const nav = useMemo(
@@ -119,13 +142,13 @@ export function useTasksHost(
       available ? (
         <TasksNav
           collapsed={collapsed}
-          active={open}
+          active={navActive}
           needsYou={needsYou}
           running={running}
           onOpen={show}
         />
       ) : null,
-    [available, collapsed, open, needsYou, running, show],
+    [available, collapsed, navActive, needsYou, running, show],
   );
   if (!available) {
     return {
@@ -137,7 +160,7 @@ export function useTasksHost(
       summary: { open: false, needsYou: 0, running: 0, show },
     };
   }
-  const page = mounted ? (
+  const page = effectiveMounted ? (
     <div className={styles.main} hidden={!open} data-testid="tasks-main">
       <TasksPage
         active={open}
@@ -148,7 +171,7 @@ export function useTasksHost(
         onOpenSchedule={
           onOpenSchedule
             ? () => {
-                setOpen(false);
+                close();
                 onOpenSchedule();
               }
             : undefined

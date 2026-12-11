@@ -5,6 +5,7 @@ import { List } from 'react-window';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
+import { useStudioSummary } from '../../services/studio';
 
 import styles from './index.module.css';
 import { LocalHistorySection, SECTION_LOCAL_HISTORY } from './LocalHistorySection';
@@ -91,6 +92,11 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   onLoadMore,
   onRefreshHistory,
 }) => {
+  const studioSummary = useStudioSummary();
+  const rowsWithStudio = React.useMemo(
+    () => (rows.studioBySession ? rows : { ...rows, studioBySession: studioSummary.bySession }),
+    [rows, studioSummary.bySession],
+  );
   const histOpen = !collapsedWorkspaces.includes(SECTION_LOCAL_HISTORY);
   // 顶部「已置顶」：两种布局（按项目 / 合并列表）都在最上面，按 pinnedAt 倒序集中列出
   const pinnedOpen = !collapsedWorkspaces.includes(SECTION_PINNED);
@@ -99,7 +105,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
       pinned={wsGroups.pinned ?? []}
       open={pinnedOpen}
       activeId={activeId}
-      rows={rows}
+      rows={rowsWithStudio}
     />
   );
   const pinnedCount = wsGroups.pinned?.length ?? 0;
@@ -115,7 +121,11 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
   // 合并列表：置顶的会话已经在顶部「已置顶」里列过，不再在下面的平铺列表里重复
   const pinnedIds = new Set(pinnedOpen ? (wsGroups.pinned ?? []).map((c) => c.id) : []);
   const flatRows = pinnedIds.size ? ordered.filter((c) => !pinnedIds.has(c.id)) : ordered;
-  const flatRowProps = pinnedIds.size ? { ...rows, items: flatRows, current: activeId } : rows;
+  const flatRowProps = React.useMemo(
+    () =>
+      pinnedIds.size ? { ...rowsWithStudio, items: flatRows, current: activeId } : rowsWithStudio,
+    [rowsWithStudio, pinnedIds.size, flatRows, activeId],
+  );
   return (
     <>
       {pinnedToggle}
@@ -129,7 +139,7 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
           onNewIn={onNewIn}
           onEdit={onEdit}
           activeId={activeId}
-          rows={rows}
+          rows={rowsWithStudio}
           headerActions={headerActions}
           canPickBackend={isDev}
           bins={bins}
@@ -152,30 +162,35 @@ export const SidebarThreads: React.FC<SidebarThreadsProps> = ({
         listOpen &&
         flatRows.length > 0 &&
         flatRows.length <= 100 &&
-        flatRows.map((c) => (
-          <ThreadItem
-            key={c.id}
-            c={c}
-            active={c.id === activeId}
-            tab={c.tabId ? tabById.get(c.tabId) : undefined}
-            running={c.tabId ? undefined : runningIds.has(c.id)}
-            done={c.tabId ? undefined : doneIds.has(c.id)}
-            outcome={c.tabId ? undefined : outcomes?.[c.id]}
-            onOpen={rows.open}
-            onCtx={rows.onCtx}
-            renaming={renamingId === c.id}
-            onRename={rows.onRename}
-            onPinToggle={rows.onPinToggle}
-            onMore={rows.onMore}
-            onPeek={rows.onPeek}
-            onDragPointerDown={rows.onDragPointerDown}
-            backend={rows.backends?.get(c.id)}
-            swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
-            joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
-            joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
-            unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
-          />
-        ))}
+        flatRows.map((c) => {
+          const studioBucket = rowsWithStudio.studioBySession?.[c.id];
+          const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+          return (
+            <ThreadItem
+              key={c.id}
+              c={c}
+              active={c.id === activeId}
+              tab={c.tabId ? tabById.get(c.tabId) : undefined}
+              running={c.tabId ? undefined : runningIds.has(c.id)}
+              done={c.tabId ? undefined : doneIds.has(c.id)}
+              outcome={c.tabId ? undefined : outcomes?.[c.id]}
+              onOpen={rows.open}
+              onCtx={rows.onCtx}
+              renaming={renamingId === c.id}
+              onRename={rows.onRename}
+              onPinToggle={rows.onPinToggle}
+              onMore={rows.onMore}
+              onPeek={rows.onPeek}
+              onDragPointerDown={rows.onDragPointerDown}
+              backend={rows.backends?.get(c.id)}
+              swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
+              joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
+              joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
+              unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
+              studioCount={studioCount}
+            />
+          );
+        })}
       {!grouped && listOpen && flatRows.length > 100 && (
         /*
          * 超长列表（> 100）交给 react-window 只渲染可视行。

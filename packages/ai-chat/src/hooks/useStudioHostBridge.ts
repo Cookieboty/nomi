@@ -1,4 +1,4 @@
-import { t } from '@nomi-ai/ui';
+import { getLocale, t } from '@nomi-ai/ui';
 import { useEffect, useRef } from 'react';
 
 import { confirmDialog } from '../components/ConfirmDialog';
@@ -137,7 +137,11 @@ export function useStudioHostBridge(opts: {
       sendHistoryRef.current.set(ctx.pluginId, hist);
 
       const plugin = getInstalledPlugins().find((p) => p.id === ctx.pluginId);
-      const pluginName = plugin?.manifest.name?.zh || plugin?.manifest.name?.en || ctx.pluginId;
+      const isZh = getLocale().startsWith('zh');
+      const pluginName =
+        (isZh
+          ? plugin?.manifest.name?.zh || plugin?.manifest.name?.en
+          : plugin?.manifest.name?.en || plugin?.manifest.name?.zh) || ctx.pluginId;
       const preview = prompt.length > 240 ? `${prompt.slice(0, 240)}…` : prompt;
       const confirmed = await confirmDialog({
         title: t('ui.session-workspace.studio-confirm-send-title'),

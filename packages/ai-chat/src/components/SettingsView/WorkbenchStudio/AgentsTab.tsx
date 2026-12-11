@@ -1,16 +1,5 @@
-import {
-  Badge,
-  Button,
-  Icon,
-  IconButton,
-  Input,
-  Select,
-  SettingRow,
-  SettingsGroup,
-  Switch,
-  t,
-} from '@nomi-ai/ui';
-import { IconCheck, IconPlayerPlay, IconPlus, IconTrash } from '@tabler/icons-react';
+import { Button, Icon, SettingsGroup, t } from '@nomi-ai/ui';
+import { IconPlus } from '@tabler/icons-react';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
 import {
@@ -21,7 +10,6 @@ import {
   saveCustomAgent,
   subscribeCustomAgents,
   type CustomAgent,
-  type CustomAgentOutputStyle,
 } from '../../../services/customAgents';
 import {
   deleteExternalAgentDriver,
@@ -31,10 +19,11 @@ import {
   subscribeExternalAgentDrivers,
   type ExternalAgentDriver,
   type ExternalAgentProbeResult,
-  type ExternalAgentProtocol,
 } from '../../../services/extAgents';
 import { confirmDialog } from '../../ConfirmDialog';
 
+import { CustomAgentCard } from './CustomAgentCard';
+import { ExternalAgentCard } from './ExternalAgentCard';
 import styles from './WorkbenchStudioSection.module.css';
 
 export const AgentsTab: React.FC = () => {
@@ -57,10 +46,7 @@ export const AgentsTab: React.FC = () => {
   const currentDriver = (d: ExternalAgentDriver): ExternalAgentDriver => draftDrivers[d.id] ?? d;
 
   const patchAgentDraft = (id: string, base: CustomAgent, patch: Partial<CustomAgent>) => {
-    setDraftAgents((prev) => ({
-      ...prev,
-      [id]: { ...(prev[id] ?? base), ...patch },
-    }));
+    setDraftAgents((prev) => ({ ...prev, [id]: { ...(prev[id] ?? base), ...patch } }));
   };
 
   const patchDriverDraft = (
@@ -68,10 +54,7 @@ export const AgentsTab: React.FC = () => {
     base: ExternalAgentDriver,
     patch: Partial<ExternalAgentDriver>,
   ) => {
-    setDraftDrivers((prev) => ({
-      ...prev,
-      [id]: { ...(prev[id] ?? base), ...patch },
-    }));
+    setDraftDrivers((prev) => ({ ...prev, [id]: { ...(prev[id] ?? base), ...patch } }));
   };
 
   const handleSaveAgent = async (agent: CustomAgent) => {
@@ -94,10 +77,10 @@ export const AgentsTab: React.FC = () => {
       ? { ...template, id: `${template.id}-${suffix}`, source: 'user', updatedAt: 0 }
       : {
           id: `agent-${suffix}`,
-          name: `Custom Agent ${suffix}`,
+          name: t('ui.chat-settings.custom-agent-default-name', suffix),
           source: 'user',
           enabled: true,
-          systemPrompt: 'You are a helpful specialist assistant.',
+          systemPrompt: t('ui.chat-settings.custom-agent-default-prompt'),
           outputStyle: 'balanced',
           model: { providerId: '', modelId: '', temperature: 0.7 },
           tools: { memoryPolicy: 'shared' },
@@ -153,7 +136,7 @@ export const AgentsTab: React.FC = () => {
     const suffix = Date.now().toString(36).slice(-4);
     await handleSaveDriver({
       id: `driver-${suffix}`,
-      name: `External Driver ${suffix}`,
+      name: t('ui.chat-settings.ext-agent-default-name', suffix),
       source: 'user',
       enabled: true,
       protocol: 'exec',
@@ -229,128 +212,18 @@ export const AgentsTab: React.FC = () => {
           {agents.length === 0 && (
             <div className={styles.cardSub}>{t('ui.chat-settings.agent-empty')}</div>
           )}
-          {agents.map((rawAgent) => {
-            const agent = currentAgent(rawAgent);
-            const isPlugin = rawAgent.source.startsWith('plugin:');
-            const preview = promptPreview[agent.id];
-            return (
-              <div
-                key={agent.id}
-                className={styles.card}
-                data-testid={`custom-agent-card-${agent.id}`}
-              >
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardTitle}>
-                    <span>{agent.name}</span>
-                    <Badge tone="neutral">{agent.id}</Badge>
-                    {isPlugin && <Badge tone="accent">{rawAgent.source}</Badge>}
-                  </div>
-                  <div className={styles.rowGroup}>
-                    <Switch
-                      checked={agent.enabled}
-                      onChange={(enabled) => {
-                        const updated = { ...agent, enabled };
-                        void handleSaveAgent(updated);
-                      }}
-                      aria-label={agent.name}
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void handlePreviewPrompt(agent)}
-                    >
-                      <Icon icon={IconPlayerPlay} size={14} />
-                      {t('ui.chat-settings.custom-agent-preview-prompt')}
-                    </Button>
-                    {!isPlugin && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => void handleSaveAgent(agent)}
-                        >
-                          <Icon icon={IconCheck} size={14} />
-                          {t('ui.chat-settings.agent-save-action')}
-                        </Button>
-                        <IconButton
-                          icon={<IconTrash size={14} />}
-                          label={t('ui.chat-settings.custom-agent-delete-confirm', agent.name)}
-                          size="sm"
-                          onClick={() => void handleDeleteAgent(rawAgent)}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className={styles.grid2}>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.custom-agent-name')}
-                    </span>
-                    <Input
-                      value={agent.name}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchAgentDraft(agent.id, rawAgent, { name: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.custom-agent-prefix')}
-                    </span>
-                    <Input
-                      value={agent.triggerPrefix ?? ''}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchAgentDraft(agent.id, rawAgent, { triggerPrefix: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.grid2}>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.custom-agent-output-style')}
-                    </span>
-                    <Select
-                      size="sm"
-                      value={agent.outputStyle}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchAgentDraft(agent.id, rawAgent, {
-                          outputStyle: e.target.value as CustomAgentOutputStyle,
-                        })
-                      }
-                      options={[
-                        { value: 'concise', label: 'Concise' },
-                        { value: 'balanced', label: 'Balanced' },
-                        { value: 'detailed', label: 'Detailed' },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    {t('ui.chat-settings.custom-agent-prompt')}
-                  </span>
-                  <textarea
-                    className={styles.codeArea}
-                    value={agent.systemPrompt}
-                    disabled={isPlugin}
-                    onChange={(e) =>
-                      patchAgentDraft(agent.id, rawAgent, { systemPrompt: e.target.value })
-                    }
-                  />
-                </div>
-
-                {preview && <pre className={styles.codeArea}>{preview}</pre>}
-              </div>
-            );
-          })}
+          {agents.map((rawAgent) => (
+            <CustomAgentCard
+              key={rawAgent.id}
+              rawAgent={rawAgent}
+              agent={currentAgent(rawAgent)}
+              preview={promptPreview[rawAgent.id]}
+              onPatch={patchAgentDraft}
+              onSave={(agent) => void handleSaveAgent(agent)}
+              onDelete={(raw) => void handleDeleteAgent(raw)}
+              onPreview={(agent) => void handlePreviewPrompt(agent)}
+            />
+          ))}
         </div>
       </SettingsGroup>
 
@@ -373,164 +246,18 @@ export const AgentsTab: React.FC = () => {
           {drivers.length === 0 && (
             <div className={styles.cardSub}>{t('ui.chat-settings.ext-agent-empty')}</div>
           )}
-          {drivers.map((rawDriver) => {
-            const driver = currentDriver(rawDriver);
-            const isPlugin = rawDriver.source.startsWith('plugin:');
-            const isHttp = driver.protocol === 'http-openai' || driver.protocol === 'http-sse';
-            const probe = probeMap[driver.id];
-            return (
-              <div
-                key={driver.id}
-                className={styles.card}
-                data-testid={`ext-driver-card-${driver.id}`}
-              >
-                <div className={styles.cardHeader}>
-                  <div className={styles.cardTitle}>
-                    <span>{driver.name}</span>
-                    <Badge tone="neutral">{driver.protocol}</Badge>
-                    {isPlugin && <Badge tone="accent">{rawDriver.source}</Badge>}
-                  </div>
-                  <div className={styles.rowGroup}>
-                    <Switch
-                      checked={driver.enabled}
-                      onChange={(enabled) => void handleSaveDriver({ ...driver, enabled })}
-                      aria-label={driver.name}
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void handleProbeDriver(driver)}
-                    >
-                      <Icon icon={IconPlayerPlay} size={14} />
-                      {t('ui.chat-settings.ext-agent-probe')}
-                    </Button>
-                    {!isPlugin && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => void handleSaveDriver(driver)}
-                        >
-                          <Icon icon={IconCheck} size={14} />
-                          {t('ui.chat-settings.agent-save-action')}
-                        </Button>
-                        <IconButton
-                          icon={<IconTrash size={14} />}
-                          label={t('ui.chat-settings.ext-agent-delete-confirm', driver.name)}
-                          size="sm"
-                          onClick={() => void handleDeleteDriver(rawDriver)}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <div className={styles.grid2}>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.ext-agent-name')}
-                    </span>
-                    <Input
-                      value={driver.name}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchDriverDraft(driver.id, rawDriver, { name: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      {t('ui.chat-settings.ext-agent-protocol')}
-                    </span>
-                    <Select
-                      size="sm"
-                      value={driver.protocol}
-                      disabled={isPlugin}
-                      onChange={(e) =>
-                        patchDriverDraft(driver.id, rawDriver, {
-                          protocol: e.target.value as ExternalAgentProtocol,
-                        })
-                      }
-                      options={[
-                        { value: 'acp', label: 'ACP (Agent Client Protocol)' },
-                        { value: 'stream-json', label: 'Stream-JSON CLI' },
-                        { value: 'exec', label: 'Exec CLI' },
-                        { value: 'http-openai', label: 'HTTP OpenAI Compatible' },
-                        { value: 'http-sse', label: 'HTTP SSE Stream' },
-                      ]}
-                    />
-                  </div>
-                </div>
-
-                {isHttp ? (
-                  <>
-                    <div className={styles.field}>
-                      <span className={styles.fieldLabel}>
-                        {t('ui.chat-settings.ext-agent-endpoint')}
-                      </span>
-                      <Input
-                        value={driver.endpoint ?? ''}
-                        disabled={isPlugin}
-                        onChange={(e) =>
-                          patchDriverDraft(driver.id, rawDriver, { endpoint: e.target.value })
-                        }
-                      />
-                    </div>
-                    <SettingRow title={t('ui.chat-settings.ext-agent-allow-loopback')}>
-                      <Switch
-                        checked={driver.allowLoopback}
-                        disabled={isPlugin}
-                        onChange={(allowLoopback) =>
-                          patchDriverDraft(driver.id, rawDriver, { allowLoopback })
-                        }
-                        aria-label={t('ui.chat-settings.ext-agent-allow-loopback')}
-                      />
-                    </SettingRow>
-                  </>
-                ) : (
-                  <div className={styles.grid2}>
-                    <div className={styles.field}>
-                      <span className={styles.fieldLabel}>
-                        {t('ui.chat-settings.ext-agent-command')}
-                      </span>
-                      <Input
-                        value={driver.command ?? ''}
-                        disabled={isPlugin}
-                        onChange={(e) =>
-                          patchDriverDraft(driver.id, rawDriver, { command: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div className={styles.field}>
-                      <span className={styles.fieldLabel}>
-                        {t('ui.chat-settings.ext-agent-args')}
-                      </span>
-                      <Input
-                        value={(driver.args ?? []).join(', ')}
-                        disabled={isPlugin}
-                        onChange={(e) =>
-                          patchDriverDraft(driver.id, rawDriver, {
-                            args: e.target.value
-                              .split(',')
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {probe && (
-                  <div className={probe.available ? styles.cardSub : styles.errorText}>
-                    {probe.available
-                      ? t('ui.chat-settings.ext-agent-probe-ok', String(probe.latencyMs))
-                      : t('ui.chat-settings.ext-agent-probe-fail', probe.error ?? 'unknown')}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {drivers.map((rawDriver) => (
+            <ExternalAgentCard
+              key={rawDriver.id}
+              rawDriver={rawDriver}
+              driver={currentDriver(rawDriver)}
+              probe={probeMap[rawDriver.id]}
+              onPatch={patchDriverDraft}
+              onSave={(driver) => void handleSaveDriver(driver)}
+              onDelete={(raw) => void handleDeleteDriver(raw)}
+              onProbe={(driver) => void handleProbeDriver(driver)}
+            />
+          ))}
         </div>
       </SettingsGroup>
     </div>

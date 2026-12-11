@@ -31,7 +31,14 @@ function slotKey(item: ActivePluginUISlot): string {
   return `${item.pluginId}:${item.id}`;
 }
 
-export function usePluginPagesHost(collapsed: boolean) {
+export interface PluginPagesHostControl {
+  openKey: string | null;
+  navActive?: boolean;
+  onOpenKey: (key: string) => void;
+  onClose: () => void;
+}
+
+export function usePluginPagesHost(collapsed: boolean, control?: PluginPagesHostControl) {
   const wb = useSyncExternalStore(subscribeWorkbench, getWorkbenchState);
   const plugins = useSyncExternalStore(subscribePlugins, getInstalledPlugins);
   const locale = useLocale();
@@ -41,31 +48,51 @@ export function usePluginPagesHost(collapsed: boolean) {
     return getPluginSlots('workbench.page');
   }, [plugins, locale]);
 
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [localOpenKey, setLocalOpenKey] = useState<string | null>(null);
   const [mounted, setMounted] = useState<Record<string, true>>({});
+  const openKey = control ? control.openKey : localOpenKey;
+  const navActive = control?.navActive ?? true;
 
-  const show = useCallback((key: string) => {
-    setOpenKey(key);
-    setMounted((m) => (m[key] ? m : { ...m, [key]: true }));
-  }, []);
-  const close = useCallback(() => setOpenKey(null), []);
+  useEffect(() => {
+    if (!openKey) return;
+    setMounted((m) => (m[openKey] ? m : { ...m, [openKey]: true }));
+  }, [openKey]);
+
+  const onOpenKeyCtrl = control?.onOpenKey;
+  const onCloseCtrl = control?.onClose;
+  const show = useCallback(
+    (key: string) => {
+      setMounted((m) => (m[key] ? m : { ...m, [key]: true }));
+      if (onOpenKeyCtrl) onOpenKeyCtrl(key);
+      else setLocalOpenKey(key);
+    },
+    [onOpenKeyCtrl],
+  );
+  const close = useCallback(() => {
+    if (onCloseCtrl) onCloseCtrl();
+    else setLocalOpenKey(null);
+  }, [onCloseCtrl]);
 
   const first = useAiChatSelector(selectFirstMessageId);
   const tabId = useHarnessTabs().state?.activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
-    if (last.current.first !== first || last.current.tabId !== tabId) setOpenKey(null);
+    if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
+      setLocalOpenKey(null);
+    }
     last.current = { first, tabId };
-  }, [first, tabId]);
+  }, [control, first, tabId]);
 
   // Drop open/mounted keys when the contribution disappears or Safe Mode turns on.
   useEffect(() => {
     if (wb.safeMode) {
-      setOpenKey(null);
+      if (openKey !== null) close();
       return;
     }
     const alive = new Set(items.map(slotKey));
-    setOpenKey((k) => (k && !alive.has(k) ? null : k));
+    if (openKey && !alive.has(openKey)) {
+      close();
+    }
     setMounted((m) => {
       let changed = false;
       const next: Record<string, true> = {};
@@ -75,7 +102,7 @@ export function usePluginPagesHost(collapsed: boolean) {
       }
       return changed ? next : m;
     });
-  }, [items, wb.safeMode]);
+  }, [items, wb.safeMode, openKey, close]);
 
   const available = !wb.safeMode && items.length > 0;
   const openItem = available ? (items.find((i) => slotKey(i) === openKey) ?? null) : null;
@@ -94,7 +121,7 @@ export function usePluginPagesHost(collapsed: boolean) {
               label={label}
               title={label}
               collapsed={collapsed}
-              active={openKey === key}
+              active={navActive && openKey === key}
               onOpen={() => show(key)}
               plain
               testId={`plugin-page-open-${item.pluginId}-${item.id}`}
@@ -103,15 +130,17 @@ export function usePluginPagesHost(collapsed: boolean) {
         })}
       </>
     );
-  }, [available, items, collapsed, openKey, show]);
+  }, [available, items, collapsed, navActive, openKey, show]);
+
+  const hasMounted = Object.keys(mounted).length > 0 || (openItem !== null && openKey !== null);
 
   const page =
-    available && Object.keys(mounted).length > 0 ? (
+    available && hasMounted ? (
       <>
         {items.map((item) => {
           const key = slotKey(item);
-          if (!mounted[key]) return null;
           const open = openKey === key;
+          if (!mounted[key] && !open) return null;
           return (
             <div
               key={key}

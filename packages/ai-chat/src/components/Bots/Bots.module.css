@@ -74,11 +74,7 @@
 
 .navBtn:focus-visible,
 .botRow:focus-visible,
-.tab:focus-visible,
-.btn:focus-visible,
-.input:focus-visible,
-.select:focus-visible,
-.textarea:focus-visible {
+.tab:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: 1px;
 }
@@ -230,58 +226,9 @@
   gap: var(--cd-space-2);
 }
 
-.input,
-.select,
-.textarea {
-  border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-input-bg);
-  color: var(--cd-color-text);
-  font-size: var(--cd-font-size-xs);
-  padding: 0 var(--cd-space-2);
-}
-
-.input,
-.select {
-  height: var(--cd-control-h-sm);
-}
-
-.textarea {
-  padding: var(--cd-space-2);
+.monoArea {
   font-family: var(--cd-font-mono);
   min-height: 72px;
-  resize: vertical;
-}
-
-.btn {
-  height: var(--cd-control-h-sm);
-  padding: 0 var(--cd-space-2);
-  border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-btn-secondary-bg);
-  color: var(--cd-color-btn-secondary-text);
-  font-size: var(--cd-font-size-xs);
-  cursor: pointer;
-}
-
-.btn:hover {
-  background: var(--cd-color-hover);
-}
-
-.btnPrimary {
-  background: var(--cd-color-accent);
-  border-color: var(--cd-color-accent);
-  color: var(--cd-color-text-on-accent);
-}
-
-.btnPrimary:hover {
-  background: var(--cd-color-accent-hover);
-}
-
-.btnDanger {
-  background: var(--cd-color-danger-soft);
-  border-color: var(--cd-color-danger-border);
-  color: var(--cd-color-danger);
 }
 
 .table {

@@ -140,3 +140,9 @@
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: 1px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .node {
+    transition: none;
+  }
+}

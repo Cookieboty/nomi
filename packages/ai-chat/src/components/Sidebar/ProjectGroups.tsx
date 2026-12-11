@@ -52,38 +52,46 @@ export const Rows: React.FC<{
   pinnedSection?: boolean;
   /** 项目树里的会话行：左侧多让一点内边距（树形缩进之外） */
   tree?: boolean;
-}> = ({ items, activeId, rows, pinnedSection = false, tree = false }) => (
-  <>
-    {items.map((c) => (
-      <ThreadItem
-        key={c.id}
-        c={c}
-        active={c.id === activeId}
-        tab={c.tabId ? rows.tabById.get(c.tabId) : undefined}
-        running={c.tabId ? undefined : rows.runningIds?.has(c.id)}
-        done={c.tabId ? undefined : rows.doneIds?.has(c.id)}
-        outcome={c.tabId ? undefined : rows.outcomes?.[c.id]}
-        onOpen={rows.open}
-        onCtx={rows.onCtx}
-        renaming={rows.renamingId === c.id}
-        onRename={rows.onRename}
-        onPinToggle={rows.onPinToggle}
-        onMore={rows.onMore}
-        onPeek={rows.onPeek}
-        onDragPointerDown={rows.onDragPointerDown}
-        backend={rows.backends?.get(c.id)}
-        swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
-        joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
-        joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
-        unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
-        pinnedSection={pinnedSection}
-        tree={tree}
-        projectName={pinnedSection ? rows.projectNames?.get(c.id) : undefined}
-        projectColor={pinnedSection ? rows.projectColors?.get(c.id) : undefined}
-      />
-    ))}
-  </>
-);
+}> = ({ items, activeId, rows, pinnedSection = false, tree = false }) => {
+  const studioBySession = rows.studioBySession;
+  return (
+    <>
+      {items.map((c) => {
+        const studioBucket = studioBySession?.[c.id];
+        const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
+        return (
+          <ThreadItem
+            key={c.id}
+            c={c}
+            active={c.id === activeId}
+            tab={c.tabId ? rows.tabById.get(c.tabId) : undefined}
+            running={c.tabId ? undefined : rows.runningIds?.has(c.id)}
+            done={c.tabId ? undefined : rows.doneIds?.has(c.id)}
+            outcome={c.tabId ? undefined : rows.outcomes?.[c.id]}
+            onOpen={rows.open}
+            onCtx={rows.onCtx}
+            renaming={rows.renamingId === c.id}
+            onRename={rows.onRename}
+            onPinToggle={rows.onPinToggle}
+            onMore={rows.onMore}
+            onPeek={rows.onPeek}
+            onDragPointerDown={rows.onDragPointerDown}
+            backend={rows.backends?.get(c.id)}
+            swarm={c.tabId ? undefined : rows.swarms?.get(c.id)}
+            joinable={c.tabId ? false : Boolean(rows.swarmJoinables?.has(c.id))}
+            joinableRolePrompt={c.tabId ? undefined : rows.swarmJoinables?.get(c.id)?.rolePrompt}
+            unreadSwarmNotifyCount={c.tabId ? 0 : (rows.swarmInboxCounts?.get(c.id) ?? 0)}
+            pinnedSection={pinnedSection}
+            tree={tree}
+            projectName={pinnedSection ? rows.projectNames?.get(c.id) : undefined}
+            projectColor={pinnedSection ? rows.projectColors?.get(c.id) : undefined}
+            studioCount={studioCount}
+          />
+        );
+      })}
+    </>
+  );
+};
 
 /**
  * 顶部「已置顶」分区：所有置顶的会话集中在这里，按 pinnedAt 倒序（后置顶的在上），
@@ -220,6 +228,10 @@ export const ProjectGroups: React.FC<{
   const presets = useDelegatePresets(!!newMenuP.value);
   const gateway = useGatewayState();
   const studioSummary = useStudioSummary();
+  const rowsWithStudio = React.useMemo(
+    () => (rows.studioBySession ? rows : { ...rows, studioBySession: studioSummary.bySession }),
+    [rows, studioSummary.bySession],
+  );
   const pane = useSubagentPane();
   const menuPrefs = useNewChatMenuPrefs();
   const newPopRef = useRef<HTMLDivElement | null>(null);
@@ -404,7 +416,7 @@ export const ProjectGroups: React.FC<{
               </div>
               {!isCollapsed && (
                 <div className={ws.wsItems}>
-                  <Rows items={shown} activeId={activeId} rows={rows} tree />
+                  <Rows items={shown} activeId={activeId} rows={rowsWithStudio} tree />
                   {g.items.length > WORKSPACE_PREVIEW && (
                     <MoreToggle
                       shown={count}
@@ -457,7 +469,9 @@ export const ProjectGroups: React.FC<{
             onToggle={() => onToggleCollapsed(SECTION_RECENT, recentOpen)}
             testId="recent-section-toggle"
           />
-          {recentOpen && <Rows items={rest.slice(0, restCount)} activeId={activeId} rows={rows} />}
+          {recentOpen && (
+            <Rows items={rest.slice(0, restCount)} activeId={activeId} rows={rowsWithStudio} />
+          )}
           {recentOpen && rest.length > RECENT_PREVIEW && (
             <MoreToggle
               shown={restCount}

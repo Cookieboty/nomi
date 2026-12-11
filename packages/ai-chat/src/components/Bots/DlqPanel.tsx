@@ -1,4 +1,4 @@
-import { t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, Textarea, t, useLocale } from '@nomi-ai/ui';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -31,9 +31,9 @@ export const DlqPanel: React.FC<{
       {errMsg && (
         <div className={styles.errorBanner} role="alert">
           <span>{errMsg}</span>
-          <button type="button" className={styles.btn} onClick={() => setErrMsg('')}>
+          <Button size="sm" variant="secondary" onClick={() => setErrMsg('')}>
             {t('ui.providers-schedule.close')}
-          </button>
+          </Button>
         </div>
       )}
       {items.map((item) => {
@@ -46,9 +46,7 @@ export const DlqPanel: React.FC<{
               <strong>
                 {item.failedNodeId || item.runId} — {item.errorMessage}
               </strong>
-              <span className={styles.badgeNeutral}>
-                {t('ui.bots.dlq-retries', item.retryCount)}
-              </span>
+              <Badge tone="neutral">{t('ui.bots.dlq-retries', item.retryCount)}</Badge>
             </div>
 
             <div className={styles.muted}>
@@ -59,18 +57,18 @@ export const DlqPanel: React.FC<{
               )}
             </div>
 
-            <textarea
+            <Textarea
               aria-label={t('ui.bots.dlq-payload-override')}
-              className={styles.textarea}
+              className={styles.monoArea}
               value={rawPayload}
               onChange={(e) => setOverrideById((prev) => ({ ...prev, [item.id]: e.target.value }))}
             />
 
             <div className={styles.row}>
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="primary"
                 disabled={isBusy}
-                className={`${styles.btn} ${styles.btnPrimary}`}
                 onClick={async () => {
                   let parsed: Record<string, unknown> | undefined;
                   if (rawPayload.trim()) {
@@ -98,11 +96,11 @@ export const DlqPanel: React.FC<{
                 }}
               >
                 {t('ui.bots.dlq-replay')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
                 disabled={isBusy}
-                className={styles.btn}
                 onClick={async () => {
                   setBusyId(item.id);
                   setErrMsg('');
@@ -116,7 +114,7 @@ export const DlqPanel: React.FC<{
                 }}
               >
                 {t('ui.bots.dlq-dismiss')}
-              </button>
+              </Button>
             </div>
           </div>
         );

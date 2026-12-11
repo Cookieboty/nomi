@@ -22,65 +22,6 @@
 .nlInput {
   flex: 1 1 220px;
   min-width: 180px;
-  height: var(--cd-control-h-sm);
-  padding: 0 var(--cd-space-2);
-  border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-input-bg);
-  color: var(--cd-color-text);
-  font-size: var(--cd-font-size-xs);
-}
-
-.btn {
-  height: var(--cd-control-h-sm);
-  padding: 0 var(--cd-space-2);
-  border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-btn-secondary-bg);
-  color: var(--cd-color-btn-secondary-text);
-  font-size: var(--cd-font-size-xs);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.btn:hover {
-  background: var(--cd-color-hover);
-}
-
-.nlInput:focus-visible,
-.btn:focus-visible,
-.validBadgeErr:focus-visible,
-.yamlArea:focus-visible {
-  outline: 2px solid var(--cd-color-accent-strong);
-  outline-offset: 1px;
-}
-
-.btnPrimary {
-  background: var(--cd-color-accent);
-  border-color: var(--cd-color-accent);
-  color: var(--cd-color-text-on-accent);
-}
-
-.btnPrimary:hover {
-  background: var(--cd-color-accent-hover);
-}
-
-.validBadgeOk {
-  padding: 2px var(--cd-space-2);
-  border-radius: var(--cd-radius-full);
-  background: var(--cd-color-success-soft);
-  color: var(--cd-color-success);
-  font-size: var(--cd-font-size-xs);
-}
-
-.validBadgeErr {
-  padding: 2px var(--cd-space-2);
-  border-radius: var(--cd-radius-full);
-  background: var(--cd-color-danger-soft);
-  color: var(--cd-color-danger);
-  font-size: var(--cd-font-size-xs);
-  border: 1px solid var(--cd-color-danger-border);
-  cursor: pointer;
 }
 
 .workspace {
@@ -108,15 +49,7 @@
 
 .yamlArea {
   flex: 1;
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--cd-radius-sm);
-  border: 1px solid var(--cd-color-border);
-  background: var(--cd-color-input-bg);
-  color: var(--cd-color-text);
   font-family: var(--cd-font-mono);
-  font-size: var(--cd-font-size-xs);
-  padding: var(--cd-space-3);
   resize: none;
 }
 

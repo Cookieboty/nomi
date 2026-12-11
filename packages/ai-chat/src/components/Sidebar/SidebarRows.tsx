@@ -13,7 +13,6 @@ import { type RowComponentProps } from 'react-window';
 import type { ConvoOutcome } from '../../contexts/aiChatState';
 import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { HistorySession } from '../../services/historyClient';
-import { useStudioSummary } from '../../services/studio';
 import type { SwarmJoinableSession, SwarmSummary } from '../../services/swarmClient';
 import type { ConversationBackend } from '../../types/chat';
 import { endpointDisplayName, endpointKeyOf } from '../../utils/endpointBadge';
@@ -198,6 +197,8 @@ const ThreadItemImpl: React.FC<{
   projectColor?: ProjectColor;
   /** 项目树里的会话行：左侧让出一点内边距，行首状态点 / 底座图标不贴住树形导引线 */
   tree?: boolean;
+  /** 关联 Studio 文档/条目数量（由父级统一订阅后按行下传，避免每行订阅外部 store） */
+  studioCount?: number;
   style?: React.CSSProperties;
 }> = ({
   c,
@@ -223,13 +224,11 @@ const ThreadItemImpl: React.FC<{
   projectName,
   projectColor,
   tree = false,
+  studioCount = 0,
   style,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
-  const studioSummary = useStudioSummary();
-  const studioBucket = studioSummary.bySession[c.id];
-  const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
   const dragging = useIsSessionDragging(c.id);
   const cls = `${styles.thread} ${active ? styles.threadActive : ''}`;
   const live = rowLive(tab, running, done, outcome);
@@ -472,6 +471,8 @@ export type VirtualProps = {
   projectNames?: ReadonlyMap<string, string>;
   /** 会话 id → 项目颜色（「已置顶」分区行上的角标点） */
   projectColors?: ReadonlyMap<string, ProjectColor>;
+  /** 会话 id → Studio 摘要映射（由列表容器单次订阅下传） */
+  studioBySession?: Readonly<Record<string, { itemCount: number; docCount: number }>>;
 };
 
 /** react-window 2 already memoizes rowComponent (shallow props compare); no extra memo here. */
@@ -498,9 +499,12 @@ export const VirtualRow = ({
   swarmInboxCounts,
   projectNames,
   projectColors,
+  studioBySession,
   ariaAttributes,
 }: RowComponentProps<VirtualProps>) => {
   const c = items[index]!;
+  const studioBucket = studioBySession?.[c.id];
+  const studioCount = studioBucket ? studioBucket.itemCount || studioBucket.docCount : 0;
   return (
     <div style={style} {...ariaAttributes}>
       <ThreadItem
@@ -525,6 +529,7 @@ export const VirtualRow = ({
         unreadSwarmNotifyCount={c.tabId ? 0 : (swarmInboxCounts?.get(c.id) ?? 0)}
         projectName={projectNames?.get(c.id)}
         projectColor={projectColors?.get(c.id)}
+        studioCount={studioCount}
       />
     </div>
   );

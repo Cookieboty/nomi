@@ -11,6 +11,7 @@
 import {
   createWebSocketClientTransport,
   type Surface,
+  type WebSocketClientStatus,
   type WebSocketClientTransport,
 } from '@nomi-ai/contract';
 import { resolveHostTransport } from '@nomi-ai/contract/app';
@@ -22,6 +23,40 @@ export type ViewSurface = Exclude<Surface, 'test'>;
 
 let currentSurface: ViewSurface | null = null;
 let currentTransport: WebSocketClientTransport | null = null;
+let everOpened = false;
+let disconnectedAfterOpen = false;
+const reconnectListeners = new Set<() => void>();
+
+function handleTransportStatus(status: WebSocketClientStatus): void {
+  if (status === 'open') {
+    if (everOpened && disconnectedAfterOpen) {
+      disconnectedAfterOpen = false;
+      for (const fn of reconnectListeners) {
+        try {
+          fn();
+        } catch {
+          /* listener failure must not break transport status loop */
+        }
+      }
+    }
+    everOpened = true;
+    return;
+  }
+  if (everOpened && (status === 'reconnecting' || status === 'closed')) {
+    disconnectedAfterOpen = true;
+  }
+}
+
+/**
+ * 订阅宿主 WebSocket 断线重连后再次就绪事件（C13）。
+ * 首次建连不触发；仅在经历断开并恢复 open 后触发。
+ */
+export function onGoHostTransportReconnect(fn: () => void): () => void {
+  reconnectListeners.add(fn);
+  return () => {
+    reconnectListeners.delete(fn);
+  };
+}
 
 /**
  * 页面地址片段里有宿主给的回环 WebSocket 配置时，经 WebSocket 装上共享传输并返回 true；
@@ -38,6 +73,7 @@ export function installGoHostTransport(surface: ViewSurface): boolean {
     ...config,
     surface,
     initialReconnectAttempts: 4,
+    onStatus: handleTransportStatus,
   });
   installSharedTransport(currentTransport);
   return true;
@@ -56,11 +92,13 @@ export function ensureGoHostTransport(surface?: ViewSurface): boolean {
   const targetSurface = surface ?? currentSurface;
   if (!targetSurface) return false;
   if (!currentTransport || currentTransport.status === 'closed') {
+    if (everOpened) disconnectedAfterOpen = true;
     currentSurface = targetSurface;
     currentTransport = createWebSocketClientTransport({
       ...config,
       surface: targetSurface,
       initialReconnectAttempts: 4,
+      onStatus: handleTransportStatus,
     });
     installSharedTransport(currentTransport);
   }

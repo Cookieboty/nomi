@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { prepareManagedTurnExtras } from '../src/contexts/sends/managedSend';
 import { __setCustomAgentsForTest } from '../src/services/customAgents';
+import { resetHooksCacheForTest } from '../src/services/hooks';
 
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
@@ -9,12 +10,29 @@ vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).f
 
 afterEach(() => {
   resetFakeApi();
+  resetHooksCacheForTest();
   __setCustomAgentsForTest([]);
 });
+
+const PROMPT_BEFORE_BUILD_HOOK = {
+  id: 'h-before',
+  name: 'Prompt Hook',
+  source: 'user' as const,
+  enabled: true,
+  event: 'prompt:beforeBuild' as const,
+  runtime: 'declarative' as const,
+  priority: 1,
+  timeoutMs: 1000,
+  allowLoopback: false,
+  action: 'prepend' as const,
+  value: '[H] ',
+  updatedAt: 1,
+};
 
 describe('prepareManagedTurnExtras', () => {
   it('skips hooks/custom agents for CLI managed backends', async () => {
     installFakeApi({
+      'hooks.list': () => [PROMPT_BEFORE_BUILD_HOOK],
       'persona.systemPrompt': () => 'PERSONA',
       'hooks.dispatch': () => {
         throw new Error('should not dispatch for CLI backends');
@@ -41,6 +59,7 @@ describe('prepareManagedTurnExtras', () => {
 
   it('forwards customAgentId/vars and skips redundant persona when hooks do not modify it', async () => {
     installFakeApi({
+      'hooks.list': () => [PROMPT_BEFORE_BUILD_HOOK],
       'persona.systemPrompt': () => 'PERSONA',
       'hooks.dispatch': ({
         event,
@@ -84,6 +103,7 @@ describe('prepareManagedTurnExtras', () => {
 
     // When hooks return the unmodified persona string, systemExtra must stay undefined (no double injection).
     installFakeApi({
+      'hooks.list': () => [PROMPT_BEFORE_BUILD_HOOK],
       'persona.systemPrompt': () => 'PERSONA',
       'hooks.dispatch': ({
         event,

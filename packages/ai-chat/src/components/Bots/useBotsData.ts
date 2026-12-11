@@ -2,6 +2,7 @@ import { createLogger, t } from '@nomi-ai/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
+import { onHostTransportReconnect } from '../../services/hostReconnect';
 
 import type {
   Blackboard,
@@ -110,6 +111,44 @@ export interface BotsDataController {
 
 type LedgerState = BotLedgerRecord[];
 
+type RefreshDomain =
+  'bots' | 'templates' | 'inbox' | 'dlq' | 'boards' | 'connectors' | 'botScope' | 'boardScope';
+
+const EVENT_BATCH_DELAY_MS = 150;
+
+function mergeBotList(prev: BotSpec[], saved: BotSpec): BotSpec[] {
+  if (!saved.id) return prev;
+  const idx = prev.findIndex((b) => b.id === saved.id);
+  if (idx >= 0) {
+    const next = [...prev];
+    next[idx] = saved;
+    return next;
+  }
+  return [...prev, saved];
+}
+
+function mergeBoardList(prev: Blackboard[], saved: Blackboard): Blackboard[] {
+  if (!saved.id) return prev;
+  const idx = prev.findIndex((b) => b.id === saved.id);
+  if (idx >= 0) {
+    const next = [...prev];
+    next[idx] = saved;
+    return next;
+  }
+  return [...prev, saved];
+}
+
+function mergeConnectorList(prev: ConnectorConfig[], saved: ConnectorConfig): ConnectorConfig[] {
+  if (!saved.id) return prev;
+  const idx = prev.findIndex((c) => c.id === saved.id);
+  if (idx >= 0) {
+    const next = [...prev];
+    next[idx] = saved;
+    return next;
+  }
+  return [...prev, saved];
+}
+
 export function useBotsData(
   enabled = true,
   activeBotId = '',
@@ -132,7 +171,16 @@ export function useBotsData(
 
   const botScopeSeqRef = useRef(0);
   const boardScopeSeqRef = useRef(0);
-  const reloadSeqRef = useRef(0);
+  const domainSeqRef = useRef({
+    bots: 0,
+    templates: 0,
+    inbox: 0,
+    dlq: 0,
+    boards: 0,
+    connectors: 0,
+  });
+  const pendingDomainsRef = useRef<Set<RefreshDomain>>(new Set());
+  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeBotIdRef = useRef(activeBotId);
   activeBotIdRef.current = activeBotId;
   const activeBoardIdRef = useRef(activeBoardId);
@@ -222,47 +270,175 @@ export function useBotsData(
     [captureErr],
   );
 
-  const reloadAll = useCallback(async () => {
-    if (!hasTransport()) return;
-    const seq = ++reloadSeqRef.current;
-    try {
-      const [bList, tList, iList, dList, bbList, cList, whStat] = await Promise.all([
-        api.bots.list(),
-        api.bots.listTemplates(),
-        api.bots.listInbox({ status: 'pending' }),
-        api.bots.listDlq({ status: 'open' }),
-        api.blackboards.list(),
-        api.connectors.list(),
-        api.connectors.webhookStatus(),
-      ]);
-      if (seq !== reloadSeqRef.current) return;
-      setBots(bList);
-      setTemplates(tList);
-      setInbox(iList);
-      setDlq(dList);
-      setBoards(bbList);
-      setConnectors(cList);
-      setWebhookStatus(whStat);
+  const refreshDomains = useCallback(
+    async (domains: ReadonlySet<RefreshDomain>) => {
+      if (!hasTransport() || domains.size === 0) return;
+
+      const tasks: Promise<void>[] = [];
+      let nextResolvedBot = effectiveBotIdRef.current;
+      let nextResolvedBoard = effectiveBoardIdRef.current;
+
+      if (domains.has('bots')) {
+        const seq = ++domainSeqRef.current.bots;
+        tasks.push(
+          api.bots
+            .list()
+            .then((bList) => {
+              if (seq !== domainSeqRef.current.bots) return;
+              setBots(bList);
+              const cur = activeBotIdRef.current;
+              nextResolvedBot = (cur && bList.some((b) => b.id === cur) ? cur : bList[0]?.id) ?? '';
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.bots) captureErr('refreshBots', err);
+            }),
+        );
+      }
+
+      if (domains.has('templates')) {
+        const seq = ++domainSeqRef.current.templates;
+        tasks.push(
+          api.bots
+            .listTemplates()
+            .then((tList) => {
+              if (seq === domainSeqRef.current.templates) setTemplates(tList);
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.templates) captureErr('refreshTemplates', err);
+            }),
+        );
+      }
+
+      if (domains.has('inbox')) {
+        const seq = ++domainSeqRef.current.inbox;
+        tasks.push(
+          api.bots
+            .listInbox({ status: 'pending' })
+            .then((iList) => {
+              if (seq === domainSeqRef.current.inbox) setInbox(iList);
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.inbox) captureErr('refreshInbox', err);
+            }),
+        );
+      }
+
+      if (domains.has('dlq')) {
+        const seq = ++domainSeqRef.current.dlq;
+        tasks.push(
+          api.bots
+            .listDlq({ status: 'open' })
+            .then((dList) => {
+              if (seq === domainSeqRef.current.dlq) setDlq(dList);
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.dlq) captureErr('refreshDlq', err);
+            }),
+        );
+      }
+
+      if (domains.has('boards')) {
+        const seq = ++domainSeqRef.current.boards;
+        tasks.push(
+          api.blackboards
+            .list()
+            .then((bbList) => {
+              if (seq !== domainSeqRef.current.boards) return;
+              setBoards(bbList);
+              const cur = activeBoardIdRef.current;
+              nextResolvedBoard =
+                (cur && bbList.some((b) => b.id === cur) ? cur : bbList[0]?.id) ?? '';
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.boards) captureErr('refreshBoards', err);
+            }),
+        );
+      }
+
+      if (domains.has('connectors')) {
+        const seq = ++domainSeqRef.current.connectors;
+        tasks.push(
+          Promise.all([api.connectors.list(), api.connectors.webhookStatus()])
+            .then(([cList, whStat]) => {
+              if (seq !== domainSeqRef.current.connectors) return;
+              setConnectors(cList);
+              setWebhookStatus(whStat);
+            })
+            .catch((err: unknown) => {
+              if (seq === domainSeqRef.current.connectors) captureErr('refreshConnectors', err);
+            }),
+        );
+      }
+
+      await Promise.all(tasks);
       setError(null);
 
-      const curActiveBot = activeBotIdRef.current;
-      const curActiveBoard = activeBoardIdRef.current;
-      const resolvedBot =
-        (curActiveBot && bList.some((b) => b.id === curActiveBot) ? curActiveBot : bList[0]?.id) ??
-        '';
-      const resolvedBoard =
-        (curActiveBoard && bbList.some((b) => b.id === curActiveBoard)
-          ? curActiveBoard
-          : bbList[0]?.id) ?? '';
-      lastLoadedBotRef.current = resolvedBot;
-      lastLoadedBoardRef.current = resolvedBoard;
-      await Promise.all([loadBotScope(resolvedBot), loadBoardScope(resolvedBoard)]);
-    } catch (err) {
-      if (seq === reloadSeqRef.current) {
-        captureErr('reloadAll', err);
+      const scopeTasks: Promise<void>[] = [];
+      if (
+        domains.has('botScope') ||
+        (domains.has('bots') && nextResolvedBot !== lastLoadedBotRef.current)
+      ) {
+        lastLoadedBotRef.current = nextResolvedBot;
+        scopeTasks.push(loadBotScope(nextResolvedBot));
       }
+      if (
+        domains.has('boardScope') ||
+        (domains.has('boards') && nextResolvedBoard !== lastLoadedBoardRef.current)
+      ) {
+        lastLoadedBoardRef.current = nextResolvedBoard;
+        scopeTasks.push(loadBoardScope(nextResolvedBoard));
+      }
+      if (scopeTasks.length > 0) {
+        await Promise.all(scopeTasks);
+      }
+    },
+    [captureErr, loadBoardScope, loadBotScope],
+  );
+
+  const flushBatch = useCallback(() => {
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
     }
-  }, [captureErr, loadBoardScope, loadBotScope]);
+    const batch = new Set(pendingDomainsRef.current);
+    pendingDomainsRef.current.clear();
+    if (batch.size > 0) {
+      void refreshDomains(batch);
+    }
+  }, [refreshDomains]);
+
+  const scheduleRefresh = useCallback(
+    (...domains: RefreshDomain[]) => {
+      if (!hasTransport()) return;
+      for (const d of domains) pendingDomainsRef.current.add(d);
+      if (batchTimerRef.current) return;
+      batchTimerRef.current = setTimeout(() => {
+        flushBatch();
+      }, EVENT_BATCH_DELAY_MS);
+    },
+    [flushBatch],
+  );
+
+  const reloadAll = useCallback(async () => {
+    if (!hasTransport()) return;
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    pendingDomainsRef.current.clear();
+    await refreshDomains(
+      new Set<RefreshDomain>([
+        'bots',
+        'templates',
+        'inbox',
+        'dlq',
+        'boards',
+        'connectors',
+        'botScope',
+        'boardScope',
+      ]),
+    );
+  }, [refreshDomains]);
 
   // Reload scoped data only when switching to a different Bot ID.
   useEffect(() => {
@@ -286,84 +462,105 @@ export function useBotsData(
       void reloadAll();
     }, 0);
     const unsubs = [
-      api.on('bots.changed', () => void reloadAll()),
-      api.on('bots.runUpdated', () => {
-        if (effectiveBotIdRef.current) void loadBotScope(effectiveBotIdRef.current);
+      api.on('bots.changed', () => scheduleRefresh('bots')),
+      api.on('bots.runUpdated', (payload) => {
+        const currentBotId = effectiveBotIdRef.current;
+        if (!currentBotId) return;
+        const evBotId =
+          payload && typeof payload === 'object' && 'botId' in payload ? payload.botId : undefined;
+        if (typeof evBotId === 'string' && evBotId && evBotId !== currentBotId) {
+          return;
+        }
+        scheduleRefresh('botScope');
       }),
-      api.on('bots.inboxChanged', () => void reloadAll()),
-      api.on('bots.dlqChanged', () => void reloadAll()),
+      api.on('bots.inboxChanged', () => scheduleRefresh('inbox')),
+      api.on('bots.dlqChanged', () => scheduleRefresh('dlq')),
       api.on('bots.loopPrevented', (payload) => {
         const summary = typeof payload === 'string' ? payload : JSON.stringify(payload ?? {});
         log.warn('bots.loopPrevented', summary);
         setLoopAlert(String(t('ui.bots.loop-prevented-warning', summary)));
       }),
-      api.on('blackboards.changed', () => void reloadAll()),
-      api.on('connectors.changed', () => void reloadAll()),
+      api.on('blackboards.changed', () => scheduleRefresh('boards', 'boardScope')),
+      api.on('connectors.changed', () => scheduleRefresh('connectors')),
+      onHostTransportReconnect(() => {
+        void reloadAll();
+      }),
     ];
     return () => {
       clearTimeout(timer);
+      if (batchTimerRef.current) {
+        clearTimeout(batchTimerRef.current);
+        batchTimerRef.current = null;
+      }
+      pendingDomainsRef.current.clear();
       for (const u of unsubs) u();
     };
-  }, [enabled, reloadAll, loadBotScope]);
+  }, [enabled, reloadAll, scheduleRefresh]);
 
-  const runMutation = async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
-    try {
-      const res = await fn();
-      setError(null);
-      return res;
-    } catch (err) {
-      captureErr(op, err);
-      throw err;
-    }
-  };
+  const runMutation = useCallback(
+    async <T>(op: string, fn: () => Promise<T>): Promise<T> => {
+      try {
+        const res = await fn();
+        setError(null);
+        return res;
+      } catch (err) {
+        captureErr(op, err);
+        throw err;
+      }
+    },
+    [captureErr],
+  );
 
-  return {
-    bots,
-    templates,
-    inbox,
-    dlq,
-    runs,
-    ledger,
-    boards,
-    boardEntries,
-    boardLeases,
-    boardRevisions,
-    connectors,
-    webhookStatus,
-    error,
-    clearError,
-    loopAlert,
-    clearLoopAlert,
-    reloadAll,
-    loadBotScope,
-    loadBoardScope,
-    createBot: (bot) =>
+  const createBot = useCallback<BotsDataController['createBot']>(
+    (bot) =>
       runMutation('createBot', async () => {
         if (!hasTransport()) return null;
         const saved = await api.bots.create(bot);
-        await reloadAll();
+        if (saved) {
+          setBots((prev) => mergeBotList(prev, saved));
+        }
         return saved;
       }),
-    updateBot: (bot) =>
+    [runMutation],
+  );
+
+  const updateBot = useCallback<BotsDataController['updateBot']>(
+    (bot) =>
       runMutation('updateBot', async () => {
         if (!hasTransport()) return null;
         const saved = await api.bots.update(bot);
-        await reloadAll();
+        if (saved) {
+          setBots((prev) => mergeBotList(prev, saved));
+        }
         return saved;
       }),
-    deleteBot: (id) =>
+    [runMutation],
+  );
+
+  const deleteBot = useCallback<BotsDataController['deleteBot']>(
+    (id) =>
       runMutation('deleteBot', async () => {
         if (!hasTransport()) return;
         await api.bots.delete({ id });
-        await reloadAll();
+        setBots((prev) => prev.filter((b) => b.id !== id));
+        setDlq((prev) => prev.filter((d) => d.botId !== id));
+        setInbox((prev) => prev.filter((i) => i.botId !== id));
       }),
-    setBotEnabled: (id, val) =>
+    [runMutation],
+  );
+
+  const setBotEnabled = useCallback<BotsDataController['setBotEnabled']>(
+    (id, val) =>
       runMutation('setBotEnabled', async () => {
         if (!hasTransport()) return;
         await api.bots.setEnabled({ id, enabled: val });
-        await reloadAll();
+        setBots((prev) => prev.map((b) => (b.id === id ? { ...b, enabled: val } : b)));
       }),
-    validateDag: async (dag, budget, capabilities) => {
+    [runMutation],
+  );
+
+  const validateDag = useCallback<BotsDataController['validateDag']>(
+    async (dag, budget, capabilities) => {
       if (!hasTransport()) return { valid: true, issues: [] };
       try {
         return await api.bots.validateDag({ playbook: dag, budget, capabilities });
@@ -375,148 +572,344 @@ export function useBotsData(
         };
       }
     },
-    generateFromPrompt: (prompt) =>
+    [captureErr],
+  );
+
+  const generateFromPrompt = useCallback<BotsDataController['generateFromPrompt']>(
+    (prompt) =>
       runMutation('generateFromPrompt', async () => {
         if (!hasTransport()) return null;
         return await api.bots.generateFromPrompt({ prompt });
       }),
-    triggerManual: (botId, payload) =>
+    [runMutation],
+  );
+
+  const triggerManual = useCallback<BotsDataController['triggerManual']>(
+    (botId, payload) =>
       runMutation('triggerManual', async () => {
         if (!hasTransport()) return null;
         const run = await api.bots.triggerManual({ botId, payload });
-        await loadBotScope(botId);
+        scheduleRefresh('botScope');
         return run;
       }),
-    getRunDetail: (runId) =>
+    [runMutation, scheduleRefresh],
+  );
+
+  const getRunDetail = useCallback<BotsDataController['getRunDetail']>(
+    (runId) =>
       runMutation('getRunDetail', async () => {
         if (!hasTransport()) return null;
         return await api.bots.getRunDetail({ id: runId });
       }),
-    cancelRun: (runId) =>
+    [runMutation],
+  );
+
+  const cancelRun = useCallback<BotsDataController['cancelRun']>(
+    (runId) =>
       runMutation('cancelRun', async () => {
         if (!hasTransport()) return;
         await api.bots.cancelRun({ id: runId });
-        if (effectiveBotIdRef.current) await loadBotScope(effectiveBotIdRef.current);
+        if (effectiveBotIdRef.current) scheduleRefresh('botScope');
       }),
-    replayFromStep: (runId, nodeId) =>
+    [runMutation, scheduleRefresh],
+  );
+
+  const replayFromStep = useCallback<BotsDataController['replayFromStep']>(
+    (runId, nodeId) =>
       runMutation('replayFromStep', async () => {
         if (!hasTransport()) return null;
         const run = await api.bots.replayFromStep({ runId, nodeId });
-        if (effectiveBotIdRef.current) await loadBotScope(effectiveBotIdRef.current);
+        if (effectiveBotIdRef.current) scheduleRefresh('botScope');
         return run;
       }),
-    instantiateTemplate: (templateId, nameOverride) =>
+    [runMutation, scheduleRefresh],
+  );
+
+  const instantiateTemplate = useCallback<BotsDataController['instantiateTemplate']>(
+    (templateId, nameOverride) =>
       runMutation('instantiateTemplate', async () => {
         if (!hasTransport()) return [];
         const res = await api.bots.instantiateTemplate({ templateId, nameOverride });
-        await reloadAll();
+        if (res.length > 0) {
+          setBots((prev) => res.reduce((acc, item) => mergeBotList(acc, item), prev));
+        }
         return res;
       }),
-    upsertLedger: (rec) =>
+    [runMutation],
+  );
+
+  const upsertLedger = useCallback<BotsDataController['upsertLedger']>(
+    (rec) =>
       runMutation('upsertLedger', async () => {
         if (!hasTransport()) return;
         await api.bots.upsertLedger(rec);
         await loadBotScope(rec.botId);
       }),
-    deleteLedger: (botId, entityKey) =>
+    [loadBotScope, runMutation],
+  );
+
+  const deleteLedger = useCallback<BotsDataController['deleteLedger']>(
+    (botId, entityKey) =>
       runMutation('deleteLedger', async () => {
         if (!hasTransport()) return;
         await api.bots.deleteLedger({ botId, entityKey });
         await loadBotScope(botId);
       }),
-    resolveInbox: (id, resolution) =>
+    [loadBotScope, runMutation],
+  );
+
+  const resolveInbox = useCallback<BotsDataController['resolveInbox']>(
+    (id, resolution) =>
       runMutation('resolveInbox', async () => {
         if (!hasTransport()) return;
         await api.bots.resolveInbox({ id, resolution });
-        await reloadAll();
+        setInbox((prev) => prev.filter((item) => item.id !== id));
       }),
-    replayDlq: (id, payloadOverride) =>
+    [runMutation],
+  );
+
+  const replayDlq = useCallback<BotsDataController['replayDlq']>(
+    (id, payloadOverride) =>
       runMutation('replayDlq', async () => {
         if (!hasTransport()) return;
         await api.bots.replayDlq({ id, payloadOverride });
-        await reloadAll();
+        setDlq((prev) => prev.filter((item) => item.id !== id));
       }),
-    dismissDlq: (id) =>
+    [runMutation],
+  );
+
+  const dismissDlq = useCallback<BotsDataController['dismissDlq']>(
+    (id) =>
       runMutation('dismissDlq', async () => {
         if (!hasTransport()) return;
         await api.bots.dismissDlq({ id });
-        await reloadAll();
+        setDlq((prev) => prev.filter((item) => item.id !== id));
       }),
-    createBoard: (board) =>
+    [runMutation],
+  );
+
+  const createBoard = useCallback<BotsDataController['createBoard']>(
+    (board) =>
       runMutation('createBoard', async () => {
         if (!hasTransport()) return null;
         const b = await api.blackboards.create(board);
-        await reloadAll();
+        if (b) setBoards((prev) => mergeBoardList(prev, b));
         return b;
       }),
-    updateBoard: (board) =>
+    [runMutation],
+  );
+
+  const updateBoard = useCallback<NonNullable<BotsDataController['updateBoard']>>(
+    (board) =>
       runMutation('updateBoard', async () => {
         if (!hasTransport()) return null;
         const b = await api.blackboards.update(board);
-        await reloadAll();
+        if (b) setBoards((prev) => mergeBoardList(prev, b));
         return b;
       }),
-    deleteBoard: (id) =>
+    [runMutation],
+  );
+
+  const deleteBoard = useCallback<BotsDataController['deleteBoard']>(
+    (id) =>
       runMutation('deleteBoard', async () => {
         if (!hasTransport()) return;
         await api.blackboards.delete({ id });
-        await reloadAll();
+        setBoards((prev) => prev.filter((b) => b.id !== id));
       }),
-    putBoardEntry: (input) =>
+    [runMutation],
+  );
+
+  const putBoardEntry = useCallback<BotsDataController['putBoardEntry']>(
+    (input) =>
       runMutation('putBoardEntry', async () => {
         if (!hasTransport()) return;
         await api.blackboards.putEntry(input);
         await loadBoardScope(input.boardId);
       }),
-    deleteBoardEntry: (boardId, key) =>
+    [loadBoardScope, runMutation],
+  );
+
+  const deleteBoardEntry = useCallback<NonNullable<BotsDataController['deleteBoardEntry']>>(
+    (boardId, key) =>
       runMutation('deleteBoardEntry', async () => {
         if (!hasTransport()) return;
         await api.blackboards.deleteEntry({ boardId, key });
         await loadBoardScope(boardId);
       }),
-    releaseBoardLease: (boardId, key) =>
+    [loadBoardScope, runMutation],
+  );
+
+  const releaseBoardLease = useCallback<BotsDataController['releaseBoardLease']>(
+    (boardId, key) =>
       runMutation('releaseBoardLease', async () => {
         if (!hasTransport()) return;
         await api.blackboards.releaseLease({ boardId, key });
         await loadBoardScope(boardId);
       }),
-    createConnector: (input) =>
+    [loadBoardScope, runMutation],
+  );
+
+  const createConnector = useCallback<BotsDataController['createConnector']>(
+    (input) =>
       runMutation('createConnector', async () => {
         if (!hasTransport()) return null;
         const c = await api.connectors.create(input);
-        await reloadAll();
+        if (c) setConnectors((prev) => mergeConnectorList(prev, c));
         return c;
       }),
-    updateConnector: (input) =>
+    [runMutation],
+  );
+
+  const updateConnector = useCallback<NonNullable<BotsDataController['updateConnector']>>(
+    (input) =>
       runMutation('updateConnector', async () => {
         if (!hasTransport()) return null;
         const c = await api.connectors.update(input);
-        await reloadAll();
+        if (c) setConnectors((prev) => mergeConnectorList(prev, c));
         return c;
       }),
-    deleteConnector: (id) =>
+    [runMutation],
+  );
+
+  const deleteConnector = useCallback<BotsDataController['deleteConnector']>(
+    (id) =>
       runMutation('deleteConnector', async () => {
         if (!hasTransport()) return;
         await api.connectors.delete({ id });
-        await reloadAll();
+        setConnectors((prev) => prev.filter((c) => c.id !== id));
       }),
-    testConnector: (id) =>
+    [runMutation],
+  );
+
+  const testConnector = useCallback<BotsDataController['testConnector']>(
+    (id) =>
       runMutation('testConnector', async () => {
         if (!hasTransport()) return { ok: false, message: 'offline' };
         return await api.connectors.test({ id });
       }),
-    setTunnelBaseUrl: (url) =>
+    [runMutation],
+  );
+
+  const setTunnelBaseUrl = useCallback<BotsDataController['setTunnelBaseUrl']>(
+    (url) =>
       runMutation('setTunnelBaseUrl', async () => {
         if (!hasTransport()) return;
         const st = await api.connectors.setTunnelBaseUrl({ url });
         setWebhookStatus(st);
       }),
-    rotateWebhookSecret: (id) =>
+    [runMutation],
+  );
+
+  const rotateWebhookSecret = useCallback<BotsDataController['rotateWebhookSecret']>(
+    (id) =>
       runMutation('rotateWebhookSecret', async () => {
         if (!hasTransport()) return null;
         const res = await api.connectors.rotateWebhookSecret({ id });
-        await reloadAll();
+        scheduleRefresh('connectors');
         return res;
       }),
-  };
+    [runMutation, scheduleRefresh],
+  );
+
+  return useMemo(
+    () => ({
+      bots,
+      templates,
+      inbox,
+      dlq,
+      runs,
+      ledger,
+      boards,
+      boardEntries,
+      boardLeases,
+      boardRevisions,
+      connectors,
+      webhookStatus,
+      error,
+      clearError,
+      loopAlert,
+      clearLoopAlert,
+      reloadAll,
+      loadBotScope,
+      loadBoardScope,
+      createBot,
+      updateBot,
+      deleteBot,
+      setBotEnabled,
+      validateDag,
+      generateFromPrompt,
+      triggerManual,
+      getRunDetail,
+      cancelRun,
+      replayFromStep,
+      instantiateTemplate,
+      upsertLedger,
+      deleteLedger,
+      resolveInbox,
+      replayDlq,
+      dismissDlq,
+      createBoard,
+      updateBoard,
+      deleteBoard,
+      putBoardEntry,
+      deleteBoardEntry,
+      releaseBoardLease,
+      createConnector,
+      updateConnector,
+      deleteConnector,
+      testConnector,
+      setTunnelBaseUrl,
+      rotateWebhookSecret,
+    }),
+    [
+      bots,
+      templates,
+      inbox,
+      dlq,
+      runs,
+      ledger,
+      boards,
+      boardEntries,
+      boardLeases,
+      boardRevisions,
+      connectors,
+      webhookStatus,
+      error,
+      clearError,
+      loopAlert,
+      clearLoopAlert,
+      reloadAll,
+      loadBotScope,
+      loadBoardScope,
+      createBot,
+      updateBot,
+      deleteBot,
+      setBotEnabled,
+      validateDag,
+      generateFromPrompt,
+      triggerManual,
+      getRunDetail,
+      cancelRun,
+      replayFromStep,
+      instantiateTemplate,
+      upsertLedger,
+      deleteLedger,
+      resolveInbox,
+      replayDlq,
+      dismissDlq,
+      createBoard,
+      updateBoard,
+      deleteBoard,
+      putBoardEntry,
+      deleteBoardEntry,
+      releaseBoardLease,
+      createConnector,
+      updateConnector,
+      deleteConnector,
+      testConnector,
+      setTunnelBaseUrl,
+      rotateWebhookSecret,
+    ],
+  );
 }

@@ -92,10 +92,27 @@ export interface FleetTasksLink {
   show: () => void;
 }
 
-export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
-  const [open, setOpen] = useState(false);
+export interface FleetHostControl {
+  open: boolean;
+  navActive?: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}
+
+export function useFleetHost(
+  collapsed: boolean,
+  tasksLink?: FleetTasksLink,
+  control?: FleetHostControl,
+) {
+  const [localOpen, setLocalOpen] = useState(false);
   const [initialView, setInitialView] = useState<'agents' | 'swarms'>('agents');
   const [mounted, setMounted] = useState(false);
+  const open = control ? control.open : localOpen;
+  const navActive = control?.navActive ?? open;
+  const effectiveMounted = mounted || open;
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
   const [popover, setPopover] = useState(false);
   const [devDemoOn, setDevDemoOn] = useState(IS_DEV_SWARM_PREVIEW);
   const { state, apply, reload } = useFleet(open || popover);
@@ -114,27 +131,38 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
     [ipc],
   );
 
-  const show = useCallback((view: 'agents' | 'swarms' = 'agents') => {
-    setInitialView(view);
-    setOpen(true);
-    setMounted(true);
-  }, []);
-  const close = useCallback(() => setOpen(false), []);
+  const onOpenCtrl = control?.onOpen;
+  const onCloseCtrl = control?.onClose;
+  const show = useCallback(
+    (view: 'agents' | 'swarms' = 'agents') => {
+      setInitialView(view);
+      setMounted(true);
+      if (onOpenCtrl) onOpenCtrl();
+      else setLocalOpen(true);
+    },
+    [onOpenCtrl],
+  );
+  const close = useCallback(() => {
+    if (onCloseCtrl) onCloseCtrl();
+    else setLocalOpen(false);
+  }, [onCloseCtrl]);
   useEffect(() => {
     const on = () => show('agents');
     window.addEventListener(OPEN_FLEET_EVENT, on);
     return () => window.removeEventListener(OPEN_FLEET_EVENT, on);
   }, [show]);
 
-  // 切到别的会话 / 标签时回到对话（与任务页一致）
+  // 切到别的会话 / 标签时回到对话（与任务页一致；受控模式下由 useMainPages 统一收口）
   const first = useAiChatSelector(selectFirstMessageId);
   const tabs = useHarnessTabs();
   const tabId = tabs.state?.activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
-    if (last.current.first !== first || last.current.tabId !== tabId) setOpen(false);
+    if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
+      setLocalOpen(false);
+    }
     last.current = { first, tabId };
-  }, [first, tabId]);
+  }, [control, first, tabId]);
 
   const pane = useSubagentPane();
   const { isDev } = useChatMode();
@@ -161,7 +189,7 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
       const agent = state?.agents.find((a) => a.tabId === id);
       const delegated = tab ? isNomiDelegated(tab) : !!agent && agent.origin !== 'workbench';
       if (delegated) {
-        setOpen(false);
+        close();
         const convId = agent?.conversationId;
         if (convId) {
           const scope = `nomi:${convId}`;
@@ -183,19 +211,25 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
       enterCliModeFor(tab?.backend ?? agent?.backend);
       void harnessClient
         .activateTab(id)
-        .then(() => setOpen(false))
+        .then(() => close())
         .catch(() => undefined);
     },
-    [tabs, state, pane],
+    [tabs, state, pane, close],
   );
-  const openTask = useCallback((id: string) => {
-    setOpen(false);
-    requestOpenTask(id);
-  }, []);
-  const openChat = useCallback((id: string) => {
-    setOpen(false);
-    requestOpenConversation(id);
-  }, []);
+  const openTask = useCallback(
+    (id: string) => {
+      close();
+      requestOpenTask(id);
+    },
+    [close],
+  );
+  const openChat = useCallback(
+    (id: string) => {
+      close();
+      requestOpenConversation(id);
+    },
+    [close],
+  );
   const archive = useCallback(
     (id: string) => {
       void fleetApi
@@ -232,21 +266,18 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
   /** CLI 模式里直接开一个独立 CLI 会话（Agents 模式没有这个入口） */
   const dispatchCli = useCallback(
     (backend: BuiltinCliId) => {
-      setOpen(false);
+      close();
       if (!tabs.available) return;
       enterCliModeFor(backend);
       void tabs.create(backend).catch(() => undefined);
     },
-    [tabs],
+    [tabs, close],
   );
   /** 派出 Nomi（两种模式都有）：后台任务，由 Nomi 自己调度 */
   const dispatchNomiRaw = useDispatchNomi();
-  const dispatchNomi = useCallback(() => dispatchNomiRaw(() => setOpen(false)), [dispatchNomiRaw]);
+  const dispatchNomi = useCallback(() => dispatchNomiRaw(close), [dispatchNomiRaw, close]);
   const dispatchSwarmRaw = useDispatchSwarm();
-  const dispatchSwarm = useCallback(
-    () => dispatchSwarmRaw(() => setOpen(false)),
-    [dispatchSwarmRaw],
-  );
+  const dispatchSwarm = useCallback(() => dispatchSwarmRaw(close), [dispatchSwarmRaw, close]);
   const setPolicy = useCallback(
     (mode: FleetPolicyMode) =>
       void fleetApi
@@ -320,14 +351,14 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
       available ? (
         <FleetNav
           collapsed={collapsed}
-          active={open}
+          active={navActive}
           needsYou={sum.needsYou}
           running={sum.running}
           level={sum.level}
           onOpen={show}
         />
       ) : null,
-    [available, collapsed, open, sum.needsYou, sum.running, sum.level, show],
+    [available, collapsed, navActive, sum.needsYou, sum.running, sum.level, show],
   );
   const activeSwarmCount = swarmClusters.filter(
     (c) => c.status === 'active' || c.status === 'paused' || c.status === 'merging',
@@ -357,7 +388,7 @@ export function useFleetHost(collapsed: boolean, tasksLink?: FleetTasksLink) {
       summary: { open: false, needsYou: 0, running: 0, swarmCount: 0, show },
     };
   }
-  const page = mounted ? (
+  const page = effectiveMounted ? (
     <div className={styles.main} hidden={!open} data-testid="fleet-main">
       <FleetPage
         active={open}

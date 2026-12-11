@@ -47,56 +47,81 @@ export const AssetLibraryNav: React.FC<{
   />
 );
 
+export interface MainPageHostControl {
+  open: boolean;
+  navActive?: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}
+
 /**
  * 素材库宿主：侧栏入口 + 主区整页。页面第一次打开后保持挂载（切回对话只隐藏）；
  * 切到别的会话 / 标签时自动回到对话。
  */
-export function useAssetLibraryHost(collapsed: boolean) {
-  const [open, setOpen] = useState(false);
+export function useAssetLibraryHost(collapsed: boolean, control?: MainPageHostControl) {
+  const [localOpen, setLocalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const open = control ? control.open : localOpen;
+  const navActive = control?.navActive ?? open;
+  const effectiveMounted = mounted || open;
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
   // 入口上的数量：常驻订阅（生成 / 删除后跟着变）
   const { items } = useAssets(hasTransport());
+  const onOpenCtrl = control?.onOpen;
+  const onCloseCtrl = control?.onClose;
   const show = useCallback(() => {
-    setOpen(true);
     setMounted(true);
-  }, []);
-  const close = useCallback(() => setOpen(false), []);
+    if (onOpenCtrl) onOpenCtrl();
+    else setLocalOpen(true);
+  }, [onOpenCtrl]);
+  const close = useCallback(() => {
+    if (onCloseCtrl) onCloseCtrl();
+    else setLocalOpen(false);
+  }, [onCloseCtrl]);
   const [focus, setFocus] = useState<{ file: string; nonce: number } | null>(null);
   /** 搜索里点了素材：打开素材库并在查看器里打开这张图 */
-  const openAsset = useCallback((file: string) => {
-    setFocus((f) => ({ file, nonce: (f?.nonce ?? 0) + 1 }));
-    setOpen(true);
-    setMounted(true);
-  }, []);
+  const openAsset = useCallback(
+    (file: string) => {
+      setFocus((f) => ({ file, nonce: (f?.nonce ?? 0) + 1 }));
+      setMounted(true);
+      if (onOpenCtrl) onOpenCtrl();
+      else setLocalOpen(true);
+    },
+    [onOpenCtrl],
+  );
   const { fillComposer } = useChangesUi();
   // 以此修改 / 作为参考：回到对话，把带图片链接的一句话填进输入框
   const compose = useCallback(
     (text: string) => {
-      setOpen(false);
+      close();
       fillComposer(text);
     },
-    [fillComposer],
+    [close, fillComposer],
   );
-  // 在侧栏点了别的会话 / 切了标签 → 回到对话
+  // 在侧栏点了别的会话 / 切了标签 → 回到对话（受控模式下由 useMainPages 统一收口）
   const first = useAiChatSelector(selectFirstMessageId);
   const tabId = useHarnessTabs().state?.activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
-    if (last.current.first !== first || last.current.tabId !== tabId) setOpen(false);
+    if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {
+      setLocalOpen(false);
+    }
     last.current = { first, tabId };
-  }, [first, tabId]);
+  }, [control, first, tabId]);
   const available = hasTransport();
   const count = items?.length;
   // 记住入口元素：侧栏是 React.memo，每次给新元素会让它跟着 App 根组件每帧重渲染
   const nav = useMemo(
     () =>
       available ? (
-        <AssetLibraryNav collapsed={collapsed} active={open} count={count} onOpen={show} />
+        <AssetLibraryNav collapsed={collapsed} active={navActive} count={count} onOpen={show} />
       ) : null,
-    [available, collapsed, open, count, show],
+    [available, collapsed, navActive, count, show],
   );
   if (!available) return { nav: null, page: null, chatHidden: false, close, openAsset: undefined };
-  const page = mounted ? (
+  const page = effectiveMounted ? (
     <div className={styles.main} hidden={!open} data-testid="asset-library-main">
       <AssetLibraryPage active={open} onBack={close} onCompose={compose} focus={focus} />
     </div>

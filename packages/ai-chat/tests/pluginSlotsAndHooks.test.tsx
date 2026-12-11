@@ -168,7 +168,7 @@ describe('PluginSlotHost & HooksTab', () => {
     fireEvent.click(screen.getByTestId('hook-dryrun-btn'));
 
     const trace = await screen.findByTestId('hook-dryrun-trace');
-    expect(trace.textContent).toContain('[H] hello world');
+    expect(trace.textContent).toMatch(/\[H\] (示例钩子输入|Sample hook input)/);
   });
 
   it('hosts a newly contributed statusbar.item slot as a sandboxed iframe', async () => {

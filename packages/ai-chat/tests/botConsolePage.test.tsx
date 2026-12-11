@@ -284,11 +284,11 @@ describe('BotsPage Console & Panels', () => {
     expect(screen.getByTestId('bots-page')).toBeTruthy();
 
     // Ledger tab
-    fireEvent.click(screen.getByRole('button', { name: /^Bot 实体账本|^Entity Ledger/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Bot 实体账本|^Entity Ledger/ }));
     expect(screen.getByText('iss-10')).toBeTruthy();
 
     // DLQ tab + Replay
-    fireEvent.click(screen.getByRole('button', { name: /DLQ|死信/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /DLQ|死信/ }));
     fireEvent.click(screen.getByRole('button', { name: /Replay|重放此任务/ }));
     expect(ctrl.replayDlq).toHaveBeenCalledWith('dlq-1', {});
 
@@ -325,7 +325,7 @@ describe('BotsPage Console & Panels', () => {
     const ctrl = createMockController();
     render(<BotsPage active controller={ctrl} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Runs & X-Ray|运行与 X-Ray/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Runs & X-Ray|运行与 X-Ray/ }));
     fireEvent.click(screen.getByRole('button', { name: /^X-Ray 透视$|^X-Ray$/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeTruthy();
@@ -398,10 +398,10 @@ describe('BotsPage Console & Panels', () => {
     const tunnelInput = screen.getByPlaceholderText(/Tunnel|穿透/i) as HTMLInputElement;
     expect(tunnelInput.value).toBe('https://sync.example.com');
 
-    fireEvent.change(screen.getByLabelText(/Provider|连接器协议/), { target: { value: 'email' } });
-    fireEvent.change(screen.getByLabelText(/Email Preset|邮箱服务商预设/), {
-      target: { value: 'custom' },
-    });
+    fireEvent.click(screen.getByRole('combobox', { name: /Provider|连接器协议/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Email|邮件/ }));
+    fireEvent.click(screen.getByRole('combobox', { name: /Email Preset|邮箱服务商预设/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Custom|自定义/ }));
     expect(screen.getByPlaceholderText(/IMAP Host|IMAP 主机/)).toBeTruthy();
     expect(screen.getByPlaceholderText(/SMTP Host|SMTP 主机/)).toBeTruthy();
   });

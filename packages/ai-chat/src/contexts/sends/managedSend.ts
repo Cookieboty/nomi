@@ -12,9 +12,13 @@ import {
   type CustomAgentModelOverride,
 } from '../../services/customAgents';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
-import { applyPromptHooks } from '../../services/hooks';
 import { createManagedMessageId } from '../../services/managedMainChat';
 import { maybeStartManagedSmartTitle } from '../../services/nomiSmartTitle';
+import {
+  hasEnabledPromptHooks,
+  isPromptHookBlockedError,
+  runPromptHooks,
+} from '../../services/promptHooks';
 import { stopReplySpeech } from '../../services/replySpeech';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { ChatMessage } from '../../types/chat';
@@ -80,15 +84,18 @@ export async function prepareManagedTurnExtras(
   }
   const resolved = resolveActiveCustomAgentTurn(content);
   let hookedExtra: string | undefined;
-  if (hasTransport()) {
+  if (hasTransport() && (await hasEnabledPromptHooks())) {
     try {
       const persona = (await api.persona.systemPrompt()) ?? '';
-      const hooked = await applyPromptHooks(persona);
+      const hooked = await runPromptHooks(persona);
       // Go managed_agent already injects the active persona; forward hook output only when modified.
-      if (hooked !== undefined && hooked !== persona && hooked.trim()) {
+      if (hooked !== persona && hooked.trim()) {
         hookedExtra = hooked;
       }
-    } catch {
+    } catch (err) {
+      if (isPromptHookBlockedError(err)) {
+        throw err;
+      }
       hookedExtra = undefined;
     }
   }
@@ -505,8 +512,11 @@ export async function runManagedStreamSend({
       customAgentId = prepared.customAgentId;
       customAgentVars = prepared.customAgentVars;
       modelOverride = prepared.modelOverride;
-    } catch {
-      // Fall back to the original content when runtime/state prep fails.
+    } catch (err) {
+      if (isPromptHookBlockedError(err)) {
+        throw err;
+      }
+      // Fall back to the original content when non-blocking runtime/state prep fails.
     }
   }
   await runManagedSend({

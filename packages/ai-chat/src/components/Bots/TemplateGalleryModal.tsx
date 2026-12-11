@@ -1,4 +1,4 @@
-import { Modal, t, useLocale } from '@nomi-ai/ui';
+import { Badge, Button, Modal, t, useLocale } from '@nomi-ai/ui';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -14,34 +14,32 @@ export const TemplateGalleryModal: React.FC<{
   const [busyId, setBusyId] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
-  if (!open) return null;
-
   return (
     <Modal open={open} onClose={onClose} title={t('ui.bots.template-gallery')}>
       <div className={styles.content}>
         {errMsg && (
           <div className={styles.errorBanner} role="alert">
             <span>{errMsg}</span>
-            <button type="button" className={styles.btn} onClick={() => setErrMsg('')}>
+            <Button size="sm" variant="secondary" onClick={() => setErrMsg('')}>
               {t('ui.providers-schedule.close')}
-            </button>
+            </Button>
           </div>
         )}
         {templates.map((tpl) => (
           <div key={tpl.id} className={styles.card}>
             <div className={styles.rowBetween}>
               <strong>{tpl.name}</strong>
-              <span className={styles.badgeNeutral}>{tpl.source}</span>
+              <Badge tone="neutral">{tpl.source}</Badge>
             </div>
             <div className={styles.muted}>{tpl.description}</div>
             <div className={styles.rowBetween}>
               <span className={styles.muted}>
                 {t('ui.bots.template-bots-count', tpl.bots.length)}
               </span>
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant="primary"
                 disabled={busyId !== ''}
-                className={`${styles.btn} ${styles.btnPrimary}`}
                 onClick={async () => {
                   setBusyId(tpl.id);
                   setErrMsg('');
@@ -56,7 +54,7 @@ export const TemplateGalleryModal: React.FC<{
                 }}
               >
                 {t('ui.bots.template-instantiate')}
-              </button>
+              </Button>
             </div>
           </div>
         ))}

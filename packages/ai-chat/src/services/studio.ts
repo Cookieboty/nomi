@@ -1,61 +1,20 @@
+import type { AppContract } from '@nomi-ai/contract/app';
 import { createLogger } from '@nomi-ai/ui';
 import { useSyncExternalStore } from 'react';
 
-import { api, hasTransport } from './api';
+import { api, hasTransport, type AppClient } from './api';
+import { onHostTransportReconnect } from './hostReconnect';
 import { broadcastBridgeEvent } from './pluginBridge';
 import { getPluginStudios, type ActivePluginStudio } from './plugins';
 
 const log = createLogger('studio');
 
-export interface StudioBucketSummary {
-  docCount: number;
-  itemCount: number;
-  changedCount: number;
-  openComments: number;
-  latestDocId?: string;
-  latestStudioType?: string;
-  latestTitle?: string;
-}
-
-export interface StudioSummaryState {
-  byProject: Record<string, StudioBucketSummary>;
-  bySession: Record<string, StudioBucketSummary>;
-  totalDocs: number;
-}
-
-export interface StudioDocIndexEntry {
-  id: string;
-  studioType: string;
-  title: string;
-  projectId?: string;
-  sessionId?: string;
-  pageCount: number;
-  itemCount: number;
-  changedCount: number;
-  openComments: number;
-  headRevision: number;
-  updatedAt: number;
-}
-
-export interface StudioDocChangedEvent {
-  docId: string;
-  studioType: string;
-  projectId?: string;
-  sessionId?: string;
-  revision: number;
-  reason: string;
-  updatedItemIds?: string[];
-}
-
-export interface StudioHandoffRequestedEvent {
-  sourceDocId: string;
-  targetDocId: string;
-  targetStudioType: string;
-  targetTitle: string;
-  projectId?: string;
-  sessionId?: string;
-  copiedItemIds: string[];
-}
+export type StudioSummaryState = Awaited<ReturnType<AppClient['studio']['summary']>>;
+export type StudioBucketSummary = StudioSummaryState['byProject'][string];
+export type StudioDocIndexEntry = Awaited<ReturnType<AppClient['studio']['listDocs']>>[number];
+export type StudioDocChangedEvent = AppContract['events']['studio.docChanged']['_output'];
+export type StudioHandoffRequestedEvent =
+  AppContract['events']['studio.handoffRequested']['_output'];
 
 const EMPTY_SUMMARY: StudioSummaryState = {
   byProject: {},
@@ -64,6 +23,7 @@ const EMPTY_SUMMARY: StudioSummaryState = {
 };
 
 let summaryState: StudioSummaryState = EMPTY_SUMMARY;
+let summarySeq = 0;
 const summaryListeners = new Set<() => void>();
 const docChangedListeners = new Set<(ev: StudioDocChangedEvent) => void>();
 const handoffListeners = new Set<(ev: StudioHandoffRequestedEvent) => void>();
@@ -106,6 +66,16 @@ export function subscribeStudioHandoff(fn: (ev: StudioHandoffRequestedEvent) => 
   };
 }
 
+export async function refreshStudioSummary(): Promise<StudioSummaryState> {
+  if (!hasTransport()) return summaryState;
+  const seq = ++summarySeq;
+  const res = await api.studio.summary();
+  if (seq === summarySeq) {
+    setSummary(res);
+  }
+  return summaryState;
+}
+
 let inited = false;
 let disposeRef: (() => void) | null = null;
 
@@ -121,49 +91,47 @@ export function initStudio(): () => void {
   inited = true;
 
   const offSummary = api.on('studio.summaryChanged', (next) => {
-    setSummary(next as StudioSummaryState);
+    summarySeq += 1;
+    setSummary(next);
   });
   const offDoc = api.on('studio.docChanged', (ev) => {
-    const typed = ev as StudioDocChangedEvent;
     const allowedPluginIds = new Set(
       getPluginStudios()
-        .filter((s) => s.studioType === typed.studioType)
+        .filter((s) => s.studioType === ev.studioType)
         .map((s) => s.pluginId),
     );
     const pluginPayload = {
-      docId: typed.docId,
-      studioType: typed.studioType,
-      revision: typed.revision,
-      reason: typed.reason,
-      ...(typed.updatedItemIds ? { updatedItemIds: typed.updatedItemIds } : {}),
+      docId: ev.docId,
+      studioType: ev.studioType,
+      revision: ev.revision,
+      reason: ev.reason,
+      ...(ev.updatedItemIds ? { updatedItemIds: ev.updatedItemIds } : {}),
     };
     broadcastBridgeEvent('studio.docChanged', pluginPayload, (mount) => {
       if (!allowedPluginIds.has(mount.pluginId)) return false;
-      if (mount.studioType && mount.studioType !== typed.studioType) return false;
-      if (mount.docId && mount.docId !== typed.docId) return false;
+      if (mount.studioType && mount.studioType !== ev.studioType) return false;
+      if (mount.docId && mount.docId !== ev.docId) return false;
       return true;
     });
-    for (const fn of docChangedListeners) fn(typed);
+    for (const fn of docChangedListeners) fn(ev);
   });
   const offHandoff = api.on('studio.handoffRequested', (ev) => {
-    const typed = ev as StudioHandoffRequestedEvent;
-    for (const fn of handoffListeners) fn(typed);
+    for (const fn of handoffListeners) fn(ev);
+  });
+  const offReconnect = onHostTransportReconnect(() => {
+    void refreshStudioSummary().catch((err) => log.warn('failed to refresh studio summary', err));
   });
 
-  void api.studio
-    .summary()
-    .then((res) => {
-      setSummary(res as StudioSummaryState);
-    })
-    .catch((err) => {
-      log.warn('failed to fetch studio summary', err);
-    });
+  void refreshStudioSummary().catch((err) => {
+    log.warn('failed to fetch studio summary', err);
+  });
 
   disposeRef = () => {
     inited = false;
     offSummary();
     offDoc();
     offHandoff();
+    offReconnect();
   };
   return disposeRef;
 }
@@ -173,6 +141,7 @@ export function resetStudioStoreForTests(): void {
   disposeRef?.();
   disposeRef = null;
   inited = false;
+  summarySeq = 0;
   summaryState = EMPTY_SUMMARY;
   summaryListeners.clear();
   docChangedListeners.clear();
@@ -186,7 +155,7 @@ export async function listStudioDocs(filter?: {
 }): Promise<StudioDocIndexEntry[]> {
   if (!hasTransport()) return [];
   const res = await api.studio.listDocs(filter);
-  return (res ?? []) as StudioDocIndexEntry[];
+  return res ?? [];
 }
 
 export async function createStudioDoc(input: {
@@ -195,9 +164,8 @@ export async function createStudioDoc(input: {
   projectId?: string;
   sessionId?: string;
   themePreset?: string;
-}): Promise<{ id: string; studioType: string; title: string }> {
-  const doc = await api.studio.createDoc(input);
-  return doc as { id: string; studioType: string; title: string };
+}): Promise<Awaited<ReturnType<AppClient['studio']['createDoc']>>> {
+  return await api.studio.createDoc(input);
 }
 
 export async function handoffStudio(input: {
