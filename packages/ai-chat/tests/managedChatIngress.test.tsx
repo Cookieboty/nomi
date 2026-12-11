@@ -540,7 +540,7 @@ it('resendManagedMessage surfaces rewind failure via SET_ERROR and skips sendMan
   expect(f.activeStream.current.size).toBe(0);
 });
 
-it('AiChatContext resendFrom routes managed edit and regenerate through managed rewind without touching store.setMessages', async () => {
+it('AiChatContext resendFrom：改了文字走 managed rewind，没改文字从最后一个完整步骤续接', async () => {
   const m1: ChatMessage = { id: 'u1', role: 'user', content: 'first', timestamp: 1 };
   const a1: ChatMessage = { id: 'a1', role: 'assistant', content: 'reply1', timestamp: 2 };
   const m2: ChatMessage = { id: 'u2', role: 'user', content: '翻译成韩文', timestamp: 3 };
@@ -560,8 +560,25 @@ it('AiChatContext resendFrom routes managed edit and regenerate through managed 
       text: string,
       onUpdate: (messages: ChatMessage[]) => void,
       _signal?: AbortSignal,
-      options?: { messageId?: string },
+      options?: { messageId?: string; retry?: { messageId: string; turnId: string } },
     ) => {
+      const retryId = options?.retry?.messageId;
+      if (retryId) {
+        // 续接：用户那条留在原位，已完成的前几步都在，重新补一个回复
+        const cut = canonicalHistory.findIndex((m) => m.id === retryId);
+        if (cut >= 0) canonicalHistory = canonicalHistory.slice(0, cut + 1);
+        canonicalHistory = [
+          ...canonicalHistory,
+          {
+            id: `reply_${retryId}_2`,
+            role: 'assistant',
+            content: `answered:${text}`,
+            timestamp: 12,
+          },
+        ];
+        onUpdate(canonicalHistory);
+        return;
+      }
       const uid = options?.messageId ?? 'u_new';
       canonicalHistory = [
         ...canonicalHistory,
@@ -652,22 +669,51 @@ it('AiChatContext resendFrom routes managed edit and regenerate through managed 
     'answered:翻译成英文',
   ]);
 
-  // 2. Regenerate from the edited user message without newText.
+  // 2. 已完成的回复点「重新生成」：不能直接传 retry（内核会以 ErrAlreadyExecuted 拒收），仍走 rewind
+  const completedUserId = api.state.messages[2]!.id;
+  await act(async () => {
+    await api.actions.resendFrom(completedUserId);
+  });
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(2);
+  expect(sendManagedConversation.mock.calls.at(-1)![4]?.retry).toBeUndefined();
+
+  // 3. 最新一轮掉线 / 报错 / 中断后点重试（没改文字）：跳过 rewind，带着 retry 交给内核续接
   const latestUserId = api.state.messages[2]!.id;
+  canonicalHistory = [
+    ...canonicalHistory.slice(0, 3),
+    {
+      id: 'partial_u2',
+      role: 'assistant',
+      content: 'half reply',
+      stopped: true,
+      error: 'gateway disconnected',
+      timestamp: 13,
+    },
+  ];
+  await act(async () => {
+    await api.actions.loadChatHistory();
+  });
   await act(async () => {
     await api.actions.resendFrom(latestUserId);
   });
-  expect(rewindManagedConversation).toHaveBeenLastCalledWith(
-    'c_managed',
-    latestUserId,
-    expect.any(Function),
-  );
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(2); // 没再触发 rewind
+  const lastSend = sendManagedConversation.mock.calls.at(-1)!;
+  expect(lastSend[4]).toMatchObject({
+    retry: { messageId: latestUserId, turnId: `turn_${latestUserId}` },
+  });
   expect(api.state.messages.map((m) => m.content)).toEqual([
     'first',
     'reply1',
     '翻译成英文',
     'answered:翻译成英文',
   ]);
+
+  // 4. 更早的一轮重新生成（后面还有别的用户轮次）：仍走 rewind
+  await act(async () => {
+    await api.actions.resendFrom('u1');
+  });
+  expect(rewindManagedConversation).toHaveBeenCalledTimes(3);
+  expect(sendManagedConversation.mock.calls.at(-1)![4]?.retry).toBeUndefined();
 });
 
 describe('托管主对话插入（#502）', () => {

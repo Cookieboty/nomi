@@ -3,8 +3,11 @@ package convstore
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 )
 
 // ReconcileLegacyImages scans durable histories before deleting an old physical
@@ -15,6 +18,7 @@ func (s *Store) ReconcileLegacyImages() error {
 	if err != nil {
 		return err
 	}
+	skipped := 0
 	for _, meta := range state.Conversations {
 		var info struct {
 			ID string `json:"id"`
@@ -46,14 +50,21 @@ func (s *Store) ReconcileLegacyImages() error {
 				}
 			}
 			for _, link := range links {
-				if _, _, err = s.Assets().ResolveReference(info.ID, link); err != nil {
-					if os.IsNotExist(err) {
+				if _, _, rerr := s.Assets().ResolveReference(info.ID, link); rerr != nil {
+					// 解析不到只说明这张图没有可保护的实物：文件本来就不在，或者这个链接
+					// 压根不是附件索引里的东西（老对话里把链接当例子写出来的很常见）。
+					// 这不是删除的阻断条件——一次脏历史不该让所有会话都删不掉。
+					if os.IsNotExist(rerr) || errors.Is(rerr, convassets.ErrNotFound) {
+						skipped++
 						continue
 					}
-					return err
+					return rerr
 				}
 			}
 		}
+	}
+	if skipped > 0 {
+		log.Printf("[convstore] legacy image reconcile: %d links have no live image, skipped", skipped)
 	}
 	return nil
 }

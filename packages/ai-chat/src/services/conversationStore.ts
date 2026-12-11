@@ -3,7 +3,7 @@
  * 索引内存读写；消息按会话缓存（LRU + 字符预算）；内核写入经串行队列合并、重试与断线 resync。
  */
 
-import { t } from '@nomi-ai/ui';
+import { createLogger, t } from '@nomi-ai/ui';
 
 import type { ChatMessage, ConversationBackend } from '../types/chat';
 
@@ -46,6 +46,8 @@ import {
 } from './conversationStore/types';
 import { ConversationWriteQueue } from './conversationStore/writeQueue';
 import { clearNomiAutoTitle } from './sessionTitle';
+
+const log = createLogger('conversationStore');
 
 export type { ConversationMeta } from './conversationKernel';
 export {
@@ -588,32 +590,57 @@ export class ConversationStore {
     notifyConversationsChanged();
   }
 
-  delete(id: string, detach = false): void {
+  /**
+   * 删会话。返回 true 只代表内核已经确认（索引里真的没了）；
+   * false = 还没写进去（重试用尽 / 被拒收 / 这个窗口没有内核）：
+   * 这时候要把行放回列表，不能让用户以为删掉了、重启后又回来。
+   */
+  async delete(id: string, detach = false): Promise<boolean> {
     clearNomiAutoTitle(id);
+    const prevCurrent = this.current;
+    const prevLastNomi = this.lastNomi;
+    const savedPos = this.index.findIndex((c) => c.id === id);
     const { remaining, removed, shouldMoveCurrent, nextActive } = planDelete(
       this.index,
       id,
       this.current,
     );
+    const savedCount = this.counts.get(id);
+    const savedPreview = this.previews[id];
     this.index = remaining;
     this.cache.forget(id);
     this.counts.delete(id);
     delete this.previews[id];
     this.sync.bump(id);
-    if (removed)
-      this.queue.enqueue({
-        kind: 'call',
-        name: 'delete',
-        id,
-        run: (k) => (detach && k.detachTab ? k.detachTab(id) : k.remove(id)),
-      });
-    if (shouldMoveCurrent) this.activateNext(nextActive);
-    // 侧栏刷新 + App 丢掉该会话私有 composer 草稿（nomi:/tab:）
+    // 先按删掉刷新侧栏（写盘是异步的），删不成再放回来
     if (removed) {
       notifyConversationsChanged({
         removed: [{ id: removed.id, ...(removed.tabId ? { tabId: removed.tabId } : {}) }],
       });
     }
+    if (shouldMoveCurrent) this.activateNext(nextActive);
+    if (!removed) return true;
+    const settled = await this.queue.enqueueAndWait({
+      kind: 'call',
+      name: 'delete',
+      id,
+      run: (k) => (detach && k.detachTab ? k.detachTab(id) : k.remove(id)),
+    });
+    if (!settled) {
+      log.warn('conversation delete not confirmed by the store, restoring the row', { id });
+      if (!this.index.some((c) => c.id === id)) {
+        const insertAt =
+          savedPos >= 0 && savedPos <= this.index.length ? savedPos : this.index.length;
+        this.index = [...this.index.slice(0, insertAt), removed, ...this.index.slice(insertAt)];
+      }
+      if (savedCount !== undefined) this.counts.set(id, savedCount);
+      if (savedPreview !== undefined) this.previews[id] = savedPreview;
+      if (shouldMoveCurrent && this.current === (nextActive?.id ?? null)) {
+        this.setPointers(prevCurrent, prevLastNomi);
+      }
+      notifyConversationsChanged();
+    }
+    return settled;
   }
 
   private activateNext(next: ConversationMeta | undefined): void {

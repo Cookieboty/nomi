@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { createMemoryConversationKernel } from '../src/services/conversationKernel';
 import { ConversationStore } from '../src/services/conversationStore';
 import { SdkIPCClient } from '../src/services/IPCClient';
 import type { ChatMessage } from '../src/types/chat';
@@ -17,8 +18,8 @@ describe('SdkIPCClient.saveMessageTo', () => {
       chat: {},
       memory: { userProfile: { get: () => undefined, set: vi.fn() } },
     } as never);
-    // 换成内存 store，避免依赖 localStorage
-    const store = new ConversationStore();
+    // 换成内存 store（带内核），避免依赖 localStorage；删除要内核确认过才算删掉
+    const store = new ConversationStore({ kernel: createMemoryConversationKernel() });
     (ipc as unknown as { store: ConversationStore }).store = store;
     const a = store.ensureCurrent();
     const b = store.create().id; // 当前会话变成 b
@@ -26,7 +27,7 @@ describe('SdkIPCClient.saveMessageTo', () => {
     expect(store.getMessages(a).map((m) => m.content)).toEqual(['to A']);
     expect(store.getMessages(b)).toEqual([]);
 
-    store.delete(a);
+    expect(await store.delete(a)).toBe(true);
     await ipc.saveMessageTo(msg('2', 'lost'), a);
     expect(store.getMessages(b)).toEqual([]);
     expect(store.list().some((c) => c.id === a)).toBe(false);

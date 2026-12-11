@@ -103,7 +103,7 @@ func (c *Session) launch(a *activeAttempt) error {
 		target = TargetResume
 	}
 	plan, err := c.ledger.Plan(PlanInput{AttemptID: a.token.AttemptID, Binding: a.binding, Identity: a.target.Identity, Env: a.target.Env, Target: target,
-		RequestText: a.request.Text, CurrentEntryID: a.request.MessageID, CurrentTurnID: a.request.TurnID, RequestInLedger: true, Budget: a.caps.Budget, RequestBudget: a.caps.RequestBudget, Wrapper: a.caps.Wrapper, HoldIDs: copyHeld(c.held)})
+		RequestText: a.request.Text, CurrentEntryID: a.request.MessageID, CurrentTurnID: a.request.TurnID, RequestInLedger: true, Budget: a.caps.Budget, RequestBudget: a.caps.RequestBudget, Wrapper: a.caps.Wrapper, HoldIDs: c.retryHoldIDsLocked(a)})
 	if err != nil || plan.Strategy == StrategyBlocked {
 		// No turn has been submitted. Recovery itself must not execute user tools.
 		a.phase = PhaseFailed
@@ -556,4 +556,34 @@ func copyHeld(in map[string]bool) map[string]bool {
 		}
 	}
 	return out
+}
+
+// retryHoldIDsLocked 在显式 retry 时把当前轮的 Stopped 半截回复加入 HoldIDs（挡在上下文外）。
+// 掉线 / 网关断开 / 用户取消都会给这一轮留下一条 Stopped 的半截回复：重试时把它挡在外面，
+// 已完成的步骤照旧带上，模型从最后一个完整步骤接着往下走，而不是把整轮从头重跑（工具白跑一遍、
+// 上下文翻倍、工作区却不回滚）。只扫最后一轮（遇到当前轮起点的 user 条目即停），并且不切掉中间
+// 已完成的步骤；同时用 HoldIDs 而非 HistoryBeforeOrder，使可热复用的 TargetResume 同样合法。
+func (c *Session) retryHoldIDsLocked(a *activeAttempt) map[string]bool {
+	held := copyHeld(c.held)
+	if a == nil || !a.request.Retry {
+		return held
+	}
+	snap := c.ledger.Snapshot()
+	for i := len(snap) - 1; i >= 0; i-- {
+		e := snap[i]
+		if e.Tombstone {
+			continue
+		}
+		if e.Role == "user" {
+			break // 到了这一轮的起点
+		}
+		if !e.Stopped {
+			continue
+		}
+		if held == nil {
+			held = map[string]bool{}
+		}
+		held[e.ID] = true
+	}
+	return held
 }

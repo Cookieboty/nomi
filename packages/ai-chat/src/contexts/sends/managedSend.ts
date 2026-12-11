@@ -123,6 +123,8 @@ export interface ManagedSendParams {
   customAgentVars?: Record<string, string>;
   modelOverride?: CustomAgentModelOverride;
   baseMessagesOverride?: ChatMessage[];
+  /** 显式重试同一轮（复用原来的用户条目，不新增、不改写） */
+  retry?: { messageId: string; turnId: string };
   stateRef: MutableRefObject<AiChatState>;
   dispatch: Dispatch<AiChatAction>;
   inflight: MutableRefObject<Map<string, InflightTurn>>;
@@ -147,6 +149,7 @@ export async function runManagedSend({
   customAgentVars,
   modelOverride,
   baseMessagesOverride,
+  retry,
   stateRef,
   dispatch,
   inflight,
@@ -155,7 +158,8 @@ export async function runManagedSend({
   if (typeof client.sendManagedConversation !== 'function')
     throw new Error(t('ui.chat-settings.managed-ingress'));
 
-  const messageId = createManagedMessageId();
+  // 重试复用原来那条用户条目的 id：内核不会新增一条用户消息，而是接着这一轮往下跑
+  const messageId = retry?.messageId ?? createManagedMessageId();
   const turnKey = convoKey(turn.convoId);
   const optimisticImages = images
     ?.filter((i) => typeof i.thumb === 'string' && i.thumb.length > 0)
@@ -226,6 +230,7 @@ export async function runManagedSend({
       ...(customAgentId ? { customAgentId, customAgentVars } : {}),
       ...(modelOverride ? { modelOverride } : {}),
       ...(encodedImages?.length ? { images: encodedImages } : {}),
+      ...(retry ? { retry } : {}),
       onWindowMeta: (meta) => {
         windowHasEarlier = meta.hasEarlier;
       },
@@ -545,7 +550,13 @@ export function useManagedResend({
   inflight,
 }: Pick<SendsOptions, 'stateRef' | 'dispatch' | 'activeStream' | 'inflight'>) {
   return useCallback(
-    async (userMessageId: string, content: string) => {
+    /**
+     * resume = 这一轮是因为掉线 / 网关断开没跑完，用户只是点重试（内容没改）：
+     * 不 rewind、不丢已完成的步骤，直接用同一个用户条目重启这一轮 ——
+     * 内核把半截的回复挡在上下文外，从最后一个完整步骤接着往下跑。
+     * 编辑后重发（内容改过）走原来的 rewind + 重发。
+     */
+    async (userMessageId: string, content: string, options?: { resume?: boolean }) => {
       const s = stateRef.current;
       const client = s.ipcClient;
       const turn = openTurn(client);
@@ -574,21 +585,21 @@ export function useManagedResend({
         });
         owned = true;
         dispatch({ type: 'SET_STREAMING', payload: true, convoId: turn.convoId });
+        const resume = options?.resume === true;
         let rewoundHasEarlier = false;
-        const rewound = await client.rewindManagedConversation(
-          turn.convoId,
-          userMessageId,
-          (meta) => {
+        let rewound: ChatMessage[] | undefined;
+        if (!resume) {
+          rewound = await client.rewindManagedConversation(turn.convoId, userMessageId, (meta) => {
             rewoundHasEarlier = meta.hasEarlier;
-          },
-        );
-        if (turn.isActive()) {
-          dispatch({
-            type: 'SET_MESSAGES',
-            payload: rewound,
-            convoId: turn.convoId,
-            hasEarlier: rewoundHasEarlier,
           });
+          if (turn.isActive()) {
+            dispatch({
+              type: 'SET_MESSAGES',
+              payload: rewound,
+              convoId: turn.convoId,
+              hasEarlier: rewoundHasEarlier,
+            });
+          }
         }
         if (controller.signal.aborted) {
           outcome = 'stopped';
@@ -601,7 +612,10 @@ export function useManagedResend({
           turn: { ...turn, convoId: turn.convoId },
           reqId,
           content,
-          baseMessagesOverride: rewound,
+          ...(resume ? {} : { baseMessagesOverride: rewound }),
+          ...(resume
+            ? { retry: { messageId: userMessageId, turnId: `turn_${userMessageId}` } }
+            : {}),
           stateRef,
           dispatch,
           inflight,
