@@ -50,6 +50,8 @@ const (
 	previewsFile = "previews.json"
 	migratedFile = "migrated.json"
 	messagesDir  = "messages"
+	// deletedDir：删除围栏目录（每个被永久删除的会话留一个 <id>.json）
+	deletedDir   = "deleted"
 	importSuffix = ".import"
 	// 一行消息的上限（含图片缩略图的消息也远小于它）；超过的行读的时候跳过
 	maxLineBytes = 32 << 20
@@ -133,6 +135,8 @@ type Store struct {
 
 	mu                 sync.Mutex
 	loaded             bool
+	// locked：本次 load 是否在写锁里（只有写锁里才允许顺手修索引、落盘）
+	locked             bool
 	doc                indexDoc
 	pos                map[string]int // id → doc.Conversations 下标
 	previews           map[string]string
@@ -224,7 +228,79 @@ func (s *Store) load() error {
 	}
 	s.doc.Conversations = kept
 	s.loaded = true
+	// 有写锁就以围栏为准修一遍索引（见 healLocked），修了才落盘。
+	// 读接口也走同一把锁，所以启动后第一次 state 就会把索引校正过来。
+	if s.locked && s.healLocked() {
+		if err := s.writePreviews(); err != nil {
+			return err
+		}
+		if err := s.writeIndex(); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// healLocked 以围栏为准修索引（只在持写锁时调用，返回是否有改动）：
+// 有删除围栏的 id 一律从索引里去掉 —— 旧快照 / 另一个 Store 实例 / 旧写入者把行写回来的，
+// 下次加载再被去掉，永久删除的会话不会在重启后复活。
+// 反过来不会“收养”没进索引的消息文件：没进索引就是不存在（见 TestIndexConsistency），
+// 删除是先改索引再删消息文件，孤儿文件可能正是删除没跑完的残留，捧回来等于把删掉的会话变回去。
+func (s *Store) healLocked() bool {
+	fences := map[string]bool{}
+	if ents, err := os.ReadDir(filepath.Join(s.dir, deletedDir)); err == nil {
+		for _, de := range ents {
+			id := strings.TrimSuffix(de.Name(), ".json")
+			if de.IsDir() || !ValidID(id) {
+				continue
+			}
+			fences[id] = true
+		}
+	} else if !os.IsNotExist(err) {
+		return false // 围栏目录读不出来：这轮不修，别拿不准的判断去删索引行
+	}
+	changed := false
+	kept := make([]entry, 0, len(s.doc.Conversations))
+	pos := map[string]int{}
+	for _, e := range s.doc.Conversations {
+		id := metaID(e.Meta)
+		if fences[id] {
+			changed = true
+			log.Printf("[convstore] dropping fenced conversation %s from index", id)
+			delete(s.previews, id)
+			continue
+		}
+		if _, dup := pos[id]; dup {
+			changed = true
+			continue
+		}
+		pos[id] = len(kept)
+		kept = append(kept, e)
+	}
+	s.doc.Conversations, s.pos = kept, pos
+	if s.doc.Current != "" && fences[s.doc.Current] {
+		s.doc.Current = ""
+		changed = true
+	}
+	if s.doc.LastNomi != "" && fences[s.doc.LastNomi] {
+		s.doc.LastNomi = ""
+		changed = true
+	}
+	if changed {
+		log.Printf("[convstore] index healed against %d deletion fence(s)", len(fences))
+	}
+	return changed
+}
+
+// Heal 启动时调一次：持写锁把索引按围栏校正一遍（详见 healLocked），
+// 不依赖“启动后有写入/读索引”才修，删掉的会话重启后不会再回到列表里。
+func (s *Store) Heal() error {
+	done, err := s.lockStore()
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.load()
 }
 
 // setAside 把坏文件挪开（不覆盖之前挪开的）

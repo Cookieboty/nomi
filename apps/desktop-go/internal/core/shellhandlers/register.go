@@ -84,6 +84,9 @@ func Install(d Deps) *Bundle {
 
 	InstallMigration(r, d.UserData)
 	b.Conversations = convstore.New(d.UserData)
+	if err := b.Conversations.Heal(); err != nil {
+		log.Printf("[conversations] index heal pending: %v", err)
+	}
 	if err := resumeConversationDeletes(b.Conversations); err != nil {
 		log.Printf("[conversations] cleanup pending: %v", err)
 	}

@@ -149,8 +149,16 @@ export class ConversationMessageSync {
         this.host.queue.queueRefresh(ids);
         return;
       }
+      // 写进去的条数：取快照这一个来回里又写进一条（新建会话 / 改元信息），快照就比它旧了
+      const applied = this.host.queue.writeCount();
       const s = await this.host.kernel.state();
-      if (this.host.isDisposed() || this.host.queue.hasPendingWrites()) {
+      if (
+        this.host.isDisposed() ||
+        this.host.queue.hasPendingWrites() ||
+        this.host.queue.writeCount() !== applied
+      ) {
+        // 自己还有没写进去的 / 快照期间又有写入落地：套用会把刚建的会话从索引里抹掉、把已删的捧回来。
+        // 留给队列空闲后那一次重新取索引（queueRefresh 在 drain 末尾触发），不在这里空转。
         if (!this.host.isDisposed()) this.host.queue.queueRefresh(ids);
         return;
       }

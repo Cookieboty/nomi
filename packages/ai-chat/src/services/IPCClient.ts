@@ -683,8 +683,8 @@ export class SdkIPCClient implements IPCClient {
     return this.store.fork(id, opts);
   }
 
-  async deleteConversation(id: string): Promise<void> {
-    this.store.delete(id);
+  async deleteConversation(id: string): Promise<boolean> {
+    return this.store.delete(id);
   }
 
   conversationStore() {
