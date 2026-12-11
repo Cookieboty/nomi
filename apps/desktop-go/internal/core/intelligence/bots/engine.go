@@ -12,15 +12,18 @@ import (
 )
 
 type EngineDeps struct {
-	Store      *Store
-	LLM        LLMRunner
-	Agent      AgentRunner
-	Connector  ConnectorRunner
-	Blackboard BlackboardRunner
-	EventBus   EventEmitter
-	Hook       HookRunner
-	Emit       func(event string, payload any)
-	Now        func() int64
+	Store              *Store
+	LLM                LLMRunner
+	Agent              AgentRunner
+	Connector          ConnectorRunner
+	Blackboard         BlackboardRunner
+	EventBus           EventEmitter
+	Hook               HookRunner
+	IsMCPToolReadOnly  func(action string) bool
+	ResolveProjectRoot func(projectID string) string
+	Emit               func(event string, payload any)
+	Now                func() int64
+	Location           *time.Location
 }
 
 // Engine executes BotRun DAGs with per-step SQLite checkpoints, parallel branches,
@@ -29,16 +32,19 @@ type Engine struct {
 	d          EngineDeps
 	dMu        sync.RWMutex
 	cancelMu   sync.Mutex
-	runCancels map[string]context.CancelFunc
+	runCancels map[string]context.CancelCauseFunc
 }
 
 func NewEngine(d EngineDeps) *Engine {
 	if d.Now == nil {
 		d.Now = func() int64 { return time.Now().UnixMilli() }
 	}
+	if d.Location == nil {
+		d.Location = time.Local
+	}
 	return &Engine{
 		d:          d,
-		runCancels: map[string]context.CancelFunc{},
+		runCancels: map[string]context.CancelCauseFunc{},
 	}
 }
 
@@ -57,16 +63,28 @@ func (e *Engine) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {
 	e.dMu.Unlock()
 }
 
+// SetActionHelpers binds MCP read-only metadata lookup and host project root resolution.
+func (e *Engine) SetActionHelpers(isMCPReadOnly func(action string) bool, resolveProjRoot func(projectID string) string) {
+	e.dMu.Lock()
+	if isMCPReadOnly != nil {
+		e.d.IsMCPToolReadOnly = isMCPReadOnly
+	}
+	if resolveProjRoot != nil {
+		e.d.ResolveProjectRoot = resolveProjRoot
+	}
+	e.dMu.Unlock()
+}
+
 func (e *Engine) snapshotDeps() EngineDeps {
 	e.dMu.RLock()
 	defer e.dMu.RUnlock()
 	return e.d
 }
 
-func (e *Engine) registerCancel(runID string, fn context.CancelFunc) {
+func (e *Engine) registerCancel(runID string, fn context.CancelCauseFunc) {
 	e.cancelMu.Lock()
 	if e.runCancels == nil {
-		e.runCancels = map[string]context.CancelFunc{}
+		e.runCancels = map[string]context.CancelCauseFunc{}
 	}
 	e.runCancels[runID] = fn
 	e.cancelMu.Unlock()
@@ -84,7 +102,7 @@ func (e *Engine) CancelRun(runID string) {
 	fn := e.runCancels[runID]
 	e.cancelMu.Unlock()
 	if fn != nil {
-		fn()
+		fn(context.Canceled)
 	}
 }
 
@@ -100,6 +118,11 @@ func (e *Engine) Execute(ctx context.Context, bot BotSpec, run BotRun) (BotRun, 
 }
 
 func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (BotRun, error) {
+	if run.PlaybookSnapshot != nil {
+		bot.Playbook = run.PlaybookSnapshot.Playbook
+		bot.Capabilities = run.PlaybookSnapshot.Capabilities
+		bot.Budget = run.PlaybookSnapshot.Budget
+	}
 	bot.NormalizeDefaults()
 	val := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
 	if !val.Valid {
@@ -107,16 +130,22 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		if len(val.Issues) > 0 {
 			msg = val.Issues[0].Message
 		}
-		return e.failRun(run, errors.New(msg))
+		return e.failRun(run, fmt.Errorf("%w: %s", ErrValidation, msg))
 	}
 
-	runCtx, cancelRun := context.WithCancel(ctx)
+	runCtx, cancelRun := context.WithCancelCause(ctx)
 	e.registerCancel(run.ID, cancelRun)
 	defer func() {
-		cancelRun()
+		cancelRun(nil)
 		e.unregisterCancel(run.ID)
 	}()
+	isShutdown := func() bool {
+		return errors.Is(context.Cause(runCtx), ErrShutdown) || errors.Is(context.Cause(ctx), ErrShutdown)
+	}
 	if runCtx.Err() != nil {
+		if isShutdown() {
+			return run, ErrShutdown
+		}
 		if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
 			return cur, context.Canceled
 		}
@@ -127,7 +156,12 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	}
 
 	now := e.d.Now()
-	dayStart := now - (now % 86_400_000)
+	loc := e.d.Location
+	if loc == nil {
+		loc = time.Local
+	}
+	lt := time.UnixMilli(now).In(loc)
+	dayStart := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, loc).UnixMilli()
 	dailyUsage, _ := e.d.Store.DailyUsageExcluding(bot.ID, run.ID, dayStart)
 	if err := CheckBudget(&run, bot.Budget, 0, dailyUsage); err != nil {
 		return e.failRun(run, err)
@@ -135,11 +169,13 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 	run.Status = RunRunning
 	run.TriggerPayload = normalizeJSONValue(run.TriggerPayload)
-	_ = e.d.Store.UpdateRun(run)
+	if uerr := e.d.Store.UpdateRun(run); errors.Is(uerr, ErrLeaseLost) {
+		return run, ErrLeaseLost
+	}
 	if cur, cerr := e.d.Store.GetRun(run.ID); cerr == nil && cur.Status == RunCancelled {
 		return cur, context.Canceled
 	}
-	e.emit("bots.runUpdated", run)
+	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 
 	// Load existing checkpoints for crash recovery / step replay.
 	existingCPs, err := e.d.Store.ListCheckpoints(run.ID)
@@ -225,12 +261,18 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 	for {
 		if runCtx.Err() != nil {
+			if isShutdown() {
+				return run, ErrShutdown
+			}
+			if errors.Is(context.Cause(runCtx), ErrLeaseLost) {
+				return run, ErrLeaseLost
+			}
 			run.Status = RunCancelled
 			fin := e.d.Now()
 			run.FinishedAt = &fin
 			run.Error = runCtx.Err().Error()
 			_ = e.d.Store.UpdateRun(run)
-			e.emit("bots.runUpdated", run)
+			e.emit("bots.runUpdated", run.ToUpdatedEvent())
 			return run, runCtx.Err()
 		}
 
@@ -386,13 +428,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				}
 				depsSnap := e.snapshotDeps()
 				execRes, err := executeNode(stepCtx, NodeExecutorDeps{
-					Store:      depsSnap.Store,
-					LLM:        depsSnap.LLM,
-					Agent:      depsSnap.Agent,
-					Connector:  depsSnap.Connector,
-					Blackboard: depsSnap.Blackboard,
-					EventBus:   depsSnap.EventBus,
-					Hook:       depsSnap.Hook,
+					Store:              depsSnap.Store,
+					LLM:                depsSnap.LLM,
+					Agent:              depsSnap.Agent,
+					Connector:          depsSnap.Connector,
+					Blackboard:         depsSnap.Blackboard,
+					EventBus:           depsSnap.EventBus,
+					Hook:               depsSnap.Hook,
+					IsMCPToolReadOnly:  depsSnap.IsMCPToolReadOnly,
+					ResolveProjectRoot: depsSnap.ResolveProjectRoot,
 				}, NodeExecContext{
 					Bot:              bot,
 					Run:              &runSnap,
@@ -406,6 +450,12 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 				fin := e.d.Now()
 				if err != nil {
+					if isShutdown() {
+						mu.Lock()
+						delete(inFlight, node.ID)
+						mu.Unlock()
+						return
+					}
 					var pauseErr *PauseForHITL
 					if errors.As(err, &pauseErr) {
 						_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
@@ -477,8 +527,11 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					TokensUsed:    execRes.Usage.TotalTokens,
 				})
 				if cur, cerr := e.d.Store.GetRun(run.ID); runCtx.Err() == nil && (cerr != nil || cur.Status != RunCancelled) {
-					_ = e.d.Store.UpdateRun(updatedRunSnap)
-					e.emit("bots.runUpdated", updatedRunSnap)
+					if uerr := e.d.Store.UpdateRun(updatedRunSnap); errors.Is(uerr, ErrLeaseLost) {
+						cancelRun(ErrLeaseLost)
+						return
+					}
+					e.emit("bots.runUpdated", updatedRunSnap.ToUpdatedEvent())
 				}
 
 				if budgetErr != nil {
@@ -494,12 +547,18 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	}
 
 	if runCtx.Err() != nil {
+		if isShutdown() {
+			return run, ErrShutdown
+		}
+		if errors.Is(context.Cause(runCtx), ErrLeaseLost) {
+			return run, ErrLeaseLost
+		}
 		run.Status = RunCancelled
 		fin := e.d.Now()
 		run.FinishedAt = &fin
 		run.Error = runCtx.Err().Error()
 		_ = e.d.Store.UpdateRun(run)
-		e.emit("bots.runUpdated", run)
+		e.emit("bots.runUpdated", run.ToUpdatedEvent())
 		return run, runCtx.Err()
 	}
 
@@ -537,8 +596,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		}
 		run.Status = RunWaitingApproval
 		_ = e.d.Store.UpdateRun(run)
-		e.emit("bots.inboxChanged", created)
-		e.emit("bots.runUpdated", run)
+		e.emit("bots.inboxChanged", map[string]any{
+			"id":           created.ID,
+			"botId":        created.BotID,
+			"runId":        created.RunID,
+			"nodeId":       created.NodeID,
+			"status":       created.Status,
+			"targetAction": created.TargetAction,
+		})
+		e.emit("bots.runUpdated", run.ToUpdatedEvent())
 		return run, nil
 	}
 
@@ -549,7 +615,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 	run.Status = RunCompleted
 	run.FinishedAt = &fin
 	_ = e.d.Store.UpdateRun(run)
-	e.emit("bots.runUpdated", run)
+	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, nil
 }
 
@@ -562,7 +628,7 @@ func (e *Engine) failRun(run BotRun, err error) (BotRun, error) {
 	run.FinishedAt = &fin
 	run.Error = err.Error()
 	_ = e.d.Store.UpdateRun(run)
-	e.emit("bots.runUpdated", run)
+	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, err
 }
 
@@ -600,7 +666,14 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 	if err != nil {
 		return BotSpec{}, BotRun{}, false, nil, err
 	}
-	e.emit("bots.inboxChanged", updated)
+	e.emit("bots.inboxChanged", map[string]any{
+		"id":           updated.ID,
+		"botId":        updated.BotID,
+		"runId":        updated.RunID,
+		"nodeId":       updated.NodeID,
+		"status":       updated.Status,
+		"targetAction": updated.TargetAction,
+	})
 
 	bot, err = e.d.Store.GetBot(item.BotID)
 	if err != nil {
@@ -620,13 +693,13 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 		run.FinishedAt = &fin
 		run.Error = "aborted by user"
 		_ = e.d.Store.UpdateRun(run)
-		e.emit("bots.runUpdated", run)
+		e.emit("bots.runUpdated", run.ToUpdatedEvent())
 		return bot, run, true, nil, nil
 	}
 
 	run.Status = RunRunning
 	_ = e.d.Store.UpdateRun(run)
-	e.emit("bots.runUpdated", run)
+	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil
 }
 
@@ -650,20 +723,30 @@ func (e *Engine) ReplayFromStepPrepare(runID, fromNodeID string) (BotSpec, BotRu
 		return BotSpec{}, BotRun{}, err
 	}
 	if !bot.Enabled {
-		return BotSpec{}, BotRun{}, fmt.Errorf("bot %s is disabled", bot.ID)
+		return BotSpec{}, BotRun{}, fmt.Errorf("%w: bot %s is disabled", ErrDisabled, bot.ID)
+	}
+	effectivePlaybook := bot.Playbook
+	snap := &PlaybookSnapshot{
+		Playbook:     bot.Playbook,
+		Capabilities: bot.Capabilities,
+		Budget:       bot.Budget,
+	}
+	if origRun.PlaybookSnapshot != nil {
+		effectivePlaybook = origRun.PlaybookSnapshot.Playbook
+		snap = origRun.PlaybookSnapshot
 	}
 
-	adj := make(map[string][]string, len(bot.Playbook.Nodes))
+	adj := make(map[string][]string, len(effectivePlaybook.Nodes))
 	nodeExists := false
-	for _, n := range bot.Playbook.Nodes {
+	for _, n := range effectivePlaybook.Nodes {
 		if n.ID == fromNodeID {
 			nodeExists = true
 		}
 	}
 	if !nodeExists {
-		return BotSpec{}, BotRun{}, fmt.Errorf("node %q not found in playbook", fromNodeID)
+		return BotSpec{}, BotRun{}, fmt.Errorf("%w: node %q not found in playbook", ErrValidation, fromNodeID)
 	}
-	for _, ed := range bot.Playbook.Edges {
+	for _, ed := range effectivePlaybook.Edges {
 		adj[ed.Source] = append(adj[ed.Source], ed.Target)
 	}
 
@@ -690,6 +773,7 @@ func (e *Engine) ReplayFromStepPrepare(runID, fromNodeID string) (BotSpec, BotRu
 		CorrelationID:       nonEmpty(origRun.CorrelationID, origRun.ID),
 		HopCount:            origRun.HopCount,
 		TaintedFromExternal: origRun.TaintedFromExternal,
+		PlaybookSnapshot:    snap,
 	})
 	if err != nil {
 		return BotSpec{}, BotRun{}, err

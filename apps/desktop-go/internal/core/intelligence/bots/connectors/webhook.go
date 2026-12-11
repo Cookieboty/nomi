@@ -45,6 +45,7 @@ type rateBucket struct {
 type WebhookServer struct {
 	store   *Store
 	onEvent func(bots.TriggerEvent)
+	deliver func(bots.TriggerEvent) error
 	now     func() int64
 
 	mu         sync.Mutex
@@ -113,6 +114,12 @@ func (w *WebhookServer) Stop() {
 		defer cancel()
 		_ = srv.Shutdown(ctx)
 	}
+}
+
+func (w *WebhookServer) SetDeliverTrigger(fn func(bots.TriggerEvent) error) {
+	w.mu.Lock()
+	w.deliver = fn
+	w.mu.Unlock()
 }
 
 func (w *WebhookServer) SetTunnelBaseURL(base string) {
@@ -293,8 +300,7 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mandatory timestamp window verification when timestamp headers are present.
-	tsRaw := firstHeader(r.Header, "X-Timestamp", "X-Signature-Timestamp")
+	tsRaw := firstHeader(r.Header, "X-Timestamp", "X-Webhook-Timestamp", "X-Signature-Timestamp")
 	if tsRaw != "" {
 		tsMs, ok := parseTimestampMs(tsRaw)
 		skew := w.now() - tsMs
@@ -309,13 +315,27 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 
 	// Mandatory authentication check BEFORE rate limiting so unauthenticated spam
 	// cannot exhaust route rate limits for legitimate callers.
-	authMode := strSetting(cfg.Settings, "authMode")
-	if authMode == "" {
-		authMode = "hmac_sha256"
-	}
-	if secret == "" || !verifyInboundAuth(authMode, secret, r.Header, tsRaw, body) {
-		http.Error(rw, ErrUnauthorized.Error(), http.StatusUnauthorized)
-		return
+	var nonce string
+	if cfg.Provider == ProviderGitHub {
+		nonce = strings.TrimSpace(r.Header.Get("X-GitHub-Delivery"))
+		if secret == "" || nonce == "" || !verifyGitHubWebhookHMAC(secret, r.Header, body) {
+			http.Error(rw, ErrUnauthorized.Error(), http.StatusUnauthorized)
+			return
+		}
+	} else {
+		nonce = firstHeader(r.Header, "X-Webhook-Id", "X-Delivery-Id", "X-Idempotency-Key")
+		if nonce == "" || tsRaw == "" {
+			http.Error(rw, ErrUnauthorized.Error(), http.StatusUnauthorized)
+			return
+		}
+		authMode := strSetting(cfg.Settings, "authMode")
+		if authMode == "" {
+			authMode = "hmac_sha256"
+		}
+		if secret == "" || !verifyGenericWebhookAuth(authMode, secret, r.Header, nonce, tsRaw, body) {
+			http.Error(rw, ErrUnauthorized.Error(), http.StatusUnauthorized)
+			return
+		}
 	}
 
 	if !w.allowRate(routeID, intSetting(cfg.Settings, "ratePerMinute", DefaultRatePerMinute)) {
@@ -323,23 +343,10 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mandatory delivery / nonce replay check; when a webhook omits an explicit delivery header,
-	// derive a fallback content+signature fingerprint so captured requests cannot be replayed.
-	nonce := firstHeader(r.Header, "X-GitHub-Delivery", "X-Webhook-Id", "X-Delivery-Id", "X-Idempotency-Key")
-	replayKey := nonce
-	if replayKey == "" {
-		sum := sha256.New()
-		_, _ = sum.Write([]byte(routeID))
-		_, _ = sum.Write([]byte{':'})
-		_, _ = sum.Write([]byte(firstHeader(r.Header, "X-Hub-Signature-256", "X-Signature-256", "Authorization")))
-		_, _ = sum.Write([]byte{':'})
-		_, _ = sum.Write(body)
-		replayKey = "auto:" + hex.EncodeToString(sum.Sum(nil))
-	}
-	if err := w.store.CheckAndRecordNonce(routeID, replayKey, DefaultNonceTTLMs); err != nil {
-		status := http.StatusConflict
-		if !errors.Is(err, ErrReplayDetected) {
-			status = http.StatusInternalServerError
+	if err := w.store.CheckAndRecordNonce(routeID, nonce, DefaultNonceTTLMs); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, ErrReplayDetected) {
+			status = http.StatusConflict
 		}
 		http.Error(rw, err.Error(), status)
 		return
@@ -363,20 +370,26 @@ func (w *WebhookServer) handleHook(rw http.ResponseWriter, r *http.Request) {
 		triggerKind = "github"
 	}
 
-	if targetBot := strSetting(cfg.Settings, "targetBotId"); targetBot != "" && w.onEvent != nil {
-		w.onEvent(bots.TriggerEvent{
-			BotID:               targetBot,
-			TriggerKind:         triggerKind,
-			Payload:             payload,
-			TaintedFromExternal: true,
-		})
-	} else if w.onEvent != nil {
-		// Broadcast trigger with empty BotID so manager routes by connectorId.
-		w.onEvent(bots.TriggerEvent{
-			TriggerKind:         triggerKind,
-			Payload:             payload,
-			TaintedFromExternal: true,
-		})
+	ev := bots.TriggerEvent{
+		BotID:               strSetting(cfg.Settings, "targetBotId"),
+		TriggerKind:         triggerKind,
+		Payload:             payload,
+		TaintedFromExternal: true,
+	}
+
+	w.mu.Lock()
+	deliver := w.deliver
+	onEvent := w.onEvent
+	w.mu.Unlock()
+
+	if deliver != nil {
+		if derr := deliver(ev); derr != nil {
+			_ = w.store.DeleteNonce(routeID, nonce)
+			http.Error(rw, "failed to enqueue trigger", http.StatusInternalServerError)
+			return
+		}
+	} else if onEvent != nil {
+		onEvent(ev)
 	}
 
 	rw.Header().Set("Content-Type", "application/json")
@@ -404,7 +417,24 @@ func parseTimestampMs(raw string) (int64, bool) {
 	return n, true
 }
 
-func verifyInboundAuth(mode, secret string, h http.Header, tsRaw string, body []byte) bool {
+func verifyGitHubWebhookHMAC(secret string, h http.Header, body []byte) bool {
+	sig := strings.TrimSpace(h.Get("X-Hub-Signature-256"))
+	if sig == "" || !strings.HasPrefix(sig, "sha256=") {
+		return false
+	}
+	got, err := hex.DecodeString(strings.TrimPrefix(sig, "sha256="))
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(body)
+	return hmac.Equal(got, mac.Sum(nil))
+}
+
+func verifyGenericWebhookAuth(mode, secret string, h http.Header, id, tsRaw string, body []byte) bool {
+	if id == "" || tsRaw == "" {
+		return false
+	}
 	if mode == "bearer" {
 		auth := strings.TrimSpace(h.Get("Authorization"))
 		token := strings.TrimPrefix(auth, "Bearer ")
@@ -414,7 +444,7 @@ func verifyInboundAuth(mode, secret string, h http.Header, tsRaw string, body []
 		return subtle.ConstantTimeCompare([]byte(token), []byte(secret)) == 1
 	}
 
-	sig := firstHeader(h, "X-Hub-Signature-256", "X-Signature-256")
+	sig := firstHeader(h, "X-Signature-256", "X-Hub-Signature-256")
 	if sig == "" {
 		return false
 	}
@@ -424,19 +454,12 @@ func verifyInboundAuth(mode, secret string, h http.Header, tsRaw string, body []
 		return false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
-	if tsRaw != "" {
-		// Accept either signed timestamp format ("<ts>.<body>") or GitHub-compatible raw body signature.
-		_, _ = mac.Write([]byte(tsRaw))
-		_, _ = mac.Write([]byte{'.'})
-		_, _ = mac.Write(body)
-		if hmac.Equal(got, mac.Sum(nil)) {
-			return true
-		}
-		mac.Reset()
-	}
+	_, _ = mac.Write([]byte(id))
+	_, _ = mac.Write([]byte{'.'})
+	_, _ = mac.Write([]byte(tsRaw))
+	_, _ = mac.Write([]byte{'.'})
 	_, _ = mac.Write(body)
-	expected := mac.Sum(nil)
-	return hmac.Equal(got, expected)
+	return hmac.Equal(got, mac.Sum(nil))
 }
 
 // GenerateWebhookSecret returns a 32-byte cryptographically random hex secret.

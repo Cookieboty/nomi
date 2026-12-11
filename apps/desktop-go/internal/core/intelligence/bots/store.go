@@ -17,13 +17,18 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("bot entity not found")
+	ErrNotFound    = errors.New("bot entity not found")
+	ErrLeaseLost   = errors.New("bot run lease lost")
+	ErrValidation  = errors.New("bot validation failed")
+	ErrDisabled    = errors.New("bot is disabled")
+	ErrCircuitOpen = errors.New("bot circuit breaker open")
+	ErrShutdown    = errors.New("scheduler shutdown")
 )
 
 var memStoreSeq atomic.Uint64
 
 // Store persists Bot definitions, durable runs, checkpoints, entity ledgers,
-// HITL inbox items, and dead-letter queue snapshots in SQLite WAL.
+// HITL inbox items, trigger inbox/state, and dead-letter queue snapshots in SQLite WAL.
 type Store struct {
 	mu     sync.RWMutex
 	db     *sql.DB
@@ -67,6 +72,32 @@ func NewStore(dbFile string, nowFn func() int64) (*Store, error) {
 	return &Store{db: db, file: dbFile, now: nowFn}, nil
 }
 
+func ensureColumn(db *sql.DB, table, column, defExpr string) error {
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull int
+		var dflt sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, table, column, defExpr))
+	return err
+}
+
 func initStoreSchema(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS meta (
@@ -101,6 +132,9 @@ func initStoreSchema(db *sql.DB) error {
 			hop_count INTEGER NOT NULL DEFAULT 0,
 			tainted_from_external INTEGER NOT NULL DEFAULT 0,
 			usage_json TEXT NOT NULL,
+			playbook_snapshot_json TEXT NOT NULL DEFAULT '',
+			lease_owner TEXT NOT NULL DEFAULT '',
+			lease_expires INTEGER NOT NULL DEFAULT 0,
 			started_at INTEGER NOT NULL,
 			finished_at INTEGER,
 			error TEXT NOT NULL DEFAULT ''
@@ -167,26 +201,60 @@ func initStoreSchema(db *sql.DB) error {
 			hop_count INTEGER NOT NULL DEFAULT 0,
 			trigger_payload_json TEXT NOT NULL DEFAULT 'null',
 			checkpoint_snapshot_json TEXT NOT NULL DEFAULT '[]',
+			affected_entity_keys_json TEXT NOT NULL DEFAULT '[]',
 			ledger_snapshot_json TEXT NOT NULL DEFAULT '[]',
 			retry_count INTEGER NOT NULL DEFAULT 0,
 			status TEXT NOT NULL,
 			created_at INTEGER NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_dlq_bot_status ON bot_dlq(bot_id, status)`,
+		`CREATE TABLE IF NOT EXISTS bot_trigger_inbox (
+			id TEXT PRIMARY KEY,
+			connector_id TEXT NOT NULL DEFAULT '',
+			trigger_kind TEXT NOT NULL,
+			target_bot_id TEXT NOT NULL DEFAULT '',
+			dedupe_key TEXT NOT NULL UNIQUE,
+			payload_json TEXT NOT NULL DEFAULT 'null',
+			causation_id TEXT NOT NULL DEFAULT '',
+			correlation_id TEXT NOT NULL DEFAULT '',
+			hop_count INTEGER NOT NULL DEFAULT 0,
+			tainted_from_external INTEGER NOT NULL DEFAULT 0,
+			status TEXT NOT NULL DEFAULT 'pending',
+			created_at INTEGER NOT NULL,
+			consumed_at INTEGER
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_bot_trigger_inbox_status ON bot_trigger_inbox(status, created_at ASC)`,
+		`CREATE TABLE IF NOT EXISTS bot_trigger_state (
+			key TEXT PRIMARY KEY,
+			last_fire_at INTEGER NOT NULL DEFAULT 0,
+			buffer_json TEXT NOT NULL DEFAULT '',
+			updated_at INTEGER NOT NULL
+		)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("init bots schema: %w", err)
 		}
 	}
-	for _, mig := range []string{
-		`ALTER TABLE bot_dlq ADD COLUMN trigger_kind TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE bot_dlq ADD COLUMN tainted_from_external INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE bot_dlq ADD COLUMN causation_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE bot_dlq ADD COLUMN correlation_id TEXT NOT NULL DEFAULT ''`,
-		`ALTER TABLE bot_dlq ADD COLUMN hop_count INTEGER NOT NULL DEFAULT 0`,
-	} {
-		_, _ = db.Exec(mig)
+	colMigrations := []struct {
+		table string
+		col   string
+		def   string
+	}{
+		{"bot_dlq", "trigger_kind", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_dlq", "tainted_from_external", "INTEGER NOT NULL DEFAULT 0"},
+		{"bot_dlq", "causation_id", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_dlq", "correlation_id", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_dlq", "hop_count", "INTEGER NOT NULL DEFAULT 0"},
+		{"bot_dlq", "affected_entity_keys_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"bot_runs", "playbook_snapshot_json", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_runs", "lease_owner", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
+	}
+	for _, m := range colMigrations {
+		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {
+			return fmt.Errorf("migrate %s.%s: %w", m.table, m.col, err)
+		}
 	}
 	if _, err := db.Exec(`INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', ?)`, strconv.Itoa(SchemaVersion)); err != nil {
 		return err
@@ -370,263 +438,6 @@ func (s *Store) SetBotEnabled(id string, enabled bool) error {
 	return nil
 }
 
-// CreateRun persists a new BotRun record.
-func (s *Store) CreateRun(run BotRun) (BotRun, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if run.StartedAt == 0 {
-		run.StartedAt = s.now()
-	}
-	_, err := s.db.Exec(`
-		INSERT INTO bot_runs (
-			id, bot_id, status, trigger_kind, trigger_payload_json,
-			causation_id, correlation_id, hop_count, tainted_from_external,
-			usage_json, started_at, finished_at, error
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
-		run.ID, run.BotID, run.Status, run.TriggerKind, marshalJSON(run.TriggerPayload, "null"),
-		run.CausationID, run.CorrelationID, run.HopCount, boolToInt(run.TaintedFromExternal),
-		marshalJSON(run.Usage, "{}"), run.StartedAt, run.FinishedAt, run.Error,
-	)
-	return run, err
-}
-
-func (s *Store) UpdateRun(run BotRun) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec(`
-		UPDATE bot_runs SET
-			status = ?, trigger_payload_json = ?, hop_count = ?, tainted_from_external = ?,
-			usage_json = ?, finished_at = ?, error = ?
-		WHERE id = ? AND (status != 'cancelled' OR ? = 'cancelled')
-	`,
-		run.Status, marshalJSON(run.TriggerPayload, "null"), run.HopCount, boolToInt(run.TaintedFromExternal),
-		marshalJSON(run.Usage, "{}"), run.FinishedAt, run.Error, run.ID, run.Status,
-	)
-	return err
-}
-
-func scanRunRow(scan func(dest ...any) error) (BotRun, error) {
-	var r BotRun
-	var payloadJSON, usageJSON string
-	var tainted int
-	var finished sql.NullInt64
-	if err := scan(
-		&r.ID, &r.BotID, &r.Status, &r.TriggerKind, &payloadJSON,
-		&r.CausationID, &r.CorrelationID, &r.HopCount, &tainted,
-		&usageJSON, &r.StartedAt, &finished, &r.Error,
-	); err != nil {
-		return BotRun{}, err
-	}
-	r.TaintedFromExternal = tainted != 0
-	if payloadJSON != "" && payloadJSON != "null" {
-		_ = json.Unmarshal([]byte(payloadJSON), &r.TriggerPayload)
-	}
-	_ = json.Unmarshal([]byte(usageJSON), &r.Usage)
-	if finished.Valid {
-		v := finished.Int64
-		r.FinishedAt = &v
-	}
-	return r, nil
-}
-
-func (s *Store) GetRun(id string) (BotRun, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	row := s.db.QueryRow(`
-		SELECT id, bot_id, status, trigger_kind, trigger_payload_json,
-			causation_id, correlation_id, hop_count, tainted_from_external,
-			usage_json, started_at, finished_at, error
-		FROM bot_runs WHERE id = ?
-	`, id)
-	r, err := scanRunRow(row.Scan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return BotRun{}, ErrNotFound
-	}
-	return r, err
-}
-
-func (s *Store) ListRuns(botID string, limit int) ([]BotRun, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if limit <= 0 {
-		limit = 50
-	}
-	rows, err := s.db.Query(`
-		SELECT id, bot_id, status, trigger_kind, trigger_payload_json,
-			causation_id, correlation_id, hop_count, tainted_from_external,
-			usage_json, started_at, finished_at, error
-		FROM bot_runs
-		WHERE (? = '' OR bot_id = ?)
-		ORDER BY started_at DESC
-		LIMIT ?
-	`, botID, botID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]BotRun, 0)
-	for rows.Next() {
-		r, err := scanRunRow(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) ListRunsByStatus(status string) ([]BotRun, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`
-		SELECT id, bot_id, status, trigger_kind, trigger_payload_json,
-			causation_id, correlation_id, hop_count, tainted_from_external,
-			usage_json, started_at, finished_at, error
-		FROM bot_runs WHERE status = ? ORDER BY started_at ASC
-	`, status)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]BotRun, 0)
-	for rows.Next() {
-		r, err := scanRunRow(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) DailyUsage(botID string, sinceMs int64) (RunUsage, error) {
-	return s.DailyUsageExcluding(botID, "", sinceMs)
-}
-
-func (s *Store) DailyUsageExcluding(botID, excludeRunID string, sinceMs int64) (RunUsage, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT usage_json FROM bot_runs WHERE bot_id = ? AND id != ? AND started_at >= ?`, botID, excludeRunID, sinceMs)
-	if err != nil {
-		return RunUsage{}, err
-	}
-	defer rows.Close()
-	var total RunUsage
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return RunUsage{}, err
-		}
-		var u RunUsage
-		if json.Unmarshal([]byte(raw), &u) == nil {
-			total.InputTokens += u.InputTokens
-			total.OutputTokens += u.OutputTokens
-			total.TotalTokens += u.TotalTokens
-			total.CostUsd += u.CostUsd
-		}
-	}
-	return total, rows.Err()
-}
-
-func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cp.Attempt <= 0 {
-		cp.Attempt = 1
-	}
-	if cp.StartedAt == 0 {
-		cp.StartedAt = s.now()
-	}
-	_, err := s.db.Exec(`
-		INSERT INTO bot_step_checkpoints (
-			run_id, node_id, attempt, status, input_json, output_json,
-			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(run_id, node_id) DO UPDATE SET
-			attempt = excluded.attempt,
-			status = excluded.status,
-			input_json = excluded.input_json,
-			output_json = excluded.output_json,
-			selected_ports_json = excluded.selected_ports_json,
-			started_at = excluded.started_at,
-			finished_at = excluded.finished_at,
-			duration_ms = excluded.duration_ms,
-			tokens_used = excluded.tokens_used,
-			error = excluded.error
-	`,
-		cp.RunID, cp.NodeID, cp.Attempt, cp.Status,
-		marshalJSON(cp.Input, "null"),
-		marshalJSON(cp.Output, "null"),
-		marshalJSON(cp.SelectedPorts, "[]"),
-		cp.StartedAt, cp.FinishedAt, cp.DurationMs, cp.TokensUsed, cp.Error,
-	)
-	return err
-}
-
-func scanCheckpointRow(scan func(dest ...any) error) (StepCheckpoint, error) {
-	var cp StepCheckpoint
-	var inJSON, outJSON, portsJSON string
-	var finished sql.NullInt64
-	if err := scan(
-		&cp.RunID, &cp.NodeID, &cp.Attempt, &cp.Status,
-		&inJSON, &outJSON, &portsJSON,
-		&cp.StartedAt, &finished, &cp.DurationMs, &cp.TokensUsed, &cp.Error,
-	); err != nil {
-		return StepCheckpoint{}, err
-	}
-	if inJSON != "" && inJSON != "null" {
-		_ = json.Unmarshal([]byte(inJSON), &cp.Input)
-	}
-	if outJSON != "" && outJSON != "null" {
-		_ = json.Unmarshal([]byte(outJSON), &cp.Output)
-	}
-	_ = json.Unmarshal([]byte(portsJSON), &cp.SelectedPorts)
-	if finished.Valid {
-		v := finished.Int64
-		cp.FinishedAt = &v
-	}
-	return cp, nil
-}
-
-func (s *Store) GetCheckpoint(runID, nodeID string) (StepCheckpoint, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	row := s.db.QueryRow(`
-		SELECT run_id, node_id, attempt, status, input_json, output_json,
-			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
-		FROM bot_step_checkpoints WHERE run_id = ? AND node_id = ?
-	`, runID, nodeID)
-	cp, err := scanCheckpointRow(row.Scan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return StepCheckpoint{}, ErrNotFound
-	}
-	return cp, err
-}
-
-func (s *Store) ListCheckpoints(runID string) ([]StepCheckpoint, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`
-		SELECT run_id, node_id, attempt, status, input_json, output_json,
-			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
-		FROM bot_step_checkpoints WHERE run_id = ? ORDER BY started_at ASC, node_id ASC
-	`, runID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]StepCheckpoint, 0)
-	for rows.Next() {
-		cp, err := scanCheckpointRow(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, cp)
-	}
-	return out, rows.Err()
-}
-
 // UpsertLedger creates or updates a LedgerRecord, incrementing version atomically.
 func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	s.mu.Lock()
@@ -765,235 +576,58 @@ func (s *Store) DeleteLedger(botID, entityKey string) error {
 	return nil
 }
 
-func (s *Store) CreateInboxItem(item HITLInboxItem) (HITLInboxItem, error) {
+// PruneHistory deletes terminal bot_runs (and cascaded checkpoints) older than maxAgeMs
+// or exceeding maxPerBot per BotSpec, keeping the newest records and consumed trigger inbox older than maxAgeMs.
+func (s *Store) PruneHistory(maxAgeMs int64, maxPerBot int) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if item.CreatedAt == 0 {
-		item.CreatedAt = s.now()
+	if s.closed || s.db == nil {
+		return 0, nil
 	}
-	if item.Status == "" {
-		item.Status = HITLPending
-	}
-	_, err := s.db.Exec(`
-		INSERT INTO bot_hitl_inbox (
-			id, bot_id, run_id, node_id, title, target_action, status,
-			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
-			created_at, resolved_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
-		item.ID, item.BotID, item.RunID, item.NodeID, item.Title, item.TargetAction, item.Status,
-		marshalJSON(item.Provenance, "{}"),
-		marshalJSON(item.ImpactDiff, "{}"),
-		marshalJSON(item.AllowedActions, "[]"),
-		"",
-		item.CreatedAt, item.ResolvedAt,
-	)
-	return item, err
-}
-
-func scanInboxRow(scan func(dest ...any) error) (HITLInboxItem, error) {
-	var item HITLInboxItem
-	var provJSON, diffJSON, allowedJSON, resJSON string
-	var resolved sql.NullInt64
-	if err := scan(
-		&item.ID, &item.BotID, &item.RunID, &item.NodeID, &item.Title, &item.TargetAction, &item.Status,
-		&provJSON, &diffJSON, &allowedJSON, &resJSON,
-		&item.CreatedAt, &resolved,
-	); err != nil {
-		return HITLInboxItem{}, err
-	}
-	_ = json.Unmarshal([]byte(provJSON), &item.Provenance)
-	_ = json.Unmarshal([]byte(diffJSON), &item.ImpactDiff)
-	_ = json.Unmarshal([]byte(allowedJSON), &item.AllowedActions)
-	if item.AllowedActions == nil {
-		item.AllowedActions = []string{}
-	}
-	if resJSON != "" {
-		var res HITLResolution
-		if json.Unmarshal([]byte(resJSON), &res) == nil {
-			item.Resolution = &res
-		}
-	}
-	if resolved.Valid {
-		v := resolved.Int64
-		item.ResolvedAt = &v
-	}
-	return item, nil
-}
-
-func (s *Store) GetInboxItem(id string) (HITLInboxItem, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	row := s.db.QueryRow(`
-		SELECT id, bot_id, run_id, node_id, title, target_action, status,
-			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
-			created_at, resolved_at
-		FROM bot_hitl_inbox WHERE id = ?
-	`, id)
-	item, err := scanInboxRow(row.Scan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return HITLInboxItem{}, ErrNotFound
-	}
-	return item, err
-}
-
-func (s *Store) ListInbox(botID, status string) ([]HITLInboxItem, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`
-		SELECT id, bot_id, run_id, node_id, title, target_action, status,
-			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
-			created_at, resolved_at
-		FROM bot_hitl_inbox
-		WHERE (? = '' OR bot_id = ?) AND (? = '' OR status = ?)
-		ORDER BY created_at DESC
-	`, botID, botID, status, status)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]HITLInboxItem, 0)
-	for rows.Next() {
-		item, err := scanInboxRow(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, item)
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) ResolveInboxItem(id, newStatus string, res HITLResolution) (HITLInboxItem, error) {
-	s.mu.Lock()
 	now := s.now()
-	result, err := s.db.Exec(`
-		UPDATE bot_hitl_inbox SET status = ?, resolution_json = ?, resolved_at = ?
-		WHERE id = ? AND status = ?
-	`, newStatus, marshalJSON(res, "{}"), now, id, HITLPending)
-	s.mu.Unlock()
-	if err != nil {
-		return HITLInboxItem{}, err
-	}
-	if n, _ := result.RowsAffected(); n == 0 {
-		return HITLInboxItem{}, ErrNotFound
-	}
-	return s.GetInboxItem(id)
-}
-
-func (s *Store) ExpireInboxByRun(runID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE bot_hitl_inbox SET status = ?, resolved_at = ? WHERE run_id = ? AND status = ?`,
-		HITLExpired, s.now(), runID, HITLPending)
-	return err
-}
-
-func (s *Store) CreateDLQ(entry DLQEntry) (DLQEntry, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if entry.CreatedAt == 0 {
-		entry.CreatedAt = s.now()
-	}
-	if entry.Status == "" {
-		entry.Status = DLQOpen
-	}
-	_, err := s.db.Exec(`
-		INSERT INTO bot_dlq (
-			id, bot_id, run_id, failed_node_id, error_code, error_message,
-			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
-			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
-			retry_count, status, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`,
-		entry.ID, entry.BotID, entry.RunID, entry.FailedNodeID, entry.ErrorCode, entry.ErrorMessage,
-		entry.TriggerKind, boolToInt(entry.TaintedFromExternal), entry.CausationID, entry.CorrelationID, entry.HopCount,
-		marshalJSON(entry.TriggerPayload, "null"),
-		marshalJSON(entry.Checkpoints, "[]"),
-		marshalJSON(entry.LedgerSnapshot, "[]"),
-		entry.RetryCount, entry.Status, entry.CreatedAt,
-	)
-	return entry, err
-}
-
-func scanDLQRow(scan func(dest ...any) error) (DLQEntry, error) {
-	var e DLQEntry
-	var tainted int
-	var payloadJSON, cpJSON, ledgerJSON string
-	if err := scan(
-		&e.ID, &e.BotID, &e.RunID, &e.FailedNodeID, &e.ErrorCode, &e.ErrorMessage,
-		&e.TriggerKind, &tainted, &e.CausationID, &e.CorrelationID, &e.HopCount,
-		&payloadJSON, &cpJSON, &ledgerJSON, &e.RetryCount, &e.Status, &e.CreatedAt,
-	); err != nil {
-		return DLQEntry{}, err
-	}
-	e.TaintedFromExternal = tainted != 0
-	if payloadJSON != "" && payloadJSON != "null" {
-		_ = json.Unmarshal([]byte(payloadJSON), &e.TriggerPayload)
-	}
-	_ = json.Unmarshal([]byte(cpJSON), &e.Checkpoints)
-	_ = json.Unmarshal([]byte(ledgerJSON), &e.LedgerSnapshot)
-	if e.Checkpoints == nil {
-		e.Checkpoints = []StepCheckpoint{}
-	}
-	if e.LedgerSnapshot == nil {
-		e.LedgerSnapshot = []LedgerRecord{}
-	}
-	return e, nil
-}
-
-func (s *Store) GetDLQ(id string) (DLQEntry, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	row := s.db.QueryRow(`
-		SELECT id, bot_id, run_id, failed_node_id, error_code, error_message,
-			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
-			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
-			retry_count, status, created_at
-		FROM bot_dlq WHERE id = ?
-	`, id)
-	e, err := scanDLQRow(row.Scan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return DLQEntry{}, ErrNotFound
-	}
-	return e, err
-}
-
-func (s *Store) ListDLQ(botID, status string) ([]DLQEntry, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`
-		SELECT id, bot_id, run_id, failed_node_id, error_code, error_message,
-			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
-			trigger_payload_json, checkpoint_snapshot_json, ledger_snapshot_json,
-			retry_count, status, created_at
-		FROM bot_dlq
-		WHERE (? = '' OR bot_id = ?) AND (? = '' OR status = ?)
-		ORDER BY created_at DESC
-	`, botID, botID, status, status)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]DLQEntry, 0)
-	for rows.Next() {
-		e, err := scanDLQRow(rows.Scan)
+	var totalDeleted int64
+	if maxAgeMs > 0 {
+		cutoff := now - maxAgeMs
+		res, err := s.db.Exec(`
+			DELETE FROM bot_runs
+			WHERE status IN (?, ?, ?, ?)
+			  AND COALESCE(finished_at, started_at) < ?
+		`, RunCompleted, RunFailed, RunCancelled, RunDeadLettered, cutoff)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		out = append(out, e)
+		n, _ := res.RowsAffected()
+		totalDeleted += n
+		_, _ = s.db.Exec(`DELETE FROM bot_trigger_inbox WHERE status = 'consumed' AND created_at < ?`, cutoff)
 	}
-	return out, rows.Err()
-}
-
-func (s *Store) UpdateDLQStatus(id, status string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	res, err := s.db.Exec(`UPDATE bot_dlq SET status = ? WHERE id = ?`, status, id)
-	if err != nil {
-		return err
+	if maxPerBot > 0 {
+		rows, err := s.db.Query(`SELECT DISTINCT bot_id FROM bot_runs`)
+		if err != nil {
+			return totalDeleted, err
+		}
+		var botIDs []string
+		for rows.Next() {
+			var bid string
+			if rows.Scan(&bid) == nil {
+				botIDs = append(botIDs, bid)
+			}
+		}
+		rows.Close()
+		for _, bid := range botIDs {
+			res, err := s.db.Exec(`
+				DELETE FROM bot_runs
+				WHERE id IN (
+					SELECT id FROM bot_runs
+					WHERE bot_id = ? AND status IN (?, ?, ?, ?)
+					ORDER BY started_at DESC
+					LIMIT -1 OFFSET ?
+				)
+			`, bid, RunCompleted, RunFailed, RunCancelled, RunDeadLettered, maxPerBot)
+			if err == nil {
+				n, _ := res.RowsAffected()
+				totalDeleted += n
+			}
+		}
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return totalDeleted, nil
 }

@@ -1,0 +1,396 @@
+package bots
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+)
+
+func (s *Store) CreateInboxItem(item HITLInboxItem) (HITLInboxItem, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if item.CreatedAt == 0 {
+		item.CreatedAt = s.now()
+	}
+	if item.Status == "" {
+		item.Status = HITLPending
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO bot_hitl_inbox (
+			id, bot_id, run_id, node_id, title, target_action, status,
+			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
+			created_at, resolved_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		item.ID, item.BotID, item.RunID, item.NodeID, item.Title, item.TargetAction, item.Status,
+		marshalJSON(item.Provenance, "{}"),
+		marshalJSON(item.ImpactDiff, "{}"),
+		marshalJSON(item.AllowedActions, "[]"),
+		"",
+		item.CreatedAt, item.ResolvedAt,
+	)
+	return item, err
+}
+
+func scanInboxRow(scan func(dest ...any) error) (HITLInboxItem, error) {
+	var item HITLInboxItem
+	var provJSON, diffJSON, allowedJSON, resJSON string
+	var resolved sql.NullInt64
+	if err := scan(
+		&item.ID, &item.BotID, &item.RunID, &item.NodeID, &item.Title, &item.TargetAction, &item.Status,
+		&provJSON, &diffJSON, &allowedJSON, &resJSON,
+		&item.CreatedAt, &resolved,
+	); err != nil {
+		return HITLInboxItem{}, err
+	}
+	_ = json.Unmarshal([]byte(provJSON), &item.Provenance)
+	_ = json.Unmarshal([]byte(diffJSON), &item.ImpactDiff)
+	_ = json.Unmarshal([]byte(allowedJSON), &item.AllowedActions)
+	if item.AllowedActions == nil {
+		item.AllowedActions = []string{}
+	}
+	if resJSON != "" {
+		var res HITLResolution
+		if json.Unmarshal([]byte(resJSON), &res) == nil {
+			item.Resolution = &res
+		}
+	}
+	if resolved.Valid {
+		v := resolved.Int64
+		item.ResolvedAt = &v
+	}
+	return item, nil
+}
+
+func (s *Store) GetInboxItem(id string) (HITLInboxItem, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	row := s.db.QueryRow(`
+		SELECT id, bot_id, run_id, node_id, title, target_action, status,
+			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
+			created_at, resolved_at
+		FROM bot_hitl_inbox WHERE id = ?
+	`, id)
+	item, err := scanInboxRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return HITLInboxItem{}, ErrNotFound
+	}
+	return item, err
+}
+
+func (s *Store) ListInbox(botID, status string) ([]HITLInboxItem, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT id, bot_id, run_id, node_id, title, target_action, status,
+			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
+			created_at, resolved_at
+		FROM bot_hitl_inbox
+		WHERE (? = '' OR bot_id = ?) AND (? = '' OR status = ?)
+		ORDER BY created_at DESC
+	`, botID, botID, status, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]HITLInboxItem, 0)
+	for rows.Next() {
+		item, err := scanInboxRow(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ResolveInboxItem(id, newStatus string, res HITLResolution) (HITLInboxItem, error) {
+	s.mu.Lock()
+	now := s.now()
+	result, err := s.db.Exec(`
+		UPDATE bot_hitl_inbox SET status = ?, resolution_json = ?, resolved_at = ?
+		WHERE id = ? AND status = ?
+	`, newStatus, marshalJSON(res, "{}"), now, id, HITLPending)
+	s.mu.Unlock()
+	if err != nil {
+		return HITLInboxItem{}, err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return HITLInboxItem{}, ErrNotFound
+	}
+	return s.GetInboxItem(id)
+}
+
+func (s *Store) ExpireInboxByRun(runID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE bot_hitl_inbox SET status = ?, resolved_at = ? WHERE run_id = ? AND status = ?`,
+		HITLExpired, s.now(), runID, HITLPending)
+	return err
+}
+
+func (s *Store) CreateDLQ(entry DLQEntry) (DLQEntry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entry.CreatedAt == 0 {
+		entry.CreatedAt = s.now()
+	}
+	if entry.Status == "" {
+		entry.Status = DLQOpen
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO bot_dlq (
+			id, bot_id, run_id, failed_node_id, error_code, error_message,
+			trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
+			trigger_payload_json, checkpoint_snapshot_json, affected_entity_keys_json, ledger_snapshot_json,
+			retry_count, status, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		entry.ID, entry.BotID, entry.RunID, entry.FailedNodeID, entry.ErrorCode, entry.ErrorMessage,
+		entry.TriggerKind, boolToInt(entry.TaintedFromExternal), entry.CausationID, entry.CorrelationID, entry.HopCount,
+		marshalJSON(entry.TriggerPayload, "null"),
+		marshalJSON(entry.Checkpoints, "[]"),
+		marshalJSON(entry.AffectedEntityKeys, "[]"),
+		marshalJSON(entry.LedgerSnapshot, "[]"),
+		entry.RetryCount, entry.Status, entry.CreatedAt,
+	)
+	return entry, err
+}
+
+func scanDLQRow(scan func(dest ...any) error) (DLQEntry, error) {
+	var e DLQEntry
+	var tainted int
+	var payloadJSON, cpJSON, affectedJSON, ledgerJSON string
+	if err := scan(
+		&e.ID, &e.BotID, &e.RunID, &e.FailedNodeID, &e.ErrorCode, &e.ErrorMessage,
+		&e.TriggerKind, &tainted, &e.CausationID, &e.CorrelationID, &e.HopCount,
+		&payloadJSON, &cpJSON, &affectedJSON, &ledgerJSON, &e.RetryCount, &e.Status, &e.CreatedAt,
+	); err != nil {
+		return DLQEntry{}, err
+	}
+	e.TaintedFromExternal = tainted != 0
+	if payloadJSON != "" && payloadJSON != "null" {
+		_ = json.Unmarshal([]byte(payloadJSON), &e.TriggerPayload)
+	}
+	_ = json.Unmarshal([]byte(cpJSON), &e.Checkpoints)
+	_ = json.Unmarshal([]byte(affectedJSON), &e.AffectedEntityKeys)
+	_ = json.Unmarshal([]byte(ledgerJSON), &e.LedgerSnapshot)
+	if e.Checkpoints == nil {
+		e.Checkpoints = []StepCheckpoint{}
+	}
+	if e.AffectedEntityKeys == nil {
+		e.AffectedEntityKeys = []string{}
+	}
+	if e.LedgerSnapshot == nil {
+		e.LedgerSnapshot = []LedgerRecord{}
+	}
+	return e, nil
+}
+
+const selectDLQCols = `
+	id, bot_id, run_id, failed_node_id, error_code, error_message,
+	trigger_kind, tainted_from_external, causation_id, correlation_id, hop_count,
+	trigger_payload_json, checkpoint_snapshot_json, affected_entity_keys_json, ledger_snapshot_json,
+	retry_count, status, created_at`
+
+func (s *Store) GetDLQ(id string) (DLQEntry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	row := s.db.QueryRow(`SELECT `+selectDLQCols+` FROM bot_dlq WHERE id = ?`, id)
+	e, err := scanDLQRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DLQEntry{}, ErrNotFound
+	}
+	return e, err
+}
+
+func (s *Store) ListDLQ(botID, status string) ([]DLQEntry, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT `+selectDLQCols+`
+		FROM bot_dlq
+		WHERE (? = '' OR bot_id = ?) AND (? = '' OR status = ?)
+		ORDER BY created_at DESC
+	`, botID, botID, status, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]DLQEntry, 0)
+	for rows.Next() {
+		e, err := scanDLQRow(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateDLQStatus(id, status string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`UPDATE bot_dlq SET status = ? WHERE id = ?`, status, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// EnqueueTriggerInbox durably writes an inbound trigger event before acking external connectors.
+func (s *Store) EnqueueTriggerInbox(item TriggerInboxItem) (TriggerInboxItem, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.db == nil {
+		return TriggerInboxItem{}, false, errors.New("store closed")
+	}
+	if item.ID == "" {
+		item.ID = uuid.NewString()
+	}
+	if item.CreatedAt == 0 {
+		item.CreatedAt = s.now()
+	}
+	if item.Status == "" {
+		item.Status = "pending"
+	}
+	if strings.TrimSpace(item.DedupeKey) == "" {
+		item.DedupeKey = item.ID
+	}
+	res, err := s.db.Exec(`
+		INSERT OR IGNORE INTO bot_trigger_inbox (
+			id, connector_id, trigger_kind, target_bot_id, dedupe_key,
+			payload_json, causation_id, correlation_id, hop_count,
+			tainted_from_external, status, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		item.ID, item.ConnectorID, item.TriggerKind, item.TargetBotID, item.DedupeKey,
+		marshalJSON(item.Payload, "null"), item.CausationID, item.CorrelationID, item.HopCount,
+		boolToInt(item.TaintedFromExternal), item.Status, item.CreatedAt,
+	)
+	if err != nil {
+		return TriggerInboxItem{}, false, err
+	}
+	n, _ := res.RowsAffected()
+	return item, n > 0, nil
+}
+
+// ListPendingTriggerInbox returns unconsumed inbound trigger items ordered oldest-first.
+func (s *Store) ListPendingTriggerInbox(limit int) ([]TriggerInboxItem, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if limit <= 0 {
+		limit = 200
+	}
+	rows, err := s.db.Query(`
+		SELECT id, connector_id, trigger_kind, target_bot_id, dedupe_key,
+			payload_json, causation_id, correlation_id, hop_count,
+			tainted_from_external, status, created_at, consumed_at
+		FROM bot_trigger_inbox
+		WHERE status = 'pending'
+		ORDER BY created_at ASC
+		LIMIT ?
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]TriggerInboxItem, 0)
+	for rows.Next() {
+		var item TriggerInboxItem
+		var payloadJSON string
+		var tainted int
+		var consumed sql.NullInt64
+		if err := rows.Scan(
+			&item.ID, &item.ConnectorID, &item.TriggerKind, &item.TargetBotID, &item.DedupeKey,
+			&payloadJSON, &item.CausationID, &item.CorrelationID, &item.HopCount,
+			&tainted, &item.Status, &item.CreatedAt, &consumed,
+		); err != nil {
+			return nil, err
+		}
+		item.TaintedFromExternal = tainted != 0
+		if payloadJSON != "" && payloadJSON != "null" {
+			_ = json.Unmarshal([]byte(payloadJSON), &item.Payload)
+		}
+		if consumed.Valid {
+			v := consumed.Int64
+			item.ConsumedAt = &v
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// MarkTriggerInboxConsumed marks an inbound trigger record as consumed.
+func (s *Store) MarkTriggerInboxConsumed(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE bot_trigger_inbox SET status = 'consumed', consumed_at = ? WHERE id = ?`, s.now(), id)
+	return err
+}
+
+func (s *Store) GetTriggerState(key string) (TriggerState, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var st TriggerState
+	err := s.db.QueryRow(`SELECT key, last_fire_at, buffer_json, updated_at FROM bot_trigger_state WHERE key = ?`, key).
+		Scan(&st.Key, &st.LastFireAt, &st.BufferJSON, &st.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TriggerState{}, false, nil
+	}
+	if err != nil {
+		return TriggerState{}, false, err
+	}
+	return st, true, nil
+}
+
+func (s *Store) SetLastFireAt(key string, ts int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`
+		INSERT INTO bot_trigger_state(key, last_fire_at, buffer_json, updated_at)
+		VALUES (?, ?, '', ?)
+		ON CONFLICT(key) DO UPDATE SET last_fire_at = excluded.last_fire_at, updated_at = excluded.updated_at
+	`, key, ts, s.now())
+	return err
+}
+
+func (s *Store) SaveTriggerBuffer(key string, bufferJSON string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`
+		INSERT INTO bot_trigger_state(key, last_fire_at, buffer_json, updated_at)
+		VALUES (?, 0, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET buffer_json = excluded.buffer_json, updated_at = excluded.updated_at
+	`, key, bufferJSON, s.now())
+	return err
+}
+
+func (s *Store) ListTriggerBuffers(prefix string) ([]TriggerState, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT key, last_fire_at, buffer_json, updated_at
+		FROM bot_trigger_state
+		WHERE buffer_json != '' AND key LIKE ?
+	`, prefix+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]TriggerState, 0)
+	for rows.Next() {
+		var st TriggerState
+		if err := rows.Scan(&st.Key, &st.LastFireAt, &st.BufferJSON, &st.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}

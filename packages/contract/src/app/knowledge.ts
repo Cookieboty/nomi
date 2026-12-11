@@ -690,12 +690,13 @@ export const knowledgeProcedures = {
     surfaces: ['chat'],
     dangerous: true,
   },
-  'bots.delete': { kind: 'mutation', input: id, output: ok, surfaces: ['chat'] },
+  'bots.delete': { kind: 'mutation', input: id, output: ok, surfaces: ['chat'], dangerous: true },
   'bots.setEnabled': {
     kind: 'mutation',
     input: z.object({ id: z.string(), enabled: z.boolean() }),
     output: ok,
     surfaces: ['chat'],
+    dangerous: true,
   },
   'bots.validateDag': {
     kind: 'query',
@@ -718,6 +719,7 @@ export const knowledgeProcedures = {
     input: z.object({ botId: z.string(), payload: z.record(z.string(), z.unknown()).optional() }),
     output: BotRunView.nullable(),
     surfaces: ['chat'],
+    dangerous: true,
   },
   'bots.listRuns': {
     kind: 'query',
@@ -726,7 +728,13 @@ export const knowledgeProcedures = {
     surfaces: ['chat'],
   },
   'bots.getRunDetail': { kind: 'query', input: id, output: BotRunDetailView, surfaces: ['chat'] },
-  'bots.cancelRun': { kind: 'mutation', input: id, output: BotRunView, surfaces: ['chat'] },
+  'bots.cancelRun': {
+    kind: 'mutation',
+    input: id,
+    output: BotRunView,
+    surfaces: ['chat'],
+    dangerous: true,
+  },
   'bots.replayFromStep': {
     kind: 'mutation',
     input: z.object({ runId: z.string(), nodeId: z.string() }),
@@ -745,6 +753,7 @@ export const knowledgeProcedures = {
     input: z.object({ templateId: z.string(), nameOverride: z.string().optional() }),
     output: z.array(BotSpecSchema),
     surfaces: ['chat'],
+    dangerous: true,
   },
   'bots.listLedger': {
     kind: 'query',
@@ -762,12 +771,14 @@ export const knowledgeProcedures = {
     input: BotLedgerRecord,
     output: BotLedgerRecord,
     surfaces: ['chat'],
+    dangerous: true,
   },
   'bots.deleteLedger': {
     kind: 'mutation',
     input: z.object({ botId: z.string(), entityKey: z.string() }),
     output: ok,
     surfaces: ['chat'],
+    dangerous: true,
   },
   'bots.listInbox': {
     kind: 'query',
@@ -798,7 +809,13 @@ export const knowledgeProcedures = {
     surfaces: ['chat'],
     dangerous: true,
   },
-  'bots.dismissDlq': { kind: 'mutation', input: id, output: ok, surfaces: ['chat'] },
+  'bots.dismissDlq': {
+    kind: 'mutation',
+    input: id,
+    output: ok,
+    surfaces: ['chat'],
+    dangerous: true,
+  },
   // ---------- blackboards.*：多 Bot 共享黑板 ----------
   'blackboards.list': {
     kind: 'query',
@@ -812,14 +829,22 @@ export const knowledgeProcedures = {
     input: BlackboardView,
     output: BlackboardView,
     surfaces: ['chat'],
+    dangerous: true,
   },
   'blackboards.update': {
     kind: 'mutation',
     input: BlackboardView,
     output: BlackboardView,
     surfaces: ['chat'],
+    dangerous: true,
   },
-  'blackboards.delete': { kind: 'mutation', input: id, output: ok, surfaces: ['chat'] },
+  'blackboards.delete': {
+    kind: 'mutation',
+    input: id,
+    output: ok,
+    surfaces: ['chat'],
+    dangerous: true,
+  },
   'blackboards.listEntries': {
     kind: 'query',
     input: z.object({
@@ -897,12 +922,19 @@ export const knowledgeProcedures = {
     surfaces: ['chat'],
     dangerous: true,
   },
-  'connectors.delete': { kind: 'mutation', input: id, output: ok, surfaces: ['chat'] },
+  'connectors.delete': {
+    kind: 'mutation',
+    input: id,
+    output: ok,
+    surfaces: ['chat'],
+    dangerous: true,
+  },
   'connectors.test': {
     kind: 'mutation',
     input: id,
     output: ConnectorTestResult,
     surfaces: ['chat'],
+    dangerous: true,
   },
   'connectors.webhookStatus': {
     kind: 'query',
@@ -950,13 +982,51 @@ export const knowledgeEvents = {
   /** 模型 / 运行时下载、Ollama 拉取的进度 */
   'local.progress': LocalProgressEvent,
   'ext.changed': z.null(),
-  'bots.changed': z.unknown(),
-  'bots.runUpdated': z.unknown(),
-  'bots.inboxChanged': z.unknown(),
-  'bots.dlqChanged': z.unknown(),
-  'bots.loopPrevented': z.unknown(),
-  'blackboards.changed': z.unknown(),
-  'connectors.changed': z.unknown(),
+  'bots.changed': z.looseObject({
+    botId: z.string().optional(),
+    deletedId: z.string().optional(),
+    enabled: z.boolean().optional(),
+    circuitBreakerTripped: z.boolean().optional(),
+    pluginTemplatesCount: z.number().optional(),
+  }),
+  'bots.runUpdated': z.object({
+    id: z.string(),
+    botId: z.string(),
+    status: z.string(),
+    triggerKind: z.string().optional(),
+    startedAt: z.number().optional(),
+    finishedAt: z.number().nullable().optional(),
+    error: z.string().optional(),
+  }),
+  'bots.inboxChanged': z.looseObject({
+    id: z.string(),
+    botId: z.string().optional(),
+    runId: z.string().optional(),
+    nodeId: z.string().optional(),
+    status: z.string().optional(),
+    targetAction: z.string().optional(),
+  }),
+  'bots.dlqChanged': z.looseObject({
+    id: z.string(),
+    botId: z.string().optional(),
+    status: z.string().optional(),
+  }),
+  'bots.loopPrevented': z.object({
+    kind: z.string(),
+    detail: z.record(z.string(), z.unknown()).optional(),
+  }),
+  'blackboards.changed': z.looseObject({
+    boardId: z.string().optional(),
+    deletedBoardId: z.string().optional(),
+    key: z.string().optional(),
+    releasedKey: z.string().optional(),
+    board: BlackboardView.optional(),
+  }),
+  'connectors.changed': z.looseObject({
+    id: z.string().optional(),
+    deletedId: z.string().optional(),
+    listening: z.boolean().optional(),
+  }),
 } as const satisfies EventMap;
 
 export const knowledgeEventSurfaces = {

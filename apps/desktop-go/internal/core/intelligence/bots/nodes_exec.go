@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/google/uuid"
 )
@@ -37,7 +35,6 @@ type AgentRequest struct {
 	AgentID      string   `json:"agentId,omitempty"`
 	Brief        string   `json:"brief"`
 	Cwd          string   `json:"cwd,omitempty"`
-	Worktree     bool     `json:"worktree,omitempty"`
 	Tools        []string `json:"tools,omitempty"`
 	AllowedPaths []string `json:"allowedPaths,omitempty"`
 	Tainted      bool     `json:"tainted"`
@@ -136,13 +133,15 @@ type NodeExecContext struct {
 }
 
 type NodeExecutorDeps struct {
-	Store      *Store
-	LLM        LLMRunner
-	Agent      AgentRunner
-	Connector  ConnectorRunner
-	Blackboard BlackboardRunner
-	EventBus   EventEmitter
-	Hook       HookRunner
+	Store              *Store
+	LLM                LLMRunner
+	Agent              AgentRunner
+	Connector          ConnectorRunner
+	Blackboard         BlackboardRunner
+	EventBus           EventEmitter
+	Hook               HookRunner
+	IsMCPToolReadOnly  func(action string) bool
+	ResolveProjectRoot func(projectID string) string
 }
 
 func executeNode(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
@@ -326,85 +325,6 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}, nil
 }
 
-func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
-	if d.Agent == nil {
-		return NodeExecResult{}, fmt.Errorf("agent runner not configured")
-	}
-	cfg := nctx.Node.Config
-	agentID, _ := configString(cfg, "agentId")
-	if len(nctx.Bot.Capabilities.AllowedCustomAgents) > 0 && agentID != "" && !slices.Contains(nctx.Bot.Capabilities.AllowedCustomAgents, agentID) {
-		return NodeExecResult{}, fmt.Errorf("%w: agent %q not in allowedCustomAgents", ErrActionDenied, agentID)
-	}
-	briefTpl, _ := configString(cfg, "brief")
-	cwdTpl, _ := configString(cfg, "cwd")
-	resolvedCwd := EvalTemplate(cwdTpl, nctx.Env)
-	if len(nctx.Bot.Capabilities.AllowedPaths) > 0 && strings.TrimSpace(resolvedCwd) != "" {
-		if !isPathWithinAllowed(resolvedCwd, nctx.Bot.Capabilities.AllowedPaths) {
-			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside allowedPaths", ErrActionDenied, resolvedCwd)
-		}
-	} else if nctx.Run.TaintedFromExternal && strings.TrimSpace(cwdTpl) != "" && strings.Contains(cwdTpl, "{{") && nctx.ResumeResolution == nil {
-		return NodeExecResult{}, fmt.Errorf("%w: tainted dynamic cwd %q requires HITL or allowedPaths", ErrActionDenied, resolvedCwd)
-	}
-	worktree, _ := cfg["worktree"].(bool)
-	var tools []string
-	if rawTools, ok := cfg["tools"].([]any); ok {
-		tools = make([]string, 0, len(rawTools))
-		for _, t := range rawTools {
-			ts := fmt.Sprint(t)
-			if len(nctx.Bot.Capabilities.AllowedTools) > 0 && !slices.Contains(nctx.Bot.Capabilities.AllowedTools, ts) {
-				return NodeExecResult{}, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, ts)
-			}
-			tools = append(tools, ts)
-		}
-	} else if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
-		tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
-	}
-	resp, err := d.Agent(ctx, AgentRequest{
-		BotID:        nctx.Bot.ID,
-		RunID:        nctx.Run.ID,
-		NodeID:       nctx.Node.ID,
-		AgentID:      agentID,
-		Brief:        EvalTemplate(briefTpl, nctx.Env),
-		Cwd:          resolvedCwd,
-		Worktree:     worktree,
-		Tools:        tools,
-		AllowedPaths: slices.Clone(nctx.Bot.Capabilities.AllowedPaths),
-		Tainted:      nctx.Run.TaintedFromExternal,
-	})
-	if err != nil {
-		return NodeExecResult{}, err
-	}
-	return NodeExecResult{
-		Output: map[string]any{
-			"summary":   resp.Summary,
-			"artifacts": resp.Artifacts,
-			"data":      resp.Data,
-		},
-		Usage: resp.Usage,
-	}, nil
-}
-
-func isPathWithinAllowed(candidate string, allowed []string) bool {
-	absCand, err := filepath.Abs(filepath.Clean(candidate))
-	if err != nil {
-		return false
-	}
-	for _, base := range allowed {
-		absBase, err := filepath.Abs(filepath.Clean(base))
-		if err != nil {
-			continue
-		}
-		rel, err := filepath.Rel(absBase, absCand)
-		if err != nil {
-			continue
-		}
-		if rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)) {
-			return true
-		}
-	}
-	return false
-}
-
 func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
 	cfg := nctx.Node.Config
 	action, _ := configString(cfg, "action")
@@ -414,7 +334,7 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 		params = map[string]any{}
 	}
 
-	mode, err := CheckActionPolicyWithConn(action, connID, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal)
+	mode, err := CheckActionPolicyWithDeps(action, connID, params, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal, d.IsMCPToolReadOnly)
 	if err != nil {
 		return NodeExecResult{}, err
 	}
@@ -542,118 +462,6 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 	default:
 		return NodeExecResult{}, fmt.Errorf("unsupported ledger_op %q", op)
 	}
-}
-
-func execParallelMap(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
-	cfg := nctx.Node.Config
-	itemsExpr, _ := configString(cfg, "itemsExpr")
-	rawItems, ok := ResolvePath(itemsExpr, nctx.Env)
-	if !ok {
-		return NodeExecResult{}, fmt.Errorf("parallel_map itemsExpr %q not found", itemsExpr)
-	}
-	rawItems = normalizeJSONValue(rawItems)
-	items, ok := rawItems.([]any)
-	if !ok {
-		return NodeExecResult{}, fmt.Errorf("parallel_map itemsExpr %q is not a slice", itemsExpr)
-	}
-	if len(items) == 0 {
-		return NodeExecResult{
-			Output:        map[string]any{"items": []any{}, "count": 0},
-			SelectedPorts: []string{"joined"},
-		}, nil
-	}
-
-	maxConc, ok := configInt(cfg, "maxConcurrency")
-	if !ok || maxConc <= 0 {
-		maxConc = 3
-	}
-	if maxConc > len(items) {
-		maxConc = len(items)
-	}
-	subType, _ := configString(cfg, "subNodeType")
-	if subType == "" {
-		subType = NodeTransform
-	}
-	subCfg, _ := cfg["subConfig"].(map[string]any)
-	if subCfg == nil {
-		subCfg = map[string]any{"template": "{{ item }}"}
-	}
-
-	results := make([]any, len(items))
-	var totalUsage RunUsage
-	var taintedAny bool
-	var firstErr error
-	var mu sync.Mutex
-	subCtx, subCancel := context.WithCancel(ctx)
-	defer subCancel()
-
-	jobs := make(chan int, len(items))
-	for i := range items {
-		jobs <- i
-	}
-	close(jobs)
-
-	var wg sync.WaitGroup
-	for w := 0; w < maxConc; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := range jobs {
-				if subCtx.Err() != nil {
-					return
-				}
-				childEnv := make(map[string]any, len(nctx.Env)+2)
-				maps.Copy(childEnv, nctx.Env)
-				childEnv["item"] = items[i]
-				childEnv["index"] = i
-
-				subNode := DAGNode{
-					ID:     fmt.Sprintf("%s[%d]", nctx.Node.ID, i),
-					Type:   subType,
-					Label:  nctx.Node.Label,
-					Config: subCfg,
-				}
-				res, err := executeNode(subCtx, d, NodeExecContext{
-					Bot:              nctx.Bot,
-					Run:              nctx.Run,
-					Node:             subNode,
-					Env:              childEnv,
-					ResumeResolution: nctx.ResumeResolution,
-				})
-				mu.Lock()
-				if err != nil {
-					if firstErr == nil {
-						firstErr = err
-						var pauseErr *PauseForHITL
-						if !errors.As(err, &pauseErr) {
-							subCancel()
-						}
-					}
-					mu.Unlock()
-					return
-				}
-				results[i] = res.Output
-				totalUsage.InputTokens += res.Usage.InputTokens
-				totalUsage.OutputTokens += res.Usage.OutputTokens
-				totalUsage.TotalTokens += res.Usage.TotalTokens
-				totalUsage.CostUsd += res.Usage.CostUsd
-				if res.Tainted {
-					taintedAny = true
-				}
-				mu.Unlock()
-			}
-		}()
-	}
-	wg.Wait()
-	if firstErr != nil {
-		return NodeExecResult{}, firstErr
-	}
-	return NodeExecResult{
-		Output:        map[string]any{"items": results, "count": len(results)},
-		SelectedPorts: []string{"joined"},
-		Usage:         totalUsage,
-		Tainted:       taintedAny,
-	}, nil
 }
 
 func execEvaluatorLoop(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {

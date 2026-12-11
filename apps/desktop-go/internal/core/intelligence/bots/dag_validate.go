@@ -203,6 +203,17 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 				addErr(n.ID, "", "unknown_sub_node_type", "unsupported parallel_map subNodeType: "+subType)
 			} else {
 				subCfg, _ := cfg["subConfig"].(map[string]any)
+				switch subType {
+				case NodeAgent, NodeHITLGate, NodeParallelMap:
+					addErr(n.ID, "", "unsafe_parallel_subnode", "parallel_map cannot contain "+subType+" sub-nodes")
+				case NodeConnectorAction:
+					act, _ := configString(subCfg, "action")
+					connID, _ := configString(subCfg, "connectionId")
+					mode, err := CheckActionPolicyWithDeps(act, connID, nil, caps, false, nil)
+					if err != nil || mode != SafeModeAuto {
+						addErr(n.ID, "", "unsafe_parallel_subnode", fmt.Sprintf("parallel_map connector_action %q must be pre-authorized read-only/auto without approval", act))
+					}
+				}
 				validateNodeConfig(DAGNode{ID: n.ID, Type: subType, Config: subCfg}, caps, addErr)
 			}
 		}
@@ -226,10 +237,16 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 		}
 		connID, _ := configString(cfg, "connectionId")
 		connID = strings.TrimSpace(connID)
-		if connID == "" && strings.HasPrefix(strings.ToLower(action), "mcp.") {
-			connID = "mcp"
-		}
-		if connID != "" && len(caps.Connections) > 0 && !hasConnectionGrant(connID, action, caps) {
+		if isMCPAction(action) {
+			if params, ok := cfg["params"].(map[string]any); ok {
+				if _, hasTool := params["tool"]; hasTool {
+					addErr(n.ID, "", "forbidden_mcp_tool_override", "params.tool override is forbidden for MCP actions")
+				}
+			}
+			if !hasMCPConnectionGrant(action, caps) && (connID == "" || !hasConnectionGrant(connID, action, caps)) {
+				addErr(n.ID, "", "ungranted_connection", fmt.Sprintf("MCP action %q is not granted in capabilities.connections", action))
+			}
+		} else if connID != "" && len(caps.Connections) > 0 && !hasConnectionGrant(connID, action, caps) {
 			addErr(n.ID, "", "ungranted_connection", fmt.Sprintf("connectionId %q / action %q is not granted in capabilities.connections", connID, action))
 		}
 	case NodeLedgerOp:
@@ -270,6 +287,29 @@ func hasConnectionGrant(connID, action string, caps CapabilityGrant) bool {
 		}
 	}
 	return false
+}
+
+// ValidateBotTriggers verifies external inbound triggers (webhook/github/email) explicitly bind connectorId.
+func ValidateBotTriggers(triggers []TriggerSpec) []ValidationIssue {
+	var issues []ValidationIssue
+	for _, tr := range triggers {
+		if !tr.Enabled {
+			continue
+		}
+		switch tr.Kind {
+		case "webhook", "github", "email":
+			cid, _ := configString(tr.Config, "connectorId")
+			if strings.TrimSpace(cid) == "" {
+				issues = append(issues, ValidationIssue{
+					Severity: "error",
+					NodeID:   tr.ID,
+					Code:     "missing_connector_id",
+					Message:  fmt.Sprintf("%s trigger %q requires explicit connectorId binding", tr.Kind, tr.ID),
+				})
+			}
+		}
+	}
+	return issues
 }
 
 func configString(cfg map[string]any, key string) (string, bool) {

@@ -41,6 +41,16 @@ func signBody(secret string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(m.Sum(nil))
 }
 
+func signGenericWebhook(secret, id, ts string, body []byte) string {
+	m := hmac.New(sha256.New, []byte(secret))
+	_, _ = m.Write([]byte(id))
+	_, _ = m.Write([]byte{'.'})
+	_, _ = m.Write([]byte(ts))
+	_, _ = m.Write([]byte{'.'})
+	_, _ = m.Write(body)
+	return "sha256=" + hex.EncodeToString(m.Sum(nil))
+}
+
 func TestWebhookInboundSecurityAndOutboundSSRF(t *testing.T) {
 	var mu sync.Mutex
 	var events []bots.TriggerEvent
@@ -107,11 +117,13 @@ func TestWebhookInboundSecurityAndOutboundSSRF(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	// 2. Valid HMAC -> 202 + tainted TriggerEvent
+	// 2. Valid HMAC with timestamp + X-Webhook-Id -> 202 + tainted TriggerEvent
 	body := []byte(`{"issue":42}`)
+	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	reqOK, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
-	reqOK.Header.Set("X-Signature-256", signBody("topsecret", body))
 	reqOK.Header.Set("X-Webhook-Id", "deliv-001")
+	reqOK.Header.Set("X-Timestamp", ts)
+	reqOK.Header.Set("X-Signature-256", signGenericWebhook("topsecret", "deliv-001", ts, body))
 	resp, err = http.DefaultClient.Do(reqOK)
 	if err != nil || resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("expected 202 for valid HMAC, got %v err=%v", resp, err)
@@ -126,36 +138,39 @@ func TestWebhookInboundSecurityAndOutboundSSRF(t *testing.T) {
 
 	// 3. Replay same X-Webhook-Id -> 409 Conflict
 	reqReplay, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
-	reqReplay.Header.Set("X-Signature-256", signBody("topsecret", body))
 	reqReplay.Header.Set("X-Webhook-Id", "deliv-001")
+	reqReplay.Header.Set("X-Timestamp", ts)
+	reqReplay.Header.Set("X-Signature-256", signGenericWebhook("topsecret", "deliv-001", ts, body))
 	resp, err = http.DefaultClient.Do(reqReplay)
 	if err != nil || resp.StatusCode != http.StatusConflict {
 		t.Fatalf("expected 409 on replay, got %v err=%v", resp, err)
 	}
 	_ = resp.Body.Close()
 
-	// 3b. Replay without X-Webhook-Id (captured request fallback fingerprint) -> 409 Conflict
+	// 3b. Generic webhook omitting X-Webhook-Id or X-Timestamp must be rejected (401)
 	bodyNoID := []byte(`{"issue":43}`)
-	for i := 0; i < 2; i++ {
-		rNoID, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyNoID))
-		rNoID.Header.Set("X-Signature-256", signBody("topsecret", bodyNoID))
-		resp, err = http.DefaultClient.Do(rNoID)
-		if err != nil {
-			t.Fatalf("no-id webhook err=%v", err)
-		}
-		_ = resp.Body.Close()
-		if i == 0 && resp.StatusCode != http.StatusAccepted {
-			t.Fatalf("expected 202 on first no-id delivery, got %d", resp.StatusCode)
-		}
-		if i == 1 && resp.StatusCode != http.StatusConflict {
-			t.Fatalf("expected 409 on unsigned-header replay, got %d", resp.StatusCode)
-		}
+	rNoID, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyNoID))
+	rNoID.Header.Set("X-Timestamp", ts)
+	rNoID.Header.Set("X-Signature-256", signBody("topsecret", bodyNoID))
+	resp, err = http.DefaultClient.Do(rNoID)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when X-Webhook-Id omitted on generic webhook, got %v err=%v", resp, err)
 	}
+	_ = resp.Body.Close()
+
+	rNoTS, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(bodyNoID))
+	rNoTS.Header.Set("X-Webhook-Id", "deliv-nots")
+	rNoTS.Header.Set("X-Signature-256", signBody("topsecret", bodyNoID))
+	resp, err = http.DefaultClient.Do(rNoTS)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when timestamp omitted on generic webhook, got %v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
 
 	// 3c. Negative timestamp overflow attempt -> 401
 	reqNegTs, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	reqNegTs.Header.Set("X-Timestamp", "-1")
-	reqNegTs.Header.Set("X-Signature-256", signBody("topsecret", body))
+	reqNegTs.Header.Set("X-Signature-256", signGenericWebhook("topsecret", "deliv-neg", "-1", body))
 	reqNegTs.Header.Set("X-Webhook-Id", "deliv-neg")
 	resp, err = http.DefaultClient.Do(reqNegTs)
 	if err != nil || resp.StatusCode != http.StatusUnauthorized {
@@ -287,7 +302,11 @@ func TestGitHubConnectorPrimingAndActions(t *testing.T) {
 	}
 
 	allowInsecureTransportForTest = true
-	t.Cleanup(func() { allowInsecureTransportForTest = false })
+	allowLoopbackEmailForTest = true
+	t.Cleanup(func() {
+		allowInsecureTransportForTest = false
+		allowLoopbackEmailForTest = false
+	})
 
 	// Poll 0: baseline priming -> 0 events fired for old issues
 	mgr.PollOnce(context.Background())
@@ -379,6 +398,8 @@ func startMockIMAPServer(t *testing.T) (host string, port int, addUID func(uid i
 						arg = parts[2]
 					}
 					switch cmd {
+					case "CAPABILITY":
+						_, _ = fmt.Fprintf(w, "* CAPABILITY IMAP4rev1 MOVE UIDPLUS\r\n%s OK CAPABILITY completed\r\n", tag)
 					case "LOGIN":
 						_, _ = fmt.Fprintf(w, "%s OK LOGIN completed\r\n", tag)
 					case "SELECT":
@@ -542,7 +563,11 @@ func TestEmailConnectorPollingDraftSendAndGuards(t *testing.T) {
 	}
 
 	allowInsecureTransportForTest = true
-	t.Cleanup(func() { allowInsecureTransportForTest = false })
+	allowLoopbackEmailForTest = true
+	t.Cleanup(func() {
+		allowInsecureTransportForTest = false
+		allowLoopbackEmailForTest = false
+	})
 
 	_, err = mgr.Create(ConnectorCreateInput{
 		ID:       "mail-1",
@@ -785,6 +810,9 @@ func TestFix5SecurityHardening(t *testing.T) {
 		t.Fatalf("expected ETag persistence for If-None-Match, got %v", seenIfNoneMatch)
 	}
 
+	allowLoopbackEmailForTest = true
+	t.Cleanup(func() { allowLoopbackEmailForTest = false })
+
 	// 5. Email dialIMAP / cmd must honor context cancellation immediately without waiting 15s.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -802,7 +830,7 @@ func TestFix5SecurityHardening(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, derr := dialIMAP(ctx, emailEndpoints{IMAPHost: "127.0.0.1", IMAPPort: stallPort, RequireTLS: false})
+	_, derr := dialIMAP(ctx, emailEndpoints{IMAPHost: "127.0.0.1", IMAPPort: stallPort, RequireTLS: false}, nil)
 	if derr == nil || time.Since(start) > 1*time.Second {
 		t.Fatalf("expected fast ctx cancellation from dialIMAP, err=%v elapsed=%v", derr, time.Since(start))
 	}

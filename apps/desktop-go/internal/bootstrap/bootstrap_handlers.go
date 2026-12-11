@@ -129,6 +129,11 @@ func (a *bootstrapApp) initHandlers() {
 			return projs.Roots(projectID).Primary
 		})
 	}
+	if a.b8 != nil && a.b8.Bots != nil {
+		a.b8.Bots.SetActionHelpers(nil, func(projectID string) string {
+			return projs.Roots(projectID).Primary
+		})
+	}
 	// file:changed lifecycle hooks: inotify on active project roots only (never $HOME).
 	fw := filewatch.New(func() []string {
 		var roots []string

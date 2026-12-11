@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,11 +23,13 @@ type ManagerDeps struct {
 	Secrets      security.SecretBox
 	WebhookPort  int
 	TunnelBase   string
-	HTTPDo       HTTPDo
-	GuardLookup  gatewaynet.LookupAll
-	MCPExecute   func(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error)
-	OnTrigger    func(bots.TriggerEvent)
-	Emit         func(event string, payload any)
+	HTTPDo            HTTPDo
+	GuardLookup       gatewaynet.LookupAll
+	MCPExecute        func(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error)
+	IsMCPToolReadOnly func(action string) bool
+	OnTrigger         func(bots.TriggerEvent)
+	DeliverTrigger    func(bots.TriggerEvent) error
+	Emit              func(event string, payload any)
 	Now          func() int64
 	PollInterval time.Duration
 }
@@ -66,7 +69,28 @@ func NewManager(d ManagerDeps) (*Manager, error) {
 			d.OnTrigger(ev)
 		}
 	}, d.Now)
+	mgr.Webhook.SetDeliverTrigger(mgr.deliverTrigger)
 	return mgr, nil
+}
+
+func (m *Manager) deliverTrigger(ev bots.TriggerEvent) error {
+	m.mu.Lock()
+	deliver := m.d.DeliverTrigger
+	onTrigger := m.d.OnTrigger
+	m.mu.Unlock()
+	if deliver != nil {
+		return deliver(ev)
+	}
+	if onTrigger != nil {
+		onTrigger(ev)
+	}
+	return nil
+}
+
+func (m *Manager) SetMCPToolReadOnly(fn func(action string) bool) {
+	m.mu.Lock()
+	m.d.IsMCPToolReadOnly = fn
+	m.mu.Unlock()
 }
 
 func (m *Manager) emit(ev string, payload any) {
@@ -124,18 +148,32 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.started = true
 	m.mu.Unlock()
 
-	if err := m.Webhook.Start(m.d.WebhookPort); err != nil {
-		if m.d.WebhookPort != 0 {
-			err = m.Webhook.Start(0)
+	var startErr error
+	if m.d.WebhookPort > 0 {
+		startErr = m.Webhook.Start(m.d.WebhookPort)
+	}
+	if m.d.WebhookPort == 0 || startErr != nil {
+		if rawPort, merr := m.Store.GetMeta("webhook_port"); merr == nil && rawPort != "" {
+			if savedPort, perr := strconv.Atoi(strings.TrimSpace(rawPort)); perr == nil && savedPort > 0 && savedPort != m.d.WebhookPort {
+				if pErr := m.Webhook.Start(savedPort); pErr == nil {
+					startErr = nil
+					goto webhookStarted
+				}
+			}
 		}
-		if err != nil {
-			cancel()
-			m.mu.Lock()
-			m.started = false
-			m.cancel = nil
-			m.mu.Unlock()
-			return err
-		}
+		startErr = m.Webhook.Start(0)
+	}
+webhookStarted:
+	if startErr != nil {
+		cancel()
+		m.mu.Lock()
+		m.started = false
+		m.cancel = nil
+		m.mu.Unlock()
+		return startErr
+	}
+	if port := m.Webhook.Port(); port > 0 {
+		_ = m.Store.SetMeta("webhook_port", strconv.Itoa(port))
 	}
 
 	m.mu.Lock()
@@ -197,21 +235,11 @@ func (m *Manager) PollOnce(ctx context.Context) {
 			if strSetting(full.Settings, "mode") == "webhook" {
 				continue
 			}
-			evs, err := PollGitHubGuarded(ctx, m.Store, full, sec, m.d.HTTPDo, m.d.GuardLookup, m.Webhook.Port())
+			_, err := PollGitHubWithDeliver(ctx, m.Store, full, sec, m.d.HTTPDo, m.d.GuardLookup, m.Webhook.Port(), m.deliverTrigger)
 			m.recordPollStatus(full, err)
-			for _, ev := range evs {
-				if m.d.OnTrigger != nil {
-					m.d.OnTrigger(ev)
-				}
-			}
 		case ProviderEmail:
-			evs, err := PollEmail(ctx, m.Store, full, sec)
+			_, err := PollEmailWithDeliver(ctx, m.Store, full, sec, m.d.GuardLookup, m.deliverTrigger)
 			m.recordPollStatus(full, err)
-			for _, ev := range evs {
-				if m.d.OnTrigger != nil {
-					m.d.OnTrigger(ev)
-				}
-			}
 		}
 	}
 }
@@ -432,7 +460,7 @@ func (m *Manager) Test(ctx context.Context, id string) (TestResult, error) {
 		if err != nil {
 			return TestResult{OK: false, Message: err.Error()}, nil
 		}
-		c, err := dialIMAP(ctx, ep)
+		c, err := dialIMAP(ctx, ep, m.d.GuardLookup)
 		if err != nil {
 			return TestResult{OK: false, Message: err.Error()}, nil
 		}
@@ -449,46 +477,94 @@ func (m *Manager) Test(ctx context.Context, id string) (TestResult, error) {
 	}
 }
 
+var builtinReadOnlyActions = map[string]bool{
+	"github.read":          true,
+	"github.issues.list":   true,
+	"github.commits.list":  true,
+	"github.runs.list":     true,
+	"github.releases.list": true,
+	"email.read":           true,
+}
+
 func isMutatingConnectorAction(action string) bool {
-	a := strings.ToLower(strings.TrimSpace(action))
-	return !strings.HasSuffix(a, ".read") &&
-		!strings.HasSuffix(a, ".list") &&
-		!strings.HasSuffix(a, ".get") &&
-		!strings.HasSuffix(a, ".query")
+	return !builtinReadOnlyActions[strings.ToLower(strings.TrimSpace(action))]
 }
 
 // ExecuteAction implements bots.ConnectorRunner for Engine's NodeConnectorAction,
-// enforcing ExternalJournal idempotency (intent -> done/failed) for mutating calls.
+// enforcing ExternalJournal idempotency (intent -> done/failed, HITL on restart intent)
+// uniformly across built-in connectors and MCP tools (S5, C3).
 func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) (bots.ConnectorResponse, error) {
 	lowerAction := strings.ToLower(strings.TrimSpace(req.Action))
 	m.mu.Lock()
 	mcpExec := m.d.MCPExecute
+	isMCPReadOnly := m.d.IsMCPToolReadOnly
 	m.mu.Unlock()
-	if strings.HasPrefix(lowerAction, "mcp.") && mcpExec != nil {
-		return mcpExec(ctx, req)
-	}
-	cfg, sec, _, err := m.Store.GetWithSecrets(req.ConnectionID)
-	if err != nil {
-		return bots.ConnectorResponse{}, err
-	}
-	if !cfg.Enabled {
-		return bots.ConnectorResponse{}, fmt.Errorf("connector %s is disabled", cfg.ID)
+
+	isMCP := strings.HasPrefix(lowerAction, "mcp.") || strings.HasPrefix(lowerAction, "mcp:")
+	var cfg ConnectorConfig
+	var sec string
+	var mutating bool
+	connID := req.ConnectionID
+
+	if isMCP {
+		if req.Params != nil {
+			if rawTool, exists := req.Params["tool"]; exists && strings.TrimSpace(fmt.Sprint(rawTool)) != "" {
+				return bots.ConnectorResponse{}, fmt.Errorf("%w: params.tool override is forbidden for MCP actions", bots.ErrActionDenied)
+			}
+		}
+		if mcpExec == nil {
+			return bots.ConnectorResponse{}, fmt.Errorf("%w: mcp executor unavailable for %q", ErrBadConfig, req.Action)
+		}
+		mutating = isMCPReadOnly == nil || !isMCPReadOnly(req.Action)
+		if connID == "" {
+			connID = "mcp"
+		}
+	} else {
+		loaded, s, _, err := m.Store.GetWithSecrets(req.ConnectionID)
+		if err != nil {
+			return bots.ConnectorResponse{}, err
+		}
+		if !loaded.Enabled {
+			return bots.ConnectorResponse{}, fmt.Errorf("connector %s is disabled", loaded.ID)
+		}
+		cfg = loaded
+		sec = s
+		connID = loaded.ID
+		mutating = isMutatingConnectorAction(lowerAction)
 	}
 
-	mutating := isMutatingConnectorAction(lowerAction)
 	idempKey := ""
 	if mutating && (req.RunID != "" || req.NodeID != "") {
 		idempKey = fmt.Sprintf("bot:%s:%s:%s", req.RunID, req.NodeID, lowerAction)
-		if prev, found, jerr := m.Store.GetExternalJournal(idempKey); jerr == nil && found && prev.Status == "done" {
-			var decoded any
-			if prev.ResultJSON != "" {
-				_ = json.Unmarshal([]byte(prev.ResultJSON), &decoded)
+		if prev, found, jerr := m.Store.GetExternalJournal(idempKey); jerr == nil && found {
+			switch prev.Status {
+			case "done":
+				var decoded any
+				if prev.ResultJSON != "" {
+					_ = json.Unmarshal([]byte(prev.ResultJSON), &decoded)
+				}
+				return bots.ConnectorResponse{Output: decoded}, nil
+			case "intent":
+				if !req.HITLApproved {
+					return bots.ConnectorResponse{}, &bots.PauseForHITL{
+						Title:        "Confirm interrupted external action: " + req.Action,
+						Summary:      fmt.Sprintf("Previous execution intent for %s did not record completion before restart. Confirm whether to re-execute or abort.", req.Action),
+						TargetAction: req.Action,
+						ImpactDiff: map[string]any{
+							"connectionId": connID,
+							"action":       req.Action,
+							"idempKey":     idempKey,
+							"previous":     prev.Status,
+							"params":       req.Params,
+						},
+						AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionAbort},
+					}
+				}
 			}
-			return bots.ConnectorResponse{Output: decoded}, nil
 		}
 		_ = m.Store.RecordExternalIntent(ExternalJournalRecord{
 			IdempKey:    idempKey,
-			ConnectorID: cfg.ID,
+			ConnectorID: connID,
 			Action:      lowerAction,
 			RunID:       req.RunID,
 			NodeID:      req.NodeID,
@@ -496,13 +572,16 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 	}
 
 	var resp bots.ConnectorResponse
+	var err error
 	switch {
+	case isMCP:
+		resp, err = mcpExec(ctx, req)
 	case lowerAction == "webhook.send" && cfg.Provider == ProviderWebhook:
 		resp, err = ExecuteWebhookOutboundGuarded(ctx, cfg, sec, req, m.d.HTTPDo, m.d.GuardLookup, m.Webhook.Port())
 	case strings.HasPrefix(lowerAction, "github.") && cfg.Provider == ProviderGitHub:
 		resp, err = ExecuteGitHubActionGuarded(ctx, cfg, sec, req, m.d.HTTPDo, m.d.GuardLookup, m.Webhook.Port())
 	case strings.HasPrefix(lowerAction, "email.") && cfg.Provider == ProviderEmail:
-		resp, err = ExecuteEmailAction(ctx, cfg, sec, req)
+		resp, err = ExecuteEmailActionGuarded(ctx, cfg, sec, req, m.d.GuardLookup)
 	default:
 		err = fmt.Errorf("%w: action %q incompatible with provider %s", ErrBadConfig, req.Action, cfg.Provider)
 	}

@@ -71169,6 +71169,303 @@ type EventAiUserQuestion struct {
 	ExpiresAt      *float64                           `json:"expiresAt,omitempty"`
 }
 
+type EventBlackboardsChangedBoardAcl struct {
+	Readers []string `json:"readers,omitempty"`
+	Writers []string `json:"writers,omitempty"`
+}
+
+type EventBlackboardsChangedBoard struct {
+	Id          *string                         `json:"id,omitempty"`
+	Name        string                          `json:"name"`
+	Description *string                         `json:"description,omitempty"`
+	Scope       string                          `json:"scope"`
+	Schema      any                             `json:"schema,omitempty"`
+	Acl         EventBlackboardsChangedBoardAcl `json:"acl"`
+	CreatedAt   *float64                        `json:"createdAt,omitempty"`
+	UpdatedAt   *float64                        `json:"updatedAt,omitempty"`
+	Extra       map[string]json.RawMessage      `json:"-"`
+}
+
+func (x *EventBlackboardsChangedBoard) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBlackboardsChangedBoard
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "name", "description", "scope", "schema", "acl", "createdAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBlackboardsChangedBoard(p)
+	return nil
+}
+
+func (x EventBlackboardsChangedBoard) MarshalJSON() ([]byte, error) {
+	type plain EventBlackboardsChangedBoard
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventBlackboardsChanged struct {
+	BoardId        *string                       `json:"boardId,omitempty"`
+	DeletedBoardId *string                       `json:"deletedBoardId,omitempty"`
+	Key            *string                       `json:"key,omitempty"`
+	ReleasedKey    *string                       `json:"releasedKey,omitempty"`
+	Board          *EventBlackboardsChangedBoard `json:"board,omitempty"`
+	Extra          map[string]json.RawMessage    `json:"-"`
+}
+
+func (x *EventBlackboardsChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBlackboardsChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "boardId", "deletedBoardId", "key", "releasedKey", "board":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBlackboardsChanged(p)
+	return nil
+}
+
+func (x EventBlackboardsChanged) MarshalJSON() ([]byte, error) {
+	type plain EventBlackboardsChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventBotsChanged struct {
+	BotId                 *string                    `json:"botId,omitempty"`
+	DeletedId             *string                    `json:"deletedId,omitempty"`
+	Enabled               *bool                      `json:"enabled,omitempty"`
+	CircuitBreakerTripped *bool                      `json:"circuitBreakerTripped,omitempty"`
+	PluginTemplatesCount  *float64                   `json:"pluginTemplatesCount,omitempty"`
+	Extra                 map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventBotsChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBotsChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "botId", "deletedId", "enabled", "circuitBreakerTripped", "pluginTemplatesCount":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBotsChanged(p)
+	return nil
+}
+
+func (x EventBotsChanged) MarshalJSON() ([]byte, error) {
+	type plain EventBotsChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventBotsDlqChanged struct {
+	Id     string                     `json:"id"`
+	BotId  *string                    `json:"botId,omitempty"`
+	Status *string                    `json:"status,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventBotsDlqChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBotsDlqChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "status":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBotsDlqChanged(p)
+	return nil
+}
+
+func (x EventBotsDlqChanged) MarshalJSON() ([]byte, error) {
+	type plain EventBotsDlqChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventBotsInboxChanged struct {
+	Id           string                     `json:"id"`
+	BotId        *string                    `json:"botId,omitempty"`
+	RunId        *string                    `json:"runId,omitempty"`
+	NodeId       *string                    `json:"nodeId,omitempty"`
+	Status       *string                    `json:"status,omitempty"`
+	TargetAction *string                    `json:"targetAction,omitempty"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventBotsInboxChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBotsInboxChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "botId", "runId", "nodeId", "status", "targetAction":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBotsInboxChanged(p)
+	return nil
+}
+
+func (x EventBotsInboxChanged) MarshalJSON() ([]byte, error) {
+	type plain EventBotsInboxChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
+type EventBotsLoopPrevented struct {
+	Kind   string         `json:"kind"`
+	Detail map[string]any `json:"detail,omitempty"`
+}
+
+type EventBotsRunUpdated struct {
+	Id          string   `json:"id"`
+	BotId       string   `json:"botId"`
+	Status      string   `json:"status"`
+	TriggerKind *string  `json:"triggerKind,omitempty"`
+	StartedAt   *float64 `json:"startedAt,omitempty"`
+	FinishedAt  *float64 `json:"finishedAt,omitempty"`
+	Error       *string  `json:"error,omitempty"`
+}
+
 type EventBrowserWindowClosed struct {
 	Id string `json:"id"`
 }
@@ -71592,6 +71889,59 @@ func (x EventCliUpdateEvent) MarshalJSON() ([]byte, error) {
 
 type EventComputerActivity struct {
 	Active []string `json:"active"`
+}
+
+type EventConnectorsChanged struct {
+	Id        *string                    `json:"id,omitempty"`
+	DeletedId *string                    `json:"deletedId,omitempty"`
+	Listening *bool                      `json:"listening,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventConnectorsChanged) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventConnectorsChanged
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "id", "deletedId", "listening":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventConnectorsChanged(p)
+	return nil
+}
+
+func (x EventConnectorsChanged) MarshalJSON() ([]byte, error) {
+	type plain EventConnectorsChanged
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
 }
 
 type EventConversationsChanged struct {
@@ -80612,12 +80962,12 @@ type EventAiTtsEndT = EventAiTtsEnd
 type EventAiUserProfileChangedT = EventAiUserProfileChanged
 type EventAiUserQuestionT = EventAiUserQuestion
 type EventAvatarEventT = json.RawMessage
-type EventBlackboardsChangedT = any
-type EventBotsChangedT = any
-type EventBotsDlqChangedT = any
-type EventBotsInboxChangedT = any
-type EventBotsLoopPreventedT = any
-type EventBotsRunUpdatedT = any
+type EventBlackboardsChangedT = EventBlackboardsChanged
+type EventBotsChangedT = EventBotsChanged
+type EventBotsDlqChangedT = EventBotsDlqChanged
+type EventBotsInboxChangedT = EventBotsInboxChanged
+type EventBotsLoopPreventedT = EventBotsLoopPrevented
+type EventBotsRunUpdatedT = EventBotsRunUpdated
 type EventBrowserWindowClosedT = EventBrowserWindowClosed
 type EventBrowserWindowLoadedT = EventBrowserWindowLoaded
 type EventCharacterAssetsChangedT = EventCharacterAssetsChanged
@@ -80635,7 +80985,7 @@ type EventCliUpdateEventT = EventCliUpdateEvent
 type EventComputerActivityT = EventComputerActivity
 type EventComputerChangedT = map[string]any
 type EventConnectionsChangedT = any
-type EventConnectorsChangedT = any
+type EventConnectorsChangedT = EventConnectorsChanged
 type EventConversationsChangedT = EventConversationsChanged
 type EventConversationsRuntimeChangedT = EventConversationsRuntimeChanged
 type EventCustomAgentsChangedT = []EventCustomAgentsChangedItem

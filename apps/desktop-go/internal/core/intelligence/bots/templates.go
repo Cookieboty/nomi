@@ -32,7 +32,7 @@ func builtinTemplates() []BotTemplate {
 					Name:        "GitHub Collab Bot",
 					Description: "Triage incoming issues and prepare draft PRs with HITL safety gates",
 					Icon:        "git-pull-request",
-					Enabled:     true,
+					Enabled:     false,
 					Source:      "template:github-repo-collab",
 					Triggers: []TriggerSpec{
 						{ID: "tr_gh", Kind: "github", Enabled: true, Config: map[string]any{"watch": "issues"}},
@@ -81,11 +81,10 @@ func builtinTemplates() []BotTemplate {
 							{
 								ID:       "n_agent",
 								Type:     NodeAgent,
-								Label:    "Investigate in Worktree",
+								Label:    "Investigate Issue",
 								Position: NodePosition{X: 800, Y: 120},
 								Config: map[string]any{
-									"brief":    "Analyze issue '{{ steps.n_norm.output.title }}' and prepare a concise fix plan.",
-									"worktree": true,
+									"brief": "Analyze issue '{{ steps.n_norm.output.title }}' and prepare a concise fix plan.",
 								},
 							},
 							{
@@ -139,7 +138,7 @@ func builtinTemplates() []BotTemplate {
 					Name:        "Inbox Triage Bot",
 					Description: "Classify inbound emails/webhooks and prepare safe draft replies",
 					Icon:        "mail",
-					Enabled:     true,
+					Enabled:     false,
 					Source:      "template:inbox-webhook-triage",
 					Triggers: []TriggerSpec{
 						{ID: "tr_mail", Kind: "email", Enabled: true},
@@ -253,7 +252,7 @@ func builtinTemplates() []BotTemplate {
 					Name:        "Intel Collector Bot",
 					Description: "Collects incoming sources and writes findings to intel-board",
 					Icon:        "radar",
-					Enabled:     true,
+					Enabled:     false,
 					Source:      "template:intel-blackboard-team",
 					Triggers:    []TriggerSpec{{ID: "tr1", Kind: "manual", Enabled: true}},
 					Playbook: PlaybookDAG{
@@ -282,7 +281,7 @@ func builtinTemplates() []BotTemplate {
 					Name:        "Intel Analyst Bot",
 					Description: "Watches raw/ entries, claims lease, synthesizes insights into analyzed/",
 					Icon:        "brain",
-					Enabled:     true,
+					Enabled:     false,
 					Source:      "template:intel-blackboard-team",
 					Triggers: []TriggerSpec{
 						{ID: "tr1", Kind: "blackboard_watch", Enabled: true, Config: map[string]any{"boardId": "intel-board", "keyPrefix": "raw/"}},
@@ -344,7 +343,7 @@ func builtinTemplates() []BotTemplate {
 					Name:        "Intel Digest Bot",
 					Description: "Batches analyzed/ Blackboard entries into a consolidated briefing",
 					Icon:        "notebook",
-					Enabled:     true,
+					Enabled:     false,
 					Source:      "template:intel-blackboard-team",
 					Triggers: []TriggerSpec{
 						{ID: "tr1", Kind: "blackboard_watch", Enabled: true, Config: map[string]any{"boardId": "intel-board", "keyPrefix": "analyzed/"}},
@@ -467,6 +466,8 @@ func (s *Service) InstantiateTemplate(templateID, nameOverride string) ([]BotSpe
 				b.ID = b.ID + "-" + uuid.NewString()[:4]
 			}
 		}
+		// S7: Instantiated templates (built-in or plugin) always start disabled until reviewed.
+		b.Enabled = false
 		saved, err := s.CreateBot(b)
 		if err != nil {
 			return created, err

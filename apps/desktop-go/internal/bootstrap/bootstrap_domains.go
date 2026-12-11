@@ -719,6 +719,34 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 	if a.b8 == nil || chatFacade == nil {
 		return
 	}
+	extractMCPToolName := func(action string) string {
+		act := strings.TrimSpace(action)
+		lower := strings.ToLower(act)
+		switch {
+		case strings.HasPrefix(lower, "mcp."):
+			return act[4:]
+		case strings.HasPrefix(lower, "mcp:"):
+			return act[4:]
+		default:
+			return act
+		}
+	}
+	isMCPReadOnly := func(action string) bool {
+		if a.toolRegistry == nil {
+			return false
+		}
+		def, ok := a.toolRegistry.Get(extractMCPToolName(action))
+		return ok && def.ReadOnly
+	}
+	if a.b8.Bots != nil {
+		a.b8.Bots.SetActionHelpers(isMCPReadOnly, nil)
+	}
+	if a.b8.BotConnectors != nil {
+		a.b8.BotConnectors.SetMCPToolReadOnly(isMCPReadOnly)
+	}
+	if a.b8.Bots == nil {
+		return
+	}
 	usageCost := func(model string, u *blm.ChatUsage) bots.RunUsage {
 		if u == nil {
 			return bots.RunUsage{}
@@ -786,13 +814,10 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			role := "agent-tools"
 			var msgs []blm.ChatMessage
 			var sysParts []string
-			if req.AgentID != "" && a.bundle != nil && a.bundle.CustomAgents != nil {
-				if ca, ok := a.bundle.CustomAgents.Get(req.AgentID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
+			if caID := req.AgentID; caID != "" && a.bundle != nil && a.bundle.CustomAgents != nil {
+				if ca, ok := a.bundle.CustomAgents.Get(caID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
 					sysParts = append(sysParts, ca.SystemPrompt)
 				}
-			}
-			if req.Worktree {
-				sysParts = append(sysParts, "Execution isolation mode: operate as if in an isolated git worktree branch and avoid mutating unrelated workspace state.")
 			}
 			if len(sysParts) > 0 {
 				msgs = append(msgs, blm.ChatMessage{Role: "system", Content: strings.Join(sysParts, "\n\n")})
@@ -839,15 +864,12 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if a.toolRegistry == nil {
 				return bots.ConnectorResponse{}, fmt.Errorf("tool registry unavailable for %q", req.Action)
 			}
-			toolName, _ := req.Params["tool"].(string)
-			if toolName == "" {
-				act := strings.TrimSpace(req.Action)
-				if strings.HasPrefix(strings.ToLower(act), "mcp.") {
-					toolName = act[4:]
-				} else {
-					toolName = act
+			if req.Params != nil {
+				if rawTool, exists := req.Params["tool"]; exists && strings.TrimSpace(fmt.Sprint(rawTool)) != "" {
+					return bots.ConnectorResponse{}, fmt.Errorf("%w: params.tool override is forbidden for MCP actions", bots.ErrActionDenied)
 				}
 			}
+			toolName := extractMCPToolName(req.Action)
 			if !isConnectedMCPTool(mcpSvc, toolName) {
 				return bots.ConnectorResponse{}, fmt.Errorf("%w: tool %q is not a connected MCP bridge tool", bots.ErrActionDenied, toolName)
 			}

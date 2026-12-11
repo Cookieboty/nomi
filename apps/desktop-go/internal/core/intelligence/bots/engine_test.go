@@ -493,6 +493,7 @@ func TestExecAgentEnforcesAllowedToolsWhenConfigToolsOmitted(t *testing.T) {
 		Name:    "Agent Tools Guard",
 		Enabled: true,
 		Capabilities: CapabilityGrant{
+			AllowedPaths: []string{t.TempDir()},
 			AllowedTools: []string{"read_file", "grep_search"},
 		},
 		Playbook: PlaybookDAG{

@@ -2,6 +2,7 @@ package bots
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/google/uuid"
 )
@@ -10,16 +11,31 @@ func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, 
 	if s.isRunCancelled(lastRun.ID) {
 		return
 	}
-	// Quarantine into DLQ with full checkpoints + ledger snapshot + taint provenance.
+	// A6: Store checkpoints + affected entity keys instead of cloning full bot_ledger snapshots.
 	cps, _ := s.d.Store.ListCheckpoints(lastRun.ID)
-	ledgerSnap, _ := s.d.Store.QueryLedger(bot.ID, "", "", 0)
 	var failedNode string
+	affectedSet := map[string]struct{}{}
 	for _, cp := range cps {
-		if cp.Status == StepFailed {
+		if cp.Status == StepFailed && failedNode == "" {
 			failedNode = cp.NodeID
-			break
+		}
+		if m, ok := cp.Output.(map[string]any); ok {
+			if ek, _ := m["entityKey"].(string); ek != "" {
+				affectedSet[ek] = struct{}{}
+			}
+		}
+		if m, ok := cp.Input.(map[string]any); ok {
+			if ek, _ := m["entityKey"].(string); ek != "" {
+				affectedSet[ek] = struct{}{}
+			}
 		}
 	}
+	affectedKeys := make([]string, 0, len(affectedSet))
+	for k := range affectedSet {
+		affectedKeys = append(affectedKeys, k)
+	}
+	sort.Strings(affectedKeys)
+
 	if s.isRunCancelled(lastRun.ID) {
 		return
 	}
@@ -36,18 +52,17 @@ func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, 
 		HopCount:            lastRun.HopCount,
 		TriggerPayload:      lastRun.TriggerPayload,
 		Checkpoints:         cps,
-		LedgerSnapshot:      ledgerSnap,
+		AffectedEntityKeys:  affectedKeys,
 		RetryCount:          attempts,
 		Status:              DLQOpen,
 	})
 	if err == nil {
 		lastRun.Status = RunDeadLettered
 		_ = s.d.Store.UpdateRun(lastRun)
-		s.emit("bots.dlqChanged", dlq)
-		s.emit("bots.runUpdated", lastRun)
+		s.emit("bots.dlqChanged", map[string]any{"id": dlq.ID, "botId": dlq.BotID, "status": dlq.Status})
+		s.emit("bots.runUpdated", lastRun.ToUpdatedEvent())
 	}
 
-	// Circuit breaker evaluation for serial mode (or configured breaker).
 	if cb := bot.SchedulePolicy.CircuitBreaker; cb != nil && cb.ConsecutiveFailures > 0 {
 		s.mu.Lock()
 		s.failures[bot.ID]++
@@ -65,14 +80,14 @@ func (s *Scheduler) quarantineToDLQ(bot BotSpec, lastRun BotRun, lastErr error, 
 	}
 }
 
-// ReplayDLQ re-enqueues a dead-lettered run preserving original taint & causal provenance.
+// ReplayDLQ re-enqueues a dead-lettered run through the scheduler respecting policy & provenance.
 func (s *Scheduler) ReplayDLQ(dlqID string, overridePayload map[string]any) (*BotRun, error) {
 	entry, err := s.d.Store.GetDLQ(dlqID)
 	if err != nil {
 		return nil, err
 	}
 	if entry.Status != DLQOpen {
-		return nil, fmt.Errorf("dlq entry %s is already %s", dlqID, entry.Status)
+		return nil, fmt.Errorf("%w: dlq entry %s is already %s", ErrValidation, dlqID, entry.Status)
 	}
 	payload := overridePayload
 	if payload == nil && entry.TriggerPayload != nil {

@@ -343,6 +343,24 @@ func (s *Store) Delete(id string) error {
 	return nil
 }
 
+// HasNonce checks without mutating whether an unexpired replay nonce exists for a route.
+func (s *Store) HasNonce(routeID, nonce string) (bool, error) {
+	if nonce == "" {
+		return false, fmt.Errorf("%w: nonce required", ErrReplayDetected)
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var expires int64
+	err := s.db.QueryRow(`SELECT expires_at FROM webhook_nonces WHERE route_id = ? AND nonce = ?`, routeID, nonce).Scan(&expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return expires > s.now(), nil
+}
+
 // CheckAndRecordNonce atomically records a delivery/nonce for replay protection.
 // Returns ErrReplayDetected if the nonce already exists and has not expired.
 func (s *Store) CheckAndRecordNonce(routeID, nonce string, ttlMs int64) error {
@@ -366,6 +384,17 @@ func (s *Store) CheckAndRecordNonce(routeID, nonce string, ttlMs int64) error {
 		return ErrReplayDetected
 	}
 	return nil
+}
+
+// DeleteNonce removes a recorded nonce (used when downstream durable delivery fails before acking).
+func (s *Store) DeleteNonce(routeID, nonce string) error {
+	if nonce == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM webhook_nonces WHERE route_id = ? AND nonce = ?`, routeID, nonce)
+	return err
 }
 
 type ExternalJournalRecord struct {

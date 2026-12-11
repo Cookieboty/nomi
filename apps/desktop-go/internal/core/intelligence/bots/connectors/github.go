@@ -294,6 +294,21 @@ func PollGitHubGuarded(
 	guardLookup gatewaynet.LookupAll,
 	selfPort int,
 ) ([]bots.TriggerEvent, error) {
+	return PollGitHubWithDeliver(ctx, store, cfg, token, httpDo, guardLookup, selfPort, nil)
+}
+
+// PollGitHubWithDeliver checks new GitHub items and only advances cursors/ETags
+// up to events that deliver(ev) accepted without error (C1).
+func PollGitHubWithDeliver(
+	ctx context.Context,
+	store *Store,
+	cfg ConnectorConfig,
+	token string,
+	httpDo HTTPDo,
+	guardLookup gatewaynet.LookupAll,
+	selfPort int,
+	deliver func(bots.TriggerEvent) error,
+) ([]bots.TriggerEvent, error) {
 	endpoint := strSetting(cfg.Settings, "watch")
 	if endpoint == "" {
 		endpoint = "issues"
@@ -339,12 +354,13 @@ func PollGitHubGuarded(
 			return allEvents, err
 		}
 		var payloadObj any = resp.Output
+		nextETag := cur.ETag
 		if m, ok := resp.Output.(map[string]any); ok {
 			if nm, _ := m["notModified"].(bool); nm {
 				continue
 			}
 			if etag, _ := m["etag"].(string); etag != "" {
-				cur.ETag = etag
+				nextETag = etag
 			}
 			if inner, hasItems := m["items"]; hasItems {
 				payloadObj = inner
@@ -375,24 +391,43 @@ func PollGitHubGuarded(
 			if itemID == "" || itemID == "<nil>" {
 				continue
 			}
-			if !seen[itemID] {
+			if seen[itemID] {
+				continue
+			}
+			seen[itemID] = true
+			if !primed {
 				freshIDs = append(freshIDs, itemID)
-				seen[itemID] = true
-				if primed {
-					allEvents = append(allEvents, bots.TriggerEvent{
-						BotID:               targetBot,
-						TriggerKind:         "github",
-						TaintedFromExternal: true,
-						Payload: map[string]any{
-							"connectorId": cfg.ID,
-							"repo":        repo,
-							"watch":       endpoint,
-							"item":        m,
-						},
-					})
+				continue
+			}
+			ev := bots.TriggerEvent{
+				BotID:               targetBot,
+				TriggerKind:         "github",
+				TaintedFromExternal: true,
+				Payload: map[string]any{
+					"connectorId": cfg.ID,
+					"repo":        repo,
+					"watch":       endpoint,
+					"item":        m,
+				},
+			}
+			if deliver != nil {
+				if derr := deliver(ev); derr != nil {
+					if len(freshIDs) > 0 {
+						merged := append(freshIDs, cur.SeenIDs...)
+						if len(merged) > 500 {
+							merged = merged[:500]
+						}
+						partialCur := githubPollCursor{ETag: cur.ETag, SeenIDs: merged}
+						b, _ := json.Marshal(partialCur)
+						_ = store.SetCursor(cfg.ID, cursorKey, string(b), true)
+					}
+					return allEvents, derr
 				}
 			}
+			freshIDs = append(freshIDs, itemID)
+			allEvents = append(allEvents, ev)
 		}
+		cur.ETag = nextETag
 		merged := append(freshIDs, cur.SeenIDs...)
 		if len(merged) > 500 {
 			merged = merged[:500]

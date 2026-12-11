@@ -2,23 +2,28 @@ package bots
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 type ServiceDeps struct {
-	DBFile     string
-	LLM        LLMRunner
-	Agent      AgentRunner
-	Connector  ConnectorRunner
-	Blackboard BlackboardRunner
-	EventBus   EventEmitter
-	Hook       HookRunner
-	Emit       func(event string, payload any)
-	Now        func() int64
+	DBFile             string
+	LLM                LLMRunner
+	Agent              AgentRunner
+	Connector          ConnectorRunner
+	Blackboard         BlackboardRunner
+	EventBus           EventEmitter
+	Hook               HookRunner
+	IsMCPToolReadOnly  func(action string) bool
+	ResolveProjectRoot func(projectID string) string
+	Emit               func(event string, payload any)
+	Now                func() int64
+	Location           *time.Location
 }
 
 // Service is the facade exposing durable Bot management, DAG validation,
@@ -45,21 +50,25 @@ func NewService(d ServiceDeps) (*Service, error) {
 		bbRunner = bb.ExecuteNodeOp
 	}
 	engine := NewEngine(EngineDeps{
-		Store:      store,
-		LLM:        d.LLM,
-		Agent:      d.Agent,
-		Connector:  d.Connector,
-		Blackboard: bbRunner,
-		EventBus:   d.EventBus,
-		Hook:       d.Hook,
-		Emit:       d.Emit,
-		Now:        d.Now,
+		Store:              store,
+		LLM:                d.LLM,
+		Agent:              d.Agent,
+		Connector:          d.Connector,
+		Blackboard:         bbRunner,
+		EventBus:           d.EventBus,
+		Hook:               d.Hook,
+		IsMCPToolReadOnly:  d.IsMCPToolReadOnly,
+		ResolveProjectRoot: d.ResolveProjectRoot,
+		Emit:               d.Emit,
+		Now:                d.Now,
+		Location:           d.Location,
 	})
 	sched := NewScheduler(SchedulerDeps{
-		Store:  store,
-		Engine: engine,
-		Emit:   d.Emit,
-		Now:    d.Now,
+		Store:    store,
+		Engine:   engine,
+		Emit:     d.Emit,
+		Now:      d.Now,
+		Location: d.Location,
 	})
 	eb := NewEventBus(store, sched, d.Emit)
 	if engine.d.EventBus == nil {
@@ -79,10 +88,12 @@ func NewService(d ServiceDeps) (*Service, error) {
 
 func (s *Service) Start(ctx context.Context) error {
 	s.Scheduler.Start(ctx)
+	s.Scheduler.RecoverBufferedTriggers()
 	snapshot := s.collectRecoveryRuns()
 	if len(snapshot) > 0 {
 		go s.dispatchRecoveryRuns(snapshot)
 	}
+	s.Scheduler.WakeInbox()
 	return nil
 }
 
@@ -116,12 +127,16 @@ func (s *Service) collectRecoveryRuns() []recoveryPair {
 
 func (s *Service) dispatchRecoveryRuns(items []recoveryPair) {
 	for _, item := range items {
-		s.Scheduler.RunExistingAsync(item.bot, item.run, nil)
+		s.Scheduler.ScheduleExistingRun(item.bot, item.run, nil)
 	}
 }
 
 func (s *Service) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {
 	s.Engine.SetRunners(llm, agent, hook)
+}
+
+func (s *Service) SetActionHelpers(isMCPReadOnly func(action string) bool, resolveProjRoot func(projectID string) string) {
+	s.Engine.SetActionHelpers(isMCPReadOnly, resolveProjRoot)
 }
 
 // TriggerFileWatch dispatches filesystem change events to enabled bots declaring filewatch triggers.
@@ -174,40 +189,53 @@ func (s *Service) ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps Capabil
 	return ValidateDAG(b.Playbook, b.Budget, b.Capabilities)
 }
 
+func (s *Service) ValidateBot(bot BotSpec) ValidationResult {
+	bot.NormalizeDefaults()
+	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	trigIssues := ValidateBotTriggers(bot.Triggers)
+	if len(trigIssues) > 0 {
+		res.Issues = append(res.Issues, trigIssues...)
+		if bot.Enabled {
+			res.Valid = false
+		}
+	}
+	return res
+}
+
 func (s *Service) CreateBot(bot BotSpec) (BotSpec, error) {
 	if bot.ID == "" {
 		bot.ID = uuid.NewString()
 	}
 	bot.NormalizeDefaults()
-	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	res := s.ValidateBot(bot)
 	if !res.Valid {
-		return BotSpec{}, fmt.Errorf("invalid playbook DAG: %s", res.Issues[0].Message)
+		return BotSpec{}, fmt.Errorf("%w: %s", ErrValidation, res.Issues[0].Message)
 	}
 	saved, err := s.Store.UpsertBot(bot)
 	if err != nil {
 		return BotSpec{}, err
 	}
-	s.emit("bots.changed", saved)
+	s.emit("bots.changed", map[string]any{"botId": saved.ID})
 	return saved, nil
 }
 
 func (s *Service) UpdateBot(bot BotSpec) (BotSpec, error) {
 	if bot.ID == "" {
-		return BotSpec{}, fmt.Errorf("bot id required")
+		return BotSpec{}, fmt.Errorf("%w: bot id required", ErrValidation)
 	}
 	if _, err := s.Store.GetBot(bot.ID); err != nil {
 		return BotSpec{}, err
 	}
 	bot.NormalizeDefaults()
-	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	res := s.ValidateBot(bot)
 	if !res.Valid {
-		return BotSpec{}, fmt.Errorf("invalid playbook DAG: %s", res.Issues[0].Message)
+		return BotSpec{}, fmt.Errorf("%w: %s", ErrValidation, res.Issues[0].Message)
 	}
 	saved, err := s.Store.UpsertBot(bot)
 	if err != nil {
 		return BotSpec{}, err
 	}
-	s.emit("bots.changed", saved)
+	s.emit("bots.changed", map[string]any{"botId": saved.ID})
 	return saved, nil
 }
 
@@ -223,14 +251,22 @@ func (s *Service) DeleteBot(id string) error {
 }
 
 func (s *Service) SetEnabled(id string, enabled bool) error {
+	if enabled {
+		bot, err := s.Store.GetBot(id)
+		if err != nil {
+			return err
+		}
+		bot.Enabled = true
+		res := s.ValidateBot(bot)
+		if !res.Valid {
+			return fmt.Errorf("%w: %s", ErrValidation, res.Issues[0].Message)
+		}
+	}
 	if err := s.Store.SetBotEnabled(id, enabled); err != nil {
 		return err
 	}
 	if enabled {
-		s.Scheduler.mu.Lock()
-		s.Scheduler.failures[id] = 0
-		delete(s.Scheduler.cooldownEnd, id)
-		s.Scheduler.mu.Unlock()
+		s.Scheduler.ResetBreaker(id)
 	}
 	s.emit("bots.changed", map[string]any{"botId": id, "enabled": enabled})
 	return nil
@@ -246,6 +282,94 @@ func (s *Service) TriggerManual(botID string, payload map[string]any) (*BotRun, 
 
 func (s *Service) EnqueueTrigger(ev TriggerEvent) (*BotRun, error) {
 	return s.Scheduler.Enqueue(ev)
+}
+
+func extractInboundDedupeKey(ev TriggerEvent) string {
+	if ev.Payload != nil {
+		for _, k := range []string{"deliveryId", "messageId", "uid", "id", "sha"} {
+			if v, ok := ev.Payload[k]; ok && v != nil {
+				if sv := strings.TrimSpace(fmt.Sprint(v)); sv != "" && sv != "<nil>" {
+					return sv
+				}
+			}
+		}
+		if item, ok := ev.Payload["item"].(map[string]any); ok {
+			for _, k := range []string{"id", "sha"} {
+				if v, exists := item[k]; exists && v != nil {
+					if sv := strings.TrimSpace(fmt.Sprint(v)); sv != "" && sv != "<nil>" {
+						return sv
+					}
+				}
+			}
+		}
+	}
+	return uuid.NewString()
+}
+
+// DeliverInboundTrigger persists inbound connector events to bot_trigger_inbox
+// for each matching enabled Bot with an explicit connectorId binding before acking
+// the external connector (S17, C1).
+func (s *Service) DeliverInboundTrigger(ev TriggerEvent) error {
+	if s == nil || s.Store == nil {
+		return errors.New("bots service unavailable")
+	}
+	connID, _ := ev.Payload["connectorId"].(string)
+	connID = strings.TrimSpace(connID)
+	if connID == "" {
+		return fmt.Errorf("%w: inbound connector trigger requires connectorId", ErrValidation)
+	}
+	rawDedupe := extractInboundDedupeKey(ev)
+	probe := TriggerInboxItem{
+		ConnectorID: connID,
+		TriggerKind: ev.TriggerKind,
+		Payload:     ev.Payload,
+	}
+
+	var targetIDs []string
+	if ev.BotID != "" {
+		bt, err := s.Store.GetBot(ev.BotID)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			return err
+		}
+		if bt.Enabled && matchesTriggerItem(bt, probe) {
+			targetIDs = append(targetIDs, bt.ID)
+		}
+	} else {
+		list, err := s.Store.ListBots()
+		if err != nil {
+			return err
+		}
+		for _, bt := range list {
+			if bt.Enabled && matchesTriggerItem(bt, probe) {
+				targetIDs = append(targetIDs, bt.ID)
+			}
+		}
+	}
+	if len(targetIDs) == 0 {
+		return nil
+	}
+
+	for _, targetID := range targetIDs {
+		dedupeKey := fmt.Sprintf("%s:%s:%s:%s", ev.TriggerKind, connID, targetID, rawDedupe)
+		if _, _, err := s.Store.EnqueueTriggerInbox(TriggerInboxItem{
+			ConnectorID:         connID,
+			TriggerKind:         ev.TriggerKind,
+			TargetBotID:         targetID,
+			DedupeKey:           dedupeKey,
+			Payload:             ev.Payload,
+			CausationID:         ev.CausationID,
+			CorrelationID:       ev.CorrelationID,
+			HopCount:            ev.HopCount,
+			TaintedFromExternal: ev.TaintedFromExternal,
+		}); err != nil {
+			return err
+		}
+	}
+	s.Scheduler.WakeInbox()
+	return nil
 }
 
 func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
@@ -282,7 +406,7 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 		return BotRun{}, err
 	}
 	_ = s.Store.ExpireInboxByRun(runID)
-	s.emit("bots.runUpdated", run)
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, nil
 }
 
@@ -295,7 +419,7 @@ func (s *Service) ReplayFromStepAsync(runID, fromNodeID string) (BotRun, error) 
 	if err != nil {
 		return BotRun{}, err
 	}
-	s.Scheduler.RunExistingAsync(bot, newRun, nil)
+	s.Scheduler.ScheduleExistingRun(bot, newRun, nil)
 	return newRun, nil
 }
 
@@ -324,7 +448,7 @@ func (s *Service) ResolveInboxAsync(inboxID string, res HITLResolution) (BotRun,
 	if err != nil || aborted {
 		return run, err
 	}
-	s.Scheduler.RunExistingAsync(bot, run, overrides)
+	s.Scheduler.ScheduleExistingRun(bot, run, overrides)
 	return run, nil
 }
 

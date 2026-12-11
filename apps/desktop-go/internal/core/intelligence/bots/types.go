@@ -221,19 +221,53 @@ type RunUsage struct {
 }
 
 type BotRun struct {
-	ID                  string   `json:"id"`
-	BotID               string   `json:"botId"`
-	Status              string   `json:"status"`
-	TriggerKind         string   `json:"triggerKind"`
-	TriggerPayload      any      `json:"triggerPayload,omitempty"`
-	CausationID         string   `json:"causationId,omitempty"`
-	CorrelationID       string   `json:"correlationId,omitempty"`
-	HopCount            int      `json:"hopCount"`
-	TaintedFromExternal bool     `json:"taintedFromExternal"`
-	Usage               RunUsage `json:"usage"`
-	StartedAt           int64    `json:"startedAt"`
-	FinishedAt          *int64   `json:"finishedAt,omitempty"`
-	Error               string   `json:"error,omitempty"`
+	ID                  string            `json:"id"`
+	BotID               string            `json:"botId"`
+	Status              string            `json:"status"`
+	TriggerKind         string            `json:"triggerKind"`
+	TriggerPayload      any               `json:"triggerPayload,omitempty"`
+	CausationID         string            `json:"causationId,omitempty"`
+	CorrelationID       string            `json:"correlationId,omitempty"`
+	HopCount            int               `json:"hopCount"`
+	TaintedFromExternal bool              `json:"taintedFromExternal"`
+	Usage               RunUsage          `json:"usage"`
+	PlaybookSnapshot    *PlaybookSnapshot `json:"playbookSnapshot,omitempty"`
+	LeaseOwner          string            `json:"leaseOwner,omitempty"`
+	LeaseExpires        int64             `json:"leaseExpires,omitempty"`
+	StartedAt           int64             `json:"startedAt"`
+	FinishedAt          *int64            `json:"finishedAt,omitempty"`
+	Error               string            `json:"error,omitempty"`
+}
+
+// RunUpdatedEvent is the lightweight status projection emitted over bots.runUpdated.
+type RunUpdatedEvent struct {
+	ID          string `json:"id"`
+	BotID       string `json:"botId"`
+	Status      string `json:"status"`
+	TriggerKind string `json:"triggerKind,omitempty"`
+	StartedAt   int64  `json:"startedAt,omitempty"`
+	FinishedAt  *int64 `json:"finishedAt,omitempty"`
+	Error       string `json:"error,omitempty"`
+}
+
+func (r BotRun) ToUpdatedEvent() RunUpdatedEvent {
+	return RunUpdatedEvent{
+		ID:          r.ID,
+		BotID:       r.BotID,
+		Status:      r.Status,
+		TriggerKind: r.TriggerKind,
+		StartedAt:   r.StartedAt,
+		FinishedAt:  r.FinishedAt,
+		Error:       r.Error,
+	}
+}
+
+// PlaybookSnapshot freezes the bot definition active at run creation so recovery and replay
+// remain isolated from later edits.
+type PlaybookSnapshot struct {
+	Playbook     PlaybookDAG     `json:"playbook"`
+	Capabilities CapabilityGrant `json:"capabilities"`
+	Budget       BudgetPolicy    `json:"budget"`
 }
 
 type StepCheckpoint struct {
@@ -308,10 +342,34 @@ type DLQEntry struct {
 	HopCount            int              `json:"hopCount,omitempty"`
 	TriggerPayload      any              `json:"triggerPayload,omitempty"`
 	Checkpoints         []StepCheckpoint `json:"checkpoints,omitempty"`
+	AffectedEntityKeys  []string         `json:"affectedEntityKeys,omitempty"`
 	LedgerSnapshot      []LedgerRecord   `json:"ledgerSnapshot,omitempty"`
 	RetryCount          int              `json:"retryCount"`
 	Status              string           `json:"status"` // open | replayed | dismissed
 	CreatedAt           int64            `json:"createdAt"`
+}
+
+type TriggerInboxItem struct {
+	ID                  string         `json:"id"`
+	ConnectorID         string         `json:"connectorId,omitempty"`
+	TriggerKind         string         `json:"triggerKind"`
+	TargetBotID         string         `json:"targetBotId,omitempty"`
+	DedupeKey           string         `json:"dedupeKey"`
+	Payload             map[string]any `json:"payload,omitempty"`
+	CausationID         string         `json:"causationId,omitempty"`
+	CorrelationID       string         `json:"correlationId,omitempty"`
+	HopCount            int            `json:"hopCount,omitempty"`
+	TaintedFromExternal bool           `json:"taintedFromExternal,omitempty"`
+	Status              string         `json:"status"` // pending | consumed
+	CreatedAt           int64          `json:"createdAt"`
+	ConsumedAt          *int64         `json:"consumedAt,omitempty"`
+}
+
+type TriggerState struct {
+	Key        string `json:"key"`
+	LastFireAt int64  `json:"lastFireAt"`
+	BufferJSON string `json:"bufferJson,omitempty"`
+	UpdatedAt  int64  `json:"updatedAt"`
 }
 
 type TriggerEvent struct {

@@ -131,8 +131,8 @@ func TestSchedulerSerialFIFOAndCircuitBreaker(t *testing.T) {
 	if err != nil || len(dlqs) != 2 {
 		t.Fatalf("expected 2 open DLQ entries, got %d err=%v", len(dlqs), err)
 	}
-	if len(dlqs[0].LedgerSnapshot) != 1 {
-		t.Fatalf("expected ledger snapshot preserved in DLQ entry")
+	if len(dlqs[0].LedgerSnapshot) != 0 || dlqs[0].FailedNodeID == "" || len(dlqs[0].Checkpoints) == 0 {
+		t.Fatalf("expected lightweight DLQ with checkpoints and no full ledger snapshot, got %+v", dlqs[0])
 	}
 
 	// Re-enable and fix failure, then replay DLQ item cleanly preserving taint provenance.

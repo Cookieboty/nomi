@@ -1,0 +1,343 @@
+package bots
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+)
+
+// CreateRun persists a new BotRun record (with optional immutable PlaybookSnapshot).
+func (s *Store) CreateRun(run BotRun) (BotRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if run.StartedAt == 0 {
+		run.StartedAt = s.now()
+	}
+	snapJSON := ""
+	if run.PlaybookSnapshot != nil {
+		snapJSON = marshalJSON(run.PlaybookSnapshot, "")
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO bot_runs (
+			id, bot_id, status, trigger_kind, trigger_payload_json,
+			causation_id, correlation_id, hop_count, tainted_from_external,
+			usage_json, playbook_snapshot_json, lease_owner, lease_expires,
+			started_at, finished_at, error
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		run.ID, run.BotID, run.Status, run.TriggerKind, marshalJSON(run.TriggerPayload, "null"),
+		run.CausationID, run.CorrelationID, run.HopCount, boolToInt(run.TaintedFromExternal),
+		marshalJSON(run.Usage, "{}"), snapJSON, run.LeaseOwner, run.LeaseExpires,
+		run.StartedAt, run.FinishedAt, run.Error,
+	)
+	return run, err
+}
+
+func (s *Store) UpdateRun(run BotRun) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`
+		UPDATE bot_runs SET
+			status = ?, trigger_payload_json = ?, hop_count = ?, tainted_from_external = ?,
+			usage_json = ?, finished_at = ?, error = ?
+		WHERE id = ?
+		  AND (status != 'cancelled' OR ? = 'cancelled')
+		  AND (lease_owner = '' OR lease_owner = ?)
+	`,
+		run.Status, marshalJSON(run.TriggerPayload, "null"), run.HopCount, boolToInt(run.TaintedFromExternal),
+		marshalJSON(run.Usage, "{}"), run.FinishedAt, run.Error,
+		run.ID, run.Status, run.LeaseOwner,
+	)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 && run.LeaseOwner != "" {
+		// Check whether the failure came from a lost lease vs cancelled run.
+		var curStatus, curOwner string
+		if qerr := s.db.QueryRow(`SELECT status, lease_owner FROM bot_runs WHERE id = ?`, run.ID).Scan(&curStatus, &curOwner); qerr == nil {
+			if curOwner != "" && curOwner != run.LeaseOwner {
+				return ErrLeaseLost
+			}
+		}
+	}
+	return nil
+}
+
+// ClaimRunLease atomically claims an execution lease when unowned or expired.
+func (s *Store) ClaimRunLease(runID, owner string, ttlMs int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ttlMs <= 0 {
+		ttlMs = 30_000
+	}
+	now := s.now()
+	res, err := s.db.Exec(`
+		UPDATE bot_runs
+		SET lease_owner = ?, lease_expires = ?
+		WHERE id = ?
+		  AND status NOT IN (?, ?, ?, ?)
+		  AND (lease_owner = '' OR lease_owner = ? OR lease_expires < ?)
+	`, owner, now+ttlMs, runID,
+		RunCompleted, RunFailed, RunCancelled, RunDeadLettered,
+		owner, now,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// RenewRunLease extends lease_expires only if owner still holds the lease.
+func (s *Store) RenewRunLease(runID, owner string, ttlMs int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ttlMs <= 0 {
+		ttlMs = 30_000
+	}
+	res, err := s.db.Exec(`
+		UPDATE bot_runs SET lease_expires = ? WHERE id = ? AND lease_owner = ?
+	`, s.now()+ttlMs, runID, owner)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
+
+// ReleaseRunLease clears lease_owner if held by owner.
+func (s *Store) ReleaseRunLease(runID, owner string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.db == nil {
+		return
+	}
+	_, _ = s.db.Exec(`UPDATE bot_runs SET lease_owner = '', lease_expires = 0 WHERE id = ? AND lease_owner = ?`, runID, owner)
+}
+
+func scanRunRow(scan func(dest ...any) error) (BotRun, error) {
+	var r BotRun
+	var payloadJSON, usageJSON, snapJSON string
+	var tainted int
+	var finished sql.NullInt64
+	if err := scan(
+		&r.ID, &r.BotID, &r.Status, &r.TriggerKind, &payloadJSON,
+		&r.CausationID, &r.CorrelationID, &r.HopCount, &tainted,
+		&usageJSON, &snapJSON, &r.LeaseOwner, &r.LeaseExpires,
+		&r.StartedAt, &finished, &r.Error,
+	); err != nil {
+		return BotRun{}, err
+	}
+	r.TaintedFromExternal = tainted != 0
+	if payloadJSON != "" && payloadJSON != "null" {
+		_ = json.Unmarshal([]byte(payloadJSON), &r.TriggerPayload)
+	}
+	_ = json.Unmarshal([]byte(usageJSON), &r.Usage)
+	if snapJSON != "" && snapJSON != "null" {
+		var snap PlaybookSnapshot
+		if json.Unmarshal([]byte(snapJSON), &snap) == nil {
+			r.PlaybookSnapshot = &snap
+		}
+	}
+	if finished.Valid {
+		v := finished.Int64
+		r.FinishedAt = &v
+	}
+	return r, nil
+}
+
+const selectRunCols = `
+	id, bot_id, status, trigger_kind, trigger_payload_json,
+	causation_id, correlation_id, hop_count, tainted_from_external,
+	usage_json, playbook_snapshot_json, lease_owner, lease_expires,
+	started_at, finished_at, error`
+
+func (s *Store) GetRun(id string) (BotRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	row := s.db.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, id)
+	r, err := scanRunRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return BotRun{}, ErrNotFound
+	}
+	return r, err
+}
+
+func (s *Store) ListRuns(botID string, limit int) ([]BotRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.db.Query(`
+		SELECT `+selectRunCols+`
+		FROM bot_runs
+		WHERE (? = '' OR bot_id = ?)
+		ORDER BY started_at DESC
+		LIMIT ?
+	`, botID, botID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]BotRun, 0)
+	for rows.Next() {
+		r, err := scanRunRow(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListRunsByStatus(status string) ([]BotRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT `+selectRunCols+`
+		FROM bot_runs WHERE status = ? ORDER BY started_at ASC
+	`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]BotRun, 0)
+	for rows.Next() {
+		r, err := scanRunRow(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DailyUsage(botID string, sinceMs int64) (RunUsage, error) {
+	return s.DailyUsageExcluding(botID, "", sinceMs)
+}
+
+func (s *Store) DailyUsageExcluding(botID, excludeRunID string, sinceMs int64) (RunUsage, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT usage_json FROM bot_runs WHERE bot_id = ? AND id != ? AND started_at >= ?`, botID, excludeRunID, sinceMs)
+	if err != nil {
+		return RunUsage{}, err
+	}
+	defer rows.Close()
+	var total RunUsage
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return RunUsage{}, err
+		}
+		var u RunUsage
+		if json.Unmarshal([]byte(raw), &u) == nil {
+			total.InputTokens += u.InputTokens
+			total.OutputTokens += u.OutputTokens
+			total.TotalTokens += u.TotalTokens
+			total.CostUsd += u.CostUsd
+		}
+	}
+	return total, rows.Err()
+}
+
+func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cp.Attempt <= 0 {
+		cp.Attempt = 1
+	}
+	if cp.StartedAt == 0 {
+		cp.StartedAt = s.now()
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO bot_step_checkpoints (
+			run_id, node_id, attempt, status, input_json, output_json,
+			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(run_id, node_id) DO UPDATE SET
+			attempt = excluded.attempt,
+			status = excluded.status,
+			input_json = excluded.input_json,
+			output_json = excluded.output_json,
+			selected_ports_json = excluded.selected_ports_json,
+			started_at = excluded.started_at,
+			finished_at = excluded.finished_at,
+			duration_ms = excluded.duration_ms,
+			tokens_used = excluded.tokens_used,
+			error = excluded.error
+	`,
+		cp.RunID, cp.NodeID, cp.Attempt, cp.Status,
+		marshalJSON(cp.Input, "null"),
+		marshalJSON(cp.Output, "null"),
+		marshalJSON(cp.SelectedPorts, "[]"),
+		cp.StartedAt, cp.FinishedAt, cp.DurationMs, cp.TokensUsed, cp.Error,
+	)
+	return err
+}
+
+func scanCheckpointRow(scan func(dest ...any) error) (StepCheckpoint, error) {
+	var cp StepCheckpoint
+	var inJSON, outJSON, portsJSON string
+	var finished sql.NullInt64
+	if err := scan(
+		&cp.RunID, &cp.NodeID, &cp.Attempt, &cp.Status,
+		&inJSON, &outJSON, &portsJSON,
+		&cp.StartedAt, &finished, &cp.DurationMs, &cp.TokensUsed, &cp.Error,
+	); err != nil {
+		return StepCheckpoint{}, err
+	}
+	if inJSON != "" && inJSON != "null" {
+		_ = json.Unmarshal([]byte(inJSON), &cp.Input)
+	}
+	if outJSON != "" && outJSON != "null" {
+		_ = json.Unmarshal([]byte(outJSON), &cp.Output)
+	}
+	_ = json.Unmarshal([]byte(portsJSON), &cp.SelectedPorts)
+	if finished.Valid {
+		v := finished.Int64
+		cp.FinishedAt = &v
+	}
+	return cp, nil
+}
+
+func (s *Store) GetCheckpoint(runID, nodeID string) (StepCheckpoint, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	row := s.db.QueryRow(`
+		SELECT run_id, node_id, attempt, status, input_json, output_json,
+			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
+		FROM bot_step_checkpoints WHERE run_id = ? AND node_id = ?
+	`, runID, nodeID)
+	cp, err := scanCheckpointRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StepCheckpoint{}, ErrNotFound
+	}
+	return cp, err
+}
+
+func (s *Store) ListCheckpoints(runID string) ([]StepCheckpoint, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT run_id, node_id, attempt, status, input_json, output_json,
+			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
+		FROM bot_step_checkpoints WHERE run_id = ? ORDER BY started_at ASC, node_id ASC
+	`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]StepCheckpoint, 0)
+	for rows.Next() {
+		cp, err := scanCheckpointRow(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cp)
+	}
+	return out, rows.Err()
+}

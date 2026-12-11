@@ -3,7 +3,6 @@ package knowledgehandlers
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -18,9 +17,9 @@ func mapBotErr(err error) error {
 	switch {
 	case errors.Is(err, bots.ErrNotFound):
 		return &contract.Error{Code: "BOTS_NOT_FOUND", Message: err.Error()}
-	case strings.Contains(err.Error(), "invalid playbook DAG"):
+	case errors.Is(err, bots.ErrValidation):
 		return &contract.Error{Code: "BOTS_INVALID_DAG", Message: err.Error()}
-	case errors.Is(err, bots.ErrBudgetExceeded), errors.Is(err, bots.ErrLoopLimitExceeded):
+	case errors.Is(err, bots.ErrBudgetExceeded), errors.Is(err, bots.ErrLoopLimitExceeded), errors.Is(err, bots.ErrCircuitOpen):
 		return &contract.Error{Code: "BOTS_BUDGET_EXCEEDED", Message: err.Error()}
 	case errors.Is(err, bots.ErrVersionConflict):
 		return &contract.Error{Code: "BLACKBOARDS_CONFLICT", Message: err.Error()}

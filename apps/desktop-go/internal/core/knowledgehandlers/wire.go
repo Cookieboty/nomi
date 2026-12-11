@@ -2,7 +2,7 @@ package knowledgehandlers
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log"
 	"path/filepath"
 	"sync"
@@ -201,46 +201,11 @@ func Wire(d WireDeps) *Bundle {
 		Secrets:     d.Secrets,
 		WebhookPort: 18731,
 		Emit:        d.Router.Emit,
-		OnTrigger: func(ev bots.TriggerEvent) {
+		DeliverTrigger: func(ev bots.TriggerEvent) error {
 			if botSvc == nil {
-				return
+				return errors.New("bots service not initialized")
 			}
-			connID, _ := ev.Payload["connectorId"].(string)
-			watch, _ := ev.Payload["watch"].(string)
-			matchBot := func(bt bots.BotSpec) bool {
-				for _, tr := range bt.Triggers {
-					if !tr.Enabled || tr.Kind != ev.TriggerKind {
-						continue
-					}
-					if cid, _ := tr.Config["connectorId"].(string); cid != "" && connID != "" && cid != connID {
-						continue
-					}
-					if tw, _ := tr.Config["watch"].(string); tw != "" && watch != "" && tw != watch {
-						continue
-					}
-					return true
-				}
-				return false
-			}
-			if ev.BotID != "" {
-				bt, err := botSvc.GetBot(ev.BotID)
-				if err == nil && bt.Enabled && matchBot(bt) {
-					_, _ = botSvc.EnqueueTrigger(ev)
-				}
-				return
-			}
-			list, err := botSvc.ListBots()
-			if err != nil {
-				return
-			}
-			for _, bt := range list {
-				if !bt.Enabled || !matchBot(bt) {
-					continue
-				}
-				cp := ev
-				cp.BotID = bt.ID
-				_, _ = botSvc.EnqueueTrigger(cp)
-			}
+			return botSvc.DeliverInboundTrigger(ev)
 		},
 	})
 	if connErr != nil {
@@ -361,15 +326,12 @@ func (b *Bundle) Start() {
 	go b.Local.AutoStart()
 }
 
-// suppress unused fmt import check if formatting helpers added cleanly
-var _ = fmt.Sprint
-
 func (b *Bundle) Stop() {
-	if b.Bots != nil {
-		_ = b.Bots.Stop()
-	}
 	if b.BotConnectors != nil {
 		_ = b.BotConnectors.Stop()
+	}
+	if b.Bots != nil {
+		_ = b.Bots.Stop()
 	}
 	b.Tasks.Stop()
 	b.Sched.Stop()

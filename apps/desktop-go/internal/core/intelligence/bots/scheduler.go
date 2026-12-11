@@ -2,9 +2,9 @@ package bots
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -12,11 +12,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	defaultRetentionMaxAgeMs = 30 * 24 * 60 * 60 * 1000
+	defaultRetentionMaxRuns  = 500
+	runLeaseTTLMs            = 30_000
+	runLeaseRenewInterval    = 10 * time.Second
+)
+
 type SchedulerDeps struct {
-	Store  *Store
-	Engine *Engine
-	Emit   func(event string, payload any)
-	Now    func() int64
+	Store    *Store
+	Engine   *Engine
+	Emit     func(event string, payload any)
+	Now      func() int64
+	Location *time.Location
 }
 
 type batchState struct {
@@ -33,46 +41,54 @@ type reactiveState struct {
 }
 
 // Scheduler coordinates Meso-level execution per Bot (serial, concurrent, batch, reactive),
-// circuit breaking, deduplication, and DLQ quarantine.
+// circuit breaking, deduplication, persistent triggers, leases, and DLQ quarantine.
 type Scheduler struct {
 	d SchedulerDeps
 
-	mu          sync.Mutex
-	started     bool
-	stopped     bool
-	ctx         context.Context
-	cancel      context.CancelFunc
-	wg          sync.WaitGroup
-	serialQueue map[string][]BotRun
-	serialBusy  map[string]bool
-	concSlots   map[string]chan struct{}
-	activeKeys  map[string]map[string]BotRun
-	batches       map[string]*batchState
-	reactives     map[string]*reactiveState
-	failures      map[string]int
-	cooldownEnd   map[string]int64
-	lastSchedFire map[string]int64
-	cancelledRuns map[string]struct{}
-	waitCancels   map[string]context.CancelFunc
+	mu               sync.Mutex
+	started          bool
+	stopped          bool
+	ctx              context.Context
+	cancel           context.CancelCauseFunc
+	wg               sync.WaitGroup
+	serialQueue      map[string][]BotRun
+	serialBusy       map[string]bool
+	concSlots        map[string]chan struct{}
+	activeKeys       map[string]map[string]BotRun
+	batches          map[string]*batchState
+	reactives        map[string]*reactiveState
+	failures         map[string]int
+	cooldownEnd      map[string]int64
+	cancelledRuns    map[string]struct{}
+	waitCancels      map[string]context.CancelCauseFunc
+	pendingOverrides map[string]map[string]*HITLResolution
+	inboxWake        chan struct{}
 }
 
 func NewScheduler(d SchedulerDeps) *Scheduler {
 	if d.Now == nil {
 		d.Now = func() int64 { return time.Now().UnixMilli() }
 	}
+	if d.Location == nil {
+		d.Location = time.Local
+	}
+	baseCtx, baseCancel := context.WithCancelCause(context.Background())
 	return &Scheduler{
-		d:             d,
-		serialQueue:   map[string][]BotRun{},
-		serialBusy:    map[string]bool{},
-		concSlots:     map[string]chan struct{}{},
-		activeKeys:    map[string]map[string]BotRun{},
-		batches:       map[string]*batchState{},
-		reactives:     map[string]*reactiveState{},
-		failures:      map[string]int{},
-		cooldownEnd:   map[string]int64{},
-		lastSchedFire: map[string]int64{},
-		cancelledRuns: map[string]struct{}{},
-		waitCancels:   map[string]context.CancelFunc{},
+		d:                d,
+		ctx:              baseCtx,
+		cancel:           baseCancel,
+		serialQueue:      map[string][]BotRun{},
+		serialBusy:       map[string]bool{},
+		concSlots:        map[string]chan struct{}{},
+		activeKeys:       map[string]map[string]BotRun{},
+		batches:          map[string]*batchState{},
+		reactives:        map[string]*reactiveState{},
+		failures:         map[string]int{},
+		cooldownEnd:      map[string]int64{},
+		cancelledRuns:    map[string]struct{}{},
+		waitCancels:      map[string]context.CancelCauseFunc{},
+		pendingOverrides: map[string]map[string]*HITLResolution{},
+		inboxWake:        make(chan struct{}, 1),
 	}
 }
 
@@ -85,171 +101,53 @@ func (s *Scheduler) Start(ctx context.Context) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	s.ctx, s.cancel = context.WithCancel(ctx)
+	if s.cancel != nil {
+		s.cancel(nil)
+	}
+	s.ctx, s.cancel = context.WithCancelCause(ctx)
 	s.started = true
 	s.stopped = false
-	s.wg.Add(1)
+	s.wg.Add(2)
 	loopCtx := s.ctx
 	s.mu.Unlock()
+
+	_, _ = s.d.Store.PruneHistory(defaultRetentionMaxAgeMs, defaultRetentionMaxRuns)
 	go s.scheduleLoop(loopCtx)
+	go s.inboxLoop(loopCtx)
 }
 
 func (s *Scheduler) scheduleLoop(ctx context.Context) {
 	defer s.wg.Done()
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
+	schedTicker := time.NewTicker(30 * time.Second)
+	pruneTicker := time.NewTicker(time.Hour)
+	defer schedTicker.Stop()
+	defer pruneTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-schedTicker.C:
 			s.EvalScheduleDue(s.d.Now())
+		case <-pruneTicker.C:
+			_, _ = s.d.Store.PruneHistory(defaultRetentionMaxAgeMs, defaultRetentionMaxRuns)
 		}
 	}
 }
 
-// EvalScheduleDue checks all enabled bots with schedule triggers and enqueues due runs.
-func (s *Scheduler) EvalScheduleDue(nowMs int64) {
-	botsList, err := s.d.Store.ListBots()
-	if err != nil {
+// ResetBreaker clears failure count and cooldown state for a bot.
+func (s *Scheduler) ResetBreaker(botID string) {
+	if s == nil {
 		return
 	}
-	for _, bot := range botsList {
-		if !bot.Enabled {
-			continue
-		}
-		for _, tr := range bot.Triggers {
-			if !tr.Enabled || tr.Kind != "schedule" {
-				continue
-			}
-			intervalMs := parseScheduleIntervalMs(tr.Config)
-			if intervalMs <= 0 {
-				if matchesCronMinute(tr.Config, nowMs) {
-					key := bot.ID + ":" + tr.ID
-					curMin := nowMs / 60_000
-					s.mu.Lock()
-					prevMin := s.lastSchedFire[key]
-					if prevMin == curMin {
-						s.mu.Unlock()
-						continue
-					}
-					s.lastSchedFire[key] = curMin
-					s.mu.Unlock()
-					_, _ = s.Enqueue(TriggerEvent{
-						BotID:       bot.ID,
-						TriggerKind: "schedule",
-						Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
-					})
-				}
-				continue
-			}
-			key := bot.ID + ":" + tr.ID
-			s.mu.Lock()
-			prev := s.lastSchedFire[key]
-			if prev == 0 {
-				s.lastSchedFire[key] = nowMs
-				s.mu.Unlock()
-				continue
-			}
-			if nowMs-prev < intervalMs {
-				s.mu.Unlock()
-				continue
-			}
-			s.lastSchedFire[key] = nowMs
-			s.mu.Unlock()
-			_, _ = s.Enqueue(TriggerEvent{
-				BotID:       bot.ID,
-				TriggerKind: "schedule",
-				Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
-			})
-		}
-	}
-}
-
-func parseScheduleIntervalMs(cfg map[string]any) int64 {
-	if cfg == nil {
-		return 0
-	}
-	if ms, ok := configInt(cfg, "intervalMs"); ok && ms > 0 {
-		return int64(ms)
-	}
-	if mins, ok := configInt(cfg, "everyMinutes"); ok && mins > 0 {
-		return int64(mins) * 60_000
-	}
-	cronStr, _ := cfg["cron"].(string)
-	switch strings.TrimSpace(cronStr) {
-	case "@hourly":
-		return 60 * 60_000
-	case "@daily":
-		return 24 * 60 * 60_000
-	}
-	return 0
-}
-
-func matchesCronMinute(cfg map[string]any, nowMs int64) bool {
-	if cfg == nil {
-		return false
-	}
-	cronStr, _ := cfg["cron"].(string)
-	fields := strings.Fields(strings.TrimSpace(cronStr))
-	if len(fields) != 5 {
-		return false
-	}
-	tm := time.UnixMilli(nowMs)
-	return matchCronField(fields[0], tm.Minute()) && matchCronField(fields[1], tm.Hour())
-}
-
-func matchCronField(expr string, val int) bool {
-	if expr == "*" {
-		return true
-	}
-	if strings.HasPrefix(expr, "*/") {
-		if n, err := strconv.Atoi(strings.TrimPrefix(expr, "*/")); err == nil && n > 0 {
-			return val%n == 0
-		}
-		return false
-	}
-	n, err := strconv.Atoi(expr)
-	return err == nil && n == val
-}
-
-// RunExistingAsync dispatches an already-prepared BotRun (e.g. HITL resume, replayFromStep, boot recovery)
-// asynchronously on the Scheduler's lifecycle context with DLQ/circuit-breaker protection.
-func (s *Scheduler) RunExistingAsync(bot BotSpec, run BotRun, overrides map[string]*HITLResolution) {
 	s.mu.Lock()
-	if s.stopped {
-		s.mu.Unlock()
-		return
-	}
-	waitCtx, waitCancel, ok := s.registerWaitCancelLocked(run.ID, s.ctx)
-	if !ok {
-		s.mu.Unlock()
-		return
-	}
-	s.wg.Add(1)
+	delete(s.failures, botID)
+	delete(s.cooldownEnd, botID)
 	s.mu.Unlock()
-
-	go func() {
-		defer s.wg.Done()
-		defer func() { waitCancel(); s.clearRunCancelState(run.ID) }()
-		if len(overrides) > 0 {
-			lastRun, err := s.d.Engine.executeRun(waitCtx, bot, run, overrides)
-			if err == nil {
-				s.mu.Lock()
-				s.failures[bot.ID] = 0
-				delete(s.cooldownEnd, bot.ID)
-				s.mu.Unlock()
-				return
-			}
-			if waitCtx.Err() == nil && !s.isRunCancelled(run.ID) && lastRun.Status != RunCancelled && !errors.Is(err, context.Canceled) {
-				s.quarantineToDLQ(bot, lastRun, err, 0)
-			}
-			return
-		}
-		s.runWithRetryAndDLQ(waitCtx, bot, run)
-	}()
+	s.WakeInbox()
 }
 
+// Stop signals graceful shutdown via ErrShutdown without cancelling pending/in-flight runs,
+// preserves persisted batch/reactive buffers for restart recovery, and waits for workers to exit.
 func (s *Scheduler) Stop() {
 	s.mu.Lock()
 	if s.stopped {
@@ -258,32 +156,23 @@ func (s *Scheduler) Stop() {
 	}
 	s.stopped = true
 	if s.cancel != nil {
-		s.cancel()
+		s.cancel(ErrShutdown)
 	}
 	for _, b := range s.batches {
 		if b.timer != nil {
 			b.timer.Stop()
+			b.timer = nil
 		}
 	}
 	for _, r := range s.reactives {
 		if r.timer != nil {
 			r.timer.Stop()
+			r.timer = nil
 		}
 	}
-	var drained []BotRun
-	for k, q := range s.serialQueue {
-		drained = append(drained, q...)
-		delete(s.serialQueue, k)
-	}
+	// Do NOT mark queued/running runs as cancelled on clean host shutdown (C2).
+	clear(s.serialQueue)
 	s.mu.Unlock()
-
-	now := s.d.Now()
-	for _, r := range drained {
-		r.Status = RunCancelled
-		r.FinishedAt = &now
-		r.Error = "scheduler stopped"
-		_ = s.d.Store.UpdateRun(r)
-	}
 	s.wg.Wait()
 }
 
@@ -310,6 +199,8 @@ func (s *Scheduler) CleanupBot(botID string) {
 	delete(s.failures, botID)
 	delete(s.cooldownEnd, botID)
 	s.mu.Unlock()
+	_ = s.d.Store.SaveTriggerBuffer("batch:"+botID, "")
+	_ = s.d.Store.SaveTriggerBuffer("reactive:"+botID, "")
 }
 
 func (s *Scheduler) emit(ev string, payload any) {
@@ -328,15 +219,13 @@ func (s *Scheduler) activeCtx() context.Context {
 }
 
 // Enqueue admits a TriggerEvent according to the Bot's SchedulePolicy.
-// For serial and concurrent modes, it returns the created (or deduplicated) BotRun immediately.
-// For batch and reactive modes, it buffers the event and flushes on window/count/debounce.
 func (s *Scheduler) Enqueue(ev TriggerEvent) (*BotRun, error) {
 	bot, err := s.d.Store.GetBot(ev.BotID)
 	if err != nil {
 		return nil, err
 	}
 	if !bot.Enabled {
-		return nil, fmt.Errorf("bot %s is disabled", bot.ID)
+		return nil, fmt.Errorf("%w: bot %s is disabled", ErrDisabled, bot.ID)
 	}
 	bot.NormalizeDefaults()
 
@@ -347,11 +236,11 @@ func (s *Scheduler) Enqueue(ev TriggerEvent) (*BotRun, error) {
 	s.mu.Lock()
 	if s.stopped {
 		s.mu.Unlock()
-		return nil, errors.New("scheduler stopped")
+		return nil, ErrShutdown
 	}
 	if cd, ok := s.cooldownEnd[bot.ID]; ok && s.d.Now() < cd {
 		s.mu.Unlock()
-		return nil, fmt.Errorf("bot %s circuit breaker open until %d", bot.ID, cd)
+		return nil, fmt.Errorf("%w: bot %s circuit breaker open until %d", ErrCircuitOpen, bot.ID, cd)
 	}
 
 	switch bot.SchedulePolicy.Mode {
@@ -372,6 +261,11 @@ func (s *Scheduler) newRunFromEvent(bot BotSpec, ev TriggerEvent) (BotRun, error
 
 func (s *Scheduler) newRunWithID(runID string, bot BotSpec, ev TriggerEvent) (BotRun, error) {
 	normPayload, _ := normalizeJSONValue(ev.Payload).(map[string]any)
+	snap := &PlaybookSnapshot{
+		Playbook:     bot.Playbook,
+		Capabilities: bot.Capabilities,
+		Budget:       bot.Budget,
+	}
 	run := BotRun{
 		ID:                  runID,
 		BotID:               bot.ID,
@@ -382,6 +276,7 @@ func (s *Scheduler) newRunWithID(runID string, bot BotSpec, ev TriggerEvent) (Bo
 		CorrelationID:       nonEmpty(ev.CorrelationID, uuid.NewString()),
 		HopCount:            ev.HopCount,
 		TaintedFromExternal: ev.TaintedFromExternal || isExternalTrigger(ev.TriggerKind),
+		PlaybookSnapshot:    snap,
 	}
 	return s.d.Store.CreateRun(run)
 }
@@ -405,12 +300,7 @@ func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent) (*BotRun, 
 	s.mu.Lock()
 	if s.stopped {
 		s.mu.Unlock()
-		now := s.d.Now()
-		run.Status = RunCancelled
-		run.FinishedAt = &now
-		run.Error = "scheduler stopped"
-		_ = s.d.Store.UpdateRun(run)
-		return nil, errors.New("scheduler stopped")
+		return &run, ErrShutdown
 	}
 	s.serialQueue[bot.ID] = append(s.serialQueue[bot.ID], run)
 	shouldPump := !s.serialBusy[bot.ID]
@@ -420,7 +310,7 @@ func (s *Scheduler) enqueueSerialLocked(bot BotSpec, ev TriggerEvent) (*BotRun, 
 	}
 	s.mu.Unlock()
 
-	s.emit("bots.runUpdated", run)
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	if shouldPump {
 		go s.pumpSerial(bot.ID)
 	}
@@ -447,13 +337,14 @@ func (s *Scheduler) CancelRun(runID string) {
 			s.serialQueue[botID] = filtered
 		}
 	}
+	delete(s.pendingOverrides, runID)
 	waitCancel := s.waitCancels[runID]
 	if removedFromSerial && waitCancel == nil {
 		delete(s.cancelledRuns, runID)
 	}
 	s.mu.Unlock()
 	if waitCancel != nil {
-		waitCancel()
+		waitCancel(context.Canceled)
 	}
 	s.d.Engine.CancelRun(runID)
 }
@@ -478,66 +369,26 @@ func (s *Scheduler) clearRunCancelState(runID string) {
 	s.mu.Unlock()
 }
 
-func (s *Scheduler) registerWaitCancelLocked(runID string, parent context.Context) (context.Context, context.CancelFunc, bool) {
+func (s *Scheduler) registerWaitCancelLocked(runID string, parent context.Context) (context.Context, context.CancelCauseFunc, bool) {
 	if _, cancelled := s.cancelledRuns[runID]; cancelled {
 		return nil, nil, false
 	}
 	if parent == nil {
 		parent = context.Background()
 	}
-	waitCtx, waitCancel := context.WithCancel(parent)
+	waitCtx, waitCancel := context.WithCancelCause(parent)
 	prev := s.waitCancels[runID]
-	s.waitCancels[runID] = func() {
-		waitCancel()
+	s.waitCancels[runID] = func(cause error) {
+		waitCancel(cause)
 		if prev != nil {
-			prev()
+			prev(cause)
 		}
 	}
 	return waitCtx, waitCancel, true
 }
 
-func (s *Scheduler) pumpSerial(botID string) {
-	defer s.wg.Done()
-	ctx := s.activeCtx()
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		s.mu.Lock()
-		q := s.serialQueue[botID]
-		if len(q) == 0 {
-			s.serialBusy[botID] = false
-			s.mu.Unlock()
-			return
-		}
-		run := q[0]
-		s.serialQueue[botID] = q[1:]
-		cdEnd := s.cooldownEnd[botID]
-		s.mu.Unlock()
-
-		if s.isRunCancelled(run.ID) {
-			s.clearRunCancelState(run.ID)
-			continue
-		}
-
-		bot, err := s.d.Store.GetBot(botID)
-		if err != nil || !bot.Enabled || (cdEnd > 0 && s.d.Now() < cdEnd) {
-			now := s.d.Now()
-			run.Status = RunCancelled
-			run.FinishedAt = &now
-			if err != nil {
-				run.Error = err.Error()
-			} else if !bot.Enabled {
-				run.Error = "bot disabled before execution"
-			} else {
-				run.Error = "circuit breaker cooldown active"
-			}
-			_ = s.d.Store.UpdateRun(run)
-			s.emit("bots.runUpdated", run)
-			continue
-		}
-		s.runWithRetryAndDLQ(ctx, bot, run)
-	}
+func (s *Scheduler) isShutdownInterrupted(ctx context.Context, runID string) bool {
+	return errors.Is(context.Cause(ctx), ErrShutdown) && !s.isRunCancelled(runID)
 }
 
 func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
@@ -556,53 +407,29 @@ func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotR
 			if s.activeKeys[bot.ID] == nil {
 				s.activeKeys[bot.ID] = map[string]BotRun{}
 			}
-			// Reserve atomically while holding s.mu to prevent concurrent TOCTOU duplicates.
 			s.activeKeys[bot.ID][dedupeKey] = BotRun{ID: runID, BotID: bot.ID, Status: RunQueued}
 		}
 	}
 
-	sem, ok := s.concSlots[bot.ID]
-	if !ok || cap(sem) != bot.SchedulePolicy.MaxConcurrency {
-		sem = make(chan struct{}, bot.SchedulePolicy.MaxConcurrency)
-		s.concSlots[bot.ID] = sem
-	}
+	sem := s.concSlotForLocked(bot)
 	s.mu.Unlock()
 
 	run, err := s.newRunWithID(runID, bot, ev)
 	if err != nil {
-		if dedupeKey != "" {
-			s.mu.Lock()
-			if cur, ok := s.activeKeys[bot.ID][dedupeKey]; ok && cur.ID == runID {
-				delete(s.activeKeys[bot.ID], dedupeKey)
-			}
-			s.mu.Unlock()
-		}
+		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
 		return nil, err
 	}
 
 	s.mu.Lock()
 	if s.stopped {
-		if dedupeKey != "" {
-			if cur, ok := s.activeKeys[bot.ID][dedupeKey]; ok && cur.ID == runID {
-				delete(s.activeKeys[bot.ID], dedupeKey)
-			}
-		}
 		s.mu.Unlock()
-		now := s.d.Now()
-		run.Status = RunCancelled
-		run.FinishedAt = &now
-		run.Error = "scheduler stopped"
-		_ = s.d.Store.UpdateRun(run)
-		return nil, errors.New("scheduler stopped")
+		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
+		return &run, ErrShutdown
 	}
 	waitCtx, waitCancel, ok := s.registerWaitCancelLocked(run.ID, s.ctx)
 	if !ok {
-		if dedupeKey != "" {
-			if cur, exists := s.activeKeys[bot.ID][dedupeKey]; exists && cur.ID == runID {
-				delete(s.activeKeys[bot.ID], dedupeKey)
-			}
-		}
 		s.mu.Unlock()
+		s.releaseDedupeKey(bot.ID, dedupeKey, runID)
 		return &run, nil
 	}
 	if dedupeKey != "" {
@@ -611,26 +438,18 @@ func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotR
 	s.wg.Add(1)
 	s.mu.Unlock()
 
-	s.emit("bots.runUpdated", run)
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 
 	go func() {
 		defer s.wg.Done()
-		if dedupeKey != "" {
-			defer func() {
-				s.mu.Lock()
-				if cur, ok := s.activeKeys[bot.ID][dedupeKey]; ok && cur.ID == run.ID {
-					delete(s.activeKeys[bot.ID], dedupeKey)
-				}
-				s.mu.Unlock()
-			}()
-		}
-		defer func() { waitCancel(); s.clearRunCancelState(run.ID) }()
+		defer s.releaseDedupeKey(bot.ID, dedupeKey, run.ID)
+		defer func() { waitCancel(nil); s.clearRunCancelState(run.ID) }()
 
 		select {
 		case sem <- struct{}{}:
 			defer func() { <-sem }()
 		case <-waitCtx.Done():
-			if !s.isRunCancelled(run.ID) {
+			if !s.isShutdownInterrupted(waitCtx, run.ID) && !s.isRunCancelled(run.ID) {
 				now := s.d.Now()
 				run.Status = RunCancelled
 				run.FinishedAt = &now
@@ -642,9 +461,56 @@ func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent) (*BotR
 		if s.isRunCancelled(run.ID) {
 			return
 		}
-		s.runWithRetryAndDLQ(waitCtx, bot, run)
+		s.executeWithLeaseAndRetry(waitCtx, bot, run, nil)
 	}()
 	return &run, nil
+}
+
+func (s *Scheduler) concSlotForLocked(bot BotSpec) chan struct{} {
+	maxC := bot.SchedulePolicy.MaxConcurrency
+	if maxC <= 0 {
+		maxC = 3
+	}
+	sem, ok := s.concSlots[bot.ID]
+	if !ok || cap(sem) != maxC {
+		sem = make(chan struct{}, maxC)
+		s.concSlots[bot.ID] = sem
+	}
+	return sem
+}
+
+func (s *Scheduler) releaseDedupeKey(botID, dedupeKey, runID string) {
+	if dedupeKey == "" {
+		return
+	}
+	s.mu.Lock()
+	if cur, ok := s.activeKeys[botID][dedupeKey]; ok && cur.ID == runID {
+		delete(s.activeKeys[botID], dedupeKey)
+	}
+	s.mu.Unlock()
+}
+
+func (s *Scheduler) persistBatchBuffer(botID string, events []TriggerEvent) {
+	if len(events) == 0 {
+		_ = s.d.Store.SaveTriggerBuffer("batch:"+botID, "")
+		return
+	}
+	if b, err := json.Marshal(events); err == nil {
+		_ = s.d.Store.SaveTriggerBuffer("batch:"+botID, string(b))
+	}
+}
+
+func (s *Scheduler) persistReactiveBuffer(botID string, st *reactiveState) {
+	if st == nil {
+		_ = s.d.Store.SaveTriggerBuffer("reactive:"+botID, "")
+		return
+	}
+	if b, err := json.Marshal(struct {
+		Latest  TriggerEvent `json:"latest"`
+		FirstAt int64        `json:"firstAt"`
+	}{Latest: st.latest, FirstAt: st.firstAt}); err == nil {
+		_ = s.d.Store.SaveTriggerBuffer("reactive:"+botID, string(b))
+	}
 }
 
 func (s *Scheduler) enqueueBatchLocked(bot BotSpec, ev TriggerEvent) (*BotRun, error) {
@@ -667,9 +533,10 @@ func (s *Scheduler) enqueueBatchLocked(bot BotSpec, ev TriggerEvent) (*BotRun, e
 		events := st.events
 		st.events = nil
 		s.mu.Unlock()
+		s.persistBatchBuffer(bot.ID, nil)
 		return s.dispatchBatch(bot, events)
 	}
-
+	snapshot := append([]TriggerEvent(nil), st.events...)
 	if st.timer == nil {
 		st.gen++
 		gen := st.gen
@@ -682,6 +549,7 @@ func (s *Scheduler) enqueueBatchLocked(bot BotSpec, ev TriggerEvent) (*BotRun, e
 		})
 	}
 	s.mu.Unlock()
+	s.persistBatchBuffer(bot.ID, snapshot)
 	return nil, nil
 }
 
@@ -700,6 +568,7 @@ func (s *Scheduler) flushBatch(botID string, gen uint64) {
 		st.events = nil
 		st.timer = nil
 		s.mu.Unlock()
+		s.persistBatchBuffer(botID, nil)
 		return
 	}
 	events := st.events
@@ -709,6 +578,7 @@ func (s *Scheduler) flushBatch(botID string, gen uint64) {
 		st.timer = nil
 	}
 	s.mu.Unlock()
+	s.persistBatchBuffer(botID, nil)
 
 	bot, err := s.d.Store.GetBot(botID)
 	if err != nil || !bot.Enabled {
@@ -753,12 +623,7 @@ func (s *Scheduler) dispatchBatch(bot BotSpec, events []TriggerEvent) (*BotRun, 
 	s.mu.Lock()
 	if s.stopped {
 		s.mu.Unlock()
-		now := s.d.Now()
-		run.Status = RunCancelled
-		run.FinishedAt = &now
-		run.Error = "scheduler stopped"
-		_ = s.d.Store.UpdateRun(run)
-		return nil, errors.New("scheduler stopped")
+		return &run, ErrShutdown
 	}
 	s.wg.Add(1)
 	ctx := s.ctx
@@ -767,10 +632,10 @@ func (s *Scheduler) dispatchBatch(bot BotSpec, events []TriggerEvent) (*BotRun, 
 	}
 	s.mu.Unlock()
 
-	s.emit("bots.runUpdated", run)
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	go func() {
 		defer s.wg.Done()
-		s.runWithRetryAndDLQ(ctx, bot, run)
+		s.executeWithLeaseAndRetry(ctx, bot, run, nil)
 	}()
 	return &run, nil
 }
@@ -791,9 +656,10 @@ func (s *Scheduler) enqueueReactiveLocked(bot BotSpec, ev TriggerEvent) (*BotRun
 	if maxWait < 2000 {
 		maxWait = 2000
 	}
-	// If continuous events hit maxWait, let the active timer fire instead of starving forever.
+	snapCopy := *st
 	if st.timer != nil && now-st.firstAt >= maxWait {
 		s.mu.Unlock()
+		s.persistReactiveBuffer(bot.ID, &snapCopy)
 		return nil, nil
 	}
 	if st.timer != nil {
@@ -805,6 +671,7 @@ func (s *Scheduler) enqueueReactiveLocked(bot BotSpec, ev TriggerEvent) (*BotRun
 		s.flushReactive(bot.ID, gen)
 	})
 	s.mu.Unlock()
+	s.persistReactiveBuffer(bot.ID, &snapCopy)
 	return nil, nil
 }
 
@@ -822,11 +689,13 @@ func (s *Scheduler) flushReactive(botID string, gen uint64) {
 	if cd, ok := s.cooldownEnd[botID]; ok && s.d.Now() < cd {
 		delete(s.reactives, botID)
 		s.mu.Unlock()
+		s.persistReactiveBuffer(botID, nil)
 		return
 	}
 	ev := st.latest
 	delete(s.reactives, botID)
 	s.mu.Unlock()
+	s.persistReactiveBuffer(botID, nil)
 
 	bot, err := s.d.Store.GetBot(botID)
 	if err != nil || !bot.Enabled {
@@ -840,11 +709,6 @@ func (s *Scheduler) flushReactive(botID string, gen uint64) {
 	s.mu.Lock()
 	if s.stopped {
 		s.mu.Unlock()
-		now := s.d.Now()
-		run.Status = RunCancelled
-		run.FinishedAt = &now
-		run.Error = "scheduler stopped"
-		_ = s.d.Store.UpdateRun(run)
 		return
 	}
 	s.wg.Add(1)
@@ -854,10 +718,10 @@ func (s *Scheduler) flushReactive(botID string, gen uint64) {
 	}
 	s.mu.Unlock()
 
-	s.emit("bots.runUpdated", run)
+	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	go func() {
 		defer s.wg.Done()
-		s.runWithRetryAndDLQ(ctx, bot, run)
+		s.executeWithLeaseAndRetry(ctx, bot, run, nil)
 	}()
 }
 
@@ -868,65 +732,7 @@ func isNonRetryableErr(err error) bool {
 		errors.Is(err, ErrLoopLimitExceeded) ||
 		errors.Is(err, ErrACLDenied) ||
 		errors.Is(err, ErrCycleDetected) ||
+		errors.Is(err, ErrLeaseLost) ||
+		errors.Is(err, ErrShutdown) ||
 		errors.Is(err, context.Canceled)
-}
-
-func (s *Scheduler) runWithRetryAndDLQ(ctx context.Context, bot BotSpec, run BotRun) {
-	maxRetries := bot.SchedulePolicy.MaxRetries
-	if maxRetries < 0 {
-		maxRetries = 0
-	}
-	var lastRun BotRun
-	var lastErr error
-	attempts := 0
-	curRun := run
-
-	s.mu.Lock()
-	waitCtx, waitCancel, ok := s.registerWaitCancelLocked(run.ID, ctx)
-	s.mu.Unlock()
-	if !ok {
-		return
-	}
-	defer func() { waitCancel(); s.clearRunCancelState(run.ID) }()
-
-	for attempt := 0; attempt <= maxRetries; attempt++ {
-		if s.isRunCancelled(run.ID) {
-			return
-		}
-		attempts = attempt
-		if attempt > 0 {
-			backoff := time.Duration(50*(1<<(attempt-1))) * time.Millisecond
-			if backoff > 2*time.Second {
-				backoff = 2 * time.Second
-			}
-			t := time.NewTimer(backoff)
-			select {
-			case <-waitCtx.Done():
-				t.Stop()
-				return
-			case <-t.C:
-			}
-			if s.isRunCancelled(run.ID) {
-				return
-			}
-		}
-		lastRun, lastErr = s.d.Engine.Execute(waitCtx, bot, curRun)
-		if lastErr == nil {
-			s.mu.Lock()
-			s.failures[bot.ID] = 0
-			delete(s.cooldownEnd, bot.ID)
-			s.mu.Unlock()
-			return
-		}
-		// Preserve accumulated taint/usage/provenance if retrying with checkpoints.
-		curRun = lastRun
-		if isNonRetryableErr(lastErr) || waitCtx.Err() != nil || s.isRunCancelled(run.ID) {
-			break
-		}
-	}
-
-	if lastRun.Status == RunCancelled || waitCtx.Err() != nil || s.isRunCancelled(run.ID) || errors.Is(lastErr, context.Canceled) {
-		return
-	}
-	s.quarantineToDLQ(bot, lastRun, lastErr, attempts)
 }

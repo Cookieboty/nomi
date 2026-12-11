@@ -45,7 +45,7 @@ Required node configs:
 			if spec.ID == "" {
 				spec.ID = "bot-" + uuid.NewString()[:8]
 			}
-			spec.Enabled = true
+			spec.Enabled = false
 			spec.Source = "user"
 			// Never trust LLM-generated capabilities (paths, tools, custom agents, or connections).
 			spec.Capabilities = CapabilityGrant{}
@@ -178,7 +178,7 @@ func heuristicBotFromPrompt(prompt string) BotSpec {
 		ID:             "bot-" + uuid.NewString()[:8],
 		Name:           name,
 		Description:    prompt,
-		Enabled:        true,
+		Enabled:        false,
 		Source:         "user",
 		Triggers:       []TriggerSpec{{ID: "tr1", Kind: triggerKind, Enabled: true}},
 		SchedulePolicy: SchedulePolicy{Mode: schedMode, MaxConcurrency: 3},

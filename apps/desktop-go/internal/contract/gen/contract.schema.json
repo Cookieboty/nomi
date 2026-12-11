@@ -5222,7 +5222,7 @@
   },
   "blackboards.create": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -5326,7 +5326,7 @@
   },
   "blackboards.delete": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -5874,7 +5874,7 @@
   },
   "blackboards.update": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -5978,7 +5978,7 @@
   },
   "bots.cancelRun": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -6830,7 +6830,7 @@
   },
   "bots.delete": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -6853,7 +6853,7 @@
   },
   "bots.deleteLedger": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -6880,7 +6880,7 @@
   },
   "bots.dismissDlq": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -7922,7 +7922,7 @@
   },
   "bots.instantiateTemplate": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -10023,7 +10023,7 @@
   },
   "bots.setEnabled": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -10050,7 +10050,7 @@
   },
   "bots.triggerManual": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -10916,7 +10916,7 @@
   },
   "bots.upsertLedger": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -15439,7 +15439,7 @@
   },
   "connectors.delete": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -15651,7 +15651,7 @@
   },
   "connectors.test": {
    "kind": "mutation",
-   "dangerous": false,
+   "dangerous": true,
    "surfaces": [
     "chat"
    ],
@@ -80699,22 +80699,196 @@
    ]
   },
   "blackboards.changed": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "boardId": {
+     "type": "string"
+    },
+    "deletedBoardId": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "releasedKey": {
+     "type": "string"
+    },
+    "board": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "scope": {
+       "type": "string"
+      },
+      "schema": {},
+      "acl": {
+       "type": "object",
+       "properties": {
+        "readers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "writers": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "additionalProperties": false
+      },
+      "createdAt": {
+       "type": "number"
+      },
+      "updatedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "scope",
+      "acl"
+     ],
+     "additionalProperties": {}
+    }
+   },
+   "additionalProperties": {}
   },
   "bots.changed": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "botId": {
+     "type": "string"
+    },
+    "deletedId": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "circuitBreakerTripped": {
+     "type": "boolean"
+    },
+    "pluginTemplatesCount": {
+     "type": "number"
+    }
+   },
+   "additionalProperties": {}
   },
   "bots.dlqChanged": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "botId": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": {}
   },
   "bots.inboxChanged": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "botId": {
+     "type": "string"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "nodeId": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "targetAction": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": {}
   },
   "bots.loopPrevented": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string"
+    },
+    "detail": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "additionalProperties": false
   },
   "bots.runUpdated": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "botId": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "triggerKind": {
+     "type": "string"
+    },
+    "startedAt": {
+     "type": "number"
+    },
+    "finishedAt": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "error": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "botId",
+    "status"
+   ],
+   "additionalProperties": false
   },
   "browserWindow.closed": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -81048,7 +81222,20 @@
    "type": "null"
   },
   "connectors.changed": {
-   "$schema": "https://json-schema.org/draft/2020-12/schema"
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "deletedId": {
+     "type": "string"
+    },
+    "listening": {
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": {}
   },
   "conversations.changed": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",

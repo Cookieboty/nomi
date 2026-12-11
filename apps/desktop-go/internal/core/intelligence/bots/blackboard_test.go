@@ -144,7 +144,7 @@ func TestBlackboardReactiveChainCycleGuardAndHumanTrigger(t *testing.T) {
 		Name:    "Collector Bot",
 		Enabled: true,
 		Triggers: []TriggerSpec{
-			{ID: "t1", Kind: "webhook", Enabled: true},
+			{ID: "t1", Kind: "webhook", Enabled: true, Config: map[string]any{"connectorId": "conn-wh"}},
 			{ID: "t2", Kind: "blackboard_watch", Enabled: true, Config: map[string]any{"boardId": "team-board", "keyPrefix": "done/"}},
 		},
 		Playbook: PlaybookDAG{
