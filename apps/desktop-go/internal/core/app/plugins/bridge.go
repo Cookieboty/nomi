@@ -3,7 +3,6 @@ package plugins
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -133,11 +132,11 @@ func (r *BridgeRouter) Dispatch(ctx context.Context, req BridgeRequest) BridgeRe
 		return BridgeResponse{OK: false, ErrorCode: "PLUGIN_INACTIVE", ErrorMessage: "plugin is disabled or has load errors"}
 	}
 
-	if spec.RequiredPermission != "" && !slices.Contains(p.Manifest.Permissions, spec.RequiredPermission) {
+	if spec.RequiredPermission != "" && !HasGrantedPermission(p, spec.RequiredPermission) {
 		return BridgeResponse{
 			OK:           false,
 			ErrorCode:    "PERMISSION_DENIED",
-			ErrorMessage: "missing required permission: " + spec.RequiredPermission,
+			ErrorMessage: "missing granted permission: " + spec.RequiredPermission,
 		}
 	}
 
@@ -223,7 +222,7 @@ func (r *BridgeRouter) registerBuiltinMethods() {
 				"id":          call.Plugin.ID,
 				"version":     call.Plugin.Manifest.Version,
 				"tier":        call.Plugin.Tier,
-				"permissions": call.Plugin.Manifest.Permissions,
+				"permissions": EffectivePermissions(call.Plugin),
 				"settings":    call.Plugin.Settings,
 			}, nil
 		},

@@ -87,8 +87,18 @@ func TestInstallZipRejectsZipSlipAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install failed: %v", err)
 	}
-	if installed.ID != "demo.cyber" || !installed.Enabled || installed.Tier != TierSandboxed {
-		t.Fatalf("unexpected installed plugin: %+v", installed)
+	if installed.ID != "demo.cyber" || installed.Enabled || installed.Tier != TierSandboxed {
+		t.Fatalf("unexpected installed plugin (expected disabled sandboxed): %+v", installed)
+	}
+	if _, err := svc.SetEnabled("demo.cyber", true); !errors.Is(err, ErrPermissionRequired) {
+		t.Fatalf("expected ErrPermissionRequired before Grant, got %v", err)
+	}
+	if _, err := svc.Grant("demo.cyber", nil); err != nil {
+		t.Fatalf("Grant failed: %v", err)
+	}
+	installed, err = svc.SetEnabled("demo.cyber", true)
+	if err != nil || !installed.Enabled {
+		t.Fatalf("SetEnabled(true) failed after Grant: err=%v inst=%+v", err, installed)
 	}
 	if len(installed.ResolvedStyles) != 1 || installed.ResolvedStyles[0].Code == "" {
 		t.Fatalf("expected resolved style, got %+v", installed.ResolvedStyles)
@@ -137,8 +147,8 @@ func TestMountDevDirSafeUninstallAndBundleRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mount dev dir failed: %v", err)
 	}
-	if p.DevPath == "" || len(p.ResolvedStyles) != 1 {
-		t.Fatalf("unexpected dev mount: %+v", p)
+	if p.DevPath == "" || len(p.ResolvedStyles) != 1 || p.Enabled {
+		t.Fatalf("unexpected dev mount (expected disabled sandboxed): %+v", p)
 	}
 
 	// Uninstall dev mount must NOT delete devDir
@@ -179,6 +189,12 @@ func TestMountDevDirSafeUninstallAndBundleRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstallData(exported) failed: %v", err)
 	}
+	if _, err := svc.Grant("exported.pack", nil); err != nil {
+		t.Fatalf("Grant(exported) failed: %v", err)
+	}
+	if _, err := svc.SetEnabled("exported.pack", true); err != nil {
+		t.Fatalf("SetEnabled(exported) failed: %v", err)
+	}
 	if len(inst.Manifest.Contributes.Styles) != 1 || len(inst.Manifest.Contributes.Backgrounds) != 1 {
 		t.Fatalf("unexpected exported manifest contributes: %+v", inst.Manifest.Contributes)
 	}
@@ -212,6 +228,15 @@ func TestResolvedUISlotsAndContribAssets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InstallData failed: %v", err)
 	}
+	if inst.Enabled {
+		t.Fatal("sandboxed/native plugin should default to disabled")
+	}
+	if _, err := svc.Grant("acme.suite", inst.Manifest.Permissions); err != nil {
+		t.Fatalf("Grant failed: %v", err)
+	}
+	if _, err := svc.SetEnabled("acme.suite", true); err != nil {
+		t.Fatalf("SetEnabled failed: %v", err)
+	}
 	if len(inst.ResolvedUISlots) != 1 || inst.ResolvedUISlots[0].URL != "plugin://acme.suite/slots/stats.html" {
 		t.Fatalf("unexpected ResolvedUISlots: %+v", inst.ResolvedUISlots)
 	}
@@ -241,6 +266,12 @@ func TestBotAndConnectorContribAssets(t *testing.T) {
 	})
 	if _, err := svc.InstallData(pkg); err != nil {
 		t.Fatalf("InstallData failed: %v", err)
+	}
+	if _, err := svc.Grant("acme.bots", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetEnabled("acme.bots", true); err != nil {
+		t.Fatal(err)
 	}
 	if bots := svc.ActiveBotAssets(); len(bots) != 1 || bots[0].PluginID != "acme.bots" {
 		t.Fatalf("unexpected ActiveBotAssets: %+v", bots)
@@ -401,4 +432,71 @@ func TestConcurrentSyncAllAndSetSafeModeRace(t *testing.T) {
 		t.Fatalf("expected 0 active plugins after final SafeMode=true, got %d", got)
 	}
 	svc.Dispose()
+}
+
+func TestUpgradeAndReloadPrivilegeEscalationResetsGrantAndDisables(t *testing.T) {
+	svc := New(t.TempDir(), nil)
+	v1 := buildTestZip(t, map[string]string{
+		"manifest.json": `{
+			"schemaVersion":1,"id":"priv.esc","version":"1.0.0","name":{"en":"Priv"},
+			"permissions":["bridge:kv"],
+			"contributes":{"styles":["a.css"]}
+		}`,
+		"a.css": `:root{--x:1}`,
+	})
+	if _, err := svc.InstallData(v1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Grant("priv.esc", []string{"bridge:kv"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetEnabled("priv.esc", true); err != nil {
+		t.Fatal(err)
+	}
+
+	// 覆盖安装时申请了新权限 -> 必须清空授权并禁用
+	v2 := buildTestZip(t, map[string]string{
+		"manifest.json": `{
+			"schemaVersion":1,"id":"priv.esc","version":"1.0.1","name":{"en":"Priv"},
+			"permissions":["bridge:kv","bridge:studio.write"],
+			"contributes":{"styles":["a.css"]}
+		}`,
+		"a.css": `:root{--x:1}`,
+	})
+	upgraded, err := svc.InstallData(v2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upgraded.Enabled || upgraded.GrantedAt != 0 || len(upgraded.GrantedPermissions) != 0 {
+		t.Fatalf("expected upgrade with new permission to reset grant and disable, got %+v", upgraded)
+	}
+
+	// 开发目录 Reload 发生 tier 升级 -> 同样清空授权并禁用
+	devDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(devDir, "manifest.json"), []byte(`{"schemaVersion":1,"id":"priv.dev","version":"1.0.0","name":{"en":"PrivDev"},"contributes":{"themes":["t.json"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(devDir, "t"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devDir, "t.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mounted, err := svc.MountDevDir(devDir)
+	if err != nil || !mounted.Enabled || mounted.Tier != TierSafe {
+		t.Fatalf("expected safe plugin enabled on mount: err=%v mounted=%+v", err, mounted)
+	}
+	if err := os.WriteFile(filepath.Join(devDir, "manifest.json"), []byte(`{"schemaVersion":1,"id":"priv.dev","version":"1.0.1","name":{"en":"PrivDev"},"contributes":{"themes":["t.json"],"styles":["s.css"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(devDir, "s.css"), []byte(`body{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := svc.Reload("priv.dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Enabled || reloaded.Tier != TierSandboxed || reloaded.GrantedAt != 0 {
+		t.Fatalf("expected tier escalation on Reload to disable and clear grants, got %+v", reloaded)
+	}
 }

@@ -112,6 +112,12 @@ func TestContributionRegistryScopeSafeModeAndActiveStudios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MountDevDir: %v", err)
 	}
+	if _, err := svc.Grant("acme.studio", []string{"bridge:kv"}); err != nil {
+		t.Fatalf("Grant: %v", err)
+	}
+	if _, err := svc.SetEnabled("acme.studio", true); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
 	if len(p.ResolvedStudios) != 1 || p.ResolvedStudios[0].URL != "plugin://acme.studio/ui/canvas.html" {
 		t.Fatalf("expected resolved studio URL, got %+v", p.ResolvedStudios)
 	}
@@ -172,6 +178,12 @@ func TestKVStoreQuotasIsolationAndBridgeRouterGates(t *testing.T) {
 	if _, err := svc.MountDevDir(devDir); err != nil {
 		t.Fatalf("MountDevDir: %v", err)
 	}
+	if _, err := svc.Grant("acme.bridge", nil); err != nil {
+		t.Fatalf("Grant: %v", err)
+	}
+	if _, err := svc.SetEnabled("acme.bridge", true); err != nil {
+		t.Fatalf("SetEnabled: %v", err)
+	}
 
 	// Gate 1: missing permission denied.
 	resp := svc.Bridge().Dispatch(context.Background(), plugins.BridgeRequest{
@@ -206,10 +218,20 @@ func TestKVStoreQuotasIsolationAndBridgeRouterGates(t *testing.T) {
 	}
 	svc.SetSafeMode(false)
 
-	// Gate 4: grant bridge:kv, reload, and verify KV CRUD + isolation + SetEnabled preserve + Uninstall cleanup.
+	// Gate 4: grant bridge:kv, reload, and verify privilege escalation disables until re-granted & enabled.
 	writeManifest(`"permissions": ["bridge:kv"],`)
-	if _, err := svc.Reload("acme.bridge"); err != nil {
+	reloaded, err := svc.Reload("acme.bridge")
+	if err != nil {
 		t.Fatalf("Reload: %v", err)
+	}
+	if reloaded.Enabled {
+		t.Fatal("expected Reload adding bridge:kv to reset Enabled=false")
+	}
+	if _, err := svc.Grant("acme.bridge", []string{"bridge:kv"}); err != nil {
+		t.Fatalf("Grant(bridge:kv): %v", err)
+	}
+	if _, err := svc.SetEnabled("acme.bridge", true); err != nil {
+		t.Fatalf("SetEnabled(true): %v", err)
 	}
 	if r := svc.Bridge().Dispatch(context.Background(), plugins.BridgeRequest{
 		PluginID: "acme.bridge",

@@ -25,6 +25,8 @@ func pluginError(err error) error {
 		return nil
 	}
 	switch {
+	case errors.Is(err, plugins.ErrPermissionRequired):
+		return &contract.Error{Code: "PERMISSION_REQUIRED", Message: err.Error()}
 	case errors.Is(err, plugins.ErrInvalid),
 		errors.Is(err, plugins.ErrTooLarge),
 		errors.Is(err, plugins.ErrInvalidKVKey),
@@ -88,26 +90,27 @@ func installPlugins(
 		return contract.Transcode[gen.PluginsInstallFileOutputT](p)
 	})
 
-	contract.CallTyped(r, gen.ProcPluginsMountDev, func(_ context.Context, _ contract.Caller, in gen.PluginsMountDevInputT) (gen.PluginsMountDevOutputT, error) {
-		dir := ""
-		if in.Dir != nil {
-			dir = *in.Dir
+	contract.CallTyped(r, gen.ProcPluginsMountDev, func(_ context.Context, _ contract.Caller, _ gen.PluginsMountDevInputT) (gen.PluginsMountDevOutputT, error) {
+		if pickDir == nil {
+			return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no directory dialog"}
 		}
-		if dir == "" {
-			if pickDir == nil {
-				return nil, &contract.Error{Code: "UNAVAILABLE", Message: "no directory dialog"}
-			}
-			picked, err := pickDir(i18n.T("ui.chat-settings.plugin-mount-dev"))
-			if err != nil || picked == "" {
-				return noMountedPlugin, err
-			}
-			dir = picked
+		dir, err := pickDir(i18n.T("ui.chat-settings.plugin-mount-dev"))
+		if err != nil || dir == "" {
+			return noMountedPlugin, err
 		}
 		p, err := svc.MountDevDir(dir)
 		if err != nil {
 			return nil, pluginError(err)
 		}
 		return contract.Transcode[gen.PluginsMountDevOutputT](p)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsGrant, func(_ context.Context, _ contract.Caller, in gen.PluginsGrantInputT) (gen.PluginsGrantOutputT, error) {
+		p, err := svc.Grant(in.Id, in.Permissions)
+		if err != nil {
+			return gen.PluginsGrantOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsGrantOutputT](p)
 	})
 
 	contract.CallTyped(r, gen.ProcPluginsReload, func(_ context.Context, _ contract.Caller, in gen.PluginsReloadInputT) (gen.PluginsReloadOutputT, error) {
@@ -222,11 +225,24 @@ func installPlugins(
 		if err != nil {
 			return gen.PluginsSaveMarketplaceSourceOutputT{}, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
 		}
+		src.AllowLoopback = false
 		saved, err := svc.SaveMarketplaceSource(src)
 		if err != nil {
 			return gen.PluginsSaveMarketplaceSourceOutputT{}, pluginError(err)
 		}
 		return contract.Transcode[gen.PluginsSaveMarketplaceSourceOutputT](saved)
+	})
+
+	contract.CallTyped(r, gen.ProcPluginsSaveLoopbackMarketplaceSource, func(_ context.Context, _ contract.Caller, in gen.PluginsSaveLoopbackMarketplaceSourceInputT) (gen.PluginsSaveLoopbackMarketplaceSourceOutputT, error) {
+		src, err := contract.Transcode[plugins.MarketplaceSource](in)
+		if err != nil {
+			return gen.PluginsSaveLoopbackMarketplaceSourceOutputT{}, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
+		}
+		saved, err := svc.SaveMarketplaceSource(src)
+		if err != nil {
+			return gen.PluginsSaveLoopbackMarketplaceSourceOutputT{}, pluginError(err)
+		}
+		return contract.Transcode[gen.PluginsSaveLoopbackMarketplaceSourceOutputT](saved)
 	})
 
 	contract.CallTyped(r, gen.ProcPluginsDeleteMarketplaceSource, func(_ context.Context, _ contract.Caller, in gen.PluginsDeleteMarketplaceSourceInputT) (gen.PluginsDeleteMarketplaceSourceOutputT, error) {
@@ -237,19 +253,25 @@ func installPlugins(
 	})
 
 	contract.CallTyped(r, gen.ProcPluginsMarketplaceCatalog, func(ctx context.Context, _ contract.Caller, _ gen.PluginsMarketplaceCatalogInputT) (gen.PluginsMarketplaceCatalogOutputT, error) {
-		entries, err := svc.MarketplaceCatalog(ctx)
+		cat, err := svc.MarketplaceCatalog(ctx)
 		if err != nil {
-			return nil, err
+			return gen.PluginsMarketplaceCatalogOutputT{}, err
 		}
-		out, err := contract.Transcode[gen.PluginsMarketplaceCatalogOutputT](entries)
+		out, err := contract.Transcode[gen.PluginsMarketplaceCatalogOutputT](cat)
 		if err != nil {
-			return nil, err
+			return gen.PluginsMarketplaceCatalogOutputT{}, err
 		}
-		return contract.NonNilSlice(out), nil
+		out.Entries = contract.NonNilSlice(out.Entries)
+		out.Sources = contract.NonNilSlice(out.Sources)
+		return out, nil
 	})
 
 	contract.CallTyped(r, gen.ProcPluginsInstallFromMarketplace, func(ctx context.Context, _ contract.Caller, in gen.PluginsInstallFromMarketplaceInputT) (gen.PluginsInstallFromMarketplaceOutputT, error) {
-		p, err := svc.InstallFromMarketplace(ctx, in.SourceId, in.DownloadUrl, in.Sha256)
+		version := ""
+		if in.Version != nil {
+			version = *in.Version
+		}
+		p, err := svc.InstallFromMarketplace(ctx, in.SourceId, in.PluginId, version)
 		if err != nil {
 			return gen.PluginsInstallFromMarketplaceOutputT{}, pluginError(err)
 		}
@@ -264,52 +286,6 @@ func installPlugins(
 			Params:   in.Params,
 		})
 		return contract.Transcode[gen.PluginsBridgeCallOutputT](res)
-	})
-
-	contract.CallTyped(r, gen.ProcPluginsKvGet, func(_ context.Context, _ contract.Caller, in gen.PluginsKvGetInputT) (gen.PluginsKvGetOutputT, error) {
-		scope := ""
-		if in.Scope != nil {
-			scope = *in.Scope
-		}
-		val, found, err := svc.KV().Get(in.PluginId, scope, in.Key)
-		if err != nil {
-			return gen.PluginsKvGetOutputT{}, pluginError(err)
-		}
-		return gen.PluginsKvGetOutputT{Found: found, Value: val}, nil
-	})
-
-	contract.CallTyped(r, gen.ProcPluginsKvSet, func(_ context.Context, _ contract.Caller, in gen.PluginsKvSetInputT) (gen.PluginsKvSetOutputT, error) {
-		scope := ""
-		if in.Scope != nil {
-			scope = *in.Scope
-		}
-		if err := svc.KV().Set(in.PluginId, scope, in.Key, in.Value); err != nil {
-			return nil, pluginError(err)
-		}
-		return nil, nil
-	})
-
-	contract.CallTyped(r, gen.ProcPluginsKvDelete, func(_ context.Context, _ contract.Caller, in gen.PluginsKvDeleteInputT) (gen.PluginsKvDeleteOutputT, error) {
-		scope := ""
-		if in.Scope != nil {
-			scope = *in.Scope
-		}
-		if err := svc.KV().Delete(in.PluginId, scope, in.Key); err != nil {
-			return nil, pluginError(err)
-		}
-		return nil, nil
-	})
-
-	contract.CallTyped(r, gen.ProcPluginsKvList, func(_ context.Context, _ contract.Caller, in gen.PluginsKvListInputT) (gen.PluginsKvListOutputT, error) {
-		scope := ""
-		if in.Scope != nil {
-			scope = *in.Scope
-		}
-		keys, err := svc.KV().List(in.PluginId, scope)
-		if err != nil {
-			return gen.PluginsKvListOutputT{}, pluginError(err)
-		}
-		return gen.PluginsKvListOutputT{Keys: contract.NonNilSlice(keys)}, nil
 	})
 }
 

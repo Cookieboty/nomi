@@ -102,6 +102,8 @@ export const InstalledPlugin = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   devPath: z.string().optional(),
   installedAt: z.number().int(),
+  grantedPermissions: z.array(z.string()).optional(),
+  grantedAt: z.number().int().optional(),
   error: z.string().optional(),
   resolvedStyles: z.array(PluginStyleAsset).optional(),
   resolvedUISlots: z.array(PluginResolvedUISlot).optional(),
@@ -116,8 +118,11 @@ export const PluginInstallDataInput = z.object({
   data: Bytes,
 });
 
-export const PluginMountDevInput = z.object({
-  dir: z.string().optional(),
+export const PluginMountDevInput = z.object({});
+
+export const PluginGrantInput = z.object({
+  id: z.string().min(1).max(64),
+  permissions: z.array(z.string().max(128)).max(128),
 });
 
 export const PluginSetEnabledInput = z.object({
@@ -164,10 +169,21 @@ export const PluginMarketplaceCatalogEntry = z.object({
   sourceId: z.string(),
 });
 
+export const PluginMarketplaceSourceStatus = z.object({
+  id: z.string(),
+  ok: z.boolean(),
+  error: z.string().optional(),
+});
+
+export const PluginMarketplaceCatalogOutput = z.object({
+  entries: z.array(PluginMarketplaceCatalogEntry),
+  sources: z.array(PluginMarketplaceSourceStatus),
+});
+
 export const PluginInstallMarketplaceInput = z.object({
-  sourceId: z.string(),
-  downloadUrl: z.string(),
-  sha256: z.string(),
+  sourceId: z.string().min(1).max(64),
+  pluginId: z.string().min(1).max(64),
+  version: z.string().max(32).optional(),
 });
 
 export const PluginBridgeCallInput = z.object({
@@ -182,37 +198,4 @@ export const PluginBridgeCallOutput = z.object({
   result: z.unknown().optional(),
   errorCode: z.string().optional(),
   errorMessage: z.string().optional(),
-});
-
-export const PluginKVGetInput = z.object({
-  pluginId: z.string().min(1).max(64),
-  scope: z.string().max(128).optional(),
-  key: z.string().min(1).max(128),
-});
-
-export const PluginKVGetOutput = z.object({
-  found: z.boolean(),
-  value: z.unknown().optional(),
-});
-
-export const PluginKVSetInput = z.object({
-  pluginId: z.string().min(1).max(64),
-  scope: z.string().max(128).optional(),
-  key: z.string().min(1).max(128),
-  value: z.unknown(),
-});
-
-export const PluginKVDeleteInput = z.object({
-  pluginId: z.string().min(1).max(64),
-  scope: z.string().max(128).optional(),
-  key: z.string().min(1).max(128),
-});
-
-export const PluginKVListInput = z.object({
-  pluginId: z.string().min(1).max(64),
-  scope: z.string().max(128).optional(),
-});
-
-export const PluginKVListOutput = z.object({
-  keys: z.array(z.string()),
 });

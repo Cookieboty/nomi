@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,26 +36,32 @@ type PluginStyleAsset struct {
 	Code string `json:"code"`
 }
 
+var ErrPermissionRequired = errors.New("plugin requires permission confirmation before enabling")
+
 type InstalledPlugin struct {
-	ID              string              `json:"id"`
-	Manifest        Manifest            `json:"manifest"`
-	Enabled         bool                `json:"enabled"`
-	Tier            string              `json:"tier"`
-	Settings        map[string]any      `json:"settings,omitempty"`
-	DevPath         string              `json:"devPath,omitempty"`
-	InstalledAt     int64               `json:"installedAt"`
-	Error           string              `json:"error,omitempty"`
-	ResolvedStyles  []PluginStyleAsset  `json:"resolvedStyles,omitempty"`
-	ResolvedUISlots []PluginUISlotAsset `json:"resolvedUISlots,omitempty"`
-	ResolvedStudios []PluginStudioAsset `json:"resolvedStudios,omitempty"`
+	ID                 string              `json:"id"`
+	Manifest           Manifest            `json:"manifest"`
+	Enabled            bool                `json:"enabled"`
+	Tier               string              `json:"tier"`
+	Settings           map[string]any      `json:"settings,omitempty"`
+	DevPath            string              `json:"devPath,omitempty"`
+	InstalledAt        int64               `json:"installedAt"`
+	GrantedPermissions []string            `json:"grantedPermissions,omitempty"`
+	GrantedAt          int64               `json:"grantedAt,omitempty"`
+	Error              string              `json:"error,omitempty"`
+	ResolvedStyles     []PluginStyleAsset  `json:"resolvedStyles,omitempty"`
+	ResolvedUISlots    []PluginUISlotAsset `json:"resolvedUISlots,omitempty"`
+	ResolvedStudios    []PluginStudioAsset `json:"resolvedStudios,omitempty"`
 }
 
 type registryEntry struct {
-	ID          string         `json:"id"`
-	Enabled     bool           `json:"enabled"`
-	Settings    map[string]any `json:"settings,omitempty"`
-	DevPath     string         `json:"devPath,omitempty"`
-	InstalledAt int64          `json:"installedAt"`
+	ID                 string         `json:"id"`
+	Enabled            bool           `json:"enabled"`
+	Settings           map[string]any `json:"settings,omitempty"`
+	DevPath            string         `json:"devPath,omitempty"`
+	InstalledAt        int64          `json:"installedAt"`
+	GrantedPermissions []string       `json:"grantedPermissions,omitempty"`
+	GrantedAt          int64          `json:"grantedAt,omitempty"`
 }
 
 type registryDisk struct {
@@ -190,6 +197,74 @@ func (s *Service) dirForEntry(entry registryEntry) string {
 	return s.pluginDir(entry.ID)
 }
 
+func tierRank(tier string) int {
+	switch tier {
+	case TierNative:
+		return 2
+	case TierSandboxed:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func intersectPermissions(granted, declared []string) []string {
+	if len(granted) == 0 || len(declared) == 0 {
+		return nil
+	}
+	declSet := make(map[string]bool, len(declared))
+	for _, p := range declared {
+		declSet[p] = true
+	}
+	seen := make(map[string]bool, len(granted))
+	out := make([]string, 0, len(granted))
+	for _, p := range granted {
+		if declSet[p] && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
+}
+
+func hasPrivilegeEscalation(prevM, nextM Manifest, prevTier, nextTier string) bool {
+	if tierRank(nextTier) > tierRank(prevTier) {
+		return true
+	}
+	prevSet := make(map[string]bool, len(prevM.Permissions))
+	for _, p := range prevM.Permissions {
+		prevSet[p] = true
+	}
+	for _, p := range nextM.Permissions {
+		if !prevSet[p] {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectivePermissions returns granted ∩ declared permissions for an installed plugin.
+func EffectivePermissions(p InstalledPlugin) []string {
+	if p.GrantedAt <= 0 {
+		return nil
+	}
+	return intersectPermissions(p.GrantedPermissions, p.Manifest.Permissions)
+}
+
+// HasGrantedPermission reports whether perm is both declared by manifest and granted by the user.
+func HasGrantedPermission(p InstalledPlugin, perm string) bool {
+	for _, g := range EffectivePermissions(p) {
+		if g == perm {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 	p := InstalledPlugin{
 		ID:          entry.ID,
@@ -197,6 +272,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 		Settings:    cloneSettings(entry.Settings),
 		DevPath:     entry.DevPath,
 		InstalledAt: entry.InstalledAt,
+		GrantedAt:   entry.GrantedAt,
 		Tier:        TierSafe,
 	}
 	dir := s.dirForEntry(entry)
@@ -218,6 +294,7 @@ func (s *Service) loadOne(entry registryEntry) InstalledPlugin {
 	}
 	p.Manifest = m
 	p.Tier = ComputeTrustTier(m)
+	p.GrantedPermissions = intersectPermissions(entry.GrantedPermissions, m.Permissions)
 	p.ResolvedStyles = readStyles(dir, m.Contributes.Styles)
 	p.ResolvedUISlots = resolveUISlots(entry.ID, dir, m.Contributes.UISlots)
 	p.ResolvedStudios = resolveStudios(entry.ID, dir, m.Contributes.Studios)
@@ -412,14 +489,24 @@ func (s *Service) InstallData(zipBytes []byte) (InstalledPlugin, error) {
 	}
 
 	prev, existed := s.entries[manifest.ID]
+	prevPlug := s.plugins[manifest.ID]
+	newTier := ComputeTrustTier(manifest)
 	entry := registryEntry{
 		ID:          manifest.ID,
-		Enabled:     true,
+		Enabled:     newTier == TierSafe,
 		Settings:    prev.Settings,
 		InstalledAt: time.Now().UnixMilli(),
 	}
 	if existed {
-		entry.Enabled = prev.Enabled
+		if hasPrivilegeEscalation(prevPlug.Manifest, manifest, prevPlug.Tier, newTier) {
+			entry.Enabled = false
+			entry.GrantedPermissions = nil
+			entry.GrantedAt = 0
+		} else {
+			entry.Enabled = prev.Enabled
+			entry.GrantedAt = prev.GrantedAt
+			entry.GrantedPermissions = intersectPermissions(prev.GrantedPermissions, manifest.Permissions)
+		}
 	}
 	s.entries[manifest.ID] = entry
 	installed := s.loadOne(entry)
@@ -588,13 +675,26 @@ func (s *Service) MountDevDir(dir string) (InstalledPlugin, error) {
 	}
 
 	s.mu.Lock()
-	prev := s.entries[m.ID]
+	prev, existed := s.entries[m.ID]
+	prevPlug := s.plugins[m.ID]
+	newTier := ComputeTrustTier(m)
 	entry := registryEntry{
 		ID:          m.ID,
-		Enabled:     true,
+		Enabled:     newTier == TierSafe,
 		Settings:    prev.Settings,
 		DevPath:     absDir,
 		InstalledAt: time.Now().UnixMilli(),
+	}
+	if existed {
+		if hasPrivilegeEscalation(prevPlug.Manifest, m, prevPlug.Tier, newTier) {
+			entry.Enabled = false
+			entry.GrantedPermissions = nil
+			entry.GrantedAt = 0
+		} else {
+			entry.Enabled = prev.Enabled
+			entry.GrantedAt = prev.GrantedAt
+			entry.GrantedPermissions = intersectPermissions(prev.GrantedPermissions, m.Permissions)
+		}
 	}
 	s.entries[m.ID] = entry
 	installed := s.loadOne(entry)
@@ -616,12 +716,56 @@ func (s *Service) Reload(id string) (InstalledPlugin, error) {
 		s.mu.Unlock()
 		return InstalledPlugin{}, ErrNotFound
 	}
+	prevPlug := s.plugins[id]
 	reloaded := s.loadOne(entry)
+	if reloaded.Error == "" && hasPrivilegeEscalation(prevPlug.Manifest, reloaded.Manifest, prevPlug.Tier, reloaded.Tier) {
+		entry.Enabled = false
+		entry.GrantedPermissions = nil
+		entry.GrantedAt = 0
+		reloaded.Enabled = false
+		reloaded.GrantedPermissions = nil
+		reloaded.GrantedAt = 0
+		s.entries[id] = entry
+		if err := s.persistLocked(); err != nil {
+			s.mu.Unlock()
+			return InstalledPlugin{}, err
+		}
+	}
 	s.plugins[id] = reloaded
 	snap := s.listLocked()
 	s.mu.Unlock()
 	s.emitList(snap)
 	return cloneInstalled(reloaded), nil
+}
+
+// Grant persists user-confirmed permission grants for a plugin (grant ∩ declared).
+func (s *Service) Grant(id string, permissions []string) (InstalledPlugin, error) {
+	s.mu.Lock()
+	entry, ok := s.entries[id]
+	if !ok {
+		s.mu.Unlock()
+		return InstalledPlugin{}, ErrNotFound
+	}
+	p := s.plugins[id]
+	if p.Error != "" {
+		s.mu.Unlock()
+		return InstalledPlugin{}, fmt.Errorf("%w: %s", ErrInvalid, p.Error)
+	}
+	granted := intersectPermissions(permissions, p.Manifest.Permissions)
+	entry.GrantedPermissions = granted
+	entry.GrantedAt = time.Now().UnixMilli()
+	s.entries[id] = entry
+	p.GrantedPermissions = granted
+	p.GrantedAt = entry.GrantedAt
+	s.plugins[id] = p
+	if err := s.persistLocked(); err != nil {
+		s.mu.Unlock()
+		return InstalledPlugin{}, err
+	}
+	snap := s.listLocked()
+	s.mu.Unlock()
+	s.emitList(snap)
+	return cloneInstalled(p), nil
 }
 
 func (s *Service) SetEnabled(id string, enabled bool) (InstalledPlugin, error) {
@@ -631,9 +775,13 @@ func (s *Service) SetEnabled(id string, enabled bool) (InstalledPlugin, error) {
 		s.mu.Unlock()
 		return InstalledPlugin{}, ErrNotFound
 	}
+	p := s.plugins[id]
+	if enabled && p.Tier != TierSafe && entry.GrantedAt <= 0 {
+		s.mu.Unlock()
+		return InstalledPlugin{}, ErrPermissionRequired
+	}
 	entry.Enabled = enabled
 	s.entries[id] = entry
-	p := s.plugins[id]
 	p.Enabled = enabled
 	s.plugins[id] = p
 	if err := s.persistLocked(); err != nil {
@@ -722,6 +870,9 @@ func cloneSettings(in map[string]any) map[string]any {
 func cloneInstalled(in InstalledPlugin) InstalledPlugin {
 	out := in
 	out.Settings = cloneSettings(in.Settings)
+	if len(in.GrantedPermissions) > 0 {
+		out.GrantedPermissions = append([]string(nil), in.GrantedPermissions...)
+	}
 	if len(in.ResolvedStyles) > 0 {
 		out.ResolvedStyles = append([]PluginStyleAsset(nil), in.ResolvedStyles...)
 	}

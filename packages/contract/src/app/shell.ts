@@ -779,18 +779,28 @@ export const shellProcedures = {
     input: P.PluginInstallDataInput,
     output: P.InstalledPlugin,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'plugins.installFile': {
     kind: 'mutation',
     input: v,
     output: P.InstalledPlugin.nullable(),
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'plugins.mountDev': {
     kind: 'mutation',
     input: P.PluginMountDevInput,
     output: P.InstalledPlugin.nullable(),
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.grant': {
+    kind: 'mutation',
+    input: P.PluginGrantInput,
+    output: P.InstalledPlugin,
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'plugins.reload': {
     kind: 'mutation',
@@ -833,6 +843,14 @@ export const shellProcedures = {
     input: P.PluginMarketplaceSource,
     output: P.PluginMarketplaceSource,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
+  },
+  'plugins.saveLoopbackMarketplaceSource': {
+    kind: 'mutation',
+    input: P.PluginMarketplaceSource,
+    output: P.PluginMarketplaceSource,
+    surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'plugins.deleteMarketplaceSource': {
     kind: 'mutation',
@@ -843,7 +861,7 @@ export const shellProcedures = {
   'plugins.marketplaceCatalog': {
     kind: 'query',
     input: v,
-    output: z.array(P.PluginMarketplaceCatalogEntry),
+    output: P.PluginMarketplaceCatalogOutput,
     surfaces: CHAT_AND_SETTINGS,
   },
   'plugins.installFromMarketplace': {
@@ -851,35 +869,12 @@ export const shellProcedures = {
     input: P.PluginInstallMarketplaceInput,
     output: P.InstalledPlugin,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'plugins.bridgeCall': {
     kind: 'mutation',
     input: P.PluginBridgeCallInput,
     output: P.PluginBridgeCallOutput,
-    surfaces: CHAT_AND_SETTINGS,
-  },
-  'plugins.kvGet': {
-    kind: 'query',
-    input: P.PluginKVGetInput,
-    output: P.PluginKVGetOutput,
-    surfaces: CHAT_AND_SETTINGS,
-  },
-  'plugins.kvSet': {
-    kind: 'mutation',
-    input: P.PluginKVSetInput,
-    output: v,
-    surfaces: CHAT_AND_SETTINGS,
-  },
-  'plugins.kvDelete': {
-    kind: 'mutation',
-    input: P.PluginKVDeleteInput,
-    output: v,
-    surfaces: CHAT_AND_SETTINGS,
-  },
-  'plugins.kvList': {
-    kind: 'query',
-    input: P.PluginKVListInput,
-    output: P.PluginKVListOutput,
     surfaces: CHAT_AND_SETTINGS,
   },
 
@@ -1009,6 +1004,7 @@ export const shellProcedures = {
     input: H.HookRule,
     output: H.HookRule,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   'hooks.delete': {
     kind: 'mutation',
@@ -1021,6 +1017,7 @@ export const shellProcedures = {
     input: H.HookDispatchInput,
     output: H.HookDispatchTrace,
     surfaces: CHAT_AND_SETTINGS,
+    dangerous: true,
   },
   ...studioProcedures,
 } as const satisfies ProcedureMap;

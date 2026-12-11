@@ -1,6 +1,8 @@
 package plugins
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +18,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
@@ -55,6 +58,19 @@ type MarketplaceCatalogEntry struct {
 	SourceID    string            `json:"sourceId"`
 }
 
+// MarketplaceSourceStatus captures per-source catalog fetch outcomes.
+type MarketplaceSourceStatus struct {
+	ID    string `json:"id"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+// MarketplaceCatalogResult aggregates catalog entries and per-source diagnostics.
+type MarketplaceCatalogResult struct {
+	Entries []MarketplaceCatalogEntry `json:"entries"`
+	Sources []MarketplaceSourceStatus `json:"sources"`
+}
+
 type persistedMarketplaces struct {
 	Sources []MarketplaceSource `json:"sources"`
 }
@@ -72,8 +88,13 @@ func sanitizeMarketplaceSource(src *MarketplaceSource) bool {
 		return false
 	}
 	u, err := url.Parse(strings.TrimSpace(src.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	if err != nil || u.Hostname() == "" {
 		return false
+	}
+	if u.Scheme != "https" {
+		if !(u.Scheme == "http" && src.AllowLoopback && isLoopbackHost(u.Hostname())) {
+			return false
+		}
 	}
 	src.ID = id
 	src.URL = u.String()
@@ -129,7 +150,6 @@ func isBlockedMarketplaceHost(host string, allowLoopback bool) bool {
 	}
 	ip := net.ParseIP(host)
 	if ip == nil {
-		// Hostname that is not an IP literal: allow (DNS rebinding is out of scope here).
 		return false
 	}
 	if ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
@@ -140,8 +160,13 @@ func isBlockedMarketplaceHost(host string, allowLoopback bool) bool {
 
 func isBlockedMarketplaceURL(raw string, allowLoopback bool) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	if err != nil || u.Hostname() == "" {
 		return true
+	}
+	if u.Scheme != "https" {
+		if !(u.Scheme == "http" && allowLoopback && isLoopbackHost(u.Hostname())) {
+			return true
+		}
 	}
 	return isBlockedMarketplaceHost(u.Hostname(), allowLoopback)
 }
@@ -158,8 +183,7 @@ func isBlockedMarketplaceIP(ip net.IP, allowLoopback bool) bool {
 
 // marketplaceDialContext resolves the host and dials only an address that passed
 // the SSRF checks. Connecting to the checked IP (instead of re-resolving the name)
-// closes DNS rebinding between the check and the connection. TLS still uses the
-// original hostname as ServerName because http.Transport sets it from the request.
+// closes DNS rebinding between the check and the connection.
 func marketplaceDialContext(allowLoopback bool) func(context.Context, string, string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -297,40 +321,95 @@ func (s *Service) DeleteMarketplaceSource(id string) error {
 	return s.saveMarketplacesLocked(next)
 }
 
-// MarketplaceCatalog fetches catalog entries across all enabled marketplace sources.
-func (s *Service) MarketplaceCatalog(ctx context.Context) ([]MarketplaceCatalogEntry, error) {
-	sources := s.MarketplaceSources()
-	all := make([]MarketplaceCatalogEntry, 0)
-
-	for _, src := range sources {
-		if !src.Enabled {
-			continue
-		}
-		if isBlockedMarketplaceURL(src.URL, src.AllowLoopback) {
-			continue
-		}
-		client := newMarketplaceHTTPClient(src.AllowLoopback, 10*time.Second)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		_ = resp.Body.Close()
-		if readErr != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			continue
-		}
-
-		entries := decodeCatalogPayload(body, src.ID)
-		all = append(all, entries...)
+func fetchSourceCatalog(ctx context.Context, src MarketplaceSource) ([]MarketplaceCatalogEntry, error) {
+	if isBlockedMarketplaceURL(src.URL, src.AllowLoopback) {
+		return nil, ErrMarketplaceBlocked
 	}
-	return all, nil
+	client := newMarketplaceHTTPClient(src.AllowLoopback, 8*time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	_ = resp.Body.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return decodeCatalogPayload(body, src.ID, src.AllowLoopback), nil
 }
 
-func decodeCatalogPayload(body []byte, sourceID string) []MarketplaceCatalogEntry {
+// MarketplaceCatalog concurrently fetches catalog entries across all enabled marketplace sources.
+func (s *Service) MarketplaceCatalog(ctx context.Context) (MarketplaceCatalogResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	sources := s.MarketplaceSources()
+	enabledSources := make([]MarketplaceSource, 0, len(sources))
+	for _, src := range sources {
+		if src.Enabled {
+			enabledSources = append(enabledSources, src)
+		}
+	}
+
+	res := MarketplaceCatalogResult{
+		Entries: make([]MarketplaceCatalogEntry, 0),
+		Sources: make([]MarketplaceSourceStatus, len(enabledSources)),
+	}
+	if len(enabledSources) == 0 {
+		return res, nil
+	}
+
+	type fetchOut struct {
+		idx     int
+		entries []MarketplaceCatalogEntry
+		status  MarketplaceSourceStatus
+	}
+	ch := make(chan fetchOut, len(enabledSources))
+	var wg sync.WaitGroup
+	for i, src := range enabledSources {
+		wg.Add(1)
+		go func(idx int, sCfg MarketplaceSource) {
+			defer wg.Done()
+			entries, err := fetchSourceCatalog(fetchCtx, sCfg)
+			if err != nil {
+				ch <- fetchOut{
+					idx:    idx,
+					status: MarketplaceSourceStatus{ID: sCfg.ID, OK: false, Error: err.Error()},
+				}
+				return
+			}
+			ch <- fetchOut{
+				idx:     idx,
+				entries: entries,
+				status:  MarketplaceSourceStatus{ID: sCfg.ID, OK: true},
+			}
+		}(i, src)
+	}
+	wg.Wait()
+	close(ch)
+
+	perSourceEntries := make([][]MarketplaceCatalogEntry, len(enabledSources))
+	for item := range ch {
+		res.Sources[item.idx] = item.status
+		perSourceEntries[item.idx] = item.entries
+	}
+	for _, list := range perSourceEntries {
+		res.Entries = append(res.Entries, list...)
+	}
+	return res, nil
+}
+
+func decodeCatalogPayload(body []byte, sourceID string, allowLoopback bool) []MarketplaceCatalogEntry {
 	var wrapped struct {
 		Plugins []MarketplaceCatalogEntry `json:"plugins"`
 	}
@@ -345,6 +424,9 @@ func decodeCatalogPayload(body []byte, sourceID string) []MarketplaceCatalogEntr
 		if !IsValidID(item.ID) || strings.TrimSpace(item.DownloadURL) == "" {
 			continue
 		}
+		if isBlockedMarketplaceURL(item.DownloadURL, allowLoopback) {
+			continue
+		}
 		sha := strings.ToLower(strings.TrimSpace(item.Sha256))
 		if !isHexSha256(sha) {
 			continue
@@ -356,47 +438,74 @@ func decodeCatalogPayload(body []byte, sourceID string) []MarketplaceCatalogEntr
 	return out
 }
 
-// InstallFromMarketplace downloads a remote .nomiplugin archive, verifies its SHA-256 digest,
-// and installs it via Service.InstallData.
+// InstallFromMarketplace resolves pluginID/version from the authoritative marketplace source,
+// downloads its archive over the SSRF guard, verifies SHA-256 and manifest identity, then installs it.
 func (s *Service) InstallFromMarketplace(
 	ctx context.Context,
 	sourceID string,
-	downloadURL string,
-	expectedSha256 string,
+	pluginID string,
+	version string,
 ) (InstalledPlugin, error) {
-	u, err := url.Parse(strings.TrimSpace(downloadURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	normSource := strings.ToLower(strings.TrimSpace(sourceID))
+	normPlugin := strings.TrimSpace(pluginID)
+	normVersion := strings.TrimSpace(version)
+	if normSource == "" || !IsValidID(normPlugin) {
 		return InstalledPlugin{}, ErrInvalidMarketplace
 	}
 
-	allowLoopback := false
+	var targetSrc *MarketplaceSource
 	for _, src := range s.MarketplaceSources() {
-		if src.ID == strings.ToLower(strings.TrimSpace(sourceID)) && src.Enabled {
-			allowLoopback = src.AllowLoopback
+		if src.ID == normSource && src.Enabled {
+			cp := src
+			targetSrc = &cp
 			break
 		}
 	}
-	if isBlockedMarketplaceURL(u.String(), allowLoopback) {
-		return InstalledPlugin{}, ErrMarketplaceBlocked
+	if targetSrc == nil {
+		return InstalledPlugin{}, ErrNotFound
 	}
 
-	expected := strings.ToLower(strings.TrimSpace(expectedSha256))
-	if !isHexSha256(expected) {
-		return InstalledPlugin{}, ErrChecksumRequired
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return InstalledPlugin{}, err
-	}
-	client := newMarketplaceHTTPClient(allowLoopback, 30*time.Second)
-	resp, err := client.Do(req)
+	catalogEntries, err := fetchSourceCatalog(ctx, *targetSrc)
 	if err != nil {
 		if errors.Is(err, ErrMarketplaceBlocked) {
 			return InstalledPlugin{}, ErrMarketplaceBlocked
 		}
-		// http.Client wraps CheckRedirect errors
-		if strings.Contains(err.Error(), ErrMarketplaceBlocked.Error()) {
+		return InstalledPlugin{}, err
+	}
+
+	var matched *MarketplaceCatalogEntry
+	for i := range catalogEntries {
+		e := catalogEntries[i]
+		if e.ID != normPlugin {
+			continue
+		}
+		if normVersion != "" && e.Version != normVersion {
+			continue
+		}
+		cp := e
+		matched = &cp
+		break
+	}
+	if matched == nil {
+		return InstalledPlugin{}, ErrNotFound
+	}
+
+	if isBlockedMarketplaceURL(matched.DownloadURL, targetSrc.AllowLoopback) {
+		return InstalledPlugin{}, ErrMarketplaceBlocked
+	}
+	expected := strings.ToLower(strings.TrimSpace(matched.Sha256))
+	if !isHexSha256(expected) {
+		return InstalledPlugin{}, ErrChecksumRequired
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, matched.DownloadURL, nil)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	client := newMarketplaceHTTPClient(targetSrc.AllowLoopback, 30*time.Second)
+	resp, err := client.Do(req)
+	if err != nil {
+		if errors.Is(err, ErrMarketplaceBlocked) || strings.Contains(err.Error(), ErrMarketplaceBlocked.Error()) {
 			return InstalledPlugin{}, ErrMarketplaceBlocked
 		}
 		return InstalledPlugin{}, err
@@ -419,5 +528,20 @@ func (s *Service) InstallFromMarketplace(
 	if actual != expected {
 		return InstalledPlugin{}, ErrChecksumMismatch
 	}
+
+	// Verify the package's inner manifest identity & version match the catalog entry before installing.
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return InstalledPlugin{}, fmt.Errorf("%w: invalid zip: %v", ErrInvalid, err)
+	}
+	m, err := readZipManifest(zr)
+	if err != nil {
+		return InstalledPlugin{}, err
+	}
+	if m.ID != matched.ID || (matched.Version != "" && m.Version != matched.Version) {
+		return InstalledPlugin{}, fmt.Errorf("%w: manifest identity mismatch (%s@%s != %s@%s)",
+			ErrInvalidMarketplace, m.ID, m.Version, matched.ID, matched.Version)
+	}
+
 	return s.InstallData(raw)
 }

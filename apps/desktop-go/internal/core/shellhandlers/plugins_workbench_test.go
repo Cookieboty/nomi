@@ -37,6 +37,7 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 		UserData:    dir,
 		Router:      r,
 		SystemLangs: []string{"zh-CN"},
+		PickDir:     func(string) (string, error) { return devPlugin, nil },
 	})
 	procs.Install(r)
 
@@ -65,13 +66,11 @@ func TestPluginsAndWorkbenchHandlers(t *testing.T) {
 
 	// plugins.mountDev
 	mountInput, _ := json.Marshal(map[string]any{
-		"t":    "req",
-		"id":   "3",
-		"kind": "call",
-		"name": "plugins.mountDev",
-		"input": map[string]any{
-			"dir": devPlugin,
-		},
+		"t":     "req",
+		"id":    "3",
+		"kind":  "call",
+		"name":  "plugins.mountDev",
+		"input": map[string]any{},
 	})
 	res = callRouter(t, s, ch, string(mountInput))
 	if res.T != "res" {

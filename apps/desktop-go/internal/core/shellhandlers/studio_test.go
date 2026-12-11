@@ -70,6 +70,7 @@ func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
 		UserData:    dir,
 		Router:      r,
 		SystemLangs: []string{"zh-CN"},
+		PickDir:     func(string) (string, error) { return devPlugin, nil },
 	})
 	procs.Install(r)
 
@@ -77,10 +78,24 @@ func TestStudioContractAndBridgeRoundTrip(t *testing.T) {
 	s := r.NewSession(context.Background(), contract.Caller{Surface: "chat"}, func(f contract.ServerFrame) { ch <- f })
 	defer s.Close()
 
-	// Mount plugin via plugins.mountDev
-	mountRes := callRouterRPC(t, s, ch, "1", "plugins.mountDev", map[string]any{"dir": devPlugin})
+	// Mount plugin via plugins.mountDev, grant permissions and enable
+	mountRes := callRouterRPC(t, s, ch, "1", "plugins.mountDev", map[string]any{})
 	if mountRes.T != "res" {
 		t.Fatalf("mountDev failed: %+v", mountRes)
+	}
+	grantRes := callRouterRPC(t, s, ch, "1g", "plugins.grant", map[string]any{
+		"id":          "studio.test",
+		"permissions": []string{"bridge:studio.read", "bridge:studio.write"},
+	})
+	if grantRes.T != "res" {
+		t.Fatalf("plugins.grant failed: %+v", grantRes)
+	}
+	enableRes := callRouterRPC(t, s, ch, "1e", "plugins.setEnabled", map[string]any{
+		"id":      "studio.test",
+		"enabled": true,
+	})
+	if enableRes.T != "res" {
+		t.Fatalf("plugins.setEnabled failed: %+v", enableRes)
 	}
 
 	// Create Studio document via contract studio.createDoc
