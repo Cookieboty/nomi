@@ -259,8 +259,7 @@ describe('CLI history in the sidebar', () => {
     expect(r.queryByTestId('list-view-all')).toBeNull();
     expect(r.queryByTestId('endpoint-rail')).toBeNull();
     expect(r.queryByTestId('endpoint-filter-claude')).toBeNull();
-    expect(r.getByTestId('new-chat').textContent).toBe('新建会话');
-    expect(r.getByTestId('new-chat').getAttribute('aria-label')).toBe('新建会话');
+    expect(r.getByRole('button', { name: '新建会话' })).toBe(r.getByTestId('new-chat'));
     // 刷新按钮在「本机历史」标题右侧
     expect(r.getByTestId('cli-history-refresh')).toBeTruthy();
   });
