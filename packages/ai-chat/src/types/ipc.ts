@@ -193,7 +193,8 @@ export interface IPCClient {
       messages?: ChatMessage[];
     },
   ): Promise<Omit<ChatSession, 'messages'>>;
-  deleteConversation?(id: string): Promise<void>;
+  /** 删会话；返回 false 表示内核还没确认删掉（写不进去 / 被拒收），列表会把行放回来 */
+  deleteConversation?(id: string): Promise<boolean>;
   /** 暴露底层 store，供 CLI 标签同步侧栏（可选） */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 避免 types↔services 循环
   conversationStore?(): any;

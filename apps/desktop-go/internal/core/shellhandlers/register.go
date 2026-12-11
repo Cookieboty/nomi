@@ -84,8 +84,18 @@ func Install(d Deps) *Bundle {
 
 	InstallMigration(r, d.UserData)
 	b.Conversations = convstore.New(d.UserData)
+	if err := b.Conversations.Heal(); err != nil {
+		log.Printf("[conversations] index heal pending: %v", err)
+	}
 	if err := resumeConversationDeletes(b.Conversations); err != nil {
 		log.Printf("[conversations] cleanup pending: %v", err)
+	}
+	// 启动卫生：空壳会话、无主的预览、死掉的锁文件（详见 convstore.GC）。
+	if gc, err := b.Conversations.GC(time.Now()); err != nil {
+		log.Printf("[conversations] gc pending: %v", err)
+	} else if !gc.Empty() {
+		log.Printf("[conversations] gc: %d empty conversation(s), %d orphan preview(s), %d stale lock(s)",
+			len(gc.EmptyShells), len(gc.OrphanPreviews), len(gc.StaleLocks))
 	}
 	if err := b.Conversations.ResumeArchiveImports(); err != nil {
 		log.Printf("[conversations] archive rollback pending: %v", err)

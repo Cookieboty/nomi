@@ -385,11 +385,14 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		w.begin()
 		defer w.end()
 		if err := s.ReconcileLegacyImages(); err != nil {
+			log.Printf("[conversations] delete %s: legacy image reconcile failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
 		if err := s.BeginDelete(in.Id); err != nil {
+			log.Printf("[conversations] delete %s: fence failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
+		log.Printf("[conversations] delete %s: fence written", in.Id)
 		emit(strVal(in.Source), true, in.Id)
 		if OnConversationDeleted != nil {
 			OnConversationDeleted(in.Id)
@@ -397,9 +400,11 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 		// The asset fence also rejects late uploads and generated-image callbacks.
 		result, err := s.Assets().Delete(in.Id)
 		if recordErr := s.RecordAssetCleanup(in.Id, result); recordErr != nil {
+			log.Printf("[conversations] delete %s: asset cleanup record failed: %v", in.Id, recordErr)
 			return nil, fail(recordErr)
 		}
 		if err != nil {
+			log.Printf("[conversations] delete %s: assets failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
 		if len(runtimes) > 0 {
@@ -409,16 +414,20 @@ func InstallConversationsWith(r *contract.Router, s *convstore.Store, listeners 
 			}
 		}
 		if err := s.PurgeDeleted(in.Id); err != nil {
+			log.Printf("[conversations] delete %s: purge failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
 		if OnConversationResourcesDeleted != nil {
 			if err := OnConversationResourcesDeleted(in.Id); err != nil {
+				log.Printf("[conversations] delete %s: resources failed: %v", in.Id, err)
 				return nil, fail(err)
 			}
 		}
 		if err := s.FinishDelete(in.Id); err != nil {
+			log.Printf("[conversations] delete %s: finish failed: %v", in.Id, err)
 			return nil, fail(err)
 		}
+		log.Printf("[conversations] delete %s: purged and finished", in.Id)
 		emit(strVal(in.Source), true, in.Id)
 		return nil, nil
 	})

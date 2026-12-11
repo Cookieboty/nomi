@@ -69,7 +69,8 @@ func (s *Store) lockStore() (func(), error) {
 	}
 	s.mu.Lock()
 	s.loaded = false // Other Store instances share the OS lock, not this cache.
-	return func() { s.mu.Unlock(); unlock() }, nil
+	s.locked = true
+	return func() { s.locked = false; s.mu.Unlock(); unlock() }, nil
 }
 func (s *Store) legacyWritable(id string) error {
 	if err := s.notDeleted(id); err != nil {

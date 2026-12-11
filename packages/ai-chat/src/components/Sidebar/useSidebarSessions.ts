@@ -326,8 +326,11 @@ export function useSidebarSessions({
       if (!ok) return;
       // 先中止属于该会话的在途流：删除后它的回调不能再写回界面或记忆
       actions.abortConversation?.(id);
-      await ipc.deleteConversation?.(id);
-      if (id === current) {
+      const removed = await ipc.deleteConversation?.(id);
+      if (removed === false) {
+        // 内核没确认（重试用尽 / 写入被拒 / 这个窗口没有内核）：行已经放回列表，说一声
+        onNotice?.(t('ui.cli-monitor.delete-chat-not-confirmed', t(meta.name)));
+      } else if (id === current) {
         // store 已把当前会话切到同后端最近更新的会话；一个不剩则只清空消息区，不新建会话
         if (ipc.currentConversationId?.()) await actions.loadChatHistory();
         else await actions.clearChatHistory();

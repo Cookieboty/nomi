@@ -184,6 +184,7 @@
   "ui.cli-monitor.archive-chat": "Archive",
   "ui.cli-monitor.delete-permanently": "Delete permanently",
   "ui.cli-monitor.delete-chat-permanently-confirm": "Permanently delete “{0}” and its messages? Any reply in progress will be stopped first. This cannot be undone.",
+  "ui.cli-monitor.delete-chat-not-confirmed": "Couldn’t delete “{0}” — its history is still there, please try again later.",
   "ui.cli-monitor.chat-archived": "Archived “{0}”. Find it in Settings → Nomi → Archived chats",
   "ui.cli-monitor.search-workspaces": "Search workspaces",
   "ui.cli-monitor.organize-sidebar": "Organize sidebar",

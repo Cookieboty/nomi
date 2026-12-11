@@ -87,7 +87,11 @@ export class ConversationWriteQueue {
   private failureNotified = false;
   /** 写不进去期间别的窗口写了：恢复后再重新取索引（不能拿内核的旧索引盖掉还没写进去的） */
   private pendingRefresh: string[] | undefined;
+  /** 等着知道结果的人（enqueueAndWait）：按 op 认，结算一次就删 */
+  private readonly settles = new Map<WriteOp, Array<(ok: boolean) => void>>();
   private disposed = false;
+  /** 已经写进内核的条数（只增）：刷新索引时用它认出「快照比写入还旧」的竞态 */
+  private applied = 0;
 
   constructor(opts: {
     kernel?: ConversationKernel;
@@ -105,6 +109,7 @@ export class ConversationWriteQueue {
     this.disposed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
+    for (const [op] of [...this.settles]) this.settle(op, false);
   }
 
   /**
@@ -118,6 +123,11 @@ export class ConversationWriteQueue {
   /** 还有没写进内核的（排着的、正在写的、写不进去等着重试的） */
   hasPendingWrites(): boolean {
     return !!this.inflight || this.ops.length > 0;
+  }
+
+  /** 已经写进内核的条数（只增）。取索引快照前后对比：变了说明快照比写入旧，不能套用 */
+  writeCount(): number {
+    return this.applied;
   }
 
   pendingFor(id: string): boolean {
@@ -171,6 +181,31 @@ export class ConversationWriteQueue {
     if (!this.draining) this.draining = this.drain();
   }
 
+  /**
+   * 排一条并等它真的写进内核（删除这种要如实告诉用户的动作用）。
+   * true = 内核确认了；false = 没写进去（重试用尽 / 被拒收 / 这个窗口没有内核），调用方不能假装成功。
+   */
+  enqueueAndWait(op: WriteOp): Promise<boolean> {
+    if (!this.kernel) {
+      log.error('conversation store has no kernel: write would be lost', { name: opName(op) });
+      return Promise.resolve(false);
+    }
+    return new Promise<boolean>((resolve) => {
+      const list = this.settles.get(op) ?? [];
+      list.push(resolve);
+      this.settles.set(op, list);
+      this.enqueue(op);
+    });
+  }
+
+  /** 结算一条：只在第一次结算时回调（写进去了 / 被拒收 / 重试用尽） */
+  private settle(op: WriteOp, ok: boolean): void {
+    const list = this.settles.get(op);
+    if (!list) return;
+    this.settles.delete(op);
+    for (const fn of list) fn(ok);
+  }
+
   private async drain(): Promise<void> {
     const kernel = this.kernel!;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -181,12 +216,22 @@ export class ConversationWriteQueue {
         this.inflight = op;
         const ok = await this.write(kernel, op);
         this.inflight = undefined;
+        if (ok) this.applied++;
         if (!ok) {
+          if (this.settles.has(op)) {
+            // 调用方在等确认结果（如永久删除），会自行回滚列表并提示用户稍后再试；
+            // 不能把失败的删除留在队首，否则 15 秒后静默重试会把用户以为保留下来的会话删掉。
+            this.settle(op, false);
+            this.notifyWriteFailure();
+            continue;
+          }
           // 写不进去：留在队首（不丢），过一会儿再试；提示用户一次
           this.ops.unshift(op);
+          this.settle(op, false); // 等结果的人先别当成功，真写进去之后再算
           this.stall();
           return;
         }
+        this.settle(op, true);
       }
       if (this.stalled) {
         this.stalled = false;
@@ -238,7 +283,10 @@ export class ConversationWriteQueue {
           this.queueRefresh([id]);
         }
         if (isPermanentWriteError(e)) {
-          if (id && name === 'delete') this.queueRefresh([id]);
+          if (id && name === 'delete') {
+            this.queueRefresh([id]);
+          }
+          this.settle(op, false); // 被拒收：未成功落地
           // 重试也没用（被拒收）：不再重试，记下并提示
           log.error('conversation write rejected', { name, id, error });
           this.notifyWriteFailure();

@@ -243,7 +243,16 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
         ? `${newText ?? target.content}\n\n${extra.join('\n\n')}`
         : (newText ?? target.content);
       if (convoId && s.ipcClient.isManagedConversation?.(convoId)) {
-        await resendManagedMessage(userMessageId, body);
+        // 只有最新一轮且处于出错 / 中断态、没有改字也没有插过新话时才走续接（跳过 rewind）；
+        // 正常已完成的回复点「重新生成」、或重发更早一轮时仍走 rewind（内核禁止对已完成条目重复 retry）。
+        const tail = s.messages.slice(idx + 1);
+        const lastTail = tail[tail.length - 1];
+        const canResume =
+          !newText &&
+          extra.length === 0 &&
+          tail.every((m) => m.role !== 'user') &&
+          (tail.length === 0 || Boolean(lastTail?.error || lastTail?.stopped));
+        await resendManagedMessage(userMessageId, body, { resume: canResume });
         return;
       }
       let kept = s.messages.slice(0, idx);
