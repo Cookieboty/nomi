@@ -3,6 +3,7 @@ package codexrt
 import (
 	"context"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -619,6 +620,8 @@ func event(t *turn, k cr.EventKind) cr.Event {
 	return cr.Event{Token: t.request.Token, NativeSessionID: t.request.NativeSessionID, Kind: k}
 }
 
+var ansiCSIRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
 func formatFailureDetail(failure string, err error, stderr string, fallback string) string {
 	var parts []string
 	add := func(s string) {
@@ -640,7 +643,7 @@ func formatFailureDetail(failure string, err error, stderr string, fallback stri
 			add(msg)
 		}
 	}
-	if trimmed := strings.TrimSpace(stderr); trimmed != "" && trimmed != "[truncated]" {
+	if trimmed := strings.TrimSpace(ansiCSIRE.ReplaceAllString(stderr, "")); trimmed != "" && trimmed != "[truncated]" {
 		compact := strings.Join(strings.Fields(trimmed), " ")
 		runes := []rune(compact)
 		if len(runes) > 400 {

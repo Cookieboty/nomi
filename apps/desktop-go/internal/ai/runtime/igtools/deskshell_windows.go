@@ -22,7 +22,7 @@ func setProcAttrs(cmd *exec.Cmd, sh ShellSpec, command string) {
 func syscallEscape(s string) string { return syscall.EscapeArg(s) }
 
 func startShellCmd(cmd *exec.Cmd) (*procbox.Box, error) {
-	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI})
+	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
 	if err := box.Start(cmd); err != nil {
 		_ = box.Close()
 		return nil, err

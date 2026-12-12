@@ -63,6 +63,30 @@ const RECHECK_MS = 3000;
 /** 轮询 pending 的间隔：事件通道没送到时的兜底（挂起的卡不多，一次查很轻） */
 const POLL_MS = 3000;
 
+function sameQuestionList(
+  a: readonly UserQuestionRequest[],
+  b: readonly UserQuestionRequest[],
+): boolean {
+  if (a.length !== b.length) return false;
+  if (a.length === 0) return true;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (
+      x.id !== y.id ||
+      x.expiresAt !== y.expiresAt ||
+      x.source !== y.source ||
+      x.conversationId !== y.conversationId ||
+      x.tabId !== y.tabId ||
+      x.questions.length !== y.questions.length ||
+      JSON.stringify(x.questions) !== JSON.stringify(y.questions)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export const UserQuestionDock: React.FC<{
   conversationId?: string;
   tabId?: string;
@@ -87,7 +111,7 @@ export const UserQuestionDock: React.FC<{
       if (!ev.closed && closedRef.current.has(ev.id)) continue;
       next = applyQuestionEvent(next, ev);
     }
-    setItems(next);
+    setItems((prev) => (sameQuestionList(prev, next) ? prev : next));
   }, []);
 
   const recheck = useCallback(() => {
@@ -143,7 +167,7 @@ export const UserQuestionDock: React.FC<{
     });
     /** 拉一次快照对齐列表：事件丢过也能靠它把卡补回来 */
     const pull = () => {
-      if (pulling) return;
+      if (pulling || document.hidden) return;
       pulling = true;
       const buffered: QuestionEvent[] = [];
       inFlightBuffers.add(buffered);
@@ -161,11 +185,16 @@ export const UserQuestionDock: React.FC<{
           inFlightBuffers.delete(buffered);
         });
     };
+    const onVisibility = () => {
+      if (!document.hidden) pull();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     pull();
     const timer = window.setInterval(pull, POLL_MS);
     return () => {
       aliveRef.current = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
       inFlightBuffers.clear();
       if (recheckRef.current !== null) window.clearTimeout(recheckRef.current);
       off();

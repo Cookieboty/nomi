@@ -558,6 +558,17 @@ export const AssistantMessage = memo(function AssistantMessage({
     message.legacyTools,
     message.textBreaks,
   ]);
+  if (message.interrupted && !message.text && !message.trace?.length && !message.error) {
+    return (
+      <MessageResourceBoundary id={message.id} origin={message.origin}>
+        <div className={styles.assistant} data-testid="msg-assistant" data-message-id={message.id}>
+          <div className={styles.interrupted} data-testid="interrupted-note">
+            {t('ui.chat-settings.reply-interrupted-by-restart')}
+          </div>
+        </div>
+      </MessageResourceBoundary>
+    );
+  }
   return (
     <MessageResourceBoundary id={message.id} origin={message.origin}>
       <div className={styles.assistant} data-testid="msg-assistant" data-message-id={message.id}>

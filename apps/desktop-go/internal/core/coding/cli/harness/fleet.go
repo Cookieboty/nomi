@@ -12,6 +12,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 )
 
 func procAlive(ch clisdk.ChildLike) bool {
@@ -163,6 +164,28 @@ func (o *Orchestrator) recoverFrozen() {
 // pausedByMemory：内存守护冻结时传的 by（fleet.PausedByMemory）
 const pausedByMemory = "memory"
 
+// collectFreezePids 合并调用方传入的进程树 PID 与 Windows Job Object 内的全部活跃 PID，去重并过滤自身/无效 PID。
+func collectFreezePids(pids, rootPids []int) []int {
+	self := os.Getpid()
+	seen := make(map[int]bool, len(pids))
+	out := make([]int, 0, len(pids))
+	add := func(p int) {
+		if p > 1 && p != self && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range pids {
+		add(p)
+	}
+	for _, rp := range rootPids {
+		for _, p := range nodeproc.JobProcessIDs(rp) {
+			add(p)
+		}
+	}
+	return out
+}
+
 // FreezeTab：冻结标签的进程树（pids 由调用方从进程表里展开，含根进程；父进程在前）。
 // 只冻结有活着的 CLI 进程的标签；已经冻结的不重复冻结。
 func (o *Orchestrator) FreezeTab(id string, pids []int, by string) bool {
@@ -170,7 +193,8 @@ func (o *Orchestrator) FreezeTab(id string, pids []int, by string) bool {
 		return false
 	}
 	o.mu.Lock()
-	ok := o.tabLocked(id) != nil && len(o.tabPidsLocked(id)) > 0
+	rootPids := o.tabPidsLocked(id)
+	ok := o.tabLocked(id) != nil && len(rootPids) > 0
 	if ok {
 		_, already := o.frozen[id]
 		ok = !already
@@ -184,12 +208,35 @@ func (o *Orchestrator) FreezeTab(id string, pids []int, by string) bool {
 	if by == pausedByMemory && id == o.ForegroundTab() {
 		return false
 	}
-	starts := procStarts(pids)
-	done := []int{}
-	for _, p := range pids {
+	allPids := collectFreezePids(pids, rootPids)
+	starts := procStarts(allPids)
+	done := make([]int, 0, len(allPids))
+	doneSet := make(map[int]bool, len(allPids))
+	for _, p := range allPids {
 		// 读不到启动时间的不冻：之后没法确认还是它，宁可不动
 		if p > 1 && starts[p] != "" && suspendPid(p) == nil {
 			done = append(done, p)
+			doneSet[p] = true
+		}
+	}
+	// 补抓一次在首轮挂起完成前刚 fork 出来的 Job 子进程，避免孙进程漏网继续涨内存
+	if len(done) > 0 {
+		extra := collectFreezePids(nil, rootPids)
+		var missing []int
+		for _, p := range extra {
+			if !doneSet[p] {
+				missing = append(missing, p)
+			}
+		}
+		if len(missing) > 0 {
+			extraStarts := procStarts(missing)
+			for _, p := range missing {
+				if extraStarts[p] != "" && suspendPid(p) == nil {
+					starts[p] = extraStarts[p]
+					done = append(done, p)
+					doneSet[p] = true
+				}
+			}
 		}
 	}
 	if len(done) == 0 {
@@ -307,28 +354,53 @@ func (o *Orchestrator) FrozenTabs() map[string]FrozenTab {
 	return out
 }
 
+type cachedLastReply struct {
+	updatedAt float64
+	reply     string
+}
+
 // LastReply：标签最后一条助手回复（Agent 看板「已完成」卡片上的总结用）；没有时空串
 func (o *Orchestrator) LastReply(id string) string {
 	if id == MainTabID {
 		return ""
 	}
 	o.mu.Lock()
-	exists := o.tabLocked(id) != nil
-	o.mu.Unlock()
-	if !exists {
+	tab := o.tabLocked(id)
+	if tab == nil {
+		o.mu.Unlock()
 		return ""
 	}
+	updatedAt, _ := tab.Get("updatedAt").(float64)
+	if c, ok := o.lastReplyCache[id]; ok && c.updatedAt == updatedAt {
+		o.mu.Unlock()
+		return c.reply
+	}
+	o.mu.Unlock()
+
 	msgs := o.TabMessages(id)
+	reply := ""
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
 		if m == nil || m.Get("role") != "assistant" {
 			continue
 		}
 		if s, _ := m.Get("content").(string); s != "" {
-			return s
+			reply = s
+			break
 		}
 	}
-	return ""
+	o.mu.Lock()
+	if curTab := o.tabLocked(id); curTab != nil {
+		curUpdated, _ := curTab.Get("updatedAt").(float64)
+		if curUpdated == updatedAt {
+			if o.lastReplyCache == nil {
+				o.lastReplyCache = map[string]cachedLastReply{}
+			}
+			o.lastReplyCache[id] = cachedLastReply{updatedAt: updatedAt, reply: reply}
+		}
+	}
+	o.mu.Unlock()
+	return reply
 }
 
 // TabTotalUsage 汇总指定标签全部 assistant 消息上的 token 与费用；没有用量数据时返回 nil。

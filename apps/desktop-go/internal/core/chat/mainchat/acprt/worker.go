@@ -3,6 +3,7 @@ package acprt
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -107,6 +108,14 @@ func officialEnv(cfg Config) []string {
 			}
 			launchEnv = launch.Env
 		}
+	} else if cfg.BackendID == "dsh" {
+		perm := cli.PermissionLaunchFor("dsh", toCliPermissionMode(cfg.PermissionMode), nil)
+		if perm.Env != nil {
+			for _, k := range perm.Env.Keys() {
+				drop[k] = true
+			}
+			launchEnv = perm.Env
+		}
 	}
 	base := cli.WithCliPath(usage.ProcessEnv())
 	for k := range drop {
@@ -131,6 +140,11 @@ func (r *Runtime) spawn() *worker {
 	cfg := r.config
 	convID := r.token.ConversationID
 	r.mu.Unlock()
+	if cfg.BackendID == "dsh" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			_ = cli.RepairDshPatchFile(cli.DshPatchPath(home))
+		}
+	}
 	args := officialArgs(cfg)
 	env := officialEnv(cfg)
 	w := &worker{

@@ -17,9 +17,34 @@ import (
 
 var (
 	procCreateRestrictedToken = windows.NewLazySystemDLL("advapi32.dll").NewProc("CreateRestrictedToken")
+	procGlobalMemoryStatusEx  = windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
 	// 若当前宿主进程自身缺少调用 CreateProcessAsUser 的权限，首次降级后缓存该状态以免重复破坏带 pipe 的命令。
 	restrictedTokenDisabled atomic.Bool
 )
+
+type memoryStatusEx struct {
+	Length               uint32
+	MemoryLoad           uint32
+	TotalPhys            uint64
+	AvailPhys            uint64
+	TotalPageFile        uint64
+	AvailPageFile        uint64
+	TotalVirtual         uint64
+	AvailVirtual         uint64
+	AvailExtendedVirtual uint64
+}
+
+// DefaultCLIMemoryBytes 返回 Windows 下 ProfileCLI 的默认作业提交内存上限，
+// 支持通过环境变量 NOMI_CLI_MAX_MEMORY_MB 覆盖（0/off/none/unlimited 可关闭）。
+func DefaultCLIMemoryBytes() uintptr {
+	var m memoryStatusEx
+	m.Length = uint32(unsafe.Sizeof(m))
+	var totalPhys uint64
+	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r != 0 {
+		totalPhys = m.TotalPhys
+	}
+	return ComputeCLIMemoryBytes(totalPhys, os.Getenv("NOMI_CLI_MAX_MEMORY_MB"))
+}
 
 type platformState struct {
 	job     windows.Handle
@@ -171,6 +196,64 @@ func (b *Box) Close() error {
 		return nil
 	}
 	return windows.CloseHandle(job)
+}
+
+type jobObjectBasicProcessIDList struct {
+	NumberOfAssignedProcesses uint32
+	NumberOfProcessIdsInList  uint32
+	ProcessIDList             [1]uintptr
+}
+
+// ProcessIDs 返回当前仍在 Job Object 内的全部活跃进程 PID（包含子进程与孙进程）。
+func (b *Box) ProcessIDs() []int {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	job := b.job
+	capCount := int(b.policy.ActiveProcessLimit)
+	b.mu.Unlock()
+	if job == 0 {
+		return nil
+	}
+	if capCount < 256 {
+		capCount = 256
+	}
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	for attempt := 0; attempt < 2; attempt++ {
+		buf := make([]uintptr, 2+capCount)
+		byteLen := uint32(uintptr(len(buf)) * ptrSize)
+		var retLen uint32
+		err := windows.QueryInformationJobObject(
+			job,
+			windows.JobObjectBasicProcessIdList,
+			uintptr(unsafe.Pointer(&buf[0])),
+			byteLen,
+			&retLen,
+		)
+		hdr := (*jobObjectBasicProcessIDList)(unsafe.Pointer(&buf[0]))
+		if err != nil {
+			if errors.Is(err, windows.ERROR_MORE_DATA) && int(hdr.NumberOfAssignedProcesses) > capCount {
+				capCount = int(hdr.NumberOfAssignedProcesses) + 16
+				continue
+			}
+			return nil
+		}
+		count := int(hdr.NumberOfProcessIdsInList)
+		maxSlots := int((uintptr(len(buf))*ptrSize - unsafe.Offsetof(hdr.ProcessIDList)) / ptrSize)
+		if count <= 0 || count > maxSlots {
+			return nil
+		}
+		raw := unsafe.Slice(&hdr.ProcessIDList[0], count)
+		out := make([]int, 0, count)
+		for _, p := range raw {
+			if p > 1 {
+				out = append(out, int(p))
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 func (b *Box) startSuspended(cmd *exec.Cmd, origAttr *syscall.SysProcAttr, allowInlineClone bool) (*exec.Cmd, error) {

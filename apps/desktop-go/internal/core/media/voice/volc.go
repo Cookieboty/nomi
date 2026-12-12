@@ -374,6 +374,7 @@ type VolcSession struct {
 	logID     string
 	hasLogID  bool
 	idleGen   int
+	idleTimer *time.Timer
 	finalGen  int
 	settle    chan volcResult
 	failure   *VolcAsrError
@@ -715,11 +716,15 @@ func (s *VolcSession) flush() {
 func (s *VolcSession) armIdle() {
 	s.idleGen++
 	g := s.idleGen
+	if s.idleTimer != nil {
+		s.idleTimer.Stop()
+		s.idleTimer = nil
+	}
 	ms := s.o.IdleTimeout
 	if ms == 0 {
 		ms = 15000 * time.Millisecond
 	}
-	time.AfterFunc(ms, func() {
+	s.idleTimer = time.AfterFunc(ms, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.idleGen == g {
@@ -826,6 +831,10 @@ func (s *VolcSession) teardown(code int) {
 	s.pending = nil
 	s.carry = nil
 	s.idleGen++
+	if s.idleTimer != nil {
+		s.idleTimer.Stop()
+		s.idleTimer = nil
+	}
 	s.finalGen++
 	ws := s.ws
 	s.ws = nil

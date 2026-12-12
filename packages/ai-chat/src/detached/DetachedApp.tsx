@@ -119,7 +119,7 @@ function useSideChatHandoff(
       setReady(ok);
       if (!ok) return;
       save();
-      offChat = subscribeSideChat(save);
+      offChat = subscribeSideChat(scheduleSave);
       const draftKey = sideChatDraftKey(chatId);
       offDraft = sideChatDrafts.subscribe((k) => {
         if (k === draftKey) scheduleSave();

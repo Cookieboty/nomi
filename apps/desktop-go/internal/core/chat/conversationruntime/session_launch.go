@@ -157,6 +157,7 @@ func (c *Session) launch(a *activeAttempt) error {
 		}
 		return ErrUnconfirmed
 	default:
+		_ = c.persistCanceledPartialLocked(a)
 		c.uncertainLocked(a, "submission result unknown: "+result.Detail)
 		return ErrUnknownState
 	}
@@ -465,6 +466,9 @@ func (c *Session) handle(e Event) error {
 		}
 		return c.persistLocked()
 	case EventFailed:
+		// Preserve any streamed text, thinking, or tool trace before transitioning
+		// to uncertain so a mid-turn failure does not wipe already-returned AI output.
+		_ = c.persistCanceledPartialLocked(a)
 		// An event arrives after submission, so it can never assert safe replay.
 		c.uncertainLocked(a, e.Detail)
 		return ErrUnknownState

@@ -30,7 +30,7 @@ func getModelCapabilities(id string) capabilities {
 		return capabilities{128000, true, true, true, true, true, false, true, false, false, true}
 	case has("claude-opus-5"):
 		return capabilities{128000, true, true, true, true, true, false, false, false, false, true}
-	case has("claude-fable-5-1"):
+	case has("claude-fable-5-2") || has("claude-fable-5-1"):
 		return capabilities{128000, true, true, true, true, false, true, true, true, false, true}
 	case has("claude-fable-5"):
 		return capabilities{128000, true, true, true, true, false, true, true, false, false, true}

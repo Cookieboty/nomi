@@ -14,6 +14,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	claudep "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/claude"
 	codexp "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/codex"
+	geminip "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/gemini"
 	grokp "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/grok"
 	sh "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/shared"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
@@ -57,6 +58,8 @@ func DiscoverModels(backend string, deps ModelDiscoveryDeps) (*util.Obj, error) 
 		return discoverCodex(deps, timeoutMs)
 	case "grok":
 		return discoverGrok(deps, timeoutMs)
+	case "gemini":
+		return discoverGemini(deps, timeoutMs)
 	case "antigravity":
 		return discoverAntigravity(deps, timeoutMs)
 	case "cursor":
@@ -732,4 +735,57 @@ func discoverAntigravity(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, err
 		return nil, cliErr
 	}
 	return nil, errors.New("antigravity returned no models")
+}
+
+func discoverGeminiCLI(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error) {
+	child, err := mdSpawn(deps, "gemini", []string{"models", "-o", "json"})
+	if err != nil {
+		return nil, err
+	}
+	stderr := mdStderrTail(child)
+	return withTimeout(child, timeoutMs, func(done func(*util.Obj), fail func(error)) {
+		var outMu sync.Mutex
+		out := ""
+		child.OnStdout(func(c string) {
+			outMu.Lock()
+			out += c
+			outMu.Unlock()
+		})
+		child.OnClose(func(code *int, _ string) {
+			if code == nil || *code != 0 {
+				fail(errors.New(orStr(stderr(), "gemini models exited ("+exitStr(code)+")")))
+				return
+			}
+			outMu.Lock()
+			raw := out
+			outMu.Unlock()
+			done(geminip.ParseModelsCLI(raw))
+		})
+		child.Stdin().End()
+	})
+}
+
+func discoverGemini(deps ModelDiscoveryDeps, timeoutMs int) (*util.Obj, error) {
+	cliCat, cliErr := discoverGeminiCLI(deps, timeoutMs)
+	if cliErr == nil && cliCat != nil {
+		if models, _ := cliCat.Get("models").([]any); len(models) > 0 {
+			return cliCat, nil
+		}
+	}
+	if cliErr != nil && strings.Contains(cliErr.Error(), "CLI not found") {
+		return nil, cliErr
+	}
+	acpCat, acpErr := discoverModelsViaAcp("gemini", deps, timeoutMs)
+	if acpErr == nil && acpCat != nil {
+		if models, _ := acpCat.Get("models").([]any); len(models) > 0 {
+			return acpCat, nil
+		}
+	}
+	if acpErr != nil {
+		return nil, acpErr
+	}
+	if cliErr != nil {
+		return nil, cliErr
+	}
+	return nil, errors.New("gemini returned no models")
 }

@@ -1000,21 +1000,26 @@ func (s *CliUpdateService) inspectInner(refresh bool) ([]*util.Obj, error) {
 		cacheState = "stale"
 	}
 	willRefresh := refresh || missing || stale
-	// 计划与使用必须基于同一份快照；finishJob 可能在解锁后清空缓存。
+	// 计划与使用必须基于同一份快照；且将新探针写入 s.probed 置于同一把锁内，防止并发调用同时起多组 9 个子进程。
 	probed := s.probed
-	willProbe := refresh || probed == nil || cuNow()-probed.at > probeTTLMs
+	inFlight := false
+	if probed != nil {
+		select {
+		case <-probed.done:
+		default:
+			inFlight = true
+		}
+	}
+	willProbe := !inFlight && (refresh || probed == nil || cuNow()-probed.at > probeTTLMs)
+	if willProbe {
+		probed = s.probeLocal()
+		s.probed = probed
+	}
 	s.mu.Unlock()
 	// TEMP(cli-inspect): 定位用，后续可随时移除
 	s.logInspect(false, "cli-update inspect plan", fmt.Sprintf("refreshLatest=%v cache=%s willRefresh=%v willProbe=%v", refresh, cacheState, willRefresh, willProbe))
 	if willRefresh {
 		go s.refreshLatest()
-	}
-	if willProbe {
-		entry := s.probeLocal()
-		s.mu.Lock()
-		probed = entry
-		s.probed = entry
-		s.mu.Unlock()
 	}
 	s.followProbe(probed)
 	probeStarted := time.Now()

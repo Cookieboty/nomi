@@ -153,6 +153,13 @@ func (l *lazy) Read(p []byte) (int, error) {
 	return l.r.Read(p)
 }
 
+func (l *lazy) Close() error {
+	if c, ok := l.r.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
 // lenient：SYNC_FLUSH 收尾——流被截断时当作正常结束
 type lenient struct{ r io.Reader }
 
@@ -164,10 +171,27 @@ func (l lenient) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func (l lenient) Close() error {
+	if c, ok := l.r.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
 type decodedBody struct {
 	r io.Reader
 	c io.Closer
 }
 
 func (d *decodedBody) Read(p []byte) (int, error) { return d.r.Read(p) }
-func (d *decodedBody) Close() error               { return d.c.Close() }
+func (d *decodedBody) Close() error {
+	var rerr error
+	if rc, ok := d.r.(io.Closer); ok {
+		rerr = rc.Close()
+	}
+	cerr := d.c.Close()
+	if cerr != nil {
+		return cerr
+	}
+	return rerr
+}

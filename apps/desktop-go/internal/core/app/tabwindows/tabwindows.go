@@ -80,6 +80,7 @@ type Manager struct {
 	emitCaller   func(callerID int, event string, data any) bool
 	ackTimeout   time.Duration
 	hostCallerID int
+	watchedHosts map[int]<-chan struct{}
 	pendingDocks map[string]*dockWait
 	// handoff：等另一个窗口取走的快照（只在内存里）；order 是放进来的先后
 	handoff map[handoffKey]handoffEntry
@@ -93,6 +94,7 @@ func New(opener func() Opener, emit func(event string, data any)) *Manager {
 		opener:       opener,
 		emit:         emit,
 		ackTimeout:   defaultAckTimeout,
+		watchedHosts: map[int]<-chan struct{}{},
 		pendingDocks: map[string]*dockWait{},
 		handoff:      map[handoffKey]handoffEntry{},
 	}
@@ -255,11 +257,24 @@ func (m *Manager) RegisterHost(caller contract.Caller) bool {
 		}
 	}
 	m.hostCallerID = caller.ID
-	m.mu.Unlock()
+	needWatch := false
 	if caller.Done != nil {
+		if m.watchedHosts == nil {
+			m.watchedHosts = map[int]<-chan struct{}{}
+		}
+		if m.watchedHosts[caller.ID] != caller.Done {
+			m.watchedHosts[caller.ID] = caller.Done
+			needWatch = true
+		}
+	}
+	m.mu.Unlock()
+	if needWatch {
 		go func(id int, done <-chan struct{}) {
 			<-done
 			m.mu.Lock()
+			if m.watchedHosts[id] == done {
+				delete(m.watchedHosts, id)
+			}
 			if m.hostCallerID == id {
 				m.hostCallerID = 0
 				for k, w := range m.pendingDocks {

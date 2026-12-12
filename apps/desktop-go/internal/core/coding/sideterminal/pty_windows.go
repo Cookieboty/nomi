@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -35,6 +36,7 @@ type windowsPTY struct {
 	shell   string
 	closed  bool
 	once    sync.Once
+	ioWG    sync.WaitGroup
 }
 
 func packCoord(cols, rows uint16) uintptr {
@@ -241,8 +243,18 @@ func (w *windowsPTY) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
+	w.mu.Lock()
+	if w.closed || w.outRead == 0 {
+		w.mu.Unlock()
+		return 0, io.EOF
+	}
+	outRead := w.outRead
+	w.ioWG.Add(1)
+	w.mu.Unlock()
+	defer w.ioWG.Done()
+
 	var n uint32
-	err := windows.ReadFile(w.outRead, p, &n, nil)
+	err := windows.ReadFile(outRead, p, &n, nil)
 	if n > 0 {
 		return int(n), err
 	}
@@ -291,7 +303,17 @@ func (w *windowsPTY) Resize(cols, rows uint16) error {
 }
 
 func (w *windowsPTY) Wait() (int, string, error) {
-	event, err := windows.WaitForSingleObject(w.proc, windows.INFINITE)
+	w.mu.Lock()
+	if w.closed || w.proc == 0 {
+		w.mu.Unlock()
+		return -1, "", os.ErrClosed
+	}
+	proc := w.proc
+	w.ioWG.Add(1)
+	w.mu.Unlock()
+	defer w.ioWG.Done()
+
+	event, err := windows.WaitForSingleObject(proc, windows.INFINITE)
 	if err != nil {
 		return -1, "", err
 	}
@@ -299,7 +321,7 @@ func (w *windowsPTY) Wait() (int, string, error) {
 		return -1, "", fmt.Errorf("WaitForSingleObject returned %d", event)
 	}
 	var code uint32
-	if err := windows.GetExitCodeProcess(w.proc, &code); err != nil {
+	if err := windows.GetExitCodeProcess(proc, &code); err != nil {
 		return -1, "", err
 	}
 	return int(int32(code)), "", nil
@@ -313,6 +335,12 @@ func (w *windowsPTY) Close() error {
 		w.hpc = 0
 		inWrite := w.inWrite
 		w.inWrite = 0
+		job := w.job
+		w.job = 0
+		outRead := w.outRead
+		w.outRead = 0
+		proc := w.proc
+		w.proc = 0
 		w.mu.Unlock()
 
 		if hpc != 0 {
@@ -321,19 +349,28 @@ func (w *windowsPTY) Close() error {
 		if inWrite != 0 {
 			_ = windows.CloseHandle(inWrite)
 		}
-		if w.job != 0 {
-			_ = windows.CloseHandle(w.job)
-			w.job = 0
-		} else if w.proc != 0 {
-			_ = windows.TerminateProcess(w.proc, 1)
+		if job != 0 {
+			_ = windows.CloseHandle(job)
+		} else if proc != 0 {
+			_ = windows.TerminateProcess(proc, 1)
 		}
-		if w.outRead != 0 {
-			_ = windows.CloseHandle(w.outRead)
-			w.outRead = 0
+
+		// 等待正在执行 ReadFile / WaitForSingleObject 的 goroutine 先感知管道关闭并退出，再关闭底层句柄。
+		done := make(chan struct{})
+		go func() {
+			w.ioWG.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
 		}
-		if w.proc != 0 {
-			_ = windows.CloseHandle(w.proc)
-			w.proc = 0
+
+		if outRead != 0 {
+			_ = windows.CloseHandle(outRead)
+		}
+		if proc != 0 {
+			_ = windows.CloseHandle(proc)
 		}
 	})
 	return nil

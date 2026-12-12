@@ -120,7 +120,8 @@ describe('应用在回复中途重启（如更新）：最后一条用户消息�
     expect(shown.map((m) => m.role)).toEqual(['user', 'assistant']);
     expect(shown[0]!.content).toBe('升级前的最后一句');
     expect(shown[1]!.id.startsWith(INTERRUPTED_REPLY_PREFIX)).toBe(true);
-    expect(shown[1]!.error).toBeTruthy();
+    expect(shown[1]!.interrupted).toBe(true);
+    expect(shown[1]!.error).toBeUndefined();
     // 提示卡只在界面上：不写进对话记录
     await ipc2.conversationStore().flush();
     expect(roles(disk.data.messages.get(A)!)).toEqual([['user', '升级前的最后一句']]);

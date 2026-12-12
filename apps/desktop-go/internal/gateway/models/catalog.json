@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-25",
+  "version": "2026-12-12",
   "source": "models.dev",
   "license": "MIT",
   "models": {
@@ -49,7 +49,53 @@
         "temperature": false
       }
     },
+    "claude-fable-5-2": {
+      "family": "claude-fable",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "adaptive",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "canDisable": false
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
     "claude-fable-5.1": {
+      "family": "claude-fable",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "adaptive",
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "canDisable": false
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "claude-fable-5.2": {
       "family": "claude-fable",
       "limits": {
         "context": 1000000,
@@ -748,9 +794,10 @@
       }
     },
     "deep-research-max-preview-04-2026": {
-      "family": "gemini-pro",
+      "family": "gemini-deep-research-max",
       "limits": {
-        "context": 131072,
+        "context": 1048576,
+        "standard": 200000,
         "maxOutput": 65536
       },
       "input": {
@@ -765,9 +812,10 @@
       }
     },
     "deep-research-preview-04-2026": {
-      "family": "gemini-pro",
+      "family": "gemini-deep-research",
       "limits": {
-        "context": 131072,
+        "context": 1048576,
+        "standard": 200000,
         "maxOutput": 65536
       },
       "input": {
@@ -785,7 +833,7 @@
       "family": "deepseek",
       "limits": {
         "context": 163840,
-        "maxOutput": 16000
+        "maxOutput": 16384
       },
       "input": {
         "images": false,
@@ -799,7 +847,7 @@
       "family": "deepseek",
       "limits": {
         "context": 163840,
-        "maxOutput": 115200
+        "maxOutput": 147456
       },
       "input": {
         "images": false,
@@ -857,7 +905,7 @@
       "limits": {
         "context": 1048576,
         "standard": 262144,
-        "maxOutput": 943718
+        "maxOutput": 384000
       },
       "input": {
         "images": true,
@@ -893,7 +941,7 @@
       }
     },
     "deepseek-r1-0528": {
-      "family": "deepseek-thinking",
+      "family": "deepseek-r",
       "limits": {
         "context": 163840,
         "maxOutput": 32768
@@ -913,7 +961,7 @@
       "family": "deepseek",
       "limits": {
         "context": 163840,
-        "maxOutput": 147456
+        "maxOutput": 163840
       },
       "input": {
         "images": false,
@@ -949,7 +997,7 @@
       "family": "deepseek",
       "limits": {
         "context": 163840,
-        "maxOutput": 147456
+        "maxOutput": 163840
       },
       "input": {
         "images": false,
@@ -960,6 +1008,26 @@
       },
       "reasoning": {
         "control": "toggle",
+        "canDisable": true
+      }
+    },
+    "deepseek-v4-1-flash-1017": {
+      "family": "deepseek-flash",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "max"],
         "canDisable": true
       }
     },
@@ -990,7 +1058,7 @@
       "limits": {
         "context": 1000000,
         "standard": 262144,
-        "maxOutput": 384000
+        "maxOutput": 393216
       },
       "input": {
         "images": false,
@@ -1050,7 +1118,7 @@
       }
     },
     "deepseek-v4-pro": {
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -1072,7 +1140,7 @@
       }
     },
     "deepseek-v4-pro-0813": {
-      "family": "deepseek-thinking",
+      "family": "deepseek-pro",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -1096,7 +1164,7 @@
       "limits": {
         "context": 1048576,
         "standard": 262144,
-        "maxOutput": 943718
+        "maxOutput": 384000
       },
       "input": {
         "images": true,
@@ -1116,7 +1184,7 @@
       "limits": {
         "context": 1048576,
         "standard": 262144,
-        "maxOutput": 393216
+        "maxOutput": 384000
       },
       "input": {
         "images": true,
@@ -1239,7 +1307,7 @@
       "family": "gemini-pro",
       "limits": {
         "context": 1048576,
-        "standard": 200000,
+        "standard": 262144,
         "maxOutput": 65536
       },
       "input": {
@@ -1258,7 +1326,7 @@
       }
     },
     "gemini-2.5-pro-preview": {
-      "family": "gemini",
+      "family": "gemini-pro",
       "limits": {
         "context": 1048576,
         "standard": 200000,
@@ -1488,6 +1556,82 @@
         "efforts": ["low", "medium", "high"]
       }
     },
+    "gemini-4-carbon": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 32768
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high"]
+      }
+    },
+    "gemini-4-hydrogen": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 65536
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh"]
+      }
+    },
+    "gemini-4-neon": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 65536
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh"]
+      }
+    },
+    "gemini-carbon-latest": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 943718
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high"]
+      }
+    },
     "gemini-flash-latest": {
       "family": "gemini-flash",
       "limits": {
@@ -1524,6 +1668,44 @@
       "reasoning": {
         "control": "effort",
         "efforts": ["minimal", "low", "medium", "high"]
+      }
+    },
+    "gemini-hydrogen-latest": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 943718
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh"]
+      }
+    },
+    "gemini-neon-latest": {
+      "family": "gemini",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 65536
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh"]
       }
     },
     "gemini-pro-latest": {
@@ -1577,7 +1759,7 @@
       "family": "gemma",
       "limits": {
         "context": 131072,
-        "maxOutput": 117964
+        "maxOutput": 16384
       },
       "input": {
         "images": true,
@@ -1591,7 +1773,7 @@
       "family": "gemma",
       "limits": {
         "context": 131072,
-        "maxOutput": 117964
+        "maxOutput": 16384
       },
       "input": {
         "images": true,
@@ -1620,7 +1802,7 @@
       }
     },
     "gemma-4-26b-a4b-it:free": {
-      "family": "gemma",
+      "family": "gemma-free",
       "limits": {
         "context": 262144,
         "maxOutput": 32768
@@ -1656,7 +1838,7 @@
       }
     },
     "gemma-4-31b-it:free": {
-      "family": "gemma",
+      "family": "gemma-free",
       "limits": {
         "context": 262144,
         "maxOutput": 32768
@@ -1734,7 +1916,7 @@
       }
     },
     "glm-4.5v": {
-      "family": "glm",
+      "family": "glmv",
       "limits": {
         "context": 64000,
         "maxOutput": 16384
@@ -1756,7 +1938,7 @@
     "glm-4.6": {
       "family": "glm",
       "limits": {
-        "context": 204800,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -1774,9 +1956,9 @@
       }
     },
     "glm-4.6v": {
-      "family": "glm",
+      "family": "glmv",
       "limits": {
-        "context": 128000,
+        "context": 131072,
         "maxOutput": 32768
       },
       "input": {
@@ -1794,9 +1976,9 @@
       }
     },
     "glm-4.6v-flash": {
-      "family": "glm-flash",
+      "family": "glmv-flash",
       "limits": {
-        "context": 128000,
+        "context": 131072,
         "maxOutput": 32768
       },
       "input": {
@@ -1816,7 +1998,7 @@
     "glm-4.7": {
       "family": "glm",
       "limits": {
-        "context": 204800,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -1836,7 +2018,7 @@
     "glm-4.7-flash": {
       "family": "glm-flash",
       "limits": {
-        "context": 200000,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -1856,7 +2038,7 @@
     "glm-4.7-flashx": {
       "family": "glm-flash",
       "limits": {
-        "context": 200000,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -1876,7 +2058,7 @@
     "glm-5": {
       "family": "glm",
       "limits": {
-        "context": 204800,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -1914,7 +2096,7 @@
       }
     },
     "glm-5-turbo": {
-      "family": "glm",
+      "family": "glm-turbo",
       "limits": {
         "context": 202752,
         "maxOutput": 131072
@@ -1936,7 +2118,7 @@
     "glm-5.1": {
       "family": "glm",
       "limits": {
-        "context": 200000,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -2038,6 +2220,27 @@
         "passbackField": "reasoning_content"
       }
     },
+    "glm-5.3-flashx-legal": {
+      "family": "glm-flash-legal",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 131072
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "max"],
+        "passback": "required",
+        "passbackField": "reasoning_content"
+      }
+    },
     "glm-5.3-prime": {
       "family": "glm",
       "limits": {
@@ -2054,13 +2257,36 @@
       },
       "reasoning": {
         "control": "effort",
-        "efforts": ["low", "high", "max"]
+        "efforts": ["low", "high", "max"],
+        "passback": "required",
+        "passbackField": "reasoning_content"
+      }
+    },
+    "glm-5.4": {
+      "family": "glm",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 131072
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "max"],
+        "passback": "required",
+        "passbackField": "reasoning_content"
       }
     },
     "glm-5v-turbo": {
-      "family": "glm",
+      "family": "glmv-turbo",
       "limits": {
-        "context": 200000,
+        "context": 202752,
         "maxOutput": 131072
       },
       "input": {
@@ -2101,10 +2327,10 @@
       "limits": {
         "context": 1048576,
         "standard": 262144,
-        "maxOutput": 131072
+        "maxOutput": 943718
       },
       "input": {
-        "images": false,
+        "images": true,
         "pdf": false
       },
       "tools": {
@@ -2224,7 +2450,7 @@
       },
       "input": {
         "images": true,
-        "pdf": false
+        "pdf": true
       },
       "tools": {
         "calling": true
@@ -2252,7 +2478,7 @@
       },
       "input": {
         "images": true,
-        "pdf": false
+        "pdf": true
       },
       "tools": {
         "calling": true
@@ -2474,7 +2700,7 @@
       }
     },
     "gpt-5.1-codex-mini": {
-      "family": "gpt-codex",
+      "family": "gpt-codex-mini",
       "limits": {
         "context": 400000,
         "input": 272000,
@@ -2729,9 +2955,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-5.5-pro": {
@@ -2776,9 +2999,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-5.6-luna": {
@@ -2800,9 +3020,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-5.6-luna-pro": {
@@ -2848,9 +3065,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-5.6-sol-pro": {
@@ -2896,9 +3110,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-5.6-terra-pro": {
@@ -2948,10 +3159,34 @@
         "temperature": false
       }
     },
-    "gpt-6-astra-pro": {
-      "family": "gpt",
+    "gpt-6-astra-healthcare": {
+      "family": "gpt-astra",
       "limits": {
         "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6-astra-pro": {
+      "family": "gpt-astra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
         "standard": 272000,
         "maxOutput": 128000
       },
@@ -2989,15 +3224,13 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-6-luna-pro": {
-      "family": "gpt",
+      "family": "gpt-luna",
       "limits": {
         "context": 1050000,
+        "input": 922000,
         "standard": 272000,
         "maxOutput": 128000
       },
@@ -3036,15 +3269,13 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-6-sol-pro": {
-      "family": "gpt",
+      "family": "gpt-sol",
       "limits": {
         "context": 1050000,
+        "input": 922000,
         "standard": 272000,
         "maxOutput": 128000
       },
@@ -3087,10 +3318,34 @@
         "temperature": false
       }
     },
-    "gpt-6.1-sol-pro": {
-      "family": "gpt",
+    "gpt-6.1-sol-healthcare": {
+      "family": "gpt-sol",
       "limits": {
         "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.1-sol-pro": {
+      "family": "gpt-sol",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
         "standard": 272000,
         "maxOutput": 128000
       },
@@ -3110,7 +3365,27 @@
       }
     },
     "gpt-6.1-terra": {
-      "family": "gpt",
+      "family": "gpt-terra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      }
+    },
+    "gpt-6.1-terra-pro": {
+      "family": "gpt-terra",
       "limits": {
         "context": 1050000,
         "input": 922000,
@@ -3133,6 +3408,52 @@
       }
     },
     "gpt-6.2-astra": {
+      "family": "gpt-astra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.2-astra-healthcare": {
+      "family": "gpt-astra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.2-astra-pro": {
       "family": "gpt-astra",
       "limits": {
         "context": 1050000,
@@ -3178,6 +3499,75 @@
         "temperature": false
       }
     },
+    "gpt-6.2-sol-healthcare": {
+      "family": "gpt-sol",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.2-sol-pro": {
+      "family": "gpt-sol",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
+    "gpt-6.3-astra": {
+      "family": "gpt-astra",
+      "limits": {
+        "context": 1050000,
+        "input": 922000,
+        "standard": 272000,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
     "gpt-astra-latest": {
       "family": "gpt-astra",
       "limits": {
@@ -3201,7 +3591,7 @@
       }
     },
     "gpt-audio": {
-      "family": "gpt",
+      "family": "gpt-audio",
       "limits": {
         "context": 128000,
         "maxOutput": 16384
@@ -3215,7 +3605,7 @@
       }
     },
     "gpt-audio-mini": {
-      "family": "gpt-mini",
+      "family": "gpt-audio-mini",
       "limits": {
         "context": 128000,
         "maxOutput": 16384
@@ -3265,9 +3655,6 @@
         "control": "effort",
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "canDisable": true
-      },
-      "sampling": {
-        "temperature": false
       }
     },
     "gpt-daybreak-red-latest": {
@@ -3344,7 +3731,7 @@
       "family": "gpt-oss",
       "limits": {
         "context": 131072,
-        "maxOutput": 65536
+        "maxOutput": 131072
       },
       "input": {
         "images": false,
@@ -3362,7 +3749,7 @@
       "family": "gpt-oss",
       "limits": {
         "context": 131072,
-        "maxOutput": 32768
+        "maxOutput": 131072
       },
       "input": {
         "images": false,
@@ -3377,7 +3764,7 @@
       }
     },
     "gpt-oss-safeguard-20b": {
-      "family": "gpt-oss",
+      "family": "gpt-oss-safeguard",
       "limits": {
         "context": 131072,
         "maxOutput": 65536
@@ -3496,7 +3883,7 @@
       "limits": {
         "context": 2000000,
         "standard": 200000,
-        "maxOutput": 1800000
+        "maxOutput": 30000
       },
       "input": {
         "images": true,
@@ -3691,10 +4078,10 @@
       }
     },
     "kimi-k2.5": {
-      "family": "kimi-k2",
+      "family": "kimi",
       "limits": {
         "context": 262144,
-        "maxOutput": 235929
+        "maxOutput": 262144
       },
       "input": {
         "images": true,
@@ -3711,7 +4098,7 @@
       }
     },
     "kimi-k2.6": {
-      "family": "kimi-k2",
+      "family": "kimi",
       "limits": {
         "context": 262144,
         "maxOutput": 262144
@@ -3734,7 +4121,7 @@
       }
     },
     "kimi-k2.7-code": {
-      "family": "kimi-k2",
+      "family": "kimi-code",
       "limits": {
         "context": 262144,
         "maxOutput": 262144
@@ -3756,7 +4143,7 @@
       }
     },
     "kimi-k2.7-code-highspeed": {
-      "family": "kimi-k2",
+      "family": "kimi-code",
       "limits": {
         "context": 262144,
         "maxOutput": 262144
@@ -3778,7 +4165,7 @@
       }
     },
     "kimi-k3": {
-      "family": "kimi-k3",
+      "family": "kimi",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -3802,7 +4189,7 @@
       }
     },
     "kimi-k3.1-pro": {
-      "family": "kimi-k3",
+      "family": "kimi-pro",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -3826,7 +4213,7 @@
       }
     },
     "kimi-k3.1-pro-highspeed": {
-      "family": "kimi-k3",
+      "family": "kimi-pro",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -3849,8 +4236,53 @@
         "temperature": false
       }
     },
+    "kimi-k3.1-pro-prime": {
+      "family": "kimi-pro",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 1048576
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "max"],
+        "canDisable": true,
+        "passback": "required",
+        "passbackField": "reasoning_content"
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
     "kimi-latest": {
       "family": "kimi",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 943718
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "max"],
+        "canDisable": true
+      }
+    },
+    "kimi-pro-latest": {
+      "family": "kimi-pro",
       "limits": {
         "context": 1048576,
         "standard": 262144,
@@ -3903,10 +4335,9 @@
       }
     },
     "lyria-3-clip-preview": {
-      "family": "lyria",
+      "family": "lyria-clip",
       "limits": {
-        "context": 1048576,
-        "standard": 262144,
+        "context": 131072,
         "maxOutput": 65536
       },
       "input": {
@@ -3918,10 +4349,9 @@
       }
     },
     "lyria-3-pro-preview": {
-      "family": "lyria",
+      "family": "lyria-pro",
       "limits": {
-        "context": 1048576,
-        "standard": 262144,
+        "context": 131072,
         "maxOutput": 65536
       },
       "input": {
@@ -3936,11 +4366,11 @@
       "family": "magistral-medium",
       "limits": {
         "context": 262144,
-        "maxOutput": 16384
+        "maxOutput": 262144
       },
       "input": {
         "images": true,
-        "pdf": false
+        "pdf": true
       },
       "tools": {
         "calling": true
@@ -3986,7 +4416,7 @@
       }
     },
     "minimax-m2": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4017,7 +4447,7 @@
       }
     },
     "minimax-m2.1": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4034,7 +4464,7 @@
       }
     },
     "minimax-m2.5": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4051,7 +4481,7 @@
       }
     },
     "minimax-m2.5-highspeed": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4068,7 +4498,7 @@
       }
     },
     "minimax-m2.7": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4085,7 +4515,7 @@
       }
     },
     "minimax-m2.7-highspeed": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 204800,
         "maxOutput": 131072
@@ -4102,7 +4532,7 @@
       }
     },
     "minimax-m3": {
-      "family": "minimax",
+      "family": "minimax-m",
       "limits": {
         "context": 1000000,
         "standard": 512000,
@@ -4121,7 +4551,7 @@
       }
     },
     "minimax-m3.1-flash": {
-      "family": "minimax",
+      "family": "minimax-m-flash",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -4139,7 +4569,43 @@
         "efforts": ["low", "medium", "high", "xhigh", "max"]
       }
     },
+    "minimax-m4": {
+      "family": "minimax-m",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 262144
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high", "xhigh", "max"]
+      },
+      "sampling": {
+        "temperature": false
+      }
+    },
     "ministral-14b-2512": {
+      "family": "ministral",
+      "limits": {
+        "context": 262144,
+        "maxOutput": 262144
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      }
+    },
+    "ministral-14b-latest": {
       "family": "ministral",
       "limits": {
         "context": 262144,
@@ -4157,7 +4623,7 @@
       "family": "ministral",
       "limits": {
         "context": 131072,
-        "maxOutput": 262144
+        "maxOutput": 131072
       },
       "input": {
         "images": true,
@@ -4171,7 +4637,7 @@
       "family": "ministral",
       "limits": {
         "context": 131072,
-        "maxOutput": 128000
+        "maxOutput": 131072
       },
       "input": {
         "images": true,
@@ -4199,7 +4665,7 @@
       "family": "ministral",
       "limits": {
         "context": 262144,
-        "maxOutput": 128000
+        "maxOutput": 262144
       },
       "input": {
         "images": true,
@@ -4267,7 +4733,7 @@
       },
       "reasoning": {
         "control": "effort",
-        "efforts": ["high"],
+        "efforts": ["low", "medium", "high"],
         "canDisable": true
       }
     },
@@ -4287,14 +4753,15 @@
       },
       "reasoning": {
         "control": "effort",
-        "efforts": ["high"],
+        "efforts": ["low", "medium", "high"],
         "canDisable": true
       }
     },
     "mistral-large-latest": {
       "family": "mistral-large",
       "limits": {
-        "context": 262144,
+        "context": 1048576,
+        "standard": 262144,
         "maxOutput": 262144
       },
       "input": {
@@ -4303,6 +4770,10 @@
       },
       "tools": {
         "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "medium", "high"]
       }
     },
     "mistral-medium-2505": {
@@ -4510,7 +4981,7 @@
     "mistral-small-3.2-24b-instruct": {
       "family": "mistral-small",
       "limits": {
-        "context": 256000,
+        "context": 131072,
         "maxOutput": 16384
       },
       "input": {
@@ -4750,6 +5221,20 @@
         "calling": true
       }
     },
+    "pixtral-large-2502": {
+      "family": "pixtral-large",
+      "limits": {
+        "context": 128000,
+        "maxOutput": 102400
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": false
+      }
+    },
     "qvq-max": {
       "family": "qvq",
       "limits": {
@@ -4796,10 +5281,10 @@
       }
     },
     "qwen-2.5-coder-32b-instruct": {
-      "family": "qwen",
+      "family": "qwen-coder",
       "limits": {
         "context": 32768,
-        "maxOutput": 29491
+        "maxOutput": 8192
       },
       "input": {
         "images": false,
@@ -4810,7 +5295,7 @@
       }
     },
     "qwen-flash": {
-      "family": "qwen",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -4828,8 +5313,22 @@
         "canDisable": true
       }
     },
+    "qwen-flash-character": {
+      "family": "qwen-flash",
+      "limits": {
+        "context": 32768,
+        "maxOutput": 32768
+      },
+      "input": {
+        "images": false,
+        "pdf": false
+      },
+      "tools": {
+        "calling": false
+      }
+    },
     "qwen-max": {
-      "family": "qwen",
+      "family": "qwen-max",
       "limits": {
         "context": 32768,
         "maxOutput": 8192
@@ -4842,8 +5341,34 @@
         "calling": true
       }
     },
+    "qwen-mt-flash": {
+      "limits": {
+        "context": 16384,
+        "maxOutput": 8192
+      },
+      "input": {
+        "images": false,
+        "pdf": false
+      },
+      "tools": {
+        "calling": false
+      }
+    },
+    "qwen-mt-lite": {
+      "limits": {
+        "context": 16384,
+        "maxOutput": 8192
+      },
+      "input": {
+        "images": false,
+        "pdf": false
+      },
+      "tools": {
+        "calling": false
+      }
+    },
     "qwen-mt-plus": {
-      "family": "qwen",
+      "family": "qwen-mt-plus",
       "limits": {
         "context": 16384,
         "maxOutput": 8192
@@ -4885,7 +5410,7 @@
       }
     },
     "qwen-plus": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -4903,8 +5428,22 @@
         "canDisable": true
       }
     },
+    "qwen-plus-character": {
+      "family": "qwen-plus",
+      "limits": {
+        "context": 131072,
+        "maxOutput": 32768
+      },
+      "input": {
+        "images": false,
+        "pdf": false
+      },
+      "tools": {
+        "calling": false
+      }
+    },
     "qwen-plus-character-ja": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 8192,
         "maxOutput": 512
@@ -4951,10 +5490,10 @@
       }
     },
     "qwen-vl-ocr": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
-        "context": 34096,
-        "maxOutput": 4096
+        "context": 38192,
+        "maxOutput": 8192
       },
       "input": {
         "images": true,
@@ -4993,10 +5532,10 @@
       }
     },
     "qwen2.5-vl-72b-instruct": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
         "context": 128000,
-        "maxOutput": 115200
+        "maxOutput": 8192
       },
       "input": {
         "images": true,
@@ -5009,8 +5548,8 @@
     "qwen3-14b": {
       "family": "qwen",
       "limits": {
-        "context": 131072,
-        "maxOutput": 8192
+        "context": 40960,
+        "maxOutput": 16384
       },
       "input": {
         "images": false,
@@ -5095,7 +5634,7 @@
       "family": "qwen",
       "limits": {
         "context": 262144,
-        "maxOutput": 235929
+        "maxOutput": 16384
       },
       "input": {
         "images": false,
@@ -5142,7 +5681,7 @@
       }
     },
     "qwen3-coder": {
-      "family": "qwen",
+      "family": "qwen-coder",
       "limits": {
         "context": 262144,
         "maxOutput": 65536
@@ -5156,10 +5695,9 @@
       }
     },
     "qwen3-coder-30b-a3b-instruct": {
-      "family": "qwen",
+      "family": "qwen-coder",
       "limits": {
         "context": 262144,
-        "standard": 128000,
         "maxOutput": 65536
       },
       "input": {
@@ -5186,7 +5724,7 @@
       }
     },
     "qwen3-coder-flash": {
-      "family": "qwen",
+      "family": "qwen-coder-flash",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5201,10 +5739,10 @@
       }
     },
     "qwen3-coder-next": {
-      "family": "qwen",
+      "family": "qwen-coder",
       "limits": {
         "context": 262144,
-        "maxOutput": 235929
+        "maxOutput": 65536
       },
       "input": {
         "images": false,
@@ -5246,8 +5784,8 @@
     "qwen3-next-80b-a3b-instruct": {
       "family": "qwen",
       "limits": {
-        "context": 131072,
-        "maxOutput": 32768
+        "context": 262144,
+        "maxOutput": 16384
       },
       "input": {
         "images": false,
@@ -5275,7 +5813,7 @@
       }
     },
     "qwen3-omni-flash": {
-      "family": "qwen",
+      "family": "qwen-omni-flash",
       "limits": {
         "context": 65536,
         "maxOutput": 16384
@@ -5310,7 +5848,7 @@
       }
     },
     "qwen3-vl-235b-a22b-instruct": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
         "context": 262144,
         "maxOutput": 32768
@@ -5324,7 +5862,7 @@
       }
     },
     "qwen3-vl-30b-a3b": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
         "context": 131072,
         "maxOutput": 32768
@@ -5342,7 +5880,7 @@
       }
     },
     "qwen3-vl-30b-a3b-instruct": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
         "context": 262144,
         "maxOutput": 16384
@@ -5373,10 +5911,10 @@
       }
     },
     "qwen3-vl-8b-instruct": {
-      "family": "qwen",
+      "family": "qwen-vl",
       "limits": {
         "context": 262144,
-        "maxOutput": 235929
+        "maxOutput": 32768
       },
       "input": {
         "images": true,
@@ -5387,7 +5925,7 @@
       }
     },
     "qwen3-vl-plus": {
-      "family": "qwen",
+      "family": "qwen-vl-plus",
       "limits": {
         "context": 262144,
         "standard": 128000,
@@ -5481,7 +6019,7 @@
       "family": "qwen",
       "limits": {
         "context": 262144,
-        "maxOutput": 235929
+        "maxOutput": 40960
       },
       "input": {
         "images": true,
@@ -5496,7 +6034,7 @@
       }
     },
     "qwen3.5-flash": {
-      "family": "qwen",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5520,7 +6058,7 @@
       }
     },
     "qwen3.5-flash-02-23": {
-      "family": "qwen",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5538,8 +6076,38 @@
         "canDisable": true
       }
     },
+    "qwen3.5-omni-flash": {
+      "family": "qwen-omni-flash",
+      "limits": {
+        "context": 262144,
+        "input": 196608,
+        "maxOutput": 65536
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      }
+    },
+    "qwen3.5-omni-plus": {
+      "family": "qwen-omni",
+      "limits": {
+        "context": 262144,
+        "input": 196608,
+        "maxOutput": 65536
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      }
+    },
     "qwen3.5-plus": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5558,7 +6126,7 @@
       }
     },
     "qwen3.5-plus-02-15": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5577,7 +6145,7 @@
       }
     },
     "qwen3.5-plus-20260420": {
-      "family": "qwen3.5",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5632,7 +6200,7 @@
       }
     },
     "qwen3.6-flash": {
-      "family": "qwen3.6",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5669,7 +6237,7 @@
       }
     },
     "qwen3.6-plus": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5688,7 +6256,7 @@
       }
     },
     "qwen3.7-flash": {
-      "family": "qwen",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "input": 991808,
@@ -5713,7 +6281,7 @@
       }
     },
     "qwen3.7-max": {
-      "family": "qwen",
+      "family": "qwen-max",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5732,7 +6300,7 @@
       }
     },
     "qwen3.7-plus": {
-      "family": "qwen",
+      "family": "qwen-plus",
       "limits": {
         "context": 1000000,
         "standard": 256000,
@@ -5755,9 +6323,9 @@
     "qwen3.8-2.4t-a95b": {
       "family": "qwen",
       "limits": {
-        "context": 1048576,
+        "context": 1000000,
         "standard": 262144,
-        "maxOutput": 909000
+        "maxOutput": 131072
       },
       "input": {
         "images": false,
@@ -5774,9 +6342,9 @@
     "qwen3.8-27b": {
       "family": "qwen",
       "limits": {
-        "context": 1000000,
+        "context": 1024000,
         "standard": 262144,
-        "maxOutput": 235929
+        "maxOutput": 65536
       },
       "input": {
         "images": true,
@@ -5792,7 +6360,7 @@
       }
     },
     "qwen3.8-flash": {
-      "family": "qwen",
+      "family": "qwen-flash",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5817,7 +6385,7 @@
       }
     },
     "qwen3.8-max": {
-      "family": "qwen",
+      "family": "qwen-max",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5842,7 +6410,7 @@
       }
     },
     "qwen3.8-max-0902": {
-      "family": "qwen",
+      "family": "qwen-max",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5861,7 +6429,7 @@
       }
     },
     "qwen3.8-max-prime": {
-      "family": "qwen3.8-max",
+      "family": "qwen-max",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5880,7 +6448,7 @@
       }
     },
     "qwen3.8-omni-flash": {
-      "family": "qwen",
+      "family": "qwen-omni-flash",
       "limits": {
         "context": 1000000,
         "standard": 262144,
@@ -5896,6 +6464,59 @@
       "reasoning": {
         "control": "effort",
         "efforts": ["low", "medium", "xhigh"],
+        "canDisable": true,
+        "passback": "required",
+        "passbackField": "reasoning_content"
+      }
+    },
+    "qwen4-35b-a3b": {
+      "family": "qwen",
+      "limits": {
+        "context": 1000000,
+        "input": 991808,
+        "standard": 262144,
+        "maxOutput": 262144
+      },
+      "input": {
+        "images": true,
+        "pdf": false
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "xhigh"],
+        "budget": {
+          "min": 1,
+          "max": 262144
+        },
+        "canDisable": true,
+        "passback": "required",
+        "passbackField": "reasoning_content"
+      }
+    },
+    "qwen4-max": {
+      "family": "qwen-max",
+      "limits": {
+        "context": 1000000,
+        "standard": 262144,
+        "maxOutput": 262144
+      },
+      "input": {
+        "images": true,
+        "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "xhigh"],
+        "budget": {
+          "min": 1,
+          "max": 262144
+        },
         "canDisable": true,
         "passback": "required",
         "passbackField": "reasoning_content"
@@ -5919,7 +6540,7 @@
       }
     },
     "voxtral-small-24b-2507": {
-      "family": "voxtral",
+      "family": "voxtral-small",
       "limits": {
         "context": 32768,
         "maxOutput": 26214
@@ -5933,7 +6554,7 @@
       }
     },
     "voxtral-small-2507": {
-      "family": "voxtral",
+      "family": "voxtral-small",
       "limits": {
         "context": 32768,
         "maxOutput": 32000
@@ -5947,7 +6568,7 @@
       }
     },
     "voxtral-small-latest": {
-      "family": "voxtral",
+      "family": "voxtral-small",
       "limits": {
         "context": 32768,
         "maxOutput": 32000
@@ -6009,6 +6630,25 @@
       "input": {
         "images": true,
         "pdf": true
+      },
+      "tools": {
+        "calling": true
+      },
+      "reasoning": {
+        "control": "effort",
+        "efforts": ["low", "high", "max"]
+      }
+    },
+    "zai-glm-5-4": {
+      "family": "glm",
+      "limits": {
+        "context": 1048576,
+        "standard": 262144,
+        "maxOutput": 128000
+      },
+      "input": {
+        "images": true,
+        "pdf": false
       },
       "tools": {
         "calling": true

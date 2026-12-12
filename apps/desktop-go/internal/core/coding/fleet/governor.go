@@ -34,6 +34,8 @@ const (
 	ThawEvery = 20 * time.Second
 	// RefreezeAfter：刚恢复的标签多久之内不再被自动冻结（防止反复暂停又恢复）
 	RefreezeAfter = 2 * time.Minute
+	// emergencyAvailablePct：可用物理/提交内存低于该比例时视为即将 OOM，绕过 RefreezeAfter 立即再冻结
+	emergencyAvailablePct = 3
 )
 
 // ErrNotPausable：不能暂停 / 恢复（外部的、Nomi 内核里跑的、没在跑、没有进程、或已经是这个状态）
@@ -45,6 +47,7 @@ type govState struct {
 	levelSince  time.Time
 	lastReclaim time.Time
 	lastFreeze  time.Time
+	lastAbort   time.Time
 	lastThaw    time.Time
 	thawedAt    map[string]time.Time
 	last        *Action
@@ -212,7 +215,11 @@ func (s *Service) Govern() {
 	if p.Level == agents.PressureWarn || p.Level == agents.PressureCritical {
 		s.reclaim(now)
 		if p.Level == agents.PressureCritical {
-			s.freezeOne(now)
+			emergency := p.AvailablePercent >= 0 && p.AvailablePercent < emergencyAvailablePct
+			if emergency {
+				s.abortRunaway(now)
+			}
+			s.freezeOne(now, emergency)
 		}
 	}
 }
@@ -240,8 +247,8 @@ func (s *Service) reclaim(now time.Time) {
 	}
 }
 
-// candidates：可以自动冻结的（可暂停、刚恢复的不算），Nomi 派出的在前、工坊里的在后，同类里内存大的在前
-func (s *Service) candidates(st State, now time.Time) []Agent {
+// candidates：可以自动冻结的（可暂停、非紧急时刚恢复的不算），Nomi 派出的在前、工坊里的在后，同类里内存大的在前
+func (s *Service) candidates(st State, now time.Time, emergency bool) []Agent {
 	s.mu.Lock()
 	thawed := make(map[string]time.Time, len(s.gov.thawedAt))
 	for k, v := range s.gov.thawedAt {
@@ -257,8 +264,10 @@ func (s *Service) candidates(st State, now time.Time) []Agent {
 		if !a.Pausable || a.Scope != "managed" || a.TabID == "" || a.TabID == fg {
 			continue
 		}
-		if t, ok := thawed[a.ID]; ok && now.Sub(t) < RefreezeAfter {
-			continue
+		if !emergency {
+			if t, ok := thawed[a.ID]; ok && now.Sub(t) < RefreezeAfter {
+				continue
+			}
 		}
 		out = append(out, a)
 	}
@@ -316,7 +325,48 @@ func (s *Service) treePids(tabID string) []int {
 	return out
 }
 
-func (s *Service) freezeOne(now time.Time) {
+func (s *Service) abortRunaway(now time.Time) {
+	s.mu.Lock()
+	due := now.Sub(s.gov.lastAbort) >= FreezeEvery
+	s.mu.Unlock()
+	if !due || s.d.AbortTab == nil || s.d.TabMemoryLimitBytes == nil {
+		return
+	}
+	limit := s.d.TabMemoryLimitBytes()
+	if limit <= 0 {
+		return
+	}
+	s.fresh()
+	st := s.State()
+	var candidates []Agent
+	for _, a := range st.Agents {
+		if a.Scope == "managed" && a.TabID != "" && a.Usage != nil && a.Usage.RSSBytes >= limit {
+			candidates = append(candidates, a)
+		}
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		pi := candidates[i].Paused != nil && candidates[i].Paused.By == PausedByMemory
+		pj := candidates[j].Paused != nil && candidates[j].Paused.By == PausedByMemory
+		if pi != pj {
+			return pi
+		}
+		return rss(candidates[i]) > rss(candidates[j])
+	})
+	for _, c := range candidates {
+		if s.d.AbortTab(c.TabID) {
+			s.mu.Lock()
+			s.gov.lastAbort = now
+			s.mu.Unlock()
+			s.act(Action{Kind: "reclaimed", Count: 1, At: now.UnixMilli()})
+			return
+		}
+	}
+}
+
+func (s *Service) freezeOne(now time.Time, emergency bool) {
 	s.mu.Lock()
 	due := now.Sub(s.gov.lastFreeze) >= FreezeEvery
 	if due {
@@ -327,7 +377,7 @@ func (s *Service) freezeOne(now time.Time) {
 		return
 	}
 	s.fresh()
-	for _, a := range s.candidates(s.State(), now) {
+	for _, a := range s.candidates(s.State(), now, emergency) {
 		if pids := s.treePids(a.TabID); len(pids) > 0 && s.d.Freeze(a.TabID, pids, PausedByMemory) {
 			s.act(Action{Kind: "paused", ID: a.ID, At: now.UnixMilli()})
 			return

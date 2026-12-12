@@ -211,6 +211,12 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 			bin = found
 			argv = builtin.AcpArgs(backend)
 			argv = append(argv, cli.AcpExtraArgs(backend, o.extraDirs(tabSnap))...)
+			if backend == "dsh" {
+				if cli.RepairDshPatchFile(cli.DshPatchPath(o.home)) {
+					o.d.Logger.Info("dsh: repaired empty cordis.patch.yml", nil)
+				}
+				argv = append(argv, spawnLaunch.args...)
+			}
 		}
 		useNode := IsScript(bin)
 		tabCwd := str(tabSnap, "cwd")
@@ -219,7 +225,11 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 		if useNode {
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
-		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, spawnLaunch, nil))))
+		var acpExtraEnv *util.Obj
+		if backend == "dsh" {
+			acpExtraEnv = cli.PermissionLaunchFor("dsh", str(tabSnap, "permissionMode"), nil).Env
+		}
+		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, spawnLaunch, acpExtraEnv))))
 		o.watchTabRelease(tabSnap, child)
 		var stderrMu sync.Mutex
 		stderrTail := ""

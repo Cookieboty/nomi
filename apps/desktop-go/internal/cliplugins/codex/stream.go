@@ -199,6 +199,46 @@ func ParseLine(line string) []Ev {
 			}
 		case itemType == "collab_tool_call":
 			out = append(out, collabEvents(item, id, done)...)
+		case itemType == "sub_agent_activity":
+			aid := strings.TrimSpace(util.Str(item.Get("agent_thread_id")))
+			kind := strings.TrimSpace(util.Str(item.Get("kind")))
+			if aid != "" {
+				var label *string
+				if p := strings.TrimSpace(util.Str(item.Get("agent_path"))); p != "" {
+					l := Slice0(p, 120)
+					label = &l
+				}
+				switch kind {
+				case "started":
+					out = append(out, WithOpt(O("type", "agent", "op", "start", "id", aid, "status", "running"), "label", label))
+				case "completed":
+					out = append(out, O("type", "agent", "op", "end", "id", aid, "status", "done"))
+				case "interrupted":
+					out = append(out, O("type", "agent", "op", "end", "id", aid, "status", "stopped"))
+				case "interacted":
+					out = append(out, WithOpt(O("type", "agent", "op", "progress", "id", aid, "status", "running"), "progress", label))
+				}
+			}
+		case itemType == "review_mode":
+			review := strings.TrimSpace(util.Str(item.Get("review")))
+			if review == "" {
+				review = strings.TrimSpace(util.Str(item.Get("action")))
+			}
+			var detail *string
+			if review != "" {
+				detail = &review
+			}
+			out = append(out, WithOpt(O("type", "tool", "name", "review_mode", "status", status3(done, false)), "id", id, "detail", detail))
+		case itemType == "sleep":
+			out = append(out, WithOpt(O("type", "tool", "name", "sleep", "status", status3(done, false)), "id", id, "input", sh.InputText(O("duration_ms", item.Get("duration_ms")))))
+		case itemType == "image_view":
+			imgPath := strings.TrimSpace(util.Str(item.Get("path")))
+			var detail, input *string
+			if imgPath != "" {
+				detail = &imgPath
+				input = sh.InputText(O("path", imgPath))
+			}
+			out = append(out, WithOpt(O("type", "tool", "name", "view_image", "status", status3(done, false)), "id", id, "detail", detail, "input", input))
 		case itemType == "web_search":
 			st := "start"
 			if done {

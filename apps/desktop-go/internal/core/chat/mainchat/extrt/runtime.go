@@ -304,7 +304,7 @@ func (r *runtime) runExec(ctx context.Context, prompt string, emit func(string))
 	stdout := &limitedBuffer{limit: maxExecOutputBytes}
 	stderr := &limitedBuffer{limit: maxExecOutputBytes}
 
-	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI})
+	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
 	defer func() { _ = box.Close() }()
 
 	runCmd, err := box.StartFactory(func() (*exec.Cmd, error) {

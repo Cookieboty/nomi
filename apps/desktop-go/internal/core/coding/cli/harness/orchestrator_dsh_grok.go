@@ -46,6 +46,26 @@ func leadSpace(p string) string {
 	return p
 }
 
+func (o *Orchestrator) runDshTurn(tab *util.Obj, prompt string, signal *util.AbortSignal, images []cli.NormalizedImage) *util.Future[*util.Obj] {
+	return util.AsyncFuture(func() (*util.Obj, error) {
+		if o.usesDshAcp() {
+			r, err := o.runAcp(tab, prompt, signal, images).Wait()
+			if err == nil {
+				return r, nil
+			}
+			ua, ok := err.(*acpUnavailableError)
+			if !ok || ua == nil || signal.Aborted() {
+				return nil, err
+			}
+			o.mu.Lock()
+			o.live.dshAcpUnavailable = true
+			o.mu.Unlock()
+			o.d.Logger.Warn("harness dsh ACP unavailable, falling back to dsh headless", err)
+		}
+		return o.runDsh(tab, prompt, signal).Wait()
+	})
+}
+
 func (o *Orchestrator) runDsh(tab *util.Obj, prompt string, signal *util.AbortSignal) *util.Future[*util.Obj] {
 	return util.AsyncFuture(func() (*util.Obj, error) {
 		bin := ResolveHarnessBin("dsh")
@@ -133,6 +153,9 @@ func (o *Orchestrator) runGrok(tab *util.Obj, prompt string, signal *util.AbortS
 		}
 		if cwd := str(tab, "cwd"); cwd != "" {
 			argv = append(argv, "--cwd", cwd)
+		}
+		for _, d := range o.extraDirs(tab) {
+			argv = append(argv, "--add-dir", d)
 		}
 		cmd, args := bin, append(prefix, argv...)
 		if useNode {

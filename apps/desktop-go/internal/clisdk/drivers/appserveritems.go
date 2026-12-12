@@ -161,6 +161,20 @@ func CodexExecItem(item Json) Json {
 		return obj(val("type", "web_search"), id, f("query", src(item, "query")))
 	case "imageGeneration":
 		return obj(val("type", "image_generation_call"), id, f("result", src(item, "result")), optStr("output", item.Get("savedPath")))
+	case "plan":
+		return obj(val("type", "plan_item"), id, f("text", src(item, "text")))
+	case "subAgentActivity":
+		return obj(val("type", "sub_agent_activity"), id,
+			f("agent_thread_id", src(item, "agentThreadId")), f("agent_path", src(item, "agentPath")),
+			f("kind", src(item, "kind")), f("model", src(item, "model")))
+	case "enteredReviewMode":
+		return obj(val("type", "review_mode"), id, val("action", "enter"), f("review", src(item, "review")))
+	case "exitedReviewMode":
+		return obj(val("type", "review_mode"), id, val("action", "exit"), f("review", src(item, "review")))
+	case "sleep":
+		return obj(val("type", "sleep"), id, f("duration_ms", src(item, "durationMs")))
+	case "imageView":
+		return obj(val("type", "image_view"), id, f("path", src(item, "path")))
 	}
 	return nil
 }
@@ -181,6 +195,25 @@ func CodexApprovalSummary(method string, params Json) string {
 			return c("bash: " + cmd)
 		}
 		return c("bash")
+	}
+	if method == "item/permissions/requestApproval" {
+		why, _ := params.Get("reason").(string)
+		if strings.TrimSpace(why) != "" {
+			return c("permissions: " + why)
+		}
+		var scopes []string
+		if perms := util.AsObj(params.Get("permissions")); perms != nil {
+			if fsPerm := perms.Get("fileSystem"); util.Truthy(fsPerm) {
+				scopes = append(scopes, "fileSystem")
+			}
+			if netPerm := perms.Get("network"); util.Truthy(netPerm) {
+				scopes = append(scopes, "network")
+			}
+		}
+		if len(scopes) > 0 {
+			return c("permissions: " + strings.Join(scopes, ", "))
+		}
+		return c("permissions")
 	}
 	if method == "mcpServer/elicitation/request" {
 		body := params

@@ -88,6 +88,7 @@ describe('停止生成按钮', () => {
     const { getByTestId, queryByTestId } = render(<NomiConversation messages={recovered} />);
     expect(getByTestId('stopped-note').textContent).toBe('已停止生成');
     expect(queryByTestId('conv-error-card')).toBeNull();
+    expect(queryByTestId('interrupted-note')).toBeNull();
   });
 });
 

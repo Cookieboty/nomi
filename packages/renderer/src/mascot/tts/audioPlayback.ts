@@ -30,13 +30,38 @@ interface Session {
   raf: number;
 }
 
+const AUDIO_IDLE_SUSPEND_MS = 10_000;
+
 let generation = 0;
 /** 当前拥有播放权的 session；只有它能复位 lipSyncStore。 */
 let activeSession: Session | null = null;
 let audioCtx: AudioContext | null = null;
+let idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
 let stopperRegistered = false;
 /** 播放权被拿走（打断 / 新的一句开始）时通知等待者 */
 const preemptWaiters = new Set<() => void>();
+
+function cancelIdleSuspend(): void {
+  if (idleSuspendTimer !== null) {
+    clearTimeout(idleSuspendTimer);
+    idleSuspendTimer = null;
+  }
+}
+
+function scheduleIdleSuspend(): void {
+  cancelIdleSuspend();
+  idleSuspendTimer = setTimeout(() => {
+    idleSuspendTimer = null;
+    if (
+      !activeSession &&
+      audioCtx &&
+      audioCtx.state === 'running' &&
+      typeof audioCtx.suspend === 'function'
+    ) {
+      void audioCtx.suspend().catch(() => undefined);
+    }
+  }, AUDIO_IDLE_SUSPEND_MS);
+}
 
 /** 新一代播放：之前的句子全部作废，并通知等待它们播完的人 */
 function bump(): number {
@@ -99,6 +124,7 @@ function releaseSession(session: Session): void {
   if (activeSession === session) {
     activeSession = null;
     lipSyncStore.reset();
+    scheduleIdleSuspend();
   }
 }
 
@@ -133,6 +159,7 @@ async function attachVolumeEnvelope(
   gen: number,
 ): Promise<void> {
   try {
+    cancelIdleSuspend();
     if (!audioCtx) {
       const AC =
         window.AudioContext ||
@@ -205,6 +232,7 @@ async function playInSession(
   opts: { volume?: number; onEnd?: () => void },
 ): Promise<void> {
   const audio = new Audio();
+  cancelIdleSuspend();
   session.audio = audio;
   activeSession = session;
   audio.src = src;

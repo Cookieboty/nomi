@@ -2,8 +2,6 @@
  * 「一轮对话」所属的会话（从 AiChatContext 拆出）：流式回复要等很久，期间用户可能切换 / 新建会话，
  * 落盘必须写回发起这一轮的会话，界面更新也只在该会话仍在显示时进行。
  */
-import { t } from '@nomi-ai/ui';
-
 import { STEER_TAG } from '../services/history';
 import type { ChatMessage } from '../types/chat';
 import type { IPCClient } from '../types/ipc';
@@ -194,7 +192,7 @@ export const INTERRUPTED_REPLY_PREFIX = 'interrupted-';
 
 /**
  * 读回的历史以用户消息结尾、而这个会话眼下并没有在回复：上一轮没回复完应用就重启了（如更新）。
- * 补一张可重试的错误卡（重试 = 从这条用户消息重新发送），不让这条消息看起来被晾在那里。
+ * 补一条仅界面展示的轻提示占位，不落盘。
  */
 export function withInterruptedReply(history: ChatMessage[]): ChatMessage[] {
   const last = history[history.length - 1];
@@ -215,7 +213,7 @@ export function withInterruptedReply(history: ChatMessage[]): ChatMessage[] {
       id: `${INTERRUPTED_REPLY_PREFIX}${origin.id}`,
       role: 'assistant',
       content: '',
-      error: t('ui.chat-settings.reply-interrupted-by-restart'),
+      interrupted: true,
       timestamp: last.timestamp,
     },
   ];

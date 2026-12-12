@@ -322,7 +322,7 @@ func init() {
 }
 
 func markerHits(p string) map[*rule][]int {
-	out := map[*rule][]int{}
+	var out map[*rule][]int
 	for q := 0; q < len(p); {
 		loc := markerRe.FindStringIndex(p[q:])
 		if loc == nil {
@@ -334,6 +334,9 @@ func markerHits(p string) map[*rule][]int {
 		for _, c := range candidates[m] {
 			if !strings.HasPrefix(p[i:], c.mk) {
 				continue
+			}
+			if out == nil {
+				out = map[*rule][]int{}
 			}
 			for _, r := range c.rules {
 				out[r] = append(out[r], i, len(c.mk))
@@ -380,13 +383,23 @@ func windows(n int, r *rule, hits []int) [][2]int {
 func RuleSpans(s string, strict bool) []SecretSpan { return ruleSpansUnits(u.ToUnits(s), strict) }
 
 func ruleSpansUnits(us u.Units, strict bool) []SecretSpan {
-	p := u.Projection(us)
+	if res := RuleSpansProjected(us, u.Projection(us), strict); res != nil {
+		return res
+	}
+	return []SecretSpan{}
+}
+
+// RuleSpansProjected scans an already-projected string p (matching us, or nil when p is pure ASCII).
+func RuleSpansProjected(us u.Units, p string, strict bool) []SecretSpan {
 	type cspan struct {
 		SecretSpan
 		contextual bool
 	}
 	var out []cspan
 	hits := markerHits(p)
+	if len(hits) == 0 && !strict {
+		return nil
+	}
 	for _, r := range rules {
 		var ws [][2]int
 		if r.strict {
@@ -436,23 +449,30 @@ func ruleSpansUnits(us u.Units, strict bool) []SecretSpan {
 				if r.strict && m[2] >= 0 && notCred.MatchString(text[m[2]:m[3]]) {
 					continue
 				}
-				v := us[from+vs : from+ve]
-				if r.ok != nil && !r.ok(v) {
-					continue
+				if r.ok != nil {
+					var v u.Units
+					if us != nil {
+						v = us[from+vs : from+ve]
+					} else {
+						v = u.ToUnits(p[from+vs : from+ve])
+					}
+					if !r.ok(v) {
+						continue
+					}
 				}
 				start := from + vs
 				by := "rule"
 				if r.strict {
 					by = "strict"
 				}
-				out = append(out, cspan{SecretSpan{start, start + len(v), r.kind, by}, r.group > 0})
+				out = append(out, cspan{SecretSpan{start, start + (ve - vs), r.kind, by}, r.group > 0})
 			}
 		}
 	}
-	res := []SecretSpan{}
 	if len(out) == 0 {
-		return res
+		return nil
 	}
+	res := make([]SecretSpan, 0, len(out))
 	ids := idRanges(p)
 	for _, sp := range out {
 		if len(ids) > 0 && !sp.contextual {

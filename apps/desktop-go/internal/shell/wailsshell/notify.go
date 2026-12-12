@@ -15,12 +15,13 @@ import (
 
 // notifier：系统通知，点击回调按通知 ID 分发
 type notifier struct {
-	ns     *notifications.NotificationService
-	seq    atomic.Int64
-	mu     sync.Mutex
-	clicks map[string]func()
-	auth   sync.Once
-	denied atomic.Bool
+	ns         *notifications.NotificationService
+	seq        atomic.Int64
+	mu         sync.Mutex
+	clicks     map[string]func()
+	clickOrder []string
+	auth       sync.Once
+	denied     atomic.Bool
 }
 
 // newNotifier：mac 上不在 .app 里（开发态直接跑二进制）时通知服务启动会失败并让 Wails 中止应用，此时不建服务、
@@ -86,7 +87,13 @@ func (w *Wails) ShowNotification(title, body string, onClick func()) {
 		id := "nomi-" + strconv.FormatInt(n.seq.Add(1), 10)
 		if onClick != nil {
 			n.mu.Lock()
+			for len(n.clicks) >= 64 && len(n.clickOrder) > 0 {
+				oldest := n.clickOrder[0]
+				n.clickOrder = n.clickOrder[1:]
+				delete(n.clicks, oldest)
+			}
 			n.clicks[id] = onClick
+			n.clickOrder = append(n.clickOrder, id)
 			n.mu.Unlock()
 		}
 		if err := n.ns.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {

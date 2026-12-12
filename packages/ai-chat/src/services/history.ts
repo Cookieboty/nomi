@@ -71,7 +71,7 @@ export function traceHasInterject(m: ChatMessage, text: string): boolean {
 
 /** 回复开头：「你加入了」分节里已经交给模型的那几句（为空 = 没有这个分节） */
 export function leadingFollowTexts(m: ChatMessage): string[] {
-  if (m.role !== 'assistant' || m.error) return [];
+  if (m.role !== 'assistant' || m.error || m.interrupted) return [];
   const parts = m.content.split(`\n\n${STEER_TAG}\n\n`);
   return parts.length > 1 ? parts.slice(1) : [];
 }
@@ -101,12 +101,13 @@ export function buildProviderMessages(
       continue;
     }
     // 上一轮的工具循环记录：原样照发（含最后的回复），不再拼图片地址 / 中途插入（记录里已经有了）
-    if (m.role === 'assistant' && !m.error && m.steps) {
+    if (m.role === 'assistant' && !m.error && !m.interrupted && m.steps) {
       out.push({ role: 'assistant', content: m.content, steps: m.steps });
       continue;
     }
     if (
       m.error ||
+      m.interrupted ||
       ((!m.content || !m.content.trim()) &&
         !m.images?.length &&
         !generatedImagesInTrace(m.trace).length)

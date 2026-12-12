@@ -395,7 +395,13 @@ export function buildManagedHandoffSnapshot(
       draftIdx = i;
       break;
     }
-    if (m.role === 'assistant' && !m.stopped && !m.error && m.durationMs === undefined) {
+    if (
+      m.role === 'assistant' &&
+      !m.stopped &&
+      !m.error &&
+      !m.interrupted &&
+      m.durationMs === undefined
+    ) {
       draftIdx = i;
       break;
     }

@@ -84,18 +84,71 @@ let version = 0;
 let seq = 0;
 const newId = (p: string) => `${p}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
 
+const MAX_LIVE_TRACE = 500;
+let streamEmitRaf: number | null = null;
+let streamEmitPending = false;
+
+function cancelStreamEmit(): void {
+  if (streamEmitRaf !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(streamEmitRaf);
+  }
+  streamEmitRaf = null;
+  streamEmitPending = false;
+}
+
 function emit() {
+  cancelStreamEmit();
   version += 1;
   for (const fn of listeners) fn();
 }
 
-function set(id: string, fn: (s: SideChatState) => SideChatState) {
+function scheduleStreamEmit(): void {
+  if (typeof requestAnimationFrame !== 'function') {
+    emit();
+    return;
+  }
+  streamEmitPending = true;
+  if (streamEmitRaf !== null) return;
+  streamEmitRaf = requestAnimationFrame(() => {
+    streamEmitRaf = null;
+    if (!streamEmitPending) return;
+    streamEmitPending = false;
+    emit();
+  });
+}
+
+function set(id: string, fn: (s: SideChatState) => SideChatState, batched = false) {
   const cur = chats.get(id);
   if (!cur) return;
   const next = fn(cur);
   if (next === cur) return;
   chats.set(id, next);
-  emit();
+  if (batched) scheduleStreamEmit();
+  else emit();
+}
+
+function appendLiveTrace(
+  prev: HarnessTraceEvent[] | undefined,
+  ev: HarnessTraceEvent,
+  textLen: number,
+): HarnessTraceEvent[] {
+  const item = ev.textAt === undefined ? { ...ev, textAt: textLen } : ev;
+  const base = prev ?? [];
+  if (item.type === 'thinking' && base.length > 0) {
+    const last = base[base.length - 1]!;
+    if (
+      last.type === 'thinking' &&
+      last.textAt === item.textAt &&
+      last.parentId === item.parentId
+    ) {
+      return [
+        ...base.slice(0, -1),
+        { ...last, text: (last.text ?? '') + (item.text ?? ''), at: item.at ?? last.at },
+      ];
+    }
+  }
+  const next = [...base, item];
+  return next.length > MAX_LIVE_TRACE ? next.slice(-MAX_LIVE_TRACE) : next;
 }
 
 export function sideChatState(id: string): SideChatState | undefined {
@@ -121,6 +174,10 @@ export function sideChatsIn(scope: string): SideChatState[] {
   const hit = byScopeCache.get(scope);
   if (hit && hit.version === version) return hit.list;
   const list = [...chats.values()].filter((c) => c.scope === scope).sort((a, b) => a.seq - b.seq);
+  if (list.length === 0) {
+    byScopeCache.delete(scope);
+    return EMPTY_LIST;
+  }
   const same = hit && hit.list.length === list.length && hit.list.every((c, i) => c === list[i]);
   const out = same ? hit.list : list;
   byScopeCache.set(scope, { version, list: out });
@@ -146,7 +203,10 @@ export function migrateSideChatsScope(fromScope: string, toScope: string): void 
     chats.set(id, { ...chat, scope: toScope, seq: ++maxSeq });
     changed = true;
   }
-  if (changed) emit();
+  if (changed) {
+    byScopeCache.delete(fromScope);
+    emit();
+  }
 }
 
 /** 标签名：「侧边聊天 N」 */
@@ -235,10 +295,36 @@ export function setSideChatLongContext(
 
 /** 关掉标签：停下正在回答的一轮，内容丢掉 */
 export function discardSideChat(id: string): void {
+  const scope = chats.get(id)?.scope;
   stopSideChat(id);
   sideChatDrafts.dropPrivate(sideChatDraftKey(id));
   queuedImagesMap.delete(id);
-  if (chats.delete(id)) emit();
+  if (chats.delete(id)) {
+    if (scope && !sideChatsIn(scope).length) byScopeCache.delete(scope);
+    emit();
+  } else if (scope) {
+    byScopeCache.delete(scope);
+  }
+}
+
+/** 会话被删除或关闭标签时，回收该会话作用域下的全部侧边聊天、中止在途请求并清缓存 */
+export function discardSideChatsInScope(scope: string): void {
+  if (!scope) return;
+  let removed = false;
+  for (const [id, chat] of [...chats.entries()]) {
+    if (chat.scope !== scope) continue;
+    aborts.get(id)?.abort();
+    aborts.delete(id);
+    if (chat.running && hasTransport()) {
+      void api.ai.chat.abort({ reqId: chat.running.reqId }).catch(() => undefined);
+    }
+    sideChatDrafts.dropPrivate(sideChatDraftKey(id));
+    queuedImagesMap.delete(id);
+    chats.delete(id);
+    removed = true;
+  }
+  byScopeCache.delete(scope);
+  if (removed) emit();
 }
 
 function abortTurn(id: string, nextQueued: string[], nextQueuedImgs: QueuedSideChatImages[]): void {
@@ -408,11 +494,14 @@ async function runTurn(id: string, user: ConvMessage, history: ConvMessage[]): P
   }));
   const ctrl = new AbortController();
   aborts.set(id, ctrl);
-  const patchLive = (fn: (l: ConvLive) => ConvLive) =>
-    set(id, (s) =>
-      s.running?.reqId === reqId
-        ? { ...s, running: { ...s.running, live: fn(s.running.live) } }
-        : s,
+  const patchLive = (fn: (l: ConvLive) => ConvLive, batched = false) =>
+    set(
+      id,
+      (s) =>
+        s.running?.reqId === reqId
+          ? { ...s, running: { ...s.running, live: fn(s.running.live) } }
+          : s,
+      batched,
     );
   const finish = (patch: Partial<ConvMessage>) => {
     if (aborts.get(id) !== ctrl) return;
@@ -495,31 +584,37 @@ async function runTurn(id: string, user: ConvMessage, history: ConvMessage[]): P
       }
       if (c.type === 'delta' && typeof c.content === 'string') {
         const delta = c.content;
-        patchLive((l) => ({
-          ...l,
-          text: l.text + delta,
-          thinking: false,
-          firstEventAt: l.firstEventAt ?? now,
-        }));
+        patchLive(
+          (l) => ({
+            ...l,
+            text: l.text + delta,
+            thinking: false,
+            firstEventAt: l.firstEventAt ?? now,
+          }),
+          true,
+        );
       } else if (c.type === 'error') {
         throw new Error(typeof c.error === 'string' ? c.error : 'error');
       } else {
         const ev: HarnessTraceEvent | null = chunkToTrace(c, now);
         if (c.type === 'reasoning')
-          patchLive((l) => ({
-            ...l,
-            thinking: c.phase !== 'end',
-            firstEventAt: l.firstEventAt ?? now,
-          }));
+          patchLive(
+            (l) => ({
+              ...l,
+              thinking: c.phase !== 'end',
+              firstEventAt: l.firstEventAt ?? now,
+            }),
+            true,
+          );
         if (ev)
-          patchLive((l) => ({
-            ...l,
-            firstEventAt: l.firstEventAt ?? now,
-            trace: [
-              ...(l.trace ?? []),
-              ev.textAt === undefined ? { ...ev, textAt: l.text.length } : ev,
-            ],
-          }));
+          patchLive(
+            (l) => ({
+              ...l,
+              firstEventAt: l.firstEventAt ?? now,
+              trace: appendLiveTrace(l.trace, ev, l.text.length),
+            }),
+            ev.type === 'thinking',
+          );
       }
     }
     if (!ctrl.signal.aborted) finish({});
@@ -770,9 +865,15 @@ export function importSideChatDraft(raw: string | null | undefined): boolean {
 }
 
 export function forgetSideChat(id: string): void {
+  const scope = chats.get(id)?.scope;
   sideChatDrafts.dropPrivate(sideChatDraftKey(id));
   queuedImagesMap.delete(id);
-  if (chats.delete(id)) emit();
+  if (chats.delete(id)) {
+    if (scope && !sideChatsIn(scope).length) byScopeCache.delete(scope);
+    emit();
+  } else if (scope) {
+    byScopeCache.delete(scope);
+  }
 }
 
 /** 单测用：清空所有侧边聊天 */

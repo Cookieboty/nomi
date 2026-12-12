@@ -10,10 +10,13 @@ import {
 import {
   addSideChatQuote,
   createSideChat,
+  discardSideChatsInScope,
   resetSideChats,
   sideChatDraftKey,
   sideChatDrafts,
   sideChatRequestMessages,
+  sideChatState,
+  sideChatsIn,
 } from '../src/services/sideChat';
 import {
   normalizeQuoteText,
@@ -173,6 +176,21 @@ describe('side chat request', () => {
       images: [{ mime: 'image/png', data: 'AAA' }],
     });
     expect(msgs).toHaveLength(4);
+  });
+
+  it('discards all side chats and drafts within a scope when cleaning up', () => {
+    resetSideChats();
+    const s1 = createSideChat('scope-a', { quote: { text: 'A', source: 'S' } });
+    const s2 = createSideChat('scope-a');
+    const keep = createSideChat('scope-b');
+    expect(sideChatsIn('scope-a').map((c) => c.id)).toEqual([s1, s2]);
+    discardSideChatsInScope('scope-a');
+    expect(sideChatsIn('scope-a')).toHaveLength(0);
+    expect(sideChatState(s1)).toBeUndefined();
+    expect(sideChatState(s2)).toBeUndefined();
+    expect(sideChatDrafts.read(sideChatDraftKey(s1)).text).toBe('');
+    expect(sideChatsIn('scope-b').map((c) => c.id)).toEqual([keep]);
+    resetSideChats();
   });
 });
 

@@ -198,6 +198,23 @@ describe('live projections', () => {
     expect(applyTaskLiveEvent(live, 'a2', { type: 'done' })).toBeNull();
   });
 
+  it('coalesces consecutive reasoning events and caps live trace length', () => {
+    let live = applyTaskLiveEvent(null, 'a3', { type: 'reasoning', text: '先想想' }, 1);
+    live = applyTaskLiveEvent(live, 'a3', { type: 'reasoning', text: '再继续' }, 2);
+    expect(live?.trace).toHaveLength(1);
+    expect(live?.trace[0]).toMatchObject({ type: 'thinking', text: '先想想再继续', textAt: 0 });
+    for (let i = 0; i < 600; i += 1) {
+      live = applyTaskLiveEvent(live, 'a3', {
+        type: 'tool',
+        status: 'start',
+        id: `t-${i}`,
+        name: 'Read',
+        textAt: i + 1,
+      });
+    }
+    expect(live?.trace).toHaveLength(500);
+  });
+
   it('shows follow-ups as user turns and skips the running attempt', () => {
     const conv = nomiTaskMessages(
       '目标',

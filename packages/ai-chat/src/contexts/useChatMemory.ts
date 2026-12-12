@@ -19,7 +19,7 @@ export function useMemoryIngest(stateRef: MutableRefObject<AiChatState>) {
       ingestConversation(
         convoId ?? s.ipcClient.currentConversationId?.(),
         (msgs ?? s.messages)
-          .filter((m) => !m.error && !m.stopped)
+          .filter((m) => !m.error && !m.stopped && !m.interrupted)
           .map((m) => ({ role: m.role, content: m.content })),
       );
     },

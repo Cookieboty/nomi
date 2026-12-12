@@ -104,6 +104,7 @@ func (o *Orchestrator) collectTabRemovalLocked(id string, tab *util.Obj, sbxStat
 	o.forgetSandboxLocked(id)
 	o.tabs.Delete(id)
 	delete(o.messages, id)
+	delete(o.lastReplyCache, id)
 	delete(o.msgSaveGen, id)
 	delete(o.migratedImgTabs, id)
 	delete(o.delegatedUnsent, id)

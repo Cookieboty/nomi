@@ -262,3 +262,119 @@ func TestGovernorSkipsForegroundTab(t *testing.T) {
 		t.Fatalf("after switching away: frozen %v, want [w a]", h.frozen)
 	}
 }
+
+func TestGovernorEmergencyBypassesRefreezeCooldown(t *testing.T) {
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureNormal}
+	h.tabs = []Tab{
+		{ID: "a", Backend: "claude", Status: "running", HasSession: true, UpdatedAt: in.Now, Delegated: true, CallID: "c",
+			Pids: []int{110}},
+	}
+	availPct := 2.0
+	s := New(Deps{
+		SelfPid:   100,
+		Now:       func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable { return procs(h.now, 0) },
+		Tabs:      func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure:  func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: availPct} },
+		Freeze: func(id string, pids []int, by string) bool {
+			h.tab(id).Paused = &Paused{By: by, At: h.now.UnixMilli()}
+			h.frozen = append(h.frozen, id)
+			return true
+		},
+		Thaw: func(id string) bool {
+			tb := h.tab(id)
+			if tb == nil || tb.Paused == nil {
+				return false
+			}
+			tb.Paused = nil
+			h.thawed = append(h.thawed, id)
+			return true
+		},
+		ReclaimIdle:  func() []string { h.reclaims++; return nil },
+		SettingsPath: filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	h.pressure = agents.PressureCritical
+	h.step(s, 11*time.Second)
+	if len(h.frozen) != 1 || h.frozen[0] != "a" {
+		t.Fatalf("initial freeze: %v", h.frozen)
+	}
+
+	h.pressure = agents.PressureNormal
+	availPct = 20
+	h.step(s, 5*time.Second)
+	h.step(s, CalmBefore)
+	if len(h.thawed) != 1 || h.thawed[0] != "a" {
+		t.Fatalf("expected thaw after calm: %v", h.thawed)
+	}
+
+	// Normal critical (avail >= 3%) still respects RefreezeAfter
+	h.pressure = agents.PressureCritical
+	availPct = 5
+	h.step(s, FreezeEvery+time.Second)
+	if len(h.frozen) != 1 {
+		t.Fatalf("non-emergency critical should respect RefreezeAfter: %v", h.frozen)
+	}
+
+	// Imminent OOM (avail < 3%) bypasses RefreezeAfter immediately
+	availPct = 2
+	h.step(s, FreezeEvery+time.Second)
+	if len(h.frozen) != 2 || h.frozen[1] != "a" {
+		t.Fatalf("emergency critical (<3%%) must refreeze immediately: %v", h.frozen)
+	}
+}
+
+func TestGovernorAbortsRunawayTabOverMemoryLimit(t *testing.T) {
+	in := baseInput()
+	h := &govHarness{now: time.UnixMilli(in.Now), pressure: agents.PressureCritical}
+	h.tabs = []Tab{
+		{ID: "a", Backend: "claude", Status: "running", HasSession: true, UpdatedAt: in.Now, Delegated: true, CallID: "c", Pids: []int{110}},
+		{ID: "w", Backend: "codex", Status: "running", HasSession: true, UpdatedAt: in.Now, Pids: []int{210}},
+	}
+	availPct := 5.0
+	limit := 500.0 * 1024 * 1024 // 500 MB (a is 600 MB in procs(h.now, 0), w is 1300 MB)
+	var aborted []string
+	s := New(Deps{
+		SelfPid:   100,
+		Now:       func() time.Time { return h.now },
+		ReadProcs: func() *agents.ProcTable { return procs(h.now, 0) },
+		Tabs:      func() []Tab { return append([]Tab(nil), h.tabs...) },
+		Pressure:  func() agents.MemPressure { return agents.MemPressure{Level: h.pressure, AvailablePercent: availPct} },
+		Freeze: func(id string, pids []int, by string) bool {
+			h.tab(id).Paused = &Paused{By: by, At: h.now.UnixMilli()}
+			h.frozen = append(h.frozen, id)
+			return true
+		},
+		AbortTab: func(id string) bool {
+			aborted = append(aborted, id)
+			if tb := h.tab(id); tb != nil {
+				tb.Status = "idle"
+				tb.Pids = nil
+			}
+			return true
+		},
+		TabMemoryLimitBytes: func() float64 { return limit },
+		ReclaimIdle:         func() []string { return nil },
+		SettingsPath:        filepath.Join(t.TempDir(), "fleet.json"),
+	})
+
+	// Non-emergency critical (5%) must NOT abort even when RSS > limit
+	h.step(s, FreezeEvery+time.Second)
+	if len(aborted) != 0 {
+		t.Fatalf("non-emergency critical should not abort runaway tab: %v", aborted)
+	}
+
+	// Emergency (<3%) aborts the memory-paused runaway tab (or largest RSS)
+	availPct = 2.0
+	h.step(s, FreezeEvery+time.Second)
+	if len(aborted) != 1 || aborted[0] != "a" {
+		t.Fatalf("expected memory-paused runaway tab a to be aborted first, got %v", aborted)
+	}
+
+	// Next step aborts remaining runaway tab w (> limit)
+	h.step(s, FreezeEvery+time.Second)
+	if len(aborted) != 2 || aborted[1] != "w" {
+		t.Fatalf("expected runaway tab w to be aborted next, got %v", aborted)
+	}
+}

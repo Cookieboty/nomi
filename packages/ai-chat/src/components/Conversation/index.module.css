@@ -475,6 +475,12 @@
   font-size: var(--conv-meta);
   color: var(--cd-color-text-subtle);
 }
+.interrupted {
+  align-self: flex-start;
+  font-size: var(--conv-meta);
+  color: var(--cd-color-text-subtle);
+  opacity: 0.72;
+}
 
 .compaction {
   align-self: stretch;

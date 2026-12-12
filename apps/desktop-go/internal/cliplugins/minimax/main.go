@@ -101,8 +101,25 @@ func ThirdPartyLaunch(ctx clisdk.ThirdPartyLaunchContext) clisdk.AgentLaunch {
 	}
 }
 
+var Slash = &clisdk.SlashDiscoveryCapability{Sources: func(projectChain []string, home string) []clisdk.SlashSource {
+	out := []clisdk.SlashSource{}
+	for _, dir := range projectChain {
+		out = append(out,
+			clisdk.SlashSource{Kind: "skills", Path: filepath.Join(dir, ".minimax", "skills"), Scope: "project"},
+			clisdk.SlashSource{Kind: "agents", Path: filepath.Join(dir, ".minimax", "agents"), Scope: "project"},
+			clisdk.SlashSource{Kind: "plugins", Path: filepath.Join(dir, ".minimax", "plugins"), Scope: "project"},
+		)
+	}
+	return append(out,
+		clisdk.SlashSource{Kind: "skills", Path: filepath.Join(home, ".minimax", "skills"), Scope: "user"},
+		clisdk.SlashSource{Kind: "agents", Path: filepath.Join(home, ".minimax", "agents"), Scope: "user"},
+		clisdk.SlashSource{Kind: "plugins", Path: filepath.Join(home, ".minimax", "plugins"), Scope: "user"},
+	)
+}}
+
 func CreateMain() *clisdk.CliMainImpl {
 	return &clisdk.CliMainImpl{
+		Slash:       Slash,
 		Launch:      clisdk.LaunchCapability{Official: OfficialLaunch, ThirdParty: ThirdPartyLaunch},
 		Permissions: Permissions,
 		Accounts:    Accounts,

@@ -14,6 +14,7 @@ import (
 var appApprovals = map[string]bool{
 	"item/commandExecution/requestApproval": true,
 	"item/fileChange/requestApproval":       true,
+	"item/permissions/requestApproval":      true,
 }
 
 // AppServerDriverOptions：app-server 驱动选项。
@@ -359,6 +360,52 @@ func (d *AppServerDriver) onNotification(method string, params Json) {
 		// 旧版只发 thread/compacted（已弃用，新版改发 contextCompaction 条目）：只清状态
 		emitEvs = append(emitEvs, d.buildEmitLocked(O("type", "status", "kind", "clear")))
 		d.mu.Unlock()
+	case "item/autoApprovalReview/started":
+		emitEvs = append(emitEvs, d.buildEmitLocked(O("type", "status", "kind", "working", "label", "auto-review")))
+		d.mu.Unlock()
+	case "item/autoApprovalReview/completed":
+		emitEvs = append(emitEvs, d.buildEmitLocked(O("type", "status", "kind", "clear")))
+		d.mu.Unlock()
+	case "turn/plan/updated":
+		var entries []any
+		if rawPlan, ok := params.Get("plan").([]any); ok {
+			for _, p := range rawPlan {
+				po := util.AsObj(p)
+				if po == nil {
+					continue
+				}
+				step, _ := po.Get("step").(string)
+				if strings.TrimSpace(step) == "" {
+					continue
+				}
+				st, _ := po.Get("status").(string)
+				if st == "inProgress" {
+					st = "in_progress"
+				} else if st == "" {
+					st = "pending"
+				}
+				entries = append(entries, O("content", step, "status", st))
+			}
+		}
+		if len(entries) > 0 {
+			emitEvs = append(emitEvs, d.buildEmitLocked(O("type", "plan", "planId", "codex-plan", "entries", entries)))
+		}
+		d.mu.Unlock()
+	case "model/rerouted":
+		fromModel, _ := params.Get("fromModel").(string)
+		toModel, _ := params.Get("toModel").(string)
+		reason, _ := params.Get("reason").(string)
+		if strings.TrimSpace(toModel) != "" {
+			msg := toModel
+			if strings.TrimSpace(fromModel) != "" {
+				msg = fromModel + " -> " + toModel
+			}
+			if strings.TrimSpace(reason) != "" {
+				msg += " (" + reason + ")"
+			}
+			emitEvs = append(emitEvs, d.buildEmitLocked(O("type", "notice", "tag", "model-rerouted", "text", msg)))
+		}
+		d.mu.Unlock()
 	case "error":
 		err := params.Get("error")
 		message, ok := getp(err, "message").(string)
@@ -566,6 +613,16 @@ func (d *AppServerDriver) beginPermission(method string, params Json, elicitatio
 		d.deletePermLocked(id)
 		d.mu.Unlock()
 		decision := permissionDecision(answer)
+		if method == "item/permissions/requestApproval" {
+			if decision == "accept" {
+				granted := O()
+				if p, ok := params.Get("permissions").(*util.Obj); ok && p != nil {
+					granted = p.Clone()
+				}
+				return O("permissions", granted, "scope", "turn"), nil
+			}
+			return O("permissions", O()), nil
+		}
 		if elicitation {
 			action := "decline"
 			switch decision {

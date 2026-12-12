@@ -32,6 +32,8 @@ export interface ChatMessage {
   kb?: boolean;
   /** 用户点了「停止生成」：content 为中止前已生成的部分（可为空），界面追加灰色提示 */
   stopped?: boolean;
+  /** 上一轮未完成（如应用重启），仅界面轻提示，不落盘 */
+  interrupted?: boolean;
   /**
    * background：agent 自发的一轮（后台子代理完成后主代理的跟进），不是对某条用户消息的回复；
    * compaction：Nomi 对话的上下文压缩，content 是较早对话的摘要（services/compaction.ts）

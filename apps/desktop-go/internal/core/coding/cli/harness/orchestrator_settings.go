@@ -206,6 +206,15 @@ func (o *Orchestrator) usesGrokAcp() bool {
 	return v
 }
 
+func (o *Orchestrator) usesDshAcpLocked() bool { return o.d.DshAcp && !o.live.dshAcpUnavailable }
+
+func (o *Orchestrator) usesDshAcp() bool {
+	o.mu.Lock()
+	v := o.usesDshAcpLocked()
+	o.mu.Unlock()
+	return v
+}
+
 func (o *Orchestrator) rememberSettingsLocked(tab *util.Obj) {
 	b := str(tab, "backend")
 	if b == "nomi" {

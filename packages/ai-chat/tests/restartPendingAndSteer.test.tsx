@@ -192,7 +192,8 @@ describe('已经交给这一轮的插入：补进历史 / 可重试 / 不重复'
     ]);
     const shown = withInterruptedReply(next);
     expect(shown.at(-1)!.id).toBe(`${INTERRUPTED_REPLY_PREFIX}u1`);
-    expect(shown.at(-1)!.error).toBeTruthy();
+    expect(shown.at(-1)!.interrupted).toBe(true);
+    expect(shown.at(-1)!.error).toBeUndefined();
   });
 
   it('buildProviderMessages：轨迹里的 interject 与补上的用户消息只发一次', () => {

@@ -76,6 +76,9 @@ type Registry struct {
 	bridgesLookup          func(string, string) *cr.CapabilityBridges
 	beforeTurnCapture      func(convID, turnID, cwd string)
 	liveModes              map[string][]string
+	lastActive             map[string]time.Time
+	nowFn                  func() time.Time
+	stopReclaim            chan struct{}
 }
 
 func New(s *convstore.Store, notify func(string)) *Registry {
@@ -91,6 +94,7 @@ func New(s *convstore.Store, notify func(string)) *Registry {
 		releases:     map[string]func(string){},
 		releasing:    map[string]chan struct{}{},
 		loading:      map[string]chan struct{}{},
+		lastActive:   map[string]time.Time{},
 	}
 }
 
@@ -155,12 +159,30 @@ func (r *Registry) target(id, name string) (cr.Target, error) {
 	}
 	return t, nil
 }
+func (r *Registry) nowTime() time.Time {
+	if r.nowFn != nil {
+		return r.nowFn()
+	}
+	return time.Now()
+}
+
+func (r *Registry) touchActive(id string) {
+	r.mu.Lock()
+	if r.lastActive == nil {
+		r.lastActive = map[string]time.Time{}
+	}
+	r.lastActive[id] = r.nowTime()
+	r.mu.Unlock()
+}
+
 func (r *Registry) changed(id string) {
+	r.touchActive(id)
 	if r.notify != nil {
 		r.notify(id)
 	}
 }
 func (r *Registry) streamChanged(id string) {
+	r.touchActive(id)
 	r.mu.Lock()
 	fn := r.streamNotify
 	r.mu.Unlock()
@@ -183,6 +205,10 @@ func (r *Registry) get(id string) (*actor, error) {
 			return nil, ErrUnavailable
 		}
 		if a := r.actors[id]; a != nil {
+			if r.lastActive == nil {
+				r.lastActive = map[string]time.Time{}
+			}
+			r.lastActive[id] = r.nowTime()
 			r.mu.Unlock()
 			return a, nil
 		}
@@ -285,6 +311,10 @@ func (r *Registry) get(id string) (*actor, error) {
 		ctx, cancel := context.WithCancel(context.Background())
 		a := &actor{session: c, lease: l, ctx: ctx, cancel: cancel}
 		r.actors[id] = a
+		if r.lastActive == nil {
+			r.lastActive = map[string]time.Time{}
+		}
+		r.lastActive[id] = r.nowTime()
 		if hasDefaultCfg {
 			if r.configs == nil {
 				r.configs = map[string]map[string]RuntimeConfig{}
@@ -659,7 +689,14 @@ func (r *Registry) Select(id, name string) error {
 		r.cancelTitleLookup(id)
 		r.mu.Lock()
 		delete(r.liveModes, id)
+		var prevRel func(string)
+		if currentBackend != "" && currentBackend != name {
+			prevRel = r.releases[currentBackend]
+		}
 		r.mu.Unlock()
+		if prevRel != nil {
+			prevRel(id)
+		}
 	}
 	r.changed(id)
 	return err

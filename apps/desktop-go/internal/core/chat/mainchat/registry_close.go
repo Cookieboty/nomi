@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 )
 
@@ -56,6 +57,7 @@ func (r *Registry) Release(id string) error {
 		delete(r.autoTitles, id)
 		delete(r.titleGens, id)
 		delete(r.liveModes, id)
+		delete(r.lastActive, id)
 		lookupEntry, hasLookup := r.titleLookups[id]
 		if hasLookup {
 			delete(r.titleLookups, id)
@@ -82,6 +84,89 @@ func (r *Registry) Release(id string) error {
 		r.mu.Unlock()
 		return nil
 	}
+}
+
+func isActorIdle(st cr.SessionState) bool {
+	switch st.Phase {
+	case cr.PhaseIdle, cr.PhaseCompleted, cr.PhaseFailed, cr.PhaseCanceled:
+	default:
+		return false
+	}
+	if st.Queued > 0 || len(st.Approvals) > 0 {
+		return false
+	}
+	w := st.Work
+	return !w.Running && w.Queued == 0 && w.PendingApprovals == 0 && w.Background == 0 && w.Subagents == 0
+}
+
+// ReclaimIdle 回收超过 maxIdle 未活跃且当前完全空闲的主会话 actor 与其绑定的 CLI 常驻子进程。
+func (r *Registry) ReclaimIdle(maxIdle time.Duration) []string {
+	if r == nil || maxIdle <= 0 {
+		return nil
+	}
+	now := r.nowTime()
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return nil
+	}
+	type cand struct {
+		id    string
+		actor *actor
+	}
+	var cands []cand
+	for id, a := range r.actors {
+		if a == nil {
+			continue
+		}
+		last := r.lastActive[id]
+		if !last.IsZero() && now.Sub(last) < maxIdle {
+			continue
+		}
+		cands = append(cands, cand{id: id, actor: a})
+	}
+	r.mu.Unlock()
+
+	var released []string
+	for _, c := range cands {
+		st := c.actor.session.State()
+		if !isActorIdle(st) {
+			r.touchActive(c.id)
+			continue
+		}
+		if err := r.Release(c.id); err == nil {
+			released = append(released, c.id)
+		}
+	}
+	return released
+}
+
+// StartIdleReclaim 启动周期性的空闲主会话回收协程（幂等，Registry.Close 时停止）。
+func (r *Registry) StartIdleReclaim(interval, maxIdle time.Duration) {
+	if r == nil || interval <= 0 || maxIdle <= 0 {
+		return
+	}
+	r.mu.Lock()
+	if r.closed || r.stopReclaim != nil {
+		r.mu.Unlock()
+		return
+	}
+	stop := make(chan struct{})
+	r.stopReclaim = stop
+	r.mu.Unlock()
+
+	go func() {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				r.ReclaimIdle(maxIdle)
+			}
+		}
+	}()
 }
 func (r *Registry) Delete(id string) error {
 	a, err := r.get(id)
@@ -116,6 +201,8 @@ func (r *Registry) Close() {
 		return
 	}
 	r.closed = true
+	stopReclaim := r.stopReclaim
+	r.stopReclaim = nil
 	ids := make([]string, 0, len(r.actors)+len(r.releasing))
 	seenIDs := make(map[string]struct{}, len(r.actors)+len(r.releasing))
 	for id := range r.actors {
@@ -144,6 +231,9 @@ func (r *Registry) Close() {
 		delete(r.titleLookups, id)
 	}
 	r.mu.Unlock()
+	if stopReclaim != nil {
+		close(stopReclaim)
+	}
 	for _, cancel := range pendingCancels {
 		cancel()
 	}

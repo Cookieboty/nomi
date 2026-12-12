@@ -46,10 +46,12 @@ type Deps struct {
 
 	// 内存守护（governor.go）。Pressure：系统内存压力；Freeze / Thaw：冻结 / 恢复标签的进程树（编排器，要进 GIL，
 	// 由 wiring 包好）；ReclaimIdle：立刻回收空闲标签的进程（会话留着）
-	Pressure    func() agents.MemPressure
-	Freeze      func(tabID string, pids []int, by string) bool
-	Thaw        func(tabID string) bool
-	ReclaimIdle func() []string
+	Pressure            func() agents.MemPressure
+	Freeze              func(tabID string, pids []int, by string) bool
+	Thaw                func(tabID string) bool
+	ReclaimIdle         func() []string
+	AbortTab            func(tabID string) bool
+	TabMemoryLimitBytes func() float64
 	// Foreground：用户正看着的标签（窗口在前台时的当前标签；没有返回 ""）。内存守护挑冻结对象时跳过它
 	Foreground func() string
 	// SystemCPU：整机 CPU 的累计计数（agents.SystemCPU）；「全速」档按它放行。nil = 不看 CPU

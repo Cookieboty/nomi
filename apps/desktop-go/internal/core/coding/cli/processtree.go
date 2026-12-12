@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -88,7 +89,22 @@ func KillProcessTree(child TreeChild) {
 		safe(func() { runTaskkill([]string{"/pid", strconv.Itoa(pid), "/T", "/F"}) })
 		return
 	}
+	self := os.Getpid()
+	seen := map[int]bool{}
+	var targets []int
+	add := func(p int) {
+		if p > 1 && p != self && !seen[p] {
+			seen[p] = true
+			targets = append(targets, p)
+		}
+	}
 	for _, p := range ListDescendants(pid, 8) {
+		add(p)
+	}
+	for _, p := range nodeproc.JobProcessIDs(pid) {
+		add(p)
+	}
+	for _, p := range targets {
 		_ = killPid(p, "SIGKILL")
 	}
 	safe(func() { child.Kill("SIGKILL") })

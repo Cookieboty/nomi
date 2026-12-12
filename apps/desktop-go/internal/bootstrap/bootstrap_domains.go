@@ -395,6 +395,7 @@ func (a *bootstrapApp) initDomains() {
 		}})
 	a.chatHandlers.Register(a.router)
 	a.bundle.ConversationRuntime.Register("api", a.chatHandlers.ManagedAgentTarget)
+	a.bundle.ConversationRuntime.StartIdleReclaim(2*time.Minute, 10*time.Minute)
 	a.addCleanup("mainchat", a.bundle.ConversationRuntime.Close)
 	computerChats = a.chatHandlers
 	shellhandlers.BeforeConversationArchive = func(id string) error {

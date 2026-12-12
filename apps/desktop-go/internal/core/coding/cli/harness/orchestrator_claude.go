@@ -568,7 +568,7 @@ func (o *Orchestrator) ensureClaudeLive(tab *util.Obj, spawnLaunch *tabLaunch) *
 
 	argv := []string{
 		"-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose",
-		"--include-partial-messages", "--permission-prompt-tool", "stdio", "--replay-user-messages",
+		"--include-partial-messages", "--forward-subagent-text", "--permission-prompt-tool", "stdio", "--replay-user-messages",
 	}
 	argv = append(argv, cli.PermissionLaunchFor("claude", launchMode, nil).Args...)
 	argv = append(argv, cli.OverrideArgs("claude", ov.model, ptrAny(ov.effort))...)

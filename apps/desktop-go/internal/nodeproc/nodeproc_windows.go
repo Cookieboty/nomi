@@ -186,8 +186,16 @@ func lookupWinBox(pid int) *procbox.Box {
 	return box
 }
 
+// JobProcessIDs 返回以 rootPid 启动的进程沙箱内所有仍在运行的 PID（包含孙进程）。
+func JobProcessIDs(rootPid int) []int {
+	if box := lookupWinBox(rootPid); box != nil {
+		return box.ProcessIDs()
+	}
+	return nil
+}
+
 func startChildCmd(build func() (*exec.Cmd, error)) (*exec.Cmd, *procbox.Box, error) {
-	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI})
+	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
 	cmd, err := box.StartFactory(build)
 	if err != nil {
 		_ = box.Close()
@@ -198,7 +206,7 @@ func startChildCmd(build func() (*exec.Cmd, error)) (*exec.Cmd, *procbox.Box, er
 }
 
 func startSyncCmd(cmd *exec.Cmd) (*procbox.Box, error) {
-	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI})
+	box := procbox.New(procbox.Config{Profile: procbox.ProfileCLI, JobMemoryBytes: procbox.DefaultCLIMemoryBytes()})
 	if err := box.Start(cmd); err != nil {
 		_ = box.Close()
 		return nil, err

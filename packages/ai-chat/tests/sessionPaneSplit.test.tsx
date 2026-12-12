@@ -1295,7 +1295,7 @@ describe('并排会话：非焦点面板输入栏模型与运行时隔离', () =
     });
   });
 
-  it('非焦点面板保留重启中断错误卡、换底座提示及正常输入占位文案', async () => {
+  it('非焦点面板保留重启轻提示、换底座提示及正常输入占位文案', async () => {
     installManagedSplitApi();
     ipc.MESSAGES.a1 = [
       { id: 'u-interrupted', role: 'user', content: '解释一下船长', timestamp: 100 },
@@ -1308,10 +1308,10 @@ describe('并排会话：非焦点面板输入栏模型与运行时隔离', () =
     );
 
     await waitFor(() => {
-      // 保留「这一轮没有完成」错误卡及「重试」按钮
-      const errorCard = screen.getByTestId('conv-error-card');
-      expect(errorCard.textContent).toContain('这一轮还没回复完');
-      expect(screen.getByTestId('conv-error-retry')).toBeTruthy();
+      // 保留浅色重启提示文案，不渲染红色错误卡
+      const note = screen.getByTestId('interrupted-note');
+      expect(note.textContent).toContain('上一轮回复未完成');
+      expect(screen.queryByTestId('conv-error-card')).toBeNull();
       // 保留托管底座切换提示条（Antigravity · gemini-4-neon）
       const tip = screen.getByTestId('conv-model-switch-tip');
       expect(tip.getAttribute('data-switch-kind')).toBe('runtime');

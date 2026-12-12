@@ -27,7 +27,7 @@ export const manifest: CliManifest = {
     images: 'native',
     permissionModes: MINIMAX_MODES.map((mode) => ({ mode, modeId: minimaxModeId(mode) })),
     subagents: false,
-    slashCommands: false,
+    slashCommands: true,
     resume: true,
     history: false,
     fork: false,

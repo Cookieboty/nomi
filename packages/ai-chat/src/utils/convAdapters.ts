@@ -66,6 +66,7 @@ function buildChat(m: ChatMessage): ConvMessage | null {
     ...(m.trace?.length ? { trace: m.trace } : {}),
     ...(m.error ? { error: m.error } : {}),
     ...(m.stopped ? { stopped: true } : {}),
+    ...(m.interrupted ? { interrupted: true } : {}),
     ...(m.origin ? { origin: m.origin } : {}),
     ...(m.durationMs !== undefined ? { durationMs: m.durationMs } : {}),
     ...(m.usage ? { usage: m.usage } : {}),
@@ -99,6 +100,7 @@ const isStreamingAssistant = (m: ChatMessage): boolean =>
   m.origin !== 'compaction' &&
   !m.error &&
   !m.stopped &&
+  !m.interrupted &&
   m.durationMs === undefined;
 
 const isPendingCompaction = (m: ChatMessage): boolean =>
@@ -216,6 +218,7 @@ export function nomiConvMessages(settled: readonly ChatMessage[]): ConvMessage[]
       m.origin !== 'compaction' &&
       !m.error &&
       !m.stopped &&
+      !m.interrupted &&
       !m.content?.trim() &&
       !m.trace?.length
     )

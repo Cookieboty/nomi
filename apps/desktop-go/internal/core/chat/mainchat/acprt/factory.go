@@ -262,11 +262,26 @@ func (f *Factory) runtime(id string) (*Runtime, error) {
 	}
 	r := f.instances[id][key]
 	isCached := r != nil
+	var stale []*Runtime
 	if r == nil {
+		for k, old := range f.instances[id] {
+			if k != key {
+				if old != nil {
+					stale = append(stale, old)
+				}
+				delete(f.instances[id], k)
+			}
+		}
 		r = &Runtime{config: cfg, identity: identity, env: env}
 		f.instances[id][key] = r
 	}
 	f.mu.Unlock()
+	for _, old := range stale {
+		old.close()
+		if old.config.OnRelease != nil {
+			old.config.OnRelease()
+		}
+	}
 	if isCached {
 		if inplace {
 			r.setModelAndEffort(cfg.Model, cfg.Effort)

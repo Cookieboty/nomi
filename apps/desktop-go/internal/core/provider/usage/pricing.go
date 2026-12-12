@@ -9,7 +9,7 @@ import (
 
 // 计价
 
-const PricingTableDate = "2026-11-17"
+const PricingTableDate = "2026-12-12"
 
 // nan 表示 undefined 参数
 var und = math.NaN()
@@ -51,11 +51,19 @@ var BuiltinPrices = []PriceEntry{
 	pe("claude-sonnet-4", 3, 15, 0.3, 3.75),
 	pe("claude-haiku-4-5", 1, 5, 0.1, 1.25),
 	pe("claude-3-5-haiku", 0.8, 4, 0.08, 1),
+	pe("gpt-6-3-astra", 8, 40, 0.4, 10, tier(272_000, 16, 60, 0.8, 20)),
+	pe("gpt-6-2-astra", 8, 40, 0.4, 10, tier(272_000, 16, 60, 0.8, 20)),
+	pe("gpt-6-2-sol", 2, 10, 0.1, 2.5, tier(272_000, 4, 15, 0.2, 5)),
 	pe("gpt-6-astra", 10, 50, 1, 12.5, tier(272_000, 20, 75, 2, 25)),
 	pe("gpt-6-1-sol", 2, 10, 0.1, 2.5, tier(272_000, 4, 15, 0.2, 5)),
 	pe("gpt-6-sol", 2, 10, 0.2, 2.5, tier(272_000, 4, 15, 0.4, 5)),
+	pe("gpt-6-1-terra", 1, 5, 0.05, 1.25, tier(272_000, 2, 7.5, 0.1, 2.5)),
+	pe("gpt-6-astra-healthcare", 10, 50, 1, und, tier(272_000, 20, 75, 2, und)),
+	pe("gpt-6-2-astra-healthcare", 8, 40, 0.4, 10, tier(272_000, 16, 60, 0.8, 20)),
+	pe("gpt-6-2-sol-healthcare", 2, 10, 0.1, 2.5, tier(272_000, 4, 15, 0.2, 5)),
+	pe("gpt-6-1-sol-healthcare", 2, 10, 0.1, und, tier(272_000, 4, 15, 0.2, und)),
 	pe("gpt-6-luna", 0.1, 0.5, 0.01, 0.125, tier(272_000, 0.2, 0.75, 0.02, 0.25)),
-	pe("gpt-5-6-sol", 4, 20, 0.4, 5, tier(272_000, 8, 30, 0.8, 10)),
+	pe("gpt-5-6-sol", 5, 30, 0.5, 6.25, tier(272_000, 10, 45, 1, 12.5)),
 	pe("gpt-5-6-terra", 2, 12, 0.2, 2.5, tier(272_000, 4, 18, 0.4, 5)),
 	pe("gpt-5-6-luna", 0.2, 1.2, 0.02, 0.25, tier(272_000, 0.4, 1.8, 0.04, 0.5)),
 	pe("gpt-5-5", 5, 30, 0.5, und, tier(272_000, 10, 45, 1, und)),
@@ -81,7 +89,7 @@ var BuiltinPrices = []PriceEntry{
 	pe("gemini-3-1-pro-preview", 2, 12, 0.2, und, tier(200_000, 4, 18, 0.4, und)),
 	pe("gemini-3-1-flash-lite", 0.25, 1.5, 0.025, und),
 	pe("gemini-3-flash-preview", 0.5, 3, 0.05, und),
-	pe("gemini-2-5-pro", 1.25, 10, 0.125, und, tier(200_000, 2.5, 15, 0.25, und)),
+	pe("gemini-2-5-pro", 0.75, 3.75, 0.075, und),
 	pe("gemini-2-5-flash-lite", 0.1, 0.4, 0.01, und),
 	pe("gemini-2-5-flash", 0.3, 2.5, 0.03, und),
 	pe("qwen-flash", 0.05, 0.4, 0.01, 0.0625),                         // alibaba
@@ -101,8 +109,10 @@ var BuiltinPrices = []PriceEntry{
 	pe("qwen3-6-plus", 0.5, 3, 0.05, 0.625),                           // alibaba
 	pe("qwen3-7-flash", 0.03, 0.13, 0.006, 0.0375),                    // alibaba
 	pe("qwen3-7-max", 2.5, 7.5, 0.5, 3.125),                           // alibaba
-	pe("qwen3-7-plus", 0.4, 1.6, 0.08, 0.5),                           // alibaba
-	pe("qwen3-8-flash", 0.15, 0.47, 0.016, 0.2),                       // alibaba
+	pe("qwen3-7-plus", 0.276, 1.101, 0.056, 0.344, tier(256_000, 0.826, 3.301, 0.166, 1.032)), // alibaba
+	pe("qwen3-8-flash", 0.113, 0.382, 0.014, 0.177),                  // alibaba
+	pe("qwen4-35b-a3b", 0.06, 0.36, 0.003, 0.075),                     // alibaba
+	pe("qwen4-max", 1.413, 4.24, 0.071, 1.767),                        // alibaba
 	pe("qwen3-8-max", 2, 6, 0.25, 2.5),                                // alibaba
 	pe("qwen3-8-omni-flash", 0.15, 0.47, 0.016, und),                  // alibaba
 	pe("qwen3-coder-flash", 0.3, 1.5, 0.06, 0.375),                    // alibaba
@@ -114,6 +124,7 @@ var BuiltinPrices = []PriceEntry{
 	pe("claude-haiku-5-5", 0.1, 0.5, 0.01, 0.125),                     // anthropic
 	pe("claude-opus-4-5-20251101", 5, 25, 0.5, 6.25),                  // anthropic
 	pe("deepseek-flash", 0.15, 0.6, 0.003, und),                       // deepseek
+	pe("deepseek-v4-flash", 0.15, 0.6, 0.003, und),                    // deepseek
 	pe("deepseek-v4-pro", 0.66, 1.98, 0.022, und),                     // deepseek
 	pe("deep-research-max-preview-04-2026", 2, 12, 0.2, und),          // google
 	pe("deep-research-preview-04-2026", 2, 12, 0.2, und),              // google
@@ -129,15 +140,17 @@ var BuiltinPrices = []PriceEntry{
 	pe("gemini-3-7-flash", 0.75, 3.75, 0.075, und),                    // google
 	pe("gemini-3-8-flash", 0.75, 3.75, 0.075, und),                    // google
 	pe("gemini-3-pro-image", 2, 12, und, und),                         // google
-	pe("gemini-4-argon", 2, 10, 0.1, und),                             // google
-	pe("gemini-4-carbon", 2, 10, 0.1, und),                            // google
+	pe("gemini-4-argon", 4, 20, 0.2, und),                             // google
+	pe("gemini-4-carbon", 4, 20, 0.2, und),                            // google
 	pe("gemini-4-hydrogen", 1.5, 7.5, 0.075, und),                     // google
+	pe("gemini-4-neon", 3, 15, 0.15, und),                             // google
 	pe("gemini-flash-latest", 0.75, 3.75, 0.075, und),                 // google
 	pe("gemini-flash-lite-latest", 0.3, 2.5, 0.03, und),               // google
 	pe("gemini-omni-flash-preview", 1.5, 17.5, und, und),              // google
 	pe("gemini-pro-latest", 2, 12, 0.2, und),                          // google
 	pe("minimax-m3", 0.3, 1.2, 0.06, und),                             // minimax
 	pe("minimax-m3-1-flash", 0.15, 0.6, 0.015, und),                   // minimax
+	pe("minimax-m4", 0.8, 3.1, 0.05, und),                             // minimax
 	pe("codestral-2508", 0.3, 0.9, 0.03, und),                         // mistral
 	pe("codestral-latest", 0.3, 0.9, 0.03, und),                       // mistral
 	pe("deepseek-v4-1-flash-1017", 0.3, 1.2, 0.007, und),              // mistral
@@ -155,26 +168,27 @@ var BuiltinPrices = []PriceEntry{
 	pe("mistral-medium-latest", 1.5, 7.5, 0.15, und),                  // mistral
 	pe("mistral-small-2603", 0.15, 0.6, 0.015, und),                   // mistral
 	pe("mistral-small-latest", 0.15, 0.6, 0.015, und),                 // mistral
-	pe("voxtral-small-2507", 0.1, 0.4, und, und),                      // mistral
-	pe("voxtral-small-latest", 0.1, 0.4, und, und),                    // mistral
+	pe("voxtral-small-2507", 0.1, 0.3, und, und),                      // mistral
+	pe("voxtral-small-latest", 0.1, 0.3, und, und),                    // mistral
 	pe("zai-glm-5-3", 1.4, 4.4, 0.14, und),                            // mistral
 	pe("zai-glm-5-3-flash", 0.15, 0.5, 0.03, und),                     // mistral
+	pe("zai-glm-5-4", 1.4, 4.4, 0.14, und),                            // mistral
 	pe("kimi-k2-6", 0.95, 4, 0.16, und),                               // moonshotai
 	pe("kimi-k2-7-code", 0.95, 4, 0.19, und),                          // moonshotai
 	pe("kimi-k2-7-code-highspeed", 1.9, 8, 0.38, und),                 // moonshotai
 	pe("kimi-k3", 3, 15, 0.3, 3),                                      // moonshotai
 	pe("kimi-k3-1-pro", 2, 10, 0.2, 2),                                // moonshotai
 	pe("kimi-k3-1-pro-highspeed", 4, 20, 0.2, 4),                      // moonshotai
+	pe("kimi-k3-1-pro-prime", 4, 20, 0.2, und),                        // moonshotai
 	pe("gpt-4o-2024-08-06", 2.5, 10, 1.25, und),                       // openai
 	pe("gpt-4o-2024-11-20", 2.5, 10, 1.25, und),                       // openai
 	pe("gpt-5-2-pro", 21, 168, und, und),                              // openai
 	pe("gpt-5-3-codex-spark", 1.75, 14, 0.175, und),                   // openai
 	pe("gpt-5-4-pro", 30, 180, und, und),                              // openai
 	pe("gpt-5-5-pro", 30, 180, und, und),                              // openai
-	pe("gpt-5-6", 4, 20, 0.4, 5),                                      // openai
+	pe("gpt-5-6", 5, 30, 0.5, 6.25, tier(272_000, 10, 45, 1, 12.5)),   // openai
 	pe("gpt-5-pro", 15, 120, und, und),                                // openai
-	pe("gpt-6-1-terra", 1, 5, 0.05, 1.25),                             // openai
-	pe("gpt-daybreak-blue-latest", 4, 20, 0.4, 5),                     // openai
+	pe("gpt-daybreak-blue-latest", 5, 30, 0.5, 6.25, tier(272_000, 10, 45, 1, 12.5)), // openai
 	pe("gpt-daybreak-red-latest", 12.5, 75, 1.25, 15.625),             // openai
 	pe("o3-pro", 20, 80, und, und),                                    // openai
 	pe("deepseek-v4-1-flash", 0.14, 0.42, 0.0042, und),                // openrouter
@@ -199,6 +213,8 @@ var BuiltinPrices = []PriceEntry{
 	pe("glm-5-3", 1.19516, 4.18306, 0.29879, 0),                       // zhipuai
 	pe("glm-5-3-flash", 0.11952, 0.41831, 0.03436, 0),                 // zhipuai
 	pe("glm-5-3-flashx", 0.29879, 1.04577, 0.08516, 0),                // zhipuai
+	pe("glm-5-3-flashx-legal", 0.29943, 1.04801, 0.08534, 0),          // zhipuai
+	pe("glm-5-4", 1.19516, 4.18306, 0.29879, 0),                       // zhipuai
 	pe("glm-5v-turbo", 0.74698, 3.28669, 0.17927, 0),                  // zhipuai
 }
 

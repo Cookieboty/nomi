@@ -72,6 +72,7 @@ type Deps struct {
 	ClaudeInterruptGraceMs    *float64
 	PrewarmClaude             bool
 	GrokAcp                   bool
+	DshAcp                    bool
 	CodexAppServer            bool
 	Complete                  CompleteFn
 	// ClaudeConfigDir observes the actual configuration root reported by an official CLI launch.
@@ -220,6 +221,8 @@ type Orchestrator struct {
 
 	tabs     *util.Obj // id → HarnessTabMeta（Map 插入序）
 	messages map[string][]*util.Obj
+	// lastReplyCache：缓存每个标签最后一条助手回复（随消息落盘和 tab 关闭失效），避免看板刷新反复重读磁盘触发 LRU 抖动
+	lastReplyCache map[string]cachedLastReply
 	// msgLRU：messages 里各标签最近一次被读的先后（最近的在末尾）；msgEvictArmed：已排了一次回收
 	msgLRU          []string
 	msgEvictArmed   bool
@@ -380,7 +383,7 @@ func nowMs() float64 { return float64(time.Now().UnixMilli()) }
 // New = new HarnessOrchestrator(d)。
 func New(d Deps) *Orchestrator {
 	o := &Orchestrator{
-		d: d, tabs: util.NewObj(), messages: map[string][]*util.Obj{}, children: newOrdMap[clisdk.ChildLike](),
+		d: d, tabs: util.NewObj(), messages: map[string][]*util.Obj{}, lastReplyCache: map[string]cachedLastReply{}, children: newOrdMap[clisdk.ChildLike](),
 		progress: map[string][2]string{}, partial: map[string]*partialTurn{}, turnExits: map[string]bool{},
 		stopRequested: map[string]bool{}, delegatedUnsent: map[string]bool{}, autoTitlePending: map[string]struct{}{}, stopBeforeStart: map[string]bool{},
 		sendAborts: map[string]*util.AbortController{}, takeoverInFlight: map[string]*util.Future[struct{}]{},
@@ -1147,6 +1150,7 @@ func msgsAny(list []*util.Obj) []any {
 }
 
 func (o *Orchestrator) persistMessagesLocked(id string) {
+	delete(o.lastReplyCache, id)
 	if o.msgSaveGen == nil {
 		o.msgSaveGen = map[string]uint64{}
 	}

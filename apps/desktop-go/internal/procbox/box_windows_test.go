@@ -333,6 +333,21 @@ func TestJobObjectKillsGrandchildTree(t *testing.T) {
 		t.Fatalf("parent (%d) or grandchild (%d) not alive before Terminate", cmd.Process.Pid, gpid)
 	}
 
+	pids := box.ProcessIDs()
+	hasParent, hasGrandchild := false, false
+	for _, p := range pids {
+		if p == cmd.Process.Pid {
+			hasParent = true
+		}
+		if p == gpid {
+			hasGrandchild = true
+		}
+	}
+	if !hasParent || !hasGrandchild {
+		_ = box.Terminate()
+		t.Fatalf("box.ProcessIDs() = %v, want parent %d and grandchild %d", pids, cmd.Process.Pid, gpid)
+	}
+
 	if err := box.Terminate(); err != nil {
 		t.Fatalf("box.Terminate: %v", err)
 	}

@@ -17,6 +17,9 @@ import (
 )
 
 func (m *mobilecpSessionSource) runtimeChanged(id string) {
+	if m.isActive != nil && !m.isActive() {
+		return
+	}
 	sid := mobilecpConvPrefix + id
 	m.mu.Lock()
 	if m.pendingFlush == nil {
@@ -233,6 +236,13 @@ func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt
 		msg.ID = mid
 		fresh = append(fresh, msg)
 	}
+	if len(seen) > 2000 {
+		trimmed := make(map[string]bool, len(raw))
+		for i, r := range raw {
+			trimmed[convMessageID(cid, r, i)] = true
+		}
+		m.seen[sid] = trimmed
+	}
 	m.mu.Unlock()
 	for _, msg := range fresh {
 		m.emit(sid, mobilecp.SourceEvent{Type: mobilecp.EventMessage, Message: msg})
@@ -247,6 +257,9 @@ func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt
 //
 // 这里只读事件带进来的值，推给门面是内存操作。
 func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
+	if m.isActive != nil && !m.isActive() {
+		return
+	}
 	switch name {
 	case "event":
 		ev, _ := v.(*util.Obj)
@@ -445,6 +458,7 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 			return
 		}
 		items, _ := obj.Get("tabs").([]any)
+		liveTabSIDs := make(map[string]bool, len(items))
 		for _, x := range items {
 			tab, _ := x.(*util.Obj)
 			if tab == nil {
@@ -454,6 +468,7 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 			if !mobilecpTabIDOK(tid) {
 				continue
 			}
+			liveTabSIDs[mobilecpTabPrefix+tid] = true
 			backend := util.Str(tab.Get("backend"))
 			if backend == "" || backend == "nomi" {
 				continue
@@ -492,6 +507,18 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 				PendingApprovals: pending, UpdatedAt: int64(updatedAt),
 				LastMessage: lastText, LastMessageRole: lastRole})
 		}
+		m.mu.Lock()
+		for sid := range m.tabPartial {
+			if !liveTabSIDs[sid] {
+				delete(m.tabPartial, sid)
+			}
+		}
+		for sid := range m.tabLiveTraces {
+			if !liveTabSIDs[sid] {
+				delete(m.tabLiveTraces, sid)
+			}
+		}
+		m.mu.Unlock()
 	case "tab-finished":
 		fin, ok := v.(harness.TabFinished)
 		if !ok || !mobilecpTabIDOK(fin.TabID) {
@@ -554,6 +581,16 @@ func (m *mobilecpSessionSource) emitSummary(sid string, sum mobilecp.SessionSumm
 	m.mu.Lock()
 	if m.states == nil {
 		m.states = map[string]string{}
+	}
+	if len(m.states) >= 256 {
+		if _, exists := m.states[sid]; !exists {
+			for k := range m.states {
+				delete(m.states, k)
+				if len(m.states) < 256 {
+					break
+				}
+			}
+		}
 	}
 	prev, ok := m.states[sid]
 	m.states[sid] = key
@@ -641,6 +678,16 @@ func (m *mobilecpSessionSource) updateConvLastMessageCache(cid string, updatedAt
 	m.mu.Lock()
 	if m.lastMessages == nil {
 		m.lastMessages = map[string]cachedLastMessage{}
+	}
+	if len(m.lastMessages) >= 128 {
+		if _, exists := m.lastMessages[cid]; !exists {
+			for k := range m.lastMessages {
+				delete(m.lastMessages, k)
+				if len(m.lastMessages) < 128 {
+					break
+				}
+			}
+		}
 	}
 	m.lastMessages[cid] = cachedLastMessage{
 		updatedAt: updatedAt,

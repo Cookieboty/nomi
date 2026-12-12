@@ -12,6 +12,7 @@ import { saveManagedDefaultRuntime } from '../services/chatPrefs';
 import type { ConversationStore } from '../services/conversationStore';
 
 export const IDLE_PHASES = new Set(['idle', 'completed', 'canceled', 'failed-pre-submit']);
+const MAX_MANAGED_VIEW_CACHE = 64;
 
 const managedViewCacheByTransport = new WeakMap<object, Map<string, ManagedRuntimeView>>();
 
@@ -24,6 +25,22 @@ export function getManagedViewCache(): Map<string, ManagedRuntimeView> | null {
     managedViewCacheByTransport.set(fn, map);
   }
   return map;
+}
+
+export function setManagedViewCache(conversationId: string, view: ManagedRuntimeView | null): void {
+  const cache = getManagedViewCache();
+  if (!cache || !conversationId) return;
+  if (!view) {
+    cache.delete(conversationId);
+    return;
+  }
+  cache.delete(conversationId);
+  cache.set(conversationId, view);
+  while (cache.size > MAX_MANAGED_VIEW_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
 }
 
 export function readCachedView(
@@ -43,6 +60,8 @@ export function readCachedView(
     cache?.delete(conversationId);
     return null;
   }
+  cache?.delete(conversationId);
+  cache?.set(conversationId, cached);
   return cached;
 }
 
@@ -173,7 +192,7 @@ export function applyRuntimeState(
     error: undefined,
   };
   if (conversationId) {
-    getManagedViewCache()?.set(conversationId, updated);
+    setManagedViewCache(conversationId, updated);
   }
   return updated;
 }
@@ -206,7 +225,7 @@ export function mergeRunningRuntimeState(
     prev.generation === state.generation
   ) {
     const updated = projectRuntimeFields(prev, state, true);
-    getManagedViewCache()?.set(conversationId, updated);
+    setManagedViewCache(conversationId, updated);
     return updated;
   }
   return prev;

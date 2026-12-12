@@ -251,7 +251,8 @@ export function AiChatContextProvider({ children, client }: AiChatContextProvide
           !newText &&
           extra.length === 0 &&
           tail.every((m) => m.role !== 'user') &&
-          (tail.length === 0 || Boolean(lastTail?.error || lastTail?.stopped));
+          (tail.length === 0 ||
+            Boolean(lastTail?.error || lastTail?.stopped || lastTail?.interrupted));
         await resendManagedMessage(userMessageId, body, { resume: canResume });
         return;
       }

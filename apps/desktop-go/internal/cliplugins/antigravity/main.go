@@ -56,6 +56,17 @@ func OfficialLaunch(_ clisdk.LaunchContext) clisdk.AgentLaunch {
 	return clisdk.AgentLaunch{Env: util.NewObj(), Args: []string{}, Strip: []string{}}
 }
 
+// ExtraAcpArgs：Antigravity ACP 额外目录通过 --add-dir 参数传入。
+func ExtraAcpArgs(dirs []string) []string {
+	var out []string
+	for _, d := range dirs {
+		if strings.TrimSpace(d) != "" {
+			out = append(out, "--add-dir", d)
+		}
+	}
+	return out
+}
+
 func CreateMain() *clisdk.CliMainImpl {
 	return &clisdk.CliMainImpl{
 		Launch:      clisdk.LaunchCapability{Official: OfficialLaunch, ModelArgs: sh.ModelArgsFn(ModelArgs)},
@@ -63,6 +74,7 @@ func CreateMain() *clisdk.CliMainImpl {
 		Permissions: Permissions,
 		Terminal:    sh.ResumeTerminal("agy", "--conversation"),
 		Acp: &clisdk.AcpCapability{
+			ExtraArgs:          ExtraAcpArgs,
 			ClientInfo:         ClientInfo,
 			ClientCapabilities: ClientCapabilities,
 			DisableElicitation: true,

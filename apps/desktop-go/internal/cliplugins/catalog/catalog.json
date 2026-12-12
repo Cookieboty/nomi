@@ -289,12 +289,13 @@
           "npm": "@deepseek-ai/dsh"
         }
       },
-      "transport": "exec",
+      "transport": "acp",
+      "fallbackTransport": "exec",
       "ingress": "responses",
       "capabilities": {
         "officialAccount": false,
         "thirdParty": true,
-        "images": "none",
+        "images": "native",
         "permissionModes": [
           {
             "mode": "plan"
@@ -315,7 +316,7 @@
         "progressMonitor": true,
         "terminalCommand": false
       },
-      "modelSwitch": "restart",
+      "modelSwitch": "inplace",
       "clientSpec": {
         "client": "dsh"
       },
@@ -325,6 +326,7 @@
       "host": {
         "minNode": 24,
         "vendor": "deepseek",
+        "acpArgs": ["--profile", "acp"],
         "planFollowUp": true,
         "nomiCommand": true,
         "homeEnv": "DSH_HOME",
@@ -509,7 +511,7 @@
           }
         ],
         "subagents": false,
-        "slashCommands": false,
+        "slashCommands": true,
         "resume": true,
         "history": false,
         "fork": false,
@@ -565,7 +567,7 @@
           }
         ],
         "subagents": false,
-        "slashCommands": false,
+        "slashCommands": true,
         "resume": true,
         "history": false,
         "fork": false,

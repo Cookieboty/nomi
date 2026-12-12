@@ -149,17 +149,19 @@ export const TaskConversation: React.FC<{
     };
   }, [task.id, task.updatedAt, isNomi]);
 
+  const liveAttemptId = nomiLive?.attemptId ?? null;
+  const hasNomiLive = nomiLive !== null;
   const nomiMessages = useMemo(() => {
     if (!isNomi) return [];
     const list = nomiTaskMessages(
       task.goal,
       traceView ?? { attemptId: null, lines: [] },
-      nomiLive?.attemptId,
+      liveAttemptId,
     );
     // 尚未运行任何尝试前只留目标与空提示
-    if (!traceView?.attempts?.length && !nomiLive && !attempts.length) return [];
+    if (!traceView?.attempts?.length && !hasNomiLive && !attempts.length) return [];
     return list;
-  }, [isNomi, task.goal, traceView, nomiLive, attempts.length]);
+  }, [isNomi, task.goal, traceView, liveAttemptId, hasNomiLive, attempts.length]);
 
   const convLive = useMemo<ConvLive | null>(
     () =>

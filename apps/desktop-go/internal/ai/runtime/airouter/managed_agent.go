@@ -631,6 +631,7 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 				err = prepErr
 			}
 		}
+		closeThinking()
 		if err != nil {
 			e := event(cr.EventFailed)
 			e.Detail = err.Error()
@@ -649,7 +650,6 @@ func (m *managedAgent) Start(ctx context.Context, r cr.RuntimeRequest, accept fu
 			_ = accept(e)
 			return
 		}
-		closeThinking()
 		if ack() {
 			if fullText.Len() > 0 {
 				te := event(cr.EventText)

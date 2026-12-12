@@ -215,7 +215,8 @@ func modelTierRank(family, bare string) int {
 		case strings.Contains(bare, "deep-research-max"):
 			return tierUltra
 		case strings.Contains(bare, "pro") || strings.Contains(bare, "argon") ||
-			strings.Contains(bare, "carbon") || strings.Contains(bare, "deep-research"):
+			strings.Contains(bare, "carbon") || strings.Contains(bare, "neon") ||
+			strings.Contains(bare, "deep-research"):
 			return tierFlagship
 		case strings.Contains(bare, "flash-lite") || strings.Contains(bare, "lite") ||
 			strings.Contains(bare, "2.5-flash") || strings.Contains(bare, "2-5-flash"):
@@ -263,7 +264,7 @@ func modelTierRank(family, bare string) int {
 		switch {
 		case strings.Contains(bare, "flash"):
 			return tierLight
-		case bare == "minimax-m3":
+		case bare == "minimax-m4" || bare == "minimax-m3":
 			return tierFlagship
 		case strings.HasPrefix(bare, "minimax-m"):
 			return tierSubFlagship
@@ -274,7 +275,9 @@ func modelTierRank(family, bare string) int {
 			return tierUltra
 		case strings.Contains(bare, "flash") || strings.Contains(bare, "air"):
 			return tierLight
-		case strings.HasPrefix(bare, "glm-5.3") || strings.HasPrefix(bare, "glm-5-3") ||
+		case strings.HasPrefix(bare, "glm-5.4") || strings.HasPrefix(bare, "glm-5-4") ||
+			strings.HasPrefix(bare, "zai-glm-5-4") || strings.HasPrefix(bare, "zai-glm-5.4") ||
+			strings.HasPrefix(bare, "glm-5.3") || strings.HasPrefix(bare, "glm-5-3") ||
 			strings.HasPrefix(bare, "zai-glm-5-3") || strings.HasPrefix(bare, "zai-glm-5.3") ||
 			strings.HasPrefix(bare, "glm-5.2") || strings.HasPrefix(bare, "glm-5-2") ||
 			strings.HasPrefix(bare, "zai-glm-5-2") || strings.HasPrefix(bare, "zai-glm-5.2"):

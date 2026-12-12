@@ -125,7 +125,7 @@ export const BrowserTab: React.FC<{
   // visible 交给 observeRegion 判（几何没变但被整页视图盖住时也算不可见），
   // 再叠上 hidden prop：标签切走时一定得藏，不等测量。
   useEffect(() => {
-    if (!hostAvailable) return;
+    if (!hostAvailable || hidden) return;
     const el = surface.current;
     if (!el) return;
     return observeRegion(el, (report) => {
@@ -133,7 +133,7 @@ export const BrowserTab: React.FC<{
       if (!liveUrl.current) return;
       browserWindowHost.setRegion(id, report.region, report.visible && !liveHidden.current);
     });
-  }, [hostAvailable, id]);
+  }, [hostAvailable, id, hidden]);
 
   // 标签挂上 / 卸下：把 id 记进「这一页现在开着的浏览器窗口全集」
   //

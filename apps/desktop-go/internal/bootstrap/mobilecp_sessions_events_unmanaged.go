@@ -13,6 +13,9 @@ import (
 
 // HandleUnmanagedStream：消费 airouter 非托管主对话（ai.chat.*）流式事件并节流推送给手机。
 func (m *mobilecpSessionSource) HandleUnmanagedStream(ev airouter.StreamEvent) {
+	if m.isActive != nil && !m.isActive() {
+		return
+	}
 	cid := strings.TrimSpace(ev.ConversationID)
 	if cid == "" || (m.store != nil && m.store.IsManaged(cid)) {
 		return

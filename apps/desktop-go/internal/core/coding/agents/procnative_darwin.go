@@ -31,22 +31,24 @@ static int nomi_proc_info(int pid, int *ppid, unsigned long long *rss, unsigned 
 	return 0;
 }
 
-// 命令行（KERN_PROCARGS2：argc + 可执行路径 + 若干 \0 + argv[0..argc)），参数之间用空格接起来。
-// 返回写入的字节数；读不到（别的用户的进程等）返回 -1。
-static int nomi_proc_args(int pid, char *out, int outLen) {
-	int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+static int nomi_argmax(void) {
 	static int argmax = 0;
 	if (argmax == 0) {
 		int m[2] = {CTL_KERN, KERN_ARGMAX};
 		size_t sz = sizeof(argmax);
 		if (sysctl(m, 2, &argmax, &sz, NULL, 0) != 0 || argmax <= 0) argmax = 1 << 18;
 	}
-	char *buf = malloc(argmax);
-	if (!buf) return -1;
-	size_t size = argmax;
-	if (sysctl(mib, 3, buf, &size, NULL, 0) != 0 || size < sizeof(int)) { free(buf); return -1; }
-	int argc; memcpy(&argc, buf, sizeof(int));
-	char *p = buf + sizeof(int), *end = buf + size;
+	return argmax;
+}
+
+// 命令行（KERN_PROCARGS2：argc + 可执行路径 + 若干 \0 + argv[0..argc)），参数之间用空格接起来。
+// 返回写入的字节数；读不到（别的用户的进程等）返回 -1。复用外部分配的 argBuf 避免每个 PID 重复 malloc/free。
+static int nomi_proc_args(int pid, char *argBuf, int argBufSize, char *out, int outLen) {
+	int mib[3] = {CTL_KERN, KERN_PROCARGS2, pid};
+	size_t size = (size_t)argBufSize;
+	if (sysctl(mib, 3, argBuf, &size, NULL, 0) != 0 || size < sizeof(int)) return -1;
+	int argc; memcpy(&argc, argBuf, sizeof(int));
+	char *p = argBuf + sizeof(int), *end = argBuf + size;
 	while (p < end && *p) p++;          // 可执行文件路径
 	while (p < end && !*p) p++;         // 填充的 \0
 	int n = 0;
@@ -58,7 +60,6 @@ static int nomi_proc_args(int pid, char *out, int outLen) {
 		p += l + 1;
 	}
 	out[n] = 0;
-	free(buf);
 	return n;
 }
 */
@@ -83,9 +84,12 @@ func readProcessesNative() []RawProc {
 		return nil
 	}
 	const pathLen, nameLen, argsLen = 4096, 64, 8192
+	argMax := C.nomi_argmax()
+	argBuf := (*C.char)(C.malloc(C.size_t(argMax)))
 	path := (*C.char)(C.malloc(pathLen))
 	name := (*C.char)(C.malloc(nameLen))
 	args := (*C.char)(C.malloc(argsLen))
+	defer C.free(unsafe.Pointer(argBuf))
 	defer C.free(unsafe.Pointer(path))
 	defer C.free(unsafe.Pointer(name))
 	defer C.free(unsafe.Pointer(args))
@@ -107,7 +111,7 @@ func readProcessesNative() []RawProc {
 			p.Name = C.GoString(name)
 		}
 		switch {
-		case C.nomi_proc_args(pid, args, argsLen) > 0:
+		case C.nomi_proc_args(pid, argBuf, argMax, args, argsLen) > 0:
 			p.Cmd = C.GoString(args)
 		case exe != "": // 别的用户的进程读不到参数：同 ps，至少给出可执行文件路径
 			p.Cmd = exe

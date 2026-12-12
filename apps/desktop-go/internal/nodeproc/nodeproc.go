@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -610,3 +611,26 @@ func envGet(env []string, key string, fold bool) (string, bool) {
 // LibuvEnv：给不走 Spawn、直接用 exec.Cmd 的调用方补上 Node child_process 在 Windows 上
 // 自动注入的 libuv required_vars（其它平台原样返回）。
 func LibuvEnv(env []string) []string { return libuvEnv(env) }
+
+// parsePGIDPids 从 `ps -axo pid=,pgid=` 输出中解析属于指定进程组 pgid 的全部活跃进程 PID。
+func parsePGIDPids(out string, pgid, selfPid int) []int {
+	if pgid <= 1 {
+		return nil
+	}
+	var pids []int
+	seen := map[int]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		p, err1 := strconv.Atoi(f[0])
+		g, err2 := strconv.Atoi(f[1])
+		if err1 != nil || err2 != nil || p <= 1 || p == selfPid || g != pgid || seen[p] {
+			continue
+		}
+		seen[p] = true
+		pids = append(pids, p)
+	}
+	return pids
+}

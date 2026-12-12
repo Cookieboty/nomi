@@ -30,7 +30,7 @@ export const manifest: CliManifest = {
     images: 'native',
     permissionModes: KIMI_MODES.map((mode) => ({ mode, modeId: kimiModeId(mode) })),
     subagents: false,
-    slashCommands: false,
+    slashCommands: true,
     resume: true,
     history: false,
     fork: false,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -440,4 +441,46 @@ func TestTwoPhaseDockFailuresPreserveWindowAndSnapshot(t *testing.T) {
 	if len(m.List()) != 1 {
 		t.Fatal("window must stay open on ack timeout")
 	}
+}
+
+func TestRegisterHostDeduplicatesWatcherGoroutines(t *testing.T) {
+	m := New(func() Opener { return nil }, nil)
+	done1 := make(chan struct{})
+	done2 := make(chan struct{})
+	host1 := contract.Caller{Surface: "chat", ID: 101, Done: done1}
+	host2 := contract.Caller{Surface: "chat", ID: 102, Done: done2}
+
+	if !m.RegisterHost(host1) {
+		t.Fatal("initial RegisterHost failed")
+	}
+	before := runtime.NumGoroutine()
+	for i := 0; i < 100; i++ {
+		if !m.RegisterHost(host1) {
+			t.Fatalf("RegisterHost(%d) failed", i)
+		}
+	}
+	// Interleave with another host and switch back to host1 whose done1 is already watched
+	if !m.RegisterHost(host2) || !m.RegisterHost(host1) {
+		t.Fatal("interleaved RegisterHost failed")
+	}
+	after := runtime.NumGoroutine()
+	if after-before > 5 {
+		t.Fatalf("RegisterHost leaked watcher goroutines: before=%d after=%d", before, after)
+	}
+
+	close(done1)
+	close(done2)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		cleared := m.hostCallerID == 0 && len(m.watchedHosts) == 0
+		m.mu.Unlock()
+		if cleared {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t.Fatalf("watcher cleanup incomplete: hostCallerID=%d watchedHosts=%d", m.hostCallerID, len(m.watchedHosts))
 }

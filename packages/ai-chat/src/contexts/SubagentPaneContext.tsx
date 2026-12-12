@@ -30,6 +30,7 @@ import {
   addSideChatQuote,
   createSideChat,
   discardSideChat,
+  discardSideChatsInScope,
   importSideChat,
   importSideChatDraft,
   migrateSideChatsScope,
@@ -337,6 +338,10 @@ export const SubagentPaneProvider: React.FC<{
       return cur;
     });
   }, [scope, isolated]);
+  const revealPaneRef = useRef(revealPane);
+  useEffect(() => {
+    revealPaneRef.current = revealPane;
+  }, [revealPane]);
   const open = useCallback(
     (target: SubagentTarget) => {
       const key = agentKey(target);
@@ -504,7 +509,7 @@ export const SubagentPaneProvider: React.FC<{
               if (p.scope) writeSideTabsStore(out);
               return out;
             });
-            if (p.scope === scopeRef.current) revealPane();
+            if (p.scope === scopeRef.current) revealPaneRef.current();
             void detachedWindows.dockAck(id, transferId, true);
           })
           .catch(() => {
@@ -526,10 +531,10 @@ export const SubagentPaneProvider: React.FC<{
           return out;
         });
       }
-      if (p.scope === scopeRef.current) revealPane();
+      if (p.scope === scopeRef.current) revealPaneRef.current();
       void detachedWindows.dockAck(id, transferId, true);
     });
-  }, [skipDetachedHost, revealPane]);
+  }, [skipDetachedHost]);
   // 弹出去的侧边聊天直接关窗口（非两阶段放回）：收下交接内容并恢复页面；没有内容（窗口里关掉了）就关标签。
   // 按宿主的整份 id 列表比较（切换会话不算「回来」）
   const prevIds = useRef(detachedIds);
@@ -760,6 +765,7 @@ export const SubagentPaneProvider: React.FC<{
       const toClosePanes = new Set<string>();
       for (const s of targets) {
         discardSideTracesInScope(s);
+        discardSideChatsInScope(s);
         const cur = snapshot[s];
         if (!cur) continue;
         for (const p of cur.pages) {

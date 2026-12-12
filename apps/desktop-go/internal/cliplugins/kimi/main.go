@@ -89,9 +89,31 @@ func ThirdPartyLaunch(ctx clisdk.ThirdPartyLaunchContext) clisdk.AgentLaunch {
 	}
 }
 
+var Slash = &clisdk.SlashDiscoveryCapability{Sources: func(projectChain []string, home string) []clisdk.SlashSource {
+	out := []clisdk.SlashSource{}
+	for _, dir := range projectChain {
+		out = append(out,
+			clisdk.SlashSource{Kind: "skills", Path: filepath.Join(dir, ".kimi-code", "skills"), Scope: "project"},
+			clisdk.SlashSource{Kind: "agents", Path: filepath.Join(dir, ".kimi-code", "agents"), Scope: "project"},
+		)
+	}
+	return append(out,
+		clisdk.SlashSource{Kind: "skills", Path: filepath.Join(home, ".kimi-code", "skills"), Scope: "user"},
+		clisdk.SlashSource{Kind: "agents", Path: filepath.Join(home, ".kimi-code", "agents"), Scope: "user"},
+	)
+}}
+
+func ModelArgs(o sh.ModelArgsIn) []string {
+	if m := sh.TrimModel(o.Model); m != "" {
+		return []string{"-m", m}
+	}
+	return []string{}
+}
+
 func CreateMain() *clisdk.CliMainImpl {
 	return &clisdk.CliMainImpl{
-		Launch:      clisdk.LaunchCapability{Official: OfficialLaunch, ThirdParty: ThirdPartyLaunch},
+		Slash:       Slash,
+		Launch:      clisdk.LaunchCapability{Official: OfficialLaunch, ThirdParty: ThirdPartyLaunch, ModelArgs: sh.ModelArgsFn(ModelArgs)},
 		Permissions: Permissions,
 		Accounts:    Accounts,
 		Terminal:    sh.ResumeTerminal("kimi", "--session"),

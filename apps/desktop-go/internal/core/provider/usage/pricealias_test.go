@@ -35,3 +35,33 @@ func TestPriceAlias(t *testing.T) {
 		t.Fatalf("custom price should win: %v", c)
 	}
 }
+
+func TestBuiltinLatestPricing202612(t *testing.T) {
+	if PricingTableDate != "2026-12-12" {
+		t.Fatalf("unexpected PricingTableDate: %q", PricingTableDate)
+	}
+	cases := []struct {
+		model     string
+		wantIn    float64
+		wantOut   float64
+		wantTiers int
+	}{
+		{"gpt-6.3-astra", 8, 40, 1},
+		{"gpt-6.2-sol", 2, 10, 1},
+		{"gemini-4-neon", 3, 15, 0},
+		{"gemini-4-carbon", 4, 20, 0},
+		{"minimax-m4", 0.8, 3.1, 0},
+		{"glm-5.4", 1.19516, 4.18306, 0},
+		{"qwen4-max", 1.413, 4.24, 0},
+	}
+	for _, c := range cases {
+		hit := FindPrice(c.model, nil, nil)
+		if hit == nil {
+			t.Fatalf("FindPrice(%q) returned nil", c.model)
+		}
+		if hit.Price.Input != c.wantIn || hit.Price.Output != c.wantOut || len(hit.Price.Tiers) != c.wantTiers {
+			t.Errorf("%s: got (in=%v out=%v tiers=%d), want (in=%v out=%v tiers=%d)",
+				c.model, hit.Price.Input, hit.Price.Output, len(hit.Price.Tiers), c.wantIn, c.wantOut, c.wantTiers)
+		}
+	}
+}

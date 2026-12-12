@@ -118,6 +118,7 @@ type mobilecpSessionSource struct {
 	// onEvent / onConvChanged / abortUnmanagedChat：由 bootstrap 注入。
 	// onEvent：门面的 SourceEvent（main 里在 mobilecp.New 之后接成 phoneCtl.SourceEvent）
 	onEvent            func(toSession string, ev mobilecp.SourceEvent)
+	isActive           func() bool
 	onConvChanged      func(ids []string)
 	abortUnmanagedChat func(convID string)
 
@@ -250,6 +251,7 @@ func wireMobilecpSessions(src *mobilecpSessionSource, phoneCtl *mobilecp.Service
 		return
 	}
 	src.onEvent = phoneCtl.SourceEvent
+	src.isActive = phoneCtl.Enabled
 	if runtimeListeners != nil {
 		src.AddRuntimeListeners(runtimeListeners)
 	}

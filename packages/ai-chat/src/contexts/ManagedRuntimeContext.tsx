@@ -36,6 +36,7 @@ import {
   isRuntimeStateSnapshot,
   readCachedView,
   rememberManagedState,
+  setManagedViewCache,
   updateCachedRuntimeState,
 } from './managedRuntimeView';
 
@@ -157,9 +158,7 @@ export const ManagedRuntimeProvider: React.FC<{
         return;
       }
       if (conversationId) {
-        const cache = getManagedViewCache();
-        if (next) cache?.set(conversationId, next);
-        else cache?.delete(conversationId);
+        setManagedViewCache(conversationId, next);
       }
       syncConvSig(conversationId);
       setView(next);

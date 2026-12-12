@@ -311,7 +311,7 @@ func spawnHarness(command string, args []string, cwd string, env *util.Obj, tabI
 		file, argv = sandbox.WrapSpec(file, argv, *spec)
 		verbatim = false
 	}
-	ch := clisdk.ProcChild{Child: nodeproc.Spawn(file, argv, nodeproc.Options{Cwd: cwd, Env: usage.EnvSlice(l.Env), Verbatim: verbatim})}
+	ch := clisdk.ProcChild{Child: nodeproc.Spawn(file, argv, nodeproc.Options{Cwd: cwd, Env: usage.EnvSlice(l.Env), Verbatim: verbatim, Detached: true})}
 	if CliTrap != nil {
 		CliTrap(ch, command, args, tabID)
 	}

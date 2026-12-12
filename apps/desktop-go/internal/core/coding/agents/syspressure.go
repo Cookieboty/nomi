@@ -34,3 +34,21 @@ func levelFromAvailable(avail float64) string {
 	}
 	return PressureNormal
 }
+
+// windowsAvailablePercent computes the effective available memory percentage on Windows
+// as min(physical available %, commit charge available %), because suspending processes
+// pages out working sets (lifting AvailPhys) without freeing committed virtual memory
+// (AvailPageFile / TotalPageFile).
+func windowsAvailablePercent(totalPhys, availPhys, totalPageFile, availPageFile uint64) float64 {
+	if totalPhys == 0 {
+		return -1
+	}
+	avail := float64(availPhys) / float64(totalPhys) * 100
+	if totalPageFile > 0 {
+		commitAvail := float64(availPageFile) / float64(totalPageFile) * 100
+		if commitAvail < avail {
+			avail = commitAvail
+		}
+	}
+	return avail
+}

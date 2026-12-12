@@ -16,13 +16,14 @@ export const manifest: CliManifest = {
     versionPattern: '(\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)',
     install: { npm: '@deepseek-ai/dsh' },
   },
-  // 每轮一个进程：dsh --profile headless --json
-  transport: 'exec',
+  // 长驻会话：dsh --profile acp；退路：dsh --profile headless --json
+  transport: 'acp',
+  fallbackTransport: 'exec',
   ingress: 'responses',
   capabilities: {
     officialAccount: false,
     thirdParty: true,
-    images: 'none',
+    images: 'native',
     // 档位经环境变量 DSH_PERMISSION_MODE 设置
     permissionModes: DSH_MODES.map((mode) => ({ mode })),
     subagents: true,
@@ -34,13 +35,14 @@ export const manifest: CliManifest = {
     progressMonitor: true,
     terminalCommand: false,
   },
-  // 模型写在只给这个进程用的叠加配置里（--patch），换模型要重启
-  modelSwitch: 'restart',
+  // 模型在 ACP 下通过 session/set_config_option 切换；exec 退路通过 --patch 重启
+  modelSwitch: 'inplace',
   clientSpec: { client: 'dsh' },
   branding: { modelBrand: 'deepseek' },
   host: {
     minNode: 24,
     vendor: 'deepseek',
+    acpArgs: ['--profile', 'acp'],
     planFollowUp: true,
     nomiCommand: true,
     homeEnv: 'DSH_HOME',

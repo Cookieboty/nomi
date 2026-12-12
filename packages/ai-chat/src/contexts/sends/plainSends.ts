@@ -115,7 +115,9 @@ export function usePlainSends({ stateRef, dispatch, inflight, maybeIngest }: Sen
           kb: true,
         };
         const history = (override?.history ?? s.messages)
-          .filter((m) => !m.error && (m.role === 'user' || m.role === 'assistant'))
+          .filter(
+            (m) => !m.error && !m.interrupted && (m.role === 'user' || m.role === 'assistant'),
+          )
           .slice(-6)
           .map((m) => ({ role: m.role, content: m.content }));
         dispatch({ type: 'ADD_MESSAGE', payload: userMessage });

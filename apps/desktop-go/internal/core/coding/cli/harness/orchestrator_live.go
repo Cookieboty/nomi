@@ -26,8 +26,8 @@ type liveState struct {
 	claudeOrder, acpOrder, codexOrder []string
 	// claudeStarting = claudeStarting（第三方标签登记绑定后才拉起的进程）
 	claudeStarting map[string]*util.Future[*claudeLiveSession]
-	// codexAppUnavailable / grokAcpUnavailable：app-server / ACP 不可用，退回每轮一个进程
-	codexAppUnavailable, grokAcpUnavailable bool
+	// codexAppUnavailable / grokAcpUnavailable / dshAcpUnavailable：app-server / ACP 不可用，退回每轮一个进程
+	codexAppUnavailable, grokAcpUnavailable, dshAcpUnavailable bool
 }
 
 func (l *liveState) init() {

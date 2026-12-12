@@ -18,7 +18,18 @@ export interface WorkspaceRootFiles {
 }
 
 const CACHE_TTL_MS = 60_000;
+const MAX_ROOT_CACHE = 32;
 const rootCache = new Map<string, WorkspaceRootFiles>();
+
+function putRootCache(key: string, entry: WorkspaceRootFiles): void {
+  rootCache.delete(key);
+  rootCache.set(key, entry);
+  while (rootCache.size > MAX_ROOT_CACHE) {
+    const oldest = rootCache.keys().next().value;
+    if (oldest === undefined) break;
+    rootCache.delete(oldest);
+  }
+}
 const inflight = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 let snapshotVersion = 0;
@@ -64,14 +75,17 @@ export function ensureWorkspaceRootIndexed(root: string): void {
   const key = root.trim();
   if (!key) return;
   const hit = rootCache.get(key);
-  if (hit && Date.now() - hit.fetchedAt < CACHE_TTL_MS) return;
+  if (hit && Date.now() - hit.fetchedAt < CACHE_TTL_MS) {
+    putRootCache(key, hit);
+    return;
+  }
   if (inflight.has(key)) return;
   if (typeof harnessClient?.workspaceList !== 'function') return;
   const task = Promise.resolve()
     .then(() => harnessClient.workspaceList(key))
     .then((res) => {
       if (res?.ok && Array.isArray(res.entries)) {
-        rootCache.set(key, buildRootFiles(key, res.entries));
+        putRootCache(key, buildRootFiles(key, res.entries));
         emit();
       }
     })
@@ -99,7 +113,7 @@ export function seedWorkspaceFileIndex(root: string, relativePaths: readonly str
       path: normalized,
     };
   });
-  rootCache.set(root, buildRootFiles(root, entries));
+  putRootCache(root, buildRootFiles(root, entries));
   emit();
 }
 

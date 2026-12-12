@@ -1354,17 +1354,18 @@ func MergeNotices(list []Notice) Notice {
 
 // OnEndpointFinished：端点一轮结束。
 func (s *Service) OnEndpointFinished(e EndpointFinished) {
+	s.mu.Lock()
+	since, hasSince := s.runStart["tab:"+e.TabID]
+	delete(s.runStart, "tab:"+e.TabID)
 	if !e.Background {
+		s.mu.Unlock()
 		return
 	}
-	s.mu.Lock()
 	if !s.settings.Enabled || (e.Backend != "nomi" && !s.settings.Tools[e.Backend]) {
 		s.mu.Unlock()
 		return
 	}
 	voice := s.settings.SummaryEnabled
-	since, hasSince := s.runStart["tab:"+e.TabID]
-	delete(s.runStart, "tab:"+e.TabID)
 	s.lastRemindAt = s.now()
 	s.mu.Unlock()
 

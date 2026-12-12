@@ -253,9 +253,13 @@ export function observeRegion(
     onChange(last);
   };
   const schedule = () => {
-    if (frame) return;
+    if (frame || document.hidden) return;
     frame = window.requestAnimationFrame(measure);
   };
+  const onVisibility = () => {
+    if (!document.hidden) schedule();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
   observer?.observe(el);
   window.addEventListener('resize', schedule);
@@ -278,5 +282,6 @@ export function observeRegion(
     mutations?.disconnect();
     window.removeEventListener('resize', schedule);
     document.removeEventListener('scroll', schedule, true);
+    document.removeEventListener('visibilitychange', onVisibility);
   };
 }

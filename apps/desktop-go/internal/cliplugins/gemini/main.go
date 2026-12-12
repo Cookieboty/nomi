@@ -99,8 +99,11 @@ func IsUntrustedExit(exitCode *int, stderr string) bool {
 
 func CreateMain() *clisdk.CliMainImpl {
 	return &clisdk.CliMainImpl{
-		Session:     &clisdk.SessionCustomization{Exec: Exec},
-		Launch:      clisdk.LaunchCapability{Official: OfficialLaunch},
+		Session: &clisdk.SessionCustomization{Exec: Exec},
+		Launch:  clisdk.LaunchCapability{Official: OfficialLaunch, ModelArgs: sh.ModelArgsFn(ModelArgs)},
+		Models: &clisdk.ModelCatalogCapability{
+			ParseSession: func(raw *util.Obj) *util.Obj { return sh.ParseAcpSessionModels("gemini", raw) },
+		},
 		Permissions: Permissions,
 		History:     History,
 		Progress:    &clisdk.ProgressCapability{WatchRoots: sh.Roots1(UserHome, ".gemini", "tmp")},

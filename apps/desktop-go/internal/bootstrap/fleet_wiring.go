@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/airouter"
@@ -19,6 +20,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
 
 // wireFleet：Agent 看板。标签从编排器取，任务从持续任务服务取，
@@ -172,10 +174,23 @@ func wireFleet(router *contract.Router, userData string, ts *tasks.Service, chat
 			return o.ForegroundTab()
 		},
 		ReclaimIdle: func() []string {
-			if o == nil {
-				return nil
+			var out []string
+			if o != nil {
+				out = append(out, o.ReclaimIdleNow()...)
 			}
-			return o.ReclaimIdleNow()
+			if mc := worktreeMainchatRef.Load(); mc != nil {
+				out = append(out, mc.ReclaimIdle(2*time.Minute)...)
+			}
+			return out
+		},
+		AbortTab: func(id string) bool {
+			if o == nil {
+				return false
+			}
+			return o.CancelTab(id)
+		},
+		TabMemoryLimitBytes: func() float64 {
+			return float64(procbox.ComputeCLIMemoryBytes(uint64(local.TotalMem()), os.Getenv("NOMI_CLI_MAX_MEMORY_MB")))
 		},
 	})
 	var offTasks func()

@@ -625,6 +625,8 @@ func (m *Manager) waitExit(sess *session) {
 		sess.exitCode = &c
 	}
 	sess.outMu.Unlock()
+	// 进程自然退出后立刻释放 ConPTY / master fd 与等待中的读取阻塞，避免留在侧栏时句柄和 conhost.exe 长期驻留。
+	sess.closePTY()
 
 	if closed || !stillTracked || m.deps.Emit == nil {
 		return

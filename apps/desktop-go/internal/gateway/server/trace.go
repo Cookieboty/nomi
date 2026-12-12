@@ -33,7 +33,45 @@ var redactedUnits = u.ToUnits(redacted)
 var secretField = regexp.MustCompile(`(?i)^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-goog-api-key|api[-_]?key|apikey|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|session[-_]?token|token|secret|client[-_]?secret|password|private[-_]?key|device[-_]?code|user[-_]?code|auth(?:orization)?[-_]?code|code[-_]?verifier)$`)
 
 // IsSecretField is SECRET_FIELD.test(k) (JS non-unicode /i: ASCII folding only).
-func IsSecretField(k string) bool { return secretField.MatchString(u.Projection(u.ToUnits(k))) }
+func IsSecretField(k string) bool {
+	if !isASCII(k) {
+		return false
+	}
+	return secretField.MatchString(k)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+type compiledSecret struct {
+	raw   string
+	units u.Units
+	ascii bool
+}
+
+func compileSecrets(secrets []string) []compiledSecret {
+	if len(secrets) == 0 {
+		return nil
+	}
+	var out []compiledSecret
+	for _, s := range secrets {
+		su := u.ToUnits(s)
+		if len(su) < 6 {
+			continue
+		}
+		if out == nil {
+			out = make([]compiledSecret, 0, len(secrets))
+		}
+		out = append(out, compiledSecret{raw: s, units: su, ascii: isASCII(s)})
+	}
+	return out
+}
 
 var secretPatterns = []*regexp.Regexp{
 	privacy.JSRegexp(`(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]{6,}`),
@@ -53,17 +91,53 @@ var (
 
 // RedactText is redactText(text, secrets).
 func RedactText(text string, secrets []string) string {
-	return u.FromUnits(redactUnits(u.ToUnits(text), secrets))
+	return redactTextCompiled(text, compileSecrets(secrets))
 }
 
-func redactUnits(out u.Units, secrets []string) u.Units {
-	for _, s := range secrets {
-		su := u.ToUnits(s)
-		if len(su) >= 6 {
-			out = u.ReplaceAllUnits(out, su, redactedUnits)
+func redactTextCompiled(text string, secrets []compiledSecret) string {
+	if text == "" {
+		return ""
+	}
+	if isASCII(text) {
+		hit := false
+		for _, cs := range secrets {
+			if cs.ascii && len(text) >= len(cs.raw) && strings.Contains(text, cs.raw) {
+				hit = true
+				break
+			}
+		}
+		if !hit && len(privacy.RuleSpansProjected(nil, text, false)) > 0 {
+			hit = true
+		}
+		if !hit {
+			for _, re := range secretPatterns {
+				if re.MatchString(text) {
+					hit = true
+					break
+				}
+			}
+		}
+		if !hit {
+			return text
 		}
 	}
-	if spans := privacy.RuleSpans(u.FromUnits(out), false); len(spans) > 0 {
+	return redactUnitsCompiled(text, secrets)
+}
+
+func redactUnitsCompiled(text string, secrets []compiledSecret) string {
+	out := u.ToUnits(text)
+	changed := false
+	for _, cs := range secrets {
+		if len(out) >= len(cs.units) {
+			next := u.ReplaceAllUnits(out, cs.units, redactedUnits)
+			if len(next) != len(out) || (len(next) > 0 && len(out) > 0 && &next[0] != &out[0]) {
+				out = next
+				changed = true
+			}
+		}
+	}
+	proj := u.Projection(out)
+	if spans := privacy.RuleSpansProjected(out, proj, false); len(spans) > 0 {
 		acc := make(u.Units, 0, len(out))
 		at := 0
 		for _, sp := range privacy.MergeSpans(spans) {
@@ -79,9 +153,10 @@ func redactUnits(out u.Units, secrets []string) u.Units {
 			acc = append(acc, out[at:]...)
 		}
 		out = acc
+		changed = true
+		proj = u.Projection(out)
 	}
-	for _, re := range secretPatterns {
-		proj := u.Projection(out)
+	for i, re := range secretPatterns {
 		ms := re.FindAllStringSubmatchIndex(proj, -1)
 		if ms == nil {
 			continue
@@ -110,24 +185,33 @@ func redactUnits(out u.Units, secrets []string) u.Units {
 			last = m[1]
 		}
 		out = append(acc, out[last:]...)
+		changed = true
+		if i+1 < len(secretPatterns) {
+			proj = u.Projection(out)
+		}
 	}
-	return out
+	if !changed {
+		return text
+	}
+	return u.FromUnits(out)
 }
 
 // RedactJSON is redactJson(v, secrets).
-func RedactJSON(v any, secrets []string) any { return redactJSON(v, secrets, 0) }
+func RedactJSON(v any, secrets []string) any {
+	return redactJSONCompiled(v, compileSecrets(secrets), 0)
+}
 
-func redactJSON(v any, secrets []string, depth int) any {
+func redactJSONCompiled(v any, secrets []compiledSecret, depth int) any {
 	if depth > 64 {
 		return "[…]"
 	}
 	switch x := v.(type) {
 	case string:
-		return RedactText(x, secrets)
+		return redactTextCompiled(x, secrets)
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = redactJSON(e, secrets, depth+1)
+			out[i] = redactJSONCompiled(e, secrets, depth+1)
 		}
 		return out
 	case *u.Obj:
@@ -143,10 +227,10 @@ func redactJSON(v any, secrets []string, depth int) any {
 				if IsSecretField(k) {
 					y = redacted
 				} else {
-					y = redactJSON(e, secrets, depth+1)
+					y = redactJSONCompiled(e, secrets, depth+1)
 				}
 			default:
-				y = redactJSON(e, secrets, depth+1)
+				y = redactJSONCompiled(e, secrets, depth+1)
 			}
 			if k == "__proto__" {
 				continue // out['__proto__'] = y never makes an own key
@@ -161,6 +245,10 @@ func redactJSON(v any, secrets []string, depth int) any {
 // RedactHeaders is redactHeaders(h, secrets): values are string or []string
 // (nil entries are undefined and skipped).
 func RedactHeaders(h *u.Obj, secrets []string) *u.Obj {
+	return redactHeadersCompiled(h, compileSecrets(secrets))
+}
+
+func redactHeadersCompiled(h *u.Obj, secrets []compiledSecret) *u.Obj {
 	out := u.NewObj()
 	for _, k := range h.Keys() {
 		var s string
@@ -188,7 +276,7 @@ func RedactHeaders(h *u.Obj, secrets []string) *u.Obj {
 		if IsSecretField(k) {
 			out.Set(k, redacted)
 		} else {
-			out.Set(k, RedactText(s, secrets))
+			out.Set(k, redactTextCompiled(s, secrets))
 		}
 	}
 	return out
@@ -375,8 +463,9 @@ func pruneTraces(dir string, now, maxAgeMs float64, maxTotal int64) int {
 }
 
 var (
-	lastPruneMu sync.Mutex
-	lastPrune   = map[string]float64{}
+	lastPruneMu       sync.Mutex
+	lastPrune         = map[string]float64{}
+	writtenSincePrune = map[string]int64{}
 )
 
 // TraceStamp is traceStamp(ts).
@@ -523,45 +612,71 @@ func (t *RequestTrace) Finish(result *u.Obj) (string, error) {
 	}
 	t.done = true
 	s := t.secrets
-	respText := u.JSConcat(t.responseText.String())
-	clientText := u.JSConcat(t.clientText.String())
-	diff := TraceDiff(respText, clientText)
-	doc := u.NewObj("version", float64(2), "traceId", t.ID, "client", t.meta.Client, "ingress", t.meta.Ingress,
-		"path", RedactText(t.meta.Path, s))
-	started, ok := u.ToISOString(t.meta.StartedAt)
+	meta := t.meta
+	id := t.ID
+	reqHeaders := t.requestHeaders
+	reqBody := t.requestBody
+	hasBody := t.hasBody
+	attempts := t.attempts
+	respStatus := t.responseStatus
+	respRaw := t.responseText.String()
+	clientRaw := t.clientText.String()
+	t.secrets = nil
+	t.requestHeaders = nil
+	t.requestBody = nil
+	t.hasBody = false
+	t.attempts = nil
+	t.responseStatus = nil
+	t.responseText.Reset()
+	t.clientText.Reset()
+	t.mu.Unlock()
+
+	started, ok := u.ToISOString(meta.StartedAt)
 	if !ok {
-		t.mu.Unlock()
 		return "", ErrInvalidTime
 	}
+
+	cs := compileSecrets(s)
+	respText := u.JSConcat(respRaw)
+	respRaw = ""
+	clientText := u.JSConcat(clientRaw)
+	clientRaw = ""
+	diff := TraceDiff(respText, clientText)
+	clientText = ""
+
+	doc := u.NewObj("version", float64(2), "traceId", id, "client", meta.Client, "ingress", meta.Ingress,
+		"path", redactTextCompiled(meta.Path, cs))
 	doc.Set("startedAt", started)
 	for _, k := range result.Keys() {
 		doc.Set(k, result.Get(k))
 	}
 	if e, _ := result.Get("error").(string); e != "" {
-		doc.Set("error", RedactText(e, s))
+		doc.Set("error", redactTextCompiled(e, cs))
 	} else {
 		doc.Delete("error")
 	}
-	req := u.NewObj("headers", t.requestHeaders)
-	if t.hasBody {
-		req.Set("body", RedactJSON(t.requestBody, s))
+	req := u.NewObj("headers", reqHeaders)
+	if hasBody {
+		req.Set("body", redactJSONCompiled(reqBody, cs, 0))
+		reqBody = nil
 	}
 	doc.Set("request", req)
-	ups := make([]any, 0, len(t.attempts))
-	for _, a := range t.attempts {
+	ups := make([]any, 0, len(attempts))
+	for i, a := range attempts {
+		attempts[i] = nil
 		o := a.Clone()
 		url, _ := a.Get("url").(string)
-		o.Set("url", RedactText(url, s))
+		o.Set("url", redactTextCompiled(url, cs))
 		if h, ok := a.Get("headers").(*u.Obj); ok && h != nil {
-			o.Set("headers", RedactHeaders(h, s))
+			o.Set("headers", redactHeadersCompiled(h, cs))
 		} else {
 			o.Delete("headers")
 		}
 		if a.Has("body") {
-			o.Set("body", RedactJSON(a.Get("body"), s))
+			o.Set("body", redactJSONCompiled(a.Get("body"), cs, 0))
 		}
 		if e, _ := a.Get("error").(string); e != "" {
-			o.Set("error", clip(RedactText(e, s)))
+			o.Set("error", clip(redactTextCompiled(e, cs)))
 		} else {
 			o.Delete("error")
 		}
@@ -569,26 +684,26 @@ func (t *RequestTrace) Finish(result *u.Obj) (string, error) {
 	}
 	doc.Set("upstream", ups)
 	resp := u.NewObj()
-	if t.responseStatus != nil {
-		resp.Set("status", float64(*t.responseStatus))
+	if respStatus != nil {
+		resp.Set("status", float64(*respStatus))
 	}
-	resp.Set("body", clip(RedactText(respText, s)))
+	resp.Set("body", clip(redactTextCompiled(respText, cs)))
+	respText = ""
 	doc.Set("response", resp)
 	if diff != nil {
 		d := &TraceDiffResult{AddedTotal: diff.AddedTotal, DroppedTotal: diff.DroppedTotal}
 		for _, b := range diff.Added {
-			d.Added = append(d.Added, clip(RedactText(b, s)))
+			d.Added = append(d.Added, clip(redactTextCompiled(b, cs)))
 		}
 		for _, b := range diff.Dropped {
-			d.Dropped = append(d.Dropped, clip(RedactText(b, s)))
+			d.Dropped = append(d.Dropped, clip(redactTextCompiled(b, cs)))
 		}
 		doc.Set("clientOutput", d.Obj())
 	} else {
 		doc.Set("clientOutput", "same-as-upstream")
 	}
-	t.mu.Unlock()
 
-	base := TraceStamp(t.meta.StartedAt) + "-" + SafeClient(t.meta.Client) + "-" + t.ID
+	base := TraceStamp(meta.StartedAt) + "-" + SafeClient(meta.Client) + "-" + id
 	data := u.StringifyIndent(doc, "  ")
 	file, err := t.write(base, data)
 	if err != nil {
@@ -597,7 +712,7 @@ func (t *RequestTrace) Finish(result *u.Obj) (string, error) {
 		}
 		return "", nil
 	}
-	t.maybePrune()
+	t.maybePrune(int64(len(data)))
 	return file, nil
 }
 
@@ -644,17 +759,21 @@ func (t *RequestTrace) write(base, data string) (string, error) {
 	return file, nil
 }
 
-func (t *RequestTrace) maybePrune() {
+func (t *RequestTrace) maybePrune(writtenBytes int64) {
 	now := float64(time.Now().UnixMilli())
 	if t.opts.Now != nil {
 		now = t.opts.Now()
 	}
 	lastPruneMu.Lock()
-	if now-lastPrune[t.dir] < pruneIntervalMs {
+	written := writtenSincePrune[t.dir] + writtenBytes
+	writtenSincePrune[t.dir] = written
+	lastAt, seen := lastPrune[t.dir]
+	if seen && now-lastAt < pruneIntervalMs && written < TraceMaxTotalBytes/4 {
 		lastPruneMu.Unlock()
 		return
 	}
 	lastPrune[t.dir] = now
+	writtenSincePrune[t.dir] = 0
 	lastPruneMu.Unlock()
 	PruneTraces(t.dir, now, TraceMaxAgeMs)
 }

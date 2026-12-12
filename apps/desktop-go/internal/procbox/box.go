@@ -5,7 +5,11 @@
 // 零竞态挂起入组；非 Windows 平台为透明直通包装（各平台自身的路径/FS 隔离由上层负责）。
 package procbox
 
-import "sync"
+import (
+	"strconv"
+	"strings"
+	"sync"
+)
 
 // Profile 定义进程沙箱隔离档位。
 type Profile string
@@ -47,7 +51,65 @@ const (
 	defaultStrictMaxProcesses uint32  = 16
 	defaultStrictMemoryBytes  uintptr = 512 << 20 // 512 MiB
 	defaultCLIMaxProcesses    uint32  = 256
+
+	cliMinMemoryBytes      uint64 = 4 << 30
+	cliMaxMemoryBytes      uint64 = 16 << 30
+	cliFallbackMemoryBytes uint64 = 8 << 30
+	cliEnvMinMemoryBytes   uint64 = 512 << 20
 )
+
+// ComputeCLIMemoryBytes 根据宿主机物理内存与环境变量 NOMI_CLI_MAX_MEMORY_MB 计算 CLI 进程树作业内存上限。
+// 返回 0 表示显式禁用（off/none/unlimited/0）。
+func ComputeCLIMemoryBytes(totalPhys uint64, envMB string) uintptr {
+	maxPtr := uint64(^uintptr(0))
+	clampPtr := func(v uint64) uintptr {
+		if v > maxPtr {
+			return uintptr(maxPtr)
+		}
+		return uintptr(v)
+	}
+
+	s := strings.ToLower(strings.TrimSpace(envMB))
+	switch s {
+	case "0", "off", "none", "unlimited":
+		return 0
+	}
+	if s != "" {
+		if mb, err := strconv.ParseUint(s, 10, 64); err == nil && mb > 0 {
+			var bytes uint64
+			if mb > (^uint64(0))>>20 {
+				bytes = ^uint64(0)
+			} else {
+				bytes = mb << 20
+			}
+			if bytes < cliEnvMinMemoryBytes {
+				bytes = cliEnvMinMemoryBytes
+			}
+			if totalPhys > 0 && bytes > totalPhys {
+				bytes = totalPhys
+			}
+			return clampPtr(bytes)
+		}
+	}
+
+	var bytes uint64
+	if totalPhys == 0 {
+		bytes = cliFallbackMemoryBytes
+	} else {
+		bytes = totalPhys / 2
+		if bytes < cliMinMemoryBytes {
+			bytes = cliMinMemoryBytes
+		}
+		capPhys := totalPhys - totalPhys/4
+		if bytes > capPhys {
+			bytes = capPhys
+		}
+		if bytes > cliMaxMemoryBytes {
+			bytes = cliMaxMemoryBytes
+		}
+	}
+	return clampPtr(bytes)
+}
 
 // Config 是 Box 的隔离配置。
 type Config struct {

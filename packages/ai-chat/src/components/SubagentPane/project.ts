@@ -237,6 +237,16 @@ export function liveFromView(view: TaskTraceView): NomiTaskLive | null {
   };
 }
 
+const MAX_TASK_LIVE_TRACE = 500;
+
+function pushTaskLiveTrace(
+  trace: HarnessTraceEvent[],
+  item: HarnessTraceEvent,
+): HarnessTraceEvent[] {
+  const next = [...trace, item];
+  return next.length > MAX_TASK_LIVE_TRACE ? next.slice(-MAX_TASK_LIVE_TRACE) : next;
+}
+
 /** tasks.live 的一条事件并进实时状态（不是这次执行的事件原样返回） */
 export function applyTaskLiveEvent(
   prev: NomiTaskLive | null,
@@ -250,44 +260,54 @@ export function applyTaskLiveEvent(
   switch (ev.type) {
     case 'delta':
       return { ...cur, text: cur.text + (ev.text ?? '') };
-    case 'reasoning':
+    case 'reasoning': {
+      const textAt = cur.text.length;
+      if (cur.trace.length > 0) {
+        const last = cur.trace[cur.trace.length - 1]!;
+        if (last.type === 'thinking' && last.textAt === textAt && !last.parentId) {
+          return {
+            ...cur,
+            trace: [
+              ...cur.trace.slice(0, -1),
+              { ...last, text: (last.text ?? '') + (ev.text ?? ''), at: now },
+            ],
+          };
+        }
+      }
       return {
         ...cur,
-        trace: [
-          ...cur.trace,
-          { type: 'thinking', text: ev.text ?? '', at: now, textAt: cur.text.length },
-        ],
+        trace: pushTaskLiveTrace(cur.trace, {
+          type: 'thinking',
+          text: ev.text ?? '',
+          at: now,
+          textAt,
+        }),
       };
+    }
     case 'interject':
       return {
         ...cur,
-        trace: [
-          ...cur.trace,
-          {
-            type: 'interject',
-            text: ev.text ?? '',
-            at: ev.at ?? now,
-            textAt: ev.textAt ?? cur.text.length,
-          },
-        ],
+        trace: pushTaskLiveTrace(cur.trace, {
+          type: 'interject',
+          text: ev.text ?? '',
+          at: ev.at ?? now,
+          textAt: ev.textAt ?? cur.text.length,
+        }),
       };
     case 'tool': {
       const name = ev.name ?? ev.tool ?? 'tool';
       const status = ev.status ?? 'start';
       return {
         ...cur,
-        trace: [
-          ...cur.trace,
-          {
-            type: 'tool',
-            name,
-            status,
-            id: ev.id,
-            ...(status === 'start' ? { input: ev.input } : { output: ev.error ?? ev.output }),
-            at: ev.at ?? now,
-            textAt: ev.textAt ?? cur.text.length,
-          },
-        ],
+        trace: pushTaskLiveTrace(cur.trace, {
+          type: 'tool',
+          name,
+          status,
+          id: ev.id,
+          ...(status === 'start' ? { input: ev.input } : { output: ev.error ?? ev.output }),
+          at: ev.at ?? now,
+          textAt: ev.textAt ?? cur.text.length,
+        }),
       };
     }
   }

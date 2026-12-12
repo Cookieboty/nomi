@@ -56,3 +56,9 @@ func (b *Box) Terminate() error { return nil }
 
 // Close 在非 Windows 平台为 no-op。
 func (b *Box) Close() error { return nil }
+
+// ProcessIDs 在非 Windows 平台返回 nil。
+func (b *Box) ProcessIDs() []int { return nil }
+
+// DefaultCLIMemoryBytes 在非 Windows 平台返回 0。
+func DefaultCLIMemoryBytes() uintptr { return 0 }

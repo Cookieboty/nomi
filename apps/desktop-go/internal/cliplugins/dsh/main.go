@@ -82,5 +82,6 @@ func CreateMain() *clisdk.CliMainImpl {
 		History:     History,
 		Progress:    &clisdk.ProgressCapability{WatchRoots: sh.Roots1(UserHome, "sessions")},
 		Usage:       &clisdk.UsageCapability{LogRoots: sh.Roots1(UserHome, "sessions")},
+		Acp:         &clisdk.AcpCapability{DisableElicitation: true},
 	}
 }

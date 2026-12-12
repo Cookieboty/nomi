@@ -20,12 +20,12 @@ type memoryStatusEx struct {
 	AvailExtendedVirtual uint64
 }
 
-// SystemMemory：Windows：GlobalMemoryStatusEx 的可用物理内存比例
+// SystemMemory：Windows：取 GlobalMemoryStatusEx 的物理可用比例与系统提交内存（PageFile）可用比例的较小值
 func SystemMemory() MemPressure {
 	m := memoryStatusEx{Length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
 	if r, _, _ := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); r == 0 || m.TotalPhys == 0 {
 		return MemPressure{Level: PressureUnknown, AvailablePercent: -1}
 	}
-	avail := float64(m.AvailPhys) / float64(m.TotalPhys) * 100
+	avail := windowsAvailablePercent(m.TotalPhys, m.AvailPhys, m.TotalPageFile, m.AvailPageFile)
 	return MemPressure{Level: levelFromAvailable(avail), AvailablePercent: avail}
 }

@@ -563,6 +563,7 @@ func (o *Orchestrator) prewarm(id string) {
 	hasAcp := o.live.acp[id] != nil
 	usesCodexApp := o.usesCodexAppLocked()
 	usesGrokAcp := o.usesGrokAcpLocked()
+	usesDshAcp := o.usesDshAcpLocked()
 	o.mu.Unlock()
 
 	if builtin.InteractiveOnly(backend) || !o.isTabReady(tabSnap) {
@@ -616,7 +617,7 @@ func (o *Orchestrator) prewarm(id string) {
 				o.d.Logger.Info("harness codex prewarm skipped", util.NewObj("error", jsErrString(err)))
 			}
 		}()
-	case builtin.UsesAcp(backend) && (backend != "grok" || usesGrokAcp) && !hasAcp:
+	case builtin.UsesAcp(backend) && (backend != "grok" || usesGrokAcp) && (backend != "dsh" || usesDshAcp) && !hasAcp:
 		f := o.ensureAcpLive(tabSnap, nil)
 		go func() {
 			if _, err := f.Wait(); err != nil {
@@ -626,7 +627,11 @@ func (o *Orchestrator) prewarm(id string) {
 					// Closing/replacing an empty prewarmed tab can terminate startup.
 					// That is not evidence that ACP is unavailable for every other tab.
 					if !o.disposed && o.tabLocked(id) != nil {
-						o.live.grokAcpUnavailable = true
+						if backend == "dsh" {
+							o.live.dshAcpUnavailable = true
+						} else {
+							o.live.grokAcpUnavailable = true
+						}
 					}
 					o.mu.Unlock()
 				}

@@ -56,3 +56,14 @@ func TestStdinWriteFullQueueNeverDeadlocksAndAbortClosesWriter(t *testing.T) {
 	s.End()
 	s.Abort()
 }
+
+func TestParsePGIDPids(t *testing.T) {
+	psOut := "  PID  PGID\n  100   100\n  200   100\n  201   100\n  200   100\n  300   300\n    1     1\n"
+	got := parsePGIDPids(psOut, 100, 201)
+	if len(got) != 2 || got[0] != 100 || got[1] != 200 {
+		t.Fatalf("parsePGIDPids = %v, want [100 200]", got)
+	}
+	if got := parsePGIDPids(psOut, 1, 201); got != nil {
+		t.Fatalf("pgid<=1 should return nil, got %v", got)
+	}
+}

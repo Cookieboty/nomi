@@ -114,3 +114,30 @@ func TestBuildWindowsPolicyOverridesAndDefault(t *testing.T) {
 		t.Fatalf("empty profile should default to strict: %+v", def)
 	}
 }
+
+func TestComputeCLIMemoryBytes(t *testing.T) {
+	cases := []struct {
+		name      string
+		totalPhys uint64
+		env       string
+		want      uintptr
+	}{
+		{"4GB", 4 << 30, "", 3 << 30},
+		{"8GB", 8 << 30, "", 4 << 30},
+		{"16GB", 16 << 30, "", 8 << 30},
+		{"32GB", 32 << 30, "", 16 << 30},
+		{"64GB", 64 << 30, "", 16 << 30},
+		{"zero_phys", 0, "", 8 << 30},
+		{"env_2048", 64 << 30, "2048", 2048 << 20},
+		{"env_zero", 64 << 30, "0", 0},
+		{"env_unlimited", 64 << 30, " unlimited ", 0},
+		{"env_clamp_min", 64 << 30, "100", 512 << 20},
+		{"env_clamp_phys", 4 << 30, "16384", 4 << 30},
+		{"env_invalid_fallback", 16 << 30, "abc", 8 << 30},
+	}
+	for _, tc := range cases {
+		if got := ComputeCLIMemoryBytes(tc.totalPhys, tc.env); got != tc.want {
+			t.Errorf("%s: ComputeCLIMemoryBytes(%d, %q) = %d, want %d", tc.name, tc.totalPhys, tc.env, got, tc.want)
+		}
+	}
+}

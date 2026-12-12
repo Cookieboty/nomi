@@ -3,6 +3,7 @@
 package nodeproc
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
@@ -189,3 +191,17 @@ func exitStatus(cmd *exec.Cmd, werr error, _ string) (*int, string) {
 
 // libuvEnv：unix 上 libuv 原样传 env
 func libuvEnv(env []string) []string { return env }
+
+// JobProcessIDs 在 Unix 上通过进程组（pgid == rootPid）枚举同组全部活跃进程（含被 PID 1 收养的孤儿孙进程）。
+func JobProcessIDs(rootPid int) []int {
+	if rootPid <= 1 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-axo", "pid=,pgid=").Output()
+	if err != nil {
+		return nil
+	}
+	return parsePGIDPids(string(out), rootPid, os.Getpid())
+}
