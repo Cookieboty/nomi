@@ -1,6 +1,7 @@
 {
   "$comment": "Every shipped static asset must match an entry with an allow-listed open licence. Checked by scripts/check-licenses.mjs. 'LicenseRef-FirstParty' = artwork owned by the project author (Cookieboty), all rights reserved; allowed only for explicitly listed files.",
   "roots": [
+    "packages/ai-chat/src/components/Bots/art",
     "packages/renderer/public",
     "apps/desktop-go/assets",
     "packages/ui/src/brand",
@@ -10,6 +11,18 @@
   "$reviewedLicensesComment": "Explicitly reviewed non-OSI licences: allowed only because they permit commercial use AND redistribution. Per-asset conditions are shown in the app (credits / badges). Adding one needs maintainer review.",
   "reviewedLicenses": {},
   "assets": [
+    {
+      "pattern": "packages/ai-chat/src/components/Bots/art/pets.png",
+      "license": "MIT",
+      "author": "Nomi-ai contributors",
+      "source": "Original pixel illustrations and animation frames; Codex drawn from user-supplied visual reference. Unofficial designs; third-party marks remain with their owners."
+    },
+    {
+      "pattern": "packages/ai-chat/src/components/Bots/art/clay.webp",
+      "license": "MIT",
+      "author": "Nomi-ai contributors",
+      "source": "Original 3D geometry, rendered offline with Three.js"
+    },
     {
       "pattern": "apps/desktop-go/assets/backgrounds/nomi-preset.jpg",
       "license": "MIT",

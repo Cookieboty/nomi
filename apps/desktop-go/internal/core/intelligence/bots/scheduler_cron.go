@@ -151,42 +151,47 @@ func (s *Scheduler) EvalScheduleDue(nowMs int64) {
 		if !bot.Enabled {
 			continue
 		}
-		for _, tr := range bot.Triggers {
-			if !tr.Enabled || tr.Kind != "schedule" {
-				continue
-			}
-			stateKey := "sched:" + bot.ID + ":" + tr.ID
-			intervalMs := parseScheduleIntervalMs(tr.Config)
-			fireAt := nowMs / 60_000
-			if intervalMs == 0 {
-				cronStr, _ := configString(tr.Config, "cron")
-				parsed, ok := ParseCronExpr(cronStr)
-				if !ok || !parsed.matchesTime(localNow) {
+		for _, wf := range bot.AllWorkflows() {
+			for _, tr := range wf.Triggers {
+				if !tr.Enabled || tr.Kind != "schedule" {
 					continue
 				}
-			} else {
-				fireAt = nowMs
-			}
+				stateKey := "sched:" + bot.ID + ":" + tr.ID
+				if wf.ID != "" {
+					stateKey = "workflow:" + bot.ID + ":" + wf.ID + ":" + tr.ID
+				}
+				intervalMs := parseScheduleIntervalMs(tr.Config)
+				fireAt := nowMs / 60_000
+				if intervalMs == 0 {
+					cronStr, _ := configString(tr.Config, "cron")
+					parsed, ok := ParseCronExpr(cronStr)
+					if !ok || !parsed.matchesTime(localNow) {
+						continue
+					}
+				} else {
+					fireAt = nowMs
+				}
 
-			st, found, err := s.d.Store.GetTriggerState(stateKey)
-			if err != nil || (found && st.LastFireAt == fireAt) {
-				continue
-			}
-			source := triggerAdmission{scheduleKey: stateKey, previousFire: st.LastFireAt, fireAt: fireAt}
-			if intervalMs > 0 {
-				if st.LastFireAt == 0 {
-					_, _ = s.d.Store.admitTrigger(source, bot.ID, nil, "", "")
+				st, found, err := s.d.Store.GetTriggerState(stateKey)
+				if err != nil || (found && st.LastFireAt == fireAt) {
 					continue
 				}
-				if nowMs-st.LastFireAt < intervalMs {
-					continue
+				source := triggerAdmission{scheduleKey: stateKey, previousFire: st.LastFireAt, fireAt: fireAt}
+				if intervalMs > 0 {
+					if st.LastFireAt == 0 {
+						_, _ = s.d.Store.admitTrigger(source, bot.ID, nil, "", "")
+						continue
+					}
+					if nowMs-st.LastFireAt < intervalMs {
+						continue
+					}
 				}
+				_, _ = s.enqueue(TriggerEvent{
+					BotID:       bot.ID,
+					TriggerKind: "schedule", WorkflowID: wf.ID,
+					Payload: map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
+				}, source)
 			}
-			_, _ = s.enqueue(TriggerEvent{
-				BotID:       bot.ID,
-				TriggerKind: "schedule",
-				Payload:     map[string]any{"triggerId": tr.ID, "scheduledAt": nowMs},
-			}, source)
 		}
 	}
 }

@@ -26,14 +26,12 @@
   cursor: pointer;
 }
 .botRow:hover,
-.emptyAction:hover,
-.examplesToggle:hover {
+.emptyAction:hover {
   background: var(--cd-color-hover);
   color: var(--cd-color-text);
 }
 .botRow:focus-visible,
-.emptyAction:focus-visible,
-.examplesToggle:focus-visible {
+.emptyAction:focus-visible {
   outline: 2px solid var(--cd-color-accent-strong);
   outline-offset: -2px;
 }
@@ -53,50 +51,6 @@
   margin-inline: var(--cd-space-1);
   padding-inline: var(--cd-space-1-5);
   border: 1px dashed var(--cd-color-border-subtle);
-}
-.form {
-  display: grid;
-  gap: var(--cd-space-2);
-  margin: var(--cd-space-0-5) var(--cd-space-1) var(--cd-space-1);
-  padding: var(--cd-space-2);
-  border: 1px solid var(--cd-color-border-subtle);
-  border-radius: var(--cd-radius-md);
-}
-.field {
-  display: grid;
-  min-width: 0;
-  gap: var(--cd-space-1);
-  color: var(--cd-color-text-muted);
-  font-size: var(--cd-font-size-xs);
-}
-.role {
-  resize: vertical;
-  min-height: calc(var(--cd-control-h-xs) * 2);
-}
-.actions,
-.examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cd-space-1);
-}
-.actions {
-  justify-content: flex-end;
-}
-.examplesToggle {
-  justify-self: start;
-  padding: 0 var(--cd-space-1);
-  height: var(--cd-control-h-xs);
-  border: 0;
-  border-radius: var(--cd-radius-sm);
-  background: transparent;
-  color: var(--cd-color-text-muted);
-  font: inherit;
-  font-size: var(--cd-font-size-xs);
-  cursor: pointer;
-}
-.error {
-  color: var(--cd-color-danger-text);
-  font-size: var(--cd-font-size-xs);
 }
 .badge {
   flex: none;

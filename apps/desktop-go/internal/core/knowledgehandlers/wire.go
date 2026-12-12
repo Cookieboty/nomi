@@ -50,16 +50,18 @@ func (d localDesktop) SetLocalOnly(on bool) {
 }
 
 type WireDeps struct {
-	UserData     string
-	Router       *contract.Router
-	T            i18n.Translate
-	Desktop      deps.Desktop // main.go 传 DesktopAdapter{desktopSvc}；nil → NoopDesktop（仅测试）
-	Ports        deps.Ports   // nil → NoopPorts（仅测试）
-	Complete     deps.CompleteFunc
-	OpenChat     func()
-	Gateway      func() local.GatewayLike
-	Secrets      security.SecretBox
-	OpenExternal func(string) error
+	UserData        string
+	Router          *contract.Router
+	T               i18n.Translate
+	Desktop         deps.Desktop // main.go 传 DesktopAdapter{desktopSvc}；nil → NoopDesktop（仅测试）
+	Ports           deps.Ports   // nil → NoopPorts（仅测试）
+	Complete        deps.CompleteFunc
+	CompleteForRole RoleCompleteFunc
+	GenerateCLI     WorkflowCLIFunc
+	OpenChat        func()
+	Gateway         func() local.GatewayLike
+	Secrets         security.SecretBox
+	OpenExternal    func(string) error
 	// 知识库的云端供应商（向量、云端同意）：aiRuntime.listProviders / providerCredentials、desktop.providerFor('chat')
 	Providers    func() []knowledge.Provider
 	Credentials  func(id string) *knowledge.Credentials
@@ -242,11 +244,13 @@ func Wire(d WireDeps) *Bundle {
 	b.Bots = botSvc
 	b.BotConnectors = connMgr
 	b.N = Install(d.Router, Services{
-		Conns:         func() *connections.Service { return b.Conns },
-		Tasks:         func() *tasks.Service { return b.Tasks },
-		Bots:          func() *bots.Service { return b.Bots },
-		BotConnectors: func() *connectors.Manager { return b.BotConnectors },
-		Complete:      d.Complete,
+		Conns:           func() *connections.Service { return b.Conns },
+		Tasks:           func() *tasks.Service { return b.Tasks },
+		Bots:            func() *bots.Service { return b.Bots },
+		BotConnectors:   func() *connectors.Manager { return b.BotConnectors },
+		Complete:        d.Complete,
+		CompleteForRole: d.CompleteForRole,
+		GenerateCLI:     d.GenerateCLI,
 		ApplyWorktree: func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply {
 			if b.ApplyWorktree == nil {
 				return tasks.WorktreeApply{Applied: []string{}, Skipped: []string{}, Conflicted: []string{}, Denied: append([]string{}, files...)}

@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 700：mutation 500 / query 195 / stream 5
+// 合计 703：mutation 502 / query 196 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -72,10 +72,13 @@ var Procedures = []Procedure{
 	{Name: "blackboards.releaseLease", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "blackboards.update", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.cancelRun", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "bots.chat", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.create", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.delete", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.deleteLedger", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "bots.dialogue", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.dismissDlq", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "bots.example", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.generateFromPrompt", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.get", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.getRunDetail", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
@@ -902,10 +905,13 @@ var ProcBlackboardsPutEntry = CallSpec[BlackboardsPutEntryInputT, BlackboardsPut
 var ProcBlackboardsReleaseLease = CallSpec[BlackboardsReleaseLeaseInputT, BlackboardsReleaseLeaseOutputT]{Name: "blackboards.releaseLease"}
 var ProcBlackboardsUpdate = CallSpec[BlackboardsUpdateInputT, BlackboardsUpdateOutputT]{Name: "blackboards.update"}
 var ProcBotsCancelRun = CallSpec[BotsCancelRunInputT, BotsCancelRunOutputT]{Name: "bots.cancelRun"}
+var ProcBotsChat = CallSpec[BotsChatInputT, BotsChatOutputT]{Name: "bots.chat"}
 var ProcBotsCreate = CallSpec[BotsCreateInputT, BotsCreateOutputT]{Name: "bots.create"}
 var ProcBotsDelete = CallSpec[BotsDeleteInputT, BotsDeleteOutputT]{Name: "bots.delete"}
 var ProcBotsDeleteLedger = CallSpec[BotsDeleteLedgerInputT, BotsDeleteLedgerOutputT]{Name: "bots.deleteLedger"}
+var ProcBotsDialogue = CallSpec[BotsDialogueInputT, BotsDialogueOutputT]{Name: "bots.dialogue"}
 var ProcBotsDismissDlq = CallSpec[BotsDismissDlqInputT, BotsDismissDlqOutputT]{Name: "bots.dismissDlq"}
+var ProcBotsExample = CallSpec[BotsExampleInputT, BotsExampleOutputT]{Name: "bots.example"}
 var ProcBotsGenerateFromPrompt = CallSpec[BotsGenerateFromPromptInputT, BotsGenerateFromPromptOutputT]{Name: "bots.generateFromPrompt"}
 var ProcBotsGet = CallSpec[BotsGetInputT, BotsGetOutputT]{Name: "bots.get"}
 var ProcBotsGetRunDetail = CallSpec[BotsGetRunDetailInputT, BotsGetRunDetailOutputT]{Name: "bots.getRunDetail"}
@@ -1605,10 +1611,13 @@ var SpecNames = map[string]string{
 	"ProcBlackboardsReleaseLease":              "blackboards.releaseLease",
 	"ProcBlackboardsUpdate":                    "blackboards.update",
 	"ProcBotsCancelRun":                        "bots.cancelRun",
+	"ProcBotsChat":                             "bots.chat",
 	"ProcBotsCreate":                           "bots.create",
 	"ProcBotsDelete":                           "bots.delete",
 	"ProcBotsDeleteLedger":                     "bots.deleteLedger",
+	"ProcBotsDialogue":                         "bots.dialogue",
 	"ProcBotsDismissDlq":                       "bots.dismissDlq",
+	"ProcBotsExample":                          "bots.example",
 	"ProcBotsGenerateFromPrompt":               "bots.generateFromPrompt",
 	"ProcBotsGet":                              "bots.get",
 	"ProcBotsGetRunDetail":                     "bots.getRunDetail",

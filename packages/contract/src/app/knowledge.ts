@@ -110,6 +110,13 @@ import {
   ConnectionView,
 } from './knowledge/taskSchemas';
 
+const botDialogue = z.object({
+  id: z.string(),
+  message: z.string(),
+  reply: z.string(),
+  createdAt: z.number(),
+  workflowId: z.string().optional(),
+});
 const none = z.void();
 const id = z.object({ id: z.string() });
 const name = z.object({ name: z.string() });
@@ -710,13 +717,50 @@ export const knowledgeProcedures = {
   },
   'bots.generateFromPrompt': {
     kind: 'mutation',
-    input: z.object({ prompt: z.string() }),
+    input: z.object({
+      prompt: z.string(),
+      modelRef: z.string().min(1).max(300).optional(),
+      runner: z
+        .object({
+          cli: z.string().min(1).max(64),
+          source: z.enum(['local', 'official', 'thirdParty']),
+          accountId: z.string().max(256).optional(),
+          model: z.string().max(300).optional(),
+          reasoningEffort: z.string().max(32).optional(),
+        })
+        .optional(),
+    }),
     output: BotNLCompileResult,
+    surfaces: ['chat'],
+  },
+  'bots.chat': {
+    kind: 'mutation',
+    input: z.object({
+      botId: z.string().min(1),
+      message: z.string().min(1).max(64000),
+      chatOnly: z.boolean(),
+    }),
+    output: botDialogue,
+    surfaces: ['chat'],
+  },
+  'bots.dialogue': { kind: 'query', input: id, output: z.array(botDialogue), surfaces: ['chat'] },
+  'bots.example': {
+    kind: 'mutation',
+    input: z.object({
+      botId: z.string().min(1),
+      language: z.enum(['zh', 'en']),
+      workflowId: z.string().optional(),
+    }),
+    output: z.object({ input: z.string().min(1), result: z.string().min(1) }),
     surfaces: ['chat'],
   },
   'bots.triggerManual': {
     kind: 'mutation',
-    input: z.object({ botId: z.string(), payload: z.record(z.string(), z.unknown()).optional() }),
+    input: z.object({
+      botId: z.string(),
+      workflowId: z.string().optional(),
+      payload: z.record(z.string(), z.unknown()).optional(),
+    }),
     output: BotRunView.nullable(),
     surfaces: ['chat'],
     dangerous: true,

@@ -85,7 +85,12 @@ export const BotHeaderBar: React.FC<BotHeaderBarProps> = ({
         {botTab === 'dag' && (
           <>
             {draftBot.id && (
-              <Button size="sm" variant="secondary" disabled={busy} onClick={onTestRun}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || !displayedEnabled}
+                onClick={onTestRun}
+              >
                 <Icon icon={IconPlayerPlay} size={14} />
                 {t('ui.bots.test-run')}
               </Button>

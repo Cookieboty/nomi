@@ -221,6 +221,10 @@ func (s *Service) ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps Capabil
 func (s *Service) ValidateBot(bot BotSpec) ValidationResult {
 	bot.NormalizeDefaults()
 	res := ValidateDAG(bot.Playbook, bot.Budget, bot.Capabilities)
+	if issues := bot.validateWorkflows(); len(issues) > 0 {
+		res.Valid = false
+		res.Issues = append(res.Issues, issues...)
+	}
 	trigIssues := ValidateBotTriggers(bot.Triggers)
 	if len(trigIssues) > 0 {
 		res.Issues = append(res.Issues, trigIssues...)

@@ -4,6 +4,7 @@ import styles from './BotAvatar.module.css';
 import {
   BRAND_AVATAR_PRESETS,
   CARTOON_AVATAR_PRESETS,
+  PET_AVATAR_PRESETS,
   renderBrandAvatarSvg,
 } from './botAvatarPresets';
 
@@ -89,32 +90,36 @@ export const BotAvatar: React.FC<{
   const isInteractive = interactive ?? (size === 'md' || size === 'lg' || size === 'xl');
   const shouldFloat = size === 'lg' || size === 'xl';
 
-  const animClasses = {
-    eyeBlink: styles.eyeBlink,
-    starTwinkle: styles.starTwinkle,
-    beaconPulse: styles.beaconPulse,
-  };
+  const clay = CARTOON_AVATAR_PRESETS.find((p) => p.id === icon);
+  const pet = PET_AVATAR_PRESETS.find((p) => p.id === icon);
+  const frameless = Boolean(clay || pet);
+  const frame = Math.min(4, Math.max(0, Math.round((tilt?.ry ?? 0) / 5) + 2));
+
+  const motion = pet
+    ? ''
+    : badge === 'running'
+      ? styles.runningAnim
+      : shouldFloat && !tilt
+        ? styles.floatAnim
+        : '';
 
   let content: React.ReactNode;
   if (icon && icon.startsWith('data:image/')) {
     content = <img src={icon} alt="" className={styles.img} />;
-  } else if (icon && CARTOON_AVATAR_PRESETS.some((p) => p.id === icon)) {
-    const preset = CARTOON_AVATAR_PRESETS.find((p) => p.id === icon)!;
+  } else if (clay) {
     content = (
-      <svg viewBox="0 0 36 36" className={styles.svg} focusable="false">
-        <defs>
-          <radialGradient id={`${uid}-bg`} cx="30%" cy="22%" r="85%">
-            <stop offset="0%" stopColor={preset.bgTop} />
-            <stop offset="100%" stopColor={preset.bgBottom} />
-          </radialGradient>
-        </defs>
-        <rect width="36" height="36" rx="10" fill={`url(#${uid}-bg)`} />
-        <path
-          d="M4 5.5C9.5 2.5 26.5 2.5 32 5.5C32 9 26.5 11 18 11C9.5 11 4 9 4 5.5Z"
-          fill="rgba(255,255,255,0.42)"
-        />
-        {preset.render(uid, animClasses, animDelay)}
-      </svg>
+      <span
+        className={styles.clay}
+        style={{ backgroundPosition: frame * 25 + '% ' + (clay.row * 100) / 7 + '%' }}
+      />
+    );
+  } else if (pet) {
+    content = (
+      <span
+        className={styles.pet}
+        data-state={badge}
+        style={{ backgroundPositionY: (pet.row * 100) / 8 + '%', animationDelay: '-' + animDelay }}
+      />
     );
   } else if (icon && parseSpriteIcon(icon)) {
     const parsed = parseSpriteIcon(icon)!;
@@ -141,7 +146,7 @@ export const BotAvatar: React.FC<{
   }
 
   const handleMouseMove = (e: React.MouseEvent<HTMLSpanElement>) => {
-    if (!isInteractive) return;
+    if (!isInteractive || pet) return;
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -168,10 +173,9 @@ export const BotAvatar: React.FC<{
     <span
       className={`${styles.avatar} ${SIZE_CLASS[size]} ${
         isInteractive ? styles.avatarInteractive : ''
-      } ${badge === 'running' ? styles.runningAnim : shouldFloat && !tilt ? styles.floatAnim : ''} ${
-        className ?? ''
-      }`}
+      } ${motion} ${className ?? ''}`}
       style={inlineStyle}
+      data-frameless={frameless || undefined}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => {
         if (tilt) setTilt(null);
@@ -179,7 +183,7 @@ export const BotAvatar: React.FC<{
       aria-hidden="true"
     >
       {content}
-      <span className={styles.sheen} aria-hidden="true" />
+      {!frameless && <span className={styles.sheen} aria-hidden="true" />}
       {badge !== 'none' && (
         <span
           className={`${styles.badge} ${

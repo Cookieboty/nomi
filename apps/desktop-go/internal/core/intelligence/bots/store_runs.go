@@ -147,6 +147,7 @@ func scanRunRow(scan func(dest ...any) error) (BotRun, error) {
 		var snap PlaybookSnapshot
 		if json.Unmarshal([]byte(snapJSON), &snap) == nil {
 			r.PlaybookSnapshot = &snap
+			r.WorkflowID, r.WorkflowName = snap.WorkflowID, snap.WorkflowName
 		}
 	}
 	if finished.Valid {
@@ -267,6 +268,7 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(run_id, node_id) DO UPDATE SET
+			resume_inbox_id = '',
 			attempt = excluded.attempt,
 			status = excluded.status,
 			input_json = excluded.input_json,

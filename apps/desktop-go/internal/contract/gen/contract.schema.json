@@ -5998,6 +5998,12 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflowId": {
+      "type": "string"
+     },
+     "workflowName": {
+      "type": "string"
+     },
      "id": {
       "type": "string"
      },
@@ -6081,6 +6087,64 @@
     "additionalProperties": {}
    }
   },
+  "bots.chat": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "botId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64000
+     },
+     "chatOnly": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "botId",
+     "message",
+     "chatOnly"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "reply": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "number"
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "message",
+     "reply",
+     "createdAt"
+    ],
+    "additionalProperties": false
+   }
+  },
   "bots.create": {
    "kind": "mutation",
    "dangerous": true,
@@ -6091,6 +6155,249 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "description": {
+         "type": "string"
+        },
+        "playbook": {
+         "type": "object",
+         "properties": {
+          "schemaVersion": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "nodes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "minLength": 1
+             },
+             "type": {
+              "type": "string",
+              "minLength": 1
+             },
+             "label": {
+              "type": "string"
+             },
+             "position": {
+              "type": "object",
+              "properties": {
+               "x": {
+                "type": "number"
+               },
+               "y": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "x",
+               "y"
+              ]
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "type",
+             "label",
+             "position"
+            ]
+           }
+          },
+          "edges": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string",
+              "minLength": 1
+             },
+             "sourceHandle": {
+              "type": "string"
+             },
+             "target": {
+              "type": "string",
+              "minLength": 1
+             },
+             "targetHandle": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "source",
+             "target"
+            ]
+           }
+          },
+          "viewport": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "zoom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "zoom"
+           ]
+          }
+         },
+         "required": [
+          "nodes",
+          "edges"
+         ]
+        },
+        "triggers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "enabled": {
+            "type": "boolean"
+           },
+           "config": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "id",
+           "kind",
+           "enabled"
+          ]
+         }
+        },
+        "capabilities": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "allowedPaths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedTools": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedCustomAgents": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "connectionId": {
+              "type": "string"
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "resources": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "connectionId",
+             "capabilities",
+             "resources"
+            ]
+           }
+          },
+          "safeOutputs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "mode": {
+              "type": "string"
+             },
+             "allowWhenTainted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "action",
+             "mode"
+            ]
+           }
+          }
+         }
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "playbook",
+        "triggers",
+        "capabilities"
+       ]
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -6455,6 +6762,259 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "description": {
+         "type": "string"
+        },
+        "playbook": {
+         "type": "object",
+         "properties": {
+          "schemaVersion": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "nodes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "minLength": 1
+             },
+             "type": {
+              "type": "string",
+              "minLength": 1
+             },
+             "label": {
+              "type": "string"
+             },
+             "position": {
+              "type": "object",
+              "properties": {
+               "x": {
+                "type": "number"
+               },
+               "y": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "x",
+               "y"
+              ],
+              "additionalProperties": false
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "type",
+             "label",
+             "position"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "edges": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string",
+              "minLength": 1
+             },
+             "sourceHandle": {
+              "type": "string"
+             },
+             "target": {
+              "type": "string",
+              "minLength": 1
+             },
+             "targetHandle": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "source",
+             "target"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "viewport": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "zoom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "zoom"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "nodes",
+          "edges"
+         ],
+         "additionalProperties": false
+        },
+        "triggers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "enabled": {
+            "type": "boolean"
+           },
+           "config": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "id",
+           "kind",
+           "enabled"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "capabilities": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "allowedPaths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedTools": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedCustomAgents": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "connectionId": {
+              "type": "string"
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "resources": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "connectionId",
+             "capabilities",
+             "resources"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "safeOutputs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "mode": {
+              "type": "string"
+             },
+             "allowWhenTainted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "action",
+             "mode"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "playbook",
+        "triggers",
+        "capabilities"
+       ],
+       "additionalProperties": false
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -6878,6 +7438,56 @@
     "type": "boolean"
    }
   },
+  "bots.dialogue": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "reply": {
+       "type": "string"
+      },
+      "createdAt": {
+       "type": "number"
+      },
+      "workflowId": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "message",
+      "reply",
+      "createdAt"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
   "bots.dismissDlq": {
    "kind": "mutation",
    "dangerous": true,
@@ -6901,6 +7511,56 @@
     "type": "boolean"
    }
   },
+  "bots.example": {
+   "kind": "mutation",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "botId": {
+      "type": "string",
+      "minLength": 1
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "zh",
+       "en"
+      ]
+     },
+     "workflowId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "botId",
+     "language"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "input": {
+      "type": "string",
+      "minLength": 1
+     },
+     "result": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "required": [
+     "input",
+     "result"
+    ],
+    "additionalProperties": false
+   }
+  },
   "bots.generateFromPrompt": {
    "kind": "mutation",
    "dangerous": false,
@@ -6913,6 +7573,45 @@
     "properties": {
      "prompt": {
       "type": "string"
+     },
+     "modelRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "runner": {
+      "type": "object",
+      "properties": {
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "cli",
+       "source"
+      ]
      }
     },
     "required": [
@@ -6926,6 +7625,259 @@
      "bot": {
       "type": "object",
       "properties": {
+       "workflows": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "minLength": 1
+          },
+          "name": {
+           "type": "string",
+           "minLength": 1
+          },
+          "description": {
+           "type": "string"
+          },
+          "playbook": {
+           "type": "object",
+           "properties": {
+            "schemaVersion": {
+             "type": "integer",
+             "minimum": -9007199254740991,
+             "maximum": 9007199254740991
+            },
+            "nodes": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "id": {
+                "type": "string",
+                "minLength": 1
+               },
+               "type": {
+                "type": "string",
+                "minLength": 1
+               },
+               "label": {
+                "type": "string"
+               },
+               "position": {
+                "type": "object",
+                "properties": {
+                 "x": {
+                  "type": "number"
+                 },
+                 "y": {
+                  "type": "number"
+                 }
+                },
+                "required": [
+                 "x",
+                 "y"
+                ],
+                "additionalProperties": false
+               },
+               "config": {
+                "type": "object",
+                "propertyNames": {
+                 "type": "string"
+                },
+                "additionalProperties": {}
+               }
+              },
+              "required": [
+               "id",
+               "type",
+               "label",
+               "position"
+              ],
+              "additionalProperties": false
+             }
+            },
+            "edges": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "id": {
+                "type": "string"
+               },
+               "source": {
+                "type": "string",
+                "minLength": 1
+               },
+               "sourceHandle": {
+                "type": "string"
+               },
+               "target": {
+                "type": "string",
+                "minLength": 1
+               },
+               "targetHandle": {
+                "type": "string"
+               },
+               "label": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "id",
+               "source",
+               "target"
+              ],
+              "additionalProperties": false
+             }
+            },
+            "viewport": {
+             "type": "object",
+             "properties": {
+              "x": {
+               "type": "number"
+              },
+              "y": {
+               "type": "number"
+              },
+              "zoom": {
+               "type": "number"
+              }
+             },
+             "required": [
+              "x",
+              "y",
+              "zoom"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "required": [
+            "nodes",
+            "edges"
+           ],
+           "additionalProperties": false
+          },
+          "triggers": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "kind": {
+              "type": "string"
+             },
+             "enabled": {
+              "type": "boolean"
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "kind",
+             "enabled"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "capabilities": {
+           "type": "object",
+           "properties": {
+            "projectId": {
+             "type": "string"
+            },
+            "allowedPaths": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "allowedTools": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "allowedCustomAgents": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "connections": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "connectionId": {
+                "type": "string"
+               },
+               "capabilities": {
+                "type": "array",
+                "items": {
+                 "type": "string"
+                }
+               },
+               "resources": {
+                "type": "array",
+                "items": {
+                 "type": "string"
+                }
+               }
+              },
+              "required": [
+               "connectionId",
+               "capabilities",
+               "resources"
+              ],
+              "additionalProperties": false
+             }
+            },
+            "safeOutputs": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "action": {
+                "type": "string"
+               },
+               "mode": {
+                "type": "string"
+               },
+               "allowWhenTainted": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "action",
+               "mode"
+              ],
+              "additionalProperties": false
+             }
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "id",
+          "name",
+          "playbook",
+          "triggers",
+          "capabilities"
+         ],
+         "additionalProperties": false
+        }
+       },
        "id": {
         "type": "string"
        },
@@ -7370,6 +8322,259 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "description": {
+         "type": "string"
+        },
+        "playbook": {
+         "type": "object",
+         "properties": {
+          "schemaVersion": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "nodes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "minLength": 1
+             },
+             "type": {
+              "type": "string",
+              "minLength": 1
+             },
+             "label": {
+              "type": "string"
+             },
+             "position": {
+              "type": "object",
+              "properties": {
+               "x": {
+                "type": "number"
+               },
+               "y": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "x",
+               "y"
+              ],
+              "additionalProperties": false
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "type",
+             "label",
+             "position"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "edges": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string",
+              "minLength": 1
+             },
+             "sourceHandle": {
+              "type": "string"
+             },
+             "target": {
+              "type": "string",
+              "minLength": 1
+             },
+             "targetHandle": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "source",
+             "target"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "viewport": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "zoom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "zoom"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "nodes",
+          "edges"
+         ],
+         "additionalProperties": false
+        },
+        "triggers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "enabled": {
+            "type": "boolean"
+           },
+           "config": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "id",
+           "kind",
+           "enabled"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "capabilities": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "allowedPaths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedTools": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedCustomAgents": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "connectionId": {
+              "type": "string"
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "resources": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "connectionId",
+             "capabilities",
+             "resources"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "safeOutputs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "mode": {
+              "type": "string"
+             },
+             "allowWhenTainted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "action",
+             "mode"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "playbook",
+        "triggers",
+        "capabilities"
+       ],
+       "additionalProperties": false
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -7768,6 +8973,12 @@
      "run": {
       "type": "object",
       "properties": {
+       "workflowId": {
+        "type": "string"
+       },
+       "workflowName": {
+        "type": "string"
+       },
        "id": {
         "type": "string"
        },
@@ -7947,6 +9158,259 @@
     "items": {
      "type": "object",
      "properties": {
+      "workflows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "minLength": 1
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1
+         },
+         "description": {
+          "type": "string"
+         },
+         "playbook": {
+          "type": "object",
+          "properties": {
+           "schemaVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "minLength": 1
+              },
+              "type": {
+               "type": "string",
+               "minLength": 1
+              },
+              "label": {
+               "type": "string"
+              },
+              "position": {
+               "type": "object",
+               "properties": {
+                "x": {
+                 "type": "number"
+                },
+                "y": {
+                 "type": "number"
+                }
+               },
+               "required": [
+                "x",
+                "y"
+               ],
+               "additionalProperties": false
+              },
+              "config": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {}
+              }
+             },
+             "required": [
+              "id",
+              "type",
+              "label",
+              "position"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "source": {
+               "type": "string",
+               "minLength": 1
+              },
+              "sourceHandle": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string",
+               "minLength": 1
+              },
+              "targetHandle": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "viewport": {
+            "type": "object",
+            "properties": {
+             "x": {
+              "type": "number"
+             },
+             "y": {
+              "type": "number"
+             },
+             "zoom": {
+              "type": "number"
+             }
+            },
+            "required": [
+             "x",
+             "y",
+             "zoom"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "nodes",
+           "edges"
+          ],
+          "additionalProperties": false
+         },
+         "triggers": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "kind": {
+             "type": "string"
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "config": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {}
+            }
+           },
+           "required": [
+            "id",
+            "kind",
+            "enabled"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "capabilities": {
+          "type": "object",
+          "properties": {
+           "projectId": {
+            "type": "string"
+           },
+           "allowedPaths": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "allowedTools": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "allowedCustomAgents": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "connections": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "connectionId": {
+               "type": "string"
+              },
+              "capabilities": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "resources": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              }
+             },
+             "required": [
+              "connectionId",
+              "capabilities",
+              "resources"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "safeOutputs": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "action": {
+               "type": "string"
+              },
+              "mode": {
+               "type": "string"
+              },
+              "allowWhenTainted": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "action",
+              "mode"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "id",
+         "name",
+         "playbook",
+         "triggers",
+         "capabilities"
+        ],
+        "additionalProperties": false
+       }
+      },
       "id": {
        "type": "string"
       },
@@ -8336,6 +9800,259 @@
     "items": {
      "type": "object",
      "properties": {
+      "workflows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string",
+          "minLength": 1
+         },
+         "name": {
+          "type": "string",
+          "minLength": 1
+         },
+         "description": {
+          "type": "string"
+         },
+         "playbook": {
+          "type": "object",
+          "properties": {
+           "schemaVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+           },
+           "nodes": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string",
+               "minLength": 1
+              },
+              "type": {
+               "type": "string",
+               "minLength": 1
+              },
+              "label": {
+               "type": "string"
+              },
+              "position": {
+               "type": "object",
+               "properties": {
+                "x": {
+                 "type": "number"
+                },
+                "y": {
+                 "type": "number"
+                }
+               },
+               "required": [
+                "x",
+                "y"
+               ],
+               "additionalProperties": false
+              },
+              "config": {
+               "type": "object",
+               "propertyNames": {
+                "type": "string"
+               },
+               "additionalProperties": {}
+              }
+             },
+             "required": [
+              "id",
+              "type",
+              "label",
+              "position"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "edges": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "source": {
+               "type": "string",
+               "minLength": 1
+              },
+              "sourceHandle": {
+               "type": "string"
+              },
+              "target": {
+               "type": "string",
+               "minLength": 1
+              },
+              "targetHandle": {
+               "type": "string"
+              },
+              "label": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "id",
+              "source",
+              "target"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "viewport": {
+            "type": "object",
+            "properties": {
+             "x": {
+              "type": "number"
+             },
+             "y": {
+              "type": "number"
+             },
+             "zoom": {
+              "type": "number"
+             }
+            },
+            "required": [
+             "x",
+             "y",
+             "zoom"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "nodes",
+           "edges"
+          ],
+          "additionalProperties": false
+         },
+         "triggers": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "kind": {
+             "type": "string"
+            },
+            "enabled": {
+             "type": "boolean"
+            },
+            "config": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string"
+             },
+             "additionalProperties": {}
+            }
+           },
+           "required": [
+            "id",
+            "kind",
+            "enabled"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "capabilities": {
+          "type": "object",
+          "properties": {
+           "projectId": {
+            "type": "string"
+           },
+           "allowedPaths": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "allowedTools": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "allowedCustomAgents": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "connections": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "connectionId": {
+               "type": "string"
+              },
+              "capabilities": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "resources": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              }
+             },
+             "required": [
+              "connectionId",
+              "capabilities",
+              "resources"
+             ],
+             "additionalProperties": false
+            }
+           },
+           "safeOutputs": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "action": {
+               "type": "string"
+              },
+              "mode": {
+               "type": "string"
+              },
+              "allowWhenTainted": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "action",
+              "mode"
+             ],
+             "additionalProperties": false
+            }
+           }
+          },
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "id",
+         "name",
+         "playbook",
+         "triggers",
+         "capabilities"
+        ],
+        "additionalProperties": false
+       }
+      },
       "id": {
        "type": "string"
       },
@@ -9157,6 +10874,12 @@
     "items": {
      "type": "object",
      "properties": {
+      "workflowId": {
+       "type": "string"
+      },
+      "workflowName": {
+       "type": "string"
+      },
       "id": {
        "type": "string"
       },
@@ -9280,6 +11003,259 @@
        "items": {
         "type": "object",
         "properties": {
+         "workflows": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string",
+             "minLength": 1
+            },
+            "name": {
+             "type": "string",
+             "minLength": 1
+            },
+            "description": {
+             "type": "string"
+            },
+            "playbook": {
+             "type": "object",
+             "properties": {
+              "schemaVersion": {
+               "type": "integer",
+               "minimum": -9007199254740991,
+               "maximum": 9007199254740991
+              },
+              "nodes": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "id": {
+                  "type": "string",
+                  "minLength": 1
+                 },
+                 "type": {
+                  "type": "string",
+                  "minLength": 1
+                 },
+                 "label": {
+                  "type": "string"
+                 },
+                 "position": {
+                  "type": "object",
+                  "properties": {
+                   "x": {
+                    "type": "number"
+                   },
+                   "y": {
+                    "type": "number"
+                   }
+                  },
+                  "required": [
+                   "x",
+                   "y"
+                  ],
+                  "additionalProperties": false
+                 },
+                 "config": {
+                  "type": "object",
+                  "propertyNames": {
+                   "type": "string"
+                  },
+                  "additionalProperties": {}
+                 }
+                },
+                "required": [
+                 "id",
+                 "type",
+                 "label",
+                 "position"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "edges": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "id": {
+                  "type": "string"
+                 },
+                 "source": {
+                  "type": "string",
+                  "minLength": 1
+                 },
+                 "sourceHandle": {
+                  "type": "string"
+                 },
+                 "target": {
+                  "type": "string",
+                  "minLength": 1
+                 },
+                 "targetHandle": {
+                  "type": "string"
+                 },
+                 "label": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "id",
+                 "source",
+                 "target"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "viewport": {
+               "type": "object",
+               "properties": {
+                "x": {
+                 "type": "number"
+                },
+                "y": {
+                 "type": "number"
+                },
+                "zoom": {
+                 "type": "number"
+                }
+               },
+               "required": [
+                "x",
+                "y",
+                "zoom"
+               ],
+               "additionalProperties": false
+              }
+             },
+             "required": [
+              "nodes",
+              "edges"
+             ],
+             "additionalProperties": false
+            },
+            "triggers": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "id": {
+                "type": "string"
+               },
+               "kind": {
+                "type": "string"
+               },
+               "enabled": {
+                "type": "boolean"
+               },
+               "config": {
+                "type": "object",
+                "propertyNames": {
+                 "type": "string"
+                },
+                "additionalProperties": {}
+               }
+              },
+              "required": [
+               "id",
+               "kind",
+               "enabled"
+              ],
+              "additionalProperties": false
+             }
+            },
+            "capabilities": {
+             "type": "object",
+             "properties": {
+              "projectId": {
+               "type": "string"
+              },
+              "allowedPaths": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "allowedTools": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "allowedCustomAgents": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "connections": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "connectionId": {
+                  "type": "string"
+                 },
+                 "capabilities": {
+                  "type": "array",
+                  "items": {
+                   "type": "string"
+                  }
+                 },
+                 "resources": {
+                  "type": "array",
+                  "items": {
+                   "type": "string"
+                  }
+                 }
+                },
+                "required": [
+                 "connectionId",
+                 "capabilities",
+                 "resources"
+                ],
+                "additionalProperties": false
+               }
+              },
+              "safeOutputs": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "action": {
+                  "type": "string"
+                 },
+                 "mode": {
+                  "type": "string"
+                 },
+                 "allowWhenTainted": {
+                  "type": "boolean"
+                 }
+                },
+                "required": [
+                 "action",
+                 "mode"
+                ],
+                "additionalProperties": false
+               }
+              }
+             },
+             "additionalProperties": false
+            }
+           },
+           "required": [
+            "id",
+            "name",
+            "playbook",
+            "triggers",
+            "capabilities"
+           ],
+           "additionalProperties": false
+          }
+         },
          "id": {
           "type": "string"
          },
@@ -9697,6 +11673,12 @@
      {
       "type": "object",
       "properties": {
+       "workflowId": {
+        "type": "string"
+       },
+       "workflowName": {
+        "type": "string"
+       },
        "id": {
         "type": "string"
        },
@@ -9811,6 +11793,12 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflowId": {
+      "type": "string"
+     },
+     "workflowName": {
+      "type": "string"
+     },
      "id": {
       "type": "string"
      },
@@ -9938,6 +11926,12 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflowId": {
+      "type": "string"
+     },
+     "workflowName": {
+      "type": "string"
+     },
      "id": {
       "type": "string"
      },
@@ -10061,6 +12055,9 @@
      "botId": {
       "type": "string"
      },
+     "workflowId": {
+      "type": "string"
+     },
      "payload": {
       "type": "object",
       "propertyNames": {
@@ -10079,6 +12076,12 @@
      {
       "type": "object",
       "properties": {
+       "workflowId": {
+        "type": "string"
+       },
+       "workflowName": {
+        "type": "string"
+       },
        "id": {
         "type": "string"
        },
@@ -10177,6 +12180,249 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "description": {
+         "type": "string"
+        },
+        "playbook": {
+         "type": "object",
+         "properties": {
+          "schemaVersion": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "nodes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "minLength": 1
+             },
+             "type": {
+              "type": "string",
+              "minLength": 1
+             },
+             "label": {
+              "type": "string"
+             },
+             "position": {
+              "type": "object",
+              "properties": {
+               "x": {
+                "type": "number"
+               },
+               "y": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "x",
+               "y"
+              ]
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "type",
+             "label",
+             "position"
+            ]
+           }
+          },
+          "edges": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string",
+              "minLength": 1
+             },
+             "sourceHandle": {
+              "type": "string"
+             },
+             "target": {
+              "type": "string",
+              "minLength": 1
+             },
+             "targetHandle": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "source",
+             "target"
+            ]
+           }
+          },
+          "viewport": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "zoom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "zoom"
+           ]
+          }
+         },
+         "required": [
+          "nodes",
+          "edges"
+         ]
+        },
+        "triggers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "enabled": {
+            "type": "boolean"
+           },
+           "config": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "id",
+           "kind",
+           "enabled"
+          ]
+         }
+        },
+        "capabilities": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "allowedPaths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedTools": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedCustomAgents": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "connectionId": {
+              "type": "string"
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "resources": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "connectionId",
+             "capabilities",
+             "resources"
+            ]
+           }
+          },
+          "safeOutputs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "mode": {
+              "type": "string"
+             },
+             "allowWhenTainted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "action",
+             "mode"
+            ]
+           }
+          }
+         }
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "playbook",
+        "triggers",
+        "capabilities"
+       ]
+      }
+     },
      "id": {
       "type": "string"
      },
@@ -10541,6 +12787,259 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+     "workflows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "minLength": 1
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "description": {
+         "type": "string"
+        },
+        "playbook": {
+         "type": "object",
+         "properties": {
+          "schemaVersion": {
+           "type": "integer",
+           "minimum": -9007199254740991,
+           "maximum": 9007199254740991
+          },
+          "nodes": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string",
+              "minLength": 1
+             },
+             "type": {
+              "type": "string",
+              "minLength": 1
+             },
+             "label": {
+              "type": "string"
+             },
+             "position": {
+              "type": "object",
+              "properties": {
+               "x": {
+                "type": "number"
+               },
+               "y": {
+                "type": "number"
+               }
+              },
+              "required": [
+               "x",
+               "y"
+              ],
+              "additionalProperties": false
+             },
+             "config": {
+              "type": "object",
+              "propertyNames": {
+               "type": "string"
+              },
+              "additionalProperties": {}
+             }
+            },
+            "required": [
+             "id",
+             "type",
+             "label",
+             "position"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "edges": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "source": {
+              "type": "string",
+              "minLength": 1
+             },
+             "sourceHandle": {
+              "type": "string"
+             },
+             "target": {
+              "type": "string",
+              "minLength": 1
+             },
+             "targetHandle": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "source",
+             "target"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "viewport": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "zoom": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "zoom"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "nodes",
+          "edges"
+         ],
+         "additionalProperties": false
+        },
+        "triggers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "kind": {
+            "type": "string"
+           },
+           "enabled": {
+            "type": "boolean"
+           },
+           "config": {
+            "type": "object",
+            "propertyNames": {
+             "type": "string"
+            },
+            "additionalProperties": {}
+           }
+          },
+          "required": [
+           "id",
+           "kind",
+           "enabled"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "capabilities": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "allowedPaths": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedTools": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "allowedCustomAgents": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "connections": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "connectionId": {
+              "type": "string"
+             },
+             "capabilities": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "resources": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            },
+            "required": [
+             "connectionId",
+             "capabilities",
+             "resources"
+            ],
+            "additionalProperties": false
+           }
+          },
+          "safeOutputs": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "action": {
+              "type": "string"
+             },
+             "mode": {
+              "type": "string"
+             },
+             "allowWhenTainted": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "action",
+             "mode"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "additionalProperties": false
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "playbook",
+        "triggers",
+        "capabilities"
+       ],
+       "additionalProperties": false
+      }
+     },
      "id": {
       "type": "string"
      },

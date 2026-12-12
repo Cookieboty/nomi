@@ -1,13 +1,15 @@
+import { cliFullName } from '@nomi-ai/cli-catalog';
 import { brand } from '@nomi-ai/types';
-import { Button, Icon, t, useLocale } from '@nomi-ai/ui';
+import { Button, Icon, Modal, t, useLocale } from '@nomi-ai/ui';
 import { IconPencil, IconRefresh, IconUpload } from '@tabler/icons-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import { BotAvatar } from './BotAvatar';
 import styles from './BotAvatarPicker.module.css';
 import {
   BRAND_AVATAR_PRESETS,
   CARTOON_AVATAR_PRESETS,
+  PET_AVATAR_PRESETS,
   processAvatarFile,
 } from './botAvatarPresets';
 
@@ -28,29 +30,12 @@ export const BotAvatarPicker: React.FC<BotAvatarPickerProps> = ({
   const [open, setOpen] = useState(false);
   const [uploadErr, setUploadErr] = useState('');
   const [uploading, setUploading] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const choose = (icon?: string) => {
+    onChange(icon);
+    setUploadErr('');
+    setOpen(false);
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -70,13 +55,16 @@ export const BotAvatarPicker: React.FC<BotAvatarPickerProps> = ({
   };
 
   return (
-    <div ref={rootRef} className={styles.root}>
+    <div className={styles.root}>
       <button
         type="button"
         className={styles.trigger}
         aria-label={t('ui.bots.create-change-avatar')}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setUploadErr('');
+          setOpen(true);
+        }}
         data-testid="bot-avatar-picker-trigger"
       >
         <BotAvatar seed={seed} icon={value} size={size} />
@@ -85,72 +73,18 @@ export const BotAvatarPicker: React.FC<BotAvatarPickerProps> = ({
         </span>
       </button>
 
-      {open && (
-        <div
-          className={`${styles.popover} cd-motion-pop`}
-          role="dialog"
-          aria-label={t('ui.bots.avatar-picker-title')}
-          data-testid="bot-avatar-picker-popover"
-        >
-          <div className={styles.popHeader}>
-            <span>{t('ui.bots.avatar-picker-title')}</span>
-          </div>
-
-          <div>
-            <div className={styles.groupLabel}>
-              {t('ui.bots.avatar-group-brand', brand.appName)}
-            </div>
-            <div className={styles.grid}>
-              {BRAND_AVATAR_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-label={preset.id}
-                  className={`${styles.presetBtn} ${value === preset.id ? styles.presetBtnActive : ''}`}
-                  onClick={() => {
-                    onChange(preset.id);
-                    setUploadErr('');
-                  }}
-                  data-testid={`avatar-preset-${preset.id}`}
-                >
-                  <BotAvatar seed={seed} icon={preset.id} size="sm" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className={styles.groupLabel}>{t('ui.bots.avatar-group-cartoon')}</div>
-            <div className={styles.cartoonGrid}>
-              {CARTOON_AVATAR_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-label={preset.id}
-                  className={`${styles.presetBtn} ${value === preset.id ? styles.presetBtnActive : ''}`}
-                  onClick={() => {
-                    onChange(preset.id);
-                    setUploadErr('');
-                  }}
-                  data-testid={`avatar-preset-${preset.id}`}
-                >
-                  <BotAvatar seed={seed} icon={preset.id} size="md" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {uploadErr && (
-            <div className={styles.errorText} role="alert">
-              {uploadErr}
-            </div>
-          )}
-
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        closeDisabled={uploading}
+        title={t('ui.bots.avatar-picker-title')}
+        data-testid="bot-avatar-picker-popover"
+        footer={
           <div className={styles.actions}>
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               className={styles.hiddenInput}
               onChange={(e) => void handleFileChange(e)}
               data-testid="bot-avatar-file-input"
@@ -164,21 +98,74 @@ export const BotAvatarPicker: React.FC<BotAvatarPickerProps> = ({
               <Icon icon={IconUpload} size={13} />
               {t('ui.bots.avatar-upload')}
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                onChange(undefined);
-                setUploadErr('');
-              }}
-            >
+            <Button size="sm" variant="ghost" disabled={uploading} onClick={() => choose()}>
               <Icon icon={IconRefresh} size={13} />
               {t('ui.providers-schedule.restore-defaults')}
             </Button>
           </div>
+        }
+      >
+        <div className={styles.groups}>
+          {(
+            [
+              {
+                label: t('ui.bots.avatar-group-cartoon'),
+                items: CARTOON_AVATAR_PRESETS,
+                grid: styles.cartoonGrid,
+                size: 'xl',
+              },
+              {
+                label: t('ui.bots.avatar-group-pets'),
+                items: PET_AVATAR_PRESETS,
+                grid: styles.petGrid,
+                size: 'xl',
+              },
+              {
+                label: t('ui.bots.avatar-group-brand', brand.appName),
+                items: BRAND_AVATAR_PRESETS,
+                grid: styles.grid,
+                size: 'sm',
+              },
+            ] as const
+          ).map((group) => (
+            <section key={group.label}>
+              <div className={styles.groupLabel}>{group.label}</div>
+              <div className={group.grid}>
+                {group.items.map((preset) => {
+                  const cli = 'cli' in preset ? cliFullName(preset.cli) : null;
+                  const name =
+                    cli ??
+                    ('row' in preset
+                      ? t('ui.bots.avatar-clay-names').split('|')[preset.row]
+                      : group.label + ' ' + (Number(preset.id.split(':')[1]) + 1));
+                  return (
+                    <button
+                      type="button"
+                      key={preset.id}
+                      aria-label={name}
+                      aria-pressed={value === preset.id}
+                      data-autofocus={value === preset.id || undefined}
+                      disabled={uploading}
+                      className={styles.presetBtn}
+                      onClick={() => choose(preset.id)}
+                      data-testid={'avatar-preset-' + preset.id}
+                    >
+                      <BotAvatar seed={preset.id} icon={preset.id} size={group.size} />
+                      {cli && <span className={styles.petName}>{cli}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          {uploadErr && (
+            <div className={styles.errorText} role="alert">
+              {uploadErr}
+            </div>
+          )}
           <div className={styles.hint}>{t('ui.bots.avatar-upload-hint')}</div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

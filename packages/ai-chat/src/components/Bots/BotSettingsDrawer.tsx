@@ -34,7 +34,9 @@ import { confirmDialog } from '../ConfirmDialog';
 
 import { BotAvatarPicker } from './BotAvatarPicker';
 import { EXTERNAL_TRIGGER_KINDS, type BotTab } from './botDefaults';
+import { BotIntervalSelect } from './BotIntervalSelect';
 import styles from './Bots.module.css';
+import { dailyTime, withDailyTime } from './botSchedule';
 import type { BotSpec, ConnectorConfig } from './DagEditor/types';
 
 const TRIGGER_LABEL_KEYS: Record<string, string> = {
@@ -325,6 +327,7 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                     ? connectors.filter((c) => c.provider === tr.kind)
                     : [];
                   const missingBinding = tr.enabled && needsConn && !currentConnId.trim();
+                  const time = dailyTime(tr);
                   const kindLabelKey = TRIGGER_LABEL_KEYS[tr.kind];
                   const kindLabel = kindLabelKey ? t(kindLabelKey) : tr.kind;
                   const trigKey = tr.id || `${tr.kind}-${idx}`;
@@ -348,6 +351,47 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                         />
                       </div>
 
+                      {time && Boolean(tr.config?.cron) && (
+                        <FormField label={t('ui.bots.workflow-time')}>
+                          <Input
+                            type="time"
+                            size="sm"
+                            value={time}
+                            aria-label={t('ui.bots.workflow-time')}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              if (value)
+                                onUpdateDraft((prev) => ({
+                                  ...prev,
+                                  triggers: prev.triggers.map((trigger, i) =>
+                                    i === idx ? withDailyTime(trigger, value) : trigger,
+                                  ),
+                                }));
+                            }}
+                          />
+                        </FormField>
+                      )}
+                      {tr.kind === 'schedule' &&
+                        !tr.config?.cron &&
+                        !tr.config?.intervalMs &&
+                        typeof tr.config?.everyMinutes === 'number' &&
+                        [15, 60, 360, 1440].includes(tr.config.everyMinutes) && (
+                          <FormField label={t('ui.bots.create-interval')}>
+                            <BotIntervalSelect
+                              minutes={tr.config.everyMinutes}
+                              onChange={(everyMinutes) =>
+                                onUpdateDraft((prev) => ({
+                                  ...prev,
+                                  triggers: prev.triggers.map((trigger, i) =>
+                                    i === idx
+                                      ? { ...trigger, config: { ...trigger.config, everyMinutes } }
+                                      : trigger,
+                                  ),
+                                }))
+                              }
+                            />
+                          </FormField>
+                        )}
                       {tr.enabled && needsConn && (
                         <div className={styles.modalStack}>
                           {matchingConnectors.length > 0 && (
@@ -572,7 +616,7 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
             <Button
               size="sm"
               variant="secondary"
-              disabled={busy}
+              disabled={busy || !displayedEnabled}
               onClick={() => {
                 onClose();
                 onTestRun();

@@ -536,14 +536,20 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 	idempKey := ""
 	if mutating && (req.RunID != "" || req.NodeID != "") {
 		idempKey = fmt.Sprintf("bot:%s:%s:%s", req.RunID, req.NodeID, lowerAction)
-		if prev, found, jerr := m.Store.GetExternalJournal(idempKey); jerr == nil && found {
+		prev, found, jerr := m.Store.GetExternalJournal(idempKey)
+		if jerr != nil {
+			return bots.ConnectorResponse{}, fmt.Errorf("read external journal: %w", jerr)
+		}
+		if found {
 			switch prev.Status {
 			case "done":
 				var decoded any
 				if prev.ResultJSON != "" {
-					_ = json.Unmarshal([]byte(prev.ResultJSON), &decoded)
+					if err := json.Unmarshal([]byte(prev.ResultJSON), &decoded); err != nil {
+						return bots.ConnectorResponse{}, fmt.Errorf("decode external result: %w", err)
+					}
 				}
-				return bots.ConnectorResponse{Output: decoded}, nil
+				return bots.ConnectorResponse{Output: decoded, Tainted: isMCP}, nil
 			case "intent":
 				if !req.HITLApproved {
 					return bots.ConnectorResponse{}, &bots.PauseForHITL{
@@ -562,13 +568,15 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 				}
 			}
 		}
-		_ = m.Store.RecordExternalIntent(ExternalJournalRecord{
+		if err := m.Store.recordExternalIntent(ExternalJournalRecord{
 			IdempKey:    idempKey,
 			ConnectorID: connID,
 			Action:      lowerAction,
 			RunID:       req.RunID,
 			NodeID:      req.NodeID,
-		})
+		}, found && prev.Status == "intent" && req.HITLApproved); err != nil {
+			return bots.ConnectorResponse{}, fmt.Errorf("record external intent: %w", err)
+		}
 	}
 
 	var resp bots.ConnectorResponse
@@ -591,11 +599,19 @@ func (m *Manager) ExecuteAction(ctx context.Context, req bots.ConnectorRequest) 
 			var notApplied *connections.ExternalNotAppliedError
 			var blocked *gatewaynet.UpstreamBlockedError
 			if errors.As(err, &notApplied) || errors.As(err, &blocked) || errors.Is(err, ErrBadConfig) || errors.Is(err, ErrRecipientDenied) || errors.Is(err, ErrInsecureTransport) || errors.Is(err, bots.ErrNeverCapability) || errors.Is(err, bots.ErrActionDenied) {
-				_ = m.Store.FinishExternalJournal(idempKey, "failed", "", "", err.Error())
+				if jerr := m.Store.FinishExternalJournal(idempKey, "failed", "", "", err.Error()); jerr != nil {
+					return bots.ConnectorResponse{}, errors.Join(err, fmt.Errorf("record external failure: %w", jerr))
+				}
 			}
 		} else {
-			resBytes, _ := json.Marshal(resp.Output)
-			_ = m.Store.FinishExternalJournal(idempKey, "done", extractExternalID(resp.Output), string(resBytes), "")
+			resBytes, jerr := json.Marshal(resp.Output)
+			if jerr == nil {
+				jerr = m.Store.FinishExternalJournal(idempKey, "done", extractExternalID(resp.Output), string(resBytes), "")
+			}
+			if jerr != nil {
+				// The external side effect already happened. Keep the intent for manual reconciliation.
+				return bots.ConnectorResponse{}, fmt.Errorf("external action succeeded but recording its result failed: %w", jerr)
+			}
 		}
 	}
 	return resp, err

@@ -67,7 +67,7 @@ import { useProjectPeekController } from './ProjectPeek';
 import rowsStyles from './rows.module.css';
 import { SearchIcon } from './searchSupport';
 import { useSessionPeekController } from './SessionPeek';
-import { SidebarBots, type CreateSidebarBot } from './SidebarBots';
+import { SidebarBots } from './SidebarBots';
 import { SidebarOverlays } from './SidebarOverlays';
 import { SidebarThreads } from './SidebarThreads';
 import type { Meta } from './types';
@@ -137,7 +137,7 @@ interface SidebarProps {
     onOpenFleet: () => void;
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
-    onCreateBot?: CreateSidebarBot;
+    onCreateBot?: () => void;
   };
   /** 底栏左侧自定义入口（个人中心） */
   footerLeading?: React.ReactNode;

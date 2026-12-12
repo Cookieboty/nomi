@@ -51,13 +51,13 @@ func TestBackendIDHelpers(t *testing.T) {
 
 func TestChoiceReadyAndUnsupported(t *testing.T) {
 	ready := Choice(extagents.ExternalAgentDriver{
-		ID: "echo", Name: "Echo", Enabled: true, Protocol: extagents.ProtocolExec, Command: "echo",
+		ID: "echo", Name: "Echo", Enabled: true, Protocol: extagents.ProtocolExec, Command: os.Args[0],
 	}, true)
 	if ready.Status != "ready" || ready.ID != "ext.echo" {
 		t.Fatalf("exec choice = %+v", ready)
 	}
 	streamJSON := Choice(extagents.ExternalAgentDriver{
-		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON, Command: "go",
+		ID: "sj", Name: "SJ", Enabled: true, Protocol: extagents.ProtocolStreamJSON, Command: os.Args[0],
 	}, true)
 	if !streamJSON.Available || streamJSON.Status != "ready" {
 		t.Fatalf("stream-json choice = %+v", streamJSON)

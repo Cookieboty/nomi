@@ -16,7 +16,6 @@
 .root[data-empty='true'] .scrollArea {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   padding-bottom: var(--cd-space-4);
 }
 
@@ -30,7 +29,7 @@
 
 .emptyHero {
   max-width: 520px;
-  margin: 0 auto;
+  margin: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -62,7 +61,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--cd-space-1);
-  height: var(--cd-control-h-sm);
+  min-height: var(--cd-control-h-sm);
   padding: 0 var(--cd-space-3);
   border-radius: var(--cd-radius-full);
   border: 1px solid var(--cd-panel-border);
@@ -74,6 +73,11 @@
   transition:
     background var(--cd-duration-fast) var(--cd-ease),
     border-color var(--cd-duration-fast) var(--cd-ease);
+}
+
+.starterChip:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .starterChip:hover:not(:disabled) {
@@ -186,6 +190,7 @@
 }
 
 .errorBox {
+  overflow-wrap: anywhere;
   padding: var(--cd-space-2) var(--cd-space-3);
   border-radius: var(--cd-radius-md);
   background: var(--cd-color-danger-soft);
@@ -194,6 +199,12 @@
   font-size: var(--cd-font-size-xs);
 }
 
+.errorBox summary {
+  cursor: pointer;
+}
+.errorBox summary:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+}
 .approvalBox {
   padding: var(--cd-space-2) var(--cd-space-3);
   border-radius: var(--cd-radius-md);
@@ -210,6 +221,7 @@
 
 .metaFooter {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cd-space-2);
   font-size: var(--cd-font-size-xs);
@@ -224,6 +236,49 @@
 
 .composerWrap {
   padding: var(--cd-space-2) var(--cd-space-6) var(--cd-space-4);
+}
+
+.composerStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+  max-width: 760px;
+  margin: 0 auto var(--cd-space-2);
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-muted);
+}
+.composerStatus[role='alert'] {
+  color: var(--cd-color-danger);
+}
+
+.routeBar,
+.exampleHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  flex-wrap: wrap;
+}
+.routeBar {
+  max-width: 760px;
+  margin: 0 auto var(--cd-space-1);
+}
+.routeBar .modeSelect {
+  width: fit-content;
+  max-width: min(100%, 220px);
+}
+.routeBar > * {
+  max-width: 100%;
+  min-width: 0;
+}
+.exampleHeader {
+  justify-content: space-between;
+  font-size: var(--cd-font-size-sm);
+}
+.exampleLabel {
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
 }
 
 .composerBox {
@@ -246,7 +301,8 @@
 .composerInput {
   flex: 1;
   min-width: 0;
-  min-height: 36px;
+  field-sizing: content;
+  min-height: var(--cd-control-h-md);
   max-height: 160px;
   padding: var(--cd-space-1-5) 0;
   border: none;

@@ -2951,6 +2951,8 @@ func (x BotsCancelRunOutputUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsCancelRunOutput struct {
+	WorkflowId          *string                    `json:"workflowId,omitempty"`
+	WorkflowName        *string                    `json:"workflowName,omitempty"`
 	Id                  string                     `json:"id"`
 	BotId               string                     `json:"botId"`
 	Status              string                     `json:"status"`
@@ -2980,7 +2982,7 @@ func (x *BotsCancelRunOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -3011,6 +3013,92 @@ func (x BotsCancelRunOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsChatInput struct {
+	BotId    string `json:"botId"`
+	Message  string `json:"message"`
+	ChatOnly bool   `json:"chatOnly"`
+}
+
+type BotsChatOutput struct {
+	Id         string  `json:"id"`
+	Message    string  `json:"message"`
+	Reply      string  `json:"reply"`
+	CreatedAt  float64 `json:"createdAt"`
+	WorkflowId *string `json:"workflowId,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsCreateInputWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                `json:"id"`
+	Type     string                                                `json:"type"`
+	Label    string                                                `json:"label"`
+	Position BotsCreateInputWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                        `json:"config,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsCreateInputWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                          `json:"schemaVersion,omitempty"`
+	Nodes         []BotsCreateInputWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsCreateInputWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsCreateInputWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsCreateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                   `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsCreateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsCreateInputWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsCreateInputWorkflowsItem struct {
+	Id           string                                     `json:"id"`
+	Name         string                                     `json:"name"`
+	Description  *string                                    `json:"description,omitempty"`
+	Playbook     BotsCreateInputWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsCreateInputWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsCreateInputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsCreateInputTriggersItem struct {
@@ -3104,22 +3192,23 @@ type BotsCreateInputBudget struct {
 }
 
 type BotsCreateInput struct {
-	Id             *string                       `json:"id,omitempty"`
-	Name           string                        `json:"name"`
-	Description    *string                       `json:"description,omitempty"`
-	Icon           *string                       `json:"icon,omitempty"`
-	Enabled        bool                          `json:"enabled"`
-	Source         *string                       `json:"source,omitempty"`
-	Version        *int64                        `json:"version,omitempty"`
-	Triggers       []BotsCreateInputTriggersItem `json:"triggers"`
-	SchedulePolicy BotsCreateInputSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsCreateInputPlaybook       `json:"playbook"`
-	LedgerSchema   any                           `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsCreateInputCapabilities   `json:"capabilities"`
-	Budget         BotsCreateInputBudget         `json:"budget"`
-	CreatedAt      *float64                      `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                      `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage    `json:"-"`
+	Workflows      []BotsCreateInputWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                        `json:"id,omitempty"`
+	Name           string                         `json:"name"`
+	Description    *string                        `json:"description,omitempty"`
+	Icon           *string                        `json:"icon,omitempty"`
+	Enabled        bool                           `json:"enabled"`
+	Source         *string                        `json:"source,omitempty"`
+	Version        *int64                         `json:"version,omitempty"`
+	Triggers       []BotsCreateInputTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsCreateInputSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsCreateInputPlaybook        `json:"playbook"`
+	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsCreateInputCapabilities    `json:"capabilities"`
+	Budget         BotsCreateInputBudget          `json:"budget"`
+	CreatedAt      *float64                       `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage     `json:"-"`
 }
 
 func (x *BotsCreateInput) UnmarshalJSON(data []byte) error {
@@ -3135,7 +3224,7 @@ func (x *BotsCreateInput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3166,6 +3255,78 @@ func (x BotsCreateInput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsCreateOutputWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsCreateOutputWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                 `json:"id"`
+	Type     string                                                 `json:"type"`
+	Label    string                                                 `json:"label"`
+	Position BotsCreateOutputWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                         `json:"config,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsCreateOutputWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                           `json:"schemaVersion,omitempty"`
+	Nodes         []BotsCreateOutputWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsCreateOutputWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsCreateOutputWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsCreateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                    `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsCreateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsCreateOutputWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsCreateOutputWorkflowsItem struct {
+	Id           string                                      `json:"id"`
+	Name         string                                      `json:"name"`
+	Description  *string                                     `json:"description,omitempty"`
+	Playbook     BotsCreateOutputWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsCreateOutputWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsCreateOutputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsCreateOutputTriggersItem struct {
@@ -3259,22 +3420,23 @@ type BotsCreateOutputBudget struct {
 }
 
 type BotsCreateOutput struct {
-	Id             *string                        `json:"id,omitempty"`
-	Name           string                         `json:"name"`
-	Description    *string                        `json:"description,omitempty"`
-	Icon           *string                        `json:"icon,omitempty"`
-	Enabled        bool                           `json:"enabled"`
-	Source         *string                        `json:"source,omitempty"`
-	Version        *int64                         `json:"version,omitempty"`
-	Triggers       []BotsCreateOutputTriggersItem `json:"triggers"`
-	SchedulePolicy BotsCreateOutputSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsCreateOutputPlaybook       `json:"playbook"`
-	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsCreateOutputCapabilities   `json:"capabilities"`
-	Budget         BotsCreateOutputBudget         `json:"budget"`
-	CreatedAt      *float64                       `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage     `json:"-"`
+	Workflows      []BotsCreateOutputWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                         `json:"id,omitempty"`
+	Name           string                          `json:"name"`
+	Description    *string                         `json:"description,omitempty"`
+	Icon           *string                         `json:"icon,omitempty"`
+	Enabled        bool                            `json:"enabled"`
+	Source         *string                         `json:"source,omitempty"`
+	Version        *int64                          `json:"version,omitempty"`
+	Triggers       []BotsCreateOutputTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsCreateOutputSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsCreateOutputPlaybook        `json:"playbook"`
+	LedgerSchema   any                             `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsCreateOutputCapabilities    `json:"capabilities"`
+	Budget         BotsCreateOutputBudget          `json:"budget"`
+	CreatedAt      *float64                        `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                        `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage      `json:"-"`
 }
 
 func (x *BotsCreateOutput) UnmarshalJSON(data []byte) error {
@@ -3290,7 +3452,7 @@ func (x *BotsCreateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3332,12 +3494,134 @@ type BotsDeleteLedgerInput struct {
 	EntityKey string `json:"entityKey"`
 }
 
+type BotsDialogueInput struct {
+	Id string `json:"id"`
+}
+
+type BotsDialogueOutputItem struct {
+	Id         string  `json:"id"`
+	Message    string  `json:"message"`
+	Reply      string  `json:"reply"`
+	CreatedAt  float64 `json:"createdAt"`
+	WorkflowId *string `json:"workflowId,omitempty"`
+}
+
 type BotsDismissDlqInput struct {
 	Id string `json:"id"`
 }
 
+// BotsExampleInputLanguage 枚举：zh | en
+type BotsExampleInputLanguage = string
+
+const (
+	BotsExampleInputLanguageZh BotsExampleInputLanguage = "zh"
+	BotsExampleInputLanguageEn BotsExampleInputLanguage = "en"
+)
+
+type BotsExampleInput struct {
+	BotId      string                   `json:"botId"`
+	Language   BotsExampleInputLanguage `json:"language"`
+	WorkflowId *string                  `json:"workflowId,omitempty"`
+}
+
+type BotsExampleOutput struct {
+	Input  string `json:"input"`
+	Result string `json:"result"`
+}
+
+// BotsGenerateFromPromptInputRunnerSource 枚举：local | official | thirdParty
+type BotsGenerateFromPromptInputRunnerSource = string
+
+const (
+	BotsGenerateFromPromptInputRunnerSourceLocal      BotsGenerateFromPromptInputRunnerSource = "local"
+	BotsGenerateFromPromptInputRunnerSourceOfficial   BotsGenerateFromPromptInputRunnerSource = "official"
+	BotsGenerateFromPromptInputRunnerSourceThirdParty BotsGenerateFromPromptInputRunnerSource = "thirdParty"
+)
+
+type BotsGenerateFromPromptInputRunner struct {
+	Cli             string                                  `json:"cli"`
+	Source          BotsGenerateFromPromptInputRunnerSource `json:"source"`
+	AccountId       *string                                 `json:"accountId,omitempty"`
+	Model           *string                                 `json:"model,omitempty"`
+	ReasoningEffort *string                                 `json:"reasoningEffort,omitempty"`
+}
+
 type BotsGenerateFromPromptInput struct {
-	Prompt string `json:"prompt"`
+	Prompt   string                             `json:"prompt"`
+	ModelRef *string                            `json:"modelRef,omitempty"`
+	Runner   *BotsGenerateFromPromptInputRunner `json:"runner,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                                `json:"id"`
+	Type     string                                                                `json:"type"`
+	Label    string                                                                `json:"label"`
+	Position BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                                        `json:"config,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                                          `json:"schemaVersion,omitempty"`
+	Nodes         []BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsGenerateFromPromptOutputBotWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                                   `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                                  `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                                  `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                                  `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsGenerateFromPromptOutputBotWorkflowsItem struct {
+	Id           string                                                     `json:"id"`
+	Name         string                                                     `json:"name"`
+	Description  *string                                                    `json:"description,omitempty"`
+	Playbook     BotsGenerateFromPromptOutputBotWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsGenerateFromPromptOutputBotWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsGenerateFromPromptOutputBotTriggersItem struct {
@@ -3431,22 +3715,23 @@ type BotsGenerateFromPromptOutputBotBudget struct {
 }
 
 type BotsGenerateFromPromptOutputBot struct {
-	Id             *string                                       `json:"id,omitempty"`
-	Name           string                                        `json:"name"`
-	Description    *string                                       `json:"description,omitempty"`
-	Icon           *string                                       `json:"icon,omitempty"`
-	Enabled        bool                                          `json:"enabled"`
-	Source         *string                                       `json:"source,omitempty"`
-	Version        *int64                                        `json:"version,omitempty"`
-	Triggers       []BotsGenerateFromPromptOutputBotTriggersItem `json:"triggers"`
-	SchedulePolicy BotsGenerateFromPromptOutputBotSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsGenerateFromPromptOutputBotPlaybook       `json:"playbook"`
-	LedgerSchema   any                                           `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsGenerateFromPromptOutputBotCapabilities   `json:"capabilities"`
-	Budget         BotsGenerateFromPromptOutputBotBudget         `json:"budget"`
-	CreatedAt      *float64                                      `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                                      `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage                    `json:"-"`
+	Workflows      []BotsGenerateFromPromptOutputBotWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                                        `json:"id,omitempty"`
+	Name           string                                         `json:"name"`
+	Description    *string                                        `json:"description,omitempty"`
+	Icon           *string                                        `json:"icon,omitempty"`
+	Enabled        bool                                           `json:"enabled"`
+	Source         *string                                        `json:"source,omitempty"`
+	Version        *int64                                         `json:"version,omitempty"`
+	Triggers       []BotsGenerateFromPromptOutputBotTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsGenerateFromPromptOutputBotSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsGenerateFromPromptOutputBotPlaybook        `json:"playbook"`
+	LedgerSchema   any                                            `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsGenerateFromPromptOutputBotCapabilities    `json:"capabilities"`
+	Budget         BotsGenerateFromPromptOutputBotBudget          `json:"budget"`
+	CreatedAt      *float64                                       `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                       `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                     `json:"-"`
 }
 
 func (x *BotsGenerateFromPromptOutputBot) UnmarshalJSON(data []byte) error {
@@ -3462,7 +3747,7 @@ func (x *BotsGenerateFromPromptOutputBot) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3658,6 +3943,78 @@ type BotsGetInput struct {
 	Id string `json:"id"`
 }
 
+type BotsGetOutputWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsGetOutputWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                              `json:"id"`
+	Type     string                                              `json:"type"`
+	Label    string                                              `json:"label"`
+	Position BotsGetOutputWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                      `json:"config,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsGetOutputWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                        `json:"schemaVersion,omitempty"`
+	Nodes         []BotsGetOutputWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsGetOutputWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsGetOutputWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsGetOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                 `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsGetOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsGetOutputWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsGetOutputWorkflowsItem struct {
+	Id           string                                   `json:"id"`
+	Name         string                                   `json:"name"`
+	Description  *string                                  `json:"description,omitempty"`
+	Playbook     BotsGetOutputWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsGetOutputWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsGetOutputWorkflowsItemCapabilities   `json:"capabilities"`
+}
+
 type BotsGetOutputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -3749,22 +4106,23 @@ type BotsGetOutputBudget struct {
 }
 
 type BotsGetOutput struct {
-	Id             *string                     `json:"id,omitempty"`
-	Name           string                      `json:"name"`
-	Description    *string                     `json:"description,omitempty"`
-	Icon           *string                     `json:"icon,omitempty"`
-	Enabled        bool                        `json:"enabled"`
-	Source         *string                     `json:"source,omitempty"`
-	Version        *int64                      `json:"version,omitempty"`
-	Triggers       []BotsGetOutputTriggersItem `json:"triggers"`
-	SchedulePolicy BotsGetOutputSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsGetOutputPlaybook       `json:"playbook"`
-	LedgerSchema   any                         `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsGetOutputCapabilities   `json:"capabilities"`
-	Budget         BotsGetOutputBudget         `json:"budget"`
-	CreatedAt      *float64                    `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                    `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage  `json:"-"`
+	Workflows      []BotsGetOutputWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                      `json:"id,omitempty"`
+	Name           string                       `json:"name"`
+	Description    *string                      `json:"description,omitempty"`
+	Icon           *string                      `json:"icon,omitempty"`
+	Enabled        bool                         `json:"enabled"`
+	Source         *string                      `json:"source,omitempty"`
+	Version        *int64                       `json:"version,omitempty"`
+	Triggers       []BotsGetOutputTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsGetOutputSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsGetOutputPlaybook        `json:"playbook"`
+	LedgerSchema   any                          `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsGetOutputCapabilities    `json:"capabilities"`
+	Budget         BotsGetOutputBudget          `json:"budget"`
+	CreatedAt      *float64                     `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                     `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage   `json:"-"`
 }
 
 func (x *BotsGetOutput) UnmarshalJSON(data []byte) error {
@@ -3780,7 +4138,7 @@ func (x *BotsGetOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3872,6 +4230,8 @@ func (x BotsGetRunDetailOutputRunUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsGetRunDetailOutputRun struct {
+	WorkflowId          *string                        `json:"workflowId,omitempty"`
+	WorkflowName        *string                        `json:"workflowName,omitempty"`
 	Id                  string                         `json:"id"`
 	BotId               string                         `json:"botId"`
 	Status              string                         `json:"status"`
@@ -3901,7 +4261,7 @@ func (x *BotsGetRunDetailOutputRun) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -4053,6 +4413,78 @@ type BotsInstantiateTemplateInput struct {
 	NameOverride *string `json:"nameOverride,omitempty"`
 }
 
+type BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                                  `json:"id"`
+	Type     string                                                                  `json:"type"`
+	Label    string                                                                  `json:"label"`
+	Position BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                                          `json:"config,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                                            `json:"schemaVersion,omitempty"`
+	Nodes         []BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsInstantiateTemplateOutputItemWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                                     `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                                    `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                                    `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                                    `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsInstantiateTemplateOutputItemWorkflowsItem struct {
+	Id           string                                                       `json:"id"`
+	Name         string                                                       `json:"name"`
+	Description  *string                                                      `json:"description,omitempty"`
+	Playbook     BotsInstantiateTemplateOutputItemWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsInstantiateTemplateOutputItemWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities   `json:"capabilities"`
+}
+
 type BotsInstantiateTemplateOutputItemTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -4144,22 +4576,23 @@ type BotsInstantiateTemplateOutputItemBudget struct {
 }
 
 type BotsInstantiateTemplateOutputItem struct {
-	Id             *string                                         `json:"id,omitempty"`
-	Name           string                                          `json:"name"`
-	Description    *string                                         `json:"description,omitempty"`
-	Icon           *string                                         `json:"icon,omitempty"`
-	Enabled        bool                                            `json:"enabled"`
-	Source         *string                                         `json:"source,omitempty"`
-	Version        *int64                                          `json:"version,omitempty"`
-	Triggers       []BotsInstantiateTemplateOutputItemTriggersItem `json:"triggers"`
-	SchedulePolicy BotsInstantiateTemplateOutputItemSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsInstantiateTemplateOutputItemPlaybook       `json:"playbook"`
-	LedgerSchema   any                                             `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsInstantiateTemplateOutputItemCapabilities   `json:"capabilities"`
-	Budget         BotsInstantiateTemplateOutputItemBudget         `json:"budget"`
-	CreatedAt      *float64                                        `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                                        `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage                      `json:"-"`
+	Workflows      []BotsInstantiateTemplateOutputItemWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                                          `json:"id,omitempty"`
+	Name           string                                           `json:"name"`
+	Description    *string                                          `json:"description,omitempty"`
+	Icon           *string                                          `json:"icon,omitempty"`
+	Enabled        bool                                             `json:"enabled"`
+	Source         *string                                          `json:"source,omitempty"`
+	Version        *int64                                           `json:"version,omitempty"`
+	Triggers       []BotsInstantiateTemplateOutputItemTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsInstantiateTemplateOutputItemSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsInstantiateTemplateOutputItemPlaybook        `json:"playbook"`
+	LedgerSchema   any                                              `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsInstantiateTemplateOutputItemCapabilities    `json:"capabilities"`
+	Budget         BotsInstantiateTemplateOutputItemBudget          `json:"budget"`
+	CreatedAt      *float64                                         `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                         `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                       `json:"-"`
 }
 
 func (x *BotsInstantiateTemplateOutputItem) UnmarshalJSON(data []byte) error {
@@ -4175,7 +4608,7 @@ func (x *BotsInstantiateTemplateOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -4206,6 +4639,78 @@ func (x BotsInstantiateTemplateOutputItem) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsListOutputItemWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsListOutputItemWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                   `json:"id"`
+	Type     string                                                   `json:"type"`
+	Label    string                                                   `json:"label"`
+	Position BotsListOutputItemWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                           `json:"config,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsListOutputItemWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                             `json:"schemaVersion,omitempty"`
+	Nodes         []BotsListOutputItemWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsListOutputItemWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsListOutputItemWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsListOutputItemWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                      `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsListOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsListOutputItemWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsListOutputItemWorkflowsItem struct {
+	Id           string                                        `json:"id"`
+	Name         string                                        `json:"name"`
+	Description  *string                                       `json:"description,omitempty"`
+	Playbook     BotsListOutputItemWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsListOutputItemWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsListOutputItemWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsListOutputItemTriggersItem struct {
@@ -4299,22 +4804,23 @@ type BotsListOutputItemBudget struct {
 }
 
 type BotsListOutputItem struct {
-	Id             *string                          `json:"id,omitempty"`
-	Name           string                           `json:"name"`
-	Description    *string                          `json:"description,omitempty"`
-	Icon           *string                          `json:"icon,omitempty"`
-	Enabled        bool                             `json:"enabled"`
-	Source         *string                          `json:"source,omitempty"`
-	Version        *int64                           `json:"version,omitempty"`
-	Triggers       []BotsListOutputItemTriggersItem `json:"triggers"`
-	SchedulePolicy BotsListOutputItemSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsListOutputItemPlaybook       `json:"playbook"`
-	LedgerSchema   any                              `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsListOutputItemCapabilities   `json:"capabilities"`
-	Budget         BotsListOutputItemBudget         `json:"budget"`
-	CreatedAt      *float64                         `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                         `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage       `json:"-"`
+	Workflows      []BotsListOutputItemWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                           `json:"id,omitempty"`
+	Name           string                            `json:"name"`
+	Description    *string                           `json:"description,omitempty"`
+	Icon           *string                           `json:"icon,omitempty"`
+	Enabled        bool                              `json:"enabled"`
+	Source         *string                           `json:"source,omitempty"`
+	Version        *int64                            `json:"version,omitempty"`
+	Triggers       []BotsListOutputItemTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsListOutputItemSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsListOutputItemPlaybook        `json:"playbook"`
+	LedgerSchema   any                               `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsListOutputItemCapabilities    `json:"capabilities"`
+	Budget         BotsListOutputItemBudget          `json:"budget"`
+	CreatedAt      *float64                          `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                          `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage        `json:"-"`
 }
 
 func (x *BotsListOutputItem) UnmarshalJSON(data []byte) error {
@@ -4330,7 +4836,7 @@ func (x *BotsListOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -4812,6 +5318,8 @@ func (x BotsListRunsOutputItemUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsListRunsOutputItem struct {
+	WorkflowId          *string                     `json:"workflowId,omitempty"`
+	WorkflowName        *string                     `json:"workflowName,omitempty"`
 	Id                  string                      `json:"id"`
 	BotId               string                      `json:"botId"`
 	Status              string                      `json:"status"`
@@ -4841,7 +5349,7 @@ func (x *BotsListRunsOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -4872,6 +5380,78 @@ func (x BotsListRunsOutputItem) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                                    `json:"id"`
+	Type     string                                                                    `json:"type"`
+	Label    string                                                                    `json:"label"`
+	Position BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                                            `json:"config,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                                              `json:"schemaVersion,omitempty"`
+	Nodes         []BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                                       `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                                      `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                                      `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                                      `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsListTemplatesOutputItemBotsItemWorkflowsItem struct {
+	Id           string                                                         `json:"id"`
+	Name         string                                                         `json:"name"`
+	Description  *string                                                        `json:"description,omitempty"`
+	Playbook     BotsListTemplatesOutputItemBotsItemWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsListTemplatesOutputItemBotsItemWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsListTemplatesOutputItemBotsItemTriggersItem struct {
@@ -4965,22 +5545,23 @@ type BotsListTemplatesOutputItemBotsItemBudget struct {
 }
 
 type BotsListTemplatesOutputItemBotsItem struct {
-	Id             *string                                           `json:"id,omitempty"`
-	Name           string                                            `json:"name"`
-	Description    *string                                           `json:"description,omitempty"`
-	Icon           *string                                           `json:"icon,omitempty"`
-	Enabled        bool                                              `json:"enabled"`
-	Source         *string                                           `json:"source,omitempty"`
-	Version        *int64                                            `json:"version,omitempty"`
-	Triggers       []BotsListTemplatesOutputItemBotsItemTriggersItem `json:"triggers"`
-	SchedulePolicy BotsListTemplatesOutputItemBotsItemSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsListTemplatesOutputItemBotsItemPlaybook       `json:"playbook"`
-	LedgerSchema   any                                               `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsListTemplatesOutputItemBotsItemCapabilities   `json:"capabilities"`
-	Budget         BotsListTemplatesOutputItemBotsItemBudget         `json:"budget"`
-	CreatedAt      *float64                                          `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                                          `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage                        `json:"-"`
+	Workflows      []BotsListTemplatesOutputItemBotsItemWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                                            `json:"id,omitempty"`
+	Name           string                                             `json:"name"`
+	Description    *string                                            `json:"description,omitempty"`
+	Icon           *string                                            `json:"icon,omitempty"`
+	Enabled        bool                                               `json:"enabled"`
+	Source         *string                                            `json:"source,omitempty"`
+	Version        *int64                                             `json:"version,omitempty"`
+	Triggers       []BotsListTemplatesOutputItemBotsItemTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsListTemplatesOutputItemBotsItemSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsListTemplatesOutputItemBotsItemPlaybook        `json:"playbook"`
+	LedgerSchema   any                                                `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsListTemplatesOutputItemBotsItemCapabilities    `json:"capabilities"`
+	Budget         BotsListTemplatesOutputItemBotsItemBudget          `json:"budget"`
+	CreatedAt      *float64                                           `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                                           `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage                         `json:"-"`
 }
 
 func (x *BotsListTemplatesOutputItemBotsItem) UnmarshalJSON(data []byte) error {
@@ -4996,7 +5577,7 @@ func (x *BotsListTemplatesOutputItemBotsItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -5147,6 +5728,8 @@ func (x BotsReplayDlqOutputUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsReplayDlqOutput struct {
+	WorkflowId          *string                    `json:"workflowId,omitempty"`
+	WorkflowName        *string                    `json:"workflowName,omitempty"`
 	Id                  string                     `json:"id"`
 	BotId               string                     `json:"botId"`
 	Status              string                     `json:"status"`
@@ -5176,7 +5759,7 @@ func (x *BotsReplayDlqOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5269,6 +5852,8 @@ func (x BotsReplayFromStepOutputUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsReplayFromStepOutput struct {
+	WorkflowId          *string                       `json:"workflowId,omitempty"`
+	WorkflowName        *string                       `json:"workflowName,omitempty"`
 	Id                  string                        `json:"id"`
 	BotId               string                        `json:"botId"`
 	Status              string                        `json:"status"`
@@ -5298,7 +5883,7 @@ func (x *BotsReplayFromStepOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5397,6 +5982,8 @@ func (x BotsResolveInboxOutputUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsResolveInboxOutput struct {
+	WorkflowId          *string                     `json:"workflowId,omitempty"`
+	WorkflowName        *string                     `json:"workflowName,omitempty"`
 	Id                  string                      `json:"id"`
 	BotId               string                      `json:"botId"`
 	Status              string                      `json:"status"`
@@ -5426,7 +6013,7 @@ func (x *BotsResolveInboxOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5465,8 +6052,9 @@ type BotsSetEnabledInput struct {
 }
 
 type BotsTriggerManualInput struct {
-	BotId   string         `json:"botId"`
-	Payload map[string]any `json:"payload,omitempty"`
+	BotId      string         `json:"botId"`
+	WorkflowId *string        `json:"workflowId,omitempty"`
+	Payload    map[string]any `json:"payload,omitempty"`
 }
 
 type BotsTriggerManualOutputUsage struct {
@@ -5524,6 +6112,8 @@ func (x BotsTriggerManualOutputUsage) MarshalJSON() ([]byte, error) {
 }
 
 type BotsTriggerManualOutput struct {
+	WorkflowId          *string                      `json:"workflowId,omitempty"`
+	WorkflowName        *string                      `json:"workflowName,omitempty"`
 	Id                  string                       `json:"id"`
 	BotId               string                       `json:"botId"`
 	Status              string                       `json:"status"`
@@ -5553,7 +6143,7 @@ func (x *BotsTriggerManualOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5584,6 +6174,78 @@ func (x BotsTriggerManualOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsUpdateInputWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsUpdateInputWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                `json:"id"`
+	Type     string                                                `json:"type"`
+	Label    string                                                `json:"label"`
+	Position BotsUpdateInputWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                        `json:"config,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsUpdateInputWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                          `json:"schemaVersion,omitempty"`
+	Nodes         []BotsUpdateInputWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsUpdateInputWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsUpdateInputWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsUpdateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                   `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsUpdateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsUpdateInputWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsUpdateInputWorkflowsItem struct {
+	Id           string                                     `json:"id"`
+	Name         string                                     `json:"name"`
+	Description  *string                                    `json:"description,omitempty"`
+	Playbook     BotsUpdateInputWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsUpdateInputWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsUpdateInputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsUpdateInputTriggersItem struct {
@@ -5677,22 +6339,23 @@ type BotsUpdateInputBudget struct {
 }
 
 type BotsUpdateInput struct {
-	Id             *string                       `json:"id,omitempty"`
-	Name           string                        `json:"name"`
-	Description    *string                       `json:"description,omitempty"`
-	Icon           *string                       `json:"icon,omitempty"`
-	Enabled        bool                          `json:"enabled"`
-	Source         *string                       `json:"source,omitempty"`
-	Version        *int64                        `json:"version,omitempty"`
-	Triggers       []BotsUpdateInputTriggersItem `json:"triggers"`
-	SchedulePolicy BotsUpdateInputSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsUpdateInputPlaybook       `json:"playbook"`
-	LedgerSchema   any                           `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsUpdateInputCapabilities   `json:"capabilities"`
-	Budget         BotsUpdateInputBudget         `json:"budget"`
-	CreatedAt      *float64                      `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                      `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage    `json:"-"`
+	Workflows      []BotsUpdateInputWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                        `json:"id,omitempty"`
+	Name           string                         `json:"name"`
+	Description    *string                        `json:"description,omitempty"`
+	Icon           *string                        `json:"icon,omitempty"`
+	Enabled        bool                           `json:"enabled"`
+	Source         *string                        `json:"source,omitempty"`
+	Version        *int64                         `json:"version,omitempty"`
+	Triggers       []BotsUpdateInputTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsUpdateInputSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsUpdateInputPlaybook        `json:"playbook"`
+	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsUpdateInputCapabilities    `json:"capabilities"`
+	Budget         BotsUpdateInputBudget          `json:"budget"`
+	CreatedAt      *float64                       `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage     `json:"-"`
 }
 
 func (x *BotsUpdateInput) UnmarshalJSON(data []byte) error {
@@ -5708,7 +6371,7 @@ func (x *BotsUpdateInput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -5739,6 +6402,78 @@ func (x BotsUpdateInput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsUpdateOutputWorkflowsItemPlaybookNodesItemPosition struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type BotsUpdateOutputWorkflowsItemPlaybookNodesItem struct {
+	Id       string                                                 `json:"id"`
+	Type     string                                                 `json:"type"`
+	Label    string                                                 `json:"label"`
+	Position BotsUpdateOutputWorkflowsItemPlaybookNodesItemPosition `json:"position"`
+	Config   map[string]any                                         `json:"config,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItemPlaybookEdgesItem struct {
+	Id           string  `json:"id"`
+	Source       string  `json:"source"`
+	SourceHandle *string `json:"sourceHandle,omitempty"`
+	Target       string  `json:"target"`
+	TargetHandle *string `json:"targetHandle,omitempty"`
+	Label        *string `json:"label,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItemPlaybookViewport struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Zoom float64 `json:"zoom"`
+}
+
+type BotsUpdateOutputWorkflowsItemPlaybook struct {
+	SchemaVersion *int64                                           `json:"schemaVersion,omitempty"`
+	Nodes         []BotsUpdateOutputWorkflowsItemPlaybookNodesItem `json:"nodes"`
+	Edges         []BotsUpdateOutputWorkflowsItemPlaybookEdgesItem `json:"edges"`
+	Viewport      *BotsUpdateOutputWorkflowsItemPlaybookViewport   `json:"viewport,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItemTriggersItem struct {
+	Id      string         `json:"id"`
+	Kind    string         `json:"kind"`
+	Enabled bool           `json:"enabled"`
+	Config  map[string]any `json:"config,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItemCapabilitiesConnectionsItem struct {
+	ConnectionId string   `json:"connectionId"`
+	Capabilities []string `json:"capabilities"`
+	Resources    []string `json:"resources"`
+}
+
+type BotsUpdateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
+	Action           string `json:"action"`
+	Mode             string `json:"mode"`
+	AllowWhenTainted *bool  `json:"allowWhenTainted,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItemCapabilities struct {
+	ProjectId           *string                                                    `json:"projectId,omitempty"`
+	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
+	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
+	Connections         []BotsUpdateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
+	SafeOutputs         []BotsUpdateOutputWorkflowsItemCapabilitiesSafeOutputsItem `json:"safeOutputs,omitempty"`
+}
+
+type BotsUpdateOutputWorkflowsItem struct {
+	Id           string                                      `json:"id"`
+	Name         string                                      `json:"name"`
+	Description  *string                                     `json:"description,omitempty"`
+	Playbook     BotsUpdateOutputWorkflowsItemPlaybook       `json:"playbook"`
+	Triggers     []BotsUpdateOutputWorkflowsItemTriggersItem `json:"triggers"`
+	Capabilities BotsUpdateOutputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
 type BotsUpdateOutputTriggersItem struct {
@@ -5832,22 +6567,23 @@ type BotsUpdateOutputBudget struct {
 }
 
 type BotsUpdateOutput struct {
-	Id             *string                        `json:"id,omitempty"`
-	Name           string                         `json:"name"`
-	Description    *string                        `json:"description,omitempty"`
-	Icon           *string                        `json:"icon,omitempty"`
-	Enabled        bool                           `json:"enabled"`
-	Source         *string                        `json:"source,omitempty"`
-	Version        *int64                         `json:"version,omitempty"`
-	Triggers       []BotsUpdateOutputTriggersItem `json:"triggers"`
-	SchedulePolicy BotsUpdateOutputSchedulePolicy `json:"schedulePolicy"`
-	Playbook       BotsUpdateOutputPlaybook       `json:"playbook"`
-	LedgerSchema   any                            `json:"ledgerSchema,omitempty"`
-	Capabilities   BotsUpdateOutputCapabilities   `json:"capabilities"`
-	Budget         BotsUpdateOutputBudget         `json:"budget"`
-	CreatedAt      *float64                       `json:"createdAt,omitempty"`
-	UpdatedAt      *float64                       `json:"updatedAt,omitempty"`
-	Extra          map[string]json.RawMessage     `json:"-"`
+	Workflows      []BotsUpdateOutputWorkflowsItem `json:"workflows,omitempty"`
+	Id             *string                         `json:"id,omitempty"`
+	Name           string                          `json:"name"`
+	Description    *string                         `json:"description,omitempty"`
+	Icon           *string                         `json:"icon,omitempty"`
+	Enabled        bool                            `json:"enabled"`
+	Source         *string                         `json:"source,omitempty"`
+	Version        *int64                          `json:"version,omitempty"`
+	Triggers       []BotsUpdateOutputTriggersItem  `json:"triggers"`
+	SchedulePolicy BotsUpdateOutputSchedulePolicy  `json:"schedulePolicy"`
+	Playbook       BotsUpdateOutputPlaybook        `json:"playbook"`
+	LedgerSchema   any                             `json:"ledgerSchema,omitempty"`
+	Capabilities   BotsUpdateOutputCapabilities    `json:"capabilities"`
+	Budget         BotsUpdateOutputBudget          `json:"budget"`
+	CreatedAt      *float64                        `json:"createdAt,omitempty"`
+	UpdatedAt      *float64                        `json:"updatedAt,omitempty"`
+	Extra          map[string]json.RawMessage      `json:"-"`
 }
 
 func (x *BotsUpdateOutput) UnmarshalJSON(data []byte) error {
@@ -5863,7 +6599,7 @@ func (x *BotsUpdateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -78388,6 +79124,10 @@ type BlackboardsUpdateOutputT = BlackboardsUpdateOutput
 type BotsCancelRunInputT = BotsCancelRunInput
 type BotsCancelRunOutputT = BotsCancelRunOutput
 
+// BotsChatInputT 是 bots.chat 的入参
+type BotsChatInputT = BotsChatInput
+type BotsChatOutputT = BotsChatOutput
+
 // BotsCreateInputT 是 bots.create 的入参
 type BotsCreateInputT = BotsCreateInput
 type BotsCreateOutputT = BotsCreateOutput
@@ -78400,9 +79140,17 @@ type BotsDeleteOutputT = bool
 type BotsDeleteLedgerInputT = BotsDeleteLedgerInput
 type BotsDeleteLedgerOutputT = bool
 
+// BotsDialogueInputT 是 bots.dialogue 的入参
+type BotsDialogueInputT = BotsDialogueInput
+type BotsDialogueOutputT = []BotsDialogueOutputItem
+
 // BotsDismissDlqInputT 是 bots.dismissDlq 的入参
 type BotsDismissDlqInputT = BotsDismissDlqInput
 type BotsDismissDlqOutputT = bool
+
+// BotsExampleInputT 是 bots.example 的入参
+type BotsExampleInputT = BotsExampleInput
+type BotsExampleOutputT = BotsExampleOutput
 
 // BotsGenerateFromPromptInputT 是 bots.generateFromPrompt 的入参
 type BotsGenerateFromPromptInputT = BotsGenerateFromPromptInput

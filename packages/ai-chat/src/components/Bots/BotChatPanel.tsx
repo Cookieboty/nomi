@@ -1,22 +1,33 @@
-import { Button, Icon, IconButton, t, useLocale } from '@nomi-ai/ui';
-import { IconRefresh, IconSend, IconSparkles, IconSquare } from '@tabler/icons-react';
+import { Button, Icon, IconButton, Select, t, useLocale } from '@nomi-ai/ui';
+import {
+  IconPlayerPlay,
+  IconPlus,
+  IconRefresh,
+  IconSend,
+  IconSparkles,
+  IconSquare,
+} from '@tabler/icons-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { BotAvatar } from './BotAvatar';
+import { BotChatExample, isExampleRequest, useChatExample } from './BotChatExample';
 import styles from './BotChatPanel.module.css';
 import {
   extractRunPreviewText,
   extractRunReplyText,
   extractTriggerMessage,
+  isUnsuccessfulRun,
   writeBotPreview,
 } from './botDefaults';
+import { BotFailure, BotRecovery } from './BotRecovery';
 import type { BotHITLInboxItem, BotRun, BotRunDetail, BotSpec } from './DagEditor/types';
+import { InboxPanel } from './InboxPanel';
+import { useBotDialogue } from './useBotDialogue';
 
 interface OptimisticTurn {
   localId: string;
   runId?: string;
   text: string;
-  createdAt: number;
 }
 
 interface BotChatPanelProps {
@@ -24,7 +35,8 @@ interface BotChatPanelProps {
   runs: BotRun[];
   inbox: BotHITLInboxItem[];
   busy: boolean;
-  onSendMessage: (text: string) => Promise<BotRun | null>;
+  onAddWorkflow?: () => void;
+  onSendMessage: (text: string, workflowId?: string) => Promise<BotRun | null>;
   onGetRunDetail: (runId: string) => Promise<BotRunDetail | null>;
   onCancelRun: (runId: string) => Promise<void>;
   onResolveInbox: (
@@ -33,6 +45,8 @@ interface BotChatPanelProps {
   ) => Promise<void>;
   onInspectXRay: (runId: string) => void;
   onSwitchToDag: () => void;
+  onOpenConnectors?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const BotChatPanel: React.FC<BotChatPanelProps> = ({
@@ -40,16 +54,22 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
   runs,
   inbox,
   busy,
+  onAddWorkflow,
   onSendMessage,
   onGetRunDetail,
   onCancelRun,
   onResolveInbox,
   onInspectXRay,
   onSwitchToDag,
+  onOpenConnectors,
+  onOpenSettings,
 }) => {
   useLocale();
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState<string | null>(null);
+  const [bufferedAfter, setBufferedAfter] = useState<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [optimistic, setOptimistic] = useState<OptimisticTurn[]>([]);
   const [detailsByRunId, setDetailsByRunId] = useState<Record<string, BotRunDetail>>({});
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -57,6 +77,9 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
   const optSeqRef = useRef(0);
 
   const botId = bot.id ?? '';
+  const route = useBotDialogue(bot);
+  const example = useChatExample(bot, route.selected?.id);
+  const [thinking, setThinking] = useState(false);
   const orderedRuns = useMemo(
     () =>
       [...runs]
@@ -65,16 +88,16 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
     [botId, runs],
   );
 
+  const timeline = [
+    ...orderedRuns.map((run) => ({ time: run.startedAt, run })),
+    ...route.dialogue.map((turn) => ({ time: turn.createdAt, turn })),
+  ].sort((a, b) => a.time - b.time);
+
   // 清理已出现在 runs 中的乐观消息
   const pendingOptimistic = useMemo(() => {
     const knownRunIds = new Set(orderedRuns.map((r) => r.id));
     return optimistic.filter((o) => !o.runId || !knownRunIds.has(o.runId));
   }, [optimistic, orderedRuns]);
-
-  useEffect(() => {
-    setOptimistic([]);
-    loadedTerminalRef.current.clear();
-  }, [botId]);
 
   // 自动拉取每个运行的检查点详情，运行中每 1.5s 轮询更新
   useEffect(() => {
@@ -128,24 +151,65 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [orderedRuns.length, pendingOptimistic.length]);
+  }, [orderedRuns.length, pendingOptimistic.length, route.dialogue.length, example.preview]);
 
-  const sendText = async (rawText: string) => {
-    const trimmed = rawText.trim();
-    if (!trimmed || sending || busy) return;
+  const latestId = orderedRuns[orderedRuns.length - 1]?.id ?? '';
+  const buffered = bufferedAfter === latestId;
+  const fillDraft = (text: string) => {
+    setSendFailed(null);
+    setInput(text);
+    inputRef.current?.focus();
+  };
+
+  const sendText = async (suggestion?: { message: string; workflowId: string }) => {
+    const trimmed = (suggestion?.message ?? input).trim();
+    if (!trimmed || sending || busy || !bot.enabled) return;
+    const workflowId = suggestion?.workflowId ?? route.selected?.id;
+    if (!suggestion && route.routing && route.mode !== 'chat' && isExampleRequest(trimmed)) {
+      setSendFailed(null);
+      setInput('');
+      void example.show();
+      return;
+    }
+    example.close();
+    setThinking(route.routing && !workflowId);
     setSending(true);
-    setInput('');
+    setSendFailed(null);
+    setBufferedAfter(null);
     const localId = `opt_${++optSeqRef.current}`;
-    setOptimistic((prev) => [...prev, { localId, text: trimmed, createdAt: 0 }]);
-    if (botId) writeBotPreview(botId, trimmed);
+    setOptimistic((prev) => [...prev, { localId, text: trimmed }]);
     try {
-      const created = await onSendMessage(trimmed);
-      if (created?.id) {
-        setOptimistic((prev) =>
-          prev.map((item) => (item.localId === localId ? { ...item, runId: created.id } : item)),
-        );
+      if (route.routing && !workflowId) {
+        const turn = await route.chat(trimmed);
+        setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+        setInput('');
+        writeBotPreview(botId, turn.reply);
+        return;
       }
+      const created = workflowId
+        ? await onSendMessage(trimmed, workflowId)
+        : await onSendMessage(trimmed);
+      if (!created?.id) {
+        setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+        if (['batch', 'reactive'].includes(bot.schedulePolicy.mode)) {
+          setBufferedAfter(latestId);
+          setInput('');
+        } else {
+          setSendFailed('');
+        }
+        return;
+      }
+      setInput('');
+      if (botId) writeBotPreview(botId, trimmed);
+      setOptimistic((prev) =>
+        prev.map((item) => (item.localId === localId ? { ...item, runId: created.id } : item)),
+      );
+    } catch (error) {
+      setOptimistic((prev) => prev.filter((item) => item.localId !== localId));
+      setSendFailed(error instanceof Error ? error.message : String(error));
+      inputRef.current?.focus();
     } finally {
+      setThinking(false);
       setSending(false);
     }
   };
@@ -153,7 +217,7 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void sendText(input);
+      void sendText();
     }
   };
 
@@ -165,11 +229,11 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
 
   const starterPrompts = [
     String(t('ui.bots.chat-quick-prompt-1')),
-    String(t('ui.bots.chat-quick-prompt-2')),
+    route.routing ? t('ui.bots.chat-show-example') : t('ui.bots.chat-quick-prompt-2'),
   ];
 
-  const isEmpty = orderedRuns.length === 0 && pendingOptimistic.length === 0;
-  const emptyDescription = bot.description?.trim() || String(t('ui.bots.chat-empty-desc'));
+  const isEmpty = timeline.length === 0 && pendingOptimistic.length === 0 && !example.preview;
+  const emptyDescription = bot.description?.trim();
 
   return (
     <div className={styles.root} data-empty={isEmpty || undefined} data-testid="bot-chat-panel">
@@ -178,31 +242,75 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
           <div className={styles.emptyHero}>
             <BotAvatar seed={botId || bot.name} icon={bot.icon} size="lg" />
             <h2 className={styles.emptyTitle}>{t('ui.bots.chat-empty-title', bot.name)}</h2>
-            <p className={styles.emptyDesc}>{emptyDescription}</p>
-            <div className={styles.quickStarters}>
-              {starterPrompts.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  className={styles.starterChip}
-                  disabled={sending || busy}
-                  onClick={() => void sendText(prompt)}
-                >
-                  <Icon icon={IconSparkles} size={13} />
-                  <span>{prompt}</span>
-                </button>
-              ))}
-            </div>
+            {emptyDescription && <p className={styles.emptyDesc}>{emptyDescription}</p>}
+            {bot.enabled && !buffered && (
+              <div className={styles.quickStarters}>
+                {starterPrompts.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    className={styles.starterChip}
+                    disabled={sending || busy || (!!input && !starterPrompts.includes(input))}
+                    onClick={() =>
+                      route.routing && prompt === starterPrompts[1]
+                        ? void example.show()
+                        : fillDraft(prompt)
+                    }
+                  >
+                    <Icon icon={IconSparkles} size={13} />
+                    <span>{prompt}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className={styles.thread}>
-            {orderedRuns.map((run) => {
+            {timeline.map((item) => {
+              if ('turn' in item) {
+                const { turn } = item;
+                const task = route.tasks.find((w) => w.id === turn.workflowId);
+                return (
+                  <div key={turn.id} className={styles.turn}>
+                    <div className={styles.userRow}>
+                      <div className={styles.userBubble}>{turn.message}</div>
+                    </div>
+                    <div className={styles.botRow}>
+                      <BotAvatar seed={botId || bot.name} icon={bot.icon} size="sm" />
+                      <div className={styles.botReply}>
+                        <div className={styles.botText}>{turn.reply}</div>
+                        {task &&
+                          route.mode === 'auto' &&
+                          !pendingOptimistic.length &&
+                          !buffered &&
+                          bot.enabled &&
+                          item === timeline[timeline.length - 1] && (
+                            <div>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                disabled={!!input || sending || busy}
+                                onClick={() =>
+                                  void sendText({ message: turn.message, workflowId: task.id })
+                                }
+                              >
+                                <Icon icon={IconPlayerPlay} size={14} />
+                                {t('ui.bots.route-run', task.name)}
+                              </Button>
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+              const { run } = item;
               const detail = detailsByRunId[run.id];
               const userPrompt = extractTriggerMessage(run.triggerPayload);
               const replyText = extractRunReplyText(run, detail);
               const isRunning = run.status === 'running' || run.status === 'queued';
               const isWaiting = run.status === 'waiting_approval';
-              const isFailed = run.status === 'failed' || run.status === 'cancelled';
+              const isFailed = isUnsuccessfulRun(run);
               const hitlItem = inboxByRunId.get(run.id);
               const totalMs =
                 detail?.checkpoints.reduce((acc, cp) => acc + (cp.durationMs || 0), 0) ?? 0;
@@ -239,47 +347,44 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
                           </Button>
                         </div>
                       ) : isWaiting ? (
-                        <div className={styles.approvalBox}>
-                          <span>{hitlItem?.title || t('ui.bots.chat-waiting-approval')}</span>
-                          {hitlItem && (
-                            <div className={styles.inlineActions}>
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() =>
-                                  void onResolveInbox(hitlItem.id, { action: 'approve' })
-                                }
-                              >
-                                {t('ui.bots.action-approve')}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() =>
-                                  void onResolveInbox(hitlItem.id, { action: 'abort' })
-                                }
-                              >
-                                {t('ui.bots.action-abort')}
-                              </Button>
-                            </div>
-                          )}
-                        </div>
+                        hitlItem ? (
+                          <InboxPanel
+                            items={[hitlItem]}
+                            inlineReply={replyText}
+                            onResolve={onResolveInbox}
+                          />
+                        ) : (
+                          <div className={styles.approvalBox} role="status">
+                            {t('ui.bots.chat-waiting-approval')}
+                          </div>
+                        )
                       ) : isFailed ? (
                         <>
                           <div className={styles.errorBox}>
-                            {replyText || run.error || run.status}
+                            {replyText ? (
+                              <BotFailure
+                                message={replyText}
+                                onOpenConnectors={onOpenConnectors}
+                                onOpenSettings={onOpenSettings}
+                                onSwitchToDag={onSwitchToDag}
+                              />
+                            ) : run.status === 'cancelled' ? (
+                              t('ui.bots.chat-cancelled')
+                            ) : (
+                              t('ui.bots.chat-run-failed')
+                            )}
                           </div>
                           <div className={styles.metaFooter}>
-                            <span>{run.status}</span>
                             <div className={styles.inlineActions}>
-                              {userPrompt && (
+                              {userPrompt && run.triggerKind === 'manual' && bot.enabled && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onClick={() => void sendText(userPrompt)}
+                                  disabled={!!input || sending || busy}
+                                  onClick={() => fillDraft(userPrompt)}
                                 >
                                   <Icon icon={IconRefresh} size={13} />
-                                  {t('ui.bots.dlq-replay')}
+                                  {t('ui.bots.chat-edit-retry')}
                                 </Button>
                               )}
                               <Button size="sm" variant="ghost" onClick={onSwitchToDag}>
@@ -294,6 +399,7 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
                             {replyText || t('ui.bots.chat-empty-output')}
                           </div>
                           <div className={styles.metaFooter}>
+                            {run.workflowName && <span>{run.workflowName}</span>}
                             <span>
                               {t(
                                 'ui.bots.chat-step-meta',
@@ -325,27 +431,118 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
                     <div className={styles.statusRow}>
                       <span className={styles.runningLeft}>
                         <span className={styles.pulseDot} aria-hidden="true" />
-                        <span>{t('ui.bots.chat-running')}</span>
+                        <span>
+                          {thinking ? t('ui.bots.route-thinking') : t('ui.bots.chat-running')}
+                        </span>
                       </span>
                     </div>
                   </div>
                 </div>
               </div>
             ))}
+            {example.preview && (
+              <div className={styles.botRow}>
+                <BotAvatar seed={botId || bot.name} icon={bot.icon} size="sm" />
+                <BotChatExample
+                  example={example}
+                  canFill={bot.enabled && !input && !sending && !busy}
+                  review={
+                    (route.selected ?? route.tasks[0])?.playbook.nodes.some(
+                      (n) => n.type === 'hitl_gate',
+                    ) ?? false
+                  }
+                  onFill={fillDraft}
+                />
+              </div>
+            )}
             <div ref={scrollEndRef} />
           </div>
         )}
       </div>
 
       <div className={styles.composerWrap}>
+        {!bot.enabled ? (
+          <div className={styles.composerStatus} role="status">
+            {t('ui.bots.chat-paused')}
+            {onOpenSettings && (
+              <Button size="sm" variant="secondary" onClick={onOpenSettings}>
+                {t('ui.bots.bot-settings')}
+              </Button>
+            )}
+          </div>
+        ) : sendFailed !== null ? (
+          <div className={styles.composerStatus} role="alert">
+            {t('ui.bots.chat-send-failed')}
+            <BotRecovery
+              message={sendFailed}
+              onOpenConnectors={onOpenConnectors}
+              onOpenSettings={onOpenSettings}
+              onSwitchToDag={onSwitchToDag}
+            />
+          </div>
+        ) : buffered ? (
+          <div className={styles.composerStatus} role="status">
+            {t('ui.bots.chat-buffered')}
+          </div>
+        ) : null}
+        {bot.enabled && (route.routing || onAddWorkflow) && (
+          <div className={styles.routeBar}>
+            {route.routing && (
+              <Select
+                size="sm"
+                variant="ghost"
+                className={styles.modeSelect}
+                aria-label={t('ui.bots.route-label')}
+                value={route.mode}
+                disabled={sending || busy}
+                onChange={(e) => {
+                  example.close();
+                  route.setMode(e.target.value);
+                  inputRef.current?.focus();
+                }}
+                options={[
+                  { value: 'auto', label: t('ui.bots.route-auto') },
+                  { value: 'chat', label: t('ui.bots.route-chat') },
+                  ...route.tasks.map((w) => ({ value: w.id, label: w.name })),
+                ]}
+              />
+            )}
+            {route.routing && !isEmpty && !example.preview && route.mode !== 'chat' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={sending || busy}
+                onClick={() => void example.show()}
+              >
+                <Icon icon={IconSparkles} size={14} />
+                {t('ui.bots.chat-show-example')}
+              </Button>
+            )}
+            {onAddWorkflow && (
+              <Button size="sm" variant="ghost" disabled={sending || busy} onClick={onAddWorkflow}>
+                <Icon icon={IconPlus} size={14} />
+                {t('ui.bots.route-add')}
+              </Button>
+            )}
+          </div>
+        )}
         <div className={styles.composerBox}>
           <textarea
+            ref={inputRef}
+            readOnly={sending}
             className={styles.composerInput}
             aria-label={t('ui.bots.chat-placeholder', bot.name)}
-            placeholder={t('ui.bots.chat-placeholder', bot.name)}
+            placeholder={
+              route.selected
+                ? t('ui.bots.chat-workflow-prompt')
+                : t('ui.bots.chat-placeholder', bot.name)
+            }
             rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
+            value={sending ? '' : input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setSendFailed(null);
+            }}
             onKeyDown={handleKeyDown}
             data-testid="bot-chat-input"
           />
@@ -353,10 +550,14 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
             size="md"
             variant="primary"
             className={styles.sendBtn}
-            label={t('ui.knowledge-local.send')}
-            icon={<Icon icon={IconSend} size={16} />}
-            disabled={!input.trim() || sending || busy}
-            onClick={() => void sendText(input)}
+            label={
+              route.selected
+                ? t('ui.bots.route-run', route.selected.name)
+                : t('ui.knowledge-local.send')
+            }
+            icon={<Icon icon={route.selected ? IconPlayerPlay : IconSend} size={16} />}
+            disabled={!bot.enabled || !input.trim() || sending || busy}
+            onClick={() => void sendText()}
             data-testid="bot-chat-send"
           />
         </div>

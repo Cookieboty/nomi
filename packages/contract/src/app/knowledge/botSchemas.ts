@@ -94,6 +94,18 @@ export const BotBudgetPolicy = z.object({
 });
 
 export const BotSpecSchema = z.looseObject({
+  workflows: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        description: z.string().optional(),
+        playbook: BotPlaybookDAG,
+        triggers: z.array(BotTriggerSpec),
+        capabilities: BotCapabilityGrant,
+      }),
+    )
+    .optional(),
   id: z.string().optional(),
   name: z.string().min(1),
   description: z.string().optional(),
@@ -125,6 +137,8 @@ export const BotValidationResult = z.looseObject({
 });
 
 export const BotRunView = z.looseObject({
+  workflowId: z.string().optional(),
+  workflowName: z.string().optional(),
   id: z.string(),
   botId: z.string(),
   status: z.string(),

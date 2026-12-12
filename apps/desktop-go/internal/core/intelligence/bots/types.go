@@ -101,6 +101,7 @@ const (
 // BotSpec declares a durable Bot actor, its triggers, schedule policy, PlaybookDAG,
 // capability grants, ledger schema, and budget guardrails.
 type BotSpec struct {
+	Workflows      []Workflow      `json:"workflows,omitempty"`
 	ID             string          `json:"id"`
 	Name           string          `json:"name"`
 	Description    string          `json:"description,omitempty"`
@@ -221,6 +222,8 @@ type RunUsage struct {
 }
 
 type BotRun struct {
+	WorkflowID          string            `json:"workflowId,omitempty"`
+	WorkflowName        string            `json:"workflowName,omitempty"`
 	ID                  string            `json:"id"`
 	BotID               string            `json:"botId"`
 	Status              string            `json:"status"`
@@ -265,6 +268,8 @@ func (r BotRun) ToUpdatedEvent() RunUpdatedEvent {
 // PlaybookSnapshot freezes the bot definition active at run creation so recovery and replay
 // remain isolated from later edits.
 type PlaybookSnapshot struct {
+	WorkflowID   string          `json:"workflowId,omitempty"`
+	WorkflowName string          `json:"workflowName,omitempty"`
 	Playbook     PlaybookDAG     `json:"playbook"`
 	Capabilities CapabilityGrant `json:"capabilities"`
 	Budget       BudgetPolicy    `json:"budget"`
@@ -373,6 +378,7 @@ type TriggerState struct {
 }
 
 type TriggerEvent struct {
+	WorkflowID          string         `json:"workflowId,omitempty"`
 	BotID               string         `json:"botId"`
 	TriggerKind         string         `json:"triggerKind"`
 	Payload             map[string]any `json:"payload,omitempty"`

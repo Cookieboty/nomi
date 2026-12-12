@@ -97,6 +97,7 @@ describe('RunnerModelPicker (#507 先选第三方供应商，再显示其模型�
         />,
       );
       await r.findByTestId('runner-model-picker');
+      expect(r.queryByTestId('runner-picker-nomi')).toBeNull();
       expect(r.getByTestId('runner-picker-local').getAttribute('data-selected')).toBe('true');
       expect(r.queryByTestId('runner-picker-tp-panel')).toBeNull();
       expect(r.queryByTestId('runner-picker-tp-picker-menu')).toBeNull();

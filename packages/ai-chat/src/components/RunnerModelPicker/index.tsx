@@ -1,10 +1,11 @@
 /**
  * 三列联动复合执行器选择器（对齐 Issue #507）：
- * 第 1 列：Agent（CLI）；
+ * 第 1 列：Agent（可选内置模型与 CLI）；
  * 第 2 列：唯一接入源（本机终端 / 官方多账号 / 第三方供应商）；
  * 第 3 列：当前接入源专属的模型与思考深度（严禁未选供应商先出现长列表，或跨供应商混用）。
  */
-import { cliName } from '@nomi-ai/cli-catalog';
+import { cliName, cliFullName } from '@nomi-ai/cli-catalog';
+import { brand } from '@nomi-ai/types';
 import {
   BrandIcon,
   Button,
@@ -43,7 +44,7 @@ import {
 } from '../../services/delegateClient';
 import type { GatewayState, ProviderView } from '../../services/gatewayClient';
 import { harnessClient, type BackendModelCatalog } from '../../services/harnessClient';
-import { pickerProviders, splitRef } from '../../services/nomiModel';
+import { pickerProviders, refLabel, splitRef } from '../../services/nomiModel';
 import { providerDisplayName } from '../../services/providerClient';
 import { hasOfficialAccount, hasThirdParty, localOnly, thirdPartyOnly } from '../../utils/cliCaps';
 import { EndpointIcon } from '../EndpointIcon';
@@ -66,6 +67,14 @@ export interface RunnerModelPickerProps {
   value: RunnerSpecValue;
   /** 仅允许切换来源 / 账号 / 模型 / 思考深度，禁止改选其它 CLI（如已创建任务的执行者） */
   lockCli?: boolean;
+  /** 仅支持内置模型的调用方提供；CLI 专用入口仍保持原行为。 */
+  nomi?: {
+    selected: boolean;
+    modelRef: string | null;
+    defaultLabel: string;
+    locked: boolean;
+    onConfirm: (modelRef: string | null) => void;
+  };
   installed?: readonly DelegateCli[];
   localAvailable?: Partial<Record<DelegateCli, boolean>>;
   gateway: GatewayState | null;
@@ -97,6 +106,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
   title,
   value,
   lockCli = false,
+  nomi,
   installed,
   localAvailable,
   gateway,
@@ -109,6 +119,10 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     [gateway],
   );
   const [draft, setDraft] = useState<RunnerSpecValue>(value);
+  const [nomiSelected, setNomiSelected] = useState(Boolean(nomi?.selected));
+  const [nomiRef, setNomiRef] = useState(nomi?.modelRef ?? null);
+  const showNomi = Boolean(!lockCli && nomi && nomiSelected);
+  const cliOpen = open && !showNomi;
   const [manualProvider, setManualProvider] = useState<{ set: boolean; id: string | null }>({
     set: false,
     id: null,
@@ -127,19 +141,22 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
   useEffect(() => {
     if (!open) return;
     setDraft(value);
+    setNomiSelected(Boolean(nomi?.selected));
+    setNomiRef(nomi?.modelRef ?? null);
     setManualProvider({ set: false, id: null });
     setCliQuery('');
-  }, [open, value]);
+  }, [open, value, nomi?.selected, nomi?.modelRef]);
 
+  const providers = useMemo(() => pickerProviders(gateway?.providers ?? []), [gateway]);
   const picker = useMemo<PickerProvider[]>(
     () =>
-      pickerProviders(gateway?.providers ?? [])
+      providers
         .map((p) => ({
           ...p,
           models: p.models.filter((m) => m.toolCalling !== false),
         }))
         .filter((p) => p.models.length > 0),
-    [gateway],
+    [providers],
   );
   const tpProviderCards = useMemo<TpProviderCard[]>(() => {
     const byId = new Map(picker.map((p) => [p.id, p]));
@@ -161,7 +178,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
   const supportsTp = hasThirdParty(draft.cli);
   const supportsOfficial = hasOfficialAccount(draft.cli);
   const launcherLocal = useHasLocalLogin(
-    open && (supportsOfficial || isLocalOnly) ? draft.cli : null,
+    cliOpen && (supportsOfficial || isLocalOnly) ? draft.cli : null,
   );
   const hasLocal =
     isLocalOnly ||
@@ -169,7 +186,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
       (localAvailable && draft.cli in localAvailable
         ? Boolean(localAvailable[draft.cli])
         : launcherLocal));
-  const { accounts, ready: accountsReady } = useCliAccounts(open ? draft.cli : null);
+  const { accounts, ready: accountsReady } = useCliAccounts(cliOpen ? draft.cli : null);
   const loggedInAccounts = useMemo(() => accounts.filter((a) => a.loggedIn), [accounts]);
   const hasOfficial = supportsOfficial && loggedInAccounts.length > 0;
 
@@ -179,7 +196,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
   );
 
   useEffect(() => {
-    if (!open || (!isLocalOnly && !accountsReady)) return;
+    if (!cliOpen || (!isLocalOnly && !accountsReady)) return;
     setDraft((prev) => {
       if (localOnly(prev.cli)) {
         if (prev.source === 'local' && prev.accountId == null) return prev;
@@ -225,7 +242,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
       return prev;
     });
   }, [
-    open,
+    cliOpen,
     isLocalOnly,
     accountsReady,
     supportsOfficial,
@@ -267,11 +284,13 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     return splitRef(draft.model)?.model ?? draft.model;
   }, [isThirdParty, activeTpCard, draft.model, validSelectedTpModel]);
 
-  const canConfirm = !isThirdParty || Boolean(validSelectedTpModel);
+  const sourceReady = draft.source === 'local' ? hasLocal : hasOfficial;
+  const canConfirm =
+    showNomi || (isThirdParty ? Boolean(validSelectedTpModel) : !nomi || sourceReady);
 
   useEffect(() => {
     if (
-      !open ||
+      !cliOpen ||
       (!supportsOfficial && !isLocalOnly) ||
       (!hasLocal && !hasOfficial) ||
       !harnessClient.available()
@@ -292,7 +311,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     return () => {
       alive = false;
     };
-  }, [open, supportsOfficial, isLocalOnly, hasLocal, hasOfficial, draft.cli, draft.source]);
+  }, [cliOpen, supportsOfficial, isLocalOnly, hasLocal, hasOfficial, draft.cli, draft.source]);
 
   const officialModels = useMemo(
     () =>
@@ -315,6 +334,7 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
   }, [officialModels, draft.model]);
 
   const switchCli = (nextCli: DelegateCli) => {
+    setNomiSelected(false);
     if (nextCli === draft.cli) return;
     if (localOnly(nextCli)) {
       setManualProvider({ set: true, id: null });
@@ -463,10 +483,13 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     effortSpec.supported,
   ]);
 
+  const nomiLabel = nomiRef && !nomi?.locked ? refLabel(gateway, nomiRef) : nomi?.defaultLabel;
   const footer = (
     <div className={styles.footer}>
       <span className={styles.footerSummary} data-testid="runner-picker-summary">
-        {summaryText}
+        {showNomi
+          ? t('ui.models.runner-picker-summary-prefix', brand.appName + ' · ' + nomiLabel)
+          : summaryText}
       </span>
       <div className={styles.footerActions}>
         <Button
@@ -484,11 +507,13 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
           disabled={!canConfirm}
           data-testid="runner-picker-confirm"
           onClick={() =>
-            onConfirm({
-              ...draft,
-              ...(isThirdParty ? { model: validSelectedTpModel } : {}),
-              reasoningEffort: effectiveEffort,
-            })
+            showNomi && nomi
+              ? nomi.onConfirm(nomi.locked ? null : nomiRef)
+              : onConfirm({
+                  ...draft,
+                  ...(isThirdParty ? { model: validSelectedTpModel } : {}),
+                  reasoningEffort: effectiveEffort,
+                })
           }
         >
           {t('ui.foundation.ok')}
@@ -497,9 +522,11 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     </div>
   );
 
+  const cliSearch = nomi ? t('ui.bots.runtime-search') : t('ui.models.search-agents-placeholder');
   const cliNeedle = cliQuery.trim().toLowerCase();
   const matchesCli = (k: DelegateCli) =>
     !cliNeedle ||
+    cliFullName(k).toLowerCase().includes(cliNeedle) ||
     cliName(k).toLowerCase().includes(cliNeedle) ||
     k.toLowerCase().includes(cliNeedle);
   const installedMatched = installed
@@ -509,8 +536,9 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
     ? DELEGATE_CLIS.filter((k) => !installed.includes(k) && matchesCli(k))
     : [];
 
+  const showNomiOption = nomi && brand.appName.toLowerCase().includes(cliNeedle);
   const renderCliBtn = (k: DelegateCli) => {
-    const selected = draft.cli === k;
+    const selected = !showNomi && draft.cli === k;
     return (
       <button
         key={k}
@@ -540,22 +568,40 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
         <div className={styles.body} data-locked={lockCli ? 'true' : undefined}>
           {!lockCli && (
             <div className={styles.cliList} data-testid="runner-picker-clis">
-              <div className={styles.colHeading}>{t('ui.models.runner-picker-clis')}</div>
+              <div className={styles.colHeading}>
+                {nomi ? t('ui.bots.runtime-base') : t('ui.models.runner-picker-clis')}
+              </div>
               <Input
                 size="sm"
                 value={cliQuery}
                 onChange={(e) => setCliQuery(e.target.value)}
-                placeholder={t('ui.models.search-agents-placeholder')}
-                aria-label={t('ui.models.search-agents-placeholder')}
+                placeholder={cliSearch}
+                aria-label={cliSearch}
                 data-testid="runner-picker-cli-filter"
               />
+              {showNomiOption && (
+                <button
+                  type="button"
+                  className={styles.cliBtn}
+                  data-selected={showNomi || undefined}
+                  aria-pressed={showNomi}
+                  data-testid="runner-picker-nomi"
+                  onClick={() => setNomiSelected(true)}
+                >
+                  <EndpointIcon backend="nomi" size={18} decorative />
+                  <span className={styles.cliBtnName}>{brand.appName}</span>
+                </button>
+              )}
+              {!showNomiOption && !installedMatched.length && !uninstalledMatched.length && (
+                <span className={styles.emptyNote}>{t('ui.models.no-matching-agents')}</span>
+              )}
               {installedMatched.map(renderCliBtn)}
               {uninstalledMatched.length > 0 && (
                 <details
                   className={styles.uninstalledFold}
                   open={
                     Boolean(cliNeedle) ||
-                    (installed ? !installed.includes(draft.cli) : false) ||
+                    (!showNomi && installed ? !installed.includes(draft.cli) : false) ||
                     undefined
                   }
                   data-testid="runner-picker-uninstalled-fold"
@@ -571,272 +617,108 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
             </div>
           )}
 
-          {/* 第 2 列：唯一接入源 / 供应商 */}
-          <div className={styles.sourcesCol} data-testid="runner-picker-sources">
-            <div className={styles.colHeading}>{t('ui.models.runner-picker-sources')}</div>
-            {showAccountGroup && (
-              <div className={styles.group}>
-                <div className={styles.groupTitle}>
-                  {t('ui.models.runner-picker-local-official')}
-                </div>
-                {hasLocal && (
-                  <button
-                    type="button"
-                    className={styles.optionRow}
-                    data-selected={draft.source === 'local' || undefined}
-                    data-testid="runner-picker-local"
-                    onClick={selectLocal}
-                  >
-                    <Icon icon={Terminal} size={16} />
-                    <span className={styles.optionMain}>
-                      <span className={styles.optionTitle}>
-                        {t('ui.chat-settings.cli-launcher-local')}
-                      </span>
-                      <span className={styles.optionHint}>
-                        {isLocalOnly
-                          ? t('ui.models.runner-picker-local-label')
-                          : t('ui.models.local-sign-in-detected')}
-                      </span>
-                    </span>
-                    {draft.source === 'local' && <Icon icon={Check} size={14} />}
-                  </button>
-                )}
-
-                {hasOfficial &&
-                  loggedInAccounts.map((acc) => {
-                    const active = draft.source === 'official' && selectedOfficialId === acc.id;
-                    const titleText = accountDisplayLabel(acc);
-                    const hintText =
-                      accountSubtitle(acc) ||
-                      (!isDefaultAccountLabel(titleText) &&
-                      !acc.identity?.name &&
-                      !acc.identity?.email
-                        ? officialTitle
-                        : '');
-                    return (
+          {showNomi && nomi ? (
+            <div className={styles.nomiModels} data-testid="runner-picker-nomi-models">
+              <ModelPicker
+                inline
+                browse
+                inlineMaxHeight={340}
+                providers={nomi.locked ? [] : providers}
+                value={nomi.locked ? '__default__' : (nomiRef ?? '__default__')}
+                extraOptions={[{ value: '__default__', label: nomi.defaultLabel }]}
+                onChange={(ref) => setNomiRef(ref === '__default__' ? null : ref)}
+                optionTestId={(ref) => 'runner-picker-nomi-' + ref}
+                aria-label={brand.appName}
+              />
+            </div>
+          ) : (
+            <>
+              {/* 第 2 列：唯一接入源 / 供应商 */}
+              <div className={styles.sourcesCol} data-testid="runner-picker-sources">
+                <div className={styles.colHeading}>{t('ui.models.runner-picker-sources')}</div>
+                {showAccountGroup && (
+                  <div className={styles.group}>
+                    <div className={styles.groupTitle}>
+                      {t('ui.models.runner-picker-local-official')}
+                    </div>
+                    {hasLocal && (
                       <button
-                        key={acc.id}
                         type="button"
                         className={styles.optionRow}
-                        data-selected={active || undefined}
-                        data-testid={`runner-picker-official-${acc.id}`}
-                        onClick={() => selectOfficial(acc.id)}
+                        data-selected={draft.source === 'local' || undefined}
+                        data-testid="runner-picker-local"
+                        onClick={selectLocal}
                       >
-                        <Icon icon={User} size={16} />
+                        <Icon icon={Terminal} size={16} />
                         <span className={styles.optionMain}>
-                          <span className={styles.optionTitle}>{titleText}</span>
-                          {hintText && <span className={styles.optionHint}>{hintText}</span>}
-                        </span>
-                        {loggedInAccounts.length > 1 && acc.active && (
-                          <span className={styles.okBadge}>
-                            {t('ui.providers-schedule.default')}
+                          <span className={styles.optionTitle}>
+                            {t('ui.chat-settings.cli-launcher-local')}
                           </span>
-                        )}
-                        {active && <Icon icon={Check} size={14} />}
+                          <span className={styles.optionHint}>
+                            {isLocalOnly
+                              ? t('ui.models.runner-picker-local-label')
+                              : t('ui.models.local-sign-in-detected')}
+                          </span>
+                        </span>
+                        {draft.source === 'local' && <Icon icon={Check} size={14} />}
                       </button>
-                    );
-                  })}
-              </div>
-            )}
-
-            {supportsTp && (
-              <div className={styles.group}>
-                <div className={styles.groupTitle}>
-                  {t('ui.models.runner-picker-third-party-local')}
-                </div>
-                {gateway === null ? (
-                  <div
-                    className={styles.noticeError}
-                    role="alert"
-                    data-testid="runner-picker-tp-error"
-                  >
-                    <Icon icon={AlertCircle} size={15} />
-                    <span>{t('ui.models.runner-picker-gateway-unavailable')}</span>
-                  </div>
-                ) : tpProviderCards.length === 0 ? (
-                  <div className={styles.emptyBox}>
-                    <p className={styles.emptyNote}>
-                      {t('ui.models.runner-picker-no-third-party')}
-                    </p>
-                    {onOpenProviders && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        data-testid="runner-picker-add-provider"
-                        onClick={onOpenProviders}
-                      >
-                        {t('ui.models.add-third-party-provider')}
-                      </Button>
                     )}
-                  </div>
-                ) : (
-                  <div className={styles.providerList} data-testid="runner-picker-tp-providers">
-                    {tpProviderCards.map((p) => {
-                      const active = isThirdParty && selectedProviderId === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className={styles.optionRow}
-                          data-selected={active || undefined}
-                          aria-pressed={active}
-                          data-testid={`runner-picker-tp-provider-${p.id}`}
-                          onClick={() => selectThirdPartyProvider(p.id)}
-                        >
-                          <BrandIcon brand={p.brand} name={p.name} size={16} inline />
-                          <span className={styles.optionMain}>
-                            <span className={styles.optionTitle}>{p.name}</span>
-                            <span className={styles.optionHint}>
-                              {p.modelCount > 0
-                                ? t(
-                                    'ui.models.runner-picker-provider-models-count',
-                                    String(p.modelCount),
-                                  )
-                                : t('ui.models.runner-picker-provider-no-models')}
+
+                    {hasOfficial &&
+                      loggedInAccounts.map((acc) => {
+                        const active = draft.source === 'official' && selectedOfficialId === acc.id;
+                        const titleText = accountDisplayLabel(acc);
+                        const hintText =
+                          accountSubtitle(acc) ||
+                          (!isDefaultAccountLabel(titleText) &&
+                          !acc.identity?.name &&
+                          !acc.identity?.email
+                            ? officialTitle
+                            : '');
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            className={styles.optionRow}
+                            data-selected={active || undefined}
+                            data-testid={`runner-picker-official-${acc.id}`}
+                            onClick={() => selectOfficial(acc.id)}
+                          >
+                            <Icon icon={User} size={16} />
+                            <span className={styles.optionMain}>
+                              <span className={styles.optionTitle}>{titleText}</span>
+                              {hintText && <span className={styles.optionHint}>{hintText}</span>}
                             </span>
-                          </span>
-                          <Icon icon={active ? Check : ChevronRight} size={14} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* 第 3 列：当前接入源专属的模型与思考深度 */}
-          <div className={styles.modelsCol} data-testid="runner-picker-models-col">
-            <div className={styles.colHeading}>{t('ui.foundation.model')}</div>
-
-            {!isThirdParty &&
-            ((hasLocal && draft.source === 'local') ||
-              (hasOfficial && draft.source === 'official')) ? (
-              <div className={styles.officialModelBox} data-testid="runner-picker-official-panel">
-                <div className={styles.tpPanelHead}>
-                  <div className={styles.tpPanelTitleRow}>
-                    <Icon icon={draft.source === 'local' ? Terminal : User} size={15} />
-                    <span className={styles.tpPanelTitle}>
-                      {draft.source === 'local'
-                        ? t('ui.chat-settings.cli-launcher-local')
-                        : selectedOfficialAcc
-                          ? accountDisplayLabel(selectedOfficialAcc)
-                          : officialTitle}
-                    </span>
-                  </div>
-                </div>
-                <label className={styles.officialModelLabel} htmlFor="runner-official-model">
-                  {t('ui.models.runner-picker-official-model')}
-                </label>
-                {officialModelOptions.length > 0 ? (
-                  <Select
-                    id="runner-official-model"
-                    size="sm"
-                    value={draft.model ?? ''}
-                    options={officialModelOptions}
-                    data-testid="runner-picker-official-model"
-                    onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value || null }))}
-                  />
-                ) : (
-                  <Input
-                    id="runner-official-model"
-                    size="sm"
-                    value={draft.model ?? ''}
-                    placeholder={t('ui.models.runner-picker-official-model-placeholder')}
-                    data-testid="runner-picker-official-model"
-                    onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value || null }))}
-                  />
-                )}
-                <ModelEffortRow
-                  spec={effortSpec}
-                  value={effectiveEffort}
-                  onChange={(next) => setDraft((d) => ({ ...d, reasoningEffort: next }))}
-                />
-              </div>
-            ) : isThirdParty ? (
-              <div className={styles.modelsColBody}>
-                {staleProviderRef && (
-                  <div
-                    className={styles.noticeWarn}
-                    role="status"
-                    data-testid="runner-picker-tp-invalid"
-                  >
-                    <Icon icon={AlertCircle} size={15} />
-                    <span>
-                      {t('ui.models.runner-picker-provider-unavailable', staleProviderRef)}
-                    </span>
+                            {loggedInAccounts.length > 1 && acc.active && (
+                              <span className={styles.okBadge}>
+                                {t('ui.providers-schedule.default')}
+                              </span>
+                            )}
+                            {active && <Icon icon={Check} size={14} />}
+                          </button>
+                        );
+                      })}
                   </div>
                 )}
 
-                {!activeTpCard ? (
-                  <div className={styles.tpPlaceholder} data-testid="runner-picker-tp-hint">
-                    <p className={styles.chooseProviderHint}>
-                      {t('ui.models.runner-picker-choose-provider')}
-                    </p>
-                  </div>
-                ) : (
-                  <div className={styles.tpPickerBox} data-testid="runner-picker-tp-panel">
-                    <div className={styles.tpPanelHead} data-testid="runner-picker-tp-panel-header">
-                      <div className={styles.tpPanelTitleRow}>
-                        <BrandIcon
-                          brand={activeTpCard.brand}
-                          name={activeTpCard.name}
-                          size={15}
-                          inline
-                        />
-                        <span className={styles.tpPanelTitle}>
-                          {t('ui.models.runner-picker-provider-models-title', activeTpCard.name)}
-                        </span>
-                      </div>
-                      {validSelectedTpModel && (
-                        <div
-                          className={styles.tpSelectedBar}
-                          data-testid="runner-picker-tp-selected"
-                        >
-                          <Icon icon={Check} size={14} />
-                          <span className={styles.tpSelectedText}>
-                            {splitRef(validSelectedTpModel)?.model ?? validSelectedTpModel}
-                          </span>
-                        </div>
-                      )}
+                {supportsTp && (
+                  <div className={styles.group}>
+                    <div className={styles.groupTitle}>
+                      {t('ui.models.runner-picker-third-party-local')}
                     </div>
-
-                    {staleModelInActiveProvider && (
+                    {gateway === null ? (
                       <div
-                        className={styles.noticeWarn}
-                        role="status"
-                        data-testid="runner-picker-tp-invalid"
+                        className={styles.noticeError}
+                        role="alert"
+                        data-testid="runner-picker-tp-error"
                       >
                         <Icon icon={AlertCircle} size={15} />
-                        <span>
-                          {t(
-                            'ui.models.runner-picker-model-unavailable',
-                            staleModelInActiveProvider,
-                          )}
-                        </span>
+                        <span>{t('ui.models.runner-picker-gateway-unavailable')}</span>
                       </div>
-                    )}
-
-                    {activeTpProvider ? (
-                      <ModelPicker
-                        key={activeTpProvider.id}
-                        inline
-                        browse
-                        modelOnly
-                        purpose="coding"
-                        inlineMaxHeight={300}
-                        providers={[activeTpProvider]}
-                        value={validSelectedTpModel}
-                        onChange={selectThirdParty}
-                        optionTestId={(ref) => `runner-picker-tp-${ref}`}
-                        aria-label={activeTpCard.name}
-                        data-testid="runner-picker-tp-picker"
-                      />
-                    ) : (
-                      <div className={styles.emptyBox} data-testid="runner-picker-tp-empty">
+                    ) : tpProviderCards.length === 0 ? (
+                      <div className={styles.emptyBox}>
                         <p className={styles.emptyNote}>
-                          {t('ui.models.runner-picker-provider-no-models')}
+                          {t('ui.models.runner-picker-no-third-party')}
                         </p>
                         {onOpenProviders && (
                           <Button
@@ -846,30 +728,221 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
                             data-testid="runner-picker-add-provider"
                             onClick={onOpenProviders}
                           >
-                            {t('ui.models.manage-providers')}
+                            {t('ui.models.add-third-party-provider')}
                           </Button>
                         )}
                       </div>
-                    )}
-
-                    {validSelectedTpModel && (
-                      <ModelEffortRow
-                        spec={effortSpec}
-                        value={effectiveEffort}
-                        onChange={(next) => setDraft((d) => ({ ...d, reasoningEffort: next }))}
-                      />
+                    ) : (
+                      <div className={styles.providerList} data-testid="runner-picker-tp-providers">
+                        {tpProviderCards.map((p) => {
+                          const active = isThirdParty && selectedProviderId === p.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={styles.optionRow}
+                              data-selected={active || undefined}
+                              aria-pressed={active}
+                              data-testid={`runner-picker-tp-provider-${p.id}`}
+                              onClick={() => selectThirdPartyProvider(p.id)}
+                            >
+                              <BrandIcon brand={p.brand} name={p.name} size={16} inline />
+                              <span className={styles.optionMain}>
+                                <span className={styles.optionTitle}>{p.name}</span>
+                                <span className={styles.optionHint}>
+                                  {p.modelCount > 0
+                                    ? t(
+                                        'ui.models.runner-picker-provider-models-count',
+                                        String(p.modelCount),
+                                      )
+                                    : t('ui.models.runner-picker-provider-no-models')}
+                                </span>
+                              </span>
+                              <Icon icon={active ? Check : ChevronRight} size={14} />
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 )}
               </div>
-            ) : (
-              <div className={styles.tpPlaceholder}>
-                <p className={styles.chooseProviderHint}>
-                  {t('ui.models.local-official-not-signed-in')}
-                </p>
+
+              {/* 第 3 列：当前接入源专属的模型与思考深度 */}
+              <div className={styles.modelsCol} data-testid="runner-picker-models-col">
+                <div className={styles.colHeading}>{t('ui.foundation.model')}</div>
+
+                {!isThirdParty &&
+                ((hasLocal && draft.source === 'local') ||
+                  (hasOfficial && draft.source === 'official')) ? (
+                  <div
+                    className={styles.officialModelBox}
+                    data-testid="runner-picker-official-panel"
+                  >
+                    <div className={styles.tpPanelHead}>
+                      <div className={styles.tpPanelTitleRow}>
+                        <Icon icon={draft.source === 'local' ? Terminal : User} size={15} />
+                        <span className={styles.tpPanelTitle}>
+                          {draft.source === 'local'
+                            ? t('ui.chat-settings.cli-launcher-local')
+                            : selectedOfficialAcc
+                              ? accountDisplayLabel(selectedOfficialAcc)
+                              : officialTitle}
+                        </span>
+                      </div>
+                    </div>
+                    <label className={styles.officialModelLabel} htmlFor="runner-official-model">
+                      {t('ui.models.runner-picker-official-model')}
+                    </label>
+                    {officialModelOptions.length > 0 ? (
+                      <Select
+                        id="runner-official-model"
+                        size="sm"
+                        value={draft.model ?? ''}
+                        options={officialModelOptions}
+                        data-testid="runner-picker-official-model"
+                        onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value || null }))}
+                      />
+                    ) : (
+                      <Input
+                        id="runner-official-model"
+                        size="sm"
+                        value={draft.model ?? ''}
+                        placeholder={t('ui.models.runner-picker-official-model-placeholder')}
+                        data-testid="runner-picker-official-model"
+                        onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value || null }))}
+                      />
+                    )}
+                    <ModelEffortRow
+                      spec={effortSpec}
+                      value={effectiveEffort}
+                      onChange={(next) => setDraft((d) => ({ ...d, reasoningEffort: next }))}
+                    />
+                  </div>
+                ) : isThirdParty ? (
+                  <div className={styles.modelsColBody}>
+                    {staleProviderRef && (
+                      <div
+                        className={styles.noticeWarn}
+                        role="status"
+                        data-testid="runner-picker-tp-invalid"
+                      >
+                        <Icon icon={AlertCircle} size={15} />
+                        <span>
+                          {t('ui.models.runner-picker-provider-unavailable', staleProviderRef)}
+                        </span>
+                      </div>
+                    )}
+
+                    {!activeTpCard ? (
+                      <div className={styles.tpPlaceholder} data-testid="runner-picker-tp-hint">
+                        <p className={styles.chooseProviderHint}>
+                          {t('ui.models.runner-picker-choose-provider')}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className={styles.tpPickerBox} data-testid="runner-picker-tp-panel">
+                        <div
+                          className={styles.tpPanelHead}
+                          data-testid="runner-picker-tp-panel-header"
+                        >
+                          <div className={styles.tpPanelTitleRow}>
+                            <BrandIcon
+                              brand={activeTpCard.brand}
+                              name={activeTpCard.name}
+                              size={15}
+                              inline
+                            />
+                            <span className={styles.tpPanelTitle}>
+                              {t(
+                                'ui.models.runner-picker-provider-models-title',
+                                activeTpCard.name,
+                              )}
+                            </span>
+                          </div>
+                          {validSelectedTpModel && (
+                            <div
+                              className={styles.tpSelectedBar}
+                              data-testid="runner-picker-tp-selected"
+                            >
+                              <Icon icon={Check} size={14} />
+                              <span className={styles.tpSelectedText}>
+                                {splitRef(validSelectedTpModel)?.model ?? validSelectedTpModel}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {staleModelInActiveProvider && (
+                          <div
+                            className={styles.noticeWarn}
+                            role="status"
+                            data-testid="runner-picker-tp-invalid"
+                          >
+                            <Icon icon={AlertCircle} size={15} />
+                            <span>
+                              {t(
+                                'ui.models.runner-picker-model-unavailable',
+                                staleModelInActiveProvider,
+                              )}
+                            </span>
+                          </div>
+                        )}
+
+                        {activeTpProvider ? (
+                          <ModelPicker
+                            key={activeTpProvider.id}
+                            inline
+                            browse
+                            modelOnly
+                            purpose="coding"
+                            inlineMaxHeight={300}
+                            providers={[activeTpProvider]}
+                            value={validSelectedTpModel}
+                            onChange={selectThirdParty}
+                            optionTestId={(ref) => `runner-picker-tp-${ref}`}
+                            aria-label={activeTpCard.name}
+                            data-testid="runner-picker-tp-picker"
+                          />
+                        ) : (
+                          <div className={styles.emptyBox} data-testid="runner-picker-tp-empty">
+                            <p className={styles.emptyNote}>
+                              {t('ui.models.runner-picker-provider-no-models')}
+                            </p>
+                            {onOpenProviders && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                data-testid="runner-picker-add-provider"
+                                onClick={onOpenProviders}
+                              >
+                                {t('ui.models.manage-providers')}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+
+                        {validSelectedTpModel && (
+                          <ModelEffortRow
+                            spec={effortSpec}
+                            value={effectiveEffort}
+                            onChange={(next) => setDraft((d) => ({ ...d, reasoningEffort: next }))}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className={styles.tpPlaceholder}>
+                    <p className={styles.chooseProviderHint}>
+                      {t('ui.models.local-official-not-signed-in')}
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
       </Modal>
     </ModalHostContext.Provider>

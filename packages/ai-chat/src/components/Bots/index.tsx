@@ -9,10 +9,8 @@ import { lazyComponent } from '../lazyPanels';
 import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
 
-import { BRAND_AVATAR_PRESETS } from './botAvatarPresets';
 import {
   BOT_PREVIEW_EVENT,
-  buildNewBotSpec,
   readBotPreview,
   type BotsRouteTarget,
   type SidebarBotItem,
@@ -52,15 +50,19 @@ function useBotsSummary(enabled: boolean) {
   const refresh = useCallback(() => {
     if (!enabled || !hasTransport()) return;
     const seq = ++seqRef.current;
-    void Promise.all([api.bots.list(), api.bots.listInbox({ status: 'pending' })])
-      .then(([botList, inboxList]) => {
-        if (seq !== seqRef.current) return;
-        setBots(botList);
-        setInbox(inboxList);
+    // 审批计数请求缓慢或失败时，仍然及时展示已保存的 Bot。
+    void api.bots
+      .list()
+      .then((items) => {
+        if (seq === seqRef.current) setBots(items);
       })
-      .catch((err: unknown) => {
-        log.warn('sidebar bots summary refresh failed', err);
-      });
+      .catch((err: unknown) => log.warn('sidebar bots refresh failed', err));
+    void api.bots
+      .listInbox({ status: 'pending' })
+      .then((items) => {
+        if (seq === seqRef.current) setInbox(items);
+      })
+      .catch((err: unknown) => log.warn('sidebar bots inbox refresh failed', err));
   }, [enabled]);
 
   useEffect(() => {
@@ -110,19 +112,9 @@ function useBotsSummary(enabled: boolean) {
       }));
   }, [bots, inbox, previewTick]);
 
-  const addBot = useCallback(
-    (bot: BotSpec) => {
-      seqRef.current += 1;
-      setBots((prev) => [...prev.filter((item) => item.id !== bot.id), bot]);
-      refresh();
-    },
-    [refresh],
-  );
-
   return {
     inboxCount: inbox.length,
     sidebarBots,
-    addBot,
   };
 }
 
@@ -148,7 +140,7 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     if (open) setMounted(true);
   }, [open]);
 
-  const { inboxCount, sidebarBots, addBot } = useBotsSummary(available);
+  const { inboxCount, sidebarBots } = useBotsSummary(available);
 
   const onOpenCtrl = control?.onOpen;
   const onCloseCtrl = control?.onClose;
@@ -184,17 +176,11 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     [show],
   );
 
-  const botCount = sidebarBots.length;
-  const createSidebarBot = useCallback(
-    async (name: string, roleText: string) => {
-      const icon = BRAND_AVATAR_PRESETS[botCount % BRAND_AVATAR_PRESETS.length]?.id;
-      const saved = await api.bots.create(buildNewBotSpec({ name, roleText, icon }));
-      if (!saved?.id) throw new Error('Missing Bot ID after create');
-      addBot(saved);
-      openBotChat(saved.id);
-    },
-    [addBot, botCount, openBotChat],
-  );
+  const openCreateBot = useCallback(() => {
+    setRouteTarget({ mode: 'create', nonce: ++routeNonceRef.current, returnToChat: !open });
+    setActiveStudioBotId(null);
+    show();
+  }, [open, show]);
 
   const first = useAiChatSelector(selectFirstMessageId);
   const tabId = useHarnessTabs().state?.activeTabId;
@@ -231,7 +217,7 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
       show: openHub,
       openHub,
       openBotChat,
-      createSidebarBot: undefined,
+      openCreateBot: undefined,
     };
   }
 
@@ -257,6 +243,6 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     show: openHub,
     openHub,
     openBotChat,
-    createSidebarBot,
+    openCreateBot,
   };
 }

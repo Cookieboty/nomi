@@ -232,6 +232,16 @@ func (s *Scheduler) enqueue(ev TriggerEvent, source triggerAdmission) (*BotRun, 
 		return nil, fmt.Errorf("%w: bot %s is disabled", ErrDisabled, bot.ID)
 	}
 	bot.NormalizeDefaults()
+	if ev.WorkflowID != "" {
+		bot, err = bot.SelectWorkflow(ev.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		// Extra workflows must not share a batch/debounce buffer with the primary DAG.
+		if bot.SchedulePolicy.Mode == ScheduleBatch || bot.SchedulePolicy.Mode == ScheduleReactive {
+			bot.SchedulePolicy.Mode = ScheduleSerial
+		}
+	}
 
 	if ev.HopCount > bot.Budget.MaxHops {
 		return nil, fmt.Errorf("%w: hopCount %d > maxHops %d", ErrLoopLimitExceeded, ev.HopCount, bot.Budget.MaxHops)
@@ -262,11 +272,13 @@ func (s *Scheduler) enqueue(ev TriggerEvent, source triggerAdmission) (*BotRun, 
 func newQueuedRun(bot BotSpec, ev TriggerEvent) BotRun {
 	normPayload, _ := normalizeJSONValue(ev.Payload).(map[string]any)
 	snap := &PlaybookSnapshot{
+		WorkflowID: ev.WorkflowID, WorkflowName: bot.Name,
 		Playbook:     bot.Playbook,
 		Capabilities: bot.Capabilities,
 		Budget:       bot.Budget,
 	}
 	return BotRun{
+		WorkflowID: snap.WorkflowID, WorkflowName: snap.WorkflowName,
 		ID:                  uuid.NewString(),
 		BotID:               bot.ID,
 		Status:              RunQueued,
@@ -392,6 +404,9 @@ func (s *Scheduler) enqueueConcurrentLocked(bot BotSpec, ev TriggerEvent, source
 		env := map[string]any{"trigger": map[string]any{"kind": ev.TriggerKind, "payload": normalizeJSONValue(ev.Payload)}}
 		if val, ok := ResolvePath(expr, env); ok && val != nil {
 			dedupeKey = fmt.Sprint(val)
+		}
+		if ev.WorkflowID != "" {
+			dedupeKey = ev.WorkflowID + ":" + dedupeKey
 		}
 		if existing, exists := s.activeKeys[bot.ID][dedupeKey]; exists {
 			_, err := s.d.Store.admitTrigger(source, bot.ID, nil, "", "")

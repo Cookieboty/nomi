@@ -427,17 +427,33 @@ func (s *Store) GetExternalJournal(idempKey string) (ExternalJournalRecord, bool
 }
 
 func (s *Store) RecordExternalIntent(r ExternalJournalRecord) error {
+	return s.recordExternalIntent(r, false)
+}
+
+func (s *Store) recordExternalIntent(r ExternalJournalRecord, replay bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	_, err := s.db.Exec(`
+	result, err := s.db.Exec(`
 		INSERT INTO bot_external_journal (
 			idemp_key, connector_id, action, run_id, node_id, status, external_id, result_json, error_text, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, 'intent', '', '', '', ?, ?)
 		ON CONFLICT(idemp_key) DO UPDATE SET
-			status = CASE WHEN bot_external_journal.status = 'done' THEN 'done' ELSE 'intent' END,
+			status = 'intent',
 			updated_at = excluded.updated_at
-	`, r.IdempKey, r.ConnectorID, r.Action, r.RunID, r.NodeID, now, now)
+		WHERE bot_external_journal.status = 'failed' OR (? AND bot_external_journal.status = 'intent')
+	`, r.IdempKey, r.ConnectorID, r.Action, r.RunID, r.NodeID, now, now, replay)
+	if err != nil {
+		return err
+	}
+	return requireJournalWrite(result)
+}
+
+func requireJournalWrite(result sql.Result) error {
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return errors.New("external journal changed before write")
+	}
 	return err
 }
 
@@ -447,12 +463,15 @@ func (s *Store) FinishExternalJournal(idempKey, status, externalID, resultJSON, 
 	if len(errorText) > 2048 {
 		errorText = errorText[:2048] + "...(truncated)"
 	}
-	_, err := s.db.Exec(`
+	result, err := s.db.Exec(`
 		UPDATE bot_external_journal
 		SET status = ?, external_id = ?, result_json = ?, error_text = ?, updated_at = ?
-		WHERE idemp_key = ?
+		WHERE idemp_key = ? AND status = 'intent'
 	`, status, externalID, resultJSON, errorText, s.now(), idempKey)
-	return err
+	if err != nil {
+		return err
+	}
+	return requireJournalWrite(result)
 }
 
 func (s *Store) GetMeta(key string) (string, error) {

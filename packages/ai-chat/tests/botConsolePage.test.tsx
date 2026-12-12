@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { BUILTIN_CLI_IDS } from '@nomi-ai/cli-catalog';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,18 @@ const mockApi = vi.hoisted(() => ({
   on: vi.fn(() => () => {}),
   bots: {
     list: vi.fn(async () => []),
+    dialogue: vi.fn(async () => []),
+    example: vi.fn(async () => ({
+      input: '产品例会：小林周三提交报告。',
+      result: '小林 · 周三提交报告',
+    })),
+    chat: vi.fn(async () => ({
+      id: 'turn1',
+      message: '整理周报：本周修了两个问题',
+      reply: '可以整理为本周报告。',
+      createdAt: 1001,
+      workflowId: 'reports',
+    })),
     listTemplates: vi.fn(async () => []),
     listInbox: vi.fn(async () => []),
     listDlq: vi.fn(async () => []),
@@ -66,6 +79,8 @@ import { ConnectorsPanel } from '../src/components/Bots/ConnectorsPanel';
 import { InboxPanel } from '../src/components/Bots/InboxPanel';
 import type { BotsDataController } from '../src/components/Bots/useBotsData';
 import { Sidebar } from '../src/components/Sidebar';
+import { SidebarBots } from '../src/components/Sidebar/SidebarBots';
+import * as nomiModel from '../src/services/nomiModel';
 
 afterEach(() => {
   cleanup();
@@ -300,6 +315,504 @@ function createMockController(): BotsDataController {
 }
 
 describe('BotsPage Console & Panels', () => {
+  function workflowController() {
+    const ctrl = createMockController();
+    ctrl.runs = [];
+    const bot = ctrl.bots[0]!;
+    bot.name = '会议纪要';
+    bot.playbook.nodes.push({
+      id: 'gate',
+      type: 'hitl_gate',
+      label: '确认',
+      position: { x: 1, y: 0 },
+    });
+    bot.workflows = [
+      {
+        id: 'reports',
+        name: '周报',
+        description: '汇总本周进展',
+        triggers: [],
+        playbook: ctrl.bots[1]!.playbook,
+        capabilities: {},
+      },
+    ];
+    return ctrl;
+  }
+
+  it('suggests the matching task without running it, then sends the original message to that task', async () => {
+    const ctrl = workflowController();
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    mockApi.hasTransport.mockReturnValue(true);
+    const input = screen.getByTestId('bot-chat-input');
+    const text = '整理周报：本周修了两个问题';
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const run = await screen.findByRole('button', { name: /运行「周报」|Run “周报”/ });
+    expect(mockApi.bots.chat).toHaveBeenCalledWith({
+      botId: 'bot-1',
+      message: text,
+      chatOnly: false,
+    });
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+    fireEvent.click(run);
+    await waitFor(() =>
+      expect(ctrl.triggerManual).toHaveBeenCalledWith('bot-1', { message: text, text }, 'reports'),
+    );
+  });
+
+  it('shows example input and result, supports chat only, and never runs if intent recognition fails', async () => {
+    const ctrl = workflowController();
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    mockApi.hasTransport.mockReturnValue(true);
+    const input = screen.getByTestId('bot-chat-input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: '举个例子' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByText('小林 · 周三提交报告')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /填入输入框|Use this input/ }));
+    expect(input.value).toBe('产品例会：小林周三提交报告。');
+    fireEvent.click(screen.getByRole('combobox', { name: /对话模式或任务流|Chat mode/ }));
+    fireEvent.click(screen.getByRole('option', { name: /仅聊天|Chat only/ }));
+    mockApi.bots.chat.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(mockApi.bots.chat).toHaveBeenCalledWith({
+      botId: 'bot-1',
+      message: input.value,
+      chatOnly: true,
+    });
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+  });
+
+  it('adds a generated workflow to the existing Bot without replacing the first DAG', async () => {
+    const ctrl = workflowController();
+    ctrl.generateFromPrompt = vi.fn(async () => ({
+      bot: { ...ctrl.bots[1]!, name: '日报', description: '每天汇总进展' },
+      validation: { valid: true, issues: [] },
+    }));
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /添加任务流|Add workflow/ }));
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox'), {
+      target: { value: '每天总结工作' },
+    });
+    fireEvent.click(screen.getByTestId('workflow-generate'));
+    const confirm = await screen.findByTestId('workflow-confirm');
+    expect(confirm.textContent).toContain('会议纪要');
+    fireEvent.click(confirm);
+    await waitFor(() => expect(ctrl.updateBot).toHaveBeenCalledTimes(1));
+    const spec = vi.mocked(ctrl.updateBot).mock.calls[0]![0];
+    expect(spec.id).toBe('bot-1');
+    expect(spec.playbook).toEqual(ctrl.bots[0]!.playbook);
+    expect(spec.workflows?.map((w) => w.name)).toEqual(['周报', '日报']);
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+  });
+
+  it('shows the draft before approval and keeps the answer instead of the approval receipt', async () => {
+    const ctrl = workflowController();
+    const run = {
+      ...createMockController().runs[0]!,
+      triggerKind: 'manual',
+      triggerPayload: { message: '整理记录' },
+      status: 'waiting_approval',
+    };
+    ctrl.runs = [run];
+    ctrl.inbox = [
+      {
+        ...ctrl.inbox[0]!,
+        runId: run.id,
+        targetAction: 'hitl_gate',
+        impactDiff: {},
+        allowedActions: ['approve', 'edit_payload'],
+        provenance: { triggerKind: 'manual', tainted: false },
+      },
+    ];
+    const step = {
+      runId: run.id,
+      nodeId: 'notes',
+      attempt: 1,
+      status: 'completed',
+      output: '待办：周三提交报告',
+      startedAt: 1,
+      durationMs: 1,
+      tokensUsed: 1,
+    };
+    ctrl.getRunDetail = vi.fn(async () => ({ run, checkpoints: [step] }));
+    const props = {
+      active: true,
+      controller: ctrl,
+      routeTarget: { mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 } as const,
+    };
+    const page = render(<BotsPage {...props} />);
+    expect(await screen.findByText(step.output)).toBeTruthy();
+    expect(screen.queryByDisplayValue('{}')).toBeNull();
+    const done = { ...run, status: 'completed' };
+    ctrl.runs = [done];
+    ctrl.getRunDetail = vi.fn(async () => ({
+      run: done,
+      checkpoints: [step, { ...step, nodeId: 'gate', output: { approved: true, payload: {} } }],
+    }));
+    page.rerender(<BotsPage {...props} />);
+    await waitFor(() => expect(ctrl.getRunDetail).toHaveBeenCalled());
+    expect(screen.getByText(step.output)).toBeTruthy();
+    expect(screen.queryByText(/"approved"/)).toBeNull();
+  });
+
+  it('requires an active connector before saving a generated GitHub read and limits its grant', async () => {
+    const ctrl = createMockController();
+    const bot = ctrl.bots[0]!;
+    ctrl.connectors = [
+      {
+        id: 'repo',
+        name: 'My Repo',
+        provider: 'github',
+        enabled: true,
+        settings: {},
+        hasSecret: true,
+      },
+    ];
+    ctrl.generateFromPrompt = vi.fn(async () => ({
+      bot: {
+        ...bot,
+        triggers: [{ id: 's', kind: 'schedule', enabled: true, config: { cron: '0 9 * * *' } }],
+        playbook: {
+          ...bot.playbook,
+          nodes: [
+            ...bot.playbook.nodes,
+            {
+              id: 'read',
+              type: 'connector_action',
+              label: 'Issues',
+              position: { x: 1, y: 2 },
+              config: { action: 'github.read', connectionId: 'guessed' },
+            },
+          ],
+        },
+      },
+      validation: { valid: true, issues: [] },
+    }));
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    fireEvent.click(screen.getByRole('button', { name: /GitHub Issues/i }));
+    fireEvent.click(screen.getByTestId('workflow-generate'));
+    const submit = (await screen.findByTestId('workflow-confirm')) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('combobox', { name: /GitHub/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'My Repo' }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(ctrl.createBot).toHaveBeenCalledTimes(1));
+    const created = vi.mocked(ctrl.createBot).mock.calls[0]![0];
+    expect(created.capabilities.connections).toEqual([
+      { connectionId: 'repo', capabilities: ['github.read'], resources: [] },
+    ]);
+    expect(created.playbook.nodes[1]!.config?.connectionId).toBe('repo');
+    expect(created.enabled).toBe(true);
+  });
+
+  it('creates a generated manual workflow enabled without starting a run or toggling twice', async () => {
+    const ctrl = createMockController();
+    ctrl.generateFromPrompt = vi.fn(async () => ({
+      bot: { ...ctrl.bots[1]!, enabled: false },
+      validation: { valid: true, issues: [] },
+    }));
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.change(screen.getByTestId('bot-create-role'), { target: { value: 'Meeting notes' } });
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    fireEvent.click(screen.getByTestId('workflow-generate'));
+    const confirm = await screen.findByTestId('workflow-confirm');
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByTestId('workflow-dialog')).toBeNull());
+    expect(ctrl.createBot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(ctrl.setBotEnabled).not.toHaveBeenCalled();
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+  });
+
+  it('requires an explicit active binding only for enabled external triggers', async () => {
+    const ctrl = createMockController();
+    const mail = {
+      id: 'mail',
+      name: 'Mail',
+      provider: 'email',
+      enabled: true,
+      settings: {},
+      hasSecret: true,
+    };
+    ctrl.connectors = [
+      mail,
+      { ...mail, id: 'off', name: 'Inactive', enabled: false },
+      { ...mail, id: 'other', name: 'Other', provider: 'github' },
+    ];
+    ctrl.generateFromPrompt = vi.fn(async () => ({
+      bot: {
+        ...ctrl.bots[0]!,
+        enabled: false,
+        triggers: [
+          { id: 'in', kind: 'email', enabled: true, config: { connectorId: 'mail' } },
+          { id: 'off', kind: 'webhook', enabled: false, config: { connectorId: 'guessed' } },
+        ],
+      },
+      validation: { valid: true, issues: [] },
+    }));
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.change(screen.getByTestId('bot-create-role'), {
+      target: { value: 'Summarize mail' },
+    });
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    fireEvent.click(screen.getByTestId('workflow-generate'));
+    const confirm = (await screen.findByTestId('workflow-confirm')) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('combobox'));
+    expect(screen.queryByRole('option', { name: 'Inactive' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Other' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'Mail' }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(ctrl.createBot).toHaveBeenCalledTimes(1));
+    const created = vi.mocked(ctrl.createBot).mock.calls[0]![0];
+    expect(created.enabled).toBe(true);
+    expect(created.triggers[0]!.config?.connectorId).toBe('mail');
+    expect(created.triggers[1]!.config?.connectorId).toBeUndefined();
+    expect(created.capabilities).toEqual({});
+  });
+
+  it('filters scenarios, clears an empty search and prefills an editable starter without creating anything', async () => {
+    const ctrl = createMockController();
+    render(<BotsPage active controller={ctrl} />);
+    fireEvent.click(screen.getByRole('button', { name: /场景模板|Templates/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: /学习|Study/ }));
+    expect(dialog.queryByText(/会议纪要助手|Meeting notes/)).toBeNull();
+    const search = dialog.getByLabelText(/搜索模板|Search templates/);
+    fireEvent.change(search, { target: { value: 'no_match_123' } });
+    fireEvent.click(dialog.getByRole('button', { name: /清空筛选|Clear filters/ }));
+    fireEvent.click(dialog.getByRole('button', { name: /学习|Study/ }));
+    fireEvent.click(dialog.getByRole('button', { name: /填入创建页|Customize/ }));
+    expect(((await screen.findByTestId('bot-create-name')) as HTMLInputElement).value).toMatch(
+      /随身助教|Study partner/,
+    );
+    expect((screen.getByTestId('bot-create-role') as HTMLTextAreaElement).value).toMatch(
+      /练习题|exercise/,
+    );
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+    expect(ctrl.instantiateTemplate).not.toHaveBeenCalled();
+  });
+
+  it('previews and edits a timed workflow without trusting generated IDs, accounts or permissions', async () => {
+    const ctrl = createMockController();
+    ctrl.generateFromPrompt = vi.fn(async () => ({
+      bot: {
+        ...ctrl.bots[0]!,
+        capabilities: { allowedTools: ['write'] },
+        triggers: [{ kind: 'schedule', id: 's', enabled: true, config: { cron: '0 9 * * *' } }],
+        playbook: {
+          ...ctrl.bots[0]!.playbook,
+          nodes: [
+            ...ctrl.bots[0]!.playbook.nodes,
+            {
+              id: 'answer',
+              type: 'llm',
+              label: 'Brief',
+              position: { x: 1, y: 2 },
+              config: { accountId: 'private', prompt: 'Summarize' },
+            },
+          ],
+        },
+      },
+      validation: {
+        valid: true,
+        issues: [{ severity: 'warning', code: 'nl_compile_fallback', message: 'fallback' }],
+      },
+    }));
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.change(screen.getByTestId('bot-create-role'), { target: { value: 'Daily at 9 am' } });
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    fireEvent.click(screen.getByTestId('workflow-generate'));
+    const confirm = await screen.findByTestId('workflow-confirm');
+    expect(confirm.textContent).toMatch(/创建并启用|Create and enable/);
+    expect(screen.queryByText(/自动任务创建后默认暂停|paused by default/i)).toBeNull();
+    expect(ctrl.generateFromPrompt).toHaveBeenCalledWith('Daily at 9 am');
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+    expect(screen.getByText(/已使用基础流程|Basic workflow/)).toBeTruthy();
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByLabelText(/每日运行时间|Daily run time/));
+    fireEvent.click(document.querySelector('[data-unit="h"] [data-v="16"]')!);
+    fireEvent.click(document.querySelector('[data-unit="m"] [data-v="45"]')!);
+    fireEvent.keyDown(document.querySelector('[data-unit="m"] [data-v="45"]')!, { key: 'Escape' });
+    fireEvent.change(dialog.getByRole('textbox', { name: /Bot 名称|Bot Name/i }), {
+      target: { value: 'Evening notes' },
+    });
+    fireEvent.change(dialog.getByLabelText(/提示词模板|Prompt Template/i), {
+      target: { value: 'Short notes' },
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(ctrl.createBot).toHaveBeenCalledTimes(1));
+    const spec = vi.mocked(ctrl.createBot).mock.calls[0]![0];
+    expect(spec).toMatchObject({
+      name: 'Evening notes',
+      enabled: true,
+      capabilities: {},
+      triggers: [{ config: { cron: '45 16 * * *' } }],
+    });
+    expect(spec.capabilities).toEqual({});
+    expect(spec.id).toBeUndefined();
+    expect(spec.playbook.nodes[1]!.config).toEqual({ prompt: 'Short notes' });
+  });
+
+  it('shows the default model, routes a different model and locks every exit while generating', async () => {
+    const ctrl = createMockController();
+    const state = {
+      clients: { nomi: { models: { main: 'demo/one' } } },
+      providers: [
+        {
+          id: 'demo',
+          name: 'Demo',
+          enabled: true,
+          urls: {},
+          models: [
+            { id: 'one', label: 'First Model', enabled: true },
+            { id: 'two', label: 'Second Model', enabled: true },
+          ],
+        },
+      ],
+    };
+    const gateway = vi
+      .spyOn(nomiModel, 'useGatewayState')
+      .mockReturnValue(state as unknown as ReturnType<typeof nomiModel.useGatewayState>);
+    let finish!: (value: null) => void;
+    ctrl.generateFromPrompt = vi.fn(
+      () =>
+        new Promise<null>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    try {
+      render(<BotsPage active controller={ctrl} initialMode="create" />);
+      fireEvent.click(screen.getByTestId('bot-create-workflow'));
+      const dialog = within(screen.getByTestId('workflow-dialog'));
+      fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'Write notes' } });
+      expect(dialog.queryByRole('button', { name: /取消|Cancel/i })).toBeNull();
+      const model = dialog.getByTestId('workflow-model-picker');
+      expect(model.textContent).toMatch(/Demo.*First Model/);
+      fireEvent.click(model);
+      expect(screen.getByTestId('runner-picker-nomi').getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(screen.getByTestId('runner-picker-nomi-demo/two'));
+      fireEvent.click(screen.getByTestId('runner-picker-cli-cursor'));
+      fireEvent.click(screen.getByTestId('runner-picker-nomi'));
+      expect(screen.getByTestId('runner-picker-summary').textContent).toContain('Second Model');
+      fireEvent.click(screen.getByTestId('runner-picker-confirm'));
+      fireEvent.click(dialog.getByTestId('workflow-generate'));
+      expect(ctrl.generateFromPrompt).toHaveBeenCalledWith('Write notes', 'demo/two');
+      expect(dialog.getByRole('progressbar')).toBeTruthy();
+      expect(dialog.getByRole('timer').textContent).toContain('0');
+      expect((model as HTMLButtonElement).disabled).toBe(true);
+      expect(dialog.queryByRole('button', { name: /取消|Cancel/i })).toBeNull();
+      const close = dialog.getByRole('button', { name: /关闭|Close/i }) as HTMLButtonElement;
+      expect(close.disabled).toBe(true);
+      fireEvent.click(close);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(screen.getByTestId('workflow-dialog-overlay'));
+      fireEvent.keyDown(dialog.getByRole('textbox'), { key: 'Enter', ctrlKey: true });
+      expect(ctrl.generateFromPrompt).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('workflow-dialog')).toBeTruthy();
+      finish(null);
+      await dialog.findByRole('alert');
+      expect(dialog.queryByRole('progressbar')).toBeNull();
+      expect(model.textContent).toContain('Second Model');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByTestId('workflow-dialog')).toBeNull();
+    } finally {
+      gateway.mockRestore();
+    }
+  });
+
+  it('inherits the selected CLI, retains input on failure and lets the user retry with the built-in model', async () => {
+    const ctrl = createMockController();
+    ctrl.generateFromPrompt = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(null);
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.change(screen.getByTestId('bot-create-role'), { target: { value: 'Collect notes' } });
+    fireEvent.click(screen.getByTestId('bot-create-advanced'));
+    fireEvent.click(screen.getByTestId('bot-runtime-picker-trigger'));
+    fireEvent.click(screen.getByTestId('runner-picker-cli-cursor'));
+    fireEvent.click(screen.getByTestId('runner-picker-confirm'));
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    const dialog = within(screen.getByTestId('workflow-dialog'));
+    fireEvent.click(dialog.getByTestId('workflow-generate'));
+    await dialog.findByRole('alert');
+    expect(ctrl.generateFromPrompt).toHaveBeenCalledWith(
+      'Collect notes',
+      undefined,
+      expect.objectContaining({ cli: 'cursor', source: 'local' }),
+    );
+    fireEvent.click(dialog.getByTestId('workflow-model-picker'));
+    fireEvent.click(screen.getByTestId('runner-picker-nomi'));
+    fireEvent.click(screen.getByTestId('runner-picker-confirm'));
+    fireEvent.click(dialog.getByTestId('workflow-generate'));
+    await dialog.findByRole('alert');
+    expect(ctrl.generateFromPrompt).toHaveBeenLastCalledWith('Collect notes');
+    expect(screen.getByTestId('bot-runtime-picker-trigger').textContent).toContain('Cursor');
+  });
+
+  it('keeps the original request on invalid generation and allows another attempt', async () => {
+    const ctrl = createMockController();
+    ctrl.generateFromPrompt = vi.fn(async () => null);
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-workflow'));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: /GitHub Issues/i }));
+    fireEvent.click(dialog.getByTestId('workflow-generate'));
+    expect(await dialog.findByRole('alert')).toBeTruthy();
+    expect((dialog.getByRole('textbox') as HTMLTextAreaElement).value).toMatch(/GitHub Issues/i);
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+  });
+
+  it('opens the relevant recovery actions from chat without replaying runs', async () => {
+    const ctrl = createMockController();
+    ctrl.runs = [
+      'LLM runner not configured',
+      'connector gh is disabled',
+      'action denied by safe output policy',
+    ].map((error, i) => ({ ...ctrl.runs[0]!, id: 'run' + i, error, status: 'failed' }));
+    const open = vi.fn();
+    window.addEventListener('cd:onboarding-open-models', open, { once: true });
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /配置模型|Configure model/i }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole('button', { name: /检查工作流权限|Review workflow access/i }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /前往配置连接器|Configure connectors/i }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByTestId('bot-chat-input')).toBeTruthy();
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+  });
+
   it('switches Hub & Studio views, enforces HITL allowedActions, manages Blackboards & Connectors, and instantiates templates', async () => {
     const ctrl = createMockController();
     render(<BotsPage active controller={ctrl} />);
@@ -344,9 +857,9 @@ describe('BotsPage Console & Panels', () => {
     expect(ctrl.setTunnelBaseUrl).toHaveBeenCalled();
 
     // Template gallery instantiate
-    fireEvent.click(screen.getByRole('button', { name: /Templates|蓝图模板库/ }));
-    expect(screen.getByText('Multi-Bot Intel Team')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Instantiate|一键实例化/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Templates|场景模板/ }));
+    expect(screen.getByText(/协作研究小组|Research team/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Use template|使用此模板/ }));
     await waitFor(() => {
       expect(ctrl.instantiateTemplate).toHaveBeenCalledWith('intel-blackboard-team');
     });
@@ -362,7 +875,7 @@ describe('BotsPage Console & Panels', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /X-Ray 透视|X-Ray/i }));
+    fireEvent.click(screen.getByRole('button', { name: /查看运行详情|View run details/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeTruthy();
     });
@@ -376,6 +889,47 @@ describe('BotsPage Console & Panels', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeNull();
+  });
+
+  it('approves only the displayed connector params and restores the original values', () => {
+    const onResolve = vi.fn();
+    const original = { to: 'one@example.com', subject: 'Demo' };
+    render(
+      <InboxPanel
+        items={[
+          {
+            id: 'mail',
+            botId: 'b',
+            runId: 'r',
+            nodeId: 'send',
+            title: 'Send',
+            status: 'pending',
+            targetAction: 'email.send',
+            provenance: { triggerKind: 'email', summary: 'Check recipient', tainted: true },
+            impactDiff: { connectionId: 'work-mail', action: 'email.send', params: original },
+            allowedActions: ['approve', 'edit_payload'],
+            createdAt: 1,
+          },
+        ]}
+        onResolve={onResolve}
+      />,
+    );
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(JSON.parse(field.value)).toEqual(original);
+    expect(screen.getByText('email.send')).toBeTruthy();
+    expect(screen.getByText(/work-mail/)).toBeTruthy();
+    fireEvent.change(field, { target: { value: '{}' } });
+    expect(screen.queryByRole('button', { name: /^(Approve|批准执行)$/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Edit & Approve|按修改参数批准/ }));
+    expect(onResolve).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Restore original|恢复原值/ }));
+    expect(JSON.parse(field.value)).toEqual(original);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const edited = { ...original, to: 'two@example.com' };
+    fireEvent.change(field, { target: { value: JSON.stringify(edited) } });
+    fireEvent.click(screen.getByRole('button', { name: /Edit & Approve|按修改参数批准/ }));
+    expect(onResolve).toHaveBeenCalledWith('mail', { action: 'edit_payload', payload: edited });
   });
 
   it('rejects non-object JSON arrays in InboxPanel edit_payload', () => {
@@ -688,6 +1242,226 @@ describe('BotsPage Console & Panels', () => {
     });
   });
 
+  it('creates a manual bot from just a role and keeps drafts separate across presets', async () => {
+    const ctrl = createMockController();
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    expect(screen.queryByTestId('bot-runtime-picker-trigger')).toBeNull();
+    const name = screen.getByTestId('bot-create-name') as HTMLInputElement;
+    const role = screen.getByTestId('bot-create-role') as HTMLTextAreaElement;
+    fireEvent.change(role, { target: { value: 'Summarize meeting notes' } });
+    fireEvent.click(screen.getByTestId('bot-create-example-digest'));
+    expect(name.value).toMatch(/日报助手|Daily digest/);
+    fireEvent.change(role, { target: { value: 'My digest' } });
+    fireEvent.click(screen.getByTestId('bot-create-example-dev'));
+    expect(name.value).toMatch(/代码助手|Code assistant/);
+    fireEvent.click(screen.getByTestId('bot-create-example-digest'));
+    expect(role.value).toBe('My digest');
+    fireEvent.click(screen.getByRole('button', { name: /自定义|Custom/ }));
+    expect(role.value).toBe('Summarize meeting notes');
+    fireEvent.click(screen.getByTestId('bot-create-submit'));
+    await waitFor(() =>
+      expect(ctrl.createBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Bot 3',
+          description: 'Summarize meeting notes',
+          enabled: true,
+          capabilities: {},
+          triggers: [{ id: 'tr1', kind: 'manual', enabled: true }],
+        }),
+      ),
+    );
+  });
+
+  it('requires an explicit matching connector and opens settings without activating the automation', async () => {
+    const ctrl = createMockController();
+    ctrl.connectors = [
+      {
+        id: 'gh',
+        provider: 'github',
+        enabled: true,
+        name: 'Team repo',
+        settings: {},
+        hasSecret: true,
+      },
+    ];
+    ctrl.createBot = vi.fn(async (b) => {
+      const bot = { ...b, id: 'bot-event' };
+      ctrl.bots = [...ctrl.bots, bot];
+      return bot;
+    });
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-example-dev'));
+    fireEvent.click(screen.getByTestId('bot-create-advanced'));
+    fireEvent.click(screen.getByRole('combobox', { name: /触发类型|Trigger Kind/ }));
+    fireEvent.click(screen.getByRole('option', { name: /GitHub/ }));
+    const submit = screen.getByTestId('bot-create-submit') as HTMLButtonElement;
+    expect(submit.textContent).toMatch(/保存并配置|Save and configure/);
+    fireEvent.click(screen.getByRole('combobox', { name: /绑定连接器|Bind connector/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Team repo' }));
+    fireEvent.click(submit);
+    expect(await screen.findByTestId('bot-details-drawer')).toBeTruthy();
+    expect(ctrl.createBot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enabled: false,
+        triggers: [expect.objectContaining({ kind: 'github', config: { connectorId: 'gh' } })],
+        capabilities: {
+          connections: [{ connectionId: 'gh', capabilities: ['read'], resources: ['*'] }],
+        },
+      }),
+    );
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+    expect(ctrl.setBotEnabled).not.toHaveBeenCalled();
+  });
+
+  it('creates a paused schedule with a real interval', async () => {
+    const ctrl = createMockController();
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-example-digest'));
+    fireEvent.click(screen.getByTestId('bot-create-advanced'));
+    fireEvent.click(screen.getByRole('combobox', { name: /触发类型|Trigger Kind/ }));
+    fireEvent.click(screen.getByRole('option', { name: /定时触发|Schedule/ }));
+    fireEvent.click(screen.getByRole('combobox', { name: /运行间隔|Run interval/ }));
+    fireEvent.click(screen.getByRole('option', { name: /24/ }));
+    fireEvent.click(screen.getByTestId('bot-create-submit'));
+    await waitFor(() =>
+      expect(ctrl.createBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          enabled: false,
+          triggers: [expect.objectContaining({ kind: 'schedule', config: { everyMinutes: 1440 } })],
+        }),
+      ),
+    );
+  });
+
+  it('lets users edit a starter and retains the message after a rejected send', async () => {
+    const ctrl = createMockController();
+    ctrl.runs = [];
+    vi.mocked(ctrl.triggerManual).mockRejectedValueOnce(new Error('offline'));
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-2', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    const input = screen.getByTestId('bot-chat-input') as HTMLTextAreaElement;
+    fireEvent.click(
+      screen.getByRole('button', { name: /介绍一下你能做什么|Tell me what you can do/ }),
+    );
+    expect(document.activeElement).toBe(input);
+    expect(input.value).not.toBe('');
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'Edited message' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(input.value).toBe('Edited message');
+    expect(ctrl.triggerManual).toHaveBeenCalledWith('bot-2', {
+      message: 'Edited message',
+      text: 'Edited message',
+    });
+    expect(screen.queryByText(/正在执行流程|Running workflow/)).toBeNull();
+  });
+
+  it('shows a real failure instead of a prior successful step and lets the user edit before retrying', async () => {
+    const ctrl = createMockController();
+    const run = {
+      ...ctrl.runs[0]!,
+      status: 'dead_lettered',
+      triggerKind: 'manual',
+      triggerPayload: { message: 'Draft' },
+      error: 'Step failed',
+    };
+    ctrl.runs = [run];
+    ctrl.getRunDetail = vi.fn(async () => ({
+      run,
+      checkpoints: [
+        {
+          runId: run.id,
+          nodeId: 'first',
+          attempt: 1,
+          status: 'completed',
+          output: 'Wrong answer',
+          startedAt: 1,
+          durationMs: 2,
+          tokensUsed: 0,
+        },
+      ],
+    }));
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    expect(await screen.findByText('Step failed')).toBeTruthy();
+    expect(screen.queryByText('Wrong answer')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /编辑后重试|Edit and retry/ }));
+    expect((screen.getByTestId('bot-chat-input') as HTMLTextAreaElement).value).toBe('Draft');
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+  });
+
+  it('saves an unbound external bot paused and prevents sending or enabling it by mistake', async () => {
+    const ctrl = createMockController();
+    ctrl.connectors = [];
+    ctrl.createBot = vi.fn(async (b) => {
+      const bot = { ...b, id: 'paused' };
+      ctrl.bots = [...ctrl.bots, bot];
+      return bot;
+    });
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-example-dev'));
+    fireEvent.click(screen.getByTestId('bot-create-advanced'));
+    fireEvent.click(screen.getByRole('combobox', { name: /触发类型|Trigger Kind/ }));
+    fireEvent.click(screen.getByRole('option', { name: /GitHub/ }));
+    fireEvent.click(screen.getByTestId('bot-create-submit'));
+    expect(await screen.findByTestId('bot-details-drawer')).toBeTruthy();
+    expect(ctrl.createBot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        enabled: false,
+        capabilities: {},
+        triggers: [{ id: 'tr1', kind: 'github', enabled: true }],
+      }),
+    );
+    fireEvent.click(screen.getByRole('switch', { name: /启用 Bot|Enabled/ }));
+    expect(screen.getByTestId('bot-details-enable-error')).toBeTruthy();
+    const input = screen.getByTestId('bot-chat-input');
+    fireEvent.change(input, { target: { value: 'Do not run' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(ctrl.triggerManual).not.toHaveBeenCalled();
+    expect(ctrl.setBotEnabled).not.toHaveBeenCalled();
+  });
+
+  it('saves a revised interval when enabling a paused schedule', async () => {
+    const ctrl = createMockController();
+    ctrl.bots = [
+      {
+        ...ctrl.bots[0]!,
+        enabled: false,
+        triggers: [{ id: 'timer', kind: 'schedule', enabled: true, config: { everyMinutes: 60 } }],
+      },
+    ];
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    fireEvent.click(screen.getByRole('combobox', { name: /运行间隔|Run interval/ }));
+    fireEvent.click(screen.getByRole('option', { name: /24/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /启用 Bot|Enabled/ }));
+    await waitFor(() =>
+      expect(ctrl.updateBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          enabled: true,
+          triggers: [expect.objectContaining({ config: { everyMinutes: 1440 } })],
+        }),
+      ),
+    );
+  });
+
   it('opens freeform BotCreateView, picks cartoon avatar, fills role & creates starter Bot into chat', async () => {
     const ctrl = createMockController();
     ctrl.createBot = vi.fn(async (b) => {
@@ -746,13 +1520,20 @@ describe('BotsPage Console & Panels', () => {
     render(<BotsPage active controller={ctrl} />);
 
     fireEvent.click(screen.getByTestId('bots-hub-create'));
+    fireEvent.click(screen.getByTestId('bot-create-advanced'));
     fireEvent.click(screen.getByTestId('bot-runtime-picker-trigger'));
-    expect(screen.getByTestId('bot-runtime-picker-popover')).toBeTruthy();
-    expect(screen.getByTestId('runtime-kind-nomi')).toBeTruthy();
-    expect(screen.getByTestId('runtime-kind-cli')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('runtime-kind-cli'));
-    expect(screen.getByTestId('runtime-cli-open-picker')).toBeTruthy();
+    const list = within(screen.getByTestId('runner-picker-clis'));
+    expect(list.getByTestId('runner-picker-nomi')).toBeTruthy();
+    expect(list.getByTestId('runner-picker-cli-claude')).toBeTruthy();
+    fireEvent.click(list.getByTestId('runner-picker-cli-cursor'));
+    fireEvent.click(screen.getByTestId('runner-picker-cancel'));
+    const trigger = screen.getByTestId('bot-runtime-picker-trigger');
+    expect(trigger.textContent).not.toContain('Cursor');
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('runner-picker-nomi').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('runner-picker-cli-cursor'));
+    fireEvent.click(screen.getByTestId('runner-picker-confirm'));
+    expect(trigger.textContent).toContain('Cursor');
 
     fireEvent.change(screen.getByTestId('bot-create-name'), {
       target: { value: 'CLI Repo Bot' },
@@ -767,8 +1548,26 @@ describe('BotsPage Console & Panels', () => {
     });
     const createdArg = (ctrl.createBot as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(createdArg.playbook.nodes[1].type).toBe('agent');
-    expect(createdArg.playbook.nodes[1].config.agentId).toBe('claude');
-    expect(createdArg.capabilities.allowedCustomAgents).toEqual(['claude']);
+    expect(createdArg.playbook.nodes[1].config.agentId).toBe('cursor');
+    expect(createdArg.capabilities.allowedCustomAgents).toEqual(['cursor']);
+  });
+
+  it('offers every bundled CLI pet and returns focus after choosing an avatar', () => {
+    const onChange = vi.fn();
+    render(<BotAvatarPicker seed="test" value="cartoon:cat" onChange={onChange} />);
+    const trigger = screen.getByTestId('bot-avatar-picker-trigger');
+    trigger.focus();
+    fireEvent.click(trigger);
+    for (const cli of BUILTIN_CLI_IDS)
+      expect(screen.getByTestId('avatar-preset-pet:' + cli)).toBeTruthy();
+    expect(screen.getByTestId('avatar-preset-pet:dsh').textContent).toBe('DeepSeek Harness');
+    expect(screen.getByTestId('avatar-preset-cartoon:cat').getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByTestId('avatar-preset-pet:codex'));
+    expect(onChange).toHaveBeenCalledWith('pet:codex');
+    expect(screen.queryByTestId('bot-avatar-picker-popover')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('supports uploading custom image file in BotAvatarPicker', async () => {
@@ -897,9 +1696,38 @@ describe('BotsPage Console & Panels', () => {
     });
   });
 
-  it('renders enabled Bots and opens the inline creation form', async () => {
+  it('shows a workflow in the sidebar only while enabled', () => {
+    const onOpenChat = vi.fn();
+    const onCreate = vi.fn();
+    const sidebar = (enabled: boolean) => (
+      <SidebarBots
+        items={[{ id: 'notes', name: 'Meeting notes', enabled, pendingCount: 1 }]}
+        activeId="notes"
+        onCreate={onCreate}
+        onOpenChat={onOpenChat}
+      />
+    );
+    const list = render(sidebar(false));
+    expect(screen.queryByTestId('sidebar-bot-item-notes')).toBeNull();
+    expect(
+      within(screen.getByTestId('sidebar-bots-list')).getByTestId('sidebar-quick-bots-new'),
+    ).toBeTruthy();
+    list.rerender(sidebar(true));
+    const row = screen.getByTestId('sidebar-bot-item-notes');
+    expect(row.getAttribute('aria-current')).toBe('page');
+    expect(within(row).getByText('1')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('sidebar-bots-list')).queryByTestId('sidebar-quick-bots-new'),
+    ).toBeNull();
+    fireEvent.click(row);
+    expect(onOpenChat).toHaveBeenCalledWith('notes');
+    list.rerender(sidebar(false));
+    expect(screen.queryByTestId('sidebar-bot-item-notes')).toBeNull();
+  });
+
+  it('opens creation without inserting a form or changing sidebar expansion', () => {
     const onOpenBotChat = vi.fn();
-    const onCreateBot = vi.fn(async (_name: string, _role: string) => {});
+    const onCreateBot = vi.fn();
     render(
       <Sidebar
         collapsed={false}
@@ -949,7 +1777,6 @@ describe('BotsPage Console & Panels', () => {
     expect(screen.getByTestId('sidebar-bots-list')).toBeTruthy();
     expect(screen.getByText('Nomi 品牌官')).toBeTruthy();
     expect(screen.getByText('常规测试')).toBeTruthy();
-    // Disabled bot must not appear in sidebar list
     expect(screen.queryByTestId('sidebar-bot-item-bot-disabled')).toBeNull();
     expect(screen.queryByText('已停用 Bot')).toBeNull();
     // Single-line compact row: preview text is omitted
@@ -959,18 +1786,71 @@ describe('BotsPage Console & Panels', () => {
     expect(onOpenBotChat).toHaveBeenCalledWith('bot-2');
 
     fireEvent.click(screen.getByTestId('sidebar-quick-bots-new'));
-    const form = screen.getByTestId('sidebar-bot-form');
-    const [name, role] = within(form).getAllByRole('textbox');
-    fireEvent.change(name!, { target: { value: 'PRD review' } });
-    fireEvent.change(role!, { target: { value: 'Check acceptance criteria' } });
-    onCreateBot.mockRejectedValueOnce(new Error('offline'));
-    fireEvent.submit(form);
-    expect(await within(form).findByRole('alert')).toBeTruthy();
-    expect((name as HTMLInputElement).value).toBe('PRD review');
-    expect((role as HTMLTextAreaElement).value).toBe('Check acceptance criteria');
-    fireEvent.submit(form);
-    await waitFor(() => expect(screen.queryByTestId('sidebar-bot-form')).toBeNull());
-    expect(onCreateBot).toHaveBeenLastCalledWith('PRD review', 'Check acceptance criteria');
+    expect(onCreateBot).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('sidebar-bot-form')).toBeNull();
+    expect(screen.getByTestId('sidebar-bots-list')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('sidebar-bots-toggle'));
+    fireEvent.click(screen.getByTestId('sidebar-quick-bots-new'));
+    expect(onCreateBot).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('sidebar-bots-list')).toBeNull();
+  });
+
+  it('focuses the task and keeps the draft on repeated creation requests and failed saves', async () => {
+    const ctrl = createMockController();
+    vi.mocked(ctrl.createBot).mockRejectedValueOnce(new Error('offline'));
+    const onBack = vi.fn();
+    const page = (nonce: number) => (
+      <BotsPage
+        active
+        controller={ctrl}
+        onBack={onBack}
+        routeTarget={{ mode: 'create', returnToChat: nonce === 1, nonce }}
+      />
+    );
+    const { rerender } = render(page(1));
+    const role = screen.getByTestId('bot-create-role') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(role);
+    fireEvent.change(role, { target: { value: 'Check acceptance criteria' } });
+    const name = screen.getByTestId('bot-create-name') as HTMLInputElement;
+    name.focus();
+    fireEvent.change(name, { target: { value: 'PRD review' } });
+    rerender(page(2));
+    expect(document.activeElement).toBe(role);
+    fireEvent.keyDown(role, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(role, { key: 'Enter', ctrlKey: true, isComposing: true });
+    expect(onBack).not.toHaveBeenCalled();
+    expect(ctrl.createBot).not.toHaveBeenCalled();
+    fireEvent.keyDown(role, { key: 'Enter', ctrlKey: true });
+    expect((await screen.findByRole('alert')).textContent).toContain('offline');
+    expect(name.value).toBe('PRD review');
+    expect(role.value).toBe('Check acceptance criteria');
+    fireEvent.click(screen.getByTestId('bot-create-submit'));
+    await screen.findByTestId('bot-chat-panel');
+    expect(ctrl.createBot).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns to the original conversation when cancelling from the sidebar', () => {
+    const ctrl = createMockController();
+    const onBack = vi.fn();
+    const onActiveBotChange = vi.fn();
+    const props = { active: true, controller: ctrl, onBack, onActiveBotChange };
+    const { rerender } = render(
+      <BotsPage {...props} routeTarget={{ mode: 'create', returnToChat: true, nonce: 1 }} />,
+    );
+    fireEvent.keyDown(screen.getByTestId('bot-create-role'), { key: 'Escape' });
+    expect(onBack).toHaveBeenCalledTimes(1);
+    rerender(
+      <BotsPage
+        {...props}
+        routeTarget={{ mode: 'studio', botId: 'bot-2', tab: 'chat', nonce: 2 }}
+      />,
+    );
+    rerender(<BotsPage {...props} routeTarget={{ mode: 'create', nonce: 3 }} />);
+    fireEvent.click(screen.getByRole('button', { name: /取消|Cancel/ }));
+    expect(screen.getByTestId('bot-chat-panel')).toBeTruthy();
+    expect(onActiveBotChange).toHaveBeenLastCalledWith('bot-2');
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(ctrl.createBot).not.toHaveBeenCalled();
   });
 
   it('blocks enabling unbound external trigger with inline guidance and saves+enables once connector is bound', async () => {

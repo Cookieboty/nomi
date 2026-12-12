@@ -2,11 +2,15 @@ import { Badge, Button, EmptyState, Icon, t } from '@nomi-ai/ui';
 import { IconHistory, IconPlayerStop, IconRadar } from '@tabler/icons-react';
 import React from 'react';
 
+import { BotRecovery } from './BotRecovery';
 import styles from './Bots.module.css';
 import type { BotRun } from './DagEditor/types';
 
 interface BotRunsPanelProps {
   runs: BotRun[];
+  onOpenConnectors: () => void;
+  onOpenSettings: () => void;
+  onSwitchToDag: () => void;
   busy: boolean;
   onInspectXRay: (runId: string) => void;
   onCancelRun: (runId: string) => void;
@@ -14,7 +18,7 @@ interface BotRunsPanelProps {
 
 function statusTone(status: string): 'success' | 'danger' | 'warning' | 'accent' | 'neutral' {
   if (status === 'completed') return 'success';
-  if (status === 'failed' || status === 'cancelled') return 'danger';
+  if (status === 'failed' || status === 'dead_lettered' || status === 'cancelled') return 'danger';
   if (status === 'waiting_approval') return 'warning';
   if (status === 'running' || status === 'queued') return 'accent';
   return 'neutral';
@@ -22,6 +26,9 @@ function statusTone(status: string): 'success' | 'danger' | 'warning' | 'accent'
 
 export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
   runs,
+  onOpenConnectors,
+  onOpenSettings,
+  onSwitchToDag,
   busy,
   onInspectXRay,
   onCancelRun,
@@ -68,6 +75,14 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                       <Icon icon={IconRadar} size={14} />
                       {t('ui.bots.inspect-xray')}
                     </Button>
+                    {r.error && (r.status === 'failed' || r.status === 'dead_lettered') && (
+                      <BotRecovery
+                        message={r.error}
+                        onOpenSettings={onOpenSettings}
+                        onOpenConnectors={onOpenConnectors}
+                        onSwitchToDag={onSwitchToDag}
+                      />
+                    )}
                     {(r.status === 'running' || r.status === 'queued') && (
                       <Button
                         size="sm"

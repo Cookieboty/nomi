@@ -1,6 +1,7 @@
 package bots
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -97,7 +98,17 @@ func (s *Scheduler) ReplayDLQ(dlqID string, overridePayload map[string]any) (*Bo
 			payload = map[string]any{"value": entry.TriggerPayload}
 		}
 	}
+	original, err := s.d.Store.GetRun(entry.RunID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	if err != nil {
+		if bot, loadErr := s.d.Store.GetBot(entry.BotID); loadErr != nil || len(bot.Workflows) > 0 {
+			return nil, err
+		}
+	}
 	run, err := s.Enqueue(TriggerEvent{
+		WorkflowID:          original.WorkflowID,
 		BotID:               entry.BotID,
 		TriggerKind:         nonEmpty(entry.TriggerKind, "dlq_replay"),
 		Payload:             payload,

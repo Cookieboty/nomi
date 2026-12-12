@@ -1,9 +1,11 @@
-import { useLocale } from '@nomi-ai/ui';
+import { Modal, t, useLocale } from '@nomi-ai/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { BotCreateView } from './BotCreateView';
 import { type BotsRouteTarget, type BotTab } from './botDefaults';
 import styles from './Bots.module.css';
+import type { StarterScenario } from './botScenarios';
+import { BotsGlobalViews } from './BotsGlobalViews';
 import { BotsHubView, type HubTab } from './BotsHubView';
 import { BotsStatusBanners } from './BotsStatusBanners';
 import { BotWorkspacePanel } from './BotWorkspacePanel';
@@ -28,13 +30,8 @@ export const BotsPage: React.FC<{
   onActiveBotChange,
 }) => {
   useLocale();
-  const [pageMode, setPageMode] = useState<'hub' | 'create' | 'studio'>(() =>
-    routeTarget?.mode === 'studio'
-      ? 'studio'
-      : routeTarget?.mode === 'create'
-        ? 'create'
-        : initialMode,
-  );
+  const [pageMode, setPageMode] = useState(initialMode);
+  const [createOrigin, setCreateOrigin] = useState<'chat' | 'hub' | 'studio'>('hub');
   const [hubTab, setHubTab] = useState<HubTab>('bots');
   const [selectedBotId, setSelectedBotId] = useState(
     routeTarget?.mode === 'studio' ? routeTarget.botId : '',
@@ -43,6 +40,8 @@ export const BotsPage: React.FC<{
   const [botTab, setBotTab] = useState<BotTab>(
     routeTarget?.mode === 'studio' ? routeTarget.tab : 'chat',
   );
+  const [initial, setInitial] = useState<StarterScenario>();
+  const [connectorOpen, setConnectorOpen] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [runDetail, setRunDetail] = useState<BotRunDetail | null>(null);
@@ -67,24 +66,26 @@ export const BotsPage: React.FC<{
     return data.boards[0]?.id ?? '';
   }, [data.boards, selectedBoardId]);
 
-  // 响应来自侧边栏的路由指令
-  const routeNonce = routeTarget?.nonce ?? 0;
-  useEffect(() => {
-    if (!routeTarget || routeNonce === 0) return;
-    if (routeTarget.mode === 'hub') {
-      setPageMode('hub');
+  // 只处理新的侧栏指令，避免重新渲染时覆盖创建草稿或取消后的页面。
+  const [lastRouteNonce, setLastRouteNonce] = useState<number>();
+  if (routeTarget && routeTarget.nonce !== lastRouteNonce) {
+    setLastRouteNonce(routeTarget.nonce);
+    setSettingsOpen(false);
+    if (routeTarget.mode === 'create') {
+      if (routeTarget.returnToChat) setCreateOrigin('chat');
+      else if (pageMode !== 'create') setCreateOrigin(pageMode);
+      if (pageMode !== 'create') {
+        setInitial(undefined);
+        setActionErr('');
+      }
+    } else if (routeTarget.mode === 'hub') {
       setHubTab('bots');
-      setSettingsOpen(false);
-    } else if (routeTarget.mode === 'create') {
-      setPageMode('create');
-      setSettingsOpen(false);
     } else {
       setSelectedBotId(routeTarget.botId);
-      setPageMode('studio');
       setBotTab(routeTarget.tab);
-      setSettingsOpen(false);
     }
-  }, [routeNonce, routeTarget]);
+    setPageMode(routeTarget.mode);
+  }
 
   useEffect(() => {
     onActiveBotChange?.(pageMode === 'studio' ? effectiveBotId || null : null);
@@ -126,7 +127,10 @@ export const BotsPage: React.FC<{
     }
   };
 
-  const openCreateBot = () => {
+  const openCreateBot = (scenario?: StarterScenario) => {
+    if (pageMode !== 'create') setCreateOrigin(pageMode);
+    setActionErr('');
+    setInitial(scenario);
     setSettingsOpen(false);
     setPageMode('create');
   };
@@ -134,11 +138,11 @@ export const BotsPage: React.FC<{
   const handleSubmitNewBot = (spec: Parameters<typeof data.createBot>[0]) =>
     runSafe(async () => {
       const created = await data.createBot(spec);
-      if (created?.id) {
-        setSelectedBotId(created.id);
-        setPageMode('studio');
-        setBotTab('chat');
-      }
+      if (!created?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
+      setSelectedBotId(created.id);
+      setPageMode('studio');
+      setBotTab('chat');
+      setSettingsOpen(!created.enabled);
     });
 
   const openBotInStudio = (botId: string, tab: BotTab) => {
@@ -180,7 +184,7 @@ export const BotsPage: React.FC<{
           busy={busy}
           onSelectBoardId={setSelectedBoardId}
           onBack={onBack}
-          onCreateBlankBot={openCreateBot}
+          onCreateBlankBot={() => openCreateBot()}
           onOpenTemplates={() => setTplOpen(true)}
           onOpenBotChat={(id) => openBotInStudio(id, 'chat')}
           onOpenBotStudio={(id) => openBotInStudio(id, 'dag')}
@@ -203,27 +207,36 @@ export const BotsPage: React.FC<{
               await data.setBotEnabled(id, enabled);
             });
           }}
-          onInstantiateTemplate={async (tplId) => {
-            await runSafe(async () => {
-              const created = await data.instantiateTemplate(tplId);
-              if (created[0]?.id) {
-                setSelectedBotId(created[0].id);
-                setPageMode('studio');
-                setBotTab('dag');
-              }
-            });
-          }}
         />
       ) : pageMode === 'create' ? (
         <BotCreateView
+          focusKey={routeTarget?.nonce}
+          initial={initial}
+          onGenerate={data.generateFromPrompt}
+          onOpenConnectors={() => setConnectorOpen(true)}
+          onCreateWorkflow={async (spec) => {
+            setBusy(true);
+            try {
+              const saved = await data.createBot(spec);
+              if (!saved?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
+              openBotInStudio(saved.id, 'dag');
+            } finally {
+              setBusy(false);
+            }
+          }}
           existingCount={data.bots.length}
           connectors={data.connectors}
           busy={busy}
-          onCancel={() => setPageMode('hub')}
+          onCancel={() => {
+            setActionErr('');
+            setPageMode(createOrigin === 'studio' ? 'studio' : 'hub');
+            if (createOrigin === 'chat') onBack?.();
+          }}
           onCreate={handleSubmitNewBot}
         />
       ) : (
         <BotWorkspacePanel
+          key={effectiveBotId}
           draftBot={draftBot}
           activeBot={activeBot}
           effectiveBotId={effectiveBotId}
@@ -245,7 +258,7 @@ export const BotsPage: React.FC<{
           onUpdateDraft={updateDraftBot}
           onToggleEnabled={handleToggleEnabled}
           onScheduleValidate={scheduleValidate}
-          onCreateBlankBot={openCreateBot}
+          onCreateBlankBot={() => openCreateBot()}
           onOpenTemplates={() => setTplOpen(true)}
           onDeleteBot={async (id) => {
             await runSafe(async () => {
@@ -261,28 +274,44 @@ export const BotsPage: React.FC<{
             setPageMode('hub');
             setHubTab('inbox');
           }}
-          onOpenConnectors={() => {
-            setSettingsOpen(false);
-            setPageMode('hub');
-            setHubTab('connectors');
-          }}
+          onOpenConnectors={() => setConnectorOpen(true)}
           runSafe={runSafe}
         />
       )}
 
-      <TemplateGalleryModal
-        open={tplOpen}
-        templates={data.templates}
-        onClose={() => setTplOpen(false)}
-        onInstantiate={async (tplId) => {
-          const created = await data.instantiateTemplate(tplId);
-          if (created[0]?.id) {
-            setSelectedBotId(created[0].id);
-            setPageMode('studio');
-            setBotTab('dag');
-          }
-        }}
-      />
+      {connectorOpen && (
+        <Modal
+          open
+          onClose={() => setConnectorOpen(false)}
+          title={t('ui.bots.create-connectors-title')}
+        >
+          <BotsGlobalViews
+            globalView="connectors"
+            data={data}
+            effectiveBoardId={effectiveBoardId}
+            selectedBoardId={selectedBoardId}
+            hasController={Boolean(controller)}
+            onSelectBoardId={setSelectedBoardId}
+          />
+        </Modal>
+      )}
+      {tplOpen && (
+        <TemplateGalleryModal
+          onChoose={(scenario) => {
+            setTplOpen(false);
+            openCreateBot(scenario);
+          }}
+          open={tplOpen}
+          templates={data.templates}
+          onClose={() => setTplOpen(false)}
+          onInstantiate={async (tplId) => {
+            const created = await data.instantiateTemplate(tplId);
+            if (!created[0]?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
+            openBotInStudio(created[0].id, 'dag');
+            setSettingsOpen(true);
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -203,7 +203,11 @@ func (s *Scheduler) recoverRun(run BotRun) bool {
 		return errors.Is(err, ErrNotFound)
 	}
 	if bot.Enabled {
-		s.ScheduleExistingRun(bot, run, nil)
+		decisions, err := s.d.Store.pendingDecisions(run.ID)
+		if err != nil {
+			return false
+		}
+		s.ScheduleExistingRun(bot, run, decisions)
 	}
 	return true
 }

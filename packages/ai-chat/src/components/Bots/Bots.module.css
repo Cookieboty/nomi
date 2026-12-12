@@ -264,12 +264,105 @@
   border-top: 1px solid var(--cd-color-border-subtle);
 }
 
-.tplMiniGrid {
+.sceneList {
+  overflow-y: auto;
+  max-height: min(52vh, 500px);
+  min-width: 0;
+}
+.sceneRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-3) var(--cd-space-1);
+  font-size: var(--cd-font-size-sm);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.sceneRow + .sceneRow {
+  border-top: 1px solid var(--cd-panel-border);
+}
+.sceneRow .rowBetween {
+  flex-wrap: wrap;
+}
+.workflowPrompt {
+  box-sizing: border-box;
+}
+.workflowModel {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: var(--cd-space-3);
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text-muted);
 }
 
+.workflowProgress {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--cd-space-2);
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 500px) {
+  .modalActions:has(.workflowProgress) {
+    flex-wrap: wrap;
+  }
+  .modalActions .workflowProgress {
+    flex: 1 0 100%;
+  }
+}
+.workflowTrack {
+  flex: 1;
+  height: var(--cd-space-1);
+  background: var(--cd-color-surface-sunken);
+  border-radius: var(--cd-radius-full);
+  overflow: hidden;
+}
+
+.workflowTrack::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cd-color-accent);
+  animation: workflowScan 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes workflowScan {
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflowTrack::before {
+    animation: none;
+    width: 100%;
+  }
+}
+
+.workflowSteps {
+  display: grid;
+  gap: var(--cd-space-2);
+  padding-left: var(--cd-space-5);
+  margin: 0;
+  font-size: var(--cd-font-size-sm);
+  overflow-wrap: anywhere;
+}
+.workflowSteps summary {
+  cursor: pointer;
+  color: var(--cd-color-text-muted);
+  font-size: var(--cd-font-size-xs);
+  padding-block: var(--cd-space-1);
+}
+.workflowSteps summary:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+}
 /* ───── 单 Bot 极简对话顶栏（对齐普通 ChatHeader） ───── */
 .chatTopbar {
   display: flex;
@@ -363,6 +456,25 @@
   flex-shrink: 0;
 }
 
+.workflowBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cd-space-2);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-bottom: 1px solid var(--cd-panel-border);
+}
+.workflowBar .flowSelect {
+  width: fit-content;
+  max-width: min(100%, 260px);
+}
+.workflowBar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.workflowBar > input {
+  flex: 1 1 160px;
+}
 .studioCanvasHost {
   flex: 1;
   min-height: 0;
@@ -404,6 +516,20 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--cd-space-2);
+}
+
+.approval {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-inline-start: var(--cd-space-1) solid var(--cd-color-warning-border);
+}
+
+.approvalSummary {
+  white-space: pre-wrap;
+  font-size: var(--cd-font-size-sm);
+  color: var(--cd-color-text);
+  max-height: 12em;
+  overflow: auto;
 }
 
 .monoArea {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
 import { onHostTransportReconnect } from '../../services/hostReconnect';
+import type { RunnerSpecValue } from '../RunnerModelPicker';
 
 import type {
   Blackboard,
@@ -61,8 +62,14 @@ export interface BotsDataController {
   ) => Promise<ValidationResult>;
   generateFromPrompt: (
     prompt: string,
+    modelRef?: string,
+    runner?: RunnerSpecValue,
   ) => Promise<{ bot: BotSpec; validation: ValidationResult } | null>;
-  triggerManual: (botId: string, payload?: Record<string, unknown>) => Promise<BotRun | null>;
+  triggerManual: (
+    botId: string,
+    payload?: Record<string, unknown>,
+    workflowId?: string,
+  ) => Promise<BotRun | null>;
   getRunDetail: (runId: string) => Promise<BotRunDetail | null>;
   cancelRun: (runId: string) => Promise<void>;
   replayFromStep: (runId: string, nodeId: string) => Promise<BotRun | null>;
@@ -576,19 +583,29 @@ export function useBotsData(
   );
 
   const generateFromPrompt = useCallback<BotsDataController['generateFromPrompt']>(
-    (prompt) =>
+    (prompt, modelRef, runner) =>
       runMutation('generateFromPrompt', async () => {
         if (!hasTransport()) return null;
-        return await api.bots.generateFromPrompt({ prompt });
+        return await api.bots.generateFromPrompt({
+          prompt,
+          modelRef,
+          runner: runner && {
+            cli: runner.cli,
+            source: runner.source,
+            accountId: runner.accountId ?? undefined,
+            model: runner.model ?? undefined,
+            reasoningEffort: runner.reasoningEffort ?? undefined,
+          },
+        });
       }),
     [runMutation],
   );
 
   const triggerManual = useCallback<BotsDataController['triggerManual']>(
-    (botId, payload) =>
+    (botId, payload, workflowId) =>
       runMutation('triggerManual', async () => {
         if (!hasTransport()) return null;
-        const run = await api.bots.triggerManual({ botId, payload });
+        const run = await api.bots.triggerManual({ botId, payload, workflowId });
         scheduleRefresh('botScope');
         return run;
       }),

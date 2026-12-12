@@ -20,7 +20,6 @@ var builtinReadOnlyActions = map[string]bool{
 	"email.read":           true,
 	"email.list":           true,
 	"email.get":            true,
-	"email.draft.create":   true,
 	"github.read":          true,
 	"github.list":          true,
 	"github.get":           true,

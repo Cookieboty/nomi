@@ -36,7 +36,6 @@ interface BotsHubViewProps {
   onOpenBotStudio: (botId: string) => void;
   onTestRunBot: (botId: string) => void;
   onToggleBotEnabled: (botId: string, enabled: boolean) => void;
-  onInstantiateTemplate: (templateId: string) => Promise<void>;
 }
 
 export const BotsHubView: React.FC<BotsHubViewProps> = ({
@@ -55,7 +54,6 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
   onOpenBotStudio,
   onTestRunBot,
   onToggleBotEnabled,
-  onInstantiateTemplate,
 }) => {
   useLocale();
   const [query, setQuery] = useState('');
@@ -201,32 +199,6 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
                   </div>
                 }
               />
-              {data.templates.length > 0 && (
-                <div className={styles.tplMiniGrid}>
-                  {data.templates.slice(0, 3).map((tpl) => (
-                    <div key={tpl.id} className={styles.card}>
-                      <div className={styles.rowBetween}>
-                        <strong>{tpl.name}</strong>
-                        <Badge tone="neutral">{tpl.source}</Badge>
-                      </div>
-                      <div className={styles.muted}>{tpl.description}</div>
-                      <div className={styles.rowBetween}>
-                        <span className={styles.muted}>
-                          {t('ui.bots.template-bots-count', tpl.bots.length)}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => void onInstantiateTemplate(tpl.id)}
-                        >
-                          {t('ui.bots.template-instantiate')}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </>
           ) : (
             <>
@@ -342,7 +314,7 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
-                            disabled={busy}
+                            disabled={busy || !bot.enabled}
                             aria-label={`${t('ui.bots.test-run')} ${bot.name}`}
                             onClick={() => onTestRunBot(bot.id!)}
                           >

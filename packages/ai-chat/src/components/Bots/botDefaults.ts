@@ -45,7 +45,7 @@ export interface SidebarBotItem {
 
 export type BotsRouteTarget =
   | { mode: 'hub'; nonce: number }
-  | { mode: 'create'; nonce: number }
+  | { mode: 'create'; nonce: number; returnToChat?: boolean }
   | { mode: 'studio'; botId: string; tab: BotTab; nonce: number };
 
 export const BOT_PREVIEW_EVENT = 'nomi:bot-preview-updated';
@@ -60,6 +60,8 @@ export interface NewBotDraftOptions {
   model?: string;
   runtime?: BotRuntimeModelValue;
   triggerKind?: string;
+  triggerConnectorId?: string;
+  everyMinutes?: number;
   projectId?: string;
   connectorIds?: string[];
 }
@@ -85,6 +87,8 @@ export function createStarterDag(opts?: {
   const model = opts?.model?.trim() ?? '';
   const rt = opts?.runtime;
 
+  const input =
+    triggerKind === 'manual' ? '{{ trigger.payload.message }}' : '{{ trigger.payload }}';
   const replyNode =
     rt && rt.kind === 'cli'
       ? {
@@ -98,9 +102,7 @@ export function createStarterDag(opts?: {
             ...(rt.accountId ? { accountId: rt.accountId } : {}),
             ...(rt.model ? { model: rt.model } : {}),
             ...(rt.reasoningEffort ? { reasoningEffort: rt.reasoningEffort } : {}),
-            brief: roleText
-              ? `${roleText}\n\n{{ trigger.payload.message }}`
-              : '{{ trigger.payload.message }}',
+            brief: roleText ? `${roleText}\n\n${input}` : input,
             worktree: false,
           },
         }
@@ -110,7 +112,10 @@ export function createStarterDag(opts?: {
           label: String(t('ui.bots.starter-reply-label')),
           position: { x: 380, y: 140 },
           config: {
-            prompt: String(t('ui.bots.starter-reply-prompt')),
+            prompt:
+              triggerKind === 'manual'
+                ? String(t('ui.bots.starter-reply-prompt'))
+                : String(t('ui.bots.starter-event-prompt')),
             ...(roleText ? { system: roleText } : {}),
             ...(rt?.kind === 'nomi' && rt.modelRef
               ? { model: rt.modelRef }
@@ -146,7 +151,16 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
   const triggerKind = opts.triggerKind || 'manual';
   const roleText = opts.roleText?.trim() ?? '';
   const description = extractRoleSummary(roleText);
-  const connections = (opts.connectorIds ?? [])
+  const connectorId = EXTERNAL_TRIGGER_KINDS.has(triggerKind) ? opts.triggerConnectorId : undefined;
+  const config =
+    triggerKind === 'schedule'
+      ? { everyMinutes: opts.everyMinutes ?? 60 }
+      : connectorId
+        ? { connectorId }
+        : undefined;
+  const connections = [
+    ...new Set([...(opts.connectorIds ?? []), ...(connectorId ? [connectorId] : [])]),
+  ]
     .filter(Boolean)
     .map((connectionId) => ({ connectionId, capabilities: ['read'], resources: ['*'] }));
   const allowedCustomAgents = opts.runtime?.kind === 'cli' ? [opts.runtime.cli] : undefined;
@@ -155,8 +169,8 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
     name: opts.name.trim(),
     ...(description ? { description } : {}),
     ...(opts.icon ? { icon: opts.icon } : {}),
-    enabled: true,
-    triggers: [{ id: 'tr1', kind: triggerKind, enabled: true }],
+    enabled: triggerKind === 'manual',
+    triggers: [{ id: 'tr1', kind: triggerKind, enabled: true, ...(config ? { config } : {}) }],
     schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
     playbook: createStarterDag({
       triggerKind,
@@ -237,21 +251,50 @@ function stringifyOutput(value: unknown): string {
   }
 }
 
+export function isUnsuccessfulRun(run: BotRun): boolean {
+  return ['failed', 'cancelled', 'dead_lettered'].includes(run.status);
+}
+
 export function extractRunReplyText(run: BotRun, detail?: BotRunDetail | null): string {
+  if (isUnsuccessfulRun(run)) {
+    return (
+      run.error ||
+      detail?.run.error ||
+      [...(detail?.checkpoints ?? [])].reverse().find((cp) => cp.error)?.error ||
+      ''
+    );
+  }
   if (detail && detail.checkpoints.length > 0) {
-    const completed = [...detail.checkpoints]
-      .reverse()
-      .find(
-        (cp) =>
-          cp.status === 'completed' &&
-          cp.output !== undefined &&
-          cp.nodeId !== 'n_trigger' &&
-          !isRawTriggerOutput(cp.output),
-      );
-    if (completed) {
-      const text = stringifyOutput(completed.output);
-      if (text) return text;
+    let receipt = '';
+    let structured = '';
+    for (const cp of [...detail.checkpoints].reverse()) {
+      if (
+        cp.status !== 'completed' ||
+        cp.output == null ||
+        cp.nodeId === 'n_trigger' ||
+        isRawTriggerOutput(cp.output)
+      )
+        continue;
+      if (
+        typeof cp.output === 'object' &&
+        'approved' in cp.output &&
+        typeof cp.output.approved === 'boolean' &&
+        ('payload' in cp.output || 'feedback' in cp.output)
+      ) {
+        if (!cp.output.approved)
+          return t(
+            'ui.bots.chat-rejected',
+            String('feedback' in cp.output ? cp.output.feedback : ''),
+          );
+        receipt = t('ui.bots.chat-approved');
+        continue;
+      }
+      const text = stringifyOutput(cp.output);
+      if (!text || text === '{}') continue;
+      if (!looksLikeRawJson(text)) return text;
+      if (!structured) structured = text;
     }
+    if (receipt || structured) return receipt || structured;
     const failed = detail.checkpoints.find((cp) => cp.error);
     if (failed?.error) return failed.error;
   }

@@ -6,14 +6,17 @@
   justify-content: center;
   user-select: none;
   border-radius: var(--cd-radius-md);
-  box-shadow: var(--cd-shadow-sm);
   transform-style: preserve-3d;
   transition:
     transform var(--cd-duration-fast) var(--cd-ease-out),
     box-shadow var(--cd-duration-fast) var(--cd-ease-out);
 }
 
-.avatarInteractive:hover {
+.avatar:not([data-frameless]) {
+  box-shadow: var(--cd-shadow-sm);
+}
+
+.avatarInteractive:not([data-frameless]):hover {
   box-shadow: var(--cd-shadow-md);
 }
 
@@ -84,22 +87,62 @@
   border-radius: inherit;
 }
 
-.eyeBlink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: avatarBlink 4.6s ease-in-out infinite;
-}
-
 .starTwinkle {
   transform-box: fill-box;
   transform-origin: center;
   animation: starTwinkle 3.2s ease-in-out infinite;
 }
 
-.beaconPulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: beaconPulse 1.8s ease-in-out infinite;
+.clay,
+.pet {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+}
+.clay {
+  background-image: url('./art/clay.webp');
+  background-size: 500% 800%;
+}
+.pet {
+  background-image: url('./art/pets.png');
+  background-size: 600% 900%;
+  image-rendering: pixelated;
+}
+.pet[data-state='disabled'] {
+  background-position-x: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pet:not([data-state='disabled']) {
+    animation: petIdle 4.8s steps(1) infinite;
+  }
+  .avatar:hover .pet:not([data-state='disabled']),
+  button:is(:hover, :focus-visible) > .avatar .pet:not([data-state='disabled']),
+  .avatar .pet[data-state='running'] {
+    animation: petActive 0.48s steps(1) infinite;
+  }
+}
+@keyframes petIdle {
+  0%,
+  45%,
+  94% {
+    background-position-x: 0%;
+  }
+  42% {
+    background-position-x: 20%;
+  }
+  86% {
+    background-position-x: 40%;
+  }
+}
+@keyframes petActive {
+  0%,
+  100% {
+    background-position-x: 60%;
+  }
+  50% {
+    background-position-x: 80%;
+  }
 }
 
 .badge {
@@ -145,20 +188,6 @@
   }
 }
 
-@keyframes avatarBlink {
-  0%,
-  90%,
-  100% {
-    transform: scaleY(1);
-  }
-  94% {
-    transform: scaleY(0.1);
-  }
-  97% {
-    transform: scaleY(1);
-  }
-}
-
 @keyframes starTwinkle {
   0%,
   100% {
@@ -171,25 +200,11 @@
   }
 }
 
-@keyframes beaconPulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.22);
-    opacity: 0.65;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .avatar,
   .floatAnim,
   .runningAnim,
-  .eyeBlink,
-  .starTwinkle,
-  .beaconPulse {
+  .starTwinkle {
     animation: none;
     transition: none;
   }

@@ -447,6 +447,17 @@ func (c *Session) beginLocked(ctx context.Context, r Request, queued bool) (*act
 	if c.target.Runtime == nil {
 		return nil, ErrBadEdit
 	}
+	// The displayed text no longer contains the custom-agent trigger. Restore only
+	// the matching interrupted attempt, never another turn or a switched backend.
+	if a := c.active; r.Retry && a != nil && a.target.Identity.DriverID == c.target.Identity.DriverID &&
+		(a.phase == PhaseFailed || a.phase == PhaseCanceled || a.phase == PhaseUncertain) &&
+		a.request.MessageID == r.MessageID && a.request.TurnID == r.TurnID && a.request.Text == r.Text {
+		r.SystemExtra = a.request.SystemExtra
+		r.ModelOverride = a.request.ModelOverride
+		if len(r.Images) == 0 {
+			r.Images = cloneStrings(a.request.Images)
+		}
+	}
 	if err := c.validateRequestLocked(r); err != nil {
 		return nil, err
 	}

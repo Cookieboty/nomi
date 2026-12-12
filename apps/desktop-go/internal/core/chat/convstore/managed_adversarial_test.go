@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
@@ -181,6 +183,9 @@ func TestManagedMigrationRejectsMissingNonregularAndOversizedSources(t *testing.
 					t.Fatal(err)
 				}
 				if err := os.Symlink(target, path); err != nil {
+					if runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(1314)) { // ERROR_PRIVILEGE_NOT_HELD
+						t.Skipf("symlink privilege unavailable: %v", err)
+					}
 					t.Fatal(err)
 				}
 			case "oversized":

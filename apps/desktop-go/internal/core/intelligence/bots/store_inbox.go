@@ -12,13 +12,43 @@ import (
 func (s *Store) CreateInboxItem(item HITLInboxItem) (HITLInboxItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.insertInboxItem(s.db, item)
+}
+
+func (s *Store) pauseForDecision(run BotRun, item HITLInboxItem) (HITLInboxItem, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return HITLInboxItem{}, err
+	}
+	defer tx.Rollback()
+	created, err := s.insertInboxItem(tx, item)
+	if err != nil {
+		return HITLInboxItem{}, err
+	}
+	result, err := tx.Exec(`UPDATE bot_runs SET status = ?, usage_json = ?, tainted_from_external = ?
+		WHERE id = ? AND status = ? AND lease_owner = ?`,
+		RunWaitingApproval, marshalJSON(run.Usage, "{}"), boolToInt(run.TaintedFromExternal), run.ID, RunRunning, run.LeaseOwner)
+	if err != nil {
+		return HITLInboxItem{}, err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return HITLInboxItem{}, err
+	} else if n != 1 {
+		return HITLInboxItem{}, ErrLeaseLost
+	}
+	return created, tx.Commit()
+}
+
+func (s *Store) insertInboxItem(db sqlExecer, item HITLInboxItem) (HITLInboxItem, error) {
 	if item.CreatedAt == 0 {
 		item.CreatedAt = s.now()
 	}
 	if item.Status == "" {
 		item.Status = HITLPending
 	}
-	_, err := s.db.Exec(`
+	_, err := db.Exec(`
 		INSERT INTO bot_hitl_inbox (
 			id, bot_id, run_id, node_id, title, target_action, status,
 			provenance_json, impact_diff_json, allowed_actions_json, resolution_json,
@@ -122,6 +152,84 @@ func (s *Store) ResolveInboxItem(id, newStatus string, res HITLResolution) (HITL
 		return HITLInboxItem{}, ErrNotFound
 	}
 	return s.GetInboxItem(id)
+}
+
+// commitDecision binds the decision to one waiting checkpoint. The next step
+// write consumes that binding, so a later interruption cannot reuse approval.
+func (s *Store) commitDecision(item HITLInboxItem, status string, res HITLResolution, run BotRun) error {
+	data, err := json.Marshal(res)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	update := func(query string, args ...any) error {
+		result, err := tx.Exec(query, args...)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err == nil && n != 1 {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := update(`UPDATE bot_hitl_inbox SET status = ?, resolution_json = ?, resolved_at = ?
+		WHERE id = ? AND run_id = ? AND node_id = ? AND status = ?`,
+		status, string(data), s.now(), item.ID, run.ID, item.NodeID, HITLPending); err != nil {
+		return err
+	}
+	if run.Status == RunCancelled {
+		err = update(`UPDATE bot_step_checkpoints SET status = ?, finished_at = ?, error = ?
+			WHERE run_id = ? AND node_id = ? AND status = ?`,
+			StepFailed, run.FinishedAt, run.Error, run.ID, item.NodeID, StepWaitingApproval)
+	} else {
+		err = update(`UPDATE bot_step_checkpoints SET resume_inbox_id = ?
+			WHERE run_id = ? AND node_id = ? AND status = ? AND resume_inbox_id = ''`,
+			item.ID, run.ID, item.NodeID, StepWaitingApproval)
+	}
+	if err != nil {
+		return err
+	}
+	if err := update(`UPDATE bot_runs SET status = ?, finished_at = ?, error = ?, lease_owner = '', lease_expires = 0
+		WHERE id = ? AND status = ?`, run.Status, run.FinishedAt, run.Error, run.ID, RunWaitingApproval); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) pendingDecisions(runID string) (map[string]*HITLResolution, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT c.node_id, i.resolution_json FROM bot_step_checkpoints c
+		JOIN bot_hitl_inbox i ON i.id = c.resume_inbox_id AND i.run_id = c.run_id AND i.node_id = c.node_id
+		WHERE c.run_id = ? AND c.status = ? AND i.status IN (?, ?, ?)`,
+		runID, StepWaitingApproval, HITLApproved, HITLEdited, HITLRejected)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	decisions := make(map[string]*HITLResolution)
+	for rows.Next() {
+		var nodeID, raw string
+		if err := rows.Scan(&nodeID, &raw); err != nil {
+			return nil, err
+		}
+		var decision HITLResolution
+		if err := json.Unmarshal([]byte(raw), &decision); err != nil {
+			return nil, err
+		}
+		if err := ValidateHITLResolution(decision); err != nil || decision.Action == HITLActionAbort {
+			return nil, ErrInvalidResolution
+		}
+		decisions[nodeID] = &decision
+	}
+	return decisions, rows.Err()
 }
 
 func (s *Store) ExpireInboxByRun(runID string) error {

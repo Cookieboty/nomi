@@ -24,8 +24,10 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aisdk/mcpbridge"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	mainchathost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat/host"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
@@ -51,12 +53,11 @@ import (
 func (a *bootstrapApp) initDomains() {
 	// 知识库 / 记忆 / 定时 / 本地模型 / 导出 / 扩展；Desktop 与桌面工具共用同一个 DesktopService。
 	// complete()：知识库 / 记忆 / 日程的 AI 补全，延迟绑定 ChatFacade（AI runtime 未就绪 → electron.common.ai-service-not-ready）
-	complete := func(ctx context.Context, msgs []deps.Msg) (string, error) {
+	completeForRole := func(ctx context.Context, role string, msgs []deps.Msg) (string, error) {
 		chatFacade := a.chatFacadeRef.Load()
 		if chatFacade == nil {
 			return "", errors.New(i18n.T("electron.common.ai-service-not-ready"))
 		}
-		role := "chat"
 		cm := make([]blm.ChatMessage, 0, len(msgs))
 		for _, m := range msgs {
 			cm = append(cm, blm.ChatMessage{Role: m.Role, Content: m.Content})
@@ -66,6 +67,9 @@ func (a *bootstrapApp) initDomains() {
 			return "", err
 		}
 		return resp.Content, nil
+	}
+	complete := func(ctx context.Context, msgs []deps.Msg) (string, error) {
+		return completeForRole(ctx, "chat", msgs)
 	}
 	// LocalModelService 的 gateway()（没有网关服务时为 null）；网关服务稍后创建，延迟取
 	// aiRuntime 的 listProviders / providerCredentials 走网关；知识库与语音共用
@@ -77,7 +81,19 @@ func (a *bootstrapApp) initDomains() {
 			}
 			return shellhandlers.LocalGateway(a.gatewaySvc)()
 		},
-		Complete:     complete,
+		Complete:        complete,
+		CompleteForRole: completeForRole,
+		GenerateCLI: func(ctx context.Context, runner gen.BotsGenerateFromPromptInputRunner, prompt string) (string, error) {
+			val := func(s *string) string {
+				if s != nil {
+					return *s
+				}
+				return ""
+			}
+			return mainchathost.GenerateWorkflow(ctx, runner.Cli, mainchat.RuntimeConfig{
+				Source: runner.Source, Model: val(runner.Model), AccountID: val(runner.AccountId), Effort: val(runner.ReasoningEffort),
+			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
+		},
 		UserData:     a.userData,
 		Router:       a.router,
 		Secrets:      security.NewSecretBox("extensions"),
@@ -100,9 +116,9 @@ func (a *bootstrapApp) initDomains() {
 				a.sh.Show(shell.Chat)
 			}
 		},
-		Providers:    kbProviders(a.aiGateway),
-		Credentials:  kbCredentials(a.aiGateway),
-		ChatProvider: kbChatProvider(a.desktopSvc),
+		Providers:      kbProviders(a.aiGateway),
+		Credentials:    kbCredentials(a.aiGateway),
+		ChatProvider:   kbChatProvider(a.desktopSvc),
 		MemoryFacade:   aiMemory(&a.aiFacade),
 		Confirm:        knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 		DeferBotsStart: true,

@@ -15,6 +15,8 @@ export interface ModalProps {
   size?: 'md' | 'lg' | 'xl';
   /** 点击遮罩关闭（默认 true） */
   closeOnOverlay?: boolean;
+  /** 进行不可中断的操作时，禁用按钮、Esc、遮罩和抽屉拖拽关闭。 */
+  closeDisabled?: boolean;
   /** 关闭按钮的无障碍名称（默认「关闭」；按钮可见文字固定为「关闭」） */
   closeLabel?: string;
   className?: string;
@@ -60,6 +62,7 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   size = 'md',
   closeOnOverlay = true,
+  closeDisabled = false,
   closeLabel = t('ui.providers-schedule.close'),
   className,
   bodyClassName,
@@ -76,8 +79,11 @@ export const Modal: React.FC<ModalProps> = ({
   const inline = host?.mode === 'inline';
   const dialogRef = useRef<HTMLDivElement>(null);
   const pointerDownInsideRef = useRef(false);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const requestClose = () => {
+    if (!closeDisabled) onClose();
+  };
+  const closeRef = useRef(requestClose);
+  closeRef.current = requestClose;
   // 焦点进入 / Tab 循环 / Esc 关闭最上层 / 关闭后焦点归还
   useFocusTrap(dialogRef, open && !inline, () => closeRef.current());
   /*
@@ -87,7 +93,7 @@ export const Modal: React.FC<ModalProps> = ({
    * 「Rendered more hooks than during the previous render」。
    */
   const drawerResize = useDrawerResize({
-    onCollapse: onClose,
+    onCollapse: requestClose,
     initialWidth: drawerWidth,
     persist: onDrawerWidthChange,
     // 没传 persist 时自己存：抽屉关闭会卸载组件，state 会没，
@@ -142,7 +148,7 @@ export const Modal: React.FC<ModalProps> = ({
         const fromInside = pointerDownInsideRef.current;
         pointerDownInsideRef.current = false;
         // 若 pointerdown 从弹窗/手柄发起并拖到遮罩松手，不误关闭抽屉；同时兼容直接 click(overlay)
-        if (!fromInside && e.target === e.currentTarget) onClose();
+        if (!fromInside && e.target === e.currentTarget) requestClose();
       }}
     >
       <div
@@ -193,7 +199,8 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             className="cd-btn cd-btn--ghost cd-btn--sm cd-modal__close"
             aria-label={closeLabel}
-            onClick={onClose}
+            disabled={closeDisabled}
+            onClick={requestClose}
           >
             {t('ui.providers-schedule.close')}
           </button>

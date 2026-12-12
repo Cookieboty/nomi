@@ -209,9 +209,10 @@ func validateNodeConfig(n DAGNode, caps CapabilityGrant, addErr func(nodeID, edg
 				case NodeConnectorAction:
 					act, _ := configString(subCfg, "action")
 					connID, _ := configString(subCfg, "connectionId")
-					mode, err := CheckActionPolicyWithDeps(act, connID, nil, caps, false, nil)
+					// Check the strictest runtime case: external data turns auto writes into approvals.
+					mode, err := CheckActionPolicyWithDeps(act, connID, nil, caps, true, nil)
 					if err != nil || mode != SafeModeAuto {
-						addErr(n.ID, "", "unsafe_parallel_subnode", fmt.Sprintf("parallel_map connector_action %q must be pre-authorized read-only/auto without approval", act))
+						addErr(n.ID, "", "unsafe_parallel_subnode", fmt.Sprintf("parallel_map connector_action %q must be read-only and not require approval", act))
 					}
 				}
 				validateNodeConfig(DAGNode{ID: n.ID, Type: subType, Config: subCfg}, caps, addErr)

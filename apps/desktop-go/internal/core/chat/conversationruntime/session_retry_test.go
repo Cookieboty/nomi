@@ -6,6 +6,35 @@ import (
 	"testing"
 )
 
+func TestRetryRestoresOnlyInterruptedTurnSettings(t *testing.T) {
+	f := newFakeRuntime("r")
+	c := testSession(t, f, nil)
+	ctx := context.Background()
+	first := Request{MessageID: "u1", TurnID: "turn_u1", Text: "please", SystemExtra: "Review please",
+		ModelOverride: ModelOverride{ProviderID: "p", ModelID: "m", FallbackModelID: "backup"}}
+	if _, err := c.Start(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.call(t, 0).deliver(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Cancel(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(ctx, Request{MessageID: first.MessageID, TurnID: first.TurnID, Text: first.Text, Retry: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.call(t, 1).request
+	if got.SystemExtra != first.SystemExtra || got.ModelOverride != first.ModelOverride {
+		t.Fatalf("lost settings: %+v", got)
+	}
+	f.call(t, 1).complete(t, "ok", Activity{Known: true})
+	sendFake(t, c, "u2")
+	if next := f.call(t, 2).request; next.SystemExtra != "" || next.ModelOverride != (ModelOverride{}) {
+		t.Fatal("agent settings leaked to next turn")
+	}
+}
+
 // retryHistory 造一轮里"已经完整跑完的步骤 + 掉线留下的半截"：
 // 网关断开 / 掉线时这一轮的最后一步会留一条 Stopped 的半截回复。
 func retryHistory() []Entry {

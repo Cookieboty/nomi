@@ -407,14 +407,22 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				}
 
 				started := e.d.Now()
-				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
+				if err := e.d.Store.UpsertCheckpoint(StepCheckpoint{
 					RunID:     runSnap.ID,
 					NodeID:    node.ID,
 					Attempt:   1,
 					Status:    StepRunning,
 					Input:     node.Config,
 					StartedAt: started,
-				})
+				}); err != nil {
+					mu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					delete(inFlight, node.ID)
+					mu.Unlock()
+					return
+				}
 
 				stepCtx := runCtx
 				var cancel context.CancelFunc
@@ -458,7 +466,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					}
 					var pauseErr *PauseForHITL
 					if errors.As(err, &pauseErr) {
-						_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
+						checkpointErr := e.d.Store.UpsertCheckpoint(StepCheckpoint{
 							RunID:     runSnap.ID,
 							NodeID:    node.ID,
 							Attempt:   1,
@@ -467,7 +475,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 							StartedAt: started,
 						})
 						mu.Lock()
-						if pausedHITL == nil {
+						if checkpointErr != nil && firstErr == nil {
+							firstErr = checkpointErr
+						} else if pausedHITL == nil {
 							pausedHITL = pauseErr
 							pausedNodeID = node.ID
 						}
@@ -590,12 +600,11 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		if len(item.AllowedActions) == 0 {
 			item.AllowedActions = []string{HITLActionApprove, HITLActionEditPayload, HITLActionRejectWithFeedback, HITLActionAbort}
 		}
-		created, err := e.d.Store.CreateInboxItem(item)
+		created, err := e.d.Store.pauseForDecision(run, item)
 		if err != nil {
 			return e.failRun(run, err)
 		}
 		run.Status = RunWaitingApproval
-		_ = e.d.Store.UpdateRun(run)
 		e.emit("bots.inboxChanged", map[string]any{
 			"id":           created.ID,
 			"botId":        created.BotID,
@@ -662,44 +671,29 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 	case HITLActionRejectWithFeedback, HITLActionAbort:
 		newStatus = HITLRejected
 	}
-	updated, err := e.d.Store.ResolveInboxItem(inboxID, newStatus, res)
-	if err != nil {
-		return BotSpec{}, BotRun{}, false, nil, err
-	}
-	e.emit("bots.inboxChanged", map[string]any{
-		"id":           updated.ID,
-		"botId":        updated.BotID,
-		"runId":        updated.RunID,
-		"nodeId":       updated.NodeID,
-		"status":       updated.Status,
-		"targetAction": updated.TargetAction,
-	})
-
 	bot, err = e.d.Store.GetBot(item.BotID)
 	if err != nil {
 		return BotSpec{}, BotRun{}, false, nil, err
 	}
-
+	run.Status = RunRunning
+	run.LeaseOwner, run.LeaseExpires = "", 0
 	if res.Action == HITLActionAbort {
 		fin := e.d.Now()
-		_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
-			RunID:      run.ID,
-			NodeID:     item.NodeID,
-			Status:     StepFailed,
-			FinishedAt: &fin,
-			Error:      "aborted by user",
-		})
 		run.Status = RunCancelled
 		run.FinishedAt = &fin
 		run.Error = "aborted by user"
-		_ = e.d.Store.UpdateRun(run)
-		e.emit("bots.runUpdated", run.ToUpdatedEvent())
+	}
+	if err := e.d.Store.commitDecision(item, newStatus, res, run); err != nil {
+		return BotSpec{}, BotRun{}, false, nil, err
+	}
+	e.emit("bots.inboxChanged", map[string]any{
+		"id": item.ID, "botId": item.BotID, "runId": item.RunID,
+		"nodeId": item.NodeID, "status": newStatus, "targetAction": item.TargetAction,
+	})
+	e.emit("bots.runUpdated", run.ToUpdatedEvent())
+	if run.Status == RunCancelled {
 		return bot, run, true, nil, nil
 	}
-
-	run.Status = RunRunning
-	_ = e.d.Store.UpdateRun(run)
-	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil
 }
 
@@ -817,7 +811,11 @@ func (e *Engine) RecoverRunningRuns(ctx context.Context) error {
 		if err != nil || !bot.Enabled {
 			continue
 		}
-		_, _ = e.Execute(ctx, bot, run)
+		decisions, err := e.d.Store.pendingDecisions(run.ID)
+		if err != nil {
+			return err
+		}
+		_, _ = e.executeRun(ctx, bot, run, decisions)
 	}
 	return nil
 }

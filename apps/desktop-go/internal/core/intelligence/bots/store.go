@@ -121,6 +121,15 @@ func initStoreSchema(db *sql.DB) error {
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS bot_dialogue (
+			id TEXT PRIMARY KEY,
+			bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+			message TEXT NOT NULL,
+			reply TEXT NOT NULL,
+			workflow_id TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_bot_dialogue ON bot_dialogue(bot_id,created_at)`,
 		`CREATE TABLE IF NOT EXISTS bot_runs (
 			id TEXT PRIMARY KEY,
 			bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
@@ -246,6 +255,7 @@ func initStoreSchema(db *sql.DB) error {
 		col   string
 		def   string
 	}{
+		{"bots", "workflows_json", "TEXT NOT NULL DEFAULT '[]'"},
 		{"bot_dlq", "trigger_kind", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_dlq", "tainted_from_external", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_dlq", "causation_id", "TEXT NOT NULL DEFAULT ''"},
@@ -255,6 +265,7 @@ func initStoreSchema(db *sql.DB) error {
 		{"bot_runs", "playbook_snapshot_json", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_runs", "lease_owner", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
+		{"bot_step_checkpoints", "resume_inbox_id", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, m := range colMigrations {
 		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {
@@ -314,10 +325,10 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 	_, err := s.db.Exec(`
 		INSERT INTO bots (
 			id, name, description, icon, enabled, source, version,
-			triggers_json, schedule_policy_json, playbook_json,
+			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			description = excluded.description,
@@ -328,6 +339,7 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 			triggers_json = excluded.triggers_json,
 			schedule_policy_json = excluded.schedule_policy_json,
 			playbook_json = excluded.playbook_json,
+			workflows_json = excluded.workflows_json,
 			ledger_schema_json = excluded.ledger_schema_json,
 			capabilities_json = excluded.capabilities_json,
 			budget_json = excluded.budget_json,
@@ -336,7 +348,7 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 		bot.ID, bot.Name, bot.Description, bot.Icon, boolToInt(bot.Enabled), bot.Source, bot.Version,
 		marshalJSON(bot.Triggers, "[]"),
 		marshalJSON(bot.SchedulePolicy, "{}"),
-		marshalJSON(bot.Playbook, "{}"),
+		marshalJSON(bot.Playbook, "{}"), marshalJSON(bot.Workflows, "[]"),
 		string(bot.LedgerSchema),
 		marshalJSON(bot.Capabilities, "{}"),
 		marshalJSON(bot.Budget, "{}"),
@@ -351,10 +363,10 @@ func (s *Store) UpsertBot(bot BotSpec) (BotSpec, error) {
 func scanBotRow(scan func(dest ...any) error) (BotSpec, error) {
 	var b BotSpec
 	var enabled int
-	var triggersJSON, schedJSON, pbJSON, ledgerSchema, capsJSON, budgetJSON string
+	var triggersJSON, schedJSON, pbJSON, workflowsJSON, ledgerSchema, capsJSON, budgetJSON string
 	if err := scan(
 		&b.ID, &b.Name, &b.Description, &b.Icon, &enabled, &b.Source, &b.Version,
-		&triggersJSON, &schedJSON, &pbJSON, &ledgerSchema, &capsJSON, &budgetJSON,
+		&triggersJSON, &schedJSON, &pbJSON, &workflowsJSON, &ledgerSchema, &capsJSON, &budgetJSON,
 		&b.CreatedAt, &b.UpdatedAt,
 	); err != nil {
 		return BotSpec{}, err
@@ -363,6 +375,9 @@ func scanBotRow(scan func(dest ...any) error) (BotSpec, error) {
 	_ = json.Unmarshal([]byte(triggersJSON), &b.Triggers)
 	_ = json.Unmarshal([]byte(schedJSON), &b.SchedulePolicy)
 	_ = json.Unmarshal([]byte(pbJSON), &b.Playbook)
+	if err := json.Unmarshal([]byte(workflowsJSON), &b.Workflows); err != nil {
+		return BotSpec{}, err
+	}
 	if ledgerSchema != "" {
 		b.LedgerSchema = json.RawMessage(ledgerSchema)
 	}
@@ -380,7 +395,7 @@ func (s *Store) GetBot(id string) (BotSpec, error) {
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(`
 		SELECT id, name, description, icon, enabled, source, version,
-			triggers_json, schedule_policy_json, playbook_json,
+			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
 		FROM bots WHERE id = ?
@@ -397,7 +412,7 @@ func (s *Store) ListBots() ([]BotSpec, error) {
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
 		SELECT id, name, description, icon, enabled, source, version,
-			triggers_json, schedule_policy_json, playbook_json,
+			triggers_json, schedule_policy_json, playbook_json, workflows_json,
 			ledger_schema_json, capabilities_json, budget_json,
 			created_at, updated_at
 		FROM bots ORDER BY created_at ASC, id ASC

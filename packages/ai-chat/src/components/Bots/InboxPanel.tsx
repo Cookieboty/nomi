@@ -1,5 +1,15 @@
-import { Badge, Button, EmptyState, Input, Notice, Textarea, t, useLocale } from '@nomi-ai/ui';
-import { IconAlertTriangle, IconShieldCheck } from '@tabler/icons-react';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Icon,
+  Input,
+  Notice,
+  Textarea,
+  t,
+  useLocale,
+} from '@nomi-ai/ui';
+import { IconAlertTriangle, IconRestore, IconShieldCheck } from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import styles from './Bots.module.css';
@@ -11,11 +21,12 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 export const InboxPanel: React.FC<{
   items: BotHITLInboxItem[];
+  inlineReply?: string;
   onResolve: (
     id: string,
     resolution: { action: string; feedback?: string; payload?: Record<string, unknown> },
   ) => Promise<void> | void;
-}> = ({ items, onResolve }) => {
+}> = ({ items, inlineReply, onResolve }) => {
   useLocale();
   const [feedbackById, setFeedbackById] = useState<Record<string, string>>({});
   const [payloadById, setPayloadById] = useState<Record<string, string>>({});
@@ -58,43 +69,87 @@ export const InboxPanel: React.FC<{
         </div>
       )}
       {items.map((item) => {
-        const draftPayload = payloadById[item.id] ?? JSON.stringify(item.impactDiff ?? {}, null, 2);
+        const diff = item.impactDiff ?? {};
+        const connector =
+          item.targetAction !== 'hitl_gate' &&
+          typeof diff.action === 'string' &&
+          isPlainObject(diff.params);
+        const original = connector ? (diff.params as Record<string, unknown>) : diff;
+        const originalText = JSON.stringify(original, null, 2);
+        const draftPayload = payloadById[item.id] ?? originalText;
+        const dirty = draftPayload !== originalText;
+        const summary =
+          item.provenance.summary?.trim() || (item.targetAction === 'hitl_gate' ? inlineReply : '');
         const fb = feedbackById[item.id] ?? '';
         const allowed = new Set(
           item.allowedActions && item.allowedActions.length > 0
             ? item.allowedActions
             : ['approve', 'edit_payload', 'reject_with_feedback', 'abort'],
         );
-        const isBusy = busyId === item.id;
+        const isBusy = Boolean(busyId);
 
         return (
-          <div key={item.id} className={styles.card}>
+          <div
+            key={item.id}
+            className={styles.card + ' ' + styles.approval}
+            aria-busy={busyId === item.id}
+          >
             <div className={styles.rowBetween}>
               <strong>{item.title || item.targetAction || item.nodeId}</strong>
-              <Badge tone="neutral">{item.provenance.triggerKind}</Badge>
+              {(!inlineReply || item.provenance.triggerKind !== 'manual') && (
+                <Badge tone="neutral">{item.provenance.triggerKind}</Badge>
+              )}
             </div>
 
             {item.provenance.tainted && (
               <Notice tone="warning" icon={IconAlertTriangle}>
-                {t('ui.bots.tainted-source')} · {item.provenance.summary}
+                {t('ui.bots.tainted-source')}
               </Notice>
             )}
 
-            <div className={styles.muted}>
-              Bot: {item.botId} · Run: {item.runId}
-              {item.provenance.causationId
-                ? ` · Causation: ${item.provenance.causationId}`
-                : ''}{' '}
-              {!item.provenance.tainted && item.provenance.summary
-                ? ` · ${item.provenance.summary}`
-                : ''}
-            </div>
+            {summary && <div className={styles.approvalSummary}>{summary}</div>}
+            {connector && (
+              <div className={styles.row}>
+                <code>{String(diff.action)}</code>
+                {typeof diff.connectionId === 'string' && diff.connectionId && (
+                  <span className={styles.muted}>
+                    {t('ui.bots.connector-id')}: {diff.connectionId}
+                  </span>
+                )}
+              </div>
+            )}
+            {inlineReply === undefined && (
+              <div className={styles.muted}>
+                {item.botId} · {item.runId}
+                {item.provenance.causationId && ' · ' + item.provenance.causationId}
+              </div>
+            )}
 
-            {allowed.has('edit_payload') ? (
+            {allowed.has('edit_payload') &&
+            (connector || Object.keys(original).length > 0 || !allowed.has('approve')) ? (
               <div>
-                <div className={styles.muted}>{t('ui.bots.impact-diff')}</div>
+                <div className={styles.rowBetween}>
+                  <span className={styles.muted}>
+                    {t(connector ? 'ui.bots.node-params-json' : 'ui.bots.impact-diff')}
+                  </span>
+                  {dirty && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setPayloadById((prev) => ({ ...prev, [item.id]: originalText }));
+                        setParseErr('');
+                      }}
+                    >
+                      <Icon icon={IconRestore} size={14} />
+                      {t('ui.bots.restore-params')}
+                    </Button>
+                  )}
+                </div>
                 <Textarea
-                  aria-label={t('ui.bots.impact-diff')}
+                  aria-label={t(connector ? 'ui.bots.node-params-json' : 'ui.bots.impact-diff')}
+                  disabled={isBusy}
                   className={styles.monoArea}
                   value={draftPayload}
                   onChange={(e) =>
@@ -124,7 +179,7 @@ export const InboxPanel: React.FC<{
                   }
                 />
               )}
-              {allowed.has('approve') && (
+              {allowed.has('approve') && !dirty && (
                 <Button
                   size="sm"
                   variant="primary"
@@ -134,16 +189,25 @@ export const InboxPanel: React.FC<{
                   {t('ui.bots.action-approve')}
                 </Button>
               )}
-              {allowed.has('edit_payload') && (
+              {allowed.has('edit_payload') && (dirty || !allowed.has('approve')) && (
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="primary"
                   disabled={isBusy}
                   onClick={() => {
                     try {
                       const parsed = JSON.parse(draftPayload) as unknown;
                       if (!isPlainObject(parsed)) {
                         setParseErr(String(t('ui.bots.err-invalid-json-object')));
+                        return;
+                      }
+                      // The kernel merges edits; omitted fields would silently retain their original values.
+                      if (
+                        Object.keys(original).some(
+                          (key) => !Object.prototype.hasOwnProperty.call(parsed, key),
+                        )
+                      ) {
+                        setParseErr(t('ui.bots.missing-params'));
                         return;
                       }
                       void runResolve(item.id, { action: 'edit_payload', payload: parsed });

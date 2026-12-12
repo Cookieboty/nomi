@@ -1,14 +1,9 @@
-.root {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
 .chip {
   display: inline-flex;
   align-items: center;
   gap: var(--cd-space-1-5);
   width: fit-content;
+  min-width: 0;
   max-width: 100%;
   height: var(--cd-control-h-sm);
   padding: 0 var(--cd-space-2);
@@ -24,7 +19,26 @@
     border-color var(--cd-duration-fast) var(--cd-ease);
 }
 
-.chip:hover {
+.chip[data-field] {
+  width: 100%;
+  min-height: var(--cd-control-h-sm);
+  height: auto;
+  padding-block: var(--cd-space-1);
+  border-radius: var(--cd-radius-md);
+}
+.chip[data-field] .chipLabel {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.chip:disabled {
+  cursor: default;
+  color: var(--cd-color-text-muted);
+}
+.chip > :not(.chipLabel) {
+  flex: none;
+}
+.chip:hover:not(:disabled) {
   background: var(--cd-color-hover);
   border-color: var(--cd-color-border-strong);
 }
@@ -35,62 +49,9 @@
 }
 
 .chipLabel {
+  flex: 1;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.popover {
-  position: absolute;
-  top: calc(100% + var(--cd-space-2));
-  left: 0;
-  z-index: var(--cd-z-modal-top);
-  width: min(440px, 88vw);
-  padding: var(--cd-space-3);
-  border-radius: var(--cd-radius-lg);
-  border: 1px solid var(--cd-panel-border);
-  background: var(--cd-modal-bg);
-  box-shadow: var(--cd-shadow-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--cd-space-3);
-}
-
-.popHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cd-space-2);
-  font-size: var(--cd-font-size-xs);
-  font-weight: var(--cd-font-weight-bold);
-}
-
-.emptyNotice {
-  padding: var(--cd-space-3);
-  border-radius: var(--cd-radius-md);
-  background: var(--cd-color-surface-sunken);
-  color: var(--cd-color-text-muted);
-  font-size: var(--cd-font-size-xs);
-  display: flex;
-  flex-direction: column;
-  gap: var(--cd-space-2);
-}
-
-.cliCard {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cd-space-2);
-  padding: var(--cd-space-3);
-  border: 1px solid var(--cd-panel-border);
-  border-radius: var(--cd-radius-md);
-  background: var(--cd-panel-surface-raised);
-}
-
-.cliInfo {
-  display: flex;
-  align-items: center;
-  gap: var(--cd-space-2);
-  min-width: 0;
-  font-size: var(--cd-font-size-xs);
 }

@@ -1,7 +1,9 @@
 import { brand } from '@nomi-ai/types';
-import { Button, EmptyState, Icon, t } from '@nomi-ai/ui';
-import { IconPlus, IconRobot } from '@tabler/icons-react';
+import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
+import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
 import React, { useState } from 'react';
+
+import { confirmDialog } from '../ConfirmDialog';
 
 import { BotChatPanel } from './BotChatPanel';
 import { findUnboundExternalTriggers } from './botDefaults';
@@ -9,6 +11,7 @@ import { BotHeaderBar, type BotTab } from './BotHeaderBar';
 import { BotRunsPanel } from './BotRunsPanel';
 import styles from './Bots.module.css';
 import { BotSettingsDrawer } from './BotSettingsDrawer';
+import { BotWorkflowDialog } from './BotWorkflowDialog';
 import { DagEditor } from './DagEditor/DagEditor';
 import type { BotRunDetail, BotSpec, PlaybookDAG, ValidationIssue } from './DagEditor/types';
 import { DlqPanel } from './DlqPanel';
@@ -74,6 +77,9 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
   onOpenConnectors,
   runSafe,
 }) => {
+  const [workflowId, setWorkflowId] = useState('primary');
+  const [adding, setAdding] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const [enableError, setEnableError] = useState('');
   const [prevScope, setPrevScope] = useState(`${effectiveBotId}:${settingsOpen}`);
   const curScope = `${effectiveBotId}:${settingsOpen}`;
@@ -105,9 +111,53 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     );
   }
 
+  const selectedFlow = draftBot.workflows?.find((w) => w.id === workflowId);
+  const activeFlow = selectedFlow ?? draftBot;
+  const changeFlow = (id: string) => {
+    setWorkflowId(id);
+    onSetRunDetail(null);
+    onSetIssues([]);
+  };
+  const updateFlow = (patch: Partial<Pick<BotSpec, 'playbook' | 'name' | 'description'>>) => {
+    onUpdateDraft((prev) =>
+      selectedFlow
+        ? {
+            ...prev,
+            workflows: prev.workflows?.map((w) =>
+              w.id === selectedFlow.id ? { ...w, ...patch } : w,
+            ),
+          }
+        : { ...prev, ...patch },
+    );
+  };
+  const flowNames = [draftBot.name, ...(draftBot.workflows ?? []).map((w) => w.name)].map((name) =>
+    name.trim().toLowerCase(),
+  );
+  const attach = async (spec: BotSpec) => {
+    if (dirty) throw new Error(t('ui.bots.route-save-first'));
+    if (flowNames.includes(spec.name.trim().toLowerCase()))
+      throw new Error(t('ui.bots.route-duplicate'));
+    const { name, description, triggers, playbook, capabilities } = spec;
+    const flow = { id: crypto.randomUUID(), name, description, triggers, playbook, capabilities };
+    setAttaching(true);
+    try {
+      const saved = await data.updateBot({
+        ...draftBot,
+        workflows: [...(draftBot.workflows ?? []), flow],
+      });
+      if (!saved) throw new Error(t('ui.bots.sidebar-create-failed'));
+      setAdding(false);
+      changeFlow(flow.id);
+    } finally {
+      setAttaching(false);
+    }
+  };
+
   const handleSave = () =>
     void runSafe(async () => {
       setEnableError('');
+      if (new Set(flowNames).size !== flowNames.length)
+        throw new Error(t('ui.bots.route-duplicate'));
       const toSave: BotSpec = {
         ...draftBot,
         enabled: activeBot?.enabled ?? draftBot.enabled,
@@ -146,7 +196,10 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
   const handleTestRun = () => {
     if (!draftBot.id) return;
     void runSafe(async () => {
-      const run = await data.triggerManual(draftBot.id!, {});
+      const run =
+        selectedFlow && botTab === 'dag'
+          ? await data.triggerManual(draftBot.id!, {}, selectedFlow.id)
+          : await data.triggerManual(draftBot.id!, {});
       if (botTab === 'dag' && run?.id) {
         const detail = await data.getRunDetail(run.id);
         if (detail) onSetRunDetail(detail);
@@ -171,15 +224,34 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
         onTestRun={handleTestRun}
       />
 
+      {adding && (
+        <BotWorkflowDialog
+          attachTo={draftBot.name}
+          initialRuntime={{ kind: 'nomi', modelRef: null }}
+          initialPrompt=""
+          initialName=""
+          connectors={data.connectors}
+          busy={busy || attaching}
+          onGenerate={data.generateFromPrompt}
+          onOpenConnectors={onOpenConnectors}
+          onClose={() => setAdding(false)}
+          onCreate={attach}
+        />
+      )}
+
       {botTab === 'chat' && (
         <BotChatPanel
-          bot={draftBot}
+          key={effectiveBotId}
+          bot={activeBot ?? draftBot}
+          onAddWorkflow={dirty ? undefined : () => setAdding(true)}
           runs={data.runs}
           inbox={data.inbox}
           busy={busy}
-          onSendMessage={async (text) => {
+          onSendMessage={async (text, workflow) => {
             if (!draftBot.id) return null;
-            return await data.triggerManual(draftBot.id, { message: text, text });
+            return workflow && workflow !== 'primary'
+              ? data.triggerManual(draftBot.id, { message: text, text }, workflow)
+              : data.triggerManual(draftBot.id, { message: text, text });
           }}
           onGetRunDetail={data.getRunDetail}
           onCancelRun={data.cancelRun}
@@ -188,43 +260,116 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
             void runSafe(async () => {
               const detail = await data.getRunDetail(runId);
               if (detail) {
+                setWorkflowId(detail.run.workflowId ?? 'primary');
                 onSetRunDetail(detail);
                 onSelectTab('dag');
               }
             })
           }
+          onOpenConnectors={onOpenConnectors}
+          onOpenSettings={() => onSetSettingsOpen(true)}
           onSwitchToDag={() => onSelectTab('dag')}
         />
       )}
 
       {botTab === 'dag' && (
         <div className={styles.studioCanvasHost}>
+          <div className={styles.workflowBar}>
+            <Select
+              size="sm"
+              variant="ghost"
+              className={styles.flowSelect}
+              aria-label={t('ui.bots.route-manage')}
+              value={selectedFlow?.id ?? 'primary'}
+              onChange={(e) => changeFlow(e.target.value)}
+              options={[
+                { value: 'primary', label: t('ui.bots.route-primary') + ' · ' + draftBot.name },
+                ...(draftBot.workflows ?? []).map((w) => ({ value: w.id, label: w.name })),
+              ]}
+            />
+            {selectedFlow && (
+              <Input
+                size="sm"
+                aria-label={t('ui.bots.route-name')}
+                value={selectedFlow.name}
+                onChange={(e) => updateFlow({ name: e.target.value })}
+              />
+            )}
+            <Input
+              size="sm"
+              aria-label={t('ui.bots.route-usage')}
+              placeholder={t('ui.bots.route-usage')}
+              value={activeFlow.description ?? ''}
+              onChange={(e) => updateFlow({ description: e.target.value })}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={dirty || busy}
+              onClick={() => setAdding(true)}
+            >
+              <Icon icon={IconPlus} size={14} />
+              {t('ui.bots.route-add')}
+            </Button>
+            {dirty && <span className={styles.muted}>{t('ui.bots.route-save-first')}</span>}
+            {selectedFlow && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    !(await confirmDialog({
+                      message: t('ui.bots.route-delete', selectedFlow.name),
+                      danger: true,
+                    }))
+                  )
+                    return;
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    workflows: prev.workflows?.filter((w) => w.id !== selectedFlow.id),
+                  }));
+                  changeFlow('primary');
+                }}
+              >
+                <Icon icon={IconTrash} size={14} />
+                {t('ui.bots.route-remove')}
+              </Button>
+            )}
+          </div>
           <DagEditor
+            key={selectedFlow?.id ?? 'primary'}
             botId={effectiveBotId}
-            dag={draftBot.playbook}
+            dag={activeFlow.playbook}
             connectors={data.connectors}
             boards={data.boards}
             bots={data.bots}
             onChange={(next) => {
-              onUpdateDraft((prev) => ({ ...prev, playbook: next }));
-              onScheduleValidate(next, draftBot);
+              updateFlow({ playbook: next });
+              onScheduleValidate(
+                next,
+                selectedFlow ? { ...draftBot, ...selectedFlow, id: draftBot.id } : draftBot,
+              );
             }}
             validationIssues={issues}
             runDetail={scopedRunDetail}
             onExitXRay={() => onSetRunDetail(null)}
-            onGenerateFromPrompt={(prompt) =>
-              runSafe(async () => {
-                const compiled = await data.generateFromPrompt(prompt);
-                if (compiled) {
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    playbook: compiled.bot.playbook,
-                    triggers: compiled.bot.triggers,
-                    schedulePolicy: compiled.bot.schedulePolicy,
-                  }));
-                  onSetIssues(compiled.validation.issues);
-                }
-              })
+            onGenerateFromPrompt={
+              selectedFlow
+                ? undefined
+                : (prompt) =>
+                    runSafe(async () => {
+                      const compiled = await data.generateFromPrompt(prompt);
+                      if (compiled) {
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          playbook: compiled.bot.playbook,
+                          triggers: compiled.bot.triggers,
+                          schedulePolicy: compiled.bot.schedulePolicy,
+                        }));
+                        onSetIssues(compiled.validation.issues);
+                      }
+                    })
             }
             onOpenHITL={onOpenHITL}
             onReplayFromStep={(nodeId) => {
@@ -243,12 +388,16 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
 
       {botTab === 'runs' && (
         <BotRunsPanel
+          onOpenConnectors={onOpenConnectors}
+          onOpenSettings={() => onSetSettingsOpen(true)}
+          onSwitchToDag={() => onSelectTab('dag')}
           runs={data.runs}
           busy={busy}
           onInspectXRay={(runId) =>
             void runSafe(async () => {
               const detail = await data.getRunDetail(runId);
               if (detail) {
+                setWorkflowId(detail.run.workflowId ?? 'primary');
                 onSetRunDetail(detail);
                 onSelectTab('dag');
               }

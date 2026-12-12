@@ -83,20 +83,21 @@ func execParallelMap(ctx context.Context, d NodeExecutorDeps, nctx NodeExecConte
 					Config: subCfg,
 				}
 				res, err := executeNode(subCtx, d, NodeExecContext{
-					Bot:              nctx.Bot,
-					Run:              nctx.Run,
-					Node:             subNode,
-					Env:              childEnv,
-					ResumeResolution: nctx.ResumeResolution,
+					Bot:  nctx.Bot,
+					Run:  nctx.Run,
+					Node: subNode,
+					Env:  childEnv,
 				})
 				mu.Lock()
 				if err != nil {
 					if firstErr == nil {
 						firstErr = err
 						var pauseErr *PauseForHITL
-						if !errors.As(err, &pauseErr) {
-							subCancel()
+						if errors.As(err, &pauseErr) {
+							// A parent decision can never authorize all children.
+							firstErr = fmt.Errorf("%w: parallel_map child %s requires individual approval", ErrActionDenied, subNode.ID)
 						}
+						subCancel()
 					}
 					mu.Unlock()
 					return

@@ -638,6 +638,10 @@ func claudeConfigFor(s *convstore.Store, p *projects.Store, base claudert.Config
 	if err != nil {
 		return claudert.Config{}, err
 	}
+	return claudeConfigAt(cwd, base, pref, id, deps, cache)
+}
+
+func claudeConfigAt(cwd string, base claudert.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (claudert.Config, error) {
 	res, err := applyManagedSource("claude", id, base.ConfigDir, pref, deps, cache)
 	if err != nil {
 		return claudert.Config{}, err
@@ -674,6 +678,10 @@ func codexConfigFor(s *convstore.Store, p *projects.Store, base codexrt.Config, 
 	if err != nil {
 		return codexrt.Config{}, err
 	}
+	return codexConfigAt(cwd, base, pref, id, deps, cache)
+}
+
+func codexConfigAt(cwd string, base codexrt.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (codexrt.Config, error) {
 	res, err := applyManagedSource("codex", id, base.ConfigDir, pref, deps, cache)
 	if err != nil {
 		return codexrt.Config{}, err
@@ -730,6 +738,10 @@ func acpConfigFor(s *convstore.Store, p *projects.Store, base acprt.Config, pref
 	if err != nil {
 		return acprt.Config{}, err
 	}
+	return acpConfigAt(roots, base, pref, id, deps, cache)
+}
+
+func acpConfigAt(roots projects.Roots, base acprt.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (acprt.Config, error) {
 	res, err := applyManagedSource(base.BackendID, id, base.ConfigDir, pref, deps, cache)
 	if err != nil {
 		return acprt.Config{}, err
@@ -788,6 +800,10 @@ func dshConfigFor(s *convstore.Store, p *projects.Store, base dshrt.Config, pref
 	if err != nil {
 		return dshrt.Config{}, err
 	}
+	return dshConfigAt(cwd, base, pref, id, deps, cache)
+}
+
+func dshConfigAt(cwd string, base dshrt.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (dshrt.Config, error) {
 	res, err := applyManagedSource(base.BackendID, id, base.ConfigDir, pref, deps, cache)
 	if err != nil {
 		return dshrt.Config{}, err

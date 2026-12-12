@@ -8,6 +8,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 )
 
@@ -16,6 +17,100 @@ type testSecretBox struct{}
 func (testSecretBox) CanEncrypt() bool                    { return true }
 func (testSecretBox) Encrypt(v, _ string) (string, error) { return "enc:" + v, nil }
 func (testSecretBox) Decrypt(v string) string             { return strings.TrimPrefix(v, "enc:") }
+
+func TestWorkflowModelIsScopedToGeneration(t *testing.T) {
+	router := contract.NewRouter()
+	var roles []string
+	complete := func(ctx context.Context, role string, msgs []deps.Msg) (string, error) {
+		if _, ok := ctx.Deadline(); !ok || len(msgs) != 2 || msgs[1].Content != "notes" {
+			t.Errorf("unexpected workflow request: deadline or messages missing")
+		}
+		roles = append(roles, role)
+		return "", nil
+	}
+	b := Wire(WireDeps{
+		UserData: t.TempDir(), Router: router, Secrets: testSecretBox{},
+		CompleteForRole: complete,
+		Complete: func(ctx context.Context, msgs []deps.Msg) (string, error) {
+			return complete(ctx, "chat", msgs)
+		},
+	})
+	t.Cleanup(func() { b.Stop() })
+	const proc = "bots.generateFromPrompt"
+	callOK[gen.BotsGenerateFromPromptOutput](t, router, proc, `{"prompt":"notes","modelRef":"demo/family/two"}`)
+	callOK[gen.BotsGenerateFromPromptOutput](t, router, proc, `{"prompt":"notes"}`)
+	if fr := callRouter(t, router, proc, `{"prompt":"notes","modelRef":"invalid"}`); fr.Error == nil {
+		t.Fatal("expected invalid model reference to be rejected")
+	}
+	if strings.Join(roles, ",") != "model:demo/family/two,chat" {
+		t.Fatalf("unexpected models: %v", roles)
+	}
+}
+
+func TestBotExampleUsesOnlyMetadataAndDoesNotTriggerRun(t *testing.T) {
+	router := contract.NewRouter()
+	calls := 0
+	b := Wire(WireDeps{UserData: t.TempDir(), Router: router, Secrets: testSecretBox{}, Complete: func(ctx context.Context, msgs []deps.Msg) (string, error) {
+		calls++
+		if _, ok := ctx.Deadline(); !ok || len(msgs) != 2 || !strings.Contains(msgs[0].Content, "Simplified Chinese") || !strings.Contains(msgs[1].Content, "Meeting notes") || strings.Contains(msgs[1].Content, "private prompt") {
+			t.Fatal("unexpected example context")
+		}
+		if calls > 1 {
+			return "{}", nil
+		}
+		return `{"input":"Review on Friday","result":"Decision: Friday review"}`, nil
+	}})
+	t.Cleanup(func() { b.Stop() })
+	if err := b.Bots.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	callOK[gen.BotsCreateOutput](t, router, "bots.create", `{"id":"demo","name":"Meeting notes","enabled":true,"playbook":{"schemaVersion":1,"nodes":[{"id":"t","type":"trigger","label":"Start","position":{"x":0,"y":0}},{"id":"m","type":"llm","label":"Notes","config":{"prompt":"private prompt"},"position":{"x":1,"y":0}},{"id":"g","type":"hitl_gate","label":"Confirm","position":{"x":2,"y":0}}],"edges":[{"id":"e","source":"t","target":"m"},{"id":"f","source":"m","target":"g"}]}}`)
+	const req = `{"botId":"demo","language":"zh"}`
+	example := callOK[gen.BotsExampleOutput](t, router, "bots.example", req)
+	if example.Input != "Review on Friday" || example.Result != "Decision: Friday review" {
+		t.Fatalf("unexpected example: %+v", example)
+	}
+	if fr := callRouter(t, router, "bots.example", req); fr.Error == nil {
+		t.Fatal("accepted empty example")
+	}
+	if runs, err := b.Bots.ListRuns("demo", 10); err != nil || len(runs) != 0 {
+		t.Fatalf("unexpected run: %v %v", runs, err)
+	}
+	if inbox, err := b.Bots.ListInbox("demo", "pending"); err != nil || len(inbox) != 0 {
+		t.Fatalf("unexpected approval: %v %v", inbox, err)
+	}
+}
+
+func TestWorkflowCLIRequest(t *testing.T) {
+	router := contract.NewRouter()
+	calls := 0
+	b := Wire(WireDeps{
+		UserData: t.TempDir(), Router: router, Secrets: testSecretBox{},
+		GenerateCLI: func(ctx context.Context, runner gen.BotsGenerateFromPromptInputRunner, prompt string) (string, error) {
+			calls++
+			if _, ok := ctx.Deadline(); !ok || !strings.HasSuffix(prompt, "\nnotes") ||
+				runner.Cli != "codex" || runner.Source != "local" ||
+				runner.Model == nil || *runner.Model != "test-model" ||
+				runner.ReasoningEffort == nil || *runner.ReasoningEffort != "high" ||
+				runner.AccountId == nil || *runner.AccountId != "a" {
+				t.Fatalf("unexpected CLI request: %+v", runner)
+			}
+			return "", context.DeadlineExceeded
+		},
+	})
+	t.Cleanup(func() { b.Stop() })
+	const proc = "bots.generateFromPrompt"
+	const runner = `"runner":{"cli":"codex","source":"local","model":"test-model","accountId":"a","reasoningEffort":"high"}`
+	if fr := callRouter(t, router, proc, `{"prompt":"notes",`+runner+`}`); fr.Error == nil || fr.Error.Code != "WORKFLOW_CLI_FAILED" {
+		t.Fatalf("CLI failure was not surfaced: %v", fr.Error)
+	}
+	if fr := callRouter(t, router, proc, `{"prompt":"notes","modelRef":"demo/family/two",`+runner+`}`); fr.Error == nil {
+		t.Fatal("accepted two generation targets")
+	}
+	if calls != 1 {
+		t.Fatalf("got %d CLI calls", calls)
+	}
+}
 
 func TestBotsBlackboardsConnectorsContractRoundtrip(t *testing.T) {
 	router := contract.NewRouter()

@@ -95,6 +95,10 @@ func ParsePluginBotTemplate(pluginID, entry, rawData string) (BotTemplate, bool)
 }
 
 func sanitizePluginBot(b *BotSpec) bool {
+	// Plugin templates grant access only to their reviewed primary DAG.
+	if len(b.Workflows) > 0 {
+		return false
+	}
 	// Plugins cannot pre-grant taint bypass or wildcard tool/path/agent capabilities.
 	for i := range b.Capabilities.SafeOutputs {
 		b.Capabilities.SafeOutputs[i].AllowWhenTainted = false
