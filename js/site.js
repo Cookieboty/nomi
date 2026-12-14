@@ -37,12 +37,13 @@
   var os = detectOS();
   var primaryAsset = { mac: "mac-arm", win: "win", linux: "appimage" }[os];
 
-  function preselect() {
+  function preselect(assets) {
     document.querySelectorAll("[data-download-primary]").forEach(function (btn) {
       if (!primaryAsset) return;
       var src = document.querySelector('[data-asset="' + primaryAsset + '"]');
-      if (!src) return;
-      btn.href = src.href;
+      var asset = assets && assets.find(function (item) { return PATTERNS[primaryAsset].test(item.name); });
+      if (!asset && !src) return;
+      btn.href = asset ? asset.browser_download_url : src.href;
       var label = btn.querySelector("[data-download-label]");
       if (label) label.textContent = LABELS[lang][os];
     });
@@ -79,7 +80,7 @@
         document.querySelectorAll("[data-release-link]").forEach(function (a) {
           a.href = rel.html_url;
         });
-        preselect();
+        preselect(rel.assets);
       })
       .catch(function () {});
   }
@@ -254,14 +255,15 @@
       a.addEventListener("click", function (e) {
         e.preventDefault();
         closeMobileNav();
-        section.scrollIntoView({ behavior: "smooth", block: "start" });
+        var motion = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+        section.scrollIntoView({ behavior: motion, block: "start" });
         var tries = 0;
         var settle = function () {
           var top = section.getBoundingClientRect().top;
           var hh = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--header-h"), 10) || 64;
           var atEnd = Math.abs(window.innerHeight + window.scrollY - document.documentElement.scrollHeight) < 4;
           if (Math.abs(top - hh - 12) > 24 && !atEnd && tries++ < 4) {
-            section.scrollIntoView({ behavior: "smooth", block: "start" });
+            section.scrollIntoView({ behavior: motion, block: "start" });
             setTimeout(settle, 700);
           }
         };
@@ -273,7 +275,7 @@
   }
 
   var V = "20261201c";
-  var GROUP_V = "20261213g";
+  var GROUP_V = "20261214q";
   var pop, backdrop, built = false, opener = null;
 
   function assetPrefix() {
@@ -310,7 +312,7 @@
       '<div class="cpop-grid">' +
         card("qr-author-yxf", "contact.yxf.alt", "contact.yxf.cap", null, 720, 960, V) +
         card("qr-author", "contact.author.alt", "contact.author.cap", null, 720, 960, V) +
-        card("qr-group", "contact.group.alt", "contact.group.cap", "contact.group.valid", 630, 952, GROUP_V) +
+        card("qr-group", "contact.group.alt", "contact.group.cap", "contact.group.valid", 720, 960, GROUP_V) +
       "</div>" +
       '<p class="cpop-hint" data-i18n="contactPop.hint">长按识别二维码</p>' +
       '<a class="cpop-issues" href="https://github.com/Cookieboty/nomi/issues" target="_blank" rel="noopener noreferrer" data-i18n="contactPop.issues">遇到问题或有新想法？去 GitHub Issues 反馈</a>';
@@ -366,10 +368,11 @@
     }
     var r = t.getBoundingClientRect(), w = pop.offsetWidth, gap = 16;
     var left = Math.min(Math.max(r.left + r.width / 2 - w / 2, gap), window.innerWidth - w - gap);
-    pop.classList.add("cpop--anchored");
+    var fitsBelow = r.bottom + 12 + pop.offsetHeight + gap <= window.innerHeight;
+    pop.classList.toggle("cpop--anchored", fitsBelow);
     pop.style.left = left + "px";
     pop.style.right = "auto";
-    pop.style.top = (r.bottom + 12) + "px";
+    pop.style.top = (fitsBelow ? r.bottom + 12 : Math.max(gap, r.top - 12 - pop.offsetHeight)) + "px";
     pop.style.setProperty("--caret-x", (r.left + r.width / 2 - left) + "px");
   }
 

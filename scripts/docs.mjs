@@ -386,7 +386,7 @@ export function buildDocs(root, lang) {
     const image = (src) => {
       if (/^https?:/.test(src)) return src;
       const name = posix.basename(src);
-      return `${lang === "zh" ? "../../" : "../"}assets/docs/${name}?v=20261125`;
+      return `${lang === "zh" ? "../../" : "../"}assets/docs/${name}?v=261214c`;
     };
     const { html, headings } = renderMarkdown(markdown, { link, image });
     const [title, description] = page[lang];

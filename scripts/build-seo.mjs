@@ -14,7 +14,7 @@ const pages = ["index", "features", "download", "changelog", "privacy", "contrib
 const langs = ["en", "zh"];
 const hreflang = { zh: "zh-CN", en: "en" };
 const ogLocale = { zh: "zh_CN", en: "en_US" };
-const ogImage = { url: `${origin}/assets/brand/og-image.png`, width: 1200, height: 630 };
+const ogImage = { url: `${origin}/assets/brand/og-image.png?v=261214c`, width: 1200, height: 630 };
 const brandId = "Nomi·诺米";
 const alternateName = ["Nomi", "Nomi·诺米", "诺米", "withnomi", "withnomi.app", "https://withnomi.app"];
 const siteName = () => brandId;
@@ -98,6 +98,7 @@ function featureListFor(lang) {
   return lang === "zh"
     ? [
         "Agent 并行看板（Claude Code、Codex、Gemini CLI、Grok、dsh、Kimi Code、MiniMax Code、Antigravity CLI）",
+        "Bot 自动化工作台（预设、一句话生成工作流、预览与权限设置）",
         "去中心化蜂群协作（Git Worktree 隔离并行、共享消息板 @成员 互审与 @对话 跨主接力）",
         "Flutter 原生 iOS / Android 手机伴侣（局域网 TLS + SPKI 公钥固定、逐行 Diff、细粒度审批与灵动岛）",
         "四协议本地统一模型网关（Anthropic Messages / OpenAI Responses / Chat Completions / Gemini）",
@@ -106,6 +107,7 @@ function featureListFor(lang) {
       ]
     : [
         "Parallel Agent Board for Claude Code, Codex, Gemini CLI, Grok, dsh, Kimi Code, MiniMax Code & Antigravity CLI",
+        "Bot automation with presets, natural language workflows, previews and permissions",
         "Decentralized Swarm collaboration with isolated Git worktrees, shared board @member reviews & @chat handoffs",
         "Flutter native iOS / Android companion app (LAN TLS + SPKI pinning, Git diffs, granular approvals & Dynamic Island)",
         "Local 4-protocol unified model gateway (Anthropic Messages, OpenAI Responses, Chat Completions, Gemini)",
@@ -181,11 +183,12 @@ function schemas({ lang, title, description, pageUrl, crumbs, isHome, isDownload
       description: meta("index", lang).description,
       image: ogImage.url,
       screenshot: [
-        `${origin}/assets/screenshots/agent-board-hero.webp`,
-        `${origin}/assets/screenshots/swarm-topology.webp`,
-        `${origin}/assets/screenshots/mobile-showcase.webp`,
-        `${origin}/assets/screenshots/workspace.webp`,
-        `${origin}/assets/screenshots/models-gateway.webp`,
+        `${origin}/assets/screenshots/${lang === "zh" ? "agent-board-hero" : "en-board"}.webp?v=261214c`,
+        `${origin}/assets/screenshots/swarm-topology.webp?v=261214c`,
+        `${origin}/assets/screenshots/bot-${lang}.webp?v=261214c`,
+        `${origin}/assets/screenshots/mobile-showcase.webp?v=261214c`,
+        `${origin}/assets/screenshots/workspace.webp?v=261214c`,
+        `${origin}/assets/screenshots/models-gateway.webp?v=261214c`,
       ],
       applicationCategory: "DeveloperApplication",
       applicationSubCategory: "AI Agent Workbench",
@@ -314,6 +317,13 @@ function clean(html) {
 
 function build(source, page, lang) {
   let html = translate(source, lang);
+  if (lang === "zh") {
+    html = html.replaceAll("screenshots/en-board", "screenshots/agent-board-hero")
+      .replaceAll("screenshots/bot-en", "screenshots/bot-zh")
+      .replaceAll("screenshots/en-swarm", "screenshots/swarm-board")
+      .replaceAll("screenshots/en-models", "screenshots/models-gateway")
+      .replace(/(<img src="assets\/screenshots\/models-gateway\.webp[^>]+height=")771"/g, '$1944"');
+  }
   html = html.replace(/<html lang="[^"]+">/, `<html lang="${hreflang[lang]}">`);
   html = html.replace(/<title>[\s\S]*?<\/title>/, () => `<title>${meta(page, lang).title}</title>`);
   html = html.replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${escape(meta(page, lang).description)}" />`);

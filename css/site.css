@@ -3041,6 +3041,11 @@ kbd {
 }
 
 @media (min-width: 901px) {
+  .cpop:not(.cpop--anchored) {
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+
   .cpop.cpop--anchored::before {
     content: "";
     position: absolute;

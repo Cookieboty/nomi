@@ -19,7 +19,7 @@
   <meta property="og:site_name" content="Nomi·诺米" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="zh_CN" />
-  <meta property="og:image" content="https://withnomi.app/assets/brand/og-image.png" />
+  <meta property="og:image" content="https://withnomi.app/assets/brand/og-image.png?v=261214c" />
   <meta property="og:image:alt" content="Nomi·诺米" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -27,7 +27,7 @@
   <meta name="twitter:site" content="@cookieboty0925" />
   <meta name="twitter:title" content="Agents — Docs — Nomi·诺米" />
   <meta name="twitter:description" content="Claude Code / Codex / Gemini CLI and more: accounts, providers, permission modes, side workspace, sessions. Nomi's chat window can serve as a UI for local…" />
-  <meta name="twitter:image" content="https://withnomi.app/assets/brand/og-image.png" />
+  <meta name="twitter:image" content="https://withnomi.app/assets/brand/og-image.png?v=261214c" />
   <meta name="twitter:image:alt" content="Nomi·诺米" />
   <script type="application/ld+json">{
   "@context": "https://schema.org",
@@ -117,7 +117,7 @@
       "headline": "Agents — Docs — Nomi·诺米",
       "description": "Claude Code / Codex / Gemini CLI and more: accounts, providers, permission modes, side workspace, sessions. Nomi's chat window can serve as a UI for local…",
       "url": "https://withnomi.app/docs/coding-agents.html",
-      "image": "https://withnomi.app/assets/brand/og-image.png",
+      "image": "https://withnomi.app/assets/brand/og-image.png?v=261214c",
       "inLanguage": "en",
       "author": {
         "@id": "https://withnomi.app/#organization"
@@ -129,7 +129,7 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "Agent workbench",
-      "dateModified": "2026-12-07",
+      "dateModified": "2026-12-14",
       "wordCount": 3114
     }
   ]
@@ -181,7 +181,7 @@
         <p class="docs-desc">Claude Code / Codex / Gemini CLI and more: accounts, providers, permission modes, side workspace, sessions</p>
         
         <div class="doc">
-<p><img src="../assets/docs/workspace.webp?v=20261125" alt="Side workspace and session layout" loading="lazy" decoding="async"></p>
+<p><img src="../assets/docs/workspace.webp?v=261214c" alt="Side workspace and session layout" loading="lazy" decoding="async"></p>
 <blockquote class="callout"><p>Screenshots are generated from the live UI driven by a mock CLI; chat content and paths are for demonstration only.</p></blockquote>
 <p>Nomi's chat window can serve as a UI for local agents: messages, tool confirmations, permissions, and progress are forwarded to the real CLI, while reasoning and tool execution are handled by the CLI itself. Built-in support covers <strong>Claude Code</strong>, <strong>Codex</strong>, <strong>Grok</strong>, <strong>Gemini CLI</strong>, <strong>dsh</strong>, <strong>Kimi Code</strong>, <strong>MiniMax Code</strong>, and <strong>Antigravity CLI</strong>, and you can also connect any CLI that supports ACP (Agent Client Protocol).</p>
 <p>Select an endpoint from the sidebar's <strong>New conversation</strong> menu (or a project row's <strong>New</strong> button) to open an agent tab (<code>Ctrl/⌘+T</code>), or pick an installed official CLI directly per conversation inside main chat. Multiple sessions can run concurrently, and active sessions show a status dot at the start of their sidebar row.</p>
@@ -213,7 +213,6 @@
 <h3 id="changes-and-git"><a class="anchor" href="#changes-and-git" aria-hidden="true" tabindex="-1">#</a>Changes and Git</h3>
 <ul><li>When the working directory is a Git repository, <strong>Changes</strong> reflects <code>git status</code> grouped into staged, unstaged, and untracked files, with an option to filter to files edited by the agent in the current session. The current branch and upstream branch appear at the top of the right pane.</li><li>You can stage or unstage files directly, discard unstaged changes (saved to <code>git stash</code> so they can be recovered), enter a commit message and commit (or have an auxiliary model draft a commit message from the diff), undo unpushed commits, push, and pull (fast-forward only). Nomi never force-pushes and never pops up password prompts.</li><li><strong>Ask assistant to commit</strong> fills the commit instruction into the input box so you can confirm before sending it to the agent.</li><li><strong>Files</strong> lists the entire working directory (skipping dependency and cache folders such as <code>node_modules</code> and <code>.next</code>, and dimming <code>.gitignore</code> entries). Clicking a file opens the standalone sidebar with line navigation, source editing, and auto-save; Markdown files support an outline, rendered editing, and focus reading. Reads and writes reject symlinks pointing outside the working directory.</li><li>When a project has multiple folders: <strong>Changes</strong> shows one section per Git repository (titled with the folder name, with the primary folder labeled and sections collapsible); branching, syncing, staging, and committing apply only to that section's repository. Multiple project folders inside the same repository are merged into one section, and non-Git folders are omitted from <strong>Changes</strong>. The badge count at the top is the sum across sections. <strong>Files</strong> shows one top-level node per folder, with the primary folder expanded by default. The full-screen review file tree is also grouped by folder. Typing <code>@</code> in the input box suggests paths across all folders, displaying files from secondary folders as <code>folder-name/path</code> and inserting the absolute path.</li></ul>
 <h3 id="turn-edit-summary-card"><a class="anchor" href="#turn-edit-summary-card" aria-hidden="true" tabindex="-1">#</a>Turn Edit Summary Card</h3>
-<p><img src="../assets/docs/v1.2.0-turn-edit.webp?v=20261125" alt="Turn edit summary card" loading="lazy" decoding="async"></p>
 <p>Whenever an agent edits files in a turn, an <strong>Edited N file(s)</strong> card appears under the message: you can expand inline line-by-line diffs, click <strong>View changes</strong>, open <strong>Full-screen review</strong> (listing all modified files sequentially alongside a file tree), or revert that turn's writes (with confirmation, scoped to the workspace).</p>
 <h3 id="context-ring"><a class="anchor" href="#context-ring" aria-hidden="true" tabindex="-1">#</a>Context Ring</h3>
 <p>The ring indicator next to the input bar shows current context usage; hovering displays <code>Current context xK / Max</code>. Usage comes from the last model request in the current turn. Context window size prefers the value reported by the CLI and falls back to 128K for unrecognized models. <code>/context</code> uses the same accounting.</p>
@@ -244,7 +243,7 @@
       <div class="footer-grid">
         <div>
           <a class="footer-brand" href="../"><img src="../assets/brand/nomi-mark-light.svg" alt="" width="24" height="24"><span data-i18n="s.brand">Nomi</span></a>
-          <p class="footer-line" data-i18n="s.footer.line">Nomi·诺米 · https://withnomi.app. Every AI capability, working for you. Local-first · Connect models once · MIT Open Source.</p>
+          <p class="footer-line" data-i18n="s.footer.line">Local-first agent workbench · MIT licensed</p>
         </div>
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.product">Product</h4>

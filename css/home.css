@@ -1,0 +1,121 @@
+body:has(.home) { background: #111112; }
+.home { --w: 1080px; }
+.home [hidden] { display: none; }
+.home h1, .home h2 { margin: 0; line-height: 1.18; letter-spacing: 0; text-wrap: balance; }
+.home h1 { font-size: 64px; }
+.home strong, .home small a:hover { color: var(--orange); }
+.home h2 { font-size: 38px; }
+.home p { color: var(--ink-2); }
+.home small { display: block; color: #b1aaa4; margin-top: 15px; }
+.home small a { text-decoration: underline; text-underline-offset: 4px; }
+.home .intro, .home .finish { text-align: center; padding-block: 62px 38px; }
+.home .intro p { font-size: 20px; margin: 16px 0 0; }
+.home .intro br { display: none; }
+.home .actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 26px; }
+.home .actions a { min-height: 46px; }
+.home .zoom { display: block; cursor: zoom-in; }
+.home .zoom img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.home .stage { position: relative; aspect-ratio: 1420 / 855; }
+.home .stage [role=tabpanel] { position: absolute; inset: 0; }
+.home .stage .zoom { height: 100%; }
+.home .tour-link { color: var(--accent); display: block; text-align: center; padding-top: 12px; font-size: 14px; }
+.home .tour-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.home .stage picture { display: block; height: 100%; }
+.home .stage img { height: 100%; object-fit: contain; }
+.home .stage #panel-board img { box-shadow: 0 0 0 1px var(--line-2), 0 22px 65px #0006; }
+.home .story > .zoom img { outline: 1px solid var(--line-2); }
+.home .bot-story { scroll-margin-top: 90px; }
+@media (min-width: 931px) {
+  .home .story.bot-story { grid-template-columns: 3fr 2fr; padding-top: 0; }
+  .home .bot-story .story-copy { order: 2; }
+}
+.home .controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding-top: 54px; }
+.home .controls button {
+  background: none; color: var(--ink-2); cursor: pointer; border: 0;
+  border-bottom: 2px solid transparent; padding: 8px; font: inherit; font-size: 14px;
+}
+.home .controls button:hover, .home .controls [aria-selected=true] {
+  border-color: var(--orange); color: var(--ink);
+}
+.home .controls .play { color: var(--orange); }
+.home .play span::before { content: "▶"; font-size: 11px; margin-right: 7px; }
+.home .play span:last-child::before { content: "Ⅱ"; }
+.home .story {
+  display: grid; grid-template-columns: 2fr 3fr; align-items: center;
+  gap: 60px; padding-block: 100px;
+}
+.home .story-copy p { margin: 20px 0; font-size: 17px; line-height: 1.85; }
+.home .story-copy .text-link { color: var(--orange); }
+.home .remote { background: #17191d; }
+.home .remote .story { grid-template-columns: 3fr 2fr; }
+.home .remote .story-copy { order: 2; }
+.home .phones { display: flex; align-items: center; justify-content: space-between; }
+.home .phones .zoom { width: 30%; }
+.home .phones img { border-radius: 20px; box-shadow: 0 0 0 2px #434348, 0 16px 32px #0005; }
+.home .phones .zoom:nth-child(2) { width: 34%; }
+.home #faq, .home .finish { border-top: 1px solid var(--line-2); }
+.home .faq-list { width: 100%; gap: 0; }
+.home .faq-item { background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--line-2); }
+.home .faq-item summary { padding-inline: 0; }
+.home .faq-item p { padding-left: 0; }
+.home .finish { padding-block: 80px; }
+.home #contact { scroll-margin-top: 72px; }
+.home .thanks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px; padding-block: 56px; border-top: 1px solid var(--line-2); }
+.home .thanks > div { display: flex; flex-direction: column; align-items: flex-start; }
+.home .thanks p { margin-block: 16px; }
+.home .thanks .text-link { margin-top: auto; }
+.home .thanks a { text-decoration: none; }
+.home .thanks a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.home .thanks h2, .home #faq-title { font-size: 24px; }
+.home .partners { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-block: 16px; }
+.home .partners a { display: flex; gap: 6px; align-items: center; }
+.home .partners img { border-radius: 50%; }
+.home .thanks a:hover { color: var(--accent); }
+.home .more-info { border-bottom: 1px solid var(--line-2); }
+.home .more-info summary { padding-block: 16px; color: var(--ink); cursor: pointer; scroll-margin-top: 80px; }
+.home .more-info summary::marker { color: var(--orange); }
+.home .more-info[open] { padding-bottom: 24px; }
+.home .packages { margin-top: 12px; border: 0; }
+.home .packages .dl, .home .dl-mobile { text-align: left; }
+.home .story-copy { min-width: 0; }
+.home #faq { align-items: start; border: 0; }
+.home .faq-list { min-width: 0; }
+.home .resources .hero-stats { margin-top: 0; }
+.home .resources .mascot h2 { font-size: 24px; }
+@media (max-width: 820px) {
+  .home .thanks { grid-template-columns: 1fr; }
+  .home .tour-tabs { gap: 0 8px; }
+  .home .controls { gap: 4px; }
+  .home .tour-tabs { text-wrap: balance; }
+  .home .tour-tabs button { white-space: nowrap; }
+}
+.home .contact-grid { margin-top: 28px; }
+@media (max-width: 930px) {
+  .home h1 { font-size: 48px; }
+  .home h2 { font-size: 32px; }
+  .home .story, .home .remote .story { grid-template-columns: 1fr; gap: 32px; padding-block: 62px; }
+  .home .remote .story-copy { order: 0; }
+  .home .intro br { display: initial; }
+  .home .intro p { font-size: 17px; }
+}
+@media (max-width: 620px) {
+  .home h1 { font-size: 32px; }
+  .home .intro { padding-block: 44px 30px; }
+  .home .intro p { font-size: 16px; }
+  .home .actions a { padding-inline: 14px; }
+  .home .stage { aspect-ratio: 1090 / 910; border-radius: 8px; }
+  .home .stage #panel-board img { object-fit: contain; }
+  .home .controls { gap: 6px; padding-top: 50px; }
+  .home .controls button { font-size: 13px; padding: 8px 4px; }
+  .home .phones img { border-radius: 12px; }
+  .home .story-copy p { font-size: 16px; }
+  .home .finish { padding-block: 56px; }
+}
+@media (max-width: 380px) {
+  .home h1 { font-size: 27px; }
+  .home .intro p { font-size: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home .stage .zoom { animation: reveal-shot .35s ease-out; }
+  @keyframes reveal-shot { from { opacity: .4; } }
+}

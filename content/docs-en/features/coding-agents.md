@@ -88,8 +88,6 @@ All dividers can be dragged (positions are remembered) and double-clicked to res
 
 ### Turn Edit Summary Card
 
-![Turn edit summary card](../screenshots/v1.2.0-turn-edit.webp)
-
 Whenever an agent edits files in a turn, an **Edited N file(s)** card appears under the message: you can expand inline line-by-line diffs, click **View changes**, open **Full-screen review** (listing all modified files sequentially alongside a file tree), or revert that turn's writes (with confirmation, scoped to the workspace).
 
 ### Context Ring

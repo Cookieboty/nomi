@@ -19,7 +19,7 @@
   <meta property="og:site_name" content="Nomi·诺米" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="zh_CN" />
-  <meta property="og:image" content="https://withnomi.app/assets/brand/og-image.png" />
+  <meta property="og:image" content="https://withnomi.app/assets/brand/og-image.png?v=261214c" />
   <meta property="og:image:alt" content="Nomi·诺米" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -27,7 +27,7 @@
   <meta name="twitter:site" content="@cookieboty0925" />
   <meta name="twitter:title" content="Slash commands — Docs — Nomi·诺米" />
   <meta name="twitter:description" content="The / palette; built-ins run in the UI, the rest go to the CLI. Type / in the input box of any session (Nomi chat or an agent tab) to open the command…" />
-  <meta name="twitter:image" content="https://withnomi.app/assets/brand/og-image.png" />
+  <meta name="twitter:image" content="https://withnomi.app/assets/brand/og-image.png?v=261214c" />
   <meta name="twitter:image:alt" content="Nomi·诺米" />
   <script type="application/ld+json">{
   "@context": "https://schema.org",
@@ -117,7 +117,7 @@
       "headline": "Slash commands — Docs — Nomi·诺米",
       "description": "The / palette; built-ins run in the UI, the rest go to the CLI. Type / in the input box of any session (Nomi chat or an agent tab) to open the command…",
       "url": "https://withnomi.app/docs/slash-commands.html",
-      "image": "https://withnomi.app/assets/brand/og-image.png",
+      "image": "https://withnomi.app/assets/brand/og-image.png?v=261214c",
       "inLanguage": "en",
       "author": {
         "@id": "https://withnomi.app/#organization"
@@ -129,7 +129,7 @@
         "@id": "https://withnomi.app/#website"
       },
       "articleSection": "Agent workbench",
-      "dateModified": "2026-12-07",
+      "dateModified": "2026-11-25",
       "wordCount": 892
     }
   ]
@@ -182,13 +182,13 @@
         
         <div class="doc">
 <p>Type <code>/</code> in the input box of any session (Nomi chat or an agent tab) to open the command palette. Once selected, commands <strong>run inside Nomi's UI and render their output as cards in the conversation stream</strong>.</p>
-<p><img src="../assets/docs/slash-palette.png?v=20261125" alt="Slash command palette" loading="lazy" decoding="async"></p>
+<p><img src="../assets/docs/slash-palette.png?v=261214c" alt="Slash command palette" loading="lazy" decoding="async"></p>
 <h2 id="usage"><a class="anchor" href="#usage" aria-hidden="true" tabindex="-1">#</a>Usage</h2>
 <div class="table"><table><thead><tr><th>Action</th><th>Behavior</th></tr></thead><tbody><tr><td>Type <code>/</code></td><td>Opens the palette; keep typing for fuzzy search (<code>/cnt</code> matches <code>/context</code>)</td></tr><tr><td>↑ ↓</td><td>Select a command</td></tr><tr><td>Enter</td><td>Execute; commands taking arguments (shown with argument hints in the palette) complete to <code>/&lt;name&gt;</code> first so you can enter arguments and press Enter again</td></tr><tr><td>Tab</td><td>Autocomplete only without executing</td></tr><tr><td>Esc</td><td>Close the palette</td></tr><tr><td><code>//xxx</code></td><td>Send a literal <code>/xxx</code> (not treated as a command)</td></tr><tr><td>Paths such as <code>/usr/bin</code></td><td>Sent as plain text</td></tr></tbody></table></div>
 <p>Commands are grouped in order: current endpoint (the CLI's own commands), project custom commands, user custom commands, plugins, Skills, and finally Nomi built-in commands. The badge on the right of each entry indicates who handles it: <strong>Built-in</strong>, <strong>Forwarded to CLI</strong>, <strong>Expanded</strong> (Nomi reads and expands the command file before sending), or <strong>Unsupported</strong>.</p>
 <p>When a session has a working directory, typing <code>@</code> autocompletes file paths inside it.</p>
 <h2 id="built-in-commands-local-execution-zero-model-turns"><a class="anchor" href="#built-in-commands-local-execution-zero-model-turns" aria-hidden="true" tabindex="-1">#</a>Built-in Commands (Local Execution, Zero Model Turns)</h2>
-<p><img src="../assets/docs/slash-context-card.png?v=20261125" alt="/context card" loading="lazy" decoding="async"></p>
+<p><img src="../assets/docs/slash-context-card.png?v=261214c" alt="/context card" loading="lazy" decoding="async"></p>
 <ul><li><code>/context</code>: Context window usage with a progress bar and category breakdown. Total usage matches Claude Code / Codex accounting: input tokens (including cache reads and writes) plus output tokens from the last model request, labeled <strong>Actual</strong> when real usage data is available or <strong>Estimated</strong> otherwise; unrecognized models default to 128K. In Nomi chats, the breakdown separates system prompt, tool definitions, long-term memory, and message categories: the core estimates ratios from the actual outbound request, then calibrates using the first request's real input and the delta between the last and first requests so the parts sum to the total. In Grok tabs, <code>/context</code> is forwarded to Grok itself.</li><li><code>/cost</code> (<code>/usage</code>, <code>/stats</code>): Token and cost totals for this session, today, and the last 7 days from the local usage ledger.</li><li><code>/status</code>: Endpoint, model / provider, working directory, sign-in method, CLI version, and session.</li><li><code>/model [name]</code>: Lists available models and switches; <code>/model &lt;name&gt;</code> switches directly.</li><li><code>/mode</code>: Cycles permission modes (Plan / Ask each time / Auto-edit files / Auto / Full access), same as <code>Shift+Tab</code>.</li><li><code>/clear</code> (<code>/new</code>, <code>/reset</code>): Starts a new conversation while keeping the previous one in history.</li><li><code>/diff</code>: Uncommitted changes in the current working directory (relative to <code>HEAD</code>, including untracked files).</li><li><code>/plugins</code> (<code>/skills</code>, <code>/mcp</code>, <code>/agents</code>): Opens the read-only Plugin Panel.</li><li><code>/help</code>: Available commands and execution modes for the current endpoint.</li></ul>
 <p>Available only in Nomi chats:</p>
 <ul><li><code>/agent &lt;name&gt; [request]</code>: Explicitly delegates to a specific agent (running in the background by default), such as <code>/agent codex fix the login bug</code>. When a request is provided, it dispatches immediately without going through the chat model; if the agent is not installed, delegation is disabled, or dispatch fails, Nomi explains why in chat instead of claiming it succeeded. Entering only the name routes the next message to that agent, and <code>/agent off</code> cancels. Typing <code>/</code> shows <code>/agent</code> among built-in commands; typing <code>/agent</code> lists available agents (installed ones first, uninstalled ones dimmed). See <a href="chat.html#handing-off-to-agents-delegation">AI Chat</a>.</li><li><code>/compact [focus]</code>: Summarizes earlier turns to free up context space (also runs automatically before sending when nearing the limit); any focus text you provide is prioritized in the summary.</li><li>Enabled Nomi skills (see <a href="mcp-skills.html">MCP &amp; Skills</a>) also appear as <code>/&lt;skill-name&gt;</code> and follow the skill instructions when selected.</li></ul>
@@ -214,7 +214,7 @@
       <div class="footer-grid">
         <div>
           <a class="footer-brand" href="../"><img src="../assets/brand/nomi-mark-light.svg" alt="" width="24" height="24"><span data-i18n="s.brand">Nomi</span></a>
-          <p class="footer-line" data-i18n="s.footer.line">Nomi·诺米 · https://withnomi.app. Every AI capability, working for you. Local-first · Connect models once · MIT Open Source.</p>
+          <p class="footer-line" data-i18n="s.footer.line">Local-first agent workbench · MIT licensed</p>
         </div>
         <div class="footer-col">
           <h4 data-i18n="s.footer.col.product">Product</h4>
