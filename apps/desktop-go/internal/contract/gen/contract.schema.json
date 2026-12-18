@@ -6325,6 +6325,10 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -6639,6 +6643,10 @@
          "type": "string"
         }
        },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
        "allowedTools": {
         "type": "array",
         "items": {
@@ -6937,6 +6945,10 @@
            "items": {
             "type": "string"
            }
+          },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
           },
           "allowedTools": {
            "type": "array",
@@ -7263,6 +7275,10 @@
         "items": {
          "type": "string"
         }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
        },
        "allowedTools": {
         "type": "array",
@@ -7801,6 +7817,10 @@
               "type": "string"
              }
             },
+            "scheduledPage": {
+             "type": "string",
+             "maxLength": 2000
+            },
             "allowedTools": {
              "type": "array",
              "items": {
@@ -8126,6 +8146,10 @@
           "items": {
            "type": "string"
           }
+         },
+         "scheduledPage": {
+          "type": "string",
+          "maxLength": 2000
          },
          "allowedTools": {
           "type": "array",
@@ -8498,6 +8522,10 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -8823,6 +8851,10 @@
         "items": {
          "type": "string"
         }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
        },
        "allowedTools": {
         "type": "array",
@@ -9334,6 +9366,10 @@
              "type": "string"
             }
            },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
+           },
            "allowedTools": {
             "type": "array",
             "items": {
@@ -9659,6 +9695,10 @@
          "items": {
           "type": "string"
          }
+        },
+        "scheduledPage": {
+         "type": "string",
+         "maxLength": 2000
         },
         "allowedTools": {
          "type": "array",
@@ -9976,6 +10016,10 @@
              "type": "string"
             }
            },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
+           },
            "allowedTools": {
             "type": "array",
             "items": {
@@ -10301,6 +10345,10 @@
          "items": {
           "type": "string"
          }
+        },
+        "scheduledPage": {
+         "type": "string",
+         "maxLength": 2000
         },
         "allowedTools": {
          "type": "array",
@@ -11179,6 +11227,10 @@
                 "type": "string"
                }
               },
+              "scheduledPage": {
+               "type": "string",
+               "maxLength": 2000
+              },
               "allowedTools": {
                "type": "array",
                "items": {
@@ -11504,6 +11556,10 @@
             "items": {
              "type": "string"
             }
+           },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
            },
            "allowedTools": {
             "type": "array",
@@ -12350,6 +12406,10 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -12664,6 +12724,10 @@
          "type": "string"
         }
        },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
        "allowedTools": {
         "type": "array",
         "items": {
@@ -12962,6 +13026,10 @@
            "items": {
             "type": "string"
            }
+          },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
           },
           "allowedTools": {
            "type": "array",
@@ -13288,6 +13356,10 @@
         "items": {
          "type": "string"
         }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
        },
        "allowedTools": {
         "type": "array",
@@ -13697,6 +13769,10 @@
          "type": "string"
         }
        },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
        "allowedTools": {
         "type": "array",
         "items": {
@@ -13899,6 +13975,41 @@
     },
     "required": [
      "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
+   }
+  },
+  "browserWindow.resume": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "request": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+     },
+     "proceed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "request",
+     "proceed"
     ]
    },
    "output": {
@@ -83957,6 +84068,76 @@
     "id",
     "botId",
     "status"
+   ],
+   "additionalProperties": false
+  },
+  "browserWindow.assist": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "format": "uuid",
+     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "open",
+      "focus",
+      "close",
+      "handoff",
+      "clear",
+      "state"
+     ]
+    },
+    "transfer": {
+     "type": "string",
+     "enum": [
+      "upload",
+      "download"
+     ]
+    },
+    "phase": {
+     "type": "string",
+     "enum": [
+      "opening",
+      "reading",
+      "acting",
+      "verifying",
+      "handoff",
+      "done",
+      "failed"
+     ]
+    },
+    "background": {
+     "type": "boolean"
+    },
+    "ref": {
+     "type": "string",
+     "maxLength": 128
+    },
+    "url": {
+     "type": "string"
+    },
+    "actor": {
+     "type": "string"
+    },
+    "request": {
+     "type": "string",
+     "format": "uuid",
+     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "site": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "action"
    ],
    "additionalProperties": false
   },

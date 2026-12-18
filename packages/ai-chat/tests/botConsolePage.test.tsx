@@ -51,6 +51,7 @@ vi.mock('../src/services/api', () => ({
   hasTransport: mockApi.hasTransport,
   api: {
     on: mockApi.on,
+    desktop: { state: async () => ({ pending: [] }) },
     bots: mockApi.bots,
     blackboards: mockApi.blackboards,
     connectors: mockApi.connectors,
@@ -76,6 +77,7 @@ vi.mock('../src/contexts/AiChatContext', () => {
 import { BotAvatarPicker } from '../src/components/Bots/BotAvatarPicker';
 import { BotChatPanel } from '../src/components/Bots/BotChatPanel';
 import { extractRunPreviewText, readBotPreview } from '../src/components/Bots/botDefaults';
+import { recoveryFor } from '../src/components/Bots/BotRecovery';
 import { BotsPage } from '../src/components/Bots/BotsPage';
 import { ConnectorsPanel } from '../src/components/Bots/ConnectorsPanel';
 import { InboxPanel } from '../src/components/Bots/InboxPanel';
@@ -959,6 +961,51 @@ describe('BotsPage Console & Panels', () => {
     );
     expect(screen.queryByRole('button', { name: /Exit X-Ray|退出 X-Ray/ })).toBeNull();
   });
+
+  it('shows verified steps and sends feedback instead of approving the old choice', () => {
+    const onResolve = vi.fn();
+    render(
+      <InboxPanel
+        onResolve={onResolve}
+        items={[
+          {
+            id: 'decision',
+            botId: 'b',
+            runId: 'r',
+            nodeId: 'reply',
+            title: 'Choose',
+            status: 'pending',
+            targetAction: 'bot.decision',
+            provenance: { triggerKind: 'manual', summary: 'Use A?', tainted: false },
+            impactDiff: { completed: 1, plan: ['Collect sources', 'Pick format'] },
+            allowedActions: ['approve', 'reject_with_feedback', 'abort'],
+            createdAt: 1,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText('Collect sources').tagName).toBe('S');
+    expect(screen.getByText('Pick format').getAttribute('aria-current')).toBe('step');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Use B' } });
+    fireEvent.click(screen.getByRole('button', { name: /按反馈继续|Continue with feedback/ }));
+    expect(onResolve).toHaveBeenCalledWith('decision', {
+      action: 'reject_with_feedback',
+      feedback: 'Use B',
+    });
+  });
+
+  it.each([
+    ['deadline exceeded', 'timeout'],
+    ['bot is disabled', 'disabled'],
+    ['invalid schema', 'validation'],
+    ['user_denied', 'stopped'],
+    ['browser_load_failed', 'browser'],
+    ['unknown node', 'node'],
+    ['permission denied', 'permission'],
+    ['connector not found', 'connector'],
+    ['model not configured', 'model'],
+    ['上下文超时', 'timeout'],
+  ])('explains %s', (message, kind) => expect(recoveryFor(message!)).toBe(kind));
 
   it('approves only the displayed connector params and restores the original values', () => {
     const onResolve = vi.fn();

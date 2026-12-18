@@ -23,6 +23,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/airouter"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
@@ -80,6 +81,7 @@ type bootstrapApp struct {
 	chatAssetsLib *chatassets.Library
 	mascotCtl     *mascothandlers.Controller
 	desktopSvc    *desktop.Service
+	browsers      *browserwindow.Manager
 
 	chatFacadeRef atomic.Pointer[facade.Chat]
 	gatewaySvc    *gwstore.Service

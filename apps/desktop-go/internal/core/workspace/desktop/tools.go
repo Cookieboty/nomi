@@ -21,10 +21,10 @@ var ToolDangerKeys = []string{
 
 var ToolDanger = map[string]Danger{
 	"desktop_permissions": "read", "desktop_request_scope": "read", "fs_list": "read", "fs_stat": "read", "fs_search": "read",
-	"fs_read_text": "read", "fs_summarize": "read", "fs_write_text": "write", "fs_edit": "write", "fs_mkdir": "write", "fs_move": "write", "fs_copy": "write", "fs_trash": "destructive", "undo_last": "write",
+	"office_create": "write", "fs_read_text": "read", "fs_summarize": "read", "fs_write_text": "write", "fs_edit": "write", "fs_mkdir": "write", "fs_move": "write", "fs_copy": "write", "fs_trash": "destructive", "undo_last": "write",
 	"reminder_create": "write", "reminder_list": "read", "reminder_cancel": "write", "reminder_snooze": "write",
 	"clipboard_read": "read", "clipboard_write": "write",
-	"browser_open": "write", "browser_read": "read", "browser_click": "write", "browser_type": "write", "browser_close": "read", "code_run": "destructive",
+	"browser_open": "write", "browser_read": "read", "browser_click": "write", "browser_type": "write", "browser_close": "write", "code_run": "destructive",
 	"workspace_run": "destructive",
 	// computer_*：读界面算 read（首次使用确认），操作应用算 write，坐标点击是物理输入算 destructive。
 	// 对话里点过允许或开了始终允许之后，敏感动作和坐标点击也不再问（见 PermissionBroker.Authorize）。

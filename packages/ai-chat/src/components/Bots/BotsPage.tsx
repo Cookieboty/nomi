@@ -1,6 +1,8 @@
 import { Modal, t, useLocale } from '@nomi-ai/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { DesktopConfirmDock } from '../DesktopConfirmDock';
+
 import { BotCreateView } from './BotCreateView';
 import { type BotsRouteTarget, type BotTab } from './botDefaults';
 import styles from './Bots.module.css';
@@ -154,6 +156,7 @@ export const BotsPage: React.FC<{
 
   return (
     <div className={styles.page} data-testid="bots-page">
+      {active && <DesktopConfirmDock />}
       <BotsStatusBanners
         bannerErr={actionErr || data.error || ''}
         loopAlert={data.loopAlert}

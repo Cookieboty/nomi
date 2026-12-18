@@ -48,12 +48,13 @@ type Wails struct {
 	// detached：对话标签弹出来的独立窗口（detachedwindow.go），按标签 id
 	detached map[string]*application.WebviewWindow
 	// browsers：内置浏览器窗口（browserwindow.go），按视图定的标签 id
-	browsers     map[string]*browserWin
-	browserTimer *time.Timer
-	shuttingDown atomic.Bool
-	trayCh       chan struct{}
-	trayStop     chan struct{}
-	trayStopOnce sync.Once
+	browsers       map[string]*browserWin
+	browserTimer   *time.Timer
+	browserReplies browserReplies
+	shuttingDown   atomic.Bool
+	trayCh         chan struct{}
+	trayStop       chan struct{}
+	trayStopOnce   sync.Once
 	// 测试钩子：默认 nil，非 nil 时替代真实系统托盘 Menu 构建与 SetMenu
 	trayApplyFn func([]shell.MenuItem)
 }
@@ -93,6 +94,13 @@ func New(cfg Config) *Wails {
 			name := ""
 			if win != nil {
 				name = win.Name()
+			}
+			if shell.IsBrowserWindow(name) {
+				// Only a bounded, one-shot reply may reach a waiting evaluation. Never route page commands.
+				if browserReplyOrigin(origin) {
+					w.browserReplies.receive(name, msg)
+				}
+				return
 			}
 			var pageOrigin *shell.PageOrigin
 			if origin != nil {

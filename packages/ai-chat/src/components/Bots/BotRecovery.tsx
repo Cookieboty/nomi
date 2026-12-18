@@ -21,6 +21,13 @@ export function recoveryFor(message: string) {
   )
     return 'model';
   if (/bot .*disabled|bot is disabled|bot.*(?:停用|未启用)/i.test(message)) return 'disabled';
+  if (/aborted by user|context canceled|user_denied|用户已停止|用户中止/i.test(message))
+    return 'stopped';
+  if (/handoff_timeout|browser_|浏览器|网页|网页验证/i.test(message)) return 'browser';
+  if (/timed? ?out|deadline exceeded|超时/i.test(message)) return 'timeout';
+  if (/validation|invalid (?:config|schema|parameters)|校验失败|配置无效/i.test(message))
+    return 'validation';
+  if (/node .*failed|unknown node|unsupported node|节点.{0,12}失败/i.test(message)) return 'node';
   return null;
 }
 
@@ -32,9 +39,13 @@ interface Props {
 }
 export function BotRecovery({ message, onOpenConnectors, onOpenSettings, onSwitchToDag }: Props) {
   const kind = recoveryFor(message);
-  if (!kind) return null;
+  if (!kind || kind === 'stopped') return null;
   const [label, action] = (
     {
+      timeout: [t('ui.bots.bot-settings'), onOpenSettings],
+      browser: [t('ui.bots.bot-settings'), onOpenSettings],
+      validation: [t('ui.bots.check-access'), onSwitchToDag ?? onOpenSettings],
+      node: [t('ui.bots.check-access'), onSwitchToDag ?? onOpenSettings],
       model: [
         t('ui.mascot-theme.onb-model-connect'),
         () => window.dispatchEvent(new Event(OPEN_MODELS_EVENT)),
@@ -55,6 +66,11 @@ export function BotFailure({ message, ...actions }: Props) {
   const kind = recoveryFor(message);
   if (!kind) return <>{message}</>;
   const labels = {
+    timeout: 'ui.bots.fix-timeout',
+    browser: 'ui.bots.fix-browser',
+    validation: 'ui.bots.fix-validation',
+    node: 'ui.bots.fix-node',
+    stopped: 'ui.bots.fix-stopped',
     model: 'ui.bots.fix-model',
     connector: 'ui.bots.fix-connector',
     permission: 'ui.bots.fix-permission',

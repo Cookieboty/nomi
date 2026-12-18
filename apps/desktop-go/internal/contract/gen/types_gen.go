@@ -3086,6 +3086,7 @@ type BotsCreateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsCreateInputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3175,6 +3176,7 @@ type BotsCreateInputCapabilitiesSafeOutputsItem struct {
 type BotsCreateInputCapabilities struct {
 	ProjectId           *string                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3314,6 +3316,7 @@ type BotsCreateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsCreateOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3403,6 +3406,7 @@ type BotsCreateOutputCapabilitiesSafeOutputsItem struct {
 type BotsCreateOutputCapabilities struct {
 	ProjectId           *string                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3609,6 +3613,7 @@ type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesSafeOutputsItem str
 type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                   `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3698,6 +3703,7 @@ type BotsGenerateFromPromptOutputBotCapabilitiesSafeOutputsItem struct {
 type BotsGenerateFromPromptOutputBotCapabilities struct {
 	ProjectId           *string                                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGenerateFromPromptOutputBotCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4000,6 +4006,7 @@ type BotsGetOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsGetOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                 `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                 `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGetOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4089,6 +4096,7 @@ type BotsGetOutputCapabilitiesSafeOutputsItem struct {
 type BotsGetOutputCapabilities struct {
 	ProjectId           *string                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                    `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGetOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4470,6 +4478,7 @@ type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesSafeOutputsItem s
 type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                     `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                    `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                     `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                                    `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                    `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4559,6 +4568,7 @@ type BotsInstantiateTemplateOutputItemCapabilitiesSafeOutputsItem struct {
 type BotsInstantiateTemplateOutputItemCapabilities struct {
 	ProjectId           *string                                                        `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                       `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                        `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                       `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                       `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsInstantiateTemplateOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4698,6 +4708,7 @@ type BotsListOutputItemWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsListOutputItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4787,6 +4798,7 @@ type BotsListOutputItemCapabilitiesSafeOutputsItem struct {
 type BotsListOutputItemCapabilities struct {
 	ProjectId           *string                                         `json:"projectId,omitempty"`
 	AllowedPaths        []string                                        `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                         `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                        `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                        `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -5439,6 +5451,7 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesSafeOutputsItem
 type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                       `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -5528,6 +5541,7 @@ type BotsListTemplatesOutputItemBotsItemCapabilitiesSafeOutputsItem struct {
 type BotsListTemplatesOutputItemBotsItemCapabilities struct {
 	ProjectId           *string                                                          `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                         `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                          `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                         `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                         `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListTemplatesOutputItemBotsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6233,6 +6247,7 @@ type BotsUpdateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsUpdateInputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6322,6 +6337,7 @@ type BotsUpdateInputCapabilitiesSafeOutputsItem struct {
 type BotsUpdateInputCapabilities struct {
 	ProjectId           *string                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6461,6 +6477,7 @@ type BotsUpdateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsUpdateOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6550,6 +6567,7 @@ type BotsUpdateOutputCapabilitiesSafeOutputsItem struct {
 type BotsUpdateOutputCapabilities struct {
 	ProjectId           *string                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6812,6 +6830,7 @@ type BotsValidateDagInputCapabilitiesSafeOutputsItem struct {
 type BotsValidateDagInputCapabilities struct {
 	ProjectId           *string                                           `json:"projectId,omitempty"`
 	AllowedPaths        []string                                          `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                           `json:"scheduledPage,omitempty"`
 	AllowedTools        []string                                          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                          `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsValidateDagInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6942,6 +6961,12 @@ type BrowserWindowNavigateInput struct {
 
 type BrowserWindowReloadInput struct {
 	Id string `json:"id"`
+}
+
+type BrowserWindowResumeInput struct {
+	Id      string `json:"id"`
+	Request string `json:"request"`
+	Proceed bool   `json:"proceed"`
 }
 
 type BrowserWindowSetRegionInputRegion struct {
@@ -72629,6 +72654,53 @@ type EventBotsRunUpdated struct {
 	Error       *string  `json:"error,omitempty"`
 }
 
+// EventBrowserWindowAssistAction 枚举：open | focus | close | handoff | clear | state
+type EventBrowserWindowAssistAction = string
+
+const (
+	EventBrowserWindowAssistActionOpen    EventBrowserWindowAssistAction = "open"
+	EventBrowserWindowAssistActionFocus   EventBrowserWindowAssistAction = "focus"
+	EventBrowserWindowAssistActionClose   EventBrowserWindowAssistAction = "close"
+	EventBrowserWindowAssistActionHandoff EventBrowserWindowAssistAction = "handoff"
+	EventBrowserWindowAssistActionClear   EventBrowserWindowAssistAction = "clear"
+	EventBrowserWindowAssistActionState   EventBrowserWindowAssistAction = "state"
+)
+
+// EventBrowserWindowAssistTransfer 枚举：upload | download
+type EventBrowserWindowAssistTransfer = string
+
+const (
+	EventBrowserWindowAssistTransferUpload   EventBrowserWindowAssistTransfer = "upload"
+	EventBrowserWindowAssistTransferDownload EventBrowserWindowAssistTransfer = "download"
+)
+
+// EventBrowserWindowAssistPhase 枚举：opening | reading | acting | verifying | handoff | done | failed
+type EventBrowserWindowAssistPhase = string
+
+const (
+	EventBrowserWindowAssistPhaseOpening   EventBrowserWindowAssistPhase = "opening"
+	EventBrowserWindowAssistPhaseReading   EventBrowserWindowAssistPhase = "reading"
+	EventBrowserWindowAssistPhaseActing    EventBrowserWindowAssistPhase = "acting"
+	EventBrowserWindowAssistPhaseVerifying EventBrowserWindowAssistPhase = "verifying"
+	EventBrowserWindowAssistPhaseHandoff   EventBrowserWindowAssistPhase = "handoff"
+	EventBrowserWindowAssistPhaseDone      EventBrowserWindowAssistPhase = "done"
+	EventBrowserWindowAssistPhaseFailed    EventBrowserWindowAssistPhase = "failed"
+)
+
+type EventBrowserWindowAssist struct {
+	Id         string                            `json:"id"`
+	Action     EventBrowserWindowAssistAction    `json:"action"`
+	Transfer   *EventBrowserWindowAssistTransfer `json:"transfer,omitempty"`
+	Phase      *EventBrowserWindowAssistPhase    `json:"phase,omitempty"`
+	Background *bool                             `json:"background,omitempty"`
+	Ref        *string                           `json:"ref,omitempty"`
+	Url        *string                           `json:"url,omitempty"`
+	Actor      *string                           `json:"actor,omitempty"`
+	Request    *string                           `json:"request,omitempty"`
+	RunId      *string                           `json:"runId,omitempty"`
+	Site       *string                           `json:"site,omitempty"`
+}
+
 type EventBrowserWindowClosed struct {
 	Id string `json:"id"`
 }
@@ -79658,6 +79730,10 @@ type BrowserWindowNavigateOutputT = bool
 type BrowserWindowReloadInputT = BrowserWindowReloadInput
 type BrowserWindowReloadOutputT = bool
 
+// BrowserWindowResumeInputT 是 browserWindow.resume 的入参
+type BrowserWindowResumeInputT = BrowserWindowResumeInput
+type BrowserWindowResumeOutputT = bool
+
 // BrowserWindowSetRegionInputT 是 browserWindow.setRegion 的入参
 type BrowserWindowSetRegionInputT = BrowserWindowSetRegionInput
 type BrowserWindowSetRegionOutputT = bool
@@ -82151,6 +82227,7 @@ type EventBotsDlqChangedT = EventBotsDlqChanged
 type EventBotsInboxChangedT = EventBotsInboxChanged
 type EventBotsLoopPreventedT = EventBotsLoopPrevented
 type EventBotsRunUpdatedT = EventBotsRunUpdated
+type EventBrowserWindowAssistT = EventBrowserWindowAssist
 type EventBrowserWindowClosedT = EventBrowserWindowClosed
 type EventBrowserWindowLoadedT = EventBrowserWindowLoaded
 type EventCharacterAssetsChangedT = EventCharacterAssetsChanged

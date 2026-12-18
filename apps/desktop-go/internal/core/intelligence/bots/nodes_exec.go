@@ -13,6 +13,9 @@ import (
 )
 
 type LLMRequest struct {
+	InteractiveReply   bool                  `json:"-"`
+	ScheduledPage      string                `json:"scheduledPage,omitempty"`
+	Tools              []string              `json:"tools,omitempty"`
 	BotID              string                `json:"botId"`
 	BotName            string                `json:"botName,omitempty"`
 	RunID              string                `json:"runId"`
@@ -344,6 +347,12 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}
 
 	if nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal && len(schema) == 0 && isManualReplyNode(nctx.Bot, nctx.Node) {
+		req.InteractiveReply = true
+		for _, name := range nctx.Bot.Capabilities.AllowedTools {
+			if IsPersonalTool(name) {
+				req.Tools = append(req.Tools, name)
+			}
+		}
 		req.History = LoadRecentManualHistory(d.Store, nctx.Bot.ID, nctx.Run.ID, 6)
 		currentText := extractTriggerUserText(nctx.Run.TriggerPayload)
 		if currentText == "" && strings.TrimSpace(renderedPrompt) != "" {
@@ -358,16 +367,23 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		req.ProjectBound = scope.Bound
 		if len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0 {
 			req.EnableProjectTools = true
+			if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
+				req.Tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
+			}
 		}
 	}
 
+	if req.TriggerKind == "schedule" && !req.Tainted && isManualReplyNode(nctx.Bot, nctx.Node) {
+		req.ScheduledPage = nctx.Bot.Capabilities.ScheduledPage
+	}
 	resp, err := d.LLM(ctx, req)
 	if err != nil {
 		return NodeExecResult{}, err
 	}
 	return NodeExecResult{
-		Output: resp.Output,
-		Usage:  resp.Usage,
+		Output:  resp.Output,
+		Tainted: req.ScheduledPage != "",
+		Usage:   resp.Usage,
 	}, nil
 }
 

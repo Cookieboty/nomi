@@ -23,6 +23,7 @@ type ServiceDeps struct {
 	IsMCPToolReadOnly  func(action string) bool
 	ResolveProjectRoot func(projectID string) string
 	ListProjects       func() []ProjectSummary
+	CloseBrowserRun    func(runID string)
 	Emit               func(event string, payload any)
 	Now                func() int64
 	Location           *time.Location
@@ -73,6 +74,7 @@ func NewService(d ServiceDeps) (*Service, error) {
 		IsMCPToolReadOnly:  d.IsMCPToolReadOnly,
 		ResolveProjectRoot: d.ResolveProjectRoot,
 		ListProjects:       d.ListProjects,
+		CloseBrowserRun:    d.CloseBrowserRun,
 		Emit:               d.Emit,
 		Now:                d.Now,
 		Location:           d.Location,
@@ -122,6 +124,17 @@ func (s *Service) SetProjectLister(fn func() []ProjectSummary) {
 	s.d.ListProjects = fn
 	s.mu.Unlock()
 	s.Engine.SetProjectLister(fn)
+}
+
+// SetBrowserRunCloser binds terminal Bot lifecycle events to browser cleanup.
+func (s *Service) SetBrowserRunCloser(fn func(runID string)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.CloseBrowserRun = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserRunCloser(fn)
 }
 
 // ListProjects returns host projects currently available to Bots.

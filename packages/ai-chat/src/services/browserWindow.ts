@@ -7,7 +7,7 @@
  *
  * 浏览器预览 / 测试里没有宿主：available() 为 false，标签退回调系统浏览器打开。
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import { api, hasTransport } from './api';
 
@@ -293,4 +293,54 @@ export function observeRegion(
     document.removeEventListener('scroll', schedule, true);
     document.removeEventListener('visibilitychange', onVisibility);
   };
+}
+
+export type AssistEvent = {
+  action: 'open' | 'focus' | 'close' | 'handoff' | 'clear' | 'state';
+  id: string;
+  request?: string;
+  site?: string;
+  transfer?: 'upload' | 'download';
+  actor?: string;
+  url?: string;
+  background?: boolean;
+  phase?: 'opening' | 'reading' | 'acting' | 'verifying' | 'handoff' | 'done' | 'failed';
+  ref?: string;
+  runId?: string;
+};
+
+const activeAssist = new Map<string, AssistEvent>();
+const assistSubscribers = new Set<() => void>();
+let assistSnapshot: readonly AssistEvent[] = [];
+
+function publishAssist(event: AssistEvent): void {
+  if (event.action === 'clear' || event.action === 'close') activeAssist.delete(event.id);
+  else if (event.action === 'state' && (event.phase === 'done' || event.phase === 'failed')) {
+    activeAssist.delete(event.id);
+  } else activeAssist.set(event.id, event);
+  assistSnapshot = [...activeAssist.values()];
+  for (const listener of assistSubscribers) listener();
+}
+
+export function watchBrowserAssist(listener: (event: AssistEvent) => void) {
+  if (!hasTransport()) return;
+  const off = api.on('browserWindow.assist', (event) => {
+    publishAssist(event);
+    listener(event);
+  });
+  for (const event of activeAssist.values()) listener(event);
+  return off;
+}
+
+export function subscribeBrowserAssist(listener: () => void): () => void {
+  assistSubscribers.add(listener);
+  return () => assistSubscribers.delete(listener);
+}
+
+export function getBrowserAssistSnapshot(): readonly AssistEvent[] {
+  return assistSnapshot;
+}
+
+export async function resumeBrowser(id: string, request: string, proceed: boolean) {
+  return api.browserWindow.resume({ id, request, proceed }).catch(() => false);
 }

@@ -3,6 +3,7 @@
 package wailsshell
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"syscall"
@@ -88,8 +89,9 @@ func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev
 	}
 	win := w.app.Window.NewWithOptions(opts)
 	b := &winBrowser{win: win, w: w}
+	loaded := externalPageLoaded(win, ev)
 	win.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
-		ev.Loaded(true, "")
+		loaded()
 	})
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		if ev.Closed != nil {
@@ -240,4 +242,8 @@ func (w *Wails) closeStrayBrowser(id string) {
 func parentWindow(node uintptr) uintptr {
 	parent, _, _ := procGetParent.Call(node)
 	return parent
+}
+
+func (b *winBrowser) evaluate(ctx context.Context, script string) (string, error) {
+	return b.w.browserReplies.evaluate(ctx, b.win.Name(), script, b.win.ExecJS)
 }

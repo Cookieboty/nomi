@@ -305,12 +305,7 @@ func (a *bootstrapApp) initHandlers() {
 	tabwindows.Register(a.router, tw)
 	// 内置浏览器窗口（browserWindow.*）：网页放在独立原生窗口里（不是 iframe，见 shell.BrowserHost）；
 	// 外壳没实现时 show 返回 unsupported，视图退到「在系统浏览器打开」
-	browserwindow.Register(a.router, browserwindow.New(func() shell.BrowserHost {
-		if h, ok := a.sh.(shell.BrowserHost); ok {
-			return h
-		}
-		return nil
-	}, func(event string, data any) { a.router.EmitTo(event, data, "chat") }))
+	browserwindow.Register(a.router, a.browsers)
 	sideTermMgr := sideterminal.New(sideterminal.Deps{
 		ProjectPrimary: func(id string) string { return projs.Roots(id).Primary },
 		FindProjectPrimary: func(dir string) string {

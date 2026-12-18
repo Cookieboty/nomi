@@ -12,6 +12,7 @@ void *nomiBrowserCreate(void *nsWindow, int handle, double x, double y, double w
 void nomiBrowserSetRegion(void *view, double x, double y, double w, double h);
 void nomiBrowserSetHidden(void *view, int hidden);
 void nomiBrowserLoad(void *view, const char *url);
+void nomiBrowserEvaluate(void *view, const char *script, uintptr_t key);
 void nomiBrowserReload(void *view);
 void nomiBrowserClose(void *view);
 double nomiBrowserContentHeight(void *nsWindow);
@@ -19,8 +20,10 @@ double nomiBrowserContentHeight(void *nsWindow);
 import "C"
 
 import (
+	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -176,4 +179,44 @@ func nomiBrowserDidLoad(handle C.int, ok C.int, message *C.char) {
 		msg = C.GoString(message)
 	}
 	b.events.Loaded(ok != 0, msg)
+}
+
+var evaluationID atomic.Uint64
+var evaluations sync.Map
+
+//export nomiBrowserResult
+func nomiBrowserResult(key C.uintptr_t, raw *C.char) {
+	if ch, ok := evaluations.LoadAndDelete(uint64(key)); ok {
+		ch.(chan string) <- C.GoString(raw)
+	}
+}
+
+func (b *darwinBrowser) evaluate(ctx context.Context, script string) (string, error) {
+	key := evaluationID.Add(1)
+	ch := make(chan string, 1)
+	evaluations.Store(key, ch)
+	defer evaluations.Delete(key)
+	code := C.CString(script)
+	defer C.free(unsafe.Pointer(code))
+	sent := false
+	application.InvokeSync(func() {
+		darwinBrowsersMu.Lock()
+		defer darwinBrowsersMu.Unlock()
+		if darwinBrowsers[b.handle] == b && ctx.Err() == nil {
+			C.nomiBrowserEvaluate(b.view, code, C.uintptr_t(key))
+			sent = true
+		}
+	})
+	if !sent {
+		return "", errBrowserUnavailable
+	}
+	select {
+	case raw := <-ch:
+		if raw == "" || len(raw) > maxBrowserReply {
+			return "", errBrowserUnavailable
+		}
+		return raw, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 }

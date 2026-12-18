@@ -510,7 +510,7 @@ func (b *PermissionBroker) AuthorizeIn(i AuthorizeInput) Decision {
 	if i.Signal != nil && i.Signal.Err() != nil {
 		return "denied"
 	}
-	if mode == "auto" && !i.IgnoreMode {
+	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) {
 		return "auto"
 	}
 	if i.Force == nil && !i.IgnoreMode && b.AutoApprove() {
@@ -628,7 +628,7 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	if i.Signal != nil && i.Signal.Err() != nil {
 		return "denied"
 	}
-	if mode == "auto" && !i.IgnoreMode {
+	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) {
 		return "auto"
 	}
 	// 本会话始终执行：这个对话里点过的当前工作目录，后续普通命令直接执行（「逐项确认」模式下不认）
@@ -1172,4 +1172,8 @@ func (b *PermissionBroker) CheckSend(p *Provider, signal context.Context, what s
 	}
 	b.markCloudAcked(p.ID)
 	return ""
+}
+
+func mandatoryBrowserConsent(i AuthorizeInput) bool {
+	return i.Force != nil && strings.HasPrefix(i.Tool, "browser_")
 }

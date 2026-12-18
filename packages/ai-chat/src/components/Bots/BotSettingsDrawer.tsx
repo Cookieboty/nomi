@@ -40,6 +40,20 @@ import styles from './Bots.module.css';
 import { dailyTime, withDailyTime } from './botSchedule';
 import type { BotSpec, ConnectorConfig } from './DagEditor/types';
 
+const personalTools = [
+  ['ui.bots.grant-office', ['office_create']],
+  ['ui.bots.grant-kb', ['kb_search']],
+  ['ui.bots.grant-memory', ['memory_search']],
+  [
+    'ui.bots.grant-reminders',
+    ['reminder_list', 'reminder_create', 'reminder_snooze', 'reminder_cancel'],
+  ],
+  [
+    'ui.bots.grant-browser',
+    ['browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_close'],
+  ],
+] as const;
+
 const TRIGGER_LABEL_KEYS: Record<string, string> = {
   manual: 'ui.bots.trigger-kind-manual',
   schedule: 'ui.bots.trigger-kind-schedule',
@@ -351,7 +365,52 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
             </div>
           </SettingsGroup>
 
+          <SettingsGroup title={t('ui.bots.grant-title')}>
+            <div className={styles.modalStack}>
+              {personalTools.map(([label, names]) => (
+                <div className={styles.triggerRowHead} key={label}>
+                  <span>{t(label)}</span>
+                  <Switch
+                    aria-label={t(label)}
+                    checked={names.every((name) =>
+                      draftBot.capabilities.allowedTools?.includes(name),
+                    )}
+                    onChange={(checked) =>
+                      onUpdateDraft((prev) => {
+                        const tools = new Set(prev.capabilities.allowedTools);
+                        for (const name of names) {
+                          if (checked) tools.add(name);
+                          else tools.delete(name);
+                        }
+                        return {
+                          ...prev,
+                          capabilities: { ...prev.capabilities, allowedTools: [...tools] },
+                        };
+                      })
+                    }
+                  />
+                </div>
+              ))}
+              <span className={styles.muted}>{t('ui.bots.grant-hint')}</span>
+            </div>
+          </SettingsGroup>
+
           <SettingsGroup title={t('ui.bots.triggers-config')}>
+            <FormField label={t('ui.bots.schedule-page')}>
+              <Input
+                value={draftBot.capabilities.scheduledPage ?? ''}
+                maxLength={2000}
+                placeholder="https://example.com/news"
+                onChange={(e) => {
+                  const scheduledPage = e.target.value.trim();
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    capabilities: { ...prev.capabilities, scheduledPage },
+                  }));
+                }}
+              />
+            </FormField>
+            <span className={styles.muted}>{t('ui.bots.schedule-page-help')}</span>
             {draftBot.triggers.length === 0 ? (
               <div className={styles.row}>
                 <Badge tone="neutral">{t('ui.bots.trigger-kind-manual')}</Badge>

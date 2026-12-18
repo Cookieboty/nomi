@@ -109,6 +109,7 @@ import { ResourceScopeProvider } from './contexts/ResourceContext';
 import { SelectionActionsContext } from './contexts/SelectionActionsContext';
 import { useSessionPanes } from './contexts/SessionPanesContext';
 import { useManagedSteerSupport } from './contexts/useManagedSteerSupport';
+import { useBrowserAssist } from './hooks/useBrowserAssist';
 import { useChatMode } from './hooks/useChatMode';
 import { useComposerPending } from './hooks/useComposerPending';
 import { useHarnessState } from './hooks/useHarnessState';
@@ -437,6 +438,7 @@ const AiChatContent: React.FC = () => {
     paneActions,
   );
   const { openPage, leave: leavePage, openTask } = mainPages;
+  useBrowserAssist();
   const leaveSettingsPage = useCallback(() => {
     closeSettings();
     leavePage();

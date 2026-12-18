@@ -150,6 +150,8 @@ func initStoreSchema(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_status ON bot_runs(bot_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_started ON bot_runs(bot_id, started_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS bot_work_progress (
+ run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE, node_id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(run_id,node_id))`,
 		`CREATE TABLE IF NOT EXISTS bot_step_checkpoints (
 			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
 			node_id TEXT NOT NULL,

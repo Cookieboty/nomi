@@ -1,0 +1,195 @@
+package igtools
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+)
+
+type scriptedBrowser struct {
+	pages        []string
+	calls, waits int
+	refuse       bool
+	reason       string
+}
+
+func (b *scriptedBrowser) Acquire(context.Context, string, string, string) (string, func(), error) {
+	return "tab", func() {}, nil
+}
+func (b *scriptedBrowser) Evaluate(_ context.Context, _ string, script string) (string, error) {
+	b.calls++
+	if len(b.pages) == 0 {
+		return "", browserFailure("stale")
+	}
+	page := b.pages[0]
+	b.pages = b.pages[1:]
+	return page, nil
+}
+func (b *scriptedBrowser) Handoff(_ context.Context, _, _, _, reason string) error {
+	b.reason = reason
+	b.waits++
+	if b.refuse {
+		return browserFailure("user_denied")
+	}
+	return nil
+}
+func (b *scriptedBrowser) CloseAssisted(string) error { return nil }
+
+const loginPage = `{"url":"https://8.8.8.8/login","handoff":true}`
+const normalPage = `{"url":"https://8.8.8.8/"}`
+
+func TestBrowserLoginRechecksAndRejectsOldClick(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{pages: []string{loginPage, loginPage, normalPage}}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ctx = desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { t.Fatal("old click must not reach approval"); return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "node", []string{"browser_click"}, nil, nil)
+	result, err := k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), tools.ExecContext{})
+	if err != nil || !strings.Contains(u.Stringify(result), `"stale"`) || b.waits != 2 || b.calls != 3 {
+		t.Fatalf("unexpected result %v %v %+v", u.Stringify(result), err, b)
+	}
+}
+func TestBrowserOnlyExplicitManualGrantsAndConsent(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{pages: []string{normalPage, `{"url":"https://8.8.8.8/","target":{"tag":"button","label":"Submit"}}`}}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	asks := 0
+	ctx = desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3, AutoAll: func() bool { return true }, Ask: func(tool, summary, detail string) bool {
+		asks++
+		if !strings.Contains(summary, "8.8.8.8") || !strings.Contains(summary, "Submit") {
+			t.Fatal(summary)
+		}
+		return false
+	}})
+	for i, c := range []context.Context{ctx, WithBotBrowser(ctx, "b", "B", "r", "n", []string{"browser_read"}, nil, nil), WithBotBrowser(ctx, "b", "B", "r", "n", []string{"browser_click"}, nil, nil)} {
+		result, err := k.browserTool("browser_click", clickIn).Execute(c, u.NewObj("selector", "@abcdef012345-1"), tools.ExecContext{})
+		expected := "not_granted"
+		if i == 2 {
+			expected = "user_denied"
+		}
+		if err != nil || !strings.Contains(u.Stringify(result), expected) {
+			t.Fatalf("%d %s %v", i, u.Stringify(result), err)
+		}
+	}
+	if b.calls != 2 || asks != 1 {
+		t.Fatalf("calls %d asks %d", b.calls, asks)
+	}
+}
+func TestBrowserManualHandoffAndStop(t *testing.T) {
+	b := &scriptedBrowser{pages: []string{normalPage, normalPage}}
+	_, resumed, err := readyPage(context.Background(), b, "owner", "tab", browserBot{}, "manual")
+	if err != nil || !resumed || b.waits != 1 || b.calls != 2 {
+		t.Fatal(err, b)
+	}
+	b = &scriptedBrowser{pages: []string{loginPage}, refuse: true}
+	stopped := false
+	_, _, err = readyPage(context.Background(), b, "owner", "tab", browserBot{stop: func() { stopped = true }}, "")
+	if err == nil || !stopped || b.calls != 1 {
+		t.Fatal("refusal must stop the run")
+	}
+	for _, url := range []string{"http://127.0.0.1/", "file:///x", "http://192.168.1.1/", "https://user:pass@example.com/"} {
+		if _, err := publicPage(context.Background(), url); err == nil {
+			t.Fatal(url)
+		}
+	}
+}
+
+func TestBrowserClickPausesOnLoginWithoutReplay(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{pages: []string{normalPage,
+		`{"url":"https://8.8.8.8/","target":{"tag":"button","label":"Continue"}}`,
+		`{"done":true}`, loginPage, `{"error":"loading"}`, normalPage}}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	asks := 0
+	ctx = desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { asks++; return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "node", []string{"browser_click"}, nil, nil)
+	result, err := k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), tools.ExecContext{})
+	if err != nil || !strings.Contains(u.Stringify(result), `"dispatched":true`) || asks != 1 || b.waits != 1 || b.calls != 6 {
+		t.Fatalf("result %s, %v, approvals %d, browser %+v", u.Stringify(result), err, asks, b)
+	}
+}
+
+func TestBotReadConsentScopedToPageProviderAndLogin(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	asks := 0
+	ctx = desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { asks++; return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "node", []string{"browser_read"}, nil, nil)
+	for i, page := range []string{normalPage, normalPage, normalPage, loginPage, `{"url":"https://8.8.8.8/next"}`} {
+		provider := "A"
+		if i > 1 {
+			provider = "B"
+		}
+		if page == loginPage {
+			b.pages = append(b.pages, page)
+			page = normalPage
+		}
+		b.pages = append(b.pages, page, page)
+		result, err := k.browserTool("browser_read", bReadIn).Execute(ctx, u.NewObj(), tools.ExecContext{Provider: &tools.ToolCallProvider{ID: provider, BaseURL: "http://localhost:9000"}})
+		if err != nil || !strings.Contains(u.Stringify(result), `"ok":true`) {
+			t.Fatalf("read %d: %s %v", i, u.Stringify(result), err)
+		}
+	}
+	if asks != 4 || b.waits != 1 {
+		t.Fatal(asks, b.waits)
+	}
+}
+
+func TestBrowserTransferHandoffRequiresFreshRead(t *testing.T) {
+	e := newCuEnv(t)
+	for _, transfer := range []string{"upload", "download"} {
+		b := &scriptedBrowser{pages: []string{normalPage, `{"url":"https://8.8.8.8/","handoff":true,"transfer":"` + transfer + `"}`, normalPage, normalPage}}
+		k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+		ctx := desktop.WithBackground(context.Background(), &desktop.BackgroundRun{Level: 3})
+		ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "step", []string{"browser_click"}, nil, nil)
+		out, err := k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), tools.ExecContext{})
+		if err != nil || b.reason != transfer || b.waits != 1 || b.calls != 4 || !strings.Contains(u.Stringify(out), "transfer_handled") {
+			t.Fatal(b, err, u.Stringify(out))
+		}
+	}
+}
+
+func TestBrowserGrantWithdrawnDuringConsent(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{pages: []string{normalPage, `{"url":"https://8.8.8.8/","target":{"tag":"button","label":"Submit"}}`}}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	granted := true
+	ctx := desktop.WithBackground(context.Background(), &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { granted = false; return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "step", []string{"browser_click"}, nil, nil)
+	ctx = WithLiveBotGrant(ctx, func(string) bool { return granted })
+	out, err := k.browserTool("browser_click", clickIn).Execute(ctx, u.NewObj("selector", "@abcdef012345-1"), tools.ExecContext{})
+	if err != nil || b.calls != 2 || !strings.Contains(u.Stringify(out), "not_granted") {
+		t.Fatal(b, err, u.Stringify(out))
+	}
+}
+
+func TestBrowserOpenUsesSanitizedResumeEntry(t *testing.T) {
+	e := newCuEnv(t)
+	b := &scriptedBrowser{pages: []string{normalPage}}
+	k := &deskKit{DeskDeps{Broker: e.svc.Broker, Audit: e.svc.Audit, Browser: b}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ctx = desktop.WithBackground(ctx, &desktop.BackgroundRun{Level: 3, Ask: func(string, string, string) bool { return true }})
+	ctx = WithBotBrowser(ctx, "bot", "Helper", "run", "node", []string{"browser_open"}, nil, nil)
+	ctx = WithBrowserResumeURL(ctx, "https://8.8.8.8/recover?view=full")
+	gotURL := ""
+	ctx = WithBrowserURLCheckpoint(ctx, func(raw string) error { gotURL = raw; return nil })
+	out, err := k.browserTool("browser_open", openIn).Execute(ctx, u.NewObj(), tools.ExecContext{})
+	if err != nil || !strings.Contains(u.Stringify(out), "\"opened\":true") || gotURL != "https://8.8.8.8/" {
+		t.Fatalf("result %s, %v, remembered %q", u.Stringify(out), err, gotURL)
+	}
+}

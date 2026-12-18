@@ -955,24 +955,8 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 	}
 	p := &pdfjsFontProps{typ: typ, name: fontName, composite: composite, flags: flags, firstChar: firstChar, lastChar: lastChar, toUnicode: tu, nonEmbedded: !hasFile}
 	if composite {
-		enc := baseDict.Key("Encoding")
-		switch enc.Kind() {
-		case pdf.Name:
-			switch enc.Name() {
-			case "Identity-H":
-				p.cmap = &pdfjsCMap{identity: true, builtIn: true, ranges: [4][]uint32{nil, {0, 0xffff}}}
-			case "Identity-V":
-				p.cmap = &pdfjsCMap{identity: true, builtIn: true, vertical: true, ranges: [4][]uint32{nil, {0, 0xffff}}}
-			default:
-				return pdfjsErrorFont() // 预定义 CMap 未内置
-			}
-		case pdf.Stream:
-			b, ok := readAllValue(enc)
-			if !ok {
-				return pdfjsErrorFont()
-			}
-			p.cmap = parseCMapStream(b)
-		default:
+		p.cmap = compositeEncoding(baseDict.Key("Encoding"), p.toUnicode != nil)
+		if p.cmap == nil {
 			return pdfjsErrorFont()
 		}
 		if si := dict.Key("CIDSystemInfo"); si.Kind() == pdf.Dict {

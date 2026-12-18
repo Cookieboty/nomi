@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -84,6 +85,16 @@ func (w *Wails) browserFor(id string) *browserWin {
 
 // OpenBrowser：建载体并加载 url，摆在 region 上；同一个 id 已开着时换地址并重新摆位
 func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev shell.BrowserEvents) error {
+	return w.openBrowser(id, target, region, ev, true)
+}
+
+// OpenBrowserBackground keeps the native WebView hidden while its DOM remains
+// available to the agent runtime. It never activates the chat window.
+func (w *Wails) OpenBrowserBackground(id, target string, ev shell.BrowserEvents) error {
+	return w.openBrowser(id, target, shell.BrowserRegion{}, ev, false)
+}
+
+func (w *Wails) openBrowser(id, target string, region shell.BrowserRegion, ev shell.BrowserEvents, attached bool) error {
 	if w.app == nil {
 		return errors.New("no app")
 	}
@@ -91,7 +102,7 @@ func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev sh
 		w.mu.Lock()
 		b.events = ev
 		b.region = region
-		b.visible = true
+		b.visible = attached
 		navigate := target != b.url
 		b.url = target
 		w.mu.Unlock()
@@ -101,7 +112,7 @@ func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev sh
 		w.showBrowser(b)
 		return nil
 	}
-	b := &browserWin{region: region, url: target, visible: true, events: ev}
+	b := &browserWin{region: region, url: target, visible: attached, events: ev}
 	view, err := w.newBrowserView(id, target, region, browserViewEvents{
 		Loaded: func(ok bool, message string) { w.browserLoaded(id, b, ok, message) },
 		Closed: func() { w.browserGone(id, b) },
@@ -400,3 +411,13 @@ const browserPopupJS = `(function(){
     window.open = function(u){ if (go(u)) return null; return open ? open.apply(window, arguments) : null; };
   } catch (e) {}
 })();`
+
+// External pages never load the app's Wails JS bundle. Wake ExecJS at the
+// first native load event without trusting page messages or exposing app APIs.
+func externalPageLoaded(win *application.WebviewWindow, ev browserViewEvents) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() { win.HandleMessage("wails:runtime:ready") })
+		ev.Loaded(true, "")
+	}
+}

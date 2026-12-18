@@ -1,5 +1,7 @@
 package shell
 
+import "context"
+
 // BrowserRegion：内置浏览器窗口要贴住的区域，单位是视图 CSS px（= 窗口 DIP），
 // 相对对话窗口内容区左上角。宿主加上对话窗口在屏幕上的位置得到原生窗口的绝对坐标。
 type BrowserRegion struct {
@@ -34,4 +36,15 @@ type BrowserHost interface {
 	ReloadBrowser(id string)
 	// CloseBrowser：关掉并释放窗口
 	CloseBrowser(id string)
+}
+
+// BrowserEvaluator is internal to the host. Never expose scripts through the view contract.
+// BackgroundBrowserHost creates a browser page without attaching it to the
+// user's visible workspace. The page can still be evaluated by an agent.
+type BackgroundBrowserHost interface {
+	OpenBrowserBackground(id, url string, events BrowserEvents) error
+}
+
+type BrowserEvaluator interface {
+	EvaluateBrowser(context.Context, string, string) (string, error)
 }

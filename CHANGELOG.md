@@ -5,6 +5,10 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Features
+
+- **bots:** Bot 可保存任务计划，在需要登录、验证或个人决定时暂停并接续原任务。手动运行可按授权搜索知识库与记忆、管理提醒、操作内置浏览器并在项目中新建 Word、Excel 和 PDF。支持定时读取公开网页、配对手机审批与失败提醒。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
 ### Maintenance
 
 - **release:** empty changeset after archiving 2.6.4

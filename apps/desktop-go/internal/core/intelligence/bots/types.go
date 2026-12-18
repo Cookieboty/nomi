@@ -196,6 +196,7 @@ type SafeOutputRule struct {
 }
 
 type CapabilityGrant struct {
+	ScheduledPage       string            `json:"scheduledPage,omitempty"`
 	ProjectID           string            `json:"projectId,omitempty"`
 	AllowedPaths        []string          `json:"allowedPaths,omitempty"`
 	AllowedTools        []string          `json:"allowedTools,omitempty"`

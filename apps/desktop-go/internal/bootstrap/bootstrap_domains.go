@@ -25,6 +25,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
@@ -268,7 +269,12 @@ func (a *bootstrapApp) initDomains() {
 		return r.File, err
 	})
 	wireAskUser(a.router)
-	registerIgTools(a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
+	a.browsers = browserwindow.New(func() shell.BrowserHost { h, _ := a.sh.(shell.BrowserHost); return h }, func(event string, data any) { a.router.EmitTo(event, data, "chat") })
+	a.addCleanup("browser", a.browsers.CloseAll)
+	if a.b8 != nil && a.b8.Bots != nil {
+		a.b8.Bots.SetBrowserRunCloser(a.browsers.CloseRun)
+	}
+	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)

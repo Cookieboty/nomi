@@ -2,7 +2,9 @@ import { Badge, Button, EmptyState, Icon, t } from '@nomi-ai/ui';
 import { IconHistory, IconPlayerStop, IconRadar } from '@tabler/icons-react';
 import React from 'react';
 
-import { BotRecovery } from './BotRecovery';
+import { useBrowserAssistStates } from '../../hooks/useBrowserAssist';
+
+import { BotFailure } from './BotRecovery';
 import styles from './Bots.module.css';
 import type { BotRun } from './DagEditor/types';
 
@@ -24,6 +26,11 @@ function statusTone(status: string): 'success' | 'danger' | 'warning' | 'accent'
   return 'neutral';
 }
 
+function browserPhaseLabel(phase: string | undefined): string {
+  if (!phase) return '';
+  return t(`ui.bots.browser-phase-${phase}`);
+}
+
 export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
   runs,
   onOpenConnectors,
@@ -32,17 +39,28 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
   busy,
   onInspectXRay,
   onCancelRun,
-}) => (
-  <div className={styles.content}>
-    <div className={styles.card}>
-      <strong>{t('ui.bots.runs-history')}</strong>
-      {runs.length === 0 ? (
+}) => {
+  const browserAssist = useBrowserAssistStates();
+  const botBrowserAssist = browserAssist.filter((event) => event.runId);
+  return (
+    <div className={styles.content}>
+      <div className={styles.card}>
+        <div className={styles.rowBetween}>
+          <strong>{t('ui.bots.runs-history')}</strong>
+          {botBrowserAssist.length > 0 ? (
+            <span className={styles.browserActivity} role="status" aria-live="polite">
+              <span className={styles.browserActivityDot} aria-hidden="true" />
+              {t('ui.bots.browser-agent-active')}
+            </span>
+          ) : null}
+        </div>
+        {runs.length === 0 ? (
         <EmptyState
           icon={IconHistory}
           title={t('ui.bots.empty-runs')}
           description={t('ui.bots.runs-empty-desc')}
         />
-      ) : (
+        ) : (
         <table className={styles.table}>
           <thead>
             <tr>
@@ -62,7 +80,17 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                 <td>
                   <Badge tone={statusTone(r.status)}>{r.status}</Badge>
                 </td>
-                <td>{r.triggerKind}</td>
+                <td>
+                  {r.triggerKind}
+                  {(() => {
+                    const assist = browserAssist.find((event) => event.runId === r.id);
+                    return assist?.phase ? (
+                      <span className={styles.browserPhase} data-agent-phase={assist.phase}>
+                        {browserPhaseLabel(assist.phase)}
+                      </span>
+                    ) : null;
+                  })()}
+                </td>
                 <td>{r.usage?.totalTokens ?? 0}</td>
                 <td>
                   <div className={styles.row}>
@@ -76,7 +104,7 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                       {t('ui.bots.inspect-xray')}
                     </Button>
                     {r.error && (r.status === 'failed' || r.status === 'dead_lettered') && (
-                      <BotRecovery
+                      <BotFailure
                         message={r.error}
                         onOpenSettings={onOpenSettings}
                         onOpenConnectors={onOpenConnectors}
@@ -100,7 +128,8 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
             ))}
           </tbody>
         </table>
-      )}
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};

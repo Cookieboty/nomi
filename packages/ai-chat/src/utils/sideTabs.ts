@@ -274,7 +274,7 @@ export function openBrowserTab(
   const trimmed = url.trim();
   const href = trimmed === '' ? '' : parseBrowserUrl(trimmed);
   if (href === null) return state;
-  if (href) {
+  if (href && !opts?.id) {
     const existing = state.pages.find((p) => p.kind === 'browser' && p.url === href);
     if (existing) return openPage(state, existing, opts);
   }

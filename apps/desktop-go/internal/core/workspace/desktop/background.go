@@ -330,7 +330,7 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	}
 	// 前台「全部自动」对后台任务生效：只放行写入与（审核没判高风险的）命令；
 	// 凭据 / 永不放行类、破坏性动作、事件触发读过外部内容后的操作仍问人
-	if run.autoAll() && !hard && !tainted &&
+	if run.autoAll() && !mandatoryBrowserConsent(i) && !hard && !tainted &&
 		((command && reviewedSafe) || (!command && i.Danger == "write")) {
 		return "auto"
 	}

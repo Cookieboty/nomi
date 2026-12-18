@@ -13,7 +13,7 @@ import (
 var (
 	gateReminder   = regexp.MustCompile(`提醒|闹钟|日程|定时|计时|叫醒|叫我|记得|别忘|分钟后|小时后|点钟|几点|明天|后天|今晚|早上|下午|晚上|周[一二三四五六日天]|星期|remind|alarm|schedule|timer|tomorrow`)
 	gateClipboard  = regexp.MustCompile(`剪贴板|剪切板|复制|粘贴|拷贝|clipboard|copy|paste`)
-	gateBrowser    = regexp.MustCompile(`网页|网站|网址|链接|浏览|上网|搜索|搜一下|查一下|查查|新闻|天气|官网|https?:|www\.|\.com|\.cn|\.org|\.io|url|browser|website|web|search|google`)
+	gateBrowser    = regexp.MustCompile(`登录|登入|扫码|网页|网站|网址|链接|浏览|上网|搜索|搜一下|查一下|查查|新闻|天气|官网|https?:|www\.|\.com|\.cn|\.org|\.io|url|browser|website|web|search|google`)
 	gateCode       = regexp.MustCompile(`计算|算一下|算算|算出|统计|代码|脚本|程序|运行|执行|公式|换算|python|javascript|node|script|code|calc|compute`)
 	gatePreference = regexp.MustCompile(`偏好|习惯|喜欢|讨厌|不爱|称呼|叫我|以后|记住|忘掉|忘记|设置|prefer|call me|remember|forget`)
 	gateRandom     = regexp.MustCompile(`随机|抽签|抽奖|骰子|掷|抛硬币|硬币|选一个|帮我选|random|dice|coin|pick`)
@@ -138,7 +138,11 @@ var toolGates = map[string]func(tools.Turn) bool{
 // WithGate：给工具挂上 Relevant（applyToolGates；工具自己写了 Relevant 的不覆盖）
 func WithGate(d tools.Definition) tools.Definition {
 	if g, ok := toolGates[d.Name]; ok && d.Relevant == nil {
-		d.Relevant = g
+		if strings.HasPrefix(d.Name, "browser_") || strings.HasPrefix(d.Name, "reminder_") {
+			d.Relevant = func(t tools.Turn) bool { return isManualBotTurn(t) || g(t) }
+		} else {
+			d.Relevant = g
+		}
 	}
 	return d
 }

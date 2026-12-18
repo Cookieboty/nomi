@@ -46,9 +46,10 @@ const (
 
 // 推送的种类（PushStatus.LastKind 里也是这几个）
 const (
-	PushApproval = "approval"
-	PushTurnDone = "turnDone"
-	PushTest     = "test"
+	PushApproval   = "approval"
+	PushBotFailure = "botFailure"
+	PushTurnDone   = "turnDone"
+	PushTest       = "test"
 )
 
 var (
@@ -190,6 +191,8 @@ func pushText(kind string) (title, body, priority, tags string) {
 	switch kind {
 	case PushApproval:
 		return "Nomi", "有一个操作在等你批准 · An action is waiting for your approval", "4", "bell"
+	case PushBotFailure:
+		return "Nomi", "有一项 Bot 任务需要检查 · A bot task needs attention", "4", "warning"
 	case PushTurnDone:
 		return "Nomi", "一个会话这一轮完成了 · A session finished its turn", "3", "white_check_mark"
 	default:
@@ -371,11 +374,20 @@ func (s *Service) pushFromEvent(sessionID string, ev SourceEvent) {
 
 // NotifyBotApproval：Bot 产生新的待处理 HITL 审批项时，向在线手机发应用内提醒并在开启 ntfy 时发零内容推送。
 func (s *Service) NotifyBotApproval(botID, itemID string) {
+	s.notifyBotAttention(botID, itemID, PushApproval)
+}
+
+// Only terminal failures enter the DLQ. Never forward task text or error details.
+func (s *Service) NotifyBotFailure(botID, itemID string) {
+	s.notifyBotAttention(botID, itemID, PushBotFailure)
+}
+
+func (s *Service) notifyBotAttention(botID, itemID, kind string) {
 	if s == nil || itemID == "" || !s.Enabled() {
 		return
 	}
 	p := s.pushes()
-	key := "bot:" + botID + "\x00" + itemID
+	key := "bot:" + kind + ":" + botID + "\x00" + itemID
 	p.mu.Lock()
 	if _, seen := p.approvals[key]; seen {
 		p.mu.Unlock()
@@ -388,11 +400,13 @@ func (s *Service) NotifyBotApproval(botID, itemID string) {
 	cfg := p.cfg
 	p.mu.Unlock()
 
-	s.BroadcastBotEvent(EventReminder, map[string]any{
-		"kind":   PushApproval,
-		"botId":  botID,
-		"itemId": itemID,
-	})
+	if kind == PushApproval {
+		s.BroadcastBotEvent(EventReminder, map[string]any{
+			"kind":   kind,
+			"botId":  botID,
+			"itemId": itemID,
+		})
+	}
 	if !cfg.Enabled || cfg.URL == "" || len(s.devices.list()) == 0 {
 		return
 	}
@@ -409,7 +423,7 @@ func (s *Service) NotifyBotApproval(botID, itemID string) {
 		defer p.wg.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, pushTimeout)
 		defer cancel()
-		_ = s.sendPush(ctx, cfg, PushApproval)
+		_ = s.sendPush(ctx, cfg, kind)
 	}()
 }
 

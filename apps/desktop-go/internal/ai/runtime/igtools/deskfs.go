@@ -24,6 +24,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aifacade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/codesandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
@@ -33,41 +34,11 @@ import (
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-// AgentBrowser = AgentBrowserApi
-type AgentBrowser interface {
-	Open(ctx context.Context, url string) (*u.Obj, error)
-	Read() (PageSnapshot, error)
-	Click(selector string) (*u.Obj, error)
-	Type(selector, text string, submit bool) (*u.Obj, error)
-	Close()
-	IsOpen() bool
-}
-
-// PageSnapshot = PageSnapshot
-type PageSnapshot struct {
-	URL, Title, Text string
-	Links            []any // {text, href}
-}
-
 // CodeRunner = CodeSandboxApi
 type CodeRunner interface {
 	Available() []string
 	Run(ctx context.Context, lang, code string, opts sandbox.RunOpts) (*sandbox.RunResult, error)
 }
-
-// UnavailableBrowser = unavailableBrowser()：宿主没有受控浏览器
-type UnavailableBrowser struct{}
-
-func errNoBrowser() error {
-	return &desktop.ToolError{Code: "unavailable", Message: "当前环境没有受控浏览器"}
-}
-
-func (UnavailableBrowser) Open(context.Context, string) (*u.Obj, error) { return nil, errNoBrowser() }
-func (UnavailableBrowser) Read() (PageSnapshot, error)                  { return PageSnapshot{}, errNoBrowser() }
-func (UnavailableBrowser) Click(string) (*u.Obj, error)                 { return nil, errNoBrowser() }
-func (UnavailableBrowser) Type(string, string, bool) (*u.Obj, error)    { return nil, errNoBrowser() }
-func (UnavailableBrowser) Close()                                       {}
-func (UnavailableBrowser) IsOpen() bool                                 { return false }
 
 // WorkspaceShell = WorkspaceShell（Shell 为 nil 用 defaultShell）
 type WorkspaceShell struct {
@@ -137,7 +108,6 @@ func DeskDepsFor(s *desktop.Service, shellEnv func() []string) DeskDeps {
 		ClipboardRead:  s.ClipboardRead,
 		ClipboardWrite: s.ClipboardWrite,
 		Say:            s.Say,
-		Browser:        UnavailableBrowser{},
 		Code:           sandbox.New(sandbox.Options{}),
 		Shell:          &WorkspaceShell{Env: shellEnv},
 		Platform:       desktop.Platform(),
@@ -157,9 +127,9 @@ func (k *deskKit) now() float64 {
 	return nowMs()
 }
 
-// sig：工具的取消信号（没有可取消的 ctx 时 = undefined）
+// 后台授权依赖上下文中的运行范围，即使没有取消信号也要保留。
 func sig(ctx context.Context) context.Context {
-	if ctx == nil || ctx.Done() == nil {
+	if ctx == nil || (ctx.Done() == nil && desktop.BackgroundFrom(ctx) == nil) {
 		return nil
 	}
 	return ctx
@@ -285,6 +255,9 @@ func (k *deskKit) confirmFor(ctx context.Context, tool, summary string, args any
 		return "", toolErr("timeout_denied", "120 秒内没有得到确认，已自动拒绝")
 	case "blocked":
 		return "", toolErr("mode_blocked", "当前是「计划」（只读）权限模式，不能执行会修改内容的操作；先给出方案，等用户切换权限模式后再做")
+	}
+	if !liveBotGrant(ctx, tool) {
+		return "", toolErr("not_granted", i18n.T("ui.bots.fix-permission"))
 	}
 	return d, nil
 }
@@ -472,7 +445,7 @@ func DesktopTools(d DeskDeps) []tools.Definition {
 	if d.Broker != nil {
 		tools.SetDataSendCheck(k.dataSendCheck)
 	}
-	out := k.baseTools()
+	out := append(k.baseTools(), k.officeTool())
 	// 补充的文件工具排在 fs_trash 前
 	for j, t := range out {
 		if t.Name == "fs_trash" {
@@ -484,9 +457,6 @@ func DesktopTools(d DeskDeps) []tools.Definition {
 		out = append(out, k.p2Tools()...)
 	}
 	if d.Code != nil {
-		if k.d.Browser == nil {
-			k.d.Browser = UnavailableBrowser{}
-		}
 		out = append(out, k.p3Tools()...)
 	}
 	if d.Shell != nil {

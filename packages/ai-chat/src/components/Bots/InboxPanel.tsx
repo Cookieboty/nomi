@@ -70,6 +70,18 @@ export const InboxPanel: React.FC<{
       )}
       {items.map((item) => {
         const diff = item.impactDiff ?? {};
+        const work =
+          ['bot.decision', 'bot.identity', 'bot.uncertain', 'bot.public_page'].includes(
+            item.targetAction ?? '',
+          ) && !item.provenance.tainted;
+        const plan =
+          work && Array.isArray(diff.plan)
+            ? diff.plan.filter((step): step is string => typeof step === 'string').slice(0, 16)
+            : [];
+        const completed =
+          typeof diff.completed === 'number'
+            ? Math.min(plan.length, Math.max(0, Math.floor(diff.completed)))
+            : 0;
         const connector =
           item.targetAction !== 'hitl_gate' &&
           typeof diff.action === 'string' &&
@@ -125,8 +137,21 @@ export const InboxPanel: React.FC<{
               </div>
             )}
 
-            {allowed.has('edit_payload') &&
-            (connector || Object.keys(original).length > 0 || !allowed.has('approve')) ? (
+            {work ? (
+              plan.length > 0 && (
+                <div>
+                  <strong>{t('ui.bots.work-progress', completed, plan.length)}</strong>
+                  <ol>
+                    {plan.map((step, index) => (
+                      <li key={index} aria-current={index === completed ? 'step' : undefined}>
+                        {index < completed ? <s>{step}</s> : step}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )
+            ) : allowed.has('edit_payload') &&
+              (connector || Object.keys(original).length > 0 || !allowed.has('approve')) ? (
               <div>
                 <div className={styles.rowBetween}>
                   <span className={styles.muted}>
@@ -171,22 +196,32 @@ export const InboxPanel: React.FC<{
               {allowed.has('reject_with_feedback') && (
                 <Input
                   size="sm"
-                  aria-label={t('ui.bots.reject-feedback-placeholder')}
-                  placeholder={t('ui.bots.reject-feedback-placeholder')}
+                  aria-label={t(
+                    work ? 'ui.bots.work-feedback' : 'ui.bots.reject-feedback-placeholder',
+                  )}
+                  placeholder={t(
+                    work ? 'ui.bots.work-feedback' : 'ui.bots.reject-feedback-placeholder',
+                  )}
                   value={fb}
                   onChange={(e) =>
                     setFeedbackById((prev) => ({ ...prev, [item.id]: e.target.value }))
                   }
                 />
               )}
-              {allowed.has('approve') && !dirty && (
+              {allowed.has('approve') && !dirty && !(work && fb.trim()) && (
                 <Button
                   size="sm"
                   variant="primary"
                   disabled={isBusy}
                   onClick={() => void runResolve(item.id, { action: 'approve' })}
                 >
-                  {t('ui.bots.action-approve')}
+                  {t(
+                    work
+                      ? item.targetAction === 'bot.public_page'
+                        ? 'ui.bots.work-retry'
+                        : 'ui.bots.work-continue'
+                      : 'ui.bots.action-approve',
+                  )}
                 </Button>
               )}
               {allowed.has('edit_payload') && (dirty || !allowed.has('approve')) && (
@@ -232,7 +267,7 @@ export const InboxPanel: React.FC<{
                     });
                   }}
                 >
-                  {t('ui.bots.action-reject')}
+                  {t(work ? 'ui.bots.work-reply' : 'ui.bots.action-reject')}
                 </Button>
               )}
               {allowed.has('abort') && (

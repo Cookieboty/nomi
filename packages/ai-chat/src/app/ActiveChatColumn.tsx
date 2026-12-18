@@ -287,7 +287,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
           {/* 正在操作桌面（Nomi / agents）：紧急停止 */}
           <ComputerActivityBar />
           {/* Nomi 桌面工具的授权卡片：对话窗口开着时确认请求只发到这里（整个窗口一份，归当前会话那一列） */}
-          <DesktopConfirmDock />
+          {!mainHidden && <DesktopConfirmDock />}
           {!tabs.isCliTab && <SwarmProposalDock proposal={proposal} onSettled={clearProposal} />}
           <UserQuestionDock
             conversationId={tabs.isCliTab ? undefined : nomiSessionId}

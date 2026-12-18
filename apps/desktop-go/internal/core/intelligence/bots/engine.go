@@ -22,6 +22,7 @@ type EngineDeps struct {
 	IsMCPToolReadOnly  func(action string) bool
 	ResolveProjectRoot func(projectID string) string
 	ListProjects       func() []ProjectSummary
+	CloseBrowserRun    func(runID string)
 	Emit               func(event string, payload any)
 	Now                func() int64
 	Location           *time.Location
@@ -85,6 +86,14 @@ func (e *Engine) SetProjectLister(fn func() []ProjectSummary) {
 	e.dMu.Unlock()
 }
 
+// SetBrowserRunCloser binds the browser lifecycle to durable Bot runs after
+// the browser host has been created by the desktop bootstrap.
+func (e *Engine) SetBrowserRunCloser(fn func(runID string)) {
+	e.dMu.Lock()
+	e.d.CloseBrowserRun = fn
+	e.dMu.Unlock()
+}
+
 // ListProjects returns the current snapshot of safe host projects.
 func (e *Engine) ListProjects() []ProjectSummary {
 	deps := e.snapshotDeps()
@@ -136,7 +145,16 @@ func (e *Engine) Execute(ctx context.Context, bot BotSpec, run BotRun) (BotRun, 
 	return e.executeRun(ctx, bot, run, nil)
 }
 
-func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (BotRun, error) {
+func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (result BotRun, resultErr error) {
+	defer func() {
+		terminal := result.Status == RunCompleted || result.Status == RunFailed || result.Status == RunCancelled || result.Status == RunDeadLettered
+		if !terminal && !errors.Is(resultErr, context.Canceled) && !errors.Is(resultErr, ErrShutdown) && !errors.Is(resultErr, ErrLeaseLost) {
+			return
+		}
+		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
+			closer(result.ID)
+		}
+	}()
 	if run.PlaybookSnapshot != nil {
 		bot.Playbook = run.PlaybookSnapshot.Playbook
 		bot.Capabilities = run.PlaybookSnapshot.Capabilities
@@ -462,12 +480,21 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				stepCtx := runCtx
 				var cancel context.CancelFunc
 				if bot.Budget.StepTimeoutMs > 0 {
-					stepCtx, cancel = context.WithTimeout(runCtx, time.Duration(bot.Budget.StepTimeoutMs)*time.Millisecond)
+					timeout := time.Duration(bot.Budget.StepTimeoutMs) * time.Millisecond
+					if runSnap.TriggerKind == "manual" && !runSnap.TaintedFromExternal && (node.Type == NodeAgent || node.Type == NodeLLM) {
+						stepCtx, cancel = interactiveStepContext(runCtx, timeout)
+					} else {
+						stepCtx, cancel = context.WithTimeout(runCtx, timeout)
+					}
 				}
 
+				stepCtx = context.WithValue(stepCtx, leaseKey{}, runSnap.LeaseOwner)
 				var resPtr *HITLResolution
 				if resumeRes != nil {
 					resPtr = resumeRes[node.ID]
+				}
+				if resPtr != nil {
+					stepCtx = context.WithValue(stepCtx, decisionKey{}, resPtr)
 				}
 				depsSnap := e.snapshotDeps()
 				execRes, err := executeNode(stepCtx, NodeExecutorDeps{

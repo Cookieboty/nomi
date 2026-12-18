@@ -2,6 +2,7 @@ package bots
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -35,6 +36,12 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 		return ValidationResult{Valid: false, Issues: issues}
 	}
 
+	if raw := caps.ScheduledPage; raw != "" {
+		p, err := url.Parse(raw)
+		if err != nil || p.Scheme != "https" || p.Hostname() == "" || p.User != nil || strings.ContainsAny(raw, "?#") || len(raw) > 2000 {
+			addErr("", "", "invalid_scheduled_page", "scheduled page must be a public HTTPS URL without credentials, query or fragment")
+		}
+	}
 	for _, c := range caps.Connections {
 		if strings.TrimSpace(c.ConnectionID) == "*" || hasWildcardStr(c.Capabilities) || hasWildcardStr(c.Resources) {
 			addErr("", "", "wildcard_connection_grant", "wildcard '*' is forbidden in capabilities.connections")

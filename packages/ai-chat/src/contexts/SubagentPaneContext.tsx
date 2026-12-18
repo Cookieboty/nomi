@@ -179,7 +179,7 @@ interface SubagentPaneValue {
   /** 打开（或聚焦已打开的）会话绑定产物面板标签 */
   openArtifacts: (opts?: Parameters<typeof openArtifactsTab>[1]) => void;
   /** 打开浏览器标签（同一 URL 已开着则切过去） */
-  openBrowser: (url: string, opts?: { replace?: string; title?: string }) => void;
+  openBrowser: (url: string, opts?: { replace?: string; title?: string; id?: string }) => void;
   setBrowserUrl: (key: string, url: string, title?: string) => void;
   /** 新建内置终端标签（支持多开与替换来源的新标签页） */
   openTerminal: (opts?: { replace?: string; cwd?: string; title?: string }) => string;
@@ -683,7 +683,7 @@ export const SubagentPaneProvider: React.FC<{
     [update, revealPane],
   );
   const addBrowser = useCallback(
-    (url: string, opts?: { replace?: string; title?: string }) => {
+    (url: string, opts?: { replace?: string; title?: string; id?: string }) => {
       revealPane();
       update((s) => openBrowserTab(s, url, opts));
     },

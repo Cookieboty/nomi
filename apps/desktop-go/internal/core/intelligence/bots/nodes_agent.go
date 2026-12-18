@@ -25,6 +25,10 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	resolvedCwd := strings.TrimSpace(EvalTemplate(cwdTpl, nctx.Env))
 	renderedBrief := EvalTemplate(briefTpl, nctx.Env)
 
+	tools, err := agentTools(cfg, nctx.Bot.Capabilities.AllowedTools)
+	if err != nil {
+		return NodeExecResult{}, err
+	}
 	var history []DialogueTurnSummary
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
 	if isManualClean && isManualReplyNode(nctx.Bot, nctx.Node) {
@@ -44,7 +48,9 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	var activeProj *ProjectSummary
 	projectBound := false
 
-	if projectID != "" {
+	if projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && isManualClean && personalToolsOnly(tools) {
+		allowedPaths = []string{}
+	} else if projectID != "" {
 		projectBound = true
 		if d.ResolveProjectRoot == nil {
 			return NodeExecResult{}, fmt.Errorf("%w: project root resolver unavailable for project %q", ErrActionDenied, projectID)
@@ -105,20 +111,6 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 
 	if resolvedCwd != "" && isBroadOrSensitiveRoot(resolvedCwd) {
 		return NodeExecResult{}, fmt.Errorf("%w: unsafe cwd root %q", ErrActionDenied, resolvedCwd)
-	}
-
-	var tools []string
-	if rawTools, ok := cfg["tools"].([]any); ok {
-		tools = make([]string, 0, len(rawTools))
-		for _, t := range rawTools {
-			ts := fmt.Sprint(t)
-			if len(nctx.Bot.Capabilities.AllowedTools) > 0 && !slices.Contains(nctx.Bot.Capabilities.AllowedTools, ts) {
-				return NodeExecResult{}, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, ts)
-			}
-			tools = append(tools, ts)
-		}
-	} else if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
-		tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
 	}
 
 	triggerKind := ""
@@ -239,4 +231,48 @@ func isPathWithinAllowed(candidate string, allowed []string) bool {
 		}
 	}
 	return false
+}
+
+// IsPersonalTool identifies tools requiring explicit grants on clean manual runs.
+func IsPersonalTool(name string) bool {
+	switch name {
+	case "office_create", "kb_search", "memory_search", "reminder_list", "reminder_create", "reminder_cancel", "reminder_snooze", "browser_open", "browser_read", "browser_click", "browser_type", "browser_close":
+		return true
+	}
+	return false
+}
+func personalToolsOnly(names []string) bool {
+	for _, name := range names {
+		if !IsPersonalTool(name) {
+			return false
+		}
+	}
+	return len(names) > 0
+}
+func agentTools(cfg map[string]any, grants []string) ([]string, error) {
+	raw, ok := cfg["tools"]
+	if !ok {
+		return slices.Clone(grants), nil
+	}
+	names := []string{}
+	switch values := raw.(type) {
+	case []string:
+		names = append(names, values...)
+	case []any:
+		for _, v := range values {
+			name, ok := v.(string)
+			if !ok {
+				return nil, ErrActionDenied
+			}
+			names = append(names, name)
+		}
+	default:
+		return nil, ErrActionDenied
+	}
+	for _, name := range names {
+		if (len(grants) > 0 || IsPersonalTool(name)) && !slices.Contains(grants, name) {
+			return nil, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, name)
+		}
+	}
+	return names, nil
 }

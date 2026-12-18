@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     show: vi.fn(async () => ({ ok: true })),
     setRegion: vi.fn(async () => true),
     navigate: vi.fn(async () => true),
+    resume: vi.fn(async () => true),
     reload: vi.fn(async () => true),
     close: vi.fn(async () => true),
     closeAll: vi.fn(async () => true),
@@ -30,6 +31,7 @@ vi.mock('../src/services/api', () => ({
       setRegion: mocks.setRegion,
       navigate: mocks.navigate,
       reload: mocks.reload,
+      resume: mocks.resume,
       close: mocks.close,
       closeAll: mocks.closeAll,
       sync: mocks.sync,
@@ -85,6 +87,39 @@ describe('BrowserTab（原生浏览器窗口）& production CSP', () => {
     // 原生窗口里没有子框架，也就不会有「已阻止此内容」
     expect(screen.queryByTestId('browser-frame')).toBeNull();
     expect(screen.getByTestId('browser-surface')).toBeTruthy();
+  });
+
+  it('binds continue and stop to the current tab and request', async () => {
+    render(<BrowserTab tabKey="browser:t1" url="https://example.com/" onNavigate={() => {}} />);
+    const emit = (id: string, request: string, action = 'handoff') =>
+      act(() => {
+        mocks.handlers.get('browserWindow.assist')?.({
+          id,
+          request,
+          action,
+          actor: 'Reader',
+          site: 'example.com',
+        });
+      });
+    emit('t2', 'other');
+    expect(screen.queryByRole('status')).toBeNull();
+    emit('t1', 'first');
+    fireEvent.click(screen.getByRole('status').querySelectorAll('button')[0]!);
+    expect(mocks.resume).toHaveBeenCalledWith({
+      id: 'browser:browser:t1',
+      request: 'first',
+      proceed: true,
+    });
+    emit('t1', 'second');
+    emit('t1', 'first', 'clear');
+    fireEvent.click(screen.getByRole('status').querySelectorAll('button')[1]!);
+    expect(mocks.resume).toHaveBeenCalledWith({
+      id: 'browser:browser:t1',
+      request: 'second',
+      proceed: false,
+    });
+    emit('t1', 'second', 'clear');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('clears the progress bar when the host reports the page loaded', async () => {

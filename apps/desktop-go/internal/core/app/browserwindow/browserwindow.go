@@ -47,10 +47,11 @@ type ShowResult struct {
 
 // Manager 记着开着的浏览器窗口：id 由视图定（会话 + 标签键），同一个 id 复用同一个原生窗口
 type Manager struct {
-	mu     sync.Mutex
-	open   map[string]*state
-	opener func() shell.BrowserHost
-	emit   func(event string, data any)
+	mu       sync.Mutex
+	open     map[string]*state
+	sessions map[string]*session
+	opener   func() shell.BrowserHost
+	emit     func(event string, data any)
 
 	// watched：已经挂过「连接断开就收窗口」的连接 id（每个连接只挂一次）
 	watchMu sync.Mutex
@@ -58,9 +59,11 @@ type Manager struct {
 }
 
 type state struct {
-	url     string
-	region  Region
-	visible bool
+	loaded, failed bool
+	url            string
+	region         Region
+	visible        bool
+	background     bool
 	// owner：开这个窗口的连接（contract.Caller.ID）。连接断开时把它名下的窗口全收掉，
 	// 免得视图重载 / 热更新留下的原生视图没人认领。0 = 不限（测试与内部调用）。
 	owner int
@@ -140,7 +143,16 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		m.mu.Unlock()
 		return showResult("failed", "too many windows")
 	}
-	m.open[id] = &state{url: target, region: region, visible: true, owner: owner}
+	if cur != nil {
+		// A background agent page can be revealed for handoff by the chat
+		// surface. Keep its owner with the run so a chat reconnect cannot
+		// destroy the agent's page while the task is paused.
+		if cur.background && cur.owner == 0 {
+			owner = 0
+		}
+	}
+	background := cur != nil && cur.background
+	m.open[id] = &state{url: target, region: region, visible: true, background: background, owner: owner}
 	m.mu.Unlock()
 	if cur != nil {
 		// 已经开着：换地址 + 重新贴位（保持窗口不重建，页面状态留着）
@@ -328,6 +340,10 @@ func (m *Manager) host() shell.BrowserHost {
 func (m *Manager) loaded(id, u string, ok bool, message string) {
 	m.mu.Lock()
 	st := m.open[id]
+	if st != nil {
+		st.loaded = true
+		st.failed = !ok
+	}
 	if st != nil && u != "" {
 		st.url = u
 	}
@@ -387,6 +403,9 @@ func Register(r *contract.Router, m *Manager) {
 		}
 	}
 
+	contract.CallTyped(r, gen.ProcBrowserWindowResume, func(_ context.Context, c contract.Caller, in gen.BrowserWindowResumeInputT) (gen.BrowserWindowResumeOutputT, error) {
+		return m.resume(c.ID, in.Id, in.Request, in.Proceed), nil
+	})
 	contract.CallTyped(r, gen.ProcBrowserWindowShow, func(_ context.Context, c contract.Caller, in gen.BrowserWindowShowInputT) (gen.BrowserWindowShowOutputT, error) {
 		m.watch(c)
 		res := m.ShowOwned(in.Id, in.Url, toRegion(in.Region.X, in.Region.Y, in.Region.Width, in.Region.Height), c.ID)

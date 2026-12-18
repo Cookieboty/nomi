@@ -8,7 +8,7 @@
  *
  * 浏览器预览里没有宿主：退回 iframe（只在没有宿主时走这条路，生产包永远走原生窗口）。
  */
-import { Icon, IconButton, t } from '@nomi-ai/ui';
+import { Button, Icon, IconButton, t } from '@nomi-ai/ui';
 import {
   IconExternalLink as ExternalLink,
   IconWorld as Globe,
@@ -21,6 +21,9 @@ import {
   observeRegion,
   releaseWindow,
   retainWindow,
+  resumeBrowser,
+  watchBrowserAssist,
+  type AssistEvent,
   useBrowserWindowEvents,
   type BrowserRegion,
 } from '../../services/browserWindow';
@@ -71,6 +74,31 @@ export const BrowserTab: React.FC<{
   const id = browserWindowIdFor(tabKey);
   // 宿主有没有原生浏览器窗口：没有（浏览器预览 / 测试）才退回 iframe
   const hostAvailable = browserWindowHost.available();
+  const [handoff, setHandoff] = useState<AssistEvent>();
+  const [agentPhase, setAgentPhase] = useState<AssistEvent['phase']>();
+  const [replyFailed, setReplyFailed] = useState(false);
+  useEffect(
+    () =>
+      watchBrowserAssist((event) => {
+        if (tabKey !== 'browser:' + event.id) return;
+        if (event.action === 'state') setAgentPhase(event.phase);
+        if (event.action === 'handoff') {
+          setReplyFailed(false);
+          setAgentPhase('handoff');
+          setHandoff(event);
+        }
+        if (event.action === 'clear') {
+          setAgentPhase(undefined);
+          setHandoff((prev) => (prev?.request === event.request ? undefined : prev));
+        }
+      }),
+    [tabKey],
+  );
+  const respond = async (proceed: boolean) => {
+    if (!handoff?.request) return;
+    const accepted = await resumeBrowser(id, handoff.request, proceed);
+    if (!accepted) setReplyFailed(true);
+  };
   const [draft, setDraft] = useState(url);
   const [loading, setLoading] = useState(Boolean(url) && hostAvailable);
   const [failed, setFailed] = useState<{ message?: string } | null>(null);
@@ -189,7 +217,8 @@ export const BrowserTab: React.FC<{
 
   return (
     <div
-      className={`${styles.page} ${styles.browser}`}
+      className={`${styles.page} ${styles.browser} ${agentPhase && agentPhase !== 'done' ? styles.browserAgentActive : ''}`}
+      data-agent-phase={agentPhase || undefined}
       hidden={hidden}
       data-testid="browser-tab"
       data-tab-key={tabKey}
@@ -246,6 +275,33 @@ export const BrowserTab: React.FC<{
           />
         )}
       </div>
+      {handoff && (
+        <div
+          className={`${styles.browserBar} ${styles.browserHandoff}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span>
+            {replyFailed
+              ? t('ui.bots.browser-expired')
+              : t(
+                  handoff.transfer === 'upload'
+                    ? 'ui.bots.browser-upload'
+                    : handoff.transfer === 'download'
+                      ? 'ui.bots.browser-download'
+                      : 'ui.bots.browser-handoff',
+                  handoff.actor ?? '',
+                  handoff.site ?? '',
+                )}
+          </span>
+          <Button size="sm" onClick={() => void respond(true)}>
+            {t('ui.bots.browser-continue')}
+          </Button>
+          <Button size="sm" onClick={() => void respond(false)}>
+            {t('ui.foundation.stop')}
+          </Button>
+        </div>
+      )}
       {url && !showFallback && hostAvailable ? (
         // 占位：真正的网页在宿主的原生窗口里，这块只用来量区域 + 铺底色
         <div className={styles.browserSurface} ref={surface} data-testid="browser-surface" />

@@ -77,6 +77,7 @@ export const BotConnectionGrant = z.object({
 export const BotCapabilityGrant = z.object({
   projectId: z.string().optional(),
   allowedPaths: z.array(z.string()).optional(),
+  scheduledPage: z.string().max(2000).optional(),
   allowedTools: z.array(z.string()).optional(),
   allowedCustomAgents: z.array(z.string()).optional(),
   connections: z.array(BotConnectionGrant).optional(),

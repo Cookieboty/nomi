@@ -800,6 +800,11 @@ func wireMobilecpBots(b *knowledgehandlers.Bundle, phoneCtl *mobilecp.Service) f
 			mobilecp.EventBlackboardsChanged:
 			phoneCtl.BroadcastBotEvent(event, data)
 		}
+		if event == mobilecp.EventBotsDLQChanged && data["status"] == bots.DLQOpen {
+			botID, _ := data["botId"].(string)
+			itemID, _ := data["id"].(string)
+			phoneCtl.NotifyBotFailure(botID, itemID)
+		}
 		if event == mobilecp.EventBotsInboxChanged {
 			status, _ := data["status"].(string)
 			botID, _ := data["botId"].(string)
