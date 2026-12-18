@@ -14,6 +14,10 @@ import (
 
 // A tool can only operate its own randomly allocated sidebar tab. User-created
 // tabs, including tabs displaying the very same URL, are never candidates.
+type recoveredHandoff struct {
+	request, inboxID, runID, actor, site, reason string
+}
+
 type session struct {
 	id, actor, request string
 	runID              string
@@ -26,6 +30,105 @@ type session struct {
 func (s *session) window() string { return "browser:browser:" + s.id }
 func browserError(code string) error {
 	return &desktop.ToolError{Code: code, Message: i18n.T(browserMessages[code])}
+}
+
+// SetRecoveredHandoffResume binds the browser Continue/Stop action to the
+// durable Bot inbox. The handler is called once per recovered request.
+func (m *Manager) SetRecoveredHandoffResume(fn func(inboxID string, proceed bool) bool) {
+	m.recoveredMu.Lock()
+	m.recoveredResume = fn
+	m.recoveredMu.Unlock()
+}
+
+// RestoreHandoff rebuilds a hidden run-owned page and emits a fresh request
+// after an application restart. The saved URL is already sanitized by the Bot
+// journal and the tab key is reused so verification resumes on the same page.
+func (m *Manager) RestoreHandoff(runID, tab, actor, site, entry, reason, inboxID string) bool {
+	if runID == "" || tab == "" || inboxID == "" {
+		return false
+	}
+	target, err := normalizeURL(entry)
+	if err != nil {
+		return false
+	}
+	owner := "run:" + runID
+	m.mu.Lock()
+	if current := m.open["browser:browser:"+tab]; current != nil && !current.background {
+		m.mu.Unlock()
+		return false
+	}
+	s := m.sessions[owner]
+	if s == nil {
+		s = &session{id: tab, actor: actor, runID: runID, background: true, tabs: map[string]bool{tab: true}}
+		if m.sessions == nil {
+			m.sessions = map[string]*session{}
+		}
+		m.sessions[owner] = s
+	} else {
+		s.id = tab
+		s.actor = actor
+		s.runID = runID
+		s.background = true
+		if s.tabs == nil {
+			s.tabs = map[string]bool{}
+		}
+		s.tabs[tab] = true
+	}
+	m.mu.Unlock()
+	if res := m.ShowBackgroundOwned("browser:browser:"+tab, target, 0); !res.OK {
+		m.closeSession(s)
+		return false
+	}
+	// Fallback hosts may use the regular window path. Keep the durable run
+	// marked as background so a chat connection can still answer this request.
+	m.mu.Lock()
+	if st := m.open["browser:browser:"+tab]; st != nil {
+		st.background = true
+		st.owner = 0
+	}
+	m.mu.Unlock()
+	request := uuid.NewString()
+	m.recoveredMu.Lock()
+	if m.recovered == nil {
+		m.recovered = map[string]*recoveredHandoff{}
+	}
+	m.recovered["browser:browser:"+tab] = &recoveredHandoff{request: request, inboxID: inboxID, runID: runID, actor: actor, site: site, reason: reason}
+	m.recoveredMu.Unlock()
+	m.mu.Lock()
+	s.request = request
+	m.mu.Unlock()
+	m.emitAgentState(tab, "handoff", site)
+	m.emit("browserWindow.assist", map[string]any{"action": "handoff", "id": tab, "actor": actor, "site": site, "request": request, "url": target, "background": true, "runId": runID})
+	return true
+}
+
+func (m *Manager) deleteRecovered(id string) {
+	m.recoveredMu.Lock()
+	delete(m.recovered, id)
+	m.recoveredMu.Unlock()
+}
+
+// replayAssist emits durable handoffs again after the chat contract reconnects.
+func (m *Manager) replayAssist() {
+	if m.emit == nil {
+		return
+	}
+	m.mu.Lock()
+	events := make([]map[string]any, 0)
+	for _, s := range m.sessions {
+		if s.request == "" || s.id == "" {
+			continue
+		}
+		event := map[string]any{"action": "handoff", "id": s.id, "actor": s.actor, "request": s.request, "background": s.background, "runId": s.runID}
+		if st := m.open[s.window()]; st != nil && st.url != "" {
+			event["url"] = st.url
+		}
+		events = append(events, event)
+	}
+	m.mu.Unlock()
+	for _, event := range events {
+		m.emit("browserWindow.assist", event)
+	}
 }
 
 // Acquire serializes actions for a user-visible assisted browser tab.
@@ -343,6 +446,9 @@ func (m *Manager) closeSession(s *session) {
 			ids = append(ids, id)
 		}
 	}
+	for _, id := range ids {
+		m.deleteRecovered(id)
+	}
 	m.mu.Unlock()
 	host := m.host()
 	if host == nil {
@@ -381,6 +487,16 @@ func (m *Manager) emitAgentState(id, phase, site string) {
 		return
 	}
 	payload := map[string]any{"action": "state", "id": id, "phase": phase}
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		if s.id == id {
+			if s.runID != "" {
+				payload["runId"] = s.runID
+			}
+			break
+		}
+	}
+	m.mu.Unlock()
 	if site != "" {
 		payload["site"] = site
 	}
@@ -389,19 +505,36 @@ func (m *Manager) emitAgentState(id, phase, site string) {
 
 func (m *Manager) resume(caller int, id, request string, proceed bool) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	st := m.open[id]
 	if st == nil || request == "" || (st.owner != caller && !(st.background && caller > 0)) {
+		m.mu.Unlock()
 		return false
 	}
 	for _, s := range m.sessions {
 		if s.window() == id && s.request == request && s.reply != nil {
 			s.reply <- proceed
 			s.reply = nil
+			m.mu.Unlock()
 			return true
 		}
 	}
-	return false
+	m.mu.Unlock()
+	m.recoveredMu.Lock()
+	recovered := m.recovered[id]
+	handler := m.recoveredResume
+	m.recoveredMu.Unlock()
+	if recovered == nil || recovered.request != request || handler == nil || !handler(recovered.inboxID, proceed) {
+		return false
+	}
+	m.deleteRecovered(id)
+	m.mu.Lock()
+	if session := m.sessions["run:"+recovered.runID]; session != nil && session.request == request {
+		session.request = ""
+	}
+	m.mu.Unlock()
+	m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": strings.TrimPrefix(id, "browser:browser:"), "request": request})
+	m.emitAgentState(strings.TrimPrefix(id, "browser:browser:"), "verifying", recovered.site)
+	return true
 }
 
 var browserMessages = map[string]string{

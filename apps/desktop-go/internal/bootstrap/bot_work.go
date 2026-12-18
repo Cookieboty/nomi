@@ -68,15 +68,39 @@ func (w *botWork) save() error {
 func (w *botWork) pause() *bots.PauseForHITL {
 	title := i18n.T("ui.bots.work-decision")
 	summary := w.state.Question
+	var browser *bots.BrowserHandoff
+	impact := map[string]any{
+		"question":  summary,
+		"completed": w.state.Completed,
+		"plan":      w.state.Plan,
+	}
 	if w.state.Pending == "identity" {
 		title = i18n.T("ui.bots.work-login")
 		summary = i18n.T("ui.bots.work-resume-site", w.state.Site)
+		browser = &bots.BrowserHandoff{RunID: w.run, NodeID: w.node, Site: w.state.Site, Entry: w.state.VerifyURL, Tab: w.state.VerifyTab, Reason: "identity"}
+		impact["browserRecovery"] = map[string]any{
+			"required": true,
+			"site":     w.state.Site,
+			"entry":    w.state.VerifyURL,
+			"tab":      w.state.VerifyTab,
+			"reason":   "identity",
+		}
 	}
 	if w.state.Pending == "uncertain" {
 		title = i18n.T("ui.bots.work-uncertain")
 		summary = i18n.T("ui.bots.work-verify", w.state.Operation)
+		if strings.HasPrefix(w.state.Operation, "browser_") {
+			browser = &bots.BrowserHandoff{RunID: w.run, NodeID: w.node, Site: w.state.Site, Entry: w.state.VerifyURL, Tab: w.state.VerifyTab, Reason: "verify"}
+			impact["browserRecovery"] = map[string]any{
+				"required": true,
+				"site":     w.state.Site,
+				"entry":    w.state.VerifyURL,
+				"tab":      w.state.VerifyTab,
+				"reason":   "verify",
+			}
+		}
 	}
-	return &bots.PauseForHITL{Title: title, Summary: summary, TargetAction: "bot." + w.state.Pending, ImpactDiff: map[string]any{"question": summary, "completed": w.state.Completed, "plan": w.state.Plan}, AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}}
+	return &bots.PauseForHITL{Title: title, Summary: summary, TargetAction: "bot." + w.state.Pending, ImpactDiff: impact, AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}, Browser: browser}
 }
 func (w *botWork) prepare(res *bots.HITLResolution) error {
 	if w.state.Pending == "" {

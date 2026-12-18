@@ -35,6 +35,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
@@ -273,6 +274,19 @@ func (a *bootstrapApp) initDomains() {
 	a.addCleanup("browser", a.browsers.CloseAll)
 	if a.b8 != nil && a.b8.Bots != nil {
 		a.b8.Bots.SetBrowserRunCloser(a.browsers.CloseRun)
+	}
+	if a.b8 != nil && a.b8.Bots != nil {
+		a.browsers.SetRecoveredHandoffResume(func(inboxID string, proceed bool) bool {
+			action := bots.HITLActionAbort
+			if proceed {
+				action = bots.HITLActionApprove
+			}
+			_, err := a.b8.Bots.ResolveInboxAsync(inboxID, bots.HITLResolution{Action: action})
+			return err == nil
+		})
+		a.b8.Bots.SetBrowserHandoffRestorer(func(h bots.BrowserHandoff) {
+			a.browsers.RestoreHandoff(h.RunID, h.Tab, h.Actor, h.Site, h.Entry, h.Reason, h.InboxID)
+		})
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)

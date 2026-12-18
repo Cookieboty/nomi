@@ -318,6 +318,21 @@ type HITLResolution struct {
 	Payload  map[string]any `json:"payload,omitempty"`
 }
 
+// BrowserHandoff describes a durable user-only browser step. Entry is always a
+// sanitized public URL and Tab is an app-owned tab key, never a credential or
+// page snapshot.
+type BrowserHandoff struct {
+	InboxID string `json:"inboxId"`
+	BotID   string `json:"botId"`
+	RunID   string `json:"runId"`
+	NodeID  string `json:"nodeId"`
+	Actor   string `json:"actor"`
+	Site    string `json:"site"`
+	Entry   string `json:"entry"`
+	Tab     string `json:"tab"`
+	Reason  string `json:"reason"`
+}
+
 type HITLInboxItem struct {
 	ID             string          `json:"id"`
 	BotID          string          `json:"botId"`

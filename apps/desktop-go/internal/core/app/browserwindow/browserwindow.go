@@ -53,6 +53,10 @@ type Manager struct {
 	opener   func() shell.BrowserHost
 	emit     func(event string, data any)
 
+	recoveredMu     sync.Mutex
+	recoveredResume func(inboxID string, proceed bool) bool
+	recovered       map[string]*recoveredHandoff
+
 	// watched：已经挂过「连接断开就收窗口」的连接 id（每个连接只挂一次）
 	watchMu sync.Mutex
 	watched map[int]bool
@@ -71,7 +75,7 @@ type state struct {
 
 // New：opener 用函数取（外壳在契约注册之后才建），返回 nil 时 show 报 unsupported；emit 推给 chat 面
 func New(opener func() shell.BrowserHost, emit func(event string, data any)) *Manager {
-	return &Manager{open: map[string]*state{}, opener: opener, emit: emit, watched: map[int]bool{}}
+	return &Manager{open: map[string]*state{}, opener: opener, emit: emit, watched: map[int]bool{}, recovered: map[string]*recoveredHandoff{}}
 }
 
 // normalizeURL：只放行 http(s) 绝对地址（视图给的是用户输入，别让它把窗口导航到 file: / javascript:）
@@ -236,6 +240,7 @@ func (m *Manager) Close(id string) bool {
 	st := m.open[id]
 	delete(m.open, id)
 	m.mu.Unlock()
+	m.deleteRecovered(id)
 	if host == nil {
 		return false
 	}
@@ -253,6 +258,9 @@ func (m *Manager) CloseAll() {
 	}
 	m.open = map[string]*state{}
 	m.mu.Unlock()
+	m.recoveredMu.Lock()
+	m.recovered = map[string]*recoveredHandoff{}
+	m.recoveredMu.Unlock()
 	host := m.host()
 	if host == nil {
 		return
@@ -327,6 +335,7 @@ func (m *Manager) watch(c contract.Caller) {
 		m.watchMu.Unlock()
 		m.CloseOwner(c.ID)
 	}()
+	m.replayAssist()
 }
 
 func (m *Manager) host() shell.BrowserHost {
@@ -367,6 +376,7 @@ func (m *Manager) closed(id string) {
 	_, had := m.open[id]
 	delete(m.open, id)
 	m.mu.Unlock()
+	m.deleteRecovered(id)
 	if had && m.emit != nil {
 		m.emit("browserWindow.closed", map[string]any{"id": id})
 	}

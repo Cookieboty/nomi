@@ -132,6 +132,7 @@ type PauseForHITL struct {
 	TargetAction   string
 	ImpactDiff     map[string]any
 	AllowedActions []string
+	Browser        *BrowserHandoff
 }
 
 func (p *PauseForHITL) Error() string {

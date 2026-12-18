@@ -13,20 +13,21 @@ import (
 )
 
 type ServiceDeps struct {
-	DBFile             string
-	LLM                LLMRunner
-	Agent              AgentRunner
-	Connector          ConnectorRunner
-	Blackboard         BlackboardRunner
-	EventBus           EventEmitter
-	Hook               HookRunner
-	IsMCPToolReadOnly  func(action string) bool
-	ResolveProjectRoot func(projectID string) string
-	ListProjects       func() []ProjectSummary
-	CloseBrowserRun    func(runID string)
-	Emit               func(event string, payload any)
-	Now                func() int64
-	Location           *time.Location
+	DBFile                string
+	LLM                   LLMRunner
+	Agent                 AgentRunner
+	Connector             ConnectorRunner
+	Blackboard            BlackboardRunner
+	EventBus              EventEmitter
+	Hook                  HookRunner
+	IsMCPToolReadOnly     func(action string) bool
+	ResolveProjectRoot    func(projectID string) string
+	ListProjects          func() []ProjectSummary
+	CloseBrowserRun       func(runID string)
+	RestoreBrowserHandoff func(BrowserHandoff)
+	Emit                  func(event string, payload any)
+	Now                   func() int64
+	Location              *time.Location
 }
 
 // Service is the facade exposing durable Bot management, DAG validation,
@@ -75,6 +76,7 @@ func NewService(d ServiceDeps) (*Service, error) {
 		ResolveProjectRoot: d.ResolveProjectRoot,
 		ListProjects:       d.ListProjects,
 		CloseBrowserRun:    d.CloseBrowserRun,
+		OnBrowserHandoff:   d.RestoreBrowserHandoff,
 		Emit:               d.Emit,
 		Now:                d.Now,
 		Location:           d.Location,
@@ -104,7 +106,38 @@ func NewService(d ServiceDeps) (*Service, error) {
 
 func (s *Service) Start(ctx context.Context) error {
 	s.Scheduler.Start(ctx)
+	s.mu.RLock()
+	restore := s.d.RestoreBrowserHandoff
+	s.mu.RUnlock()
+	if restore != nil {
+		s.restorePendingBrowserHandoffs(restore)
+	}
 	return nil
+}
+
+func (s *Service) restorePendingBrowserHandoffs(restore func(BrowserHandoff)) {
+	items, err := s.Store.ListInbox("", HITLPending)
+	if err != nil {
+		return
+	}
+	for _, item := range items {
+		recovery, ok := item.ImpactDiff["browserRecovery"].(map[string]any)
+		if !ok || recovery["required"] != true {
+			continue
+		}
+		entry, _ := recovery["entry"].(string)
+		tab, _ := recovery["tab"].(string)
+		if entry == "" || tab == "" {
+			continue
+		}
+		bot, err := s.Store.GetBot(item.BotID)
+		if err != nil {
+			continue
+		}
+		site, _ := recovery["site"].(string)
+		reason, _ := recovery["reason"].(string)
+		restore(BrowserHandoff{InboxID: item.ID, BotID: item.BotID, RunID: item.RunID, NodeID: item.NodeID, Actor: bot.Name, Site: site, Entry: entry, Tab: tab, Reason: reason})
+	}
 }
 
 func (s *Service) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {
@@ -135,6 +168,19 @@ func (s *Service) SetBrowserRunCloser(fn func(runID string)) {
 	s.d.CloseBrowserRun = fn
 	s.mu.Unlock()
 	s.Engine.SetBrowserRunCloser(fn)
+}
+
+// SetBrowserHandoffRestorer binds durable browser pauses to the native host.
+// Existing pending items are replayed so a reconnecting chat surface receives
+// a fresh request even when the pause predates the current process.
+func (s *Service) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.RestoreBrowserHandoff = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserHandoffRestorer(fn)
 }
 
 // ListProjects returns host projects currently available to Bots.
@@ -512,8 +558,17 @@ func (s *Service) ResolveInbox(ctx context.Context, inboxID string, res HITLReso
 
 func (s *Service) ResolveInboxAsync(inboxID string, res HITLResolution) (BotRun, error) {
 	bot, run, aborted, overrides, err := s.Engine.ResolveHITLPrepare(inboxID, res)
-	if err != nil || aborted {
+	if err != nil {
 		return run, err
+	}
+	if aborted {
+		s.mu.RLock()
+		closeBrowser := s.d.CloseBrowserRun
+		s.mu.RUnlock()
+		if closeBrowser != nil {
+			closeBrowser(run.ID)
+		}
+		return run, nil
 	}
 	s.Scheduler.ScheduleExistingRun(bot, run, overrides)
 	return run, nil

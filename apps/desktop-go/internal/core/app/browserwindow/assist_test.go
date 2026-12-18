@@ -18,6 +18,67 @@ func (h *backgroundEvalHost) OpenBrowserBackground(id, url string, events shell.
 	return h.OpenBrowser(id, url, shell.BrowserRegion{}, events)
 }
 
+func TestBackgroundStateCarriesRunID(t *testing.T) {
+	host := &backgroundEvalHost{}
+	var states []map[string]any
+	var m *Manager
+	m = New(func() shell.BrowserHost { return host }, func(event string, data any) {
+		if event != "browserWindow.assist" {
+			return
+		}
+		msg := data.(map[string]any)
+		if msg["action"] == "open" {
+			host.opened[len(host.opened)-1].events.Loaded(msg["url"].(string), true, "")
+		}
+		if msg["action"] == "state" {
+			states = append(states, msg)
+		}
+	})
+	_, release, err := m.AcquireBackground(context.Background(), "run:state", "State", "https://example.com/state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if len(states) == 0 || states[0]["runId"] != "state" {
+		t.Fatalf("state event lost run id: %+v", states)
+	}
+}
+
+func TestRecoveredHandoffUsesFreshRequestAndResolvesInbox(t *testing.T) {
+	host := &backgroundEvalHost{}
+	var request string
+	var gotInbox string
+	var gotProceed bool
+	m := New(func() shell.BrowserHost { return host }, func(event string, data any) {
+		if event != "browserWindow.assist" {
+			return
+		}
+		msg := data.(map[string]any)
+		if msg["action"] == "handoff" {
+			request, _ = msg["request"].(string)
+		}
+	})
+	m.SetRecoveredHandoffResume(func(inboxID string, proceed bool) bool {
+		gotInbox, gotProceed = inboxID, proceed
+		return true
+	})
+	if !m.RestoreHandoff("run:recovered", "tab-recovered", "Bot", "example.com", "https://example.com/login?token=removed", "identity", "inbox-1") {
+		t.Fatal("restore handoff")
+	}
+	if request == "" {
+		t.Fatal("missing fresh request")
+	}
+	if !m.resume(9, "browser:browser:tab-recovered", request, true) {
+		t.Fatal("resume recovered handoff")
+	}
+	if gotInbox != "inbox-1" || !gotProceed {
+		t.Fatalf("wrong resolution %q %v", gotInbox, gotProceed)
+	}
+	if m.resume(9, "browser:browser:tab-recovered", request, true) {
+		t.Fatal("reused recovered request")
+	}
+}
+
 func TestBackgroundBrowserRemainsEvaluableWhenHidden(t *testing.T) {
 	host := &backgroundEvalHost{}
 	m := New(func() shell.BrowserHost { return host }, nil)

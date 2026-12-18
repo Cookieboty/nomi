@@ -23,6 +23,7 @@ type EngineDeps struct {
 	ResolveProjectRoot func(projectID string) string
 	ListProjects       func() []ProjectSummary
 	CloseBrowserRun    func(runID string)
+	OnBrowserHandoff   func(BrowserHandoff)
 	Emit               func(event string, payload any)
 	Now                func() int64
 	Location           *time.Location
@@ -91,6 +92,14 @@ func (e *Engine) SetProjectLister(fn func() []ProjectSummary) {
 func (e *Engine) SetBrowserRunCloser(fn func(runID string)) {
 	e.dMu.Lock()
 	e.d.CloseBrowserRun = fn
+	e.dMu.Unlock()
+}
+
+// SetBrowserHandoffRestorer binds durable user-only browser pauses to the
+// native browser host after bootstrap has finished assembling the UI.
+func (e *Engine) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
+	e.dMu.Lock()
+	e.d.OnBrowserHandoff = fn
 	e.dMu.Unlock()
 }
 
@@ -677,6 +686,19 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			"targetAction": created.TargetAction,
 		})
 		e.emit("bots.runUpdated", run.ToUpdatedEvent())
+		if pausedHITL.Browser != nil {
+			handoff := *pausedHITL.Browser
+			handoff.InboxID = created.ID
+			handoff.BotID = bot.ID
+			handoff.RunID = run.ID
+			handoff.NodeID = pausedNodeID
+			if handoff.Actor == "" {
+				handoff.Actor = bot.Name
+			}
+			if restore := e.snapshotDeps().OnBrowserHandoff; restore != nil {
+				restore(handoff)
+			}
+		}
 		return run, nil
 	}
 

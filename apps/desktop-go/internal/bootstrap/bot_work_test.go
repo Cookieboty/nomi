@@ -166,6 +166,9 @@ func TestBotIdentityCheckpointAndWriteVerification(t *testing.T) {
 	if !errors.As(w.prepare(nil), &pause) || pause.TargetAction != "bot.identity" {
 		t.Fatal(pause)
 	}
+	if recovery, ok := pause.ImpactDiff["browserRecovery"].(map[string]any); !ok || recovery["required"] != true || recovery["entry"] != "https://example.com/login?view=full" {
+		t.Fatalf("missing safe browser recovery metadata: %+v", pause.ImpactDiff)
+	}
 	if w.state.VerifyURL != "https://example.com/login?view=full" {
 		t.Fatalf("unsafe or missing recovery URL: %q", w.state.VerifyURL)
 	}
