@@ -69,6 +69,21 @@
   font-size: var(--cd-font-size-xs);
   line-height: 18px;
 }
+.threadBotBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent-soft);
+  color: var(--cd-color-accent-strong);
+  font-size: var(--cd-font-size-xs);
+  line-height: 18px;
+}
 .threadStudioBadge {
   flex: none;
   display: inline-flex;

@@ -210,10 +210,10 @@ func (s *Service) Tools() []tools.Definition {
 		},
 		{
 			Name: "delegate_followup",
-			Description: "在同一个已派出的 agent 标签里接着问（taskId 来自 delegate_to_cli）。" +
+			Description: "在同一个已派出的 agent 标签或助手会话里接着问（taskId 来自 delegate_to_cli / delegate_to_nomi）。" +
 				"若首轮仍在跑则返回 busy，等完成后再跟进；跟进会等到这一轮结束再交回汇报。",
 			Input:     mustSchema(followupInputSchema),
-			Available: s.CliAvailable,
+			Available: func() bool { return s.CliAvailable() || s.d.Tasks != nil },
 			Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
 				return s.executeFollowup(ctx, in, ec), nil
 			},
@@ -335,18 +335,45 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	if c.ec.CallerTabID != "" {
 		return nil, derr("delegation_depth", "agent 不能把任务派给 Nomi（只允许一层）")
 	}
-	if desktop.BackgroundFrom(c.sig) != nil {
+	prov, hasProv := desktop.ProvenanceFrom(c.sig)
+	isBotCaller := false
+	if hasProv {
+		if prov.Depth >= 1 {
+			return nil, derr("delegation_depth", "已处于委派子会话中（depth>=1），不能再次派发子会话：请直接完成或改用代码代理")
+		}
+		if prov.Tainted || (prov.RootKind != desktop.ProvenanceUserChat && prov.RootKind != desktop.ProvenanceBotManual) {
+			return nil, derr("mode_blocked", "外部或受污染上下文禁止主动委派助手会话")
+		}
+		isBotCaller = prov.RootKind == desktop.ProvenanceBotManual
+	} else if desktop.BackgroundFrom(c.sig) != nil {
 		return nil, derr("delegation_depth", "后台的 Nomi 不能再派 Nomi：自己做完，或用 delegate_to_cli 把代码部分交给 agent")
 	}
 	mode := b.PermissionMode()
 	if mode == "plan" {
 		return nil, derr("mode_blocked", nomiPlanBlocked)
 	}
-	var ctxProject any
-	if c.ec.ProjectID != "" {
-		ctxProject = c.ec.ProjectID
+	ws, targetProj, reqCwd, werr := s.resolveDelegateWorkspace(c, in, "delegate_to_nomi")
+	if werr != nil {
+		return nil, werr
 	}
-	ws := b.WorkspaceOf(ctxProject)
+	targetCwd := ""
+	if !ws.Empty() {
+		if reqCwd != "" {
+			g := b.GuardIn(ws, reqCwd, "write", false)
+			if !g.OK {
+				return nil, derr("cwd_outside_workspace", "工作目录不可用："+g.Message+"。这次对话的项目文件夹是 "+strings.Join(ws.Roots(), "、"))
+			}
+			targetCwd = g.Real
+		} else {
+			targetCwd = ws.Primary
+		}
+	} else if reqCwd != "" {
+		g := b.Guard(reqCwd, "write", false)
+		if !g.OK {
+			return nil, derr("cwd_not_granted", "工作目录不可用："+g.Message)
+		}
+		targetCwd = g.Real
+	}
 	authorize := b.Authorize
 	if !ws.Empty() {
 		authorize = b.AuthorizeIn
@@ -354,8 +381,11 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	goal := util.Str(in.Get("goal"))
 	doneWhen := util.Str(in.Get("done_when"))
 	args := util.NewObj("goal", goal)
-	if !ws.Empty() {
-		args.Set("cwd", ws.Primary)
+	if targetCwd != "" {
+		args.Set("cwd", targetCwd)
+	}
+	if targetProj != "" {
+		args.Set("projectId", targetProj)
 	}
 	preview := goal + "\n\n完成标准：" + doneWhen
 	decision := authorize(desktop.AuthorizeInput{
@@ -374,9 +404,16 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	toolset := "conversation"
 	ex := tasks.ExecutorSpec{Kind: "nomi", Tools: &[]string{}, Toolset: &toolset,
 		Brief: &tasks.Brief{DoneWhen: doneWhen}}
-	if !ws.Empty() {
-		cwd, pid := ws.Primary, ws.ProjectID
-		ex.Cwd, ex.Project = &cwd, &pid
+	if targetCwd != "" {
+		cwd := targetCwd
+		ex.Cwd = &cwd
+	}
+	if targetProj != "" {
+		pid := targetProj
+		ex.Project = &pid
+	} else if !ws.Empty() && ws.ProjectID != "" {
+		pid := ws.ProjectID
+		ex.Project = &pid
 	}
 	if ctxText := optStr(in, "context"); ctxText != "" {
 		ex.Brief.Context = &ctxText
@@ -388,6 +425,8 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	paths := []string{}
 	if !ws.Empty() {
 		paths = ws.Roots()
+	} else if targetCwd != "" {
+		paths = []string{targetCwd}
 	}
 	category := optStr(in, "kind")
 	if category == "" {
@@ -403,12 +442,91 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	if err != nil {
 		return nil, derr("internal_error", "持续任务没能保存（磁盘空间或权限问题），这次没有派出去")
 	}
+
+	background := true
+	if isBotCaller {
+		background = false
+	}
+	if bVal, ok := in.Get("background").(bool); ok {
+		background = bVal
+	}
+
+	botConvID := ""
+	if isBotCaller && s.d.ConvBridge != nil {
+		if cid, cerr := s.d.ConvBridge.CreateBotConversation(BotConvMeta{
+			BotID:     prov.BotID,
+			BotName:   prov.BotName,
+			RunID:     prov.RunID,
+			NodeID:    prov.NodeID,
+			TaskID:    task.ID,
+			ProjectID: targetProj,
+		}, slice(trim(goal), 40), goal); cerr == nil && cid != "" {
+			botConvID = cid
+			s.setBotConv(task.ID, cid)
+		}
+	}
+	if isBotCaller {
+		if prov.AcquireLease != nil {
+			prov.AcquireLease("delegated_task", task.ID, map[string]any{
+				"conversationId": botConvID,
+				"projectId":      targetProj,
+			})
+		}
+		if prov.RecordDelegation != nil {
+			prov.RecordDelegation(task.ID, botConvID, "", targetProj, "nomi", "running")
+		}
+	}
+
+	if !background && isBotCaller {
+		rec := waitNomiTaskSettled(c.sig, port, task.ID, prov.PauseParent)
+		if rec == nil {
+			rec = port.Get(task.ID)
+		}
+		if prov.ReleaseLease != nil {
+			prov.ReleaseLease("delegated_task", task.ID)
+		}
+		var result *util.Obj
+		if rec != nil {
+			result = s.resultFromTask(rec)
+		} else {
+			result = util.NewObj("taskId", task.ID, "cli", "nomi", "status", "error", "summary", "",
+				"filesVerified", false, "approvals", approvalsZero(), "durationMs", 0.0)
+		}
+		result.Set("background", false)
+		if botConvID != "" {
+			result.Set("conversationId", botConvID)
+			if s.d.ConvBridge != nil {
+				var changed []string
+				if rawFiles, ok := result.Get("changedFiles").([]any); ok {
+					for _, f := range rawFiles {
+						if fs := util.Str(f); fs != "" {
+							changed = append(changed, fs)
+						}
+					}
+				}
+				replyText := util.Str(result.Get("summary"))
+				if replyText == "" {
+					replyText = util.Str(result.Get("error"))
+				}
+				_ = s.d.ConvBridge.AppendBotTurn(botConvID, "assistant", replyText, task.ID, changed)
+			}
+		}
+		if prov.RecordDelegation != nil {
+			prov.RecordDelegation(task.ID, botConvID, "", targetProj, "nomi", util.Str(result.Get("status")))
+		}
+		result.Set("durationMs", s.d.Now()-t0)
+		return s.resultForModel(result, c), nil
+	}
+
 	var result *util.Obj
 	if rec := port.Get(task.ID); rec != nil {
 		result = s.resultFromTask(rec)
 	} else {
 		result = util.NewObj("taskId", task.ID, "cli", "nomi", "status", "running", "summary", "",
 			"filesVerified", false, "approvals", approvalsZero(), "durationMs", 0.0)
+	}
+	if botConvID != "" {
+		result.Set("conversationId", botConvID)
 	}
 	result.Set("summary", util.Str(result.Get("summary"))+"。已交给后台的 Nomi（任务页可看进度）：同时运行的任务满了会排队；"+
 		"做完后结果会自动回到这个对话。这一轮不用等它，告诉用户已经派出去了即可；"+

@@ -31,9 +31,10 @@ type LLMRequest struct {
 	Projects           []ProjectSummary      `json:"projects,omitempty"`
 	ActiveProject      *ProjectSummary       `json:"activeProject,omitempty"`
 	ProjectBound       bool                  `json:"projectBound,omitempty"`
-	History            []DialogueTurnSummary `json:"history,omitempty"`
-	EnableProjectTools bool                  `json:"enableProjectTools,omitempty"`
-	Tainted            bool                  `json:"tainted"`
+	History               []DialogueTurnSummary `json:"history,omitempty"`
+	EnableProjectTools    bool                  `json:"enableProjectTools,omitempty"`
+	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
+	Tainted               bool                  `json:"tainted"`
 }
 
 type LLMResponse struct {
@@ -52,13 +53,16 @@ type AgentRequest struct {
 	Brief         string                `json:"brief"`
 	ProjectID     string                `json:"projectId,omitempty"`
 	Cwd           string                `json:"cwd,omitempty"`
-	Tools         []string              `json:"tools,omitempty"`
-	AllowedPaths  []string              `json:"allowedPaths,omitempty"`
-	Projects      []ProjectSummary      `json:"projects,omitempty"`
-	ActiveProject *ProjectSummary       `json:"activeProject,omitempty"`
-	ProjectBound  bool                  `json:"projectBound,omitempty"`
-	History       []DialogueTurnSummary `json:"history,omitempty"`
-	Tainted       bool                  `json:"tainted"`
+	Tools                 []string              `json:"tools,omitempty"`
+	Driver                string                `json:"driver,omitempty"`
+	AllowedPaths          []string              `json:"allowedPaths,omitempty"`
+	Projects              []ProjectSummary      `json:"projects,omitempty"`
+	ActiveProject         *ProjectSummary       `json:"activeProject,omitempty"`
+	ProjectBound          bool                  `json:"projectBound,omitempty"`
+	History               []DialogueTurnSummary `json:"history,omitempty"`
+	EnableProjectTools    bool                  `json:"enableProjectTools,omitempty"`
+	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
+	Tainted               bool                  `json:"tainted"`
 }
 
 type AgentResponse struct {
@@ -349,10 +353,9 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 
 	if nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal && len(schema) == 0 && isManualReplyNode(nctx.Bot, nctx.Node) {
 		req.InteractiveReply = true
-		for _, name := range nctx.Bot.Capabilities.AllowedTools {
-			if IsPersonalTool(name) {
-				req.Tools = append(req.Tools, name)
-			}
+		personalTools, nonPersonalTools := SplitCapabilityTools(nctx.Bot.Capabilities.AllowedTools)
+		for _, name := range personalTools {
+			req.Tools = append(req.Tools, name)
 		}
 		req.History = LoadRecentManualHistory(d.Store, nctx.Bot.ID, nctx.Run.ID, 6)
 		currentText := extractTriggerUserText(nctx.Run.TriggerPayload)
@@ -366,10 +369,22 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		req.Projects = scope.Projects
 		req.ActiveProject = scope.Active
 		req.ProjectBound = scope.Bound
-		if len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0 {
-			req.EnableProjectTools = true
-			if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
-				req.Tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
+		hasScope := len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0
+		if hasScope {
+			if nctx.Bot.Capabilities.ProjectOpsEnabled() {
+				req.EnableProjectTools = true
+			}
+			if nctx.Bot.Capabilities.DelegationEnabled() {
+				req.EnableDelegationTools = true
+			}
+			for _, name := range nonPersonalTools {
+				if IsProjectTool(name) && !req.EnableProjectTools {
+					continue
+				}
+				if IsDelegationTool(name) && !req.EnableDelegationTools {
+					continue
+				}
+				req.Tools = append(req.Tools, name)
 			}
 		}
 	}

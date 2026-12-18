@@ -16,6 +16,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -167,10 +168,30 @@ func wireDelegateClaims(o *harness.Orchestrator) {
 }
 
 // sweepDelegateWorktrees：启动时扫一遍用过的仓库，拆掉没人认领的委派 worktree。
-// 认领：没结束的持续任务的执行载体、还开着的标签（含用户接手的）的工作目录
-func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service) {
+// 认领：没结束的持续任务的执行载体、还开着的标签（含用户接手的）的工作目录、以及 Bot 活跃/保留的 worktree 租约
+func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service, botSvcs ...*bots.Service) {
 	roots := []string{}
 	keep := map[string]bool{}
+	if len(botSvcs) > 0 && botSvcs[0] != nil && botSvcs[0].Store != nil {
+		if leases, err := botSvcs[0].Store.ListActiveResourceLeases(""); err == nil {
+			for _, lease := range leases {
+				if lease.ResourceKind != bots.LeaseKindWorktree || lease.ResourceID == "" {
+					continue
+				}
+				if root, _ := lease.Meta["gitRoot"].(string); root != "" {
+					roots = append(roots, root)
+				}
+				if bots.LeasePreserved(lease) {
+					keep[lease.ResourceID] = true
+					continue
+				}
+				if run, rerr := botSvcs[0].Store.GetRun(lease.RunID); rerr == nil &&
+					(run.Status == bots.RunQueued || run.Status == bots.RunRunning || run.Status == bots.RunWaitingApproval) {
+					keep[lease.ResourceID] = true
+				}
+			}
+		}
+	}
 	if o != nil {
 		roots = append(roots, o.RecentCwds()...)
 		tabs, _ := o.ListTabs().Get("tabs").([]any)

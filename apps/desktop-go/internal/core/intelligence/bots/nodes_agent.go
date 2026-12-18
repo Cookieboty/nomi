@@ -25,9 +25,22 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	resolvedCwd := strings.TrimSpace(EvalTemplate(cwdTpl, nctx.Env))
 	renderedBrief := EvalTemplate(briefTpl, nctx.Env)
 
-	tools, err := agentTools(cfg, nctx.Bot.Capabilities.AllowedTools)
+	tools, err := agentToolsForCaps(cfg, nctx.Bot.Capabilities, nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal)
 	if err != nil {
 		return NodeExecResult{}, err
+	}
+	driver, _ := configString(cfg, "driver")
+	driver = strings.ToLower(strings.TrimSpace(driver))
+	switch driver {
+	case "", "builtin", "nomi", "claude", "codex", "gemini":
+	default:
+		return NodeExecResult{}, fmt.Errorf("%w: unsupported agent driver %q", ErrValidation, driver)
+	}
+	if driver != "" && driver != "builtin" && (nctx.Run == nil || nctx.Run.TaintedFromExternal) {
+		return NodeExecResult{}, fmt.Errorf("%w: delegated driver %q denied on tainted run", ErrActionDenied, driver)
+	}
+	if (driver == "nomi" || (driver != "" && driver != "builtin")) && !nctx.Bot.Capabilities.DelegationEnabled() {
+		return NodeExecResult{}, fmt.Errorf("%w: delegation capability disabled for driver %q", ErrActionDenied, driver)
 	}
 	var history []DialogueTurnSummary
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
@@ -117,24 +130,28 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	if nctx.Run != nil {
 		triggerKind = nctx.Run.TriggerKind
 	}
+	hasScope := len(allowedPaths) > 0 || len(projectsList) > 0
 	resp, err := d.Agent(ctx, AgentRequest{
-		BotID:         nctx.Bot.ID,
-		BotName:       nctx.Bot.Name,
-		RunID:         nctx.Run.ID,
-		NodeID:        nctx.Node.ID,
-		TriggerKind:   triggerKind,
-		AgentID:       agentID,
-		Model:         model,
-		Brief:         renderedBrief,
-		ProjectID:     projectID,
-		Cwd:           resolvedCwd,
-		Tools:         tools,
-		AllowedPaths:  allowedPaths,
-		Projects:      projectsList,
-		ActiveProject: activeProj,
-		ProjectBound:  projectBound,
-		History:       history,
-		Tainted:       nctx.Run.TaintedFromExternal,
+		BotID:                 nctx.Bot.ID,
+		BotName:               nctx.Bot.Name,
+		RunID:                 nctx.Run.ID,
+		NodeID:                nctx.Node.ID,
+		TriggerKind:           triggerKind,
+		AgentID:               agentID,
+		Driver:                driver,
+		Model:                 model,
+		Brief:                 renderedBrief,
+		ProjectID:             projectID,
+		Cwd:                   resolvedCwd,
+		Tools:                 tools,
+		AllowedPaths:          allowedPaths,
+		Projects:              projectsList,
+		ActiveProject:         activeProj,
+		ProjectBound:          projectBound,
+		History:               history,
+		EnableProjectTools:    hasScope && nctx.Bot.Capabilities.ProjectOpsEnabled(),
+		EnableDelegationTools: isManualClean && hasScope && nctx.Bot.Capabilities.DelegationEnabled(),
+		Tainted:               nctx.Run.TaintedFromExternal,
 	})
 	if err != nil {
 		return NodeExecResult{}, err
@@ -250,9 +267,20 @@ func personalToolsOnly(names []string) bool {
 	return len(names) > 0
 }
 func agentTools(cfg map[string]any, grants []string) ([]string, error) {
+	return agentToolsForCaps(cfg, CapabilityGrant{AllowedTools: grants}, true)
+}
+
+func agentToolsForCaps(cfg map[string]any, caps CapabilityGrant, isManualClean bool) ([]string, error) {
+	personalGrants, nonPersonalGrants := SplitCapabilityTools(caps.AllowedTools)
 	raw, ok := cfg["tools"]
 	if !ok {
-		return slices.Clone(grants), nil
+		out := append([]string(nil), nonPersonalGrants...)
+		if isManualClean {
+			for _, p := range personalGrants {
+				out = append(out, p)
+			}
+		}
+		return out, nil
 	}
 	names := []string{}
 	switch values := raw.(type) {
@@ -270,7 +298,22 @@ func agentTools(cfg map[string]any, grants []string) ([]string, error) {
 		return nil, ErrActionDenied
 	}
 	for _, name := range names {
-		if (len(grants) > 0 || IsPersonalTool(name)) && !slices.Contains(grants, name) {
+		if IsComputerTool(name) {
+			return nil, fmt.Errorf("%w: computer tool %q not enabled", ErrActionDenied, name)
+		}
+		if IsPersonalTool(name) {
+			if !isManualClean || !slices.Contains(personalGrants, name) {
+				return nil, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, name)
+			}
+			continue
+		}
+		if IsDelegationTool(name) && (!isManualClean || !caps.DelegationEnabled()) {
+			return nil, fmt.Errorf("%w: delegation tool %q disabled", ErrActionDenied, name)
+		}
+		if IsProjectTool(name) && !caps.ProjectOpsEnabled() {
+			return nil, fmt.Errorf("%w: project tool %q disabled", ErrActionDenied, name)
+		}
+		if len(nonPersonalGrants) > 0 && !slices.Contains(nonPersonalGrants, name) {
 			return nil, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, name)
 		}
 	}

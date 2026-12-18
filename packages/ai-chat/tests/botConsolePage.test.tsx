@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { BUILTIN_CLI_IDS } from '@nomi-ai/cli-catalog';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -78,6 +78,7 @@ import { BotAvatarPicker } from '../src/components/Bots/BotAvatarPicker';
 import { BotChatPanel } from '../src/components/Bots/BotChatPanel';
 import { extractRunPreviewText, readBotPreview } from '../src/components/Bots/botDefaults';
 import { recoveryFor } from '../src/components/Bots/BotRecovery';
+import { BotRunsPanel } from '../src/components/Bots/BotRunsPanel';
 import { BotsPage } from '../src/components/Bots/BotsPage';
 import { ConnectorsPanel } from '../src/components/Bots/ConnectorsPanel';
 import { InboxPanel } from '../src/components/Bots/InboxPanel';
@@ -2411,6 +2412,67 @@ describe('BotsPage Console & Panels', () => {
       });
     } finally {
       __setProjectsForTest([]);
+    }
+  });
+
+  it('tracks BotRunsPanel browser activity and phase badges from assist events and clears on close', () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
+      listeners.set(name, fn);
+      return () => listeners.delete(name);
+    });
+    try {
+      const { container, unmount } = render(
+        <BotRunsPanel
+          runs={[
+            {
+              id: 'run-browser-1',
+              botId: 'bot-1',
+              status: 'running',
+              triggerKind: 'manual',
+              startedAt: 1,
+            },
+          ]}
+          busy={false}
+          onOpenConnectors={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onSwitchToDag={vi.fn()}
+          onInspectXRay={vi.fn()}
+          onCancelRun={vi.fn()}
+        />,
+      );
+      const emit = (payload: Record<string, unknown>) =>
+        act(() => {
+          listeners.get('browserWindow.assist')?.(payload);
+        });
+
+      emit({ id: 'tab-1', action: 'state', phase: 'reading', runId: 'run-browser-1' });
+      expect(container.querySelector('[data-agent-phase="reading"]')).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toMatch(
+        /browser-agent-active|background|后台/,
+      );
+
+      emit({
+        id: 'tab-1',
+        action: 'handoff',
+        request: '11111111-1111-4111-8111-111111111111',
+        runId: 'run-browser-1',
+        site: 'example.com',
+      });
+      expect(container.querySelector('[data-agent-phase="handoff"]')).toBeTruthy();
+
+      emit({ id: 'tab-1', action: 'close', runId: 'run-browser-1' });
+      expect(container.querySelector('[data-agent-phase]')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      unmount();
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
     }
   });
 });

@@ -49,11 +49,20 @@ function browserPage(op) {
     if (op.action === 'probe') return result({ url });
     const rectOf = (el) => {
       const r = el.getBoundingClientRect();
-      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+      return {
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      };
     };
     const flash = (el) => {
       try {
-        const old = { outline: el.style.outline, outlineOffset: el.style.outlineOffset, transition: el.style.transition };
+        const old = {
+          outline: el.style.outline,
+          outlineOffset: el.style.outlineOffset,
+          transition: el.style.transition,
+        };
         el.style.setProperty('outline', '2px solid #6ea8fe', 'important');
         el.style.setProperty('outline-offset', '3px', 'important');
         el.style.setProperty('transition', 'outline-color 120ms ease-in-out', 'important');
@@ -151,7 +160,7 @@ function browserPage(op) {
       delete window.__nomiRefs;
       return result({ url, handoff: true, transfer: describe(el).transfer });
     }
-    if (op.action === 'inspect') return result({ url, target: { ...describe(el), rect: rectOf(el) } });
+    if (op.action === 'inspect') return result({ url, target: describe(el), rect: rectOf(el) });
     if (JSON.stringify(describe(el)) !== op.expected || Date.now() > op.until)
       return result({ error: 'stale' });
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });

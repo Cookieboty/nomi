@@ -270,7 +270,13 @@ func (a *bootstrapApp) initDomains() {
 		return r.File, err
 	})
 	wireAskUser(a.router)
-	a.browsers = browserwindow.New(func() shell.BrowserHost { h, _ := a.sh.(shell.BrowserHost); return h }, func(event string, data any) { a.router.EmitTo(event, data, "chat") })
+	a.browsers = browserwindow.New(func() shell.BrowserHost {
+		if p := a.shRef.Load(); p != nil {
+			h, _ := (*p).(shell.BrowserHost)
+			return h
+		}
+		return nil
+	}, func(event string, data any) { a.router.EmitTo(event, data, "chat") })
 	a.addCleanup("browser", a.browsers.CloseAll)
 	if a.b8 != nil && a.b8.Bots != nil {
 		a.b8.Bots.SetBrowserRunCloser(a.browsers.CloseRun)
@@ -287,6 +293,7 @@ func (a *bootstrapApp) initDomains() {
 		a.b8.Bots.SetBrowserHandoffRestorer(func(h bots.BrowserHandoff) {
 			a.browsers.RestoreHandoff(h.RunID, h.Tab, h.Actor, h.Site, h.Entry, h.Reason, h.InboxID)
 		})
+		a.b8.Bots.SetBrowserHandoffResolver(a.browsers.ClearRecoveredInbox)
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
@@ -557,7 +564,7 @@ func (a *bootstrapApp) initDomains() {
 			for _, g := range conns {
 				run.Connections = append(run.Connections, desktop.ConnGrant{ConnectionID: g.ConnectionID, Capabilities: g.Capabilities, Resources: g.Resources})
 			}
-			return desktop.WithBackground(ctx, run)
+			return desktop.DeriveChildProvenance(desktop.WithBackground(ctx, run), nil, tainted)
 		},
 		LiveTask: func(id string) *tasks.Task {
 			if rec := a.b8.Tasks.Runtime.Get(id); rec != nil {

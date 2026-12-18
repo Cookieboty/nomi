@@ -25,6 +25,7 @@ type ServiceDeps struct {
 	ListProjects          func() []ProjectSummary
 	CloseBrowserRun       func(runID string)
 	RestoreBrowserHandoff func(BrowserHandoff)
+	ResolveBrowserHandoff func(inboxID string, proceeded bool)
 	Emit                  func(event string, payload any)
 	Now                   func() int64
 	Location              *time.Location
@@ -65,21 +66,22 @@ func NewService(d ServiceDeps) (*Service, error) {
 		bbRunner = bb.ExecuteNodeOp
 	}
 	engine := NewEngine(EngineDeps{
-		Store:              store,
-		LLM:                d.LLM,
-		Agent:              d.Agent,
-		Connector:          d.Connector,
-		Blackboard:         bbRunner,
-		EventBus:           d.EventBus,
-		Hook:               d.Hook,
-		IsMCPToolReadOnly:  d.IsMCPToolReadOnly,
-		ResolveProjectRoot: d.ResolveProjectRoot,
-		ListProjects:       d.ListProjects,
-		CloseBrowserRun:    d.CloseBrowserRun,
-		OnBrowserHandoff:   d.RestoreBrowserHandoff,
-		Emit:               d.Emit,
-		Now:                d.Now,
-		Location:           d.Location,
+		Store:                    store,
+		LLM:                      d.LLM,
+		Agent:                    d.Agent,
+		Connector:                d.Connector,
+		Blackboard:               bbRunner,
+		EventBus:                 d.EventBus,
+		Hook:                     d.Hook,
+		IsMCPToolReadOnly:        d.IsMCPToolReadOnly,
+		ResolveProjectRoot:       d.ResolveProjectRoot,
+		ListProjects:             d.ListProjects,
+		CloseBrowserRun:          d.CloseBrowserRun,
+		OnBrowserHandoff:         d.RestoreBrowserHandoff,
+		OnBrowserHandoffResolved: d.ResolveBrowserHandoff,
+		Emit:                     d.Emit,
+		Now:                      d.Now,
+		Location:                 d.Location,
 	})
 	sched := NewScheduler(SchedulerDeps{
 		Store:    store,
@@ -106,6 +108,7 @@ func NewService(d ServiceDeps) (*Service, error) {
 
 func (s *Service) Start(ctx context.Context) error {
 	s.Scheduler.Start(ctx)
+	s.Engine.reclaimOrphanedLeases()
 	s.mu.RLock()
 	restore := s.d.RestoreBrowserHandoff
 	s.mu.RUnlock()
@@ -181,6 +184,18 @@ func (s *Service) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
 	s.d.RestoreBrowserHandoff = fn
 	s.mu.Unlock()
 	s.Engine.SetBrowserHandoffRestorer(fn)
+}
+
+// SetBrowserHandoffResolver notifies the browser manager when a pending inbox
+// item is resolved from outside the browser tab (console or mobile companion).
+func (s *Service) SetBrowserHandoffResolver(fn func(inboxID string, proceeded bool)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.ResolveBrowserHandoff = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserHandoffResolver(fn)
 }
 
 // ListProjects returns host projects currently available to Bots.
@@ -519,6 +534,13 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 		return BotRun{}, err
 	}
 	_ = s.Store.ExpireInboxByRun(runID)
+	s.mu.RLock()
+	closeBrowser := s.d.CloseBrowserRun
+	s.mu.RUnlock()
+	if closeBrowser != nil {
+		closeBrowser(runID)
+	}
+	s.Engine.reclaimRunLeases(runID, true)
 	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, nil
 }
@@ -568,6 +590,7 @@ func (s *Service) ResolveInboxAsync(inboxID string, res HITLResolution) (BotRun,
 		if closeBrowser != nil {
 			closeBrowser(run.ID)
 		}
+		s.Engine.reclaimRunLeases(run.ID, true)
 		return run, nil
 	}
 	s.Scheduler.ScheduleExistingRun(bot, run, overrides)

@@ -381,7 +381,9 @@ func (k *deskKit) p3Tools() []tools.Definition {
 // ---------------- workspace_run ----------------
 
 var runIn = aifacade.ObjOf('S', "command", str(1, 8000),
-	"timeoutSec", aifacade.Default(num(f(1), f(600), true), func() any { return float64(120) }))
+	"timeoutSec", aifacade.Default(num(f(1), f(600), true), func() any { return float64(120) }),
+	"projectId", aifacade.Opt(str(1, 200)),
+	"cwd", aifacade.Opt(pathS()))
 
 // WrapCommandOutput = workspaceTools wrapOutput
 func WrapCommandOutput(text string) string {
@@ -401,13 +403,14 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			return nil, err
 		}
 		cmd, ts := str0(i, "command"), num0(i, "timeoutSec")
+		reqProj, reqCwd := str0(i, "projectId"), str0(i, "cwd")
 		return k.run("workspace_run", u.NewObj("command", cmd, "timeoutSec", float64(ts)), func() (any, string, error) {
-			ws := k.d.Broker.WorkspaceOf(k.project(ec))
-			if ws.Empty() {
-				return nil, "", toolErr("no_workspace", "这次对话没有可用的项目（没选，或者项目的主文件夹不在了 / 不再被允许），不能执行命令")
+			ws, runCwd, err := k.resolveWorkspaceRunTarget(ctx, reqProj, reqCwd, ec)
+			if err != nil {
+				return nil, "", err
 			}
-			dec, err := k.confirmFor(ctx, "workspace_run", "在 "+ws.Primary+" 里执行命令？", u.NewObj("cwd", ws.Primary, "command", cmd),
-				strp("$ "+cmd+"\n（工作目录："+ws.Primary+"）"), runConfirm(), ws, ec.UserText)
+			dec, err := k.confirmFor(ctx, "workspace_run", "在 "+runCwd+" 里执行命令？", u.NewObj("cwd", runCwd, "command", cmd),
+				strp("$ "+cmd+"\n（工作目录："+runCwd+"）"), runConfirm(), ws, ec.UserText)
 			if err != nil {
 				return nil, "", err
 			}
@@ -415,7 +418,7 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			if k.d.Shell.Env != nil {
 				env = k.d.Shell.Env()
 			}
-			r := RunShellCommand(cmd, RunShellOpts{Cwd: ws.Primary, Env: env, TimeoutMs: ts * 1000, Signal: sig(ctx), Shell: k.d.Shell.Shell})
+			r := RunShellCommand(cmd, RunShellOpts{Cwd: runCwd, Env: env, TimeoutMs: ts * 1000, Signal: sig(ctx), Shell: k.d.Shell.Shell})
 			if r.Aborted {
 				return nil, "", toolErr("aborted", "命令已随对话停止而结束")
 			}
@@ -427,7 +430,7 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			if r.ExitCode != nil {
 				exit = float64(*r.ExitCode)
 			}
-			o := u.NewObj("cwd", ws, "exitCode", exit)
+			o := u.NewObj("cwd", ws, "resolvedCwd", runCwd, "exitCode", exit)
 			if r.Signal != "" {
 				o.Set("signal", r.Signal)
 			}

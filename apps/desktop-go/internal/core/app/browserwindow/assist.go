@@ -15,11 +15,12 @@ import (
 // A tool can only operate its own randomly allocated sidebar tab. User-created
 // tabs, including tabs displaying the very same URL, are never candidates.
 type recoveredHandoff struct {
-	request, inboxID, runID, actor, site, reason string
+	request, inboxID, runID, actor, site, reason, entry string
 }
 
 type session struct {
 	id, actor, request string
+	site, reason       string
 	runID              string
 	background         bool
 	reply              chan bool
@@ -52,14 +53,16 @@ func (m *Manager) RestoreHandoff(runID, tab, actor, site, entry, reason, inboxID
 		return false
 	}
 	owner := "run:" + runID
+	id := "browser:browser:" + tab
+	request := uuid.NewString()
 	m.mu.Lock()
-	if current := m.open["browser:browser:"+tab]; current != nil && !current.background {
+	if current := m.open[id]; current != nil && !current.background {
 		m.mu.Unlock()
 		return false
 	}
 	s := m.sessions[owner]
 	if s == nil {
-		s = &session{id: tab, actor: actor, runID: runID, background: true, tabs: map[string]bool{tab: true}}
+		s = &session{id: tab, actor: actor, runID: runID, background: true, site: site, reason: reason, request: request, tabs: map[string]bool{tab: true}}
 		if m.sessions == nil {
 			m.sessions = map[string]*session{}
 		}
@@ -69,37 +72,66 @@ func (m *Manager) RestoreHandoff(runID, tab, actor, site, entry, reason, inboxID
 		s.actor = actor
 		s.runID = runID
 		s.background = true
+		s.site = site
+		s.reason = reason
+		s.request = request
 		if s.tabs == nil {
 			s.tabs = map[string]bool{}
 		}
 		s.tabs[tab] = true
 	}
 	m.mu.Unlock()
-	if res := m.ShowBackgroundOwned("browser:browser:"+tab, target, 0); !res.OK {
+	m.recoveredMu.Lock()
+	if m.recovered == nil {
+		m.recovered = map[string]*recoveredHandoff{}
+	}
+	m.recovered[id] = &recoveredHandoff{request: request, inboxID: inboxID, runID: runID, actor: actor, site: site, reason: reason, entry: target}
+	m.recoveredMu.Unlock()
+
+	if res := m.ShowBackgroundOwned(id, target, 0); !res.OK {
+		if isTransientBrowserHostError(res) {
+			return true
+		}
 		m.closeSession(s)
 		return false
 	}
 	// Fallback hosts may use the regular window path. Keep the durable run
 	// marked as background so a chat connection can still answer this request.
 	m.mu.Lock()
-	if st := m.open["browser:browser:"+tab]; st != nil {
+	if st := m.open[id]; st != nil {
 		st.background = true
 		st.owner = 0
 	}
 	m.mu.Unlock()
-	request := uuid.NewString()
-	m.recoveredMu.Lock()
-	if m.recovered == nil {
-		m.recovered = map[string]*recoveredHandoff{}
-	}
-	m.recovered["browser:browser:"+tab] = &recoveredHandoff{request: request, inboxID: inboxID, runID: runID, actor: actor, site: site, reason: reason}
-	m.recoveredMu.Unlock()
-	m.mu.Lock()
-	s.request = request
-	m.mu.Unlock()
 	m.emitAgentState(tab, "handoff", site)
-	m.emit("browserWindow.assist", map[string]any{"action": "handoff", "id": tab, "actor": actor, "site": site, "request": request, "url": target, "background": true, "runId": runID})
+	event := map[string]any{"action": "handoff", "phase": "handoff", "id": tab, "actor": actor, "site": site, "request": request, "url": target, "background": true, "runId": runID}
+	if reason == "upload" || reason == "download" {
+		event["transfer"] = reason
+	}
+	if m.emit != nil {
+		m.emit("browserWindow.assist", event)
+	}
 	return true
+}
+
+func isTransientBrowserHostError(res ShowResult) bool {
+	if res.Reason != nil && *res.Reason == "unsupported" {
+		return true
+	}
+	if res.Message == nil {
+		return false
+	}
+	msg := strings.ToLower(*res.Message)
+	return strings.Contains(msg, "no chat window") ||
+		strings.Contains(msg, "no native window") ||
+		strings.Contains(msg, "no app")
+}
+
+func (m *Manager) hasRecovered(id string) bool {
+	m.recoveredMu.Lock()
+	_, ok := m.recovered[id]
+	m.recoveredMu.Unlock()
+	return ok
 }
 
 func (m *Manager) deleteRecovered(id string) {
@@ -108,24 +140,158 @@ func (m *Manager) deleteRecovered(id string) {
 	m.recoveredMu.Unlock()
 }
 
+// ClearRecoveredInbox removes a restored browser handoff after the user
+// resolves the same pause from the Bot inbox or mobile companion.
+func (m *Manager) ClearRecoveredInbox(inboxID string, proceeded bool) {
+	if inboxID == "" {
+		return
+	}
+	var cleared []*recoveredHandoff
+	var ids []string
+	m.recoveredMu.Lock()
+	for id, rec := range m.recovered {
+		if rec.inboxID == inboxID {
+			ids = append(ids, id)
+			cleared = append(cleared, rec)
+			delete(m.recovered, id)
+		}
+	}
+	m.recoveredMu.Unlock()
+	if len(cleared) == 0 {
+		return
+	}
+	m.mu.Lock()
+	for _, rec := range cleared {
+		if session := m.sessions["run:"+rec.runID]; session != nil && session.request == rec.request {
+			session.request = ""
+			session.site = ""
+			session.reason = ""
+		}
+	}
+	m.mu.Unlock()
+	for i, rec := range cleared {
+		tabID := strings.TrimPrefix(ids[i], "browser:browser:")
+		if m.emit != nil {
+			m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": tabID, "request": rec.request})
+		}
+		if proceeded {
+			m.emitAgentState(tabID, "verifying", rec.site)
+		}
+	}
+}
+
 // replayAssist emits durable handoffs again after the chat contract reconnects.
 func (m *Manager) replayAssist() {
 	if m.emit == nil {
 		return
 	}
+	type pendingRec struct {
+		id  string
+		rec *recoveredHandoff
+	}
+	m.recoveredMu.Lock()
+	pending := make([]pendingRec, 0, len(m.recovered))
+	for id, rec := range m.recovered {
+		if rec != nil && rec.entry != "" {
+			pending = append(pending, pendingRec{id: id, rec: rec})
+		}
+	}
+	m.recoveredMu.Unlock()
+
+	if len(pending) > 0 {
+		m.mu.Lock()
+		missing := make([]pendingRec, 0, len(pending))
+		for _, item := range pending {
+			if m.open[item.id] == nil {
+				missing = append(missing, item)
+			}
+		}
+		m.mu.Unlock()
+		for _, item := range missing {
+			if res := m.ShowBackgroundOwned(item.id, item.rec.entry, 0); res.OK {
+				m.mu.Lock()
+				if st := m.open[item.id]; st != nil {
+					st.background = true
+					st.owner = 0
+				}
+				m.mu.Unlock()
+			}
+		}
+	}
+
+	type candidate struct {
+		id, tab, actor, request, runID, site, reason, openURL string
+		background                                            bool
+		hasOpen                                               bool
+	}
 	m.mu.Lock()
-	events := make([]map[string]any, 0)
+	cands := make([]candidate, 0, len(m.sessions))
 	for _, s := range m.sessions {
 		if s.request == "" || s.id == "" {
 			continue
 		}
-		event := map[string]any{"action": "handoff", "id": s.id, "actor": s.actor, "request": s.request, "background": s.background, "runId": s.runID}
-		if st := m.open[s.window()]; st != nil && st.url != "" {
-			event["url"] = st.url
+		winID := s.window()
+		st := m.open[winID]
+		openURL := ""
+		if st != nil {
+			openURL = st.url
+		}
+		cands = append(cands, candidate{
+			id:         winID,
+			tab:        s.id,
+			actor:      s.actor,
+			request:    s.request,
+			runID:      s.runID,
+			site:       s.site,
+			reason:     s.reason,
+			openURL:    openURL,
+			background: s.background,
+			hasOpen:    st != nil,
+		})
+	}
+	m.mu.Unlock()
+
+	m.recoveredMu.Lock()
+	events := make([]map[string]any, 0, len(cands))
+	for _, c := range cands {
+		rec := m.recovered[c.id]
+		if !c.hasOpen && rec == nil {
+			continue
+		}
+		url := c.openURL
+		if url == "" && rec != nil {
+			url = rec.entry
+		}
+		site := c.site
+		if site == "" && rec != nil {
+			site = rec.site
+		}
+		reason := c.reason
+		if reason == "" && rec != nil {
+			reason = rec.reason
+		}
+		event := map[string]any{
+			"action":     "handoff",
+			"phase":      "handoff",
+			"id":         c.tab,
+			"actor":      c.actor,
+			"request":    c.request,
+			"background": c.background,
+			"runId":      c.runID,
+		}
+		if url != "" {
+			event["url"] = url
+		}
+		if site != "" {
+			event["site"] = site
+		}
+		if reason == "upload" || reason == "download" {
+			event["transfer"] = reason
 		}
 		events = append(events, event)
 	}
-	m.mu.Unlock()
+	m.recoveredMu.Unlock()
+
 	for _, event := range events {
 		m.emit("browserWindow.assist", event)
 	}
@@ -237,7 +403,16 @@ func (m *Manager) acquire(ctx context.Context, owner, actor, target string, back
 				break
 			}
 			if failed || (seen && st == nil) || wait.Err() != nil {
+				winID := s.window()
+				tabID := s.id
 				release()
+				m.Close(winID)
+				m.mu.Lock()
+				if s.tabs != nil {
+					delete(s.tabs, tabID)
+				}
+				m.mu.Unlock()
+				m.emitAgentState(tabID, "failed", "")
 				return "", nil, browserError("load_failed")
 			}
 			seen = seen || st != nil
@@ -319,21 +494,27 @@ func (m *Manager) Handoff(ctx context.Context, owner, id, site, reason string) e
 	reply := make(chan bool, 1)
 	s.request = request
 	s.reply = reply
-	m.mu.Unlock()
-	defer func() {
-		m.mu.Lock()
-		s.request = ""
-		s.reply = nil
-		m.mu.Unlock()
-		m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": s.id, "request": request})
-	}()
-	event := map[string]any{"action": "handoff", "id": s.id, "actor": s.actor, "site": site, "request": request}
-	m.mu.Lock()
+	s.site = site
+	s.reason = reason
 	pageURL := ""
 	if st := m.open[id]; st != nil {
 		pageURL = st.url
 	}
 	m.mu.Unlock()
+	proceeded := false
+	defer func() {
+		m.mu.Lock()
+		s.request = ""
+		s.reply = nil
+		s.site = ""
+		s.reason = ""
+		m.mu.Unlock()
+		m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": s.id, "request": request})
+		if proceeded {
+			m.emitAgentState(s.id, "verifying", site)
+		}
+	}()
+	event := map[string]any{"action": "handoff", "phase": "handoff", "id": s.id, "actor": s.actor, "site": site, "request": request}
 	if pageURL != "" {
 		event["url"] = pageURL
 	}
@@ -352,7 +533,7 @@ func (m *Manager) Handoff(ctx context.Context, owner, id, site, reason string) e
 			if !proceed || ctx.Err() != nil {
 				return browserError("user_denied")
 			}
-			m.emitAgentState(s.id, "verifying", site)
+			proceeded = true
 			return nil
 		case <-tick.C:
 			m.mu.Lock()
@@ -438,24 +619,47 @@ func (m *Manager) closeSession(s *session) {
 			}
 		}
 	}
-	ids := make([]string, 0, len(s.tabs))
+	pendingReq := s.request
+	pendingTab := s.id
+	s.request = ""
+	s.site = ""
+	s.reason = ""
+	runID := s.runID
+	tabs := make([]string, 0, len(s.tabs))
+	openIDs := make([]string, 0, len(s.tabs))
 	for tab := range s.tabs {
+		tabs = append(tabs, tab)
 		id := "browser:browser:" + tab
 		if _, ok := m.open[id]; ok {
 			delete(m.open, id)
-			ids = append(ids, id)
+			openIDs = append(openIDs, id)
 		}
 	}
-	for _, id := range ids {
-		m.deleteRecovered(id)
-	}
 	m.mu.Unlock()
-	host := m.host()
-	if host == nil {
-		return
+	for _, tab := range tabs {
+		m.deleteRecovered("browser:browser:" + tab)
 	}
-	for _, id := range ids {
-		host.CloseBrowser(id)
+	if host := m.host(); host != nil {
+		for _, id := range openIDs {
+			host.CloseBrowser(id)
+		}
+	}
+	if m.emit != nil {
+		if pendingReq != "" && pendingTab != "" {
+			m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": pendingTab, "request": pendingReq})
+		}
+		for _, tab := range tabs {
+			stateEv := map[string]any{"action": "state", "id": tab, "phase": "done"}
+			if runID != "" {
+				stateEv["runId"] = runID
+			}
+			m.emit("browserWindow.assist", stateEv)
+			closeEv := map[string]any{"action": "close", "id": tab}
+			if runID != "" {
+				closeEv["runId"] = runID
+			}
+			m.emit("browserWindow.assist", closeEv)
+		}
 	}
 }
 
@@ -522,18 +726,34 @@ func (m *Manager) resume(caller int, id, request string, proceed bool) bool {
 	m.recoveredMu.Lock()
 	recovered := m.recovered[id]
 	handler := m.recoveredResume
-	m.recoveredMu.Unlock()
-	if recovered == nil || recovered.request != request || handler == nil || !handler(recovered.inboxID, proceed) {
+	if recovered == nil || recovered.request != request || handler == nil {
+		m.recoveredMu.Unlock()
 		return false
 	}
-	m.deleteRecovered(id)
+	delete(m.recovered, id)
+	m.recoveredMu.Unlock()
+	if !handler(recovered.inboxID, proceed) {
+		m.recoveredMu.Lock()
+		if _, exists := m.recovered[id]; !exists {
+			m.recovered[id] = recovered
+		}
+		m.recoveredMu.Unlock()
+		return false
+	}
 	m.mu.Lock()
 	if session := m.sessions["run:"+recovered.runID]; session != nil && session.request == request {
 		session.request = ""
+		session.site = ""
+		session.reason = ""
 	}
 	m.mu.Unlock()
-	m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": strings.TrimPrefix(id, "browser:browser:"), "request": request})
-	m.emitAgentState(strings.TrimPrefix(id, "browser:browser:"), "verifying", recovered.site)
+	tabID := strings.TrimPrefix(id, "browser:browser:")
+	if m.emit != nil {
+		m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": tabID, "request": request})
+	}
+	if proceed {
+		m.emitAgentState(tabID, "verifying", recovered.site)
+	}
 	return true
 }
 

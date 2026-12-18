@@ -3,7 +3,7 @@ import { IconTrash, IconX } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import { NodeActionForms } from './NodeActionForms';
-import { appendUpstreamVar, prettyJson } from './nodeConfigHelpers';
+import { appendUpstreamVar, prettyJson, type NodeProjectOption } from './nodeConfigHelpers';
 import { NodeFlowForms } from './NodeFlowForms';
 import styles from './NodeInspector.module.css';
 import { NodeStateForms } from './NodeStateForms';
@@ -17,6 +17,7 @@ export const NodeInspector: React.FC<{
   connectors?: ConnectorConfig[];
   boards?: Blackboard[];
   bots?: BotSpec[];
+  projects?: NodeProjectOption[];
   onChangeNode: (updated: DAGNode) => void;
   onDeleteNode: (nodeId: string) => void;
   onClose?: () => void;
@@ -27,6 +28,7 @@ export const NodeInspector: React.FC<{
   connectors,
   boards,
   bots,
+  projects,
   onChangeNode,
   onDeleteNode,
   onClose,
@@ -82,6 +84,7 @@ export const NodeInspector: React.FC<{
     connectors,
     boards,
     bots,
+    projects,
   };
 
   const NodeIcon = nodeIconOf(node.type);

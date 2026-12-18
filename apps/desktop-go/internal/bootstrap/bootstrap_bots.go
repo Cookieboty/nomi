@@ -162,18 +162,81 @@ func buildBotMCPBackgroundRun(toolName string, req bots.ConnectorRequest) *deskt
 }
 
 // A nil facade allowlist exposes the entire registry. Preserve the legacy
-// project defaults while keeping personal tools opt-in and interactive only.
+// project defaults while keeping personal tools opt-in and interactive only,
+// and blocking M3 computer_* tools in Wave 1.
 func (a *bootstrapApp) botTools(grants []string, interactive bool) []string {
 	names := []string{}
 	if grants == nil && a.toolRegistry != nil {
 		for _, d := range a.toolRegistry.List() {
-			if !bots.IsPersonalTool(d.Name) {
+			if !bots.IsPersonalTool(d.Name) && !bots.IsComputerTool(d.Name) {
 				names = append(names, d.Name)
 			}
 		}
 	} else {
 		for _, name := range grants {
+			if bots.IsComputerTool(name) {
+				continue
+			}
 			if interactive || !bots.IsPersonalTool(name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// resolveBotTools resolves the effective tool slice orthogonally:
+// personal tools in explicitGrants are additive and never suppress default
+// registry project/delegation tools when ProjectOps or Delegation is enabled.
+func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, enableDelegation, interactive bool) []string {
+	personal, nonPersonal := bots.SplitCapabilityTools(explicitGrants)
+	if len(nonPersonal) > 0 {
+		out := make([]string, 0, len(explicitGrants))
+		for _, name := range nonPersonal {
+			if bots.IsComputerTool(name) {
+				continue
+			}
+			if bots.IsProjectTool(name) && !enableProject {
+				continue
+			}
+			if bots.IsDelegationTool(name) && (!enableDelegation || !interactive) {
+				continue
+			}
+			out = append(out, name)
+		}
+		if interactive {
+			for _, name := range personal {
+				if !slices.Contains(out, name) {
+					out = append(out, name)
+				}
+			}
+		}
+		return out
+	}
+	if !enableProject && !enableDelegation {
+		if !interactive || len(personal) == 0 {
+			return []string{}
+		}
+		return slices.Clone(personal)
+	}
+	names := []string{}
+	if a.toolRegistry != nil {
+		for _, d := range a.toolRegistry.List() {
+			if bots.IsPersonalTool(d.Name) || bots.IsComputerTool(d.Name) {
+				continue
+			}
+			if bots.IsProjectTool(d.Name) && !enableProject {
+				continue
+			}
+			if bots.IsDelegationTool(d.Name) && (!enableDelegation || !interactive) {
+				continue
+			}
+			names = append(names, d.Name)
+		}
+	}
+	if interactive {
+		for _, name := range personal {
+			if !slices.Contains(names, name) {
 				names = append(names, name)
 			}
 		}
@@ -206,6 +269,7 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 	}
 	if a.b8.Bots != nil {
 		a.b8.Bots.SetActionHelpers(isMCPReadOnly, nil)
+		a.b8.Bots.SetResourceLeaseReclaimer(a.botResourceLeaseReclaimer())
 	}
 	if a.b8.BotConnectors != nil {
 		a.b8.BotConnectors.SetMCPToolReadOnly(isMCPReadOnly)
@@ -281,11 +345,12 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			}
 			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
 
-			if req.InteractiveReply || req.EnableProjectTools || len(req.Tools) > 0 {
+			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || len(req.Tools) > 0 {
+				interactive := req.TriggerKind == "manual" && !req.Tainted
 				role := "agent-tools"
-				if !req.EnableProjectTools && len(req.Tools) == 0 {
+				resolvedTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
+				if !req.EnableProjectTools && !req.EnableDelegationTools && len(resolvedTools) == 0 {
 					role = "chat"
-					req.Tools = []string{} // Only the two local workflow tools, never the default registry.
 				}
 				extra := map[string]any{
 					"conversationId": botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
@@ -296,12 +361,29 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if req.Cwd != "" {
 					extra["cwd"] = req.Cwd
 				}
-				bgRun := buildBotManualInteractiveRun(ctx, req.AllowedPaths, botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects), broker)
+				allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
+				bgRun := buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker)
 				bgCtx := desktop.WithBackground(ctx, bgRun)
 				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+				if !interactive {
+					rootKind := desktop.ProvenanceBotExternal
+					if req.TriggerKind == "schedule" {
+						rootKind = desktop.ProvenanceBotSchedule
+					}
+					bgCtx = desktop.WithRootProvenance(bgCtx, desktop.CallProvenance{
+						RootKind:          rootKind,
+						BotID:             req.BotID,
+						BotName:           req.BotName,
+						RunID:             req.RunID,
+						NodeID:            req.NodeID,
+						Depth:             0,
+						Tainted:           req.Tainted || rootKind != desktop.ProvenanceBotManual,
+						AllowedProjectIDs: allowedIDs,
+					})
+				}
 				opts := &facade.ChatStreamOptions{
 					Role:     &role,
-					Tools:    a.botTools(req.Tools, req.TriggerKind == "manual" && !req.Tainted),
+					Tools:    resolvedTools,
 					Messages: msgs,
 					Extra:    extra,
 					Quiet:    true,
@@ -311,7 +393,14 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					m := req.Model
 					opts.Model = &m
 				}
-				resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, req.TriggerKind == "manual" && !req.Tainted)
+				resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
+					BotID:             req.BotID,
+					BotName:           req.BotName,
+					ProjectBound:      req.ProjectBound,
+					AllowedProjects:   req.Projects,
+					AllowedProjectIDs: allowedIDs,
+					Broker:            broker,
+				})
 				if err != nil {
 					return bots.LLMResponse{}, err
 				}
@@ -381,18 +470,38 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
 
 			var bgRun *desktop.BackgroundRun
-			if req.TriggerKind == "manual" && !req.Tainted {
+			allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
+			interactive := req.TriggerKind == "manual" && !req.Tainted
+			if interactive {
 				paths := req.AllowedPaths
 				if len(paths) == 0 && strings.TrimSpace(req.Cwd) != "" {
 					paths = []string{req.Cwd}
 				}
-				bgRun = buildBotManualInteractiveRun(ctx, paths, botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects), broker)
+				bgRun = buildBotManualInteractiveRun(ctx, paths, allowedIDs, broker)
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)
 			}
 			bgCtx := desktop.WithBackground(ctx, bgRun)
-			if req.TriggerKind == "manual" && !req.Tainted {
+			if interactive {
 				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+				if req.Driver != "" && req.Driver != "builtin" {
+					return a.runBotDriverDelegation(bgCtx, req, broker)
+				}
+			} else {
+				rootKind := desktop.ProvenanceBotExternal
+				if req.TriggerKind == "schedule" {
+					rootKind = desktop.ProvenanceBotSchedule
+				}
+				bgCtx = desktop.WithRootProvenance(bgCtx, desktop.CallProvenance{
+					RootKind:          rootKind,
+					BotID:             req.BotID,
+					BotName:           req.BotName,
+					RunID:             req.RunID,
+					NodeID:            req.NodeID,
+					Depth:             0,
+					Tainted:           req.Tainted || rootKind != desktop.ProvenanceBotManual,
+					AllowedProjectIDs: allowedIDs,
+				})
 			}
 			extra := map[string]any{
 				"conversationId": botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
@@ -406,7 +515,7 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			opts := &facade.ChatStreamOptions{
 				Role:     &role,
 				Messages: msgs,
-				Tools:    a.botTools(req.Tools, req.TriggerKind == "manual" && !req.Tainted),
+				Tools:    a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive),
 				Extra:    extra,
 				Quiet:    true,
 				Signal:   bgCtx.Done(),
@@ -415,7 +524,14 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				m := req.Model
 				opts.Model = &m
 			}
-			resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, req.TriggerKind == "manual" && !req.Tainted)
+			resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
+				BotID:             req.BotID,
+				BotName:           req.BotName,
+				ProjectBound:      req.ProjectBound,
+				AllowedProjects:   req.Projects,
+				AllowedProjectIDs: allowedIDs,
+				Broker:            broker,
+			})
 			if err != nil {
 				return bots.AgentResponse{}, err
 			}

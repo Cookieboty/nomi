@@ -71,6 +71,13 @@ func (f *fakeTasks) Command(id string, c tasks.Command) tasks.CmdResult {
 			return tasks.CmdResult{Reason: "illegal"}
 		}
 		r.Task.Status = tasks.StatusQueued
+	case "follow_up":
+		switch r.Task.Status {
+		case tasks.StatusDone, tasks.StatusIdle, tasks.StatusFailed, tasks.StatusCancelled:
+			r.Task.Status = tasks.StatusQueued
+		default:
+			return tasks.CmdResult{Reason: "busy"}
+		}
 	}
 	return tasks.CmdResult{OK: true}
 }

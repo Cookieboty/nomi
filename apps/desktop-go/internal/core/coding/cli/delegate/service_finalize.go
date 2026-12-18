@@ -31,7 +31,9 @@ func (s *Service) announceTask(id string) {
 	s.mu.Lock()
 	delete(s.followUps, id)
 	s.mu.Unlock()
-	s.d.Events.Publish("delegate.completed", s.resultFromTask(rec))
+	if s.d.Events != nil {
+		s.d.Events.Publish("delegate.completed", s.resultFromTask(rec))
+	}
 }
 
 func isDelegateTask(rec *tasks.Record) bool {
@@ -374,7 +376,9 @@ func (s *Service) finalize(task *bgTask, status, text, errMsg, errCode string, u
 	s.wakeSlotWaitersLocked()
 	c := task.ctx
 	s.mu.Unlock()
-	s.d.Events.Publish("delegate.completed", res)
+	if s.d.Events != nil {
+		s.d.Events.Publish("delegate.completed", res)
+	}
 	if c != nil {
 		return s.resultForModel(res, c)
 	}

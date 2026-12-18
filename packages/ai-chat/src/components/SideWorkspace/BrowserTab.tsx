@@ -77,10 +77,13 @@ export const BrowserTab: React.FC<{
   const [handoff, setHandoff] = useState<AssistEvent>();
   const [agentPhase, setAgentPhase] = useState<AssistEvent['phase']>();
   const [replyFailed, setReplyFailed] = useState(false);
+  const backgroundAssistRef = useRef(false);
   useEffect(
     () =>
       watchBrowserAssist((event) => {
         if (tabKey !== 'browser:' + event.id) return;
+        if (event.background) backgroundAssistRef.current = true;
+        if (event.action === 'close') backgroundAssistRef.current = false;
         if (event.action === 'state') setAgentPhase(event.phase);
         if (event.action === 'handoff') {
           setReplyFailed(false);
@@ -172,6 +175,10 @@ export const BrowserTab: React.FC<{
     retainWindow(id);
     return () => {
       releaseWindow(id);
+      if (backgroundAssistRef.current) {
+        browserWindowHost.setRegion(id, region.current, false);
+        return;
+      }
       browserWindowHost.close(id);
     };
   }, [hostAvailable, id]);

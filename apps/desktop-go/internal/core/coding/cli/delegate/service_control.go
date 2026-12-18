@@ -541,12 +541,114 @@ func (s *Service) followup(taskID, message string, c *execCtx, t0 float64) (*uti
 	return s.runChild(task, message, true, runCtx), nil
 }
 
-// followupTask：后台委派任务的追问：做完等验收时 = 退回并带上追问（同一标签与 worktree 里接着改，异步）；
-// 还在跑 / 排队 → busy；已经结束的不能再追问。
+// followupTask：后台委派任务的追问：
+// - cli 任务在 awaiting_accept 等验收时 = 退回并带上追问（同一标签与 worktree 里接着改，异步）；
+// - nomi 任务在已定态（done / idle / failed / cancelled）且未被撤销/过期时 = 发起 follow_up 续聊（Bot 同步等结果，普通会话异步通知）。
 func (s *Service) followupTask(rec *tasks.Record, message string, c *execCtx, t0 float64) (*util.Obj, error) {
 	task := rec.Task
 	if task.Executor.Kind == "nomi" {
-		return nil, derr("not_followable", "派给后台 Nomi 的任务不能追问；要改就再用 delegate_to_nomi 派一次，把上次的结果和修改意见写进 context")
+		switch task.Status {
+		case tasks.StatusQueued, tasks.StatusRunning, tasks.StatusWaitingUser, tasks.StatusNeedsReconcile:
+			return nil, derr("busy", "该任务仍在运行或等用户处理，等完成后再用 delegate_followup；可用 delegate_status 查询")
+		case tasks.StatusIdle, tasks.StatusDone, tasks.StatusFailed, tasks.StatusCancelled:
+		default:
+			return nil, derr("not_followable", "这个助手会话任务已结束（"+task.Status+"），不能继续追问；需要的话请重新发起")
+		}
+		if task.Grant.RevokedAt != nil {
+			return nil, derr("not_followable", "该任务权限已撤销，不能继续追问")
+		}
+		botConvID := s.botConvOf(task.ID)
+		if botConvID != "" && s.d.ConvBridge != nil && s.d.ConvBridge.IsUserTurnActive(botConvID) {
+			return nil, derr("busy", "用户正在该会话中手动发言，请稍后再追问")
+		}
+		preview := message
+		decision := s.d.Desktop.Authorize(desktop.AuthorizeInput{
+			Tool: "delegate_followup", Danger: "write",
+			Summary: "继续向助手会话追问：" + slice(message, 80),
+			Args:    util.NewObj("taskId", task.ID, "message", message),
+			Preview: &preview, Signal: c.sig, Approved: true,
+		})
+		switch decision {
+		case "blocked":
+			return nil, derr("mode_blocked", "当前是「计划」权限模式，不能向助手会话追问")
+		case "denied":
+			return nil, derr("user_denied", "用户没有同意这次追问")
+		case "timeout":
+			return nil, derr("timeout_denied", "没有等到用户确认")
+		}
+		r := s.d.Tasks.Command(task.ID, tasks.Command{Type: "follow_up", Feedback: message})
+		if !r.OK {
+			reason := r.Reason
+			if reason == "" {
+				reason = task.Status
+			}
+			if reason == "busy" {
+				return nil, derr("busy", "现在不能追问（"+reason+"）")
+			}
+			return nil, derr("not_followable", "现在不能追问（"+reason+"）")
+		}
+		s.mu.Lock()
+		delete(s.followUps, task.ID)
+		s.mu.Unlock()
+		if botConvID != "" && s.d.ConvBridge != nil {
+			_ = s.d.ConvBridge.AppendBotTurn(botConvID, "user", message, task.ID, nil)
+		}
+		prov, isBotCaller := isBotManualRoot(c.sig)
+		if isBotCaller {
+			if prov.AcquireLease != nil {
+				prov.AcquireLease("delegated_task", task.ID, map[string]any{"conversationId": botConvID})
+			}
+			settled := waitNomiTaskSettled(c.sig, s.d.Tasks, task.ID, prov.PauseParent)
+			if settled == nil {
+				settled = s.d.Tasks.Get(task.ID)
+			}
+			if prov.ReleaseLease != nil {
+				prov.ReleaseLease("delegated_task", task.ID)
+			}
+			if settled == nil {
+				settled = rec
+			}
+			res := s.resultFromTask(settled)
+			res.Set("background", false)
+			if botConvID != "" {
+				res.Set("conversationId", botConvID)
+				if s.d.ConvBridge != nil {
+					var changed []string
+					if rawFiles, ok := res.Get("changedFiles").([]any); ok {
+						for _, f := range rawFiles {
+							if fs := util.Str(f); fs != "" {
+								changed = append(changed, fs)
+							}
+						}
+					}
+					replyText := util.Str(res.Get("summary"))
+					if replyText == "" {
+						replyText = util.Str(res.Get("error"))
+					}
+					_ = s.d.ConvBridge.AppendBotTurn(botConvID, "assistant", replyText, task.ID, changed)
+				}
+			}
+			if prov.RecordDelegation != nil {
+				proj := ""
+				if settled.Task.Executor.Project != nil {
+					proj = *settled.Task.Executor.Project
+				}
+				prov.RecordDelegation(task.ID, botConvID, "", proj, "nomi", util.Str(res.Get("status")))
+			}
+			res.Set("durationMs", s.d.Now()-t0)
+			return s.resultForModel(res, c), nil
+		}
+		next := s.d.Tasks.Get(task.ID)
+		if next == nil {
+			next = rec
+		}
+		res := s.resultFromTask(next)
+		if botConvID != "" {
+			res.Set("conversationId", botConvID)
+		}
+		res.Set("summary", "已继续向助手会话发出追问；完成后会通知结果。")
+		res.Set("durationMs", s.d.Now()-t0)
+		return s.resultForModel(res, c), nil
 	}
 	if task.Status != tasks.StatusAwaitingAccept {
 		switch task.Status {

@@ -12,21 +12,22 @@ import (
 )
 
 type EngineDeps struct {
-	Store              *Store
-	LLM                LLMRunner
-	Agent              AgentRunner
-	Connector          ConnectorRunner
-	Blackboard         BlackboardRunner
-	EventBus           EventEmitter
-	Hook               HookRunner
-	IsMCPToolReadOnly  func(action string) bool
-	ResolveProjectRoot func(projectID string) string
-	ListProjects       func() []ProjectSummary
-	CloseBrowserRun    func(runID string)
-	OnBrowserHandoff   func(BrowserHandoff)
-	Emit               func(event string, payload any)
-	Now                func() int64
-	Location           *time.Location
+	Store                    *Store
+	LLM                      LLMRunner
+	Agent                    AgentRunner
+	Connector                ConnectorRunner
+	Blackboard               BlackboardRunner
+	EventBus                 EventEmitter
+	Hook                     HookRunner
+	IsMCPToolReadOnly        func(action string) bool
+	ResolveProjectRoot       func(projectID string) string
+	ListProjects             func() []ProjectSummary
+	CloseBrowserRun          func(runID string)
+	OnBrowserHandoff         func(BrowserHandoff)
+	OnBrowserHandoffResolved func(inboxID string, proceeded bool)
+	Emit                     func(event string, payload any)
+	Now                      func() int64
+	Location                 *time.Location
 }
 
 // Engine executes BotRun DAGs with per-step SQLite checkpoints, parallel branches,
@@ -103,6 +104,14 @@ func (e *Engine) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
 	e.dMu.Unlock()
 }
 
+// SetBrowserHandoffResolver clears any recovered browser handoff banner when
+// the inbox item is resolved from the console or mobile companion.
+func (e *Engine) SetBrowserHandoffResolver(fn func(inboxID string, proceeded bool)) {
+	e.dMu.Lock()
+	e.d.OnBrowserHandoffResolved = fn
+	e.dMu.Unlock()
+}
+
 // ListProjects returns the current snapshot of safe host projects.
 func (e *Engine) ListProjects() []ProjectSummary {
 	deps := e.snapshotDeps()
@@ -163,6 +172,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
 			closer(result.ID)
 		}
+		e.reclaimRunLeases(result.ID, false)
 	}()
 	if run.PlaybookSnapshot != nil {
 		bot.Playbook = run.PlaybookSnapshot.Playbook
@@ -771,12 +781,16 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 	if err := e.d.Store.commitDecision(item, newStatus, res, run); err != nil {
 		return BotSpec{}, BotRun{}, false, nil, err
 	}
+	if resolver := e.snapshotDeps().OnBrowserHandoffResolved; resolver != nil {
+		resolver(inboxID, run.Status != RunCancelled)
+	}
 	e.emit("bots.inboxChanged", map[string]any{
 		"id": item.ID, "botId": item.BotID, "runId": item.RunID,
 		"nodeId": item.NodeID, "status": newStatus, "targetAction": item.TargetAction,
 	})
 	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	if run.Status == RunCancelled {
+		e.reclaimRunLeases(run.ID, true)
 		return bot, run, true, nil, nil
 	}
 	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil

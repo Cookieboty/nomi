@@ -141,22 +141,35 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		Loaded: func(u string, ok bool, message string) { m.loaded(id, u, ok, message) },
 		Closed: func() { m.closed(id) },
 	}
+	hasRecovered := m.hasRecovered(id)
 	m.mu.Lock()
 	cur := m.open[id]
 	if cur == nil && len(m.open) >= maxWindows {
 		m.mu.Unlock()
 		return showResult("failed", "too many windows")
 	}
-	if cur != nil {
+	if (cur != nil && cur.background && cur.owner == 0) || (cur == nil && hasRecovered) {
 		// A background agent page can be revealed for handoff by the chat
 		// surface. Keep its owner with the run so a chat reconnect cannot
 		// destroy the agent's page while the task is paused.
-		if cur.background && cur.owner == 0 {
-			owner = 0
-		}
+		owner = 0
 	}
-	background := cur != nil && cur.background
-	m.open[id] = &state{url: target, region: region, visible: true, background: background, owner: owner}
+	background := (cur != nil && cur.background) || (cur == nil && hasRecovered)
+	sameURL := cur != nil && cur.url == target
+	alreadyLoaded := sameURL && cur.loaded && !cur.failed
+	if cur != nil {
+		cur.url = target
+		cur.region = region
+		cur.visible = true
+		cur.background = background
+		cur.owner = owner
+		if !sameURL {
+			cur.loaded = false
+			cur.failed = false
+		}
+	} else {
+		m.open[id] = &state{url: target, region: region, visible: true, background: background, owner: owner}
+	}
 	m.mu.Unlock()
 	if cur != nil {
 		// 已经开着：换地址 + 重新贴位（保持窗口不重建，页面状态留着）
@@ -164,6 +177,9 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 			return showResult("failed", err.Error())
 		}
 		host.SetBrowserRegion(id, shell.BrowserRegion(region), true)
+		if alreadyLoaded && m.emit != nil {
+			m.emit("browserWindow.loaded", map[string]any{"id": id, "ok": true, "url": target})
+		}
 		return showResult("", "")
 	}
 	if err := host.OpenBrowser(id, target, shell.BrowserRegion(region), events); err != nil {
@@ -239,8 +255,22 @@ func (m *Manager) Close(id string) bool {
 	m.mu.Lock()
 	st := m.open[id]
 	delete(m.open, id)
+	var cleared []struct{ id, req string }
+	for _, s := range m.sessions {
+		if s.window() == id && s.request != "" {
+			cleared = append(cleared, struct{ id, req string }{id: s.id, req: s.request})
+			s.request = ""
+			s.site = ""
+			s.reason = ""
+		}
+	}
 	m.mu.Unlock()
 	m.deleteRecovered(id)
+	if m.emit != nil {
+		for _, c := range cleared {
+			m.emit("browserWindow.assist", map[string]any{"action": "clear", "id": c.id, "request": c.req})
+		}
+	}
 	if host == nil {
 		return false
 	}
@@ -257,6 +287,7 @@ func (m *Manager) CloseAll() {
 		ids = append(ids, id)
 	}
 	m.open = map[string]*state{}
+	m.sessions = map[string]*session{}
 	m.mu.Unlock()
 	m.recoveredMu.Lock()
 	m.recovered = map[string]*recoveredHandoff{}

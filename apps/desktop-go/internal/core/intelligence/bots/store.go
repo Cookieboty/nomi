@@ -246,6 +246,18 @@ func initStoreSchema(db *sql.DB) error {
 			buffer_json TEXT NOT NULL DEFAULT '',
 			updated_at INTEGER NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS bot_resource_leases (
+			lease_id TEXT PRIMARY KEY,
+			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
+			node_id TEXT NOT NULL DEFAULT '',
+			resource_kind TEXT NOT NULL,
+			resource_id TEXT NOT NULL,
+			meta_json TEXT NOT NULL DEFAULT '{}',
+			acquired_at INTEGER NOT NULL,
+			released_at INTEGER
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_bot_leases_run_active ON bot_resource_leases(run_id, released_at)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_leases_kind_id_active ON bot_resource_leases(run_id, resource_kind, resource_id) WHERE released_at IS NULL`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {

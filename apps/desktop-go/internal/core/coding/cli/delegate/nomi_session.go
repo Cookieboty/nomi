@@ -1,0 +1,186 @@
+package delegate
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+)
+
+// BotConvMeta describes provenance metadata projected to a visible Assistant conversation.
+type BotConvMeta struct {
+	BotID     string `json:"botId"`
+	BotName   string `json:"botName"`
+	RunID     string `json:"runId"`
+	NodeID    string `json:"nodeId,omitempty"`
+	TaskID    string `json:"taskId"`
+	ProjectID string `json:"projectId,omitempty"`
+}
+
+// ConvBridge projects Bot-delegated Nomi sessions to convstore conversations.
+type ConvBridge interface {
+	CreateBotConversation(meta BotConvMeta, title, userPrompt string) (convID string, err error)
+	AppendBotTurn(convID, role, content, taskID string, changedFiles []string) error
+	IsUserTurnActive(convID string) bool
+}
+
+func (s *Service) setBotConv(taskID, convID string) {
+	if s == nil || taskID == "" || convID == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.botConvs == nil {
+		s.botConvs = map[string]string{}
+	}
+	s.botConvs[taskID] = convID
+	s.mu.Unlock()
+}
+
+func (s *Service) botConvOf(taskID string) string {
+	if s == nil || taskID == "" {
+		return ""
+	}
+	s.mu.Lock()
+	id := s.botConvs[taskID]
+	s.mu.Unlock()
+	return id
+}
+
+func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName string) (ws desktop.Workspace, projectID string, targetCwd string, err error) {
+	targetProject := trim(optStr(in, "projectId"))
+	if targetProject == "" {
+		targetProject = trim(c.ec.ProjectID)
+	}
+	reqCwd := trim(optStr(in, "cwd"))
+	prov, hasProv := desktop.ProvenanceFrom(c.sig)
+	if hasProv && !prov.AllowsProject(targetProject) {
+		return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "项目 "+targetProject+" 不在当前委派允许的项目范围内")
+	}
+
+	var projArg any
+	if targetProject != "" {
+		projArg = targetProject
+	}
+	ws = s.d.Desktop.WorkspaceOfContext(c.sig, projArg)
+	if targetProject == "" && !ws.Empty() && ws.ProjectID != "" {
+		targetProject = ws.ProjectID
+	}
+
+	var isolatedWT string
+	if hasProv && prov.EnsureWriteScope != nil {
+		wt, werr := prov.EnsureWriteScope(c.sig, toolName, targetProject, reqCwd)
+		if werr != nil {
+			return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", werr.Error())
+		}
+		isolatedWT = trim(wt)
+	}
+	if isolatedWT == "" && hasProv && prov.WorktreeFor != nil && targetProject != "" {
+		isolatedWT = trim(prov.WorktreeFor(targetProject))
+	}
+	if hasProv && prov.ActiveWorktrees != nil {
+		for _, wt := range prov.ActiveWorktrees() {
+			wt = trim(wt)
+			if wt != "" && !contains(ws.Extra, wt) && !strings.EqualFold(ws.Primary, wt) {
+				ws.Extra = append(ws.Extra, wt)
+			}
+		}
+	}
+	if isolatedWT != "" && !contains(ws.Extra, isolatedWT) && !strings.EqualFold(ws.Primary, isolatedWT) {
+		ws.Extra = append(ws.Extra, isolatedWT)
+	}
+
+	targetCwd = reqCwd
+	if isolatedWT != "" {
+		if targetCwd == "" {
+			targetCwd = isolatedWT
+		} else {
+			targetCwd = rebaseDelegatePathIntoWorktree(targetCwd, ws, isolatedWT)
+		}
+	}
+	return ws, targetProject, targetCwd, nil
+}
+
+func rebaseDelegatePathIntoWorktree(rawPath string, ws desktop.Workspace, wt string) string {
+	if rawPath == "" || wt == "" {
+		return rawPath
+	}
+	if !filepath.IsAbs(rawPath) && !strings.HasPrefix(rawPath, "~") {
+		return filepath.Join(wt, rawPath)
+	}
+	cleanRaw := filepath.Clean(rawPath)
+	cleanWT := filepath.Clean(wt)
+	if strings.EqualFold(cleanRaw, cleanWT) || strings.HasPrefix(strings.ToLower(cleanRaw), strings.ToLower(cleanWT+string(filepath.Separator))) {
+		return rawPath
+	}
+	for _, root := range ws.Roots() {
+		if root == "" {
+			continue
+		}
+		rel, err := filepath.Rel(filepath.Clean(root), cleanRaw)
+		if err == nil && rel != "" && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+			return filepath.Join(wt, rel)
+		}
+	}
+	return rawPath
+}
+
+func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, pauseParent func() func()) *tasks.Record {
+	ch := make(chan struct{}, 8)
+	off := port.OnChange(func(id string) {
+		if id == "" || id == taskID {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+	})
+	defer off()
+
+	var resumeParent func()
+	defer func() {
+		if resumeParent != nil {
+			resumeParent()
+		}
+	}()
+
+	var done <-chan struct{}
+	if ctx != nil {
+		done = ctx.Done()
+	}
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		rec := port.Get(taskID)
+		if rec != nil {
+			if contains(taskSettled, rec.Task.Status) {
+				return rec
+			}
+			if rec.Task.Status == tasks.StatusWaitingUser && pauseParent != nil && resumeParent == nil {
+				resumeParent = pauseParent()
+			} else if rec.Task.Status != tasks.StatusWaitingUser && resumeParent != nil {
+				resumeParent()
+				resumeParent = nil
+			}
+		}
+		select {
+		case <-ch:
+		case <-ticker.C:
+		case <-done:
+			port.Command(taskID, tasks.Command{Type: "cancel"})
+			return port.Get(taskID)
+		}
+	}
+}
+
+func isBotManualRoot(ctx context.Context) (desktop.CallProvenance, bool) {
+	prov, ok := desktop.ProvenanceFrom(ctx)
+	if !ok {
+		return desktop.CallProvenance{}, false
+	}
+	return prov, prov.RootKind == desktop.ProvenanceBotManual && prov.Depth == 0 && !prov.Tainted
+}

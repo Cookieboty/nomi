@@ -112,11 +112,16 @@ var toolGates = map[string]func(tools.Turn) bool{
 	"desktop_permissions": said(gatePermission),
 	"image_generate":      said(gateImage),
 	"delegate_to_cli": func(t tools.Turn) bool {
-		return gateDelegate.MatchString(t.ConvoText) || (isManualBotTurn(t) && gateBotEng.MatchString(t.ConvoText))
+		return gateDelegate.MatchString(t.ConvoText) || (isManualBotTurn(t) && (gateBotEng.MatchString(t.ConvoText) || gateWrite.MatchString(t.ConvoText)))
 	},
-	"delegate_status":   follow,
-	"delegate_followup": said(gateDelegate), "delegate_stop": follow,
-	"delegate_to_nomi": DispatchRelevant,
+	"delegate_status": follow,
+	"delegate_followup": func(t tools.Turn) bool {
+		return gateDelegate.MatchString(t.ConvoText) || (isManualBotTurn(t) && (DispatchRelevant(t) || gateBotEng.MatchString(t.ConvoText) || gateWrite.MatchString(t.ConvoText)))
+	},
+	"delegate_stop": follow,
+	"delegate_to_nomi": func(t tools.Turn) bool {
+		return DispatchRelevant(t) || (isManualBotTurn(t) && (gateBotEng.MatchString(t.ConvoText) || gateWrite.MatchString(t.ConvoText)))
+	},
 	"fs_list":          orCwd(gateFiles), "fs_stat": orCwd(gateFiles), "fs_read_text": orCwd(gateFiles),
 	"fs_search": orCwd(gateFiles), "fs_summarize": orCwd(gateFiles), "fs_write_text": writes,
 	"fs_edit": writes, "fs_mkdir": writes, "fs_copy": writes,

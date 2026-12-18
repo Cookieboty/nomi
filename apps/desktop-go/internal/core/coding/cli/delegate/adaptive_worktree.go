@@ -111,6 +111,10 @@ type AdaptiveIsolationOptions struct {
 // PrepareAdaptiveIsolation runs single writers in place and upgrades concurrent writers on the
 // same git repository to an isolated worktree seeded via CoW clones of gitignored dependency dirs.
 func PrepareAdaptiveIsolation(opts AdaptiveIsolationOptions) (*IsolationHandle, func(), error) {
+	if IsDelegateWorktree(opts.SourceCwd) {
+		root := ResolveGitRoot(opts.SourceCwd)
+		return inPlace(opts.SourceCwd, root, trim(opts.BaseBranch)), func() {}, nil
+	}
 	root := ResolveGitRoot(opts.SourceCwd)
 	if root == "" {
 		return sharedCwd(opts.SourceCwd), func() {}, nil

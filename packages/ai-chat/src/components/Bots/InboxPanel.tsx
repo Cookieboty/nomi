@@ -19,6 +19,63 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+const MULTI_PROJECT_STATUS_KEYS: Record<string, string> = {
+  isolated: 'ui.bots.multi-project-status-isolated',
+  applied: 'ui.bots.multi-project-status-applied',
+  conflict_preserved: 'ui.bots.multi-project-status-conflict',
+  aborted: 'ui.bots.multi-project-status-aborted',
+};
+
+function multiProjectTone(status: string): 'accent' | 'success' | 'warning' | 'danger' | 'neutral' {
+  if (status === 'applied' || status === 'all_applied') return 'success';
+  if (status === 'conflict_preserved' || status === 'partially_applied') return 'warning';
+  if (status === 'aborted') return 'danger';
+  if (status === 'isolated') return 'accent';
+  return 'neutral';
+}
+
+interface MultiProjectDiffItem {
+  projectId: string;
+  projectName?: string;
+  baseBranch?: string;
+  branchName?: string;
+  status: string;
+  changedFiles: string[];
+  changedFileCount: number;
+  testSummary?: string;
+  conflictMsg?: string;
+}
+
+function parseMultiProjectDiff(diff: Record<string, unknown>): {
+  summary: string;
+  aggregateStatus: string;
+  projects: MultiProjectDiffItem[];
+} {
+  const summary = typeof diff.summary === 'string' ? diff.summary : '';
+  const aggregateStatus = typeof diff.aggregateStatus === 'string' ? diff.aggregateStatus : '';
+  const rawList = Array.isArray(diff.projects) ? diff.projects : [];
+  const projects: MultiProjectDiffItem[] = rawList
+    .filter((p): p is Record<string, unknown> => isPlainObject(p))
+    .map((p) => {
+      const files = Array.isArray(p.changedFiles)
+        ? p.changedFiles.filter((f): f is string => typeof f === 'string')
+        : [];
+      const count = typeof p.changedFileCount === 'number' ? p.changedFileCount : files.length;
+      return {
+        projectId: typeof p.projectId === 'string' ? p.projectId : '',
+        projectName: typeof p.projectName === 'string' ? p.projectName : undefined,
+        baseBranch: typeof p.baseBranch === 'string' ? p.baseBranch : undefined,
+        branchName: typeof p.branchName === 'string' ? p.branchName : undefined,
+        status: typeof p.status === 'string' ? p.status : 'isolated',
+        changedFiles: files,
+        changedFileCount: count,
+        testSummary: typeof p.testSummary === 'string' ? p.testSummary : undefined,
+        conflictMsg: typeof p.conflictMsg === 'string' ? p.conflictMsg : undefined,
+      };
+    });
+  return { summary, aggregateStatus, projects };
+}
+
 export const InboxPanel: React.FC<{
   items: BotHITLInboxItem[];
   inlineReply?: string;
@@ -70,6 +127,8 @@ export const InboxPanel: React.FC<{
       )}
       {items.map((item) => {
         const diff = item.impactDiff ?? {};
+        const isMultiProjectReview = item.targetAction === 'bot.multi_project_review';
+        const multiDiff = isMultiProjectReview ? parseMultiProjectDiff(diff) : null;
         const work =
           ['bot.decision', 'bot.identity', 'bot.uncertain', 'bot.public_page'].includes(
             item.targetAction ?? '',
@@ -137,7 +196,69 @@ export const InboxPanel: React.FC<{
               </div>
             )}
 
-            {work ? (
+            {isMultiProjectReview && multiDiff ? (
+              <div className={styles.multiProjectList} data-testid="multi-project-review-card">
+                {multiDiff.summary && (
+                  <div className={styles.approvalSummary}>{multiDiff.summary}</div>
+                )}
+                {(multiDiff.aggregateStatus === 'all_applied' ||
+                  multiDiff.aggregateStatus === 'partially_applied') && (
+                  <div>
+                    <Badge tone={multiProjectTone(multiDiff.aggregateStatus)}>
+                      {t(
+                        multiDiff.aggregateStatus === 'all_applied'
+                          ? 'ui.bots.multi-project-all-applied'
+                          : 'ui.bots.multi-project-partial',
+                      )}
+                    </Badge>
+                  </div>
+                )}
+                {multiDiff.projects.map((proj) => {
+                  const statusKey = MULTI_PROJECT_STATUS_KEYS[proj.status];
+                  return (
+                    <div
+                      key={proj.projectId || proj.projectName}
+                      className={styles.multiProjectRepo}
+                    >
+                      <div className={styles.rowBetween}>
+                        <div className={styles.row}>
+                          <strong>{proj.projectName || proj.projectId}</strong>
+                          {proj.baseBranch && (
+                            <span className={styles.muted}>{proj.baseBranch}</span>
+                          )}
+                        </div>
+                        <Badge tone={multiProjectTone(proj.status)}>
+                          {statusKey ? t(statusKey) : proj.status}
+                        </Badge>
+                      </div>
+                      <div className={styles.muted}>
+                        {t('ui.bots.multi-project-files-count', proj.changedFileCount)}
+                      </div>
+                      {proj.changedFiles.length > 0 && (
+                        <ul className={styles.multiProjectFiles}>
+                          {proj.changedFiles.slice(0, 12).map((f) => (
+                            <li key={f}>
+                              <code>{f}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {proj.testSummary && <div className={styles.muted}>{proj.testSummary}</div>}
+                      {proj.branchName && (
+                        <div className={styles.muted}>
+                          {t('ui.bots.multi-project-branch', proj.branchName)}
+                        </div>
+                      )}
+                      {proj.conflictMsg && (
+                        <Notice tone="warning" icon={IconAlertTriangle}>
+                          {proj.conflictMsg}
+                        </Notice>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : work ? (
               plan.length > 0 && (
                 <div>
                   <strong>{t('ui.bots.work-progress', completed, plan.length)}</strong>

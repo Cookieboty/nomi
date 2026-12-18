@@ -195,10 +195,21 @@ type SafeOutputRule struct {
 	AllowWhenTainted bool   `json:"allowWhenTainted,omitempty"`
 }
 
+type ComputerPolicy struct {
+	AllowAx           bool     `json:"allowAx,omitempty"`
+	AllowPointer      bool     `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  bool     `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep int      `json:"maxActionsPerStep,omitempty"`
+}
+
 type CapabilityGrant struct {
 	ScheduledPage       string            `json:"scheduledPage,omitempty"`
 	ProjectID           string            `json:"projectId,omitempty"`
 	AllowedPaths        []string          `json:"allowedPaths,omitempty"`
+	ProjectOps          *bool             `json:"projectOps,omitempty"`
+	Delegation          *bool             `json:"delegation,omitempty"`
+	Computer            *ComputerPolicy   `json:"computer,omitempty"`
 	AllowedTools        []string          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string          `json:"allowedCustomAgents,omitempty"`
 	Connections         []ConnectionGrant `json:"connections,omitempty"`

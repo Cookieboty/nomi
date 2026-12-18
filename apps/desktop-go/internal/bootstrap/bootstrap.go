@@ -72,6 +72,7 @@ type bootstrapApp struct {
 	rootLog    *services.LoggerService
 	router     *contract.Router
 	sh         shell.Shell
+	shRef      atomic.Pointer[shell.Shell]
 	ports      hostPorts
 
 	bundle        *shellhandlers.Bundle

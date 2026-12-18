@@ -311,30 +311,55 @@ export type AssistEvent = {
 
 const activeAssist = new Map<string, AssistEvent>();
 const assistSubscribers = new Set<() => void>();
+const assistWatchers = new Set<(event: AssistEvent) => void>();
 let assistSnapshot: readonly AssistEvent[] = [];
+let offHostAssist: (() => void) | null = null;
 
 function publishAssist(event: AssistEvent): void {
   if (event.action === 'clear' || event.action === 'close') activeAssist.delete(event.id);
   else if (event.action === 'state' && (event.phase === 'done' || event.phase === 'failed')) {
     activeAssist.delete(event.id);
+  } else if (event.action === 'handoff') {
+    activeAssist.set(event.id, { ...event, phase: event.phase ?? 'handoff' });
   } else activeAssist.set(event.id, event);
   assistSnapshot = [...activeAssist.values()];
   for (const listener of assistSubscribers) listener();
 }
 
+function ensureHostAssist(): void {
+  if (offHostAssist || !hasTransport()) return;
+  offHostAssist = api.on('browserWindow.assist', (event) => {
+    publishAssist(event);
+    for (const fn of [...assistWatchers]) fn(event);
+  });
+}
+
+function releaseHostAssistIfIdle(): void {
+  if (assistWatchers.size > 0 || assistSubscribers.size > 0) return;
+  offHostAssist?.();
+  offHostAssist = null;
+  activeAssist.clear();
+  assistSnapshot = [];
+}
+
 export function watchBrowserAssist(listener: (event: AssistEvent) => void) {
   if (!hasTransport()) return;
-  const off = api.on('browserWindow.assist', (event) => {
-    publishAssist(event);
-    listener(event);
-  });
+  assistWatchers.add(listener);
+  ensureHostAssist();
   for (const event of activeAssist.values()) listener(event);
-  return off;
+  return () => {
+    assistWatchers.delete(listener);
+    releaseHostAssistIfIdle();
+  };
 }
 
 export function subscribeBrowserAssist(listener: () => void): () => void {
   assistSubscribers.add(listener);
-  return () => assistSubscribers.delete(listener);
+  ensureHostAssist();
+  return () => {
+    assistSubscribers.delete(listener);
+    releaseHostAssistIfIdle();
+  };
 }
 
 export function getBrowserAssistSnapshot(): readonly AssistEvent[] {

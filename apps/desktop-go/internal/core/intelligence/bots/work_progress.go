@@ -14,19 +14,24 @@ import (
 // sanitized public entry point used to recreate a browser page after a
 // process restart. It must never contain a credential or session token.
 type WorkProgress struct {
-	Plan          []string          `json:"plan,omitempty"`
-	Completed     int               `json:"completed,omitempty"`
-	Receipts      map[string]string `json:"receipts,omitempty"`
-	Reopen        bool              `json:"reopen,omitempty"`
-	VerifyTab     string            `json:"verifyTab,omitempty"`
-	VerifyURL     string            `json:"verifyUrl,omitempty"`
-	VerifyBrowser bool              `json:"verifyBrowser,omitempty"`
-	Operation     string            `json:"operation,omitempty"`
-	Pending       string            `json:"pending,omitempty"`
-	Site          string            `json:"site,omitempty"`
-	Question      string            `json:"question,omitempty"`
-	Feedback      string            `json:"feedback,omitempty"`
-	Answer        string            `json:"answer,omitempty"`
+	Plan              []string              `json:"plan,omitempty"`
+	Completed         int                   `json:"completed,omitempty"`
+	Receipts          map[string]string     `json:"receipts,omitempty"`
+	Reopen            bool                  `json:"reopen,omitempty"`
+	VerifyTab         string                `json:"verifyTab,omitempty"`
+	VerifyURL         string                `json:"verifyUrl,omitempty"`
+	VerifyBrowser     bool                  `json:"verifyBrowser,omitempty"`
+	Operation         string                `json:"operation,omitempty"`
+	Pending           string                `json:"pending,omitempty"`
+	Site              string                `json:"site,omitempty"`
+	Question          string                `json:"question,omitempty"`
+	Feedback          string                `json:"feedback,omitempty"`
+	Answer            string                `json:"answer,omitempty"`
+	LockedProjects    []string              `json:"lockedProjects,omitempty"`
+	ProjectTxs        []ProjectWorktreeTx   `json:"projectTxs,omitempty"`
+	AggregateStatus   string                `json:"aggregateStatus,omitempty"`
+	DelegatedSessions []DelegatedSessionRef `json:"delegatedSessions,omitempty"`
+	ReviewSummary     string                `json:"reviewSummary,omitempty"`
 }
 
 // SafePublicEntryURL keeps only a public HTTP(S) entry point suitable for

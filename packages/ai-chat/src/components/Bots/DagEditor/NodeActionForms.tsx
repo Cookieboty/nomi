@@ -1,6 +1,8 @@
 import { Input, Select, Textarea, t } from '@nomi-ai/ui';
 import React from 'react';
 
+import { useProjects } from '../../../services/projects';
+
 import { isPlainObject, prettyJson, strCfg, type NodeFormSectionProps } from './nodeConfigHelpers';
 import styles from './NodeInspector.module.css';
 import { NodeJsonField } from './NodeJsonAndNumFields';
@@ -13,7 +15,10 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
   setJsonDrafts,
   setJsonErr,
   connectors = [],
+  projects: projectsProp,
 }) => {
+  const storeProjects = useProjects();
+  const projects = projectsProp ?? storeProjects;
   if (node.type === 'llm') {
     return (
       <>
@@ -68,6 +73,49 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
   if (node.type === 'agent') {
     return (
       <>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`node-driver-${node.id}`}>
+            {t('ui.bots.node-driver')}
+          </label>
+          <Select
+            size="sm"
+            id={`node-driver-${node.id}`}
+            aria-label={t('ui.bots.node-driver')}
+            data-testid={`node-agent-driver-${node.id}`}
+            value={strCfg(cfg, 'driver') || 'builtin'}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCfg({ driver: v === 'builtin' ? '' : v });
+            }}
+            options={[
+              { value: 'builtin', label: String(t('ui.bots.driver-builtin')) },
+              { value: 'nomi', label: String(t('ui.bots.driver-nomi')) },
+              { value: 'claude', label: 'Claude Code' },
+              { value: 'codex', label: 'Codex' },
+              { value: 'gemini', label: 'Gemini CLI' },
+            ]}
+          />
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor={`node-project-${node.id}`}>
+            {t('ui.bots.node-project')}
+          </label>
+          <Select
+            size="sm"
+            id={`node-project-${node.id}`}
+            aria-label={t('ui.bots.node-project')}
+            data-testid={`node-agent-project-${node.id}`}
+            value={strCfg(cfg, 'projectId')}
+            onChange={(e) => setCfg({ projectId: e.target.value })}
+            options={[
+              { value: '', label: String(t('ui.bots.node-project-inherit')) },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: p.primary ? `${p.name} (${p.primary})` : p.name,
+              })),
+            ]}
+          />
+        </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor={`node-agentid-${node.id}`}>
             {t('ui.bots.node-agent-id')}

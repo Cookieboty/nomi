@@ -74,10 +74,21 @@ export const BotConnectionGrant = z.object({
   resources: z.array(z.string()),
 });
 
+export const BotComputerPolicy = z.object({
+  allowAx: z.boolean().optional(),
+  allowPointer: z.boolean().optional(),
+  allowedApps: z.array(z.string()).optional(),
+  requireIsolation: z.boolean().optional(),
+  maxActionsPerStep: z.number().int().positive().optional(),
+});
+
 export const BotCapabilityGrant = z.object({
   projectId: z.string().optional(),
   allowedPaths: z.array(z.string()).optional(),
   scheduledPage: z.string().max(2000).optional(),
+  projectOps: z.boolean().optional(),
+  delegation: z.boolean().optional(),
+  computer: BotComputerPolicy.optional(),
   allowedTools: z.array(z.string()).optional(),
   allowedCustomAgents: z.array(z.string()).optional(),
   connections: z.array(BotConnectionGrant).optional(),

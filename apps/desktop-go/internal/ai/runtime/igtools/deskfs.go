@@ -192,6 +192,11 @@ type guarded struct {
 }
 
 func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bool, ws desktop.Workspace) (guarded, error) {
+	prep, perr := k.prepareWritePath(ctx, p, need, &ws)
+	if perr != nil {
+		return guarded{}, perr
+	}
+	p = prep
 	var g desktop.GuardResult
 	in := false
 	if !ws.Empty() {
@@ -210,7 +215,7 @@ func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bo
 
 // assertTaskPath：后台任务：全局授权之外，路径还必须在任务授权的文件夹里（#231）
 func (k *deskKit) assertTaskPath(ctx context.Context, real string) error {
-	if !k.d.Broker.WithinTaskPaths(ctx, real) {
+	if !k.d.Broker.WithinTaskPaths(ctx, real) && !withinActiveWorktrees(ctx, real) {
 		return toolErr("outside_scope", "「"+filepath.Base(real)+"」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）")
 	}
 	return nil
@@ -429,7 +434,7 @@ func (k *deskKit) project(ec tools.ExecContext) any {
 }
 
 func (k *deskKit) workspace(ctx context.Context, ec tools.ExecContext) desktop.Workspace {
-	return k.d.Broker.WorkspaceOfContext(ctx, k.project(ec))
+	return k.workspaceWithProvenance(ctx, k.project(ec))
 }
 
 func num0(o *u.Obj, key string) int    { f, _ := o.Get(key).(float64); return int(f) }

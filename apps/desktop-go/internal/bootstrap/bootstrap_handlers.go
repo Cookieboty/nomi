@@ -217,7 +217,7 @@ func (a *bootstrapApp) initHandlers() {
 	// 委派 / 任务直接改同一仓库：按文件、按优先级裁决；启动时清理没人认领的委派 worktree
 	wireDelegateClaims(harnessOrch)
 	go func() {
-		sweepDelegateWorktrees(harnessOrch, a.b8.Tasks)
+		sweepDelegateWorktrees(harnessOrch, a.b8.Tasks, a.b8.Bots)
 		closeStaleDelegatedTabs(harnessOrch)
 	}()
 	// 命令自动审核：交给 Nomi 的辅助模型（摘要角色，没设时跟主模型）判风险。没配模型、或这个模型在云端

@@ -549,7 +549,7 @@
   border-radius: var(--cd-radius-full);
   background: var(--cd-color-accent-soft);
   color: var(--cd-color-accent-strong);
-  font-size: var(--cd-font-size-2xs);
+  font-size: var(--cd-font-size-xs);
   animation: browserActivityPulse 1.2s ease-in-out infinite;
 }
 
@@ -937,4 +937,27 @@
   .splitLayout {
     grid-template-columns: 1fr;
   }
+}
+
+.multiProjectList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-2);
+}
+
+.multiProjectRepo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cd-space-1);
+  padding: var(--cd-space-2) var(--cd-space-3);
+  border-radius: var(--cd-radius-md);
+  border: 1px solid var(--cd-panel-border);
+  background: var(--cd-panel-surface);
+}
+
+.multiProjectFiles {
+  margin: 0;
+  padding-inline-start: var(--cd-space-4);
+  font-size: var(--cd-font-size-xs);
+  color: var(--cd-color-text-muted);
 }

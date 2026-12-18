@@ -227,8 +227,11 @@ func TestDelegateToNomiAnnounceNotFollowable(t *testing.T) {
 		!strings.Contains(util.Str(p.Get("summary")), "素材库") || p.Has("isolationNote") || p.Get("conversationId") != "c" {
 		t.Fatal(util.Stringify(p))
 	}
-	if errCode(call("delegate_followup", "taskId", id, "message", "x")) != "not_followable" {
-		t.Fatal("not_followable")
+	if fu := call("delegate_followup", "taskId", id, "message", "x"); fu.Get("ok") != true || util.Str(dataOf(fu).Get("status")) != "running" {
+		t.Fatalf("expected follow_up to resume settled nomi task, got %s", util.Stringify(fu))
+	}
+	if errCode(call("delegate_followup", "taskId", id, "message", "y")) != "busy" {
+		t.Fatal("expected busy while follow_up is queued/running")
 	}
 	if dataOf(call("delegate_status", "taskId", id)).Get("cli") != "nomi" {
 		t.Fatal("status cli")

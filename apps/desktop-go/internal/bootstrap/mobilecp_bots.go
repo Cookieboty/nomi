@@ -266,6 +266,51 @@ func toBotRunSummaryView(svc *bots.Service, run bots.BotRun, withDetail bool) mo
 	}
 }
 
+func sanitizeMobileImpactDiff(targetAction string, diff map[string]any) map[string]any {
+	if targetAction != "bot.multi_project_review" || len(diff) == 0 {
+		return diff
+	}
+	out := map[string]any{}
+	if s, ok := diff["summary"].(string); ok {
+		out["summary"] = truncateRunes(s, 800)
+	}
+	if agg, ok := diff["aggregateStatus"].(string); ok {
+		out["aggregateStatus"] = agg
+	}
+	if rawProjs, ok := diff["projects"].([]any); ok {
+		projs := make([]map[string]any, 0, len(rawProjs))
+		for _, item := range rawProjs {
+			pm, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			files, _ := pm["changedFiles"].([]any)
+			limit := len(files)
+			if limit > 20 {
+				limit = 20
+			}
+			entry := map[string]any{
+				"projectId":        pm["projectId"],
+				"projectName":      pm["projectName"],
+				"baseBranch":       pm["baseBranch"],
+				"branchName":       pm["branchName"],
+				"status":           pm["status"],
+				"changedFileCount": len(files),
+				"changedFiles":     files[:limit],
+			}
+			if ts, ok := pm["testSummary"].(string); ok && ts != "" {
+				entry["testSummary"] = truncateRunes(ts, 400)
+			}
+			if cm, ok := pm["conflictMsg"].(string); ok && cm != "" {
+				entry["conflictMsg"] = truncateRunes(cm, 400)
+			}
+			projs = append(projs, entry)
+		}
+		out["projects"] = projs
+	}
+	return out
+}
+
 func toBotInboxItemView(item bots.HITLInboxItem, botName string) mobilecp.BotInboxItemView {
 	allowed := append([]string{}, item.AllowedActions...)
 	if len(allowed) == 0 {
@@ -284,7 +329,7 @@ func toBotInboxItemView(item bots.HITLInboxItem, botName string) mobilecp.BotInb
 		CausationID:    item.Provenance.CausationID,
 		Summary:        truncateRunes(item.Provenance.Summary, 1000),
 		Tainted:        item.Provenance.Tainted,
-		ImpactDiff:     item.ImpactDiff,
+		ImpactDiff:     sanitizeMobileImpactDiff(item.TargetAction, item.ImpactDiff),
 		AllowedActions: allowed,
 		CreatedAt:      item.CreatedAt,
 	}

@@ -53,7 +53,7 @@ type claudeLiveSession struct {
 	turn           *claudeTurnWaiter
 	cwd            string
 	permissionMode string
-	// launchMode：实际传给 CLI 进程的权限档（如委派任务或学到不可用时降成 acceptEdits）。
+	// launchMode：实际传给 CLI 进程的权限档。普通会话会原样保留用户选择的档位。
 	launchMode string
 	// capKey：这个进程实际连的端点 + 模型（学 auto 能力用，见 cli.AutoModeTable）。
 	capKey           string
@@ -425,15 +425,12 @@ func (o *Orchestrator) hasManagedTask(tab *util.Obj) bool {
 }
 
 // claudeLaunchModeLocked（须持 o.mu，或传入不会并发改动的 tab 快照）：Claude 实际要下发的权限档。
-func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, capKey string) string {
+func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, _ string) string {
 	mode := str(tab, "permissionMode")
 	eff := mode
-	if mode == "auto" {
-		if o.isManagedDelegatedTab(tab) {
-			eff = "acceptEdits"
-		} else if o.autoMode != nil && o.autoMode.Unsupported(capKey) != "" {
-			eff = "acceptEdits"
-		}
+	if mode == "auto" && o.isManagedDelegatedTab(tab) {
+		// 后台委派没有用户可以处理确认卡，继续沿用委派的受控档位。
+		eff = "acceptEdits"
 	}
 	if eff != mode {
 		tab.Set("permissionModeCli", eff)
@@ -442,7 +439,6 @@ func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, capKey string) string {
 	}
 	return eff
 }
-
 func normalizeAutoModeEndpoint(ep string) string {
 	t := strings.ToLower(strings.TrimSpace(ep))
 	if strings.HasPrefix(t, "http://127.0.0.1:") ||
@@ -482,16 +478,11 @@ func (o *Orchestrator) noteAutoModeBlockedLocked(tabID string, live *claudeLiveS
 			"type", "notice", "tag", "auto_mode_unavailable", "text", i18n.T("electron.common.auto-mode-unavailable-here"),
 		)
 	}
-	if live != nil && live.launchMode == "auto" {
-		if tab := o.tabLocked(tabID); tab != nil && str(tab, "permissionMode") == "auto" {
-			tab.Set("permissionModeCli", "acceptEdits")
-		}
-		live.launchMode = "acceptEdits"
-		if ev.Get("type") == "error" {
-			live.recycleAfterTurn = true
-		} else if live.child != nil && live.child.Stdin() != nil && live.child.Stdin().Writable() {
-			ctrl = util.NewObj("subtype", "set_permission_mode", "mode", cli.ClaudeModeName("acceptEdits"))
-		}
+	if live != nil && live.launchMode == "auto" && ev.Get("type") == "error" {
+		// 记录本次会话无法完成自动检查，并回收这次失败的进程。
+		// 不能把用户选择的 auto 静默改成 acceptEdits。下一次启动仍按 auto 下发，
+		// 让用户可以继续使用与界面一致的权限档位。
+		live.recycleAfterTurn = true
 	}
 	return notice, ctrl
 }

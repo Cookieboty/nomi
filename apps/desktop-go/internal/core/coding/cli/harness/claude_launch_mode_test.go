@@ -29,21 +29,15 @@ func TestClaudeAutoSentAsIsForAnyModel(t *testing.T) {
 	}
 }
 
-// 学到这个「端点 + 模型」上 auto 跑不通之后，才降 acceptEdits（不是 bypass），并留痕。
-func TestClaudeAutoFallsBackAfterLearned(t *testing.T) {
+// 即使某个「端点 + 模型」之前记录过自动检查失败，普通会话仍必须原样下发 auto。
+func TestClaudeAutoRemainsAutoAfterLearned(t *testing.T) {
 	root := t.TempDir()
 	o := &Orchestrator{autoMode: cli.NewAutoModeTable(root, nil)}
 	key := cli.AutoModeKey("https://relay.example/v1", "amux/deepseek-v4.1-flash")
 	o.autoMode.NoteUnsupported(key, "auto_mode_no_check_in_session")
 
 	tab := util.NewObj("backend", "claude", "permissionMode", "auto")
-	if got := o.claudeLaunchMode(tab, key); got != "acceptEdits" {
-		t.Fatalf("学到之后应降 acceptEdits，实际 %q", got)
-	}
-	if got := util.Str(tab.Get("permissionModeCli")); got != "acceptEdits" {
-		t.Fatalf("应记 permissionModeCli=acceptEdits，实际 %q", got)
-	}
-	// 换个端点或换个模型 → 重新按 auto 试，不因为别处失败就牵连
+	if got := o.claudeLaunchMode(tab, key); got != "auto" { 		t.Fatalf("学到之后普通会话仍应下发 auto，实际 %q", got) 	} 	if tab.Get("permissionModeCli") != nil { 		t.Fatalf("普通 auto 会话不应写入 permissionModeCli，实际 %v", tab.Get("permissionModeCli")) 	} 	// 换个端点或换个模型 → 重新按 auto 试，不因为别处失败就牵连
 	for _, k := range []string{
 		cli.AutoModeKey("https://other.example/v1", "amux/deepseek-v4.1-flash"),
 		cli.AutoModeKey("https://relay.example/v1", "amux/gpt-6.1-terra"),
@@ -173,7 +167,7 @@ func TestDelegatedCreateTabAndRebindAllowInternalBypassAndReuseChecksLaunchMode(
 		t.Fatalf("RebindDelegation did not apply bypass: got %q", got)
 	}
 
-	// reusableClaude 在 AutoModeTable 学到不支持后拒绝复用 launchMode=auto 的旧进程
+	// reusableClaude 不应因 AutoModeTable 的历史记录拒绝复用 auto 进程
 	autoTab := o.CreateTab(util.NewObj("backend", "claude", "cwd", root, "permissionMode", "auto", "activate", false))
 	aid := str(autoTab, "id")
 	key := cli.AutoModeKey("", "")
@@ -195,17 +189,11 @@ func TestDelegatedCreateTabAndRebindAllowInternalBypassAndReuseChecksLaunchMode(
 	}
 	o.mu.Lock()
 	o.noteAutoModeBlockedLocked(aid, liveAuto, util.NewObj("type", "error", "code", "auto_mode_no_check_in_session"))
-	if !liveAuto.recycleAfterTurn || liveAuto.launchMode != "acceptEdits" {
-		o.mu.Unlock()
-		t.Fatalf("expected live session to mark recycleAfterTurn and switch launchMode, got %+v", liveAuto)
-	}
-	// 模拟刚写入 AutoModeTable 后尚未清零前的重判：假使 launchMode 仍为 auto，也绝不复用
-	liveAuto.launchMode = "auto"
-	gotReuseAfter := o.reusableClaudeLocked(autoTab, officialLaunch)
+	if !liveAuto.recycleAfterTurn || liveAuto.launchMode != "auto" { 		o.mu.Unlock() 		t.Fatalf("expected live session to mark recycleAfterTurn while keeping auto, got %+v", liveAuto) 	} 	// AutoModeTable 只记录诊断结果，不能改变普通会话的实际权限档位或复用判断。 	gotReuseAfter := o.reusableClaudeLocked(autoTab, officialLaunch)
 	// Cleanup fake session before Dispose calls teardownClaudeLive on driver=nil
 	o.live.delClaude(aid)
 	o.mu.Unlock()
 	if gotReuseAfter != nil {
-		t.Fatal("after AutoModeTable learned unsupported, reusableClaude must not reuse launchMode=auto process")
+		t.Fatal("after AutoModeTable learned unsupported, reusableClaude should still reuse launchMode=auto process")
 	}
 }

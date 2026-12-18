@@ -367,6 +367,34 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
 
           <SettingsGroup title={t('ui.bots.grant-title')}>
             <div className={styles.modalStack}>
+              <div className={styles.triggerRowHead}>
+                <span>{t('ui.bots.grant-project-ops')}</span>
+                <Switch
+                  aria-label={t('ui.bots.grant-project-ops')}
+                  data-testid="bot-grant-project-ops"
+                  checked={draftBot.capabilities.projectOps !== false}
+                  onChange={(checked) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      capabilities: { ...prev.capabilities, projectOps: checked },
+                    }))
+                  }
+                />
+              </div>
+              <div className={styles.triggerRowHead}>
+                <span>{t('ui.bots.grant-delegation')}</span>
+                <Switch
+                  aria-label={t('ui.bots.grant-delegation')}
+                  data-testid="bot-grant-delegation"
+                  checked={draftBot.capabilities.delegation !== false}
+                  onChange={(checked) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      capabilities: { ...prev.capabilities, delegation: checked },
+                    }))
+                  }
+                />
+              </div>
               {personalTools.map(([label, names]) => (
                 <div className={styles.triggerRowHead} key={label}>
                   <span>{t(label)}</span>

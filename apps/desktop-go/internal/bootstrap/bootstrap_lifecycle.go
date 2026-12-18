@@ -308,6 +308,8 @@ func (a *bootstrapApp) runLifecycle() error {
 		},
 		Middleware: viewsMW,
 	})
+	sh := a.sh
+	a.shRef.Store(&sh)
 	if web != nil {
 		web.serve(viewsMW(http.FileServer(http.FS(assets))))
 	}

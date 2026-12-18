@@ -82,5 +82,7 @@ func (s *Service) ReportFollowUp(taskID, tabID string, ok bool, text string, err
 		s.persistTasks()
 	}
 	s.mu.Unlock()
-	s.d.Events.Publish("delegate.completed", res)
+	if s.d.Events != nil {
+		s.d.Events.Publish("delegate.completed", res)
+	}
 }

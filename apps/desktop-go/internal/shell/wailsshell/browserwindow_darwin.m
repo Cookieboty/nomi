@@ -193,8 +193,16 @@ double nomiBrowserContentHeight(void *nsWindow) {
 }
 
 void nomiBrowserEvaluate(void *handle, const char *script, uintptr_t key) {
+    if (handle == NULL || script == NULL) {
+        nomiBrowserResult(key, "");
+        return;
+    }
     WKWebView *view = (WKWebView *)handle;
     NSString *code = [NSString stringWithUTF8String:script];
+    if (code == nil) {
+        nomiBrowserResult(key, "");
+        return;
+    }
     [view evaluateJavaScript:code completionHandler:^(id value, NSError *error) {
         NSString *result = !error && [value isKindOfClass:[NSString class]] ? value : @"";
         nomiBrowserResult(key, (char *)[result UTF8String]);
