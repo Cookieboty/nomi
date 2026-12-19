@@ -127,6 +127,13 @@ ACP 助手的权限能力由清单推出（`shared.AcpPermissions`），不在 G
 自己的启动参数或会话模式（ACP 的 `session/set_mode`）。需要确认的工具调用进编排器的权限队列（`permissionqueue.go`），
 视图里回答；回答可以是多选项（允许一次 / 本会话 / 拒绝）。
 
+### 后台委派的自动档
+
+- `delegate_to_cli` 创建的后台 CLI 任务统一以 Nomi 的 `auto` 为源档位，不读取 Nomi 当前标签的手动档位，也不因为任务没有前台用户而改成 `acceptEdits` 或 `bypass`。
+- 委派入口调用 `EffectiveMode(cli, "auto")`，把源档位映射成目标 CLI 的有效档位。Claude 保持 `auto` 并下发 `--permission-mode auto`，Codex 使用 `workspace-write`、`on-request` 与 `auto_review`，ACP 和其他 CLI 使用各自清单声明的原生自动模式。没有独立 `auto` 的 CLI 只能使用清单声明的降级档位，例如 Gemini / dsh 的 `acceptEdits` 和 MiniMax 的 `plan`。
+- 任务获准后，普通工具调用不应等待用户逐项审批。系统沙箱、工作区守卫、凭据隔离以及破坏性或对外动作的宿主保护继续生效，必要时可以暂停任务请求处理。自动档位的语义不等于 `bypass`。
+- CLI 原生自动档不可用时，编排器必须使用清单声明的有效映射或明确失败，不能静默改成手动确认档位。
+
 结构化提问不进权限队列，走 `internal/core/chat/askuser` 的问题卡（对话输入栏上方，10 分钟超时）：Claude Code 的
 `AskUserQuestion`、Codex app-server 的 `item/tool/requestUserInput`、Codex 的表单式 `mcpServer/elicitation/request`，
 以及 ACP 的 `elicitation/create`（握手时广告 `elicitation.form`）。回答、跳过、取消、超时按各协议的结果写回。

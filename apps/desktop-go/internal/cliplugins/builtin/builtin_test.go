@@ -105,9 +105,9 @@ func TestHomeEnvMatchesPlugin(t *testing.T) {
 // 「自动」在各 CLI 上都必须是「由 CLI 自己判断哪些动作要确认」，不能退化成完全放开。
 func TestAutoModeIsCliJudgement(t *testing.T) {
 	auto := func(id string) string { return Impl(id).Permissions.ModeID("auto") }
-	// Claude / Grok：原生 auto；第三方或较老版本由 runtime 自动降级到 acceptEdits。
+	// Claude / Grok：原生 auto。Grok 的 ACP 自动语义由 session 元数据承载。
 	if got := auto("claude"); got != "auto" {
-		t.Errorf("claude auto → %q, want auto（官方直连用分类器；第三方端点由 orchestrator 降到 acceptEdits）", got)
+		t.Errorf("claude auto → %q, want auto", got)
 	}
 	if got := auto("grok"); got != "auto" {
 		t.Errorf("grok auto → %q, want auto", got)

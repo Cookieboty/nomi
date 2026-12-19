@@ -396,6 +396,42 @@ func TestAcpPlanModeNeverDegradesAndNon32602Fails(t *testing.T) {
 	})
 }
 
+func TestAcpAutoNeverFallsBackToDefault(t *testing.T) {
+	o := &Orchestrator{d: Deps{Logger: nopLogger{}}}
+	modes := util.NewObj(
+		"currentModeId", "plan",
+		"availableModes", []any{
+			util.NewObj("id", "plan"),
+			util.NewObj("id", "default"),
+		},
+	)
+	d, pipe := newTestAcpDriver(t, modes, func(id any, modeID string, p *fakeAcpPipe) {
+		if modeID == "yolo" {
+			p.send(util.NewObj(
+				"jsonrpc", "2.0", "id", id,
+				"error", util.NewObj("code", float64(-32602), "message", "unknown mode id: yolo"),
+			))
+			return
+		}
+		p.send(util.NewObj("jsonrpc", "2.0", "id", id, "result", util.NewObj()))
+	})
+	live := &acpLiveSession{
+		backend:            "kimi",
+		driver:             d,
+		unsupportedModeIDs: map[string]bool{},
+	}
+	_, gotErr := o.applyAcpSessionMode(live, "auto", "plan", nil).Wait()
+	pipe.mu.Lock()
+	sent := append([]string(nil), pipe.setModes...)
+	pipe.mu.Unlock()
+	if gotErr == nil {
+		t.Fatal("auto mode must return an error when its native mode is unavailable")
+	}
+	if !reflect.DeepEqual(sent, []string{"yolo"}) {
+		t.Fatalf("auto mode must not fall back to default, set_mode sent=%v", sent)
+	}
+}
+
 func TestAcpAvailableModesFallbackAndGeminiUntrusted(t *testing.T) {
 	t.Run("AvailableModes skips unsupported want and sends default directly", func(t *testing.T) {
 		o := &Orchestrator{d: Deps{Logger: nopLogger{}}}

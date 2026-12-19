@@ -427,17 +427,10 @@ func (o *Orchestrator) hasManagedTask(tab *util.Obj) bool {
 // claudeLaunchModeLocked（须持 o.mu，或传入不会并发改动的 tab 快照）：Claude 实际要下发的权限档。
 func (o *Orchestrator) claudeLaunchMode(tab *util.Obj, _ string) string {
 	mode := str(tab, "permissionMode")
-	eff := mode
-	if mode == "auto" && o.isManagedDelegatedTab(tab) {
-		// 后台委派没有用户可以处理确认卡，继续沿用委派的受控档位。
-		eff = "acceptEdits"
-	}
-	if eff != mode {
-		tab.Set("permissionModeCli", eff)
-	} else {
-		tab.Delete("permissionModeCli")
-	}
-	return eff
+	// 后台委派也必须把 Nomi 的 auto 原样交给 Claude。是否需要确认由 Claude
+	// 的 auto 语义与宿主保护共同决定，不能因为标签在后台就改成 acceptEdits。
+	tab.Delete("permissionModeCli")
+	return mode
 }
 func normalizeAutoModeEndpoint(ep string) string {
 	t := strings.ToLower(strings.TrimSpace(ep))

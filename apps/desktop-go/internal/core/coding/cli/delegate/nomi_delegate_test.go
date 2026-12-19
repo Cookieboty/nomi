@@ -117,19 +117,20 @@ func TestChildPermissionMode(t *testing.T) {
 	for _, tc := range []struct {
 		cli, nomi, tabDefault, want string
 	}{
-		{"claude", "auto", "plan", "bypass"},
-		{"claude", "manual", "plan", "bypass"},
-		{"claude", "acceptEdits", "manual", "bypass"},
-		{"claude", "plan", "manual", "bypass"},
-		{"codex", "manual", "plan", "bypass"},
-		{"grok", "manual", "plan", "bypass"},
-		{"grok", "acceptEdits", "manual", "bypass"},
-		{"gemini", "manual", "plan", "bypass"},
-		{"dsh", "manual", "plan", "bypass"},
-		{"kimi", "manual", "plan", "bypass"},
-		// minimax 没有全自动档（只有 plan / default），无论 Nomi 是什么模式都只能取它能给的最高档
-		{"minimax", "auto", "plan", "manual"},
-		{"minimax", "manual", "plan", "manual"},
+		{"claude", "auto", "plan", "auto"},
+		{"claude", "manual", "plan", "auto"},
+		{"claude", "acceptEdits", "manual", "auto"},
+		{"claude", "plan", "manual", "auto"},
+		{"codex", "manual", "plan", "auto"},
+		{"grok", "manual", "plan", "auto"},
+		{"grok", "acceptEdits", "manual", "auto"},
+		{"gemini", "manual", "plan", "acceptEdits"},
+		{"dsh", "manual", "plan", "acceptEdits"},
+		{"kimi", "manual", "plan", "auto"},
+		{"antigravity", "manual", "plan", "auto"},
+		{"cursor", "manual", "plan", "auto"},
+		{"minimax", "auto", "plan", "plan"},
+		{"minimax", "manual", "plan", "plan"},
 	} {
 		if got := ChildPermissionModeFor(tc.cli, tc.nomi, tc.tabDefault); got != tc.want {
 			t.Errorf("ChildPermissionModeFor(%q, %q, %q) = %q, want %q", tc.cli, tc.nomi, tc.tabDefault, got, tc.want)
@@ -140,7 +141,7 @@ func TestChildPermissionMode(t *testing.T) {
 	}
 }
 
-func TestDelegateToCliAutoModePassesBypass(t *testing.T) {
+func TestDelegateToCliAutoModePassesEffectiveAuto(t *testing.T) {
 	e := newTaskEnv(t, util.NewObj("mode", "auto", "autoApprove", false, "tabDefault", "acceptEdits"), nil)
 	r := e.call(nil, "delegate_to_cli", delegateRaw("background", false, "cli", "claude"), tools.ExecContext{})
 	if r.Get("ok") != true {
@@ -155,24 +156,24 @@ func TestDelegateToCliAutoModePassesBypass(t *testing.T) {
 		t.Fatalf("unexpected harness log: %v", hl)
 	}
 	opts, ok := created[1].(*util.Obj)
-	if !ok || opts.Get("permissionMode") != "bypass" {
-		t.Fatalf("child permission mode = %v, want bypass（委派是后台无人值守，不能停下来问）; opts=%s", opts.Get("permissionMode"), util.Stringify(opts))
+	if !ok || opts.Get("permissionMode") != "auto" {
+		t.Fatalf("child permission mode = %v, want auto; opts=%s", opts.Get("permissionMode"), util.Stringify(opts))
 	}
 }
 
-func TestDelegateToCliAlwaysAutoRegardlessOfNomiMode(t *testing.T) {
+func TestDelegateToCliAlwaysUsesEffectiveAutoRegardlessOfNomiMode(t *testing.T) {
 	for _, nomiMode := range []string{"manual", "acceptEdits", "auto"} {
 		for _, autoApprove := range []bool{false, true} {
 			for _, tc := range []struct {
 				cli, want string
 			}{
-				{"grok", "bypass"},
-				{"claude", "bypass"},
-				{"codex", "bypass"},
-				{"gemini", "bypass"},
-				{"dsh", "bypass"},
-				{"kimi", "bypass"},
-				{"minimax", "manual"},
+				{"grok", "auto"},
+				{"claude", "auto"},
+				{"codex", "auto"},
+				{"gemini", "acceptEdits"},
+				{"dsh", "acceptEdits"},
+				{"kimi", "auto"},
+				{"minimax", "plan"},
 			} {
 				e := newTaskEnv(t, util.NewObj("mode", nomiMode, "autoApprove", autoApprove, "tabDefault", "plan"), nil)
 				e.h.sc.Set("installed", []any{tc.cli})
@@ -286,10 +287,10 @@ func TestDelegateConfirmationCarriesEffectiveModeAndHostProtections(t *testing.T
 		sandbox    string
 		background bool
 	}{
-		{"claude sync sandbox on", "claude", "bypass", "on", false},
-		{"minimax sync sandbox off", "minimax", "manual", "off", false},
-		{"claude bg sandbox unsupported", "claude", "bypass", "unsupported", true},
-		{"minimax bg sandbox on", "minimax", "manual", "on", true},
+		{"claude sync sandbox on", "claude", "auto", "on", false},
+		{"minimax sync sandbox off", "minimax", "plan", "off", false},
+		{"claude bg sandbox unsupported", "claude", "auto", "unsupported", true},
+		{"minimax bg sandbox on", "minimax", "plan", "on", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

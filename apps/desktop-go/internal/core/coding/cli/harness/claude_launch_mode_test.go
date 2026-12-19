@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -37,7 +38,13 @@ func TestClaudeAutoRemainsAutoAfterLearned(t *testing.T) {
 	o.autoMode.NoteUnsupported(key, "auto_mode_no_check_in_session")
 
 	tab := util.NewObj("backend", "claude", "permissionMode", "auto")
-	if got := o.claudeLaunchMode(tab, key); got != "auto" { 		t.Fatalf("学到之后普通会话仍应下发 auto，实际 %q", got) 	} 	if tab.Get("permissionModeCli") != nil { 		t.Fatalf("普通 auto 会话不应写入 permissionModeCli，实际 %v", tab.Get("permissionModeCli")) 	} 	// 换个端点或换个模型 → 重新按 auto 试，不因为别处失败就牵连
+	if got := o.claudeLaunchMode(tab, key); got != "auto" {
+		t.Fatalf("学到之后普通会话仍应下发 auto，实际 %q", got)
+	}
+	if tab.Get("permissionModeCli") != nil {
+		t.Fatalf("普通 auto 会话不应写入 permissionModeCli，实际 %v", tab.Get("permissionModeCli"))
+	}
+	// 换个端点或换个模型 → 重新按 auto 试，不因为别处失败就牵连
 	for _, k := range []string{
 		cli.AutoModeKey("https://other.example/v1", "amux/deepseek-v4.1-flash"),
 		cli.AutoModeKey("https://relay.example/v1", "amux/gpt-6.1-terra"),
@@ -80,23 +87,23 @@ func TestAutoModeKey(t *testing.T) {
 	}
 }
 
-func TestManagedDelegatedClaudeFallsBackFromAuto(t *testing.T) {
+func TestManagedDelegatedClaudeKeepsAuto(t *testing.T) {
 	o := &Orchestrator{autoMode: cli.NewAutoModeTable(t.TempDir(), nil)}
 	key := cli.AutoModeKey("", "claude-opus-4-6")
 
 	delegated := util.NewObj("backend", "claude", "permissionMode", "auto",
 		"delegation", util.NewObj("by", "nomi", "taskId", "t1"))
-	if got := o.claudeLaunchMode(delegated, key); got != "acceptEdits" {
-		t.Fatalf("managed delegated task must launch Claude in acceptEdits, got %q", got)
+	if got := o.claudeLaunchMode(delegated, key); got != "auto" {
+		t.Fatalf("managed delegated task must launch Claude in auto, got %q", got)
 	}
-	if got := util.Str(delegated.Get("permissionModeCli")); got != "acceptEdits" {
-		t.Fatalf("expected permissionModeCli=acceptEdits, got %q", got)
+	if delegated.Get("permissionModeCli") != nil {
+		t.Fatalf("managed delegated auto must not write permissionModeCli, got %v", delegated.Get("permissionModeCli"))
 	}
 
-	// 用户接管后不再是托管任务，恢复按交互标签（auto）下发
+	// 用户接管后仍按交互标签（auto）下发，且不残留原生档位覆盖。
 	delegated.Get("delegation").(*util.Obj).Set("takenOver", true)
 	if got := o.claudeLaunchMode(delegated, key); got != "auto" {
-		t.Fatalf("takenOver tab should restore auto launch mode, got %q", got)
+		t.Fatalf("takenOver tab should keep auto launch mode, got %q", got)
 	}
 	if delegated.Get("permissionModeCli") != nil {
 		t.Fatalf("takenOver tab should clear permissionModeCli, got %v", delegated.Get("permissionModeCli"))
@@ -189,11 +196,54 @@ func TestDelegatedCreateTabAndRebindAllowInternalBypassAndReuseChecksLaunchMode(
 	}
 	o.mu.Lock()
 	o.noteAutoModeBlockedLocked(aid, liveAuto, util.NewObj("type", "error", "code", "auto_mode_no_check_in_session"))
-	if !liveAuto.recycleAfterTurn || liveAuto.launchMode != "auto" { 		o.mu.Unlock() 		t.Fatalf("expected live session to mark recycleAfterTurn while keeping auto, got %+v", liveAuto) 	} 	// AutoModeTable 只记录诊断结果，不能改变普通会话的实际权限档位或复用判断。 	gotReuseAfter := o.reusableClaudeLocked(autoTab, officialLaunch)
+	if !liveAuto.recycleAfterTurn || liveAuto.launchMode != "auto" {
+		o.mu.Unlock()
+		t.Fatalf("expected live session to mark recycleAfterTurn while keeping auto, got %+v", liveAuto)
+	}
+	// AutoModeTable 只记录诊断结果，不能改变普通会话的实际权限档位或复用判断。
+	gotReuseAfter := o.reusableClaudeLocked(autoTab, officialLaunch)
 	// Cleanup fake session before Dispose calls teardownClaudeLive on driver=nil
 	o.live.delClaude(aid)
 	o.mu.Unlock()
-	if gotReuseAfter != nil {
+	if gotReuseAfter == nil {
 		t.Fatal("after AutoModeTable learned unsupported, reusableClaude should still reuse launchMode=auto process")
+	}
+}
+
+func TestSetTabBackendRecomputesAutoForEachCli(t *testing.T) {
+	root := t.TempDir()
+	work := filepath.Join(root, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	idle := 0.0
+	o := New(Deps{
+		Root: root, Home: root, DefaultCwd: work, Logger: nopLogger{}, Ports: nopPorts{}, IdleReclaimMs: &idle,
+	})
+	defer o.Dispose()
+
+	tab := o.CreateTab(util.NewObj("backend", "claude", "permissionMode", "auto", "activate", false))
+	id := str(tab, "id")
+	if got := str(tab, "permissionMode"); got != "auto" {
+		t.Fatalf("Claude auto = %q, want auto", got)
+	}
+
+	o.SetTabBackend(id, "gemini")
+	if got := str(o.tab(id), "permissionMode"); got != "acceptEdits" {
+		t.Fatalf("Gemini auto should use acceptEdits as its effective Nomi mode, got %q", got)
+	}
+
+	res := o.SetTabPermissionMode(id, "auto", PermOpts{})
+	if got := str(res, "permissionMode"); got != "acceptEdits" || !truthy(res.Get("degraded")) {
+		t.Fatalf("Gemini auto = %q degraded=%v, want acceptEdits and degraded", got, res.Get("degraded"))
+	}
+
+	o.SetTabBackend(id, "kimi")
+	if got := str(o.tab(id), "permissionMode"); got != "plan" {
+		t.Fatalf("Kimi should degrade Gemini acceptEdits to plan, got %q", got)
+	}
+	res = o.SetTabPermissionMode(id, "auto", PermOpts{})
+	if got := str(res, "permissionMode"); got != "auto" || truthy(res.Get("degraded")) {
+		t.Fatalf("Kimi auto = %q degraded=%v, want native auto without degradation", got, res.Get("degraded"))
 	}
 }

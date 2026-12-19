@@ -38,7 +38,7 @@ func DegradeMode(supported []string, mode string) (string, bool) {
 
 // ClaudeMode：Nomi 档位 → Claude --permission-mode 名（与 packages/cli-catalog 的 CLAUDE_MODE 一致）。
 // auto = 由 Claude 自己判断哪些动作要确认（Nomi「自动」档的语义）；
-// 但判断跑在服务端，第三方网关下不可达 —— orchestrator 会按端点降级到 acceptEdits。
+// 判断跑在服务端。第三方网关如果不能提供对应能力，运行时应明确报错，不能静默改成另一个档位。
 var ClaudeMode = map[string]string{"plan": "plan", "manual": "default", "acceptEdits": "acceptEdits", "auto": "auto", "bypass": "bypassPermissions"}
 
 var sepRun = regexp.MustCompile(`[_` + util.JSWhitespace[1:len(util.JSWhitespace)-1] + `]+`)
