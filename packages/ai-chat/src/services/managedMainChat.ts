@@ -2,6 +2,7 @@ import { SDKError, SDKErrorCodes, type AppClient } from '@nomi-ai/ai-sdk-client'
 import { t } from '@nomi-ai/ui';
 
 import type { ChatMessage } from '../types/chat';
+import { streamUiUpdateIntervalMs } from '../utils/streamPolicy';
 import { normalizePlanEntries } from '../utils/toolTrace';
 
 import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types';
@@ -525,14 +526,17 @@ export async function sendManagedConversation(
     }
     pendingStreamState = state;
     if (streamFlushTimer === undefined) {
-      streamFlushTimer = setTimeout(() => {
-        streamFlushTimer = undefined;
-        const next = pendingStreamState;
-        pendingStreamState = null;
-        if (next && !settled) {
-          void accept(next).catch(reject);
-        }
-      }, 16);
+      streamFlushTimer = setTimeout(
+        () => {
+          streamFlushTimer = undefined;
+          const next = pendingStreamState;
+          pendingStreamState = null;
+          if (next && !settled) {
+            void accept(next).catch(reject);
+          }
+        },
+        Math.max(16, streamUiUpdateIntervalMs(state.partial?.length ?? 0)),
+      );
     }
   };
   async function probeRuntime(): Promise<void> {

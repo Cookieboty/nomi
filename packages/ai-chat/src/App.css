@@ -841,25 +841,6 @@ html[data-platform='win32'] {
   --cd-font-size-lg: 17px;
   --cd-font-size-xl: 19px;
   --cd-font-size-2xl: 24px;
-
-  /*
-   * WebView2 在 Windows 上合成多层 backdrop-filter 的成本明显高于 WKWebView。
-   * 棱镜卡片的默认 blur(24px) 会让普通聊天页也进入高成本合成路径，尤其是在
-   * 滚动消息或拖动分栏时。保留半透明底色和边框，只关闭这层大面积高斯模糊。
-   */
-  --cd-prism-glass-blur: none;
-  --cd-drawer-blur: none;
-}
-
-/* 图片主题还会给全屏蒙版做一次背景采样。Windows 只保留轻量模糊，避免整窗重绘。 */
-html[data-platform='win32'][data-chat-bg] {
-  --cd-overlay-blur: none;
-  --cd-embed-blur: none;
-}
-
-html[data-platform='win32'] .chat-bg-mask {
-  backdrop-filter: blur(min(var(--cd-chat-bg-blur, 0px), 4px));
-  -webkit-backdrop-filter: blur(min(var(--cd-chat-bg-blur, 0px), 4px));
 }
 html[data-platform='linux'] {
   --cd-font-size-sm: 14px;

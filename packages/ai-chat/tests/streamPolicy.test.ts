@@ -6,6 +6,7 @@ import {
   baseIntervalMs,
   lengthFactor,
   streamRenderIntervalMs,
+  streamUiUpdateIntervalMs,
 } from '../src/utils/streamPolicy';
 
 describe('streamRenderIntervalMs（流式渲染频率分档）', () => {
@@ -34,6 +35,16 @@ describe('streamRenderIntervalMs（流式渲染频率分档）', () => {
     expect(streamRenderIntervalMs(100, 8)).toBe(110);
     expect(streamRenderIntervalMs(100, 16)).toBeLessThan(110);
     expect(streamRenderIntervalMs(30000, 2)).toBe(MAX_STREAM_INTERVAL_MS);
+  });
+});
+
+describe('streamUiUpdateIntervalMs（Windows 流式提交频率）', () => {
+  it('只在 Windows 限制长回复的 UI 提交频率', () => {
+    expect(streamUiUpdateIntervalMs(100, 'darwin')).toBe(0);
+    expect(streamUiUpdateIntervalMs(100, 'win32')).toBe(50);
+    expect(streamUiUpdateIntervalMs(5000, 'win32')).toBe(80);
+    expect(streamUiUpdateIntervalMs(10000, 'win32')).toBe(120);
+    expect(streamUiUpdateIntervalMs(30000, 'win32')).toBe(160);
   });
 });
 

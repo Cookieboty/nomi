@@ -19,6 +19,7 @@ import type { ImageAttachment } from '../../services/screenClient';
 import type { ArtifactRef } from '../../services/studio';
 import type { ChatMessage } from '../../types/chat';
 import type { IPCClient } from '../../types/ipc';
+import { streamUiUpdateIntervalMs } from '../../utils/streamPolicy';
 import { appendTraceEvent, closeOpenCalls } from '../../utils/toolTrace';
 import {
   convoKey,
@@ -240,6 +241,7 @@ export async function runNomiStreamTurn({
   // 流式 UI 更新按帧合批：一帧内到达的文本 / 工具事件只 dispatch 一次（逐 chunk dispatch 会让整条消息列表重渲染）
   let raf = 0;
   let timer = 0;
+  let lastUiFlushAt = 0;
   let traceVer = 0;
   let traceSnapVer = -1;
   let traceSnap: HarnessTraceEvent[] | undefined;
@@ -264,6 +266,7 @@ export async function runNomiStreamTurn({
     if (timer) window.clearTimeout(timer);
     raf = 0;
     timer = 0;
+    lastUiFlushAt = performance.now();
     const payload = pair({
       ...aiMessage,
       content: accumulated,
@@ -278,6 +281,12 @@ export async function runNomiStreamTurn({
   };
   const scheduleUi = () => {
     if (raf || timer) return;
+    const interval = streamUiUpdateIntervalMs(accumulated.length);
+    if (interval > 0) {
+      const wait = Math.max(0, lastUiFlushAt + interval - performance.now());
+      timer = window.setTimeout(flushUi, wait);
+      return;
+    }
     raf = requestAnimationFrame(flushUi);
     timer = window.setTimeout(flushUi, 100);
   };
