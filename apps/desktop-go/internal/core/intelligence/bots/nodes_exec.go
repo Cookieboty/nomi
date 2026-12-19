@@ -400,8 +400,12 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		req.Computer = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
 	}
 
-	if req.TriggerKind == "schedule" && !req.Tainted && isManualReplyNode(nctx.Bot, nctx.Node) {
+	if req.TriggerKind == "schedule" && !req.Tainted && isManualReplyNode(nctx.Bot, nctx.Node) && nctx.Bot.Capabilities.ScheduledPage != "" {
 		req.ScheduledPage = nctx.Bot.Capabilities.ScheduledPage
+		// Treat a scheduled LLM turn ingesting untrusted web content as tainted immediately
+		// so it never receives Computer Use or mutating tools in the same turn.
+		req.Tainted = true
+		req.Computer = nil
 	}
 	resp, err := d.LLM(ctx, req)
 	if err != nil {
@@ -458,6 +462,9 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 			}, nil
 		case HITLActionEditPayload:
 			maps.Copy(params, nctx.ResumeResolution.Payload)
+			if _, err = CheckActionPolicyWithDeps(action, connID, params, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal, d.IsMCPToolReadOnly); err != nil {
+				return NodeExecResult{}, err
+			}
 		}
 	}
 

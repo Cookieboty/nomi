@@ -71,6 +71,8 @@ func resolveBotComputerTools(policy *bots.ComputerPolicy, manualClean, isoReady 
 }
 
 func (w *botWork) desktopHandoffLocked(app, reason, op string) error {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
 	safeApp := sanitizeDesktopAppName(app)
 	safeReason := strings.TrimSpace(reason)
 	if r := []rune(safeReason); len(r) > 400 {
@@ -81,10 +83,10 @@ func (w *botWork) desktopHandoffLocked(app, reason, op string) error {
 	w.state.Question = safeReason
 	w.state.Operation = strings.TrimSpace(op)
 	w.state.VerifyDesktop = true
-	if err := w.save(); err != nil {
+	if err := w.saveStateLocked(); err != nil {
 		return err
 	}
-	w.failure = w.pause()
+	w.failure = w.pauseLocked()
 	w.cancel()
 	return w.failure
 }
@@ -102,6 +104,7 @@ func (w *botWork) computerScope(ctx context.Context, policy *bots.ComputerPolicy
 		AllowPointer:      policy.AllowPointer,
 		AllowedApps:       policy.AllowedApps,
 		RequireIsolation:  policy.RequireIsolation,
+		ManualClean:       w.computerManual,
 		MaxActionsPerStep: policy.MaxActionsPerStep,
 		PauseStep:         func() func() { return bots.PauseStepForUser(ctx) },
 		CancelRun:         cancelRun,

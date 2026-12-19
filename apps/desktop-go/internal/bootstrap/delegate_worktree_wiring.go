@@ -9,6 +9,7 @@ package bootstrap
 import (
 	"log"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -167,11 +168,33 @@ func wireDelegateClaims(o *harness.Orchestrator) {
 	})
 }
 
+func normWorktreeKeepKey(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(p); err == nil && real != "" {
+		p = real
+	} else {
+		p = filepath.Clean(p)
+	}
+	p = filepath.ToSlash(p)
+	if runtime.GOOS == "windows" {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
 // sweepDelegateWorktrees：启动时扫一遍用过的仓库，拆掉没人认领的委派 worktree。
 // 认领：没结束的持续任务的执行载体、还开着的标签（含用户接手的）的工作目录、以及 Bot 活跃/保留的 worktree 租约
 func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service, botSvcs ...*bots.Service) {
 	roots := []string{}
 	keep := map[string]bool{}
+	markKeep := func(p string) {
+		if k := normWorktreeKeepKey(p); k != "" {
+			keep[k] = true
+		}
+	}
 	if len(botSvcs) > 0 && botSvcs[0] != nil && botSvcs[0].Store != nil {
 		if leases, err := botSvcs[0].Store.ListActiveResourceLeases(""); err == nil {
 			for _, lease := range leases {
@@ -182,12 +205,12 @@ func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service, botSvcs 
 					roots = append(roots, root)
 				}
 				if bots.LeasePreserved(lease) {
-					keep[lease.ResourceID] = true
+					markKeep(lease.ResourceID)
 					continue
 				}
 				if run, rerr := botSvcs[0].Store.GetRun(lease.RunID); rerr == nil &&
 					(run.Status == bots.RunQueued || run.Status == bots.RunRunning || run.Status == bots.RunWaitingApproval) {
-					keep[lease.ResourceID] = true
+					markKeep(lease.ResourceID)
 				}
 			}
 		}
@@ -198,7 +221,7 @@ func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service, botSvcs 
 		for _, t := range tabs {
 			if x, ok := t.(*util.Obj); ok {
 				if cwd := util.Str(x.Get("cwd")); cwd != "" {
-					keep[cwd] = true
+					markKeep(cwd)
 					if delegate.IsDelegateWorktree(cwd) {
 						continue
 					}
@@ -222,12 +245,12 @@ func sweepDelegateWorktrees(o *harness.Orchestrator, ts *tasks.Service, botSvcs 
 					roots = append(roots, *c.GitRoot)
 				}
 				if c.Worktree != nil && *c.Worktree != "" && !retiredTaskStatus(rec.Task.Status) {
-					keep[*c.Worktree] = true
+					markKeep(*c.Worktree)
 				}
 			}
 		}
 	}
-	removed := delegate.SweepOrphanWorktrees(roots, func(p string) bool { return keep[p] },
+	removed := delegate.SweepOrphanWorktrees(roots, func(p string) bool { return keep[normWorktreeKeepKey(p)] },
 		func(m string) { log.Printf("[delegate] %s", m) })
 	if len(removed) > 0 {
 		log.Printf("[delegate] removed %d orphan worktree(s): %s", len(removed), strings.Join(removed, ", "))

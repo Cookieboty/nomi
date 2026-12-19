@@ -39,7 +39,7 @@ func pythonCommand() (string, []string, bool) {
 		}
 	}
 	for _, c := range candidates {
-		args := append(append([]string{}, c.args...), "--version")
+		args := append(append([]string{}, c.args...), "-c", "import sys; raise SystemExit(0 if sys.version_info[0]>=3 else 1)")
 		if err := exec.Command(c.path, args...).Run(); err == nil {
 			return c.path, c.args, true
 		}

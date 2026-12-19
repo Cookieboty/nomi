@@ -109,8 +109,8 @@ func NewService(d ServiceDeps) (*Service, error) {
 }
 
 func (s *Service) Start(ctx context.Context) error {
-	s.Scheduler.Start(ctx)
 	s.Engine.reclaimOrphanedLeases()
+	s.Scheduler.Start(ctx)
 	s.mu.RLock()
 	restore := s.d.RestoreBrowserHandoff
 	s.mu.RUnlock()
@@ -384,9 +384,25 @@ func (s *Service) UpdateBot(bot BotSpec) (BotSpec, error) {
 func (s *Service) GetBot(id string) (BotSpec, error) { return s.Store.GetBot(id) }
 func (s *Service) ListBots() ([]BotSpec, error)      { return s.Store.ListBots() }
 func (s *Service) DeleteBot(id string) error {
+	var openRunIDs []string
+	if runs, err := s.Store.ListRuns(id, 100); err == nil {
+		for _, r := range runs {
+			if r.Status == RunRunning || r.Status == RunWaitingApproval || r.Status == RunQueued {
+				openRunIDs = append(openRunIDs, r.ID)
+			}
+		}
+	}
 	s.Scheduler.CleanupBot(id)
+	if closer := s.Engine.snapshotDeps().CloseBrowserRun; closer != nil {
+		for _, runID := range openRunIDs {
+			closer(runID)
+		}
+	}
 	if err := s.Store.DeleteBot(id); err != nil {
 		return err
+	}
+	for _, runID := range openRunIDs {
+		s.Engine.reclaimRunLeases(runID, true)
 	}
 	s.emit("bots.changed", map[string]any{"deletedId": id})
 	return nil

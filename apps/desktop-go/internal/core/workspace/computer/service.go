@@ -9,25 +9,31 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	defaultTimeout = 20 * time.Second
+	defaultTimeout    = 20 * time.Second
+	maxScreenshotKeep = 64
 	// keepSnapshots：ref 缓存保留最近几次 snapshot（更早的 ref 当作未知，让模型重新 snapshot）
 	keepSnapshots = 8
 	// binRetry：没找到 agent-desktop 时多久再找一次（用户可能刚装上）
 	binRetry = 30 * time.Second
 )
 
+var shotSeq atomic.Uint64
+
 // RefInfo：一个 ref 来自哪个应用 / 窗口的哪次 snapshot，元素是什么（安全判定与 STALE_REF 重定位用）
 type RefInfo struct {
 	App string
 	// BundleID：读界面时这个应用的 bundle id（之后的动作核对身份没变）
 	BundleID   string
+	Sandbox    string
 	WindowID   string
 	SnapshotID string
 	Role       string
@@ -81,6 +87,11 @@ type Service struct {
 	obs          map[string]PixelObservation
 	obsOrder     []string
 	obsSeq       int64
+
+	sbMu        sync.Mutex
+	sbAt        time.Time
+	sbList      []SandboxInfo
+	sbSupported bool
 
 	broker    *SessionBroker
 	isolation DesktopIsolationProvider
@@ -329,8 +340,9 @@ func (s *Service) Snapshot(ctx context.Context, o SnapshotOpts) (Snapshot, error
 	refs := map[string]RefInfo{}
 	redact := s.Settings().Redact
 	if d.Tree != nil {
+		sb := s.effectiveSandbox(ctx)
 		walk(*d.Tree, 0, &b, redact, func(n node) {
-			refs[n.Ref] = RefInfo{App: d.App, BundleID: bundle, WindowID: win, SnapshotID: d.SnapshotID, Role: n.Role, Name: n.Name}
+			refs[n.Ref] = RefInfo{App: d.App, BundleID: bundle, Sandbox: sb, WindowID: win, SnapshotID: d.SnapshotID, Role: n.Role, Name: n.Name}
 		})
 	}
 	snap.Outline = b.String()
@@ -584,7 +596,7 @@ type Shot struct {
 // Screenshot：截应用窗口（app 为空时截主屏）。图片以 base64 回传再由这里写盘：隔离模式下命令在虚拟机里执行，
 // 那边的路径这边读不到
 func (s *Service) Screenshot(ctx context.Context, app string) (Shot, error) {
-	if s.Wayland() && s.Settings().Sandbox == "" {
+	if s.Wayland() && s.effectiveSandbox(ctx) == "" {
 		return Shot{}, errf("PLATFORM_NOT_SUPPORTED", "Wayland 会话不支持截图")
 	}
 	// 指定应用：按身份（名字 + bundle id）检查；整个屏幕：屏幕上有禁用应用的可见窗口就不截
@@ -622,10 +634,12 @@ func (s *Service) Screenshot(ctx context.Context, app string) (Shot, error) {
 	if err := os.MkdirAll(s.shotsDir, 0o700); err != nil {
 		return Shot{}, err
 	}
-	p := filepath.Join(s.shotsDir, "shot-"+time.Now().Format("20060102-150405.000")+".png")
+	seq := shotSeq.Add(1)
+	p := filepath.Join(s.shotsDir, fmt.Sprintf("shot-%s-%d.png", time.Now().Format("20060102-150405.000"), seq))
 	if err := os.WriteFile(p, png, 0o600); err != nil {
 		return Shot{}, err
 	}
+	s.pruneScreenshots()
 	if d.ScaleFactor <= 0 {
 		d.ScaleFactor = 1
 	}
@@ -700,9 +714,29 @@ func (s *Service) AppsAt(ctx context.Context, x, y int) ([]string, error) {
 	return out, nil
 }
 
+func (s *Service) pruneScreenshots() {
+	entries, err := os.ReadDir(s.shotsDir)
+	if err != nil {
+		return
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "shot-") && strings.HasSuffix(e.Name(), ".png") {
+			names = append(names, e.Name())
+		}
+	}
+	if len(names) <= maxScreenshotKeep {
+		return
+	}
+	sort.Strings(names)
+	for _, name := range names[:len(names)-maxScreenshotKeep] {
+		_ = os.Remove(filepath.Join(s.shotsDir, name))
+	}
+}
+
 // ClickXY：按屏幕坐标点击（物理输入，--headed；同一时间只允许一个）
 func (s *Service) ClickXY(ctx context.Context, x, y int) (json.RawMessage, error) {
-	if s.Wayland() {
+	if s.Wayland() && s.effectiveSandbox(ctx) == "" {
 		return nil, errf("PLATFORM_NOT_SUPPORTED", "Wayland 会话不支持坐标点击")
 	}
 	s.headed.Lock()

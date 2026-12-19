@@ -102,17 +102,21 @@ func deriveFrom(ctx context.Context, prev CallProvenance, reqProjects []string, 
 }
 
 // AllowsProject reports whether projectID is allowed under p.
-// An empty projectID returns true; an empty AllowedProjectIDs slice imposes no explicit project restriction.
+// A nil AllowedProjectIDs imposes no explicit project restriction; a non-nil
+// empty slice denies all projects (including an empty projectID).
 func (p CallProvenance) AllowsProject(projectID string) bool {
-	projectID = strings.TrimSpace(projectID)
-	if projectID == "" || len(p.AllowedProjectIDs) == 0 {
+	if p.AllowedProjectIDs == nil {
 		return true
+	}
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return false
 	}
 	return slices.Contains(p.AllowedProjectIDs, projectID)
 }
 
 func normalizeUniqueIDs(in []string) []string {
-	if len(in) == 0 {
+	if in == nil {
 		return nil
 	}
 	out := make([]string, 0, len(in))
@@ -123,17 +127,20 @@ func normalizeUniqueIDs(in []string) []string {
 		}
 	}
 	if len(out) == 0 {
-		return nil
+		return []string{}
 	}
 	return out
 }
 
 func narrowProjectIDs(parent, child []string) []string {
-	if len(parent) == 0 {
+	if parent == nil {
 		return slices.Clone(child)
 	}
-	if len(child) == 0 {
+	if child == nil {
 		return slices.Clone(parent)
+	}
+	if len(parent) == 0 || len(child) == 0 {
+		return []string{}
 	}
 	out := make([]string, 0, len(child))
 	for _, id := range child {

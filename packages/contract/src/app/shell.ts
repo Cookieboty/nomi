@@ -1075,7 +1075,9 @@ export const shellEvents = {
     id: z.string().uuid(),
     action: z.enum(['open', 'focus', 'close', 'handoff', 'clear', 'state']),
     transfer: z.enum(['upload', 'download']).optional(),
-    phase: z.enum(['opening', 'reading', 'acting', 'verifying', 'handoff', 'done', 'failed']).optional(),
+    phase: z
+      .enum(['opening', 'reading', 'acting', 'verifying', 'handoff', 'done', 'failed'])
+      .optional(),
     background: z.boolean().optional(),
     ref: z.string().max(128).optional(),
     url: z.string().optional(),

@@ -156,6 +156,9 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	} else {
 		cwdRaw := reqCwd
 		if cwdRaw == "" {
+			if prov, ok := desktop.ProvenanceFrom(c.sig); ok && prov.AllowedProjectIDs != nil {
+				return nil, derr("cwd_outside_workspace", "多项目委派必须指定允许的项目或工作目录")
+			}
 			if r := h.RecentCwds(); len(r) > 0 {
 				cwdRaw = r[0]
 			}
@@ -173,7 +176,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	// 后台委派 = 持续任务：排队、重试、重启续跑、验收都由任务运行时负责
 	prov, isBotRoot := isBotManualRoot(c.sig)
 	background := in.Get("background") != false
-	if isBotRoot && in.Get("background") == nil {
+	if isBotRoot {
 		background = false
 	}
 	if background && s.d.Tasks != nil {

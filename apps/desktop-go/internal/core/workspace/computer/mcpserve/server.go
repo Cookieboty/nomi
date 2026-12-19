@@ -166,11 +166,10 @@ func (s *Server) LaunchWithWrap(tabID, label string, readOnly bool, wrap func(co
 		return "", errors.New("computer mcp server not started")
 	}
 	if x := s.tabs[tabID]; x != nil {
-		// 只读与否按 ReadOnly 实时判断时，换模式不换 token（换了会让正在跑的进程连不上）
-		if (x.readOnly == readOnly || s.o.ReadOnly != nil) && x.label == label {
+		// 只读与否按 ReadOnly 实时判断时，换模式不换 token（换了会让常驻 CLI 的 MCP 桥连不上）；
+		// 仅在普通会话与受限 wrap 会话跨越边界时轮换 token，同侧复用时原地取消旧 ctx 并刷新 wrap。
+		if (x.wrap == nil) == (wrap == nil) && (x.readOnly == readOnly || s.o.ReadOnly != nil) && x.label == label {
 			if _, err := os.Stat(x.file); err == nil {
-				// A delegated tab may be rebound to another Bot run. Refresh its
-				// runtime authorization before the next process uses the token.
 				x.wrap = wrap
 				s.freshCtx(x)
 				return x.file, nil
@@ -192,6 +191,9 @@ func (s *Server) LaunchWithWrap(tabID, label string, readOnly bool, wrap func(co
 
 // freshCtx：标签会话的 context（对话 = 这个标签；紧急停止后换一个新的）
 func (s *Server) freshCtx(x *session) {
+	if x.cancel != nil {
+		x.cancel()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ctx = tools.WithConversation(ctx, "cli-tab:"+x.tabID)
 	if s.o.Wrap != nil {
@@ -477,11 +479,15 @@ func (s *Server) handle(sess *session, req rpcReq) (any, *rpcErr) {
 			return toolResult(u.NewObj("ok", false, "error", u.NewObj("code", "stopped",
 				"message", "用户按了紧急停止：这一轮不要再操作桌面，停下来等用户的新指示")), true), nil
 		}
-		out, err := def.Execute(ctx, in, tools.ExecContext{ToolCallID: "mcp-" + randHex(6), ConversationID: tools.ConversationFrom(ctx)})
-		s.mu.Lock()
-		sess.inflight--
-		sess.lastCall = time.Now()
-		s.mu.Unlock()
+		out, err := func() (any, error) {
+			defer func() {
+				s.mu.Lock()
+				sess.inflight--
+				sess.lastCall = time.Now()
+				s.mu.Unlock()
+			}()
+			return def.Execute(ctx, in, tools.ExecContext{ToolCallID: "mcp-" + randHex(6), ConversationID: tools.ConversationFrom(ctx)})
+		}()
 		if err != nil {
 			return toolResult(u.NewObj("ok", false, "error", u.NewObj("code", "internal_error", "message", err.Error())), true), nil
 		}

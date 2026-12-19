@@ -40,6 +40,7 @@ func readScheduledPage(ctx context.Context, raw string, fetch gwnet.UpstreamFetc
 	pause := func() (string, error) {
 		return "", &bots.PauseForHITL{Title: i18n.T("ui.bots.schedule-interrupt"), Summary: i18n.T("ui.bots.schedule-interrupt-help", cu.Host), TargetAction: "bot.public_page", ImpactDiff: map[string]any{"site": cu.Host}, AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}}
 	}
+	parentCtx := ctx
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	for attempt := 0; attempt < 2; attempt++ {
@@ -51,6 +52,9 @@ func readScheduledPage(ctx context.Context, raw string, fetch gwnet.UpstreamFetc
 		if err != nil || resp.StatusCode >= 500 {
 			if resp != nil {
 				resp.Body.Close()
+			}
+			if parentCtx.Err() != nil {
+				return "", parentCtx.Err()
 			}
 			if attempt == 0 {
 				select {
@@ -68,6 +72,9 @@ func readScheduledPage(ctx context.Context, raw string, fetch gwnet.UpstreamFetc
 			return pause()
 		}
 		text, err := publicPageText(io.LimitReader(resp.Body, 1<<20))
+		if parentCtx.Err() != nil {
+			return "", parentCtx.Err()
+		}
 		if err != nil || text == "" {
 			return pause()
 		}

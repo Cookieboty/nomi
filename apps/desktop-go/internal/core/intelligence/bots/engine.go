@@ -24,6 +24,8 @@ type EngineDeps struct {
 	ListProjects             func() []ProjectSummary
 	ComputerIsolationReady   func() bool
 	CloseBrowserRun          func(runID string)
+	ReclaimResourceLease     func(ResourceLease) error
+	CheckWorkspaceDir        func(dir string) bool
 	OnBrowserHandoff         func(BrowserHandoff)
 	OnBrowserHandoffResolved func(inboxID string, proceeded bool)
 	Emit                     func(event string, payload any)
@@ -175,11 +177,16 @@ func (e *Engine) Execute(ctx context.Context, bot BotSpec, run BotRun) (BotRun, 
 func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (result BotRun, resultErr error) {
 	defer func() {
 		terminal := result.Status == RunCompleted || result.Status == RunFailed || result.Status == RunCancelled || result.Status == RunDeadLettered
-		if !terminal && !errors.Is(resultErr, context.Canceled) && !errors.Is(resultErr, ErrShutdown) && !errors.Is(resultErr, ErrLeaseLost) {
+		shutdown := errors.Is(resultErr, ErrShutdown)
+		if !terminal && !errors.Is(resultErr, context.Canceled) && !shutdown && !errors.Is(resultErr, ErrLeaseLost) {
 			return
 		}
 		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
 			closer(result.ID)
+		}
+		if shutdown {
+			e.reclaimEphemeralRunLeases(result.ID)
+			return
 		}
 		e.reclaimRunLeases(result.ID, false)
 	}()
@@ -800,6 +807,9 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 	})
 	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	if run.Status == RunCancelled {
+		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
+			closer(run.ID)
+		}
 		e.reclaimRunLeases(run.ID, true)
 		return bot, run, true, nil, nil
 	}

@@ -680,8 +680,12 @@ func (k *deskKit) baseTools() []tools.Definition {
 					if e == nil {
 						return nil, "", toolErr("nothing_to_undo", "没有可撤销的操作")
 					}
-					// 后台任务：撤销会动到的路径也要在任务授权的文件夹里（#231）
+					// 后台任务：撤销会动到的路径也要在任务授权的文件夹里（#231），且不允许撤销全局自定义记录
+					isBg := desktop.BackgroundFrom(ctx) != nil
 					for _, op := range e.Inverse {
+						if isBg && op.Op == "custom" {
+							return nil, "", toolErr("not_granted", "后台运行不允许撤销个人/全局自定义操作")
+						}
 						var ps []string
 						switch op.Op {
 						case "move":
@@ -784,7 +788,7 @@ func (k *deskKit) search(ctx context.Context, i *u.Obj, ec tools.ExecContext) (a
 			if !g.OK {
 				continue
 			}
-			if !b.WithinTaskPaths(ctx, g.Real) {
+			if !b.WithinTaskPaths(ctx, g.Real) && !withinActiveWorktrees(ctx, g.Real) {
 				continue
 			}
 			if re != nil && !re.MatchString(d.Name()) {
@@ -859,9 +863,14 @@ func (k *deskKit) write(ctx context.Context, i *u.Obj, ec tools.ExecContext) (an
 		if _, err := k.makeDirs(ctx, t.plan, ws); err != nil {
 			return nil, "", err
 		}
-		if g, err = k.guard(ctx, i.Get("path"), "write", true, ws); err != nil {
-			return nil, "", err
-		}
+	}
+	if rechecked, err := k.guard(ctx, i.Get("path"), "write", true, ws); err != nil {
+		return nil, "", err
+	} else {
+		g = rechecked
+	}
+	if lst, err := os.Lstat(g.Real); err == nil && lst.Mode()&os.ModeSymlink != 0 {
+		return nil, "", toolErr("symlink_denied", "拒绝写入符号链接")
 	}
 	var inverse []desktop.InverseOp
 	switch mode {

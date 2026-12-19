@@ -27,6 +27,7 @@ type LeaseOwner struct {
 type activeLease struct {
 	owner  LeaseOwner
 	depth  int
+	ctx    context.Context
 	cancel context.CancelFunc
 	appKey string
 }
@@ -122,7 +123,7 @@ func (b *SessionBroker) AcquireAX(ctx context.Context, owner LeaseOwner, app str
 			}
 			b.mu.Unlock()
 			var once sync.Once
-			return ctx, func() {
+			return l.ctx, func() {
 				once.Do(func() { b.releasePointer(l) })
 			}, nil
 		}
@@ -133,7 +134,7 @@ func (b *SessionBroker) AcquireAX(ctx context.Context, owner LeaseOwner, app str
 			}
 			b.mu.Unlock()
 			var once sync.Once
-			return ctx, func() {
+			return cur.ctx, func() {
 				once.Do(func() { b.releaseAX(appKey, cur) })
 			}, nil
 		}
@@ -141,7 +142,7 @@ func (b *SessionBroker) AcquireAX(ctx context.Context, owner LeaseOwner, app str
 		conflicts := b.axConflictsLocked(owner.ID, appKey)
 		if len(conflicts) == 0 {
 			leaseCtx, cancel := context.WithCancel(ctx)
-			l := &activeLease{owner: owner, depth: 1, cancel: cancel, appKey: appKey}
+			l := &activeLease{owner: owner, depth: 1, ctx: leaseCtx, cancel: cancel, appKey: appKey}
 			b.ax[appKey] = l
 			if owner.RunID != "" {
 				b.botRuns[owner.RunID] = now
@@ -150,7 +151,6 @@ func (b *SessionBroker) AcquireAX(ctx context.Context, owner LeaseOwner, app str
 			var once sync.Once
 			return leaseCtx, func() {
 				once.Do(func() {
-					cancel()
 					b.releaseAX(appKey, l)
 				})
 			}, nil
@@ -158,13 +158,12 @@ func (b *SessionBroker) AcquireAX(ctx context.Context, owner LeaseOwner, app str
 		if owner.Priority == PriorityForeground && allBotPriority(conflicts) {
 			b.preemptLocked(conflicts)
 			leaseCtx, cancel := context.WithCancel(ctx)
-			l := &activeLease{owner: owner, depth: 1, cancel: cancel, appKey: appKey}
+			l := &activeLease{owner: owner, depth: 1, ctx: leaseCtx, cancel: cancel, appKey: appKey}
 			b.ax[appKey] = l
 			b.mu.Unlock()
 			var once sync.Once
 			return leaseCtx, func() {
 				once.Do(func() {
-					cancel()
 					b.releaseAX(appKey, l)
 				})
 			}, nil
@@ -206,14 +205,14 @@ func (b *SessionBroker) AcquirePointer(ctx context.Context, owner LeaseOwner) (c
 			}
 			b.mu.Unlock()
 			var once sync.Once
-			return ctx, func() {
+			return l.ctx, func() {
 				once.Do(func() { b.releasePointer(l) })
 			}, nil
 		}
 		conflicts := b.pointerConflictsLocked(owner.ID)
 		if len(conflicts) == 0 {
 			leaseCtx, cancel := context.WithCancel(ctx)
-			l := &activeLease{owner: owner, depth: 1, cancel: cancel}
+			l := &activeLease{owner: owner, depth: 1, ctx: leaseCtx, cancel: cancel}
 			b.pointer = l
 			if owner.RunID != "" {
 				b.botRuns[owner.RunID] = now
@@ -222,7 +221,6 @@ func (b *SessionBroker) AcquirePointer(ctx context.Context, owner LeaseOwner) (c
 			var once sync.Once
 			return leaseCtx, func() {
 				once.Do(func() {
-					cancel()
 					b.releasePointer(l)
 				})
 			}, nil
@@ -230,13 +228,12 @@ func (b *SessionBroker) AcquirePointer(ctx context.Context, owner LeaseOwner) (c
 		if owner.Priority == PriorityForeground && allBotPriority(conflicts) {
 			b.preemptLocked(conflicts)
 			leaseCtx, cancel := context.WithCancel(ctx)
-			l := &activeLease{owner: owner, depth: 1, cancel: cancel}
+			l := &activeLease{owner: owner, depth: 1, ctx: leaseCtx, cancel: cancel}
 			b.pointer = l
 			b.mu.Unlock()
 			var once sync.Once
 			return leaseCtx, func() {
 				once.Do(func() {
-					cancel()
 					b.releasePointer(l)
 				})
 			}, nil
@@ -323,6 +320,9 @@ func (b *SessionBroker) releaseAX(appKey string, l *activeLease) {
 	l.depth--
 	if l.depth <= 0 {
 		delete(b.ax, appKey)
+		if l.cancel != nil {
+			l.cancel()
+		}
 		b.signalLocked()
 	}
 }
@@ -336,6 +336,9 @@ func (b *SessionBroker) releasePointer(l *activeLease) {
 	l.depth--
 	if l.depth <= 0 {
 		b.pointer = nil
+		if l.cancel != nil {
+			l.cancel()
+		}
 		b.signalLocked()
 	}
 }

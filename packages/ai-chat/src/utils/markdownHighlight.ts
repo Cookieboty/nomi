@@ -85,28 +85,36 @@ function parseHighlightedHtml(html: string): HastNode[] {
     stack[stack.length - 1]!.children!.push({ type: 'text', value });
   };
   const decode = (value: string): string =>
-    value
-      .replace(/&nbsp;/g, '\u00a0')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&#x27;/gi, "'")
-      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-      .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
+    value.replace(
+      /&(nbsp|amp|lt|gt|quot|#39|#x27|#(\d+)|#x([\da-f]+));/gi,
+      (full, name, dec, hex) => {
+        const lower = String(name).toLowerCase();
+        if (lower === 'nbsp') return '\u00a0';
+        if (lower === 'amp') return '&';
+        if (lower === 'lt') return '<';
+        if (lower === 'gt') return '>';
+        if (lower === 'quot') return '"';
+        if (lower === '#39' || lower === '#x27') return "'";
+        const cp = dec !== undefined ? Number(dec) : parseInt(hex, 16);
+        if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+          return full;
+        }
+        return String.fromCodePoint(cp);
+      },
+    );
+  const pushed: boolean[] = [];
   const token = /<!--[\s\S]*?-->|<span\b([^>]*)>|<\/span>|([^<]+)/gi;
   let match: RegExpExecArray | null;
   while ((match = token.exec(html))) {
     if (match[0].startsWith('<!--')) continue;
     if (match[0].toLowerCase() === '</span>') {
-      if (stack.length > 1) stack.pop();
+      if (pushed.pop() && stack.length > 1) stack.pop();
       continue;
     }
     if (match[1] !== undefined) {
       const classMatch = /\bclass\s*=\s*["']([^"']*)["']/i.exec(match[1]);
       const className = classMatch?.[1] ?? '';
-      if (/\bhljs-[\w-]+\b/.test(className)) {
+      if (/\b(?:hljs|language)-[\w-]+\b/.test(className)) {
         const node: HastNode = {
           type: 'element',
           tagName: 'span',
@@ -115,6 +123,9 @@ function parseHighlightedHtml(html: string): HastNode[] {
         };
         stack[stack.length - 1]!.children!.push(node);
         stack.push(node);
+        pushed.push(true);
+      } else {
+        pushed.push(false);
       }
       continue;
     }
@@ -126,6 +137,7 @@ function parseHighlightedHtml(html: string): HastNode[] {
 /** 按语言高亮一段纯文本（diff 等非 Markdown 场景用）。 */
 export function highlightCode(language: string, text: string): HastNode[] | undefined {
   if (!highlighter || !language || !highlighter.getLanguage(language)) return;
+  if (text.length > 100_000) return;
   const result = highlighter.highlight(text, { language, ignoreIllegals: true });
   return parseHighlightedHtml(result.value);
 }

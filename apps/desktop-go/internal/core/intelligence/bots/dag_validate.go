@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 // ValidateDAG statically validates structure, acyclicity, node configuration,
@@ -38,7 +39,7 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 
 	if raw := caps.ScheduledPage; raw != "" {
 		p, err := url.Parse(raw)
-		if err != nil || p.Scheme != "https" || p.Hostname() == "" || p.User != nil || strings.ContainsAny(raw, "?#") || len(raw) > 2000 {
+		if err != nil || p.Scheme != "https" || p.Hostname() == "" || p.User != nil || strings.ContainsAny(raw, "?#") || len(raw) > 2000 || gwnet.IsPrivateHost(strings.ToLower(p.Hostname())) {
 			addErr("", "", "invalid_scheduled_page", "scheduled page must be a public HTTPS URL without credentials, query or fragment")
 		}
 	}

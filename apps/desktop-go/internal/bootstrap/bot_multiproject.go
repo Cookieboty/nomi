@@ -4,23 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
-	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 type botConvBridge struct {
@@ -193,12 +190,17 @@ func projectSlugOf(p bots.ProjectSummary) string {
 	return s
 }
 
+const maxPersistedChangedFiles = 200
+
 func (w *botWork) saveSnapshotLocked() error {
+	w.stateMu.Lock()
 	cp := w.state
 	cp.Plan = slices.Clone(w.state.Plan)
+	cp.Receipts = maps.Clone(w.state.Receipts)
 	cp.LockedProjects = slices.Clone(w.state.LockedProjects)
 	cp.ProjectTxs = slices.Clone(w.state.ProjectTxs)
 	cp.DelegatedSessions = slices.Clone(w.state.DelegatedSessions)
+	w.stateMu.Unlock()
 	return w.store.SaveProgress(w.run, w.node, w.lease, cp)
 }
 
@@ -263,6 +265,7 @@ func (w *botWork) recordDelegation(taskID, convID, tabID, projectID, driver, sta
 		Status:         status,
 	}
 	replaced := false
+	w.stateMu.Lock()
 	for i, cur := range w.state.DelegatedSessions {
 		if cur.TaskID == taskID {
 			if ref.ConversationID == "" {
@@ -282,6 +285,7 @@ func (w *botWork) recordDelegation(taskID, convID, tabID, projectID, driver, sta
 	if !replaced {
 		w.state.DelegatedSessions = append(w.state.DelegatedSessions, ref)
 	}
+	w.stateMu.Unlock()
 	_ = w.saveSnapshotLocked()
 }
 
@@ -319,8 +323,20 @@ func pathWithinRoot(root, target string) bool {
 	return strings.EqualFold(cr, ct)
 }
 
+func expandHomeDir(raw string) string {
+	if raw == "~" || strings.HasPrefix(raw, "~/") || strings.HasPrefix(raw, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if raw == "~" {
+				return home
+			}
+			return filepath.Join(home, raw[2:])
+		}
+	}
+	return raw
+}
+
 func (w *botWork) findProjectByIDOrPath(projectID, targetPath string) (bots.ProjectSummary, bool) {
-	cleanTarget := strings.TrimSpace(targetPath)
+	cleanTarget := expandHomeDir(strings.TrimSpace(targetPath))
 	if cleanTarget != "" && filepath.IsAbs(cleanTarget) {
 		for _, p := range w.allowedProjects {
 			roots := append([]string{p.Primary}, p.Folders...)
@@ -382,6 +398,7 @@ func (w *botWork) lockProjects(projects []string) error {
 			normalized = append(normalized, pid)
 		}
 	}
+	w.stateMu.Lock()
 	if len(w.state.LockedProjects) > 0 {
 		hasInPlace := false
 		for _, tx := range w.state.ProjectTxs {
@@ -393,12 +410,14 @@ func (w *botWork) lockProjects(projects []string) error {
 		if hasInPlace {
 			for _, pid := range normalized {
 				if !slices.Contains(w.state.LockedProjects, pid) {
+					w.stateMu.Unlock()
 					return fmt.Errorf("cannot expand project set after direct in-place writes; ask user via bot_decide first")
 				}
 			}
 		}
 	}
 	w.state.LockedProjects = normalized
+	w.stateMu.Unlock()
 	return nil
 }
 
@@ -411,39 +430,53 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 	}
 	proj, ok := w.findProjectByIDOrPath(projectID, targetPath)
 	if !ok {
-		if len(w.state.LockedProjects) == 1 {
+		expandedTarget := expandHomeDir(strings.TrimSpace(targetPath))
+		if !(expandedTarget != "" && filepath.IsAbs(expandedTarget)) && len(w.state.LockedProjects) == 1 {
 			if p, found := w.findProjectByIDOrPath(w.state.LockedProjects[0], ""); found {
 				proj = p
 				ok = true
 			}
 		}
 		if !ok {
-			if strings.TrimSpace(projectID) != "" {
-				return "", fmt.Errorf("project %q is outside authorized workspace", projectID)
+			if strings.TrimSpace(projectID) != "" || (expandedTarget != "" && filepath.IsAbs(expandedTarget)) {
+				return "", fmt.Errorf("project %q is outside authorized workspace", firstNonEmpty(projectID, targetPath))
 			}
 			return "", nil
 		}
 	}
 
+	w.stateMu.Lock()
 	if len(w.state.LockedProjects) > 0 {
 		if !slices.Contains(w.state.LockedProjects, proj.ID) {
-			return "", fmt.Errorf("project %q (%s) is outside locked project set %v; declare projects in bot_plan before first write or confirm with user", proj.ID, proj.Name, w.state.LockedProjects)
+			locked := slices.Clone(w.state.LockedProjects)
+			w.stateMu.Unlock()
+			return "", fmt.Errorf("project %q (%s) is outside locked project set %v; declare projects in bot_plan before first write or confirm with user", proj.ID, proj.Name, locked)
 		}
 	} else {
 		w.state.LockedProjects = []string{proj.ID}
 	}
 
-	for _, tx := range w.state.ProjectTxs {
+	for idx := range w.state.ProjectTxs {
+		tx := &w.state.ProjectTxs[idx]
 		if tx.ProjectID == proj.ID && tx.Status != "aborted" {
 			if tx.Isolated {
-				return tx.WorktreePath, nil
+				if st, err := os.Stat(tx.WorktreePath); err == nil && st.IsDir() {
+					wtPath := tx.WorktreePath
+					w.stateMu.Unlock()
+					return wtPath, nil
+				}
+				tx.Status = "aborted"
+				continue
 			}
+			w.stateMu.Unlock()
 			return "", nil
 		}
 	}
+	w.stateMu.Unlock()
 
 	gitRoot := delegate.ResolveGitRoot(proj.Primary)
 	if gitRoot == "" {
+		w.stateMu.Lock()
 		w.state.ProjectTxs = append(w.state.ProjectTxs, bots.ProjectWorktreeTx{
 			ProjectID:   proj.ID,
 			ProjectName: proj.Name,
@@ -451,6 +484,7 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 			Isolated:    false,
 			Status:      "in_place",
 		})
+		w.stateMu.Unlock()
 		_ = w.saveSnapshotLocked()
 		return "", nil
 	}
@@ -459,8 +493,12 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 	baseBranch := delegate.GitCurrentBranch(gitRoot)
 	dirtyMain := len(delegate.GitChanged(gitRoot)) > 0
 	busyExternal := externalGitRepoBusy(gitRoot, "bot:manual:"+w.botID, "", "")
-	mustIsolate := len(w.state.LockedProjects) >= 2 || !w.projectBound || dirtyMain || busyExternal
+	w.stateMu.Lock()
+	lockedCount := len(w.state.LockedProjects)
+	w.stateMu.Unlock()
+	mustIsolate := lockedCount >= 2 || !w.projectBound || dirtyMain || busyExternal
 	if !mustIsolate || baseHead == "" {
+		w.stateMu.Lock()
 		w.state.ProjectTxs = append(w.state.ProjectTxs, bots.ProjectWorktreeTx{
 			ProjectID:   proj.ID,
 			ProjectName: proj.Name,
@@ -471,14 +509,17 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 			Isolated:    false,
 			Status:      "in_place",
 		})
+		w.stateMu.Unlock()
 		_ = w.saveSnapshotLocked()
 		return "", nil
 	}
 
-	h, err := delegate.PrepareBotWorktree(proj.Primary, shortBotRunID(w.run), projectSlugOf(proj))
+	nodeKey := shortBotRunID(w.run) + "-" + sanitizeWorktreeSlug(w.node)
+	h, err := delegate.PrepareBotWorktree(proj.Primary, nodeKey, projectSlugOf(proj))
 	if err != nil {
 		return "", err
 	}
+	w.stateMu.Lock()
 	w.state.ProjectTxs = append(w.state.ProjectTxs, bots.ProjectWorktreeTx{
 		ProjectID:    proj.ID,
 		ProjectName:  proj.Name,
@@ -490,6 +531,7 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 		Isolated:     true,
 		Status:       "isolated",
 	})
+	w.stateMu.Unlock()
 	if err := w.acquireLeaseErr(bots.LeaseKindWorktree, h.WorktreePath, map[string]any{
 		"projectId": proj.ID,
 		"gitRoot":   h.GitRoot,
@@ -502,6 +544,26 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 	return h.WorktreePath, nil
 }
 
+func sanitizeWorktreeSlug(s string) string {
+	s = convSafeIDRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), "-")
+	s = strings.Trim(s, "-_")
+	if s == "" {
+		return "node"
+	}
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}
+
+func capChangedFiles(files []string) ([]string, int) {
+	total := len(files)
+	if total <= maxPersistedChangedFiles {
+		return files, total
+	}
+	return slices.Clone(files[:maxPersistedChangedFiles]), total
+}
+
 func (w *botWork) refreshIsolatedChangesLocked() bool {
 	hasPendingChanges := false
 	for idx := range w.state.ProjectTxs {
@@ -509,22 +571,26 @@ func (w *botWork) refreshIsolatedChangesLocked() bool {
 		if !tx.Isolated || tx.Status != "isolated" || tx.WorktreePath == "" {
 			continue
 		}
-		changed := delegate.GitChanged(tx.WorktreePath)
-		tx.ChangedFiles = changed
-		if len(changed) > 0 {
+		changed := delegate.GitChangedSince(tx.WorktreePath, tx.BaseHead)
+		capped, total := capChangedFiles(changed)
+		w.stateMu.Lock()
+		tx.ChangedFiles = capped
+		tx.ChangedFileCount = total
+		w.stateMu.Unlock()
+		if total > 0 {
 			hasPendingChanges = true
 		}
 	}
 	return hasPendingChanges
 }
 
-func (w *botWork) multiProjectImpact() map[string]any {
-	w.mpMu.Lock()
+func (w *botWork) multiProjectImpactLocked() map[string]any {
 	projectsCopy := slices.Clone(w.state.ProjectTxs)
 	delegatedCopy := slices.Clone(w.state.DelegatedSessions)
 	agg := w.state.AggregateStatus
 	revSummary := w.state.ReviewSummary
-	w.mpMu.Unlock()
+	completed := w.state.Completed
+	plan := slices.Clone(w.state.Plan)
 	if agg == "" {
 		agg = "pending"
 	}
@@ -533,8 +599,8 @@ func (w *botWork) multiProjectImpact() map[string]any {
 		"aggregateStatus":   agg,
 		"projects":          projectsCopy,
 		"delegatedSessions": delegatedCopy,
-		"completed":         w.state.Completed,
-		"plan":              w.state.Plan,
+		"completed":         completed,
+		"plan":              plan,
 	}
 }
 
@@ -556,6 +622,17 @@ func (w *botWork) applyMultiProjectApproval() {
 		return w.broker.Guard(dest, "write", true).OK
 	}
 
+	type pendingTx struct {
+		idx            int
+		h              *delegate.IsolationHandle
+		changed        []string
+		conflictReason string
+		alreadyDone    bool
+		doneNote       string
+	}
+	var plan []pendingTx
+
+	// Phase 1: precheck all isolated/conflict_preserved repos before landing any file.
 	for idx := range w.state.ProjectTxs {
 		tx := &w.state.ProjectTxs[idx]
 		if !tx.Isolated || (tx.Status != "isolated" && tx.Status != "conflict_preserved") {
@@ -573,25 +650,20 @@ func (w *botWork) applyMultiProjectApproval() {
 		}
 		wtHead := delegate.GitHead(tx.WorktreePath)
 		curHead := delegate.GitHead(tx.GitRoot)
-		if tx.Status == "conflict_preserved" && wtHead != "" && wtHead != tx.BaseHead && delegate.GitIsAncestor(tx.GitRoot, wtHead, curHead) {
-			delegate.ReleaseIsolation(h, nil)
-			w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
-			tx.Status = "applied"
-			tx.ConflictMsg = ""
-			lines = append(lines, fmt.Sprintf("%s: applied (merged preserved branch)", firstNonEmpty(tx.ProjectName, tx.ProjectID)))
+		if tx.Status == "conflict_preserved" && wtHead != "" && curHead != "" &&
+			((wtHead != tx.BaseHead && delegate.GitIsAncestor(tx.GitRoot, wtHead, curHead)) ||
+				(curHead != tx.BaseHead && len(delegate.GitChangedSince(tx.WorktreePath, curHead)) == 0)) {
+			plan = append(plan, pendingTx{idx: idx, h: h, alreadyDone: true, doneNote: "applied (merged/resolved preserved branch)"})
 			continue
 		}
 		changed := delegate.GitChangedSince(tx.WorktreePath, tx.BaseHead)
-		tx.ChangedFiles = changed
+		capped, total := capChangedFiles(changed)
+		tx.ChangedFiles = capped
+		tx.ChangedFileCount = total
 		if len(changed) == 0 {
-			delegate.ReleaseIsolation(h, nil)
-			w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
-			tx.Status = "applied"
-			tx.ConflictMsg = ""
-			lines = append(lines, fmt.Sprintf("%s: applied (no file changes)", firstNonEmpty(tx.ProjectName, tx.ProjectID)))
+			plan = append(plan, pendingTx{idx: idx, h: h, alreadyDone: true, doneNote: "applied (no file changes)"})
 			continue
 		}
-
 		conflictReason := ""
 		if tx.BaseHead != "" && curHead != tx.BaseHead {
 			conflictReason = fmt.Sprintf("main repo HEAD moved (%s -> %s)", shortBotRunID(tx.BaseHead), shortBotRunID(curHead))
@@ -609,16 +681,30 @@ func (w *botWork) applyMultiProjectApproval() {
 				}
 			}
 		}
-		if conflictReason != "" {
+		plan = append(plan, pendingTx{idx: idx, h: h, changed: changed, conflictReason: conflictReason})
+	}
+
+	// Phase 2: apply clean transactions individually; preserve conflicting ones without touching their main trees.
+	for _, item := range plan {
+		tx := &w.state.ProjectTxs[item.idx]
+		if item.alreadyDone {
+			delegate.ReleaseIsolation(item.h, nil)
+			w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
+			tx.Status = "applied"
+			tx.ConflictMsg = ""
+			lines = append(lines, fmt.Sprintf("%s: %s", firstNonEmpty(tx.ProjectName, tx.ProjectID), item.doneNote))
+			continue
+		}
+		if item.conflictReason != "" {
 			allApplied = false
 			if len(delegate.GitChanged(tx.WorktreePath)) > 0 || tx.BranchName == "" {
-				branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
+				branch, err := delegate.PreserveBotConflictBranch(item.h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
 				if err == nil && branch != "" {
 					tx.BranchName = branch
 				}
 			}
 			tx.Status = "conflict_preserved"
-			tx.ConflictMsg = conflictReason
+			tx.ConflictMsg = item.conflictReason
 			_ = w.store.UpdateResourceLeaseMeta(w.run, bots.LeaseKindWorktree, tx.WorktreePath, map[string]any{
 				"projectId":  tx.ProjectID,
 				"gitRoot":    tx.GitRoot,
@@ -626,16 +712,16 @@ func (w *botWork) applyMultiProjectApproval() {
 				"branchName": tx.BranchName,
 				"preserved":  true,
 			})
-			lines = append(lines, fmt.Sprintf("%s: conflict_preserved (%s; worktree=%s branch=%s)", firstNonEmpty(tx.ProjectName, tx.ProjectID), conflictReason, tx.WorktreePath, tx.BranchName))
+			lines = append(lines, fmt.Sprintf("%s: conflict_preserved (%s; worktree=%s branch=%s)", firstNonEmpty(tx.ProjectName, tx.ProjectID), item.conflictReason, tx.WorktreePath, tx.BranchName))
 			continue
 		}
 
 		tx.Status = "prechecked"
-		ar := delegate.ApplyWorktreeToMain(h, changed, func(dest string) bool { return mayWrite(tx.ProjectID, dest) })
+		ar := delegate.ApplyWorktreeToMain(item.h, item.changed, func(dest string) bool { return mayWrite(tx.ProjectID, dest) })
 		if len(ar.Conflicted) > 0 || len(ar.Denied) > 0 || len(ar.Skipped) > 0 {
 			allApplied = false
 			if len(delegate.GitChanged(tx.WorktreePath)) > 0 || tx.BranchName == "" {
-				branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
+				branch, err := delegate.PreserveBotConflictBranch(item.h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
 				if err == nil && branch != "" {
 					tx.BranchName = branch
 				}
@@ -653,13 +739,14 @@ func (w *botWork) applyMultiProjectApproval() {
 			continue
 		}
 
-		delegate.ReleaseIsolation(h, nil)
+		delegate.ReleaseIsolation(item.h, nil)
 		w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
 		tx.Status = "applied"
 		tx.ConflictMsg = ""
 		lines = append(lines, fmt.Sprintf("%s: applied (%d files)", firstNonEmpty(tx.ProjectName, tx.ProjectID), len(ar.Applied)))
 	}
 
+	w.stateMu.Lock()
 	if !anyIsolated {
 		w.state.AggregateStatus = "all_applied"
 	} else if allApplied {
@@ -668,6 +755,7 @@ func (w *botWork) applyMultiProjectApproval() {
 		w.state.AggregateStatus = "partially_applied"
 	}
 	w.state.Feedback = "multi_project_review " + w.state.AggregateStatus + ": " + strings.Join(lines, "; ")
+	w.stateMu.Unlock()
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -718,121 +806,4 @@ func (a *bootstrapApp) botResourceLeaseReclaimer() func(bots.ResourceLease) erro
 		}
 		return nil
 	}
-}
-
-func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.AgentRequest, broker *desktop.PermissionBroker) (bots.AgentResponse, error) {
-	if a.toolRegistry == nil {
-		return bots.AgentResponse{}, fmt.Errorf("tool registry unavailable for driver %q", req.Driver)
-	}
-	toolName := "delegate_to_cli"
-	if req.Driver == "nomi" {
-		toolName = "delegate_to_nomi"
-	}
-	def, ok := a.toolRegistry.Get(toolName)
-	if !ok || def.Execute == nil {
-		return bots.AgentResponse{}, fmt.Errorf("delegation tool %q not found", toolName)
-	}
-	allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
-	store := a.b8.Bots.Store
-	state, err := store.LoadProgress(req.RunID, req.NodeID)
-	if err != nil {
-		return bots.AgentResponse{}, err
-	}
-	call, cancel := context.WithCancel(ctx)
-	defer cancel()
-	w := &botWork{
-		store:           store,
-		run:             req.RunID,
-		node:            req.NodeID,
-		lease:           bots.StepLease(ctx),
-		botID:           req.BotID,
-		botName:         req.BotName,
-		projectBound:    req.ProjectBound,
-		allowedProjects: req.Projects,
-		broker:          broker,
-		state:           state,
-		cancel:          cancel,
-	}
-	computerPolicy := &harness.ComputerMcpPolicy{Enabled: false}
-	if req.Computer != nil {
-		scope := w.computerScope(call, req.Computer, cancel)
-		computerPolicy.Enabled = req.Computer.AllowAx || req.Computer.AllowPointer
-		computerPolicy.Wrap = func(mcpCtx context.Context) context.Context {
-			mcpCtx = igtools.WithLiveBotGrant(mcpCtx, w.granted)
-			mcpCtx = igtools.WithBotComputer(mcpCtx, scope)
-			return withComputerBotActor(mcpCtx, req.BotName)
-		}
-	}
-	call = harness.WithComputerMcpPolicy(call, computerPolicy)
-	call = desktop.WithRootProvenance(call, desktop.CallProvenance{
-		RootKind:          desktop.ProvenanceBotManual,
-		BotID:             req.BotID,
-		BotName:           req.BotName,
-		RunID:             req.RunID,
-		NodeID:            req.NodeID,
-		Depth:             0,
-		Tainted:           req.Tainted,
-		AllowedProjectIDs: allowedIDs,
-		WorktreeFor:       w.worktreeFor,
-		ActiveWorktrees:   w.activeWorktrees,
-		EnsureWriteScope:  w.ensureWriteScope,
-		PauseParent:       func() func() { return bots.PauseStepForUser(ctx) },
-		AcquireLease:      w.acquireLease,
-		ReleaseLease:      w.releaseLease,
-		RecordDelegation:  w.recordDelegation,
-	})
-	in := u.NewObj(
-		"goal", req.Brief,
-		"done_when", "Complete the requested task and report results.",
-		"background", false,
-	)
-	if toolName == "delegate_to_cli" {
-		in.Set("cli", req.Driver)
-	}
-	if req.ProjectID != "" {
-		in.Set("projectId", req.ProjectID)
-	}
-	if req.Cwd != "" {
-		in.Set("cwd", req.Cwd)
-	}
-	if req.Model != "" {
-		in.Set("model", req.Model)
-	}
-	out, err := def.Execute(call, in, tools.ExecContext{
-		ConversationID: botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
-		ProjectID:      req.ProjectID,
-		Cwd:            req.Cwd,
-		UserText:       req.Brief,
-	})
-	if err != nil {
-		return bots.AgentResponse{}, err
-	}
-	if o, ok := out.(*u.Obj); ok {
-		if o.Get("ok") == false {
-			errObj, _ := o.Get("error").(*u.Obj)
-			msg := u.Str(o.Get("error"))
-			if errObj != nil {
-				msg = u.Str(errObj.Get("message"))
-			}
-			return bots.AgentResponse{}, fmt.Errorf("driver %s failed: %s", req.Driver, msg)
-		}
-		data, _ := o.Get("data").(*u.Obj)
-		if data == nil {
-			data = o
-		}
-		summary := u.Str(data.Get("summary"))
-		if summary == "" {
-			summary = u.Stringify(data)
-		}
-		var arts []string
-		if rawFiles, ok := data.Get("changedFiles").([]any); ok {
-			for _, f := range rawFiles {
-				if fs := u.Str(f); fs != "" {
-					arts = append(arts, fs)
-				}
-			}
-		}
-		return bots.AgentResponse{Summary: summary, Artifacts: arts, Data: data}, nil
-	}
-	return bots.AgentResponse{Summary: fmt.Sprint(out), Data: out}, nil
 }

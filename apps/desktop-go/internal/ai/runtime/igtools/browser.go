@@ -95,6 +95,7 @@ type pageResult struct {
 	Done, Handoff, Truncated          bool
 	Elements                          []struct {
 		Ref, Tag, Role, Label, Href, Transfer string
+		Checked                               *bool    `json:"checked,omitempty"`
 		Options                               []string `json:"options,omitempty"`
 	}
 	Target json.RawMessage
@@ -117,6 +118,25 @@ func publicPage(ctx context.Context, raw string) (checkedURL, error) {
 	return cu, nil
 }
 
+func stripURLFragment(raw string) string {
+	if i := strings.IndexByte(raw, '#'); i >= 0 {
+		return raw[:i]
+	}
+	return raw
+}
+
+func samePageURL(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ua, ea := CheckURL(stripURLFragment(a))
+	ub, eb := CheckURL(stripURLFragment(b))
+	if ea != nil || eb != nil {
+		return false
+	}
+	return ua.Href == ub.Href
+}
+
 func evaluatePage(ctx context.Context, b AgentBrowser, id string, op map[string]any) (pageResult, error) {
 	var p pageResult
 	if ctx.Err() != nil {
@@ -132,6 +152,16 @@ func evaluatePage(ctx context.Context, b AgentBrowser, id string, op map[string]
 	}
 	if len(raw) > 512<<10 || json.Unmarshal([]byte(raw), &p) != nil {
 		return p, browserFailure("load_failed")
+	}
+	// When the native WebView host reports an authoritative top-level URL,
+	// reject any spoofed URL returned from untrusted page JS.
+	if np, ok := b.(interface{ BrowserURL(string) string }); ok {
+		if nativeURL := strings.TrimSpace(np.BrowserURL(id)); nativeURL != "" {
+			if p.URL != "" && !samePageURL(nativeURL, p.URL) {
+				return pageResult{}, browserFailure("stale")
+			}
+			p.URL = nativeURL
+		}
 	}
 	switch p.Error {
 	case "":
@@ -158,7 +188,7 @@ func readyPage(ctx context.Context, b AgentBrowser, owner, id string, bot browse
 		var p pageResult
 		var err error
 		for attempt := 0; ; attempt++ {
-			p, err = evaluatePage(wait, b, id, map[string]any{"action": action})
+			p, err = evaluatePage(wait, b, id, map[string]any{"action": action, "resumed": resumed})
 			if p.Error != "loading" || attempt >= 10 {
 				break
 			}
@@ -331,6 +361,9 @@ func (k *deskKit) browserTool(name string, input z) tools.Definition {
 			}
 			cu, resumed, err := readyPage(ctx, b, owner, id, bot, reason)
 			if err != nil {
+				if name == "browser_open" {
+					_ = b.CloseAssisted(id)
+				}
 				return nil, "", err
 			}
 			audit.Set("site", cu.Host)

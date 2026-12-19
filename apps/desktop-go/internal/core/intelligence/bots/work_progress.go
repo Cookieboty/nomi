@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 // WorkProgress is private to one run/node. Browser DOM, form values, cookies
@@ -54,7 +56,11 @@ func SafePublicEntryURL(raw string) string {
 		return ""
 	}
 	u.Scheme = scheme
-	host := strings.ToLower(u.Hostname())
+	hostname := strings.ToLower(u.Hostname())
+	if hostname == "" || gwnet.IsPrivateHost(hostname) {
+		return ""
+	}
+	host := hostname
 	if port := u.Port(); port != "" {
 		host += ":" + port
 	} else if strings.Contains(host, ":") {

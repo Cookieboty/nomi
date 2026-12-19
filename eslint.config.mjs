@@ -290,4 +290,19 @@ export default tseslint.config(
       ],
     },
   },
+  // 内嵌进 Go 浏览器工具的页面侧脚本（经 //go:embed browser_page.js 注入 WebView 顶层文档执行）
+  {
+    files: ['apps/desktop-go/internal/ai/runtime/igtools/browser_page.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { ...globals.browser, ...globals.es2022 },
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^(_|browserPage$)' },
+      ],
+    },
+  },
 );

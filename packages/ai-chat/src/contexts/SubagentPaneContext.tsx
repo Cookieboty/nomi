@@ -132,6 +132,8 @@ interface SubagentPaneValue {
   closeSubagent: () => void;
   /** 关掉某个子任务标签（不停子任务） */
   closeTab: (key: string) => void;
+  /** 在所有会话范围里关掉某个工作区标签（如宿主关闭浏览器窗口时） */
+  closeTabAllScopes: (key: string) => void;
   /** 切换标签：子任务键 / 'files' / 'main'（铺满时） */
   activate: (key: string) => void;
   /** 双击标签：铺满 ↔ 分栏（key = 双击的那个标签） */
@@ -409,6 +411,32 @@ export const SubagentPaneProvider: React.FC<{
       });
     },
     [update, panePref, filesOpen, setFilesOpen, setPanePref, scope],
+  );
+  const closeTabAllScopes = useCallback(
+    (key: string) => {
+      setByScope((all) => {
+        let changed = false;
+        const out: Record<string, SideTabsState> = {};
+        for (const [scopeKey, state] of Object.entries(all)) {
+          if (!state.pages.some((p) => pageKey(p) === key)) {
+            out[scopeKey] = state;
+            continue;
+          }
+          changed = true;
+          let next = closeSideTab(state, key);
+          const nextFilesOpen =
+            scopeKey === scope && key === OPEN_FILE_SIDE_TAB ? false : filesOpen;
+          if (!hasSideTabs(next, nextFilesOpen)) {
+            next = { ...next, maximized: false, mainActive: false, split: false };
+          }
+          out[scopeKey] = next;
+        }
+        if (!changed) return all;
+        if (!isolated) writeSideTabsStore(out);
+        return out;
+      });
+    },
+    [scope, filesOpen, isolated],
   );
   const closeSubagent = useCallback(() => {
     if (active) closeTab(active);
@@ -928,6 +956,7 @@ export const SubagentPaneProvider: React.FC<{
       openNomiTask,
       closeSubagent,
       closeTab,
+      closeTabAllScopes,
       activate,
       toggleMaximized: toggle,
       restore,
@@ -1006,6 +1035,7 @@ export const SubagentPaneProvider: React.FC<{
       openNomiTask,
       closeSubagent,
       closeTab,
+      closeTabAllScopes,
       activate,
       toggle,
       restore,

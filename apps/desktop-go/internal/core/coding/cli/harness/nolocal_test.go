@@ -34,7 +34,7 @@ func noLocalOrch(t *testing.T, root string, has map[string]bool) *Orchestrator {
 }
 
 func TestLegacyLocalSignInTabsAreMigrated(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	_ = os.MkdirAll(root, 0o755)
 	cwd := filepath.Join(tmp, "work")
@@ -65,7 +65,7 @@ func TestLegacyLocalSignInTabsAreMigrated(t *testing.T) {
 }
 
 func TestNoLocalSignInForNewTabs(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	o := noLocalOrch(t, filepath.Join(tmp, "harness"), map[string]bool{"claude": true})
 	defer o.Dispose()
 	// dsh / Gemini：没有官方账号能力，只有第三方来源

@@ -681,7 +681,8 @@ func (p *Provider) toolsFor(defs []tools.Definition, r *llm.ChatRequest) []Tool 
 				continue
 			}
 		}
-		if d.RequiresWorkspace && cwd == "" {
+		hasProjects, _ := r.Extra["hasProjects"].(bool)
+		if d.RequiresWorkspace && cwd == "" && !hasProjects {
 			continue
 		}
 		if !tools.IsAvailable(d) {

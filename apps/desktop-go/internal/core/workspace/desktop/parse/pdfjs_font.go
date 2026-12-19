@@ -230,8 +230,11 @@ func readAllValue(v pdf.Value) (b []byte, ok bool) {
 	}()
 	rc := v.Reader()
 	defer rc.Close()
-	b, err := io.ReadAll(rc)
-	return b, err == nil
+	b, err := io.ReadAll(io.LimitReader(rc, maxPDFStreamBytes+1))
+	if err != nil || len(b) > maxPDFStreamBytes {
+		return nil, false
+	}
+	return b, true
 }
 
 // parseCMapStream：cmap.js parseCMap（不支持 usecmap 的内置 CMap 扩展）
@@ -397,7 +400,8 @@ func parseCMapStep(c *pdfjsCMap, lx *pdfjsLexer, strToInt func(pdfjsStr) uint32,
 									if last >= 1 {
 										dst = append(append(dst[:last-1:last-1], dst[last-1]+1), 0)
 									} else {
-										dst = []byte{0, 0}
+										dst = []byte{1, 0}
+										last = 1
 									}
 								} else {
 									dst[last] = byte(nx)
@@ -457,29 +461,7 @@ func pdfjsReadToUnicode(v pdf.Value) *pdfjsToUnicode {
 			case float64:
 				t.m[int(k)] = jsFromCodePoint(int(x))
 			case pdfjsStr:
-				s := []byte(x)
-				if len(s)%2 != 0 {
-					s = append([]byte{0}, s...)
-				}
-				var cps []rune
-				for i := 0; i+1 < len(s); i += 2 {
-					w1 := int(s[i])<<8 | int(s[i+1])
-					if w1&0xf800 != 0xd800 {
-						cps = append(cps, rune(w1))
-						continue
-					}
-					i += 2
-					w2 := 0
-					if i+1 < len(s) {
-						w2 = int(s[i])<<8 | int(s[i+1])
-					}
-					cps = append(cps, rune(((w1&0x3ff)<<10)+(w2&0x3ff)+0x10000))
-				}
-				var sb strings.Builder
-				for _, r := range cps {
-					sb.WriteString(jsFromCodePoint(int(r)))
-				}
-				t.m[int(k)] = sb.String()
+				t.m[int(k)] = decodeUTF16BE([]byte(x))
 			}
 		}
 		return t
@@ -941,10 +923,8 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 	hasFile := false
 	for _, n := range []string{"FontFile", "FontFile2", "FontFile3"} {
 		if v := descriptor.Key(n); !v.IsNull() {
-			if v.Kind() == pdf.Stream {
-				if b, ok := readAllValue(v); ok && len(b) > 0 {
-					hasFile = true
-				}
+			if v.Kind() == pdf.Stream && hasStreamBytes(v) {
+				hasFile = true
 			}
 			break
 		}
@@ -955,7 +935,7 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 	}
 	p := &pdfjsFontProps{typ: typ, name: fontName, composite: composite, flags: flags, firstChar: firstChar, lastChar: lastChar, toUnicode: tu, nonEmbedded: !hasFile}
 	if composite {
-		p.cmap = compositeEncoding(baseDict.Key("Encoding"), p.toUnicode != nil)
+		p.cmap = compositeEncoding(baseDict.Key("Encoding"), p.toUnicode != nil && p.toUnicode.length > 0)
 		if p.cmap == nil {
 			return pdfjsErrorFont()
 		}
@@ -999,6 +979,9 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 					if !ok {
 						continue
 					}
+					if !validCIDRange(start, end) {
+						continue
+					}
 					for j := start; j <= end; j++ {
 						widths[j] = wd
 					}
@@ -1027,7 +1010,7 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 					i++
 					code := w2.Index(i)
 					if code.Kind() == pdf.Array {
-						for j := 0; j+2 < code.Len()+0 || j < code.Len(); j += 3 {
+						for j := 0; j+2 < code.Len(); j += 3 {
 							a, o1 := numOf(code.Index(j))
 							b, o2 := numOf(code.Index(j + 1))
 							c, o3 := numOf(code.Index(j + 2))
@@ -1042,6 +1025,9 @@ func pdfjsTranslateFont(typ string, dict, baseDict, descriptor pdf.Value, compos
 						c, o3 := numOf(w2.Index(i + 3))
 						i += 3
 						if !(o1 && o2 && o3) {
+							continue
+						}
+						if !validCIDRange(start, end) {
 							continue
 						}
 						for j := start; j <= end; j++ {

@@ -526,14 +526,23 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
           <SettingsGroup title={t('ui.bots.triggers-config')}>
             <FormField label={t('ui.bots.schedule-page')}>
               <Input
+                size="sm"
                 value={draftBot.capabilities.scheduledPage ?? ''}
                 maxLength={2000}
                 placeholder="https://example.com/news"
                 onChange={(e) => {
-                  const scheduledPage = e.target.value.trim();
+                  const scheduledPage = e.target.value;
                   onUpdateDraft((prev) => ({
                     ...prev,
                     capabilities: { ...prev.capabilities, scheduledPage },
+                  }));
+                }}
+                onBlur={(e) => {
+                  const trimmed = e.target.value.trim();
+                  if (trimmed === (draftBot.capabilities.scheduledPage ?? '')) return;
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    capabilities: { ...prev.capabilities, scheduledPage: trimmed },
                   }));
                 }}
               />

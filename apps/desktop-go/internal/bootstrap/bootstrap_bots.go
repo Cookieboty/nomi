@@ -83,12 +83,23 @@ func botConversationID(botID, runID, triggerKind string, tainted bool) string {
 	return "bot:run:" + botID
 }
 
-func currentBotLiveGrant(store *bots.Store, runID string, fallbackProjects []string, broker *desktop.PermissionBroker) (desktop.LiveGrant, bool) {
+func isBenignBotBuiltin(name string) bool {
+	switch name {
+	case "get_current_time":
+		return true
+	}
+	return false
+}
+
+func currentBotLiveGrant(store *bots.Store, runID, expectedLease string, fallbackProjects []string, broker *desktop.PermissionBroker) (desktop.LiveGrant, bool) {
 	if store == nil || strings.TrimSpace(runID) == "" {
 		return desktop.LiveGrant{}, false
 	}
 	run, err := store.GetRun(runID)
-	if err != nil || run.Status != bots.RunRunning {
+	if err != nil || run.Status != bots.RunRunning || run.TaintedFromExternal {
+		return desktop.LiveGrant{}, false
+	}
+	if expectedLease != "" && run.LeaseOwner != expectedLease {
 		return desktop.LiveGrant{}, false
 	}
 	bot, err := store.GetBot(run.BotID)
@@ -99,14 +110,28 @@ func currentBotLiveGrant(store *bots.Store, runID string, fallbackProjects []str
 	if err != nil {
 		return desktop.LiveGrant{}, false
 	}
-	if !live.Capabilities.ProjectOpsEnabled() {
+	snap := run.PlaybookSnapshot
+	if !live.Capabilities.ProjectOpsEnabled() || (snap != nil && !snap.Capabilities.ProjectOpsEnabled()) {
 		return desktop.LiveGrant{Level: 0, Paths: []string{}, ProjectIDs: []string{}}, true
 	}
 	projectIDs := slices.Clone(fallbackProjects)
+	if snap != nil && snap.Capabilities.ProjectID != "" {
+		projectIDs = []string{snap.Capabilities.ProjectID}
+	}
 	if live.Capabilities.ProjectID != "" {
+		if snap != nil && snap.Capabilities.ProjectID != "" && live.Capabilities.ProjectID != snap.Capabilities.ProjectID {
+			return desktop.LiveGrant{Level: 0, Paths: []string{}, ProjectIDs: []string{}}, true
+		}
 		projectIDs = []string{live.Capabilities.ProjectID}
 	}
 	paths := slices.Clone(live.Capabilities.AllowedPaths)
+	if snap != nil && len(snap.Capabilities.AllowedPaths) > 0 {
+		if len(paths) == 0 {
+			paths = slices.Clone(snap.Capabilities.AllowedPaths)
+		} else {
+			paths = slices.DeleteFunc(paths, func(p string) bool { return !slices.Contains(snap.Capabilities.AllowedPaths, p) })
+		}
+	}
 	if broker != nil {
 		projectIDs = slices.DeleteFunc(projectIDs, func(id string) bool { return broker.WorkspaceOf(id).Empty() })
 		if len(paths) == 0 {
@@ -262,10 +287,18 @@ func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, e
 			if bots.IsPersonalTool(d.Name) || bots.IsComputerTool(d.Name) {
 				continue
 			}
-			if bots.IsProjectTool(d.Name) && !enableProject {
+			// Strict allowlist: never expose swarm_*, desktop_request_scope, ask_user,
+			// clipboard_*, task_propose, or unclassified MCP tools by default.
+			if strings.HasPrefix(d.Name, "swarm_") || d.Name == "desktop_request_scope" || d.Name == "ask_user" {
 				continue
 			}
-			if bots.IsDelegationTool(d.Name) && (!enableDelegation || !interactive) {
+			allowedByCategory := (enableProject && bots.IsProjectTool(d.Name)) ||
+				(enableDelegation && interactive && bots.IsDelegationTool(d.Name)) ||
+				isBenignBotBuiltin(d.Name)
+			if !allowedByCategory {
+				continue
+			}
+			if !interactive && d.Name == "desktop_permissions" {
 				continue
 			}
 			names = append(names, d.Name)
@@ -411,17 +444,27 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					extra["cwd"] = req.Cwd
 				}
 				allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
+				if len(allowedIDs) > 0 {
+					extra["hasProjects"] = true
+				}
 				var bgRun *desktop.BackgroundRun
 				if interactive {
 					store := a.b8.Bots.Store
+					lease := bots.StepLease(ctx)
 					bgRun = buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
-						return currentBotLiveGrant(store, req.RunID, allowedIDs, broker)
+						return currentBotLiveGrant(store, req.RunID, lease, allowedIDs, broker)
 					})
 				} else {
-					bgRun = buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker)
+					bgRun = buildBotAgentBackgroundRun(bots.AgentRequest{
+						AllowedPaths: req.AllowedPaths,
+						Cwd:          req.Cwd,
+						Tainted:      req.Tainted || req.TriggerKind != "manual" || req.ScheduledPage != "",
+					})
 				}
 				bgCtx := desktop.WithBackground(ctx, bgRun)
-				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+				if interactive {
+					bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+				}
 				if !interactive {
 					rootKind := desktop.ProvenanceBotExternal
 					if req.TriggerKind == "schedule" {
@@ -464,8 +507,15 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if err != nil {
 					return bots.LLMResponse{}, err
 				}
+				outVal := any(resp.Content)
+				if len(req.Schema) > 0 {
+					var parsed any
+					if json.Unmarshal([]byte(strings.TrimSpace(resp.Content)), &parsed) == nil {
+						outVal = parsed
+					}
+				}
 				return bots.LLMResponse{
-					Output: resp.Content,
+					Output: outVal,
 					Usage:  usageCost(resp.Model, resp.Usage),
 				}, nil
 			}
@@ -541,8 +591,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					paths = []string{req.Cwd}
 				}
 				store := a.b8.Bots.Store
+				lease := bots.StepLease(ctx)
 				bgRun = buildBotManualInteractiveRun(ctx, paths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
-					return currentBotLiveGrant(store, req.RunID, allowedIDs, broker)
+					return currentBotLiveGrant(store, req.RunID, lease, allowedIDs, broker)
 				})
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)
@@ -577,6 +628,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			}
 			if req.Cwd != "" {
 				extra["cwd"] = req.Cwd
+			}
+			if len(allowedIDs) > 0 {
+				extra["hasProjects"] = true
 			}
 			agentTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
 			if req.Computer != nil {

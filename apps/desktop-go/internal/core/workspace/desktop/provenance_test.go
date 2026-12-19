@@ -47,4 +47,19 @@ func TestCallProvenanceInvariants(t *testing.T) {
 	if !slices.Equal(cp2.AllowedProjectIDs, []string{"p2"}) {
 		t.Fatalf("AllowedProjectIDs slice was aliased: %+v", cp2.AllowedProjectIDs)
 	}
+
+	// Disjoint project narrowing must produce a non-nil empty sentinel that denies all projects.
+	disjointCtx := DeriveChildProvenance(ctx, []string{"p3"}, false)
+	disjoint, ok := ProvenanceFrom(disjointCtx)
+	if !ok || disjoint.AllowedProjectIDs == nil || len(disjoint.AllowedProjectIDs) != 0 {
+		t.Fatalf("expected non-nil empty sentinel, got %#v", disjoint.AllowedProjectIDs)
+	}
+	if disjoint.AllowsProject("p1") || disjoint.AllowsProject("p3") || disjoint.AllowsProject("") {
+		t.Fatalf("disjoint provenance must deny all projects: %+v", disjoint)
+	}
+	grandCtx := DeriveChildProvenance(disjointCtx, []string{"p1", "p3"}, false)
+	grand, _ := ProvenanceFrom(grandCtx)
+	if grand.AllowsProject("p1") || grand.AllowsProject("p3") {
+		t.Fatalf("grandchild must not re-widen from empty sentinel: %+v", grand)
+	}
 }

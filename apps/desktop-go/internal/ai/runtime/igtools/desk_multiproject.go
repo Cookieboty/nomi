@@ -3,6 +3,7 @@ package igtools
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +11,35 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
+
+func expandUserHome(raw string) string {
+	if raw == "~" || strings.HasPrefix(raw, "~/") || strings.HasPrefix(raw, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if raw == "~" {
+				return home
+			}
+			return filepath.Join(home, raw[2:])
+		}
+	}
+	return raw
+}
+
+func findGitRootDir(start string) string {
+	dir := canonicalForPrefix(start)
+	if st, err := os.Stat(dir); err == nil && !st.IsDir() {
+		dir = filepath.Dir(dir)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
 
 func (k *deskKit) workspaceWithProvenance(ctx context.Context, proj any) desktop.Workspace {
 	ws := k.d.Broker.WorkspaceOfContext(ctx, proj)
@@ -41,21 +71,20 @@ func (k *deskKit) workspaceForProject(ctx context.Context, projectID string) des
 }
 
 func workspaceContainsPath(ws desktop.Workspace, raw string) bool {
-	raw = strings.TrimSpace(raw)
+	raw = expandUserHome(strings.TrimSpace(raw))
 	if raw == "" || ws.Empty() {
 		return false
 	}
-	if !filepath.IsAbs(raw) && !strings.HasPrefix(raw, "~") && ws.Primary != "" {
+	if !filepath.IsAbs(raw) && ws.Primary != "" {
 		raw = filepath.Join(ws.Primary, raw)
 	}
 	clean := canonicalForPrefix(raw)
+	plat := desktop.Platform()
 	for _, root := range ws.Roots() {
 		if root == "" {
 			continue
 		}
-		base := canonicalForPrefix(root)
-		rel, err := filepath.Rel(base, clean)
-		if err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))) {
+		if desktop.IsInside(clean, canonicalForPrefix(root), plat) {
 			return true
 		}
 	}
@@ -97,7 +126,7 @@ func (k *deskKit) prepareWritePath(ctx context.Context, p any, need string, ws *
 	}
 	rawStr := ""
 	if s, ok := p.(string); ok {
-		rawStr = strings.TrimSpace(s)
+		rawStr = expandUserHome(strings.TrimSpace(s))
 	}
 	if prov.EnsureWriteScope != nil {
 		projID := ""
@@ -114,9 +143,10 @@ func (k *deskKit) prepareWritePath(ctx context.Context, p any, need string, ws *
 			}
 			if rawStr != "" {
 				rebased := rebasePathIntoWorktree(rawStr, ws, wt)
-				if rebased != "" {
-					return rebased, nil
+				if rebased == "" || !desktop.IsInside(canonicalForPrefix(rebased), canonicalForPrefix(wt), desktop.Platform()) {
+					return nil, toolErr("outside_scope", "无法将写入路径重定位到隔离工作树")
 				}
+				return rebased, nil
 			}
 		}
 	}
@@ -145,30 +175,41 @@ func canonicalForPrefix(raw string) string {
 }
 
 func rebasePathIntoWorktree(rawPath string, ws *desktop.Workspace, wt string) string {
+	rawPath = expandUserHome(strings.TrimSpace(rawPath))
 	if rawPath == "" || wt == "" {
 		return rawPath
 	}
-	if !filepath.IsAbs(rawPath) && !strings.HasPrefix(rawPath, "~") {
-		return filepath.Join(wt, rawPath)
-	}
-	if ws == nil || ws.Primary == "" {
-		return rawPath
+	if !filepath.IsAbs(rawPath) {
+		if ws != nil && ws.Primary != "" {
+			rawPath = filepath.Join(ws.Primary, rawPath)
+		} else {
+			return filepath.Join(wt, rawPath)
+		}
 	}
 	cleanRaw := canonicalForPrefix(rawPath)
 	cleanWT := canonicalForPrefix(wt)
-	if strings.EqualFold(cleanRaw, cleanWT) || strings.HasPrefix(strings.ToLower(cleanRaw), strings.ToLower(cleanWT+string(filepath.Separator))) {
+	plat := desktop.Platform()
+	if desktop.IsInside(cleanRaw, cleanWT, plat) {
 		return rawPath
 	}
-	for _, root := range ws.Roots() {
-		if root == "" {
-			continue
+	// Worktrees always check out the git root, so rebase relative to the target file's
+	// git root first (handles both monorepo subdirectories and multi-project writes
+	// where ws.Primary points at another allowed repo).
+	if ws != nil && ws.Primary != "" {
+		if gitRoot := findGitRootDir(ws.Primary); gitRoot != "" && desktop.IsInside(cleanRaw, gitRoot, plat) {
+			if rel, err := filepath.Rel(gitRoot, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+				return filepath.Join(wt, rel)
+			}
 		}
-		cleanRoot := canonicalForPrefix(root)
-		rel, err := filepath.Rel(cleanRoot, cleanRaw)
-		if err != nil && !strings.EqualFold(cleanRoot, root) {
-			rel, err = filepath.Rel(filepath.Clean(root), filepath.Clean(rawPath))
+		cleanRoot := canonicalForPrefix(ws.Primary)
+		if desktop.IsInside(cleanRaw, cleanRoot, plat) {
+			if rel, err := filepath.Rel(cleanRoot, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+				return filepath.Join(wt, rel)
+			}
 		}
-		if err == nil && rel != "" && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+	}
+	if gitRoot := findGitRootDir(cleanRaw); gitRoot != "" && desktop.IsInside(cleanRaw, gitRoot, plat) {
+		if rel, err := filepath.Rel(gitRoot, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
 			return filepath.Join(wt, rel)
 		}
 	}
@@ -180,13 +221,13 @@ func withinActiveWorktrees(ctx context.Context, real string) bool {
 	if !ok || prov.ActiveWorktrees == nil {
 		return false
 	}
-	cleanReal := filepath.Clean(real)
+	cleanReal := canonicalForPrefix(real)
+	plat := desktop.Platform()
 	for _, wt := range prov.ActiveWorktrees() {
 		if wt == "" {
 			continue
 		}
-		cleanWT := filepath.Clean(wt)
-		if rel, err := filepath.Rel(cleanWT, cleanReal); err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))) {
+		if desktop.IsInside(cleanReal, canonicalForPrefix(wt), plat) {
 			return true
 		}
 	}
@@ -201,7 +242,7 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 	if projStr == "" && reqCwd != "" {
 		projStr = k.projectForCwd(ctx, reqCwd, defaultProj)
 		if projStr == "" {
-			if prov, ok := desktop.ProvenanceFrom(ctx); ok && len(prov.AllowedProjectIDs) > 0 {
+			if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.AllowedProjectIDs != nil {
 				return desktop.Workspace{}, "", toolErr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
 			}
 			ws := k.workspaceWithProvenance(ctx, nil)
@@ -243,11 +284,7 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 	}
 	if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.WorktreeFor != nil {
 		if wt := strings.TrimSpace(prov.WorktreeFor(projStr)); wt != "" {
-			if reqCwd == "" {
-				runCwd = wt
-			} else {
-				runCwd = rebasePathIntoWorktree(runCwd, &ws, wt)
-			}
+			runCwd = rebasePathIntoWorktree(runCwd, &ws, wt)
 		}
 	}
 	return ws, runCwd, nil

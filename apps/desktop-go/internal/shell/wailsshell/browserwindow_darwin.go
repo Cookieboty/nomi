@@ -5,6 +5,7 @@ package wailsshell
 /*
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework Cocoa -framework WebKit
+#include <stdlib.h>
 #import <Cocoa/Cocoa.h>
 
 // 具体实现在 browserwindow_darwin.m（Objective-C 类不能写在带 //export 的文件里）
@@ -15,6 +16,7 @@ void nomiBrowserLoad(void *view, const char *url);
 void nomiBrowserEvaluate(void *view, const char *script, uintptr_t key);
 void nomiBrowserReload(void *view);
 void nomiBrowserClose(void *view);
+char *nomiBrowserCopyURL(void *view);
 double nomiBrowserContentHeight(void *nsWindow);
 */
 import "C"
@@ -66,17 +68,24 @@ func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev
 	darwinBrowsers[b.handle] = b
 	darwinBrowsersMu.Unlock()
 
-	// 初始位置摆得准就摆，摆不准先用最小尺寸藏着——等视图报区域再摆，不能因此报错
-	x, y, width, height := 0.0, 0.0, float64(minBrowserWidth), float64(minBrowserHeight)
-	if vx, vy, vw, vh, ok := regionToView(region, float64(C.nomiBrowserContentHeight(ns))); ok {
-		x, y, width, height = vx, vy, vw, vh
-	}
+	// 初始位置与内容区高度必须在主线程读取 / 创建，避免非主线程访问 AppKit。
 	targetURL := C.CString(target)
 	defer C.free(unsafe.Pointer(targetURL))
 
 	var view unsafe.Pointer
 	application.InvokeSync(func() {
+		x, y, width, height := 0.0, 0.0, float64(minBrowserWidth), float64(minBrowserHeight)
+		if vx, vy, vw, vh, ok := regionToView(region, float64(C.nomiBrowserContentHeight(ns))); ok {
+			x, y, width, height = vx, vy, vw, vh
+		}
 		view = C.nomiBrowserCreate(ns, b.handle, C.double(x), C.double(y), C.double(width), C.double(height), targetURL)
+		if view != nil {
+			darwinBrowsersMu.Lock()
+			if darwinBrowsers[b.handle] == b {
+				b.view = view
+			}
+			darwinBrowsersMu.Unlock()
+		}
 	})
 	if view == nil {
 		darwinBrowsersMu.Lock()
@@ -84,14 +93,10 @@ func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev
 		darwinBrowsersMu.Unlock()
 		return nil, errors.New("create webview failed")
 	}
-	b.view = view
 	return b, nil
 }
 
 func (b *darwinBrowser) SetRegion(region shell.BrowserRegion) bool {
-	if b.view == nil {
-		return false
-	}
 	chat := b.w.win(shell.Chat)
 	if chat == nil {
 		return false
@@ -100,64 +105,110 @@ func (b *darwinBrowser) SetRegion(region shell.BrowserRegion) bool {
 	if ns == nil {
 		return false
 	}
-	x, y, w, h, ok := regionToView(region, float64(C.nomiBrowserContentHeight(ns)))
-	if !ok {
-		return false
-	}
-	view := b.view
+	applied := false
 	application.InvokeSync(func() {
+		darwinBrowsersMu.Lock()
+		view := unsafe.Pointer(nil)
+		if darwinBrowsers[b.handle] == b {
+			view = b.view
+		}
+		darwinBrowsersMu.Unlock()
+		if view == nil {
+			return
+		}
+		x, y, w, h, ok := regionToView(region, float64(C.nomiBrowserContentHeight(ns)))
+		if !ok {
+			return
+		}
 		C.nomiBrowserSetRegion(view, C.double(x), C.double(y), C.double(w), C.double(h))
+		applied = true
 	})
-	return true
+	return applied
 }
 
 func (b *darwinBrowser) Show() { b.setHidden(false) }
 func (b *darwinBrowser) Hide() { b.setHidden(true) }
 
 func (b *darwinBrowser) setHidden(hidden bool) {
-	if b.view == nil {
-		return
-	}
 	flag := C.int(0)
 	if hidden {
 		flag = 1
 	}
-	view := b.view
 	application.InvokeSync(func() {
-		C.nomiBrowserSetHidden(view, flag)
+		darwinBrowsersMu.Lock()
+		view := unsafe.Pointer(nil)
+		if darwinBrowsers[b.handle] == b {
+			view = b.view
+		}
+		darwinBrowsersMu.Unlock()
+		if view != nil {
+			C.nomiBrowserSetHidden(view, flag)
+		}
 	})
 }
 
 func (b *darwinBrowser) Load(target string) {
-	if b.view == nil {
-		return
-	}
-	view := b.view
 	text := C.CString(target)
+	defer C.free(unsafe.Pointer(text))
 	application.InvokeSync(func() {
-		C.nomiBrowserLoad(view, text)
+		darwinBrowsersMu.Lock()
+		view := unsafe.Pointer(nil)
+		if darwinBrowsers[b.handle] == b {
+			view = b.view
+		}
+		darwinBrowsersMu.Unlock()
+		if view != nil {
+			C.nomiBrowserLoad(view, text)
+		}
 	})
-	C.free(unsafe.Pointer(text))
 }
 
 func (b *darwinBrowser) Reload() {
-	if b.view == nil {
-		return
-	}
-	view := b.view
-	application.InvokeSync(func() { C.nomiBrowserReload(view) })
+	application.InvokeSync(func() {
+		darwinBrowsersMu.Lock()
+		view := unsafe.Pointer(nil)
+		if darwinBrowsers[b.handle] == b {
+			view = b.view
+		}
+		darwinBrowsersMu.Unlock()
+		if view != nil {
+			C.nomiBrowserReload(view)
+		}
+	})
+}
+
+func (b *darwinBrowser) currentURL() string {
+	var out string
+	application.InvokeSync(func() {
+		darwinBrowsersMu.Lock()
+		view := unsafe.Pointer(nil)
+		if darwinBrowsers[b.handle] == b {
+			view = b.view
+		}
+		darwinBrowsersMu.Unlock()
+		if view == nil {
+			return
+		}
+		cstr := C.nomiBrowserCopyURL(view)
+		if cstr != nil {
+			out = C.GoString(cstr)
+			C.free(unsafe.Pointer(cstr))
+		}
+	})
+	return out
 }
 
 func (b *darwinBrowser) Close() {
-	darwinBrowsersMu.Lock()
-	delete(darwinBrowsers, b.handle)
-	darwinBrowsersMu.Unlock()
-	if b.view == nil {
-		return
-	}
-	view := b.view
-	b.view = nil
-	application.InvokeSync(func() { C.nomiBrowserClose(view) })
+	application.InvokeSync(func() {
+		darwinBrowsersMu.Lock()
+		delete(darwinBrowsers, b.handle)
+		view := b.view
+		b.view = nil
+		darwinBrowsersMu.Unlock()
+		if view != nil {
+			C.nomiBrowserClose(view)
+		}
+	})
 }
 
 // followChatBrowser：子视图跟着窗口走，不需要额外同步
@@ -202,7 +253,7 @@ func (b *darwinBrowser) evaluate(ctx context.Context, script string) (string, er
 	application.InvokeSync(func() {
 		darwinBrowsersMu.Lock()
 		defer darwinBrowsersMu.Unlock()
-		if darwinBrowsers[b.handle] == b && ctx.Err() == nil {
+		if darwinBrowsers[b.handle] == b && b.view != nil && ctx.Err() == nil {
 			C.nomiBrowserEvaluate(b.view, code, C.uintptr_t(key))
 			sent = true
 		}

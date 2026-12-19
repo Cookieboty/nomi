@@ -21,7 +21,10 @@ func TestHarnessGitCommitPaths(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git missing")
 	}
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := t.TempDir()
+	if real, err := filepath.EvalSymlinks(tmp); err == nil && real != "" {
+		tmp = real
+	}
 	work := filepath.Join(tmp, "work")
 	if err := os.WriteFile(filepath.Join(tmp, "gitconfig"), []byte("[user]\n\tname = T\n\temail = t@x\n[core]\n\tautocrlf = false\n"), 0o644); err != nil {
 		t.Fatal(err)

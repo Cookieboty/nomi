@@ -4,7 +4,6 @@ package wailsshell
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"syscall"
 
@@ -22,9 +21,14 @@ import (
 //
 // 页面本身仍是顶层文档（不是 iframe），X-Frame-Options / frame-ancestors 不参与判定。
 type winBrowser struct {
-	win *application.WebviewWindow
-	w   *Wails
-	mu  sync.Mutex
+	win        *application.WebviewWindow
+	w          *Wails
+	mu         sync.Mutex
+	adopted    bool
+	wantShow   bool
+	hasRegion  bool
+	lastRegion shell.BrowserRegion
+	closed     bool
 }
 
 var (
@@ -33,7 +37,6 @@ var (
 	procSetWindowLongPtr = user32.NewProc("SetWindowLongPtrW")
 	procSetParent        = user32.NewProc("SetParent")
 	procSetWindowPos     = user32.NewProc("SetWindowPos")
-	procShowWindow       = user32.NewProc("ShowWindow")
 	procGetParent        = user32.NewProc("GetParent")
 	procGetFocus         = user32.NewProc("GetFocus")
 	procGetForeground    = user32.NewProc("GetForegroundWindow")
@@ -59,20 +62,9 @@ const (
 
 	swpNoZOrder   = 0x0004
 	swpNoActivate = 0x0010
-
-	swHide = 0
-	swShow = 8 // SW_SHOWNA：显示但不抢激活，用户正在对话窗口里打字
 )
 
 func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev browserViewEvents) (browserView, error) {
-	chat := w.win(shell.Chat)
-	if chat == nil {
-		return nil, errors.New("no chat window")
-	}
-	parent := uintptr(chat.NativeWindow())
-	if parent == 0 {
-		return nil, errors.New("no native window")
-	}
 	opts := application.WebviewWindowOptions{
 		Name:             browserName(id),
 		Title:            "Nomi",
@@ -88,30 +80,92 @@ func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev
 		Windows: application.WindowsWindow{HiddenOnTaskbar: true, DisableFramelessWindowDecorations: true},
 	}
 	win := w.app.Window.NewWithOptions(opts)
-	b := &winBrowser{win: win, w: w}
+	b := &winBrowser{win: win, w: w, lastRegion: region, hasRegion: usableRegion(region)}
 	loaded := externalPageLoaded(win, ev)
 	win.OnWindowEvent(events.Windows.WebViewNavigationCompleted, func(*application.WindowEvent) {
 		loaded()
 	})
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		b.mu.Lock()
+		b.closed = true
+		b.mu.Unlock()
 		if ev.Closed != nil {
 			ev.Closed()
 		}
 	})
 	// 原生窗口出来之后才能改父子关系；先藏着，摆好位置再显示
 	w.afterNative(win, func() {
-		b.mu.Lock()
-		ok := b.adopt(parent)
-		b.mu.Unlock()
-		if ok {
-			b.SetRegion(region)
+		if w.shuttingDown.Load() {
+			return
+		}
+		if b.adoptOnUI() {
+			b.mu.Lock()
+			reg, hasReg, wantShow := b.lastRegion, b.hasRegion, b.wantShow
+			closed := b.closed
+			b.mu.Unlock()
+			if closed {
+				return
+			}
+			if hasReg {
+				b.SetRegion(reg)
+			}
+			if wantShow {
+				b.Show()
+			}
 		}
 	})
 	return b, nil
 }
 
-// adopt：顶层窗口 → 父窗口的子窗口
-func (b *winBrowser) adopt(parent uintptr) bool {
+// adoptOnUI：在 UI 线程把顶层窗口挂成对话窗口的子窗口（WS_CHILD）。
+func (b *winBrowser) adoptOnUI() bool {
+	if b.w.shuttingDown.Load() {
+		return false
+	}
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return false
+	}
+	if b.adopted {
+		b.mu.Unlock()
+		return true
+	}
+	b.mu.Unlock()
+	chat := b.w.win(shell.Chat)
+	if chat == nil {
+		return false
+	}
+	parent := uintptr(chat.NativeWindow())
+	if parent == 0 {
+		return false
+	}
+	ok := false
+	application.InvokeSync(func() {
+		if b.w.shuttingDown.Load() {
+			return
+		}
+		b.mu.Lock()
+		if b.closed {
+			b.mu.Unlock()
+			return
+		}
+		if b.adopted {
+			b.mu.Unlock()
+			ok = true
+			return
+		}
+		ok = b.adoptLocked(parent)
+		if ok {
+			b.adopted = true
+		}
+		b.mu.Unlock()
+	})
+	return ok
+}
+
+// adoptLocked：顶层窗口 → 父窗口的子窗口（必须在 UI 线程调用，且持有 b.mu）
+func (b *winBrowser) adoptLocked(parent uintptr) bool {
 	child := uintptr(b.win.NativeWindow())
 	if child == 0 || parent == 0 {
 		return false
@@ -149,9 +203,14 @@ func (b *winBrowser) SetRegion(region shell.BrowserRegion) bool {
 		return false
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	child := uintptr(b.win.NativeWindow())
-	if child == 0 {
+	if b.closed {
+		b.mu.Unlock()
+		return false
+	}
+	b.lastRegion = region
+	b.hasRegion = true
+	b.mu.Unlock()
+	if !b.adoptOnUI() || b.w.shuttingDown.Load() {
 		return false
 	}
 	s := b.scale()
@@ -159,24 +218,91 @@ func (b *winBrowser) SetRegion(region shell.BrowserRegion) bool {
 	y := int32(float64(region.Y) * s)
 	w := int32(float64(region.Width) * s)
 	h := int32(float64(region.Height) * s)
-	procSetWindowPos.Call(child, 0,
-		uintptr(x), uintptr(y), uintptr(w), uintptr(h),
-		swpNoZOrder|swpNoActivate)
-	return true
+	applied := false
+	application.InvokeSync(func() {
+		if b.w.shuttingDown.Load() {
+			return
+		}
+		b.mu.Lock()
+		closed := b.closed
+		b.mu.Unlock()
+		if closed {
+			return
+		}
+		child := uintptr(b.win.NativeWindow())
+		if child == 0 {
+			return
+		}
+		procSetWindowPos.Call(child, 0,
+			uintptr(x), uintptr(y), uintptr(w), uintptr(h),
+			swpNoZOrder|swpNoActivate)
+		applied = true
+	})
+	return applied
 }
 
 func (b *winBrowser) Show() {
-	if child := uintptr(b.win.NativeWindow()); child != 0 {
-		procShowWindow.Call(child, swShow)
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return
+	}
+	b.wantShow = true
+	b.mu.Unlock()
+	// 尚未挂载到对话窗口前先记下 wantShow，绝不以顶层独立窗口弹出。
+	if !b.adoptOnUI() || b.w.shuttingDown.Load() {
+		return
+	}
+	chat := b.w.win(shell.Chat)
+	restoreFocus := false
+	application.InvokeSync(func() {
+		if b.w.shuttingDown.Load() {
+			return
+		}
+		b.mu.Lock()
+		closed, want := b.closed, b.wantShow
+		b.mu.Unlock()
+		if closed || !want {
+			return
+		}
+		child := uintptr(b.win.NativeWindow())
+		if child == 0 {
+			return
+		}
+		var parent uintptr
+		chatFocused := false
+		if chat != nil {
+			parent = uintptr(chat.NativeWindow())
+			if parent != 0 && foregroundWindow() == parent {
+				focused := focusedWindow()
+				chatFocused = focused != 0 && !browserHoldsKeyboardFocus(true, child, focused, parentWindow)
+			}
+		}
+		// 必须走 Wails 的 Show()：仅调 Win32 ShowWindow 不会置 windowShown/showRequested，
+		// 导致 Wails 在 navigationCompleted 后把 ICoreWebView2Controller 藏成空白白框。
+		b.win.Show()
+		if chatFocused && parent != 0 && focusedWindow() != 0 && browserHoldsKeyboardFocus(foregroundWindow() == parent, child, focusedWindow(), parentWindow) {
+			restoreFocus = true
+		}
+	})
+	if restoreFocus && chat != nil && !b.w.shuttingDown.Load() {
+		chat.Focus()
 	}
 }
 
 func (b *winBrowser) Hide() {
+	b.mu.Lock()
+	b.wantShow = false
+	closed := b.closed
+	b.mu.Unlock()
+	if closed {
+		return
+	}
 	child := uintptr(b.win.NativeWindow())
 	if child == 0 {
 		return
 	}
-	b.w.withBrowserFocusReturned(child, func() { procShowWindow.Call(child, swHide) })
+	b.w.withBrowserFocusReturned(child, func() { b.win.Hide() })
 }
 
 // withBrowserFocusReturned：藏 / 关浏览器子窗口；它（或它里面的网页控件）原来拿着键盘焦点时，
@@ -215,13 +341,17 @@ func (b *winBrowser) Load(target string) { b.win.SetURL(target) }
 func (b *winBrowser) Reload() { b.win.Reload() }
 
 func (b *winBrowser) Close() {
+	b.mu.Lock()
+	b.closed = true
+	b.wantShow = false
+	b.mu.Unlock()
 	child := uintptr(b.win.NativeWindow())
 	if child == 0 {
 		b.win.Close()
 		return
 	}
 	// 关之前先藏（并看焦点在不在它身上）：关窗口的过程里焦点控件会失效，之后就看不出原来在谁身上
-	b.w.withBrowserFocusReturned(child, func() { procShowWindow.Call(child, swHide) })
+	b.w.withBrowserFocusReturned(child, func() { b.win.Hide() })
 	b.win.Close()
 }
 

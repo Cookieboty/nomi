@@ -208,7 +208,7 @@ export const InboxPanel: React.FC<{
 
             {isMultiProjectReview && multiDiff ? (
               <div className={styles.multiProjectList} data-testid="multi-project-review-card">
-                {multiDiff.summary && (
+                {multiDiff.summary && multiDiff.summary !== summary && (
                   <div className={styles.approvalSummary}>{multiDiff.summary}</div>
                 )}
                 {(multiDiff.aggregateStatus === 'all_applied' ||

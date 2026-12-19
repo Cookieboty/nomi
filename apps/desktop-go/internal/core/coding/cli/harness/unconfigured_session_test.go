@@ -65,7 +65,7 @@ func newUnconfiguredTestOrch(t *testing.T, root, home string, gw *dynamicUnconfi
 }
 
 func TestMultiProviderWithoutDefaultEntersPendingStateAndSkipsPrewarmAndPreflight(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	gw := &dynamicUnconfiguredGateway{
 		defaultSrc: "official",
 		models: []ports.GatewayModel{
@@ -106,7 +106,7 @@ func TestMultiProviderWithoutDefaultEntersPendingStateAndSkipsPrewarmAndPrefligh
 }
 
 func TestSetTabSourceAllowsPendingThirdPartyAndClearsDeletedScopeModel(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	gw := &dynamicUnconfiguredGateway{
 		defaultSrc: "official",
 		models: []ports.GatewayModel{
@@ -138,7 +138,7 @@ func TestSetTabSourceAllowsPendingThirdPartyAndClearsDeletedScopeModel(t *testin
 }
 
 func TestModelCatalogForFastFailsWithoutLogin(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	gw := &dynamicUnconfiguredGateway{
 		defaultSrc: "official",
 		models:     []ports.GatewayModel{{Ref: "p1/model-a", Provider: "P1", Label: "model-a"}},
@@ -165,7 +165,7 @@ func TestModelCatalogForFastFailsWithoutLogin(t *testing.T) {
 }
 
 func TestReconcileEmptyTabsBidirectional(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	home := filepath.Join(tmp, "home")
 	cwd := filepath.Join(tmp, "work")
@@ -224,7 +224,7 @@ func TestReconcileEmptyTabsBidirectional(t *testing.T) {
 }
 
 func TestTransientEmptyTabsCleanedOnSwitchAndExcludedFromSnapshot(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	gw := &dynamicUnconfiguredGateway{
 		defaultSrc: "official",
 		models: []ports.GatewayModel{

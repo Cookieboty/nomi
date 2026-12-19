@@ -30,7 +30,10 @@ type routeEnv struct {
 
 func newRouteEnv(t *testing.T, chat, hidden bool) *routeEnv {
 	t.Helper()
-	home, _ := filepath.EvalSymlinks(t.TempDir())
+	home := t.TempDir()
+	if real, err := filepath.EvalSymlinks(home); err == nil && real != "" {
+		home = real
+	}
 	e := &routeEnv{home: home}
 	ports := Ports{Home: home, PickDirectory: func(_, _, def string) string {
 		e.mu.Lock()

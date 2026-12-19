@@ -16,17 +16,19 @@ import (
 const appsCacheFor = 2 * time.Second
 
 type appsCache struct {
-	at   time.Time
-	apps []App
+	at      time.Time
+	sandbox string
+	apps    []App
 }
 
 func normName(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 func (s *Service) appsCached(ctx context.Context) ([]App, error) {
+	sb := s.effectiveSandbox(ctx)
 	s.mu.Lock()
 	c := s.apps
 	s.mu.Unlock()
-	if !c.at.IsZero() && time.Since(c.at) < appsCacheFor {
+	if !c.at.IsZero() && c.sandbox == sb && time.Since(c.at) < appsCacheFor {
 		return c.apps, nil
 	}
 	apps, err := s.ListApps(ctx)
@@ -34,7 +36,7 @@ func (s *Service) appsCached(ctx context.Context) ([]App, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.apps = appsCache{at: time.Now(), apps: apps}
+	s.apps = appsCache{at: time.Now(), sandbox: sb, apps: apps}
 	s.mu.Unlock()
 	return apps, nil
 }
@@ -96,6 +98,9 @@ func (s *Service) CheckApp(ctx context.Context, name string) error {
 
 // CheckRef：ref 背后的应用：记下的 bundle id 也要过禁用规则，应用换了（同名的另一个应用）就拒绝
 func (s *Service) CheckRef(ctx context.Context, info RefInfo) error {
+	if info.Sandbox != s.effectiveSandbox(ctx) {
+		return errf("STALE_REF", "「%s」的 ref 来自另一个桌面或沙箱，请重新读取界面", info.App)
+	}
 	if r := s.Blocked(info.App, info.BundleID); r != "" {
 		return errf("blocked_app", "%s", r)
 	}

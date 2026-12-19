@@ -31,6 +31,7 @@ type PixelObservation struct {
 	ID         string           `json:"observationId"`
 	App        string           `json:"app,omitempty"`
 	BundleID   string           `json:"bundleId,omitempty"`
+	Sandbox    string           `json:"sandbox,omitempty"`
 	WindowID   string           `json:"windowId,omitempty"`
 	Bounds     Bounds           `json:"bounds,omitempty"`
 	HasBounds  bool             `json:"hasBounds,omitempty"`
@@ -116,6 +117,7 @@ func (s *Service) RecordObservation(ctx context.Context, app string) PixelObserv
 	now := s.now()
 	obs := PixelObservation{
 		App:        strings.TrimSpace(app),
+		Sandbox:    s.effectiveSandbox(ctx),
 		FullScreen: strings.TrimSpace(app) == "",
 		CreatedAt:  now.UnixMilli(),
 		ExpiresAt:  now.Add(ObservationTTL).UnixMilli(),
@@ -181,6 +183,9 @@ func (s *Service) VerifyObservation(ctx context.Context, obsID string, x, y int)
 	if s.now().UnixMilli() > obs.ExpiresAt {
 		return errf("STALE_OBSERVATION", "观测 %s 已过期：请重新调用 computer_screenshot 或 computer_locate 后再点击", obsID)
 	}
+	if obs.Sandbox != s.effectiveSandbox(ctx) {
+		return errf("STALE_OBSERVATION", "观测 %s 来自不同的桌面或沙箱，请重新观测后再点击", obsID)
+	}
 	if obs.App != "" {
 		b, err := s.identify(ctx, obs.App)
 		if err != nil {
@@ -189,20 +194,21 @@ func (s *Service) VerifyObservation(ctx context.Context, obsID string, x, y int)
 		if obs.BundleID != "" && b != "" && !strings.EqualFold(obs.BundleID, b) {
 			return errf("STALE_OBSERVATION", "目标应用「%s」身份已变化，请重新观测后再点击", obs.App)
 		}
-		if obs.HasBounds {
-			winID, cur, wok := s.windowSnapshot(ctx, obs.App)
-			if !wok {
-				return errf("STALE_OBSERVATION", "「%s」当前没有可见窗口，请重新观测后再点击", obs.App)
-			}
-			if obs.WindowID != "" && winID != "" && obs.WindowID != winID {
-				return errf("STALE_OBSERVATION", "「%s」目标窗口已切换，请重新观测后再点击", obs.App)
-			}
-			if boundsMoved(obs.Bounds, cur, boundsTolerance) {
-				return errf("STALE_OBSERVATION", "「%s」窗口位置或大小已变化，请重新观测后再点击", obs.App)
-			}
-			if !pointInBounds(x, y, cur) {
-				return errf("STALE_OBSERVATION", "点击坐标 (%d, %d) 不在「%s」当前窗口范围内，请重新观测", x, y, obs.App)
-			}
+		if !obs.HasBounds {
+			return errf("STALE_OBSERVATION", "「%s」目标窗口几何信息不可用，请重新观测后再点击", obs.App)
+		}
+		winID, cur, wok := s.windowSnapshot(ctx, obs.App)
+		if !wok {
+			return errf("STALE_OBSERVATION", "「%s」当前没有可见窗口，请重新观测后再点击", obs.App)
+		}
+		if obs.WindowID != "" && winID != "" && obs.WindowID != winID {
+			return errf("STALE_OBSERVATION", "「%s」目标窗口已切换，请重新观测后再点击", obs.App)
+		}
+		if boundsMoved(obs.Bounds, cur, boundsTolerance) {
+			return errf("STALE_OBSERVATION", "「%s」窗口位置或大小已变化，请重新观测后再点击", obs.App)
+		}
+		if !pointInBounds(x, y, cur) {
+			return errf("STALE_OBSERVATION", "点击坐标 (%d, %d) 不在「%s」当前窗口范围内，请重新观测", x, y, obs.App)
 		}
 		return nil
 	}

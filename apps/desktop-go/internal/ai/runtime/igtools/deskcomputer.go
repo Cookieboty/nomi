@@ -314,7 +314,19 @@ func (k *deskKit) computerTools() []tools.Definition {
 	}
 	defs := []tools.Definition{
 		t.def("computer_status", cStatus, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
-			st, err := cu.Status(ctx, i.Get("guide") == true)
+			guide := i.Get("guide") == true
+			if _, isBot := botComputerFrom(ctx); isBot {
+				if err := fg(ctx); err != nil {
+					return nil, "", err
+				}
+				var perr error
+				ctx, perr = k.prepareComputerContext(ctx, cu, "computer_status")
+				if perr != nil {
+					return nil, "", perr
+				}
+				guide = false
+			}
+			st, err := cu.Status(ctx, guide)
 			if err != nil {
 				return nil, "", cuErr(err)
 			}
@@ -324,6 +336,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 		t.def("computer_list_apps", emptyIn, func(ctx context.Context, _ *u.Obj, _ tools.ExecContext) (any, string, error) {
 			if err := fg(ctx); err != nil {
 				return nil, "", err
+			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_list_apps")
+			if perr != nil {
+				return nil, "", perr
 			}
 			apps, err := cu.ListApps(ctx)
 			if err != nil {
@@ -357,6 +374,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 			}
 			if app == "" {
 				return nil, "", toolErr("invalid_args", "需要 app（应用名，来自 computer_list_apps）或 root")
+			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_snapshot")
+			if perr != nil {
+				return nil, "", perr
 			}
 			if err := cu.CheckApp(ctx, app); err != nil {
 				return nil, "", cuErr(err)
@@ -419,6 +441,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			app, keys := str0(i, "app"), str0(i, "keys")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_press")
+			if perr != nil {
+				return nil, "", perr
+			}
 			if err := cu.CheckApp(ctx, app); err != nil {
 				return nil, "", cuErr(err)
 			}
@@ -450,16 +477,26 @@ func (k *deskKit) computerTools() []tools.Definition {
 			observe(ctx, ec, i, app, "", out)
 			return out, dec, nil
 		}),
-		t.def("computer_wait", cWait, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
+		t.def("computer_wait", cWait, func(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
 			if err := fg(ctx); err != nil {
 				return nil, "", err
 			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_wait")
+			if perr != nil {
+				return nil, "", perr
+			}
 			waitApp, waitBundle := str0(i, "app"), ""
-			if waitRef := str0(i, "ref"); waitApp == "" && waitRef != "" {
-				if info, ok := cu.Ref(waitRef); ok {
-					waitApp = info.App
-					waitBundle = info.BundleID
+			if waitRef := str0(i, "ref"); waitRef != "" {
+				info, err := refInfo(ctx, waitRef)
+				if err != nil {
+					return nil, "", err
 				}
+				if waitApp != "" && !strings.EqualFold(waitApp, info.App) {
+					return nil, "", toolErr("invalid_args", "ref 属于应用「"+info.App+"」，与 app「"+waitApp+"」不一致")
+				}
+				waitApp = info.App
+				waitBundle = info.BundleID
 			}
 			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_wait", waitApp, waitBundle)
 			if lerr != nil {
@@ -467,14 +504,18 @@ func (k *deskKit) computerTools() []tools.Definition {
 			}
 			defer release()
 			r, err := cu.Wait(ctx, computer.WaitOpts{Ref: str0(i, "ref"), Predicate: str0(i, "predicate"), Text: str0(i, "text"),
-				Window: str0(i, "window"), App: str0(i, "app"), TimeoutMs: num0(i, "timeoutMs")})
+				Window: str0(i, "window"), App: waitApp, TimeoutMs: num0(i, "timeoutMs")})
 			if err != nil {
 				return nil, "", cuErr(err)
 			}
 			out := u.NewObj("ok", true)
-			// 等到的文字 / 元素来自应用界面：标成不可信数据
+			// 等到的文字 / 元素来自应用界面：标成不可信数据，并按发送守卫/污点跟踪处理
 			if d := rawObj(r); d != nil {
-				out.Set("result", WrapScreen(str0(i, "app"), u.Stringify(d)))
+				if err := screenSend(ctx, ec); err != nil {
+					return nil, "", err
+				}
+				k.markRead(ctx)
+				out.Set("result", WrapScreen(waitApp, u.Stringify(d)))
 			}
 			return out, "", nil
 		}),
@@ -483,6 +524,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			app := str0(i, "app")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_screenshot")
+			if perr != nil {
+				return nil, "", perr
+			}
 			what := "整个屏幕"
 			if app != "" {
 				if err := cu.CheckApp(ctx, app); err != nil {
@@ -520,6 +566,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", toolErr("unavailable", "没有设置视觉模型：请用户在「设置 → Computer Use」里选一个能看图的模型")
 			}
 			app, target := str0(i, "app"), str0(i, "target")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_locate")
+			if perr != nil {
+				return nil, "", perr
+			}
 			what := "整个屏幕"
 			if app != "" {
 				if err := cu.CheckApp(ctx, app); err != nil {
@@ -543,11 +594,12 @@ func (k *deskKit) computerTools() []tools.Definition {
 			if err != nil {
 				return nil, "", err
 			}
+			// 先记观测快照再发给云端视觉模型，避免多秒网络等待期间窗口移动导致 TOCTOU。
+			obs := cu.RecordObservation(ctx, app)
 			r, err := cu.Locate(ctx, app, target, ask)
 			if err != nil {
 				return nil, "", maybePermHandoff(ctx, app, "computer_locate", err)
 			}
-			obs := cu.RecordObservation(ctx, app)
 			// 视觉模型的说明可能带着截图里的文字：本轮算读过外部内容
 			k.markRead(ctx)
 			out := u.NewObj("found", r.Found, "model", model, "observationId", obs.ID, "expiresAt", float64(obs.ExpiresAt))
@@ -567,11 +619,17 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			x, y := num0(i, "x"), num0(i, "y")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_click_xy")
+			if perr != nil {
+				return nil, "", perr
+			}
 			// 先看这一点落在谁的窗口上：密码 / 支付类应用、Nomi 自己（如确认卡片）的窗口不点
 			apps, err := cu.AppsAt(ctx, x, y)
 			if err != nil {
 				return nil, "", toolErr("unavailable", "无法确认坐标落在哪个应用上，不点击："+err.Error())
 			}
+			scope, isBot := botComputerFrom(ctx)
 			for _, a := range apps {
 				if err := cu.CheckApp(ctx, a); err != nil {
 					if computer.CodeOf(err) == "blocked_app" {
@@ -579,6 +637,22 @@ func (k *deskKit) computerTools() []tools.Definition {
 					}
 					return nil, "", cuErr(err)
 				}
+				if isBot && len(scope.AllowedApps) > 0 {
+					bundle := ""
+					if id, ok := cu.(interface {
+						IdentifyApp(context.Context, string) (string, error)
+					}); ok {
+						if b, ierr := id.IdentifyApp(ctx, a); ierr == nil {
+							bundle = b
+						}
+					}
+					if !scope.appAllowed(a, bundle) {
+						return nil, "", toolErr("app_not_allowed", "坐标落在未授权应用「"+a+"」的窗口上")
+					}
+				}
+			}
+			if isBot && len(scope.AllowedApps) > 0 && len(apps) == 0 {
+				return nil, "", toolErr("app_not_allowed", "当前 Bot 配置了桌面应用白名单，不能点击空桌面或未知窗口")
 			}
 			targetApp := ""
 			if len(apps) > 0 {

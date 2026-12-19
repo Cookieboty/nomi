@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { useSubagentPane } from '../contexts/SubagentPaneContext';
 import {
@@ -10,29 +10,48 @@ import {
 
 export function useBrowserAssist() {
   const pane = useSubagentPane();
-  const openAssistedBrowser = pane?.openBrowser;
-  const closeAssistedBrowser = pane?.closeTab;
-  const focusAssistedBrowser = pane?.activate;
+  const handlersRef = useRef({
+    open: pane?.openBrowser,
+    close: pane?.closeTabAllScopes ?? pane?.closeTab,
+    focus: pane?.activate,
+  });
+  useEffect(() => {
+    handlersRef.current = {
+      open: pane?.openBrowser,
+      close: pane?.closeTabAllScopes ?? pane?.closeTab,
+      focus: pane?.activate,
+    };
+  }, [pane?.openBrowser, pane?.closeTabAllScopes, pane?.closeTab, pane?.activate]);
+  const handledRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const off = watchBrowserAssist((event) => {
-      if (event.action === 'open' && event.url && openAssistedBrowser) {
+      const { open, close, focus } = handlersRef.current;
+      const handledKey = `${event.id}:${event.action}:${event.request ?? ''}`;
+      if (event.action === 'open' && event.url && open) {
         // Background runs own a native WebView without mounting a sidebar tab.
         // The tab is revealed only when the agent explicitly needs the user.
-        if (!event.background) {
-          openAssistedBrowser(event.url, { id: event.id, title: event.actor });
+        if (!event.background && !handledRef.current.has(handledKey)) {
+          handledRef.current.add(handledKey);
+          open(event.url, { id: event.id, title: event.actor });
         }
-      } else if (event.action === 'handoff' && event.url && openAssistedBrowser) {
-        openAssistedBrowser(event.url, { id: event.id, title: event.actor });
+      } else if (event.action === 'handoff' && event.url && open) {
+        if (!handledRef.current.has(handledKey)) {
+          handledRef.current.add(handledKey);
+          open(event.url, { id: event.id, title: event.actor });
+        }
       } else if (event.action === 'focus') {
-        focusAssistedBrowser?.('browser:' + event.id);
+        focus?.('browser:' + event.id);
       } else if (event.action === 'close') {
-        closeAssistedBrowser?.('browser:' + event.id);
+        for (const k of [...handledRef.current]) {
+          if (k.startsWith(`${event.id}:`)) handledRef.current.delete(k);
+        }
+        close?.('browser:' + event.id);
       }
     });
     // Ask the host to replay durable handoffs after a chat reconnect.
     syncWindowsNow();
     return off;
-  }, [openAssistedBrowser, closeAssistedBrowser, focusAssistedBrowser]);
+  }, []);
 }
 
 export function useBrowserAssistStates() {

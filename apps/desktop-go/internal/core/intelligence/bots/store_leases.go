@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync"
 
 	"github.com/google/uuid"
 )
@@ -182,24 +181,15 @@ func nonNilMap(m map[string]any) map[string]any {
 	return m
 }
 
-var (
-	leaseReclaimerMu sync.RWMutex
-	leaseReclaimers  = map[*Engine]func(ResourceLease) error{}
-)
-
 // SetResourceLeaseReclaimer registers a host callback used to release external
 // resources (delegated tasks, CLI tabs, worktrees, webviews) when runs finish or abort.
 func (e *Engine) SetResourceLeaseReclaimer(fn func(ResourceLease) error) {
 	if e == nil {
 		return
 	}
-	leaseReclaimerMu.Lock()
-	if fn == nil {
-		delete(leaseReclaimers, e)
-	} else {
-		leaseReclaimers[e] = fn
-	}
-	leaseReclaimerMu.Unlock()
+	e.dMu.Lock()
+	e.d.ReclaimResourceLease = fn
+	e.dMu.Unlock()
 }
 
 // SetResourceLeaseReclaimer registers the external resource reclaimer on the Service engine.
@@ -210,10 +200,36 @@ func (s *Service) SetResourceLeaseReclaimer(fn func(ResourceLease) error) {
 }
 
 func (e *Engine) resourceLeaseReclaimer() func(ResourceLease) error {
-	leaseReclaimerMu.RLock()
-	fn := leaseReclaimers[e]
-	leaseReclaimerMu.RUnlock()
+	e.dMu.RLock()
+	fn := e.d.ReclaimResourceLease
+	e.dMu.RUnlock()
 	return fn
+}
+
+func isEphemeralLeaseKind(kind string) bool {
+	return kind == LeaseKindComputerSession || kind == LeaseKindCliTab || kind == LeaseKindWebView
+}
+
+// reclaimEphemeralRunLeases releases only in-process ephemeral leases on graceful
+// shutdown so on-disk worktrees and durable delegated tasks remain recoverable.
+func (e *Engine) reclaimEphemeralRunLeases(runID string) {
+	if e == nil || e.d.Store == nil || strings.TrimSpace(runID) == "" {
+		return
+	}
+	leases, err := e.d.Store.ListActiveResourceLeases(runID)
+	if err != nil || len(leases) == 0 {
+		return
+	}
+	reclaim := e.resourceLeaseReclaimer()
+	for _, lease := range leases {
+		if !isEphemeralLeaseKind(lease.ResourceKind) {
+			continue
+		}
+		if reclaim != nil {
+			_ = reclaim(lease)
+		}
+		_ = e.d.Store.ReleaseResourceLease(lease.RunID, lease.ResourceKind, lease.ResourceID)
+	}
 }
 
 // reclaimRunLeases releases all non-preserved active leases held by runID.
@@ -238,7 +254,8 @@ func (e *Engine) reclaimRunLeases(runID string, includePreserved bool) {
 }
 
 // reclaimOrphanedLeases releases leases belonging to terminal runs or orphaned
-// non-running runs after restart (preserving waiting_approval and preserved leases).
+// non-running runs after restart (preserving waiting_approval, queued, recoverable
+// running runs, and preserved leases).
 func (e *Engine) reclaimOrphanedLeases() {
 	if e == nil || e.d.Store == nil {
 		return
@@ -255,6 +272,11 @@ func (e *Engine) reclaimOrphanedLeases() {
 		run, rerr := e.d.Store.GetRun(lease.RunID)
 		if rerr == nil && (run.Status == RunWaitingApproval || run.Status == RunQueued) {
 			continue
+		}
+		if rerr == nil && run.Status == RunRunning && !isEphemeralLeaseKind(lease.ResourceKind) {
+			if bot, berr := e.d.Store.GetBot(run.BotID); berr == nil && bot.Enabled {
+				continue
+			}
 		}
 		if reclaim != nil {
 			_ = reclaim(lease)

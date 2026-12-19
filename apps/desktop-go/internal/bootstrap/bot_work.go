@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,7 @@ type botWorkMeta struct {
 type botWork struct {
 	mu               sync.Mutex
 	mpMu             sync.Mutex
+	stateMu          sync.Mutex
 	store            *bots.Store
 	run, node, lease string
 	botID, botName   string
@@ -44,6 +46,7 @@ type botWork struct {
 	broker           *desktop.PermissionBroker
 	computerEnabled  bool
 	computerManual   bool
+	uiEpoch          uint64
 	state            bots.WorkProgress
 	cancel           context.CancelFunc
 	failure          error
@@ -56,7 +59,19 @@ func (w *botWork) granted(name string) bool {
 	isDelegation := bots.IsDelegationTool(name)
 	isProject := bots.IsProjectTool(name)
 	if !isComputer && !isPersonal && !isDelegation && !isProject {
-		return true
+		r, err := w.store.GetRun(w.run)
+		if err != nil || r.Status != bots.RunRunning || r.LeaseOwner != w.lease {
+			return false
+		}
+		b, err := w.store.GetBot(r.BotID)
+		if err != nil || !b.Enabled {
+			return false
+		}
+		live, err := b.SelectWorkflow(r.WorkflowID)
+		if err != nil {
+			return false
+		}
+		return slices.Contains(live.Capabilities.AllowedTools, name) || isBenignBotBuiltin(name)
 	}
 	r, err := w.store.GetRun(w.run)
 	if err != nil || r.Status != bots.RunRunning || r.LeaseOwner != w.lease {
@@ -79,7 +94,13 @@ func (w *botWork) granted(name string) bool {
 			return false
 		}
 		manualClean := r.TriggerKind == "manual" && !r.TaintedFromExternal
-		isoReady := computerIsolationReadyFn()
+		needIsoProbe := !manualClean ||
+			(live.Capabilities.Computer != nil && live.Capabilities.Computer.RequireIsolation) ||
+			(snapshot != nil && snapshot.Capabilities.Computer != nil && snapshot.Capabilities.Computer.RequireIsolation)
+		isoReady := false
+		if needIsoProbe {
+			isoReady = computerIsolationReadyFn()
+		}
 		if !slices.Contains(live.Capabilities.AllowedComputerTools(manualClean, isoReady), name) {
 			return false
 		}
@@ -114,15 +135,34 @@ func (w *botWork) granted(name string) bool {
 	return true
 }
 
-func (w *botWork) save() error {
-	if err := w.store.SaveProgress(w.run, w.node, w.lease, w.state); err != nil {
+func (w *botWork) saveStateLocked() error {
+	cp := w.state
+	cp.Plan = slices.Clone(w.state.Plan)
+	cp.Receipts = maps.Clone(w.state.Receipts)
+	cp.LockedProjects = slices.Clone(w.state.LockedProjects)
+	cp.ProjectTxs = slices.Clone(w.state.ProjectTxs)
+	cp.DelegatedSessions = slices.Clone(w.state.DelegatedSessions)
+	if err := w.store.SaveProgress(w.run, w.node, w.lease, cp); err != nil {
 		w.failure = err
 		w.cancel()
 		return err
 	}
 	return nil
 }
+
+func (w *botWork) save() error {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+	return w.saveStateLocked()
+}
+
 func (w *botWork) pause() *bots.PauseForHITL {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
+	return w.pauseLocked()
+}
+
+func (w *botWork) pauseLocked() *bots.PauseForHITL {
 	title := i18n.T("ui.bots.work-decision")
 	summary := w.state.Question
 	var browser *bots.BrowserHandoff
@@ -178,7 +218,7 @@ func (w *botWork) pause() *bots.PauseForHITL {
 		if summary == "" {
 			summary = i18n.T("ui.bots.work-multi-project-review-summary")
 		}
-		impact = w.multiProjectImpact()
+		impact = w.multiProjectImpactLocked()
 	}
 	return &bots.PauseForHITL{Title: title, Summary: summary, TargetAction: "bot." + w.state.Pending, ImpactDiff: impact, AllowedActions: []string{bots.HITLActionApprove, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}, Browser: browser}
 }
@@ -236,12 +276,16 @@ func (w *botWork) browserURL(raw string) error {
 	if url == "" {
 		return bots.ErrValidation
 	}
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
 	w.state.VerifyURL = url
-	return w.save()
+	return w.saveStateLocked()
 }
 
 // Called inside the serialized tool invocation. Never persist page text, cookies or forms.
 func (w *botWork) identity(site, id string) error {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
 	w.state.VerifyTab = strings.TrimPrefix(id, "browser:browser:")
 	w.state.Reopen = false
 	w.state.Site = site
@@ -253,19 +297,24 @@ func (w *botWork) identity(site, id string) error {
 			w.state.Operation = "browser_read"
 		}
 	}
-	return w.save()
+	return w.saveStateLocked()
 }
 func (w *botWork) browserWrite(action, site, id string) error {
+	w.stateMu.Lock()
+	defer w.stateMu.Unlock()
 	w.state.VerifyTab = strings.TrimPrefix(id, "browser:browser:")
 	if action != "" {
 		w.state.Pending = "uncertain"
 		w.state.Feedback = ""
+		if strings.TrimSpace(site) != "" {
+			w.state.Site = strings.TrimSpace(site)
+		}
 		w.state.Operation = action + " @ " + site
 	} else {
 		w.state.Pending = ""
 		w.state.VerifyBrowser = true
 	}
-	return w.save()
+	return w.saveStateLocked()
 }
 func workToolSchema(raw string) *u.Obj {
 	v, err := u.ParseString(raw)
@@ -284,39 +333,52 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 			Completed int
 			Projects  []string
 		}
+		w.stateMu.Lock()
 		if json.Unmarshal([]byte(u.Stringify(in)), &plan) != nil || len(plan.Steps) < 1 || len(plan.Steps) > 16 || plan.Completed < w.state.Completed || plan.Completed > len(plan.Steps) {
+			w.stateMu.Unlock()
 			return nil, bots.ErrValidation
 		}
 		for n, step := range plan.Steps {
 			if strings.TrimSpace(step) == "" || len([]rune(step)) > 120 || n < w.state.Completed && w.state.Plan[n] != step {
+				w.stateMu.Unlock()
 				return nil, bots.ErrValidation
 			}
 		}
+		w.stateMu.Unlock()
 		if len(plan.Projects) > 0 {
 			if err := w.lockProjects(plan.Projects); err != nil {
 				return nil, err
 			}
 		}
+		w.stateMu.Lock()
 		w.state.Plan = plan.Steps
 		w.state.Completed = plan.Completed
-		return u.NewObj("saved", true), w.save()
+		err := w.saveStateLocked()
+		w.stateMu.Unlock()
+		return u.NewObj("saved", true), err
 	}}, tools.Definition{Name: "bot_decide", Description: "Pause to ask the user to approve a specific proposed choice or give feedback. Never request login data or secrets.", Input: workToolSchema(`{"type":"object","properties":{"question":{"type":"string","minLength":1,"maxLength":400}},"required":["question"],"additionalProperties":false}`), Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
 		var q struct{ Question string }
 		if json.Unmarshal([]byte(u.Stringify(in)), &q) != nil || strings.TrimSpace(q.Question) == "" || len([]rune(q.Question)) > 400 {
 			return nil, bots.ErrValidation
 		}
+		w.stateMu.Lock()
 		if w.state.Question == q.Question && w.state.Answer != "" {
-			return u.NewObj("answer", w.state.Answer), nil
+			ans := w.state.Answer
+			w.stateMu.Unlock()
+			return u.NewObj("answer", ans), nil
 		}
 		w.state.Pending = "decision"
 		w.state.Question = q.Question
 		w.state.Answer = ""
-		if err := w.save(); err != nil {
+		if err := w.saveStateLocked(); err != nil {
+			w.stateMu.Unlock()
 			return nil, err
 		}
-		w.failure = w.pause()
+		w.failure = w.pauseLocked()
+		err := w.failure
+		w.stateMu.Unlock()
 		w.cancel()
-		return nil, w.failure
+		return nil, err
 	}})
 	if len(w.allowedProjects) > 0 {
 		defs = append(defs, tools.Definition{Name: "bot_submit_review", Description: "Submit isolated cross-project worktree changes and test summaries for unified human review.", Input: workToolSchema(`{"type":"object","properties":{"summary":{"type":"string","maxLength":1000},"tests":{"type":"object","additionalProperties":{"type":"string","maxLength":400}}},"additionalProperties":false}`), Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
@@ -327,7 +389,9 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 			_ = json.Unmarshal([]byte(u.Stringify(in)), &rev)
 			w.mpMu.Lock()
 			if rev.Summary != "" {
+				w.stateMu.Lock()
 				w.state.ReviewSummary = strings.TrimSpace(rev.Summary)
+				w.stateMu.Unlock()
 			}
 			for i := range w.state.ProjectTxs {
 				if msg, ok := rev.Tests[w.state.ProjectTxs[i].ProjectID]; ok {
@@ -339,13 +403,17 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 			if !hasIsolated {
 				return u.NewObj("submitted", false, "reason", "no_isolated_changes"), nil
 			}
+			w.stateMu.Lock()
 			w.state.Pending = "multi_project_review"
-			if err := w.save(); err != nil {
+			if err := w.saveStateLocked(); err != nil {
+				w.stateMu.Unlock()
 				return nil, err
 			}
-			w.failure = w.pause()
+			w.failure = w.pauseLocked()
+			err := w.failure
+			w.stateMu.Unlock()
 			w.cancel()
-			return nil, w.failure
+			return nil, err
 		}})
 	}
 	if w.computerEnabled {
@@ -484,7 +552,15 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 				"computer_click", "computer_type", "computer_set_value", "computer_press", "computer_click_xy":
 			default:
 				w.mu.Unlock()
-				return rawExec(ctx, in, ec)
+				out, err := rawExec(ctx, in, ec)
+				if toolName == "computer_snapshot" || toolName == "computer_screenshot" || toolName == "computer_locate" || toolName == "computer_wait" {
+					if o, ok := out.(*u.Obj); ok && err == nil && o.Get("ok") == true {
+						w.stateMu.Lock()
+						w.uiEpoch++
+						w.stateMu.Unlock()
+					}
+				}
+				return out, err
 			}
 			defer w.mu.Unlock()
 			var canonical any
@@ -493,27 +569,46 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 			}
 			data, _ := json.Marshal(canonical)
 			key := fmt.Sprintf("%s:%x", toolName, sha256.Sum256(data))
+			if bots.IsComputerTool(toolName) {
+				// Scope Computer Use receipts to the current observation epoch so repeated
+				// keystrokes/clicks (e.g. Tab/Down/Enter) work after a fresh snapshot.
+				w.stateMu.Lock()
+				epoch := w.uiEpoch
+				w.stateMu.Unlock()
+				key = fmt.Sprintf("%s@%d:%x", toolName, epoch, sha256.Sum256(data))
+			}
+			w.stateMu.Lock()
 			if state := w.state.Receipts[key]; state != "" {
+				w.stateMu.Unlock()
 				return u.NewObj("alreadyAttempted", true, "status", state, "instruction", "Verify the result. Do not repeat this action."), nil
+			}
+			if w.state.Receipts == nil {
+				w.state.Receipts = map[string]string{}
 			}
 			w.state.Receipts[key] = "unconfirmed"
 			w.state.Pending = "uncertain"
 			w.state.Operation = toolName
-			if err := w.save(); err != nil {
+			if err := w.saveStateLocked(); err != nil {
+				w.stateMu.Unlock()
 				return nil, err
 			}
+			w.stateMu.Unlock()
 			out, err := rawExec(ctx, in, ec)
+			w.stateMu.Lock()
 			if w.failure != nil || ctx.Err() != nil {
+				w.stateMu.Unlock()
 				return out, err
 			}
 			w.state.Pending = ""
 			w.state.Operation = ""
 			if o, ok := out.(*u.Obj); ok && err == nil && o.Get("ok") == true {
 				w.state.Receipts[key] = "done"
-			} else if ok && o.Get("ok") == false {
+			} else if err != nil || (ok && o.Get("ok") == false) {
 				delete(w.state.Receipts, key)
 			}
-			if saveErr := w.save(); saveErr != nil {
+			saveErr := w.saveStateLocked()
+			w.stateMu.Unlock()
+			if saveErr != nil {
 				return nil, saveErr
 			}
 			return out, err

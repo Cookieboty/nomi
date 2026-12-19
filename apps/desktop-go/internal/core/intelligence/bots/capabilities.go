@@ -19,6 +19,9 @@ func (c CapabilityGrant) DelegationEnabled() bool {
 
 // IsDelegationTool identifies cross-session / coding CLI delegation tools.
 func IsDelegationTool(name string) bool {
+	if strings.HasPrefix(name, "swarm_") {
+		return true
+	}
 	switch name {
 	case "delegate_to_cli", "delegate_to_nomi", "delegate_status", "delegate_followup", "delegate_stop":
 		return true

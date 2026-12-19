@@ -39,8 +39,8 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	if driver != "" && driver != "builtin" && driver != "nomi" && !builtin.IsBuiltinCliID(driver) {
 		return NodeExecResult{}, fmt.Errorf("%w: unsupported agent driver %q", ErrValidation, driver)
 	}
-	if driver != "" && driver != "builtin" && (nctx.Run == nil || nctx.Run.TaintedFromExternal) {
-		return NodeExecResult{}, fmt.Errorf("%w: delegated driver %q denied on tainted run", ErrActionDenied, driver)
+	if driver != "" && driver != "builtin" && (nctx.Run == nil || nctx.Run.TaintedFromExternal || nctx.Run.TriggerKind != "manual") {
+		return NodeExecResult{}, fmt.Errorf("%w: delegated driver %q denied on non-manual or tainted run", ErrActionDenied, driver)
 	}
 	if (driver == "nomi" || (driver != "" && driver != "builtin")) && !nctx.Bot.Capabilities.DelegationEnabled() {
 		return NodeExecResult{}, fmt.Errorf("%w: delegation capability disabled for driver %q", ErrActionDenied, driver)
@@ -54,8 +54,12 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	// or auto-discover Nomi workspace projects only for clean manual interactive Bot turns.
 	projectID, _ := configString(cfg, "projectId")
 	projectID = strings.TrimSpace(projectID)
-	if projectID == "" {
-		projectID = strings.TrimSpace(nctx.Bot.Capabilities.ProjectID)
+	capProjectID := strings.TrimSpace(nctx.Bot.Capabilities.ProjectID)
+	if capProjectID != "" {
+		if projectID != "" && projectID != capProjectID {
+			return NodeExecResult{}, fmt.Errorf("%w: node projectId %q exceeds capability grant %q", ErrActionDenied, projectID, capProjectID)
+		}
+		projectID = capProjectID
 	}
 
 	var allowedPaths []string
@@ -98,6 +102,9 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 			resolvedCwd = projRoot
 		} else if !isPathWithinAllowed(resolvedCwd, allowedPaths) {
 			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside project root", ErrActionDenied, resolvedCwd)
+		}
+		if len(nctx.Bot.Capabilities.AllowedPaths) > 0 && !isPathWithinAllowed(resolvedCwd, nctx.Bot.Capabilities.AllowedPaths) {
+			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside capability allowedPaths", ErrActionDenied, resolvedCwd)
 		}
 	} else if len(nctx.Bot.Capabilities.AllowedPaths) > 0 {
 		if resolvedCwd == "" {
@@ -213,13 +220,31 @@ func isBroadOrSensitiveRoot(p string) bool {
 		return true
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if realHome, ok := resolveRealPath(home); ok && clean == filepath.Clean(realHome) {
-			return true
+		if realHome, ok := resolveRealPath(home); ok {
+			rh := filepath.Clean(realHome)
+			if strings.EqualFold(clean, rh) {
+				return true
+			}
+			for _, sub := range []string{"Desktop", "Documents", "Downloads", "Library", "OneDrive", "Pictures"} {
+				if strings.EqualFold(clean, filepath.Join(rh, sub)) {
+					return true
+				}
+			}
+			sep := string(filepath.Separator)
+			for _, sens := range []string{".ssh", ".gnupg", ".aws", ".kube"} {
+				sb := filepath.Join(rh, sens)
+				if strings.EqualFold(clean, sb) || strings.HasPrefix(strings.ToLower(clean), strings.ToLower(sb+sep)) {
+					return true
+				}
+			}
 		}
 	}
-	exactBlocked := []string{"/var", "/private/var", "/tmp", "/private/tmp"}
+	exactBlocked := []string{"/var", "/private/var", "/tmp", "/private/tmp", "/Users", "/home", "/Applications", "/Volumes", "/opt", "/root"}
+	if runtime.GOOS == "windows" {
+		exactBlocked = append(exactBlocked, `C:\Users`, `C:\ProgramData`)
+	}
 	for _, b := range exactBlocked {
-		if clean == b {
+		if strings.EqualFold(clean, filepath.Clean(b)) {
 			return true
 		}
 	}
@@ -253,6 +278,11 @@ func isPathWithinAllowed(candidate string, allowed []string) bool {
 		}
 		if rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)) {
 			return true
+		}
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+			if strings.EqualFold(realCand, realBase) || strings.HasPrefix(strings.ToLower(realCand), strings.ToLower(realBase+string(filepath.Separator))) {
+				return true
+			}
 		}
 	}
 	return false

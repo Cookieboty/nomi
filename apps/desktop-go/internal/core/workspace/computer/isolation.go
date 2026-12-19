@@ -40,6 +40,11 @@ func WithSandboxOverride(ctx context.Context, sandbox string) context.Context {
 	return context.WithValue(ctx, sandboxOverrideKey{}, strings.TrimSpace(sandbox))
 }
 
+// SandboxOverrideOf returns the sandbox override attached to ctx, if any.
+func SandboxOverrideOf(ctx context.Context) string {
+	return sandboxOverrideOf(ctx)
+}
+
 func sandboxOverrideOf(ctx context.Context) string {
 	if ctx == nil {
 		return ""
@@ -148,9 +153,6 @@ func (s *Service) IsolationCapabilities(ctx context.Context) IsolationCapabiliti
 // then the user's configured default Sandbox, then a unique running sandbox.
 func (s *Service) ResolveReadySandbox(ctx context.Context, preferred string) (string, bool) {
 	prov := s.IsolationProvider()
-	if !prov.Capabilities(ctx).Supported {
-		return "", false
-	}
 	list, err := prov.List(ctx)
 	if err != nil || len(list) == 0 {
 		return "", false

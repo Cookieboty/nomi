@@ -16,14 +16,22 @@ import (
 )
 
 func (k *deskKit) officeTool() tools.Definition {
-	return tools.Definition{Name: "office_create", Description: "Create a new document in the authorized project. filename is a basename ending .docx, .xlsx or .pdf. Use plain text with line breaks, or tab-separated rows for Excel. Never overwrite.", Input: schema(`{"type":"object","properties":{"filename":{"type":"string","maxLength":128},"text":{"type":"string","minLength":1,"maxLength":60000}},"required":["filename","text"],"additionalProperties":false}`), Relevant: func(t tools.Turn) bool { return isManualBotTurn(t) || gateFiles.MatchString(t.ConvoText) }, Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
+	return tools.Definition{Name: "office_create", Description: "Create a new document in the authorized project. filename is a basename ending .docx, .xlsx or .pdf. Use plain text with line breaks, or tab-separated rows for Excel. Never overwrite.", Input: schema(`{"type":"object","properties":{"filename":{"type":"string","maxLength":128},"text":{"type":"string","minLength":1,"maxLength":60000},"projectId":{"type":"string","maxLength":120}},"required":["filename","text"],"additionalProperties":false}`), Relevant: func(t tools.Turn) bool { return isManualBotTurn(t) || gateFiles.MatchString(t.ConvoText) }, Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
 		o, ok := in.(*u.Obj)
 		if !ok {
 			return fail("invalid_args", i18n.T("ui.bots.office-grant")), nil
 		}
-		filename, text := str0(o, "filename"), str0(o, "text")
+		filename, text, reqProj := str0(o, "filename"), str0(o, "text"), strings.TrimSpace(str0(o, "projectId"))
 		return k.runAs(sourceOf(ctx), "office_create", u.NewObj("filename", filename), func() (any, string, error) {
-			ws := k.workspace(ctx, ec)
+			if prov, ok := desktop.ProvenanceFrom(ctx); ok && reqProj != "" && !prov.AllowsProject(reqProj) {
+				return nil, "", toolErr("outside_scope", i18n.T("ui.bots.office-grant"))
+			}
+			var ws desktop.Workspace
+			if reqProj != "" {
+				ws = k.workspaceForProject(ctx, reqProj)
+			} else {
+				ws = k.workspace(ctx, ec)
+			}
 			ext := strings.ToLower(filepath.Ext(filename))
 			bad := func() error { return toolErr("invalid_args", i18n.T("ui.bots.office-grant")) }
 			if ws.Empty() || !filepath.IsLocal(filename) || strings.ContainsAny(filename, "/\\:\x00") || len(filename) > 200 || len(text) == 0 || len(text) > 180000 || (ext != ".docx" && ext != ".xlsx" && ext != ".pdf") {

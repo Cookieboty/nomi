@@ -8,17 +8,24 @@ function browserPage(op) {
     if (!document.body || document.readyState === 'loading') return result({ error: 'loading' });
     const visible = (el) => {
       const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      return (
-        rect.width > 0 &&
-        rect.height > 0 &&
-        style.visibility === 'visible' &&
-        style.opacity !== '0' &&
-        !el.closest('[inert],[hidden]')
-      );
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      if (el.closest('[inert],[hidden]')) return false;
+      for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+        const style = getComputedStyle(cur);
+        if (
+          style.display === 'none' ||
+          style.visibility !== 'visible' ||
+          parseFloat(style.opacity) === 0
+        )
+          return false;
+      }
+      return true;
     };
-    const sensitive = (el) =>
-      /password|one-time-code|\botp\b|passcode|captcha|cc-|cvv|cvc|card.?number|验证码|密码|银行卡|安全码/i.test(
+    const sensitive = (el) => {
+      const style = getComputedStyle(el);
+      const masked = style.webkitTextSecurity && style.webkitTextSecurity !== 'none';
+      if (masked) return true;
+      return /password|one-time-code|\bt?otp\b|\b2fa\b|\bmfa\b|passcode|captcha|api.?key|access.?token|secret|cc-|cvv|cvc|card.?number|验证码|密码|银行卡|安全码/i.test(
         [
           el.type,
           el.autocomplete,
@@ -29,19 +36,21 @@ function browserPage(op) {
           el.getAttribute('aria-label'),
         ].join(' '),
       );
+    };
     const auth = () =>
       Array.from(document.querySelectorAll('input,textarea,iframe')).some(
         (el) =>
           visible(el) &&
           (el.tagName === 'IFRAME'
             ? /captcha|challenge|login|sign.?in/i.test(el.src + ' ' + el.title)
-            : sensitive(el)),
+            : el.type !== 'search' && sensitive(el)),
       ) ||
-      /扫码登录|扫码验证|请先登录|登录后继续|登录以继续|请完成验证|人机验证|扫描二维码登录|sign in to continue|log in to continue|scan (?:the )?qr code to (?:sign|log) in|verify (?:your identity|you are human)|enter (?:the )?verification code/i.test(
-        document.body.innerText.slice(0, 5000),
-      ) ||
-      (/\/(?:login|signin|sign-in|oauth\/authorize)(?:[/?#]|$)/i.test(location.pathname) &&
-        !!document.querySelector('form,input,canvas'));
+      (!(op.resumed && op.action === 'probe') &&
+        (/扫码登录|扫码验证|请先登录|登录后继续|登录以继续|请完成验证|人机验证|扫描二维码登录|sign in to continue|log in to continue|scan (?:the )?qr code to (?:sign|log) in|verify (?:your identity|you are human)|enter (?:the )?verification code/i.test(
+          document.body.innerText.slice(0, 5000),
+        ) ||
+          (/\/(?:login|signin|sign-in|oauth\/authorize)(?:[/?#]|$)/i.test(location.pathname) &&
+            !!document.querySelector('form,input,canvas'))));
     if (auth() || op.action === 'handoff') {
       delete window.__nomiRefs;
       return result({ url, handoff: true });
@@ -94,6 +103,7 @@ function browserPage(op) {
           : undefined,
       tag: el.localName,
       role: el.getAttribute('role') || el.type || '',
+      checked: el.type === 'checkbox' || el.type === 'radio' ? !!el.checked : undefined,
       label: (
         el.getAttribute('aria-label') ||
         el.labels?.[0]?.innerText ||
@@ -115,7 +125,7 @@ function browserPage(op) {
       const refs = new Map(),
         elements = [];
       for (const el of document.querySelectorAll(
-        'a[href],button,input,textarea,select,[role=button],[role=link],[contenteditable=true],summary',
+        'a[href],button,input,textarea,select,[role=button],[role=link],summary',
       )) {
         if (!visible(el) || el.matches(':disabled,[aria-disabled=true]') || sensitive(el)) continue;
         const ref = '@' + op.snapshot + '-' + (elements.length + 1),
@@ -125,6 +135,7 @@ function browserPage(op) {
           ref,
           tag: info.tag,
           role: info.role,
+          checked: info.checked,
           label: info.label,
           options: info.options,
           transfer: info.transfer,

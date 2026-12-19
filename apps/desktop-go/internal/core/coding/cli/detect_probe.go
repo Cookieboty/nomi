@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -86,6 +87,81 @@ func isValidProbeCandidate(kind, binPath string, verifyIdentity bool) bool {
 //   - Codex 桌面端（OpenAI.Codex，以及基于它的 Codex++）：%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe
 //   - ReClaude 托管的 Claude Code CLI：~/.rec/claude/accounts/<org>/app/claude-code/<ver>/<hash>/claude.exe
 //     以及 ~/.rec/claude-cli/claude.exe（ReClaude 不会把 claude 加进 PATH）
+type timedProbePath struct {
+	path string
+	mod  time.Time
+}
+
+func sortTimedPathsDesc(items []timedProbePath) []string {
+	sort.SliceStable(items, func(i, j int) bool {
+		return items[i].mod.After(items[j].mod)
+	})
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.path
+	}
+	return out
+}
+
+func collectCodexBinDirs(root string, dst *[]timedProbePath) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		*dst = append(*dst, timedProbePath{
+			path: filepath.Join(root, e.Name(), "codex.exe"),
+			mod:  info.ModTime(),
+		})
+	}
+}
+
+func collectReClaudeBins(home string) []string {
+	var items []timedProbePath
+	accountsDir := filepath.Join(home, ".rec", "claude", "accounts")
+	accounts, err := os.ReadDir(accountsDir)
+	if err != nil {
+		return nil
+	}
+	for _, acc := range accounts {
+		if !acc.IsDir() {
+			continue
+		}
+		ccDir := filepath.Join(accountsDir, acc.Name(), "app", "claude-code")
+		vers, err := os.ReadDir(ccDir)
+		if err != nil {
+			continue
+		}
+		for _, v := range vers {
+			if !v.IsDir() {
+				continue
+			}
+			vDir := filepath.Join(ccDir, v.Name())
+			arches, err := os.ReadDir(vDir)
+			if err != nil {
+				continue
+			}
+			for _, a := range arches {
+				if !a.IsDir() {
+					continue
+				}
+				exe := filepath.Join(vDir, a.Name(), "claude.exe")
+				if st, err := os.Stat(exe); err == nil && !st.IsDir() {
+					items = append(items, timedProbePath{path: exe, mod: st.ModTime()})
+				}
+			}
+		}
+	}
+	return sortTimedPathsDesc(items)
+}
+
 func extraCliCandidates(kind, platform string, env *util.Obj) []string {
 	if platform != "win32" {
 		return nil
@@ -101,43 +177,31 @@ func extraCliCandidates(kind, platform string, env *util.Obj) []string {
 	case "codex":
 		root := filepath.Join(localAppData, "OpenAI", "Codex", "bin")
 		out := []string{filepath.Join(root, "codex.exe")}
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			return out
-		}
-		dirs := make([]os.DirEntry, 0, len(entries))
-		for _, e := range entries {
-			if e.IsDir() {
-				dirs = append(dirs, e)
+		var timed []timedProbePath
+		collectCodexBinDirs(root, &timed)
+		pkgsDir := filepath.Join(localAppData, "Packages")
+		if pkgs, err := os.ReadDir(pkgsDir); err == nil {
+			for _, pkg := range pkgs {
+				if pkg.IsDir() && strings.HasPrefix(pkg.Name(), "OpenAI.Codex_") {
+					msixBin := filepath.Join(pkgsDir, pkg.Name(), "LocalCache", "Local", "OpenAI", "Codex", "bin")
+					out = append(out, filepath.Join(msixBin, "codex.exe"))
+					collectCodexBinDirs(msixBin, &timed)
+				}
 			}
 		}
-		// 桌面端每次更新会新建一个 hash 目录，按目录 mtime 取最新的一份。
-		sort.SliceStable(dirs, func(i, j int) bool {
-			ii, errI := dirs[i].Info()
-			jj, errJ := dirs[j].Info()
-			if errI != nil || errJ != nil {
-				return false
-			}
-			return ii.ModTime().After(jj.ModTime())
-		})
-		for _, d := range dirs {
-			out = append(out, filepath.Join(root, d.Name(), "codex.exe"))
+		return append(out, sortTimedPathsDesc(timed)...)
+	case "claude":
+		out := collectReClaudeBins(home)
+		// 兜底：ReClaude 的 claude-cli 目录。
+		cliDir := filepath.Join(home, ".rec", "claude-cli")
+		out = append(out, filepath.Join(cliDir, "claude.exe"))
+		if cmdPath := filepath.Join(cliDir, "claude.cmd"); func() bool {
+			st, err := os.Stat(cmdPath)
+			return err == nil && !st.IsDir()
+		}() {
+			out = append(out, cmdPath)
 		}
 		return out
-	case "claude":
-		out := []string{}
-		matches, _ := filepath.Glob(filepath.Join(home, ".rec", "claude", "accounts", "*", "app", "claude-code", "*", "*", "claude.exe"))
-		sort.SliceStable(matches, func(i, j int) bool {
-			ii, errI := os.Stat(matches[i])
-			jj, errJ := os.Stat(matches[j])
-			if errI != nil || errJ != nil {
-				return false
-			}
-			return ii.ModTime().After(jj.ModTime())
-		})
-		out = append(out, matches...)
-		// 兜底：ReClaude 的 claude-cli 目录。
-		return append(out, filepath.Join(home, ".rec", "claude-cli", "claude.exe"))
 	}
 	return nil
 }

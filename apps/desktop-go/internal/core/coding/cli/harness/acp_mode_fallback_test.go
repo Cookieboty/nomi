@@ -17,9 +17,18 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
+func evalTempDir(t *testing.T) string {
+	t.Helper()
+	raw := t.TempDir()
+	if real, err := filepath.EvalSymlinks(raw); err == nil && real != "" {
+		return real
+	}
+	return raw
+}
+
 func grokAcpTestOrch(t *testing.T) (*Orchestrator, string) {
 	t.Helper()
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	work := filepath.Join(tmp, "work")
 	_ = os.MkdirAll(work, 0o755)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)

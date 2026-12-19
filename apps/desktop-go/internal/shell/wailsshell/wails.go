@@ -98,6 +98,7 @@ func New(cfg Config) *Wails {
 			if shell.IsBrowserWindow(name) {
 				// Only a bounded, one-shot reply may reach a waiting evaluation. Never route page commands.
 				if browserReplyOrigin(origin) {
+					w.browserReplies.recordTopOrigin(name, origin)
 					w.browserReplies.receive(name, msg)
 				}
 				return

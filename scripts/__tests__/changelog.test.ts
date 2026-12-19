@@ -16,6 +16,10 @@ describe('root CHANGELOG from changesets', () => {
       summary: 'feat(sdk): streaming',
     });
     expect(parseChangeset('---\n---\n\nfix: x\n')?.packages).toEqual({});
+    expect(parseChangeset('\uFEFF---\n---\n\nfix(cli): bundled probe\n')).toEqual({
+      packages: {},
+      summary: 'fix(cli): bundled probe',
+    });
   });
 
   it('classifies by conventional prefix and flags breaking', () => {

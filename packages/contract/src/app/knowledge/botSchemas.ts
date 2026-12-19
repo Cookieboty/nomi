@@ -79,7 +79,7 @@ export const BotComputerPolicy = z.object({
   allowPointer: z.boolean().optional(),
   allowedApps: z.array(z.string()).optional(),
   requireIsolation: z.boolean().optional(),
-  maxActionsPerStep: z.number().int().positive().optional(),
+  maxActionsPerStep: z.number().int().nonnegative().optional(),
 });
 
 export const BotCapabilityGrant = z.object({

@@ -2,6 +2,7 @@ package delegate
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 				break
 			}
 		}
-		if targetProject == "" && hasProv && len(prov.AllowedProjectIDs) > 0 {
+		if targetProject == "" && hasProv && prov.AllowedProjectIDs != nil {
 			return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
 		}
 	}
@@ -115,10 +116,14 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 
 	targetCwd = reqCwd
 	if isolatedWT != "" {
-		if targetCwd == "" {
-			targetCwd = isolatedWT
+		baseTarget := targetCwd
+		if baseTarget == "" {
+			baseTarget = ws.Primary
+		}
+		if baseTarget != "" {
+			targetCwd = rebaseDelegatePathIntoWorktree(baseTarget, ws, isolatedWT)
 		} else {
-			targetCwd = rebaseDelegatePathIntoWorktree(targetCwd, ws, isolatedWT)
+			targetCwd = isolatedWT
 		}
 	}
 	return ws, targetProject, targetCwd, nil
@@ -145,19 +150,30 @@ func canonicalDelegatePath(raw string) string {
 	}
 }
 
+func expandDelegateHome(raw string) string {
+	if raw == "~" || strings.HasPrefix(raw, "~/") || strings.HasPrefix(raw, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if raw == "~" {
+				return home
+			}
+			return filepath.Join(home, raw[2:])
+		}
+	}
+	return raw
+}
+
 func workspaceContainsDelegatePath(ws desktop.Workspace, raw string) bool {
-	raw = trim(raw)
+	raw = expandDelegateHome(trim(raw))
 	if raw == "" || ws.Empty() {
 		return false
 	}
-	if !filepath.IsAbs(raw) && !strings.HasPrefix(raw, "~") && ws.Primary != "" {
+	if !filepath.IsAbs(raw) && ws.Primary != "" {
 		raw = filepath.Join(ws.Primary, raw)
 	}
 	clean := canonicalDelegatePath(raw)
+	plat := desktop.Platform()
 	for _, root := range ws.Roots() {
-		base := canonicalDelegatePath(root)
-		rel, err := filepath.Rel(base, clean)
-		if err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))) {
+		if desktop.IsInside(clean, canonicalDelegatePath(root), plat) {
 			return true
 		}
 	}
@@ -165,24 +181,46 @@ func workspaceContainsDelegatePath(ws desktop.Workspace, raw string) bool {
 }
 
 func rebaseDelegatePathIntoWorktree(rawPath string, ws desktop.Workspace, wt string) string {
+	rawPath = expandDelegateHome(trim(rawPath))
 	if rawPath == "" || wt == "" {
 		return rawPath
 	}
-	if !filepath.IsAbs(rawPath) && !strings.HasPrefix(rawPath, "~") {
-		return filepath.Join(wt, rawPath)
+	if !filepath.IsAbs(rawPath) {
+		if ws.Primary != "" {
+			rawPath = filepath.Join(ws.Primary, rawPath)
+		} else {
+			return filepath.Join(wt, rawPath)
+		}
 	}
-	cleanRaw := filepath.Clean(rawPath)
-	cleanWT := filepath.Clean(wt)
-	if strings.EqualFold(cleanRaw, cleanWT) || strings.HasPrefix(strings.ToLower(cleanRaw), strings.ToLower(cleanWT+string(filepath.Separator))) {
+	cleanRaw := canonicalDelegatePath(rawPath)
+	cleanWT := canonicalDelegatePath(wt)
+	plat := desktop.Platform()
+	if desktop.IsInside(cleanRaw, cleanWT, plat) {
 		return rawPath
 	}
-	for _, root := range ws.Roots() {
-		if root == "" {
-			continue
+	if ws.Primary != "" {
+		if gitRoot := ResolveGitRoot(ws.Primary); gitRoot != "" {
+			cleanGit := canonicalDelegatePath(gitRoot)
+			if desktop.IsInside(cleanRaw, cleanGit, plat) {
+				if rel, err := filepath.Rel(cleanGit, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+					return filepath.Join(wt, rel)
+				}
+			}
+		} else {
+			cleanPrimary := canonicalDelegatePath(ws.Primary)
+			if desktop.IsInside(cleanRaw, cleanPrimary, plat) {
+				if rel, err := filepath.Rel(cleanPrimary, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+					return filepath.Join(wt, rel)
+				}
+			}
 		}
-		rel, err := filepath.Rel(filepath.Clean(root), cleanRaw)
-		if err == nil && rel != "" && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
-			return filepath.Join(wt, rel)
+	}
+	if gitRoot := ResolveGitRoot(cleanRaw); gitRoot != "" {
+		cleanGit := canonicalDelegatePath(gitRoot)
+		if desktop.IsInside(cleanRaw, cleanGit, plat) {
+			if rel, err := filepath.Rel(cleanGit, cleanRaw); err == nil && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel) {
+				return filepath.Join(wt, rel)
+			}
 		}
 	}
 	return rawPath
@@ -217,7 +255,7 @@ func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, paus
 	for {
 		rec := port.Get(taskID)
 		if rec != nil {
-			if contains(taskSettled, rec.Task.Status) {
+			if contains(taskSettled, rec.Task.Status) || rec.Task.Status == tasks.StatusIdle {
 				return rec
 			}
 			if rec.Task.Status == tasks.StatusWaitingUser && pauseParent != nil && resumeParent == nil {

@@ -16,6 +16,7 @@ type stepClock struct {
 	cancel    context.CancelCauseFunc
 	waits     int
 	stopped   bool
+	gen       uint64
 }
 type clockKey struct{}
 
@@ -29,13 +30,29 @@ func interactiveStepContext(parent context.Context, d time.Duration) (context.Co
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.stopped = true
-		c.timer.Stop()
+		c.gen++
+		if c.timer != nil {
+			c.timer.Stop()
+		}
 		cancel(context.Canceled)
 	}
 }
 func (c *stepClock) arm() {
+	c.gen++
+	armedGen := c.gen
+	rem := c.remaining
+	if rem < time.Millisecond {
+		rem = time.Millisecond
+	}
 	c.start = time.Now()
-	c.timer = time.AfterFunc(c.remaining, func() { c.cancel(context.DeadlineExceeded) })
+	c.timer = time.AfterFunc(rem, func() {
+		c.mu.Lock()
+		fire := !c.stopped && c.waits == 0 && c.gen == armedGen
+		c.mu.Unlock()
+		if fire {
+			c.cancel(context.DeadlineExceeded)
+		}
+	})
 }
 
 // PauseStepForUser returns an idempotent resume function, including for non-browser steps.
@@ -47,8 +64,14 @@ func PauseStepForUser(ctx context.Context) func() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.waits == 0 {
-		c.timer.Stop()
+		c.gen++
+		if c.timer != nil {
+			c.timer.Stop()
+		}
 		c.remaining -= time.Since(c.start)
+		if c.remaining < time.Millisecond {
+			c.remaining = time.Millisecond
+		}
 	}
 	c.waits++
 	return sync.OnceFunc(func() {

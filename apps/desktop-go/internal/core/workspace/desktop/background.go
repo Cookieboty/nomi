@@ -6,6 +6,7 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -369,6 +370,9 @@ func (b *PermissionBroker) WithinTaskPaths(ctx context.Context, real string) boo
 		return true
 	}
 	for _, r := range roots {
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
 		root := r
 		rp := b.envBase.Realpath
 		if rp == nil {
@@ -376,6 +380,8 @@ func (b *PermissionBroker) WithinTaskPaths(ctx context.Context, real string) boo
 		}
 		if v, err := rp(r); err == nil {
 			root = v
+		} else if !filepath.IsAbs(r) {
+			continue
 		}
 		if IsInside(real, root, b.envBase.Platform) {
 			return true

@@ -25,7 +25,7 @@ func TestAntigravityPrewarmCacheBackfillAndErrorRetention(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	_ = os.MkdirAll(binDir, 0o755)
 
@@ -202,7 +202,7 @@ func TestModelCatalogForRefreshErrorFallbackAndIsolation(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	_ = os.MkdirAll(binDir, 0o755)
 

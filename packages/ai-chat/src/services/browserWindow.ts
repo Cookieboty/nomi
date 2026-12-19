@@ -316,9 +316,23 @@ let assistSnapshot: readonly AssistEvent[] = [];
 let offHostAssist: (() => void) | null = null;
 
 function publishAssist(event: AssistEvent): void {
-  if (event.action === 'clear' || event.action === 'close') activeAssist.delete(event.id);
-  else if (event.action === 'state' && (event.phase === 'done' || event.phase === 'failed')) {
+  const cur = activeAssist.get(event.id);
+  if (event.action === 'clear') {
+    if (!event.request || !cur?.request || cur.request === event.request) {
+      activeAssist.delete(event.id);
+    }
+  } else if (event.action === 'close') {
     activeAssist.delete(event.id);
+  } else if (event.action === 'focus') {
+    activeAssist.set(event.id, cur ? { ...cur, ...event } : event);
+  } else if (event.action === 'state' && (event.phase === 'done' || event.phase === 'failed')) {
+    activeAssist.delete(event.id);
+  } else if (event.action === 'state') {
+    activeAssist.set(event.id, {
+      ...cur,
+      ...event,
+      background: event.background ?? cur?.background,
+    });
   } else if (event.action === 'handoff') {
     activeAssist.set(event.id, { ...event, phase: event.phase ?? 'handoff' });
   } else activeAssist.set(event.id, event);
@@ -338,8 +352,6 @@ function releaseHostAssistIfIdle(): void {
   if (assistWatchers.size > 0 || assistSubscribers.size > 0) return;
   offHostAssist?.();
   offHostAssist = null;
-  activeAssist.clear();
-  assistSnapshot = [];
 }
 
 export function watchBrowserAssist(listener: (event: AssistEvent) => void) {

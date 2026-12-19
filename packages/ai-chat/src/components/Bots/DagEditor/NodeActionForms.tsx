@@ -87,13 +87,19 @@ export const NodeActionForms: React.FC<NodeFormSectionProps> = ({
               const v = e.target.value;
               setCfg({ driver: v === 'builtin' ? '' : v });
             }}
-            options={[
-              { value: 'builtin', label: String(t('ui.bots.driver-builtin')) },
-              { value: 'nomi', label: String(t('ui.bots.driver-nomi')) },
-              { value: 'claude', label: 'Claude Code' },
-              { value: 'codex', label: 'Codex' },
-              { value: 'gemini', label: 'Gemini CLI' },
-            ]}
+            options={(() => {
+              const base = [
+                { value: 'builtin', label: String(t('ui.bots.driver-builtin')) },
+                { value: 'nomi', label: String(t('ui.bots.driver-nomi')) },
+                { value: 'claude', label: 'Claude Code' },
+                { value: 'codex', label: 'Codex' },
+                { value: 'gemini', label: 'Gemini CLI' },
+              ];
+              const cur = strCfg(cfg, 'driver') || 'builtin';
+              return base.some((o) => o.value === cur)
+                ? base
+                : [...base, { value: cur, label: cur }];
+            })()}
           />
         </div>
         <div className={styles.field}>

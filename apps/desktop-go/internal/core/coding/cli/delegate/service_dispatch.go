@@ -446,8 +446,7 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	background := true
 	if isBotCaller {
 		background = false
-	}
-	if bVal, ok := in.Get("background").(bool); ok {
+	} else if bVal, ok := in.Get("background").(bool); ok {
 		background = bVal
 	}
 

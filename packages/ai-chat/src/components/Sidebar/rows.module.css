@@ -77,7 +77,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 6px;
+  padding: 0 var(--cd-space-1-5);
   border-radius: var(--cd-radius-full);
   background: var(--cd-color-accent-soft);
   color: var(--cd-color-accent-strong);

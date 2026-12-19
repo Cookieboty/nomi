@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
@@ -20,6 +21,7 @@ type BotComputerScope struct {
 	AllowPointer      bool
 	AllowedApps       []string
 	RequireIsolation  bool
+	ManualClean       bool
 	Sandbox           string
 	MaxActionsPerStep int
 	PauseStep         func() func()
@@ -30,6 +32,7 @@ type BotComputerScope struct {
 
 	mu          sync.Mutex
 	actionsUsed int
+	leaseDepth  int
 }
 
 type botComputerKey struct{}
@@ -129,56 +132,70 @@ func isSecretFieldRole(role string) bool {
 	return strings.Contains(r, "secure") || strings.Contains(r, "password")
 }
 
+func (k *deskKit) prepareComputerContext(ctx context.Context, cu ComputerUse, tool string) (context.Context, error) {
+	scope, isBot := botComputerFrom(ctx)
+	if !isBot {
+		return ctx, nil
+	}
+	needPointer := isComputerPointerTool(tool)
+	if !liveBotGrant(ctx, tool) {
+		return ctx, toolErr("not_granted", "Bot 当前未启用桌面工具 "+tool)
+	}
+	if needPointer && !scope.AllowPointer {
+		return ctx, toolErr("not_granted", "Bot 未开启截图与鼠标坐标点击权限")
+	}
+	if !needPointer && !isComputerDiscoveryTool(tool) && !scope.AllowAx {
+		return ctx, toolErr("not_granted", "Bot 未开启无焦点应用界面读写权限")
+	}
+	if scope.RequireIsolation {
+		capsProvider, capsOK := cu.(interface {
+			IsolationCapabilities(context.Context) computer.IsolationCapabilities
+		})
+		if !capsOK {
+			return ctx, toolErr("isolation_required", "当前宿主无法报告隔离桌面的能力")
+		}
+		caps := capsProvider.IsolationCapabilities(ctx)
+		if !caps.Supported || (needPointer && !caps.SupportsPointer) || (!needPointer && !caps.Headless) {
+			return ctx, toolErr("isolation_required", "当前隔离桌面沙箱不支持所需的桌面操作能力")
+		}
+		if resolver, ok := cu.(interface {
+			ResolveReadySandbox(context.Context, string) (string, bool)
+		}); ok {
+			sb, ready := resolver.ResolveReadySandbox(ctx, scope.Sandbox)
+			if !ready {
+				return ctx, toolErr("isolation_required", "当前任务要求在已启动的隔离桌面沙箱中运行")
+			}
+			ctx = computer.WithSandboxOverride(ctx, sb)
+		} else {
+			return ctx, toolErr("isolation_required", "当前宿主不支持隔离桌面沙箱")
+		}
+	}
+	return ctx, nil
+}
+
 func (k *deskKit) acquireComputerLease(ctx context.Context, cu ComputerUse, tool, targetApp, targetBundle string) (context.Context, func(), error) {
+	var err error
+	ctx, err = k.prepareComputerContext(ctx, cu, tool)
+	if err != nil {
+		return ctx, func() {}, err
+	}
 	scope, isBot := botComputerFrom(ctx)
 	needPointer := isComputerPointerTool(tool)
 	if targetBundle == "" && targetApp != "" {
 		if id, ok := cu.(interface {
 			IdentifyApp(context.Context, string) (string, error)
 		}); ok {
-			if b, err := id.IdentifyApp(ctx, targetApp); err == nil {
+			if b, ierr := id.IdentifyApp(ctx, targetApp); ierr == nil {
 				targetBundle = b
 			}
 		}
 	}
 	if isBot {
-		if !liveBotGrant(ctx, tool) {
-			return ctx, func() {}, toolErr("not_granted", "Bot 当前未启用桌面工具 "+tool)
-		}
-		if needPointer && !scope.AllowPointer {
-			return ctx, func() {}, toolErr("not_granted", "Bot 未开启截图与鼠标坐标点击权限")
-		}
-		if !needPointer && !isComputerDiscoveryTool(tool) && !scope.AllowAx {
-			return ctx, func() {}, toolErr("not_granted", "Bot 未开启无焦点应用界面读写权限")
-		}
 		if len(scope.AllowedApps) > 0 && targetApp == "" && (tool == "computer_screenshot" || tool == "computer_locate" || tool == "computer_click_xy") {
 			return ctx, func() {}, toolErr("app_not_allowed", "当前 Bot 配置了桌面应用白名单，必须明确指定一个允许的应用")
 		}
 		if targetApp != "" && !scope.appAllowed(targetApp, targetBundle) {
 			return ctx, func() {}, toolErr("app_not_allowed", "应用「"+targetApp+"」不在当前 Bot 允许操作的桌面应用白名单内")
-		}
-		if scope.RequireIsolation {
-			capsProvider, capsOK := cu.(interface {
-				IsolationCapabilities(context.Context) computer.IsolationCapabilities
-			})
-			if !capsOK {
-				return ctx, func() {}, toolErr("isolation_required", "当前宿主无法报告隔离桌面的能力")
-			}
-			caps := capsProvider.IsolationCapabilities(ctx)
-			if !caps.Supported || (needPointer && !caps.SupportsPointer) || (!needPointer && !caps.Headless) {
-				return ctx, func() {}, toolErr("isolation_required", "当前隔离桌面沙箱不支持所需的桌面操作能力")
-			}
-			if resolver, ok := cu.(interface {
-				ResolveReadySandbox(context.Context, string) (string, bool)
-			}); ok {
-				sb, ready := resolver.ResolveReadySandbox(ctx, scope.Sandbox)
-				if !ready {
-					return ctx, func() {}, toolErr("isolation_required", "当前任务要求在已启动的隔离桌面沙箱中运行")
-				}
-				ctx = computer.WithSandboxOverride(ctx, sb)
-			} else {
-				return ctx, func() {}, toolErr("isolation_required", "当前宿主不支持隔离桌面沙箱")
-			}
 		}
 		if isComputerMutatingTool(tool) && !scope.hasActionBudget() {
 			return ctx, func() {}, toolErr("action_budget_exceeded", "当前步骤的桌面操作次数已达上限，请暂停并交由用户确认")
@@ -192,23 +209,22 @@ func (k *deskKit) acquireComputerLease(ctx context.Context, cu ComputerUse, tool
 		return ctx, func() {}, nil
 	}
 	broker := brokerProvider.SessionBroker()
+	conv := strings.TrimSpace(tools.ConversationFrom(ctx))
+	ownerID := "chat:" + sourceOf(ctx)
+	if conv != "" {
+		ownerID = "chat:" + conv
+	}
 	owner := computer.LeaseOwner{
-		ID:       "chat:" + sourceOf(ctx),
+		ID:       ownerID,
 		Actor:    computer.ActorOf(ctx),
 		Priority: computer.PriorityForeground,
 	}
 	if req := requesterOf(ctx); req != "" {
 		owner.ID = "cli:" + req
-		owner.Priority = computer.PriorityCLI
-	}
-	if targetBundle == "" && targetApp != "" {
-		if id, ok := cu.(interface {
-			IdentifyApp(context.Context, string) (string, error)
-		}); ok {
-			if b, err := id.IdentifyApp(ctx, targetApp); err == nil {
-				targetBundle = b
-			}
+		if conv != "" {
+			owner.ID = "cli:" + req + ":" + conv
 		}
+		owner.Priority = computer.PriorityCLI
 	}
 	if isBot {
 		owner.ID = "bot:run:" + scope.RunID
@@ -220,7 +236,6 @@ func (k *deskKit) acquireComputerLease(ctx context.Context, cu ComputerUse, tool
 	var (
 		leaseCtx context.Context
 		release  func()
-		err      error
 	)
 	if needPointer {
 		leaseCtx, release, err = broker.AcquirePointer(ctx, owner)
@@ -235,28 +250,55 @@ func (k *deskKit) acquireComputerLease(ctx context.Context, cu ComputerUse, tool
 		return ctx, func() {}, cuErr(err)
 	}
 	leaseID := owner.ID
-	if isBot && scope.AcquireLease != nil {
-		meta := map[string]any{
-			"app":     targetApp,
-			"pointer": needPointer,
+	if isBot {
+		scope.mu.Lock()
+		scope.leaseDepth++
+		first := scope.leaseDepth == 1
+		scope.mu.Unlock()
+		if first && scope.AcquireLease != nil {
+			meta := map[string]any{
+				"app":     targetApp,
+				"pointer": needPointer,
+			}
+			if targetBundle != "" {
+				meta["bundleId"] = targetBundle
+			}
+			scope.AcquireLease(leaseID, meta)
 		}
-		if targetBundle != "" {
-			meta["bundleId"] = targetBundle
-		}
-		scope.AcquireLease(leaseID, meta)
 	}
+	var releaseOnce sync.Once
 	return leaseCtx, func() {
-		release()
-		if isBot && scope.ReleaseLease != nil {
-			scope.ReleaseLease(leaseID)
-		}
+		releaseOnce.Do(func() {
+			release()
+			if isBot {
+				scope.mu.Lock()
+				scope.leaseDepth--
+				drop := scope.leaseDepth <= 0
+				if drop {
+					scope.leaseDepth = 0
+				}
+				scope.mu.Unlock()
+				if drop && scope.ReleaseLease != nil {
+					scope.ReleaseLease(leaseID)
+				}
+			}
+		})
 	}, nil
 }
 
 func (k *deskKit) confirmComputer(ctx context.Context, tool, summary string, args any, preview *string, force *struct{ Dialog bool }) (string, error) {
-	if scope, ok := botComputerFrom(ctx); ok && scope.PauseStep != nil {
-		resume := scope.PauseStep()
-		defer resume()
+	if scope, ok := botComputerFrom(ctx); ok {
+		// Scheduled/isolated Bots running inside a verified VM sandbox cannot display
+		// interactive prompts and would otherwise deadlock on self-inflicted snapshot taint.
+		if !scope.ManualClean && scope.RequireIsolation {
+			if sb := computer.SandboxOverrideOf(ctx); sb != "" && sb != computer.SandboxHostOverride && liveBotGrant(ctx, tool) {
+				return "auto", nil
+			}
+		}
+		if scope.PauseStep != nil {
+			resume := scope.PauseStep()
+			defer resume()
+		}
 	}
 	return k.confirm(ctx, tool, summary, args, preview, force, desktop.Workspace{})
 }

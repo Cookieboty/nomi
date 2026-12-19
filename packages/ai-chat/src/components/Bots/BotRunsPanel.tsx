@@ -56,7 +56,14 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
   onCancelRun,
 }) => {
   const browserAssist = useBrowserAssistStates();
-  const botBrowserAssist = browserAssist.filter((event) => event.runId);
+  const runIdSet = new Set(runs.map((r) => r.id));
+  const botBrowserAssist = browserAssist.filter(
+    (event) =>
+      event.runId &&
+      runIdSet.has(event.runId) &&
+      event.phase !== 'done' &&
+      event.phase !== 'failed',
+  );
   const [computerActive, setComputerActive] = useState<string[]>([]);
 
   useEffect(() => {

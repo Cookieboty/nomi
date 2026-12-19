@@ -1,6 +1,6 @@
 ---
-"@nomi-ai/contract": patch
-"@nomi-ai/i18n": patch
+'@nomi-ai/contract': patch
+'@nomi-ai/i18n': patch
 ---
 
 feat(bots): Bot 可保存任务计划，在需要登录、验证或个人决定时暂停并接续原任务。手动运行可按授权搜索知识库与记忆、管理提醒、操作内置浏览器并在项目中新建 Word、Excel 和 PDF。支持定时读取公开网页、配对手机审批与失败提醒。Bot 网页任务可在隐藏原生 WebView 中后台运行，仅在登录、验证码、文件传输或敏感授权时请求用户接管。

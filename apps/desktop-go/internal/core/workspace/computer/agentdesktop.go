@@ -129,17 +129,36 @@ func (s *Service) callHost(ctx context.Context, timeout time.Duration, args ...s
 	return s.run(ctx, timeout, "", true, args)
 }
 
+func (s *Service) effectiveSandbox(ctx context.Context) string {
+	sb := sandboxOverrideOf(ctx)
+	if sb == SandboxHostOverride {
+		return ""
+	}
+	if sb == "" {
+		return s.Settings().Sandbox
+	}
+	return sb
+}
+
 func (s *Service) run(ctx context.Context, timeout time.Duration, stdin string, host bool, args []string) (json.RawMessage, error) {
 	if !host {
-		sb := sandboxOverrideOf(ctx)
-		if sb == SandboxHostOverride {
-			sb = ""
-		} else if sb == "" {
-			sb = s.Settings().Sandbox
-		}
-		if sb != "" {
-			if prov := s.IsolationProvider(); prov.Kind() != "none" && prov.Kind() != "macos-vz" {
+		if sb := s.effectiveSandbox(ctx); sb != "" {
+			prov := s.IsolationProvider()
+			if prov.Kind() == "none" {
 				return prov.Exec(ctx, sb, stdin, timeout, args...)
+			}
+			if prov.Kind() != "macos-vz" {
+				if timeout <= 0 {
+					timeout = defaultTimeout
+				}
+				cctx, cancel := context.WithTimeout(ctx, timeout)
+				defer cancel()
+				end, err := s.begin(ctx, cancel)
+				if err != nil {
+					return nil, err
+				}
+				defer end()
+				return prov.Exec(cctx, sb, stdin, timeout, args...)
 			}
 			args = append([]string{"sandbox", "exec", sb, "--"}, args...)
 		}

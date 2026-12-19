@@ -47,7 +47,11 @@ func SupportedModes(backend string) []string {
 	if backend == "nomi" {
 		return nomiModes
 	}
-	return permOf(backend).Supported
+	p := permOf(backend)
+	if p == nil {
+		return nil
+	}
+	return p.Supported
 }
 
 // EffectiveMode = effectiveMode。

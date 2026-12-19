@@ -389,18 +389,14 @@ func (s *Service) notifyBotAttention(botID, itemID, kind string) {
 	p := s.pushes()
 	key := "bot:" + kind + ":" + botID + "\x00" + itemID
 	p.mu.Lock()
-	if _, seen := p.approvals[key]; seen {
-		p.mu.Unlock()
-		return
-	}
-	p.approvals[key] = struct{}{}
-	if len(p.approvals) > 4096 {
-		p.approvals = map[string]struct{}{key: {}}
-	}
+	_, seen := p.approvals[key]
 	cfg := p.cfg
 	p.mu.Unlock()
+	if seen {
+		return
+	}
 
-	if kind == PushApproval {
+	if kind == PushApproval || kind == PushBotFailure {
 		s.BroadcastBotEvent(EventReminder, map[string]any{
 			"kind":   kind,
 			"botId":  botID,
@@ -408,13 +404,23 @@ func (s *Service) notifyBotAttention(botID, itemID, kind string) {
 		})
 	}
 	if !cfg.Enabled || cfg.URL == "" || len(s.devices.list()) == 0 {
+		p.mu.Lock()
+		p.approvals[key] = struct{}{}
+		if len(p.approvals) > 4096 {
+			p.approvals = map[string]struct{}{key: {}}
+		}
+		p.mu.Unlock()
 		return
 	}
 	now := s.now()
 	p.mu.Lock()
-	if !p.lastSent.IsZero() && now.Sub(p.lastSent) < pushMinGap {
+	if kind != PushApproval && kind != PushBotFailure && !p.lastSent.IsZero() && now.Sub(p.lastSent) < pushMinGap {
 		p.mu.Unlock()
 		return
+	}
+	p.approvals[key] = struct{}{}
+	if len(p.approvals) > 4096 {
+		p.approvals = map[string]struct{}{key: {}}
 	}
 	p.lastSent = now
 	p.wg.Add(1)

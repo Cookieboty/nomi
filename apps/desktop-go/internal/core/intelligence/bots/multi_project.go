@@ -19,8 +19,9 @@ type ProjectWorktreeTx struct {
 	WorktreePath string   `json:"worktreePath,omitempty"`
 	BranchName   string   `json:"branchName,omitempty"`
 	Isolated     bool     `json:"isolated,omitempty"`
-	ChangedFiles []string `json:"changedFiles,omitempty"`
-	TestSummary  string   `json:"testSummary,omitempty"`
+	ChangedFiles     []string `json:"changedFiles,omitempty"`
+	ChangedFileCount int      `json:"changedFileCount,omitempty"`
+	TestSummary      string   `json:"testSummary,omitempty"`
 	ConflictMsg  string   `json:"conflictMsg,omitempty"`
 	Status       string   `json:"status"` // isolated | prechecked | applied | conflict_preserved | aborted
 }

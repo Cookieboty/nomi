@@ -41,6 +41,10 @@ func isManualBotTurn(t tools.Turn) bool {
 	return strings.HasPrefix(t.ConversationID, "bot:") && !strings.HasPrefix(t.ConversationID, "bot:run:")
 }
 
+func isBotTurn(t tools.Turn) bool {
+	return strings.HasPrefix(t.ConversationID, "bot:")
+}
+
 func said(re *regexp.Regexp) func(tools.Turn) bool {
 	return func(t tools.Turn) bool { return re.MatchString(t.ConvoText) }
 }
@@ -143,7 +147,9 @@ var toolGates = map[string]func(tools.Turn) bool{
 // WithGate：给工具挂上 Relevant（applyToolGates；工具自己写了 Relevant 的不覆盖）
 func WithGate(d tools.Definition) tools.Definition {
 	if g, ok := toolGates[d.Name]; ok && d.Relevant == nil {
-		if strings.HasPrefix(d.Name, "browser_") || strings.HasPrefix(d.Name, "reminder_") || strings.HasPrefix(d.Name, "computer_") {
+		if strings.HasPrefix(d.Name, "computer_") {
+			d.Relevant = func(t tools.Turn) bool { return isBotTurn(t) || g(t) }
+		} else if strings.HasPrefix(d.Name, "browser_") || strings.HasPrefix(d.Name, "reminder_") {
 			d.Relevant = func(t tools.Turn) bool { return isManualBotTurn(t) || g(t) }
 		} else {
 			d.Relevant = g

@@ -155,7 +155,7 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		owner = 0
 	}
 	background := (cur != nil && cur.background) || (cur == nil && hasRecovered)
-	sameURL := cur != nil && cur.url == target
+	sameURL := cur != nil && sameNormalizedURL(cur.url, target)
 	alreadyLoaded := sameURL && cur.loaded && !cur.failed
 	if cur != nil {
 		cur.url = target
@@ -176,8 +176,20 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		if err := host.OpenBrowser(id, target, shell.BrowserRegion(region), events); err != nil {
 			return showResult("failed", err.Error())
 		}
-		host.SetBrowserRegion(id, shell.BrowserRegion(region), true)
-		if alreadyLoaded && m.emit != nil {
+		m.mu.Lock()
+		latest := m.open[id]
+		var latestReg Region
+		latestVis := false
+		if latest != nil {
+			latestReg, latestVis = latest.region, latest.visible
+		}
+		m.mu.Unlock()
+		if latest == nil {
+			host.CloseBrowser(id)
+			return showResult("", "")
+		}
+		host.SetBrowserRegion(id, shell.BrowserRegion(latestReg), latestVis)
+		if alreadyLoaded && latestVis && m.emit != nil {
 			m.emit("browserWindow.loaded", map[string]any{"id": id, "ok": true, "url": target})
 		}
 		return showResult("", "")
@@ -187,6 +199,19 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		delete(m.open, id)
 		m.mu.Unlock()
 		return showResult("failed", err.Error())
+	}
+	m.mu.Lock()
+	latest := m.open[id]
+	var latestReg Region
+	latestVis := false
+	if latest != nil {
+		latestReg, latestVis = latest.region, latest.visible
+	}
+	m.mu.Unlock()
+	if latest == nil {
+		host.CloseBrowser(id)
+	} else if !latestVis {
+		host.SetBrowserRegion(id, shell.BrowserRegion(latestReg), false)
 	}
 	return showResult("", "")
 }

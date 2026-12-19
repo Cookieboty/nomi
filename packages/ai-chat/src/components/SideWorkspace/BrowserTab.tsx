@@ -77,6 +77,7 @@ export const BrowserTab: React.FC<{
   const [handoff, setHandoff] = useState<AssistEvent>();
   const [agentPhase, setAgentPhase] = useState<AssistEvent['phase']>();
   const [replyFailed, setReplyFailed] = useState(false);
+  const [responding, setResponding] = useState(false);
   const backgroundAssistRef = useRef(false);
   useEffect(
     () =>
@@ -87,6 +88,7 @@ export const BrowserTab: React.FC<{
         if (event.action === 'state') setAgentPhase(event.phase);
         if (event.action === 'handoff') {
           setReplyFailed(false);
+          setResponding(false);
           setAgentPhase('handoff');
           setHandoff(event);
         }
@@ -98,9 +100,14 @@ export const BrowserTab: React.FC<{
     [tabKey],
   );
   const respond = async (proceed: boolean) => {
-    if (!handoff?.request) return;
-    const accepted = await resumeBrowser(id, handoff.request, proceed);
-    if (!accepted) setReplyFailed(true);
+    if (!handoff?.request || responding) return;
+    setResponding(true);
+    try {
+      const accepted = await resumeBrowser(id, handoff.request, proceed);
+      if (!accepted) setReplyFailed(true);
+    } finally {
+      setResponding(false);
+    }
   };
   const [draft, setDraft] = useState(url);
   const [loading, setLoading] = useState(Boolean(url) && hostAvailable);
@@ -224,7 +231,7 @@ export const BrowserTab: React.FC<{
 
   return (
     <div
-      className={`${styles.page} ${styles.browser} ${agentPhase && agentPhase !== 'done' ? styles.browserAgentActive : ''}`}
+      className={`${styles.page} ${styles.browser} ${agentPhase && agentPhase !== 'done' && agentPhase !== 'failed' ? styles.browserAgentActive : ''}`}
       data-agent-phase={agentPhase || undefined}
       hidden={hidden}
       data-testid="browser-tab"
@@ -301,10 +308,15 @@ export const BrowserTab: React.FC<{
                   handoff.site ?? '',
                 )}
           </span>
-          <Button size="sm" onClick={() => void respond(true)}>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={responding}
+            onClick={() => void respond(true)}
+          >
             {t('ui.bots.browser-continue')}
           </Button>
-          <Button size="sm" onClick={() => void respond(false)}>
+          <Button size="sm" disabled={responding} onClick={() => void respond(false)}>
             {t('ui.foundation.stop')}
           </Button>
         </div>

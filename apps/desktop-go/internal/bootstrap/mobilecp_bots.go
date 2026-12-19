@@ -266,101 +266,6 @@ func toBotRunSummaryView(svc *bots.Service, run bots.BotRun, withDetail bool) mo
 	}
 }
 
-func sanitizeMobileImpactDiff(targetAction string, diff map[string]any) map[string]any {
-	if targetAction == "bot.desktop_handoff" && len(diff) > 0 {
-		out := map[string]any{}
-		if app, ok := diff["app"].(string); ok && app != "" {
-			out["app"] = truncateRunes(app, 80)
-		}
-		if reason, ok := diff["reason"].(string); ok && reason != "" {
-			out["reason"] = truncateRunes(reason, 400)
-		}
-		if op, ok := diff["operation"].(string); ok && op != "" {
-			out["operation"] = truncateRunes(op, 120)
-		}
-		if completed, ok := diff["completed"]; ok {
-			out["completed"] = completed
-		}
-		if plan, ok := diff["plan"]; ok {
-			out["plan"] = plan
-		}
-		return out
-	}
-	if targetAction != "bot.multi_project_review" || len(diff) == 0 {
-		return diff
-	}
-	out := map[string]any{}
-	if s, ok := diff["summary"].(string); ok {
-		out["summary"] = truncateRunes(s, 800)
-	}
-	if agg, ok := diff["aggregateStatus"].(string); ok {
-		out["aggregateStatus"] = agg
-	}
-	var rawProjs []map[string]any
-	if raw, ok := diff["projects"]; ok {
-		if data, err := json.Marshal(raw); err == nil {
-			_ = json.Unmarshal(data, &rawProjs)
-		}
-	}
-	if len(rawProjs) > 0 {
-		projs := make([]map[string]any, 0, len(rawProjs))
-		for _, pm := range rawProjs {
-			var files []any
-			if rawFiles, ok := pm["changedFiles"]; ok {
-				if data, err := json.Marshal(rawFiles); err == nil {
-					_ = json.Unmarshal(data, &files)
-				}
-			}
-			limit := len(files)
-			if limit > 20 {
-				limit = 20
-			}
-			entry := map[string]any{
-				"projectId":        pm["projectId"],
-				"projectName":      pm["projectName"],
-				"baseBranch":       pm["baseBranch"],
-				"branchName":       pm["branchName"],
-				"status":           pm["status"],
-				"changedFileCount": len(files),
-				"changedFiles":     files[:limit],
-			}
-			if ts, ok := pm["testSummary"].(string); ok && ts != "" {
-				entry["testSummary"] = truncateRunes(ts, 400)
-			}
-			if cm, ok := pm["conflictMsg"].(string); ok && cm != "" {
-				entry["conflictMsg"] = truncateRunes(cm, 400)
-			}
-			projs = append(projs, entry)
-		}
-		out["projects"] = projs
-	}
-	return out
-}
-
-func toBotInboxItemView(item bots.HITLInboxItem, botName string) mobilecp.BotInboxItemView {
-	allowed := append([]string{}, item.AllowedActions...)
-	if len(allowed) == 0 {
-		allowed = []string{bots.HITLActionApprove, bots.HITLActionEditPayload, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}
-	}
-	return mobilecp.BotInboxItemView{
-		ID:             item.ID,
-		BotID:          item.BotID,
-		BotName:        botName,
-		RunID:          item.RunID,
-		NodeID:         item.NodeID,
-		Title:          item.Title,
-		TargetAction:   item.TargetAction,
-		Status:         item.Status,
-		TriggerKind:    item.Provenance.TriggerKind,
-		CausationID:    item.Provenance.CausationID,
-		Summary:        truncateRunes(item.Provenance.Summary, 1000),
-		Tainted:        item.Provenance.Tainted,
-		ImpactDiff:     sanitizeMobileImpactDiff(item.TargetAction, item.ImpactDiff),
-		AllowedActions: allowed,
-		CreatedAt:      item.CreatedAt,
-	}
-}
-
 // ───────────────────────── P0 方法实现 ─────────────────────────
 
 func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsListView, error) {
@@ -377,7 +282,6 @@ func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsList
 	}
 	inbox, _ := svc.ListInbox("", bots.HITLPending)
 	dlq, _ := svc.ListDLQ("", bots.DLQOpen)
-	recentRuns, _ := svc.ListRuns("", 100)
 
 	inboxByBot := map[string]int{}
 	for _, it := range inbox {
@@ -387,36 +291,39 @@ func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsList
 	for _, d := range dlq {
 		dlqByBot[d.BotID]++
 	}
-	runningByBot := map[string]int{}
-	latestRunByBot := map[string]bots.BotRun{}
-	for _, r := range recentRuns {
-		if r.Status == bots.RunQueued || r.Status == bots.RunRunning {
-			runningByBot[r.BotID]++
-		}
-		if prev, exists := latestRunByBot[r.BotID]; !exists || r.StartedAt > prev.StartedAt {
-			latestRunByBot[r.BotID] = r
-		}
-	}
 
 	out := make([]mobilecp.BotSummaryView, 0, len(allBots))
 	for _, b := range allBots {
 		var preview string
 		var lastAt int64
-		if lr, ok := latestRunByBot[b.ID]; ok {
-			lastAt = lr.StartedAt
-			if lr.FinishedAt != nil && *lr.FinishedAt > lastAt {
-				lastAt = *lr.FinishedAt
+		runningCount := 0
+		var latestRun *bots.BotRun
+		if runs, rerr := svc.ListRuns(b.ID, 5); rerr == nil {
+			for i := range runs {
+				r := &runs[i]
+				if r.Status == bots.RunQueued || r.Status == bots.RunRunning {
+					runningCount++
+				}
+				if latestRun == nil || r.StartedAt > latestRun.StartedAt {
+					latestRun = r
+				}
 			}
-			preview, _, _ = extractRunReplyAndStats(svc, lr, true)
+		}
+		if latestRun != nil {
+			lastAt = latestRun.StartedAt
+			if latestRun.FinishedAt != nil && *latestRun.FinishedAt > lastAt {
+				lastAt = *latestRun.FinishedAt
+			}
+			preview, _, _ = extractRunReplyAndStats(svc, *latestRun, true)
 			if preview == "" {
-				preview = extractTriggerPrompt(lr.TriggerPayload)
+				preview = extractTriggerPrompt(latestRun.TriggerPayload)
 			}
 		}
 		if turns, err := svc.Store.Dialogue(b.ID, 1); err == nil && len(turns) > 0 && turns[0].CreatedAt >= lastAt {
 			lastAt = turns[0].CreatedAt
 			preview = turns[0].Reply
 		}
-		out = append(out, toBotSummaryView(b, inboxByBot[b.ID], dlqByBot[b.ID], runningByBot[b.ID], preview, lastAt))
+		out = append(out, toBotSummaryView(b, inboxByBot[b.ID], dlqByBot[b.ID], runningCount, preview, lastAt))
 	}
 	return mobilecp.BotsListView{
 		Bots:              out,
@@ -669,7 +576,7 @@ func (m *mobilecpSessionSource) BotsResolveInbox(ctx context.Context, in mobilec
 	updated, err := svc.Store.GetInboxItem(in.ID)
 	if err != nil {
 		updated = item
-		updated.Status = bots.HITLApproved
+		updated.Status = fallbackInboxStatusForAction(in.Action)
 	}
 	botName := ""
 	if b, berr := svc.GetBot(updated.BotID); berr == nil {

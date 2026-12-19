@@ -553,6 +553,11 @@
   animation: browserActivityPulse 1.2s ease-in-out infinite;
 }
 
+.browserPhase[data-agent-phase='done'],
+.browserPhase[data-agent-phase='failed'] {
+  animation: none;
+}
+
 @keyframes browserActivityPulse {
   0%,
   100% {

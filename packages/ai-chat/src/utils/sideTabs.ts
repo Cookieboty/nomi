@@ -278,6 +278,21 @@ export function openBrowserTab(
     const existing = state.pages.find((p) => p.kind === 'browser' && p.url === href);
     if (existing) return openPage(state, existing, opts);
   }
+  if (opts?.id) {
+    const existing = state.pages.find((p) => p.kind === 'browser' && p.id === opts.id);
+    if (existing && existing.kind === 'browser') {
+      const updated = {
+        ...existing,
+        ...(href ? { url: href } : {}),
+        ...(opts.title ? { title: opts.title } : {}),
+      };
+      const nextPages =
+        updated.url !== existing.url || updated.title !== existing.title
+          ? state.pages.map((p) => (p === existing ? updated : p))
+          : state.pages;
+      return openPage({ ...state, pages: nextPages }, updated, opts);
+    }
+  }
   return openPage(
     state,
     { kind: 'browser', id: opts?.id ?? newWorkspaceId(), url: href, title: opts?.title },

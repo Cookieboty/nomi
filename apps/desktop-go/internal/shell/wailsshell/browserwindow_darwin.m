@@ -6,6 +6,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
+#include <string.h>
 
 #include "_cgo_export.h"
 
@@ -182,6 +183,18 @@ void nomiBrowserClose(void *handle) {
 	objc_setAssociatedObject(view, &nomiDelegateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 	[view removeFromSuperview];
 	[view release];
+}
+
+// 当前顶层文档 URL（必须在主线程调用）；返回 strdup 拷贝，调用方负责 free。
+char *nomiBrowserCopyURL(void *handle) {
+	WKWebView *view = (WKWebView *)handle;
+	if (view == nil) return NULL;
+	NSURL *u = [view URL];
+	if (u == nil) return NULL;
+	NSString *s = [u absoluteString];
+	if (s == nil || s.length == 0) return NULL;
+	const char *utf8 = [s UTF8String];
+	return utf8 != NULL ? strdup(utf8) : NULL;
 }
 
 // 内容区高度：区域坐标（左上原点）转 NSView 坐标（左下原点）要用
