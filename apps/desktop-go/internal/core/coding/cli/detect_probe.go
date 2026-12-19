@@ -3,9 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // probeReadVersionOut 在测试里可替换，用于探测 `agent` 二进制的产品身份输出。
@@ -79,6 +81,67 @@ func isValidProbeCandidate(kind, binPath string, verifyIdentity bool) bool {
 	return true
 }
 
+// extraCliCandidates 返回不在 PATH、也不在常规搜索目录里，但由桌面应用或第三方账号
+// 管理器自带的 CLI 可执行文件（仅 Windows），按优先级从新到旧排列、由调用方逐个 stat：
+//   - Codex 桌面端（OpenAI.Codex，以及基于它的 Codex++）：%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe
+//   - ReClaude 托管的 Claude Code CLI：~/.rec/claude/accounts/<org>/app/claude-code/<ver>/<hash>/claude.exe
+//     以及 ~/.rec/claude-cli/claude.exe（ReClaude 不会把 claude 加进 PATH）
+func extraCliCandidates(kind, platform string, env *util.Obj) []string {
+	if platform != "win32" {
+		return nil
+	}
+	if env == nil {
+		env = usage.ProcessEnv()
+	}
+	t := func(k string) string { return util.JSTrim(envStr(env, k)) }
+	home := orDefault(t("USERPROFILE"), usage.Homedir())
+	localAppData := orDefault(t("LOCALAPPDATA"), filepath.Join(home, "AppData", "Local"))
+
+	switch kind {
+	case "codex":
+		root := filepath.Join(localAppData, "OpenAI", "Codex", "bin")
+		out := []string{filepath.Join(root, "codex.exe")}
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			return out
+		}
+		dirs := make([]os.DirEntry, 0, len(entries))
+		for _, e := range entries {
+			if e.IsDir() {
+				dirs = append(dirs, e)
+			}
+		}
+		// 桌面端每次更新会新建一个 hash 目录，按目录 mtime 取最新的一份。
+		sort.SliceStable(dirs, func(i, j int) bool {
+			ii, errI := dirs[i].Info()
+			jj, errJ := dirs[j].Info()
+			if errI != nil || errJ != nil {
+				return false
+			}
+			return ii.ModTime().After(jj.ModTime())
+		})
+		for _, d := range dirs {
+			out = append(out, filepath.Join(root, d.Name(), "codex.exe"))
+		}
+		return out
+	case "claude":
+		out := []string{}
+		matches, _ := filepath.Glob(filepath.Join(home, ".rec", "claude", "accounts", "*", "app", "claude-code", "*", "*", "claude.exe"))
+		sort.SliceStable(matches, func(i, j int) bool {
+			ii, errI := os.Stat(matches[i])
+			jj, errJ := os.Stat(matches[j])
+			if errI != nil || errJ != nil {
+				return false
+			}
+			return ii.ModTime().After(jj.ModTime())
+		})
+		out = append(out, matches...)
+		// 兜底：ReClaude 的 claude-cli 目录。
+		return append(out, filepath.Join(home, ".rec", "claude-cli", "claude.exe"))
+	}
+	return nil
+}
+
 func probe(kind string, whichFn func(string) string) string {
 	if e := pickedBin(os.Getenv(envBin[kind])); e != "" && !isGrokAgentCollision(kind, e) {
 		return e
@@ -109,6 +172,12 @@ func probe(kind string, whichFn func(string) string) string {
 			if isProbeCandidate(p, platform) && isValidProbeCandidate(kind, p, true) {
 				return p
 			}
+		}
+	}
+	// 桌面应用 / 第三方管理器自带的 CLI：不在 PATH，也不在上面的常规目录里。
+	for _, p := range extraCliCandidates(kind, platform, nil) {
+		if isProbeCandidate(p, platform) && isValidProbeCandidate(kind, p, true) {
+			return p
 		}
 	}
 	return ""
