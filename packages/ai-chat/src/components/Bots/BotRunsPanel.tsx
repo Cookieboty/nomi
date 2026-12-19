@@ -1,15 +1,18 @@
 import { Badge, Button, EmptyState, Icon, t } from '@nomi-ai/ui';
 import { IconHistory, IconPlayerStop, IconRadar } from '@tabler/icons-react';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { useBrowserAssistStates } from '../../hooks/useBrowserAssist';
+import { api, hasTransport } from '../../services/api';
 
 import { BotFailure } from './BotRecovery';
 import styles from './Bots.module.css';
-import type { BotRun } from './DagEditor/types';
+import type { BotHITLInboxItem, BotRun } from './DagEditor/types';
 
 interface BotRunsPanelProps {
   runs: BotRun[];
+  botName?: string;
+  inbox?: BotHITLInboxItem[];
   onOpenConnectors: () => void;
   onOpenSettings: () => void;
   onSwitchToDag: () => void;
@@ -43,6 +46,8 @@ function browserPhaseLabel(phase: string | undefined): string {
 
 export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
   runs,
+  botName,
+  inbox = [],
   onOpenConnectors,
   onOpenSettings,
   onSwitchToDag,
@@ -52,17 +57,70 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
 }) => {
   const browserAssist = useBrowserAssistStates();
   const botBrowserAssist = browserAssist.filter((event) => event.runId);
+  const [computerActive, setComputerActive] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!hasTransport() || !api.computer?.active) return;
+    let alive = true;
+    void api.computer
+      .active()
+      .then((res) => {
+        if (alive && Array.isArray(res?.active)) {
+          setComputerActive(res.active);
+        }
+      })
+      .catch(() => {});
+    const off = api.on('computer.activity', (ev) => {
+      if (alive && ev && Array.isArray((ev as { active?: unknown }).active)) {
+        setComputerActive((ev as { active: string[] }).active);
+      }
+    });
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
+
+  const targetActor = botName?.trim() ? `Bot · ${botName.trim()}` : '';
+  const desktopActive = computerActive.some((actor) =>
+    targetActor ? actor === targetActor : actor.startsWith('Bot · '),
+  );
+
+  const pendingHandoffApp = (runId: string): { found: boolean; app: string } => {
+    const item = inbox.find(
+      (x) =>
+        x.runId === runId && x.targetAction === 'bot.desktop_handoff' && x.status === 'pending',
+    );
+    if (!item) return { found: false, app: '' };
+    const diff = item.impactDiff;
+    const rawApp = diff && typeof diff === 'object' ? (diff as Record<string, unknown>).app : '';
+    return { found: true, app: typeof rawApp === 'string' ? rawApp.trim() : '' };
+  };
+
   return (
     <div className={styles.content}>
       <div className={styles.card}>
         <div className={styles.rowBetween}>
           <strong>{t('ui.bots.runs-history')}</strong>
-          {botBrowserAssist.length > 0 ? (
-            <span className={styles.browserActivity} role="status" aria-live="polite">
-              <span className={styles.browserActivityDot} aria-hidden="true" />
-              {t('ui.bots.browser-agent-active')}
-            </span>
-          ) : null}
+          <div className={styles.row}>
+            {botBrowserAssist.length > 0 ? (
+              <span className={styles.browserActivity} role="status" aria-live="polite">
+                <span className={styles.browserActivityDot} aria-hidden="true" />
+                {t('ui.bots.browser-agent-active')}
+              </span>
+            ) : null}
+            {desktopActive ? (
+              <span
+                className={styles.browserActivity}
+                role="status"
+                aria-live="polite"
+                data-testid="bot-desktop-active"
+              >
+                <span className={styles.browserActivityDot} aria-hidden="true" />
+                {t('ui.bots.desktop-agent-active')}
+              </span>
+            ) : null}
+          </div>
         </div>
         {runs.length === 0 ? (
           <EmptyState
@@ -99,6 +157,37 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                           {browserPhaseLabel(assist.phase)}
                         </span>
                       ) : null;
+                    })()}
+                    {(() => {
+                      const handoff =
+                        r.status === 'waiting_approval'
+                          ? pendingHandoffApp(r.id)
+                          : { found: false, app: '' };
+                      if (handoff.found) {
+                        return (
+                          <span
+                            className={styles.browserPhase}
+                            data-agent-phase="handoff"
+                            data-desktop-phase="handoff"
+                          >
+                            {handoff.app
+                              ? t('ui.bots.desktop-phase-handoff', handoff.app)
+                              : t('ui.bots.work-desktop-handoff')}
+                          </span>
+                        );
+                      }
+                      if (r.status === 'running' && desktopActive) {
+                        return (
+                          <span
+                            className={styles.browserPhase}
+                            data-agent-phase="acting"
+                            data-desktop-phase="acting"
+                          >
+                            {t('ui.bots.desktop-phase-acting')}
+                          </span>
+                        );
+                      }
+                      return null;
                     })()}
                   </td>
                   <td>{r.usage?.totalTokens ?? 0}</td>

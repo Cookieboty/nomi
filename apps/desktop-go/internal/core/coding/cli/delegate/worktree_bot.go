@@ -3,6 +3,7 @@ package delegate
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
@@ -29,6 +30,40 @@ func GitCurrentBranch(cwd string) string {
 // IsMainPathClean reports whether rel has no modified or untracked changes in gitRoot.
 func IsMainPathClean(gitRoot, rel string) bool {
 	return isMainPathClean(gitRoot, rel)
+}
+
+// GitChangedSince returns deduplicated relative paths changed in worktreePath
+// relative to baseCommit (when provided) unioned with uncommitted/untracked files.
+func GitChangedSince(worktreePath, baseCommit string) []string {
+	out := []string{}
+	add := func(rel string) {
+		rel = trim(strings.ReplaceAll(rel, "\\", "/"))
+		if rel != "" && !slices.Contains(out, rel) {
+			out = append(out, rel)
+		}
+	}
+	if trim(baseCommit) != "" {
+		if diffOut, err := git(worktreePath, "diff", "--name-only", trim(baseCommit)); err == nil {
+			for _, line := range strings.Split(diffOut, "\n") {
+				add(line)
+			}
+		}
+	}
+	for _, rel := range GitChanged(worktreePath) {
+		add(rel)
+	}
+	return out
+}
+
+// GitIsAncestor reports whether ancestor is an ancestor commit of descendant in gitRoot.
+func GitIsAncestor(gitRoot, ancestor, descendant string) bool {
+	ancestor = trim(ancestor)
+	descendant = trim(descendant)
+	if gitRoot == "" || ancestor == "" || descendant == "" {
+		return false
+	}
+	_, err := git(gitRoot, "merge-base", "--is-ancestor", ancestor, descendant)
+	return err == nil
 }
 
 // PrepareBotWorktree creates an isolated detached worktree for a Bot run under

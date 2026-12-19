@@ -22,6 +22,7 @@ type EngineDeps struct {
 	IsMCPToolReadOnly        func(action string) bool
 	ResolveProjectRoot       func(projectID string) string
 	ListProjects             func() []ProjectSummary
+	ComputerIsolationReady   func() bool
 	CloseBrowserRun          func(runID string)
 	OnBrowserHandoff         func(BrowserHandoff)
 	OnBrowserHandoffResolved func(inboxID string, proceeded bool)
@@ -85,6 +86,14 @@ func (e *Engine) SetProjectLister(fn func() []ProjectSummary) {
 	if fn != nil {
 		e.d.ListProjects = fn
 	}
+	e.dMu.Unlock()
+}
+
+// SetComputerIsolationReady binds a host probe reporting whether an isolated
+// virtual desktop sandbox is currently running and ready for Bot Computer Use.
+func (e *Engine) SetComputerIsolationReady(fn func() bool) {
+	e.dMu.Lock()
+	e.d.ComputerIsolationReady = fn
 	e.dMu.Unlock()
 }
 
@@ -517,16 +526,17 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				}
 				depsSnap := e.snapshotDeps()
 				execRes, err := executeNode(stepCtx, NodeExecutorDeps{
-					Store:              depsSnap.Store,
-					LLM:                depsSnap.LLM,
-					Agent:              depsSnap.Agent,
-					Connector:          depsSnap.Connector,
-					Blackboard:         depsSnap.Blackboard,
-					EventBus:           depsSnap.EventBus,
-					Hook:               depsSnap.Hook,
-					IsMCPToolReadOnly:  depsSnap.IsMCPToolReadOnly,
-					ResolveProjectRoot: depsSnap.ResolveProjectRoot,
-					ListProjects:       depsSnap.ListProjects,
+					Store:                  depsSnap.Store,
+					LLM:                    depsSnap.LLM,
+					Agent:                  depsSnap.Agent,
+					Connector:              depsSnap.Connector,
+					Blackboard:             depsSnap.Blackboard,
+					EventBus:               depsSnap.EventBus,
+					Hook:                   depsSnap.Hook,
+					IsMCPToolReadOnly:      depsSnap.IsMCPToolReadOnly,
+					ResolveProjectRoot:     depsSnap.ResolveProjectRoot,
+					ListProjects:           depsSnap.ListProjects,
+					ComputerIsolationReady: depsSnap.ComputerIsolationReady,
 				}, NodeExecContext{
 					Bot:              bot,
 					Run:              &runSnap,

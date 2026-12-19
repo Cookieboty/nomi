@@ -267,6 +267,25 @@ func toBotRunSummaryView(svc *bots.Service, run bots.BotRun, withDetail bool) mo
 }
 
 func sanitizeMobileImpactDiff(targetAction string, diff map[string]any) map[string]any {
+	if targetAction == "bot.desktop_handoff" && len(diff) > 0 {
+		out := map[string]any{}
+		if app, ok := diff["app"].(string); ok && app != "" {
+			out["app"] = truncateRunes(app, 80)
+		}
+		if reason, ok := diff["reason"].(string); ok && reason != "" {
+			out["reason"] = truncateRunes(reason, 400)
+		}
+		if op, ok := diff["operation"].(string); ok && op != "" {
+			out["operation"] = truncateRunes(op, 120)
+		}
+		if completed, ok := diff["completed"]; ok {
+			out["completed"] = completed
+		}
+		if plan, ok := diff["plan"]; ok {
+			out["plan"] = plan
+		}
+		return out
+	}
 	if targetAction != "bot.multi_project_review" || len(diff) == 0 {
 		return diff
 	}
@@ -277,14 +296,21 @@ func sanitizeMobileImpactDiff(targetAction string, diff map[string]any) map[stri
 	if agg, ok := diff["aggregateStatus"].(string); ok {
 		out["aggregateStatus"] = agg
 	}
-	if rawProjs, ok := diff["projects"].([]any); ok {
+	var rawProjs []map[string]any
+	if raw, ok := diff["projects"]; ok {
+		if data, err := json.Marshal(raw); err == nil {
+			_ = json.Unmarshal(data, &rawProjs)
+		}
+	}
+	if len(rawProjs) > 0 {
 		projs := make([]map[string]any, 0, len(rawProjs))
-		for _, item := range rawProjs {
-			pm, ok := item.(map[string]any)
-			if !ok {
-				continue
+		for _, pm := range rawProjs {
+			var files []any
+			if rawFiles, ok := pm["changedFiles"]; ok {
+				if data, err := json.Marshal(rawFiles); err == nil {
+					_ = json.Unmarshal(data, &files)
+				}
 			}
-			files, _ := pm["changedFiles"].([]any)
 			limit := len(files)
 			if limit > 20 {
 				limit = 20

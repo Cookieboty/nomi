@@ -87,3 +87,37 @@ func TestOrthogonalCapabilityGrants(t *testing.T) {
 		t.Fatalf("expected ErrValidation for unknown driver, got %v", err)
 	}
 }
+
+func TestM3ComputerCapabilityAdmissionAndIntersection(t *testing.T) {
+	axOnly := CapabilityGrant{Computer: &ComputerPolicy{AllowAx: true}}
+	ptrOnly := CapabilityGrant{Computer: &ComputerPolicy{AllowPointer: true}}
+	bothIso := CapabilityGrant{Computer: &ComputerPolicy{AllowAx: true, AllowPointer: true, RequireIsolation: true}}
+
+	if got := axOnly.AllowedComputerTools(true, false); !slices.Contains(got, "computer_click") || slices.Contains(got, "computer_click_xy") {
+		t.Fatalf("axOnly manual should allow AX only, got %v", got)
+	}
+	if got := ptrOnly.AllowedComputerTools(true, false); !slices.Contains(got, "computer_click_xy") || slices.Contains(got, "computer_click") {
+		t.Fatalf("ptrOnly manual should allow pointer + discovery only, got %v", got)
+	}
+	// Scheduled/external runs without isolation are unconditionally blocked.
+	if got := axOnly.AllowedComputerTools(false, true); len(got) != 0 {
+		t.Fatalf("non-isolated scheduled run must get 0 computer tools, got %v", got)
+	}
+	// Isolation-required runs need isolationReady=true even on manual runs, and allow scheduled clean runs when ready.
+	if got := bothIso.AllowedComputerTools(true, false); len(got) != 0 {
+		t.Fatalf("requireIsolation without ready sandbox must block manual run, got %v", got)
+	}
+	if got := bothIso.AllowedComputerTools(false, false); len(got) != 0 {
+		t.Fatalf("requireIsolation without ready sandbox must block scheduled run, got %v", got)
+	}
+	if got := bothIso.AllowedComputerTools(false, true); !slices.Contains(got, "computer_click") || !slices.Contains(got, "computer_click_xy") {
+		t.Fatalf("requireIsolation with ready sandbox should allow clean scheduled run, got %v", got)
+	}
+	// NodeAgent explicit cfg["tools"] intersects grantTools ∩ nodeTools.
+	if got, err := agentToolsForCapsWithIsolation(map[string]any{"tools": []string{"computer_click"}}, axOnly, true, false); err != nil || !slices.Equal(got, []string{"computer_click"}) {
+		t.Fatalf("expected computer_click allowed, got %v err=%v", got, err)
+	}
+	if _, err := agentToolsForCapsWithIsolation(map[string]any{"tools": []string{"computer_click_xy"}}, axOnly, true, false); !errors.Is(err, ErrActionDenied) {
+		t.Fatalf("expected computer_click_xy denied for axOnly, got %v", err)
+	}
+}

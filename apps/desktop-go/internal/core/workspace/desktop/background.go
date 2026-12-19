@@ -47,6 +47,8 @@ type LiveGrant struct {
 	Level       int
 	Connections []ConnGrant
 	Paths       []string
+	// ProjectIDs is the live project scope for manual Bot runs.
+	ProjectIDs []string
 	// AutoJudge：任务当前授权里的「按风险自动判断」开关
 	AutoJudge bool
 }
@@ -140,8 +142,12 @@ func (r *BackgroundRun) TaskProjectIDs() []string {
 		return nil
 	}
 	if r.Live != nil {
-		if _, ok := r.Live(); !ok {
+		g, ok := r.Live()
+		if !ok {
 			return nil
+		}
+		if g.ProjectIDs != nil {
+			return slices.Clone(g.ProjectIDs)
 		}
 	}
 	return slices.Clone(r.ProjectIDs)

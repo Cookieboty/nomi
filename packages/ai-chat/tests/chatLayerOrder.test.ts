@@ -60,6 +60,21 @@ describe('聊天区层级：输入区高于聊天内容', () => {
   });
 });
 
+describe('Windows 渲染性能预算', () => {
+  it('Windows 关闭高成本棱镜模糊，并限制图片主题的全屏模糊', () => {
+    const win = ruleBody(app, "html[data-platform='win32']");
+    expect(win).toContain('--cd-prism-glass-blur: none');
+    expect(win).toContain('--cd-drawer-blur: none');
+
+    const imageWin = ruleBody(app, "html[data-platform='win32'][data-chat-bg]");
+    expect(imageWin).toContain('--cd-overlay-blur: none');
+    expect(imageWin).toContain('--cd-embed-blur: none');
+
+    const mask = ruleBody(app, "html[data-platform='win32'] .chat-bg-mask");
+    expect(mask).toContain('blur(min(var(--cd-chat-bg-blur, 0px), 4px))');
+  });
+});
+
 describe('全局背景层', () => {
   it('任务页、委派卡片与素材库使用图片主题透明令牌，不新增局部模糊', () => {
     const delegate = read('src/components/Conversation/DelegateCard.module.css');

@@ -26,6 +26,67 @@ func (k *deskKit) workspaceWithProvenance(ctx context.Context, proj any) desktop
 	return ws
 }
 
+func (k *deskKit) workspaceForProject(ctx context.Context, projectID string) desktop.Workspace {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return k.workspaceWithProvenance(ctx, nil)
+	}
+	ws := k.d.Broker.WorkspaceOfContext(ctx, projectID)
+	if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.WorktreeFor != nil {
+		if wt := strings.TrimSpace(prov.WorktreeFor(projectID)); wt != "" && !slices.Contains(ws.Extra, wt) && !strings.EqualFold(ws.Primary, wt) {
+			ws.Extra = append(ws.Extra, wt)
+		}
+	}
+	return ws
+}
+
+func workspaceContainsPath(ws desktop.Workspace, raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || ws.Empty() {
+		return false
+	}
+	if !filepath.IsAbs(raw) && !strings.HasPrefix(raw, "~") && ws.Primary != "" {
+		raw = filepath.Join(ws.Primary, raw)
+	}
+	clean := canonicalForPrefix(raw)
+	for _, root := range ws.Roots() {
+		if root == "" {
+			continue
+		}
+		base := canonicalForPrefix(root)
+		rel, err := filepath.Rel(base, clean)
+		if err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))) {
+			return true
+		}
+	}
+	return false
+}
+
+func (k *deskKit) projectForCwd(ctx context.Context, cwd, fallback string) string {
+	cwd = strings.TrimSpace(cwd)
+	if cwd == "" {
+		return strings.TrimSpace(fallback)
+	}
+	var candidates []string
+	if fallback = strings.TrimSpace(fallback); fallback != "" {
+		candidates = append(candidates, fallback)
+	}
+	if prov, ok := desktop.ProvenanceFrom(ctx); ok {
+		for _, id := range prov.AllowedProjectIDs {
+			id = strings.TrimSpace(id)
+			if id != "" && !slices.Contains(candidates, id) {
+				candidates = append(candidates, id)
+			}
+		}
+	}
+	for _, id := range candidates {
+		if workspaceContainsPath(k.workspaceForProject(ctx, id), cwd) {
+			return id
+		}
+	}
+	return ""
+}
+
 func (k *deskKit) prepareWritePath(ctx context.Context, p any, need string, ws *desktop.Workspace) (any, error) {
 	if need != "write" {
 		return p, nil
@@ -133,16 +194,30 @@ func withinActiveWorktrees(ctx context.Context, real string) bool {
 }
 
 func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd string, ec tools.ExecContext) (desktop.Workspace, string, error) {
-	var proj any = k.project(ec)
-	projStr := strings.TrimSpace(ec.ProjectID)
-	if reqProj = strings.TrimSpace(reqProj); reqProj != "" {
-		if prov, ok := desktop.ProvenanceFrom(ctx); ok && !prov.AllowsProject(reqProj) {
-			return desktop.Workspace{}, "", toolErr("outside_scope", fmt.Sprintf("项目 %q 不在当前允许的项目范围内", reqProj))
+	reqProj = strings.TrimSpace(reqProj)
+	reqCwd = strings.TrimSpace(reqCwd)
+	defaultProj := strings.TrimSpace(ec.ProjectID)
+	projStr := reqProj
+	if projStr == "" && reqCwd != "" {
+		projStr = k.projectForCwd(ctx, reqCwd, defaultProj)
+		if projStr == "" {
+			if prov, ok := desktop.ProvenanceFrom(ctx); ok && len(prov.AllowedProjectIDs) > 0 {
+				return desktop.Workspace{}, "", toolErr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
+			}
+			ws := k.workspaceWithProvenance(ctx, nil)
+			if ws.Empty() || !workspaceContainsPath(ws, reqCwd) {
+				return desktop.Workspace{}, "", toolErr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
+			}
+			projStr = ws.ProjectID
 		}
-		proj = reqProj
-		projStr = reqProj
 	}
-	ws := k.workspaceWithProvenance(ctx, proj)
+	if projStr == "" {
+		projStr = defaultProj
+	}
+	if prov, ok := desktop.ProvenanceFrom(ctx); ok && !prov.AllowsProject(projStr) {
+		return desktop.Workspace{}, "", toolErr("outside_scope", fmt.Sprintf("项目 %q 不在当前允许的项目范围内", projStr))
+	}
+	ws := k.workspaceForProject(ctx, projStr)
 	if ws.Empty() {
 		return ws, "", toolErr("no_workspace", "这次对话没有可用的项目（没选，或者项目的主文件夹不在了 / 不再被允许），不能执行命令")
 	}
@@ -159,23 +234,19 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 		}
 	}
 	runCwd := ws.Primary
-	if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.WorktreeFor != nil {
-		if wt := strings.TrimSpace(prov.WorktreeFor(projStr)); wt != "" {
-			runCwd = wt
-		}
-	}
-	if reqCwd = strings.TrimSpace(reqCwd); reqCwd != "" {
+	if reqCwd != "" {
 		g, err := k.guard(ctx, reqCwd, "read", false, ws)
 		if err != nil {
 			return desktop.Workspace{}, "", err
 		}
 		runCwd = g.Real
-		if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.WorktreeFor != nil {
-			if wt := strings.TrimSpace(prov.WorktreeFor(projStr)); wt != "" {
-				rebased := rebasePathIntoWorktree(runCwd, &ws, wt)
-				if rebased != "" {
-					runCwd = rebased
-				}
+	}
+	if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.WorktreeFor != nil {
+		if wt := strings.TrimSpace(prov.WorktreeFor(projStr)); wt != "" {
+			if reqCwd == "" {
+				runCwd = wt
+			} else {
+				runCwd = rebasePathIntoWorktree(runCwd, &ws, wt)
 			}
 		}
 	}

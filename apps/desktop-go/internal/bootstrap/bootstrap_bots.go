@@ -83,7 +83,45 @@ func botConversationID(botID, runID, triggerKind string, tainted bool) string {
 	return "bot:run:" + botID
 }
 
-func buildBotManualInteractiveRun(ctx context.Context, paths []string, projectIDs []string, broker *desktop.PermissionBroker) *desktop.BackgroundRun {
+func currentBotLiveGrant(store *bots.Store, runID string, fallbackProjects []string, broker *desktop.PermissionBroker) (desktop.LiveGrant, bool) {
+	if store == nil || strings.TrimSpace(runID) == "" {
+		return desktop.LiveGrant{}, false
+	}
+	run, err := store.GetRun(runID)
+	if err != nil || run.Status != bots.RunRunning {
+		return desktop.LiveGrant{}, false
+	}
+	bot, err := store.GetBot(run.BotID)
+	if err != nil || !bot.Enabled {
+		return desktop.LiveGrant{}, false
+	}
+	live, err := bot.SelectWorkflow(run.WorkflowID)
+	if err != nil {
+		return desktop.LiveGrant{}, false
+	}
+	if !live.Capabilities.ProjectOpsEnabled() {
+		return desktop.LiveGrant{Level: 0, Paths: []string{}, ProjectIDs: []string{}}, true
+	}
+	projectIDs := slices.Clone(fallbackProjects)
+	if live.Capabilities.ProjectID != "" {
+		projectIDs = []string{live.Capabilities.ProjectID}
+	}
+	paths := slices.Clone(live.Capabilities.AllowedPaths)
+	if broker != nil {
+		projectIDs = slices.DeleteFunc(projectIDs, func(id string) bool { return broker.WorkspaceOf(id).Empty() })
+		if len(paths) == 0 {
+			for _, id := range projectIDs {
+				paths = append(paths, broker.WorkspaceOf(id).Roots()...)
+			}
+		}
+	}
+	if paths == nil {
+		paths = []string{}
+	}
+	return desktop.LiveGrant{Level: 3, Paths: paths, ProjectIDs: projectIDs, AutoJudge: true}, true
+}
+
+func buildBotManualInteractiveRun(ctx context.Context, paths []string, projectIDs []string, broker *desktop.PermissionBroker, live ...func() (desktop.LiveGrant, bool)) *desktop.BackgroundRun {
 	pathsCopy := slices.Clone(paths)
 	if pathsCopy == nil {
 		pathsCopy = []string{}
@@ -120,11 +158,10 @@ func buildBotManualInteractiveRun(ctx context.Context, paths []string, projectID
 		Paths:      pathsCopy,
 		ProjectIDs: projectIDsCopy,
 		Live: func() (desktop.LiveGrant, bool) {
-			return desktop.LiveGrant{
-				Level:     3,
-				Paths:     pathsCopy,
-				AutoJudge: true,
-			}, true
+			if len(live) > 0 && live[0] != nil {
+				return live[0]()
+			}
+			return desktop.LiveGrant{Level: 3, Paths: pathsCopy, ProjectIDs: projectIDsCopy, AutoJudge: true}, true
 		},
 	}
 }
@@ -268,8 +305,10 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 		return ok && def.ReadOnly
 	}
 	if a.b8.Bots != nil {
+		setComputerBots(a.b8.Bots)
 		a.b8.Bots.SetActionHelpers(isMCPReadOnly, nil)
 		a.b8.Bots.SetResourceLeaseReclaimer(a.botResourceLeaseReclaimer())
+		a.b8.Bots.SetComputerIsolationReady(computerIsolationReadyFn)
 	}
 	if a.b8.BotConnectors != nil {
 		a.b8.BotConnectors.SetMCPToolReadOnly(isMCPReadOnly)
@@ -313,6 +352,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if req.TriggerKind == "manual" && !req.Tainted && slices.Contains(req.Tools, "browser_open") {
 				sysParts = append(sysParts, browserGuidance)
 			}
+			if req.Computer != nil && (req.Computer.AllowAx || req.Computer.AllowPointer) {
+				sysParts = append(sysParts, computerHybridGuidance)
+			}
 			if strings.TrimSpace(req.System) != "" {
 				sysParts = append(sysParts, req.System)
 			}
@@ -345,10 +387,17 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			}
 			msgs = append(msgs, blm.ChatMessage{Role: "user", Content: prompt})
 
-			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || len(req.Tools) > 0 {
+			if req.InteractiveReply || req.EnableProjectTools || req.EnableDelegationTools || req.Computer != nil || len(req.Tools) > 0 {
 				interactive := req.TriggerKind == "manual" && !req.Tainted
 				role := "agent-tools"
 				resolvedTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
+				if req.Computer != nil {
+					for _, name := range resolveBotComputerTools(req.Computer, interactive, computerIsolationReadyFn(), nil) {
+						if !slices.Contains(resolvedTools, name) {
+							resolvedTools = append(resolvedTools, name)
+						}
+					}
+				}
 				if !req.EnableProjectTools && !req.EnableDelegationTools && len(resolvedTools) == 0 {
 					role = "chat"
 				}
@@ -362,7 +411,15 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					extra["cwd"] = req.Cwd
 				}
 				allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
-				bgRun := buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker)
+				var bgRun *desktop.BackgroundRun
+				if interactive {
+					store := a.b8.Bots.Store
+					bgRun = buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
+						return currentBotLiveGrant(store, req.RunID, allowedIDs, broker)
+					})
+				} else {
+					bgRun = buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker)
+				}
 				bgCtx := desktop.WithBackground(ctx, bgRun)
 				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
 				if !interactive {
@@ -400,6 +457,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					AllowedProjects:   req.Projects,
 					AllowedProjectIDs: allowedIDs,
 					Broker:            broker,
+					ComputerPolicy:    req.Computer,
+					CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
+					ManualClean:       interactive,
 				})
 				if err != nil {
 					return bots.LLMResponse{}, err
@@ -444,6 +504,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if req.TriggerKind == "manual" && !req.Tainted && slices.Contains(req.Tools, "browser_open") {
 				sysParts = append(sysParts, browserGuidance)
 			}
+			if req.Computer != nil && (req.Computer.AllowAx || req.Computer.AllowPointer) {
+				sysParts = append(sysParts, computerHybridGuidance)
+			}
 			if caID := req.AgentID; caID != "" && a.bundle != nil && a.bundle.CustomAgents != nil {
 				if ca, ok := a.bundle.CustomAgents.Get(caID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
 					sysParts = append(sysParts, ca.SystemPrompt)
@@ -477,7 +540,10 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if len(paths) == 0 && strings.TrimSpace(req.Cwd) != "" {
 					paths = []string{req.Cwd}
 				}
-				bgRun = buildBotManualInteractiveRun(ctx, paths, allowedIDs, broker)
+				store := a.b8.Bots.Store
+				bgRun = buildBotManualInteractiveRun(ctx, paths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
+					return currentBotLiveGrant(store, req.RunID, allowedIDs, broker)
+				})
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)
 			}
@@ -512,10 +578,25 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if req.Cwd != "" {
 				extra["cwd"] = req.Cwd
 			}
+			agentTools := a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive)
+			if req.Computer != nil {
+				var explicitFilter []string
+				if req.ExplicitNodeTools {
+					explicitFilter = req.Tools
+					if explicitFilter == nil {
+						explicitFilter = []string{}
+					}
+				}
+				for _, name := range resolveBotComputerTools(req.Computer, interactive, computerIsolationReadyFn(), explicitFilter) {
+					if !slices.Contains(agentTools, name) {
+						agentTools = append(agentTools, name)
+					}
+				}
+			}
 			opts := &facade.ChatStreamOptions{
 				Role:     &role,
 				Messages: msgs,
-				Tools:    a.resolveBotTools(req.Tools, req.EnableProjectTools, req.EnableDelegationTools, interactive),
+				Tools:    agentTools,
 				Extra:    extra,
 				Quiet:    true,
 				Signal:   bgCtx.Done(),
@@ -531,6 +612,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				AllowedProjects:   req.Projects,
 				AllowedProjectIDs: allowedIDs,
 				Broker:            broker,
+				ComputerPolicy:    req.Computer,
+				CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
+				ManualClean:       interactive,
 			})
 			if err != nil {
 				return bots.AgentResponse{}, err

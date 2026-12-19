@@ -13,22 +13,23 @@ import (
 )
 
 type ServiceDeps struct {
-	DBFile                string
-	LLM                   LLMRunner
-	Agent                 AgentRunner
-	Connector             ConnectorRunner
-	Blackboard            BlackboardRunner
-	EventBus              EventEmitter
-	Hook                  HookRunner
-	IsMCPToolReadOnly     func(action string) bool
-	ResolveProjectRoot    func(projectID string) string
-	ListProjects          func() []ProjectSummary
-	CloseBrowserRun       func(runID string)
-	RestoreBrowserHandoff func(BrowserHandoff)
-	ResolveBrowserHandoff func(inboxID string, proceeded bool)
-	Emit                  func(event string, payload any)
-	Now                   func() int64
-	Location              *time.Location
+	DBFile                 string
+	LLM                    LLMRunner
+	Agent                  AgentRunner
+	Connector              ConnectorRunner
+	Blackboard             BlackboardRunner
+	EventBus               EventEmitter
+	Hook                   HookRunner
+	IsMCPToolReadOnly      func(action string) bool
+	ResolveProjectRoot     func(projectID string) string
+	ListProjects           func() []ProjectSummary
+	ComputerIsolationReady func() bool
+	CloseBrowserRun        func(runID string)
+	RestoreBrowserHandoff  func(BrowserHandoff)
+	ResolveBrowserHandoff  func(inboxID string, proceeded bool)
+	Emit                   func(event string, payload any)
+	Now                    func() int64
+	Location               *time.Location
 }
 
 // Service is the facade exposing durable Bot management, DAG validation,
@@ -76,6 +77,7 @@ func NewService(d ServiceDeps) (*Service, error) {
 		IsMCPToolReadOnly:        d.IsMCPToolReadOnly,
 		ResolveProjectRoot:       d.ResolveProjectRoot,
 		ListProjects:             d.ListProjects,
+		ComputerIsolationReady:   d.ComputerIsolationReady,
 		CloseBrowserRun:          d.CloseBrowserRun,
 		OnBrowserHandoff:         d.RestoreBrowserHandoff,
 		OnBrowserHandoffResolved: d.ResolveBrowserHandoff,
@@ -160,6 +162,18 @@ func (s *Service) SetProjectLister(fn func() []ProjectSummary) {
 	s.d.ListProjects = fn
 	s.mu.Unlock()
 	s.Engine.SetProjectLister(fn)
+}
+
+// SetComputerIsolationReady binds a host probe reporting whether an isolated
+// desktop sandbox is ready for Bot Computer Use runs.
+func (s *Service) SetComputerIsolationReady(fn func() bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.ComputerIsolationReady = fn
+	s.mu.Unlock()
+	s.Engine.SetComputerIsolationReady(fn)
 }
 
 // SetBrowserRunCloser binds terminal Bot lifecycle events to browser cleanup.

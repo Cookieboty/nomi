@@ -506,6 +506,16 @@ export const ComputerState = z.looseObject({
   sandboxes: z.array(z.looseObject({ name: z.string(), state: z.string() })),
   /** 装的 agent-desktop 有没有 sandbox 命令（较早的版本没有）；没有时不显示隔离模式 */
   sandboxSupported: z.boolean(),
+  /** 跨平台隔离桌面提供者能力（M3c） */
+  isolation: z
+    .looseObject({
+      kind: z.string(),
+      supported: z.boolean(),
+      headless: z.boolean(),
+      supportsPointer: z.boolean(),
+      reason: z.string().optional(),
+    })
+    .optional(),
   /** 紧急停止快捷键的设置（"" = 默认，"off" = 关闭） */
   stopShortcut: z.string(),
   /** 实际注册上的系统级快捷键（"" = 没有） */

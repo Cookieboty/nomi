@@ -17723,6 +17723,33 @@
      "sandboxSupported": {
       "type": "boolean"
      },
+     "isolation": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "supported": {
+        "type": "boolean"
+       },
+       "headless": {
+        "type": "boolean"
+       },
+       "supportsPointer": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "supported",
+       "headless",
+       "supportsPointer"
+      ],
+      "additionalProperties": {}
+     },
      "stopShortcut": {
       "type": "string"
      },
@@ -17949,6 +17976,33 @@
      },
      "sandboxSupported": {
       "type": "boolean"
+     },
+     "isolation": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "supported": {
+        "type": "boolean"
+       },
+       "headless": {
+        "type": "boolean"
+       },
+       "supportsPointer": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "supported",
+       "headless",
+       "supportsPointer"
+      ],
+      "additionalProperties": {}
      },
      "stopShortcut": {
       "type": "string"

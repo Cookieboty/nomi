@@ -40,10 +40,17 @@ func tabMcpLabel(tab *util.Obj) string {
 
 // computerMcp：这个标签要注入的桌面操作 MCP（nil = 不注入）。计划模式只给读界面的工具
 func (o *Orchestrator) computerMcp(tab *util.Obj) *McpLaunch {
-	if o.d.ComputerMcp == nil {
+	if o.d.ComputerMcp == nil && o.d.ComputerMcpWithPolicy == nil {
 		return nil
 	}
-	return o.d.ComputerMcp(str(tab, "id"), tabMcpLabel(tab), str(tab, "permissionMode") == "plan")
+	id := str(tab, "id")
+	o.mu.Lock()
+	policy := o.computerMcpPolicies[id]
+	o.mu.Unlock()
+	if o.d.ComputerMcpWithPolicy != nil {
+		return o.d.ComputerMcpWithPolicy(id, tabMcpLabel(tab), str(tab, "permissionMode") == "plan", policy)
+	}
+	return o.d.ComputerMcp(id, tabMcpLabel(tab), str(tab, "permissionMode") == "plan")
 }
 
 // contextMcp：这个标签要注入的记忆/知识库 MCP（nil = 不注入）；交互专属后端不注入

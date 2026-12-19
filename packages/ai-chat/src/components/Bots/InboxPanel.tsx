@@ -130,9 +130,19 @@ export const InboxPanel: React.FC<{
         const isMultiProjectReview = item.targetAction === 'bot.multi_project_review';
         const multiDiff = isMultiProjectReview ? parseMultiProjectDiff(diff) : null;
         const work =
-          ['bot.decision', 'bot.identity', 'bot.uncertain', 'bot.public_page'].includes(
-            item.targetAction ?? '',
-          ) && !item.provenance.tainted;
+          [
+            'bot.decision',
+            'bot.identity',
+            'bot.uncertain',
+            'bot.public_page',
+            'bot.desktop_handoff',
+          ].includes(item.targetAction ?? '') && !item.provenance.tainted;
+        const isDesktopHandoff = item.targetAction === 'bot.desktop_handoff';
+        const desktopApp = isDesktopHandoff && typeof diff.app === 'string' ? diff.app : '';
+        const desktopReason =
+          isDesktopHandoff && typeof diff.reason === 'string' ? diff.reason : '';
+        const desktopOp =
+          isDesktopHandoff && typeof diff.operation === 'string' ? diff.operation : '';
         const plan =
           work && Array.isArray(diff.plan)
             ? diff.plan.filter((step): step is string => typeof step === 'string').slice(0, 16)
@@ -257,6 +267,28 @@ export const InboxPanel: React.FC<{
                     </div>
                   );
                 })}
+              </div>
+            ) : isDesktopHandoff ? (
+              <div className={styles.multiProjectList} data-testid="desktop-handoff-card">
+                <div className={styles.rowBetween}>
+                  {desktopApp && (
+                    <Badge tone="warning">{t('ui.bots.desktop-handoff-app', desktopApp)}</Badge>
+                  )}
+                  {desktopOp && <span className={styles.muted}>{desktopOp}</span>}
+                </div>
+                {desktopReason && <div className={styles.approvalSummary}>{desktopReason}</div>}
+                {plan.length > 0 && (
+                  <div>
+                    <strong>{t('ui.bots.work-progress', completed, plan.length)}</strong>
+                    <ol>
+                      {plan.map((step, index) => (
+                        <li key={index} aria-current={index === completed ? 'step' : undefined}>
+                          {index < completed ? <s>{step}</s> : step}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
               </div>
             ) : work ? (
               plan.length > 0 && (

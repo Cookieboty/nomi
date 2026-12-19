@@ -50,6 +50,9 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 	if hasWildcardStr(caps.AllowedTools) || hasWildcardStr(caps.AllowedPaths) || hasWildcardStr(caps.AllowedCustomAgents) {
 		addErr("", "", "wildcard_capability_grant", "wildcard '*' is forbidden in capabilities allowlists")
 	}
+	if caps.Computer != nil && caps.Computer.MaxActionsPerStep < 0 {
+		addErr("", "", "invalid_computer_policy", "computer.maxActionsPerStep must be >= 0")
+	}
 
 	if budget.MaxStepsPerRun <= 0 {
 		addErr("", "", "invalid_budget", "maxStepsPerRun must be > 0")

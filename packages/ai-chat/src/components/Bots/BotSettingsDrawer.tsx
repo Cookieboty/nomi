@@ -28,8 +28,9 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 
+import { api, hasTransport } from '../../services/api';
 import { useProjects } from '../../services/projects';
 import { confirmDialog } from '../ConfirmDialog';
 
@@ -116,6 +117,24 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
   const projects = useProjects();
   const selectedProject = projects.find((p) => p.id === (draftBot.capabilities.projectId ?? ''));
   const { value: visible, closing } = usePresence(open);
+  const [sandboxSupported, setSandboxSupported] = useState(false);
+
+  useEffect(() => {
+    if (!open || !hasTransport() || !api.computer?.state) return;
+    let alive = true;
+    void api.computer
+      .state({})
+      .then((st) => {
+        if (!alive) return;
+        setSandboxSupported(Boolean(st.isolation?.supported || st.sandboxSupported));
+      })
+      .catch(() => {
+        if (alive) setSandboxSupported(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -395,6 +414,87 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                   }
                 />
               </div>
+              <div className={styles.triggerRowHead}>
+                <span>{t('ui.bots.grant-computer-ax')}</span>
+                <Switch
+                  aria-label={t('ui.bots.grant-computer-ax')}
+                  data-testid="bot-grant-computer-ax"
+                  checked={Boolean(draftBot.capabilities.computer?.allowAx)}
+                  onChange={(checked) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      capabilities: {
+                        ...prev.capabilities,
+                        computer: { ...(prev.capabilities.computer ?? {}), allowAx: checked },
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <div className={styles.triggerRowHead}>
+                <span>{t('ui.bots.grant-computer-pointer')}</span>
+                <Switch
+                  aria-label={t('ui.bots.grant-computer-pointer')}
+                  data-testid="bot-grant-computer-pointer"
+                  checked={Boolean(draftBot.capabilities.computer?.allowPointer)}
+                  onChange={(checked) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      capabilities: {
+                        ...prev.capabilities,
+                        computer: { ...(prev.capabilities.computer ?? {}), allowPointer: checked },
+                      },
+                    }))
+                  }
+                />
+              </div>
+              {(draftBot.capabilities.computer?.allowAx ||
+                draftBot.capabilities.computer?.allowPointer) &&
+                (() => {
+                  const hasUnattendedTrigger = draftBot.triggers.some(
+                    (tr) => tr.enabled && tr.kind !== 'manual',
+                  );
+                  const requireIso = Boolean(draftBot.capabilities.computer?.requireIsolation);
+                  if (sandboxSupported || requireIso) {
+                    return (
+                      <>
+                        <div className={styles.triggerRowHead}>
+                          <span>{t('ui.bots.grant-computer-isolation')}</span>
+                          <Switch
+                            aria-label={t('ui.bots.grant-computer-isolation')}
+                            data-testid="bot-grant-computer-isolation"
+                            checked={requireIso}
+                            onChange={(checked) =>
+                              onUpdateDraft((prev) => ({
+                                ...prev,
+                                capabilities: {
+                                  ...prev.capabilities,
+                                  computer: {
+                                    ...(prev.capabilities.computer ?? {}),
+                                    requireIsolation: checked,
+                                  },
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        {hasUnattendedTrigger && !requireIso && (
+                          <Notice tone="warning" data-testid="bot-computer-isolation-hint">
+                            {t('ui.bots.computer-schedule-needs-sandbox')}
+                          </Notice>
+                        )}
+                      </>
+                    );
+                  }
+                  if (hasUnattendedTrigger) {
+                    return (
+                      <span className={styles.muted} data-testid="bot-computer-isolation-hint">
+                        {t('ui.bots.computer-isolation-unsupported')}
+                      </span>
+                    );
+                  }
+                  return null;
+                })()}
               {personalTools.map(([label, names]) => (
                 <div className={styles.triggerRowHead} key={label}>
                   <span>{t(label)}</span>

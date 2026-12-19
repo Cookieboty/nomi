@@ -363,8 +363,8 @@ func TestMultiProjectWorktreesAllAppliedAndPartialConflict(t *testing.T) {
 	}
 	items2, _ := store2.ListInbox(bot2.ID, bots.HITLPending)
 	run2, err = engine2.ResolveHITL(context.Background(), items2[0].ID, bots.HITLResolution{Action: bots.HITLActionApprove})
-	if err != nil || run2.Status != bots.RunCompleted {
-		t.Fatalf("expected completed on partial conflict, got status=%s err=%v", run2.Status, err)
+	if err != nil || run2.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected waiting_approval on partial conflict, got status=%s err=%v", run2.Status, err)
 	}
 	// repoA2 must be applied (never rolled back)!
 	if bA2, _ := os.ReadFile(filepath.Join(repoA2, "a.txt")); string(bA2) != "updated A\n" {
@@ -392,6 +392,32 @@ func TestMultiProjectWorktreesAllAppliedAndPartialConflict(t *testing.T) {
 	}
 	if rem2, _ := store2.ListActiveResourceLeases(run2.ID); len(rem2) != 1 || !bots.LeasePreserved(rem2[0]) {
 		t.Fatalf("expected 1 preserved worktree lease kept, got %+v", rem2)
+	}
+	if prov2.calls != 1 {
+		t.Fatalf("expected partial-conflict pause without re-invoking LLM, got %d calls", prov2.calls)
+	}
+
+	// Revert the user's conflicting local edit and approve again -> applies conflict_preserved repo and completes.
+	if err := os.WriteFile(filepath.Join(repoB2, "b.txt"), []byte("orig B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items2Retry, _ := store2.ListInbox(bot2.ID, bots.HITLPending)
+	if len(items2Retry) != 1 || items2Retry[0].TargetAction != "bot.multi_project_review" {
+		t.Fatalf("expected retry multi_project_review card, got %+v", items2Retry)
+	}
+	run2, err = engine2.ResolveHITL(context.Background(), items2Retry[0].ID, bots.HITLResolution{Action: bots.HITLActionApprove})
+	if err != nil || run2.Status != bots.RunCompleted {
+		t.Fatalf("expected completed after resolving conflict and re-approving, got status=%s err=%v", run2.Status, err)
+	}
+	if bB2, _ := os.ReadFile(filepath.Join(repoB2, "b.txt")); string(bB2) != "updated B\n" {
+		t.Fatalf("repoB2 not applied on second approve: %q", string(bB2))
+	}
+	wp2Final, _ := store2.LoadProgress(run2.ID, "n_reply")
+	if wp2Final.AggregateStatus != "all_applied" {
+		t.Fatalf("expected all_applied after second approve, got %q (%+v)", wp2Final.AggregateStatus, wp2Final)
+	}
+	if remFinal, _ := store2.ListActiveResourceLeases(run2.ID); len(remFinal) != 0 {
+		t.Fatalf("expected 0 active leases after second approve, got %+v", remFinal)
 	}
 }
 
@@ -459,7 +485,7 @@ type fakeDelDesktop struct {
 	ws desktop.Workspace
 }
 
-func (f fakeDelDesktop) WorkspaceOf(any) desktop.Workspace                        { return f.ws }
+func (f fakeDelDesktop) WorkspaceOf(any) desktop.Workspace                         { return f.ws }
 func (f fakeDelDesktop) WorkspaceOfContext(context.Context, any) desktop.Workspace { return f.ws }
 func (f fakeDelDesktop) Guard(p any, _ string, _ bool) desktop.GuardResult {
 	return desktop.GuardResult{OK: true, Real: fmt.Sprint(p)}

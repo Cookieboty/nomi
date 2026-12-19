@@ -453,17 +453,20 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 
 	botConvID := ""
 	if isBotCaller && s.d.ConvBridge != nil {
-		if cid, cerr := s.d.ConvBridge.CreateBotConversation(BotConvMeta{
+		cid, cerr := s.d.ConvBridge.CreateBotConversation(BotConvMeta{
 			BotID:     prov.BotID,
 			BotName:   prov.BotName,
 			RunID:     prov.RunID,
 			NodeID:    prov.NodeID,
 			TaskID:    task.ID,
 			ProjectID: targetProj,
-		}, slice(trim(goal), 40), goal); cerr == nil && cid != "" {
-			botConvID = cid
-			s.setBotConv(task.ID, cid)
+		}, slice(trim(goal), 40), goal)
+		if cerr != nil || cid == "" {
+			_ = port.Command(task.ID, tasks.Command{Type: "cancel"})
+			return nil, derr("internal_error", "后台 Nomi 会话没有创建成功，这次委派已取消")
 		}
+		botConvID = cid
+		s.setBotConv(task.ID, cid)
 	}
 	if isBotCaller {
 		if prov.AcquireLease != nil {

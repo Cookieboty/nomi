@@ -21,6 +21,8 @@ type WorkProgress struct {
 	VerifyTab         string                `json:"verifyTab,omitempty"`
 	VerifyURL         string                `json:"verifyUrl,omitempty"`
 	VerifyBrowser     bool                  `json:"verifyBrowser,omitempty"`
+	VerifyApp         string                `json:"verifyApp,omitempty"`
+	VerifyDesktop     bool                  `json:"verifyDesktop,omitempty"`
 	Operation         string                `json:"operation,omitempty"`
 	Pending           string                `json:"pending,omitempty"`
 	Site              string                `json:"site,omitempty"`

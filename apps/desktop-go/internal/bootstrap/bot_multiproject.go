@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
@@ -200,18 +202,27 @@ func (w *botWork) saveSnapshotLocked() error {
 	return w.store.SaveProgress(w.run, w.node, w.lease, cp)
 }
 
-func (w *botWork) acquireLease(kind, resourceID string, meta map[string]any) {
+func (w *botWork) acquireLeaseErr(kind, resourceID string, meta map[string]any) error {
 	if w == nil || w.store == nil || resourceID == "" {
-		return
+		return nil
 	}
-	_, _ = w.store.AcquireResourceLease(w.run, w.node, kind, resourceID, meta)
+	_, err := w.store.AcquireResourceLease(w.run, w.node, kind, resourceID, meta)
+	return err
+}
+
+func (w *botWork) releaseLeaseErr(kind, resourceID string) error {
+	if w == nil || w.store == nil || resourceID == "" {
+		return nil
+	}
+	return w.store.ReleaseResourceLease(w.run, kind, resourceID)
+}
+
+func (w *botWork) acquireLease(kind, resourceID string, meta map[string]any) {
+	_ = w.acquireLeaseErr(kind, resourceID, meta)
 }
 
 func (w *botWork) releaseLease(kind, resourceID string) {
-	if w == nil || w.store == nil || resourceID == "" {
-		return
-	}
-	_ = w.store.ReleaseResourceLease(w.run, kind, resourceID)
+	_ = w.releaseLeaseErr(kind, resourceID)
 }
 
 func (w *botWork) worktreeFor(projectID string) string {
@@ -479,11 +490,14 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 		Isolated:     true,
 		Status:       "isolated",
 	})
-	w.acquireLease(bots.LeaseKindWorktree, h.WorktreePath, map[string]any{
+	if err := w.acquireLeaseErr(bots.LeaseKindWorktree, h.WorktreePath, map[string]any{
 		"projectId": proj.ID,
 		"gitRoot":   h.GitRoot,
 		"sourceCwd": proj.Primary,
-	})
+	}); err != nil {
+		delegate.ReleaseIsolation(h, nil)
+		return "", fmt.Errorf("record worktree lease: %w", err)
+	}
 	_ = w.saveSnapshotLocked()
 	return h.WorktreePath, nil
 }
@@ -544,12 +558,10 @@ func (w *botWork) applyMultiProjectApproval() {
 
 	for idx := range w.state.ProjectTxs {
 		tx := &w.state.ProjectTxs[idx]
-		if !tx.Isolated || tx.Status != "isolated" {
+		if !tx.Isolated || (tx.Status != "isolated" && tx.Status != "conflict_preserved") {
 			continue
 		}
 		anyIsolated = true
-		changed := delegate.GitChanged(tx.WorktreePath)
-		tx.ChangedFiles = changed
 		h := &delegate.IsolationHandle{
 			Kind:         delegate.IsoWorktree,
 			Cwd:          tx.WorktreePath,
@@ -559,16 +571,29 @@ func (w *botWork) applyMultiProjectApproval() {
 			BaseBranch:   tx.BaseBranch,
 			BaseCommit:   tx.BaseHead,
 		}
+		wtHead := delegate.GitHead(tx.WorktreePath)
+		curHead := delegate.GitHead(tx.GitRoot)
+		if tx.Status == "conflict_preserved" && wtHead != "" && wtHead != tx.BaseHead && delegate.GitIsAncestor(tx.GitRoot, wtHead, curHead) {
+			delegate.ReleaseIsolation(h, nil)
+			w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
+			tx.Status = "applied"
+			tx.ConflictMsg = ""
+			lines = append(lines, fmt.Sprintf("%s: applied (merged preserved branch)", firstNonEmpty(tx.ProjectName, tx.ProjectID)))
+			continue
+		}
+		changed := delegate.GitChangedSince(tx.WorktreePath, tx.BaseHead)
+		tx.ChangedFiles = changed
 		if len(changed) == 0 {
 			delegate.ReleaseIsolation(h, nil)
 			w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
 			tx.Status = "applied"
+			tx.ConflictMsg = ""
 			lines = append(lines, fmt.Sprintf("%s: applied (no file changes)", firstNonEmpty(tx.ProjectName, tx.ProjectID)))
 			continue
 		}
 
 		conflictReason := ""
-		if curHead := delegate.GitHead(tx.GitRoot); tx.BaseHead != "" && curHead != tx.BaseHead {
+		if tx.BaseHead != "" && curHead != tx.BaseHead {
 			conflictReason = fmt.Sprintf("main repo HEAD moved (%s -> %s)", shortBotRunID(tx.BaseHead), shortBotRunID(curHead))
 		}
 		if conflictReason == "" {
@@ -586,9 +611,11 @@ func (w *botWork) applyMultiProjectApproval() {
 		}
 		if conflictReason != "" {
 			allApplied = false
-			branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
-			if err == nil && branch != "" {
-				tx.BranchName = branch
+			if len(delegate.GitChanged(tx.WorktreePath)) > 0 || tx.BranchName == "" {
+				branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
+				if err == nil && branch != "" {
+					tx.BranchName = branch
+				}
 			}
 			tx.Status = "conflict_preserved"
 			tx.ConflictMsg = conflictReason
@@ -607,9 +634,11 @@ func (w *botWork) applyMultiProjectApproval() {
 		ar := delegate.ApplyWorktreeToMain(h, changed, func(dest string) bool { return mayWrite(tx.ProjectID, dest) })
 		if len(ar.Conflicted) > 0 || len(ar.Denied) > 0 || len(ar.Skipped) > 0 {
 			allApplied = false
-			branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
-			if err == nil && branch != "" {
-				tx.BranchName = branch
+			if len(delegate.GitChanged(tx.WorktreePath)) > 0 || tx.BranchName == "" {
+				branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
+				if err == nil && branch != "" {
+					tx.BranchName = branch
+				}
 			}
 			tx.Status = "conflict_preserved"
 			tx.ConflictMsg = fmt.Sprintf("apply incomplete (conflicted=%v denied=%v skipped=%v)", ar.Conflicted, ar.Denied, ar.Skipped)
@@ -627,6 +656,7 @@ func (w *botWork) applyMultiProjectApproval() {
 		delegate.ReleaseIsolation(h, nil)
 		w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
 		tx.Status = "applied"
+		tx.ConflictMsg = ""
 		lines = append(lines, fmt.Sprintf("%s: applied (%d files)", firstNonEmpty(tx.ProjectName, tx.ProjectID), len(ar.Applied)))
 	}
 
@@ -679,6 +709,12 @@ func (a *bootstrapApp) botResourceLeaseReclaimer() func(bots.ResourceLease) erro
 			if a.browsers != nil && lease.RunID != "" {
 				a.browsers.CloseRun(lease.RunID)
 			}
+		case bots.LeaseKindComputerSession:
+			if computerSvc != nil && lease.RunID != "" {
+				if broker := computerSvc.SessionBroker(); broker != nil {
+					broker.ReleaseOwner("bot:run:" + lease.RunID)
+				}
+			}
 		}
 		return nil
 	}
@@ -717,6 +753,17 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		state:           state,
 		cancel:          cancel,
 	}
+	computerPolicy := &harness.ComputerMcpPolicy{Enabled: false}
+	if req.Computer != nil {
+		scope := w.computerScope(call, req.Computer, cancel)
+		computerPolicy.Enabled = req.Computer.AllowAx || req.Computer.AllowPointer
+		computerPolicy.Wrap = func(mcpCtx context.Context) context.Context {
+			mcpCtx = igtools.WithLiveBotGrant(mcpCtx, w.granted)
+			mcpCtx = igtools.WithBotComputer(mcpCtx, scope)
+			return withComputerBotActor(mcpCtx, req.BotName)
+		}
+	}
+	call = harness.WithComputerMcpPolicy(call, computerPolicy)
 	call = desktop.WithRootProvenance(call, desktop.CallProvenance{
 		RootKind:          desktop.ProvenanceBotManual,
 		BotID:             req.BotID,

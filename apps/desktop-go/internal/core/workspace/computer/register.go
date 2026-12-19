@@ -106,8 +106,14 @@ func (s *Service) State(ctx context.Context, refresh, fresh bool, o RegisterOpti
 	v := s.versionInfo(ctx, refresh, bin, ver)
 	sandboxes, sandboxSupported := []SandboxInfo{}, false
 	permApp := s.PermissionApp()
+	prov := s.IsolationProvider()
+	isoCaps := prov.Capabilities(ctx)
 	if v.Installed && runtime.GOOS == "darwin" {
 		sandboxes, sandboxSupported = s.Sandboxes(ctx)
+	} else if isoCaps.Supported {
+		if list, err := prov.List(ctx); err == nil {
+			sandboxes, sandboxSupported = list, true
+		}
 	}
 	vm := []VisionOption{}
 	if o.VisionModels != nil {
@@ -129,6 +135,13 @@ func (s *Service) State(ctx context.Context, refresh, fresh bool, o RegisterOpti
 		"permissions": perms, "permissionApp": permApp, "wayland": s.Wayland(), "cliEnabled": st.CliEnabled,
 		"active": s.Active(), "visionModel": st.VisionModel, "visionModels": vm, "blockedApps": blocked,
 		"redact": st.Redact, "sandbox": st.Sandbox, "sandboxes": sandboxes, "sandboxSupported": sandboxSupported,
+		"isolation": map[string]any{
+			"kind":            prov.Kind(),
+			"supported":       isoCaps.Supported,
+			"headless":        isoCaps.Headless,
+			"supportsPointer": isoCaps.SupportsPointer,
+			"reason":          isoCaps.Reason,
+		},
 		"stopShortcut": st.StopShortcut, "stopShortcutActive": accel, "stopShortcutError": accelErr,
 		"defaultStopShortcut": DefaultStopShortcut, "autoApprove": o.AutoApprove != nil && o.AutoApprove(),
 	}

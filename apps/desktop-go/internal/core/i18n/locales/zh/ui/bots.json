@@ -531,5 +531,16 @@
   "ui.bots.multi-project-all-applied": "全部仓库已合并",
   "ui.bots.multi-project-partial": "部分仓库保留冲突",
   "ui.bots.multi-project-branch": "保留分支：{0}",
-  "ui.bots.bot-origin-badge": "Bot · {0}"
+  "ui.bots.bot-origin-badge": "Bot · {0}",
+  "ui.bots.grant-computer-ax": "操作本机应用（无焦点界面读写）",
+  "ui.bots.grant-computer-pointer": "应用截图与鼠标坐标点击",
+  "ui.bots.grant-computer-isolation": "在隔离桌面沙箱中运行（定时运行必需）",
+  "ui.bots.computer-isolation-unsupported": "当前系统未启用隔离桌面沙箱：本机应用操作仅在手动对话中生效，定时与外部触发会自动禁用。",
+  "ui.bots.computer-schedule-needs-sandbox": "包含定时或外部触发器：需开启隔离桌面沙箱并启动沙箱后，定时任务才能操作桌面。",
+  "ui.bots.work-desktop-handoff": "需要你接管桌面应用",
+  "ui.bots.work-desktop-handoff-summary": "已在「{0}」暂停：{1}。请在桌面完成后继续，请勿发送密码或验证码。",
+  "ui.bots.desktop-handoff-app": "目标应用：{0}",
+  "ui.bots.desktop-agent-active": "Bot 正在操作本机应用",
+  "ui.bots.desktop-phase-acting": "正在操作桌面",
+  "ui.bots.desktop-phase-handoff": "等待接管 · {0}"
 }

@@ -122,7 +122,7 @@ var toolGates = map[string]func(tools.Turn) bool{
 	"delegate_to_nomi": func(t tools.Turn) bool {
 		return DispatchRelevant(t) || (isManualBotTurn(t) && (gateBotEng.MatchString(t.ConvoText) || gateWrite.MatchString(t.ConvoText)))
 	},
-	"fs_list":          orCwd(gateFiles), "fs_stat": orCwd(gateFiles), "fs_read_text": orCwd(gateFiles),
+	"fs_list": orCwd(gateFiles), "fs_stat": orCwd(gateFiles), "fs_read_text": orCwd(gateFiles),
 	"fs_search": orCwd(gateFiles), "fs_summarize": orCwd(gateFiles), "fs_write_text": writes,
 	"fs_edit": writes, "fs_mkdir": writes, "fs_copy": writes,
 	"fs_move": writes, "fs_trash": writes,
@@ -143,7 +143,7 @@ var toolGates = map[string]func(tools.Turn) bool{
 // WithGate：给工具挂上 Relevant（applyToolGates；工具自己写了 Relevant 的不覆盖）
 func WithGate(d tools.Definition) tools.Definition {
 	if g, ok := toolGates[d.Name]; ok && d.Relevant == nil {
-		if strings.HasPrefix(d.Name, "browser_") || strings.HasPrefix(d.Name, "reminder_") {
+		if strings.HasPrefix(d.Name, "browser_") || strings.HasPrefix(d.Name, "reminder_") || strings.HasPrefix(d.Name, "computer_") {
 			d.Relevant = func(t tools.Turn) bool { return isManualBotTurn(t) || g(t) }
 		} else {
 			d.Relevant = g

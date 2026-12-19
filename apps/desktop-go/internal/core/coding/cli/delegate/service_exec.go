@@ -259,10 +259,12 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 
 	activate := false
+	computerMcp, _ := harness.ComputerMcpPolicyFrom(c.sig)
 	del := &harness.TabDelegationOpts{
 		CallID:       c.ec.ToolCallID,
 		Goal:         goal,
 		ParentTaskID: tasks.RunTaskFrom(c.sig),
+		ComputerMcp:  computerMcp,
 	}
 	opts := harness.CreateTabOpts{
 		Backend:        cli,
@@ -271,6 +273,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 		PermissionMode: effMode,
 		Activate:       &activate,
 		Delegation:     del,
+		ComputerMcp:    computerMcp,
 	}
 	if runner.Source != "" {
 		opts.Source = runner.Source
@@ -307,6 +310,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 			Title:          opts.Title,
 			PermissionMode: opts.PermissionMode,
 			ExpectTaskID:   &owner,
+			ComputerMcp:    computerMcp,
 		}
 		if h.RebindDelegation(id, rb) == nil {
 			tabID = id

@@ -26,9 +26,107 @@ func IsDelegationTool(name string) bool {
 	return false
 }
 
+// ComputerAxToolNames lists M3a headless accessibility-tree tools.
+var ComputerAxToolNames = []string{
+	"computer_status",
+	"computer_list_apps",
+	"computer_snapshot",
+	"computer_click",
+	"computer_type",
+	"computer_set_value",
+	"computer_press",
+	"computer_scroll",
+	"computer_wait",
+}
+
+// ComputerPointerToolNames lists M3b screenshot and coordinate pointer tools.
+var ComputerPointerToolNames = []string{
+	"computer_screenshot",
+	"computer_locate",
+	"computer_click_xy",
+}
+
 // IsComputerTool identifies desktop UI automation (M3) tools.
 func IsComputerTool(name string) bool {
 	return strings.HasPrefix(name, "computer_")
+}
+
+// IsComputerAxTool identifies M3a headless accessibility-tree tools.
+func IsComputerAxTool(name string) bool {
+	return slices.Contains(ComputerAxToolNames, name)
+}
+
+// IsComputerPointerTool identifies M3b screenshot and coordinate pointer tools.
+func IsComputerPointerTool(name string) bool {
+	return slices.Contains(ComputerPointerToolNames, name)
+}
+
+// IsComputerMutatingTool identifies Computer Use tools that mutate target app UI state.
+func IsComputerMutatingTool(name string) bool {
+	switch name {
+	case "computer_click", "computer_type", "computer_set_value", "computer_press", "computer_scroll", "computer_click_xy":
+		return true
+	}
+	return false
+}
+
+// ComputerAxEnabled reports whether M3a headless AX control is opted in.
+func (c CapabilityGrant) ComputerAxEnabled() bool {
+	return c.Computer != nil && c.Computer.AllowAx
+}
+
+// ComputerPointerEnabled reports whether M3b screenshot/pointer control is opted in.
+func (c CapabilityGrant) ComputerPointerEnabled() bool {
+	return c.Computer != nil && c.Computer.AllowPointer
+}
+
+// ComputerAllowedForRun enforces the M3 isolation admission rule:
+//   - Scheduled, external, or tainted runs NEVER operate the real host desktop;
+//     they require RequireIsolation == true AND isolationReady == true.
+//   - Manual clean runs may operate the host desktop unless RequireIsolation == true,
+//     in which case isolationReady must be true.
+func (c CapabilityGrant) ComputerAllowedForRun(manualClean, isolationReady bool) bool {
+	if c.Computer == nil || (!c.Computer.AllowAx && !c.Computer.AllowPointer) {
+		return false
+	}
+	if !manualClean {
+		return c.Computer.RequireIsolation && isolationReady
+	}
+	if c.Computer.RequireIsolation && !isolationReady {
+		return false
+	}
+	return true
+}
+
+// AllowedComputerTools returns the effective computer_* tool allowlist for a run.
+func (c CapabilityGrant) AllowedComputerTools(manualClean, isolationReady bool) []string {
+	if !c.ComputerAllowedForRun(manualClean, isolationReady) {
+		return nil
+	}
+	var out []string
+	if c.Computer.AllowAx {
+		out = append(out, ComputerAxToolNames...)
+	} else if c.Computer.AllowPointer {
+		// Pointer-only grants still need status and app listing for target checks.
+		out = append(out, "computer_status", "computer_list_apps")
+	}
+	if c.Computer.AllowPointer {
+		for _, name := range ComputerPointerToolNames {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+func cloneComputerPolicy(p *ComputerPolicy) *ComputerPolicy {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	cp.AllowedApps = slices.Clone(p.AllowedApps)
+	return &cp
 }
 
 // IsProjectWriteOrExecTool identifies mutating filesystem or command execution project tools.

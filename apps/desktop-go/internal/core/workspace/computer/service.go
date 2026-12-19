@@ -48,6 +48,10 @@ type Options struct {
 	Getenv func(string) string
 	// SettingsPath：设置文件（"" = 不持久化）
 	SettingsPath string
+	// Isolation：跨平台隔离桌面提供者（nil 按平台默认：macOS 用 agent-desktop sandbox，其它用 none）
+	Isolation DesktopIsolationProvider
+	// Now：测试注入时钟；nil 用 time.Now
+	Now func() time.Time
 }
 
 // Service：agent-desktop 执行器 + ref 缓存
@@ -74,6 +78,13 @@ type Service struct {
 	snaps        []string // snapshot id，旧 → 新
 	snapApp      map[string]string
 	apps         appsCache
+	obs          map[string]PixelObservation
+	obsOrder     []string
+	obsSeq       int64
+
+	broker    *SessionBroker
+	isolation DesktopIsolationProvider
+	nowFn     func() time.Time
 
 	inst *installer
 	act  *activity
@@ -86,9 +97,20 @@ type Service struct {
 }
 
 func New(o Options) *Service {
+	nowFn := o.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
 	s := &Service{resolve: o.Resolve, exec: o.Exec, self: o.Self, shotsDir: o.ShotsDir, getenv: o.Getenv,
-		refs: map[string]RefInfo{}, snapApp: map[string]string{}, settingsPath: o.SettingsPath, act: newActivity(),
+		refs: map[string]RefInfo{}, snapApp: map[string]string{}, obs: map[string]PixelObservation{},
+		broker: NewSessionBroker(nowFn), nowFn: nowFn,
+		settingsPath: o.SettingsPath, act: newActivity(),
 		settings: Settings{CliEnabled: true}}
+	if o.Isolation != nil {
+		s.isolation = o.Isolation
+	} else {
+		s.isolation = defaultIsolationProvider(s)
+	}
 	s.loadSettings()
 	if s.exec == nil {
 		s.exec = defaultExec

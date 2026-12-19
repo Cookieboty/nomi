@@ -9478,6 +9478,61 @@ func (x ComputerStateOutputSandboxesItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type ComputerStateOutputIsolation struct {
+	Kind            string                     `json:"kind"`
+	Supported       bool                       `json:"supported"`
+	Headless        bool                       `json:"headless"`
+	SupportsPointer bool                       `json:"supportsPointer"`
+	Reason          *string                    `json:"reason,omitempty"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ComputerStateOutputIsolation) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ComputerStateOutputIsolation
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "kind", "supported", "headless", "supportsPointer", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ComputerStateOutputIsolation(p)
+	return nil
+}
+
+func (x ComputerStateOutputIsolation) MarshalJSON() ([]byte, error) {
+	type plain ComputerStateOutputIsolation
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type ComputerStateOutput struct {
 	Platform            string                                `json:"platform"`
 	Installed           bool                                  `json:"installed"`
@@ -9503,6 +9558,7 @@ type ComputerStateOutput struct {
 	Sandbox             string                                `json:"sandbox"`
 	Sandboxes           []ComputerStateOutputSandboxesItem    `json:"sandboxes"`
 	SandboxSupported    bool                                  `json:"sandboxSupported"`
+	Isolation           *ComputerStateOutputIsolation         `json:"isolation,omitempty"`
 	StopShortcut        string                                `json:"stopShortcut"`
 	StopShortcutActive  string                                `json:"stopShortcutActive"`
 	StopShortcutError   string                                `json:"stopShortcutError"`
@@ -9523,7 +9579,7 @@ func (x *ComputerStateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
+			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "isolation", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
 				delete(raw, k)
 			}
 		}
@@ -9671,6 +9727,61 @@ func (x ComputerUpdateSettingsOutputSandboxesItem) MarshalJSON() ([]byte, error)
 	return json.Marshal(m)
 }
 
+type ComputerUpdateSettingsOutputIsolation struct {
+	Kind            string                     `json:"kind"`
+	Supported       bool                       `json:"supported"`
+	Headless        bool                       `json:"headless"`
+	SupportsPointer bool                       `json:"supportsPointer"`
+	Reason          *string                    `json:"reason,omitempty"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ComputerUpdateSettingsOutputIsolation) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ComputerUpdateSettingsOutputIsolation
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "kind", "supported", "headless", "supportsPointer", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ComputerUpdateSettingsOutputIsolation(p)
+	return nil
+}
+
+func (x ComputerUpdateSettingsOutputIsolation) MarshalJSON() ([]byte, error) {
+	type plain ComputerUpdateSettingsOutputIsolation
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type ComputerUpdateSettingsOutput struct {
 	Platform            string                                         `json:"platform"`
 	Installed           bool                                           `json:"installed"`
@@ -9696,6 +9807,7 @@ type ComputerUpdateSettingsOutput struct {
 	Sandbox             string                                         `json:"sandbox"`
 	Sandboxes           []ComputerUpdateSettingsOutputSandboxesItem    `json:"sandboxes"`
 	SandboxSupported    bool                                           `json:"sandboxSupported"`
+	Isolation           *ComputerUpdateSettingsOutputIsolation         `json:"isolation,omitempty"`
 	StopShortcut        string                                         `json:"stopShortcut"`
 	StopShortcutActive  string                                         `json:"stopShortcutActive"`
 	StopShortcutError   string                                         `json:"stopShortcutError"`
@@ -9716,7 +9828,7 @@ func (x *ComputerUpdateSettingsOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
+			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "isolation", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
 				delete(raw, k)
 			}
 		}

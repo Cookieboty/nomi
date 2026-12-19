@@ -83,6 +83,11 @@ func (s *Service) identify(ctx context.Context, name string) (string, error) {
 	return bundle, nil
 }
 
+// IdentifyApp resolves a running app's bundle ID using the short-lived list-apps cache.
+func (s *Service) IdentifyApp(ctx context.Context, name string) (string, error) {
+	return s.identify(ctx, name)
+}
+
 // CheckApp：按名字找到正在运行的应用后判断能不能碰（名字 + bundle id）；能碰返回 nil
 func (s *Service) CheckApp(ctx context.Context, name string) error {
 	_, err := s.identify(ctx, name)

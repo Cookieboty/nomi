@@ -51,16 +51,41 @@ func (s *Service) botConvOf(taskID string) string {
 }
 
 func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName string) (ws desktop.Workspace, projectID string, targetCwd string, err error) {
-	targetProject := trim(optStr(in, "projectId"))
-	if targetProject == "" {
-		targetProject = trim(c.ec.ProjectID)
-	}
+	explicitProject := trim(optStr(in, "projectId"))
+	targetProject := explicitProject
+	defaultProject := trim(c.ec.ProjectID)
 	reqCwd := trim(optStr(in, "cwd"))
 	prov, hasProv := desktop.ProvenanceFrom(c.sig)
+	if targetProject == "" && reqCwd != "" {
+		candidates := []string{}
+		if defaultProject != "" {
+			candidates = append(candidates, defaultProject)
+		}
+		if hasProv {
+			for _, id := range prov.AllowedProjectIDs {
+				id = trim(id)
+				if id != "" && !contains(candidates, id) {
+					candidates = append(candidates, id)
+				}
+			}
+		}
+		for _, id := range candidates {
+			candidate := s.d.Desktop.WorkspaceOfContext(c.sig, id)
+			if workspaceContainsDelegatePath(candidate, reqCwd) {
+				targetProject = id
+				break
+			}
+		}
+		if targetProject == "" && hasProv && len(prov.AllowedProjectIDs) > 0 {
+			return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "工作目录不属于当前允许的任何项目")
+		}
+	}
+	if targetProject == "" {
+		targetProject = defaultProject
+	}
 	if hasProv && !prov.AllowsProject(targetProject) {
 		return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "项目 "+targetProject+" 不在当前委派允许的项目范围内")
 	}
-
 	var projArg any
 	if targetProject != "" {
 		projArg = targetProject
@@ -68,6 +93,9 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 	ws = s.d.Desktop.WorkspaceOfContext(c.sig, projArg)
 	if targetProject == "" && !ws.Empty() && ws.ProjectID != "" {
 		targetProject = ws.ProjectID
+	}
+	if explicitProject != "" && reqCwd != "" && !workspaceContainsDelegatePath(ws, reqCwd) {
+		return desktop.Workspace{}, "", "", derr("cwd_outside_workspace", "cwd 不属于显式指定的项目 "+explicitProject)
 	}
 
 	var isolatedWT string
@@ -80,14 +108,6 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 	}
 	if isolatedWT == "" && hasProv && prov.WorktreeFor != nil && targetProject != "" {
 		isolatedWT = trim(prov.WorktreeFor(targetProject))
-	}
-	if hasProv && prov.ActiveWorktrees != nil {
-		for _, wt := range prov.ActiveWorktrees() {
-			wt = trim(wt)
-			if wt != "" && !contains(ws.Extra, wt) && !strings.EqualFold(ws.Primary, wt) {
-				ws.Extra = append(ws.Extra, wt)
-			}
-		}
 	}
 	if isolatedWT != "" && !contains(ws.Extra, isolatedWT) && !strings.EqualFold(ws.Primary, isolatedWT) {
 		ws.Extra = append(ws.Extra, isolatedWT)
@@ -102,6 +122,46 @@ func (s *Service) resolveDelegateWorkspace(c *execCtx, in *util.Obj, toolName st
 		}
 	}
 	return ws, targetProject, targetCwd, nil
+}
+
+func canonicalDelegatePath(raw string) string {
+	clean := filepath.Clean(raw)
+	if eval, err := filepath.EvalSymlinks(clean); err == nil {
+		return eval
+	}
+	var tail []string
+	cur := clean
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return clean
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+		if eval, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := append([]string{eval}, tail...)
+			return filepath.Join(parts...)
+		}
+	}
+}
+
+func workspaceContainsDelegatePath(ws desktop.Workspace, raw string) bool {
+	raw = trim(raw)
+	if raw == "" || ws.Empty() {
+		return false
+	}
+	if !filepath.IsAbs(raw) && !strings.HasPrefix(raw, "~") && ws.Primary != "" {
+		raw = filepath.Join(ws.Primary, raw)
+	}
+	clean := canonicalDelegatePath(raw)
+	for _, root := range ws.Roots() {
+		base := canonicalDelegatePath(root)
+		rel, err := filepath.Rel(base, clean)
+		if err == nil && (rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel))) {
+			return true
+		}
+	}
+	return false
 }
 
 func rebaseDelegatePathIntoWorktree(rawPath string, ws desktop.Workspace, wt string) string {

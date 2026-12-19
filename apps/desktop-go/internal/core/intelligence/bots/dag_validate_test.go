@@ -142,3 +142,11 @@ func TestValidateDAG(t *testing.T) {
 		}
 	})
 }
+
+func TestValidateDAGRejectsNegativeComputerActionBudget(t *testing.T) {
+	dag := PlaybookDAG{Nodes: []DAGNode{{ID: "t", Type: NodeTrigger}}}
+	res := ValidateDAG(dag, BudgetPolicy{MaxStepsPerRun: 20, MaxHops: 5}, CapabilityGrant{Computer: &ComputerPolicy{AllowAx: true, MaxActionsPerStep: -1}})
+	if res.Valid || !hasIssueCode(res, "invalid_computer_policy") {
+		t.Fatalf("expected invalid_computer_policy, got %+v", res)
+	}
+}

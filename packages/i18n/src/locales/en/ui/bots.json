@@ -531,5 +531,16 @@
   "ui.bots.multi-project-all-applied": "All applied",
   "ui.bots.multi-project-partial": "Partially applied",
   "ui.bots.multi-project-branch": "Preserved branch: {0}",
-  "ui.bots.bot-origin-badge": "Bot · {0}"
+  "ui.bots.bot-origin-badge": "Bot · {0}",
+  "ui.bots.grant-computer-ax": "Operate local apps (background UI access)",
+  "ui.bots.grant-computer-pointer": "App screenshots & pointer coordinate clicks",
+  "ui.bots.grant-computer-isolation": "Run inside isolated desktop sandbox (required for schedules)",
+  "ui.bots.computer-isolation-unsupported": "Isolated desktop sandbox is unavailable on this host: local app control is active in manual chats only and disabled for scheduled or external runs.",
+  "ui.bots.computer-schedule-needs-sandbox": "Includes scheduled or external triggers: enable isolated desktop sandbox with a running sandbox for unattended desktop actions.",
+  "ui.bots.work-desktop-handoff": "Desktop app handoff required",
+  "ui.bots.work-desktop-handoff-summary": "Paused on \"{0}\": {1}. Complete the step on your desktop and continue. Never send passwords or verification codes.",
+  "ui.bots.desktop-handoff-app": "Target app: {0}",
+  "ui.bots.desktop-agent-active": "Bot is operating a desktop app",
+  "ui.bots.desktop-phase-acting": "Operating desktop",
+  "ui.bots.desktop-phase-handoff": "Awaiting handoff · {0}"
 }

@@ -399,6 +399,8 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           onOpenSettings={() => onSetSettingsOpen(true)}
           onSwitchToDag={() => onSelectTab('dag')}
           runs={data.runs}
+          botName={draftBot.name}
+          inbox={data.inbox}
           busy={busy}
           onInspectXRay={(runId) =>
             void runSafe(async () => {

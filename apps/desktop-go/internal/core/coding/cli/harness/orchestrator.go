@@ -94,6 +94,8 @@ type Deps struct {
 	// ComputerMcp：agent 可用的桌面操作 MCP（computer_mcp.go）；nil 或返回 nil = 不注入。
 	// label 是 agent 名（确认卡片上显示），readOnly = 计划模式（只给读界面的工具）
 	ComputerMcp func(tabID, label string, readOnly bool) *McpLaunch
+	// ComputerMcpWithPolicy is the policy-aware variant used by delegated Bot runs.
+	ComputerMcpWithPolicy func(tabID, label string, readOnly bool, policy *ComputerMcpPolicy) *McpLaunch
 	// ContextMcp：agent 可用的记忆与知识库 MCP（context_mcp_wiring.go）；nil 或返回 nil = 不注入。
 	ContextMcp func(tabID, label string, readOnly bool) *McpLaunch
 	// SwarmMcp：蜂群 worker 标签专用的共享消息板 MCP（swarm_wiring.go）；nil 或返回 nil = 不注入。
@@ -292,6 +294,7 @@ type Orchestrator struct {
 	events                 *emitter
 	modelCatalogs          map[string]catalogEntry
 	modelCatalogInflight   map[string]*util.Future[*util.Obj]
+	computerMcpPolicies    map[string]*ComputerMcpPolicy
 	modelCatalogGen        map[string]float64
 	worktreeDirs           []string
 	appEvents              AppEvents
@@ -391,7 +394,8 @@ func New(d Deps) *Orchestrator {
 		dormant: map[string]bool{}, projectPending: map[string]bool{}, activeTabID: MainTabID, defaultPermMode: cli.DefaultPermissionMode,
 		autoApprove: true, lastSettings: newOrdMap[*lastTabSettings](), codexNetwork: false, tabFileBytes: map[string]int{},
 		events: &emitter{}, modelCatalogs: map[string]catalogEntry{}, modelCatalogInflight: map[string]*util.Future[*util.Obj]{},
-		modelCatalogGen: map[string]float64{},
+		computerMcpPolicies: map[string]*ComputerMcpPolicy{},
+		modelCatalogGen:     map[string]float64{},
 	}
 	o.live.init()
 	o.childStage = map[string]string{}

@@ -183,6 +183,7 @@ func (o *Orchestrator) RebindDelegation(id string, opts RebindDelegationOpts) bo
 	}
 	d.Delete("lastError")
 	o.delegatedUnsent[id] = true
+	o.computerMcpPolicies[id] = opts.ComputerMcp
 	o.recordChangedLocked(&batch.changed, sbxStatus)
 	o.mu.Unlock()
 	batch.run(o)

@@ -28,6 +28,9 @@ type botWorkMeta struct {
 	AllowedProjects   []bots.ProjectSummary
 	AllowedProjectIDs []string
 	Broker            *desktop.PermissionBroker
+	ComputerPolicy    *bots.ComputerPolicy
+	CancelRun         func()
+	ManualClean       bool
 }
 
 type botWork struct {
@@ -39,6 +42,8 @@ type botWork struct {
 	projectBound     bool
 	allowedProjects  []bots.ProjectSummary
 	broker           *desktop.PermissionBroker
+	computerEnabled  bool
+	computerManual   bool
 	state            bots.WorkProgress
 	cancel           context.CancelFunc
 	failure          error
@@ -46,13 +51,11 @@ type botWork struct {
 
 // A snapshot can narrow the available tools but must never restore a withdrawn grant.
 func (w *botWork) granted(name string) bool {
-	if bots.IsComputerTool(name) {
-		return false
-	}
+	isComputer := bots.IsComputerTool(name)
 	isPersonal := bots.IsPersonalTool(name)
 	isDelegation := bots.IsDelegationTool(name)
 	isProject := bots.IsProjectTool(name)
-	if !isPersonal && !isDelegation && !isProject {
+	if !isComputer && !isPersonal && !isDelegation && !isProject {
 		return true
 	}
 	r, err := w.store.GetRun(w.run)
@@ -71,6 +74,20 @@ func (w *botWork) granted(name string) bool {
 		return false
 	}
 	snapshot := r.PlaybookSnapshot
+	if isComputer {
+		if r.TaintedFromExternal {
+			return false
+		}
+		manualClean := r.TriggerKind == "manual" && !r.TaintedFromExternal
+		isoReady := computerIsolationReadyFn()
+		if !slices.Contains(live.Capabilities.AllowedComputerTools(manualClean, isoReady), name) {
+			return false
+		}
+		if snapshot != nil && !slices.Contains(snapshot.Capabilities.AllowedComputerTools(manualClean, isoReady), name) {
+			return false
+		}
+		return true
+	}
 	if isPersonal {
 		if !slices.Contains(live.Capabilities.AllowedTools, name) {
 			return false
@@ -140,6 +157,21 @@ func (w *botWork) pause() *bots.PauseForHITL {
 			}
 		}
 	}
+	if w.state.Pending == "desktop_handoff" {
+		title = i18n.T("ui.bots.work-desktop-handoff")
+		app := sanitizeDesktopAppName(w.state.VerifyApp)
+		if app == "" {
+			app = "-"
+		}
+		summary = i18n.T("ui.bots.work-desktop-handoff-summary", app, w.state.Question)
+		impact = map[string]any{
+			"app":       app,
+			"reason":    w.state.Question,
+			"operation": w.state.Operation,
+			"completed": w.state.Completed,
+			"plan":      w.state.Plan,
+		}
+	}
 	if w.state.Pending == "multi_project_review" {
 		title = i18n.T("ui.bots.work-multi-project-review")
 		summary = strings.TrimSpace(w.state.ReviewSummary)
@@ -163,12 +195,17 @@ func (w *botWork) prepare(res *bots.HITLResolution) error {
 	} else if res.Action != bots.HITLActionApprove {
 		return bots.ErrInvalidResolution
 	}
+	keepPending := false
 	switch w.state.Pending {
 	case "decision":
 		w.state.Answer = answer
+	case "desktop_handoff":
+		w.state.Feedback = answer
+		w.state.VerifyDesktop = true
 	case "multi_project_review":
 		if res.Action == bots.HITLActionApprove {
 			w.applyMultiProjectApproval()
+			keepPending = w.state.AggregateStatus == "partially_applied"
 		} else {
 			w.state.Feedback = "rejected_with_feedback: " + res.Feedback
 		}
@@ -181,8 +218,16 @@ func (w *botWork) prepare(res *bots.HITLResolution) error {
 			w.state.VerifyBrowser = true
 		}
 	}
-	w.state.Pending = ""
-	return w.save()
+	if !keepPending {
+		w.state.Pending = ""
+	}
+	if err := w.save(); err != nil {
+		return err
+	}
+	if keepPending {
+		return w.pause()
+	}
+	return nil
 }
 
 // Called inside the serialized tool invocation. Never persist page text, cookies or forms.
@@ -231,7 +276,7 @@ func workToolSchema(raw string) *u.Obj {
 }
 func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 	defs = slices.DeleteFunc(defs, func(d tools.Definition) bool {
-		return d.Name == "bot_plan" || d.Name == "bot_decide" || d.Name == "bot_submit_review"
+		return d.Name == "bot_plan" || d.Name == "bot_decide" || d.Name == "bot_submit_review" || d.Name == "bot_desktop_handoff"
 	})
 	defs = append(defs, tools.Definition{Name: "bot_plan", Description: "Save an ordered plan with optional target projectIds and count of verified completed steps. No secrets or personal data.", Input: workToolSchema(`{"type":"object","properties":{"steps":{"type":"array","items":{"type":"string","maxLength":120},"minItems":1,"maxItems":16},"completed":{"type":"integer","minimum":0,"maximum":16},"projects":{"type":"array","items":{"type":"string","maxLength":120},"maxItems":16}},"required":["steps","completed"],"additionalProperties":false}`), Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
 		var plan struct {
@@ -303,8 +348,30 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 			return nil, w.failure
 		}})
 	}
+	if w.computerEnabled {
+		defs = append(defs, tools.Definition{Name: "bot_desktop_handoff", Description: "Pause and ask the user to take over a desktop application (login, 2FA, CAPTCHA, password field, system permission dialog, or repeated locate failure). Never request passwords or verification codes.", Input: workToolSchema(`{"type":"object","properties":{"app":{"type":"string","minLength":1,"maxLength":80},"reason":{"type":"string","minLength":1,"maxLength":400}},"required":["app","reason"],"additionalProperties":false}`), Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
+			var req struct {
+				App    string `json:"app"`
+				Reason string `json:"reason"`
+			}
+			if json.Unmarshal([]byte(u.Stringify(in)), &req) != nil || strings.TrimSpace(req.App) == "" || strings.TrimSpace(req.Reason) == "" {
+				return nil, bots.ErrValidation
+			}
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if w.failure != nil {
+				return nil, w.failure
+			}
+			if w.state.Pending != "" {
+				w.failure = w.pause()
+				w.cancel()
+				return nil, w.failure
+			}
+			return nil, w.desktopHandoffLocked(req.App, req.Reason, "bot_desktop_handoff")
+		}})
+	}
 	for index, d := range defs {
-		if d.Execute == nil || d.Name == "bot_plan" || d.Name == "bot_decide" || d.Name == "bot_submit_review" {
+		if d.Execute == nil || d.Name == "bot_plan" || d.Name == "bot_decide" || d.Name == "bot_submit_review" || d.Name == "bot_desktop_handoff" {
 			continue
 		}
 		rawExec := d.Execute
@@ -392,8 +459,29 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 				w.mu.Unlock()
 				return u.NewObj("ok", false, "next", "browser_read", "error", "Verify the previous action before another change."), nil
 			}
+			if w.state.VerifyDesktop && toolName != "bot_plan" {
+				if bots.IsComputerMutatingTool(toolName) {
+					w.mu.Unlock()
+					return u.NewObj("ok", false, "next", "computer_snapshot", "error", "User completed desktop handoff. Call computer_snapshot (or computer_screenshot) to verify the current UI state before performing another action. Never replay previous clicks or inputs."), nil
+				}
+				if toolName == "computer_snapshot" || toolName == "computer_list_apps" || toolName == "computer_screenshot" || toolName == "computer_locate" {
+					out, err := rawExec(ctx, in, ec)
+					if o, ok := out.(*u.Obj); ok && err == nil && o.Get("ok") == true {
+						w.state.VerifyDesktop = false
+						w.state.Operation = ""
+						w.state.Feedback = ""
+						if serr := w.save(); serr != nil {
+							w.mu.Unlock()
+							return nil, serr
+						}
+					}
+					w.mu.Unlock()
+					return out, err
+				}
+			}
 			switch toolName {
-			case "reminder_create", "reminder_cancel", "reminder_snooze", "fs_write_text", "office_create", "fs_move", "fs_copy", "fs_trash", "fs_edit":
+			case "reminder_create", "reminder_cancel", "reminder_snooze", "fs_write_text", "office_create", "fs_move", "fs_copy", "fs_trash", "fs_edit",
+				"computer_click", "computer_type", "computer_set_value", "computer_press", "computer_click_xy":
 			default:
 				w.mu.Unlock()
 				return rawExec(ctx, in, ec)
@@ -415,7 +503,7 @@ func (w *botWork) bind(defs []tools.Definition) []tools.Definition {
 				return nil, err
 			}
 			out, err := rawExec(ctx, in, ec)
-			if ctx.Err() != nil {
+			if w.failure != nil || ctx.Err() != nil {
 				return out, err
 			}
 			w.state.Pending = ""
@@ -452,7 +540,11 @@ func (w *botWork) summary() []byte {
 }
 
 func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, run, node string, manual bool, metas ...botWorkMeta) (*blm.ChatResponse, error) {
-	if !manual {
+	var meta botWorkMeta
+	if len(metas) > 0 {
+		meta = metas[0]
+	}
+	if !manual && meta.ComputerPolicy == nil {
 		return c.Agent(ctx, opts)
 	}
 	store := a.b8.Bots.Store
@@ -462,10 +554,6 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 	}
 	call, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var meta botWorkMeta
-	if len(metas) > 0 {
-		meta = metas[0]
-	}
 	if meta.Broker == nil && a.desktopSvc != nil {
 		meta.Broker = a.desktopSvc.Broker
 	}
@@ -479,6 +567,8 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 		projectBound:    meta.ProjectBound,
 		allowedProjects: meta.AllowedProjects,
 		broker:          meta.Broker,
+		computerEnabled: meta.ComputerPolicy != nil,
+		computerManual:  manual,
 		state:           state,
 		cancel:          cancel,
 	}
@@ -493,26 +583,35 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 	if state.Reopen && state.VerifyURL != "" {
 		opts.Messages = append(opts.Messages, blm.ChatMessage{Role: "user", Content: "Browser recovery is required. Open the saved public entry with browser_open and no URL argument, then call browser_read. Do not replay any click, typing, submission, upload or download from before the interruption. If the page asks for login, verification, a file, payment or another sensitive step, pause for the user."})
 	}
+	if state.VerifyDesktop {
+		opts.Messages = append(opts.Messages, blm.ChatMessage{Role: "user", Content: "Desktop handoff completed. Call computer_snapshot (or computer_screenshot) first to re-verify the current application state before any click or typing. Never replay previous actions."})
+	}
 	opts.BindTools = w.bind
 	opts.Signal = call.Done()
-	call = desktop.WithRootProvenance(call, desktop.CallProvenance{
-		RootKind:          desktop.ProvenanceBotManual,
-		BotID:             meta.BotID,
-		BotName:           meta.BotName,
-		RunID:             run,
-		NodeID:            node,
-		Depth:             0,
-		Tainted:           false,
-		AllowedProjectIDs: meta.AllowedProjectIDs,
-		WorktreeFor:       w.worktreeFor,
-		ActiveWorktrees:   w.activeWorktrees,
-		EnsureWriteScope:  w.ensureWriteScope,
-		PauseParent:       func() func() { return bots.PauseStepForUser(ctx) },
-		AcquireLease:      w.acquireLease,
-		ReleaseLease:      w.releaseLease,
-		RecordDelegation:  w.recordDelegation,
-	})
+	if manual {
+		call = desktop.WithRootProvenance(call, desktop.CallProvenance{
+			RootKind:          desktop.ProvenanceBotManual,
+			BotID:             meta.BotID,
+			BotName:           meta.BotName,
+			RunID:             run,
+			NodeID:            node,
+			Depth:             0,
+			Tainted:           false,
+			AllowedProjectIDs: meta.AllowedProjectIDs,
+			WorktreeFor:       w.worktreeFor,
+			ActiveWorktrees:   w.activeWorktrees,
+			EnsureWriteScope:  w.ensureWriteScope,
+			PauseParent:       func() func() { return bots.PauseStepForUser(ctx) },
+			AcquireLease:      w.acquireLease,
+			ReleaseLease:      w.releaseLease,
+			RecordDelegation:  w.recordDelegation,
+		})
+	}
 	call = igtools.WithLiveBotGrant(call, w.granted)
+	if meta.ComputerPolicy != nil {
+		call = igtools.WithBotComputer(call, w.computerScope(ctx, meta.ComputerPolicy, meta.CancelRun))
+		call = withComputerBotActor(call, meta.BotName)
+	}
 	call = igtools.WithBrowserWriteCheckpoint(call, w.browserWrite)
 	call = igtools.WithBrowserURLCheckpoint(call, w.browserURL)
 	if state.Reopen && state.VerifyURL != "" {

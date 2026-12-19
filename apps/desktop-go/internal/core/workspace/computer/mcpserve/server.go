@@ -63,6 +63,7 @@ type session struct {
 	token, tabID, label string
 	readOnly            bool
 	file                string
+	wrap                func(context.Context) context.Context
 	ctx                 context.Context
 	cancel              context.CancelFunc
 	// lastCall：最近一次工具调用（紧急停止只停最近在操作的标签）；inflight：正在执行的调用数
@@ -153,6 +154,12 @@ func randHex(n int) string {
 
 // Launch：这个标签的 token 文件（同一标签复用；只读与否变了就换一个）。label 是确认卡片上显示的 agent 名
 func (s *Server) Launch(tabID, label string, readOnly bool) (string, error) {
+	return s.LaunchWithWrap(tabID, label, readOnly, nil)
+}
+
+// LaunchWithWrap launches a session with an additional runtime authorization
+// wrapper. The wrapper is retained across Resume and never persisted.
+func (s *Server) LaunchWithWrap(tabID, label string, readOnly bool, wrap func(context.Context) context.Context) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.url == "" || s.o.Dir == "" {
@@ -162,12 +169,16 @@ func (s *Server) Launch(tabID, label string, readOnly bool) (string, error) {
 		// 只读与否按 ReadOnly 实时判断时，换模式不换 token（换了会让正在跑的进程连不上）
 		if (x.readOnly == readOnly || s.o.ReadOnly != nil) && x.label == label {
 			if _, err := os.Stat(x.file); err == nil {
+				// A delegated tab may be rebound to another Bot run. Refresh its
+				// runtime authorization before the next process uses the token.
+				x.wrap = wrap
+				s.freshCtx(x)
 				return x.file, nil
 			}
 		}
 		s.revokeLocked(tabID)
 	}
-	x := &session{token: randHex(32), tabID: tabID, label: label, readOnly: readOnly,
+	x := &session{token: randHex(32), tabID: tabID, label: label, readOnly: readOnly, wrap: wrap,
 		file: filepath.Join(s.o.Dir, randHex(8)+".json")}
 	s.freshCtx(x)
 	b, _ := json.Marshal(map[string]string{"url": s.url, "token": x.token})
@@ -185,6 +196,9 @@ func (s *Server) freshCtx(x *session) {
 	ctx = tools.WithConversation(ctx, "cli-tab:"+x.tabID)
 	if s.o.Wrap != nil {
 		ctx = s.o.Wrap(ctx, x.label, x.tabID)
+	}
+	if x.wrap != nil {
+		ctx = x.wrap(ctx)
 	}
 	x.ctx, x.cancel = ctx, cancel
 }

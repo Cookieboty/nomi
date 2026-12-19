@@ -426,6 +426,12 @@ func (b *PermissionBroker) WorkspaceOf(projectID any) Workspace {
 // WorkspaceOfContext：结合当前上下文（如未绑定单一项目的手动 Bot 轮次）合并已登记且过审的项目根目录。
 func (b *PermissionBroker) WorkspaceOfContext(ctx context.Context, projectID any) Workspace {
 	ws := b.WorkspaceOf(projectID)
+	// An explicitly selected project is already the complete target. Merging the
+	// run-wide project set here would let a child task addressed to project B see
+	// project A's roots as well.
+	if id, ok := projectID.(string); ok && strings.TrimSpace(id) != "" {
+		return ws
+	}
 	run := BackgroundFrom(ctx)
 	if run == nil {
 		return ws
