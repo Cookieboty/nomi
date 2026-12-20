@@ -52,6 +52,7 @@ import { ReleaseNotesHost } from './components/ReleaseNotesModal';
 import { RestartUpdateButton } from './components/RestartUpdateButton';
 import { SelectionToolbar } from './components/SelectionToolbar';
 import { useSessionDetails } from './components/SessionDetails';
+import { useWorkspaceChanges } from './components/SessionDetails/useWorkspaceChanges';
 import { SessionPane } from './components/SessionPane';
 import { ChatColumn } from './components/SessionPane/ChatColumn';
 import {
@@ -617,10 +618,6 @@ const AiChatContent: React.FC = () => {
     if (sideMaximized) restoreSide();
     pane?.showPane?.();
   }, [pane, restoreSide, sideMaximized]);
-  const focusedChangesCount = useMemo(
-    () => aggregateSessionChanges(rail.messages).length,
-    [rail.messages],
-  );
   // 对话旁那一栏：子任务 / 文件标签，或右栏的未提交文件预览（挂载点）
   const centerOpen = side.open && !sideWorkspaceHiddenByPreset;
   const centerP = usePresence(centerOpen, 205);
@@ -649,6 +646,8 @@ const AiChatContent: React.FC = () => {
   const sessionTools = (
     <SessionTools
       messages={rail.messages}
+      cwd={rail.cwd}
+      busy={rail.busy}
       rail={
         pane && !sideWorkspaceHiddenByPreset ? { open: side.open, onToggle: toggleSidePane } : null
       }
@@ -658,6 +657,8 @@ const AiChatContent: React.FC = () => {
   const titleBarSessionTools = (hideDetails: boolean, hideRailToggle = false) => (
     <SessionTools
       messages={rail.messages}
+      cwd={rail.cwd}
+      busy={rail.busy}
       rail={
         pane && !sideWorkspaceHiddenByPreset ? { open: side.open, onToggle: toggleSidePane } : null
       }
@@ -688,6 +689,17 @@ const AiChatContent: React.FC = () => {
     activeCliTabId: activeCliTab?.id,
   });
   const splitTitleBar = titleBar && paneLayout.split && !mainHidden && mainShown;
+  const focusedSessionChangesCount = useMemo(
+    () => aggregateSessionChanges(rail.messages).length,
+    [rail.messages],
+  );
+  const focusedGitChanges = useWorkspaceChanges(
+    splitTitleBar ? rail.cwd : null,
+    `${rail.messages.length}:${focusedSessionChangesCount}:${rail.busy ? 1 : 0}`,
+  );
+  const focusedChangesCount = focusedGitChanges
+    ? focusedGitChanges.files
+    : focusedSessionChangesCount;
   const composerContextMessages = tabs.isCliTab ? cliContextMessages : nomiMessages;
   const hasActiveColumn = paneLayout.columns.some(
     (column) => column.focus && !(paneLayout.split && column.key === null),

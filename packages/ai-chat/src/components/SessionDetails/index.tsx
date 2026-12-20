@@ -455,7 +455,7 @@ const DetailsPanel: React.FC<
     [messages],
   );
   // git 仓库里以工作区改动为准（委派出去的 agent 改的也算）；不是 git 仓库时退回本会话的改动
-  const gitChanges = useWorkspaceChanges(cwd, messages.length);
+  const gitChanges = useWorkspaceChanges(cwd, `${messages.length}:${sessionChanges.files}`);
   const changes = gitChanges ?? sessionChanges;
   const allDelegateIds = useMemo(() => delegateTaskIds(agentMessages), [agentMessages]);
   const pending = useMemo(() => pendingDelegateTaskIds(agentMessages), [agentMessages]);

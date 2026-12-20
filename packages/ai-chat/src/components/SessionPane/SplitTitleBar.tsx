@@ -23,6 +23,7 @@ import {
   type ConversationStore,
 } from '../../services/conversationStore';
 import { updateManagedConversationMeta } from '../../services/managedMainChat';
+import { sessionCwd } from '../../services/projects';
 import { clearNomiAutoTitle } from '../../services/sessionTitle';
 import type { ConversationBackend } from '../../types/chat';
 import type { IPCClient } from '../../types/ipc';
@@ -35,6 +36,7 @@ import chatHeaderStyles from '../ChatHeader/index.module.css';
 import { confirmDialog, promptDialog } from '../ConfirmDialog';
 import { ConversationMenu } from '../ConversationMenu';
 import { useSessionDetails } from '../SessionDetails';
+import { useWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 import { FilesRailToggle } from '../SessionWorkspace';
 
 import { EMPTY_PANE_TITLE, usePaneTitle } from './usePaneTitle';
@@ -94,10 +96,9 @@ const SplitTitleBarPane: React.FC<{
     convoId && s.viewConvoId === convoId ? s.messages.length : 0,
   );
   const nomiLoaded = parsed?.kind === 'nomi' && !!store?.isLoaded(parsed.id);
-  const changesCount = useMemo(() => {
+  const sessionChangesCount = useMemo(() => {
     void tick;
     void nomiMessagesVersion;
-    if (focused && workspace) return workspace.focusedChangesCount;
     if (tab) {
       return aggregateSessionChanges(tabMessages.map((m) => fromHarnessMessage(m, tab.backend)))
         .length;
@@ -106,7 +107,19 @@ const SplitTitleBarPane: React.FC<{
       return aggregateSessionChanges(nomiConvMessages(store.getMessages(parsed.id))).length;
     }
     return 0;
-  }, [tick, nomiMessagesVersion, focused, workspace, tab, tabMessages, parsed, nomiLoaded, store]);
+  }, [tick, nomiMessagesVersion, tab, tabMessages, parsed, nomiLoaded, store]);
+  const paneCwd = focused || !workspace ? null : sessionCwd(meta ?? {}, tab ?? undefined) || null;
+  const paneBusy = tab?.status === 'running' || tab?.status === 'queued';
+  const paneGitChanges = useWorkspaceChanges(
+    paneCwd,
+    `${tabMessages.length}:${nomiMessagesVersion}:${sessionChangesCount}:${paneBusy ? 1 : 0}`,
+  );
+  const changesCount =
+    focused && workspace
+      ? workspace.focusedChangesCount
+      : paneGitChanges
+        ? paneGitChanges.files
+        : sessionChangesCount;
 
   const title = usePaneTitle(pane.sessionKey, store, tabOf(pane.sessionKey));
   const info = pane.sessionKey ? title : EMPTY_PANE_TITLE;

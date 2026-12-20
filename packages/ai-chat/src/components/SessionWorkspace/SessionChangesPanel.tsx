@@ -34,6 +34,7 @@ import {
   type ChangeTreeNode,
 } from '../../utils/sessionChanges';
 import { rootOf, workspaceKey } from '../../utils/workspacePath';
+import { publishWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 
 import { ChangeFileTree } from './ChangeFileTree';
 import { useChangesUi } from './ChangesUiContext';
@@ -415,6 +416,18 @@ export const SessionChangesPanel: React.FC<{
     { files: 0, added: 0, removed: 0, sessionInGit: 0 },
   );
   const summary = source === 'git' ? gitTotals : summarizeChanges(changes);
+  // 「变更」视图读完真实 git 状态后推送到共享监听，顶栏徽标与会话详情立刻同步（不依赖再次失焦/切窗）
+  useEffect(() => {
+    if (lockedView === 'workspace' || source === 'loading') return;
+    const next =
+      source === 'git'
+        ? { files: gitTotals.files, added: gitTotals.added, removed: gitTotals.removed }
+        : null;
+    if (cwd) publishWorkspaceChanges(cwd, next);
+    if (primary && workspaceKey(primary) !== workspaceKey(cwd ?? '')) {
+      publishWorkspaceChanges(primary, next);
+    }
+  }, [lockedView, cwd, primary, source, gitTotals.files, gitTotals.added, gitTotals.removed]);
 
   // 未提交 / 磁盘文件的预览显示在中栏（右栏只导航）；本会话变更走 workbench
   const previewing =

@@ -12,7 +12,7 @@ import styles from './FilesRailToggle.module.css';
 
 export const FilesRailToggle: React.FC<{
   open: boolean;
-  /** 本会话改过的文件数 */
+  /** 变更文件数（git 仓库优先取工作区未提交改动数，否则退回本会话改过的文件数） */
   count: number;
   onToggle: () => void;
   /** 传给 Tooltip 气泡的额外 class（如顶栏右对齐时修正定位） */

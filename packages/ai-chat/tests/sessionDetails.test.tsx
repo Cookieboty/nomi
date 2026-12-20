@@ -20,7 +20,11 @@ import {
   type SessionAgent,
 } from '../src/components/SessionDetails/agents';
 import { resetDelegateResultsCache } from '../src/components/SessionDetails/useDelegateResults';
-import { summarizeGit } from '../src/components/SessionDetails/useWorkspaceChanges';
+import {
+  invalidateWorkspaceChanges,
+  publishWorkspaceChanges,
+  summarizeGit,
+} from '../src/components/SessionDetails/useWorkspaceChanges';
 import { useChangesUi } from '../src/components/SessionWorkspace';
 import { useSubagentPane, WorkspacePanesProvider } from '../src/components/SubagentPane';
 import { SessionTools } from '../src/components/TitleBar/SessionTitle';
@@ -491,6 +495,51 @@ describe('workspace changes', () => {
       { timeout: 2000 },
     );
     expect(invoke.mock.calls.some(([ch]) => ch === 'harness.gitDiff')).toBe(false);
+  });
+
+  const mountTools = (cwd: string | null) =>
+    render(
+      <HarnessTabsProvider>
+        <WorkspacePanesProvider>
+          <SessionTools
+            messages={messages}
+            cwd={cwd}
+            rail={{ open: false, onToggle: () => undefined }}
+          />
+        </WorkspacePanesProvider>
+      </HarnessTabsProvider>,
+    );
+
+  it('hides side-tabs-toggle-count when git working tree is clean even if messages have edits', async () => {
+    gitSummary = { ok: true, status: '', added: 0, removed: 0 };
+    setup();
+    mountTools('/w/app');
+    await waitFor(() => expect(screen.queryByTestId('side-tabs-toggle-count')).toBeNull());
+  });
+
+  it('updates side-tabs-toggle-count immediately on publishWorkspaceChanges and re-syncs on invalidateWorkspaceChanges', async () => {
+    gitSummary = { ok: true, status: ' M a.ts\n M b.ts\n', added: 4, removed: 1 };
+    setup();
+    mountTools('/w/app');
+    await waitFor(() => expect(screen.getByTestId('side-tabs-toggle-count').textContent).toBe('2'));
+
+    act(() => {
+      publishWorkspaceChanges('/w/app', { files: 0, added: 0, removed: 0 });
+    });
+    expect(screen.queryByTestId('side-tabs-toggle-count')).toBeNull();
+
+    gitSummary = { ok: true, status: ' M a.ts\n M b.ts\n M c.ts\n', added: 5, removed: 1 };
+    act(() => {
+      invalidateWorkspaceChanges('/w/app');
+    });
+    await waitFor(() => expect(screen.getByTestId('side-tabs-toggle-count').textContent).toBe('3'));
+  });
+
+  it('falls back to session changes count when cwd is not a git repo', async () => {
+    gitSummary = { ok: false, status: '', added: 0, removed: 0 };
+    setup();
+    mountTools('/w/app');
+    await waitFor(() => expect(screen.getByTestId('side-tabs-toggle-count').textContent).toBe('1'));
   });
 });
 
