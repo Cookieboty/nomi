@@ -550,10 +550,14 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				if bot.Budget.StepTimeoutMs > 0 {
 					timeout := time.Duration(bot.Budget.StepTimeoutMs) * time.Millisecond
 					if runSnap.TriggerKind == "manual" && !runSnap.TaintedFromExternal && (node.Type == NodeAgent || node.Type == NodeLLM) {
-						if bot.Budget.StepTimeoutMs == DefaultStepTimeoutMs && timeout < DefaultInteractiveStepTimeout {
+						if timeout < DefaultInteractiveStepTimeout {
 							timeout = DefaultInteractiveStepTimeout
 						}
-						stepCtx, cancel = interactiveStepContext(runCtx, timeout)
+						maxActive := DefaultInteractiveMaxStepTimeout
+						if timeout*4 > maxActive {
+							maxActive = timeout * 4
+						}
+						stepCtx, cancel = interactiveStepContextWithMax(runCtx, timeout, maxActive)
 					} else {
 						stepCtx, cancel = context.WithTimeout(runCtx, timeout)
 					}

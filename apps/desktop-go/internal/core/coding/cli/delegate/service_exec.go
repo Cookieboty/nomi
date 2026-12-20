@@ -338,7 +338,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 		_ = h.CloseTab(tabID)
 		releaseInPlace()
 		ReleaseIsolation(iso, nil)
-		return s.resultForModel(util.NewObj("taskId", tabID, "cli", cli, "status", "cancelled", "cancelledBy", "nomi",
+		return s.resultForModel(util.NewObj("taskId", tabID, "cli", cli, "status", "cancelled", "cancelledBy", cancelReason(c.sig),
 			"summary", "", "filesVerified", false, "approvals", approvalsZero(),
 			"durationMs", s.d.Now()-t0, "isolationNote", publicIsolationNote(iso)), c), nil
 	}
@@ -486,6 +486,20 @@ func cancelledByParent(sig context.Context) bool {
 	return !errors.As(context.Cause(sig), &d)
 }
 
+// cancelReason：这一次运行的信号被取消，取消原因（timeout / nomi / user）。
+func cancelReason(sig context.Context) string {
+	if sig == nil || sig.Err() == nil {
+		return "user"
+	}
+	if errors.Is(context.Cause(sig), context.DeadlineExceeded) || errors.Is(sig.Err(), context.DeadlineExceeded) {
+		return "timeout"
+	}
+	if cancelledByParent(sig) {
+		return "nomi"
+	}
+	return "user"
+}
+
 func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig context.Context) *util.Obj {
 	if task.releaseInPlace != nil {
 		defer task.releaseInPlace()
@@ -493,6 +507,15 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 	h := s.d.Harness
 	// 取消监控 goroutine 要用 taskId，登记后不再变；o 在运行期间被 finalize 写，goroutine 里不能再读 o
 	tabID := task.id()
+	var touchParent func()
+	if prov, hasProv := desktop.ProvenanceFrom(sig); hasProv && prov.TouchParent != nil {
+		touchParent = prov.TouchParent
+		touchParent()
+		if ah, ok := h.(ActivityHarness); ok {
+			off := ah.OnTabActivity(tabID, touchParent)
+			defer off()
+		}
+	}
 	if !linkAbort {
 		// 与 slotReleaser 里同一把锁：名额还回去时 noteLoadLocked 会读 o 的 status/background
 		s.mu.Lock()
@@ -503,7 +526,7 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 		s.d.Claims.Register(task.id(), task.iso.GitRoot, util.Str(task.o.Get("cwd")), util.Str(task.o.Get("priority")),
 			"Nomi · "+slice(trim(util.Str(task.o.Get("goal"))), 30))
 	}
-	var cancelledByNomi bool
+	var cancelBy string
 	var cmu sync.Mutex
 	done := make(chan struct{})
 	if linkAbort && sig != nil {
@@ -511,7 +534,7 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 			select {
 			case <-sig.Done():
 				cmu.Lock()
-				cancelledByNomi = cancelledByParent(sig)
+				cancelBy = cancelReason(sig)
 				cmu.Unlock()
 				h.CancelTab(tabID)
 			case <-done:
@@ -530,9 +553,12 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 		if linkAbort && sig != nil && sig.Err() != nil {
 			status = "cancelled"
 			cmu.Lock()
-			cancelledByNomi = cancelledByParent(sig)
+			cancelBy = cancelReason(sig)
 			cmu.Unlock()
 			break
+		}
+		if touchParent != nil {
+			touchParent()
 		}
 		r, err := h.SendTab(task.id(), curPrompt)
 		if err == nil {
@@ -548,12 +574,19 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 		if errors.As(err, &se) {
 			status = "cancelled"
 			text = se.PartialText
+			if linkAbort && sig != nil && sig.Err() != nil {
+				cmu.Lock()
+				if cancelBy == "" {
+					cancelBy = cancelReason(sig)
+				}
+				cmu.Unlock()
+			}
 			break
 		}
 		if sig != nil && sig.Err() != nil {
 			status = "cancelled"
 			cmu.Lock()
-			cancelledByNomi = cancelledByParent(sig)
+			cancelBy = cancelReason(sig)
 			cmu.Unlock()
 			break
 		}
@@ -573,7 +606,7 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 				case <-sig.Done():
 					status = "cancelled"
 					cmu.Lock()
-					cancelledByNomi = cancelledByParent(sig)
+					cancelBy = cancelReason(sig)
 					cmu.Unlock()
 				case <-time.After(wait):
 				}
@@ -598,9 +631,9 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 	cmu.Lock()
 	by := ""
 	if status == "cancelled" {
-		by = "user"
-		if cancelledByNomi {
-			by = "nomi"
+		by = cancelBy
+		if by == "" {
+			by = "user"
 		}
 	}
 	cmu.Unlock()

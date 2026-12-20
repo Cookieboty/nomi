@@ -35,6 +35,7 @@ type CallProvenance struct {
 	ActiveWorktrees  func() []string
 	EnsureWriteScope func(ctx context.Context, toolName, projectID, targetPath string) (worktreePath string, err error)
 	PauseParent      func() func()
+	TouchParent      func()
 	AcquireLease     func(kind, resourceID string, meta map[string]any)
 	ReleaseLease     func(kind, resourceID string)
 	RecordDelegation func(taskID, convID, tabID, projectID, driver, status string)
@@ -96,6 +97,7 @@ func deriveFrom(ctx context.Context, prev CallProvenance, reqProjects []string, 
 	if clearHooks {
 		next.ScratchDir = ""
 		next.PauseParent = nil
+		next.TouchParent = nil
 		next.AcquireLease = nil
 		next.ReleaseLease = nil
 		next.RecordDelegation = nil

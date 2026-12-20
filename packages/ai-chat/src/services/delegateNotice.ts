@@ -12,7 +12,7 @@ export type DelegateNoticeKind = 'stopped' | 'done' | 'failed';
 export interface DelegateNoticeDetail {
   kind: DelegateNoticeKind;
   agentName: string;
-  cancelledBy?: 'user' | 'nomi';
+  cancelledBy?: 'user' | 'nomi' | 'timeout';
 }
 
 /** 根据通知类型与累计条数生成单条 / 聚合轻提示文案 */
@@ -29,6 +29,9 @@ export function formatDelegateNotice(detail: DelegateNoticeDetail, count = 1): s
   }
   switch (detail.kind) {
     case 'stopped':
+      if (detail.cancelledBy === 'timeout') {
+        return t('ui.session-workspace.delegate-notice-stopped-by-timeout', detail.agentName);
+      }
       return detail.cancelledBy === 'nomi'
         ? t('ui.session-workspace.delegate-notice-stopped-with-turn', detail.agentName)
         : t('ui.session-workspace.delegate-notice-stopped', detail.agentName);

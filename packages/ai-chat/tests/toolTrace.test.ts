@@ -348,6 +348,24 @@ describe('diffsOf / lineDiff', () => {
     expect(d[0]!.summaryOnly).toBe(true);
     expect(diffsOf(call('Read', { file_path: 'a' }))).toEqual([]);
     expect(diffsOf(call('Edit'))).toEqual([]);
+    const gitShowOut = [
+      'diff --git a/apps/desktop-go/internal/bootstrap/bot_work.go b/apps/desktop-go/internal/bootstrap/bot_work.go',
+      '--- a/apps/desktop-go/internal/bootstrap/bot_work.go',
+      '+++ b/apps/desktop-go/internal/bootstrap/bot_work.go',
+      '@@ -1,2 +1,2 @@',
+      '-old',
+      '+new',
+    ].join('\n');
+    expect(diffsOf({ id: 'b1', name: 'Bash', status: 'done', output: gitShowOut })).toEqual([]);
+    expect(
+      diffsOf({ id: 'w1', name: 'workspace_run', status: 'done', output: gitShowOut }),
+    ).toEqual([]);
+    expect(
+      diffsOf({ id: 'd1', name: 'delegate_to_cli', status: 'done', output: gitShowOut }),
+    ).toEqual([]);
+    expect(
+      diffsOf({ id: 'e1', name: 'edit_file', status: 'done', output: gitShowOut }),
+    ).toHaveLength(1);
   });
 
   it('diffStrings handles identical, empty and large inputs', () => {

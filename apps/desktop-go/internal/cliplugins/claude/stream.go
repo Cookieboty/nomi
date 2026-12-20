@@ -181,7 +181,7 @@ func ParseLine(line string, state *StreamState) []Ev {
 			}
 		}
 		if ev != nil && util.Truthy(ev.Get("content_block")) {
-			out = append(out, sh.ImageEvent(ev.Get("content_block"), true, false)...)
+			out = append(out, sh.ImageEvent(ev.Get("content_block"), false, false)...)
 		}
 	case typ == "user":
 		if j.Get("isMeta") != true {
@@ -211,7 +211,7 @@ func ParseLine(line string, state *StreamState) []Ev {
 				}
 			}
 		}
-		out = append(out, sh.ImageEvent(msg.Get("content"), true, false)...)
+		out = append(out, sh.ImageEvent(msg.Get("content"), false, false)...)
 	case typ == "result":
 		ctxT, ctxW, model := claudeContext(j, state)
 		lastErr := ""
@@ -274,7 +274,7 @@ func ParseLine(line string, state *StreamState) []Ev {
 			}
 			out = append(out, WithOpt(errEv, "sessionId", OptStr(j.Get("session_id"))))
 		} else {
-			image := sh.ImageMarkdown(j.Get("result"), true)
+			image := sh.ImageMarkdown(j.Get("result"), false)
 			out = append(out, WithOpt(WithOpt(O("type", "done", "text", sh.TextWithImage(text, image)), "sessionId", StrOr(j.Get("session_id"))), "usage", usage))
 		}
 	case typ == "system" && j.Get("subtype") == "init":
@@ -471,7 +471,7 @@ func ParseLine(line string, state *StreamState) []Ev {
 						ev.Set("code", "auto_mode_no_check_in_session")
 					}
 					out = append(out, ev)
-					out = append(out, sh.ImageEvent(c.Get("content"), true, false)...)
+					out = append(out, sh.ImageEvent(c.Get("content"), false, false)...)
 				}
 			}
 		}

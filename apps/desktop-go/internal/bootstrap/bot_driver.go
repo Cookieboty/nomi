@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -129,6 +130,7 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		ActiveWorktrees:   w.activeWorktrees,
 		EnsureWriteScope:  w.ensureWriteScope,
 		PauseParent:       func() func() { return bots.PauseStepForUser(ctx) },
+		TouchParent:       func() { bots.TouchStepActivity(ctx) },
 		AcquireLease:      w.acquireLease,
 		ReleaseLease:      w.releaseLease,
 		RecordDelegation:  w.recordDelegation,
@@ -207,6 +209,15 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		return bots.AgentResponse{Trace: col.trace}, failErr
 	}
 	if err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, bots.ErrShutdown) {
+			w.mpMu.Lock()
+			hasIsolatedChanges := w.refreshIsolatedChangesLocked()
+			w.mpMu.Unlock()
+			if hasIsolatedChanges {
+				w.preserveRemainingIsolatedBranches()
+				_ = w.save()
+			}
+		}
 		return bots.AgentResponse{Trace: col.trace}, err
 	}
 	if o, ok := out.(*u.Obj); ok {

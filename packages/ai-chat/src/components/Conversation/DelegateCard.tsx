@@ -440,9 +440,11 @@ const Report: React.FC<{
     <div className={styles.report} data-testid="delegate-report">
       {r.status === 'cancelled' && (
         <div className={styles.muted}>
-          {r.cancelledBy === 'nomi'
-            ? t('ui.session-workspace.nomi-s-turn-was-stopped-so-the-subtask')
-            : t('ui.session-workspace.you-stopped-this-subtask')}
+          {r.cancelledBy === 'timeout'
+            ? t('ui.session-workspace.parent-step-timed-out-so-the-subtask')
+            : r.cancelledBy === 'nomi'
+              ? t('ui.session-workspace.nomi-s-turn-was-stopped-so-the-subtask')
+              : t('ui.session-workspace.you-stopped-this-subtask')}
         </div>
       )}
       {r.error && <div className={styles.errorText}>{r.error}</div>}

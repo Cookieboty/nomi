@@ -66,3 +66,54 @@ func TestAcpJpegAssistantImageIsNotDuplicated(t *testing.T) {
 		t.Fatal("ACP JPEG duplicated or mislabeled")
 	}
 }
+
+func TestPlainHTTPSURLsNotRenderedAsGeneratedImages(t *testing.T) {
+	prURL := "https://github.com/Cookieboty/nomi/pull/555"
+
+	// Claude tool_result returning a PR link must not emit a fake image.
+	evs := claude.ParseLine(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"`+prURL+`"}]}}`, nil)
+	for _, ev := range evs {
+		if strings.Contains(util.Str(ev.Get("text")), "Generated image") {
+			t.Fatalf("claude tool_result PR URL emitted bogus image: %v", evs)
+		}
+	}
+
+	// Claude final result string returning a PR link must not emit a fake image.
+	evs = claude.ParseLine(`{"type":"result","subtype":"success","result":"Created `+prURL+`"}`, nil)
+	for _, ev := range evs {
+		if strings.Contains(util.Str(ev.Get("text")), "Generated image") {
+			t.Fatalf("claude result PR URL emitted bogus image: %v", evs)
+		}
+	}
+
+	// Codex agent_message with a bare HTTPS URL must not emit a fake image.
+	evs = codex.ParseLine(`{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"Opened `+prURL+`","content":[{"type":"output_text","text":"`+prURL+`"}]}}`)
+	for _, ev := range evs {
+		if strings.Contains(util.Str(ev.Get("text")), "Generated image") {
+			t.Fatalf("codex agent_message PR URL emitted bogus image: %v", evs)
+		}
+	}
+
+	// Explicit image containers with HTTPS URLs must still render as images.
+	for _, tc := range []struct {
+		name string
+		obj  any
+	}{
+		{"image block source url", util.NewObj("type", "image", "source", util.NewObj("type", "url", "url", "https://example.com/a.png"))},
+		{"image_url field", util.NewObj("image_url", util.NewObj("url", "https://example.com/b.png"))},
+		{"images array", util.NewObj("images", []any{"https://example.com/c.png"})},
+	} {
+		if md := shared.ImageMarkdown(tc.obj, false); !strings.Contains(md, "![Generated image 1](https://example.com/") {
+			t.Fatalf("%s did not render explicit image: got %q", tc.name, md)
+		}
+	}
+
+	// Non-image object with generic url field must NOT render when allowHTTPS is false.
+	if md := shared.ImageMarkdown(util.NewObj("type", "link", "url", prURL), false); md != "" {
+		t.Fatalf("generic url object should not render as image: %q", md)
+	}
+	// Multi-line text starting with https:// must never match reHTTPS even when allowHTTPS is true.
+	if md := shared.ImageMarkdown(prURL+"\nsecond line", true); md != "" {
+		t.Fatalf("multi-line text starting with https:// should not render as image: %q", md)
+	}
+}

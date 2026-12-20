@@ -20,7 +20,7 @@ const (
 
 var (
 	reDataImageB64 = regexp.MustCompile(`(?i)^data:image/[\w.+-]+;base64,`)
-	reHTTPS        = regexp.MustCompile(`(?i)^https://`)
+	reHTTPS        = regexp.MustCompile(`(?i)^https://\S+$`)
 	reDataImage    = regexp.MustCompile(`(?i)^data:image/`)
 	reB64          = regexp.MustCompile(`(?i)^[a-z0-9+/=\r\n]+$`)
 )
@@ -74,23 +74,26 @@ func ImageRefs(value any, out []string, depth int, allowHTTPS bool) []string {
 		if b64 != "" && reB64.MatchString(util.JSIText(b64)) {
 			out = append(out, "data:"+mediaType+";base64,"+CollapseWS(b64, ""))
 		}
-		url := obj.Get("url")
-		if url == nil {
-			if io, ok := obj.Get("image_url").(*util.Obj); ok {
-				url = io.Get("url")
+		isImageObj := strings.Contains(typ, "image") || strings.Contains(typ, "photo") || obj.Has("images") || obj.Has("generated_images")
+		childAllowHTTPS := allowHTTPS || isImageObj
+		if imageURL := obj.Get("image_url"); imageURL != nil {
+			var u any
+			if io, ok := imageURL.(*util.Obj); ok {
+				u = io.Get("url")
 			} else {
-				url = obj.Get("image_url")
+				u = imageURL
 			}
-		}
-		if s, ok := url.(string); ok && (reDataImage.MatchString(util.JSIText(s)) || (allowHTTPS && reHTTPS.MatchString(util.JSIText(s)))) {
+			if s, ok := u.(string); ok && (reDataImage.MatchString(util.JSIText(s)) || reHTTPS.MatchString(util.JSIText(s))) {
+				out = append(out, s)
+			}
+		} else if s, ok := obj.Get("url").(string); ok && (reDataImage.MatchString(util.JSIText(s)) || (childAllowHTTPS && reHTTPS.MatchString(util.JSIText(s)))) {
 			out = append(out, s)
 		}
 		if source != nil {
-			out = ImageRefs(source, out, depth+1, allowHTTPS)
+			out = ImageRefs(source, out, depth+1, childAllowHTTPS)
 		}
-		if strings.Contains(typ, "image") || strings.Contains(typ, "photo") || obj.Has("images") || obj.Has("generated_images") {
-			out = ImageRefs(Coalesce(obj.Get("images"), obj.Get("generated_images"), obj.Get("data"), obj.Get("content")), out, depth+1,
-				allowHTTPS || obj.Has("images") || obj.Has("generated_images") || strings.Contains(typ, "image"))
+		if isImageObj {
+			out = ImageRefs(Coalesce(obj.Get("images"), obj.Get("generated_images"), obj.Get("data"), obj.Get("content")), out, depth+1, childAllowHTTPS)
 		}
 		return out
 	}

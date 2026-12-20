@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -889,6 +890,7 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 			ActiveWorktrees:   w.activeWorktrees,
 			EnsureWriteScope:  w.ensureWriteScope,
 			PauseParent:       func() func() { return bots.PauseStepForUser(ctx) },
+			TouchParent:       func() { bots.TouchStepActivity(ctx) },
 			AcquireLease:      w.acquireLease,
 			ReleaseLease:      w.releaseLease,
 			RecordDelegation:  w.recordDelegation,
@@ -909,6 +911,15 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 	defer w.mu.Unlock()
 	if w.failure != nil {
 		return resp, trace, w.failure
+	}
+	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, bots.ErrShutdown) {
+		w.mpMu.Lock()
+		hasIsolatedChanges := w.refreshIsolatedChangesLocked()
+		w.mpMu.Unlock()
+		if hasIsolatedChanges {
+			w.preserveRemainingIsolatedBranches()
+			_ = w.save()
+		}
 	}
 	if w.state.Pending == "" && err == nil && ctx.Err() == nil {
 		w.mpMu.Lock()

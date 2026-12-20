@@ -517,7 +517,7 @@ func (s *Service) delegateToNomi(in *util.Obj, c *execCtx, t0 float64) (*util.Ob
 	}
 
 	if !background && isBotCaller {
-		rec := waitNomiTaskSettled(c.sig, port, task.ID, prov.PauseParent)
+		rec := waitNomiTaskSettled(c.sig, port, task.ID, prov.PauseParent, prov.TouchParent)
 		if rec == nil {
 			rec = port.Get(task.ID)
 		}

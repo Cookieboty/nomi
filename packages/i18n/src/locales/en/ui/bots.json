@@ -15,7 +15,7 @@
   "ui.bots.browser-upload": "{0} paused. Check the recipient on {1}, select the file and confirm the upload yourself, then continue.",
   "ui.bots.browser-download": "{0} paused. Verify the source on {1} and handle the download yourself, then continue.",
   "ui.bots.browser-transfer-handled": "The user handled the file step. Read the page again to check the outcome. Do not repeat the transfer.",
-  "ui.bots.fix-timeout": "The step timed out. Check what already ran, then review the network and step timeout.",
+  "ui.bots.fix-timeout": "The step timed out after prolonged inactivity or reaching its max duration. Check any remote/local side effects (isolated edits are preserved on a branch), then review network or step timeout before retrying.",
   "ui.bots.fix-browser": "Check the sidebar page and browser permissions. Verify the outcome before continuing.",
   "ui.bots.fix-validation": "Check the required node settings and parameter formats.",
   "ui.bots.fix-node": "Check the inputs to this step and the output of the previous step.",

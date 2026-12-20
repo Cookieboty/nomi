@@ -263,6 +263,7 @@ type botStreamCollector struct {
 	pendingByIdx map[int]*botPendingTool
 	pendingByID  map[string]*botPendingTool
 	seq          int
+	touch        func()
 }
 
 func newBotStreamCollector(app *bootstrapApp, botID, runID, nodeID string) *botStreamCollector {
@@ -449,6 +450,9 @@ func (s *botStreamCollector) ensurePending(idx int, id, name string, nowMs int64
 }
 
 func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
+	if s.touch != nil {
+		s.touch()
+	}
 	nowMs := time.Now().UnixMilli()
 	switch ch.Type {
 	case "delta":
@@ -765,6 +769,7 @@ func (a *bootstrapApp) streamBotAgent(ctx context.Context, c *facade.Chat, opts 
 
 func (a *bootstrapApp) streamBotAgentWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
 	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	col.touch = func() { bots.TouchStepActivity(ctx) }
 	defer col.finish()
 	col.emitReset()
 	err := c.AgentStream(ctx, opts, col.onChunk)
@@ -796,6 +801,7 @@ func (a *bootstrapApp) streamBotChat(ctx context.Context, c *facade.Chat, opts *
 
 func (a *bootstrapApp) streamBotChatWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
 	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	col.touch = func() { bots.TouchStepActivity(ctx) }
 	defer col.finish()
 	col.emitReset()
 	err := c.Stream(ctx, opts, col.onChunk)
