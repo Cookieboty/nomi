@@ -7,6 +7,18 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.6.6
+
+## 2.6.6 — 2026-12-20
+
+### Fixes
+
+- **bots:** 同一 Bot 有多个运行或排队任务时可选择要中止的任务。中止后，迟到的步骤更新不会恢复运行。手动文件夹授权按工作流隔离，支持在设置中单独撤销。旧开发版中未区分工作流的额外授权需重新确认。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+- **chat:** 会话顶栏、分屏和详情面板同步显示工作区的 Git 变更数量，在提交、暂存或放弃改动后及时刷新。无法读取 Git 状态时显示当前会话的变更数量。
+- **cli:** 调小聊天输入框中的灰色补全文字。无工作区时，输入补全只使用当前会话的建议。Windows 启动 CLI 遇到系统不支持的操作时，不再误报找不到程序。MCP 桥接进程保留已有的 GOGC 和 GOMEMLIMIT 设置。
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.6.5
 
 ## 2.6.5 — 2026-12-20

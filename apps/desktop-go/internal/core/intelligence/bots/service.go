@@ -574,7 +574,7 @@ func (s *Service) hydrateRunWorkflowName(cache map[string]BotSpec, r *BotRun) {
 }
 
 func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
-	runs, err := s.Store.ListRuns(botID, limit)
+	runs, err := s.Store.listRuns(botID, limit, true)
 	if err != nil {
 		return nil, err
 	}
@@ -619,22 +619,16 @@ func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
 }
 
 func (s *Service) CancelRun(runID string) (BotRun, error) {
-	run, err := s.Store.GetRun(runID)
+	return s.CancelSelectedRun(runID, false)
+}
+
+func (s *Service) CancelSelectedRun(runID string, onlyActive bool) (BotRun, error) {
+	now := s.Engine.d.Now()
+	run, err := s.Store.cancelRun(runID, "cancelled by user", now, onlyActive)
 	if err != nil {
-		return BotRun{}, err
-	}
-	switch run.Status {
-	case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
-		return run, fmt.Errorf("run %s is already terminal (%s)", runID, run.Status)
+		return run, err
 	}
 	s.Scheduler.CancelRun(runID)
-	now := s.Engine.d.Now()
-	run.Status = RunCancelled
-	run.FinishedAt = &now
-	run.Error = "cancelled by user"
-	if err := s.Store.UpdateRun(run); err != nil {
-		return BotRun{}, err
-	}
 	_ = s.Store.ExpireInboxByRun(runID)
 	s.mu.RLock()
 	closeBrowser := s.d.CloseBrowserRun

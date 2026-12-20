@@ -51,6 +51,9 @@ type BackgroundRun struct {
 	// Live：任务「当前」的授权（运行中收窄立即生效，#232）；nil 时用上面的快照。
 	// ok=false：任务已换代 / 撤销 / 不在跑，一律不放行
 	Live func() (g LiveGrant, ok bool)
+	// OnScopeGranted：手动 Bot 交互轮次通过 desktop_request_scope 成功授权文件夹后回调，
+	// 用于在保留已有项目目录的同时将该目录纳入当前及后续手动轮次的可用范围。
+	OnScopeGranted func(scope Scope) error
 }
 
 // LiveGrant：任务当前的授权

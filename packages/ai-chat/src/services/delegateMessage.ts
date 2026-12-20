@@ -96,9 +96,11 @@ export function delegateResultMessage(
   let body: string;
   if (r.status === 'cancelled') {
     body =
-      r.cancelledBy === 'nomi'
-        ? t('ui.session-workspace.s-handoff-was-stopped-with-nomi-s-turn', name)
-        : t('ui.session-workspace.s-handoff-was-stopped', name);
+      r.cancelledBy === 'timeout'
+        ? t('ui.session-workspace.s-handoff-was-stopped-by-timeout', name)
+        : r.cancelledBy === 'nomi'
+          ? t('ui.session-workspace.s-handoff-was-stopped-with-nomi-s-turn', name)
+          : t('ui.session-workspace.s-handoff-was-stopped', name);
   } else if (r.status === 'error') {
     body = r.followUp
       ? t('ui.session-workspace.subagent-followup-failed', name, r.error ?? '')

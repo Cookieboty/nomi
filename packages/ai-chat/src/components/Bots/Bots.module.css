@@ -293,6 +293,14 @@
 .sceneRow .rowBetween {
   flex-wrap: wrap;
 }
+
+.grantFolder {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--cd-font-size-sm);
+}
+
 .workflowPrompt {
   box-sizing: border-box;
 }

@@ -19,6 +19,8 @@ func mapBotErr(err error) error {
 		return nil
 	}
 	switch {
+	case errors.Is(err, bots.ErrRunSelection):
+		return &contract.Error{Code: "BOTS_SELECT_RUN", Message: err.Error()}
 	case errors.Is(err, bots.ErrNotFound):
 		return &contract.Error{Code: "BOTS_NOT_FOUND", Message: err.Error()}
 	case errors.Is(err, bots.ErrValidation):
@@ -223,6 +225,16 @@ func installBots(r *contract.Router, sv Services) {
 		return r, mapBotErr(err)
 	}))
 
+	contract.CallTyped(r, gen.ProcBotsListActiveRuns, callSliceSvc[bots.Service, gen.BotsListActiveRunsInputT, gen.BotsListActiveRunsOutputItem](sv.Bots, "bots", func(_ context.Context, s *bots.Service, _ gen.BotsListActiveRunsInputT) ([]bots.RunUpdatedEvent, error) {
+		return s.Store.ActiveRuns()
+	}))
+	contract.CallTyped(r, gen.ProcBotsListManualScopes, callSliceSvc[bots.Service, gen.BotsListManualScopesInputT, gen.BotsListManualScopesOutputItem](sv.Bots, "bots", func(_ context.Context, s *bots.Service, in gen.BotsListManualScopesInputT) ([]bots.ManualScope, error) {
+		return s.Store.ListManualScopes(in.BotId)
+	}))
+	contract.CallTyped(r, gen.ProcBotsRevokeManualScope, callSvc[bots.Service, gen.BotsRevokeManualScopeInputT, gen.BotsRevokeManualScopeOutputT](sv.Bots, "bots", func(_ context.Context, s *bots.Service, in gen.BotsRevokeManualScopeInputT) (bool, error) {
+		return s.Store.RevokeManualScope(in.BotId, in.WorkflowId, in.Path)
+	}))
+
 	contract.CallTyped(r, gen.ProcBotsListRuns, callSliceSvc[bots.Service, gen.BotsListRunsInputT, gen.BotsListRunsOutputItem](sv.Bots, "bots", func(_ context.Context, s *bots.Service, in gen.BotsListRunsInputT) ([]bots.BotRun, error) {
 		limit := 50
 		if in.Limit != nil {
@@ -237,7 +249,7 @@ func installBots(r *contract.Router, sv Services) {
 	}))
 
 	contract.CallTyped(r, gen.ProcBotsCancelRun, callMappedSvc[bots.Service, gen.BotsCancelRunInputT, gen.BotsCancelRunOutputT](sv.Bots, "bots", "", func(_ context.Context, s *bots.Service, in gen.BotsCancelRunInputT) (bots.BotRun, error) {
-		run, err := s.CancelRun(in.Id)
+		run, err := s.CancelSelectedRun(in.Id, in.OnlyActive != nil && *in.OnlyActive)
 		return run, mapBotErr(err)
 	}))
 

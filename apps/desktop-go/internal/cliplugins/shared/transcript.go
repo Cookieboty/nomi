@@ -212,7 +212,7 @@ func (b *Builder) UserContent(content any, at float64) {
 // AssistantImages keeps binary payloads outside the prose truncation budget.
 // The host materializes these Markdown references before seeding UI messages.
 func (b *Builder) AssistantImages(content any, at float64) {
-	markdown := ImageMarkdown(content, true)
+	markdown := ImageMarkdown(content, false)
 	if markdown == "" {
 		return
 	}

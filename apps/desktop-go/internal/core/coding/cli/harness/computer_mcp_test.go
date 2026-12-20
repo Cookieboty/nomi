@@ -102,6 +102,36 @@ func TestMultiMcpInjectionWithContextBridge(t *testing.T) {
 	}
 }
 
+func TestCodexDirectHTTPMcpLaunch(t *testing.T) {
+	secret := "secret-bearer-xyz"
+	o := &Orchestrator{d: Deps{
+		Root: "/ud/harness",
+		ContextMcp: func(tabID, label string, readOnly bool) *McpLaunch {
+			return &McpLaunch{
+				Name:        "nomi-context",
+				Command:     "/bin/nomi",
+				Args:        []string{"--context-mcp", "/ud/harness/context-mcp/a.json"},
+				File:        "/ud/harness/context-mcp/a.json",
+				URL:         "http://127.0.0.1:43210/mcp",
+				BearerToken: secret,
+			}
+		},
+	}}
+	tab := util.NewObj("id", "t-codex", "backend", "codex", "permissionMode", "ask")
+	args, env := o.codexComputerArgsAndEnv(tab)
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, secret) {
+		t.Fatalf("bearer token leaked into codex argv: %s", joined)
+	}
+	if !strings.Contains(joined, `mcp_servers.nomi-context.url="http://127.0.0.1:43210/mcp"`) ||
+		!strings.Contains(joined, `mcp_servers.nomi-context.bearer_token_env_var="NOMI_MCP_TOKEN_NOMI_CONTEXT"`) {
+		t.Fatalf("unexpected codex HTTP MCP args: %s", joined)
+	}
+	if env == nil || env.Get("NOMI_MCP_TOKEN_NOMI_CONTEXT") != secret {
+		t.Fatalf("expected bearer token in child env, got %+v", env)
+	}
+}
+
 func TestSwarmMcpInjectionAndSandboxAllow(t *testing.T) {
 	o := &Orchestrator{d: Deps{
 		Root: "/ud/harness",

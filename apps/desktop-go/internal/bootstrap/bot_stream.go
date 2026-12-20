@@ -11,6 +11,7 @@ import (
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 const (
@@ -50,6 +51,163 @@ func clipUTF16(s string, maxUnits int) string {
 		units += w
 	}
 	return s
+}
+
+var delegateCoreFields = []string{
+	"taskId",
+	"tabId",
+	"cli",
+	"status",
+	"background",
+	"filesVerified",
+	"durationMs",
+	"approvals",
+	"isolationNote",
+	"conversationId",
+}
+
+func isDelegateToolName(name string) bool {
+	return name == "delegate_to_cli" ||
+		name == "delegate_to_nomi" ||
+		strings.HasSuffix(name, ":delegate_to_cli") ||
+		strings.HasSuffix(name, ":delegate_to_nomi")
+}
+
+func marshalDelegateEnvelope(data map[string]any) (string, bool) {
+	b, err := json.Marshal(map[string]any{"ok": true, "data": data})
+	if err != nil {
+		return "", false
+	}
+	return string(b), true
+}
+
+func compactDelegateEnvelopeMap(src map[string]any, summary string, maxUnits int) string {
+	if maxUnits <= 0 {
+		return ""
+	}
+	// First try the full payload if it fits directly.
+	full := make(map[string]any, len(src)+1)
+	for k, v := range src {
+		full[k] = v
+	}
+	if summary != "" {
+		if _, ok := full["summary"]; !ok {
+			full["summary"] = summary
+		}
+	}
+	if s, ok := marshalDelegateEnvelope(full); ok && utf16Len(s) <= maxUnits {
+		return s
+	}
+
+	// Build compact map keeping identity/status fields and optionally changedFiles + report/summary.
+	compact := make(map[string]any, len(delegateCoreFields)+3)
+	for _, k := range delegateCoreFields {
+		if v, ok := src[k]; ok && v != nil {
+			compact[k] = v
+		}
+	}
+	if cf, ok := src["changedFiles"]; ok && cf != nil {
+		compact["changedFiles"] = cf
+	}
+	if rpt, ok := src["report"]; ok && rpt != nil {
+		compact["report"] = rpt
+	}
+	if summary != "" {
+		compact["summary"] = summary
+	}
+	if s, ok := marshalDelegateEnvelope(compact); ok && utf16Len(s) <= maxUnits {
+		return s
+	}
+
+	// Drop oversized report first while trying to keep summary.
+	delete(compact, "report")
+	if s, ok := marshalDelegateEnvelope(compact); ok && utf16Len(s) <= maxUnits {
+		return s
+	}
+
+	// Binary-search summary length to fit within maxUnits as valid JSON.
+	if summary != "" {
+		runes := []rune(summary)
+		fit := func(n int) (string, bool) {
+			if n <= 0 {
+				delete(compact, "summary")
+			} else if n >= len(runes) {
+				compact["summary"] = summary
+			} else {
+				compact["summary"] = string(runes[:n]) + "…"
+			}
+			s, ok := marshalDelegateEnvelope(compact)
+			return s, ok && utf16Len(s) <= maxUnits
+		}
+		if s, ok := fit(0); ok {
+			lo, hi := 0, len(runes)
+			best := s
+			for lo <= hi {
+				mid := (lo + hi) / 2
+				if cand, cok := fit(mid); cok {
+					best = cand
+					lo = mid + 1
+				} else {
+					hi = mid - 1
+				}
+			}
+			return best
+		}
+	}
+
+	// Drop changedFiles and summary if still too large, keeping core fields.
+	delete(compact, "summary")
+	delete(compact, "changedFiles")
+	if s, ok := marshalDelegateEnvelope(compact); ok && utf16Len(s) <= maxUnits {
+		return s
+	}
+	// Minimal identity fallback if core fields themselves exceeded maxUnits.
+	minimal := map[string]any{}
+	for _, k := range []string{"taskId", "tabId", "cli", "status"} {
+		if v, ok := src[k]; ok && v != nil {
+			minimal[k] = v
+		}
+	}
+	if s, ok := marshalDelegateEnvelope(minimal); ok {
+		if utf16Len(s) <= maxUnits {
+			return s
+		}
+		return clipUTF16(s, maxUnits)
+	}
+	return clipUTF16(summary, maxUnits)
+}
+
+func encodeDelegateTraceOutput(data *u.Obj, summary string, maxUnits int) string {
+	src := map[string]any{}
+	if data != nil {
+		raw := u.Stringify(data)
+		var parsed map[string]any
+		if json.Unmarshal([]byte(raw), &parsed) == nil && parsed != nil {
+			src = parsed
+		}
+	}
+	if summary == "" {
+		if s, ok := src["summary"].(string); ok {
+			summary = s
+		}
+	}
+	return compactDelegateEnvelopeMap(src, summary, maxUnits)
+}
+
+func clipToolTraceOutput(toolName, raw string, maxUnits int) string {
+	if !isDelegateToolName(toolName) || utf16Len(raw) <= maxUnits {
+		return clipUTF16(raw, maxUnits)
+	}
+	var env map[string]any
+	if err := json.Unmarshal([]byte(raw), &env); err == nil && env != nil {
+		if okFlag, _ := env["ok"].(bool); okFlag {
+			if data, ok := env["data"].(map[string]any); ok && data != nil {
+				summary, _ := data["summary"].(string)
+				return compactDelegateEnvelopeMap(data, summary, maxUnits)
+			}
+		}
+	}
+	return clipUTF16(raw, maxUnits)
 }
 
 func cloneTraceEvent(src map[string]any) map[string]any {
@@ -105,6 +263,7 @@ type botStreamCollector struct {
 	pendingByIdx map[int]*botPendingTool
 	pendingByID  map[string]*botPendingTool
 	seq          int
+	touch        func()
 }
 
 func newBotStreamCollector(app *bootstrapApp, botID, runID, nodeID string) *botStreamCollector {
@@ -291,6 +450,9 @@ func (s *botStreamCollector) ensurePending(idx int, id, name string, nowMs int64
 }
 
 func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
+	if s.touch != nil {
+		s.touch()
+	}
 	nowMs := time.Now().UnixMilli()
 	switch ch.Type {
 	case "delta":
@@ -458,7 +620,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		}
 		outText := ""
 		if ch.Output != nil && *ch.Output != "" {
-			outText = clipUTF16(*ch.Output, botTraceFieldCap)
+			outText = clipToolTraceOutput(pt.name, *ch.Output, botTraceFieldCap)
 		}
 		resEvt := map[string]any{
 			"type":   "tool",
@@ -607,6 +769,7 @@ func (a *bootstrapApp) streamBotAgent(ctx context.Context, c *facade.Chat, opts 
 
 func (a *bootstrapApp) streamBotAgentWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
 	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	col.touch = func() { bots.TouchStepActivity(ctx) }
 	defer col.finish()
 	col.emitReset()
 	err := c.AgentStream(ctx, opts, col.onChunk)
@@ -638,6 +801,7 @@ func (a *bootstrapApp) streamBotChat(ctx context.Context, c *facade.Chat, opts *
 
 func (a *bootstrapApp) streamBotChatWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
 	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	col.touch = func() { bots.TouchStepActivity(ctx) }
 	defer col.finish()
 	col.emitReset()
 	err := c.Stream(ctx, opts, col.onChunk)

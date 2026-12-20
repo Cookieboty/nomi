@@ -1,9 +1,11 @@
 package bots
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -70,6 +72,84 @@ func (s *Store) UpdateRun(run BotRun) error {
 		}
 	}
 	return nil
+}
+
+// CancelRun atomically cancels a non-terminal run regardless of lease ownership,
+// clears any active lease, and finalizes running/waiting_approval checkpoints.
+func (s *Store) CancelRun(runID, errMsg string, finishedAt int64) (BotRun, error) {
+	return s.cancelRun(runID, errMsg, finishedAt, false)
+}
+
+func (s *Store) cancelRun(runID, errMsg string, finishedAt int64, onlyActive bool) (BotRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return BotRun{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, runID)
+	run, err := scanRunRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return BotRun{}, ErrNotFound
+	}
+	if err != nil {
+		return BotRun{}, err
+	}
+	switch run.Status {
+	case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
+		return run, fmt.Errorf("run %s is already terminal (%s)", runID, run.Status)
+	}
+	// Sidebar snapshots can be stale by the time the user clicks Stop.
+	if onlyActive {
+		if run.Status != RunRunning && run.Status != RunQueued {
+			return run, ErrRunSelection
+		}
+		var other bool
+		err = tx.QueryRow(`
+			SELECT EXISTS(SELECT 1 FROM bot_runs WHERE bot_id = ? AND id <> ? AND status IN (?, ?))
+		`, run.BotID, runID, RunRunning, RunQueued).Scan(&other)
+		if err != nil {
+			return BotRun{}, err
+		}
+		if other {
+			return run, ErrRunSelection
+		}
+	}
+	res, err := tx.Exec(`
+		UPDATE bot_runs
+		SET status = ?, finished_at = ?, error = ?, lease_owner = '', lease_expires = 0
+		WHERE id = ? AND status NOT IN (?, ?, ?, ?)
+	`, RunCancelled, finishedAt, errMsg, runID,
+		RunCompleted, RunFailed, RunDeadLettered, RunCancelled,
+	)
+	if err != nil {
+		return BotRun{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		row = tx.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, runID)
+		cur, qerr := scanRunRow(row.Scan)
+		if qerr != nil {
+			return BotRun{}, qerr
+		}
+		return cur, fmt.Errorf("run %s is already terminal (%s)", runID, cur.Status)
+	}
+	if _, err := tx.Exec(`
+		UPDATE bot_step_checkpoints
+		SET status = ?, finished_at = ?, error = ?
+		WHERE run_id = ? AND status IN (?, ?)
+	`, StepFailed, finishedAt, errMsg, runID, StepRunning, StepWaitingApproval); err != nil {
+		return BotRun{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return BotRun{}, err
+	}
+	run.Status = RunCancelled
+	run.FinishedAt = &finishedAt
+	run.Error = errMsg
+	run.LeaseOwner = ""
+	run.LeaseExpires = 0
+	return run, nil
 }
 
 // ClaimRunLease atomically claims an execution lease when unowned or expired.
@@ -167,6 +247,10 @@ const selectRunCols = `
 func (s *Store) GetRun(id string) (BotRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.getRunLocked(id)
+}
+
+func (s *Store) getRunLocked(id string) (BotRun, error) {
 	row := s.db.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, id)
 	r, err := scanRunRow(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -175,19 +259,47 @@ func (s *Store) GetRun(id string) (BotRun, error) {
 	return r, err
 }
 
+// ActiveRuns is independent of the history limit and omits payloads and snapshots.
+func (s *Store) ActiveRuns() ([]RunUpdatedEvent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT id, bot_id, status FROM bot_runs WHERE status IN (?, ?)`, RunRunning, RunQueued)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RunUpdatedEvent
+	for rows.Next() {
+		var r RunUpdatedEvent
+		if err := rows.Scan(&r.ID, &r.BotID, &r.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) ListRuns(botID string, limit int) ([]BotRun, error) {
+	return s.listRuns(botID, limit, false)
+}
+
+func (s *Store) listRuns(botID string, limit int, includeActive bool) ([]BotRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := s.db.Query(`
-		SELECT `+selectRunCols+`
-		FROM bot_runs
-		WHERE (? = '' OR bot_id = ?)
-		ORDER BY started_at DESC
-		LIMIT ?
-	`, botID, botID, limit)
+	query := `SELECT ` + selectRunCols + ` FROM bot_runs WHERE (? = '' OR bot_id = ?) ORDER BY started_at DESC LIMIT ?`
+	args := []any{botID, botID, limit}
+	// The per-bot run picker must also show older runs still executing or queued.
+	if includeActive && botID != "" {
+		query = `SELECT ` + selectRunCols + ` FROM bot_runs
+			WHERE bot_id = ? AND (status IN (?, ?) OR id IN (
+				SELECT id FROM bot_runs WHERE bot_id = ? ORDER BY started_at DESC LIMIT ?
+			)) ORDER BY started_at DESC`
+		args = []any{botID, RunRunning, RunQueued, botID, limit}
+	}
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -263,11 +375,14 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 	if cp.StartedAt == 0 {
 		cp.StartedAt = s.now()
 	}
-	_, err := s.db.Exec(`
+	// Test cancellation in the write itself. A worker may have checked the run
+	// before CancelRun finalized the checkpoints. Still allow failure cleanup.
+	res, err := s.db.Exec(`
 		INSERT INTO bot_step_checkpoints (
 			run_id, node_id, attempt, status, input_json, output_json, trace_json,
 			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		WHERE ? = ? OR NOT EXISTS (SELECT 1 FROM bot_runs WHERE id = ? AND status = ?)
 		ON CONFLICT(run_id, node_id) DO UPDATE SET
 			resume_inbox_id = '',
 			attempt = excluded.attempt,
@@ -288,7 +403,15 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 		marshalJSON(cp.Trace, "[]"),
 		marshalJSON(cp.SelectedPorts, "[]"),
 		cp.StartedAt, cp.FinishedAt, cp.DurationMs, cp.TokensUsed, cp.Error,
+		cp.Status, StepFailed, cp.RunID, RunCancelled,
 	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return context.Canceled
+	}
 	return err
 }
 

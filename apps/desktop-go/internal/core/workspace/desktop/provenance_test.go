@@ -17,6 +17,7 @@ func TestCallProvenanceInvariants(t *testing.T) {
 		Tainted:           false,
 		AllowedProjectIDs: []string{"p1", "p2"},
 		PauseParent:       func() func() { return func() {} },
+		TouchParent:       func() {},
 	})
 	p, ok := ProvenanceFrom(ctx)
 	if !ok || p.Depth != 0 || p.Tainted || !p.AllowsProject("p1") || !p.AllowsProject("p2") || p.AllowsProject("p3") {
@@ -37,7 +38,7 @@ func TestCallProvenanceInvariants(t *testing.T) {
 	// DeriveChildProvenance increments depth, propagates taint one-way, narrows project allowlist, and strips parent hooks.
 	child := DeriveChildProvenance(ctx, []string{"p2"}, true)
 	cp, ok := ProvenanceFrom(child)
-	if !ok || cp.Depth != 1 || !cp.Tainted || !slices.Equal(cp.AllowedProjectIDs, []string{"p2"}) || cp.AllowsProject("p1") || cp.PauseParent != nil {
+	if !ok || cp.Depth != 1 || !cp.Tainted || !slices.Equal(cp.AllowedProjectIDs, []string{"p2"}) || cp.AllowsProject("p1") || cp.PauseParent != nil || cp.TouchParent != nil {
 		t.Fatalf("child provenance mismatch: %+v", cp)
 	}
 

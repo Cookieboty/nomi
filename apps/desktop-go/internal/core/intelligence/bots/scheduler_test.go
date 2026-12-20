@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -542,5 +543,104 @@ func TestCancelRunDuringConcurrentSemaphoreWaitAndUpdateGuard(t *testing.T) {
 	d2, err := svc.GetRunDetail(r2.ID)
 	if err != nil || d2.Run.Status != RunCancelled {
 		t.Fatalf("expected r2 status cancelled after r1 finishes, got status=%s err=%v", d2.Run.Status, err)
+	}
+}
+
+func TestCancelRunAtomicClearsLeaseAndCheckpoints(t *testing.T) {
+	svc, err := NewService(ServiceDeps{
+		DBFile: filepath.Join(t.TempDir(), "bots.db"),
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	defer func() { _ = svc.Stop() }()
+
+	_, err = svc.CreateBot(BotSpec{
+		ID:      "bot-atomic-cancel",
+		Name:    "Atomic Cancel",
+		Enabled: true,
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "tr", Type: NodeTrigger},
+				{ID: "step_run", Type: NodeTransform, Config: map[string]any{"hookId": "h", "input": map[string]any{}}},
+				{ID: "step_wait", Type: NodeTransform, Config: map[string]any{"hookId": "h", "input": map[string]any{}}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "tr", Target: "step_run"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateBot: %v", err)
+	}
+
+	run, err := svc.Store.CreateRun(BotRun{
+		ID:          "run-leased",
+		BotID:       "bot-atomic-cancel",
+		Status:      RunRunning,
+		TriggerKind: "manual",
+		StartedAt:   100,
+	})
+	if err != nil {
+		t.Fatalf("CreateRun: %v", err)
+	}
+	claimed, err := svc.Store.ClaimRunLease(run.ID, "lease-owner-1", 30_000)
+	if err != nil || !claimed {
+		t.Fatalf("ClaimRunLease: claimed=%v err=%v", claimed, err)
+	}
+	if err := svc.Store.UpsertCheckpoint(StepCheckpoint{RunID: run.ID, NodeID: "step_run", Status: StepRunning, StartedAt: 101}); err != nil {
+		t.Fatalf("UpsertCheckpoint running: %v", err)
+	}
+	if err := svc.Store.UpsertCheckpoint(StepCheckpoint{RunID: run.ID, NodeID: "step_wait", Status: StepWaitingApproval, StartedAt: 102}); err != nil {
+		t.Fatalf("UpsertCheckpoint waiting: %v", err)
+	}
+
+	cancelled, err := svc.CancelRun(run.ID)
+	if err != nil {
+		t.Fatalf("CancelRun: %v", err)
+	}
+	if cancelled.Status != RunCancelled || cancelled.LeaseOwner != "" || cancelled.LeaseExpires != 0 {
+		t.Fatalf("unexpected cancelled run: %+v", cancelled)
+	}
+
+	det, err := svc.GetRunDetail(run.ID)
+	if err != nil {
+		t.Fatalf("GetRunDetail: %v", err)
+	}
+	if det.Run.Status != RunCancelled || det.Run.LeaseOwner != "" {
+		t.Fatalf("expected cancelled with cleared lease in DB, got %+v", det.Run)
+	}
+	for _, cp := range det.Checkpoints {
+		if cp.Status != StepFailed {
+			t.Fatalf("expected checkpoint %s finalized as failed, got %s", cp.NodeID, cp.Status)
+		}
+	}
+
+	// A worker can pass its preflight check just before the cancellation commits.
+	for _, cp := range []StepCheckpoint{
+		{RunID: run.ID, NodeID: "step_run", Status: StepRunning},
+		{RunID: run.ID, NodeID: "step_wait", Status: StepWaitingApproval},
+		{RunID: run.ID, NodeID: "step_new", Status: StepRunning},
+		{RunID: run.ID, NodeID: "step_run", Status: StepCompleted},
+	} {
+		if err := svc.Store.UpsertCheckpoint(cp); !errors.Is(err, context.Canceled) {
+			t.Fatalf("late checkpoint %s: expected cancellation, got %v", cp.NodeID, err)
+		}
+	}
+	if cps, err := svc.Store.ListCheckpoints(run.ID); err != nil || len(cps) != 2 || cps[0].Status != StepFailed || cps[1].Status != StepFailed {
+		t.Fatalf("late writes changed cancelled checkpoints: %+v, %v", cps, err)
+	}
+
+	// Old lease holder cannot renew or revert status back to running.
+	if err := svc.Store.RenewRunLease(run.ID, "lease-owner-1", 30_000); !errors.Is(err, ErrLeaseLost) {
+		t.Fatalf("expected ErrLeaseLost on RenewRunLease, got %v", err)
+	}
+	stale := det.Run
+	stale.Status = RunRunning
+	stale.LeaseOwner = "lease-owner-1"
+	if err := svc.Store.UpdateRun(stale); err != nil {
+		t.Fatalf("UpdateRun stale: %v", err)
+	}
+	after, err := svc.GetRunDetail(run.ID)
+	if err != nil || after.Run.Status != RunCancelled {
+		t.Fatalf("expected cancelled preserved after stale UpdateRun, got status=%s err=%v", after.Run.Status, err)
 	}
 }

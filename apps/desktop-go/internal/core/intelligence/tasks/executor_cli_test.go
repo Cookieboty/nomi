@@ -941,3 +941,129 @@ func TestCliExecutorAllowsAntigravityPrepare(t *testing.T) {
 		t.Fatalf("Prepare preset antigravity = (%+v, %+v), want cli=antigravity", prep, err)
 	}
 }
+
+type starterFakeCli struct {
+	*fakeCli
+	onStartTab func(tabID string)
+	cancels    int
+}
+
+func (s *starterFakeCli) StartTab(tabID, prompt string) (func() (CliSendResult, error), error) {
+	s.mu.Lock()
+	s.sends = append(s.sends, prompt)
+	s.sendTabs = append(s.sendTabs, tabID)
+	cb := s.onStartTab
+	s.mu.Unlock()
+	if cb != nil {
+		cb(tabID)
+	}
+	return func() (CliSendResult, error) {
+		r := <-s.done
+		return CliSendResult{Text: r.text}, r.err
+	}, nil
+}
+
+func (s *starterFakeCli) CancelTab(id string) {
+	s.mu.Lock()
+	s.cancels++
+	s.mu.Unlock()
+	s.fakeCli.CancelTab(id)
+}
+
+func TestCliExecutorCancelBetweenStartTabAndWait(t *testing.T) {
+	base := newFakeCli(map[string]bool{"claude": true})
+	f := &starterFakeCli{fakeCli: base}
+	exec := NewCliExecutor(CliDeps{
+		Harness: f,
+		PrepareIsolation: func(cwd, key, _ string) (CliIsolation, error) {
+			return CliIsolation{Kind: "shared-cwd", Cwd: cwd, SourceCwd: cwd}, nil
+		},
+		GitChanged:  func(string) []string { return nil },
+		BuildPrompt: func(goal, _, _, _ string) string { return goal },
+		ParseReport: func(string) *CliReport { return nil },
+		DirOk:       func(d string) bool { return d == "/repo" },
+	}).(*cliExecutor)
+	var ids int
+	var idMu sync.Mutex
+	rt := NewRuntime(RuntimeDeps{
+		Store: newMemStoreSafe(), Executors: map[string]Executor{"cli": exec},
+		Now: func() int64 { return 1_800_000_000_000 }, SetTimer: func(func(), int64) func() { return func() {} },
+		NewID: func(p string) string { idMu.Lock(); defer idMu.Unlock(); ids++; return fmt.Sprintf("%s_%d", p, ids) },
+		Log:   &nopLog{},
+	})
+	rt.Start()
+	id := cliTask(rt, 2)
+	f.mu.Lock()
+	f.onStartTab = func(tabID string) {
+		// Simulate Cancel arriving while StartTab is in flight before executor waits.
+		exec.mu.Lock()
+		if run := exec.runs[id]; run != nil {
+			run.stopped = true
+		}
+		exec.mu.Unlock()
+	}
+	f.mu.Unlock()
+	rt.Command(id, Command{Type: "runNow"})
+	waitFor(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.cancels == 1
+	})
+	rt.Command(id, Command{Type: "cancel"})
+	waitFor(t, func() bool { return rt.Get(id).Task.Status == StatusCancelled })
+}
+
+type cancelOnSetSnapshotReporter struct {
+	Reporter
+	onSnap func()
+}
+
+func (r *cancelOnSetSnapshotReporter) setSnapshot(s ExecutionSnapshot) {
+	if r.onSnap != nil {
+		r.onSnap()
+	}
+}
+
+func TestCliExecutorCancelDuringSetSnapshotSkipsSend(t *testing.T) {
+	f := newFakeCli(map[string]bool{"claude": true})
+	exec := NewCliExecutor(CliDeps{
+		Harness: f,
+		PrepareIsolation: func(cwd, key, _ string) (CliIsolation, error) {
+			return CliIsolation{Kind: "shared-cwd", Cwd: cwd, SourceCwd: cwd}, nil
+		},
+		GitChanged:  func(string) []string { return nil },
+		BuildPrompt: func(goal, _, _, _ string) string { return goal },
+		ParseReport: func(string) *CliReport { return nil },
+		DirOk:       func(d string) bool { return d == "/repo" },
+	}).(*cliExecutor)
+	task := Task{
+		ID:       "t_snap_cancel",
+		Goal:     "g",
+		Trigger:  Trigger{Kind: "manual"},
+		Executor: ExecutorSpec{Kind: "cli", Cli: sp("claude"), Cwd: sp("/repo"), Isolation: sp("shared")},
+		Grant:    Grant{Level: 2, Paths: []string{"/repo"}},
+	}
+	att := Attempt{ID: "a_1", Gen: 1, Cause: AttemptCause{Kind: "manual"}, StartedAt: 1_800_000_000_000}
+	snapCalled := make(chan struct{})
+	rep := &cancelOnSetSnapshotReporter{
+		Reporter: &spyReporter{},
+		onSnap: func() {
+			exec.Stop(task.ID, att.Gen, "cancel")
+			close(snapCalled)
+		},
+	}
+	exec.Start(AttemptContext{Task: task, Attempt: att, Report: rep})
+	select {
+	case <-snapCalled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("setSnapshot was not called")
+	}
+	waitFor(t, func() bool {
+		exec.mu.Lock()
+		defer exec.mu.Unlock()
+		return exec.runs[task.ID] == nil && exec.preparing[task.ID] == nil
+	})
+	if got := f.sendCount(); got != 0 {
+		t.Fatalf("expected SendTab to be skipped when stopped during setSnapshot, got sendCount=%d", got)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -247,6 +248,15 @@ func (a *bootstrapApp) aiGateway() mediahandlers.GatewayLike {
 	return a.gatewaySvc
 }
 
+func configureDesktopMemoryBudget() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(50)
+	}
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(512 << 20)
+	}
+}
+
 // Run 完成应用内核、契约服务与各域编排器装配，并启动桌面事件循环。
 func Run(opts Options) error {
 	if opts.NewShell == nil {
@@ -270,6 +280,7 @@ func Run(opts Options) error {
 	if runSwarmBridge() {
 		return nil
 	}
+	configureDesktopMemoryBudget()
 	useMemoryKeyringForTests()
 	if exe, err := os.Executable(); err == nil {
 		parse.EnableWorker(exe)

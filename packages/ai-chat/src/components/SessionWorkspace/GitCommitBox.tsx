@@ -21,6 +21,7 @@ import {
 } from '../../services/harnessClient';
 import { isImeComposing } from '../../utils/keyboard';
 import { confirmDialog } from '../ConfirmDialog';
+import { invalidateWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 
 import pane from './WorkspacePane.module.css';
 
@@ -115,7 +116,10 @@ export function useGitOps(cwd: string | null | undefined, refresh: () => void) {
       if (!r.ok && cwdRef.current === cwd)
         setNotice({ tone: 'error', text: gitErrorText(r.code), output: r.output });
       // 生成提交信息只读
-      if (kind !== 'suggest') refresh();
+      if (kind !== 'suggest') {
+        invalidateWorkspaceChanges(cwd);
+        refresh();
+      }
       return r;
     },
     [cwd, refresh],

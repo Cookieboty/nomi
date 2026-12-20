@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -168,16 +169,27 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 		if bin == "" {
 			throw(i18n.T("electron.common.codex-not-found-set-nomi-use-mock-cli"))
 		}
+		if len(prefix) == 0 {
+			bin = cli.UnwrapWindowsCodexBin(bin, runtime.GOARCH)
+		}
 		useNode := IsScript(bin)
 		tabCwd := str(tabSnap, "cwd")
 		o.checkCwd(tabCwd)
-		argv := append(append([]string{"app-server"}, launch.args...), o.codexComputerArgs(tabSnap)...)
+		mcpArgs, mcpEnv := o.codexComputerArgsAndEnv(tabSnap)
+		argv := append(append([]string{"app-server"}, launch.args...), mcpArgs...)
 		cmd, args := bin, append(prefix, argv...)
 		if useNode {
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
 		sandboxed := o.SandboxActive()
-		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, spawnLaunch, nil))))
+		childEnv := o.childEnv(useNode, spawnLaunch, nil)
+		if mcpEnv != nil {
+			childEnv = childEnv.Clone()
+			for _, k := range mcpEnv.Keys() {
+				childEnv.Set(k, mcpEnv.Get(k))
+			}
+		}
+		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, childEnv)))
 		o.watchTabRelease(tabSnap, child)
 		child.OnStderr(func(c string) { o.d.Logger.Warn("harness codex stderr", clisdk.Slice0(c, 500)) })
 		driver := drivers.NewAppServerDriver(drivers.AppServerDriverOptions{
@@ -675,8 +687,8 @@ func (o *Orchestrator) interruptCodexTurn(id string, live *codexLiveSession, tur
 	ip := live.driver.Interrupt()
 	go func() {
 		_, e := ip.Wait()
-		grace.Stop()
 		if e != nil {
+			grace.Stop()
 			fallback()
 		}
 	}()

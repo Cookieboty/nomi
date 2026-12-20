@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -57,6 +58,13 @@ func shouldExitOrphaned(tokenFile string, watch *bridgeWatchOptions) bool {
 func Bridge(tokenFile string, in io.Reader, out io.Writer, errOut io.Writer) int {
 	var watch *bridgeWatchOptions
 	if in == os.Stdin {
+		if os.Getenv("GOGC") == "" {
+			debug.SetGCPercent(15)
+		}
+		if os.Getenv("GOMEMLIMIT") == "" {
+			debug.SetMemoryLimit(16 << 20)
+		}
+		debug.FreeOSMemory()
 		watch = &bridgeWatchOptions{
 			interval: 2 * time.Second,
 			origPPID: os.Getppid(),

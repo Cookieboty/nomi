@@ -25,6 +25,10 @@ const mockApi = vi.hoisted(() => ({
     listInbox: vi.fn(async () => []),
     listDlq: vi.fn(async () => []),
     listRuns: vi.fn(async () => []),
+    listActiveRuns: vi.fn(async () => []),
+    cancelRun: vi.fn(async () => ({})),
+    listManualScopes: vi.fn(async () => []),
+    revokeManualScope: vi.fn(async () => true),
     listLedger: vi.fn(async () => []),
     setEnabled: vi.fn(async () => ({})),
     validateDag: vi.fn(async () => ({ valid: true, issues: [] })),
@@ -939,6 +943,29 @@ describe('BotsPage Console & Panels', () => {
     await waitFor(() => {
       expect(ctrl.instantiateTemplate).toHaveBeenCalledWith('intel-blackboard-team');
     });
+  });
+
+  it('only cancels the selected workflow and hides stale runs from the previous Bot', async () => {
+    const ctrl = createMockController();
+    const run = ctrl.runs[0]!;
+    ctrl.runs = [
+      { ...run, id: 'old', botId: 'other', workflowName: 'Previous Bot', status: 'running' },
+      { ...run, id: 'first', workflowName: 'Build', status: 'running' },
+      { ...run, id: 'second', workflowName: 'Report', status: 'queued' },
+    ];
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'runs', nonce: 1 }}
+      />,
+    );
+    expect(screen.queryByText('Previous Bot')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '中止运行' })).toHaveLength(2);
+    const row = screen.getByText('Report').closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '中止运行' }));
+    await waitFor(() => expect(ctrl.cancelRun).toHaveBeenCalledWith('second'));
+    expect(ctrl.cancelRun).toHaveBeenCalledTimes(1);
   });
 
   it('clears X-Ray run detail when switching bots so runs never leak across bots', async () => {
@@ -2089,8 +2116,8 @@ describe('BotsPage Console & Panels', () => {
     expect(screen.getByText('常规测试')).toBeTruthy();
     expect(screen.queryByTestId('sidebar-bot-item-bot-disabled')).toBeNull();
     expect(screen.queryByText('已停用 Bot')).toBeNull();
-    // Single-line compact row: preview text is omitted
-    expect(screen.queryByText('Sent 1 spreadsheet')).toBeNull();
+    // Dual-line session row: latest preview text is shown below the bot name
+    expect(screen.getByText('Sent 1 spreadsheet')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('sidebar-bot-item-bot-2'));
     expect(onOpenBotChat).toHaveBeenCalledWith('bot-2');
@@ -2753,12 +2780,164 @@ describe('BotsPage Console & Panels', () => {
     expect(screen.queryByTestId('sidebar-bot-running-b-run')).toBeNull();
   });
 
+  it('renders dual-line subtitle priority, header count, collapsed badges, and hover quick actions', () => {
+    const onOpenChat = vi.fn();
+    const onOpenWorkflow = vi.fn();
+    const onStopRun = vi.fn();
+    const items = [
+      {
+        id: 'b-run',
+        name: 'Release Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: true,
+        activeRunId: 'run-42',
+        preview: 'Old preview',
+        description: 'Handles releases',
+      },
+      {
+        id: 'b-wait',
+        name: 'Review Bot',
+        enabled: true,
+        pendingCount: 2,
+        running: false,
+        preview: 'Waiting review preview',
+        description: 'Code reviewer',
+      },
+      {
+        id: 'b-prev',
+        name: 'Notes Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+        preview: 'Latest meeting summary',
+        description: 'Meeting notes helper',
+      },
+      {
+        id: 'b-desc',
+        name: 'Digest Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+        description: 'Daily digest helper',
+      },
+      {
+        id: 'b-empty',
+        name: 'Fresh Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+      },
+      {
+        id: 'b-off',
+        name: 'Disabled Bot',
+        enabled: false,
+        pendingCount: 5,
+        running: true,
+      },
+    ];
+    const { rerender } = render(
+      <SidebarBots
+        items={items}
+        activeId="b-prev"
+        onOpenChat={onOpenChat}
+        onOpenWorkflow={onOpenWorkflow}
+        onStopRun={onStopRun}
+        onCreate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sidebar-bots-count').textContent).toBe('5');
+    expect(screen.queryByTestId('sidebar-bots-collapsed-pending')).toBeNull();
+    expect(screen.queryByTestId('sidebar-bots-collapsed-running')).toBeNull();
+
+    // Subtitle priority: running > awaiting approval > preview > description > fallback
+    expect(screen.getByTestId('sidebar-bot-item-b-run').textContent).toContain('正在执行流程...');
+    expect(screen.getByTestId('sidebar-bot-item-b-wait').textContent).toContain('待审批');
+    expect(screen.getByTestId('sidebar-bot-item-b-prev').textContent).toContain(
+      'Latest meeting summary',
+    );
+    expect(screen.getByTestId('sidebar-bot-item-b-desc').textContent).toContain(
+      'Daily digest helper',
+    );
+    expect(screen.getByTestId('sidebar-bot-item-b-empty').textContent).toContain('点击开始对话...');
+
+    // Avatar inside sidebar row does not render a conflicting corner badge or bounce animation
+    const runRow = screen.getByTestId('sidebar-bot-item-b-run');
+    expect(runRow.querySelector('[class*="badgeRunning"]')).toBeNull();
+    expect(runRow.querySelector('[class*="badgePending"]')).toBeNull();
+    expect(runRow.querySelector('[class*="runningAnim"]')).toBeNull();
+
+    // Hover quick actions: sibling buttons, no native title on icon buttons, do not trigger onOpenChat
+    const stopBtn = screen.getByTestId('sidebar-bot-stop-b-run');
+    const workflowBtn = screen.getByTestId('sidebar-bot-workflow-b-run');
+    expect(stopBtn.getAttribute('title')).toBeNull();
+    expect(workflowBtn.getAttribute('title')).toBeNull();
+    expect(screen.queryByTestId('sidebar-bot-stop-b-wait')).toBeNull();
+    expect(runRow.contains(stopBtn)).toBe(false);
+    expect(runRow.contains(workflowBtn)).toBe(false);
+
+    fireEvent.click(stopBtn);
+    expect(onStopRun).toHaveBeenCalledWith('b-run', 'run-42');
+    expect(onOpenChat).not.toHaveBeenCalled();
+
+    fireEvent.click(workflowBtn);
+    expect(onOpenWorkflow).toHaveBeenCalledWith('b-run');
+    expect(onOpenChat).not.toHaveBeenCalled();
+
+    // Collapsed header shows total pending count (disabled bot's pending is excluded)
+    fireEvent.click(screen.getByTestId('sidebar-bots-toggle'));
+    expect(screen.queryByTestId('sidebar-bots-list')).toBeNull();
+    expect(screen.getByTestId('sidebar-bots-collapsed-pending').textContent).toBe('2');
+    expect(screen.queryByTestId('sidebar-bots-collapsed-running')).toBeNull();
+
+    // When no pending approvals remain, collapsed header shows running dot instead
+    rerender(
+      <SidebarBots
+        items={[
+          { id: 'b-run', name: 'Release Bot', enabled: true, pendingCount: 0, running: true },
+        ]}
+        onCreate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('sidebar-bots-collapsed-pending')).toBeNull();
+    expect(screen.getByTestId('sidebar-bots-collapsed-running').getAttribute('role')).toBe(
+      'status',
+    );
+  });
+
+  it('revokes an extra folder for the selected workflow only', async () => {
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.bots.listManualScopes.mockResolvedValueOnce([
+      { workflowId: 'primary', path: '/shared' },
+      { workflowId: 'report', path: '/shared' },
+    ]);
+    const ctrl = createMockController();
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    const revoke = await screen.findByRole('button', { name: /撤销.*主流程.*shared/ });
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.getAllByText('/shared')).toHaveLength(1));
+    expect(mockApi.bots.revokeManualScope).toHaveBeenCalledWith({
+      botId: 'bot-1',
+      workflowId: 'primary',
+      path: '/shared',
+    });
+    expect(ctrl.updateBot).not.toHaveBeenCalled();
+  });
+
   it('updates useBotsHost sidebarBots running flag live on bots.runUpdated', async () => {
     const listeners = new Map<string, (event: unknown) => void>();
     const prevTransport = mockApi.hasTransport.getMockImplementation();
     const prevOn = mockApi.on.getMockImplementation();
     const prevList = mockApi.bots.list.getMockImplementation();
-    const prevRuns = mockApi.bots.listRuns.getMockImplementation();
+    const prevRuns = mockApi.bots.listActiveRuns.getMockImplementation();
     mockApi.hasTransport.mockReturnValue(true);
     mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
       listeners.set(name, fn);
@@ -2776,11 +2955,19 @@ describe('BotsPage Console & Panels', () => {
         budget: {},
       },
     ]);
-    mockApi.bots.listRuns.mockResolvedValue([]);
+    let snapshot!: (rows: unknown[]) => void;
+    mockApi.bots.listActiveRuns.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          snapshot = resolve;
+        }),
+    );
     try {
       const HostProbe: React.FC = () => {
         const host = useBotsHost(false);
-        return <SidebarBots items={host.sidebarBots} onCreate={vi.fn()} />;
+        return (
+          <SidebarBots items={host.sidebarBots} onStopRun={host.cancelBotRun} onCreate={vi.fn()} />
+        );
       };
       render(<HostProbe />);
       await screen.findByTestId('sidebar-bot-item-b-live');
@@ -2794,6 +2981,16 @@ describe('BotsPage Console & Panels', () => {
         });
       });
       expect(screen.getByTestId('sidebar-bot-running-b-live')).toBeTruthy();
+      await act(async () => snapshot([{ id: 'q', botId: 'b-live', status: 'queued' }]));
+      const choose = screen.getByTestId('sidebar-bot-stop-b-live');
+      expect(choose.getAttribute('aria-label')).toBe('选择要中止的运行');
+      fireEvent.click(choose);
+      expect(mockApi.bots.cancelRun).not.toHaveBeenCalled();
+      act(() =>
+        listeners.get('bots.runUpdated')?.({ id: 'q', botId: 'b-live', status: 'cancelled' }),
+      );
+      fireEvent.click(screen.getByTestId('sidebar-bot-stop-b-live'));
+      expect(mockApi.bots.cancelRun).toHaveBeenCalledWith({ id: 'r-live-1', onlyActive: true });
 
       act(() => {
         listeners.get('bots.runUpdated')?.({
@@ -2810,8 +3007,8 @@ describe('BotsPage Console & Panels', () => {
       else mockApi.on.mockImplementation(() => () => {});
       if (prevList) mockApi.bots.list.mockImplementation(prevList);
       else mockApi.bots.list.mockResolvedValue([]);
-      if (prevRuns) mockApi.bots.listRuns.mockImplementation(prevRuns);
-      else mockApi.bots.listRuns.mockResolvedValue([]);
+      if (prevRuns) mockApi.bots.listActiveRuns.mockImplementation(prevRuns);
+      else mockApi.bots.listActiveRuns.mockResolvedValue([]);
     }
   });
 

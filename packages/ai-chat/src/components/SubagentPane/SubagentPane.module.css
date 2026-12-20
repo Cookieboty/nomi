@@ -9,6 +9,10 @@
   border-left: 1px solid var(--cd-color-border);
 }
 
+.pane[hidden] {
+  display: none;
+}
+
 .pane[data-file-path-drop-active='true']::after {
   content: '';
   position: absolute;

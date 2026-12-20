@@ -3,20 +3,247 @@
   padding-top: var(--cd-space-1-5);
   border-top: 1px solid var(--cd-color-pane-divider);
 }
+.secCount {
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--cd-color-text-subtle);
+  opacity: 0.72;
+}
+.secPendingBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--cd-space-1);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent);
+  color: var(--cd-color-text-on-accent);
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.secRunningDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-accent);
+  box-shadow: 0 0 0 2px var(--cd-color-accent-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .secRunningDot {
+    animation: botRunningPulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes botRunningPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
 .botsGroup {
   display: flex;
   flex-direction: column;
+  gap: var(--cd-space-1);
 }
-.botRow,
-.emptyAction {
+.botItem {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--cd-radius-md);
+  background: transparent;
+  transition:
+    background var(--cd-duration-fast) var(--cd-ease),
+    box-shadow var(--cd-duration-fast) var(--cd-ease);
+}
+.botItem:hover,
+.botItem:focus-within {
+  background: var(--cd-color-nav-bg);
+}
+.botItem[data-active] {
+  background: var(--sb-selected-bg, var(--cd-color-nav-bg));
+  box-shadow:
+    var(--cd-facet-highlight),
+    inset 0 0 0 1px var(--cd-facet-border);
+}
+.botRow {
   width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--cd-space-1-5) var(--cd-space-2);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.botItem:hover .botRow,
+.botItem[data-active] .botRow {
+  color: var(--cd-color-text);
+}
+.botRow:focus-visible,
+.emptyAction:focus-visible,
+.rowActionBtn:focus-visible {
+  outline: 2px solid var(--cd-color-accent-strong);
+  outline-offset: -2px;
+}
+.avatarWrap {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--cd-radius-md);
+  background: color-mix(in srgb, var(--cd-color-surface-raised) 68%, transparent);
+  box-shadow: inset 0 0 0 1px var(--cd-color-border-subtle);
+  overflow: hidden;
+}
+.botItem[data-active] .avatarWrap {
+  box-shadow: inset 0 0 0 1px var(--cd-facet-border);
+}
+.botItem[data-running] .avatarWrap {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cd-color-accent) 45%, transparent);
+}
+.botContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.botTop {
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-1-5);
+  min-width: 0;
+}
+.botRowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-sm);
+  font-weight: var(--cd-font-weight-regular);
+  line-height: 1.3;
+  color: var(--cd-color-text);
+}
+.botItem[data-active] .botRowName {
+  font-weight: var(--cd-font-weight-medium);
+}
+.botRowSub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cd-font-size-xs);
+  line-height: 1.35;
+  color: var(--cd-color-text-subtle);
+}
+.botRowSub[data-tone='running'] {
+  color: var(--cd-color-accent-strong);
+}
+.botRowSub[data-tone='pending'] {
+  color: var(--cd-color-warning);
+}
+.botStatus {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cd-space-1);
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+}
+.botItem[data-has-actions]:hover .botStatus,
+.botItem[data-has-actions]:focus-within .botStatus {
+  opacity: 0;
+  visibility: hidden;
+}
+.rowActions {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--cd-space-0-5);
+  padding-left: var(--cd-space-4);
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--cd-color-nav-bg) 14px,
+    var(--cd-color-nav-bg) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--cd-duration-fast) var(--cd-ease);
+}
+.botItem[data-active] .rowActions {
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--sb-selected-bg, var(--cd-color-nav-bg)) 14px,
+    var(--sb-selected-bg, var(--cd-color-nav-bg)) 100%
+  );
+}
+.botItem:hover .rowActions,
+.botItem:focus-within .rowActions {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .rowActions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .botItem[data-has-actions] .botStatus {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.rowActionBtn {
+  width: var(--cd-control-h-xs);
+  height: var(--cd-control-h-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--cd-radius-sm);
+  background: transparent;
+  color: var(--cd-color-text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+.rowActionBtn:hover,
+.rowActionBtn:focus-visible {
+  background: var(--cd-color-hover);
+  color: var(--cd-color-text);
+}
+.rowActionDanger:hover,
+.rowActionDanger:focus-visible {
+  background: var(--cd-color-danger-soft);
+  color: var(--cd-color-danger-text);
+}
+.emptyAction {
+  width: auto;
   min-width: 0;
   height: var(--cd-control-h-ms);
   display: flex;
   align-items: center;
   gap: var(--cd-space-2);
-  padding: 0 var(--cd-space-2);
-  border: 0;
+  margin-inline: var(--cd-space-1);
+  padding-inline: var(--cd-space-1-5);
+  border: 1px dashed var(--cd-color-border-subtle);
   border-radius: var(--cd-radius-md);
   background: transparent;
   color: var(--cd-color-text-muted);
@@ -25,39 +252,9 @@
   text-align: left;
   cursor: pointer;
 }
-.botRow:hover,
 .emptyAction:hover {
   background: var(--cd-color-hover);
   color: var(--cd-color-text);
-}
-.botRow:focus-visible,
-.emptyAction:focus-visible {
-  outline: 2px solid var(--cd-color-accent-strong);
-  outline-offset: -2px;
-}
-.botRow[aria-current] {
-  background: var(--cd-color-nav-bg);
-  color: var(--cd-color-text);
-  font-weight: var(--cd-font-weight-medium);
-}
-.botRowName {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.emptyAction {
-  width: auto;
-  margin-inline: var(--cd-space-1);
-  padding-inline: var(--cd-space-1-5);
-  border: 1px dashed var(--cd-color-border-subtle);
-}
-.botRow[data-running='true']:not([aria-current]) {
-  background: color-mix(in srgb, var(--cd-color-accent-soft) 55%, transparent);
-  color: var(--cd-color-text);
-}
-.botRow[data-running='true']:not([aria-current]):hover {
-  background: var(--cd-color-hover);
 }
 .liveBadge {
   flex: none;
@@ -83,6 +280,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .botItem,
+  .botStatus,
+  .rowActions {
+    transition: none;
+  }
   .liveSpinner {
     animation: none;
   }

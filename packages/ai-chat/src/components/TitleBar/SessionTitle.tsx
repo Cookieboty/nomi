@@ -50,6 +50,7 @@ import {
   SessionDetailsToggle,
   useSessionDetails,
 } from '../SessionDetails';
+import { useWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 import { FilesRailToggle } from '../SessionWorkspace';
 
 import { TitlebarContent } from './panels';
@@ -335,11 +336,15 @@ export const SessionTools: React.FC<{
   /** 当前会话的消息（变更统计、用到的 Agents） */
   messages: readonly ConvMessage[];
   rail: { open: boolean; onToggle: () => void } | null;
+  /** 工作区目录（优先用于查询 git 未提交改动数） */
+  cwd?: string | null;
+  /** 当前标签是否运行中（运行结束时触发重读 git 状态） */
+  busy?: boolean;
   /** 工作区全屏铺满时直接隐藏会话详情按钮 */
   hideDetails?: boolean;
   /** 分屏顶栏每个格已常驻各自的工作区开关，隐藏全局重复开关 */
   hideRailToggle?: boolean;
-}> = ({ messages, rail, hideDetails = false, hideRailToggle = false }) => {
+}> = ({ messages, rail, cwd, busy, hideDetails = false, hideRailToggle = false }) => {
   const s = useCurrentSession();
   const pane = useSubagentPane();
   const details = useSessionDetails();
@@ -353,7 +358,14 @@ export const SessionTools: React.FC<{
     tabId: s?.tabId,
     running: s?.running,
   });
-  const count = useMemo(() => aggregateSessionChanges(messages).length, [messages]);
+  const effectiveCwd = cwd ?? (s?.cwd || null);
+  const effectiveBusy = busy ?? !!s?.running;
+  const sessionChangesCount = useMemo(() => aggregateSessionChanges(messages).length, [messages]);
+  const gitChanges = useWorkspaceChanges(
+    rail && !hideRailToggle ? effectiveCwd : null,
+    `${messages.length}:${sessionChangesCount}:${effectiveBusy ? 1 : 0}`,
+  );
+  const count = gitChanges ? gitChanges.files : sessionChangesCount;
   return (
     <>
       <TitlebarContent name="session">

@@ -24,6 +24,8 @@ vi.mock('../src/services/api', () => ({
     projectChanged: vi.fn(() => () => {}),
     bots: {
       list: vi.fn().mockResolvedValue([]),
+      listManualScopes: vi.fn().mockResolvedValue([]),
+      revokeManualScope: vi.fn().mockResolvedValue(true),
     },
   },
 }));

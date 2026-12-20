@@ -143,6 +143,8 @@ interface SidebarProps {
     onOpenFleet: () => void;
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
+    onOpenBotWorkflow?: (botId: string) => void;
+    onStopBotRun?: (botId: string, runId?: string) => void;
     onCreateBot?: () => void;
   };
   /** 底栏左侧自定义入口（个人中心） */
@@ -960,6 +962,8 @@ const SidebarImpl: React.FC<SidebarProps> = ({
                       items={quickNav.botsList ?? []}
                       activeId={quickNav.openPage === 'bots' ? quickNav.activeBotId : undefined}
                       onOpenChat={quickNav.onOpenBotChat}
+                      onOpenWorkflow={quickNav.onOpenBotWorkflow}
+                      onStopRun={quickNav.onStopBotRun}
                       onCreate={quickNav.onCreateBot}
                     />
                   )

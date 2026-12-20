@@ -159,6 +159,13 @@ describe('delegateView', () => {
     expect(v.phase).toBe('cancelled');
     expect(v.backend).toBe('codex');
     expect(v.goal).toBe('修复登录 bug');
+    const timeoutView = delegateView(
+      call({ status: 'done', output: done({ status: 'cancelled', cancelledBy: 'timeout' }) }),
+      null,
+      undefined,
+    );
+    expect(timeoutView.phase).toBe('cancelled');
+    expect(timeoutView.result?.cancelledBy).toBe('timeout');
     expect(
       delegateView(
         call({
@@ -769,5 +776,17 @@ describe('delegate error -> manual continue synchronization', () => {
       durationMs: 1200,
     });
     await waitFor(() => expect(r.queryByTestId('delegate-stop-all')).toBeNull());
+  });
+
+  it('renders timeout cancellation copy when cancelledBy is timeout', () => {
+    const r = render(
+      <DelegateCard
+        call={call({
+          status: 'done',
+          output: done({ status: 'cancelled', cancelledBy: 'timeout' }),
+        })}
+      />,
+    );
+    expect(r.getByText('父步骤超时已中止，子任务随之停下。')).toBeTruthy();
   });
 });

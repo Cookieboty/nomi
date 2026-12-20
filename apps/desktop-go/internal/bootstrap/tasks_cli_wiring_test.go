@@ -23,7 +23,7 @@ func (taskRuntimeTestLog) Warn(string, ...any) {}
 
 type taskHarnessTestPorts struct{}
 
-func (taskHarnessTestPorts) PickDirectory(string, bool, string) *string   { return nil }
+func (taskHarnessTestPorts) PickDirectory(string, bool, string) *string    { return nil }
 func (taskHarnessTestPorts) PickDirectories(string, bool, string) []string { return nil }
 func (taskHarnessTestPorts) AnyFocused() bool                              { return false }
 
@@ -146,6 +146,9 @@ func waitTaskStatus(t *testing.T, rt *tasks.Runtime, id, want string) {
 		rec := rt.Get(id)
 		if rec != nil && rec.Task.Status == want {
 			return
+		}
+		if rec != nil && rec.Task.Status == "failed" && rec.Task.LastError != nil {
+			t.Fatalf("want %s, got failed (%s): %s", want, rec.Task.LastError.Code, rec.Task.LastError.Message)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("want %s, got %+v", want, rec)

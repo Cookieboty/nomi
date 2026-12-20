@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1155,4 +1156,166 @@ func (p *draftReplyAuditProvider) Chat(ctx context.Context, _ *blm.ChatRequest) 
 		}
 	}
 	return &blm.ChatResponse{Content: "Release readiness audit: PASS"}, nil
+}
+
+type timeoutWorktreeProvider struct {
+	defs      []tools.Definition
+	repoAPath string
+}
+
+func (p *timeoutWorktreeProvider) Get(string) blm.LLMProvider                      { return p }
+func (p *timeoutWorktreeProvider) List() []blm.LLMProvider                         { return []blm.LLMProvider{p} }
+func (p *timeoutWorktreeProvider) Resolve(string) (blm.LLMProvider, *string, bool) { return p, nil, true }
+func (p *timeoutWorktreeProvider) ProviderID() string                              { return "timeout-wt-test" }
+func (p *timeoutWorktreeProvider) Abort(string)                                    {}
+func (p *timeoutWorktreeProvider) Stream(context.Context, *blm.ChatRequest, func(blm.ChatChunk)) error {
+	return fmt.Errorf("unexpected stream")
+}
+func (p *timeoutWorktreeProvider) WithTools(defs []tools.Definition) blm.ToolRunner {
+	p.defs = defs
+	return p
+}
+func (p *timeoutWorktreeProvider) Chat(ctx context.Context, _ *blm.ChatRequest) (*blm.ChatResponse, error) {
+	for _, d := range p.defs {
+		if d.Name == "fs_edit" && d.Execute != nil {
+			res, err := d.Execute(ctx, u.NewObj(
+				"path", filepath.Join(p.repoAPath, "a.txt"),
+				"edits", []any{u.NewObj("oldText", "orig A\n", "newText", "partial work before timeout\n")},
+			), tools.ExecContext{})
+			if err != nil {
+				return nil, err
+			}
+			if ro, ok := res.(*u.Obj); ok && ro.Get("ok") != true {
+				return nil, fmt.Errorf("fs_edit failed: %s", u.Stringify(ro))
+			}
+			break
+		}
+	}
+	return nil, context.DeadlineExceeded
+}
+
+func TestRunBotWorkPreservesIsolatedWorktreeOnTimeout(t *testing.T) {
+	tmp := t.TempDir()
+	repo := filepath.Join(tmp, "repoA")
+	initTestGitRepo(t, repo, map[string]string{"a.txt": "orig A\n"})
+	// Dirty the main tree so botWork isolates edits into a worktree.
+	if err := os.WriteFile(filepath.Join(repo, "dirty.txt"), []byte("uncommitted\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := bots.NewStore(filepath.Join(tmp, "bots.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	prov := &timeoutWorktreeProvider{repoAPath: repo}
+	bot := bots.BotSpec{
+		ID:      "bot-timeout-wt",
+		Name:    "Release Bot",
+		Enabled: true,
+		Source:  "user",
+		Capabilities: bots.CapabilityGrant{
+			ProjectID:    "projA",
+			AllowedTools: []string{"fs_edit"},
+		},
+		Playbook: bots.PlaybookDAG{
+			SchemaVersion: bots.SchemaVersion,
+			Nodes: []bots.DAGNode{
+				{ID: "n_trigger", Type: bots.NodeTrigger, Config: map[string]any{"kind": "manual"}},
+				{ID: "n_reply", Type: bots.NodeLLM, Config: map[string]any{"prompt": "edit and timeout"}},
+			},
+			Edges: []bots.DAGEdge{{ID: "e1", Source: "n_trigger", Target: "n_reply"}},
+		},
+	}
+	bot, err = store.UpsertBot(bot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := store.CreateRun(bots.BotRun{
+		ID:          "run-timeout-wt",
+		BotID:       bot.ID,
+		TriggerKind: "manual",
+		Status:      bots.RunRunning,
+		LeaseOwner:  "lease-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = store.UpsertCheckpoint(bots.StepCheckpoint{
+		RunID:   run.ID,
+		NodeID:  "n_reply",
+		Attempt: 1,
+		Status:  bots.StepRunning,
+	})
+
+	// Build minimal fs_edit tool bound to EnsureWriteScope worktree.
+	fsEdit := tools.Definition{
+		Name: "fs_edit",
+		Execute: func(ctx context.Context, in any, ec tools.ExecContext) (any, error) {
+			p, _ := desktop.ProvenanceFrom(ctx)
+			wt, werr := p.EnsureWriteScope(ctx, "fs_edit", "projA", filepath.Join(repo, "a.txt"))
+			if werr != nil {
+				return nil, werr
+			}
+			target := filepath.Join(wt, "a.txt")
+			if err := os.WriteFile(target, []byte("partial work before timeout\n"), 0o644); err != nil {
+				return nil, err
+			}
+			return u.NewObj("ok", true), nil
+		},
+	}
+	reg := tools.NewInMemory()
+	reg.Register(fsEdit)
+	chat := facade.NewChat(facade.Deps{
+		LLM:   func() facade.Registry { return prov },
+		Tools: func() tools.Registry { return reg },
+	})
+	app := &bootstrapApp{
+		toolRegistry: reg,
+		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store}},
+	}
+	eng2 := bots.NewEngine(bots.EngineDeps{
+		Store: store,
+		LLM: func(lctx context.Context, req bots.LLMRequest) (bots.LLMResponse, error) {
+			bgCtx := desktop.WithBackground(lctx, &desktop.BackgroundRun{Level: 3})
+			_, _, rerr := app.runBotWork(bgCtx, chat, &facade.ChatStreamOptions{
+				Tools:    []string{"fs_edit"},
+				Messages: []blm.ChatMessage{{Role: "user", Content: "go"}},
+			}, run.ID, "n_reply", true, botWorkMeta{
+				BotID:             bot.ID,
+				BotName:           bot.Name,
+				Attempt:           1,
+				ProjectBound:      true,
+				AllowedProjects:   []bots.ProjectSummary{{ID: "projA", Name: "repoA", Primary: repo}},
+				AllowedProjectIDs: []string{"projA"},
+				ManualClean:       true,
+			})
+			return bots.LLMResponse{}, rerr
+		},
+	})
+	app.b8.Bots.Engine = eng2
+	app.b8.Bots.SetResourceLeaseReclaimer(app.botResourceLeaseReclaimer())
+	_, execErr := eng2.Execute(context.Background(), bot, run)
+	if !errors.Is(execErr, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded, got %v", execErr)
+	}
+	prog, err := store.LoadProgress(run.ID, "n_reply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prog.ProjectTxs) != 1 || prog.ProjectTxs[0].Status != "conflict_preserved" || prog.ProjectTxs[0].BranchName == "" {
+		t.Fatalf("expected preserved branch on timeout, got %+v", prog.ProjectTxs)
+	}
+	wt := prog.ProjectTxs[0].WorktreePath
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("expected preserved worktree to survive reclaimRunLeases(false): %v", err)
+	}
+	if got := delegate.GitCurrentBranch(repo); got == prog.ProjectTxs[0].BranchName {
+		t.Fatalf("expected main repo branch untouched")
+	}
+	// Verify preserved branch actually exists with the partial commit.
+	branchCmd := exec.Command("git", "-C", repo, "show", prog.ProjectTxs[0].BranchName+":a.txt")
+	out, err := branchCmd.Output()
+	if err != nil || string(out) != "partial work before timeout\n" {
+		t.Fatalf("preserved branch missing partial edit: err=%v out=%q", err, string(out))
+	}
 }

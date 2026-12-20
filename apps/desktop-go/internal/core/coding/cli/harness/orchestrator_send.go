@@ -39,7 +39,28 @@ func newMsgID() string { return clisdk.RandomUUID() }
 // SendTab = sendTab(id, prompt, images?, {userInitiated?})（async）。
 func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bool) *util.Future[*util.Obj] {
 	o.thawIfFrozen(id)
+	ps := &pendingSend{}
+	o.mu.Lock()
+	if o.pendingSends == nil {
+		o.pendingSends = map[string]map[*pendingSend]struct{}{}
+	}
+	if o.pendingSends[id] == nil {
+		o.pendingSends[id] = map[*pendingSend]struct{}{}
+	}
+	o.pendingSends[id][ps] = struct{}{}
+	o.mu.Unlock()
+	removePending := func() {
+		o.mu.Lock()
+		if set := o.pendingSends[id]; set != nil {
+			delete(set, ps)
+			if len(set) == 0 {
+				delete(o.pendingSends, id)
+			}
+		}
+		o.mu.Unlock()
+	}
 	return util.AsyncFuture(func() (*util.Obj, error) {
+		defer removePending()
 		o.requireTab(id)
 		// 上一轮运行时项目文件夹变了：这一轮发出前先按最新的项目同步（可能换工作目录、开新会话）
 		o.applyPendingProject(id)
@@ -121,9 +142,14 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 			servedRef = o.effectiveOverrides(currentSnap).model
 		}
 
+		var preStopped bool
 		func() {
 			o.mu.Lock()
 			defer o.mu.Unlock()
+			if ps.stopped && !userInitiated {
+				preStopped = true
+				return
+			}
 			current = o.requireTabLocked(id)
 			tabPtr = current
 			origin = o.nextOrigin[id]
@@ -158,6 +184,9 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 			o.acquireLocked(id)
 			changedEff = o.prepareChangedLocked(sbxStatus)
 		}()
+		if preStopped {
+			return nil, &StoppedError{Msg: "stopped"}
+		}
 
 		if tabMsgPayload != nil {
 			o.post("harness.tabMessage", tabMsgPayload)
@@ -180,7 +209,7 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 				throw(i18n.T("electron.common.tab-was-closed"))
 			}
 			// Cancellation can arrive at the window above, before sendAborts is installed.
-			if task := o.taskSends[id]; task != nil && task.stopped {
+			if (ps.stopped && !userInitiated) || (o.taskSends[id] != nil && o.taskSends[id].stopped) {
 				o.releaseLocked()
 				stoppedErr = &StoppedError{Msg: "task stopped"}
 				return
@@ -193,6 +222,12 @@ func (o *Orchestrator) SendTab(id, prompt string, images []any, userInitiated bo
 			o.turnOrigin[id] = origin
 			abort = util.NewAbortController()
 			o.sendAborts[id] = abort
+			if set := o.pendingSends[id]; set != nil {
+				delete(set, ps)
+				if len(set) == 0 {
+					delete(o.pendingSends, id)
+				}
+			}
 			if stopBeforeStart {
 				o.stopRequested[id] = true
 				abort.Abort()

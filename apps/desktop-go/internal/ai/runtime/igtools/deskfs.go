@@ -246,7 +246,11 @@ func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bo
 // assertTaskPath：后台任务：全局授权之外，路径还必须在任务授权的文件夹里（#231）
 func (k *deskKit) assertTaskPath(ctx context.Context, real string) error {
 	if !k.d.Broker.WithinTaskPaths(ctx, real) && !withinActiveWorktrees(ctx, real) {
-		return toolErr("outside_scope", "「"+filepath.Base(real)+"」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）")
+		msg := "「" + filepath.Base(real) + "」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）"
+		if run := desktop.BackgroundFrom(ctx); run != nil && run.OnScopeGranted != nil {
+			msg += "（需要访问这个位置时，可用 desktop_request_scope 请用户授权该文件夹）"
+		}
+		return toolErr("outside_scope", msg)
 	}
 	return nil
 }
@@ -581,6 +585,10 @@ func (k *deskKit) baseTools() []tools.Definition {
 					return nil, err
 				}
 				return k.run("desktop_request_scope", i, func() (any, string, error) {
+					if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.PauseParent != nil {
+						resume := prov.PauseParent()
+						defer resume()
+					}
 					var picked string
 					if k.d.RequestFolder != nil {
 						picked = k.d.RequestFolder(ctx, str0(i, "suggestedPath"), str0(i, "mode"), str0(i, "reason"))
@@ -594,7 +602,22 @@ func (k *deskKit) baseTools() []tools.Definition {
 					if ctx.Err() != nil {
 						return nil, "", toolErr("aborted", "授权请求已随对话停止而取消")
 					}
+					run := desktop.BackgroundFrom(ctx)
+					if run != nil && run.OnScopeGranted != nil {
+						// The workflow may have lost its lease or project access while the picker was open.
+						if run.Live == nil {
+							return nil, "", toolErr("aborted", "任务授权已失效")
+						}
+						if grant, ok := run.Live(); !ok || grant.Level < 3 {
+							return nil, "", toolErr("aborted", "任务授权已失效")
+						}
+					}
 					s := b.Grant(picked, str0(i, "mode"), "folder", false)
+					if run != nil && run.OnScopeGranted != nil {
+						if err := run.OnScopeGranted(s); err != nil {
+							return nil, "", toolErr("outside_scope", "无法保存此工作流的目录授权，请检查运行状态与权限")
+						}
+					}
 					return u.NewObj("path", s.Path, "mode", s.Mode), "allowed", nil
 				}), nil
 			}),

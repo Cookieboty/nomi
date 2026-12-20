@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { DesktopConfirmDock } from '../DesktopConfirmDock';
+import type { SubagentPaneActions } from '../SubagentPane';
 
 import { BotConfirmDockContext } from './BotConfirmDockContext';
 import { BotCreateView } from './BotCreateView';
@@ -25,6 +26,7 @@ export const BotsPage: React.FC<{
   routeTarget?: BotsRouteTarget;
   initialMode?: 'hub' | 'create' | 'studio';
   onActiveBotChange?: (botId: string | null) => void;
+  paneActions?: SubagentPaneActions;
 }> = ({
   active = true,
   onBack,
@@ -32,6 +34,7 @@ export const BotsPage: React.FC<{
   routeTarget,
   initialMode = 'hub',
   onActiveBotChange,
+  paneActions,
 }) => {
   useLocale();
   const [pageMode, setPageMode] = useState(initialMode);
@@ -247,6 +250,8 @@ export const BotsPage: React.FC<{
         ) : (
           <BotWorkspacePanel
             key={effectiveBotId}
+            active={active}
+            paneActions={paneActions}
             draftBot={draftBot}
             activeBot={activeBot}
             effectiveBotId={effectiveBotId}

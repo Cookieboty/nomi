@@ -51,7 +51,11 @@ describe('conversation-only font size', () => {
       'utf8',
     );
     const rules = [...inputCss.matchAll(/(?:^|\n)\.messageTextarea\s*\{([^}]+)\}/g)];
-    expect(rules.at(-1)?.[1]).toContain('font-size: 14px');
+    expect(inputCss).toMatch(/\.textareaWrap\s*\{[^}]*--cd-composer-font-size:\s*14px/);
+    expect(inputCss).toMatch(
+      /\.ghostLayer,\s*\.messageTextarea\s*\{[^}]*font-size:\s*var\(--cd-composer-font-size\)/,
+    );
+    expect(rules.at(-1)?.[1]).toContain('width: 100%');
     expect(inputCss).not.toContain('--composer-text');
     const conversationCss = readFileSync(
       repoPath('packages/ai-chat/src/components/Conversation/index.module.css'),

@@ -191,6 +191,18 @@ func currentBotLiveGrantWithScratch(store *bots.Store, runID, expectedLease stri
 	if paths == nil {
 		paths = []string{}
 	}
+	if run.TriggerKind == "manual" && broker != nil {
+		if extra, err := store.ListManualScopes(bot.ID); err == nil && len(extra) > 0 {
+			// Match the exact broker grant. Revoking and re-granting a path elsewhere
+			// must not silently restore this workflow's previous access.
+			scopes := broker.Scopes()
+			for _, g := range extra {
+				if g.MatchesWorkflow(run.WorkflowID) && slices.ContainsFunc(scopes, func(s desktop.Scope) bool { return s.ID == g.ScopeID && s.Path == g.Path && s.Kind == "folder" }) {
+					paths = appendUniquePath(paths, g.Path)
+				}
+			}
+		}
+	}
 	paths = appendUniquePath(paths, scratchDir)
 	return desktop.LiveGrant{Level: 3, Paths: paths, ProjectIDs: projectIDs, ScratchDir: scratchDir, AutoJudge: true}, true
 }
@@ -330,6 +342,9 @@ func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, e
 			if bots.IsDelegationTool(name) && (!enableDelegation || !interactive) {
 				continue
 			}
+			if name == "desktop_request_scope" && (!interactive || !enableProject) {
+				continue
+			}
 			out = append(out, name)
 		}
 		if interactive {
@@ -353,12 +368,16 @@ func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, e
 			if bots.IsPersonalTool(d.Name) || bots.IsComputerTool(d.Name) {
 				continue
 			}
-			// Strict allowlist: never expose swarm_*, desktop_request_scope, ask_user,
-			// clipboard_*, task_propose, or unclassified MCP tools by default.
-			if strings.HasPrefix(d.Name, "swarm_") || d.Name == "desktop_request_scope" || d.Name == "ask_user" {
+			// Strict allowlist: never expose swarm_* or ask_user by default;
+			// desktop_request_scope is exposed only on clean manual interactive runs with project ops.
+			if strings.HasPrefix(d.Name, "swarm_") || d.Name == "ask_user" {
+				continue
+			}
+			if d.Name == "desktop_request_scope" && (!interactive || !enableProject) {
 				continue
 			}
 			allowedByCategory := (enableProject && bots.IsProjectTool(d.Name)) ||
+				(enableProject && interactive && d.Name == "desktop_request_scope") ||
 				(enableDelegation && interactive && bots.IsDelegationTool(d.Name)) ||
 				isBenignBotBuiltin(d.Name)
 			if !allowedByCategory {
@@ -531,6 +550,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					bgRun = buildBotManualInteractiveRunWithScratch(ctx, req.AllowedPaths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 						return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 					})
+					bgRun.OnScopeGranted = func(scope desktop.Scope) error {
+						return store.SaveManualScope(req.RunID, lease, scope.ID, scope.Path)
+					}
 				} else {
 					bgRun = buildBotAgentBackgroundRun(bots.AgentRequest{
 						AllowedPaths: req.AllowedPaths,
@@ -698,6 +720,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				bgRun = buildBotManualInteractiveRunWithScratch(ctx, paths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 					return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 				})
+				bgRun.OnScopeGranted = func(scope desktop.Scope) error {
+					return store.SaveManualScope(req.RunID, lease, scope.ID, scope.Path)
+				}
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)
 			}

@@ -278,7 +278,15 @@ func computerMcpLaunchWithPolicy(tabID, label string, readOnly bool, policy *har
 		log.Printf("[computer] mcp launch: %v", err)
 		return nil
 	}
-	return &harness.McpLaunch{Name: mcpserve.ServerName, Command: exe, Args: []string{mcpserve.BridgeFlag, file}, File: file}
+	url, tok, _ := computerMcpSrv.SessionCredentials(tabID)
+	return &harness.McpLaunch{
+		Name:        mcpserve.ServerName,
+		Command:     exe,
+		Args:        []string{mcpserve.BridgeFlag, file},
+		File:        file,
+		URL:         url,
+		BearerToken: tok,
+	}
 }
 
 // runWithCliPath：带登录 shell PATH 执行命令，返回合并输出与退出码

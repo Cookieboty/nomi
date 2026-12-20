@@ -513,6 +513,19 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 				started := e.d.Now()
 				priorTrace := SanitizePriorTrace(prevTraceRaw, started)
+				if runCtx.Err() != nil {
+					mu.Lock()
+					delete(inFlight, node.ID)
+					mu.Unlock()
+					return
+				}
+				if cur, cerr := e.d.Store.GetRun(runSnap.ID); cerr == nil && cur.Status == RunCancelled {
+					cancelRun(context.Canceled)
+					mu.Lock()
+					delete(inFlight, node.ID)
+					mu.Unlock()
+					return
+				}
 				if err := e.d.Store.UpsertCheckpoint(StepCheckpoint{
 					RunID:      runSnap.ID,
 					NodeID:     node.ID,
@@ -537,10 +550,14 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				if bot.Budget.StepTimeoutMs > 0 {
 					timeout := time.Duration(bot.Budget.StepTimeoutMs) * time.Millisecond
 					if runSnap.TriggerKind == "manual" && !runSnap.TaintedFromExternal && (node.Type == NodeAgent || node.Type == NodeLLM) {
-						if bot.Budget.StepTimeoutMs == DefaultStepTimeoutMs && timeout < DefaultInteractiveStepTimeout {
+						if timeout < DefaultInteractiveStepTimeout {
 							timeout = DefaultInteractiveStepTimeout
 						}
-						stepCtx, cancel = interactiveStepContext(runCtx, timeout)
+						maxActive := DefaultInteractiveMaxStepTimeout
+						if timeout*4 > maxActive {
+							maxActive = timeout * 4
+						}
+						stepCtx, cancel = interactiveStepContextWithMax(runCtx, timeout, maxActive)
 					} else {
 						stepCtx, cancel = context.WithTimeout(runCtx, timeout)
 					}
@@ -727,6 +744,16 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		run.FinishedAt = &fin
 		run.Error = runCtx.Err().Error()
 		_ = e.d.Store.UpdateRun(run)
+		if cps, cerr := e.d.Store.ListCheckpoints(run.ID); cerr == nil {
+			for _, cp := range cps {
+				if cp.Status == StepRunning || cp.Status == StepWaitingApproval {
+					cp.Status = StepFailed
+					cp.FinishedAt = &fin
+					cp.Error = run.Error
+					_ = e.d.Store.UpsertCheckpoint(cp)
+				}
+			}
+		}
 		e.emit("bots.runUpdated", run.ToUpdatedEvent())
 		return run, runCtx.Err()
 	}
@@ -883,100 +910,6 @@ func (e *Engine) ResolveHITL(ctx context.Context, inboxID string, res HITLResolu
 		return run, err
 	}
 	return e.executeRun(ctx, bot, run, overrides)
-}
-
-// ReplayFromStepPrepare validates and creates a new Run copying upstream completed checkpoints before execution.
-func (e *Engine) ReplayFromStepPrepare(runID, fromNodeID string) (BotSpec, BotRun, error) {
-	origRun, err := e.d.Store.GetRun(runID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, err
-	}
-	bot, err := e.d.Store.GetBot(origRun.BotID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, err
-	}
-	if !bot.Enabled {
-		return BotSpec{}, BotRun{}, fmt.Errorf("%w: bot %s is disabled", ErrDisabled, bot.ID)
-	}
-	effectivePlaybook := bot.Playbook
-	snap := &PlaybookSnapshot{
-		Playbook:     bot.Playbook,
-		Capabilities: bot.Capabilities,
-		Budget:       bot.Budget,
-	}
-	if origRun.PlaybookSnapshot != nil {
-		effectivePlaybook = origRun.PlaybookSnapshot.Playbook
-		snap = origRun.PlaybookSnapshot
-	}
-
-	adj := make(map[string][]string, len(effectivePlaybook.Nodes))
-	nodeExists := false
-	for _, n := range effectivePlaybook.Nodes {
-		if n.ID == fromNodeID {
-			nodeExists = true
-		}
-	}
-	if !nodeExists {
-		return BotSpec{}, BotRun{}, fmt.Errorf("%w: node %q not found in playbook", ErrValidation, fromNodeID)
-	}
-	for _, ed := range effectivePlaybook.Edges {
-		adj[ed.Source] = append(adj[ed.Source], ed.Target)
-	}
-
-	resetSet := map[string]bool{fromNodeID: true}
-	queue := []string{fromNodeID}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, nxt := range adj[cur] {
-			if !resetSet[nxt] {
-				resetSet[nxt] = true
-				queue = append(queue, nxt)
-			}
-		}
-	}
-
-	newRun, err := e.d.Store.CreateRun(BotRun{
-		ID:                  uuid.NewString(),
-		BotID:               bot.ID,
-		Status:              RunQueued,
-		TriggerKind:         origRun.TriggerKind,
-		TriggerPayload:      origRun.TriggerPayload,
-		CausationID:         nonEmpty(origRun.CausationID, origRun.ID),
-		CorrelationID:       nonEmpty(origRun.CorrelationID, origRun.ID),
-		HopCount:            origRun.HopCount,
-		TaintedFromExternal: origRun.TaintedFromExternal,
-		PlaybookSnapshot:    snap,
-	})
-	if err != nil {
-		return BotSpec{}, BotRun{}, err
-	}
-
-	origCPs, err := e.d.Store.ListCheckpoints(origRun.ID)
-	if err != nil {
-		return BotSpec{}, BotRun{}, err
-	}
-	for _, cp := range origCPs {
-		if resetSet[cp.NodeID] {
-			continue
-		}
-		if cp.Status == StepCompleted || cp.Status == StepSkipped {
-			cp.RunID = newRun.ID
-			if err := e.d.Store.UpsertCheckpoint(cp); err != nil {
-				return BotSpec{}, BotRun{}, err
-			}
-		}
-	}
-	return bot, newRun, nil
-}
-
-// ReplayFromStep creates a new Run copying upstream completed checkpoints and re-executing from fromNodeID onward.
-func (e *Engine) ReplayFromStep(ctx context.Context, runID, fromNodeID string) (BotRun, error) {
-	bot, newRun, err := e.ReplayFromStepPrepare(runID, fromNodeID)
-	if err != nil {
-		return BotRun{}, err
-	}
-	return e.Execute(ctx, bot, newRun)
 }
 
 // RecoverRunningRuns resumes any in-flight runs left in RunRunning state from an ungraceful exit.

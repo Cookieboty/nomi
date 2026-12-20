@@ -226,7 +226,7 @@ func rebaseDelegatePathIntoWorktree(rawPath string, ws desktop.Workspace, wt str
 	return rawPath
 }
 
-func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, pauseParent func() func()) *tasks.Record {
+func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, pauseParent func() func(), touchParent func()) *tasks.Record {
 	ch := make(chan struct{}, 8)
 	off := port.OnChange(func(id string) {
 		if id == "" || id == taskID {
@@ -267,6 +267,9 @@ func waitNomiTaskSettled(ctx context.Context, port TaskPort, taskID string, paus
 		}
 		select {
 		case <-ch:
+			if touchParent != nil {
+				touchParent()
+			}
 		case <-ticker.C:
 		case <-done:
 			port.Command(taskID, tasks.Command{Type: "cancel"})

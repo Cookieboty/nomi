@@ -76,6 +76,96 @@ const TRIGGER_LABEL_KEYS: Record<string, string> = {
   bot_event: 'ui.bots.trigger-kind-bot-event',
 };
 
+type ManualGrant = { workflowId: string; path: string };
+
+function ManualFolderGrants({
+  botId,
+  workflows,
+}: {
+  botId: string;
+  workflows: BotSpec['workflows'];
+}) {
+  const [grants, setGrants] = useState<ManualGrant[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (!hasTransport()) return;
+    let alive = true;
+    void api.bots
+      .listManualScopes({ botId })
+      .then((rows) => {
+        if (alive) {
+          setGrants(rows);
+          setFailed(false);
+        }
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [botId, reload]);
+
+  const revoke = async (grant: ManualGrant) => {
+    setBusy(true);
+    try {
+      await api.bots.revokeManualScope({ botId, ...grant });
+      setGrants((prev) => prev.filter((item) => item !== grant));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!grants.length && !failed) return null;
+  return (
+    <div className={styles.modalStack}>
+      <strong>{t('ui.bots.manual-scopes')}</strong>
+      <span className={styles.muted}>{t('ui.bots.manual-scopes-hint')}</span>
+      {failed && (
+        <div role="alert" className={styles.row}>
+          {t('ui.bots.manual-scopes-failed')}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            {t('ui.mascot-theme.retry')}
+          </Button>
+        </div>
+      )}
+      {grants.map((grant) => {
+        const name =
+          grant.workflowId === 'primary'
+            ? t('ui.bots.route-primary')
+            : (workflows?.find((w) => w.id === grant.workflowId)?.name ?? grant.workflowId);
+        return (
+          <div className={styles.rowBetween} key={JSON.stringify([grant.workflowId, grant.path])}>
+            <div className={styles.grantFolder}>
+              <span className={styles.muted}>{name}</span>
+              <div>{grant.path}</div>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              aria-label={t('ui.bots.revoke-scope-label', name, grant.path)}
+              onClick={() => void revoke(grant)}
+            >
+              {t('ui.foundation.revoke')}
+            </Button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface BotSettingsDrawerProps {
   open: boolean;
   draftBot: BotSpec;
@@ -457,6 +547,13 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
                           ? t('ui.bots.project-auto-hint', projects.length)
                           : t('ui.bots.create-no-projects')}
                   </span>
+                  {open && draftBot.id && (
+                    <ManualFolderGrants
+                      key={draftBot.id}
+                      botId={draftBot.id}
+                      workflows={draftBot.workflows}
+                    />
+                  )}
                 </div>
               </SettingsGroup>
             </div>

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 )
 
@@ -150,19 +152,26 @@ func setSyncProcAttr(cmd *exec.Cmd, file, path string, args []string, o Options)
 }
 
 func errnoOf(err error) int {
-	// libuv Windows 错误码：ENOENT -4058、EACCES -4092
-	if codeOf(err) == "EACCES" {
+	// libuv Windows 错误码。
+	switch codeOf(err) {
+	case "EACCES":
 		return -4092
+	case "ENOTSUP":
+		return -4049
+	default:
+		return -4058
 	}
-	return -4058
 }
 
 func codeOf(err error) string {
-	var en syscall.Errno
-	if errors.As(err, &en) && (en == syscall.ERROR_ACCESS_DENIED) {
+	switch {
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED):
 		return "EACCES"
+	case errors.Is(err, windows.ERROR_NOT_SUPPORTED):
+		return "ENOTSUP"
+	default:
+		return "ENOENT"
 	}
-	return "ENOENT"
 }
 
 var (

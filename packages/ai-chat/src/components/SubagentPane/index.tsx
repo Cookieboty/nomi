@@ -105,6 +105,7 @@ interface PaneSlot {
   tabKey: string;
   active: boolean;
   maximized: boolean;
+  escapeDisabled?: boolean;
 }
 
 /** 把名字和状态报给标签栏（标签上显示），卸载时撤掉 */
@@ -293,7 +294,7 @@ const HarnessChat: React.FC<{ tab: HarnessTabMeta; onClose: () => void; slot: Pa
     : t(ENDPOINT_NAME[tab.backend] ?? tab.backend);
   const paneState = waiting ? 'waiting' : running ? 'running' : 'idle';
   useReportMeta(slot.tabKey, name, paneState);
-  usePaneEscape(slot.active && !slot.maximized, onClose);
+  usePaneEscape(!slot.escapeDisabled && slot.active && !slot.maximized, onClose);
   const inStrip = useInTabStrip();
   const notes: PaneNotes = {
     goal: tab.delegation?.goal,
@@ -612,7 +613,7 @@ const NestedChat: React.FC<{
     else stop();
   };
   useReportMeta(slot.tabKey, name, running ? 'running' : 'idle');
-  usePaneEscape(slot.active && !slot.maximized, onClose);
+  usePaneEscape(!slot.escapeDisabled && slot.active && !slot.maximized, onClose);
   const inStrip = useInTabStrip();
   const notes: PaneNotes = {
     goal: agent?.progress,
@@ -798,7 +799,7 @@ const NomiTaskChat: React.FC<{ taskId: string; onClose: () => void; slot: PaneSl
   );
   const enqueue = outbox.enqueue;
   const stop = () => void tasksApi.cancel(taskId).catch(() => undefined);
-  usePaneEscape(slot.active && !slot.maximized, onClose);
+  usePaneEscape(!slot.escapeDisabled && slot.active && !slot.maximized, onClose);
   const name = title || t('ui.usage-tools.subagent');
   const paneState = status === 'waiting_user' ? 'waiting' : running ? 'running' : 'idle';
   useReportMeta(slot.tabKey, name, paneState);
@@ -951,7 +952,9 @@ export const SubagentPane: React.FC<{
   tabbed?: boolean;
   /** 独立窗口里（弹出的标签）：整窗只有它，Esc 不关、没有关闭按钮（关窗口即可） */
   standalone?: boolean;
-}> = ({ columnMessages, actions, tabbed = false, standalone = false }) => {
+  /** 宿主被隐藏时禁用内部 Esc 监听，避免误关后台面板 */
+  disableEscape?: boolean;
+}> = ({ columnMessages, actions, tabbed = false, standalone = false, disableEscape = false }) => {
   const pane = useSubagentPane();
   const value = useMemo(() => actions ?? {}, [actions]);
   if (!pane?.targets.length) return null;
@@ -967,7 +970,12 @@ export const SubagentPane: React.FC<{
               target={target}
               columnMessages={columnMessages}
               onClose={() => pane.closeTab(key)}
-              slot={{ tabKey: key, active: pane.active === key, maximized }}
+              slot={{
+                tabKey: key,
+                active: pane.active === key,
+                maximized,
+                escapeDisabled: disableEscape,
+              }}
             />
           );
         })}

@@ -92,8 +92,7 @@ function parseUnifiedDiffOutput(output: string | undefined): FileDiff[] {
 function computeDiffs(call: ToolCall): FileDiff[] {
   const kind = classifyTool(call.name);
   if (kind !== 'edit' && kind !== 'write') {
-    if (kind === 'read' || kind === 'search' || kind === 'list' || kind === 'web') return [];
-    return parseUnifiedDiffOutput(call.output);
+    return [];
   }
   const o = parseInput(call.input);
   const rawPatch = !o && call.input ? call.input : undefined;

@@ -577,9 +577,10 @@ const Subagent: React.FC<{
   const d = describeCall(call);
   const agent = useAgentForCall(call.id);
   const pane = useSubagentPane();
+  const canOpenInPane = Boolean(pane?.hasHost);
   const parentTabId = useContext(ConvHostContext);
   const openHere = () => {
-    if (!pane) return;
+    if (!canOpenInPane || !pane) return;
     if (baseToolName(call.name) === 'delegate_to_nomi') {
       const taskId = nomiTaskId(call.output);
       if (taskId) pane.openNomiTask(taskId);
@@ -621,7 +622,7 @@ const Subagent: React.FC<{
           {agent.progress}
         </span>
       )}
-      {pane && (
+      {canOpenInPane && (
         <button
           type="button"
           className={styles.subCount}
@@ -662,7 +663,7 @@ const Subagent: React.FC<{
       label={
         <AgentHoverCard
           target={hoverTarget}
-          onOpen={pane ? openHere : undefined}
+          onOpen={canOpenInPane ? openHere : undefined}
           fallback={{ lastUser: prompt, lastOutput: agent?.progress || result }}
         >
           <span className={styles.verb}>{d.verb}</span>

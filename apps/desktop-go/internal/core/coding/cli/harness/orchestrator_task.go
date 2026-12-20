@@ -24,19 +24,19 @@ func (o *Orchestrator) SendTaskTab(id, prompt string) *util.Future[*util.Obj] {
 }
 
 func (o *Orchestrator) sendTaskTab(id, prompt string, send func(string) *util.Future[*util.Obj]) *util.Future[*util.Obj] {
-	return util.AsyncFuture(func() (*util.Obj, error) {
-		o.mu.Lock()
-		if o.taskSends == nil {
-			o.taskSends = map[string]*taskSend{}
-		}
-		if o.taskSends[id] != nil {
-			o.mu.Unlock()
-			return nil, fmt.Errorf("task turn already active: %s", id)
-		}
-		run := &taskSend{}
-		o.taskSends[id] = run
+	o.mu.Lock()
+	if o.taskSends == nil {
+		o.taskSends = map[string]*taskSend{}
+	}
+	if o.taskSends[id] != nil {
 		o.mu.Unlock()
+		return util.RejectedFuture[*util.Obj](fmt.Errorf("task turn already active: %s", id))
+	}
+	run := &taskSend{}
+	o.taskSends[id] = run
+	o.mu.Unlock()
 
+	return util.AsyncFuture(func() (*util.Obj, error) {
 		defer func() {
 			o.mu.Lock()
 			if o.taskSends[id] == run {

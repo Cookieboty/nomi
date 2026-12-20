@@ -109,7 +109,7 @@ export interface DelegateResult {
   /** 派给 Nomi 的任务是 'nomi' */
   cli: DelegateCli | 'nomi';
   status: 'running' | 'done' | 'error' | 'cancelled';
-  cancelledBy?: 'user' | 'nomi';
+  cancelledBy?: 'user' | 'nomi' | 'timeout';
   report?: { done: string; changedFiles: string[]; unfinished?: string; needsUser?: string };
   /** 汇报缺失时 git 核对到的改动文件（相对 cwd） */
   changedFiles?: string[];

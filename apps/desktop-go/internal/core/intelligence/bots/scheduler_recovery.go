@@ -315,6 +315,7 @@ func (s *Scheduler) pumpSerial(botID string) {
 		waitCtx, waitCancel, ok := s.registerWaitCancelLocked(run.ID, ctx)
 		s.mu.Unlock()
 		if !ok {
+			s.clearRunCancelState(run.ID)
 			continue
 		}
 		s.executeWithLeaseAndRetry(waitCtx, bot, run, overrides)

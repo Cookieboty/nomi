@@ -8,6 +8,10 @@
   background: var(--cd-color-surface-raised);
 }
 
+.root[hidden] {
+  display: none;
+}
+
 .fallback {
   flex: 1;
   display: flex;

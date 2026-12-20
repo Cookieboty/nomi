@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
@@ -19,6 +20,28 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
 )
+
+func appendCappedStderr(cur, chunk string, limit int) string {
+	const prefix = "[truncated]\n"
+	if limit <= 0 {
+		return ""
+	}
+	if len(cur)+len(chunk) <= limit {
+		return cur + chunk
+	}
+	combined := cur + chunk
+	if strings.HasPrefix(combined, prefix) {
+		combined = combined[len(prefix):]
+	}
+	if len(combined) <= limit {
+		return combined
+	}
+	start := len(combined) - limit
+	for start < len(combined) && !utf8.RuneStart(combined[start]) {
+		start++
+	}
+	return prefix + combined[start:]
+}
 
 // CliTrap hooks spawned ACP subprocesses (nil disables tracing).
 var CliTrap func(child clisdk.ChildLike, command string, args []string, tabID string)
@@ -167,11 +190,7 @@ func (r *Runtime) spawn() *worker {
 			w.mu.Unlock()
 			c.OnStderr(func(chunk string) {
 				w.mu.Lock()
-				if len(w.stderr)+len(chunk) > 8192 {
-					w.stderr = "[truncated]"
-				} else {
-					w.stderr += chunk
-				}
+				w.stderr = appendCappedStderr(w.stderr, chunk, 8192)
 				w.mu.Unlock()
 			})
 			c.OnClose(func(*int, string) { w.closeOnce.Do(func() { close(w.closed) }) })

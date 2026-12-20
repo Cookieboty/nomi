@@ -46,6 +46,9 @@ export interface SidebarBotItem {
   preview?: string;
   pendingCount: number;
   running?: boolean;
+  activeRunId?: string;
+  queuedOnly?: boolean;
+  multipleRuns?: boolean;
 }
 
 export type BotsRouteTarget =

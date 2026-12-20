@@ -332,11 +332,14 @@ func contextMcpLaunchWith(scopeID, label string, readOnly, always bool) *harness
 		log.Printf("[context-mcp] launch failed: %v", err)
 		return nil
 	}
+	url, tok, _ := contextMcpSrv.SessionCredentials(scopeID)
 	return &harness.McpLaunch{
-		Name:    mcpserve.ContextServerName,
-		Command: exe,
-		Args:    []string{mcpserve.ContextBridgeFlag, file},
-		File:    file,
+		Name:        mcpserve.ContextServerName,
+		Command:     exe,
+		Args:        []string{mcpserve.ContextBridgeFlag, file},
+		File:        file,
+		URL:         url,
+		BearerToken: tok,
 	}
 }
 
@@ -374,9 +377,11 @@ func mainchatContextMcp(reg *mainchat.Registry) func(convID, backend, label stri
 			})
 		}
 		return &mainchathost.McpServerSpec{
-			Name:    launch.Name,
-			Command: launch.Command,
-			Args:    launch.Args,
+			Name:        launch.Name,
+			Command:     launch.Command,
+			Args:        launch.Args,
+			URL:         launch.URL,
+			BearerToken: launch.BearerToken,
 			OnRelease: func() {
 				setMainchatContextReadOnly(scopeID, nil)
 				if contextMcpSrv != nil {

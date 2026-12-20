@@ -43,6 +43,9 @@ interface KeyboardHandlerContext {
   /** 按键时再读最新的消息（渲染期的快照可能还没有刚发出的那条） */
   getChatMessages: () => ReadonlyArray<{ role: string; content: string }>;
   newlineCaret: React.MutableRefObject<number | null>;
+  ghostCompletion?: { fullText: string } | null;
+  acceptGhostCompletion?: () => void;
+  dismissGhostCompletion?: () => void;
 }
 
 export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
@@ -167,6 +170,34 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
         ctx.setAtClosed(ctx.message);
         return;
       }
+    }
+
+    // CLI 基于之前任务的灰字续聊补全（Tab 接受 / Esc 收起）
+    if (
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      ctx.ghostCompletion &&
+      ctx.acceptGhostCompletion
+    ) {
+      e.preventDefault();
+      ctx.acceptGhostCompletion();
+      return;
+    }
+    if (
+      e.key === 'Escape' &&
+      !ctx.agentOpen &&
+      !ctx.modelOpen &&
+      !ctx.slashOpen &&
+      !ctx.atOpen &&
+      ctx.ghostCompletion &&
+      ctx.dismissGhostCompletion
+    ) {
+      e.preventDefault();
+      ctx.dismissGhostCompletion();
+      return;
     }
 
     // Shift+Tab: 切换权限模式

@@ -598,7 +598,7 @@ func (s *Service) followupTask(rec *tasks.Record, message string, c *execCtx, t0
 			if prov.AcquireLease != nil {
 				prov.AcquireLease("delegated_task", task.ID, map[string]any{"conversationId": botConvID})
 			}
-			settled := waitNomiTaskSettled(c.sig, s.d.Tasks, task.ID, prov.PauseParent)
+			settled := waitNomiTaskSettled(c.sig, s.d.Tasks, task.ID, prov.PauseParent, prov.TouchParent)
 			if settled == nil {
 				settled = s.d.Tasks.Get(task.ID)
 			}

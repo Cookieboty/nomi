@@ -65,6 +65,11 @@ type RecoverableHarness interface {
 	RecoverTab(id string, dropSession bool)
 }
 
+// ActivityHarness：编排器可选实现的标签活跃事件订阅接口（用于长任务运行中续期父步骤时钟）
+type ActivityHarness interface {
+	OnTabActivity(tabID string, fn func()) func()
+}
+
 // DefaultCliMaxRetries：agent 委派遇瞬时 / 执行中断错误时默认自动重试次数（至少尝试 5 次重试）
 const DefaultCliMaxRetries = 5
 

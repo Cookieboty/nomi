@@ -63,11 +63,14 @@ func swarmMcpLaunch(tabID, _ string, readOnly bool) *harness.McpLaunch {
 		log.Printf("[swarm-mcp] launch failed: %v", err)
 		return nil
 	}
+	url, tok, _ := swarmMcpSrv.SessionCredentials(tabID)
 	return &harness.McpLaunch{
-		Name:    mcpserve.SwarmServerName,
-		Command: exe,
-		Args:    []string{mcpserve.SwarmBridgeFlag, file},
-		File:    file,
+		Name:        mcpserve.SwarmServerName,
+		Command:     exe,
+		Args:        []string{mcpserve.SwarmBridgeFlag, file},
+		File:        file,
+		URL:         url,
+		BearerToken: tok,
 	}
 }
 

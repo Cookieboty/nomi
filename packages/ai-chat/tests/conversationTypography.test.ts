@@ -24,8 +24,10 @@ describe('conversation typography boundaries', () => {
 
   it('keeps the message input fixed at 14px', () => {
     const css = read('packages/ai-chat/src/components/MessageInput/index.module.css');
-    const rules = ruleBodies(css, '.messageTextarea');
-    expect(rules.at(-1)).toContain('font-size: 14px');
+    expect(css).toMatch(/\.textareaWrap\s*\{[^}]*--cd-composer-font-size:\s*14px/);
+    expect(css).toMatch(
+      /\.ghostLayer,\s*\.messageTextarea\s*\{[^}]*font-size:\s*var\(--cd-composer-font-size\)/,
+    );
     expect(css).not.toContain('--composer-text');
   });
 

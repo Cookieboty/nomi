@@ -239,6 +239,7 @@ type Orchestrator struct {
 	autoTitlePending map[string]struct{}
 	stopBeforeStart  map[string]bool
 	sendAborts       map[string]*util.AbortController
+	pendingSends     map[string]map[*pendingSend]struct{}
 	takeoverInFlight map[string]*util.Future[struct{}]
 	// delegatedSessions：Nomi 委派用过的 agent 会话（backend:sessionId）：不出现在 agent 的历史里（orchestrator_delegated.go）
 	delegatedSessions map[string]bool
@@ -302,6 +303,10 @@ type Orchestrator struct {
 	preview *resourcepreview.Service
 
 	live liveState // 各后端长驻会话（orchestrator_live*.go）
+}
+
+type pendingSend struct {
+	stopped bool
 }
 
 // orderedAgents = Map<agentId, {label?, startedAt}>（插入序）。

@@ -139,14 +139,14 @@ func ParseLine(line string) []Ev {
 			}
 			return out
 		case itemType == "agent_message" && (text != "" || item.Has("content")):
-			image := sh.ImageMarkdown(item.Get("content"), true)
+			image := sh.ImageMarkdown(item.Get("content"), false)
 			if text != "" {
 				out = append(out, O("type", "text", "text", text))
 			}
 			if done {
 				out = append(out, O("type", "done", "text", sh.TextWithImage(text, image)))
 			} else {
-				out = append(out, sh.ImageEvent(item.Get("content"), true, false)...)
+				out = append(out, sh.ImageEvent(item.Get("content"), false, false)...)
 			}
 		case itemType == "image_generation_call" || itemType == "image" || itemType == "generated_image":
 			if done {

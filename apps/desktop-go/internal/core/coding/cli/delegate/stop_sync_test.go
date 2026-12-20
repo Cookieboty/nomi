@@ -332,4 +332,72 @@ func TestSyncRunSignalDerivedFromParent(t *testing.T) {
 	}
 }
 
+type activityStopHarness struct {
+	*stopHarness
+	mu       sync.Mutex
+	callback func()
+}
+
+func (h *activityStopHarness) OnTabActivity(tabID string, fn func()) func() {
+	h.mu.Lock()
+	h.callback = fn
+	h.mu.Unlock()
+	return func() {
+		h.mu.Lock()
+		h.callback = nil
+		h.mu.Unlock()
+	}
+}
+
+func (h *activityStopHarness) emitActivity() {
+	h.mu.Lock()
+	cb := h.callback
+	h.mu.Unlock()
+	if cb != nil {
+		cb()
+	}
+}
+
+func TestTimeoutCancellationAndActivityHeartbeat(t *testing.T) {
+	env, h, bo := newStopEnv(t, []any{util.NewObj("error", "error_during_execution")})
+	ah := &activityStopHarness{stopHarness: h}
+	env.svc.d.Harness = ah
+	bo.set(func() time.Duration { return 0 })
+
+	var touches int
+	var tmu sync.Mutex
+	parent, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	provCtx := desktop.WithRootProvenance(parent, desktop.CallProvenance{
+		RootKind: desktop.ProvenanceBotManual,
+		Depth:    0,
+		TouchParent: func() {
+			tmu.Lock()
+			touches++
+			tmu.Unlock()
+		},
+	})
+	done := make(chan *util.Obj, 1)
+	go func() {
+		done <- env.call(provCtx, "delegate_to_cli", delegateRaw("background", false), tools.ExecContext{})
+	}()
+
+	waitSent(t, h, 3*time.Second)
+	ah.emitActivity()
+	// Wait for parent timeout to cancel the delegated child, then release the blocked fake send.
+	<-parent.Done()
+	h.stopFirst()
+	res := awaitResult(t, done, 2*time.Second, "timeout-cancelled delegation")
+	d := dataOf(res)
+	if res.Get("ok") != true || d.Get("status") != "cancelled" || d.Get("cancelledBy") != "timeout" {
+		t.Fatalf("expected cancelledBy=timeout, got: %s", util.Stringify(res))
+	}
+	tmu.Lock()
+	gotTouches := touches
+	tmu.Unlock()
+	if gotTouches < 2 {
+		t.Fatalf("expected TouchParent called on entry and on tab activity, got %d", gotTouches)
+	}
+}
+
 var errTestCancel = errors.New("test: parent turn cancelled")

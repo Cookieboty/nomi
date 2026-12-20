@@ -440,9 +440,11 @@ const Report: React.FC<{
     <div className={styles.report} data-testid="delegate-report">
       {r.status === 'cancelled' && (
         <div className={styles.muted}>
-          {r.cancelledBy === 'nomi'
-            ? t('ui.session-workspace.nomi-s-turn-was-stopped-so-the-subtask')
-            : t('ui.session-workspace.you-stopped-this-subtask')}
+          {r.cancelledBy === 'timeout'
+            ? t('ui.session-workspace.parent-step-timed-out-so-the-subtask')
+            : r.cancelledBy === 'nomi'
+              ? t('ui.session-workspace.nomi-s-turn-was-stopped-so-the-subtask')
+              : t('ui.session-workspace.you-stopped-this-subtask')}
         </div>
       )}
       {r.error && <div className={styles.errorText}>{r.error}</div>}
@@ -669,8 +671,9 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
   /** 已失效（任务结束 / 请求不在等待里）的审批：不再显示卡片，否则按钮点了永远没反应 */
   const [dead, setDead] = useState<string[]>([]);
   const [replyError, setReplyError] = useState(false);
-  // 有子任务面板（主窗口）就在对话旁打开、可以接着对话；没有时退回抽屉
+  // 有可用子任务面板宿主就在对话旁打开、可以接着对话；宿主被挂起或没有时退回抽屉
   const subagentPane = useSubagentPane();
+  const canOpenInPane = Boolean(subagentPane?.hasHost);
   const [stopping, setStopping] = useState(false);
   const running = v.phase === 'running' || v.phase === 'waiting';
   useEffect(() => {
@@ -819,7 +822,9 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
           <AgentHoverCard
             target={openTab ? { kind: 'harness', tabId: openTab.id } : null}
             onOpen={
-              openTab && subagentPane ? () => subagentPane.openSubagent(openTab.id) : undefined
+              openTab
+                ? () => (canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true))
+                : undefined
             }
             fallback={{ lastUser: v.goal }}
             className={styles.title}
@@ -861,7 +866,7 @@ const DelegateCardImpl: React.FC<{ call: ToolCall }> = ({ call }) => {
               aria-label={t('ui.session-workspace.view-subtask')}
               data-testid="delegate-view"
               onClick={() =>
-                subagentPane ? subagentPane.openSubagent(openTab.id) : setDrawer(true)
+                canOpenInPane ? subagentPane!.openSubagent(openTab.id) : setDrawer(true)
               }
             >
               <Icon icon={ExternalLink} size={13} />

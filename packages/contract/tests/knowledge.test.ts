@@ -60,6 +60,7 @@ describe('knowledge 契约', () => {
       'bots.replayDlq',
       'bots.replayFromStep',
       'bots.resolveInbox',
+      'bots.revokeManualScope',
       'bots.setEnabled',
       'bots.triggerManual',
       'bots.update',

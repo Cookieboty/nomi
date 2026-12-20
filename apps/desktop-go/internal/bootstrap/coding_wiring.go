@@ -69,6 +69,16 @@ func (h delegateHarness) SendTab(id, prompt string) (*util.Obj, error) {
 	return f.Wait()
 }
 func (h delegateHarness) CancelTab(id string) { h.o.CancelTab(id) }
+func (h delegateHarness) OnTabActivity(tabID string, fn func()) func() {
+	if h.o == nil || tabID == "" || fn == nil {
+		return func() {}
+	}
+	return h.o.Events().OnOff("event", func(v any) {
+		if x, ok := v.(*util.Obj); ok && util.Str(x.Get("tabId")) == tabID {
+			fn()
+		}
+	})
+}
 func (h delegateHarness) RebindDelegation(id string, opts harness.RebindDelegationOpts) error {
 	ok, err := catchErr(func() bool { return h.o.RebindDelegation(id, opts) })
 	if err != nil {

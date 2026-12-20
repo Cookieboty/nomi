@@ -7,6 +7,7 @@ package harness
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -21,12 +22,14 @@ const ContextMcpDir = "context-mcp"
 // SwarmMcpDir：<Root> 下放蜂群 MCP token 文件的目录名
 const SwarmMcpDir = "swarm-mcp"
 
-// McpLaunch：一个 stdio MCP 服务器；File 是它要读的 token 文件（沙箱单独放行）
+// McpLaunch：一个 MCP 服务器（Codex 可直接走 loopback HTTP URL + BearerToken；其他 CLI 仍走 stdio bridge）
 type McpLaunch struct {
-	Name    string
-	Command string
-	Args    []string
-	File    string
+	Name        string
+	Command     string
+	Args        []string
+	File        string
+	URL         string
+	BearerToken string
 }
 
 func tabMcpLabel(tab *util.Obj) string {
@@ -114,18 +117,58 @@ func (o *Orchestrator) claudeComputerArgs(tab *util.Obj) []string {
 	return args
 }
 
+func mcpTokenEnvVar(name string) string {
+	var sb strings.Builder
+	sb.WriteString("NOMI_MCP_TOKEN_")
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z':
+			sb.WriteRune(r - 'a' + 'A')
+		case (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+			sb.WriteRune(r)
+		default:
+			sb.WriteByte('_')
+		}
+	}
+	return sb.String()
+}
+
 // codexComputerArgs：-c mcp_servers.<名字>.*（TOML 值用 JSON 字面量：字符串与数组的写法两边一致）。
 // 用户确认最长等 120 秒，工具超时放宽到 600 秒
 func (o *Orchestrator) codexComputerArgs(tab *util.Obj) []string {
+	args, _ := o.codexComputerArgsAndEnv(tab)
+	return args
+}
+
+// codexComputerArgsAndEnv：优先用 Streamable HTTP（url + bearer_token_env_var），避免给 Codex 额外克隆 Nomi.exe 桥接进程；
+// 无 URL 时回退到原有 stdio command/args。token 只放环境变量，绝不进 argv。
+func (o *Orchestrator) codexComputerArgsAndEnv(tab *util.Obj) ([]string, *util.Obj) {
 	ms := o.mcpLaunches(tab)
 	if len(ms) == 0 {
-		return nil
+		return nil, nil
 	}
 	out := make([]string, 0, 8*len(ms))
+	var env *util.Obj
 	for _, m := range ms {
+		k := "mcp_servers." + m.Name + "."
+		if m.URL != "" && m.BearerToken != "" {
+			envKey := mcpTokenEnvVar(m.Name)
+			urlVal, _ := json.Marshal(m.URL)
+			envVal, _ := json.Marshal(envKey)
+			out = append(out,
+				"-c", k+"url="+string(urlVal),
+				"-c", k+"bearer_token_env_var="+string(envVal),
+				"-c", k+"startup_timeout_sec=20",
+				"-c", k+"tool_timeout_sec=600",
+			)
+			if env == nil {
+				env = util.NewObj()
+			}
+			env.Set(envKey, m.BearerToken)
+			continue
+		}
 		cmd, _ := json.Marshal(m.Command)
 		args, _ := json.Marshal(m.Args)
-		k := "mcp_servers." + m.Name + "."
 		out = append(out,
 			"-c", k+"command="+string(cmd),
 			"-c", k+"args="+string(args),
@@ -133,7 +176,7 @@ func (o *Orchestrator) codexComputerArgs(tab *util.Obj) []string {
 			"-c", k+"tool_timeout_sec=600",
 		)
 	}
-	return out
+	return out, env
 }
 
 // acpComputerServers：ACP session/new 的 mcpServers（stdio：name / command / args / env）

@@ -127,6 +127,20 @@ func (s *Server) URL() string {
 	return s.url
 }
 
+// SessionCredentials returns the loopback Streamable HTTP URL and bearer token for an active tab session.
+func (s *Server) SessionCredentials(tabID string) (url, token string, ok bool) {
+	if s == nil {
+		return "", "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x := s.tabs[tabID]
+	if x == nil || s.url == "" || x.token == "" {
+		return "", "", false
+	}
+	return s.url, x.token, true
+}
+
 // Close：停止监听，取消所有标签的会话，删掉 token 文件
 func (s *Server) Close() {
 	s.mu.Lock()

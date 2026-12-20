@@ -92,8 +92,6 @@ func AnswerAllows(a Ev, options []Ev) *bool {
 
 /* ------------------------------ lines.ts ------------------------------- */
 
-var crlfSplit = regexp.MustCompile(`\r?\n`)
-
 const maxLineSplitterBytes = 32 << 20
 
 // LineSplitter splits a byte stream into lines.
@@ -128,20 +126,33 @@ func (l *LineSplitter) Push(chunk string) []string {
 			l.bufBytes = 0
 			text = chunk
 		} else {
-			text = strings.Join(l.parts, "") + chunk
+			var sb strings.Builder
+			sb.Grow(l.bufBytes + len(chunk))
+			for _, p := range l.parts {
+				sb.WriteString(p)
+			}
+			sb.WriteString(chunk)
+			text = sb.String()
 		}
 	}
-	lines := crlfSplit.Split(text, -1)
-	rest := lines[len(lines)-1]
-	lines = lines[:len(lines)-1]
-	if rest != "" {
-		if len(rest) > maxLineSplitterBytes {
-			l.parts = nil
-			l.bufBytes = 0
-		} else {
-			l.parts = []string{rest}
-			l.bufBytes = len(rest)
+	var lines []string
+	rem := text
+	for {
+		i := strings.IndexByte(rem, '\n')
+		if i < 0 {
+			break
 		}
+		line := rem[:i]
+		if len(line) > 0 && line[len(line)-1] == '\r' {
+			line = line[:len(line)-1]
+		}
+		lines = append(lines, line)
+		rem = rem[i+1:]
+	}
+	if rem != "" && len(rem) <= maxLineSplitterBytes {
+		cloned := strings.Clone(rem)
+		l.parts = []string{cloned}
+		l.bufBytes = len(cloned)
 	} else {
 		l.parts = nil
 		l.bufBytes = 0

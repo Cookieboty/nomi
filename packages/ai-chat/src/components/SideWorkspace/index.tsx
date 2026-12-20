@@ -51,6 +51,7 @@ import {
 import type { TerminalTabController } from '../../utils/terminalSplit';
 import { dismissPreviewChat } from '../PreviewChat/dismiss';
 import type { PreviewEntry, PreviewTabsControl } from '../ResourcePreview/ResourcePreview';
+import { useWorkspaceChanges } from '../SessionDetails/useWorkspaceChanges';
 import { CenterChangesHost, useChangesUi } from '../SessionWorkspace';
 import { SideChatPane } from '../SideChat';
 import { SubagentPane, type SubagentPaneActions } from '../SubagentPane';
@@ -519,10 +520,15 @@ export const SideWorkspace: React.FC<{
   const tabMotion = useDirectionalTabMotion(orderedKeys, model.stripActive);
   const showNewTabChangesCount =
     model.open && model.pages.some((p) => p.kind === 'new-tab' && model.active === pageKey(p));
-  const changesCount = useMemo(
+  const sessionChangesCount = useMemo(
     () => (showNewTabChangesCount ? aggregateSessionChanges(messages).length : 0),
     [showNewTabChangesCount, messages],
   );
+  const newTabGitChanges = useWorkspaceChanges(
+    showNewTabChangesCount ? (cwd ?? projectPrimary ?? null) : null,
+    `${messages.length}:${sessionChangesCount}:${busy ? 1 : 0}`,
+  );
+  const changesCount = newTabGitChanges ? newTabGitChanges.files : sessionChangesCount;
   if (!model.mounted && !model.open && !closing)
     return <CenterChangesHost messages={messages} cwd={cwd} roots={roots} mode="slot" />;
   const filesActive = model.active === FILES_SIDE_TAB || model.active === OPEN_FILE_SIDE_TAB;
