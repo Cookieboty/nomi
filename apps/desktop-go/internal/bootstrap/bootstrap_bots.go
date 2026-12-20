@@ -48,7 +48,7 @@ func buildBotAgentBackgroundRun(req bots.AgentRequest) *desktop.BackgroundRun {
 	if !req.Tainted {
 		level = 3
 		autoJudge = true
-		ignoreLocalTaint = true
+		ignoreLocalTaint = false
 		autonomous = true
 	}
 	return &desktop.BackgroundRun{
@@ -253,7 +253,7 @@ func buildBotManualInteractiveRunWithScratch(ctx context.Context, paths []string
 		},
 		Tainted:          false,
 		Trusted:          false,
-		IgnoreLocalTaint: true,
+		IgnoreLocalTaint: false,
 		Autonomous:       true,
 		AutoJudge:        true,
 		AutoAll:          func() bool { return broker != nil && broker.AutoApprove() },
@@ -736,7 +736,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					return store.SaveManualScope(req.RunID, lease, scope.ID, scope.Path)
 				}
 			} else {
-				bgRun = buildBotAgentBackgroundRun(req)
+				nonInteractiveReq := req
+				nonInteractiveReq.Tainted = req.Tainted || req.TriggerKind != "manual"
+				bgRun = buildBotAgentBackgroundRun(nonInteractiveReq)
 			}
 			convID := botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted)
 			bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)

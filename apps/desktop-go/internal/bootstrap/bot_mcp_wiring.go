@@ -343,11 +343,17 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 				}
 				spec.Triggers = applySchedulePatch(spec.Triggers, triggerKind, cron, everyMin, hasEvery)
 				// Security sanitization: never accept caller-supplied paths, computer, safeOutputs, or connections.
-				spec.Capabilities = bots.CapabilityGrant{}
+				delEnabled := false
+				pOps := projectID != ""
+				spec.Capabilities = bots.CapabilityGrant{
+					Delegation: &delEnabled,
+					ProjectOps: &pOps,
+				}
 				if projectID != "" {
 					spec.Capabilities.ProjectID = projectID
 				}
 				if spec.Runtime != nil && spec.Runtime.Kind == "cli" && spec.Runtime.Cli != "" {
+					delEnabled = true
 					spec.Capabilities.AllowedCustomAgents = []string{spec.Runtime.Cli}
 				}
 				wantEnable, hasEnable := objBool(o, "enable")

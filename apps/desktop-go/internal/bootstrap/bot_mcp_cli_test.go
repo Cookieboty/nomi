@@ -218,6 +218,7 @@ func TestRunBotCLI_DaemonAndOfflineModes(t *testing.T) {
 	}
 
 	// Mode B: Offline fallback (no bot-cli.json)
+	t.Setenv("NOMI_BOT_OFFLINE_NO_CLI_PROBE", "1")
 	offDir := t.TempDir()
 	_ = os.Remove(botCliTokenPath(offDir))
 	out, errOut, code = execCLI(offDir, "generate", "每天早上九点汇总 GitHub Issues", "--save", "--name", "OfflineDigest", "--json")

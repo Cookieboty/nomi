@@ -15,6 +15,14 @@ type PromptCompleteFunc func(ctx context.Context, system, user string) (string, 
 
 var nlGithubWordRE = regexp.MustCompile(`\b(pr|prs|pull request|pull requests|github|issue|issues)\b`)
 
+func defaultBotCapabilities() CapabilityGrant {
+	f := false
+	return CapabilityGrant{
+		Delegation: &f,
+		ProjectOps: &f,
+	}
+}
+
 // CompilePromptToDAG compiles a natural-language Bot description into a validated PlaybookDAG BotSpec.
 // If complete is nil or returns non-JSON/invalid DAG, it falls back deterministically and records a warning.
 func CompilePromptToDAG(ctx context.Context, prompt string, complete PromptCompleteFunc) (BotSpec, ValidationResult, error) {
@@ -50,7 +58,7 @@ Required node configs:
 			spec.Enabled = false
 			spec.Source = "user"
 			// Never trust LLM-generated capabilities (paths, tools, custom agents, or connections).
-			spec.Capabilities = CapabilityGrant{}
+			spec.Capabilities = defaultBotCapabilities()
 			spec.Workflows = nil
 			cron := dailyClock(prompt)
 			if cron != "" && len(spec.Triggers) == 1 && spec.Triggers[0].Kind == "schedule" {
@@ -94,7 +102,7 @@ func PreviewCompiledSpec(prompt, raw string) (ValidationResult, string, bool) {
 	spec.ID = "bot-preview"
 	spec.Enabled = false
 	spec.Source = "user"
-	spec.Capabilities = CapabilityGrant{}
+	spec.Capabilities = defaultBotCapabilities()
 	spec.Workflows = nil
 	cron := dailyClock(prompt)
 	if cron != "" && len(spec.Triggers) == 1 && spec.Triggers[0].Kind == "schedule" {
@@ -284,6 +292,7 @@ func heuristicBotFromPrompt(prompt string) BotSpec {
 		Source:         "user",
 		Triggers:       []TriggerSpec{{ID: "tr1", Kind: triggerKind, Enabled: true, Config: config}},
 		SchedulePolicy: SchedulePolicy{Mode: schedMode, MaxConcurrency: 3},
+		Capabilities:   defaultBotCapabilities(),
 		Playbook: PlaybookDAG{
 			SchemaVersion: 1,
 			Nodes:         nodes,

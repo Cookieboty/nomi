@@ -827,14 +827,36 @@ func TestDelegatedCliTaskAlwaysAutoRegardlessOfNomiModeAndSandbox(t *testing.T) 
 		AutoAll:  func() bool { return false },
 		NomiAuto: func() bool { return false },
 	}}
+	// 无系统沙箱且 Nomi 未开自动时，委派任务也必须逐条确认。
+	if e.relaxed(delegated) {
+		t.Fatal("无系统沙箱且 Nomi 非自动时，委派任务不应放松权限")
+	}
+	if got := e.decidePermission(delegated, "", "Bash: npm test", false); got != "ask" {
+		t.Fatalf("decidePermission(no sandbox) = %q, want ask", got)
+	}
+	// 开启系统沙箱时，即使 Nomi 非自动，委派任务也应放松。
+	osSandboxSupported = func() bool { return true }
 	if !e.relaxed(delegated) {
-		t.Fatal("Nomi 委派任务即使在 Nomi 非自动且无系统沙箱时也应放松权限")
+		t.Fatal("有系统沙箱时，委派任务应放松权限")
 	}
 	if got := e.decidePermission(delegated, "", "Bash: npm test", false); got != "allow" {
-		t.Fatalf("decidePermission = %q, want allow", got)
+		t.Fatalf("decidePermission(sandbox) = %q, want allow", got)
+	}
+	osSandboxSupported = func() bool { return false }
+	// 无系统沙箱但 Nomi 明确切到自动时允许放松。
+	eAuto := &cliExecutor{d: CliDeps{
+		AutoAll:  func() bool { return false },
+		NomiAuto: func() bool { return true },
+	}}
+	if !eAuto.relaxed(delegated) {
+		t.Fatal("Nomi 自动模式下委派任务应放松权限")
+	}
+	if got := eAuto.decidePermission(delegated, "", "Bash: npm test", false); got != "allow" {
+		t.Fatalf("decidePermission(nomiAuto) = %q, want allow", got)
 	}
 
-	// 启动路径（通过 DelegateMode 映射并与 CreateTab 对接）
+	// 启动路径（通过 DelegateMode 映射并与 CreateTab 对接；OS 沙箱启用时普通命令自动放行）
+	osSandboxSupported = func() bool { return true }
 	f := newFakeCli(map[string]bool{"grok": true, "minimax": true})
 	exec := NewCliExecutor(CliDeps{
 		Harness:  f,

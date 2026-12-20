@@ -114,6 +114,7 @@ var homeExecConfig = []string{
 	// 隐藏目录默认可写，这些要单独拦（#302）。装包、缓存写在别处，不受影响
 	".pyenv/shims", ".pyenv/bin", ".pyenv/libexec", ".rbenv/shims", ".rbenv/bin", ".nodenv/shims", ".nodenv/bin",
 	".asdf/shims", ".asdf/bin", ".local/share/mise/shims", ".volta/bin", ".jenv/shims",
+	".config/systemd", ".config/autostart", ".bashrc.d",
 }
 
 // 本机 Unix socket：拿到它们等于绕过拒读（ssh-agent 里的私钥、Docker 守护进程）。没授权对应类别时不让连

@@ -66,7 +66,7 @@ func (m *mobilecpSessionSource) ActivateSwarmForSend(ctx context.Context, sessio
 		return nil
 	}
 	cid := sessionID[len(mobilecpConvPrefix):]
-	meta, _, ok := m.convMeta(cid)
+	_, _, ok := m.convMeta(cid)
 	if !ok {
 		return mobilecp.ErrSessionNotFound
 	}
@@ -81,24 +81,11 @@ func (m *mobilecpSessionSource) ActivateSwarmForSend(ctx context.Context, sessio
 			peers = append(peers, p)
 		}
 	}
-	_, err := swSvc.Start(swarm.StartInput{
-		ConversationID: cid,
-		ProjectID:      meta.ProjectID,
-		Goal:           goal,
-		LinkedPeerIDs:  peers,
-	})
-	if err != nil {
-		if errors.Is(err, swarm.ErrAlreadyActive) {
-			for _, pid := range peers {
-				_, _ = swSvc.LinkPeer("", cid, pid, "", false)
-			}
-			m.notifyConvChanged(cid)
-			return nil
-		}
-		if errors.Is(err, swarm.ErrNoCLI) {
-			return mobilecp.NewError(mobilecp.CodeUnavailable, err.Error())
-		}
-		return mobilecp.NewError(mobilecp.CodeBadInput, err.Error())
+	if swSvc.GetByConversation(cid) == nil {
+		return mobilecp.NewError(mobilecp.CodeForbidden, "请先在桌面端开启该对话的蜂群协作，再从移动端发送指令")
+	}
+	for _, pid := range peers {
+		_, _ = swSvc.LinkPeer("", cid, pid, "", false)
 	}
 	m.notifyConvChanged(cid)
 	return nil

@@ -784,6 +784,14 @@ func TestMobilecpSessionSourceBoardSwarmAndTasks(t *testing.T) {
 	if setOut.RolePrompt != qaPrompt {
 		t.Fatalf("expected rolePrompt %q, got %q", qaPrompt, setOut.RolePrompt)
 	}
+	// 未在桌面端开启蜂群时，移动端不得静默启动新蜂群
+	if err := src.ActivateSwarmForSend(ctx, "c:c1", "请检查支付并发", []string{"c:c2"}); err == nil {
+		t.Fatal("expected FORBIDDEN when activating inactive swarm from mobile")
+	}
+	// 桌面端先开启蜂群后，移动端发送指令允许挂载已授权同伴
+	if _, err := swSvc.Start(swarm.StartInput{ConversationID: "c1", ProjectID: pv.ID, Goal: "请检查支付并发"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := src.ActivateSwarmForSend(ctx, "c:c1", "请检查支付并发", []string{"c:c2"}); err != nil {
 		t.Fatal(err)
 	}

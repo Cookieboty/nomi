@@ -130,6 +130,9 @@ func callBotDaemon(ctx context.Context, creds botCLICreds, toolName string, args
 }
 
 func offlineAuthenticatedCLI(acc *accounts.AccountService) *bots.BotRuntimeSpec {
+	if os.Getenv("NOMI_BOT_OFFLINE_NO_CLI_PROBE") == "1" {
+		return nil
+	}
 	for _, id := range builtin.Ordered {
 		if builtin.InteractiveOnly(id) {
 			continue

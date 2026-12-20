@@ -533,7 +533,7 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		if err != nil {
 			return NodeExecResult{}, err
 		}
-		return NodeExecResult{Output: rec}, nil
+		return NodeExecResult{Output: rec, Tainted: rec.Tainted}, nil
 	case "query":
 		statusTpl, _ := configString(cfg, "status")
 		tagTpl, _ := configString(cfg, "tag")
@@ -542,7 +542,14 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 		if err != nil {
 			return NodeExecResult{}, err
 		}
-		return NodeExecResult{Output: map[string]any{"records": recs, "count": len(recs)}}, nil
+		anyTainted := false
+		for _, r := range recs {
+			if r.Tainted {
+				anyTainted = true
+				break
+			}
+		}
+		return NodeExecResult{Output: map[string]any{"records": recs, "count": len(recs)}, Tainted: anyTainted}, nil
 	case "upsert":
 		if strings.TrimSpace(entityKey) == "" {
 			return NodeExecResult{}, fmt.Errorf("ledger_op upsert requires non-empty entityKey")
@@ -567,6 +574,7 @@ func execLedgerOp(store *Store, nctx NodeExecContext) (NodeExecResult, error) {
 			Data:      data,
 			Tags:      tags,
 			LastRunID: nctx.Run.ID,
+			Tainted:   nctx.Run != nil && nctx.Run.TaintedFromExternal,
 		})
 		if err != nil {
 			return NodeExecResult{}, err

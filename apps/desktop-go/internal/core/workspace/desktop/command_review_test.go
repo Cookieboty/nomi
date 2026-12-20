@@ -16,11 +16,32 @@ func TestOutcomeFor(t *testing.T) {
 		risk    string
 		tainted bool
 		want    string
-	}{{"low", false, "allow"}, {"low", true, "allow"}, {"medium", false, "allow"}, {"medium", true, "ask"},
+	}{{"low", false, "allow"}, {"low", true, "ask"}, {"medium", false, "allow"}, {"medium", true, "ask"},
 		{"high", false, "ask"}, {"critical", false, "ask"}}
 	for _, c := range cases {
 		if got := OutcomeFor(c.risk, c.tainted); got != c.want {
 			t.Fatalf("%s/%v = %s", c.risk, c.tainted, got)
+		}
+	}
+	authCases := []struct {
+		risk    string
+		auth    string
+		tainted bool
+		want    string
+	}{
+		{"low", "unknown", false, "allow"},
+		{"low", "low", false, "ask"},
+		{"low", "high", true, "ask"},
+		{"medium", "high", false, "allow"},
+		{"medium", "medium", false, "allow"},
+		{"medium", "unknown", false, "ask"},
+		{"medium", "low", false, "ask"},
+		{"medium", "high", true, "ask"},
+		{"high", "high", false, "ask"},
+	}
+	for _, c := range authCases {
+		if got := OutcomeForAuth(c.risk, c.auth, c.tainted); got != c.want {
+			t.Fatalf("OutcomeForAuth(%s,%s,%v) = %s, want %s", c.risk, c.auth, c.tainted, got, c.want)
 		}
 	}
 }

@@ -366,7 +366,7 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 			if review != nil {
 				reviewedSafe = review.Risk == "low" || review.Risk == "medium"
 				// 任务关掉自动判断时，全局审核只能补充风险说明，不能替用户批准。
-				if reviewedSafe && (review.Outcome == "allow" || run.Autonomous) && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
+				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)
@@ -375,10 +375,6 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				}
 				detail = d + "\n" + detail
 			}
-		}
-		// 自主 Bot 运行在未配置辅助审核模型或审核超时（review == nil，即未被判为 high/critical）时，直接放行非危险命令
-		if review == nil && run.Autonomous && run.autoJudge() && !tainted && !manual && !asksAlways {
-			return "auto"
 		}
 	} else if !command && sandboxCode && !tainted && !manual && !asksAlways && (run.Trusted || run.Autonomous || run.autoAll() || run.autoJudge()) {
 		// 受沙箱隔离的 code_run（JS / 带 OS 沙箱的 Python）：在已授权的后台执行中免重复弹窗

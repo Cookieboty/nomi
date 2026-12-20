@@ -287,7 +287,11 @@ func (o *Orchestrator) spawnCLI(tab *util.Obj, command string, args []string, cw
 		case "gemini":
 			env.Set("GEMINI_SANDBOX", "false")
 		case "dsh":
-			env.Set("DSH_PERMISSION_MODE", "danger-full-access")
+			if str(tab, "permissionMode") == "plan" {
+				env.Set("DSH_PERMISSION_MODE", "read-only")
+			} else {
+				env.Set("DSH_PERMISSION_MODE", "danger-full-access")
+			}
 		}
 		o.ensureSandboxMonitor()
 	}

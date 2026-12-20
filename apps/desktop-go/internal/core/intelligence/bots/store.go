@@ -192,6 +192,7 @@ func initStoreSchema(db *sql.DB) error {
 			data_json TEXT NOT NULL DEFAULT '{}',
 			tags_json TEXT NOT NULL DEFAULT '[]',
 			last_run_id TEXT NOT NULL DEFAULT '',
+			tainted INTEGER NOT NULL DEFAULT 0,
 			version INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
@@ -298,6 +299,7 @@ func initStoreSchema(db *sql.DB) error {
 		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_step_checkpoints", "resume_inbox_id", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_step_checkpoints", "trace_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"bot_ledger", "tainted", "INTEGER NOT NULL DEFAULT 0"},
 	}
 	for _, m := range colMigrations {
 		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {
@@ -516,8 +518,9 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	defer s.mu.Unlock()
 	now := s.now()
 	var prevVer int
+	var prevTainted int
 	var createdAt int64
-	err := s.db.QueryRow(`SELECT version, created_at FROM bot_ledger WHERE bot_id = ? AND entity_key = ?`, rec.BotID, rec.EntityKey).Scan(&prevVer, &createdAt)
+	err := s.db.QueryRow(`SELECT version, tainted, created_at FROM bot_ledger WHERE bot_id = ? AND entity_key = ?`, rec.BotID, rec.EntityKey).Scan(&prevVer, &prevTainted, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		rec.Version = 1
 		rec.CreatedAt = now
@@ -526,6 +529,9 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	} else {
 		rec.Version = prevVer + 1
 		rec.CreatedAt = createdAt
+		if prevTainted != 0 {
+			rec.Tainted = true
+		}
 	}
 	rec.UpdatedAt = now
 	if rec.Data == nil {
@@ -536,20 +542,21 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO bot_ledger (
-			bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(bot_id, entity_key) DO UPDATE SET
 			status = excluded.status,
 			title = excluded.title,
 			data_json = excluded.data_json,
 			tags_json = excluded.tags_json,
 			last_run_id = excluded.last_run_id,
+			tainted = MAX(bot_ledger.tainted, excluded.tainted),
 			version = excluded.version,
 			updated_at = excluded.updated_at
 	`,
 		rec.BotID, rec.EntityKey, rec.Status, rec.Title,
 		marshalJSON(rec.Data, "{}"), marshalJSON(rec.Tags, "[]"),
-		rec.LastRunID, rec.Version, rec.CreatedAt, rec.UpdatedAt,
+		rec.LastRunID, boolToInt(rec.Tainted), rec.Version, rec.CreatedAt, rec.UpdatedAt,
 	)
 	return rec, err
 }
@@ -557,12 +564,14 @@ func (s *Store) UpsertLedger(rec LedgerRecord) (LedgerRecord, error) {
 func scanLedgerRow(scan func(dest ...any) error) (LedgerRecord, error) {
 	var rec LedgerRecord
 	var dataJSON, tagsJSON string
+	var tainted int
 	if err := scan(
 		&rec.BotID, &rec.EntityKey, &rec.Status, &rec.Title,
-		&dataJSON, &tagsJSON, &rec.LastRunID, &rec.Version, &rec.CreatedAt, &rec.UpdatedAt,
+		&dataJSON, &tagsJSON, &rec.LastRunID, &tainted, &rec.Version, &rec.CreatedAt, &rec.UpdatedAt,
 	); err != nil {
 		return LedgerRecord{}, err
 	}
+	rec.Tainted = tainted != 0
 	_ = json.Unmarshal([]byte(dataJSON), &rec.Data)
 	_ = json.Unmarshal([]byte(tagsJSON), &rec.Tags)
 	if rec.Data == nil {
@@ -578,7 +587,7 @@ func (s *Store) GetLedger(botID, entityKey string) (LedgerRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(`
-		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
+		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
 		FROM bot_ledger WHERE bot_id = ? AND entity_key = ?
 	`, botID, entityKey)
 	rec, err := scanLedgerRow(row.Scan)
@@ -595,7 +604,7 @@ func (s *Store) QueryLedger(botID, status, tag string, limit int) ([]LedgerRecor
 		limit = 200
 	}
 	query := `
-		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, version, created_at, updated_at
+		SELECT bot_id, entity_key, status, title, data_json, tags_json, last_run_id, tainted, version, created_at, updated_at
 		FROM bot_ledger
 		WHERE bot_id = ? AND (? = '' OR status = ?)
 		ORDER BY updated_at DESC`

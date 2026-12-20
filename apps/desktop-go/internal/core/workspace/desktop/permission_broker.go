@@ -527,7 +527,13 @@ func (b *PermissionBroker) AuthorizeIn(i AuthorizeInput) Decision {
 	if i.Signal != nil && i.Signal.Err() != nil {
 		return "denied"
 	}
-	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) {
+	hardAutoCmd := false
+	if ReviewedTools[i.Tool] {
+		cmdText, _, _ := parseCommandArgs(i.Args)
+		cls := ClassifyCommand(cmdText)
+		hardAutoCmd = cls == "credential" || cls == "never"
+	}
+	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) && i.Force == nil && !b.IsTainted(i.Signal) && !hardAutoCmd {
 		return "auto"
 	}
 	if i.Force == nil && !i.IgnoreMode && b.AutoApprove() {
@@ -645,7 +651,13 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	if i.Signal != nil && i.Signal.Err() != nil {
 		return "denied"
 	}
-	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) {
+	hardAutoCmd := false
+	if ReviewedTools[i.Tool] {
+		cmdText, _, _ := parseCommandArgs(i.Args)
+		cls := ClassifyCommand(cmdText)
+		hardAutoCmd = cls == "credential" || cls == "never"
+	}
+	if mode == "auto" && !i.IgnoreMode && !mandatoryBrowserConsent(i) && i.Force == nil && !b.IsTainted(i.Signal) && !hardAutoCmd {
 		return "auto"
 	}
 	// 本会话始终执行：这个对话里点过的当前工作目录，后续普通命令直接执行（「逐项确认」模式下不认）
@@ -670,6 +682,8 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	var d ConsentDecision
 	if i.Force != nil {
 		d = ConsentDecision{Confirm: true, Dialog: i.Force.Dialog, Reason: "policy"}
+	} else if mode == "auto" && (hardAutoCmd || b.IsTainted(i.Signal)) {
+		d = ConsentDecision{Confirm: true, Dialog: hardAutoCmd, Reason: "policy"}
 	} else {
 		tainted := b.IsTainted(i.Signal)
 		b.mu.Lock()

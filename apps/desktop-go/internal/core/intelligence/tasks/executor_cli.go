@@ -296,20 +296,19 @@ func isDelegatedCliTask(t Task) bool {
 }
 
 // relaxed：自动判断 / 全部自动：命令不再逐项问人（破坏性、凭据、对外、事件触发仍问）。
-// Nomi 委派任务默认一律放松，不受 Nomi 自身权限模式或系统沙箱影响；
-// 其它后台任务在没有系统沙箱时，只有 Nomi 明确切到「自动」才放松。
+// 没有系统沙箱（如 Windows）时，即便委派任务也必须 Nomi 明确切到「自动」或开启「全部自动」才放松。
 func (e *cliExecutor) relaxed(t Task) bool {
-	if isDelegatedCliTask(t) {
-		return true
-	}
 	nomiAuto := e.d.NomiAuto != nil && e.d.NomiAuto()
+	if isDelegatedCliTask(t) {
+		return osSandboxSupported() || nomiAuto || e.autoAll()
+	}
 	return (osSandboxSupported() || nomiAuto) && (autoJudge(t) || e.autoAll() || nomiAuto)
 }
 
-// decidePermission：非委派后台任务没有系统沙箱时，即便授权里勾了「按风险自动判断」，也按「每条命令都问」处理；
-// Nomi 委派任务即使没有系统沙箱也默认开启自动判断，不受 Nomi 所选模式影响。
+// decidePermission：没有系统沙箱且未开启 Nomi 自动 / 全部自动时，所有任务（含委派任务）都按「每条命令都问」处理。
 func (e *cliExecutor) decidePermission(t Task, kind, summary string, tainted bool) string {
-	if !isDelegatedCliTask(t) && !osSandboxSupported() {
+	nomiAuto := e.d.NomiAuto != nil && e.d.NomiAuto()
+	if !osSandboxSupported() && !nomiAuto && !e.autoAll() {
 		off := false
 		g := t.Grant
 		g.AutoJudge = &off

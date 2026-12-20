@@ -333,6 +333,7 @@ type LedgerRecord struct {
 	Data      map[string]any `json:"data,omitempty"`
 	Tags      []string       `json:"tags,omitempty"`
 	LastRunID string         `json:"lastRunId,omitempty"`
+	Tainted   bool           `json:"tainted,omitempty"`
 	Version   int            `json:"version"`
 	CreatedAt int64          `json:"createdAt"`
 	UpdatedAt int64          `json:"updatedAt"`

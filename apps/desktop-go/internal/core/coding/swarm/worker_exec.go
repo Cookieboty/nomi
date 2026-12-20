@@ -347,7 +347,7 @@ func (s *Service) AddWorker(ctx context.Context, swarmID string, in AddWorkerInp
 		}
 	}
 
-	permMode := "bypass"
+	permMode := delegate.DelegatePermissionMode(cliID)
 	if mode == WorkspaceInherit && strings.Contains(strings.ToLower(role+brief), "只读") {
 		permMode = "plan"
 	}

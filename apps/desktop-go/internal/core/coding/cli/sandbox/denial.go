@@ -134,6 +134,7 @@ func IsBroad(p, home string) bool {
 var neverGrantHome = []string{
 	"Library/LaunchAgents", ".local/bin", "bin", "go/bin", ".cargo/bin", ".bun/bin", ".deno/bin",
 	".oh-my-zsh", ".zsh", ".config/fish", ".config/zsh",
+	".config/systemd", ".config/autostart", ".bashrc.d",
 }
 
 // neverGrantFiles：相对主目录、永不授权写入的文件（shell 启动脚本、git 全局配置可以挂钩子 / 别名执行命令）
