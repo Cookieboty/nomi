@@ -121,8 +121,8 @@ func (m *mobilecpSessionSource) emitConvSnapshotOnce(sid string) {
 		UpdatedAt:        meta.UpdatedAt,
 	}
 	streaming := isStreamingPhase(st.Phase)
-	// 新消息：只比 id，不重新读整份文件（运行时每 50ms 才来一次）
-	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt)
+	// 新消息：流式期间 updatedAt 未变时不重读磁盘；非流式（回合结束）始终刷新一次。
+	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt, !streaming)
 	if streaming {
 		if strings.TrimSpace(st.Partial) != "" {
 			sum.LastMessage = formatLastMessagePreview(st.Partial)
@@ -200,12 +200,13 @@ func (m *mobilecpSessionSource) emitConvSnapshotOnce(sid string) {
 	}
 }
 
-func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt int64) (string, string) {
+func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt int64, forceRead ...bool) (string, string) {
 	if m.store == nil {
 		return "", ""
 	}
+	force := len(forceRead) > 0 && forceRead[0]
 	m.mu.Lock()
-	if m.seenInit[sid] && updatedAt > 0 && m.lastMsgSyncedAt[sid] == updatedAt {
+	if !force && m.seenInit[sid] && updatedAt > 0 && m.lastMsgSyncedAt[sid] == updatedAt {
 		cached := m.lastMessages[cid]
 		m.mu.Unlock()
 		return cached.text, cached.role
@@ -337,14 +338,18 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 						m.tabDeltaTimers = map[string]*time.Timer{}
 					}
 					if m.tabDeltaTimers[sid] == nil {
+						// Leading-edge emit on first delta; coalesce subsequent bursts inside 60ms.
 						m.tabDeltaTimers[sid] = time.AfterFunc(60*time.Millisecond, func() {
 							m.mu.Lock()
 							delete(m.tabDeltaTimers, sid)
 							m.mu.Unlock()
 							emitPartial()
 						})
+						m.mu.Unlock()
+						emitPartial()
+					} else {
+						m.mu.Unlock()
 					}
-					m.mu.Unlock()
 				} else {
 					m.mu.Lock()
 					if tm := m.tabDeltaTimers[sid]; tm != nil {

@@ -279,7 +279,7 @@ func (m *mobilecpSessionSource) emitUnmanagedConvSnapshotOnce(sid, cid string) {
 		PendingApprovals: pendingCnt,
 		UpdatedAt:        meta.UpdatedAt,
 	}
-	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt)
+	lastText, lastRole := m.emitFreshConvMessages(sid, cid, meta.UpdatedAt, !running)
 	if running {
 		if hasPartial && strings.TrimSpace(pmsg.Text) != "" {
 			sum.LastMessage = formatLastMessagePreview(pmsg.Text)

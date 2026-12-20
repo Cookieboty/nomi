@@ -1,27 +1,36 @@
 //go:build windows
 
-package acprt
+package procutil
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-const stillActiveExitCode = 259
+const (
+	stillActiveExitCode = 259
+	taskkillTimeout     = 3 * time.Second
+)
 
-func killGroup(pid int) {
+// KillGroup terminates a process tree on Windows with a bounded 3s taskkill timeout,
+// falling back to direct TerminateProcess.
+func KillGroup(pid int) {
 	if pid <= 0 {
 		return
 	}
-	cmd := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
+	ctx, cancel := context.WithTimeout(context.Background(), taskkillTimeout)
+	cmd := exec.CommandContext(ctx, "taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	_ = cmd.Run()
+	cancel()
 	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
 	if err != nil {
 		return
@@ -30,7 +39,8 @@ func killGroup(pid int) {
 	_ = windows.TerminateProcess(h, 1)
 }
 
-func groupGone(pid int) bool {
+// GroupGone reports whether the process and its direct children have exited.
+func GroupGone(pid int) bool {
 	if pid <= 0 {
 		return true
 	}
@@ -57,7 +67,8 @@ func groupGone(pid int) bool {
 	return true
 }
 
-func directoryIdentity(path string, _ os.FileInfo) string {
+// DirectoryIdentity returns a stable volume/file-index identity string for a directory.
+func DirectoryIdentity(path string, _ os.FileInfo) string {
 	u, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return "unavailable"

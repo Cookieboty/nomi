@@ -161,8 +161,18 @@ func wireContextMcp(userData string, d *desktop.Service, mem *memory.Service, kb
 				if strings.HasPrefix(scope, "cli-tab:mainchat:") {
 					ec.ConversationID = strings.TrimPrefix(scope, "cli-tab:mainchat:")
 				} else if strings.HasPrefix(scope, "cli-tab:") {
+					tabID := strings.TrimPrefix(scope, "cli-tab:")
 					var err error
-					ec.ConversationID, err = convstore.New(userData).ConversationForTab(strings.TrimPrefix(scope, "cli-tab:"))
+					ec.ConversationID, err = convstore.New(userData).ConversationForTab(tabID)
+					if err != nil {
+						// Fall back to delegated parent conversation ID from harness tab metadata.
+						if o := harnessOrch; o != nil {
+							if parent := o.DelegatedConversation(tabID); parent != "" {
+								ec.ConversationID = parent
+								err = nil
+							}
+						}
+					}
 					if err != nil {
 						return nil, err
 					}

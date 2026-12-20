@@ -41,8 +41,10 @@ type fakeMainchatRegistry struct {
 	onSend    func(id string, req cr.Request, expected uint64) (cr.AttemptToken, error)
 	onAdopt   func(id, name string, confirm bool, opts mainchat.SwitchOptions) error
 	onSwitch  func(id string, opts mainchat.SwitchOptions) (cr.SwitchOutcome, error)
-	onResolve func(id, decision string, confirm bool, expected *uint64) error
-	onBind    func(id, projectID string) error
+	onResolve     func(id, decision string, confirm bool, expected *uint64) error
+	onBind        func(id, projectID string) error
+	lastMetaModel string
+	lastMetaEff   string
 }
 
 func (f *fakeMainchatRegistry) State(string) (cr.SessionState, error) {
@@ -102,6 +104,32 @@ func (f *fakeMainchatRegistry) BindProjectIfUnset(id, projectID string) error {
 		return f.onBind(id, projectID)
 	}
 	return f.bindErr
+}
+
+func (f *fakeMainchatRegistry) ConfigFor(string, string) mainchat.RuntimeConfig {
+	return mainchat.RuntimeConfig{Model: f.lastMetaModel, Effort: f.lastMetaEff}
+}
+
+func (f *fakeMainchatRegistry) UpdateMeta(_ string, patch mainchat.ManagedMetaPatch) error {
+	if patch.ModelOverrideSet {
+		if patch.ModelOverride != nil {
+			f.lastMetaModel = *patch.ModelOverride
+			f.state.Model = *patch.ModelOverride
+		} else {
+			f.lastMetaModel = ""
+			f.state.Model = ""
+		}
+	}
+	if patch.ReasoningEffortSet {
+		if patch.ReasoningEffort != nil {
+			f.lastMetaEff = *patch.ReasoningEffort
+			f.state.Effort = *patch.ReasoningEffort
+		} else {
+			f.lastMetaEff = ""
+			f.state.Effort = ""
+		}
+	}
+	return nil
 }
 
 func (f *fakeMainchatRegistry) SetProject(_ context.Context, id, projectID string) error {
@@ -351,17 +379,33 @@ func TestMobilecpSessionSourceRuntimesSwitchAndCreate(t *testing.T) {
 
 func TestMobilecpSessionSourceHarnessDeltaAndSafeRecover(t *testing.T) {
 	src := newMobilecpSessionSource(nil, nil, nil)
+	var mu sync.Mutex
 	var got []mobilecp.SourceEvent
 	src.onEvent = func(_ string, ev mobilecp.SourceEvent) {
+		mu.Lock()
 		got = append(got, ev)
+		mu.Unlock()
 	}
 	ev := util.NewObj("tabId", "tab-1", "event", util.NewObj("type", "text-delta", "text", "hel"))
 	src.harnessEvent("event", ev)
 	ev2 := util.NewObj("tabId", "tab-1", "event", util.NewObj("type", "text-delta", "text", "lo"))
 	src.harnessEvent("event", ev2)
 
-	if len(got) != 2 || got[1].Message.Text != "hello" || !got[1].Message.Partial {
-		t.Fatalf("unexpected delta events: %+v", got)
+	deadline := time.Now().Add(250 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(got)
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	snap := append([]mobilecp.SourceEvent(nil), got...)
+	mu.Unlock()
+	if len(snap) != 2 || snap[1].Message.Text != "hello" || !snap[1].Message.Partial {
+		t.Fatalf("unexpected delta events: %+v", snap)
 	}
 	if err := callOrchSafe(func() { panic("boom") }); err == nil {
 		t.Fatal("callOrchSafe must catch panics")

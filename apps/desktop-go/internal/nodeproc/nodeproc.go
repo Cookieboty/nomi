@@ -432,6 +432,7 @@ func Spawn(file string, args []string, o Options) *Child {
 	pump := func(r io.Reader, cbs func() []func(string), raw func() []func([]byte)) {
 		defer wg.Done()
 		buf := make([]byte, 65536)
+		var dec Decoder
 		for {
 			n, err := r.Read(buf)
 			if n > 0 {
@@ -441,8 +442,9 @@ func Spawn(file string, args []string, o Options) *Child {
 					rawCbs = raw()
 				}
 				if len(strCbs) > 0 {
-					chunk := DecodeChunk(buf[:n])
-					dispatchOne(strCbs, chunk)
+					if chunk := dec.DecodeStreamChunk(buf[:n], false); chunk != "" {
+						dispatchOne(strCbs, chunk)
+					}
 				}
 				if len(rawCbs) > 0 {
 					rawc := append([]byte(nil), buf[:n]...)
@@ -450,6 +452,11 @@ func Spawn(file string, args []string, o Options) *Child {
 				}
 			}
 			if err != nil {
+				if strCbs := cbs(); len(strCbs) > 0 {
+					if tail := dec.DecodeStreamChunk(nil, true); tail != "" {
+						dispatchOne(strCbs, tail)
+					}
+				}
 				return
 			}
 		}
@@ -533,8 +540,53 @@ func (c *Child) Kill(signal string) bool {
 	return true
 }
 
-// Decoder 保留占位（每块独立 toString，不跨块拼接多字节字符）。
-type Decoder struct{}
+// Decoder caches up to 3 incomplete trailing UTF-8 bytes across pipe Read chunks
+// so multi-byte CJK/emoji sequences split across OS read boundaries never turn into U+FFFD.
+type Decoder struct {
+	pending    [4]byte
+	pendingLen int
+}
+
+// DecodeStreamChunk decodes a streaming UTF-8 chunk while buffering any incomplete trailing
+// multi-byte rune until the next chunk arrives (or flushing U+FFFD when eof is true).
+func (d *Decoder) DecodeStreamChunk(b []byte, eof bool) string {
+	var data []byte
+	if d.pendingLen > 0 {
+		data = make([]byte, d.pendingLen+len(b))
+		copy(data, d.pending[:d.pendingLen])
+		copy(data[d.pendingLen:], b)
+		d.pendingLen = 0
+	} else {
+		data = b
+	}
+	if len(data) == 0 {
+		return ""
+	}
+	if !eof {
+		// Inspect up to the last 3 bytes for an incomplete UTF-8 lead/continuation sequence.
+		start := len(data) - 3
+		if start < 0 {
+			start = 0
+		}
+		for i := len(data) - 1; i >= start; i-- {
+			c := data[i]
+			if c < 0x80 {
+				break
+			}
+			if c >= 0xC0 {
+				if !utf8.FullRune(data[i:]) {
+					d.pendingLen = copy(d.pending[:], data[i:])
+					data = data[:i]
+				}
+				break
+			}
+		}
+	}
+	if len(data) == 0 {
+		return ""
+	}
+	return DecodeChunk(data)
+}
 
 // DecodeChunk = Buffer.toString('utf8')：WHATWG UTF-8 解码，非法序列按“最大子部分”换成 U+FFFD。
 func DecodeChunk(b []byte) string {

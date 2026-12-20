@@ -613,6 +613,9 @@ func (m *mobilecpSessionSource) ModelCatalog(ctx context.Context, req mobilecp.S
 			}
 			if req.Backend == "" || backend == rt.Backend {
 				curModel = strings.TrimSpace(rt.Model)
+				if curModel == "" {
+					curModel = strings.TrimSpace(meta.ModelOverride)
+				}
 				curEffort = normalizeDisplayedEffort(rt.Effort)
 				curAccountID = strings.TrimSpace(rt.AccountID)
 			}

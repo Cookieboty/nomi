@@ -202,11 +202,11 @@ func TestEnsureGrokAccountHomeReplacesStaleRealBinDirWithSymlink(t *testing.T) {
 		t.Fatalf("unexpected problems: %+v", problems)
 	}
 	st, err := os.Lstat(staleBin)
-	if err != nil || st.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("expected %s to be replaced with symlink, st=%v err=%v", staleBin, st, err)
+	if err != nil || st.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		t.Fatalf("expected %s to be replaced with symlink or junction, st=%v err=%v", staleBin, st, err)
 	}
 	target, err := os.Readlink(staleBin)
-	if err != nil || target != userBin {
+	if err != nil || filepath.Clean(target) != filepath.Clean(userBin) {
 		t.Fatalf("symlink target = %q (err=%v), want %q", target, err, userBin)
 	}
 }

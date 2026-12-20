@@ -753,8 +753,31 @@ func pluginThirdParty(kind string, f func(clisdk.ThirdPartyLaunchContext) clisdk
 		if file.Mode != nil {
 			mode = os.FileMode(*file.Mode)
 		}
-		if err := os.WriteFile(p, []byte(file.Content), mode); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return nil, err
+		}
+		// Remove existing symlink/file first so atomic write never writes through a symlink.
+		if st, lerr := os.Lstat(p); lerr == nil && st.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(p)
+		}
+		tmp, err := os.CreateTemp(filepath.Dir(p), ".nomi-cfg-*")
+		if err != nil {
+			return nil, err
+		}
+		tmpName := tmp.Name()
+		if _, werr := tmp.Write([]byte(file.Content)); werr != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+			return nil, werr
+		}
+		_ = tmp.Chmod(mode)
+		if cerr := tmp.Close(); cerr != nil {
+			_ = os.Remove(tmpName)
+			return nil, cerr
+		}
+		if rerr := os.Rename(tmpName, p); rerr != nil {
+			_ = os.Remove(tmpName)
+			return nil, rerr
 		}
 	}
 	return &AgentLaunch{Env: env, Args: append([]string{}, l.Args...), Strip: append([]string{}, l.Strip...),

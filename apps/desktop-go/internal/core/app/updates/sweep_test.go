@@ -40,8 +40,11 @@ func TestSweepObsoleteInstallers(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(dir, "Nomi-1.0.0.exe")); err != nil {
-		t.Fatal(err)
+	symlinkOK := false
+	if err := os.Symlink(outside, filepath.Join(dir, "Nomi-1.0.0.exe")); err == nil {
+		symlinkOK = true
+	} else {
+		t.Logf("skipping symlink assertion (privilege unavailable): %v", err)
 	}
 
 	removed := SweepObsoleteInstallers(dir, "2.3.10")
@@ -61,8 +64,10 @@ func TestSweepObsoleteInstallers(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "Nomi-1.0.0.dmg")); err != nil {
 		t.Fatal("directory should stay")
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "Nomi-1.0.0.exe")); err != nil {
-		t.Fatal("symlink should stay")
+	if symlinkOK {
+		if _, err := os.Lstat(filepath.Join(dir, "Nomi-1.0.0.exe")); err != nil {
+			t.Fatal("symlink should stay")
+		}
 	}
 	if b, _ := os.ReadFile(outside); string(b) != "keep" {
 		t.Fatal("symlink target was removed")

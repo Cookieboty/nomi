@@ -527,11 +527,20 @@ func contextMcpFor(deps Deps, convID, backend, effPerm string) *McpServerSpec {
 }
 
 func claudeConfigFor(s *convstore.Store, p *projects.Store, base claudert.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (claudert.Config, error) {
-	cwd, err := projectCwd(s, p, id)
+	roots, err := projectRoots(s, p, id)
 	if err != nil {
 		return claudert.Config{}, err
 	}
-	return claudeConfigAt(cwd, base, pref, id, deps, cache)
+	cfg, err := claudeConfigAt(roots.Primary, base, pref, id, deps, cache)
+	if err != nil {
+		return claudert.Config{}, err
+	}
+	for _, extra := range roots.Extra {
+		if d := strings.TrimSpace(extra); d != "" {
+			cfg.ExtraArgs = append(cfg.ExtraArgs, "--add-dir", d)
+		}
+	}
+	return cfg, nil
 }
 
 func claudeConfigAt(cwd string, base claudert.Config, pref mainchat.RuntimeConfig, id string, deps Deps, cache *managedLaunchCache) (claudert.Config, error) {

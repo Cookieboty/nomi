@@ -745,7 +745,8 @@ func (o *Orchestrator) runCodex(tab *util.Obj, prompt string, staged []cli.Norma
 			roots, _ := json.Marshal(extra)
 			sandbox = append(sandbox, "-c", "sandbox_workspace_write.writable_roots="+string(roots))
 		}
-		sandbox = append(append([]string{}, sandbox...), o.codexComputerArgs(tab)...)
+		mcpArgs, mcpEnv := o.codexComputerArgsAndEnv(tab)
+		sandbox = append(append([]string{}, sandbox...), mcpArgs...)
 		ov := o.effectiveOverrides(tab)
 		modelArgs := append(append([]string{}, launch.args...), cli.OverrideArgs("codex", ov.model, ptrAny(ov.effort))...)
 		if tab.Get("permissionMode") == "plan" {
@@ -768,6 +769,14 @@ func (o *Orchestrator) runCodex(tab *util.Obj, prompt string, staged []cli.Norma
 		cmd, args := bin, append(prefix, argv...)
 		if useNode {
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
+		}
+		if mcpEnv != nil {
+			if launch.env == nil {
+				launch.env = mcpEnv.Clone()
+			} else {
+				launch.env = launch.env.Clone()
+				launch.env.Assign(mcpEnv)
+			}
 		}
 		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: codex.ParseLine, kind: "codex", launch: launch, asNode: useNode}).Wait()
 	})

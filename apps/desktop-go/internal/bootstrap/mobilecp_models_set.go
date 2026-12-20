@@ -151,17 +151,6 @@ func (m *mobilecpSessionSource) SetSessionModel(ctx context.Context, req mobilec
 
 		if targetBackend == "api" {
 			opts, defRef := m.gatewayModelOptions()
-			if nextModel != "" && m.gatewaySvc != nil {
-				patch := util.NewObj("models", util.NewObj("main", nextModel))
-				if _, gErr := catchErr(func() struct{} {
-					if err := m.gatewaySvc.SetAssignmentFor("nomi", patch); err != nil {
-						panic(util.JSError{Name: "Error", Message: err.Error()})
-					}
-					return struct{}{}
-				}); gErr != nil {
-					return mobilecp.SessionModelState{}, mobilecp.NewError(mobilecp.CodeBadInput, gErr.Error())
-				}
-			}
 			effectiveRef := nextModel
 			if effectiveRef == "" {
 				effectiveRef = defRef
@@ -175,7 +164,7 @@ func (m *mobilecpSessionSource) SetSessionModel(ctx context.Context, req mobilec
 			if !sameBackend {
 				swOpts := mainchat.SwitchOptions{
 					Backend:            "api",
-					Model:              "",
+					Model:              nextModel,
 					Effort:             wantEffort,
 					Confirm:            true,
 					ConfirmUnsafe:      true,
@@ -196,7 +185,11 @@ func (m *mobilecpSessionSource) SetSessionModel(ctx context.Context, req mobilec
 						if mm["id"] != cid {
 							return false
 						}
-						delete(mm, "modelOverride")
+						if nextModel != "" {
+							mm["modelOverride"] = nextModel
+						} else {
+							delete(mm, "modelOverride")
+						}
 						if wantEffort != "" {
 							mm["reasoningEffort"] = wantEffort
 						} else {
@@ -207,27 +200,56 @@ func (m *mobilecpSessionSource) SetSessionModel(ctx context.Context, req mobilec
 				}
 				_ = m.runtimes.AdoptWithOptions(cid, "api", true, mainchat.SwitchOptions{
 					Backend:       "api",
+					Model:         nextModel,
 					Effort:        wantEffort,
 					Confirm:       true,
 					ConfirmUnsafe: true,
 				})
-			} else if !isBusy {
-				_, _ = m.runtimes.Switch(ctx, cid, mainchat.SwitchOptions{
-					Backend:            "api",
-					Model:              "",
-					Effort:             wantEffort,
-					Confirm:            true,
-					ConfirmUnsafe:      true,
-					ExpectedGeneration: &curGen,
-				})
+			} else {
+				// Persist per-conversation modelOverride immediately even during an active turn
+				// (without mutating the global "nomi" gateway assignment).
+				if m.store != nil {
+					_, _ = m.store.RewriteMetas(func(mm map[string]any) bool {
+						if mm["id"] != cid {
+							return false
+						}
+						if nextModel != "" {
+							mm["modelOverride"] = nextModel
+						} else {
+							delete(mm, "modelOverride")
+						}
+						if wantEffort != "" {
+							mm["reasoningEffort"] = wantEffort
+						} else {
+							delete(mm, "reasoningEffort")
+						}
+						return true
+					})
+				}
+				if !isBusy {
+					_, _ = m.runtimes.Switch(ctx, cid, mainchat.SwitchOptions{
+						Backend:            "api",
+						Model:              nextModel,
+						Effort:             wantEffort,
+						Confirm:            true,
+						ConfirmUnsafe:      true,
+						ExpectedGeneration: &curGen,
+					})
+				}
 			}
 			if mv, ok := m.runtimes.(mainchatModelView); ok {
-				var effortPtr *string
+				var effortPtr, modelPtr *string
 				if wantEffort != "" {
 					e := wantEffort
 					effortPtr = &e
 				}
+				if nextModel != "" {
+					mvStr := nextModel
+					modelPtr = &mvStr
+				}
 				_ = mv.UpdateMeta(cid, mainchat.ManagedMetaPatch{
+					ModelOverrideSet:   true,
+					ModelOverride:      modelPtr,
 					ReasoningEffortSet: true,
 					ReasoningEffort:    effortPtr,
 				})

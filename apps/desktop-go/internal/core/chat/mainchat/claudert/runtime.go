@@ -764,6 +764,25 @@ func (r *Runtime) Cancel(ctx context.Context, token cr.AttemptToken) cr.CancelRe
 	if !owns || w == nil {
 		return cr.CancelResult{Kind: cr.CancelUnknown, Detail: "no owned native process stop evidence"}
 	}
+	w.mu.Lock()
+	drv := w.driver
+	closed := w.closed
+	w.mu.Unlock()
+	if drv != nil && !drv.Closed() && closed != nil {
+		// Send graceful interrupt control request first and allow up to 2s to settle before force kill.
+		done := make(chan struct{})
+		go func() {
+			_ = drv.Control(util.NewObj("subtype", "interrupt"))
+			close(done)
+		}()
+		waitCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		select {
+		case <-done:
+		case <-closed:
+		case <-waitCtx.Done():
+		}
+		cancel()
+	}
 	if stop(ctx, w) {
 		return cr.CancelResult{Kind: cr.CancelStopped, Work: cr.Activity{Known: true}}
 	}

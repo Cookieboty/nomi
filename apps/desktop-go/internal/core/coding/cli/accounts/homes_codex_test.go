@@ -37,8 +37,15 @@ func TestEnsureAccountHomeLinksCodexConfigRefs(t *testing.T) {
 	}
 	for _, n := range []string{"cc-switch-model-catalog.json", "prompts-x", "config.toml"} {
 		st, err := os.Lstat(filepath.Join(acct, n))
-		if err != nil || st.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("%s should be a symlink (err=%v)", n, err)
+		if err != nil {
+			t.Fatalf("%s missing: %v", n, err)
+		}
+		isLink := st.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0
+		if !isLink {
+			srcSt, serr := os.Stat(filepath.Join(cx, n))
+			if serr != nil || !os.SameFile(st, srcSt) {
+				t.Fatalf("%s should be a symlink, junction, or hardlink (mode=%v err=%v)", n, st.Mode(), err)
+			}
 		}
 	}
 	for _, n := range []string{"auth.json", "catalog.json", "nope.json"} {

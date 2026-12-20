@@ -221,3 +221,21 @@ func (o *Orchestrator) RecoverDelegatedTab(id string, dropSession bool) bool {
 	o.flushChanged(eff)
 	return true
 }
+
+// DelegatedConversation returns the parent conversation ID recorded in a delegated tab's metadata.
+func (o *Orchestrator) DelegatedConversation(tabID string) string {
+	o.mu.Lock()
+	tab := o.tabLocked(tabID)
+	o.mu.Unlock()
+	if tab == nil {
+		return ""
+	}
+	if del := util.AsObj(tab.Get("delegation")); del != nil {
+		for _, k := range []string{"fromConversationId", "conversationId"} {
+			if id := strings.TrimSpace(str(del, k)); id != "" {
+				return id
+			}
+		}
+	}
+	return ""
+}

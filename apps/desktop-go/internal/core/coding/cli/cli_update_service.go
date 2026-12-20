@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -472,7 +473,7 @@ func (s *CliUpdateService) setPreferred(kind, bin string) {
 	s.mu.Unlock()
 
 	PreferCliBin(kind, bin)
-	if err := os.WriteFile(s.preferredPath, data, 0o666); err != nil && s.d.Logger != nil {
+	if err := utils.WritePrivateFileAtomic(s.preferredPath, data); err != nil && s.d.Logger != nil {
 		s.d.Logger.Warn("cli-update preferred save failed", err)
 	}
 }
@@ -569,7 +570,7 @@ func (s *CliUpdateService) save() error {
 }
 
 func (s *CliUpdateService) saveLocked() error {
-	return os.WriteFile(s.cachePath, []byte(util.StringifyIndent(s.cache, "  ")), 0o666)
+	return utils.WritePrivateFileAtomic(s.cachePath, []byte(util.StringifyIndent(s.cache, "  ")))
 }
 
 var errCuTypeError = errors.New("TypeError: Cannot use 'in' operator")

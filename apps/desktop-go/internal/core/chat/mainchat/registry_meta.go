@@ -358,6 +358,8 @@ type ManagedMetaPatch struct {
 	UnreadAt           *int64
 	ReasoningEffortSet bool
 	ReasoningEffort    *string
+	ModelOverrideSet   bool
+	ModelOverride      *string
 	LongContextSet     bool
 	LongContext        *ManagedLongContext
 }
@@ -469,6 +471,23 @@ func (r *Registry) UpdateMeta(id string, patch ManagedMetaPatch) error {
 				}
 			} else if _, exists := meta["unreadAt"]; exists {
 				delete(meta, "unreadAt")
+				dirty = true
+			}
+		}
+		if patch.ModelOverrideSet {
+			if patch.ModelOverride != nil {
+				trimmed := strings.TrimSpace(*patch.ModelOverride)
+				if trimmed == "" {
+					if _, exists := meta["modelOverride"]; exists {
+						delete(meta, "modelOverride")
+						dirty = true
+					}
+				} else if cur, _ := meta["modelOverride"].(string); cur != trimmed {
+					meta["modelOverride"] = trimmed
+					dirty = true
+				}
+			} else if _, exists := meta["modelOverride"]; exists {
+				delete(meta, "modelOverride")
 				dirty = true
 			}
 		}
