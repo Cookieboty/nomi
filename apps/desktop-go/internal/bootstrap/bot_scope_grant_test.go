@@ -85,9 +85,15 @@ func TestManualGrantedPathsMergePreservingProjectRoots(t *testing.T) {
 	}
 	defer s.Close()
 
-	projRoot := t.TempDir()
-	extraRoot := t.TempDir()
-	scratchDir := t.TempDir()
+	canon := func(dir string) string {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return real
+		}
+		return dir
+	}
+	projRoot := canon(t.TempDir())
+	extraRoot := canon(t.TempDir())
+	scratchDir := canon(t.TempDir())
 
 	if _, err := s.UpsertBot(bots.BotSpec{
 		ID: "b_merge", Name: "Merge", Enabled: true,

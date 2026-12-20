@@ -61,7 +61,7 @@ describe('preview focus chat window', () => {
     await open();
     const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
     expect(input.style.height).toBe('24px');
-    expect(input.parentElement?.hasAttribute('data-compact')).toBe(true);
+    expect(input.closest('[data-compact]')).not.toBeNull();
     expect(screen.queryByTestId('context-usage-bar')).toBeNull();
     expect(screen.queryByTestId('voice-mic')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /收为右侧预览|Collapse to side preview/ }));

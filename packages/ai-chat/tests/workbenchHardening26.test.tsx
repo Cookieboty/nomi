@@ -43,10 +43,12 @@ vi.mock('../src/contexts/HarnessTabsContext', () => ({
 }));
 
 vi.mock('../src/components/SessionWorkspace/ChangesUiContext', () => ({
+  ChangesUiProvider: ({ children }: { children: React.ReactNode }) => children,
   useChangesUi: () => ({ fillComposer: vi.fn() }),
 }));
 
 vi.mock('../src/contexts/SubagentPaneContext', () => ({
+  SubagentPaneProvider: ({ children }: { children: React.ReactNode }) => children,
   useSubagentPane: () => undefined,
 }));
 
