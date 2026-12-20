@@ -168,9 +168,6 @@ func splitGatewayUsage(providerID, model string) (string, string) {
 }
 
 // wireUsage：构造 UsageService 并 start；网关 init 之后 autoSync。返回 stop。
-// usageSvcRef：用量服务（持续任务按模型价格算费用）
-var usageSvcRef atomic.Pointer[usage.UsageService]
-
 func wireUsage(router *contract.Router, userData string, desktopSvc *desktop.Service, gw *gwstore.Service) func() {
 	onData, needsFull := gw.ModelsDataHooks()
 	logger := qualityLogger{deps.StdLogger{Prefix: "[usage]"}}
@@ -244,7 +241,7 @@ func wireUsage(router *contract.Router, userData string, desktopSvc *desktop.Ser
 		AccountEnv:  accounts.OfficialAccountEnv,
 		ZstdDecode:  func(b []byte) (string, error) { return cli.ZstdDecode(b, cli.ZstdMaxOutputBytes) },
 	})
-	usageSvcRef.Store(s)
+	usageRef.Store(s)
 	usageRef.Store(s)
 	// 第三方模型「按哪个已知模型处理」：计价也按它查
 	s.SetPriceAlias(gw.PriceAlias)

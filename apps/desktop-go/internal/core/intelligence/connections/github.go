@@ -2,6 +2,7 @@
 package connections
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -292,7 +293,7 @@ func runGhWithInput(ctx context.Context, args []string, input io.Reader) ([]byte
 	defer cancel()
 	bin := resolveGhBin()
 	cmd := exec.CommandContext(ctx, bin, args...)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	cmd.Env = withBinDirInPath(GhEnv(os.Environ()), bin)
 	var out bytes.Buffer
 	cmd.Stdout = &out

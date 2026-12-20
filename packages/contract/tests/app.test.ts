@@ -31,7 +31,7 @@ const procedures = Object.fromEntries(
 const aiEventNames = Object.keys(appContract.events).filter((n) => n.startsWith('ai.'));
 
 describe('appContract · 过程表', () => {
-  it('快照：40 个 AI 门面过程的 kind / dangerous', () => {
+  it('快照：22 个 AI 门面过程的 kind / dangerous', () => {
     const table = Object.entries(procedures).map(
       ([name, def]) => `${name}:${def.kind}${def.dangerous ? ':dangerous' : ''}`,
     );
@@ -44,12 +44,6 @@ describe('appContract · 过程表', () => {
       'ai.chat.agentStream:stream',
       'ai.userQuestion.pending:query',
       'ai.userQuestion.answer:mutation',
-      'ai.sessions.list:query',
-      'ai.sessions.get:query',
-      'ai.sessions.create:mutation',
-      'ai.sessions.fork:mutation',
-      'ai.sessions.rename:mutation',
-      'ai.sessions.delete:mutation',
       'ai.tools.list:query',
       'ai.tools.setEnabled:mutation',
       'ai.tools.confirm:mutation:dangerous',
@@ -58,18 +52,6 @@ describe('appContract · 过程表', () => {
       'ai.memory.userProfile.reset:mutation',
       'ai.memory.userProfile.export:query',
       'ai.memory.userProfile.import:mutation',
-      'ai.memory.facts.list:query',
-      'ai.memory.facts.put:mutation',
-      'ai.memory.facts.delete:mutation',
-      'ai.memory.summaries.get:query',
-      'ai.memory.summaries.put:mutation',
-      'ai.asr.list:query',
-      'ai.asr.transcribe:mutation',
-      'ai.tts.list:query',
-      'ai.tts.listVoices:query',
-      'ai.tts.synth:mutation',
-      'ai.tts.stream:stream',
-      'ai.tts.stop:mutation',
       'ai.avatar.isAvailable:query',
       'ai.avatar.emotion:mutation',
       'ai.avatar.gesture:mutation',
@@ -77,8 +59,8 @@ describe('appContract · 过程表', () => {
       'ai.avatar.speaking:mutation',
       'ai.avatar.report:mutation',
     ]);
-    expect(Object.keys(aiProcedures)).toHaveLength(40);
-    expect(Object.keys(procedures)).toHaveLength(40);
+    expect(Object.keys(aiProcedures)).toHaveLength(22);
+    expect(Object.keys(procedures)).toHaveLength(22);
     // C3：ai.avatar.* 改成语义过程（不留旧名）→ major
     expect(appContract.version).toEqual({ major: 3, minor: 0 });
   });
@@ -98,11 +80,11 @@ describe('appContract · 过程表', () => {
     const opts = { messages: [] };
     expect(aiArgsToInput(by('ai.chat.stream'), [opts])).toBe(opts);
     expect(aiArgsToInput(by('ai.tools.confirm'), ['r1', true])).toEqual({ reqId: 'r1', ok: true });
-    expect(aiArgsToInput(by('ai.tts.stream'), ['hi', { voiceId: 'v' }])).toEqual({
-      text: 'hi',
-      opts: { voiceId: 'v' },
+    expect(aiArgsToInput(by('ai.avatar.emotion'), ['happy', 0.5])).toEqual({
+      name: 'happy',
+      weight: 0.5,
     });
-    expect(aiArgsToInput(by('ai.sessions.list'), [])).toBeUndefined();
+    expect(aiArgsToInput(by('ai.tools.list'), [])).toBeUndefined();
     expect(aiArgsToInput(by('ai.avatar.emotion'), ['happy'])).toEqual({ name: 'happy' });
   });
 
@@ -141,8 +123,6 @@ describe('appContract · 事件', () => {
         'agent:stopped-by-user',
         'tool:confirm-required',
         'tool:executed',
-        'tts:chunk',
-        'tts:end',
         'userProfile:changed',
         'avatar:touched',
         'avatar:clicked',
@@ -156,11 +136,14 @@ describe('appContract · 事件', () => {
   it('事件 schema 有意放宽：已知字段可缺省、未知字段透传，但已知字段类型仍校验', () => {
     const changed = appContract.events['ai.userProfile.changed'];
     expect(changed.parse({ version: 1, identity: {} })).toEqual({ version: 1, identity: {} });
-    const chunk = appContract.events['ai.tts.chunk'];
-    const data = new Uint8Array([1, 2]);
-    expect(chunk.parse({ rms: 0.5, data }).data).toBe(data);
-    expect(chunk.safeParse({ rms: 'loud' }).success).toBe(false);
-    expect(chunk.safeParse('not an object').success).toBe(false);
+    const executed = appContract.events['ai.tool.executed'];
+    expect(executed.parse({ toolName: 'fs.read', ok: true, extra: 1 })).toEqual({
+      toolName: 'fs.read',
+      ok: true,
+      extra: 1,
+    });
+    expect(executed.safeParse({ durationMs: 'slow' }).success).toBe(false);
+    expect(executed.safeParse('not an object').success).toBe(false);
   });
 });
 
@@ -237,26 +220,6 @@ describe('appContract · DTO schema', () => {
     expect(
       inp('ai.memory.userProfile.set').safeParse({ patch: {}, source: 'imported' }).success,
     ).toBe(false);
-
-    // 事实：list / put 的输出放行旧 kind / source，put 的输入严格
-    const legacyFact = { id: 'f', kind: 'hobby', text: 't', source: 'migrated', at: 1 };
-    expect(out('ai.memory.facts.list').parse([legacyFact])).toEqual([legacyFact]);
-    expect(out('ai.memory.facts.put').parse(legacyFact)).toEqual(legacyFact);
-    expect(inp('ai.memory.facts.put').safeParse(legacyFact).success).toBe(false);
-    expect(
-      inp('ai.memory.facts.put').safeParse({ ...legacyFact, kind: 'note', source: 'user' }).success,
-    ).toBe(true);
-
-    // 会话 meta：手改出的嵌套值不让 list 失败；create 的输入 meta 仍严格
-    const legacySession = {
-      id: 's',
-      title: 't',
-      createdAt: 1,
-      updatedAt: 1,
-      meta: { pinned: null, extra: { a: 1 } },
-    };
-    expect(out('ai.sessions.list').parse([legacySession])).toEqual([legacySession]);
-    expect(inp('ai.sessions.create').safeParse({ meta: { extra: { a: 1 } } }).success).toBe(false);
   });
 
   it('二进制字段要求 Uint8Array（Buffer 作为子类也可以）', () => {
@@ -279,14 +242,19 @@ describe('appContract · 端到端（in-process，strict 序列化）', () => {
             },
       ]),
     ) as Record<string, unknown>;
-    handlers['ai.sessions.list'] = () => [{ id: 's', title: 't', createdAt: 1, updatedAt: 1 }];
-    handlers['ai.tools.confirm'] = () => undefined;
-    handlers['ai.tts.synth'] = ({ text }: { text: string }) => ({
-      reqId: 'r',
-      providerId: 'p',
-      mime: 'audio/mp3',
-      data: new TextEncoder().encode(text),
+    handlers['ai.tools.list'] = () => [
+      { name: 'echo', description: 'Echo', parametersJsonSchema: {} },
+    ];
+    handlers['ai.memory.userProfile.get'] = () => ({
+      version: 1,
+      identity: {},
+      preferences: {},
+      habits: {},
+      dislikes: [],
+      createdAt: 1,
+      updatedAt: 1,
     });
+    handlers['ai.tools.confirm'] = () => undefined;
     handlers['ai.chat.stream'] = async function* () {
       yield { type: 'delta', content: 'a' };
       yield { type: 'done', finishReason: 'stop' };
@@ -304,10 +272,9 @@ describe('appContract · 端到端（in-process，strict 序列化）', () => {
 
   it('query / mutation / stream / 事件都能跨序列化边界往返', async () => {
     const { api, router } = serve();
-    expect(await api.ai.sessions.list()).toHaveLength(1);
-    const audio = await api.ai.tts.synth({ text: 'hi' });
-    expect(audio.data).toBeInstanceOf(Uint8Array);
-    expect([...audio.data]).toEqual([104, 105]);
+    expect(await api.ai.tools.list()).toHaveLength(1);
+    const profile = await api.ai.memory.userProfile.get();
+    expect(profile.version).toBe(1);
 
     const chunks: unknown[] = [];
     for await (const c of api.ai.chat.stream({ messages: [{ role: 'user', content: 'x' }] })) {
@@ -334,6 +301,6 @@ describe('appContract · 端到端（in-process，strict 序列化）', () => {
     await expect(serve(false).api.ai.tools.confirm({ reqId: 'r', ok: true })).rejects.toMatchObject(
       { code: 'FORBIDDEN' },
     );
-    await expect(serve(false).api.ai.sessions.list()).resolves.toHaveLength(1);
+    await expect(serve(false).api.ai.tools.list()).resolves.toHaveLength(1);
   });
 });

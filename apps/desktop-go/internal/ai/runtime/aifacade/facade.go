@@ -1,5 +1,5 @@
-// Package aifacade：AI 客户端的 sessions / tools / memory / asr / tts / avatar 门面
-// （ai.chat.* 由 airouter 承担）。32 个契约过程：入参 zod 校验失败 = BAD_INPUT
+// Package aifacade：AI 客户端的 tools / memory.userProfile / avatar 门面
+// （ai.chat.* 由 airouter 承担）。14 个契约过程：入参 zod 校验失败 = BAD_INPUT
 // "Invalid input"，出参失败 = BAD_OUTPUT，AIClientError = "[CODE|0] msg"，普通 Error = INTERNAL。
 package aifacade
 
@@ -7,8 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math/rand"
-	"strconv"
 	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
@@ -35,35 +33,20 @@ type Options struct {
 	OnMoodChanged func(name string, weight *float64)
 }
 
-// Facade 承载内存态（sessions / facts / summaries / tool 开关）
+// Facade 承载内存态（tool 开关与事件订阅）
 type Facade struct {
-	o         Options
-	mu        sync.Mutex
-	sessions  *u.Obj
-	facts     *u.Obj
-	summaries *u.Obj
-	enabled   map[string]bool
-	hooks     map[string][]*func(any) // 插件事件订阅（hooks.go）
-}
-
-func randID() string {
-	const al = "0123456789abcdefghijklmnopqrstuvwxyz"
-	b := make([]byte, 6)
-	for i := range b {
-		b[i] = al[rand.Intn(36)]
-	}
-	return string(b)
+	o       Options
+	mu      sync.Mutex
+	enabled map[string]bool
+	hooks   map[string][]*func(any) // 插件事件订阅（hooks.go）
 }
 
 // New 建门面；Profile 变更会发 ai.userProfile.changed
 func New(o Options) *Facade {
-	if o.Rand == nil {
-		o.Rand = randID
-	}
 	if o.Emit == nil {
 		o.Emit = func(string, any) {}
 	}
-	f := &Facade{o: o, sessions: u.NewObj(), facts: u.NewObj(), summaries: u.NewObj(), enabled: map[string]bool{}}
+	f := &Facade{o: o, enabled: map[string]bool{}}
 	if o.Profile != nil {
 		o.Profile.OnChanged(func(p any) {
 			d := u.NewObj()
@@ -99,8 +82,6 @@ func zodFail(code, what string, iss []*issue) error {
 
 var (
 	errNoProfile  = aiErr("SEAM_NOT_INJECTED", "ctx.userProfile 未注入；请确认已加载 bundle-ig-base")
-	errNoASR      = aiErr("SEAM_NOT_INJECTED", "ctx.asr 未注入；请确认 profile 已加载 bundle-ig-electron-caps")
-	errNoTTS      = aiErr("SEAM_NOT_INJECTED", "ctx.tts 未注入；请确认 profile 已加载 bundle-ig-electron-caps")
 	errNoAvatar   = aiErr("SEAM_NOT_INJECTED", "角色形象仅在装载 bundle-ig-mascot 的 AvatarSeamPlugin 后可用")
 	errConfirmReq = aiErr("TOOL_CONFIRM_INVALID", "confirm 必须提供 reqId")
 )
@@ -112,13 +93,6 @@ type proc struct {
 }
 
 var procs = map[string]proc{
-	"ai.sessions.list":   {Void, Arr(storedSession), (*Facade).sessionsList},
-	"ai.sessions.get":    {idIn, Opt(storedSession), (*Facade).sessionsGet},
-	"ai.sessions.create": {Opt(createSessionInput), storedSession, (*Facade).sessionsCreate},
-	"ai.sessions.fork":   {sObj("id", str, "overrides", Opt(createSessionInput)), storedSession, (*Facade).sessionsFork},
-	"ai.sessions.rename": {sObj("id", str, "title", str), storedSession, (*Facade).sessionsRename},
-	"ai.sessions.delete": {idIn, Bool, (*Facade).sessionsDelete},
-
 	"ai.tools.list":       {Void, Arr(toolSpec), (*Facade).toolsList},
 	"ai.tools.setEnabled": {sObj("name", str, "enabled", Bool), nil, (*Facade).toolsSetEnabled},
 	"ai.tools.confirm":    {sObj("reqId", str, "ok", Bool, "reason", Opt(str)), nil, (*Facade).toolsConfirm},
@@ -128,20 +102,6 @@ var procs = map[string]proc{
 	"ai.memory.userProfile.reset":  {Void, userProfileOut, profileFn(func(p *ProfileStore, _ any) (any, error) { return p.Reset() })},
 	"ai.memory.userProfile.export": {Void, userProfileOut, profileFn(func(p *ProfileStore, _ any) (any, error) { return p.Export(), nil })},
 	"ai.memory.userProfile.import": {sObj("data", Unknown), userProfileOut, profileFn(func(p *ProfileStore, in any) (any, error) { return p.Import(in.(*u.Obj).Get("data")) })},
-
-	"ai.memory.facts.list":    {Void, Arr(storedMemoryFact), (*Facade).factsList},
-	"ai.memory.facts.put":     {memoryFact, storedMemoryFact, (*Facade).factsPut},
-	"ai.memory.facts.delete":  {idIn, Bool, (*Facade).factsDelete},
-	"ai.memory.summaries.get": {sObj("sessionId", str), Opt(sessionSummary), (*Facade).summariesGet},
-	"ai.memory.summaries.put": {sessionSummary, sessionSummary, (*Facade).summariesPut},
-
-	"ai.asr.list":       {Void, Unknown, seam(errNoASR)},
-	"ai.asr.transcribe": {sObj("pcm", pcmChunk, "opts", Opt(asrOptions)), Unknown, seam(errNoASR)},
-	"ai.tts.list":       {Void, Unknown, seam(errNoTTS)},
-	"ai.tts.listVoices": {Void, Unknown, seam(errNoTTS)},
-	"ai.tts.synth":      {ttsIn, Unknown, seam(errNoTTS)},
-	"ai.tts.stream":     {ttsIn, nil, seam(errNoTTS)},
-	"ai.tts.stop":       {sObj("reqId", str), nil, seam(errNoTTS)},
 
 	"ai.avatar.isAvailable": {Void, Bool, func(f *Facade, _ any) (any, error) { return f.o.Avatar, nil }},
 	"ai.avatar.emotion":     {sObj("name", semanticName, "weight", Opt(numRange(0, 1))), nil, (*Facade).avatarEmotion},
@@ -158,10 +118,6 @@ func Names() []string {
 		out = append(out, k)
 	}
 	return out
-}
-
-func seam(err error) func(*Facade, any) (any, error) {
-	return func(*Facade, any) (any, error) { return nil, err }
 }
 
 func profileFn(fn func(*ProfileStore, any) (any, error)) func(*Facade, any) (any, error) {
@@ -245,15 +201,8 @@ func facadeSlice[In, Item any](f *Facade, name string) func(context.Context, con
 	}
 }
 
-// Register 把 32 个过程挂到 Router（ai.tts.stream 是 stream）
+// Register 把 14 个过程挂到 Router
 func (f *Facade) Register(r *contract.Router) {
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsList, facadeSlice[gen.AiSessionsListInputT, gen.AiSessionsListOutputItem](f, "ai.sessions.list"))
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsGet, facadeCall[gen.AiSessionsGetInputT, gen.AiSessionsGetOutputT](f, "ai.sessions.get"))
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsCreate, facadeCall[gen.AiSessionsCreateInputT, gen.AiSessionsCreateOutputT](f, "ai.sessions.create"))
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsFork, facadeCall[gen.AiSessionsForkInputT, gen.AiSessionsForkOutputT](f, "ai.sessions.fork"))
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsRename, facadeCall[gen.AiSessionsRenameInputT, gen.AiSessionsRenameOutputT](f, "ai.sessions.rename"))
-	contract.CallTypedWithRaw(r, gen.ProcAiSessionsDelete, facadeCall[gen.AiSessionsDeleteInputT, gen.AiSessionsDeleteOutputT](f, "ai.sessions.delete"))
-
 	contract.CallTypedWithRaw(r, gen.ProcAiToolsList, facadeSlice[gen.AiToolsListInputT, gen.AiToolsListOutputItem](f, "ai.tools.list"))
 	contract.CallTypedWithRaw(r, gen.ProcAiToolsSetEnabled, facadeCall[gen.AiToolsSetEnabledInputT, gen.AiToolsSetEnabledOutputT](f, "ai.tools.setEnabled"))
 	contract.CallTypedWithRaw(r, gen.ProcAiToolsConfirm, facadeCall[gen.AiToolsConfirmInputT, gen.AiToolsConfirmOutputT](f, "ai.tools.confirm"))
@@ -264,26 +213,6 @@ func (f *Facade) Register(r *contract.Router) {
 	contract.CallTypedWithRaw(r, gen.ProcAiMemoryUserProfileExport, facadeCall[gen.AiMemoryUserProfileExportInputT, gen.AiMemoryUserProfileExportOutputT](f, "ai.memory.userProfile.export"))
 	contract.CallTypedWithRaw(r, gen.ProcAiMemoryUserProfileImport, facadeCall[gen.AiMemoryUserProfileImportInputT, gen.AiMemoryUserProfileImportOutputT](f, "ai.memory.userProfile.import"))
 
-	contract.CallTypedWithRaw(r, gen.ProcAiMemoryFactsList, facadeSlice[gen.AiMemoryFactsListInputT, gen.AiMemoryFactsListOutputItem](f, "ai.memory.facts.list"))
-	contract.CallTypedWithRaw(r, gen.ProcAiMemoryFactsPut, facadeCall[gen.AiMemoryFactsPutInputT, gen.AiMemoryFactsPutOutputT](f, "ai.memory.facts.put"))
-	contract.CallTypedWithRaw(r, gen.ProcAiMemoryFactsDelete, facadeCall[gen.AiMemoryFactsDeleteInputT, gen.AiMemoryFactsDeleteOutputT](f, "ai.memory.facts.delete"))
-	contract.CallTypedWithRaw(r, gen.ProcAiMemorySummariesGet, facadeCall[gen.AiMemorySummariesGetInputT, gen.AiMemorySummariesGetOutputT](f, "ai.memory.summaries.get"))
-	contract.CallTypedWithRaw(r, gen.ProcAiMemorySummariesPut, facadeCall[gen.AiMemorySummariesPutInputT, gen.AiMemorySummariesPutOutputT](f, "ai.memory.summaries.put"))
-
-	contract.CallTypedWithRaw(r, gen.ProcAiAsrList, facadeCall[gen.AiAsrListInputT, gen.AiAsrListOutputT](f, "ai.asr.list"))
-	contract.CallTypedWithRaw(r, gen.ProcAiAsrTranscribe, facadeCall[gen.AiAsrTranscribeInputT, gen.AiAsrTranscribeOutputT](f, "ai.asr.transcribe"))
-	contract.CallTypedWithRaw(r, gen.ProcAiTtsList, facadeCall[gen.AiTtsListInputT, gen.AiTtsListOutputT](f, "ai.tts.list"))
-	contract.CallTypedWithRaw(r, gen.ProcAiTtsListVoices, facadeCall[gen.AiTtsListVoicesInputT, gen.AiTtsListVoicesOutputT](f, "ai.tts.listVoices"))
-	contract.CallTypedWithRaw(r, gen.ProcAiTtsSynth, facadeCall[gen.AiTtsSynthInputT, gen.AiTtsSynthOutputT](f, "ai.tts.synth"))
-	contract.StreamTyped(r, gen.ProcAiTtsStream, func(_ context.Context, _ contract.Caller, in gen.AiTtsStreamInputT, _ func(gen.AiTtsStreamChunkT) error) (any, error) {
-		raw, err := json.Marshal(in)
-		if err != nil {
-			return nil, &contract.Error{Code: "BAD_INPUT", Message: err.Error()}
-		}
-		return wire(f.Handle("ai.tts.stream", raw))
-	})
-	contract.CallTypedWithRaw(r, gen.ProcAiTtsStop, facadeCall[gen.AiTtsStopInputT, gen.AiTtsStopOutputT](f, "ai.tts.stop"))
-
 	contract.CallTypedWithRaw(r, gen.ProcAiAvatarIsAvailable, facadeCall[gen.AiAvatarIsAvailableInputT, gen.AiAvatarIsAvailableOutputT](f, "ai.avatar.isAvailable"))
 	contract.CallTypedWithRaw(r, gen.ProcAiAvatarEmotion, facadeCall[gen.AiAvatarEmotionInputT, gen.AiAvatarEmotionOutputT](f, "ai.avatar.emotion"))
 	contract.CallTypedWithRaw(r, gen.ProcAiAvatarGesture, facadeCall[gen.AiAvatarGestureInputT, gen.AiAvatarGestureOutputT](f, "ai.avatar.gesture"))
@@ -292,115 +221,12 @@ func (f *Facade) Register(r *contract.Router) {
 	contract.CallTypedWithRaw(r, gen.ProcAiAvatarReport, facadeCall[gen.AiAvatarReportInputT, gen.AiAvatarReportOutputT](f, "ai.avatar.report"))
 }
 
-// ---- sessions ----
-
 func optStr(o *u.Obj, k string) (string, bool) {
 	if o == nil || !o.Has(k) {
 		return "", false
 	}
 	s, ok := o.Get(k).(string)
 	return s, ok
-}
-
-func (f *Facade) newSession(title string, preset, meta any) *u.Obj {
-	now := f.o.Now()
-	s := u.NewObj()
-	s.Set("id", "sess_"+strconv.FormatInt(int64(now), 36)+"_"+f.o.Rand())
-	s.Set("title", title)
-	s.Set("createdAt", now)
-	s.Set("updatedAt", now)
-	if !isUndef(preset) {
-		s.Set("agentPreset", preset)
-	}
-	if !isUndef(meta) {
-		s.Set("meta", meta)
-	}
-	f.sessions.Set(s.Get("id").(string), s)
-	return s
-}
-
-func get(o *u.Obj, k string) any {
-	if o == nil || !o.Has(k) {
-		return Undef
-	}
-	return o.Get(k)
-}
-
-func (f *Facade) sessionsList(any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := []any{}
-	for _, k := range f.sessions.Keys() {
-		out = append(out, deepClone(f.sessions.Get(k)))
-	}
-	return out, nil
-}
-
-func (f *Facade) sessionsGet(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	id := in.(*u.Obj).Get("id").(string)
-	if !f.sessions.Has(id) {
-		return Undef, nil
-	}
-	return deepClone(f.sessions.Get(id)), nil
-}
-
-func (f *Facade) sessionsCreate(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	o, _ := in.(*u.Obj)
-	title, ok := optStr(o, "title")
-	if !ok {
-		title = "New Session"
-	}
-	return deepClone(f.newSession(title, get(o, "agentPreset"), get(o, "meta"))), nil
-}
-
-func (f *Facade) sessionsFork(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	o := in.(*u.Obj)
-	id := o.Get("id").(string)
-	if !f.sessions.Has(id) {
-		return nil, errors.New("session '" + id + "' not found")
-	}
-	src := f.sessions.Get(id).(*u.Obj)
-	ov, _ := get(o, "overrides").(*u.Obj)
-	title, ok := optStr(ov, "title")
-	if !ok {
-		title = src.Get("title").(string) + " (copy)"
-	}
-	pick := func(k string) any {
-		if v := get(ov, k); !isUndef(v) {
-			return v
-		}
-		return get(src, k)
-	}
-	return deepClone(f.newSession(title, pick("agentPreset"), pick("meta"))), nil
-}
-
-func (f *Facade) sessionsRename(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	o := in.(*u.Obj)
-	id := o.Get("id").(string)
-	if !f.sessions.Has(id) {
-		return nil, errors.New("session '" + id + "' not found")
-	}
-	s := f.sessions.Get(id).(*u.Obj)
-	s.Set("title", o.Get("title"))
-	s.Set("updatedAt", f.o.Now())
-	return deepClone(s), nil
-}
-
-func (f *Facade) sessionsDelete(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	id := in.(*u.Obj).Get("id").(string)
-	ok := f.sessions.Has(id)
-	f.sessions.Delete(id)
-	return ok, nil
 }
 
 // ---- tools ----
@@ -467,70 +293,6 @@ func (f *Facade) toolsConfirm(in any) (any, error) {
 	}
 	f.Hook("tools/wrap", d)
 	return Undef, nil
-}
-
-// ---- memory ----
-
-func (f *Facade) factsList(any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := []any{}
-	for _, k := range f.facts.Keys() {
-		out = append(out, deepClone(f.facts.Get(k)))
-	}
-	return out, nil
-}
-
-func (f *Facade) factsPut(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	o := in.(*u.Obj)
-	f.facts.Set(o.Get("id").(string), deepClone(o))
-	return o, nil
-}
-
-func (f *Facade) factsDelete(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	id := in.(*u.Obj).Get("id").(string)
-	ok := f.facts.Has(id)
-	f.facts.Delete(id)
-	return ok, nil
-}
-
-func (f *Facade) summariesGet(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	id := in.(*u.Obj).Get("sessionId").(string)
-	if !f.summaries.Has(id) {
-		return Undef, nil
-	}
-	return deepClone(f.summaries.Get(id)), nil
-}
-
-func (f *Facade) summariesPut(in any) (any, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	o := in.(*u.Obj)
-	f.summaries.Set(o.Get("sessionId").(string), deepClone(o))
-	return o, nil
-}
-
-// PutFact / DeleteFact / PutSummary：主进程的记忆服务直接写（等同 memory.facts.put / delete、summaries.put）
-func (f *Facade) PutFact(o *u.Obj) { _, _ = f.factsPut(o) }
-
-func (f *Facade) DeleteFact(id string) bool {
-	ok, _ := f.factsDelete(u.NewObj("id", id))
-	return ok.(bool)
-}
-
-func (f *Facade) PutSummary(o *u.Obj) { _, _ = f.summariesPut(o) }
-
-// DeleteSummary：记忆里删掉了这段对话的情景摘要
-func (f *Facade) DeleteSummary(sessionID string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.summaries.Delete(sessionID)
 }
 
 // ---- avatar（SemanticAvatarService）----

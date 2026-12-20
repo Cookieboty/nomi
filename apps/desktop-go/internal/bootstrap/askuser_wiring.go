@@ -7,11 +7,13 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/askuser"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
+	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // askBroker：问题卡（Nomi 的 ask_user、Claude Code、Codex 与 ACP 的结构化提问）
 var askBroker *askuser.Broker
+var islandHub atomic.Pointer[islandpending.Hub]
 var mobilecpAskListener atomic.Pointer[func()]
 
 func wireAskUser(router *contract.Router) {
@@ -109,7 +111,7 @@ func notifyAskUserChanged() {
 		f.Changed()
 	}
 	if h := islandHub.Load(); h != nil {
-		h.schedule()
+		h.Schedule()
 	}
 	if p := mobilecpAskListener.Load(); p != nil && *p != nil {
 		(*p)()

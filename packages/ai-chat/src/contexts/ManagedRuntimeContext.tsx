@@ -205,7 +205,7 @@ export const ManagedRuntimeProvider: React.FC<{
               return;
             }
             const phase = state.phase;
-            const immediate = phase !== 'running' && phase !== 'streaming' && phase !== 'starting';
+            const immediate = phase !== 'running' && phase !== 'preparing';
             if (immediate || typeof requestAnimationFrame !== 'function') {
               if (pendingRuntimeRaf) {
                 cancelAnimationFrame(pendingRuntimeRaf);

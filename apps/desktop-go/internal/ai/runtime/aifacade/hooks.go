@@ -1,7 +1,6 @@
 package aifacade
 
 import (
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -19,8 +18,6 @@ var bridges = map[string]string{
 	"agent/stopped-by-user":     "ai.agent.stoppedByUser",
 	"tool/confirm-required":     "ai.tool.confirmRequired",
 	"tools/post-execute":        "ai.tool.executed",
-	"tts/chunk":                 "ai.tts.chunk",
-	"tts/end":                   "ai.tts.end",
 	"userProfile/changed":       "ai.userProfile.changed",
 }
 
@@ -30,7 +27,6 @@ const (
 	evNum
 	evBool
 	evAny
-	evBytes
 	evStrs
 )
 
@@ -48,8 +44,6 @@ var eventShapes = map[string][]evField{
 	"ai.agent.stoppedByUser":  {{"sessionId", evStr}, {"reqId", evStr}},
 	"ai.tool.confirmRequired": {{"reqId", evStr}, {"toolName", evStr}, {"argumentsJson", evStr}, {"reason", evStr}, {"createdAt", evNum}},
 	"ai.tool.executed":        {{"toolName", evStr}, {"reqId", evStr}, {"ok", evBool}, {"durationMs", evNum}, {"error", evStr}},
-	"ai.tts.chunk":            {{"reqId", evStr}, {"seq", evNum}, {"mime", evStr}, {"data", evBytes}, {"rms", evNum}, {"atMs", evNum}, {"isFinal", evBool}},
-	"ai.tts.end":              {{"reqId", evStr}, {"ok", evBool}, {"durationMs", evNum}},
 	"ai.userProfile.changed":  {{"profile", evAny}},
 	"ai.avatar.touched":       {{"hitbox", evStr}, {"at", evNum}},
 	"ai.avatar.clicked":       {{"hitbox", evStr}, {"double", evBool}, {"at", evNum}},
@@ -67,11 +61,6 @@ func evFieldOK(kind int, v any) bool {
 	case evBool:
 		_, ok := v.(bool)
 		return ok
-	case evBytes:
-		if _, ok := v.(contract.Bytes); ok {
-			return true
-		}
-		return IsBytes(v)
 	case evStrs:
 		a, ok := v.([]any)
 		if !ok {

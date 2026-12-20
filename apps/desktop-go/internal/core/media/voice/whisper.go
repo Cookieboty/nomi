@@ -1,11 +1,13 @@
 package voice
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -86,14 +88,8 @@ var (
 	reWS    = types.JSRegexp(`\s+`, "g")
 )
 
-func rep(re interface {
-	Replace(string, string, int, int) (string, error)
-}, s, r string) string {
-	out, err := re.Replace(s, r, -1, -1)
-	if err != nil {
-		return s
-	}
-	return out
+func rep(re *regexp.Regexp, s, r string) string {
+	return re.ReplaceAllString(s, r)
 }
 
 // CleanTranscript = cleanTranscript(s)
@@ -144,7 +140,7 @@ func RunWhisperCli(ctx context.Context, o WhisperOpts) (string, error) {
 	cmd := exec.CommandContext(cctx, o.Cli, args...)
 	cmd.Dir = cliDir
 	cmd.Env = env
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	var stdout, stderr limitedBuf
 	stdout.max, stderr.max = 8<<20, 8<<20
 	stdout.name, stderr.name = "stdout", "stderr"

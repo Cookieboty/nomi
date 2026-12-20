@@ -444,6 +444,25 @@ func TestGoFileSizeLimits(t *testing.T) {
 	}
 }
 
+const maxBootstrapLines = 9000
+
+// TestBootstrapBudget 守住组合根 internal/bootstrap 的总规模上限（只减不增）：
+// 业务运行时、适配器与后台服务须归入 internal/core/* 限界上下文，禁止继续往 bootstrap 堆代码。
+func TestBootstrapBudget(t *testing.T) {
+	modRoot := modRoot(t)
+	total := 0
+	walkNonTestGo(t, filepath.Join(modRoot, "internal", "bootstrap"), func(path, _ string) {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		total += countGoFileLines(b)
+	})
+	if total > maxBootstrapLines {
+		t.Errorf("internal/bootstrap 非测试 Go 源码共 %d 行，超过上限 %d 行：请将业务代码下沉到 internal/core/* 子包", total, maxBootstrapLines)
+	}
+}
+
 func countGoFileLines(b []byte) int {
 	if len(b) == 0 {
 		return 0

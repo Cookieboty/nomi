@@ -5,6 +5,7 @@ package delegate
 // worktree 做完「落地」：改动少拷回当前工作区，改动多（或拷不回去的）提交到新分支 nomi/…，然后拆掉。
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"bytes"
 	"context"
 	"errors"
@@ -118,7 +119,7 @@ func runGit(cwd string, args []string, timeout time.Duration, env []string) (str
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	cmd.Dir = cwd
 	cmd.Env = env
 	var out, errb bytes.Buffer

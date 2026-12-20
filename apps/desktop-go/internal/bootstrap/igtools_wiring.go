@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/media"
@@ -92,7 +93,7 @@ var delegateToolNames = []string{"delegate_to_cli", "delegate_to_nomi", "delegat
 // registerIgTools = createIgPluginHost 的插件顺序：ToolsBuiltin → UserPreferenceMemory → CompanionTools → DesktopTools
 func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
 	kb *knowledge.Service, mem *memory.Service, ext *extensions.Service, d *desktop.Service,
-	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string) {
+	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string, sharedConv ...*convstore.Store) {
 	defs := igtools.BuiltinTools(igtools.Env{})
 	// 多步任务的计划清单（长任务自动续轮时靠它记住做到哪）
 	defs = append(defs, igtools.PlanTool())
@@ -108,7 +109,7 @@ func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *ai
 		broker := d.Broker
 		deps := igtools.DeskDepsFor(d, func() []string { return desktopShellEnv(broker) })
 		deps.Browser = browser
-		deps.ConversationFiles = conversationFiles(userData, assets)
+		deps.ConversationFiles = conversationFiles(userData, assets, sharedConv...)
 		if computerSvc != nil {
 			deps.Computer = computerSvc
 			deps.ComputerVision = computerVision

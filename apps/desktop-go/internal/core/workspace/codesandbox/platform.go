@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,7 +45,7 @@ func FindOnPath(bin, platform string) *string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	c := exec.CommandContext(ctx, cmd, bin)
-	hideWindow(c)
+	procbox.HideWindow(c)
 	out, err := c.Output()
 	if err != nil {
 		return nil

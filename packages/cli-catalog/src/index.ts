@@ -5,26 +5,17 @@
  */
 
 import { manifest as antigravity } from './antigravity/manifest';
-import { renderer as antigravityRenderer } from './antigravity/renderer';
 import { manifest as claude } from './claude/manifest';
-import { renderer as claudeRenderer } from './claude/renderer';
 import { manifest as codex } from './codex/manifest';
-import { renderer as codexRenderer } from './codex/renderer';
 import { manifest as cursor } from './cursor/manifest';
-import { renderer as cursorRenderer } from './cursor/renderer';
 import { manifest as dsh } from './dsh/manifest';
-import { renderer as dshRenderer } from './dsh/renderer';
 import { manifest as gemini } from './gemini/manifest';
-import { renderer as geminiRenderer } from './gemini/renderer';
 import { BUILTIN_CLI_IDS, type BuiltinCliId } from './generated/ids';
 import { manifest as grok } from './grok/manifest';
-import { renderer as grokRenderer } from './grok/renderer';
 import { manifest as kimi } from './kimi/manifest';
-import { renderer as kimiRenderer } from './kimi/renderer';
 import type { CliManifest } from './manifest';
 import { manifest as minimax } from './minimax/manifest';
-import { renderer as minimaxRenderer } from './minimax/renderer';
-import type { CliRendererInfo } from './shared/renderer';
+import { rendererInfo, type CliRendererInfo } from './shared/renderer';
 
 export { BUILTIN_CLI_IDS, type BuiltinCliId };
 export type { CliRendererInfo };
@@ -107,13 +98,13 @@ export function cliCapability(id: string, name: keyof CliManifest['capabilities'
 }
 
 export const BUILTIN_RENDERER: Readonly<Record<BuiltinCliId, CliRendererInfo>> = {
-  antigravity: antigravityRenderer,
-  claude: claudeRenderer,
-  codex: codexRenderer,
-  cursor: cursorRenderer,
-  dsh: dshRenderer,
-  gemini: geminiRenderer,
-  grok: grokRenderer,
-  kimi: kimiRenderer,
-  minimax: minimaxRenderer,
+  antigravity: rendererInfo(antigravity),
+  claude: rendererInfo(claude),
+  codex: rendererInfo(codex),
+  cursor: rendererInfo(cursor),
+  dsh: rendererInfo(dsh),
+  gemini: rendererInfo(gemini),
+  grok: rendererInfo(grok),
+  kimi: rendererInfo(kimi),
+  minimax: rendererInfo(minimax),
 };

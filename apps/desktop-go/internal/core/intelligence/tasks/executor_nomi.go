@@ -23,7 +23,6 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/codingcli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -173,6 +172,8 @@ type NomiDeps struct {
 	// ApprovalTimeout：无人值守时等批准的上限，超时按拒绝处理并把任务标成 approval_timeout；0 = 用默认值
 	ApprovalTimeout time.Duration
 	// Steer：把一条用户消息插进正在跑的工具循环（client.chat.Steer，按 reqId）；可为空 = 不支持插话
+	// CliAvailable：本机现在有没有能委派的 agent（nil 默认 true）
+	CliAvailable func() bool
 	Steer func(reqID, text string) bool
 	// SkillsContext：技能目录文本（工具含 skill_load 时注入系统提示）；可为空
 	SkillsContext func() string
@@ -297,6 +298,11 @@ func EventsSection(events []SourceEvent) string {
 // BuildPrompt：任务目标、这次为什么跑、用户回答、退回意见、已有进展、触发的事件（prompts/text/task-run.md）
 // log：转后台带过来的原图首轮读不回来时记一条（不静默换成纯文字）；可为 nil
 func BuildPrompt(ctx AttemptContext, progress string, now int64, events []SourceEvent, log Logger) []blm.ChatMessage {
+	return BuildPromptFor(ctx, progress, now, events, log, true)
+}
+
+// BuildPromptFor 同 BuildPrompt，显式传入本机是否有可委派的 agent。
+func BuildPromptFor(ctx AttemptContext, progress string, now int64, events []SourceEvent, log Logger, hasCLI bool) []blm.ChatMessage {
 	t, a := ctx.Task, ctx.Attempt
 	cause := a.Cause
 	ex := t.Executor
@@ -321,7 +327,7 @@ func BuildPrompt(ctx AttemptContext, progress string, now int64, events []Source
 		"Previous":     "",
 		"Progress":     "",
 		"Events":       EventsSection(events),
-		"HasCli":       codingcli.Available(),
+		"HasCli":       hasCLI,
 		"Lang":         ReplyLanguage(t.Goal, t.Title),
 	}
 	if ex.Cwd != nil {
@@ -627,7 +633,11 @@ func (e *nomiExecutor) consume(ctx context.Context, run *nomiRun, tools []string
 		segReasoning.Reset()
 		segReasonStart = 0
 	}
-	msgs := BuildPrompt(run.ctx, prevProgress, e.d.Now(), events, e.d.Log)
+	hasCLI := true
+	if e.d.CliAvailable != nil {
+		hasCLI = e.d.CliAvailable()
+	}
+	msgs := BuildPromptFor(run.ctx, prevProgress, e.d.Now(), events, e.d.Log, hasCLI)
 	if slices.Contains(tools, "skill_load") && e.d.SkillsContext != nil && len(msgs) > 0 && msgs[0].Role == "system" {
 		if skills := strings.TrimSpace(e.d.SkillsContext()); skills != "" {
 			msgs[0].Content = msgs[0].Content + "\n\n" + skills

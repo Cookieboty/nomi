@@ -13,10 +13,6 @@
 import { z } from 'zod';
 
 import {
-  AsrOptions,
-  Bytes,
-  AsrProviderInfo,
-  AsrResult,
   AvatarActivityInput,
   AvatarEmotionInput,
   AvatarGestureInput,
@@ -25,23 +21,10 @@ import {
   ChatChunk,
   ChatOptions,
   ChatResponse,
-  CreateSessionInput,
-  MemoryFact,
-  PcmChunk,
   ProfilePatch,
-  SessionSummary,
-  StoredMemoryFact,
-  StoredSession,
   ToolSpec,
-  TtsChunk,
-  TtsOptions,
-  TtsProviderInfo,
-  TtsResult,
-  TtsVoice,
   UserProfile,
 } from './schemas';
-
-const id = z.object({ id: z.string() });
 
 const UserQuestionOption = z.object({
   id: z.string().min(1).max(8),
@@ -131,26 +114,6 @@ export const aiProcedures = {
     surfaces: ['chat'],
   },
 
-  // sessions
-  'ai.sessions.list': { kind: 'query', input: z.void(), output: z.array(StoredSession) },
-  'ai.sessions.get': { kind: 'query', input: id, output: StoredSession.optional() },
-  'ai.sessions.create': {
-    kind: 'mutation',
-    input: CreateSessionInput.optional(),
-    output: StoredSession,
-  },
-  'ai.sessions.fork': {
-    kind: 'mutation',
-    input: z.object({ id: z.string(), overrides: CreateSessionInput.optional() }),
-    output: StoredSession,
-  },
-  'ai.sessions.rename': {
-    kind: 'mutation',
-    input: z.object({ id: z.string(), title: z.string() }),
-    output: StoredSession,
-  },
-  'ai.sessions.delete': { kind: 'mutation', input: id, output: z.boolean() },
-
   // tools
   'ai.tools.list': { kind: 'query', input: z.void(), output: z.array(ToolSpec) },
   'ai.tools.setEnabled': {
@@ -176,42 +139,6 @@ export const aiProcedures = {
     output: UserProfile,
   },
 
-  // memory.facts
-  'ai.memory.facts.list': { kind: 'query', input: z.void(), output: z.array(StoredMemoryFact) },
-  'ai.memory.facts.put': { kind: 'mutation', input: MemoryFact, output: StoredMemoryFact },
-  'ai.memory.facts.delete': { kind: 'mutation', input: id, output: z.boolean() },
-
-  // memory.summaries
-  'ai.memory.summaries.get': {
-    kind: 'query',
-    input: z.object({ sessionId: z.string() }),
-    output: SessionSummary.optional(),
-  },
-  'ai.memory.summaries.put': { kind: 'mutation', input: SessionSummary, output: SessionSummary },
-
-  // asr
-  'ai.asr.list': { kind: 'query', input: z.void(), output: z.array(AsrProviderInfo) },
-  'ai.asr.transcribe': {
-    kind: 'mutation',
-    input: z.object({ pcm: PcmChunk, opts: AsrOptions.optional() }),
-    output: AsrResult,
-  },
-
-  // tts
-  'ai.tts.list': { kind: 'query', input: z.void(), output: z.array(TtsProviderInfo) },
-  'ai.tts.listVoices': { kind: 'query', input: z.void(), output: z.array(TtsVoice) },
-  'ai.tts.synth': {
-    kind: 'mutation',
-    input: z.object({ text: z.string(), opts: TtsOptions.optional() }),
-    output: TtsResult,
-  },
-  'ai.tts.stream': {
-    kind: 'stream',
-    input: z.object({ text: z.string(), opts: TtsOptions.optional() }),
-    chunk: TtsChunk,
-  },
-  'ai.tts.stop': { kind: 'mutation', input: z.object({ reqId: z.string() }), output: z.void() },
-
   // avatar（只有语义名）
   'ai.avatar.isAvailable': { kind: 'query', input: z.void(), output: z.boolean() },
   'ai.avatar.emotion': { kind: 'mutation', input: AvatarEmotionInput, output: z.void() },
@@ -229,17 +156,7 @@ export type AiProcedureName = keyof typeof aiProcedures;
 // ---------------------------------------------------------------------------
 
 /** 门面路径：与 `AIClient` 的属性一致（memory 子域带前缀） */
-export type AiFacadePath =
-  | 'chat'
-  | 'userQuestion'
-  | 'sessions'
-  | 'tools'
-  | 'memory.userProfile'
-  | 'memory.facts'
-  | 'memory.summaries'
-  | 'asr'
-  | 'tts'
-  | 'avatar';
+export type AiFacadePath = 'chat' | 'userQuestion' | 'tools' | 'memory.userProfile' | 'avatar';
 
 export interface AiMethodSpec {
   facade: AiFacadePath;
@@ -269,12 +186,6 @@ export const AI_METHODS: readonly AiMethodSpec[] = Object.freeze([
   m('chat', 'agentStream', 'value'),
   m('userQuestion', 'pending', []),
   m('userQuestion', 'answer', 'value'),
-  m('sessions', 'list', []),
-  m('sessions', 'get', ['id']),
-  m('sessions', 'create', 'value'),
-  m('sessions', 'fork', ['id', 'overrides']),
-  m('sessions', 'rename', ['id', 'title']),
-  m('sessions', 'delete', ['id']),
   m('tools', 'list', []),
   m('tools', 'setEnabled', ['name', 'enabled']),
   m('tools', 'confirm', ['reqId', 'ok', 'reason']),
@@ -283,18 +194,6 @@ export const AI_METHODS: readonly AiMethodSpec[] = Object.freeze([
   m('memory.userProfile', 'reset', []),
   m('memory.userProfile', 'export', []),
   m('memory.userProfile', 'import', ['data']),
-  m('memory.facts', 'list', []),
-  m('memory.facts', 'put', 'value'),
-  m('memory.facts', 'delete', ['id']),
-  m('memory.summaries', 'get', ['sessionId']),
-  m('memory.summaries', 'put', 'value'),
-  m('asr', 'list', []),
-  m('asr', 'transcribe', ['pcm', 'opts']),
-  m('tts', 'list', []),
-  m('tts', 'listVoices', []),
-  m('tts', 'synth', ['text', 'opts']),
-  m('tts', 'stream', ['text', 'opts']),
-  m('tts', 'stop', ['reqId']),
   m('avatar', 'isAvailable', []),
   m('avatar', 'emotion', ['name', 'weight']),
   m('avatar', 'gesture', ['name']),
@@ -359,16 +258,6 @@ export const aiEvents = {
     durationMs: z.number(),
     error: z.string(),
   }),
-  'ai.tts.chunk': loose({
-    reqId: z.string(),
-    seq: z.number(),
-    mime: z.string(),
-    data: Bytes,
-    rms: z.number(),
-    atMs: z.number(),
-    isFinal: z.boolean(),
-  }),
-  'ai.tts.end': loose({ reqId: z.string(), ok: z.boolean(), durationMs: z.number() }),
   'ai.userProfile.changed': loose({ profile: z.unknown() }),
   'ai.avatar.touched': loose({ hitbox: z.string(), at: z.number() }),
   'ai.avatar.clicked': loose({ hitbox: z.string(), double: z.boolean(), at: z.number() }),
@@ -399,8 +288,6 @@ export const AI_EVENTS = Object.freeze({
   'agent:stopped-by-user': 'ai.agent.stoppedByUser',
   'tool:confirm-required': 'ai.tool.confirmRequired',
   'tool:executed': 'ai.tool.executed',
-  'tts:chunk': 'ai.tts.chunk',
-  'tts:end': 'ai.tts.end',
   'userProfile:changed': 'ai.userProfile.changed',
   'avatar:touched': 'ai.avatar.touched',
   'avatar:clicked': 'ai.avatar.clicked',

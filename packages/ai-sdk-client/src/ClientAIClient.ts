@@ -1,5 +1,5 @@
 /**
- * ClientAIClient —— 视图侧的 AI 门面（chat / sessions / tools / memory / asr / tts / avatar）。
+ * ClientAIClient —— 视图侧的 AI 门面（chat / tools / memory / avatar）。
  *
  * 实现在应用契约上（docs/development/contract.md P1）：
  * `createClient(appContract, transport)`，默认用窗口共享的契约传输（`getSharedTransport`，
@@ -83,15 +83,10 @@ function cryptoRandomId(): string {
 
 export class ClientAIClient {
   readonly chat: Record<string, unknown>;
-  readonly sessions: Record<string, unknown>;
   readonly tools: Record<string, unknown>;
   readonly memory: {
-    facts: Record<string, unknown>;
-    summaries: Record<string, unknown>;
     userProfile: Record<string, unknown>;
   };
-  readonly asr: Record<string, unknown>;
-  readonly tts: Record<string, unknown>;
   readonly avatar: Record<string, unknown>;
 
   private readonly api: Client<AppContract>;
@@ -108,14 +103,9 @@ export class ClientAIClient {
     this.avatarAvailableCache = opts.avatarAvailable ?? false;
 
     this.chat = this.makeFacade('chat');
-    this.sessions = this.makeFacade('sessions');
     this.tools = this.makeFacade('tools');
-    this.asr = this.makeFacade('asr');
-    this.tts = this.makeFacade('tts');
     this.avatar = this.makeAvatarFacade();
     this.memory = {
-      facts: this.makeFacade('memory.facts'),
-      summaries: this.makeFacade('memory.summaries'),
       userProfile: this.makeUserProfileFacade(),
     };
   }

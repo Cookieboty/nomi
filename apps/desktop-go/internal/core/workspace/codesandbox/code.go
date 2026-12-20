@@ -97,7 +97,7 @@ func (s *CodeSandbox) python() string {
 		for _, c := range cands {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			cmd := exec.CommandContext(ctx, c, "-c", "import sys;print(sys.version_info[0])")
-			hideWindow(cmd)
+			procbox.HideWindow(cmd)
 			out, err := cmd.Output()
 			cancel()
 			if err == nil && strings.TrimSpace(string(out)) == "3" {

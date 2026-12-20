@@ -26,16 +26,23 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/character"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/botrt"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mascothandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mediahandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/providerlink"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/services"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop/parse"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/resourcepreview"
@@ -104,7 +111,46 @@ type bootstrapApp struct {
 	handlersReady atomic.Bool
 	secretsReady  atomic.Bool
 
-	botHeadlessCLI botHeadlessCLIFn
+	botRT        *botrt.Runtime
+	cliAvailable atomic.Pointer[func() bool]
+}
+
+func (a *bootstrapApp) ensureBotRT() *botrt.Runtime {
+	if a.botRT == nil {
+		a.botRT = botrt.New(botrt.Options{})
+	}
+	var conv *convstore.Store
+	if a.bundle != nil {
+		conv = a.bundle.Conversations
+	}
+	a.botRT.UpdateDeps(botrt.Options{
+		UserData:        a.userData,
+		ConvStore:       conv,
+		Router:          a.router,
+		ToolRegistry:    a.toolRegistry,
+		GatewaySvc:      a.gatewaySvc,
+		ProviderSvc:     a.providerSvc,
+		DesktopSvc:      a.desktopSvc,
+		B8:              a.b8,
+		Bundle:          a.bundle,
+		Browsers:        a.browsers,
+		DelegateSvc:     func() *delegate.Service { return delegateSvc.Load() },
+		HarnessOrch:     func() *harness.Orchestrator { return harnessOrch },
+		HarnessAccounts: func() *accounts.AccountService { return harnessAccounts },
+		ComputerSvc:         func() *computer.Service { return computerSvc },
+		UsageSvc:            func() *usage.UsageService { return usageRef.Load() },
+		ExternalGitRepoBusy: externalGitRepoBusy,
+		AppendContext:       appendContextMcpTools,
+	})
+	setComputerBotCanceller(a.botRT.CancelComputerBotRuns)
+	return a.botRT
+}
+
+func (a *bootstrapApp) hasCLI() bool {
+	if fn := a.cliAvailable.Load(); fn != nil && *fn != nil {
+		return (*fn)()
+	}
+	return true
 }
 
 const (
@@ -283,7 +329,7 @@ func Run(opts Options) error {
 		return nil
 	}
 	// 无头命令行操控 Bot（nomi bot <subcommand>）：连接运行中的桌面内核或回退到离线 bots.db
-	if handled, code := maybeRunBotCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
+	if handled, code := botrt.MaybeRunCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
 		if code != 0 {
 			os.Exit(code)
 		}

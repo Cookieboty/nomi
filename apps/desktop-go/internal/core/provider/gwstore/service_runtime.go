@@ -218,8 +218,15 @@ type readyTransport struct{ s *Service }
 
 func (t readyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	p := t.s.rt.proc
-	if p.GetStatus().State != "running" && !p.WhenReady(0) {
-		return nil, errors.New(i18n.T("electron.common.ai-service-not-ready"))
+	st := p.GetStatus()
+	if st.State != "running" {
+		if !p.WhenReady(0) {
+			return nil, errors.New(i18n.T("electron.common.ai-service-not-ready"))
+		}
+		st = p.GetStatus()
+	}
+	if h := p.Handler(); h != nil && sameGatewayOrigin(r, st.URL) {
+		return roundTripInMemory(h, r)
 	}
 	return http.DefaultTransport.RoundTrip(r)
 }

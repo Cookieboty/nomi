@@ -1,5 +1,5 @@
 /**
- * React hooks 端到端测试：AIProvider + useChat / useAgent / useAIEvents / useTTSLipSync / useUserProfile。
+ * React hooks 端到端测试：AIProvider + useAgent / useAIEvents / useUserProfile。
  *
  * - happy-dom 提供 DOM；`testing-library/react` 触发 render & unmount；
  * - 内核侧是用应用契约实现的假门面（tests/fakeServer.ts），经 in-process 传输连接。
@@ -12,8 +12,6 @@ import { describe, expect, it } from 'vitest';
 import { AIProvider } from '../src/react/AIProvider';
 import { useAgent } from '../src/react/useAgent';
 import { useAIEvents } from '../src/react/useAIEvents';
-import { useChat } from '../src/react/useChat';
-import { useTTSLipSync } from '../src/react/useTTSLipSync';
 import { useUserProfile } from '../src/react/useUserProfile';
 
 import { createFakeServer, flush, makeProfile, type FakeServer } from './fakeServer';
@@ -32,73 +30,20 @@ describe('useAIEvents', () => {
     const server = createFakeServer();
     const seen: unknown[] = [];
     const wrapper = wrapperFactory(server);
-    const { unmount } = renderHook(() => useAIEvents('tts:end', (p) => seen.push(p)), { wrapper });
+    const { unmount } = renderHook(() => useAIEvents('agent:turn-end', (p) => seen.push(p)), {
+      wrapper,
+    });
     await act(() => flush());
     await act(async () => {
-      server.publish('ai.tts.end', { reqId: 'r1' });
+      server.publish('ai.agent.turnEnd', { turnId: 'r1', ok: true });
       await flush();
     });
-    expect(seen).toEqual([{ reqId: 'r1' }]);
+    expect(seen).toEqual([{ turnId: 'r1', ok: true }]);
     unmount();
     await flush();
-    server.publish('ai.tts.end', { reqId: 'r2' });
+    server.publish('ai.agent.turnEnd', { turnId: 'r2', ok: true });
     await flush();
     expect(seen).toHaveLength(1);
-  });
-});
-
-describe('useChat', () => {
-  const setup = (chunks: unknown[]) => {
-    const server = createFakeServer({
-      'ai.chat.stream': async function* () {
-        for (const c of chunks) yield c;
-      },
-    });
-    return renderHook(() => useChat(), { wrapper: wrapperFactory(server) });
-  };
-
-  it('send 触发 stream 并累积助手文本', async () => {
-    const { result } = setup([
-      { type: 'delta', content: 'hi ' },
-      { type: 'delta', content: 'nya!' },
-    ]);
-    await act(async () => {
-      await result.current.send('你好');
-    });
-    await waitFor(() => expect(result.current.streaming).toBe(false));
-    const [userMsg, assistantMsg] = result.current.messages;
-    expect(userMsg?.role).toBe('user');
-    expect(userMsg?.content).toBe('你好');
-    expect(assistantMsg?.role).toBe('assistant');
-    expect(assistantMsg?.content).toBe('hi nya!');
-  });
-
-  it('{type:"delta", content} 累积成助手文本；usage / done / reasoning 不进正文', async () => {
-    const { result } = setup([
-      { type: 'reasoning', content: '想一想' },
-      { type: 'delta', content: '你好，' },
-      { type: 'delta', content: '世界' },
-      { type: 'usage', usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3 } },
-      { type: 'done', finishReason: 'stop' },
-    ]);
-    await act(async () => {
-      await result.current.send('hi');
-    });
-    await waitFor(() => expect(result.current.streaming).toBe(false));
-    expect(result.current.messages[1]?.content).toBe('你好，世界');
-    expect(result.current.error).toBeUndefined();
-  });
-
-  it('{type:"error"} chunk 显式变成 error，而不是静默空白', async () => {
-    const { result } = setup([
-      { type: 'delta', content: 'a' },
-      { type: 'error', error: '炸了' },
-    ]);
-    await act(async () => {
-      await result.current.send('hi');
-    });
-    await waitFor(() => expect(result.current.streaming).toBe(false));
-    expect(result.current.error?.message).toContain('炸了');
   });
 });
 
@@ -128,19 +73,6 @@ describe('useAgent', () => {
       reqId: 'c1',
       ok: true,
     });
-  });
-});
-
-describe('useTTSLipSync', () => {
-  it('每次 tts:chunk 更新 rms，tts:end 归零', async () => {
-    const server = createFakeServer();
-    const wrapper = wrapperFactory(server);
-    const { result } = renderHook(() => useTTSLipSync({ minIntervalMs: 0 }), { wrapper });
-    await act(() => flush());
-    act(() => server.publish('ai.tts.chunk', { reqId: 'r', rms: 0.8 }));
-    await waitFor(() => expect(result.current).toBe(0.8));
-    act(() => server.publish('ai.tts.end', { reqId: 'r' }));
-    await waitFor(() => expect(result.current).toBe(0));
   });
 });
 
@@ -180,7 +112,7 @@ describe('useUserProfile', () => {
 
 describe('AIProvider', () => {
   it('unmount 时会 dispose 自建 client（连接随之关闭）', async () => {
-    const server = createFakeServer({ 'ai.sessions.list': () => [] });
+    const server = createFakeServer({ 'ai.tools.list': () => [] });
     const transport = server.connect();
     let seen = 0;
     const Probe = () => {

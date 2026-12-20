@@ -100,9 +100,14 @@ func computerVision() (computer.AskVision, *desktop.Provider, string, bool) {
 
 // 紧急停止要停的：Nomi 正在操作桌面的那几轮（airouter 按对话中止）、确认卡（desktop broker）
 var (
-	computerChats  *airouter.Handlers
-	computerBroker *desktop.PermissionBroker
+	computerChats          *airouter.Handlers
+	computerBroker         *desktop.PermissionBroker
+	computerBotCancellerFn func(brokerRuns, convs []string)
 )
+
+func setComputerBotCanceller(fn func(brokerRuns, convs []string)) {
+	computerBotCancellerFn = fn
+}
 
 // stopComputer：紧急停止（对话窗口的停止条 / 设置页 / 快捷键）：
 //   - 取消正在执行的 agent-desktop 命令；正在操作桌面的那一轮之后的调用都拒绝，直到用户发下一条消息；
@@ -124,7 +129,9 @@ func stopComputer() {
 				computerChats.AbortConversation(conv)
 			}
 		}
-		cancelComputerBotRuns(brokerRuns, rep.Conversations)
+		if computerBotCancellerFn != nil {
+			computerBotCancellerFn(brokerRuns, rep.Conversations)
+		}
 	}
 	if computerMcpSrv != nil {
 		if tabs := computerMcpSrv.StopAll(); len(tabs) > 0 && harnessOrch != nil {

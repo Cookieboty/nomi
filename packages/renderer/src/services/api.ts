@@ -18,8 +18,6 @@ import { createAppClient, installGoHostTransport, type AppClient } from '@nomi-a
 import { setLeanValidation } from '@nomi-ai/contract';
 import { APP_HIGH_FREQUENCY_EVENTS, resolveHostAssetUrl } from '@nomi-ai/contract/app';
 
-import { installCodingBackends } from './hostBackends/coding';
-import { installKnowledgeBackends } from './hostBackends/knowledge';
 import { installMascotBackends } from './hostBackends/mascot';
 import { installMediaBackends } from './hostBackends/media';
 import { installShellBackends } from './hostBackends/shell';
@@ -74,7 +72,5 @@ export function installHostBackends(): void {
   if (!hasTransport()) return;
   installMediaBackends(api);
   installShellBackends(api);
-  installCodingBackends(api);
-  installKnowledgeBackends(api);
   installMascotBackends(api);
 }

@@ -14,7 +14,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/shared"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/codingcli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
@@ -79,29 +78,27 @@ func TestMemorySummary(t *testing.T) {
 
 func TestTaskRun(t *testing.T) {
 	now := int64(1_762_300_000_000)
-	run := func(ex tasks.ExecutorSpec, cause tasks.AttemptCause, progress string, ev []tasks.SourceEvent) string {
+	run := func(ex tasks.ExecutorSpec, cause tasks.AttemptCause, progress string, ev []tasks.SourceEvent, hasCLI bool) string {
 		ctx := tasks.AttemptContext{
 			Task:    tasks.Task{Title: "整理周报", Goal: "把本周的提交整理成周报", Executor: ex},
 			Attempt: tasks.Attempt{Cause: cause},
 		}
 		var b strings.Builder
-		for _, m := range tasks.BuildPrompt(ctx, progress, now, ev, nil) {
+		for _, m := range tasks.BuildPromptFor(ctx, progress, now, ev, nil, hasCLI) {
 			b.WriteString("### " + m.Role + "\n" + m.Content + "\n")
 		}
 		return b.String()
 	}
-	golden(t, "task-run-plain", run(tasks.ExecutorSpec{Kind: "nomi"}, tasks.AttemptCause{Kind: "schedule"}, "", nil))
+	golden(t, "task-run-plain", run(tasks.ExecutorSpec{Kind: "nomi"}, tasks.AttemptCause{Kind: "schedule"}, "", nil, true))
 	golden(t, "task-run-conversation", run(tasks.ExecutorSpec{Kind: "nomi", Toolset: sp("conversation"), Cwd: sp("/work"),
 		Brief: &tasks.Brief{DoneWhen: "周报写进 weekly.md", Context: sp("上周的周报在 last.md")}},
 		tasks.AttemptCause{Kind: "rework", Note: sp("太长了"), Answer: &tasks.Answer{Approve: true, Input: sp("可以发")}},
-		"已经读完提交记录", []tasks.SourceEvent{{Summary: "新的 PR", Payload: map[string]any{"n": 1}}}))
+		"已经读完提交记录", []tasks.SourceEvent{{Summary: "新的 PR", Payload: map[string]any{"n": 1}}}, true))
 	golden(t, "task-run-resume", run(tasks.ExecutorSpec{Kind: "nomi", Toolset: sp("conversation")},
-		tasks.AttemptCause{Kind: "resume", Answer: &tasks.Answer{Approve: false}}, "", nil))
+		tasks.AttemptCause{Kind: "resume", Answer: &tasks.Answer{Approve: false}}, "", nil, true))
 	// 本机没有可委派的 agent：代码由后台的 Nomi 自己写
-	codingcli.Set(func() bool { return false })
-	defer codingcli.Set(nil)
 	golden(t, "task-run-conversation-nocli", run(tasks.ExecutorSpec{Kind: "nomi", Toolset: sp("conversation"), Cwd: sp("/work")},
-		tasks.AttemptCause{Kind: "manual"}, "", nil))
+		tasks.AttemptCause{Kind: "manual"}, "", nil, false))
 }
 
 func TestDelegateBrief(t *testing.T) {
@@ -117,9 +114,7 @@ func TestDesktop(t *testing.T) {
 	multi := desktop.Workspace{Primary: "/work/app", Extra: []string{"/work/server", "/work/docs"}}
 	golden(t, "workspace", desktop.WorkspaceSystemHint("", one, false)+"\n---\n"+desktop.WorkspaceSystemHint("", one, true))
 	golden(t, "workspace-multi", desktop.WorkspaceSystemHint("跨端", multi, false))
-	codingcli.Set(func() bool { return false })
-	golden(t, "workspace-nocli", desktop.WorkspaceSystemHint("", one, false))
-	codingcli.Set(nil)
+	golden(t, "workspace-nocli", desktop.WorkspaceSystemHintFor("", one, false, false))
 	var got []string
 	sum := func(text, instr string) (string, error) { got = append(got, instr); return "ok", nil }
 	if _, err := desktop.SummarizeText(sum, "短文本", "tldr", "auto", 200, "a.txt"); err != nil {

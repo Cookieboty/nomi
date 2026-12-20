@@ -576,6 +576,9 @@ func pathnameOf(raw string) (string, url.Values) {
 	return "/" + strings.Join(out, "/"), vals
 }
 
+// Handler returns the GatewayServer as an http.Handler for in-process dispatch.
+func (g *GatewayServer) Handler() http.Handler { return g }
+
 // ServeHTTP is handle(req, res).
 func (g *GatewayServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	res := &gwRes{w: w, ctx: req.Context(), req: req}

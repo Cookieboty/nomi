@@ -52,6 +52,18 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
 
+type mcpLogger struct{}
+
+func (mcpLogger) Info(msg string, a ...any) {
+	log.Println(append([]any{"[mcp]", msg}, a...)...)
+}
+func (mcpLogger) Warn(msg string, a ...any) {
+	log.Println(append([]any{"[mcp] WARN", msg}, a...)...)
+}
+func (mcpLogger) Error(msg string, a ...any) {
+	log.Println(append([]any{"[mcp] ERROR", msg}, a...)...)
+}
+
 func (a *bootstrapApp) initDomains() {
 	// 知识库 / 记忆 / 定时 / 本地模型 / 导出 / 扩展；Desktop 与桌面工具共用同一个 DesktopService。
 	// complete()：知识库 / 记忆 / 日程的 AI 补全，延迟绑定 ChatFacade（AI runtime 未就绪 → electron.common.ai-service-not-ready）
@@ -96,7 +108,7 @@ func (a *bootstrapApp) initDomains() {
 				Source: runner.Source, Model: val(runner.Model), AccountID: val(runner.AccountId), Effort: val(runner.ReasoningEffort),
 			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
 		},
-		DefaultBotCLI: a.defaultBotCLIRunner,
+		DefaultBotCLI: func() *gen.BotsGenerateFromPromptInputRunner { return a.ensureBotRT().DefaultCLIRunner() },
 		UserData:     a.userData,
 		Router:       a.router,
 		Secrets:      security.NewSecretBox("extensions"),
@@ -126,9 +138,9 @@ func (a *bootstrapApp) initDomains() {
 		Confirm:        knowledgehandlers.ConfirmAdapter{B: a.desktopSvc.Broker},
 		DeferBotsStart: true,
 	})
-	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
+	closeContextMcp := wireContextMcpWithStore(a.userData, a.bundle.Conversations, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup("context-mcp", closeContextMcp)
-	a.addCleanup("bot-cli-mcp", a.wireBotCliMcp())
+	a.addCleanup("bot-cli-mcp", a.ensureBotRT().WireCliMcp())
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
 	// GatewayStore：userData/gateway/store.json（格式 / 迁移 / 归档见 gwstore）
@@ -298,8 +310,8 @@ func (a *bootstrapApp) initDomains() {
 		a.b8.Bots.SetBrowserHandoffResolver(a.browsers.ClearRecoveredInbox)
 	}
 	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
-		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
-	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
+		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData, a.bundle.Conversations)
+	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc, a.bundle.Conversations)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
 	}
 	if a.bundle != nil && a.bundle.Studio != nil {
@@ -376,7 +388,7 @@ func (a *bootstrapApp) initDomains() {
 		},
 	})
 	a.chatFacadeRef.Store(chatFacade)
-	a.wireBotRunners(chatFacade, mcpSvc)
+	a.ensureBotRT().WireRunners(chatFacade, mcpSvc)
 	// desktop.attachRuntime（工具结果接收者 / 摘要补全）+ prepareChat（会话工作区 + 外发检查）
 	a.desktopSvc.AttachRuntime(shellhandlers.DesktopRuntimeHooks(a.providerSvc, llmRegistry, a.gatewaySvc,
 		func(ctx context.Context, role string, msgs []blm.ChatMessage) (string, error) {
@@ -420,6 +432,7 @@ func (a *bootstrapApp) initDomains() {
 				gwstore.ApplyNomiContextWithTokens(options, method, a.gatewaySvc.NomiContextWithTokens)
 			}
 			prep := a.desktopSvc.ChatPrep()
+			prep.Broker.HasCLI = a.hasCLI
 			// 用户对话（带工具的一轮）：追加「现在做还是派出去」的判断规则（docs/features/scheduling-calendar.md）
 			prep.AfterWorkspace = func(options map[string]any, method string) error {
 				// 只在对话说到要派出去的事时带（和派出去的工具同一个门槛，见 igtools.DispatchRelevant）
@@ -436,7 +449,7 @@ func (a *bootstrapApp) initDomains() {
 				if !side && method == "agentStream" && options["role"] == "chat" {
 					applySwarmCoordinatorHint(options, conv)
 					if a.b8.Tasks != nil && tools.Sticky(conv, "dispatch-hint", igtools.DispatchRelevantFor(options["messages"])) {
-						_, err := delegate.ApplyDispatchHint(options)
+						_, err := delegate.ApplyDispatchHint(options, a.hasCLI())
 						return err
 					}
 				}
@@ -521,6 +534,7 @@ func (a *bootstrapApp) initDomains() {
 	a.aiFacade.Register(a.router)
 	// 持续任务的 Nomi 无界面执行（docs/features/scheduling-calendar.md）：工具白名单 + 不冒气泡；审批走 broker 的后台模式
 	a.b8.Tasks.RegisterExecutor("nomi", tasks.NewNomiExecutor(tasks.NomiDeps{
+		CliAvailable: a.hasCLI,
 		AgentStream: func(ctx context.Context, msgs []blm.ChatMessage, toolNames []string, extra map[string]any, emit func(blm.ChatChunk)) error {
 			role := "agent-tools"
 			if tm, ok := extra["taskModel"].(string); ok {
@@ -632,7 +646,7 @@ func (a *bootstrapApp) initDomains() {
 			return pid, model
 		},
 		CostOf: func(model string, in, out int64) (float64, bool) {
-			s := usageSvcRef.Load()
+			s := usageRef.Load()
 			if s == nil {
 				return 0, false
 			}

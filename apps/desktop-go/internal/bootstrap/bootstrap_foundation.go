@@ -21,6 +21,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/characterassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
+	islandpending "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island/pending"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/mascothandlers"
@@ -388,7 +389,7 @@ func desktopWindows(shp *shell.Shell, router *contract.Router, st *startup.Servi
 				openID = island.NoticeOpenID(n.Session)
 			}
 			if openID != "" {
-				target, ref := islandNavOf(openID)
+				target, ref := islandpending.NavOf(openID)
 				islandOpenItem(sh(), router, target, ref)
 				return
 			}

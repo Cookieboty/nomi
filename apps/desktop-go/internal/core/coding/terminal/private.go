@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/procbox"
 	"os"
 	"os/exec"
 	"os/user"
@@ -70,7 +71,7 @@ func tightenWindowsACL(p string, dir bool) bool {
 		grant = usr + ":(OI)(CI)F"
 	}
 	cmd := exec.Command("icacls", p, "/inheritance:r", "/grant:r", grant)
-	hideWindow(cmd)
+	procbox.HideWindow(cmd)
 	return cmd.Run() == nil
 }
 

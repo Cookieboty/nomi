@@ -16,10 +16,10 @@ import {
 
 import { createFakeServer } from './fakeServer';
 
-const session = { id: 's1', title: 't', createdAt: 1, updatedAt: 1 };
+const tool = { name: 'echo', description: 'Echo', parametersJsonSchema: {} };
 
 function install() {
-  const server = createFakeServer({ 'ai.sessions.list': () => [session] });
+  const server = createFakeServer({ 'ai.tools.list': () => [tool] });
   installSharedTransport(server.connect({ surface: 'chat', trusted: true }));
   return server;
 }
@@ -33,10 +33,8 @@ describe('getSharedTransport / createAppClient', () => {
     const server = install();
     const ai = new ClientAIClient();
     const api = createAppClient();
-    await expect((ai.sessions as { list: () => Promise<unknown> }).list()).resolves.toEqual([
-      session,
-    ]);
-    await expect(api.ai.sessions.list()).resolves.toEqual([session]);
+    await expect((ai.tools as { list: () => Promise<unknown> }).list()).resolves.toEqual([tool]);
+    await expect(api.ai.tools.list()).resolves.toEqual([tool]);
     expect(server.sessionCount).toBe(1);
     expect(getSharedTransport()).toBe(getSharedTransport());
   });
@@ -47,13 +45,13 @@ describe('getSharedTransport / createAppClient', () => {
     const api = createAppClient();
     await ai.dispose();
     api.$close();
-    await expect(createAppClient().ai.sessions.list()).resolves.toEqual([session]);
+    await expect(createAppClient().ai.tools.list()).resolves.toEqual([tool]);
   });
 
   it('没装上传输：调用以 BRIDGE_MISSING 失败、订阅不生效', async () => {
     const client = new ClientAIClient();
     expect(() => client.on('agent:step', () => undefined)).not.toThrow();
-    await expect(createAppClient().ai.sessions.list()).rejects.toMatchObject({
+    await expect(createAppClient().ai.tools.list()).rejects.toMatchObject({
       code: SDKErrorCodes.BRIDGE_MISSING,
     });
     const stream = (client.chat as { stream: (o: unknown) => AsyncIterable<unknown> }).stream({
@@ -71,10 +69,8 @@ describe('installSharedTransport', () => {
     const api = createAppClient();
     const ai = new ClientAIClient();
     const server = install();
-    await expect(api.ai.sessions.list()).resolves.toEqual([session]);
-    await expect((ai.sessions as { list: () => Promise<unknown> }).list()).resolves.toEqual([
-      session,
-    ]);
+    await expect(api.ai.tools.list()).resolves.toEqual([tool]);
+    await expect((ai.tools as { list: () => Promise<unknown> }).list()).resolves.toEqual([tool]);
     expect(server.sessionCount).toBe(1);
   });
 
@@ -84,6 +80,6 @@ describe('installSharedTransport', () => {
     const copy = await import('../src/sharedTransport?copy');
     expect(copy.getSharedTransport).not.toBe(getSharedTransport); // 确实是另一份模块
     expect(copy.getSharedTransport()).toBe(getSharedTransport());
-    await expect(copy.createAppClient().ai.sessions.list()).resolves.toEqual([session]);
+    await expect(copy.createAppClient().ai.tools.list()).resolves.toEqual([tool]);
   });
 });
