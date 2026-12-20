@@ -27,19 +27,38 @@ func (d *CatalogDoc) JSON() *u.Obj {
 	return u.NewObj("version", d.Version, "source", d.Source, "license", d.License, "models", d.Models)
 }
 
-var doc *CatalogDoc
+var (
+	catalogOnce sync.Once
+	doc         *CatalogDoc
+)
 
 // CatalogVersion is CATALOG_VERSION.
-var CatalogVersion string
+var CatalogVersion = extractCatalogVersion(catalogJSON)
 
-func init() {
-	v, err := u.Parse(catalogJSON)
-	if err != nil {
-		panic(err)
+var catalogVerRE = regexp.MustCompile(`"version"\s*:\s*"([^"]+)"`)
+
+func extractCatalogVersion(raw []byte) string {
+	head := raw
+	if len(head) > 256 {
+		head = head[:256]
 	}
-	o := v.(*u.Obj)
-	doc = &CatalogDoc{Version: u.Str(o.Get("version")), Source: u.Str(o.Get("source")), License: u.Str(o.Get("license")), Models: o.Get("models").(*u.Obj)}
-	CatalogVersion = doc.Version
+	if m := catalogVerRE.FindSubmatch(head); len(m) == 2 {
+		return string(m[1])
+	}
+	return ""
+}
+
+func ensureCatalogLoaded() *CatalogDoc {
+	catalogOnce.Do(func() {
+		v, err := u.Parse(catalogJSON)
+		if err != nil {
+			panic(err)
+		}
+		o := v.(*u.Obj)
+		doc = &CatalogDoc{Version: u.Str(o.Get("version")), Source: u.Str(o.Get("source")), License: u.Str(o.Get("license")), Models: o.Get("models").(*u.Obj)}
+		CatalogVersion = doc.Version
+	})
+	return doc
 }
 
 var (
@@ -155,7 +174,7 @@ func CatalogEntry(model string) *u.Obj {
 	if ov != nil {
 		om = ov.Models
 	}
-	for _, x := range []*u.Obj{lookup(om, id), lookup(doc.Models, id), lookup(om, base), lookup(doc.Models, base)} {
+	for _, x := range []*u.Obj{lookup(om, id), lookup(ensureCatalogLoaded().Models, id), lookup(om, base), lookup(ensureCatalogLoaded().Models, base)} {
 		if x != nil {
 			return x
 		}
@@ -168,8 +187,9 @@ func CatalogEntry(model string) *u.Obj {
 // 每项 { id, family?, context?, standard? }（context 取最大输入，没有就取总窗口）
 func CatalogModels() []any {
 	all := map[string]*u.Obj{}
-	for _, k := range doc.Models.Keys() {
-		if m, ok := doc.Models.Get(k).(*u.Obj); ok {
+	baseDoc := ensureCatalogLoaded()
+	for _, k := range baseDoc.Models.Keys() {
+		if m, ok := baseDoc.Models.Get(k).(*u.Obj); ok {
 			all[k] = m
 		}
 	}
@@ -209,7 +229,7 @@ func CatalogModels() []any {
 
 func CatalogSize() int {
 	seen := map[string]bool{}
-	for _, k := range doc.Models.Keys() {
+	for _, k := range ensureCatalogLoaded().Models.Keys() {
 		seen[k] = true
 	}
 	if ov := currentOverlay(); ov != nil {

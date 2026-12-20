@@ -297,6 +297,8 @@ func (r *Runtime) NativeSessionMeta() (sessionID, configDir string) {
 	return sessionID, configDir
 }
 
+const maxWarmIdleTTL = 15 * time.Minute
+
 func (r *Runtime) RequiresWarmProcess() bool {
 	r.mu.Lock()
 	w := r.worker
@@ -307,7 +309,10 @@ func (r *Runtime) RequiresWarmProcess() bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.completed && w.failure == "" && !w.stopped
+	if !w.completed || w.failure != "" || w.stopped {
+		return false
+	}
+	return w.completedAt.IsZero() || time.Since(w.completedAt) < maxWarmIdleTTL
 }
 
 func (r *Runtime) Capabilities() cr.Capabilities {
@@ -700,6 +705,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 						lateStderr = w.stderr
 					} else {
 						w.completed = true
+						w.completedAt = time.Now()
 						w.active = nil
 					}
 					w.mu.Unlock()

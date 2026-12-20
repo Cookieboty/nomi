@@ -245,11 +245,12 @@ func (s *Service) OpenLogFolder() (bool, error) {
 	return true, nil
 }
 
-// load：没有 diagnostics.json（新装、从没改过开关）= 默认开着，执行轨迹里能看到网关请求正文；
-// 用户在设置里关掉后写入 saveLogs:false，以后按文件
+// load：没有 diagnostics.json（新装、从没改过开关）时默认关闭（除非显式设置 NOMI_DIAG=1）；
+// 用户在设置里打开/关闭后按文件配置。
 func (s *Service) load() (on, explicit bool) {
 	if _, err := os.Stat(s.file); err != nil {
-		return true, false
+		v, ok := s.env("NOMI_DIAG")
+		return ok && v == "1", false
 	}
 	b, err := os.ReadFile(s.file)
 	if err != nil {

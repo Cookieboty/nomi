@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
@@ -503,8 +504,20 @@ func InstallConversationRuntimeFull(router *contract.Router, s *convstore.Store,
 		listeners = &RuntimeListeners{} // 没人要后挂口：仍然有一个（nil 方法在 nil 接收者上是安全的，但这里不靠它）
 	}
 	var registry *mainchat.Registry
+	var streamMu sync.Mutex
+	streamTimers := map[string]*time.Timer{}
+	const streamCoalesce = 50 * time.Millisecond
+	cancelStreamTimer := func(id string) {
+		streamMu.Lock()
+		if tm := streamTimers[id]; tm != nil {
+			tm.Stop()
+			delete(streamTimers, id)
+		}
+		streamMu.Unlock()
+	}
 	registry, _ = NewConversationRuntime(s, RuntimeSignals{
 		Changed: func(id string) {
+			cancelStreamTimer(id)
 			if view, err := RuntimeView(registry, id); err == nil {
 				router.EmitTo("conversations.runtimeChanged", view, "chat")
 			}
@@ -512,10 +525,21 @@ func InstallConversationRuntimeFull(router *contract.Router, s *convstore.Store,
 			listeners.changedNotify(id)
 		},
 		Stream: func(id string) {
-			if view, err := RuntimeView(registry, id); err == nil {
-				router.EmitTo("conversations.runtimeChanged", view, "chat")
+			streamMu.Lock()
+			if streamTimers[id] != nil {
+				streamMu.Unlock()
+				return
 			}
-			listeners.streamChanged(id)
+			streamTimers[id] = time.AfterFunc(streamCoalesce, func() {
+				streamMu.Lock()
+				delete(streamTimers, id)
+				streamMu.Unlock()
+				if view, err := RuntimeView(registry, id); err == nil {
+					router.EmitTo("conversations.runtimeChanged", view, "chat")
+				}
+				listeners.streamChanged(id)
+			})
+			streamMu.Unlock()
 		},
 	})
 	contract.CallTyped(router, gen.ProcConversationsRuntimeCapabilities, func(_ context.Context, _ contract.Caller, in gen.ConversationsRuntimeCapabilitiesInputT) (gen.ConversationsRuntimeCapabilitiesOutputT, error) {

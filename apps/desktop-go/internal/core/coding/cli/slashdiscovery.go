@@ -894,8 +894,39 @@ func GitBranch(cwd string) *util.Obj {
 	return nil
 }
 
-// GitDiff = gitDiff。
+type gitDiffFlight struct {
+	done chan struct{}
+	res  *util.Obj
+}
+
+var (
+	gitDiffMu      sync.Mutex
+	gitDiffFlights = map[string]*gitDiffFlight{}
+)
+
+// GitDiff = gitDiff (deduplicates concurrent calls for the same cwd).
 func GitDiff(cwd string) *util.Obj {
+	key := filepath.Clean(cwd)
+	gitDiffMu.Lock()
+	if f := gitDiffFlights[key]; f != nil {
+		gitDiffMu.Unlock()
+		<-f.done
+		return f.res
+	}
+	f := &gitDiffFlight{done: make(chan struct{})}
+	gitDiffFlights[key] = f
+	gitDiffMu.Unlock()
+
+	res := gitDiffUncached(cwd)
+	f.res = res
+	gitDiffMu.Lock()
+	delete(gitDiffFlights, key)
+	close(f.done)
+	gitDiffMu.Unlock()
+	return res
+}
+
+func gitDiffUncached(cwd string) *util.Obj {
 	flags := []string{"--no-ext-diff", "--no-textconv", "--no-color"}
 	st, err := slashGit(cwd, []string{"status", "--short", "--untracked-files=normal"})
 	if err != nil {

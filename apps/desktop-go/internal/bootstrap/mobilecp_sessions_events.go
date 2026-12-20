@@ -204,6 +204,13 @@ func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt
 	if m.store == nil {
 		return "", ""
 	}
+	m.mu.Lock()
+	if m.seenInit[sid] && updatedAt > 0 && m.lastMsgSyncedAt[sid] == updatedAt {
+		cached := m.lastMessages[cid]
+		m.mu.Unlock()
+		return cached.text, cached.role
+	}
+	m.mu.Unlock()
 	raw, err := m.store.Messages(cid, mobilecpHistoryLimit)
 	if err != nil {
 		return "", ""
@@ -212,6 +219,12 @@ func (m *mobilecpSessionSource) emitFreshConvMessages(sid, cid string, updatedAt
 	m.updateConvLastMessageCache(cid, updatedAt, len(raw), lastText, lastRole)
 	var fresh []mobilecp.HistoryMessage
 	m.mu.Lock()
+	if m.lastMsgSyncedAt == nil {
+		m.lastMsgSyncedAt = map[string]int64{}
+	}
+	if updatedAt > 0 {
+		m.lastMsgSyncedAt[sid] = updatedAt
+	}
 	seen := m.seen[sid]
 	first := !m.seenInit[sid]
 	if first {
@@ -298,17 +311,50 @@ func (m *mobilecpSessionSource) harnessEvent(name string, v any) {
 			traces = append([]mobilecp.TraceItem(nil), m.tabLiveTraces[sid]...)
 			m.mu.Unlock()
 			if changed {
-				m.emit(sid, mobilecp.SourceEvent{
-					Type: mobilecp.EventMessage,
-					Message: mobilecp.HistoryMessage{
-						ID:        tabPartialMessageID(tabID),
-						Role:      "assistant",
-						Text:      clipRunes(cur, mobilecpTextLimit),
-						Trace:     traces,
-						Timestamp: time.Now().UnixMilli(),
-						Partial:   true,
-					},
-				})
+				emitPartial := func() {
+					m.mu.Lock()
+					latest := m.tabPartial[sid]
+					latestTraces := append([]mobilecp.TraceItem(nil), m.tabLiveTraces[sid]...)
+					m.mu.Unlock()
+					if latest == "" {
+						return
+					}
+					m.emit(sid, mobilecp.SourceEvent{
+						Type: mobilecp.EventMessage,
+						Message: mobilecp.HistoryMessage{
+							ID:        tabPartialMessageID(tabID),
+							Role:      "assistant",
+							Text:      clipRunes(latest, mobilecpTextLimit),
+							Trace:     latestTraces,
+							Timestamp: time.Now().UnixMilli(),
+							Partial:   true,
+						},
+					})
+				}
+				if typ == "text-delta" {
+					m.mu.Lock()
+					if m.tabDeltaTimers == nil {
+						m.tabDeltaTimers = map[string]*time.Timer{}
+					}
+					if m.tabDeltaTimers[sid] == nil {
+						m.tabDeltaTimers[sid] = time.AfterFunc(60*time.Millisecond, func() {
+							m.mu.Lock()
+							delete(m.tabDeltaTimers, sid)
+							m.mu.Unlock()
+							emitPartial()
+						})
+					}
+					m.mu.Unlock()
+				} else {
+					m.mu.Lock()
+					if tm := m.tabDeltaTimers[sid]; tm != nil {
+						tm.Stop()
+						delete(m.tabDeltaTimers, sid)
+					}
+					m.mu.Unlock()
+					emitPartial()
+				}
+				_ = traces
 			}
 		case "tool", "thinking", "agent":
 			var item mobilecp.TraceItem

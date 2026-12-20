@@ -7,7 +7,10 @@ import (
 	"unicode/utf16"
 )
 
-const defaultWatchdogGrace = 15 * time.Second
+const (
+	defaultWatchdogGrace     = 15 * time.Second
+	hiddenIslandDestroyDelay = 30 * time.Second
+)
 
 // Notice：灵动岛通知
 type Notice struct {
@@ -184,6 +187,10 @@ func (s *Service) pump() {
 		}
 		timeout = dur + defaultWatchdogGrace
 	}
+	if s.idleDestroyTimer != nil {
+		s.idleDestroyTimer.Stop()
+		s.idleDestroyTimer = nil
+	}
 	s.showTimer = time.AfterFunc(timeout, func() { s.expireShowing(seq) })
 	present, warn := s.host.Present, s.host.Warn
 	s.mu.Unlock()
@@ -216,6 +223,9 @@ func (s *Service) expireShowing(seq uint64) {
 	s.showTimer = nil
 	hide, warn := s.host.Hide, s.host.Warn
 	keep := len(s.pending) > 0
+	if !keep && s.host.Destroy != nil {
+		s.scheduleIdleDestroyLocked()
+	}
 	s.mu.Unlock()
 	if warn != nil {
 		warn("island hidden signal timed out; recovering queue", nil)
@@ -224,6 +234,22 @@ func (s *Service) expireShowing(seq uint64) {
 		hide()
 	}
 	go s.pump()
+}
+
+func (s *Service) scheduleIdleDestroyLocked() {
+	if s.idleDestroyTimer != nil {
+		s.idleDestroyTimer.Stop()
+	}
+	s.idleDestroyTimer = time.AfterFunc(hiddenIslandDestroyDelay, func() {
+		s.mu.Lock()
+		shouldDestroy := !s.showing && len(s.pending) == 0 && len(s.queue) == 0
+		s.idleDestroyTimer = nil
+		destroy := s.host.Destroy
+		s.mu.Unlock()
+		if shouldDestroy && destroy != nil {
+			destroy()
+		}
+	})
 }
 
 // Hidden：页面收起动画结束（document.title = 'hidden:…'）→ 隐藏窗口、显示下一条
@@ -238,6 +264,9 @@ func (s *Service) Hidden() {
 		s.showTimer = nil
 	}
 	keep := len(s.pending) > 0
+	if !keep && s.host.Destroy != nil {
+		s.scheduleIdleDestroyLocked()
+	}
 	s.mu.Unlock()
 	if hide != nil && !keep {
 		hide()
@@ -273,6 +302,10 @@ func (s *Service) destroyWindow() {
 	if s.showTimer != nil {
 		s.showTimer.Stop()
 		s.showTimer = nil
+	}
+	if s.idleDestroyTimer != nil {
+		s.idleDestroyTimer.Stop()
+		s.idleDestroyTimer = nil
 	}
 	s.mu.Unlock()
 	if destroy != nil {

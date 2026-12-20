@@ -67,6 +67,7 @@ type worker struct {
 	closeOnce            sync.Once
 	active               *turn
 	completed, stopped   bool
+	completedAt          time.Time
 	modeSyncReady        bool
 }
 

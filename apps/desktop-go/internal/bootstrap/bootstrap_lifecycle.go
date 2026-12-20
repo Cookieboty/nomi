@@ -8,14 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/startup"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/tray"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/mousetrack"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/persona"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/assetproto"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
@@ -81,52 +79,8 @@ func (a *bootstrapApp) runLifecycle() error {
 			log.Printf("[window] closing mascot window: persist showMascot=false failed: %v", err)
 		}
 	}
-	var mtMu sync.Mutex
-	var mtStop chan struct{}
-	startMouseTrack := func() {
-		g, okG := a.sh.(shell.Geometry)
-		wc, okW := a.sh.(shell.WindowControl)
-		if !okG || !okW {
-			return
-		}
-		mtMu.Lock()
-		if mtStop != nil {
-			close(mtStop)
-			mtStop = nil
-		}
-		stop := make(chan struct{})
-		mtStop = stop
-		mtMu.Unlock()
-		go mousetrack.New(mousetrack.Deps{
-			Bounds: func() (shell.Rect, bool) {
-				if a.mascotCtl != nil {
-					return a.mascotCtl.CachedBounds()
-				}
-				return g.Bounds(shell.Mascot)
-			},
-			Cursor:  wc.CursorPosition,
-			Publish: func(ev string) { a.router.EmitTo(ev, nil, "mascot") },
-		}).Run(stop)
-	}
-	stopMouseTrack := func() {
-		mtMu.Lock()
-		if mtStop != nil {
-			close(mtStop)
-			mtStop = nil
-		}
-		mtMu.Unlock()
-	}
-	a.addCleanup("mousetrack", stopMouseTrack)
 	onWindow := func(k shell.WindowKind, event string) {
 		a.mascotCtl.WindowEvent(k, event)
-		if k == shell.Mascot {
-			switch event {
-			case "created":
-				startMouseTrack()
-			case "closed":
-				stopMouseTrack()
-			}
-		}
 		if event != "user-closed" || a.shuttingDown.Load() {
 			return
 		}

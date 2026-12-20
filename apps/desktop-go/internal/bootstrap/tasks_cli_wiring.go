@@ -251,17 +251,39 @@ func (h taskCliHarness) OnEvent(fn func(tasks.CliTabEvent)) func() {
 	if o == nil {
 		return func() {}
 	}
-	// Keep event order across concurrent emitters without holding orchestrator locks. Draining
-	// before returning from off ensures permission-resolved precedes Completed.
+	// Single worker goroutine + slice queue keeps event order across concurrent emitters
+	// without spawning a goroutine-per-event channel chain.
 	var mu sync.Mutex
-	tail := make(chan struct{})
-	close(tail)
+	cond := sync.NewCond(&mu)
+	var queue []tasks.CliTabEvent
+	closed := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			mu.Lock()
+			for len(queue) == 0 && !closed {
+				cond.Wait()
+			}
+			if len(queue) == 0 && closed {
+				mu.Unlock()
+				return
+			}
+			batch := queue
+			queue = nil
+			mu.Unlock()
+			for _, e := range batch {
+				fn(e)
+			}
+		}
+	}()
 	enqueue := func(e tasks.CliTabEvent) {
 		mu.Lock()
-		prev, next := tail, make(chan struct{})
-		tail = next
+		if !closed {
+			queue = append(queue, e)
+			cond.Signal()
+		}
 		mu.Unlock()
-		go func() { <-prev; defer close(next); fn(e) }()
 	}
 	offEvent := o.Events().OnOff("event", func(v any) {
 		x, _ := v.(*util.Obj)
@@ -296,7 +318,8 @@ func (h taskCliHarness) OnEvent(fn func(tasks.CliTabEvent)) func() {
 		offEvent()
 		offUsage()
 		mu.Lock()
-		done := tail
+		closed = true
+		cond.Broadcast()
 		mu.Unlock()
 		<-done
 	}

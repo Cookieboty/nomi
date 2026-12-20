@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
@@ -28,6 +29,8 @@ const (
 	// 标签切走只是藏起来、窗口还在，所以同一个会话段里多开几个标签、多切几次会话都可能碰到这个上限；
 	// 8 足够覆盖正常用法，同时还能拦住「一個坏掉的循环开出几百个」。
 	maxWindows = 8
+	// hiddenIdleDestroy：隐藏的浏览器窗口空闲超过 5 分钟后销毁 WebView，下次 Show 再按 URL 重建。
+	hiddenIdleDestroy = 5 * time.Minute
 )
 
 // Region = 契约 BrowserRegion（视图 CSS px，相对对话窗口内容区左上角）
@@ -70,7 +73,8 @@ type state struct {
 	background     bool
 	// owner：开这个窗口的连接（contract.Caller.ID）。连接断开时把它名下的窗口全收掉，
 	// 免得视图重载 / 热更新留下的原生视图没人认领。0 = 不限（测试与内部调用）。
-	owner int
+	owner     int
+	hideTimer *time.Timer
 }
 
 // New：opener 用函数取（外壳在契约注册之后才建），返回 nil 时 show 报 unsupported；emit 推给 chat 面
@@ -224,6 +228,25 @@ func (m *Manager) SetRegion(id string, region Region, visible bool) bool {
 	if st != nil {
 		st.region = region
 		st.visible = visible
+		if visible {
+			if st.hideTimer != nil {
+				st.hideTimer.Stop()
+				st.hideTimer = nil
+			}
+		} else if st.hideTimer == nil && !st.background {
+			st.hideTimer = time.AfterFunc(hiddenIdleDestroy, func() {
+				m.mu.Lock()
+				cur := m.open[id]
+				shouldClose := cur == st && !cur.visible && !cur.background
+				if cur == st {
+					cur.hideTimer = nil
+				}
+				m.mu.Unlock()
+				if shouldClose {
+					m.Close(id)
+				}
+			})
+		}
 	}
 	m.mu.Unlock()
 	if host == nil || st == nil {
@@ -279,6 +302,10 @@ func (m *Manager) Close(id string) bool {
 	host := m.host()
 	m.mu.Lock()
 	st := m.open[id]
+	if st != nil && st.hideTimer != nil {
+		st.hideTimer.Stop()
+		st.hideTimer = nil
+	}
 	delete(m.open, id)
 	var cleared []struct{ id, req string }
 	for _, s := range m.sessions {

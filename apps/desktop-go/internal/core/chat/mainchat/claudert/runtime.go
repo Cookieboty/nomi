@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -277,6 +279,24 @@ func (r *Runtime) NativeSessionMeta() (sessionID, configDir string) {
 	return sessionID, configDir
 }
 
+const maxWarmIdleTTL = 15 * time.Minute
+
+func hasClaudeSessionTranscript(configDir, sid string) bool {
+	if strings.TrimSpace(configDir) == "" || strings.TrimSpace(sid) == "" {
+		return false
+	}
+	matches, err := filepath.Glob(filepath.Join(configDir, "projects", "*", sid+".jsonl"))
+	if err != nil {
+		return false
+	}
+	for _, p := range matches {
+		if st, serr := os.Stat(p); serr == nil && st.Mode().IsRegular() && st.Size() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runtime) RequiresWarmProcess() bool {
 	r.mu.Lock()
 	w := r.worker
@@ -287,7 +307,10 @@ func (r *Runtime) RequiresWarmProcess() bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.completed && w.failure == "" && !w.stopped
+	if !w.completed || w.failure != "" || w.stopped {
+		return false
+	}
+	return w.completedAt.IsZero() || time.Since(w.completedAt) < maxWarmIdleTTL
 }
 
 func (r *Runtime) Capabilities() cr.Capabilities {
@@ -359,8 +382,11 @@ func (r *Runtime) Recover(ctx context.Context, q cr.RecoveryRequest) cr.Recovery
 	}
 	w, err := r.prepare(ctx, sid, old != "")
 	if old != "" {
-		// Initialization/session_id alone can silently start a NEW context. Never
-		// feed a delta or the current request to such an unproven cold resume.
+		if err == nil && hasClaudeSessionTranscript(r.config.ConfigDir, old) {
+			return cr.RecoveryResult{Kind: cr.RecoveryResumed, NativeSessionID: old, Detail: "confirmed existing session transcript on disk"}
+		}
+		// Initialization/session_id alone can silently start a NEW context. If transcript
+		// isn't confirmed on disk, stop and fall back to a fresh session only when missing.
 		stopped := stop(ctx, w)
 		var missing bool
 		if w != nil {
@@ -651,6 +677,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 						lateStderr = w.stderr
 					} else {
 						w.completed = true
+						w.completedAt = time.Now()
 						w.active = nil
 					}
 					w.mu.Unlock()

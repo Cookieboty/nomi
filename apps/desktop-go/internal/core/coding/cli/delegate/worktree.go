@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -314,6 +315,7 @@ func ApplyWorktreeToMain(h *IsolationHandle, changed []string, mayWrite func(des
 	if h.Kind != "worktree" || h.WorktreePath == "" || h.GitRoot == "" {
 		return r
 	}
+	dirtyMain := mainDirtySet(h.GitRoot)
 	for _, rel := range changed {
 		if rel == "" || strings.Contains(rel, "..") || pth.IsAbsolute(rel) {
 			r.Skipped = append(r.Skipped, rel)
@@ -323,7 +325,7 @@ func ApplyWorktreeToMain(h *IsolationHandle, changed []string, mayWrite func(des
 			r.Denied = append(r.Denied, rel)
 			continue
 		}
-		if !isMainPathClean(h.GitRoot, rel) {
+		if dirtyMain == nil || dirtyMain[filepath.ToSlash(rel)] {
 			r.Conflicted = append(r.Conflicted, rel)
 			continue
 		}
@@ -367,6 +369,29 @@ func copyFile(src, dest string) error {
 		return err
 	}
 	return os.WriteFile(dest, b, st.Mode().Perm())
+}
+
+func mainDirtySet(gitRoot string) map[string]bool {
+	out, err := git(gitRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	if err != nil {
+		return nil
+	}
+	dirty := map[string]bool{}
+	parts := strings.Split(out, "\x00")
+	for i := 0; i < len(parts); i++ {
+		rec := parts[i]
+		if len(rec) < 4 {
+			continue
+		}
+		status := rec[:2]
+		path := filepath.ToSlash(rec[3:])
+		dirty[path] = true
+		if (status[0] == 'R' || status[0] == 'C') && i+1 < len(parts) {
+			i++
+			dirty[filepath.ToSlash(parts[i])] = true
+		}
+	}
+	return dirty
 }
 
 func isMainPathClean(gitRoot, rel string) bool {

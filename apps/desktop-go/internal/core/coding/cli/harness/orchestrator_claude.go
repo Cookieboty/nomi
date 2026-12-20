@@ -1241,7 +1241,7 @@ func (o *Orchestrator) dropRecycledClaude(tabID string, live *claudeLiveSession)
 	}
 	var act teardownActions
 	o.collectTeardownClaudeLiveLocked(tabID, &act, sbxStatus)
-	if len(o.live.claude) == 0 {
+	if len(o.live.claude) == 0 && len(o.live.acp) == 0 && len(o.live.codex) == 0 {
 		o.stopIdleSweepLocked()
 	}
 	o.mu.Unlock()

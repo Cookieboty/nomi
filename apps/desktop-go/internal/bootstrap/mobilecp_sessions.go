@@ -150,8 +150,10 @@ type mobilecpSessionSource struct {
 	// lastMessages：对话 id → 缓存的最后一条消息摘要（按 updatedAt + count 失效）
 	lastMessages map[string]cachedLastMessage
 	// tabPartial / tabLiveTraces：CLI 标签实时流式拼出来的当前半截回答与工具轨迹
-	tabPartial    map[string]string
-	tabLiveTraces map[string][]mobilecp.TraceItem
+	tabPartial      map[string]string
+	tabLiveTraces   map[string][]mobilecp.TraceItem
+	tabDeltaTimers  map[string]*time.Timer
+	lastMsgSyncedAt map[string]int64
 	// sessionToolGrants：用户在手机上勾选「本会话允许同类工具」的缓存表
 	sessionToolGrants map[string]map[string]bool
 	// legacyTabs / tabMirrors：CLI 侧栏镜像对话 id ↔ 活跃编排器标签 id 的映射

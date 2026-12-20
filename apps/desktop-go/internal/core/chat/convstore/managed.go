@@ -50,6 +50,36 @@ type rawManagedEnvelope struct {
 	Checksum string          `json:"Checksum"`
 }
 
+func marshalManagedWithChecksum(d ManagedDocument) ([]byte, error) {
+	d.Checksum = ""
+	b, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(b)
+	hexSum := hex.EncodeToString(sum[:])
+	// Replace trailing empty `"Checksum":""}` (or splice before closing `}`) without re-marshaling.
+	const emptyField = `,"Checksum":""}`
+	if bytes.HasSuffix(b, []byte(emptyField)) {
+		out := make([]byte, 0, len(b)+len(hexSum))
+		out = append(out, b[:len(b)-len(emptyField)]...)
+		out = append(out, `,"Checksum":"`...)
+		out = append(out, hexSum...)
+		out = append(out, `"}`...)
+		return out, nil
+	}
+	if len(b) > 0 && b[len(b)-1] == '}' {
+		out := make([]byte, 0, len(b)+14+len(hexSum)+2)
+		out = append(out, b[:len(b)-1]...)
+		out = append(out, `,"Checksum":"`...)
+		out = append(out, hexSum...)
+		out = append(out, `"}`...)
+		return out, nil
+	}
+	d.Checksum = hexSum
+	return json.Marshal(d)
+}
+
 func documentSum(d ManagedDocument) string {
 	d.Checksum = ""
 	b, _ := json.Marshal(d)
@@ -233,8 +263,7 @@ func (l *ManagedLease) commit(state cr.Checkpoint, deleted bool) error {
 	old.Sequence++
 	old.State = state
 	old.Deleted = deleted
-	old.Checksum = documentSum(old)
-	b, err := json.Marshal(old)
+	b, err := marshalManagedWithChecksum(old)
 	if err != nil {
 		return err
 	}

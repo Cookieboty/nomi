@@ -218,7 +218,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 		Root: filepath.Join(userData, "harness"), Logger: stdLogger{}, Home: home,
 		DefaultCwd: filepath.Join(docs, "nomi"), LegacyDefaultCwd: docs,
 		Ports:          harnessPorts{hp},
-		PrewarmClaude:  os.Getenv("NOMI_HARNESS_PREWARM") != "0",
+		PrewarmClaude:  os.Getenv("NOMI_HARNESS_PREWARM") == "1",
 		GrokAcp:        os.Getenv("NOMI_GROK_ACP") != "0",
 		DshAcp:         os.Getenv("NOMI_DSH_ACP") != "0",
 		CodexAppServer: os.Getenv("NOMI_CODEX_APP_SERVER") != "0",

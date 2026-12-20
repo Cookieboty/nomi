@@ -4,6 +4,7 @@ package harness
 
 import (
 	"runtime/debug"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -96,6 +97,42 @@ func freeOSMemoryThrottled() {
 // 没在跑、没有待审批、没有后台任务、能续上会话），不等设置里的空闲时间。返回回收的标签。
 func (o *Orchestrator) ReclaimIdleNow() []string { return o.reclaimIdle(nowMs(), MemoryReclaimIdleMs) }
 
+const maxResidentIdleClis = 4
+
+// pickIdleLRUOverage selects oldest idle resumable candidates when total live idle
+// resumable CLI processes exceed maxResidentIdleClis, skipping any already picked.
+func pickIdleLRUOverage(cands []cli.IdleCandidate, alreadyPicked []string, maxIdle int) []string {
+	if maxIdle <= 0 {
+		return nil
+	}
+	pickedSet := make(map[string]bool, len(alreadyPicked))
+	for _, id := range alreadyPicked {
+		pickedSet[id] = true
+	}
+	var idle []cli.IdleCandidate
+	for _, c := range cands {
+		if pickedSet[c.ID] {
+			continue
+		}
+		if c.TurnActive || c.PermissionPending || c.TabBusy || !c.Resumable || c.BackgroundActive {
+			continue
+		}
+		idle = append(idle, c)
+	}
+	if len(idle) <= maxIdle {
+		return nil
+	}
+	sort.Slice(idle, func(i, j int) bool {
+		return idle[i].LastActivityAt < idle[j].LastActivityAt
+	})
+	excess := len(idle) - maxIdle
+	out := make([]string, 0, excess)
+	for i := 0; i < excess; i++ {
+		out = append(out, idle[i].ID)
+	}
+	return out
+}
+
 func (o *Orchestrator) reclaimIdle(now, idleMs float64) []string {
 	type codexCheck struct {
 		id  string
@@ -142,6 +179,9 @@ func (o *Orchestrator) reclaimIdle(now, idleMs float64) []string {
 			Resumable: truthy(o.tabLocked(id).Get("cliSessionId")) || l.prewarmed, BackgroundActive: claudeBackgroundActive(l)})
 	}
 	picked = cli.PickIdle(cands, now, idleMs)
+	if extra := pickIdleLRUOverage(cands, picked, maxResidentIdleClis); len(extra) > 0 {
+		picked = append(picked, extra...)
+	}
 	for _, id := range picked {
 		o.collectTeardownClaudeLiveLocked(id, &td, sbxStatus)
 		if truthy(o.tabLocked(id).Get("cliSessionId")) {
@@ -281,7 +321,7 @@ func (o *Orchestrator) RecycleBackend(kind string, only func(*util.Obj) bool) {
 			}
 			o.collectTeardownClaudeLiveLocked(id, &td, sbxStatus)
 		}
-		if len(o.live.claude) == 0 {
+		if len(o.live.claude) == 0 && len(o.live.acp) == 0 && len(o.live.codex) == 0 {
 			o.stopIdleSweepLocked()
 		}
 	}
@@ -330,7 +370,7 @@ func (o *Orchestrator) RestartForUpgrade(kind string) (restarted, deferred int) 
 				restarted++
 			}
 		}
-		if len(o.live.claude) == 0 {
+		if len(o.live.claude) == 0 && len(o.live.acp) == 0 && len(o.live.codex) == 0 {
 			o.stopIdleSweepLocked()
 		}
 	}

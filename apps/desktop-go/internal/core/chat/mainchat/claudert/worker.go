@@ -33,6 +33,7 @@ type worker struct {
 	closeOnce                     sync.Once
 	active                        *turn
 	confirmed, completed, stopped bool
+	completedAt                   time.Time
 }
 
 func (r *Runtime) spawn(sid string, resume bool) *worker {
