@@ -42,6 +42,7 @@ func initTestGitRepo(t *testing.T, dir string, files map[string]string) {
 	run("init")
 	run("config", "user.name", "Test User")
 	run("config", "user.email", "test@example.com")
+	run("config", "core.autocrlf", "false")
 	for rel, content := range files {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
