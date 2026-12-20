@@ -8,6 +8,7 @@ import { onHostTransportReconnect } from '../../services/hostReconnect';
 import { lazyComponent } from '../lazyPanels';
 import { SIDEBAR_ICONS } from '../Sidebar/icons';
 import { SideNavItem } from '../Sidebar/SideNavItem';
+import type { SubagentPaneActions } from '../SubagentPane';
 
 import {
   BOT_PREVIEW_EVENT,
@@ -145,7 +146,12 @@ function useBotsSummary(enabled: boolean) {
     for (const item of inbox) {
       pendingByBot.set(item.botId, (pendingByBot.get(item.botId) ?? 0) + 1);
     }
-    const runningBotIds = new Set(Object.values(activeRunsById));
+    const activeRunIdByBot = new Map<string, string>();
+    for (const [runId, botId] of Object.entries(activeRunsById)) {
+      if (!activeRunIdByBot.has(botId)) {
+        activeRunIdByBot.set(botId, runId);
+      }
+    }
     return bots
       .filter((b): b is BotSpec & { id: string } => Boolean(b.id))
       .map((b) => ({
@@ -156,7 +162,8 @@ function useBotsSummary(enabled: boolean) {
         enabled: b.enabled,
         preview: readBotPreview(b.id) || undefined,
         pendingCount: pendingByBot.get(b.id) ?? 0,
-        running: runningBotIds.has(b.id),
+        running: activeRunIdByBot.has(b.id),
+        activeRunId: activeRunIdByBot.get(b.id),
       }));
   }, [activeRunsById, bots, inbox, previewTick]);
 
@@ -173,7 +180,11 @@ export interface BotsHostControl {
   onClose: () => void;
 }
 
-export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
+export function useBotsHost(
+  collapsed: boolean,
+  control?: BotsHostControl,
+  paneActions?: SubagentPaneActions,
+) {
   const available = hasTransport();
   const [localOpen, setLocalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -224,6 +235,28 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     [show],
   );
 
+  const openBotWorkflow = useCallback(
+    (botId: string) => {
+      if (!botId) return;
+      setRouteTarget({
+        mode: 'studio',
+        botId,
+        tab: 'dag',
+        nonce: ++routeNonceRef.current,
+      });
+      setActiveStudioBotId(botId);
+      show();
+    },
+    [show],
+  );
+
+  const cancelBotRun = useCallback((runId: string) => {
+    if (!runId || !hasTransport() || typeof api.bots.cancelRun !== 'function') return;
+    void api.bots
+      .cancelRun({ id: runId })
+      .catch((err: unknown) => log.warn('sidebar cancel bot run failed', err));
+  }, []);
+
   const openCreateBot = useCallback(() => {
     setRouteTarget({ mode: 'create', nonce: ++routeNonceRef.current, returnToChat: !open });
     setActiveStudioBotId(null);
@@ -265,6 +298,8 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
       show: openHub,
       openHub,
       openBotChat,
+      openBotWorkflow,
+      cancelBotRun,
       openCreateBot: undefined,
     };
   }
@@ -276,6 +311,7 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
         onBack={close}
         routeTarget={routeTarget}
         onActiveBotChange={setActiveStudioBotId}
+        paneActions={paneActions}
       />
     </div>
   ) : null;
@@ -291,6 +327,8 @@ export function useBotsHost(collapsed: boolean, control?: BotsHostControl) {
     show: openHub,
     openHub,
     openBotChat,
+    openBotWorkflow,
+    cancelBotRun,
     openCreateBot,
   };
 }

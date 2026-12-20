@@ -576,7 +576,7 @@
 .goalText[data-expanded='true'] {
   display: block;
   -webkit-line-clamp: unset;
-  max-height: 220px;
+  max-height: min(200px, 24vh);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -591,12 +591,19 @@
   overflow-wrap: anywhere;
 }
 .detailAlerts {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(44%, 340px);
+  overflow-y: auto;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: var(--cd-space-2);
   padding: var(--cd-space-3) var(--cd-space-4);
   border-bottom: 1px solid var(--cd-panel-border);
+}
+.detailAlerts .action {
+  flex: none;
 }
 .detailAlerts:empty {
   display: none;
@@ -689,7 +696,22 @@
 .result {
   margin: 0;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: var(--cd-font-size-sm);
+  line-height: var(--cd-line-height-md);
+}
+.detailAlerts .waitDetail,
+.detailAlerts .result {
+  max-height: min(200px, 24vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: var(--cd-space-1);
+}
+.detailAlerts .error {
+  overflow-wrap: anywhere;
+  max-height: min(160px, 20vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .actionRow {
   display: flex;

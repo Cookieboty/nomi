@@ -166,6 +166,9 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 	defer col.finish()
 	col.emitReset()
 	callID := fmt.Sprintf("bot_drv_%s_%d", req.NodeID, max(1, req.Attempt))
+	if req.RunID != "" {
+		callID = fmt.Sprintf("bot_drv_%s_%s_%d", req.RunID, req.NodeID, max(1, req.Attempt))
+	}
 	startEvt := map[string]any{
 		"type":   "tool",
 		"id":     callID,
@@ -181,6 +184,7 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		ProjectID:      req.ProjectID,
 		Cwd:            req.Cwd,
 		UserText:       req.Brief,
+		ToolCallID:     callID,
 	})
 	endEvt := map[string]any{
 		"type":   "tool",
@@ -225,7 +229,7 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		if summary == "" {
 			summary = u.Stringify(data)
 		}
-		endEvt["output"] = clipUTF16(summary, botTraceFieldCap)
+		endEvt["output"] = encodeDelegateTraceOutput(data, summary, botTraceFieldCap)
 		col.appendTrace(endEvt)
 		var arts []string
 		if rawFiles, ok := data.Get("changedFiles").([]any); ok {

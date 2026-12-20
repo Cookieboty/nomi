@@ -104,7 +104,12 @@ func TestBuildWindowsPolicyOverridesAndDefault(t *testing.T) {
 		MaxProcesses:   64,
 		JobMemoryBytes: 1024 << 20,
 	})
-	if cliWithMem.ActiveProcessLimit != 64 || cliWithMem.JobMemoryBytes != 1024<<20 || cliWithMem.JobLimitFlags&JobLimitJobMemory == 0 {
+	wantProcMem := uintptr((1024 << 20) * 3 / 4)
+	if cliWithMem.ActiveProcessLimit != 64 ||
+		cliWithMem.JobMemoryBytes != 1024<<20 ||
+		cliWithMem.JobLimitFlags&JobLimitJobMemory == 0 ||
+		cliWithMem.ProcessMemoryBytes != wantProcMem ||
+		cliWithMem.JobLimitFlags&JobLimitProcessMemory == 0 {
 		t.Fatalf("cli overrides ignored: %+v", cliWithMem)
 	}
 
@@ -127,6 +132,7 @@ func TestComputeCLIMemoryBytes(t *testing.T) {
 		{"16GB", 16 << 30, "", 8 << 30},
 		{"32GB", 32 << 30, "", 16 << 30},
 		{"64GB", 64 << 30, "", 16 << 30},
+		{"128GB", 128 << 30, "", 16 << 30},
 		{"zero_phys", 0, "", 8 << 30},
 		{"env_2048", 64 << 30, "2048", 2048 << 20},
 		{"env_zero", 64 << 30, "0", 0},

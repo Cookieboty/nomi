@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React, { useEffect, useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1475,5 +1478,51 @@ describe('side tabs workspace', () => {
       await waitFor(() => expect(tabKeys()).toEqual([`side-chat:${sc1}`]));
       resetSideChats();
     });
+  });
+
+  it('hides plugin-studio tab when switching to another tab and keeps [hidden] CSS rules', async () => {
+    mount([]);
+    act(() => {
+      opener?.openPluginStudio({
+        pluginId: 'nomi.studio.canvas',
+        studioType: 'ui-canvas',
+        docId: 'doc_canvas_1',
+        title: 'Canvas',
+      });
+    });
+
+    const getStudioPane = () =>
+      screen.queryByTestId('plugin-studio-tab') ??
+      screen.queryByTestId('plugin-studio-tab-unavailable') ??
+      screen.queryByTestId('plugin-studio-tab-safe-mode');
+
+    await waitFor(() => expect(getStudioPane()).not.toBeNull());
+    expect(getStudioPane()?.hidden).toBe(false);
+
+    act(() => opener?.openChanges());
+    expect(screen.getByTestId('changes-tab').hidden).toBe(false);
+    expect(getStudioPane()?.hidden).toBe(true);
+
+    act(() => {
+      opener?.openPluginStudio({
+        pluginId: 'nomi.studio.canvas',
+        studioType: 'ui-canvas',
+        docId: 'doc_canvas_1',
+        title: 'Canvas',
+      });
+    });
+    expect(getStudioPane()?.hidden).toBe(false);
+    expect(screen.getByTestId('changes-tab').hidden).toBe(true);
+
+    const readCss = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8');
+    expect(readCss('../src/components/SideWorkspace/PluginStudioTab.module.css')).toMatch(
+      /\.root\[hidden\]\s*\{[^}]*display:\s*none;/,
+    );
+    const workspaceCss = readCss('../src/components/SideWorkspace/SideWorkspace.module.css');
+    expect(workspaceCss).toMatch(/\.workspace\[hidden\]\s*\{[^}]*display:\s*none;/);
+    expect(workspaceCss).toMatch(/\.body\s*>\s*\[hidden\]\s*\{[^}]*display:\s*none;/);
+    expect(readCss('../src/components/SubagentPane/SubagentPane.module.css')).toMatch(
+      /\.pane\[hidden\]\s*\{[^}]*display:\s*none;/,
+    );
   });
 });

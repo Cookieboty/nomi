@@ -722,6 +722,11 @@ func (o *Orchestrator) CancelTab(id string) bool {
 	sbxStatus := o.SandboxStatus()
 	o.mu.Lock()
 	taskStopped, taskEff := o.stopTaskSendLocked(id)
+	pendingStopped := false
+	for ps := range o.pendingSends[id] {
+		ps.stopped = true
+		pendingStopped = true
+	}
 	if o.delegatedUnsent[id] && o.tabs.Has(id) {
 		o.stopBeforeStart[id] = true
 		o.mu.Unlock()
@@ -796,7 +801,7 @@ func (o *Orchestrator) CancelTab(id string) bool {
 		if taskEff != nil {
 			taskEff.run(o)
 		}
-		return taskStopped
+		return taskStopped || pendingStopped
 	}
 	o.stopRequested[id] = true
 	var act teardownActions

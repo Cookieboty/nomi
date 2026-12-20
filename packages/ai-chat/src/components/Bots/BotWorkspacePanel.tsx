@@ -5,6 +5,7 @@ import React, { Suspense, useState } from 'react';
 
 import { confirmDialog } from '../ConfirmDialog';
 import { PanelFallback } from '../PanelFallback';
+import type { SubagentPaneActions } from '../SubagentPane';
 
 import { BotChatPanel } from './BotChatPanel';
 import { findUnboundExternalTriggers } from './botDefaults';
@@ -23,6 +24,8 @@ const LazyDagEditor = React.lazy(() =>
 );
 
 interface BotWorkspacePanelProps {
+  active?: boolean;
+  paneActions?: SubagentPaneActions;
   draftBot: BotSpec | null;
   activeBot: BotSpec | null;
   effectiveBotId: string;
@@ -53,6 +56,8 @@ interface BotWorkspacePanelProps {
 }
 
 export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
+  active = true,
+  paneActions,
   draftBot,
   activeBot,
   effectiveBotId,
@@ -252,6 +257,8 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
       {botTab === 'chat' && (
         <BotChatPanel
           key={effectiveBotId}
+          active={active}
+          paneActions={paneActions}
           bot={activeBot ?? draftBot}
           onAddWorkflow={dirty ? undefined : () => setAdding(true)}
           runs={data.runs}

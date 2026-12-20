@@ -2089,8 +2089,8 @@ describe('BotsPage Console & Panels', () => {
     expect(screen.getByText('常规测试')).toBeTruthy();
     expect(screen.queryByTestId('sidebar-bot-item-bot-disabled')).toBeNull();
     expect(screen.queryByText('已停用 Bot')).toBeNull();
-    // Single-line compact row: preview text is omitted
-    expect(screen.queryByText('Sent 1 spreadsheet')).toBeNull();
+    // Dual-line session row: latest preview text is shown below the bot name
+    expect(screen.getByText('Sent 1 spreadsheet')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('sidebar-bot-item-bot-2'));
     expect(onOpenBotChat).toHaveBeenCalledWith('bot-2');
@@ -2751,6 +2751,132 @@ describe('BotsPage Console & Panels', () => {
     );
     expect(screen.getByTestId('sidebar-bot-item-b-run').getAttribute('data-running')).toBeNull();
     expect(screen.queryByTestId('sidebar-bot-running-b-run')).toBeNull();
+  });
+
+  it('renders dual-line subtitle priority, header count, collapsed badges, and hover quick actions', () => {
+    const onOpenChat = vi.fn();
+    const onOpenWorkflow = vi.fn();
+    const onStopRun = vi.fn();
+    const items = [
+      {
+        id: 'b-run',
+        name: 'Release Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: true,
+        activeRunId: 'run-42',
+        preview: 'Old preview',
+        description: 'Handles releases',
+      },
+      {
+        id: 'b-wait',
+        name: 'Review Bot',
+        enabled: true,
+        pendingCount: 2,
+        running: false,
+        preview: 'Waiting review preview',
+        description: 'Code reviewer',
+      },
+      {
+        id: 'b-prev',
+        name: 'Notes Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+        preview: 'Latest meeting summary',
+        description: 'Meeting notes helper',
+      },
+      {
+        id: 'b-desc',
+        name: 'Digest Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+        description: 'Daily digest helper',
+      },
+      {
+        id: 'b-empty',
+        name: 'Fresh Bot',
+        enabled: true,
+        pendingCount: 0,
+        running: false,
+      },
+      {
+        id: 'b-off',
+        name: 'Disabled Bot',
+        enabled: false,
+        pendingCount: 5,
+        running: true,
+      },
+    ];
+    const { rerender } = render(
+      <SidebarBots
+        items={items}
+        activeId="b-prev"
+        onOpenChat={onOpenChat}
+        onOpenWorkflow={onOpenWorkflow}
+        onStopRun={onStopRun}
+        onCreate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sidebar-bots-count').textContent).toBe('5');
+    expect(screen.queryByTestId('sidebar-bots-collapsed-pending')).toBeNull();
+    expect(screen.queryByTestId('sidebar-bots-collapsed-running')).toBeNull();
+
+    // Subtitle priority: running > awaiting approval > preview > description > fallback
+    expect(screen.getByTestId('sidebar-bot-item-b-run').textContent).toContain('正在执行流程...');
+    expect(screen.getByTestId('sidebar-bot-item-b-wait').textContent).toContain('待审批');
+    expect(screen.getByTestId('sidebar-bot-item-b-prev').textContent).toContain(
+      'Latest meeting summary',
+    );
+    expect(screen.getByTestId('sidebar-bot-item-b-desc').textContent).toContain(
+      'Daily digest helper',
+    );
+    expect(screen.getByTestId('sidebar-bot-item-b-empty').textContent).toContain('点击开始对话...');
+
+    // Avatar inside sidebar row does not render a conflicting corner badge or bounce animation
+    const runRow = screen.getByTestId('sidebar-bot-item-b-run');
+    expect(runRow.querySelector('[class*="badgeRunning"]')).toBeNull();
+    expect(runRow.querySelector('[class*="badgePending"]')).toBeNull();
+    expect(runRow.querySelector('[class*="runningAnim"]')).toBeNull();
+
+    // Hover quick actions: sibling buttons, no native title on icon buttons, do not trigger onOpenChat
+    const stopBtn = screen.getByTestId('sidebar-bot-stop-b-run');
+    const workflowBtn = screen.getByTestId('sidebar-bot-workflow-b-run');
+    expect(stopBtn.getAttribute('title')).toBeNull();
+    expect(workflowBtn.getAttribute('title')).toBeNull();
+    expect(screen.queryByTestId('sidebar-bot-stop-b-wait')).toBeNull();
+    expect(runRow.contains(stopBtn)).toBe(false);
+    expect(runRow.contains(workflowBtn)).toBe(false);
+
+    fireEvent.click(stopBtn);
+    expect(onStopRun).toHaveBeenCalledWith('run-42');
+    expect(onOpenChat).not.toHaveBeenCalled();
+
+    fireEvent.click(workflowBtn);
+    expect(onOpenWorkflow).toHaveBeenCalledWith('b-run');
+    expect(onOpenChat).not.toHaveBeenCalled();
+
+    // Collapsed header shows total pending count (disabled bot's pending is excluded)
+    fireEvent.click(screen.getByTestId('sidebar-bots-toggle'));
+    expect(screen.queryByTestId('sidebar-bots-list')).toBeNull();
+    expect(screen.getByTestId('sidebar-bots-collapsed-pending').textContent).toBe('2');
+    expect(screen.queryByTestId('sidebar-bots-collapsed-running')).toBeNull();
+
+    // When no pending approvals remain, collapsed header shows running dot instead
+    rerender(
+      <SidebarBots
+        items={[
+          { id: 'b-run', name: 'Release Bot', enabled: true, pendingCount: 0, running: true },
+        ]}
+        onCreate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('sidebar-bots-collapsed-pending')).toBeNull();
+    expect(screen.getByTestId('sidebar-bots-collapsed-running').getAttribute('role')).toBe(
+      'status',
+    );
   });
 
   it('updates useBotsHost sidebarBots running flag live on bots.runUpdated', async () => {

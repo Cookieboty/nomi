@@ -246,7 +246,11 @@ func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bo
 // assertTaskPath：后台任务：全局授权之外，路径还必须在任务授权的文件夹里（#231）
 func (k *deskKit) assertTaskPath(ctx context.Context, real string) error {
 	if !k.d.Broker.WithinTaskPaths(ctx, real) && !withinActiveWorktrees(ctx, real) {
-		return toolErr("outside_scope", "「"+filepath.Base(real)+"」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）")
+		msg := "「" + filepath.Base(real) + "」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）"
+		if run := desktop.BackgroundFrom(ctx); run != nil && run.OnScopeGranted != nil {
+			msg += "（需要访问这个位置时，可用 desktop_request_scope 请用户授权该文件夹）"
+		}
+		return toolErr("outside_scope", msg)
 	}
 	return nil
 }
@@ -581,6 +585,10 @@ func (k *deskKit) baseTools() []tools.Definition {
 					return nil, err
 				}
 				return k.run("desktop_request_scope", i, func() (any, string, error) {
+					if prov, ok := desktop.ProvenanceFrom(ctx); ok && prov.PauseParent != nil {
+						resume := prov.PauseParent()
+						defer resume()
+					}
 					var picked string
 					if k.d.RequestFolder != nil {
 						picked = k.d.RequestFolder(ctx, str0(i, "suggestedPath"), str0(i, "mode"), str0(i, "reason"))
@@ -595,6 +603,9 @@ func (k *deskKit) baseTools() []tools.Definition {
 						return nil, "", toolErr("aborted", "授权请求已随对话停止而取消")
 					}
 					s := b.Grant(picked, str0(i, "mode"), "folder", false)
+					if run := desktop.BackgroundFrom(ctx); run != nil && run.OnScopeGranted != nil {
+						run.OnScopeGranted(s.Path)
+					}
 					return u.NewObj("path", s.Path, "mode", s.Mode), "allowed", nil
 				}), nil
 			}),

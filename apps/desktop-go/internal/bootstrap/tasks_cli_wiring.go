@@ -112,27 +112,37 @@ func num(v any) int64 {
 	return 0
 }
 
-func (h taskCliHarness) SendTab(id, prompt string) (tasks.CliSendResult, error) {
+func (h taskCliHarness) StartTab(id, prompt string) (func() (tasks.CliSendResult, error), error) {
 	o := h.orch()
 	if o == nil {
-		return tasks.CliSendResult{}, errors.New("harness not ready")
+		return nil, errors.New("harness not ready")
 	}
 	f, err := catchErr(func() *util.Future[*util.Obj] { return o.SendTaskTab(id, prompt) })
 	if err != nil {
-		return tasks.CliSendResult{}, err
+		return nil, err
 	}
-	r, err := f.Wait()
+	return func() (tasks.CliSendResult, error) {
+		r, err := f.Wait()
+		if err != nil {
+			return tasks.CliSendResult{}, err
+		}
+		out := tasks.CliSendResult{Text: util.Str(r.Get("text"))}
+		if u, _ := r.Get("usage").(*util.Obj); u != nil {
+			out.InputTokens, out.OutputTokens = num(u.Get("inputTokens")), num(u.Get("outputTokens"))
+			if c, ok := u.Get("costUsd").(float64); ok {
+				out.CostUsd = &c
+			}
+		}
+		return out, nil
+	}, nil
+}
+
+func (h taskCliHarness) SendTab(id, prompt string) (tasks.CliSendResult, error) {
+	wait, err := h.StartTab(id, prompt)
 	if err != nil {
 		return tasks.CliSendResult{}, err
 	}
-	out := tasks.CliSendResult{Text: util.Str(r.Get("text"))}
-	if u, _ := r.Get("usage").(*util.Obj); u != nil {
-		out.InputTokens, out.OutputTokens = num(u.Get("inputTokens")), num(u.Get("outputTokens"))
-		if c, ok := u.Get("costUsd").(float64); ok {
-			out.CostUsd = &c
-		}
-	}
-	return out, nil
+	return wait()
 }
 
 func (h taskCliHarness) CancelTab(id string) {

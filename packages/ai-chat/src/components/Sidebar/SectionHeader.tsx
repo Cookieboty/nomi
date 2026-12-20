@@ -13,11 +13,13 @@ export const SectionHeader: React.FC<{
   open: boolean;
   onToggle: () => void;
   testId: string;
+  /** 标题旁的元信息（计数 / 收起态状态点） */
+  meta?: React.ReactNode;
   /** 标题右侧的按钮（整理「…」、新建「+」、刷新） */
   actions?: React.ReactNode;
   title?: string;
   showActions?: boolean;
-}> = ({ label, open, onToggle, testId, actions, showActions }) => (
+}> = ({ label, open, onToggle, testId, meta, actions, showActions }) => (
   <div className={styles.secHead}>
     <button
       type="button"
@@ -27,6 +29,7 @@ export const SectionHeader: React.FC<{
       data-testid={testId}
     >
       <span>{label}</span>
+      {meta}
       <span className={styles.secChevron} data-open={open || undefined} aria-hidden>
         <Icon icon={ChevronRight} size={14} />
       </span>

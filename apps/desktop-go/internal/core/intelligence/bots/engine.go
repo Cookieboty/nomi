@@ -513,6 +513,19 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 
 				started := e.d.Now()
 				priorTrace := SanitizePriorTrace(prevTraceRaw, started)
+				if runCtx.Err() != nil {
+					mu.Lock()
+					delete(inFlight, node.ID)
+					mu.Unlock()
+					return
+				}
+				if cur, cerr := e.d.Store.GetRun(runSnap.ID); cerr == nil && cur.Status == RunCancelled {
+					cancelRun(context.Canceled)
+					mu.Lock()
+					delete(inFlight, node.ID)
+					mu.Unlock()
+					return
+				}
 				if err := e.d.Store.UpsertCheckpoint(StepCheckpoint{
 					RunID:      runSnap.ID,
 					NodeID:     node.ID,
@@ -727,6 +740,16 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		run.FinishedAt = &fin
 		run.Error = runCtx.Err().Error()
 		_ = e.d.Store.UpdateRun(run)
+		if cps, cerr := e.d.Store.ListCheckpoints(run.ID); cerr == nil {
+			for _, cp := range cps {
+				if cp.Status == StepRunning || cp.Status == StepWaitingApproval {
+					cp.Status = StepFailed
+					cp.FinishedAt = &fin
+					cp.Error = run.Error
+					_ = e.d.Store.UpsertCheckpoint(cp)
+				}
+			}
+		}
 		e.emit("bots.runUpdated", run.ToUpdatedEvent())
 		return run, runCtx.Err()
 	}

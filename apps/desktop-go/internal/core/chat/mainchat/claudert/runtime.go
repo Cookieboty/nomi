@@ -41,8 +41,8 @@ type turn struct {
 	fgBashTasks            map[string]bool
 	startedAt              time.Time
 	streamMu               sync.Mutex
-	pendingText            string
-	pendingThinking        string
+	pendingText            strings.Builder
+	pendingThinking        strings.Builder
 	pendingThinkTrace      *cr.TraceEntry
 	thinkingActive         bool
 	streamDirty            bool
@@ -60,6 +60,31 @@ type turn struct {
 	costUsd                *float64
 	lastRetryError         string
 	retrying               bool
+}
+
+func (t *turn) releasePayloads() {
+	if t == nil {
+		return
+	}
+	t.text = ""
+	t.thinkText = ""
+	t.thinkID = ""
+	t.approvals = nil
+	t.approvalTools = nil
+	t.tools = nil
+	t.fgBashTasks = nil
+	t.usage = nil
+	t.lastRetryError = ""
+	t.request.ArtifactRefs = ""
+	t.request.WirePayload = nil
+	t.request.Plan = cr.Plan{}
+	t.request.Images = nil
+	t.request.SystemExtra = ""
+	t.streamMu.Lock()
+	t.pendingText.Reset()
+	t.pendingThinking.Reset()
+	t.pendingThinkTrace = nil
+	t.streamMu.Unlock()
 }
 
 func cloneTraceEntry(tr *cr.TraceEntry) *cr.TraceEntry {
@@ -80,10 +105,10 @@ func (t *turn) pushStream(textDelta, thinkingDelta string, thinking bool, thinkT
 	}
 	t.streamMu.Lock()
 	if textDelta != "" {
-		t.pendingText += textDelta
+		t.pendingText.WriteString(textDelta)
 	}
 	if thinkingDelta != "" {
-		t.pendingThinking += thinkingDelta
+		t.pendingThinking.WriteString(thinkingDelta)
 	}
 	if len(thinkTrace) > 0 && thinkTrace[0] != nil {
 		t.pendingThinkTrace = cloneTraceEntry(thinkTrace[0])
@@ -133,11 +158,11 @@ func (t *turn) drainStream() (text, thinking string, thinkingActive bool, thinkT
 		t.streamMu.Unlock()
 		return "", "", false, nil, false
 	}
-	text = t.pendingText
-	thinking = t.pendingThinking
+	text = t.pendingText.String()
+	thinking = t.pendingThinking.String()
 	thinkTrace = cloneTraceEntry(t.pendingThinkTrace)
-	t.pendingText = ""
-	t.pendingThinking = ""
+	t.pendingText.Reset()
+	t.pendingThinking.Reset()
 	t.pendingThinkTrace = nil
 	thinkingActive = t.thinkingActive
 	t.streamDirty = false
@@ -477,6 +502,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	unwatch := context.AfterFunc(ctx, func() { w.kill() })
 	go func() {
 		defer close(t.finished)
+		defer t.releasePayloads()
 		defer unwatch()
 		for {
 			select {

@@ -435,11 +435,18 @@ func Spawn(file string, args []string, o Options) *Child {
 		for {
 			n, err := r.Read(buf)
 			if n > 0 {
-				rawc := append([]byte(nil), buf[:n]...)
-				chunk := DecodeChunk(rawc)
-				dispatchOne(cbs(), chunk)
+				strCbs := cbs()
+				var rawCbs []func([]byte)
 				if raw != nil {
-					dispatchOne(raw(), rawc)
+					rawCbs = raw()
+				}
+				if len(strCbs) > 0 {
+					chunk := DecodeChunk(buf[:n])
+					dispatchOne(strCbs, chunk)
+				}
+				if len(rawCbs) > 0 {
+					rawc := append([]byte(nil), buf[:n]...)
+					dispatchOne(rawCbs, rawc)
 				}
 			}
 			if err != nil {

@@ -9,6 +9,9 @@
   background: var(--cd-workspace-bg);
   border-left: 1px solid var(--cd-color-border);
 }
+.workspace[hidden] {
+  display: none;
+}
 /*
  * 图片主题：右侧边栏整块 follow 左侧会话列表的玻璃——四件套走 ::after，本体清零。
  *
@@ -118,6 +121,11 @@
   flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* 隐藏标签保活 DOM，显式盖过面板自身的 display:flex，防止跨标签分屏串出 */
+.body > [hidden] {
+  display: none;
 }
 
 /* 标签内容切换：保留 DOM 保活的同时，对新显现的面板做 8px 同向微滑淡入 */

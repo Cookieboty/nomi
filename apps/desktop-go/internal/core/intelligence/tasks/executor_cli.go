@@ -697,7 +697,39 @@ func (e *cliExecutor) start(ctx AttemptContext, p *cliPrep) {
 	if rp, ok := rep.(interface{ setSnapshot(ExecutionSnapshot) }); ok {
 		rp.setSnapshot(ExecutionSnapshot{Cli: ptr(cliName), Source: ptr(src), AccountID: ptr(accID), Model: ptr(model), ReasoningEffort: ptr(effort)})
 	}
-	r, err := h.SendTab(tabID, e.promptFor(ctx, reused))
+	e.mu.Lock()
+	stoppedAfterSnap := run.stopped
+	e.mu.Unlock()
+	if stoppedAfterSnap {
+		off()
+		e.mu.Lock()
+		if e.runs[t.ID] == run {
+			delete(e.runs, t.ID)
+		}
+		e.mu.Unlock()
+		return
+	}
+	prompt := e.promptFor(ctx, reused)
+	var r CliSendResult
+	var err error
+	if starter, ok := h.(interface {
+		StartTab(tabID, prompt string) (func() (CliSendResult, error), error)
+	}); ok {
+		wait, startErr := starter.StartTab(tabID, prompt)
+		if startErr != nil {
+			err = startErr
+		} else {
+			e.mu.Lock()
+			stoppedNow := run.stopped
+			e.mu.Unlock()
+			if stoppedNow {
+				h.CancelTab(tabID)
+			}
+			r, err = wait()
+		}
+	} else {
+		r, err = h.SendTab(tabID, prompt)
+	}
 	off()
 	e.mu.Lock()
 	if e.runs[t.ID] == run {

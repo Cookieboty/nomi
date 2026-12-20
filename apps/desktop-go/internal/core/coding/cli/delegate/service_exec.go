@@ -527,6 +527,13 @@ func (s *Service) runChild(task *bgTask, prompt string, linkAbort bool, sig cont
 	maxRetries := s.maxRetries()
 	retries := 0
 	for {
+		if linkAbort && sig != nil && sig.Err() != nil {
+			status = "cancelled"
+			cmu.Lock()
+			cancelledByNomi = cancelledByParent(sig)
+			cmu.Unlock()
+			break
+		}
 		r, err := h.SendTab(task.id(), curPrompt)
 		if err == nil {
 			status = "done"

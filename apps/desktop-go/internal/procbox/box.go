@@ -27,6 +27,7 @@ const (
 // Windows Job Object / UI Restriction / Restricted Token 标志常量（与 Win32 API 一致）。
 const (
 	JobLimitActiveProcess           uint32 = 0x00000008
+	JobLimitProcessMemory           uint32 = 0x00000100
 	JobLimitJobMemory               uint32 = 0x00000200
 	JobLimitDieOnUnhandledException uint32 = 0x00000400
 	JobLimitBreakawayOK             uint32 = 0x00000800
@@ -125,6 +126,7 @@ type WindowsPolicy struct {
 	JobLimitFlags        uint32
 	UIRestrictionFlags   uint32
 	ActiveProcessLimit   uint32
+	ProcessMemoryBytes   uintptr
 	JobMemoryBytes       uintptr
 	RestrictedTokenFlags uint32
 }
@@ -153,6 +155,10 @@ func BuildWindowsPolicy(cfg Config) WindowsPolicy {
 		if cfg.JobMemoryBytes > 0 {
 			p.JobMemoryBytes = cfg.JobMemoryBytes
 			p.JobLimitFlags |= JobLimitJobMemory
+			if procMem := (cfg.JobMemoryBytes / 4) * 3; procMem > 0 {
+				p.ProcessMemoryBytes = procMem
+				p.JobLimitFlags |= JobLimitProcessMemory
+			}
 		}
 		p.UIRestrictionFlags = UILimitSystemParameters |
 			UILimitDisplaySettings |

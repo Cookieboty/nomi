@@ -154,7 +154,57 @@
   border-color: var(--cd-color-border-strong);
 }
 
+.textareaWrap {
+  position: relative;
+  width: 100%;
+  flex: none;
+  display: grid;
+}
+
+.ghostLayer {
+  grid-area: 1 / 1;
+  pointer-events: none;
+  z-index: 0;
+  font-size: var(--cd-font-size-lg);
+  line-height: 1.6;
+  font-family: inherit;
+  padding: 0;
+  max-height: 240px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ghostTyped {
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+
+.ghostSuffix {
+  color: var(--cd-color-text-subtle);
+  opacity: 0.78;
+}
+
+.ghostTab {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--cd-space-1-5);
+  padding: 1px var(--cd-space-2);
+  border: 1px solid var(--cd-color-border);
+  border-radius: var(--cd-radius-full);
+  background: var(--cd-color-surface-raised);
+  box-shadow: var(--cd-shadow-sm);
+  color: var(--cd-color-text-muted);
+  font-family: inherit;
+  font-size: var(--cd-font-size-xs);
+  font-weight: var(--cd-font-weight-medium);
+  line-height: 1.45;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
 .messageTextarea {
+  grid-area: 1 / 1;
   width: 100%;
   flex: none;
   border: none;
@@ -172,6 +222,10 @@
   padding: 0;
   position: relative;
   z-index: 1;
+}
+
+.textareaWrap[data-ghost] .messageTextarea {
+  min-height: 100%;
 }
 
 .messageTextarea::placeholder {

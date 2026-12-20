@@ -150,3 +150,42 @@ func TestStorePersistenceAndEntities(t *testing.T) {
 		t.Fatalf("ListDLQ err=%v len=%d", err, len(dlqs))
 	}
 }
+
+func TestManualGrantedPathsPersistenceAndCascade(t *testing.T) {
+	s, err := NewStore(filepath.Join(t.TempDir(), "scopes.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if _, err := s.UpsertBot(BotSpec{ID: "bot-scope", Name: "Scope Bot", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\beta"); err != nil {
+		t.Fatal(err)
+	}
+	// Duplicate insert updates timestamp without creating a duplicate row.
+	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\alpha"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListManualGrantedPaths("bot-scope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 unique paths, got %v", got)
+	}
+	if err := s.DeleteBot("bot-scope"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := s.ListManualGrantedPaths("bot-scope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 0 {
+		t.Fatalf("expected manual scopes cascaded on DeleteBot, got %v", after)
+	}
+}

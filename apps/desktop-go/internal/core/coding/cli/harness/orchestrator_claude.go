@@ -1199,8 +1199,8 @@ func (o *Orchestrator) interruptClaudeTurn(id string, live *claudeLiveSession, t
 	ctl := o.requestClaudeControl(live, util.NewObj("subtype", "interrupt"))
 	go func() {
 		r, err := ctl.Wait()
-		grace.Stop()
 		if err != nil {
+			grace.Stop()
 			fallback()
 			return
 		}
@@ -1218,6 +1218,7 @@ func (o *Orchestrator) interruptClaudeTurn(id string, live *claudeLiveSession, t
 			}
 		}
 		if hit {
+			grace.Stop()
 			fallback()
 		} else if same {
 			o.clearPermissionTimeouts(id)

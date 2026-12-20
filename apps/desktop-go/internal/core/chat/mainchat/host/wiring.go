@@ -29,10 +29,12 @@ import (
 )
 
 type McpServerSpec struct {
-	Name      string
-	Command   string
-	Args      []string
-	OnRelease func()
+	Name        string
+	Command     string
+	Args        []string
+	URL         string
+	BearerToken string
+	OnRelease   func()
 }
 
 type Deps struct {
@@ -592,7 +594,7 @@ func codexConfigAt(cwd string, base codexrt.Config, pref mainchat.RuntimeConfig,
 	cfg.OnRelease = res.OnRelease
 	if spec := contextMcpFor(deps, id, "codex", cfg.PermissionMode); spec != nil {
 		cfg.McpServers = append(append([]codexrt.McpServerConfig(nil), cfg.McpServers...), codexrt.McpServerConfig{
-			Name: spec.Name, Command: spec.Command, Args: spec.Args,
+			Name: spec.Name, Command: spec.Command, Args: spec.Args, URL: spec.URL, BearerToken: spec.BearerToken,
 		})
 		cfg.OnRelease = chainRelease(cfg.OnRelease, spec.OnRelease)
 	}

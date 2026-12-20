@@ -6,6 +6,7 @@ import type { HarnessTabMeta } from '../../services/harnessClient';
 import type { ImageAttachment } from '../../services/screenClient';
 import type { SlashBridge } from '../../slash/types';
 import type { ConvMessage } from '../../types/conversation';
+import type { CliTaskSuggestion } from '../../utils/cliTaskCompletion';
 import type { PendingMode } from '../../utils/pendingSends';
 import type { SettingsSectionInput } from '../SettingsView/sections';
 
@@ -103,4 +104,6 @@ export interface MessageInputProps {
   dropZoneRef?: React.RefObject<HTMLElement | null>;
   /** 铺满模式下经标签拖放触发主对话插入路径的自定义事件名 */
   dropEvent?: string;
+  /** 会话续聊补全候选（CLI 与 Nomi 主对话启用，Bot 不使用） */
+  taskCompletions?: readonly CliTaskSuggestion[];
 }

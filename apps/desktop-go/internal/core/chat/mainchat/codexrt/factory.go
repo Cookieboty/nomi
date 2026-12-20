@@ -103,9 +103,11 @@ const OfficialMissingThread = "thread not found"
 var OfficialAppServerArgs = []string{"-s", "read-only", "-a", "never", "-c", "analytics.enabled=false", "app-server"}
 
 type McpServerConfig struct {
-	Name    string
-	Command string
-	Args    []string
+	Name        string
+	Command     string
+	Args        []string
+	URL         string
+	BearerToken string
 }
 
 type Config struct {

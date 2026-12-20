@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -152,6 +153,12 @@ func initStoreSchema(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_started ON bot_runs(bot_id, started_at DESC)`,
 		`CREATE TABLE IF NOT EXISTS bot_work_progress (
  run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE, node_id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(run_id,node_id))`,
+		`CREATE TABLE IF NOT EXISTS bot_manual_scopes (
+			bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+			path TEXT NOT NULL,
+			granted_at INTEGER NOT NULL,
+			PRIMARY KEY (bot_id, path)
+		)`,
 		`CREATE TABLE IF NOT EXISTS bot_step_checkpoints (
 			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
 			node_id TEXT NOT NULL,
@@ -665,4 +672,57 @@ func (s *Store) PruneHistory(maxAgeMs int64, maxPerBot int) (int64, error) {
 		}
 	}
 	return totalDeleted, nil
+}
+
+// AddManualGrantedPath persists a folder authorized interactively via desktop_request_scope
+// for a Bot's future clean manual runs without mutating Capabilities.AllowedPaths.
+func (s *Store) AddManualGrantedPath(botID, path string) error {
+	botID = strings.TrimSpace(botID)
+	path = strings.TrimSpace(path)
+	if botID == "" || path == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("store closed")
+	}
+	_, err := s.db.Exec(`
+		INSERT OR REPLACE INTO bot_manual_scopes (bot_id, path, granted_at)
+		VALUES (?, ?, ?)
+	`, botID, path, s.now())
+	return err
+}
+
+// ListManualGrantedPaths returns all folders granted interactively for a Bot's manual runs.
+func (s *Store) ListManualGrantedPaths(botID string) ([]string, error) {
+	botID = strings.TrimSpace(botID)
+	if botID == "" {
+		return nil, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.closed {
+		return nil, errors.New("store closed")
+	}
+	rows, err := s.db.Query(`
+		SELECT path FROM bot_manual_scopes
+		WHERE bot_id = ?
+		ORDER BY granted_at ASC, path ASC
+	`, botID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]string, 0)
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, rows.Err()
 }

@@ -239,19 +239,25 @@ func (w *worker) ackLocked() string {
 	return w.queueLocked(e)
 }
 func appendCappedStderr(cur, chunk string, limit int) string {
-	const suffix = "\n[truncated]"
-	if len(cur) >= limit || strings.HasSuffix(cur, suffix) {
-		return cur
+	const prefix = "[truncated]\n"
+	if limit <= 0 {
+		return ""
 	}
-	remain := limit - len(cur)
-	if len(chunk) <= remain {
+	if len(cur)+len(chunk) <= limit {
 		return cur + chunk
 	}
-	cut := remain
-	for cut > 0 && !utf8.ValidString(chunk[:cut]) {
-		cut--
+	combined := cur + chunk
+	if strings.HasPrefix(combined, prefix) {
+		combined = combined[len(prefix):]
 	}
-	return cur + chunk[:cut] + suffix
+	if len(combined) <= limit {
+		return combined
+	}
+	start := len(combined) - limit
+	for start < len(combined) && !utf8.RuneStart(combined[start]) {
+		start++
+	}
+	return prefix + combined[start:]
 }
 
 func hasNonNullJSON(raw json.RawMessage) bool {

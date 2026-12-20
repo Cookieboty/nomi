@@ -3,7 +3,9 @@ package harness
 // orchestrator_idle.go：空闲回收、换账号 / 升级时重启长驻进程。
 
 import (
+	"runtime/debug"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
@@ -77,6 +79,19 @@ func (o *Orchestrator) ReclaimIdle(now float64) []string {
 // MemoryReclaimIdleMs：内存紧张时空闲多久的标签就回收（刚答完、用户可能马上接着问的不动）
 const MemoryReclaimIdleMs = 60_000
 
+var lastHarnessFreeOSMemUnix atomic.Int64
+
+func freeOSMemoryThrottled() {
+	now := time.Now().Unix()
+	last := lastHarnessFreeOSMemUnix.Load()
+	if now-last < 60 {
+		return
+	}
+	if lastHarnessFreeOSMemUnix.CompareAndSwap(last, now) {
+		debug.FreeOSMemory()
+	}
+}
+
 // ReclaimIdleNow：内存紧张时立刻回收空闲的 CLI 进程（会话留着，下一条消息照常接上；与空闲回收同一套条件：
 // 没在跑、没有待审批、没有后台任务、能续上会话），不等设置里的空闲时间。返回回收的标签。
 func (o *Orchestrator) ReclaimIdleNow() []string { return o.reclaimIdle(nowMs(), MemoryReclaimIdleMs) }
@@ -145,6 +160,7 @@ func (o *Orchestrator) reclaimIdle(now, idleMs float64) []string {
 	td.run(o)
 	if len(picked) > 0 {
 		o.flushChanged(eff)
+		freeOSMemoryThrottled()
 	}
 	return picked
 }

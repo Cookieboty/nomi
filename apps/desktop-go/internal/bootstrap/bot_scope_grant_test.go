@@ -1,0 +1,141 @@
+package bootstrap
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
+)
+
+func TestResolveBotToolsAndGrantRequestScope(t *testing.T) {
+	reg := tools.NewInMemory()
+	for _, name := range []string{"desktop_request_scope", "fs_list", "ask_user"} {
+		n := name
+		reg.Register(tools.Definition{
+			Name:    n,
+			Execute: func(context.Context, any, tools.ExecContext) (any, error) { return nil, nil },
+		})
+	}
+	app := &bootstrapApp{toolRegistry: reg}
+
+	if got := app.resolveBotTools(nil, true, false, true); !slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected desktop_request_scope exposed to interactive project bot, got %v", got)
+	}
+	if got := app.resolveBotTools(nil, true, false, false); slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected desktop_request_scope blocked for non-interactive bot, got %v", got)
+	}
+	if got := app.resolveBotTools(nil, false, true, true); slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected desktop_request_scope blocked when project ops disabled, got %v", got)
+	}
+	if got := app.resolveBotTools([]string{"desktop_request_scope", "fs_list"}, true, false, false); slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected explicit desktop_request_scope blocked for non-interactive bot, got %v", got)
+	}
+	if got := app.resolveBotTools([]string{"desktop_request_scope", "fs_list"}, false, false, true); slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected explicit desktop_request_scope blocked when project ops disabled, got %v", got)
+	}
+	if got := app.resolveBotTools([]string{"desktop_request_scope", "fs_list"}, true, false, true); !slices.Contains(got, "desktop_request_scope") {
+		t.Fatalf("expected explicit desktop_request_scope allowed for interactive project bot, got %v", got)
+	}
+
+	s, err := bots.NewStore(filepath.Join(t.TempDir(), "grant.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.UpsertBot(bots.BotSpec{ID: "b1", Name: "B1", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	projOff := false
+	if _, err := s.UpsertBot(bots.BotSpec{
+		ID:           "b_noproj",
+		Name:         "NoProj",
+		Enabled:      true,
+		Capabilities: bots.CapabilityGrant{ProjectOps: &projOff},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = s.CreateRun(bots.BotRun{ID: "r_manual", BotID: "b1", Status: bots.RunRunning, TriggerKind: "manual", LeaseOwner: "l1"})
+	_, _ = s.CreateRun(bots.BotRun{ID: "r_tainted", BotID: "b1", Status: bots.RunRunning, TriggerKind: "manual", TaintedFromExternal: true, LeaseOwner: "l1"})
+	_, _ = s.CreateRun(bots.BotRun{ID: "r_sched", BotID: "b1", Status: bots.RunRunning, TriggerKind: "schedule", LeaseOwner: "l1"})
+	_, _ = s.CreateRun(bots.BotRun{ID: "r_noproj", BotID: "b_noproj", Status: bots.RunRunning, TriggerKind: "manual", LeaseOwner: "l1"})
+
+	if !(&botWork{store: s, run: "r_manual", lease: "l1"}).granted("desktop_request_scope") {
+		t.Fatal("expected clean manual project bot granted desktop_request_scope")
+	}
+	if (&botWork{store: s, run: "r_tainted", lease: "l1"}).granted("desktop_request_scope") {
+		t.Fatal("expected tainted run denied desktop_request_scope")
+	}
+	if (&botWork{store: s, run: "r_sched", lease: "l1"}).granted("desktop_request_scope") {
+		t.Fatal("expected scheduled run denied desktop_request_scope")
+	}
+	if (&botWork{store: s, run: "r_noproj", lease: "l1"}).granted("desktop_request_scope") {
+		t.Fatal("expected projectOps=false bot denied desktop_request_scope")
+	}
+}
+
+func TestManualGrantedPathsMergePreservingProjectRoots(t *testing.T) {
+	s, err := bots.NewStore(filepath.Join(t.TempDir(), "merge.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	projRoot := t.TempDir()
+	extraRoot := t.TempDir()
+	scratchDir := t.TempDir()
+
+	if _, err := s.UpsertBot(bots.BotSpec{ID: "b_merge", Name: "Merge", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateRun(bots.BotRun{
+		ID:          "r_merge_1",
+		BotID:       "b_merge",
+		Status:      bots.RunRunning,
+		TriggerKind: "manual",
+		LeaseOwner:  "l1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateRun(bots.BotRun{
+		ID:          "r_sched_1",
+		BotID:       "b_merge",
+		Status:      bots.RunRunning,
+		TriggerKind: "schedule",
+		LeaseOwner:  "l2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker := desktop.NewPermissionBroker(filepath.Join(t.TempDir(), "perm.json"), desktop.GuardEnv{Platform: desktop.Platform()}, desktop.BrokerOpts{})
+	broker.ProjectRoots = func(id string) (string, []string) {
+		if id == "p1" {
+			return projRoot, nil
+		}
+		return "", nil
+	}
+	if err := s.AddManualGrantedPath("b_merge", extraRoot); err != nil {
+		t.Fatal(err)
+	}
+
+	grant, ok := currentBotLiveGrantWithScratch(s, "r_merge_1", "l1", []string{"p1"}, scratchDir, broker)
+	if !ok {
+		t.Fatal("expected manual live grant ok")
+	}
+	if !slices.Contains(grant.Paths, projRoot) || !slices.Contains(grant.Paths, extraRoot) || !slices.Contains(grant.Paths, scratchDir) {
+		t.Fatalf("expected project root, extra granted path, and scratch dir preserved, got %v", grant.Paths)
+	}
+
+	if _, ok := currentBotLiveGrantWithScratch(s, "r_sched_1", "l2", []string{"p1"}, scratchDir, broker); ok {
+		// Note: currentBotLiveGrantWithScratch only skips extra paths for non-manual trigger kind;
+		// ensure tainted or non-manual runs never pick up bot_manual_scopes.
+		schedGrant, _ := currentBotLiveGrantWithScratch(s, "r_sched_1", "l2", []string{"p1"}, scratchDir, broker)
+		if slices.Contains(schedGrant.Paths, extraRoot) {
+			t.Fatalf("expected scheduled run NOT to inherit manual granted path, got %v", schedGrant.Paths)
+		}
+	}
+}

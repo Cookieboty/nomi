@@ -116,7 +116,7 @@ export function useMainPages(
   // Agent 看板：导航栏一项 + 标题栏负载指示（docs/development/agent-board.md）
   const fleet = useFleetHost(true, tasks.summary, fleetControl);
   // 持久 Bot 工作台（侧栏原生折叠分组直达对话，控制入口收拢进个人中心菜单 topNav）
-  const bots = useBotsHost(true, botsControl);
+  const bots = useBotsHost(true, botsControl, paneActions);
   // 插件一级主视图（docs/design/plugin-system.md §4.2 workbench.page）
   const plugins = usePluginPagesHost(true, pluginsControl);
 
@@ -178,6 +178,8 @@ export function useMainPages(
       onOpenFleet: openFleet,
       onOpenBots: openBots,
       onOpenBotChat: bots.openCreateBot ? bots.openBotChat : undefined,
+      onOpenBotWorkflow: bots.openCreateBot ? bots.openBotWorkflow : undefined,
+      onStopBotRun: bots.openCreateBot ? bots.cancelBotRun : undefined,
       onCreateBot: bots.openCreateBot,
     }),
     [
@@ -194,6 +196,8 @@ export function useMainPages(
       bots.sidebarBots,
       bots.activeBotId,
       bots.openBotChat,
+      bots.openBotWorkflow,
+      bots.cancelBotRun,
       bots.openCreateBot,
       openFleet,
       openBots,

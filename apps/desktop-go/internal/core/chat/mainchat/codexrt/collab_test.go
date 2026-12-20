@@ -88,3 +88,78 @@ func TestFormatFailureDetailStripsANSI(t *testing.T) {
 		t.Fatalf("expected clean stderr text preserved, got %q", got)
 	}
 }
+
+func TestAppendCappedStderrRetainsTailUTF8(t *testing.T) {
+	first := strings.Repeat("a", 80)
+	second := "中" + strings.Repeat("b", 40)
+	got := appendCappedStderr(first, second, 64)
+	if !strings.HasPrefix(got, "[truncated]\n") {
+		t.Fatalf("expected [truncated] prefix, got %q", got)
+	}
+	if !strings.HasSuffix(got, strings.Repeat("b", 40)) {
+		t.Fatalf("expected tail preserved, got %q", got)
+	}
+	if strings.ContainsRune(got, '\uFFFD') {
+		t.Fatalf("unexpected invalid UTF-8 replacement char in %q", got)
+	}
+}
+
+func TestFormatFailureDetailDropsConfigNoiseAndKeepsTail(t *testing.T) {
+	rawStderr := "2026-12-20T08:52:12Z ERROR codex_app_server: Codex is ignoring 1 unrecognized configuration setting. user (config.toml): `disable_response_storage` is ignored.\nmemory allocation of 7016 bytes failed\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
+	got := formatFailureDetail("app-server process exited", errors.New("exit code -1"), rawStderr, "fallback")
+	if strings.Contains(got, "disable_response_storage") {
+		t.Fatalf("expected startup config deprecation noise dropped when fatal error exists, got %q", got)
+	}
+	if !strings.Contains(got, "memory allocation of 7016 bytes failed") {
+		t.Fatalf("expected fatal OOM detail preserved, got %q", got)
+	}
+
+	longStderr := strings.Repeat("w", 500) + " FATAL_TAIL_MARKER"
+	gotLong := formatFailureDetail("app-server process exited", errors.New("exit code -1"), longStderr, "fallback")
+	if !strings.Contains(gotLong, "FATAL_TAIL_MARKER") {
+		t.Fatalf("expected tail marker preserved on >400 rune stderr, got %q", gotLong)
+	}
+}
+
+func TestCodexDirectHTTPMcpArgsAndEnv(t *testing.T) {
+	secret := "tok_secret_value_123"
+	servers := []McpServerConfig{
+		{
+			Name:        "nomi-context",
+			Command:     "/bin/nomi",
+			Args:        []string{"--context-mcp", "/tmp/tok.json"},
+			URL:         "http://127.0.0.1:41234/mcp",
+			BearerToken: secret,
+		},
+		{
+			Name:    "legacy-stdio",
+			Command: "/bin/stdio",
+			Args:    []string{"--flag"},
+		},
+	}
+	args := appendCodexMcpArgs(nil, servers)
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, secret) {
+		t.Fatalf("bearer token leaked into argv: %s", joined)
+	}
+	for _, want := range []string{
+		`mcp_servers.nomi-context.url="http://127.0.0.1:41234/mcp"`,
+		`mcp_servers.nomi-context.bearer_token_env_var="NOMI_MCP_TOKEN_NOMI_CONTEXT"`,
+		`mcp_servers.legacy-stdio.command="/bin/stdio"`,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %s in %s", want, joined)
+		}
+	}
+	env := officialEnv(Config{Source: "thirdParty", McpServers: servers})
+	found := false
+	for _, kv := range env {
+		if kv == "NOMI_MCP_TOKEN_NOMI_CONTEXT="+secret {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected bearer token injected into env map")
+	}
+}

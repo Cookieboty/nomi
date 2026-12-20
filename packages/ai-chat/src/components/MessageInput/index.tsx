@@ -52,6 +52,7 @@ import { withLiveContext } from '../../slash/tokens';
 import type { ModelArgOption, SlashCommand } from '../../slash/types';
 import { useAtPathOptions } from '../../slash/useAtPathOptions';
 import { useAtPeerOptions } from '../../slash/useAtPeerOptions';
+import { resolveCliGhostCompletion } from '../../utils/cliTaskCompletion';
 import {
   isInsideWorkspace,
   resolveDragPath,
@@ -140,6 +141,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   modelControl,
   dropZoneRef,
   dropEvent,
+  taskCompletions,
 }) => {
   // 语言切换时重渲染：memo 挡住了根组件的更新，这里自己订阅（#140）
   useLocale();
@@ -182,6 +184,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const [atClosed, setAtClosed] = useState<string | null>(null);
   const [atPanelQuery, setAtPanelQuery] = useState('');
   const [atScope, setAtScope] = useState<AtPathScope>('all');
+  const [ghostDismissedDraft, setGhostDismissedDraft] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const segmentRefs = useRef<Map<number, HTMLTextAreaElement>>(new Map());
@@ -399,8 +402,9 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const syncCaret = () => {
     const el = textareaRef.current;
     if (el == null) return;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? start;
+    const len = el.value.length;
+    const start = Math.min(el.selectionStart ?? len, len);
+    const end = Math.min(el.selectionEnd ?? start, len);
     setCaret(start);
     activeCursorRef.current = {
       segmentIndex: refCountRef.current,
@@ -424,8 +428,9 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     // 确认不是组字：标记还挂着（漏了 compositionend）就顺手清掉，输入框不会一直哑着。
     clearComposing(e.target);
     userCaretTouchedRef.current = true;
-    const start = e.target.selectionStart ?? e.target.value.length;
-    const end = e.target.selectionEnd ?? start;
+    const len = e.target.value.length;
+    const start = Math.min(e.target.selectionStart ?? len, len);
+    const end = Math.min(e.target.selectionEnd ?? start, len);
     setMessage(e.target.value);
     setCaret(start);
     activeCursorRef.current = {
@@ -436,6 +441,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     setSlashIdx(0);
     setAgentIdx(0);
     setAtIdx(0);
+    setGhostDismissedDraft(null);
     // 刚敲下一个新的 `@`：重新读工作区树（文件可能刚被助手改过）
     const tok = atPathToken(e.target.value, e.target.selectionStart ?? e.target.value.length);
     if (tok && tok.query === '' && e.target.value.length > message.length) atPaths.reload();
@@ -783,6 +789,36 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     else void c.run('', undefined as never);
   }
 
+  const completionActive = Boolean(
+    taskCompletions?.length &&
+    !isDisabled &&
+    !busy &&
+    !compact &&
+    !slashOpen &&
+    !agentOpen &&
+    !modelOpen &&
+    !atOpen &&
+    linkedDraft.references.length === 0,
+  );
+  const ghostCompletion =
+    completionActive &&
+    ghostDismissedDraft !== message &&
+    (message === '' || Math.min(caret, message.length) === message.length)
+      ? resolveCliGhostCompletion(message, taskCompletions!)
+      : null;
+
+  function applyCompletionText(nextText: string) {
+    setMessage(nextText);
+    setCaret(nextText.length);
+    setGhostDismissedDraft(null);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(nextText.length, nextText.length);
+    });
+  }
+
   const handleKeyDown = createKeyDownHandler({
     composingRef,
     agentOpen,
@@ -818,6 +854,11 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     handleSend,
     getChatMessages: () => chatStore.get().messages,
     newlineCaret,
+    ghostCompletion,
+    acceptGhostCompletion: ghostCompletion
+      ? () => applyCompletionText(ghostCompletion.fullText)
+      : undefined,
+    dismissGhostCompletion: ghostCompletion ? () => setGhostDismissedDraft(message) : undefined,
   });
 
   return (
@@ -921,51 +962,68 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           segmentRefs={segmentRefs}
           onSegmentCursor={handleSegmentCursor}
         />
-        <textarea
-          ref={textareaRef}
-          // 非受控：见上方同步 effect。受控 value 在组字期间回写会吞掉刚打的字。
-          defaultValue={message}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          onSelect={syncCaret}
-          onFocus={() => {
-            userCaretTouchedRef.current = true;
-            syncCaret();
-          }}
-          onKeyUp={() => {
-            userCaretTouchedRef.current = true;
-            syncCaret();
-          }}
-          onClick={() => {
-            userCaretTouchedRef.current = true;
-            syncCaret();
-          }}
-          onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
-          onBlur={(e) => clearComposing(e.currentTarget)}
-          onPaste={(e) => {
-            const files = Array.from(e.clipboardData.files);
-            const text = e.clipboardData.getData('text/plain');
-            if (takePaste({ files, text })) e.preventDefault();
-          }}
-          placeholder={
-            queue && busy
-              ? queue.steerable
-                ? tr('ui.usage-tools.running-enter-inserts-ctrl-enter-queues')
-                : // 底座不支持插入（capabilities.steer !== true）：诚实提示只能排队
-                  tr('ui.usage-tools.running-queue-only')
-              : busyOverride !== undefined
-                ? placeholder
-                : kbMode && kbAvailable
-                  ? tr('ui.knowledge-local.ask-the-knowledge-base-answers-include-citations')
-                  : placeholder
-          }
-          disabled={isDisabled}
-          className={styles.messageTextarea}
-          aria-label={tr('ui.mascot-theme.message-input')}
-          data-testid="chat-input"
-          rows={1}
-        />
+        <div className={styles.textareaWrap} data-ghost={ghostCompletion ? 'true' : undefined}>
+          {ghostCompletion && (
+            <div
+              className={styles.ghostLayer}
+              aria-hidden="true"
+              data-testid="cli-ghost-completion"
+            >
+              <span className={styles.ghostTyped}>{message}</span>
+              <span className={styles.ghostSuffix}>{ghostCompletion.suffix}</span>
+              <kbd className={styles.ghostTab}>
+                {tr('ui.session-workspace.cli-task-completion-tab-hint')}
+              </kbd>
+            </div>
+          )}
+          <textarea
+            ref={textareaRef}
+            // 非受控：见上方同步 effect。受控 value 在组字期间回写会吞掉刚打的字。
+            defaultValue={message}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            onSelect={syncCaret}
+            onFocus={() => {
+              userCaretTouchedRef.current = true;
+              syncCaret();
+            }}
+            onKeyUp={() => {
+              userCaretTouchedRef.current = true;
+              syncCaret();
+            }}
+            onClick={() => {
+              userCaretTouchedRef.current = true;
+              syncCaret();
+            }}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
+            onBlur={(e) => clearComposing(e.currentTarget)}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files);
+              const text = e.clipboardData.getData('text/plain');
+              if (takePaste({ files, text })) e.preventDefault();
+            }}
+            placeholder={
+              ghostCompletion && !message
+                ? ''
+                : queue && busy
+                  ? queue.steerable
+                    ? tr('ui.usage-tools.running-enter-inserts-ctrl-enter-queues')
+                    : // 底座不支持插入（capabilities.steer !== true）：诚实提示只能排队
+                      tr('ui.usage-tools.running-queue-only')
+                  : busyOverride !== undefined
+                    ? placeholder
+                    : kbMode && kbAvailable
+                      ? tr('ui.knowledge-local.ask-the-knowledge-base-answers-include-citations')
+                      : placeholder
+            }
+            disabled={isDisabled}
+            className={styles.messageTextarea}
+            aria-label={tr('ui.mascot-theme.message-input')}
+            data-testid="chat-input"
+            rows={1}
+          />
+        </div>
 
         <ComposerBar
           commands={commands}

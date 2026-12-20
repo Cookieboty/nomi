@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -70,6 +71,64 @@ func (s *Store) UpdateRun(run BotRun) error {
 		}
 	}
 	return nil
+}
+
+// CancelRun atomically cancels a non-terminal run regardless of lease ownership,
+// clears any active lease, and finalizes running/waiting_approval checkpoints.
+func (s *Store) CancelRun(runID, errMsg string, finishedAt int64) (BotRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return BotRun{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, runID)
+	run, err := scanRunRow(row.Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		return BotRun{}, ErrNotFound
+	}
+	if err != nil {
+		return BotRun{}, err
+	}
+	switch run.Status {
+	case RunCompleted, RunFailed, RunDeadLettered, RunCancelled:
+		return run, fmt.Errorf("run %s is already terminal (%s)", runID, run.Status)
+	}
+	res, err := tx.Exec(`
+		UPDATE bot_runs
+		SET status = ?, finished_at = ?, error = ?, lease_owner = '', lease_expires = 0
+		WHERE id = ? AND status NOT IN (?, ?, ?, ?)
+	`, RunCancelled, finishedAt, errMsg, runID,
+		RunCompleted, RunFailed, RunDeadLettered, RunCancelled,
+	)
+	if err != nil {
+		return BotRun{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		row = tx.QueryRow(`SELECT `+selectRunCols+` FROM bot_runs WHERE id = ?`, runID)
+		cur, qerr := scanRunRow(row.Scan)
+		if qerr != nil {
+			return BotRun{}, qerr
+		}
+		return cur, fmt.Errorf("run %s is already terminal (%s)", runID, cur.Status)
+	}
+	if _, err := tx.Exec(`
+		UPDATE bot_step_checkpoints
+		SET status = ?, finished_at = ?, error = ?
+		WHERE run_id = ? AND status IN (?, ?)
+	`, StepFailed, finishedAt, errMsg, runID, StepRunning, StepWaitingApproval); err != nil {
+		return BotRun{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return BotRun{}, err
+	}
+	run.Status = RunCancelled
+	run.FinishedAt = &finishedAt
+	run.Error = errMsg
+	run.LeaseOwner = ""
+	run.LeaseExpires = 0
+	return run, nil
 }
 
 // ClaimRunLease atomically claims an execution lease when unowned or expired.

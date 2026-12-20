@@ -47,8 +47,8 @@ type turn struct {
 	approvals         map[string]string
 	startedAt         time.Time
 	streamMu          sync.Mutex
-	pendingText       string
-	pendingThinking   string
+	pendingText       strings.Builder
+	pendingThinking   strings.Builder
 	thinkingActive    bool
 	streamDirty       bool
 	streamWake        chan struct{}
@@ -62,16 +62,35 @@ type turn struct {
 	thinkTextAt       int
 }
 
+func (t *turn) releasePayloads() {
+	if t == nil {
+		return
+	}
+	t.text = ""
+	t.thinkText = ""
+	t.thinkID = ""
+	t.approvals = nil
+	t.request.ArtifactRefs = ""
+	t.request.WirePayload = nil
+	t.request.Plan = cr.Plan{}
+	t.request.Images = nil
+	t.request.SystemExtra = ""
+	t.streamMu.Lock()
+	t.pendingText.Reset()
+	t.pendingThinking.Reset()
+	t.streamMu.Unlock()
+}
+
 func (t *turn) pushStream(textDelta, thinkingDelta string, thinking bool) {
 	if t == nil {
 		return
 	}
 	t.streamMu.Lock()
 	if textDelta != "" {
-		t.pendingText += textDelta
+		t.pendingText.WriteString(textDelta)
 	}
 	if thinkingDelta != "" {
-		t.pendingThinking += thinkingDelta
+		t.pendingThinking.WriteString(thinkingDelta)
 	}
 	t.thinkingActive = thinking
 	t.streamDirty = true
@@ -111,10 +130,10 @@ func (t *turn) drainStream() (text, thinking string, thinkingActive, ok bool) {
 		t.streamMu.Unlock()
 		return "", "", false, false
 	}
-	text = t.pendingText
-	thinking = t.pendingThinking
-	t.pendingText = ""
-	t.pendingThinking = ""
+	text = t.pendingText.String()
+	thinking = t.pendingThinking.String()
+	t.pendingText.Reset()
+	t.pendingThinking.Reset()
 	thinkingActive = t.thinkingActive
 	t.streamDirty = false
 	t.streamMu.Unlock()
@@ -550,6 +569,7 @@ func (r *Runtime) Start(ctx context.Context, q cr.RuntimeRequest, accept func(cr
 	unwatch := context.AfterFunc(ctx, func() { w.kill() })
 	go func() {
 		defer close(t.finished)
+		defer t.releasePayloads()
 		defer unwatch()
 		for {
 			select {

@@ -29,6 +29,7 @@ import { selectIpcClient, useAiChatActions, useAiChatSelector } from '../context
 import type { HarnessTabsCore } from '../contexts/HarnessTabsContext';
 import { ManagedRuntimeProvider } from '../contexts/ManagedRuntimeContext';
 import type { useCliTabReadiness } from '../hooks/useCliTabReadiness';
+import { useCliTaskCompletions } from '../hooks/useCliTaskCompletions';
 import type { useComposerPending } from '../hooks/useComposerPending';
 import type { SendBlockedReason } from '../hooks/useResourcePreview';
 import type { useSessionComposerDrafts } from '../hooks/useSessionComposerDrafts';
@@ -145,6 +146,14 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   useSwarmMailbox();
   const joinables = useSwarmJoinables();
   const projects = useProjects();
+  const sessionTaskCompletions = useCliTaskCompletions({
+    enabled: !hidden && (tabs.isCliTab ? Boolean(activeCliTab) : true),
+    mode: tabs.isCliTab ? 'cli' : 'nomi',
+    conversationId: tabs.isCliTab ? undefined : nomiSessionId,
+    cwd: rail.cwd,
+    roots: rail.roots,
+    messages: tabs.isCliTab ? cliConvMessages : nomiMessages,
+  });
   const [boardOpen, setBoardOpen] = useState(false);
   const [peerMetas, setPeerMetas] = useState<ConversationMeta[]>([]);
 
@@ -326,6 +335,7 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             hideChangesPill={covered && !floatExpanded}
             cwd={rail.cwd ?? undefined}
             roots={rail.roots}
+            taskCompletions={sessionTaskCompletions}
             endpointTab={splitPanes ? activeCliTab : undefined}
             delegate={slashBackend === 'nomi'}
             contextMessages={tabs.isCliTab ? cliContextMessages : nomiMessages}

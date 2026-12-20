@@ -4,14 +4,30 @@ import (
 	"context"
 	"errors"
 	"log"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 )
 
-var closeWaitTimeout = 1500 * time.Millisecond
+var (
+	closeWaitTimeout  = 1500 * time.Millisecond
+	lastFreeOSMemUnix atomic.Int64
+)
+
+func freeOSMemoryThrottled() {
+	now := time.Now().Unix()
+	last := lastFreeOSMemUnix.Load()
+	if now-last < 60 {
+		return
+	}
+	if lastFreeOSMemUnix.CompareAndSwap(last, now) {
+		debug.FreeOSMemory()
+	}
+}
 
 func releaseHooksParallel(id string, hooks []func(string)) {
 	if len(hooks) == 0 {
@@ -157,6 +173,9 @@ func (r *Registry) ReclaimIdle(maxIdle time.Duration) []string {
 			released = append(released, c.id)
 		}
 		c.actor.admission.Unlock()
+	}
+	if len(released) > 0 {
+		freeOSMemoryThrottled()
 	}
 	return released
 }

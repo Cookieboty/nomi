@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -39,14 +40,44 @@ type worker struct {
 	methods map[string]bool
 }
 
+func codexMcpTokenEnvVar(name string) string {
+	var sb strings.Builder
+	sb.WriteString("NOMI_MCP_TOKEN_")
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z':
+			sb.WriteRune(r - 'a' + 'A')
+		case (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+			sb.WriteRune(r)
+		default:
+			sb.WriteByte('_')
+		}
+	}
+	return sb.String()
+}
+
 func appendCodexMcpArgs(args []string, servers []McpServerConfig) []string {
 	for _, m := range servers {
-		if m.Name == "" || m.Command == "" {
+		if m.Name == "" {
+			continue
+		}
+		k := "mcp_servers." + m.Name + "."
+		if m.URL != "" && m.BearerToken != "" {
+			urlVal, _ := json.Marshal(m.URL)
+			envVar, _ := json.Marshal(codexMcpTokenEnvVar(m.Name))
+			args = append(args,
+				"-c", k+"url="+string(urlVal),
+				"-c", k+"bearer_token_env_var="+string(envVar),
+				"-c", k+"startup_timeout_sec=20",
+				"-c", k+"tool_timeout_sec=600",
+			)
+			continue
+		}
+		if m.Command == "" {
 			continue
 		}
 		cmd, _ := json.Marshal(m.Command)
 		mArgs, _ := json.Marshal(m.Args)
-		k := "mcp_servers." + m.Name + "."
 		args = append(args,
 			"-c", k+"command="+string(cmd),
 			"-c", k+"args="+string(mArgs),
@@ -173,23 +204,34 @@ func officialEnv(cfg Config) []string {
 	for k, v := range cfg.ExtraEnv {
 		env = append(env, k+"="+v)
 	}
+	for _, m := range cfg.McpServers {
+		if m.Name != "" && m.URL != "" && m.BearerToken != "" {
+			env = append(env, codexMcpTokenEnvVar(m.Name)+"="+m.BearerToken)
+		}
+	}
 	return env
 }
 
 func appendCappedStderr(cur, chunk string, limit int) string {
-	const suffix = "\n[truncated]"
-	if len(cur) >= limit || strings.HasSuffix(cur, suffix) {
-		return cur
+	const prefix = "[truncated]\n"
+	if limit <= 0 {
+		return ""
 	}
-	remain := limit - len(cur)
-	if len(chunk) <= remain {
+	if len(cur)+len(chunk) <= limit {
 		return cur + chunk
 	}
-	cut := remain
-	for cut > 0 && !utf8.ValidString(chunk[:cut]) {
-		cut--
+	combined := cur + chunk
+	if strings.HasPrefix(combined, prefix) {
+		combined = combined[len(prefix):]
 	}
-	return cur + chunk[:cut] + suffix
+	if len(combined) <= limit {
+		return combined
+	}
+	start := len(combined) - limit
+	for start < len(combined) && !utf8.RuneStart(combined[start]) {
+		start++
+	}
+	return prefix + combined[start:]
 }
 
 func (r *Runtime) spawn() *worker {
@@ -201,7 +243,8 @@ func (r *Runtime) spawn() *worker {
 		closed:         make(chan struct{}),
 		onTitle:        r.emitTitle,
 	}
-	nodeproc.Spawn(cfg.Executable, args, nodeproc.Options{
+	exe := cli.UnwrapWindowsCodexBin(cfg.Executable, runtime.GOARCH)
+	nodeproc.Spawn(exe, args, nodeproc.Options{
 		Cwd:      cfg.Cwd,
 		Env:      env,
 		Detached: true,
@@ -481,19 +524,20 @@ func (w *worker) clearTurnThinkingLocked(t *turn, flushToEvents bool) string {
 		return ""
 	}
 	var finalTrace *cr.TraceEntry
-	if t.thinkID != "" && t.thinkText != "" {
+	if t.thinkID != "" && t.thinkBuf.Len() > 0 {
 		textAt := t.thinkTextAt
 		finalTrace = &cr.TraceEntry{
 			ID:      t.thinkID,
 			Kind:    "thinking",
-			Detail:  t.thinkText,
+			Detail:  t.thinkBuf.String(),
 			At:      t.thinkStart,
 			EndedAt: time.Now().UnixMilli(),
 			TextAt:  &textAt,
 		}
 	}
 	t.thinkID = ""
-	t.thinkText = ""
+	t.thinkBuf.Reset()
+	t.thinkLen = 0
 	t.thinkStart = 0
 	t.thinkTextAt = 0
 	if flushToEvents {
@@ -679,18 +723,25 @@ func (w *worker) parsedLocked(ev *util.Obj) (title string, onTitle func(string),
 				t.thinkID = fmt.Sprintf("th-%d", t.thinkSeq)
 				t.thinkStart = now
 				t.thinkTextAt = util.UTF16Len(t.text)
-				t.thinkText = th
-			} else {
-				t.thinkText += th
+				t.thinkBuf.Reset()
+				t.thinkLen = 0
 			}
-			if clisdk.Len(t.thinkText) > 20_000 {
-				t.thinkText = clisdk.Slice0(t.thinkText, 20_000)
+			const maxThinkLen = 20_000
+			if t.thinkLen < maxThinkLen {
+				add := th
+				addLen := clisdk.Len(add)
+				if t.thinkLen+addLen > maxThinkLen {
+					add = clisdk.Slice0(add, maxThinkLen-t.thinkLen)
+					addLen = maxThinkLen - t.thinkLen
+				}
+				t.thinkBuf.WriteString(add)
+				t.thinkLen += addLen
 			}
 			textAt := t.thinkTextAt
 			t.pushStream("", th, true, &cr.TraceEntry{
 				ID:      t.thinkID,
 				Kind:    "thinking",
-				Detail:  t.thinkText,
+				Detail:  t.thinkBuf.String(),
 				At:      t.thinkStart,
 				EndedAt: now,
 				TextAt:  &textAt,
@@ -832,6 +883,11 @@ func (b *boundedChild) OnStdout(fn func(string)) {
 		}
 		if len(b.out) == 0 {
 			b.outTotal = 0
+			if cap(b.out) > 64<<10 {
+				b.out = []byte{}
+			}
+		} else if cap(b.out) > 64<<10 && len(b.out)*4 < cap(b.out) {
+			b.out = append([]byte(nil), b.out...)
 		}
 		b.mu.Unlock()
 
