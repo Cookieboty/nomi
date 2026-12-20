@@ -206,7 +206,7 @@
       "contact.author.cap": "作者微信 · Tomo",
       "contact.group.alt": "Nomi.诺米 用户体验群二维码",
       "contact.group.cap": "Nomi.诺米 用户体验群",
-      "contact.group.valid": "该二维码 7 天内有效（2026 年 12 月 20 日前）。"
+      "contact.group.valid": "该二维码 7 天内有效（2026 年 12 月 27 日前）。"
     },
     en: {
       "contactPop.title": "Contact",
@@ -219,7 +219,7 @@
       "contact.author.cap": "Author WeChat · Tomo",
       "contact.group.alt": "Nomi.诺米 user group QR code",
       "contact.group.cap": "Nomi.诺米 user group",
-      "contact.group.valid": "This QR is valid for 7 days (before 20 Dec 2026)."
+      "contact.group.valid": "This QR is valid for 7 days (before 27 Dec 2026)."
     }
   };
 
@@ -275,7 +275,7 @@
   }
 
   var V = "20261201c";
-  var GROUP_V = "20261214q";
+  var GROUP_V = "20261220q";
   var pop, backdrop, built = false, opener = null;
 
   function assetPrefix() {
