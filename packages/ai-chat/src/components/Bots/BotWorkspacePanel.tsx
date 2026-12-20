@@ -213,6 +213,10 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     });
   };
 
+  const isBotRunning = data.runs.some(
+    (r) => r.botId === effectiveBotId && (r.status === 'running' || r.status === 'queued'),
+  );
+
   return (
     <>
       <BotHeaderBar
@@ -222,6 +226,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
         botTab={botTab}
         detailsOpen={settingsOpen}
         busy={busy}
+        running={isBotRunning}
         onToggleDetails={() => onSetSettingsOpen(!settingsOpen)}
         onBackToChat={() => onSelectTab('chat')}
         onSave={handleSave}

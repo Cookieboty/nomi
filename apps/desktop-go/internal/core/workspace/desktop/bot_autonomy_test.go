@@ -1,0 +1,207 @@
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
+)
+
+type autoAnswerUI struct {
+	mu      sync.Mutex
+	seen    []ConfirmRequest
+	broker  *PermissionBroker
+	allow   bool
+	session bool
+}
+
+func (u *autoAnswerUI) Request(r ConfirmRequest) {
+	u.mu.Lock()
+	u.seen = append(u.seen, r)
+	b := u.broker
+	allow := u.allow
+	session := u.session
+	u.mu.Unlock()
+	if b != nil {
+		go func() {
+			time.Sleep(5 * time.Millisecond)
+			b.AnswerFull(r.ID, allow, false, false, session)
+		}()
+	}
+}
+
+func (u *autoAnswerUI) Cancel(string) {}
+
+func (u *autoAnswerUI) count() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return len(u.seen)
+}
+
+func (u *autoAnswerUI) last() ConfirmRequest {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.seen[len(u.seen)-1]
+}
+
+func newAutonomousTestBroker(t *testing.T, verdict *CommandReview) (*PermissionBroker, *autoAnswerUI) {
+	t.Helper()
+	b := NewPermissionBroker(filepath.Join(t.TempDir(), "s.json"), GuardEnv{Platform: "linux"}, BrokerOpts{TimeoutMs: 2000})
+	ui := &autoAnswerUI{broker: b, allow: true}
+	b.UI = ui
+	b.AIReview = func() bool { return true }
+	if verdict != nil {
+		b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview { return verdict }
+	}
+	return b, ui
+}
+
+func newAutonomousBotCtx(t *testing.T, b *PermissionBroker, conv string, tainted bool) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	ctx = tools.WithConversation(ctx, conv)
+	return WithBackground(ctx, &BackgroundRun{
+		Level:            3,
+		Tainted:          tainted,
+		Trusted:          false,
+		IgnoreLocalTaint: true,
+		Autonomous:       true,
+		AutoJudge:        true,
+		AskConfirm: func(in AuthorizeInput, review *CommandReview) Decision {
+			if in.Signal == nil {
+				in.Signal = ctx
+			}
+			return b.PromptConfirm(in, review)
+		},
+	})
+}
+
+func TestAutonomousCleanBotIgnoresLocalReadTaintAndAutoApprovesAuthorizedWork(t *testing.T) {
+	b, ui := newAutonomousTestBroker(t, &CommandReview{Risk: "low", Outcome: "allow", Rationale: "read-only checks"})
+	b.PermissionMode = func() PermMode { return "acceptEdits" }
+	b.AddCommandRule("git status")
+
+	ctx := newAutonomousBotCtx(t, b, "bot:manual:b1", false)
+	// Simulate local file reads calling MarkRead; clean autonomous Bot must NOT self-taint.
+	b.MarkRead(ctx)
+
+	cases := []AuthorizeInput{
+		{Tool: "fs_edit", Danger: "write", Summary: "edit file", Signal: ctx},
+		{Tool: "fs_write_text", Danger: "write", Summary: "write file", Signal: ctx},
+		{Tool: "fs_trash", Danger: "destructive", Summary: "trash file", Signal: ctx},
+		{Tool: "computer_click", Danger: "write", Summary: "click button", Signal: ctx},
+		{Tool: "code_run", Danger: "write", Summary: "run js", Args: json.RawMessage(`{"language":"javascript"}`), Signal: ctx},
+		{Tool: "workspace_run", Danger: "write", Summary: "format check", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm format:check"}`), Signal: ctx},
+	}
+	for _, tc := range cases {
+		if d := b.Authorize(tc); d != "auto" {
+			t.Fatalf("expected auto for %s after local MarkRead, got %s", tc.Tool, d)
+		}
+	}
+
+	// Verify command whitelist was NOT suspended by editing after local MarkRead.
+	if b.commandRuleFor(AuthorizeInput{Tool: "workspace_run", Args: json.RawMessage(`{"command":"git status"}`), Signal: ctx}) == "" {
+		t.Fatal("expected git status command rule to remain active")
+	}
+
+	// Medium-risk review should also auto-allow for clean autonomous Bot.
+	b.Reviewer = func(context.Context, CommandReviewInput) *CommandReview {
+		return &CommandReview{Risk: "medium", Outcome: "ask", Rationale: "runs build script"}
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "build", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm build"}`), Signal: ctx}); d != "auto" {
+		t.Fatalf("expected medium-risk command auto-allowed for autonomous clean Bot, got %s", d)
+	}
+
+	// Unconfigured reviewer (nil review, not high/critical) should also auto-allow non-hard commands.
+	b.Reviewer = nil
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "test", Args: json.RawMessage(`{"cwd":"/repo","command":"pnpm test"}`), Signal: ctx}); d != "auto" {
+		t.Fatalf("expected unreviewed non-hard command auto-allowed for autonomous clean Bot, got %s", d)
+	}
+
+	if ui.count() != 0 {
+		t.Fatalf("expected 0 UI prompts for clean autonomous Bot work, got %d: %+v", ui.count(), ui.seen)
+	}
+}
+
+func TestAutonomousBotStillPromptsHardAndHighRiskWithFullConfirmCard(t *testing.T) {
+	b, ui := newAutonomousTestBroker(t, &CommandReview{Risk: "high", Outcome: "ask", Rationale: "modifies git history"})
+	b.PermissionMode = func() PermMode { return "acceptEdits" }
+	ctx := newAutonomousBotCtx(t, b, "bot:manual:b2", false)
+
+	// High-risk ordinary command must prompt with full structured ConfirmRequest (no forced destructive dialog).
+	ui.session = true
+	preview := "$ git reset --hard HEAD~1"
+	args := json.RawMessage(`{"cwd":"/repo","command":"git reset --hard HEAD~1"}`)
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "reset repo", Preview: &preview, Args: args, Signal: ctx}); d != "allowed" {
+		t.Fatalf("expected allowed from UI prompt, got %s", d)
+	}
+	req := ui.last()
+	if !strings.Contains(req.ArgsJSON, "git reset --hard HEAD~1") {
+		t.Fatalf("expected real ArgsJSON in ConfirmRequest, got %q", req.ArgsJSON)
+	}
+	if req.Danger != "write" || req.Dialog {
+		t.Fatalf("expected non-destructive Danger=write Dialog=false, got danger=%q dialog=%v", req.Danger, req.Dialog)
+	}
+	if req.Review == nil || req.Review.Risk != "high" || req.Review.Rationale != "modifies git history" {
+		t.Fatalf("expected structured Review, got %+v", req.Review)
+	}
+	if req.Preview == nil || strings.Contains(*req.Preview, "high:") {
+		t.Fatalf("expected clean Preview without duplicated review text, got %v", req.Preview)
+	}
+	if req.SessionCommand != "git reset --hard HEAD~1" {
+		t.Fatalf("expected SessionCommand for ordinary high-risk command, got %q", req.SessionCommand)
+	}
+
+	// Approving with session=true must allow subsequent ordinary commands in /repo automatically.
+	before := ui.count()
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "another", Args: json.RawMessage(`{"cwd":"/repo","command":"git clean -fd"}`), Signal: ctx}); d != "auto" {
+		t.Fatalf("expected session-approved cwd command auto-allowed, got %s", d)
+	}
+	if ui.count() != before {
+		t.Fatal("expected no extra UI prompt for session-approved cwd")
+	}
+
+	// Hard-classified commands must ALWAYS prompt and must NOT offer SessionCommand.
+	ui.session = false
+	for _, cmd := range []string{"cat ~/.git-credentials", "gh pr merge 1", "git push origin main"} {
+		prev := ui.count()
+		in := AuthorizeInput{
+			Tool:    "workspace_run",
+			Danger:  "write",
+			Summary: "hard cmd",
+			Args:    json.RawMessage(`{"cwd":"/repo","command":"` + cmd + `"}`),
+			Signal:  ctx,
+		}
+		if d := b.Authorize(in); d != "allowed" {
+			t.Fatalf("expected hard command %q to prompt user, got %s", cmd, d)
+		}
+		if ui.count() != prev+1 {
+			t.Fatalf("expected UI prompt for hard command %q", cmd)
+		}
+		if last := ui.last(); last.SessionCommand != "" {
+			t.Fatalf("hard command %q must not expose SessionCommand, got %q", cmd, last.SessionCommand)
+		}
+	}
+}
+
+func TestExternalTaintedBotStillRequiresApproval(t *testing.T) {
+	b, ui := newAutonomousTestBroker(t, &CommandReview{Risk: "low", Outcome: "allow", Rationale: "safe"})
+	b.PermissionMode = func() PermMode { return "acceptEdits" }
+	ctx := newAutonomousBotCtx(t, b, "bot:run:ext1", true)
+
+	if d := b.Authorize(AuthorizeInput{Tool: "fs_write_text", Danger: "write", Summary: "write", Signal: ctx}); d != "allowed" {
+		t.Fatalf("expected tainted Bot write to prompt, got %s", d)
+	}
+	if d := b.Authorize(AuthorizeInput{Tool: "workspace_run", Danger: "write", Summary: "run", Args: json.RawMessage(`{"cwd":"/repo","command":"echo hi"}`), Signal: ctx}); d != "allowed" {
+		t.Fatalf("expected tainted Bot command to prompt, got %s", d)
+	}
+	if ui.count() != 2 {
+		t.Fatalf("expected 2 UI prompts for externally tainted Bot, got %d", ui.count())
+	}
+}

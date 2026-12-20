@@ -15,7 +15,12 @@ import { useProjects } from '../../services/projects';
 import { BotAvatarPicker } from './BotAvatarPicker';
 import { BRAND_AVATAR_PRESETS } from './botAvatarPresets';
 import styles from './BotCreateView.module.css';
-import { BOT_STARTER_EXAMPLES, buildNewBotSpec, EXTERNAL_TRIGGER_KINDS } from './botDefaults';
+import {
+  BOT_STARTER_EXAMPLES,
+  buildNewBotSpec,
+  EXTERNAL_TRIGGER_KINDS,
+  type BotStarterPreset,
+} from './botDefaults';
 import { BotIntervalSelect } from './BotIntervalSelect';
 import { BotRuntimeModelPicker, type BotRuntimeModelValue } from './BotRuntimeModelPicker';
 import type { StarterScenario } from './botScenarios';
@@ -93,6 +98,16 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
   const missingConnector = external && !matches.some((c) => c.id === triggerConnectorId);
   const manual = triggerKind === 'manual';
   const canCreate = Boolean(botName) && !busy;
+  const effectivePreset: BotStarterPreset =
+    exampleId === 'assistant' || exampleId === 'dev' || exampleId === 'digest'
+      ? exampleId
+      : initial && initial.scene !== 'dev'
+        ? 'assistant'
+        : 'custom';
+  const projectAccessOffByPreset =
+    (effectivePreset === 'assistant' || effectivePreset === 'digest') &&
+    !selectedProject &&
+    runtime.kind !== 'cli';
 
   const handleSubmit = () => {
     if (!canCreate) return;
@@ -106,6 +121,7 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
       everyMinutes,
       projectId: projectId || undefined,
       connectorIds,
+      preset: effectivePreset,
     });
     void onCreate(spec);
   };
@@ -285,7 +301,9 @@ export const BotCreateView: React.FC<BotCreateViewProps> = ({
                       <span className={styles.resourceSub}>
                         {selectedProject
                           ? selectedProject.primary
-                          : t('ui.bots.create-workspace-auto-desc')}
+                          : projectAccessOffByPreset
+                            ? t('ui.bots.project-disabled-hint')
+                            : t('ui.bots.create-workspace-auto-desc')}
                       </span>
                     </div>
                   </div>

@@ -530,8 +530,54 @@ func (s *Service) DeliverInboundTrigger(ev TriggerEvent) error {
 	return nil
 }
 
+func (s *Service) hydrateRunWorkflowName(cache map[string]BotSpec, r *BotRun) {
+	if r == nil || r.BotID == "" {
+		return
+	}
+	var bot BotSpec
+	if cache != nil {
+		if b, ok := cache[r.BotID]; ok {
+			bot = b
+		}
+	}
+	if bot.ID == "" {
+		b, err := s.Store.GetBot(r.BotID)
+		if err != nil {
+			return
+		}
+		bot = b
+		if cache != nil {
+			cache[r.BotID] = bot
+		}
+	}
+	if r.WorkflowID == "" || r.WorkflowID == "primary" {
+		r.WorkflowName = bot.Name
+		if r.PlaybookSnapshot != nil {
+			r.PlaybookSnapshot.WorkflowName = bot.Name
+		}
+		return
+	}
+	for _, w := range bot.Workflows {
+		if w.ID == r.WorkflowID {
+			r.WorkflowName = w.Name
+			if r.PlaybookSnapshot != nil {
+				r.PlaybookSnapshot.WorkflowName = w.Name
+			}
+			return
+		}
+	}
+}
+
 func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
-	return s.Store.ListRuns(botID, limit)
+	runs, err := s.Store.ListRuns(botID, limit)
+	if err != nil {
+		return nil, err
+	}
+	cache := make(map[string]BotSpec)
+	for i := range runs {
+		s.hydrateRunWorkflowName(cache, &runs[i])
+	}
+	return runs, nil
 }
 
 func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
@@ -539,6 +585,7 @@ func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
 	if err != nil {
 		return RunDetail{}, err
 	}
+	s.hydrateRunWorkflowName(nil, &run)
 	cps, err := s.Store.ListCheckpoints(runID)
 	if err != nil {
 		return RunDetail{}, err

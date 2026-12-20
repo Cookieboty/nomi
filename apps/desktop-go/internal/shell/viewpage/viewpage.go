@@ -62,8 +62,52 @@ const consoleScript = `(() => {
     return msg && st.includes(msg) ? (code && !st.includes(code) ? head + '\n' + st : st) : head + '\n' + st;
   };
   const str = (a) => a.map((x) => x instanceof Error ? errStr(x) : typeof x === 'object' ? (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })() : String(x)).join(' ');
+  const retryKey = '__nomi_dev_boot_retry';
+  const maxRetries = 5;
+  let retryTimer = null;
+  const rootEl = () => (typeof document !== 'undefined' && document.getElementById ? document.getElementById('root') : null);
+  const rootMounted = () => { const r = rootEl(); return !!(r && r.childNodes && r.childNodes.length > 0); };
+  const readRetryCount = () => {
+    try {
+      if (typeof sessionStorage === 'undefined') return null;
+      const raw = sessionStorage.getItem(retryKey);
+      const n = raw ? parseInt(raw, 10) : 0;
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return null; }
+  };
+  const clearRetryCount = () => { try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(retryKey); } catch (e) {} };
+  const scheduleBootRetry = () => {
+    if (retryTimer !== null || rootMounted()) return;
+    const count = readRetryCount();
+    if (count === null || count >= maxRetries) return;
+    const delay = Math.min(Math.round(400 * Math.pow(1.6, count)), 3000);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (rootMounted()) { clearRetryCount(); return; }
+      const next = count + 1;
+      try { sessionStorage.setItem(retryKey, String(next)); } catch (e) { return; }
+      post('info [boot-retry] #root empty after boot error, reloading (' + next + '/' + maxRetries + ')');
+      if (typeof location !== 'undefined' && typeof location.reload === 'function') location.reload();
+    }, delay);
+  };
+  const initialRetries = readRetryCount();
+  if (initialRetries && initialRetries > 0 && typeof document !== 'undefined') {
+    setTimeout(() => { if (rootMounted()) clearRetryCount(); }, 2500);
+  }
   for (const k of ['error', 'warn', 'info', 'log', 'debug']) { const f = console[k].bind(console); console[k] = (...a) => { post(k + ' ' + str(a)); f(...a); }; }
-  addEventListener('error', (e) => post('uncaught ' + (e.error ? errStr(e.error) : e.message) + (e.filename ? ' @' + e.filename + ':' + e.lineno : '')));
+  addEventListener('error', (e) => {
+    const t = e && e.target;
+    if (!t || t === globalThis || t === window || typeof t.tagName !== 'string') return;
+    const tag = t.tagName.toLowerCase();
+    if (tag !== 'script' && tag !== 'link') return;
+    post('error [resource] failed to load <' + tag + '> ' + (t.src || t.href || 'inline'));
+    if (tag === 'script') scheduleBootRetry();
+  }, true);
+  addEventListener('error', (e) => {
+    post('uncaught ' + (e.error ? errStr(e.error) : e.message) + (e.filename ? ' @' + e.filename + ':' + e.lineno : ''));
+    const r = rootEl();
+    if (r && (!r.childNodes || r.childNodes.length === 0)) scheduleBootRetry();
+  });
   addEventListener('unhandledrejection', (e) => post('unhandled ' + str([e.reason])));
 })();`
 

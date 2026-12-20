@@ -436,13 +436,21 @@ func (b *PermissionBroker) WorkspaceOfContext(ctx context.Context, projectID any
 	if run == nil {
 		return ws
 	}
-	for _, pid := range run.TaskProjectIDs() {
+	scratch := run.TaskScratchDir()
+	projectIDs := run.TaskProjectIDs()
+	if scratch != "" && ws.Empty() {
+		ws = Workspace{Primary: scratch}
+	}
+	for _, pid := range projectIDs {
 		pws := b.WorkspaceOf(pid)
 		if pws.Empty() {
 			continue
 		}
 		if ws.Empty() {
 			ws = pws
+			if len(projectIDs) > 1 {
+				ws.ProjectID = ""
+			}
 			continue
 		}
 		existing := ws.Roots()
@@ -452,6 +460,9 @@ func (b *PermissionBroker) WorkspaceOfContext(ctx context.Context, projectID any
 				existing = append(existing, dir)
 			}
 		}
+	}
+	if scratch == "" && len(projectIDs) > 1 {
+		ws.ProjectID = ""
 	}
 	return ws
 }
@@ -615,7 +626,7 @@ func (b *PermissionBroker) IsTainted(signal context.Context) bool {
 func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 	// （前台与后台任务都算）
 	// 读过外部内容的一轮里写了文件：脚本 / 测试 / 构建配置可能被改过，之后的轮次也先不认白名单
-	if i.Danger != "read" && !ReviewedTools[i.Tool] && b.IsTainted(i.Signal) {
+	if i.Danger != "read" && !ReviewedTools[i.Tool] && b.reviewTainted(i.Signal) {
 		b.suspendCommandRules(tools.ConversationFrom(i.Signal))
 	}
 	if run := BackgroundFrom(i.Signal); run != nil && !i.IgnoreMode {
@@ -701,6 +712,47 @@ func (b *PermissionBroker) Authorize(i AuthorizeInput) Decision {
 			return "denied"
 		}
 	}
+	return b.promptConfirmWith(i, review, mode, d, grantable)
+}
+
+// PromptConfirm prompts the user with the full conversation-style confirmation card
+// (structured Review, real ArgsJSON, Delegate metadata, SessionCommand, and RememberRule/Group).
+// Used by interactive background/Bot runs so Bot permission cards match regular chat sessions.
+func (b *PermissionBroker) PromptConfirm(i AuthorizeInput, review *CommandReview) Decision {
+	mode := b.PermissionMode()
+	if managedMode, ok := managedPermissionModeFrom(i.Signal); ok {
+		mode = managedMode
+	}
+	if i.Signal != nil && i.Signal.Err() != nil {
+		return "denied"
+	}
+	conv := tools.ConversationFrom(i.Signal)
+	group := ToolGroup(i.Tool)
+	grantable := conv != "" && mode != "manual" && !b.asksAlways(i) &&
+		(group == "computer" || (i.Danger == "write" && i.Force == nil))
+	dialog := i.Danger == "destructive" || (i.Force != nil && i.Force.Dialog)
+	reason := "policy"
+	if i.Danger == "destructive" {
+		reason = "destructive"
+	}
+	d := ConsentDecision{
+		Confirm:      true,
+		Dialog:       dialog,
+		Rememberable: !dialog && i.Force == nil,
+		Reason:       reason,
+	}
+	return b.promptConfirmWith(i, review, mode, d, grantable)
+}
+
+func (b *PermissionBroker) promptConfirmWith(i AuthorizeInput, review *CommandReview, mode PermMode, d ConsentDecision, grantable bool) Decision {
+	if b.UI == nil && managedConfirmFrom(i.Signal) == nil {
+		return "denied"
+	}
+	if i.Signal != nil && i.Signal.Err() != nil {
+		return "denied"
+	}
+	conv := tools.ConversationFrom(i.Signal)
+	group := ToolGroup(i.Tool)
 	args := i.Args
 	if args == nil {
 		args = map[string]any{}

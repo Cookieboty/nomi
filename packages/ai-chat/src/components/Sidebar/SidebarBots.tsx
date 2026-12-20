@@ -59,13 +59,29 @@ export function SidebarBots({
               type="button"
               className={styles.botRow}
               aria-current={activeId === bot.id ? 'page' : undefined}
+              data-running={bot.running || undefined}
               onClick={() => onOpenChat?.(bot.id)}
               data-testid={`sidebar-bot-item-${bot.id}`}
             >
-              <BotAvatar seed={bot.id} icon={bot.icon} size="xs" />
+              <BotAvatar
+                seed={bot.id}
+                icon={bot.icon}
+                size="xs"
+                badge={bot.running ? 'running' : bot.pendingCount > 0 ? 'pending' : 'none'}
+              />
               <span className={styles.botRowName} title={bot.name}>
                 {bot.name}
               </span>
+              {bot.running && (
+                <span
+                  className={styles.liveBadge}
+                  role="status"
+                  aria-label={t('ui.chat-settings.in-progress')}
+                  data-testid={`sidebar-bot-running-${bot.id}`}
+                >
+                  <span className={styles.liveSpinner} aria-hidden="true" />
+                </span>
+              )}
               {bot.pendingCount > 0 && <span className={styles.badge}>{bot.pendingCount}</span>}
             </button>
           ))}

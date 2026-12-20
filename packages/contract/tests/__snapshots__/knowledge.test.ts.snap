@@ -190,6 +190,7 @@ exports[`knowledge 契约 > 过程名 / kind / surfaces / dangerous 2`] = `
   "ext.changed",
   "bots.changed",
   "bots.runUpdated",
+  "bots.runStream",
   "bots.inboxChanged",
   "bots.dlqChanged",
   "bots.loopPrevented",

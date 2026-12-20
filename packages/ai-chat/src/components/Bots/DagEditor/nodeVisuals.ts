@@ -16,6 +16,7 @@ import {
 } from '@tabler/icons-react';
 
 import { NODE_CATALOG, type DagNodeType } from './types';
+import { formatTriggerKind } from './xrayFormat';
 
 const NODE_ICONS: Record<DagNodeType, TablerIcon> = {
   trigger: IconBolt,
@@ -46,7 +47,7 @@ export function summarizeNodeConfig(nodeType: string, config?: Record<string, un
   switch (nodeType) {
     case 'trigger': {
       const kind = typeof config.kind === 'string' && config.kind ? config.kind : 'manual';
-      return `${t('ui.bots.node-trigger-kind')}: ${kind}`;
+      return `${t('ui.bots.node-trigger-kind')}: ${formatTriggerKind(kind)}`;
     }
     case 'llm':
       return typeof config.prompt === 'string' ? config.prompt.trim() : '';

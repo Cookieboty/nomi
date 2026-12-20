@@ -280,6 +280,7 @@ func initStoreSchema(db *sql.DB) error {
 		{"bot_runs", "lease_owner", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_step_checkpoints", "resume_inbox_id", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_step_checkpoints", "trace_json", "TEXT NOT NULL DEFAULT '[]'"},
 	}
 	for _, m := range colMigrations {
 		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {

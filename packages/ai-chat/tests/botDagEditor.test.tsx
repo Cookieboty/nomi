@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,11 @@ import {
   type BotRunDetail,
   type PlaybookDAG,
 } from '../src/components/Bots/DagEditor/types';
+import {
+  extractReadableOutput,
+  extractSettledToolTrace,
+  formatDurationMs,
+} from '../src/components/Bots/DagEditor/xrayFormat';
 import {
   autoLayoutDag,
   playbookToYaml,
@@ -270,7 +275,7 @@ edges: []
     expect(tplArea.value).toBe('draft {{ trigger.payload }}');
 
     // Render BotFlowNode with failed checkpoint -> Replay button must work on failed steps too
-    render(
+    const flowNodeView = render(
       <ReactFlowProvider>
         <BotFlowNode
           id="n_llm"
@@ -293,8 +298,121 @@ edges: []
         />
       </ReactFlowProvider>,
     );
-    expect(screen.getByText('140ms')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Replay|从此处重放/i }));
+    expect(within(flowNodeView.container).getByText('140ms')).toBeTruthy();
+    fireEvent.click(
+      within(flowNodeView.container).getByRole('button', { name: /Replay|从此处重放/i }),
+    );
     expect(onReplay).toHaveBeenCalledWith('n_llm');
+  });
+
+  it('formats durations, unwraps prose outputs, merges tool traces, and renders interactive X-Ray replay', () => {
+    expect(formatDurationMs(1)).toBe('1ms');
+    expect(formatDurationMs(140)).toBe('140ms');
+    expect(formatDurationMs(1500)).toBe('1.5s');
+    expect(formatDurationMs(120015)).toBe('2m 0s');
+
+    expect(extractReadableOutput('plain reply')).toEqual({
+      prose: 'plain reply',
+      hasStructuredExtra: false,
+    });
+    expect(extractReadableOutput({ summary: 'done', extra: 1 })).toEqual({
+      prose: 'done',
+      hasStructuredExtra: true,
+    });
+    expect(
+      extractSettledToolTrace([
+        { type: 'tool', id: 't1', name: 'fs_read', status: 'start', input: '{"path":"a"}' },
+        { type: 'tool', id: 't1', name: 'fs_read', status: 'done', output: 'ok' },
+      ]),
+    ).toEqual([
+      {
+        id: 't1',
+        name: 'fs_read',
+        status: 'done',
+        input: '{"path":"a"}',
+        output: 'ok',
+      },
+    ]);
+
+    const onExit = vi.fn();
+    const onReplay = vi.fn();
+    const onGenerate = vi.fn();
+    const runDetail: BotRunDetail = {
+      run: {
+        id: 'run-replay-1234',
+        botId: 'bot-a',
+        status: 'completed',
+        triggerKind: 'manual',
+        triggerPayload: { message: '检查发布状态' },
+        hopCount: 0,
+        taintedFromExternal: false,
+        usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150, costUsd: 0.01 },
+        startedAt: 1000,
+        finishedAt: 121016,
+      },
+      checkpoints: [
+        {
+          runId: 'run-replay-1234',
+          nodeId: 'n_trigger',
+          attempt: 1,
+          status: 'completed',
+          startedAt: 1000,
+          durationMs: 1,
+          tokensUsed: 0,
+          input: { message: '检查发布状态' },
+          output: { message: '检查发布状态' },
+        },
+        {
+          runId: 'run-replay-1234',
+          nodeId: 'n_llm',
+          attempt: 1,
+          status: 'completed',
+          startedAt: 1001,
+          durationMs: 120015,
+          tokensUsed: 150,
+          input: { system: '发布管家', prompt: '请回答用户消息' },
+          output: '工作区干净，HEAD 与记录一致。',
+          trace: [
+            { type: 'tool', id: 'tc1', name: 'workspace_run', status: 'start', input: '{}' },
+            { type: 'tool', id: 'tc1', name: 'workspace_run', status: 'done', output: 'clean' },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <DagEditor
+        botId="bot-a"
+        dag={SAMPLE_DAG}
+        onChange={vi.fn()}
+        runDetail={runDetail}
+        onExitXRay={onExit}
+        onReplayFromStep={onReplay}
+        onGenerateFromPrompt={onGenerate}
+      />,
+    );
+
+    const bar = screen.getByTestId('xray-replay-bar');
+    expect(bar.textContent).toContain('2m 0s');
+    expect(bar.textContent).toContain('检查发布状态');
+
+    // Interactive X-Ray hides NL prompt dock and auto-selects final step on Replay tab
+    expect(screen.queryByPlaceholderText(/Bot 流程|workflow/i)).toBeNull();
+    const detail = screen.getByTestId('xray-checkpoint-detail');
+    expect(detail.textContent).toContain('工作区干净，HEAD 与记录一致。');
+    expect(detail.textContent).toContain('workspace_run');
+    expect(detail.textContent).not.toContain('"工作区干净，HEAD 与记录一致。"');
+
+    // Switch inspector tab to Node Config and back
+    fireEvent.click(screen.getByTestId('inspector-tab-config'));
+    expect(screen.getByLabelText(/Node Label|节点名称/i)).toBeTruthy();
+
+    // Clicking earlier step pill switches selected checkpoint back to Replay tab
+    fireEvent.click(screen.getByTestId('xray-step-pill-n_trigger'));
+    expect(screen.getByTestId('xray-checkpoint-detail').textContent).toContain('1ms');
+
+    // Exit X-Ray invokes callback
+    fireEvent.click(screen.getByRole('button', { name: /Exit X-Ray|退出 X-Ray/i }));
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 });

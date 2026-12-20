@@ -1,4 +1,8 @@
+import { isBuiltinCliId } from '@nomi-ai/cli-catalog';
+import type { ReasoningEffort } from '@nomi-ai/types';
 import { t } from '@nomi-ai/ui';
+
+import type { RunnerSource } from '../../services/delegateClient';
 
 import type { BotRuntimeModelValue } from './BotRuntimeModelPicker';
 import type { BotRun, BotRunDetail, BotSpec, PlaybookDAG, TriggerSpec } from './DagEditor/types';
@@ -41,6 +45,7 @@ export interface SidebarBotItem {
   enabled: boolean;
   preview?: string;
   pendingCount: number;
+  running?: boolean;
 }
 
 export type BotsRouteTarget =
@@ -53,6 +58,20 @@ const PREVIEW_STORAGE_KEY = 'nomi.bots.preview.v1';
 
 const memoryPreviews = new Map<string, string>();
 
+export const GENERAL_ASSISTANT_TOOLS = [
+  'office_create',
+  'kb_search',
+  'memory_search',
+  'reminder_list',
+  'reminder_create',
+  'reminder_snooze',
+  'reminder_cancel',
+] as const;
+
+export const DIGEST_ASSISTANT_TOOLS = ['office_create', 'kb_search', 'memory_search'] as const;
+
+export type BotStarterPreset = 'assistant' | 'dev' | 'digest' | 'custom';
+
 export interface NewBotDraftOptions {
   name: string;
   icon?: string;
@@ -64,6 +83,7 @@ export interface NewBotDraftOptions {
   everyMinutes?: number;
   projectId?: string;
   connectorIds?: string[];
+  preset?: BotStarterPreset;
 }
 
 export function extractRoleSummary(roleText?: string): string | undefined {
@@ -97,6 +117,7 @@ export function createStarterDag(opts?: {
           label: String(t('ui.bots.starter-reply-label')),
           position: { x: 380, y: 140 },
           config: {
+            driver: rt.cli,
             agentId: rt.cli,
             source: rt.source,
             ...(rt.accountId ? { accountId: rt.accountId } : {}),
@@ -164,6 +185,12 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
     .filter(Boolean)
     .map((connectionId) => ({ connectionId, capabilities: ['read'], resources: ['*'] }));
   const allowedCustomAgents = opts.runtime?.kind === 'cli' ? [opts.runtime.cli] : undefined;
+  const nonEngineeringPreset =
+    (opts.preset === 'assistant' || opts.preset === 'digest') &&
+    !opts.projectId &&
+    opts.runtime?.kind !== 'cli';
+  const presetTools =
+    opts.preset === 'digest' ? [...DIGEST_ASSISTANT_TOOLS] : [...GENERAL_ASSISTANT_TOOLS];
 
   return {
     name: opts.name.trim(),
@@ -180,6 +207,13 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
     }),
     capabilities: {
       ...(opts.projectId ? { projectId: opts.projectId } : {}),
+      ...(nonEngineeringPreset
+        ? {
+            projectOps: false,
+            delegation: false,
+            allowedTools: presetTools,
+          }
+        : {}),
       ...(allowedCustomAgents ? { allowedCustomAgents } : {}),
       ...(connections.length > 0 ? { connections } : {}),
     },
@@ -345,4 +379,180 @@ export function writeBotPreview(botId: string, preview: string): void {
       new CustomEvent(BOT_PREVIEW_EVENT, { detail: { botId, preview: trimmed } }),
     );
   }
+}
+
+const VALID_RUNNER_SOURCES = new Set<string>(['local', 'official', 'thirdParty']);
+const VALID_EFFORTS = new Set<string>([
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+]);
+const TRIGGER_INPUT_SUFFIXES = ['\n\n{{ trigger.payload.message }}', '\n\n{{ trigger.payload }}'];
+const BARE_TRIGGER_INPUTS = new Set(['{{ trigger.payload.message }}', '{{ trigger.payload }}']);
+
+function asTrimmed(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function findPrimaryRuntimeNodeIndex(bot: BotSpec): number {
+  const nodes = bot.playbook.nodes;
+  const replyIdx = nodes.findIndex(
+    (n) => n.id === 'n_reply' && (n.type === 'llm' || n.type === 'agent'),
+  );
+  if (replyIdx >= 0) return replyIdx;
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    if (nodes[i].type === 'agent' || nodes[i].type === 'llm') return i;
+  }
+  return -1;
+}
+
+function isCliAgentNodeConfig(cfg: Record<string, unknown> | undefined): boolean {
+  if (!cfg) return false;
+  const rawCli = (asTrimmed(cfg.driver) || asTrimmed(cfg.agentId)).toLowerCase();
+  return isBuiltinCliId(rawCli);
+}
+
+function stripTriggerInputFromBrief(brief: string): string {
+  const trimmed = brief.trim();
+  if (!trimmed || BARE_TRIGGER_INPUTS.has(trimmed)) return '';
+  for (const suffix of TRIGGER_INPUT_SUFFIXES) {
+    if (trimmed.endsWith(suffix)) {
+      return trimmed.slice(0, -suffix.length).trim();
+    }
+  }
+  return trimmed;
+}
+
+export function readBotRuntime(bot: BotSpec): BotRuntimeModelValue {
+  const idx = findPrimaryRuntimeNodeIndex(bot);
+  const node = idx >= 0 ? bot.playbook.nodes[idx] : undefined;
+  const cfg = (node?.config ?? {}) as Record<string, unknown>;
+  if (node?.type === 'agent') {
+    const rawCli = (asTrimmed(cfg.driver) || asTrimmed(cfg.agentId)).toLowerCase();
+    if (isBuiltinCliId(rawCli)) {
+      const rawSource = asTrimmed(cfg.source);
+      const source: RunnerSource = VALID_RUNNER_SOURCES.has(rawSource)
+        ? (rawSource as RunnerSource)
+        : 'official';
+      const accountId = asTrimmed(cfg.accountId);
+      const model = asTrimmed(cfg.model);
+      const rawEffort = asTrimmed(cfg.reasoningEffort);
+      return {
+        kind: 'cli',
+        cli: rawCli,
+        source,
+        ...(accountId ? { accountId } : {}),
+        ...(model ? { model } : {}),
+        ...(VALID_EFFORTS.has(rawEffort) ? { reasoningEffort: rawEffort as ReasoningEffort } : {}),
+      };
+    }
+  }
+  return {
+    kind: 'nomi',
+    modelRef: asTrimmed(cfg.model) || null,
+  };
+}
+
+export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSpec {
+  const triggerKind = bot.triggers[0]?.kind || 'manual';
+  const inputExpr =
+    triggerKind === 'manual' ? '{{ trigger.payload.message }}' : '{{ trigger.payload }}';
+  const targetIdx = findPrimaryRuntimeNodeIndex(bot);
+
+  if (next.kind === 'cli') {
+    const nextNodes =
+      targetIdx >= 0
+        ? bot.playbook.nodes.map((node, i) => {
+            if (i !== targetIdx) return node;
+            const prevCfg = (node.config ?? {}) as Record<string, unknown>;
+            let brief: string;
+            if (node.type === 'llm') {
+              const sys = asTrimmed(prevCfg.system);
+              brief = sys ? `${sys}\n\n${inputExpr}` : inputExpr;
+            } else {
+              brief = asTrimmed(prevCfg.brief) || inputExpr;
+            }
+            const nextCfg: Record<string, unknown> = {
+              driver: next.cli,
+              agentId: next.cli,
+              source: next.source,
+              ...(next.accountId ? { accountId: next.accountId } : {}),
+              ...(next.model ? { model: next.model } : {}),
+              ...(next.reasoningEffort ? { reasoningEffort: next.reasoningEffort } : {}),
+              brief,
+              worktree: typeof prevCfg.worktree === 'boolean' ? prevCfg.worktree : false,
+            };
+            if (node.type === 'agent') {
+              if (prevCfg.cwd !== undefined) nextCfg.cwd = prevCfg.cwd;
+              if (prevCfg.projectId !== undefined) nextCfg.projectId = prevCfg.projectId;
+              if (prevCfg.tools !== undefined) nextCfg.tools = prevCfg.tools;
+            }
+            return {
+              ...node,
+              type: 'agent',
+              config: nextCfg,
+            };
+          })
+        : bot.playbook.nodes;
+    const prevAllowed = bot.capabilities.allowedCustomAgents ?? [];
+    const customOnly = prevAllowed.filter((id) => !isBuiltinCliId(id));
+    const allowedCustomAgents = Array.from(new Set([...customOnly, next.cli]));
+    return {
+      ...bot,
+      playbook: { ...bot.playbook, nodes: nextNodes },
+      capabilities: {
+        ...bot.capabilities,
+        allowedCustomAgents,
+        ...(bot.capabilities.projectOps === false ? { projectOps: true } : {}),
+        ...(bot.capabilities.delegation === false ? { delegation: true } : {}),
+      },
+    };
+  }
+
+  const nextNodes = bot.playbook.nodes.map((node, i) => {
+    const prevCfg = (node.config ?? {}) as Record<string, unknown>;
+    if (i === targetIdx && node.type === 'agent' && isCliAgentNodeConfig(prevCfg)) {
+      const recoveredSystem = stripTriggerInputFromBrief(asTrimmed(prevCfg.brief));
+      const nextCfg: Record<string, unknown> = {
+        prompt: String(
+          t(
+            triggerKind === 'manual'
+              ? 'ui.bots.starter-reply-prompt'
+              : 'ui.bots.starter-event-prompt',
+          ),
+        ),
+        ...(recoveredSystem ? { system: recoveredSystem } : {}),
+        ...(next.modelRef ? { model: next.modelRef } : {}),
+      };
+      return {
+        ...node,
+        type: 'llm',
+        config: nextCfg,
+      };
+    }
+    if (node.type === 'llm' || (node.type === 'agent' && !isCliAgentNodeConfig(prevCfg))) {
+      const nextCfg = { ...prevCfg };
+      if (next.modelRef) nextCfg.model = next.modelRef;
+      else delete nextCfg.model;
+      return { ...node, config: nextCfg };
+    }
+    return node;
+  });
+
+  const nextCaps = { ...bot.capabilities };
+  if (nextCaps.allowedCustomAgents) {
+    const filtered = nextCaps.allowedCustomAgents.filter((id) => !isBuiltinCliId(id));
+    if (filtered.length > 0) nextCaps.allowedCustomAgents = filtered;
+    else delete nextCaps.allowedCustomAgents;
+  }
+
+  return {
+    ...bot,
+    playbook: { ...bot.playbook, nodes: nextNodes },
+    capabilities: nextCaps,
+  };
 }

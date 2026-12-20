@@ -121,3 +121,49 @@ func TestM3ComputerCapabilityAdmissionAndIntersection(t *testing.T) {
 		t.Fatalf("expected computer_click_xy denied for axOnly, got %v", err)
 	}
 }
+
+func TestExecAgentInfersCliDriverAndForwardsRuntimeConfig(t *testing.T) {
+	var got AgentRequest
+	projDir := t.TempDir()
+	node := DAGNode{
+		ID:   "n_reply",
+		Type: NodeAgent,
+		Config: map[string]any{
+			"agentId":         "claude",
+			"source":          "thirdParty",
+			"accountId":       "acc-1",
+			"model":           "anthropic/claude-sonnet-4-6",
+			"reasoningEffort": "high",
+			"brief":           "check release",
+		},
+	}
+	deps := NodeExecutorDeps{
+		Agent: func(_ context.Context, req AgentRequest) (AgentResponse, error) {
+			got = req
+			return AgentResponse{Summary: "ok"}, nil
+		},
+		ResolveProjectRoot: func(string) string { return projDir },
+	}
+	if _, err := execAgent(context.Background(), deps, NodeExecContext{
+		Bot:  BotSpec{ID: "b1", Name: "Bot", Capabilities: CapabilityGrant{ProjectID: "p1"}},
+		Run:  &BotRun{ID: "r-manual", TriggerKind: "manual"},
+		Node: node,
+	}); err != nil {
+		t.Fatalf("manual execAgent failed: %v", err)
+	}
+	if got.Driver != "claude" || got.Source != "thirdParty" || got.AccountID != "acc-1" || got.Model != "anthropic/claude-sonnet-4-6" || got.ReasoningEffort != "high" {
+		t.Fatalf("unexpected AgentRequest: %+v", got)
+	}
+
+	got = AgentRequest{}
+	if _, err := execAgent(context.Background(), deps, NodeExecContext{
+		Bot:  BotSpec{ID: "b1", Name: "Bot", Capabilities: CapabilityGrant{ProjectID: "p1"}},
+		Run:  &BotRun{ID: "r-sched", TriggerKind: "schedule"},
+		Node: node,
+	}); err != nil {
+		t.Fatalf("scheduled execAgent should fall back without explicit driver, got err=%v", err)
+	}
+	if got.Driver != "" {
+		t.Fatalf("scheduled run must not infer delegated driver, got %q", got.Driver)
+	}
+}

@@ -1,6 +1,7 @@
 import { t } from '@nomi-ai/ui';
 import {
   addEdge,
+  MarkerType,
   useReactFlow,
   type Connection,
   type Edge,
@@ -34,7 +35,17 @@ function toFlowNodes(
   onOpenHITL?: () => void,
 ): Node<BotFlowNodeData>[] {
   const cpByNode = new Map(runDetail?.checkpoints.map((c) => [c.nodeId, c]) ?? []);
+  const stepOrderByNode = new Map<string, number>();
+  if (runDetail?.checkpoints?.length) {
+    const ordered = [...runDetail.checkpoints].sort(
+      (a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0),
+    );
+    ordered.forEach((cp, idx) => {
+      if (!stepOrderByNode.has(cp.nodeId)) stepOrderByNode.set(cp.nodeId, idx + 1);
+    });
+  }
   const issueNodes = new Set((issues ?? []).map((i) => i.nodeId).filter(Boolean));
+  const xrayActive = Boolean(runDetail);
   return dag.nodes.map((n) => ({
     id: n.id,
     type: 'botNode',
@@ -46,6 +57,8 @@ function toFlowNodes(
       nodeType: n.type,
       config: n.config,
       checkpoint: cpByNode.get(n.id),
+      stepOrder: stepOrderByNode.get(n.id),
+      xrayActive,
       hasIssue: issueNodes.has(n.id),
       onReplayFromStep,
       onOpenHITL,
@@ -53,15 +66,68 @@ function toFlowNodes(
   }));
 }
 
-function toFlowEdges(dag: PlaybookDAG): Edge[] {
-  return dag.edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    sourceHandle: e.sourceHandle || undefined,
-    target: e.target,
-    targetHandle: e.targetHandle || undefined,
-    label: e.label || e.sourceHandle || undefined,
-  }));
+function toFlowEdges(dag: PlaybookDAG, runDetail?: BotRunDetail | null): Edge[] {
+  const cpByNode = runDetail ? new Map(runDetail.checkpoints.map((c) => [c.nodeId, c])) : null;
+  return dag.edges.map((e) => {
+    const base: Edge = {
+      id: e.id,
+      source: e.source,
+      sourceHandle: e.sourceHandle || undefined,
+      target: e.target,
+      targetHandle: e.targetHandle || undefined,
+      label: e.label || e.sourceHandle || undefined,
+    };
+    if (!cpByNode) {
+      return {
+        ...base,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: 'var(--cd-color-border-strong)',
+        },
+      };
+    }
+    const srcCp = cpByNode.get(e.source);
+    const dstCp = cpByNode.get(e.target);
+    const portMatched =
+      !e.sourceHandle ||
+      !srcCp?.selectedPorts?.length ||
+      srcCp.selectedPorts.includes(e.sourceHandle);
+    const traversed = Boolean(
+      srcCp && srcCp.status === 'completed' && portMatched && dstCp && dstCp.status !== 'skipped',
+    );
+    if (traversed) {
+      const color =
+        dstCp?.status === 'failed'
+          ? 'var(--cd-color-danger)'
+          : dstCp?.status === 'running'
+            ? 'var(--cd-color-info)'
+            : 'var(--cd-color-success)';
+      return {
+        ...base,
+        animated: dstCp?.status === 'running',
+        style: { stroke: color, strokeWidth: 2.25 },
+        markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color },
+      };
+    }
+    return {
+      ...base,
+      animated: false,
+      style: {
+        stroke: 'var(--cd-color-border)',
+        strokeWidth: 1.5,
+        strokeDasharray: '5 4',
+        opacity: 0.55,
+      },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 14,
+        height: 14,
+        color: 'var(--cd-color-border)',
+      },
+    };
+  });
 }
 
 export function useDagFlowHandlers(
@@ -95,7 +161,7 @@ export function useDagFlowHandlers(
       ),
     [dag, selectedNodeId, dragPos, runDetail, validationIssues, onReplayFromStep, onOpenHITL],
   );
-  const flowEdges = useMemo(() => toFlowEdges(dag), [dag]);
+  const flowEdges = useMemo(() => toFlowEdges(dag, runDetail), [dag, runDetail]);
 
   const handleNodesChange: OnNodesChange<Node<BotFlowNodeData>> = useCallback(
     (changes) => {

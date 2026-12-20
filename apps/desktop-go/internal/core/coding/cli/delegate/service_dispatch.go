@@ -22,6 +22,31 @@ type dispatchOverride struct {
 	presetID, cli, source, accountID, model, effort string
 }
 
+// RuntimeOverride carries trusted host-configured CLI execution parameters (e.g., from a Bot's saved spec)
+// without exposing source/accountId fields on the untrusted delegate_to_cli LLM tool schema.
+type RuntimeOverride struct {
+	Cli             string
+	Source          string
+	AccountID       string
+	Model           string
+	ReasoningEffort string
+}
+
+type runtimeOverrideKey struct{}
+
+// WithRuntimeOverride attaches a trusted RuntimeOverride to ctx for delegate_to_cli execution.
+func WithRuntimeOverride(ctx context.Context, ov RuntimeOverride) context.Context {
+	return context.WithValue(ctx, runtimeOverrideKey{}, ov)
+}
+
+func runtimeOverrideFrom(ctx context.Context) (RuntimeOverride, bool) {
+	if ctx == nil {
+		return RuntimeOverride{}, false
+	}
+	ov, ok := ctx.Value(runtimeOverrideKey{}).(RuntimeOverride)
+	return ov, ok
+}
+
 func isUnmodifiedBuiltinPreset(settings *util.Obj, pid string) bool {
 	if pid != "high" && pid != "balanced" && pid != "low" {
 		return false
@@ -229,7 +254,19 @@ func (s *Service) Tools() []tools.Definition {
 }
 
 func (s *Service) execute(sig context.Context, raw any, ec tools.ExecContext) *util.Obj {
-	return s.executeWithOverride(sig, raw, ec, nil)
+	var ov *dispatchOverride
+	if r, ok := runtimeOverrideFrom(sig); ok {
+		if trim(r.Cli) != "" || trim(r.Source) != "" || trim(r.AccountID) != "" || trim(r.Model) != "" || trim(r.ReasoningEffort) != "" {
+			ov = &dispatchOverride{
+				cli:       ResolveDelegateCli(r.Cli),
+				source:    trim(r.Source),
+				accountID: trim(r.AccountID),
+				model:     trim(r.Model),
+				effort:    trim(r.ReasoningEffort),
+			}
+		}
+	}
+	return s.executeWithOverride(sig, raw, ec, ov)
 }
 
 func (s *Service) executeWithOverride(sig context.Context, raw any, ec tools.ExecContext, dispatchOv *dispatchOverride) *util.Obj {

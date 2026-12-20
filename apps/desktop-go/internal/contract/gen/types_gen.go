@@ -4397,6 +4397,7 @@ type BotsGetRunDetailOutputCheckpointsItem struct {
 	Status        string                     `json:"status"`
 	Input         any                        `json:"input,omitempty"`
 	Output        any                        `json:"output,omitempty"`
+	Trace         []map[string]any           `json:"trace,omitempty"`
 	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
 	StartedAt     float64                    `json:"startedAt"`
 	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
@@ -4419,7 +4420,7 @@ func (x *BotsGetRunDetailOutputCheckpointsItem) UnmarshalJSON(data []byte) error
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+			case "runId", "nodeId", "attempt", "status", "input", "output", "trace", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
 				delete(raw, k)
 			}
 		}
@@ -5025,6 +5026,7 @@ type BotsListDlqOutputItemCheckpointsItem struct {
 	Status        string                     `json:"status"`
 	Input         any                        `json:"input,omitempty"`
 	Output        any                        `json:"output,omitempty"`
+	Trace         []map[string]any           `json:"trace,omitempty"`
 	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
 	StartedAt     float64                    `json:"startedAt"`
 	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
@@ -5047,7 +5049,7 @@ func (x *BotsListDlqOutputItemCheckpointsItem) UnmarshalJSON(data []byte) error 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+			case "runId", "nodeId", "attempt", "status", "input", "output", "trace", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
 				delete(raw, k)
 			}
 		}
@@ -72965,6 +72967,73 @@ type EventBotsLoopPrevented struct {
 	Detail map[string]any `json:"detail,omitempty"`
 }
 
+// EventBotsRunStreamKind 枚举：reset | delta | thinking | trace
+type EventBotsRunStreamKind = string
+
+const (
+	EventBotsRunStreamKindReset    EventBotsRunStreamKind = "reset"
+	EventBotsRunStreamKindDelta    EventBotsRunStreamKind = "delta"
+	EventBotsRunStreamKindThinking EventBotsRunStreamKind = "thinking"
+	EventBotsRunStreamKindTrace    EventBotsRunStreamKind = "trace"
+)
+
+type EventBotsRunStream struct {
+	RunId  string                     `json:"runId"`
+	BotId  string                     `json:"botId"`
+	NodeId *string                    `json:"nodeId,omitempty"`
+	Kind   EventBotsRunStreamKind     `json:"kind"`
+	Text   *string                    `json:"text,omitempty"`
+	Active *bool                      `json:"active,omitempty"`
+	Event  map[string]any             `json:"event,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventBotsRunStream) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBotsRunStream
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "runId", "botId", "nodeId", "kind", "text", "active", "event":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBotsRunStream(p)
+	return nil
+}
+
+func (x EventBotsRunStream) MarshalJSON() ([]byte, error) {
+	type plain EventBotsRunStream
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type EventBotsRunUpdated struct {
 	Id          string   `json:"id"`
 	BotId       string   `json:"botId"`
@@ -82547,6 +82616,7 @@ type EventBotsChangedT = EventBotsChanged
 type EventBotsDlqChangedT = EventBotsDlqChanged
 type EventBotsInboxChangedT = EventBotsInboxChanged
 type EventBotsLoopPreventedT = EventBotsLoopPrevented
+type EventBotsRunStreamT = EventBotsRunStream
 type EventBotsRunUpdatedT = EventBotsRunUpdated
 type EventBrowserWindowAssistT = EventBrowserWindowAssist
 type EventBrowserWindowClosedT = EventBrowserWindowClosed

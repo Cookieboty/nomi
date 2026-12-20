@@ -1,8 +1,10 @@
 import { Modal, t, useLocale } from '@nomi-ai/ui';
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { DesktopConfirmDock } from '../DesktopConfirmDock';
 
+import { BotConfirmDockContext } from './BotConfirmDockContext';
 import { BotCreateView } from './BotCreateView';
 import { type BotsRouteTarget, type BotTab } from './botDefaults';
 import styles from './Bots.module.css';
@@ -49,6 +51,10 @@ export const BotsPage: React.FC<{
   const [runDetail, setRunDetail] = useState<BotRunDetail | null>(null);
   const [actionErr, setActionErr] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [chatConfirmHost, setChatConfirmHost] = useState<HTMLDivElement | null>(null);
+  const [fallbackConfirmHost, setFallbackConfirmHost] = useState<HTMLDivElement | null>(null);
+  const confirmDockCtx = useMemo(() => ({ hosted: true, setChatHost: setChatConfirmHost }), []);
+  const confirmTargetHost = chatConfirmHost ?? fallbackConfirmHost;
 
   const internalData = useBotsData(active && !controller, selectedBotId, selectedBoardId);
   const data = controller ?? internalData;
@@ -155,167 +161,170 @@ export const BotsPage: React.FC<{
   };
 
   return (
-    <div className={styles.page} data-testid="bots-page">
-      {active && <DesktopConfirmDock />}
-      <BotsStatusBanners
-        bannerErr={actionErr || data.error || ''}
-        loopAlert={data.loopAlert}
-        showConflict={Boolean(
-          pageMode === 'studio' && draftEntry?.hasRemoteConflict && effectiveBotId,
-        )}
-        onDismissErr={() => {
-          setActionErr('');
-          data.clearError?.();
-        }}
-        onDismissLoopAlert={data.clearLoopAlert}
-        onReloadRemote={() => {
-          if (effectiveBotId) clearDraftForBot(effectiveBotId);
-        }}
-        onKeepLocalDraft={() => {
-          if (effectiveBotId) keepLocalDraftOverRemote(effectiveBotId);
-        }}
-      />
-
-      {pageMode === 'hub' ? (
-        <BotsHubView
-          hubTab={hubTab}
-          onSelectHubTab={setHubTab}
-          data={data}
-          effectiveBoardId={effectiveBoardId}
-          selectedBoardId={selectedBoardId}
-          hasController={Boolean(controller)}
-          busy={busy}
-          onSelectBoardId={setSelectedBoardId}
-          onBack={onBack}
-          onCreateBlankBot={() => openCreateBot()}
-          onOpenTemplates={() => setTplOpen(true)}
-          onOpenBotChat={(id) => openBotInStudio(id, 'chat')}
-          onOpenBotStudio={(id) => openBotInStudio(id, 'dag')}
-          onTestRunBot={(id) =>
-            void runSafe(async () => {
-              const run = await data.triggerManual(id, {});
-              setSelectedBotId(id);
-              setPageMode('studio');
-              if (run?.id) {
-                const detail = await data.getRunDetail(run.id);
-                if (detail) setRunDetail(detail);
-                setBotTab('dag');
-              } else {
-                setBotTab('runs');
-              }
-            })
-          }
-          onToggleBotEnabled={(id, enabled) => {
-            void runSafe(async () => {
-              await data.setBotEnabled(id, enabled);
-            });
-          }}
-        />
-      ) : pageMode === 'create' ? (
-        <BotCreateView
-          onCreateConnector={data.createConnector}
-          focusKey={routeTarget?.nonce}
-          initial={initial}
-          onGenerate={data.generateFromPrompt}
-          onOpenConnectors={() => setConnectorOpen(true)}
-          onCreateWorkflow={async (spec) => {
-            setBusy(true);
-            try {
-              const saved = await data.createBot(spec);
-              if (!saved?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
-              openBotInStudio(saved.id, 'dag');
-            } finally {
-              setBusy(false);
-            }
-          }}
-          existingCount={data.bots.length}
-          connectors={data.connectors}
-          busy={busy}
-          onCancel={() => {
+    <BotConfirmDockContext.Provider value={confirmDockCtx}>
+      <div className={styles.page} data-testid="bots-page">
+        <BotsStatusBanners
+          bannerErr={actionErr || data.error || ''}
+          loopAlert={data.loopAlert}
+          showConflict={Boolean(
+            pageMode === 'studio' && draftEntry?.hasRemoteConflict && effectiveBotId,
+          )}
+          onDismissErr={() => {
             setActionErr('');
-            setPageMode(createOrigin === 'studio' ? 'studio' : 'hub');
-            if (createOrigin === 'chat') onBack?.();
+            data.clearError?.();
           }}
-          onCreate={handleSubmitNewBot}
+          onDismissLoopAlert={data.clearLoopAlert}
+          onReloadRemote={() => {
+            if (effectiveBotId) clearDraftForBot(effectiveBotId);
+          }}
+          onKeepLocalDraft={() => {
+            if (effectiveBotId) keepLocalDraftOverRemote(effectiveBotId);
+          }}
         />
-      ) : (
-        <BotWorkspacePanel
-          key={effectiveBotId}
-          draftBot={draftBot}
-          activeBot={activeBot}
-          effectiveBotId={effectiveBotId}
-          displayedEnabled={displayedEnabled}
-          dirty={Boolean(draftEntry?.dirty)}
-          botTab={botTab}
-          settingsOpen={settingsOpen}
-          busy={busy}
-          data={data}
-          botDlq={botDlq}
-          issues={issues}
-          scopedRunDetail={scopedRunDetail}
-          onBackToHub={() => {
-            setSettingsOpen(false);
-            setPageMode('hub');
-          }}
-          onSelectTab={setBotTab}
-          onSetSettingsOpen={setSettingsOpen}
-          onUpdateDraft={updateDraftBot}
-          onToggleEnabled={handleToggleEnabled}
-          onScheduleValidate={scheduleValidate}
-          onCreateBlankBot={() => openCreateBot()}
-          onOpenTemplates={() => setTplOpen(true)}
-          onDeleteBot={async (id) => {
-            await runSafe(async () => {
-              await data.deleteBot(id);
-              setSelectedBotId('');
-              setPageMode('hub');
-            });
-          }}
-          onClearDraft={clearDraftForBot}
-          onSetIssues={setIssues}
-          onSetRunDetail={setRunDetail}
-          onOpenHITL={() => {
-            setPageMode('hub');
-            setHubTab('inbox');
-          }}
-          onOpenConnectors={() => setConnectorOpen(true)}
-          runSafe={runSafe}
-        />
-      )}
 
-      {connectorOpen && (
-        <Modal
-          open
-          onClose={() => setConnectorOpen(false)}
-          title={t('ui.bots.create-connectors-title')}
-        >
-          <BotsGlobalViews
-            globalView="connectors"
+        {pageMode === 'hub' ? (
+          <BotsHubView
+            hubTab={hubTab}
+            onSelectHubTab={setHubTab}
             data={data}
             effectiveBoardId={effectiveBoardId}
             selectedBoardId={selectedBoardId}
             hasController={Boolean(controller)}
+            busy={busy}
             onSelectBoardId={setSelectedBoardId}
+            onBack={onBack}
+            onCreateBlankBot={() => openCreateBot()}
+            onOpenTemplates={() => setTplOpen(true)}
+            onOpenBotChat={(id) => openBotInStudio(id, 'chat')}
+            onOpenBotStudio={(id) => openBotInStudio(id, 'dag')}
+            onTestRunBot={(id) =>
+              void runSafe(async () => {
+                const run = await data.triggerManual(id, {});
+                setSelectedBotId(id);
+                setPageMode('studio');
+                if (run?.id) {
+                  const detail = await data.getRunDetail(run.id);
+                  if (detail) setRunDetail(detail);
+                  setBotTab('dag');
+                } else {
+                  setBotTab('runs');
+                }
+              })
+            }
+            onToggleBotEnabled={(id, enabled) => {
+              void runSafe(async () => {
+                await data.setBotEnabled(id, enabled);
+              });
+            }}
           />
-        </Modal>
-      )}
-      {tplOpen && (
-        <TemplateGalleryModal
-          onChoose={(scenario) => {
-            setTplOpen(false);
-            openCreateBot(scenario);
-          }}
-          open={tplOpen}
-          templates={data.templates}
-          onClose={() => setTplOpen(false)}
-          onInstantiate={async (tplId) => {
-            const created = await data.instantiateTemplate(tplId);
-            if (!created[0]?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
-            openBotInStudio(created[0].id, 'dag');
-            setSettingsOpen(true);
-          }}
-        />
-      )}
-    </div>
+        ) : pageMode === 'create' ? (
+          <BotCreateView
+            onCreateConnector={data.createConnector}
+            focusKey={routeTarget?.nonce}
+            initial={initial}
+            onGenerate={data.generateFromPrompt}
+            onOpenConnectors={() => setConnectorOpen(true)}
+            onCreateWorkflow={async (spec) => {
+              setBusy(true);
+              try {
+                const saved = await data.createBot(spec);
+                if (!saved?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
+                openBotInStudio(saved.id, 'dag');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            existingCount={data.bots.length}
+            connectors={data.connectors}
+            busy={busy}
+            onCancel={() => {
+              setActionErr('');
+              setPageMode(createOrigin === 'studio' ? 'studio' : 'hub');
+              if (createOrigin === 'chat') onBack?.();
+            }}
+            onCreate={handleSubmitNewBot}
+          />
+        ) : (
+          <BotWorkspacePanel
+            key={effectiveBotId}
+            draftBot={draftBot}
+            activeBot={activeBot}
+            effectiveBotId={effectiveBotId}
+            displayedEnabled={displayedEnabled}
+            dirty={Boolean(draftEntry?.dirty)}
+            botTab={botTab}
+            settingsOpen={settingsOpen}
+            busy={busy}
+            data={data}
+            botDlq={botDlq}
+            issues={issues}
+            scopedRunDetail={scopedRunDetail}
+            onBackToHub={() => {
+              setSettingsOpen(false);
+              setPageMode('hub');
+            }}
+            onSelectTab={setBotTab}
+            onSetSettingsOpen={setSettingsOpen}
+            onUpdateDraft={updateDraftBot}
+            onToggleEnabled={handleToggleEnabled}
+            onScheduleValidate={scheduleValidate}
+            onCreateBlankBot={() => openCreateBot()}
+            onOpenTemplates={() => setTplOpen(true)}
+            onDeleteBot={async (id) => {
+              await runSafe(async () => {
+                await data.deleteBot(id);
+                setSelectedBotId('');
+                setPageMode('hub');
+              });
+            }}
+            onClearDraft={clearDraftForBot}
+            onSetIssues={setIssues}
+            onSetRunDetail={setRunDetail}
+            onOpenHITL={() => {
+              setPageMode('hub');
+              setHubTab('inbox');
+            }}
+            onOpenConnectors={() => setConnectorOpen(true)}
+            runSafe={runSafe}
+          />
+        )}
+
+        {connectorOpen && (
+          <Modal
+            open
+            onClose={() => setConnectorOpen(false)}
+            title={t('ui.bots.create-connectors-title')}
+          >
+            <BotsGlobalViews
+              globalView="connectors"
+              data={data}
+              effectiveBoardId={effectiveBoardId}
+              selectedBoardId={selectedBoardId}
+              hasController={Boolean(controller)}
+              onSelectBoardId={setSelectedBoardId}
+            />
+          </Modal>
+        )}
+        {tplOpen && (
+          <TemplateGalleryModal
+            onChoose={(scenario) => {
+              setTplOpen(false);
+              openCreateBot(scenario);
+            }}
+            open={tplOpen}
+            templates={data.templates}
+            onClose={() => setTplOpen(false)}
+            onInstantiate={async (tplId) => {
+              const created = await data.instantiateTemplate(tplId);
+              if (!created[0]?.id) throw new Error(String(t('ui.bots.sidebar-create-failed')));
+              openBotInStudio(created[0].id, 'dag');
+              setSettingsOpen(true);
+            }}
+          />
+        )}
+        <div ref={setFallbackConfirmHost} className={styles.confirmFallbackDock} />
+        {active && confirmTargetHost && createPortal(<DesktopConfirmDock />, confirmTargetHost)}
+      </div>
+    </BotConfirmDockContext.Provider>
   );
 };

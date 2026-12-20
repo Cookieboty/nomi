@@ -23,7 +23,10 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	}
 	briefTpl, _ := configString(cfg, "brief")
 	cwdTpl, _ := configString(cfg, "cwd")
+	source, _ := configString(cfg, "source")
+	accountID, _ := configString(cfg, "accountId")
 	model, _ := configString(cfg, "model")
+	reasoningEffort, _ := configString(cfg, "reasoningEffort")
 	resolvedCwd := strings.TrimSpace(EvalTemplate(cwdTpl, nctx.Env))
 	renderedBrief := EvalTemplate(briefTpl, nctx.Env)
 
@@ -36,6 +39,11 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	}
 	driver, _ := configString(cfg, "driver")
 	driver = strings.ToLower(strings.TrimSpace(driver))
+	if driver == "" && isManualClean && nctx.Bot.Capabilities.DelegationEnabled() {
+		if cand := strings.ToLower(strings.TrimSpace(agentID)); builtin.IsBuiltinCliID(cand) && !builtin.InteractiveOnly(cand) {
+			driver = cand
+		}
+	}
 	if driver != "" && driver != "builtin" && driver != "nomi" && !builtin.IsBuiltinCliID(driver) {
 		return NodeExecResult{}, fmt.Errorf("%w: unsupported agent driver %q", ErrValidation, driver)
 	}
@@ -71,7 +79,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	if nctx.Run != nil && !nctx.Run.TaintedFromExternal && nctx.Bot.Capabilities.ComputerAllowedForRun(isManualClean, isoReady) {
 		computerPolicy = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
 	}
-	if projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && (isManualClean || computerPolicy != nil) && personalOrComputerToolsOnly(tools) {
+	if (driver == "" || driver == "builtin") && projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && (isManualClean || computerPolicy != nil) && personalOrComputerToolsOnly(tools) {
 		allowedPaths = []string{}
 	} else if projectID != "" {
 		projectBound = true
@@ -119,7 +127,8 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		if currentText == "" && strings.TrimSpace(renderedBrief) != "" {
 			currentText = renderedBrief
 		}
-		scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, history, resolvedCwd, d)
+		allowSingleFallback := driver != "" && driver != "builtin"
+		scope := resolveManualProjectScopeWithOpts(nctx.Bot, cfg, currentText, history, resolvedCwd, d, allowSingleFallback)
 		if len(scope.AllowedPaths) == 0 {
 			return NodeExecResult{}, fmt.Errorf("%w: agent requires non-empty projectId or allowedPaths", ErrActionDenied)
 		}
@@ -152,7 +161,10 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		TriggerKind:           triggerKind,
 		AgentID:               agentID,
 		Driver:                driver,
+		Source:                strings.TrimSpace(source),
+		AccountID:             strings.TrimSpace(accountID),
 		Model:                 model,
+		ReasoningEffort:       strings.TrimSpace(reasoningEffort),
 		Brief:                 renderedBrief,
 		ProjectID:             projectID,
 		Cwd:                   resolvedCwd,
@@ -169,7 +181,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		Tainted:               nctx.Run.TaintedFromExternal,
 	})
 	if err != nil {
-		return NodeExecResult{}, err
+		return NodeExecResult{Trace: resp.Trace}, err
 	}
 	return NodeExecResult{
 		Output: map[string]any{
@@ -177,6 +189,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 			"artifacts": resp.Artifacts,
 			"data":      resp.Data,
 		},
+		Trace: resp.Trace,
 		Usage: resp.Usage,
 	}, nil
 }

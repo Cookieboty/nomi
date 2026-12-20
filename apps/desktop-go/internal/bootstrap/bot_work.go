@@ -28,6 +28,7 @@ type botWorkMeta struct {
 	ProjectBound      bool
 	AllowedProjects   []bots.ProjectSummary
 	AllowedProjectIDs []string
+	ScratchDir        string
 	Broker            *desktop.PermissionBroker
 	ComputerPolicy    *bots.ComputerPolicy
 	CancelRun         func()
@@ -43,6 +44,7 @@ type botWork struct {
 	botID, botName   string
 	projectBound     bool
 	allowedProjects  []bots.ProjectSummary
+	scratchDir       string
 	broker           *desktop.PermissionBroker
 	computerEnabled  bool
 	computerManual   bool
@@ -110,11 +112,15 @@ func (w *botWork) granted(name string) bool {
 		return true
 	}
 	if isPersonal {
-		if !slices.Contains(live.Capabilities.AllowedTools, name) {
+		liveOK := slices.Contains(live.Capabilities.AllowedTools, name) ||
+			(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && live.Capabilities.ProjectOpsEnabled())
+		if !liveOK {
 			return false
 		}
 		if snapshot != nil {
-			if !slices.Contains(snapshot.Capabilities.AllowedTools, name) {
+			snapOK := slices.Contains(snapshot.Capabilities.AllowedTools, name) ||
+				(name == "office_create" && r.TriggerKind == "manual" && !r.TaintedFromExternal && snapshot.Capabilities.ProjectOpsEnabled())
+			if !snapOK {
 				return false
 			}
 			if name == "office_create" && (live.Capabilities.ProjectID != snapshot.Capabilities.ProjectID || !slices.Equal(live.Capabilities.AllowedPaths, snapshot.Capabilities.AllowedPaths)) {
@@ -213,10 +219,24 @@ func (w *botWork) pauseLocked() *bots.PauseForHITL {
 		}
 	}
 	if w.state.Pending == "multi_project_review" {
-		title = i18n.T("ui.bots.work-multi-project-review")
+		var activeNames []string
+		for _, tx := range w.state.ProjectTxs {
+			if tx.Isolated && (tx.Status == "isolated" || tx.Status == "conflict_preserved") &&
+				(tx.ChangedFileCount > 0 || len(tx.ChangedFiles) > 0 || tx.Status == "conflict_preserved") {
+				activeNames = append(activeNames, firstNonEmpty(tx.ProjectName, tx.ProjectID))
+			}
+		}
 		summary = strings.TrimSpace(w.state.ReviewSummary)
-		if summary == "" {
-			summary = i18n.T("ui.bots.work-multi-project-review-summary")
+		if len(activeNames) == 1 {
+			title = i18n.T("ui.bots.work-single-project-review", activeNames[0])
+			if summary == "" {
+				summary = i18n.T("ui.bots.work-single-project-review-summary")
+			}
+		} else {
+			title = i18n.T("ui.bots.work-multi-project-review")
+			if summary == "" {
+				summary = i18n.T("ui.bots.work-multi-project-review-summary")
+			}
 		}
 		impact = w.multiProjectImpactLocked()
 	}
@@ -634,18 +654,18 @@ func (w *botWork) summary() []byte {
 	return data
 }
 
-func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, run, node string, manual bool, metas ...botWorkMeta) (*blm.ChatResponse, error) {
+func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, run, node string, manual bool, metas ...botWorkMeta) (*blm.ChatResponse, []map[string]any, error) {
 	var meta botWorkMeta
 	if len(metas) > 0 {
 		meta = metas[0]
 	}
 	if !manual && meta.ComputerPolicy == nil {
-		return c.Agent(ctx, opts)
+		return a.streamBotAgent(ctx, c, opts, meta.BotID, run, node)
 	}
 	store := a.b8.Bots.Store
 	state, err := store.LoadProgress(run, node)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	call, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -661,6 +681,7 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 		botName:         meta.BotName,
 		projectBound:    meta.ProjectBound,
 		allowedProjects: meta.AllowedProjects,
+		scratchDir:      meta.ScratchDir,
 		broker:          meta.Broker,
 		computerEnabled: meta.ComputerPolicy != nil,
 		computerManual:  manual,
@@ -668,7 +689,7 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 		cancel:          cancel,
 	}
 	if err = w.prepare(bots.StepDecision(ctx)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	summary := w.summary()
 	opts.Messages = append([]blm.ChatMessage{{Role: "system", Content: workGuide}}, opts.Messages...)
@@ -693,6 +714,7 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 			Depth:             0,
 			Tainted:           false,
 			AllowedProjectIDs: meta.AllowedProjectIDs,
+			ScratchDir:        meta.ScratchDir,
 			WorktreeFor:       w.worktreeFor,
 			ActiveWorktrees:   w.activeWorktrees,
 			EnsureWriteScope:  w.ensureWriteScope,
@@ -712,11 +734,11 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 	if state.Reopen && state.VerifyURL != "" {
 		call = igtools.WithBrowserResumeURL(call, state.VerifyURL)
 	}
-	resp, err := c.Agent(igtools.WithIdentityCheckpoint(call, w.identity), opts)
+	resp, trace, err := a.streamBotAgent(igtools.WithIdentityCheckpoint(call, w.identity), c, opts, meta.BotID, run, node)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.failure != nil {
-		return nil, w.failure
+		return resp, trace, w.failure
 	}
 	if w.state.Pending == "" && err == nil && ctx.Err() == nil {
 		w.mpMu.Lock()
@@ -725,18 +747,18 @@ func (a *bootstrapApp) runBotWork(ctx context.Context, c *facade.Chat, opts *fac
 		if hasIsolatedChanges {
 			w.state.Pending = "multi_project_review"
 			if saveErr := w.save(); saveErr != nil {
-				return nil, saveErr
+				return resp, trace, saveErr
 			}
 		}
 	}
 	if w.state.Pending == "" && w.state.VerifyBrowser && err == nil && ctx.Err() == nil {
 		w.state.Pending = "uncertain"
 		if saveErr := w.save(); saveErr != nil {
-			return nil, saveErr
+			return resp, trace, saveErr
 		}
 	}
 	if w.state.Pending != "" && ctx.Err() == nil {
-		return nil, w.pause()
+		return resp, trace, w.pause()
 	}
-	return resp, err
+	return resp, trace, err
 }

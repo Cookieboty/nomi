@@ -8,6 +8,13 @@ import { api, hasTransport } from '../../services/api';
 import { BotFailure } from './BotRecovery';
 import styles from './Bots.module.css';
 import type { BotHITLInboxItem, BotRun } from './DagEditor/types';
+import {
+  computeRunDurationMs,
+  formatDurationMs,
+  formatRunStatus,
+  formatTriggerKind,
+  runStatusTone,
+} from './DagEditor/xrayFormat';
 
 interface BotRunsPanelProps {
   runs: BotRun[];
@@ -19,14 +26,6 @@ interface BotRunsPanelProps {
   busy: boolean;
   onInspectXRay: (runId: string) => void;
   onCancelRun: (runId: string) => void;
-}
-
-function statusTone(status: string): 'success' | 'danger' | 'warning' | 'accent' | 'neutral' {
-  if (status === 'completed') return 'success';
-  if (status === 'failed' || status === 'dead_lettered' || status === 'cancelled') return 'danger';
-  if (status === 'waiting_approval') return 'warning';
-  if (status === 'running' || status === 'queued') return 'accent';
-  return 'neutral';
 }
 
 const BROWSER_PHASE_KEYS: Record<string, string> = {
@@ -142,6 +141,7 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                 <th>{t('ui.bots.col-id')}</th>
                 <th>{t('ui.cli-monitor.status')}</th>
                 <th>{t('ui.bots.node-trigger')}</th>
+                <th>{t('ui.bots.xray-duration')}</th>
                 <th>{t('ui.bots.xray-tokens')}</th>
                 <th>{t('ui.foundation.action')}</th>
               </tr>
@@ -153,10 +153,10 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                     <code>{r.id.slice(0, 8)}</code>
                   </td>
                   <td>
-                    <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                    <Badge tone={runStatusTone(r.status)}>{formatRunStatus(r.status)}</Badge>
                   </td>
                   <td>
-                    {r.triggerKind}
+                    {formatTriggerKind(r.triggerKind)}
                     {(() => {
                       const assist = browserAssist.find((event) => event.runId === r.id);
                       return assist?.phase ? (
@@ -197,7 +197,10 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                       return null;
                     })()}
                   </td>
-                  <td>{r.usage?.totalTokens ?? 0}</td>
+                  <td>{formatDurationMs(computeRunDurationMs(r))}</td>
+                  <td>
+                    {(r.usage?.totalTokens ?? 0) > 0 ? r.usage.totalTokens.toLocaleString() : '—'}
+                  </td>
                   <td>
                     <div className={styles.row}>
                       <Button

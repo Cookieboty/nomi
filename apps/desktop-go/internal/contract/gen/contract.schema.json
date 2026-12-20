@@ -9368,6 +9368,16 @@
         },
         "input": {},
         "output": {},
+        "trace": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {}
+         }
+        },
         "selectedPorts": {
          "type": "array",
          "items": {
@@ -10938,6 +10948,16 @@
          },
          "input": {},
          "output": {},
+         "trace": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
          "selectedPorts": {
           "type": "array",
           "items": {
@@ -84691,6 +84711,49 @@
     "kind"
    ],
    "additionalProperties": false
+  },
+  "bots.runStream": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "runId": {
+     "type": "string"
+    },
+    "botId": {
+     "type": "string"
+    },
+    "nodeId": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "reset",
+      "delta",
+      "thinking",
+      "trace"
+     ]
+    },
+    "text": {
+     "type": "string"
+    },
+    "active": {
+     "type": "boolean"
+    },
+    "event": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "runId",
+    "botId",
+    "kind"
+   ],
+   "additionalProperties": {}
   },
   "bots.runUpdated": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -74,9 +74,15 @@ vi.mock('../src/contexts/AiChatContext', () => {
   return { useAiChat: () => api };
 });
 
+import { useBotsHost } from '../src/components/Bots';
 import { BotAvatarPicker } from '../src/components/Bots/BotAvatarPicker';
 import { BotChatPanel } from '../src/components/Bots/BotChatPanel';
-import { extractRunPreviewText, readBotPreview } from '../src/components/Bots/botDefaults';
+import {
+  applyBotRuntime,
+  extractRunPreviewText,
+  readBotPreview,
+  readBotRuntime,
+} from '../src/components/Bots/botDefaults';
 import { recoveryFor } from '../src/components/Bots/BotRecovery';
 import { BotRunsPanel } from '../src/components/Bots/BotRunsPanel';
 import { BotsPage } from '../src/components/Bots/BotsPage';
@@ -1608,6 +1614,34 @@ describe('BotsPage Console & Panels', () => {
     );
   });
 
+  it('disables project access and enables office_create for General Assistant preset while keeping Dev preset open', async () => {
+    const ctrl = createMockController();
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getByTestId('bot-create-example-assistant'));
+    fireEvent.click(screen.getByTestId('bot-create-submit'));
+    await waitFor(() =>
+      expect(ctrl.createBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          capabilities: expect.objectContaining({
+            projectOps: false,
+            delegation: false,
+            allowedTools: expect.arrayContaining(['office_create']),
+          }),
+        }),
+      ),
+    );
+
+    vi.mocked(ctrl.createBot).mockClear();
+    render(<BotsPage active controller={ctrl} initialMode="create" />);
+    fireEvent.click(screen.getAllByTestId('bot-create-example-dev')[0]);
+    fireEvent.click(screen.getAllByTestId('bot-create-submit')[0]);
+    await waitFor(() => {
+      const spec = vi.mocked(ctrl.createBot).mock.calls[0]?.[0];
+      expect(spec?.capabilities.projectOps).toBeUndefined();
+      expect(spec?.capabilities.delegation).toBeUndefined();
+    });
+  });
+
   it('lets users edit a starter and retains the message after a rejected send', async () => {
     const ctrl = createMockController();
     ctrl.runs = [];
@@ -2474,5 +2508,538 @@ describe('BotsPage Console & Panels', () => {
       if (prevOn) mockApi.on.mockImplementation(prevOn);
       else mockApi.on.mockImplementation(() => () => {});
     }
+  });
+
+  it('renders live bots.runStream tool trace and settled checkpoint trace + Markdown in BotChatPanel', async () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
+      listeners.set(name, fn);
+      return () => listeners.delete(name);
+    });
+    try {
+      const bot = {
+        id: 'bot-stream-1',
+        name: 'Stream Bot',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'n_reply', type: 'llm' as const, label: 'Reply', position: { x: 0, y: 0 } },
+          ],
+          edges: [],
+        },
+        capabilities: {},
+        budget: {},
+      };
+      const runningRun = {
+        id: 'run-stream-1',
+        botId: 'bot-stream-1',
+        status: 'running',
+        triggerKind: 'manual',
+        triggerPayload: { message: 'Check release readiness' },
+        hopCount: 0,
+        taintedFromExternal: false,
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+        startedAt: 1000,
+      };
+      const completedRun = { ...runningRun, status: 'completed', finishedAt: 2000 };
+      const onGetDetail = vi.fn(async () => ({
+        run: completedRun,
+        checkpoints: [
+          {
+            runId: 'run-stream-1',
+            nodeId: 'n_reply',
+            attempt: 1,
+            status: 'completed',
+            output: 'Release is **ready**.',
+            trace: [
+              {
+                type: 'tool',
+                id: 'tc-1',
+                name: 'workspace_run',
+                status: 'start',
+                input: '{"command":"pnpm test"}',
+                at: 1100,
+                textAt: 0,
+              },
+              {
+                type: 'tool',
+                id: 'tc-1',
+                name: 'workspace_run',
+                status: 'done',
+                input: '{"command":"pnpm test"}',
+                output: 'PASS',
+                at: 1500,
+                textAt: 0,
+              },
+            ],
+            startedAt: 1000,
+            finishedAt: 2000,
+            durationMs: 1000,
+            tokensUsed: 42,
+          },
+        ],
+      }));
+      const baseProps = {
+        bot,
+        inbox: [],
+        busy: false,
+        onSendMessage: vi.fn(async () => null),
+        onGetRunDetail: onGetDetail,
+        onCancelRun: vi.fn(async () => {}),
+        onResolveInbox: vi.fn(async () => {}),
+        onInspectXRay: vi.fn(),
+        onSwitchToDag: vi.fn(),
+      };
+      const { rerender, container } = render(<BotChatPanel {...baseProps} runs={[runningRun]} />);
+
+      act(() => {
+        const emit = listeners.get('bots.runStream');
+        emit?.({
+          runId: 'run-stream-1',
+          botId: 'bot-stream-1',
+          nodeId: 'n_reply',
+          kind: 'trace',
+          event: {
+            type: 'tool',
+            id: 'tc-live-1',
+            name: 'workspace_run',
+            status: 'start',
+            input: '{"command":"pnpm format:check"}',
+            at: 1100,
+            textAt: 0,
+          },
+        });
+        emit?.({
+          runId: 'run-stream-1',
+          botId: 'bot-stream-1',
+          nodeId: 'n_reply',
+          kind: 'delta',
+          text: 'Checking **format**',
+        });
+      });
+
+      const stepsBar = container.querySelector('[data-testid="minimal-steps"]');
+      expect(stepsBar).toBeTruthy();
+      const cancelBtn = screen.getByTestId('bot-cancel-run');
+      expect(stepsBar?.contains(cancelBtn)).toBe(true);
+      expect(cancelBtn.textContent).toBe('');
+      expect(cancelBtn.getAttribute('aria-label')).toBeTruthy();
+      fireEvent.click(cancelBtn);
+      expect(baseProps.onCancelRun).toHaveBeenCalledWith('run-stream-1');
+      expect(stepsBar?.getAttribute('data-open')).toBe('false');
+
+      // Finish the live tool call so minimal mode shows the streamed reply segment below steps.
+      act(() => {
+        listeners.get('bots.runStream')?.({
+          runId: 'run-stream-1',
+          botId: 'bot-stream-1',
+          nodeId: 'n_reply',
+          kind: 'trace',
+          event: {
+            type: 'tool',
+            id: 'tc-live-1',
+            name: 'workspace_run',
+            status: 'done',
+            input: '{"command":"pnpm format:check"}',
+            output: 'OK',
+            at: 1200,
+            textAt: 0,
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(container.querySelector('[data-testid="conv-segment"] strong')?.textContent).toBe(
+          'format',
+        );
+      });
+
+      rerender(<BotChatPanel {...baseProps} runs={[completedRun]} />);
+      await waitFor(() => {
+        expect(container.querySelector('[data-testid="conv-segment"] strong')?.textContent).toBe(
+          'ready',
+        );
+      });
+      expect(container.querySelector('[data-testid="minimal-steps"]')).toBeTruthy();
+      expect(screen.queryByTestId('bot-cancel-run')).toBeNull();
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
+    }
+  });
+
+  it('docks DesktopConfirmDock inside BotChatPanel above composer when on chat tab', async () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
+      listeners.set(name, fn);
+      return () => listeners.delete(name);
+    });
+    try {
+      const ctrl = createMockController();
+      render(
+        <BotsPage
+          active
+          controller={ctrl}
+          routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+        />,
+      );
+
+      act(() => {
+        listeners.get('desktop.confirmRequest')?.({
+          id: 'cfm-bot-1',
+          kind: 'tool',
+          tool: 'workspace_run',
+          danger: 'write',
+          summary: 'Run git push?',
+          argsJson: '{"command":"git push"}',
+          dialog: false,
+          rememberable: false,
+          reason: 'policy',
+          expiresAt: Date.now() + 60_000,
+        });
+      });
+
+      const chatPanel = await screen.findByTestId('bot-chat-panel');
+      const card = await screen.findByTestId('desktop-confirm-card');
+      const input = screen.getByTestId('bot-chat-input');
+      expect(chatPanel.contains(card)).toBe(true);
+      expect(Boolean(card.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+        true,
+      );
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
+    }
+  });
+
+  it('shows running animation and spinner on SidebarBots when bot.running is true', () => {
+    const { rerender } = render(
+      <SidebarBots
+        items={[
+          { id: 'b-run', name: 'Release Bot', enabled: true, pendingCount: 0, running: true },
+        ]}
+        activeId="b-run"
+        onCreate={vi.fn()}
+      />,
+    );
+    const row = screen.getByTestId('sidebar-bot-item-b-run');
+    expect(row.getAttribute('data-running')).toBe('true');
+    expect(screen.getByTestId('sidebar-bot-running-b-run').getAttribute('role')).toBe('status');
+
+    rerender(
+      <SidebarBots
+        items={[
+          { id: 'b-run', name: 'Release Bot', enabled: true, pendingCount: 0, running: false },
+        ]}
+        activeId="b-run"
+        onCreate={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('sidebar-bot-item-b-run').getAttribute('data-running')).toBeNull();
+    expect(screen.queryByTestId('sidebar-bot-running-b-run')).toBeNull();
+  });
+
+  it('updates useBotsHost sidebarBots running flag live on bots.runUpdated', async () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    const prevList = mockApi.bots.list.getMockImplementation();
+    const prevRuns = mockApi.bots.listRuns.getMockImplementation();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
+      listeners.set(name, fn);
+      return () => listeners.delete(name);
+    });
+    mockApi.bots.list.mockResolvedValue([
+      {
+        id: 'b-live',
+        name: 'Live Bot',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+        playbook: { schemaVersion: 1, nodes: [], edges: [] },
+        capabilities: {},
+        budget: {},
+      },
+    ]);
+    mockApi.bots.listRuns.mockResolvedValue([]);
+    try {
+      const HostProbe: React.FC = () => {
+        const host = useBotsHost(false);
+        return <SidebarBots items={host.sidebarBots} onCreate={vi.fn()} />;
+      };
+      render(<HostProbe />);
+      await screen.findByTestId('sidebar-bot-item-b-live');
+      expect(screen.queryByTestId('sidebar-bot-running-b-live')).toBeNull();
+
+      act(() => {
+        listeners.get('bots.runUpdated')?.({
+          id: 'r-live-1',
+          botId: 'b-live',
+          status: 'running',
+        });
+      });
+      expect(screen.getByTestId('sidebar-bot-running-b-live')).toBeTruthy();
+
+      act(() => {
+        listeners.get('bots.runUpdated')?.({
+          id: 'r-live-1',
+          botId: 'b-live',
+          status: 'completed',
+        });
+      });
+      expect(screen.queryByTestId('sidebar-bot-running-b-live')).toBeNull();
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
+      if (prevList) mockApi.bots.list.mockImplementation(prevList);
+      else mockApi.bots.list.mockResolvedValue([]);
+      if (prevRuns) mockApi.bots.listRuns.mockImplementation(prevRuns);
+      else mockApi.bots.listRuns.mockResolvedValue([]);
+    }
+  });
+
+  it('expands and collapses Bot details drawer with persisted state', () => {
+    window.localStorage.removeItem('nomi.bots.drawer.expanded.v1');
+    const ctrl = createMockController();
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    const drawer = screen.getByTestId('bot-details-drawer');
+    expect(drawer.getAttribute('data-expanded')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('bot-details-expand-toggle'));
+    expect(drawer.getAttribute('data-expanded')).toBe('true');
+    expect(window.localStorage.getItem('nomi.bots.drawer.expanded.v1')).toBe('1');
+
+    fireEvent.click(screen.getByTestId('bot-details-expand-toggle'));
+    expect(drawer.getAttribute('data-expanded')).toBeNull();
+    expect(window.localStorage.getItem('nomi.bots.drawer.expanded.v1')).toBe('0');
+  });
+
+  it('reads, applies, and persists CLI runtime base and model in Bot details drawer', async () => {
+    const baseBot = {
+      id: 'bot-rt',
+      name: 'Runtime Bot',
+      enabled: true,
+      triggers: [{ id: 't1', kind: 'manual', enabled: true }],
+      schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: 'n_trigger',
+            type: 'trigger',
+            label: 'Trigger',
+            position: { x: 80, y: 140 },
+            config: { kind: 'manual' },
+          },
+          {
+            id: 'n_reply',
+            type: 'llm',
+            label: 'Reply',
+            position: { x: 380, y: 140 },
+            config: {
+              system: 'Be concise.',
+              prompt: 'Reply',
+              model: 'openai/gpt-5',
+            },
+          },
+        ],
+        edges: [{ id: 'e1', from: 'n_trigger', to: 'n_reply' }],
+      },
+      capabilities: { delegation: false },
+      budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+    };
+
+    expect(readBotRuntime(baseBot)).toEqual({ kind: 'nomi', modelRef: 'openai/gpt-5' });
+
+    const cliBot = applyBotRuntime(baseBot, {
+      kind: 'cli',
+      cli: 'claude',
+      source: 'thirdParty',
+      model: 'anthropic/claude-sonnet-4-6',
+      reasoningEffort: 'high',
+    });
+    expect(cliBot.playbook.nodes[1].type).toBe('agent');
+    expect(cliBot.playbook.nodes[1].config).toMatchObject({
+      driver: 'claude',
+      agentId: 'claude',
+      source: 'thirdParty',
+      model: 'anthropic/claude-sonnet-4-6',
+      reasoningEffort: 'high',
+      brief: 'Be concise.\n\n{{ trigger.payload.message }}',
+      worktree: false,
+    });
+    expect(cliBot.capabilities.allowedCustomAgents).toEqual(['claude']);
+    expect(cliBot.capabilities.delegation).toBe(true);
+    expect(readBotRuntime(cliBot)).toEqual({
+      kind: 'cli',
+      cli: 'claude',
+      source: 'thirdParty',
+      model: 'anthropic/claude-sonnet-4-6',
+      reasoningEffort: 'high',
+    });
+
+    const backToNomi = applyBotRuntime(cliBot, { kind: 'nomi', modelRef: 'openai/gpt-5-mini' });
+    expect(backToNomi.playbook.nodes[1].type).toBe('llm');
+    expect(backToNomi.playbook.nodes[1].config).toMatchObject({
+      system: 'Be concise.',
+      model: 'openai/gpt-5-mini',
+    });
+    expect(backToNomi.capabilities.allowedCustomAgents).toBeUndefined();
+
+    const ctrl = { ...createMockController(), bots: [baseBot] };
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-rt', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    fireEvent.click(screen.getByTestId('bot-details-runtime-picker'));
+    const cliList = within(screen.getByTestId('runner-picker-clis'));
+    fireEvent.click(cliList.getByTestId('runner-picker-cli-cursor'));
+    fireEvent.click(screen.getByTestId('runner-picker-confirm'));
+    fireEvent.click(screen.getByTestId('bot-details-save'));
+
+    await waitFor(() => {
+      expect(ctrl.updateBot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'bot-rt',
+          playbook: expect.objectContaining({
+            nodes: expect.arrayContaining([
+              expect.objectContaining({
+                id: 'n_reply',
+                type: 'agent',
+                config: expect.objectContaining({
+                  driver: 'cursor',
+                  agentId: 'cursor',
+                }),
+              }),
+            ]),
+          }),
+          capabilities: expect.objectContaining({
+            allowedCustomAgents: ['cursor'],
+            delegation: true,
+          }),
+        }),
+      );
+    });
+  });
+
+  it('hides stale Bot 1 snapshot name, formats duration cleanly, and estimates zero historical tokens', async () => {
+    const renamedBot = {
+      id: 'bot-pub',
+      name: '发布助手',
+      enabled: true,
+      triggers: [{ id: 't1', kind: 'manual', enabled: true }],
+      schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          {
+            id: 'n_trigger',
+            type: 'trigger',
+            label: 'Trigger',
+            position: { x: 80, y: 140 },
+            config: { kind: 'manual' },
+          },
+          {
+            id: 'n_reply',
+            type: 'llm',
+            label: 'Reply',
+            position: { x: 380, y: 140 },
+            config: { prompt: 'Reply' },
+          },
+        ],
+        edges: [{ id: 'e1', from: 'n_trigger', to: 'n_reply' }],
+      },
+      capabilities: {},
+      budget: { maxStepsPerRun: 30, maxLoopIterations: 5, maxHops: 5 },
+    };
+    const run = {
+      id: 'run-meta-1',
+      botId: 'bot-pub',
+      workflowName: 'Bot 1',
+      status: 'completed',
+      triggerKind: 'manual',
+      triggerPayload: { message: '帮我审查发布能力' },
+      hopCount: 0,
+      taintedFromExternal: false,
+      usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+      startedAt: 1000,
+      finishedAt: 121016,
+    };
+    const ctrl = {
+      ...createMockController(),
+      bots: [renamedBot],
+      runs: [run],
+      getRunDetail: vi.fn(async () => ({
+        run,
+        checkpoints: [
+          {
+            runId: 'run-meta-1',
+            nodeId: 'n_trigger',
+            attempt: 1,
+            status: 'completed',
+            startedAt: 1000,
+            durationMs: 1,
+            tokensUsed: 0,
+            input: { message: '帮我审查发布能力' },
+            output: { message: '帮我审查发布能力' },
+          },
+          {
+            runId: 'run-meta-1',
+            nodeId: 'n_reply',
+            attempt: 1,
+            status: 'completed',
+            startedAt: 1001,
+            durationMs: 120015,
+            tokensUsed: 0,
+            output: '工作区干净，HEAD 与记录一致。',
+          },
+        ],
+      })),
+    };
+
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-pub', tab: 'chat', nonce: 1 }}
+      />,
+    );
+
+    const turn = await screen.findByTestId('bot-chat-turn-run-meta-1');
+    await waitFor(() => {
+      expect(turn.textContent).toContain('2m 0s');
+    });
+    expect(turn.textContent).not.toContain('Bot 1');
+    expect(turn.textContent).not.toContain('2 步');
+    expect(turn.textContent).not.toMatch(/\b0 tokens\b/);
+    expect(turn.textContent).toMatch(/~[1-9]\d*\s+tokens/);
   });
 });

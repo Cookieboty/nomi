@@ -28,6 +28,7 @@ type CallProvenance struct {
 	Depth             int
 	Tainted           bool
 	AllowedProjectIDs []string
+	ScratchDir        string
 
 	// Dynamic hooks injected by the Bot runner runtime; never populated from model arguments.
 	WorktreeFor      func(projectID string) string
@@ -93,6 +94,7 @@ func deriveFrom(ctx context.Context, prev CallProvenance, reqProjects []string, 
 	next.Tainted = prev.Tainted || tainted
 	next.AllowedProjectIDs = narrowProjectIDs(prev.AllowedProjectIDs, reqProjects)
 	if clearHooks {
+		next.ScratchDir = ""
 		next.PauseParent = nil
 		next.AcquireLease = nil
 		next.ReleaseLease = nil

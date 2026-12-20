@@ -1053,6 +1053,15 @@ export const knowledgeEvents = {
     finishedAt: z.number().nullable().optional(),
     error: z.string().optional(),
   }),
+  'bots.runStream': z.looseObject({
+    runId: z.string(),
+    botId: z.string(),
+    nodeId: z.string().optional(),
+    kind: z.enum(['reset', 'delta', 'thinking', 'trace']),
+    text: z.string().optional(),
+    active: z.boolean().optional(),
+    event: z.record(z.string(), z.unknown()).optional(),
+  }),
   'bots.inboxChanged': z.looseObject({
     id: z.string(),
     botId: z.string().optional(),
@@ -1087,6 +1096,7 @@ export const knowledgeEvents = {
 export const knowledgeEventSurfaces = {
   'bots.changed': ['chat'],
   'bots.runUpdated': ['chat'],
+  'bots.runStream': ['chat'],
   'bots.inboxChanged': ['chat'],
   'bots.dlqChanged': ['chat'],
   'bots.loopPrevented': ['chat'],

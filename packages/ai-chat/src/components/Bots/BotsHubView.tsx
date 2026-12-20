@@ -75,6 +75,16 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
     return map;
   }, [data.dlq]);
 
+  const runningByBot = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of data.runs) {
+      if (r.status === 'running' || r.status === 'queued') {
+        map.set(r.botId, (map.get(r.botId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [data.runs]);
+
   const counts = useMemo(() => {
     let enabled = 0;
     let disabled = 0;
@@ -252,7 +262,15 @@ export const BotsHubView: React.FC<BotsHubViewProps> = ({
                             seed={bid}
                             icon={bot.icon}
                             size="md"
-                            badge={pending > 0 ? 'pending' : !bot.enabled ? 'disabled' : 'none'}
+                            badge={
+                              !bot.enabled
+                                ? 'disabled'
+                                : (runningByBot.get(bid) ?? 0) > 0
+                                  ? 'running'
+                                  : pending > 0
+                                    ? 'pending'
+                                    : 'none'
+                            }
                           />
                           <div className={styles.botCardTitleCol}>
                             <span className={styles.botCardTitle}>{bot.name}</span>

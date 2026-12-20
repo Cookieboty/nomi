@@ -3,14 +3,49 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"math"
+	"strings"
+	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
+
+func extractOrEstimateDriverUsage(data *u.Obj, brief, summary string) bots.RunUsage {
+	var inTok, outTok, totTok int64
+	if data != nil {
+		if uObj, ok := data.Get("usage").(*u.Obj); ok && uObj != nil {
+			if f, ok := uObj.Get("inputTokens").(float64); ok && f > 0 {
+				inTok = int64(math.Round(f))
+			}
+			if f, ok := uObj.Get("outputTokens").(float64); ok && f > 0 {
+				outTok = int64(math.Round(f))
+			}
+			if f, ok := uObj.Get("totalTokens").(float64); ok && f > 0 {
+				totTok = int64(math.Round(f))
+			}
+		}
+	}
+	if totTok == 0 {
+		totTok = inTok + outTok
+	}
+	if totTok == 0 && (strings.TrimSpace(brief) != "" || strings.TrimSpace(summary) != "") {
+		inTok = int64(math.Round(facade.EstimateTokens(brief)))
+		outTok = int64(math.Round(facade.EstimateTokens(summary)))
+		totTok = inTok + outTok
+	}
+	return bots.RunUsage{
+		InputTokens:  inTok,
+		OutputTokens: outTok,
+		TotalTokens:  totTok,
+	}
+}
 
 func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.AgentRequest, broker *desktop.PermissionBroker) (bots.AgentResponse, error) {
 	if a.toolRegistry == nil {
@@ -105,6 +140,18 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 	)
 	if toolName == "delegate_to_cli" {
 		in.Set("cli", req.Driver)
+		if req.ReasoningEffort != "" {
+			in.Set("reasoning_effort", req.ReasoningEffort)
+		}
+		if req.Source != "" || req.AccountID != "" || req.Model != "" || req.ReasoningEffort != "" {
+			call = delegate.WithRuntimeOverride(call, delegate.RuntimeOverride{
+				Cli:             req.Driver,
+				Source:          req.Source,
+				AccountID:       req.AccountID,
+				Model:           req.Model,
+				ReasoningEffort: req.ReasoningEffort,
+			})
+		}
 	}
 	if req.ProjectID != "" {
 		in.Set("projectId", req.ProjectID)
@@ -115,20 +162,47 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 	if req.Model != "" {
 		in.Set("model", req.Model)
 	}
+	col := newBotStreamCollector(a, req.BotID, req.RunID, req.NodeID)
+	col.emitReset()
+	callID := "bot_drv_" + req.NodeID
+	startEvt := map[string]any{
+		"type":   "tool",
+		"id":     callID,
+		"name":   toolName,
+		"status": "start",
+		"input":  clipUTF16(u.Stringify(in), botTraceFieldCap),
+		"at":     time.Now().UnixMilli(),
+		"textAt": 0,
+	}
+	col.appendTrace(startEvt)
 	out, err := def.Execute(call, in, tools.ExecContext{
 		ConversationID: botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
 		ProjectID:      req.ProjectID,
 		Cwd:            req.Cwd,
 		UserText:       req.Brief,
 	})
+	endEvt := map[string]any{
+		"type":   "tool",
+		"id":     callID,
+		"name":   toolName,
+		"status": "done",
+		"input":  startEvt["input"],
+		"at":     time.Now().UnixMilli(),
+		"textAt": 0,
+	}
+	if err != nil {
+		endEvt["status"] = "error"
+		endEvt["error"] = clipUTF16(err.Error(), botTraceFieldCap)
+		col.appendTrace(endEvt)
+	}
 	w.stateMu.Lock()
 	failErr := w.failure
 	w.stateMu.Unlock()
 	if failErr != nil {
-		return bots.AgentResponse{}, failErr
+		return bots.AgentResponse{Trace: col.trace}, failErr
 	}
 	if err != nil {
-		return bots.AgentResponse{}, err
+		return bots.AgentResponse{Trace: col.trace}, err
 	}
 	if o, ok := out.(*u.Obj); ok {
 		if o.Get("ok") == false {
@@ -137,7 +211,10 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 			if errObj != nil {
 				msg = u.Str(errObj.Get("message"))
 			}
-			return bots.AgentResponse{}, fmt.Errorf("driver %s failed: %s", req.Driver, msg)
+			endEvt["status"] = "error"
+			endEvt["error"] = clipUTF16(msg, botTraceFieldCap)
+			col.appendTrace(endEvt)
+			return bots.AgentResponse{Trace: col.trace}, fmt.Errorf("driver %s failed: %s", req.Driver, msg)
 		}
 		data, _ := o.Get("data").(*u.Obj)
 		if data == nil {
@@ -147,6 +224,8 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		if summary == "" {
 			summary = u.Stringify(data)
 		}
+		endEvt["output"] = clipUTF16(summary, botTraceFieldCap)
+		col.appendTrace(endEvt)
 		var arts []string
 		if rawFiles, ok := data.Get("changedFiles").([]any); ok {
 			for _, f := range rawFiles {
@@ -155,6 +234,7 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 				}
 			}
 		}
+		driverUsage := extractOrEstimateDriverUsage(data, req.Brief, summary)
 		if ctx.Err() == nil {
 			w.mpMu.Lock()
 			hasIsolated := w.refreshIsolatedChangesLocked()
@@ -169,12 +249,15 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 				pauseErr := w.pauseLocked()
 				w.stateMu.Unlock()
 				if saveErr != nil {
-					return bots.AgentResponse{}, saveErr
+					return bots.AgentResponse{Trace: col.trace, Usage: driverUsage}, saveErr
 				}
-				return bots.AgentResponse{}, pauseErr
+				return bots.AgentResponse{Trace: col.trace, Usage: driverUsage}, pauseErr
 			}
 		}
-		return bots.AgentResponse{Summary: summary, Artifacts: arts, Data: data}, nil
+		return bots.AgentResponse{Summary: summary, Artifacts: arts, Data: data, Trace: col.trace, Usage: driverUsage}, nil
 	}
-	return bots.AgentResponse{Summary: fmt.Sprint(out), Data: out}, nil
+	summary := fmt.Sprint(out)
+	endEvt["output"] = clipUTF16(summary, botTraceFieldCap)
+	col.appendTrace(endEvt)
+	return bots.AgentResponse{Summary: summary, Data: out, Trace: col.trace, Usage: extractOrEstimateDriverUsage(nil, req.Brief, summary)}, nil
 }

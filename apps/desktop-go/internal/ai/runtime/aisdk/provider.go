@@ -877,6 +877,7 @@ func (p *Provider) runStream(ctx context.Context, r *llm.ChatRequest, ts []Tool,
 		}
 		var finish *string
 		var resMsgs []*u.Obj
+		var roundSteps *llm.ChatUsage
 		stepLimit, denied := false, false
 		StreamText(c, &rp, func(part Part) {
 			switch part.Type {
@@ -891,6 +892,7 @@ func (p *Provider) runStream(ctx context.Context, r *llm.ChatRequest, ts []Tool,
 					redacted = n
 				}
 				lastStep = usageOf(part.Usage)
+				roundSteps = addChatUsage(roundSteps, lastStep)
 				if lastStep != nil {
 					guard.observe(lastStep.PromptTokens)
 				}
@@ -954,6 +956,17 @@ func (p *Provider) runStream(ctx context.Context, r *llm.ChatRequest, ts []Tool,
 			}
 		})
 		if finish == nil {
+			if partial := addChatUsage(total, roundSteps); partial != nil {
+				model := p.resolveModel(r)
+				if served != nil {
+					model = *served
+				}
+				chunk := llm.ChatChunk{Type: "usage", Usage: withRedacted(partial, redacted), Model: &model}
+				if raw := returnedModel(r.ReqID, model, served, bodyModel); raw != "" {
+					chunk.ResponseModel = &raw
+				}
+				emit(chunk)
+			}
 			break
 		}
 		// 最后一步才收到的插入消息（没有下一步可并进去）：带上它再跑一轮，仍算这一轮；

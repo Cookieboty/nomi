@@ -602,3 +602,224 @@ func TestBotVisibleNomiDelegationAndFollowUp(t *testing.T) {
 		t.Fatalf("expected delegation_depth error for child context, got %s", u.Stringify(bo))
 	}
 }
+
+type desktopScratchProvider struct {
+	defs     []tools.Definition
+	homeDir  string
+	userData string
+}
+
+func (p *desktopScratchProvider) Get(string) blm.LLMProvider                      { return p }
+func (p *desktopScratchProvider) List() []blm.LLMProvider                         { return []blm.LLMProvider{p} }
+func (p *desktopScratchProvider) Resolve(string) (blm.LLMProvider, *string, bool) { return p, nil, true }
+func (p *desktopScratchProvider) ProviderID() string                              { return "desktop-scratch-test" }
+func (p *desktopScratchProvider) Abort(string)                                    {}
+func (p *desktopScratchProvider) Stream(context.Context, *blm.ChatRequest, func(blm.ChatChunk)) error {
+	return fmt.Errorf("unexpected stream")
+}
+func (p *desktopScratchProvider) WithTools(defs []tools.Definition) blm.ToolRunner {
+	p.defs = defs
+	return p
+}
+func (p *desktopScratchProvider) find(name string) tools.Definition {
+	for _, d := range p.defs {
+		if d.Name == name {
+			return d
+		}
+	}
+	return tools.Definition{}
+}
+func (p *desktopScratchProvider) Chat(ctx context.Context, _ *blm.ChatRequest) (*blm.ChatResponse, error) {
+	officeDef := p.find("office_create")
+	if officeDef.Execute == nil {
+		return nil, fmt.Errorf("expected office_create available for unbound manual bot")
+	}
+	resAny, err := officeDef.Execute(ctx, u.NewObj(
+		"filename", "sample.docx",
+		"text", "桌面示例文档",
+		"destination", "desktop",
+	), tools.ExecContext{})
+	if err != nil {
+		return nil, err
+	}
+	if ro := resAny.(*u.Obj); ro.Get("ok") != true {
+		return nil, fmt.Errorf("office_create desktop failed: %s", u.Stringify(ro))
+	}
+	writeDef := p.find("fs_write_text")
+	if writeDef.Execute == nil {
+		return nil, fmt.Errorf("missing fs_write_text")
+	}
+	wAny, err := writeDef.Execute(ctx, u.NewObj(
+		"path", "helper.py",
+		"text", "print('ok')\n",
+		"mode", "create",
+	), tools.ExecContext{})
+	if err != nil {
+		return nil, err
+	}
+	if wo := wAny.(*u.Obj); wo.Get("ok") != true {
+		return nil, fmt.Errorf("scratch fs_write_text failed: %s", u.Stringify(wo))
+	}
+	return &blm.ChatResponse{Content: "done"}, nil
+}
+
+func TestUnboundGeneralBotDesktopAndScratchNeverPolluteGitRepos(t *testing.T) {
+	tmp := t.TempDir()
+	fakeHome := filepath.Join(tmp, "home")
+	desktopDir := filepath.Join(fakeHome, "Desktop")
+	if err := os.MkdirAll(desktopDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repoA := filepath.Join(tmp, "nomi")
+	repoB := filepath.Join(tmp, "router-one")
+	initTestGitRepo(t, repoA, map[string]string{"README.md": "nomi\n"})
+	initTestGitRepo(t, repoB, map[string]string{"README.md": "router\n"})
+
+	check := func(dir string) (string, string) {
+		abs, _ := filepath.Abs(dir)
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			return real, ""
+		}
+		return abs, ""
+	}
+	projs := projects.New(projects.Deps{File: filepath.Join(tmp, "projects.json"), Check: check})
+	if _, err := projs.Create("nomi", repoA, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projs.Create("router-one", repoB, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker := desktop.NewPermissionBroker(filepath.Join(tmp, "perm.json"), desktop.GuardEnv{Platform: desktop.Platform()}, desktop.BrokerOpts{})
+	broker.PermissionMode = func() desktop.PermMode { return "auto" }
+	broker.AutoApprove = func() bool { return true }
+	broker.ProjectRoots = func(id string) (string, []string) {
+		r := projs.Roots(id)
+		return r.Primary, r.Extra
+	}
+	broker.ProjectName = func(id string) string {
+		p, _ := projs.Get(id)
+		return p.Name
+	}
+
+	reg := tools.NewInMemory()
+	trash := desktop.NewAppTrash(filepath.Join(tmp, "trash"), nil)
+	journal := desktop.NewUndoJournal(filepath.Join(tmp, "undo.json"), trash, nil)
+	audit := desktop.NewAuditLog(filepath.Join(tmp, "audit"), nil)
+	for _, td := range igtools.DesktopTools(igtools.DeskDeps{
+		Broker:  broker,
+		Audit:   audit,
+		Journal: journal,
+		Trash:   trash,
+		HomeDir: func() (string, error) { return fakeHome, nil },
+	}) {
+		reg.Register(td)
+	}
+
+	store, err := bots.NewStore(filepath.Join(tmp, "bots.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	engine := bots.NewEngine(bots.EngineDeps{
+		Store:        store,
+		ListProjects: func() []bots.ProjectSummary { return projectSummariesOf(projs) },
+		ResolveProjectRoot: func(id string) string {
+			p, ok := projs.Get(id)
+			if !ok {
+				return ""
+			}
+			return p.Primary
+		},
+	})
+	prov := &desktopScratchProvider{homeDir: fakeHome, userData: tmp}
+	app := &bootstrapApp{
+		userData:     tmp,
+		toolRegistry: reg,
+		desktopSvc:   &desktop.Service{Broker: broker, Audit: audit, Journal: journal},
+		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store, Engine: engine}},
+	}
+	app.wireBotRunners(facade.NewChat(facade.Deps{
+		LLM:   func() facade.Registry { return prov },
+		Tools: func() tools.Registry { return reg },
+	}), nil)
+
+	bot, err := store.UpsertBot(bots.BotSpec{
+		ID:      "bot-unbound-gen",
+		Name:    "通用助理",
+		Enabled: true,
+		Playbook: bots.PlaybookDAG{
+			Nodes: []bots.DAGNode{
+				{ID: "tr", Type: bots.NodeTrigger},
+				{ID: "n_reply", Type: bots.NodeLLM, Config: map[string]any{"prompt": "{{ trigger.payload.message }}"}},
+			},
+			Edges: []bots.DAGEdge{{ID: "e1", Source: "tr", Target: "n_reply"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := store.CreateRun(bots.BotRun{
+		ID:             "run-desktop-docx",
+		BotID:          bot.ID,
+		TriggerKind:    "manual",
+		TriggerPayload: map[string]any{"message": "帮我在桌面生成一个示例word"},
+		Status:         bots.RunQueued,
+		LeaseOwner:     "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err = engine.Execute(context.Background(), bot, run)
+	if err != nil || run.Status != bots.RunCompleted {
+		t.Fatalf("expected RunCompleted without review pause, got status=%s err=%v", run.Status, err)
+	}
+	if _, err := os.Stat(filepath.Join(desktopDir, "sample.docx")); err != nil {
+		t.Fatalf("expected sample.docx on desktop: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "bot-scratch", safeBotConvID(bot.ID), "helper.py")); err != nil {
+		t.Fatalf("expected helper.py in bot-scratch: %v", err)
+	}
+	if changed := delegate.GitChanged(repoA); len(changed) != 0 {
+		t.Fatalf("repoA polluted: %v", changed)
+	}
+	if changed := delegate.GitChanged(repoB); len(changed) != 0 {
+		t.Fatalf("repoB polluted: %v", changed)
+	}
+	if leases, _ := store.ListActiveResourceLeases(run.ID); len(leases) != 0 {
+		t.Fatalf("expected 0 worktree leases, got %+v", leases)
+	}
+}
+
+func TestIsolatedReviewTitleSingleVsMultiProject(t *testing.T) {
+	single := &botWork{
+		run:  "r1",
+		node: "n1",
+		state: bots.WorkProgress{
+			Pending: "multi_project_review",
+			ProjectTxs: []bots.ProjectWorktreeTx{
+				{ProjectID: "p1", ProjectName: "nomi", Isolated: true, Status: "isolated", ChangedFileCount: 1, ChangedFiles: []string{"a.txt"}},
+			},
+		},
+	}
+	singlePause := single.pause()
+	if !strings.Contains(singlePause.Title, "nomi") || strings.Contains(singlePause.Title, "跨项目") || strings.Contains(singlePause.Title, "Multi-project") {
+		t.Fatalf("single-project review title should name repo and not say multi-project, got %q", singlePause.Title)
+	}
+
+	multi := &botWork{
+		run:  "r2",
+		node: "n1",
+		state: bots.WorkProgress{
+			Pending: "multi_project_review",
+			ProjectTxs: []bots.ProjectWorktreeTx{
+				{ProjectID: "p1", ProjectName: "nomi", Isolated: true, Status: "isolated", ChangedFileCount: 1, ChangedFiles: []string{"a.txt"}},
+				{ProjectID: "p2", ProjectName: "router-one", Isolated: true, Status: "isolated", ChangedFileCount: 1, ChangedFiles: []string{"b.txt"}},
+			},
+		},
+	}
+	multiPause := multi.pause()
+	if !strings.Contains(multiPause.Title, "跨项目") && !strings.Contains(multiPause.Title, "Multi-project") {
+		t.Fatalf("multi-project review title should say multi-project, got %q", multiPause.Title)
+	}
+}

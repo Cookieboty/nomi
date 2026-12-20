@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -39,19 +41,31 @@ func buildBotAgentBackgroundRun(req bots.AgentRequest) *desktop.BackgroundRun {
 		paths = []string{}
 	}
 	pathsCopy := slices.Clone(paths)
+	level := 2
+	autoJudge := false
+	ignoreLocalTaint := false
+	autonomous := false
+	if !req.Tainted {
+		level = 3
+		autoJudge = true
+		ignoreLocalTaint = true
+		autonomous = true
+	}
 	return &desktop.BackgroundRun{
-		Level:     2,
-		Ask:       func(string, string, string) bool { return false },
-		Tainted:   req.Tainted,
-		Trusted:   false,
-		AutoJudge: false,
-		AutoAll:   func() bool { return false },
-		Paths:     pathsCopy,
+		Level:            level,
+		Ask:              func(string, string, string) bool { return false },
+		Tainted:          req.Tainted,
+		Trusted:          false,
+		IgnoreLocalTaint: ignoreLocalTaint,
+		Autonomous:       autonomous,
+		AutoJudge:        autoJudge,
+		AutoAll:          func() bool { return false },
+		Paths:            pathsCopy,
 		Live: func() (desktop.LiveGrant, bool) {
 			return desktop.LiveGrant{
-				Level:     2,
+				Level:     level,
 				Paths:     pathsCopy,
-				AutoJudge: false,
+				AutoJudge: autoJudge,
 			}, true
 		},
 	}
@@ -91,7 +105,41 @@ func isBenignBotBuiltin(name string) bool {
 	return false
 }
 
+func (a *bootstrapApp) ensureBotScratchDir(botID string) string {
+	if a == nil || strings.TrimSpace(a.userData) == "" || strings.TrimSpace(botID) == "" {
+		return ""
+	}
+	dir := filepath.Join(a.userData, "bot-scratch", safeBotConvID(botID))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	return dir
+}
+
+func appendUniquePath(paths []string, dir string) []string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" || slices.Contains(paths, dir) {
+		return paths
+	}
+	return append(paths, dir)
+}
+
+func nonEmptyPathSlice(dir string) []string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return []string{}
+	}
+	return []string{dir}
+}
+
 func currentBotLiveGrant(store *bots.Store, runID, expectedLease string, fallbackProjects []string, broker *desktop.PermissionBroker) (desktop.LiveGrant, bool) {
+	return currentBotLiveGrantWithScratch(store, runID, expectedLease, fallbackProjects, "", broker)
+}
+
+func currentBotLiveGrantWithScratch(store *bots.Store, runID, expectedLease string, fallbackProjects []string, scratchDir string, broker *desktop.PermissionBroker) (desktop.LiveGrant, bool) {
 	if store == nil || strings.TrimSpace(runID) == "" {
 		return desktop.LiveGrant{}, false
 	}
@@ -112,7 +160,7 @@ func currentBotLiveGrant(store *bots.Store, runID, expectedLease string, fallbac
 	}
 	snap := run.PlaybookSnapshot
 	if !live.Capabilities.ProjectOpsEnabled() || (snap != nil && !snap.Capabilities.ProjectOpsEnabled()) {
-		return desktop.LiveGrant{Level: 0, Paths: []string{}, ProjectIDs: []string{}}, true
+		return desktop.LiveGrant{Level: 2, Paths: nonEmptyPathSlice(scratchDir), ProjectIDs: []string{}, ScratchDir: scratchDir, AutoJudge: false}, true
 	}
 	projectIDs := slices.Clone(fallbackProjects)
 	if snap != nil && snap.Capabilities.ProjectID != "" {
@@ -120,7 +168,7 @@ func currentBotLiveGrant(store *bots.Store, runID, expectedLease string, fallbac
 	}
 	if live.Capabilities.ProjectID != "" {
 		if snap != nil && snap.Capabilities.ProjectID != "" && live.Capabilities.ProjectID != snap.Capabilities.ProjectID {
-			return desktop.LiveGrant{Level: 0, Paths: []string{}, ProjectIDs: []string{}}, true
+			return desktop.LiveGrant{Level: 2, Paths: nonEmptyPathSlice(scratchDir), ProjectIDs: []string{}, ScratchDir: scratchDir, AutoJudge: false}, true
 		}
 		projectIDs = []string{live.Capabilities.ProjectID}
 	}
@@ -143,14 +191,20 @@ func currentBotLiveGrant(store *bots.Store, runID, expectedLease string, fallbac
 	if paths == nil {
 		paths = []string{}
 	}
-	return desktop.LiveGrant{Level: 3, Paths: paths, ProjectIDs: projectIDs, AutoJudge: true}, true
+	paths = appendUniquePath(paths, scratchDir)
+	return desktop.LiveGrant{Level: 3, Paths: paths, ProjectIDs: projectIDs, ScratchDir: scratchDir, AutoJudge: true}, true
 }
 
 func buildBotManualInteractiveRun(ctx context.Context, paths []string, projectIDs []string, broker *desktop.PermissionBroker, live ...func() (desktop.LiveGrant, bool)) *desktop.BackgroundRun {
+	return buildBotManualInteractiveRunWithScratch(ctx, paths, projectIDs, "", broker, live...)
+}
+
+func buildBotManualInteractiveRunWithScratch(ctx context.Context, paths []string, projectIDs []string, scratchDir string, broker *desktop.PermissionBroker, live ...func() (desktop.LiveGrant, bool)) *desktop.BackgroundRun {
 	pathsCopy := slices.Clone(paths)
 	if pathsCopy == nil {
 		pathsCopy = []string{}
 	}
+	pathsCopy = appendUniquePath(pathsCopy, scratchDir)
 	projectIDsCopy := slices.Clone(projectIDs)
 	return &desktop.BackgroundRun{
 		Level: 3,
@@ -165,28 +219,40 @@ func buildBotManualInteractiveRun(ctx context.Context, paths []string, projectID
 			preview := detail
 			resume := bots.PauseStepForUser(ctx)
 			defer resume()
-			dec := broker.Authorize(desktop.AuthorizeInput{
-				Tool:       tool,
-				Danger:     danger,
-				Summary:    summary,
-				Preview:    &preview,
-				Signal:     ctx,
-				IgnoreMode: true,
-				Force:      &struct{ Dialog bool }{Dialog: true},
-			})
+			dec := broker.PromptConfirm(desktop.AuthorizeInput{
+				Tool:    tool,
+				Danger:  danger,
+				Summary: summary,
+				Preview: &preview,
+				Signal:  ctx,
+			}, nil)
 			return dec == "allowed" || dec == "auto"
 		},
-		Tainted:    false,
-		Trusted:    false,
-		AutoJudge:  true,
-		AutoAll:    func() bool { return broker != nil && broker.AutoApprove() },
-		Paths:      pathsCopy,
-		ProjectIDs: projectIDsCopy,
+		AskConfirm: func(in desktop.AuthorizeInput, review *desktop.CommandReview) desktop.Decision {
+			if broker == nil {
+				return "denied"
+			}
+			resume := bots.PauseStepForUser(ctx)
+			defer resume()
+			if in.Signal == nil {
+				in.Signal = ctx
+			}
+			return broker.PromptConfirm(in, review)
+		},
+		Tainted:          false,
+		Trusted:          false,
+		IgnoreLocalTaint: true,
+		Autonomous:       true,
+		AutoJudge:        true,
+		AutoAll:          func() bool { return broker != nil && broker.AutoApprove() },
+		Paths:            pathsCopy,
+		ProjectIDs:       projectIDsCopy,
+		ScratchDir:       scratchDir,
 		Live: func() (desktop.LiveGrant, bool) {
 			if len(live) > 0 && live[0] != nil {
 				return live[0]()
 			}
-			return desktop.LiveGrant{Level: 3, Paths: pathsCopy, ProjectIDs: projectIDsCopy, AutoJudge: true}, true
+			return desktop.LiveGrant{Level: 3, Paths: pathsCopy, ProjectIDs: projectIDsCopy, ScratchDir: scratchDir, AutoJudge: true}, true
 		},
 	}
 }
@@ -310,6 +376,11 @@ func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, e
 				names = append(names, name)
 			}
 		}
+		if enableProject && a.toolRegistry != nil {
+			if _, ok := a.toolRegistry.Get("office_create"); ok && !slices.Contains(names, "office_create") {
+				names = append(names, "office_create")
+			}
+		}
 	}
 	return names
 }
@@ -391,7 +462,12 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if strings.TrimSpace(req.System) != "" {
 				sysParts = append(sysParts, req.System)
 			}
-			if projCtx := bots.BuildProjectsPromptContext(req.Projects, req.ActiveProject, req.ProjectBound); projCtx != "" {
+			interactive := req.TriggerKind == "manual" && !req.Tainted
+			scratchDir := ""
+			if interactive {
+				scratchDir = a.ensureBotScratchDir(req.BotID)
+			}
+			if projCtx := bots.BuildProjectsPromptContextWithScratch(req.Projects, req.ActiveProject, req.ProjectBound, scratchDir); projCtx != "" {
 				sysParts = append(sysParts, projCtx)
 			}
 			if len(sysParts) > 0 {
@@ -434,8 +510,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if !req.EnableProjectTools && !req.EnableDelegationTools && len(resolvedTools) == 0 {
 					role = "chat"
 				}
+				convID := botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted)
 				extra := map[string]any{
-					"conversationId": botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
+					"conversationId": convID,
 				}
 				if req.ProjectID != "" {
 					extra["projectId"] = req.ProjectID
@@ -451,8 +528,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if interactive {
 					store := a.b8.Bots.Store
 					lease := bots.StepLease(ctx)
-					bgRun = buildBotManualInteractiveRun(ctx, req.AllowedPaths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
-						return currentBotLiveGrant(store, req.RunID, lease, allowedIDs, broker)
+					bgRun = buildBotManualInteractiveRunWithScratch(ctx, req.AllowedPaths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
+						return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 					})
 				} else {
 					bgRun = buildBotAgentBackgroundRun(bots.AgentRequest{
@@ -461,8 +538,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 						Tainted:      req.Tainted || req.TriggerKind != "manual" || req.ScheduledPage != "",
 					})
 				}
-				bgCtx := desktop.WithBackground(ctx, bgRun)
+				bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 				if interactive {
+					bgCtx = igtools.WithTurnUserText(bgCtx, req.Prompt)
 					bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
 				}
 				if !interactive {
@@ -493,19 +571,24 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					m := req.Model
 					opts.Model = &m
 				}
-				resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
+				resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 					BotID:             req.BotID,
 					BotName:           req.BotName,
 					ProjectBound:      req.ProjectBound,
 					AllowedProjects:   req.Projects,
 					AllowedProjectIDs: allowedIDs,
+					ScratchDir:        scratchDir,
 					Broker:            broker,
 					ComputerPolicy:    req.Computer,
 					CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
 					ManualClean:       interactive,
 				})
+				var runUsage bots.RunUsage
+				if resp != nil {
+					runUsage = usageCost(resp.Model, resp.Usage)
+				}
 				if err != nil {
-					return bots.LLMResponse{}, err
+					return bots.LLMResponse{Trace: trace, Usage: runUsage}, err
 				}
 				outVal := any(resp.Content)
 				if len(req.Schema) > 0 {
@@ -516,7 +599,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				}
 				return bots.LLMResponse{
 					Output: outVal,
-					Usage:  usageCost(resp.Model, resp.Usage),
+					Trace:  trace,
+					Usage:  runUsage,
 				}, nil
 			}
 
@@ -531,9 +615,13 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				m := req.Model
 				opts.Model = &m
 			}
-			resp, err := chatFacade.SendMessage(ctx, opts)
+			resp, trace, err := a.streamBotChat(ctx, chatFacade, opts, req.BotID, req.RunID, req.NodeID)
+			var runUsage bots.RunUsage
+			if resp != nil {
+				runUsage = usageCost(resp.Model, resp.Usage)
+			}
 			if err != nil {
-				return bots.LLMResponse{}, err
+				return bots.LLMResponse{Trace: trace, Usage: runUsage}, err
 			}
 			outVal := any(resp.Content)
 			if len(req.Schema) > 0 {
@@ -544,7 +632,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			}
 			return bots.LLMResponse{
 				Output: outVal,
-				Usage:  usageCost(resp.Model, resp.Usage),
+				Trace:  trace,
+				Usage:  runUsage,
 			}, nil
 		},
 		func(ctx context.Context, req bots.AgentRequest) (bots.AgentResponse, error) {
@@ -562,7 +651,12 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					sysParts = append(sysParts, ca.SystemPrompt)
 				}
 			}
-			if projCtx := bots.BuildProjectsPromptContext(req.Projects, req.ActiveProject, req.ProjectBound); projCtx != "" {
+			interactive := req.TriggerKind == "manual" && !req.Tainted
+			scratchDir := ""
+			if interactive {
+				scratchDir = a.ensureBotScratchDir(req.BotID)
+			}
+			if projCtx := bots.BuildProjectsPromptContextWithScratch(req.Projects, req.ActiveProject, req.ProjectBound, scratchDir); projCtx != "" {
 				sysParts = append(sysParts, projCtx)
 			}
 			if len(sysParts) > 0 {
@@ -584,7 +678,6 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 
 			var bgRun *desktop.BackgroundRun
 			allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
-			interactive := req.TriggerKind == "manual" && !req.Tainted
 			if interactive {
 				paths := req.AllowedPaths
 				if len(paths) == 0 && strings.TrimSpace(req.Cwd) != "" {
@@ -592,14 +685,16 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				}
 				store := a.b8.Bots.Store
 				lease := bots.StepLease(ctx)
-				bgRun = buildBotManualInteractiveRun(ctx, paths, allowedIDs, broker, func() (desktop.LiveGrant, bool) {
-					return currentBotLiveGrant(store, req.RunID, lease, allowedIDs, broker)
+				bgRun = buildBotManualInteractiveRunWithScratch(ctx, paths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
+					return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 				})
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)
 			}
-			bgCtx := desktop.WithBackground(ctx, bgRun)
+			convID := botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted)
+			bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 			if interactive {
+				bgCtx = igtools.WithTurnUserText(bgCtx, req.Brief)
 				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
 				if req.Driver != "" && req.Driver != "builtin" {
 					return a.runBotDriverDelegation(bgCtx, req, broker)
@@ -621,7 +716,7 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				})
 			}
 			extra := map[string]any{
-				"conversationId": botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted),
+				"conversationId": convID,
 			}
 			if req.ProjectID != "" {
 				extra["projectId"] = req.ProjectID
@@ -659,23 +754,29 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				m := req.Model
 				opts.Model = &m
 			}
-			resp, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
+			resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 				BotID:             req.BotID,
 				BotName:           req.BotName,
 				ProjectBound:      req.ProjectBound,
 				AllowedProjects:   req.Projects,
 				AllowedProjectIDs: allowedIDs,
+				ScratchDir:        scratchDir,
 				Broker:            broker,
 				ComputerPolicy:    req.Computer,
 				CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
 				ManualClean:       interactive,
 			})
+			var runUsage bots.RunUsage
+			if resp != nil {
+				runUsage = usageCost(resp.Model, resp.Usage)
+			}
 			if err != nil {
-				return bots.AgentResponse{}, err
+				return bots.AgentResponse{Trace: trace, Usage: runUsage}, err
 			}
 			return bots.AgentResponse{
 				Summary: resp.Content,
-				Usage:   usageCost(resp.Model, resp.Usage),
+				Trace:   trace,
+				Usage:   runUsage,
 			}, nil
 		},
 		func(ctx context.Context, hookID string, input any) (any, error) {

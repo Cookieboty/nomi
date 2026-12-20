@@ -178,6 +178,7 @@ export const BotStepCheckpointView = z.looseObject({
   status: z.string(),
   input: z.unknown().optional(),
   output: z.unknown().optional(),
+  trace: z.array(z.record(z.string(), z.unknown())).optional(),
   selectedPorts: z.array(z.string()).optional(),
   startedAt: z.number(),
   finishedAt: z.number().nullable().optional(),

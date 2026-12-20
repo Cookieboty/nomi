@@ -11,12 +11,14 @@ import {
   SettingsGroup,
   Switch,
   Textarea,
+  Tooltip,
   t,
   useLocale,
   usePresence,
 } from '@nomi-ai/ui';
 import {
-  IconChevronRight,
+  IconArrowsMaximize,
+  IconArrowsMinimize,
   IconDeviceFloppy,
   IconGitFork,
   IconHistory,
@@ -35,8 +37,14 @@ import { useProjects } from '../../services/projects';
 import { confirmDialog } from '../ConfirmDialog';
 
 import { BotAvatarPicker } from './BotAvatarPicker';
-import { EXTERNAL_TRIGGER_KINDS, type BotTab } from './botDefaults';
+import {
+  applyBotRuntime,
+  EXTERNAL_TRIGGER_KINDS,
+  readBotRuntime,
+  type BotTab,
+} from './botDefaults';
 import { BotIntervalSelect } from './BotIntervalSelect';
+import { BotRuntimeModelPicker } from './BotRuntimeModelPicker';
 import styles from './Bots.module.css';
 import { dailyTime, withDailyTime } from './botSchedule';
 import type { BotSpec, ConnectorConfig } from './DagEditor/types';
@@ -54,6 +62,8 @@ const personalTools = [
     ['browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_close'],
   ],
 ] as const;
+
+const DRAWER_EXPANDED_KEY = 'nomi.bots.drawer.expanded.v1';
 
 const TRIGGER_LABEL_KEYS: Record<string, string> = {
   manual: 'ui.bots.trigger-kind-manual',
@@ -118,6 +128,25 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
   const selectedProject = projects.find((p) => p.id === (draftBot.capabilities.projectId ?? ''));
   const { value: visible, closing } = usePresence(open);
   const [sandboxSupported, setSandboxSupported] = useState(false);
+  const [expanded, setExpanded] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(DRAWER_EXPANDED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleExpanded = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(DRAWER_EXPANDED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open || !hasTransport() || !api.computer?.state) return;
@@ -193,6 +222,10 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
     });
   };
 
+  const runtime = readBotRuntime(draftBot);
+  const hasNonManualTrigger = draftBot.triggers.some((tr) => tr.enabled && tr.kind !== 'manual');
+  const expandLabel = t(expanded ? 'ui.bots.drawer-collapse' : 'ui.bots.drawer-expand');
+
   return (
     <div
       className={styles.drawerBackdrop}
@@ -204,6 +237,7 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
       <div
         className={`${styles.drawerPanel} cd-motion-slide-right`}
         data-closing={closing || undefined}
+        data-expanded={expanded || undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t('ui.bots.bot-settings')}
@@ -214,34 +248,126 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
             <strong>{t('ui.bots.bot-settings')}</strong>
             {dirty && <Badge tone="warning">{t('ui.session-workspace.unsaved')}</Badge>}
           </div>
-          <IconButton
-            size="sm"
-            variant="ghost"
-            label={t('ui.providers-schedule.close')}
-            icon={<Icon icon={IconX} size={16} />}
-            onClick={onClose}
-          />
+          <div className={styles.drawerHeaderActions}>
+            <Tooltip content={expandLabel}>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                label={expandLabel}
+                icon={<Icon icon={expanded ? IconArrowsMinimize : IconArrowsMaximize} size={16} />}
+                data-testid="bot-details-expand-toggle"
+                onClick={toggleExpanded}
+              />
+            </Tooltip>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              label={t('ui.providers-schedule.close')}
+              icon={<Icon icon={IconX} size={16} />}
+              onClick={onClose}
+            />
+          </div>
         </div>
 
         <div className={styles.drawerBody}>
-          <div className={styles.detailHeroCard}>
-            <BotAvatarPicker
-              size="md"
-              seed={draftBot.id || draftBot.name}
-              value={draftBot.icon}
-              onChange={(icon) => onUpdateDraft((prev) => ({ ...prev, icon }))}
-            />
-            <div className={styles.detailHeroMeta}>
-              <div className={styles.detailHeroName}>{draftBot.name}</div>
-              <div className={styles.muted}>
-                {t('ui.bots.nodes-count', draftBot.playbook.nodes.length)}
+          <div className={styles.detailOverviewCard}>
+            <div className={styles.detailHeroRow}>
+              <BotAvatarPicker
+                size="md"
+                seed={draftBot.id || draftBot.name}
+                value={draftBot.icon}
+                onChange={(icon) => onUpdateDraft((prev) => ({ ...prev, icon }))}
+              />
+              <div className={styles.detailHeroMeta}>
+                <div className={styles.detailHeroName}>{draftBot.name}</div>
+                <div className={styles.muted}>
+                  {t('ui.bots.nodes-count', draftBot.playbook.nodes.length)}
+                </div>
               </div>
+              <Switch
+                checked={displayedEnabled}
+                aria-label={t('ui.bots.bot-enabled')}
+                onChange={onToggleEnabled}
+              />
             </div>
-            <Switch
-              checked={displayedEnabled}
-              aria-label={t('ui.bots.bot-enabled')}
-              onChange={onToggleEnabled}
-            />
+
+            <div className={styles.detailQuickHead}>
+              <span className={styles.detailQuickTitle}>{t('ui.bots.details-quick-entries')}</span>
+              <button
+                type="button"
+                className={styles.detailBackBtn}
+                data-testid="bot-detail-back-hub"
+                onClick={() => {
+                  onClose();
+                  onBackToHub();
+                }}
+              >
+                <Icon icon={IconLayoutGrid} size={14} />
+                <span>{t('ui.bots.back-to-hub')}</span>
+              </button>
+            </div>
+
+            <div className={styles.detailQuickGrid}>
+              <button
+                type="button"
+                className={styles.detailQuickTile}
+                data-active={botTab === 'dag' || undefined}
+                data-testid="bot-detail-open-dag"
+                onClick={() => navigateTab('dag')}
+              >
+                <span className={styles.detailQuickTileHead}>
+                  <Icon icon={IconGitFork} size={15} className={styles.detailNavIcon} />
+                  <span className={styles.detailQuickTileLabel}>{t('ui.bots.tab-dag')}</span>
+                </span>
+                <span className={styles.detailQuickTileValue}>
+                  {t('ui.bots.nodes-count', draftBot.playbook.nodes.length)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={styles.detailQuickTile}
+                data-active={botTab === 'runs' || undefined}
+                data-testid="bot-detail-open-runs"
+                onClick={() => navigateTab('runs')}
+              >
+                <span className={styles.detailQuickTileHead}>
+                  <Icon icon={IconHistory} size={15} className={styles.detailNavIcon} />
+                  <span className={styles.detailQuickTileLabel}>{t('ui.bots.tab-runs')}</span>
+                </span>
+                <span className={styles.detailQuickTileValue}>{runsCount}</span>
+              </button>
+
+              <button
+                type="button"
+                className={styles.detailQuickTile}
+                data-active={botTab === 'ledger' || undefined}
+                data-testid="bot-detail-open-ledger"
+                onClick={() => navigateTab('ledger')}
+              >
+                <span className={styles.detailQuickTileHead}>
+                  <Icon icon={IconTable} size={15} className={styles.detailNavIcon} />
+                  <span className={styles.detailQuickTileLabel}>{t('ui.bots.tab-ledger')}</span>
+                </span>
+                <span className={styles.detailQuickTileValue}>{ledgerCount}</span>
+              </button>
+
+              <button
+                type="button"
+                className={styles.detailQuickTile}
+                data-active={botTab === 'dlq' || undefined}
+                data-testid="bot-detail-open-dlq"
+                onClick={() => navigateTab('dlq')}
+              >
+                <span className={styles.detailQuickTileHead}>
+                  <Icon icon={IconInbox} size={15} className={styles.detailNavIcon} />
+                  <span className={styles.detailQuickTileLabel}>{t('ui.bots.tab-dlq')}</span>
+                </span>
+                <span className={styles.detailQuickTileValue}>
+                  {dlqCount > 0 ? <Badge tone="warning">{dlqCount}</Badge> : dlqCount}
+                </span>
+              </button>
+            </div>
           </div>
 
           {enableError && (
@@ -250,565 +376,531 @@ export const BotSettingsDrawer: React.FC<BotSettingsDrawerProps> = ({
             </Notice>
           )}
 
-          <SettingsGroup title={t('ui.bots.details-quick-entries')}>
-            <div className={styles.detailNavList}>
-              <button
-                type="button"
-                className={styles.detailNavRow}
-                data-active={botTab === 'dag' || undefined}
-                data-testid="bot-detail-open-dag"
-                onClick={() => navigateTab('dag')}
-              >
-                <Icon icon={IconGitFork} size={16} className={styles.detailNavIcon} />
-                <span className={styles.detailNavLabel}>{t('ui.bots.tab-dag')}</span>
-                <span className={styles.muted}>
-                  {t('ui.bots.nodes-count', draftBot.playbook.nodes.length)}
-                </span>
-                <Icon icon={IconChevronRight} size={14} className={styles.detailNavChevron} />
-              </button>
-
-              <button
-                type="button"
-                className={styles.detailNavRow}
-                data-active={botTab === 'runs' || undefined}
-                data-testid="bot-detail-open-runs"
-                onClick={() => navigateTab('runs')}
-              >
-                <Icon icon={IconHistory} size={16} className={styles.detailNavIcon} />
-                <span className={styles.detailNavLabel}>{t('ui.bots.tab-runs')}</span>
-                <span className={styles.muted}>{runsCount}</span>
-                <Icon icon={IconChevronRight} size={14} className={styles.detailNavChevron} />
-              </button>
-
-              <button
-                type="button"
-                className={styles.detailNavRow}
-                data-active={botTab === 'ledger' || undefined}
-                data-testid="bot-detail-open-ledger"
-                onClick={() => navigateTab('ledger')}
-              >
-                <Icon icon={IconTable} size={16} className={styles.detailNavIcon} />
-                <span className={styles.detailNavLabel}>{t('ui.bots.tab-ledger')}</span>
-                <span className={styles.muted}>{ledgerCount}</span>
-                <Icon icon={IconChevronRight} size={14} className={styles.detailNavChevron} />
-              </button>
-
-              <button
-                type="button"
-                className={styles.detailNavRow}
-                data-active={botTab === 'dlq' || undefined}
-                data-testid="bot-detail-open-dlq"
-                onClick={() => navigateTab('dlq')}
-              >
-                <Icon icon={IconInbox} size={16} className={styles.detailNavIcon} />
-                <span className={styles.detailNavLabel}>{t('ui.bots.tab-dlq')}</span>
-                {dlqCount > 0 ? (
-                  <Badge tone="warning">{dlqCount}</Badge>
-                ) : (
-                  <span className={styles.muted}>{dlqCount}</span>
-                )}
-                <Icon icon={IconChevronRight} size={14} className={styles.detailNavChevron} />
-              </button>
-
-              <button
-                type="button"
-                className={styles.detailNavRow}
-                data-testid="bot-detail-back-hub"
-                onClick={() => {
-                  onClose();
-                  onBackToHub();
-                }}
-              >
-                <Icon icon={IconLayoutGrid} size={16} className={styles.detailNavIcon} />
-                <span className={styles.detailNavLabel}>{t('ui.bots.back-to-hub')}</span>
-                <Icon icon={IconChevronRight} size={14} className={styles.detailNavChevron} />
-              </button>
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title={t('ui.bots.settings-group-basic')}>
-            <div className={styles.modalStack}>
-              <FormField label={t('ui.bots.bot-name')}>
-                <Input
-                  size="sm"
-                  data-testid="bot-details-name-input"
-                  value={draftBot.name}
-                  onChange={(e) => onUpdateDraft((prev) => ({ ...prev, name: e.target.value }))}
-                />
-              </FormField>
-              <FormField label={t('ui.bots.bot-description')}>
-                <Textarea
-                  className={styles.monoArea}
-                  value={draftBot.description ?? ''}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({ ...prev, description: e.target.value }))
-                  }
-                />
-              </FormField>
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title={t('ui.bots.settings-group-project')}>
-            <div className={styles.modalStack}>
-              <FormField label={t('ui.bots.project-scope-label')}>
-                <Select
-                  size="sm"
-                  aria-label={t('ui.bots.project-scope-label')}
-                  data-testid="bot-details-project-select"
-                  value={draftBot.capabilities.projectId ?? ''}
-                  onChange={(e) => {
-                    const nextProjectId = e.target.value;
-                    onUpdateDraft((prev) => {
-                      const nextCaps = { ...prev.capabilities };
-                      if (nextProjectId) nextCaps.projectId = nextProjectId;
-                      else delete nextCaps.projectId;
-                      return { ...prev, capabilities: nextCaps };
-                    });
-                  }}
-                  options={[
-                    { value: '', label: String(t('ui.bots.project-auto-discover')) },
-                    ...projects.map((p) => ({
-                      value: p.id,
-                      label: `${p.name} (${p.primary})`,
-                    })),
-                  ]}
-                />
-              </FormField>
-              <span className={styles.muted} data-testid="bot-details-project-hint">
-                {selectedProject
-                  ? selectedProject.primary
-                  : projects.length > 0
-                    ? t('ui.bots.project-auto-hint', projects.length)
-                    : t('ui.bots.create-no-projects')}
-              </span>
-            </div>
-          </SettingsGroup>
-
-          <SettingsGroup title={t('ui.bots.grant-title')}>
-            <div className={styles.modalStack}>
-              <div className={styles.triggerRowHead}>
-                <span>{t('ui.bots.grant-project-ops')}</span>
-                <Switch
-                  aria-label={t('ui.bots.grant-project-ops')}
-                  data-testid="bot-grant-project-ops"
-                  checked={draftBot.capabilities.projectOps !== false}
-                  onChange={(checked) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      capabilities: { ...prev.capabilities, projectOps: checked },
-                    }))
-                  }
-                />
-              </div>
-              <div className={styles.triggerRowHead}>
-                <span>{t('ui.bots.grant-delegation')}</span>
-                <Switch
-                  aria-label={t('ui.bots.grant-delegation')}
-                  data-testid="bot-grant-delegation"
-                  checked={draftBot.capabilities.delegation !== false}
-                  onChange={(checked) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      capabilities: { ...prev.capabilities, delegation: checked },
-                    }))
-                  }
-                />
-              </div>
-              <div className={styles.triggerRowHead}>
-                <span>{t('ui.bots.grant-computer-ax')}</span>
-                <Switch
-                  aria-label={t('ui.bots.grant-computer-ax')}
-                  data-testid="bot-grant-computer-ax"
-                  checked={Boolean(draftBot.capabilities.computer?.allowAx)}
-                  onChange={(checked) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      capabilities: {
-                        ...prev.capabilities,
-                        computer: { ...(prev.capabilities.computer ?? {}), allowAx: checked },
-                      },
-                    }))
-                  }
-                />
-              </div>
-              <div className={styles.triggerRowHead}>
-                <span>{t('ui.bots.grant-computer-pointer')}</span>
-                <Switch
-                  aria-label={t('ui.bots.grant-computer-pointer')}
-                  data-testid="bot-grant-computer-pointer"
-                  checked={Boolean(draftBot.capabilities.computer?.allowPointer)}
-                  onChange={(checked) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      capabilities: {
-                        ...prev.capabilities,
-                        computer: { ...(prev.capabilities.computer ?? {}), allowPointer: checked },
-                      },
-                    }))
-                  }
-                />
-              </div>
-              {(draftBot.capabilities.computer?.allowAx ||
-                draftBot.capabilities.computer?.allowPointer) &&
-                (() => {
-                  const hasUnattendedTrigger = draftBot.triggers.some(
-                    (tr) => tr.enabled && tr.kind !== 'manual',
-                  );
-                  const requireIso = Boolean(draftBot.capabilities.computer?.requireIsolation);
-                  if (sandboxSupported || requireIso) {
-                    return (
-                      <>
-                        <div className={styles.triggerRowHead}>
-                          <span>{t('ui.bots.grant-computer-isolation')}</span>
-                          <Switch
-                            aria-label={t('ui.bots.grant-computer-isolation')}
-                            data-testid="bot-grant-computer-isolation"
-                            checked={requireIso}
-                            onChange={(checked) =>
-                              onUpdateDraft((prev) => ({
-                                ...prev,
-                                capabilities: {
-                                  ...prev.capabilities,
-                                  computer: {
-                                    ...(prev.capabilities.computer ?? {}),
-                                    requireIsolation: checked,
-                                  },
-                                },
-                              }))
-                            }
-                          />
-                        </div>
-                        {hasUnattendedTrigger && !requireIso && (
-                          <Notice tone="warning" data-testid="bot-computer-isolation-hint">
-                            {t('ui.bots.computer-schedule-needs-sandbox')}
-                          </Notice>
-                        )}
-                      </>
-                    );
-                  }
-                  if (hasUnattendedTrigger) {
-                    return (
-                      <span className={styles.muted} data-testid="bot-computer-isolation-hint">
-                        {t('ui.bots.computer-isolation-unsupported')}
-                      </span>
-                    );
-                  }
-                  return null;
-                })()}
-              {personalTools.map(([label, names]) => (
-                <div className={styles.triggerRowHead} key={label}>
-                  <span>{t(label)}</span>
-                  <Switch
-                    aria-label={t(label)}
-                    checked={names.every((name) =>
-                      draftBot.capabilities.allowedTools?.includes(name),
-                    )}
-                    onChange={(checked) =>
-                      onUpdateDraft((prev) => {
-                        const tools = new Set(prev.capabilities.allowedTools);
-                        for (const name of names) {
-                          if (checked) tools.add(name);
-                          else tools.delete(name);
-                        }
-                        return {
-                          ...prev,
-                          capabilities: { ...prev.capabilities, allowedTools: [...tools] },
-                        };
-                      })
-                    }
-                  />
+          <div className={styles.drawerColumns}>
+            <div className={styles.drawerCol}>
+              <SettingsGroup title={t('ui.bots.settings-group-basic')}>
+                <div className={styles.modalStack}>
+                  <FormField label={t('ui.bots.bot-name')}>
+                    <Input
+                      size="sm"
+                      data-testid="bot-details-name-input"
+                      value={draftBot.name}
+                      onChange={(e) => onUpdateDraft((prev) => ({ ...prev, name: e.target.value }))}
+                    />
+                  </FormField>
+                  <FormField label={t('ui.bots.bot-description')}>
+                    <Textarea
+                      className={styles.descArea}
+                      value={draftBot.description ?? ''}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({ ...prev, description: e.target.value }))
+                      }
+                    />
+                  </FormField>
                 </div>
-              ))}
-              <span className={styles.muted}>{t('ui.bots.grant-hint')}</span>
+              </SettingsGroup>
+
+              <SettingsGroup title={t('ui.bots.settings-group-runtime')}>
+                <div className={styles.modalStack}>
+                  <FormField label={t('ui.bots.runtime-picker-title')}>
+                    <BotRuntimeModelPicker
+                      field
+                      testId="bot-details-runtime-picker"
+                      value={runtime}
+                      onChange={(next) => onUpdateDraft((prev) => applyBotRuntime(prev, next))}
+                      disabled={busy}
+                    />
+                  </FormField>
+                  {runtime.kind === 'cli' && !selectedProject && projects.length === 0 && (
+                    <Notice tone="warning">{t('ui.bots.runtime-cli-project-hint')}</Notice>
+                  )}
+                  {runtime.kind === 'cli' && hasNonManualTrigger && (
+                    <span className={styles.muted} data-testid="bot-details-runtime-cli-hint">
+                      {t('ui.bots.runtime-cli-manual-hint')}
+                    </span>
+                  )}
+                </div>
+              </SettingsGroup>
+
+              <SettingsGroup title={t('ui.bots.settings-group-project')}>
+                <div className={styles.modalStack}>
+                  <FormField label={t('ui.bots.project-scope-label')}>
+                    <Select
+                      size="sm"
+                      aria-label={t('ui.bots.project-scope-label')}
+                      data-testid="bot-details-project-select"
+                      value={draftBot.capabilities.projectId ?? ''}
+                      onChange={(e) => {
+                        const nextProjectId = e.target.value;
+                        onUpdateDraft((prev) => {
+                          const nextCaps = { ...prev.capabilities };
+                          if (nextProjectId) nextCaps.projectId = nextProjectId;
+                          else delete nextCaps.projectId;
+                          return { ...prev, capabilities: nextCaps };
+                        });
+                      }}
+                      options={[
+                        { value: '', label: String(t('ui.bots.project-auto-discover')) },
+                        ...projects.map((p) => ({
+                          value: p.id,
+                          label: `${p.name} (${p.primary})`,
+                        })),
+                      ]}
+                    />
+                  </FormField>
+                  <span className={styles.muted} data-testid="bot-details-project-hint">
+                    {selectedProject
+                      ? selectedProject.primary
+                      : draftBot.capabilities.projectOps === false
+                        ? t('ui.bots.project-disabled-hint')
+                        : projects.length > 0
+                          ? t('ui.bots.project-auto-hint', projects.length)
+                          : t('ui.bots.create-no-projects')}
+                  </span>
+                </div>
+              </SettingsGroup>
             </div>
-          </SettingsGroup>
 
-          <SettingsGroup title={t('ui.bots.triggers-config')}>
-            <FormField label={t('ui.bots.schedule-page')}>
-              <Input
-                size="sm"
-                value={draftBot.capabilities.scheduledPage ?? ''}
-                maxLength={2000}
-                placeholder="https://example.com/news"
-                onChange={(e) => {
-                  const scheduledPage = e.target.value;
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    capabilities: { ...prev.capabilities, scheduledPage },
-                  }));
-                }}
-                onBlur={(e) => {
-                  const trimmed = e.target.value.trim();
-                  if (trimmed === (draftBot.capabilities.scheduledPage ?? '')) return;
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    capabilities: { ...prev.capabilities, scheduledPage: trimmed },
-                  }));
-                }}
-              />
-            </FormField>
-            <span className={styles.muted}>{t('ui.bots.schedule-page-help')}</span>
-            {draftBot.triggers.length === 0 ? (
-              <div className={styles.row}>
-                <Badge tone="neutral">{t('ui.bots.trigger-kind-manual')}</Badge>
-              </div>
-            ) : (
-              <div className={styles.triggerCardList}>
-                {draftBot.triggers.map((tr, idx) => {
-                  const needsConn = EXTERNAL_TRIGGER_KINDS.has(tr.kind);
-                  const currentConnId =
-                    typeof tr.config?.connectorId === 'string' ? tr.config.connectorId : '';
-                  const matchingConnectors = needsConn
-                    ? connectors.filter((c) => c.provider === tr.kind)
-                    : [];
-                  const missingBinding = tr.enabled && needsConn && !currentConnId.trim();
-                  const time = dailyTime(tr);
-                  const kindLabelKey = TRIGGER_LABEL_KEYS[tr.kind];
-                  const kindLabel = kindLabelKey ? t(kindLabelKey) : tr.kind;
-                  const trigKey = tr.id || `${tr.kind}-${idx}`;
-
-                  return (
-                    <div
-                      key={trigKey}
-                      className={styles.triggerRowCard}
-                      data-warning={missingBinding || undefined}
-                    >
-                      <div className={styles.triggerRowHead}>
-                        <div className={styles.row}>
-                          <strong className={styles.triggerKindTitle}>{kindLabel}</strong>
-                          {tr.id && <span className={styles.muted}>{tr.id}</span>}
-                        </div>
-                        <Switch
-                          checked={tr.enabled}
-                          aria-label={`${t('ui.bots.trigger-toggle')} ${kindLabel}`}
-                          data-testid={`trigger-toggle-${tr.id || tr.kind}`}
-                          onChange={(checked) => handleToggleTrigger(idx, checked)}
-                        />
-                      </div>
-
-                      {time && Boolean(tr.config?.cron) && (
-                        <FormField label={t('ui.bots.workflow-time')}>
-                          <Input
-                            type="time"
-                            size="sm"
-                            value={time}
-                            aria-label={t('ui.bots.workflow-time')}
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              if (value)
-                                onUpdateDraft((prev) => ({
-                                  ...prev,
-                                  triggers: prev.triggers.map((trigger, i) =>
-                                    i === idx ? withDailyTime(trigger, value) : trigger,
-                                  ),
-                                }));
-                            }}
-                          />
-                        </FormField>
-                      )}
-                      {tr.kind === 'schedule' &&
-                        !tr.config?.cron &&
-                        !tr.config?.intervalMs &&
-                        typeof tr.config?.everyMinutes === 'number' &&
-                        [15, 60, 360, 1440].includes(tr.config.everyMinutes) && (
-                          <FormField label={t('ui.bots.create-interval')}>
-                            <BotIntervalSelect
-                              minutes={tr.config.everyMinutes}
-                              onChange={(everyMinutes) =>
-                                onUpdateDraft((prev) => ({
-                                  ...prev,
-                                  triggers: prev.triggers.map((trigger, i) =>
-                                    i === idx
-                                      ? { ...trigger, config: { ...trigger.config, everyMinutes } }
-                                      : trigger,
-                                  ),
-                                }))
-                              }
-                            />
-                          </FormField>
-                        )}
-                      {tr.enabled && needsConn && (
-                        <div className={styles.modalStack}>
-                          {matchingConnectors.length > 0 && (
-                            <FormField label={t('ui.bots.trigger-bind-connector')}>
-                              <Select
-                                size="sm"
-                                aria-label={t('ui.bots.trigger-bind-connector')}
-                                data-testid={`trigger-connector-select-${tr.id || tr.kind}`}
-                                value={currentConnId}
-                                onChange={(e) => handleBindConnector(idx, e.target.value)}
-                                options={[
-                                  { value: '', label: String(t('ui.bots.node-select-connector')) },
-                                  ...matchingConnectors.map((c) => ({
-                                    value: c.id,
-                                    label: c.name,
-                                  })),
-                                ]}
+            <div className={styles.drawerCol}>
+              <SettingsGroup title={t('ui.bots.grant-title')}>
+                <div className={styles.switchList}>
+                  <div className={styles.switchRow}>
+                    <span>{t('ui.bots.grant-project-ops')}</span>
+                    <Switch
+                      aria-label={t('ui.bots.grant-project-ops')}
+                      data-testid="bot-grant-project-ops"
+                      checked={draftBot.capabilities.projectOps !== false}
+                      onChange={(checked) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: { ...prev.capabilities, projectOps: checked },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className={styles.switchRow}>
+                    <span>{t('ui.bots.grant-delegation')}</span>
+                    <Switch
+                      aria-label={t('ui.bots.grant-delegation')}
+                      data-testid="bot-grant-delegation"
+                      checked={draftBot.capabilities.delegation !== false}
+                      onChange={(checked) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: { ...prev.capabilities, delegation: checked },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className={styles.switchRow}>
+                    <span>{t('ui.bots.grant-computer-ax')}</span>
+                    <Switch
+                      aria-label={t('ui.bots.grant-computer-ax')}
+                      data-testid="bot-grant-computer-ax"
+                      checked={Boolean(draftBot.capabilities.computer?.allowAx)}
+                      onChange={(checked) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: {
+                            ...prev.capabilities,
+                            computer: { ...(prev.capabilities.computer ?? {}), allowAx: checked },
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className={styles.switchRow}>
+                    <span>{t('ui.bots.grant-computer-pointer')}</span>
+                    <Switch
+                      aria-label={t('ui.bots.grant-computer-pointer')}
+                      data-testid="bot-grant-computer-pointer"
+                      checked={Boolean(draftBot.capabilities.computer?.allowPointer)}
+                      onChange={(checked) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: {
+                            ...prev.capabilities,
+                            computer: {
+                              ...(prev.capabilities.computer ?? {}),
+                              allowPointer: checked,
+                            },
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  {(draftBot.capabilities.computer?.allowAx ||
+                    draftBot.capabilities.computer?.allowPointer) &&
+                    (() => {
+                      const requireIso = Boolean(draftBot.capabilities.computer?.requireIsolation);
+                      if (sandboxSupported || requireIso) {
+                        return (
+                          <>
+                            <div className={styles.switchRow}>
+                              <span>{t('ui.bots.grant-computer-isolation')}</span>
+                              <Switch
+                                aria-label={t('ui.bots.grant-computer-isolation')}
+                                data-testid="bot-grant-computer-isolation"
+                                checked={requireIso}
+                                onChange={(checked) =>
+                                  onUpdateDraft((prev) => ({
+                                    ...prev,
+                                    capabilities: {
+                                      ...prev.capabilities,
+                                      computer: {
+                                        ...(prev.capabilities.computer ?? {}),
+                                        requireIsolation: checked,
+                                      },
+                                    },
+                                  }))
+                                }
                               />
-                            </FormField>
-                          )}
-
-                          {missingBinding && (
-                            <div className={styles.triggerWarn}>
-                              <span>{t('ui.bots.trigger-missing-connector')}</span>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                data-testid="trigger-go-connectors-btn"
-                                onClick={() => {
-                                  onClose();
-                                  onOpenConnectors();
-                                }}
-                              >
-                                <Icon icon={IconPlugConnected} size={14} />
-                                {t('ui.bots.trigger-go-connectors')}
-                              </Button>
                             </div>
-                          )}
-                        </div>
-                      )}
+                            {hasNonManualTrigger && !requireIso && (
+                              <Notice tone="warning" data-testid="bot-computer-isolation-hint">
+                                {t('ui.bots.computer-schedule-needs-sandbox')}
+                              </Notice>
+                            )}
+                          </>
+                        );
+                      }
+                      if (hasNonManualTrigger) {
+                        return (
+                          <span className={styles.muted} data-testid="bot-computer-isolation-hint">
+                            {t('ui.bots.computer-isolation-unsupported')}
+                          </span>
+                        );
+                      }
+                      return null;
+                    })()}
+                  {personalTools.map(([label, names]) => (
+                    <div className={styles.switchRow} key={label}>
+                      <span>{t(label)}</span>
+                      <Switch
+                        aria-label={t(label)}
+                        checked={names.every((name) =>
+                          draftBot.capabilities.allowedTools?.includes(name),
+                        )}
+                        onChange={(checked) =>
+                          onUpdateDraft((prev) => {
+                            const tools = new Set(prev.capabilities.allowedTools);
+                            for (const name of names) {
+                              if (checked) tools.add(name);
+                              else tools.delete(name);
+                            }
+                            return {
+                              ...prev,
+                              capabilities: { ...prev.capabilities, allowedTools: [...tools] },
+                            };
+                          })
+                        }
+                      />
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </SettingsGroup>
+                  ))}
+                  <span className={styles.muted}>{t('ui.bots.grant-hint')}</span>
+                </div>
+              </SettingsGroup>
 
-          <SettingsGroup title={t('ui.bots.settings-group-schedule')}>
-            <div className={styles.modalStack}>
-              <FormField label={t('ui.bots.schedule-mode')}>
-                <Select
-                  size="sm"
-                  value={draftBot.schedulePolicy.mode}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      schedulePolicy: { ...prev.schedulePolicy, mode: e.target.value },
-                    }))
-                  }
-                  options={[
-                    { value: 'serial', label: t('ui.bots.schedule-mode-serial') },
-                    { value: 'concurrent', label: t('ui.bots.schedule-mode-concurrent') },
-                    { value: 'batch', label: t('ui.bots.schedule-mode-batch') },
-                    { value: 'reactive', label: t('ui.bots.schedule-mode-reactive') },
-                  ]}
-                />
-              </FormField>
+              <SettingsGroup title={t('ui.bots.triggers-config')}>
+                <div className={styles.modalStack}>
+                  {draftBot.triggers.length === 0 ? (
+                    <div className={styles.row}>
+                      <Badge tone="neutral">{t('ui.bots.trigger-kind-manual')}</Badge>
+                    </div>
+                  ) : (
+                    <div className={styles.triggerCardList}>
+                      {draftBot.triggers.map((tr, idx) => {
+                        const needsConn = EXTERNAL_TRIGGER_KINDS.has(tr.kind);
+                        const currentConnId =
+                          typeof tr.config?.connectorId === 'string' ? tr.config.connectorId : '';
+                        const matchingConnectors = needsConn
+                          ? connectors.filter((c) => c.provider === tr.kind)
+                          : [];
+                        const missingBinding = tr.enabled && needsConn && !currentConnId.trim();
+                        const time = dailyTime(tr);
+                        const kindLabelKey = TRIGGER_LABEL_KEYS[tr.kind];
+                        const kindLabel = kindLabelKey ? t(kindLabelKey) : tr.kind;
+                        const trigKey = tr.id || `${tr.kind}-${idx}`;
 
-              {draftBot.schedulePolicy.mode === 'concurrent' && (
-                <FormField label={t('ui.bots.schedule-concurrency')}>
-                  <NumberField
-                    size="sm"
-                    min={1}
-                    max={16}
-                    value={draftBot.schedulePolicy.maxConcurrency ?? 3}
-                    onChange={(e) =>
-                      onUpdateDraft((prev) => ({
-                        ...prev,
-                        schedulePolicy: {
-                          ...prev.schedulePolicy,
-                          maxConcurrency: Math.max(1, Math.min(16, Number(e.target.value) || 1)),
-                        },
-                      }))
-                    }
-                  />
-                </FormField>
-              )}
+                        return (
+                          <div
+                            key={trigKey}
+                            className={styles.triggerRowCard}
+                            data-warning={missingBinding || undefined}
+                          >
+                            <div className={styles.triggerRowHead}>
+                              <div className={styles.row}>
+                                <strong className={styles.triggerKindTitle}>{kindLabel}</strong>
+                                {tr.id && <span className={styles.muted}>{tr.id}</span>}
+                              </div>
+                              <Switch
+                                checked={tr.enabled}
+                                aria-label={`${t('ui.bots.trigger-toggle')} ${kindLabel}`}
+                                data-testid={`trigger-toggle-${tr.id || tr.kind}`}
+                                onChange={(checked) => handleToggleTrigger(idx, checked)}
+                              />
+                            </div>
 
-              {draftBot.schedulePolicy.mode === 'batch' && (
-                <>
-                  <FormField label={t('ui.bots.schedule-batch-max')}>
+                            {time && Boolean(tr.config?.cron) && (
+                              <FormField label={t('ui.bots.workflow-time')}>
+                                <Input
+                                  type="time"
+                                  size="sm"
+                                  value={time}
+                                  aria-label={t('ui.bots.workflow-time')}
+                                  onChange={(event) => {
+                                    const value = event.target.value;
+                                    if (value)
+                                      onUpdateDraft((prev) => ({
+                                        ...prev,
+                                        triggers: prev.triggers.map((trigger, i) =>
+                                          i === idx ? withDailyTime(trigger, value) : trigger,
+                                        ),
+                                      }));
+                                  }}
+                                />
+                              </FormField>
+                            )}
+                            {tr.kind === 'schedule' &&
+                              !tr.config?.cron &&
+                              !tr.config?.intervalMs &&
+                              typeof tr.config?.everyMinutes === 'number' &&
+                              [15, 60, 360, 1440].includes(tr.config.everyMinutes) && (
+                                <FormField label={t('ui.bots.create-interval')}>
+                                  <BotIntervalSelect
+                                    minutes={tr.config.everyMinutes}
+                                    onChange={(everyMinutes) =>
+                                      onUpdateDraft((prev) => ({
+                                        ...prev,
+                                        triggers: prev.triggers.map((trigger, i) =>
+                                          i === idx
+                                            ? {
+                                                ...trigger,
+                                                config: { ...trigger.config, everyMinutes },
+                                              }
+                                            : trigger,
+                                        ),
+                                      }))
+                                    }
+                                  />
+                                </FormField>
+                              )}
+                            {tr.enabled && needsConn && (
+                              <div className={styles.modalStack}>
+                                {matchingConnectors.length > 0 && (
+                                  <FormField label={t('ui.bots.trigger-bind-connector')}>
+                                    <Select
+                                      size="sm"
+                                      aria-label={t('ui.bots.trigger-bind-connector')}
+                                      data-testid={`trigger-connector-select-${tr.id || tr.kind}`}
+                                      value={currentConnId}
+                                      onChange={(e) => handleBindConnector(idx, e.target.value)}
+                                      options={[
+                                        {
+                                          value: '',
+                                          label: String(t('ui.bots.node-select-connector')),
+                                        },
+                                        ...matchingConnectors.map((c) => ({
+                                          value: c.id,
+                                          label: c.name,
+                                        })),
+                                      ]}
+                                    />
+                                  </FormField>
+                                )}
+
+                                {missingBinding && (
+                                  <div className={styles.triggerWarn}>
+                                    <span>{t('ui.bots.trigger-missing-connector')}</span>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      data-testid="trigger-go-connectors-btn"
+                                      onClick={() => {
+                                        onClose();
+                                        onOpenConnectors();
+                                      }}
+                                    >
+                                      <Icon icon={IconPlugConnected} size={14} />
+                                      {t('ui.bots.trigger-go-connectors')}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <FormField label={t('ui.bots.schedule-page')}>
+                    <Input
+                      size="sm"
+                      value={draftBot.capabilities.scheduledPage ?? ''}
+                      maxLength={2000}
+                      placeholder="https://example.com/news"
+                      onChange={(e) => {
+                        const scheduledPage = e.target.value;
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: { ...prev.capabilities, scheduledPage },
+                        }));
+                      }}
+                      onBlur={(e) => {
+                        const trimmed = e.target.value.trim();
+                        if (trimmed === (draftBot.capabilities.scheduledPage ?? '')) return;
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          capabilities: { ...prev.capabilities, scheduledPage: trimmed },
+                        }));
+                      }}
+                    />
+                  </FormField>
+                  <span className={styles.muted}>{t('ui.bots.schedule-page-help')}</span>
+                </div>
+              </SettingsGroup>
+
+              <SettingsGroup title={t('ui.bots.settings-group-schedule')}>
+                <div className={styles.modalStack}>
+                  <FormField label={t('ui.bots.schedule-mode')}>
+                    <Select
+                      size="sm"
+                      value={draftBot.schedulePolicy.mode}
+                      onChange={(e) =>
+                        onUpdateDraft((prev) => ({
+                          ...prev,
+                          schedulePolicy: { ...prev.schedulePolicy, mode: e.target.value },
+                        }))
+                      }
+                      options={[
+                        { value: 'serial', label: t('ui.bots.schedule-mode-serial') },
+                        { value: 'concurrent', label: t('ui.bots.schedule-mode-concurrent') },
+                        { value: 'batch', label: t('ui.bots.schedule-mode-batch') },
+                        { value: 'reactive', label: t('ui.bots.schedule-mode-reactive') },
+                      ]}
+                    />
+                  </FormField>
+
+                  {draftBot.schedulePolicy.mode === 'concurrent' && (
+                    <FormField label={t('ui.bots.schedule-concurrency')}>
+                      <NumberField
+                        size="sm"
+                        min={1}
+                        max={16}
+                        value={draftBot.schedulePolicy.maxConcurrency ?? 3}
+                        onChange={(e) =>
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            schedulePolicy: {
+                              ...prev.schedulePolicy,
+                              maxConcurrency: Math.max(
+                                1,
+                                Math.min(16, Number(e.target.value) || 1),
+                              ),
+                            },
+                          }))
+                        }
+                      />
+                    </FormField>
+                  )}
+
+                  {draftBot.schedulePolicy.mode === 'batch' && (
+                    <div className={styles.fieldGrid2}>
+                      <FormField label={t('ui.bots.schedule-batch-max')}>
+                        <NumberField
+                          size="sm"
+                          min={1}
+                          value={draftBot.schedulePolicy.batchMaxItems ?? 20}
+                          onChange={(e) =>
+                            onUpdateDraft((prev) => ({
+                              ...prev,
+                              schedulePolicy: {
+                                ...prev.schedulePolicy,
+                                batchMaxItems: Math.max(1, Number(e.target.value) || 1),
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+                      <FormField label={t('ui.bots.schedule-batch-window')}>
+                        <NumberField
+                          size="sm"
+                          min={100}
+                          value={draftBot.schedulePolicy.batchWindowMs ?? 5000}
+                          onChange={(e) =>
+                            onUpdateDraft((prev) => ({
+                              ...prev,
+                              schedulePolicy: {
+                                ...prev.schedulePolicy,
+                                batchWindowMs: Math.max(100, Number(e.target.value) || 1000),
+                              },
+                            }))
+                          }
+                        />
+                      </FormField>
+                    </div>
+                  )}
+
+                  {draftBot.schedulePolicy.mode === 'reactive' && (
+                    <FormField label={t('ui.bots.schedule-debounce')}>
+                      <NumberField
+                        size="sm"
+                        min={0}
+                        value={draftBot.schedulePolicy.debounceMs ?? 200}
+                        onChange={(e) =>
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            schedulePolicy: {
+                              ...prev.schedulePolicy,
+                              debounceMs: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                      />
+                    </FormField>
+                  )}
+                </div>
+              </SettingsGroup>
+
+              <SettingsGroup title={t('ui.bots.settings-group-budget')}>
+                <div className={styles.fieldGrid2}>
+                  <FormField label={t('ui.bots.budget-max-steps')}>
                     <NumberField
                       size="sm"
                       min={1}
-                      value={draftBot.schedulePolicy.batchMaxItems ?? 20}
+                      value={draftBot.budget.maxStepsPerRun ?? 30}
                       onChange={(e) =>
                         onUpdateDraft((prev) => ({
                           ...prev,
-                          schedulePolicy: {
-                            ...prev.schedulePolicy,
-                            batchMaxItems: Math.max(1, Number(e.target.value) || 1),
+                          budget: {
+                            ...prev.budget,
+                            maxStepsPerRun: Math.max(1, Number(e.target.value) || 1),
                           },
                         }))
                       }
                     />
                   </FormField>
-                  <FormField label={t('ui.bots.schedule-batch-window')}>
+                  <FormField label={t('ui.bots.budget-max-hops')}>
                     <NumberField
                       size="sm"
-                      min={100}
-                      value={draftBot.schedulePolicy.batchWindowMs ?? 5000}
+                      min={1}
+                      value={draftBot.budget.maxHops ?? 5}
                       onChange={(e) =>
                         onUpdateDraft((prev) => ({
                           ...prev,
-                          schedulePolicy: {
-                            ...prev.schedulePolicy,
-                            batchWindowMs: Math.max(100, Number(e.target.value) || 1000),
+                          budget: {
+                            ...prev.budget,
+                            maxHops: Math.max(1, Number(e.target.value) || 1),
                           },
                         }))
                       }
                     />
                   </FormField>
-                </>
-              )}
-
-              {draftBot.schedulePolicy.mode === 'reactive' && (
-                <FormField label={t('ui.bots.schedule-debounce')}>
-                  <NumberField
-                    size="sm"
-                    min={0}
-                    value={draftBot.schedulePolicy.debounceMs ?? 200}
-                    onChange={(e) =>
-                      onUpdateDraft((prev) => ({
-                        ...prev,
-                        schedulePolicy: {
-                          ...prev.schedulePolicy,
-                          debounceMs: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                </FormField>
-              )}
+                </div>
+              </SettingsGroup>
             </div>
-          </SettingsGroup>
-
-          <SettingsGroup title={t('ui.bots.settings-group-budget')}>
-            <div className={styles.modalStack}>
-              <FormField label={t('ui.bots.budget-max-steps')}>
-                <NumberField
-                  size="sm"
-                  min={1}
-                  value={draftBot.budget.maxStepsPerRun ?? 30}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      budget: {
-                        ...prev.budget,
-                        maxStepsPerRun: Math.max(1, Number(e.target.value) || 1),
-                      },
-                    }))
-                  }
-                />
-              </FormField>
-              <FormField label={t('ui.bots.budget-max-hops')}>
-                <NumberField
-                  size="sm"
-                  min={1}
-                  value={draftBot.budget.maxHops ?? 5}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      budget: {
-                        ...prev.budget,
-                        maxHops: Math.max(1, Number(e.target.value) || 1),
-                      },
-                    }))
-                  }
-                />
-              </FormField>
-            </div>
-          </SettingsGroup>
+          </div>
 
           {draftBot.id && (
             <SettingsGroup title={t('ui.bots.settings-danger-zone')}>

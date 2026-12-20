@@ -745,6 +745,7 @@ var Events = []string{
 	"bots.dlqChanged",
 	"bots.inboxChanged",
 	"bots.loopPrevented",
+	"bots.runStream",
 	"bots.runUpdated",
 	"browserWindow.assist",
 	"browserWindow.closed",

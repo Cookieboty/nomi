@@ -38,6 +38,29 @@
   min-width: 0;
   height: 100%;
   position: relative;
+  background: var(--cd-color-surface-sunken);
+  --xy-background-color: var(--cd-color-surface-sunken);
+  --xy-background-pattern-color: var(--cd-color-border);
+  --xy-edge-stroke: var(--cd-color-border-strong);
+  --xy-edge-stroke-width: 1.75;
+  --xy-edge-stroke-selected: var(--cd-color-accent-strong);
+  --xy-connectionline-stroke: var(--cd-color-accent-strong);
+  --xy-connectionline-stroke-width: 1.75;
+  --xy-handle-background-color: var(--cd-color-accent-strong);
+  --xy-handle-border-color: var(--cd-panel-surface-raised);
+  --xy-minimap-background-color: var(--cd-panel-surface-raised);
+  --xy-minimap-mask-background-color: var(--cd-color-overlay);
+  --xy-minimap-node-background-color: var(--cd-color-accent-soft);
+  --xy-minimap-node-stroke-color: var(--cd-panel-border);
+  --xy-controls-box-shadow: var(--cd-shadow-sm);
+  --xy-controls-button-background-color: var(--cd-panel-surface-raised);
+  --xy-controls-button-background-color-hover: var(--cd-color-hover);
+  --xy-controls-button-color: var(--cd-color-text-muted);
+  --xy-controls-button-color-hover: var(--cd-color-text);
+  --xy-controls-button-border-color: var(--cd-panel-border);
+  --xy-edge-label-background-color: var(--cd-panel-surface-raised);
+  --xy-edge-label-color: var(--cd-color-text-muted);
+  --xy-attribution-background-color: transparent;
 }
 
 .nlFloatingDock {

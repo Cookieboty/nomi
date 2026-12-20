@@ -116,6 +116,16 @@ func (k *deskKit) projectForCwd(ctx context.Context, cwd, fallback string) strin
 	return ""
 }
 
+func scratchDirFromContext(ctx context.Context) string {
+	if prov, ok := desktop.ProvenanceFrom(ctx); ok && strings.TrimSpace(prov.ScratchDir) != "" {
+		return strings.TrimSpace(prov.ScratchDir)
+	}
+	if bg := desktop.BackgroundFrom(ctx); bg != nil {
+		return bg.TaskScratchDir()
+	}
+	return ""
+}
+
 func (k *deskKit) prepareWritePath(ctx context.Context, p any, need string, ws *desktop.Workspace) (any, error) {
 	if need != "write" {
 		return p, nil
@@ -127,6 +137,15 @@ func (k *deskKit) prepareWritePath(ctx context.Context, p any, need string, ws *
 	rawStr := ""
 	if s, ok := p.(string); ok {
 		rawStr = expandUserHome(strings.TrimSpace(s))
+	}
+	if scratch := scratchDirFromContext(ctx); scratch != "" && rawStr != "" {
+		candidate := rawStr
+		if !filepath.IsAbs(candidate) && ws != nil && ws.Primary != "" {
+			candidate = filepath.Join(ws.Primary, candidate)
+		}
+		if desktop.IsInside(canonicalForPrefix(candidate), canonicalForPrefix(scratch), desktop.Platform()) {
+			return candidate, nil
+		}
 	}
 	if prov.EnsureWriteScope != nil {
 		projID := ""
@@ -238,6 +257,29 @@ func (k *deskKit) resolveWorkspaceRunTarget(ctx context.Context, reqProj, reqCwd
 	reqProj = strings.TrimSpace(reqProj)
 	reqCwd = strings.TrimSpace(reqCwd)
 	defaultProj := strings.TrimSpace(ec.ProjectID)
+	scratch := scratchDirFromContext(ctx)
+	if reqProj == "" && scratch != "" {
+		if reqCwd != "" {
+			exp := expandUserHome(reqCwd)
+			candidateCwd := exp
+			if !filepath.IsAbs(candidateCwd) {
+				candidateCwd = filepath.Join(scratch, candidateCwd)
+			}
+			if desktop.IsInside(canonicalForPrefix(candidateCwd), canonicalForPrefix(scratch), desktop.Platform()) {
+				g, err := k.guard(ctx, candidateCwd, "read", false, desktop.Workspace{Primary: scratch})
+				if err != nil {
+					return desktop.Workspace{}, "", err
+				}
+				return desktop.Workspace{Primary: scratch}, g.Real, nil
+			}
+		} else if defaultProj == "" {
+			g, err := k.guard(ctx, scratch, "read", false, desktop.Workspace{Primary: scratch})
+			if err != nil {
+				return desktop.Workspace{}, "", err
+			}
+			return desktop.Workspace{Primary: scratch}, g.Real, nil
+		}
+	}
 	projStr := reqProj
 	if projStr == "" && reqCwd != "" {
 		projStr = k.projectForCwd(ctx, reqCwd, defaultProj)

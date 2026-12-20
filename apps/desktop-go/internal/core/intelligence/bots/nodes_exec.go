@@ -39,8 +39,9 @@ type LLMRequest struct {
 }
 
 type LLMResponse struct {
-	Output any      `json:"output"`
-	Usage  RunUsage `json:"usage"`
+	Output any              `json:"output"`
+	Trace  []map[string]any `json:"trace,omitempty"`
+	Usage  RunUsage         `json:"usage"`
 }
 
 type AgentRequest struct {
@@ -50,7 +51,10 @@ type AgentRequest struct {
 	NodeID                string                `json:"nodeId"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
 	AgentID               string                `json:"agentId,omitempty"`
+	Source                string                `json:"source,omitempty"`
+	AccountID             string                `json:"accountId,omitempty"`
 	Model                 string                `json:"model,omitempty"`
+	ReasoningEffort       string                `json:"reasoningEffort,omitempty"`
 	Brief                 string                `json:"brief"`
 	ProjectID             string                `json:"projectId,omitempty"`
 	Cwd                   string                `json:"cwd,omitempty"`
@@ -69,10 +73,11 @@ type AgentRequest struct {
 }
 
 type AgentResponse struct {
-	Summary   string   `json:"summary"`
-	Artifacts []string `json:"artifacts,omitempty"`
-	Data      any      `json:"data,omitempty"`
-	Usage     RunUsage `json:"usage"`
+	Summary   string           `json:"summary"`
+	Artifacts []string         `json:"artifacts,omitempty"`
+	Data      any              `json:"data,omitempty"`
+	Trace     []map[string]any `json:"trace,omitempty"`
+	Usage     RunUsage         `json:"usage"`
 }
 
 type ConnectorRequest struct {
@@ -148,6 +153,7 @@ func (p *PauseForHITL) Error() string {
 
 type NodeExecResult struct {
 	Output        any
+	Trace         []map[string]any
 	SelectedPorts []string
 	Usage         RunUsage
 	Tainted       bool
@@ -368,29 +374,35 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		if currentText == "" && strings.TrimSpace(renderedPrompt) != "" {
 			currentText = renderedPrompt
 		}
-		scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, req.History, "", d)
-		req.ProjectID = scope.ProjectID
-		req.Cwd = scope.Cwd
-		req.AllowedPaths = scope.AllowedPaths
-		req.Projects = scope.Projects
-		req.ActiveProject = scope.Active
-		req.ProjectBound = scope.Bound
-		hasScope := len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0
-		if hasScope {
-			if nctx.Bot.Capabilities.ProjectOpsEnabled() {
-				req.EnableProjectTools = true
-			}
-			if nctx.Bot.Capabilities.DelegationEnabled() {
-				req.EnableDelegationTools = true
-			}
-			for _, name := range nonPersonalTools {
-				if IsProjectTool(name) && !req.EnableProjectTools {
-					continue
+		allowProjectDiscovery := nctx.Bot.Capabilities.ProjectOpsEnabled() ||
+			nctx.Bot.Capabilities.DelegationEnabled() ||
+			strings.TrimSpace(nctx.Bot.Capabilities.ProjectID) != "" ||
+			len(nctx.Bot.Capabilities.AllowedPaths) > 0
+		if allowProjectDiscovery {
+			scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, req.History, "", d)
+			req.ProjectID = scope.ProjectID
+			req.Cwd = scope.Cwd
+			req.AllowedPaths = scope.AllowedPaths
+			req.Projects = scope.Projects
+			req.ActiveProject = scope.Active
+			req.ProjectBound = scope.Bound
+			hasScope := len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0
+			if hasScope {
+				if nctx.Bot.Capabilities.ProjectOpsEnabled() {
+					req.EnableProjectTools = true
 				}
-				if IsDelegationTool(name) && !req.EnableDelegationTools {
-					continue
+				if nctx.Bot.Capabilities.DelegationEnabled() {
+					req.EnableDelegationTools = true
 				}
-				req.Tools = append(req.Tools, name)
+				for _, name := range nonPersonalTools {
+					if IsProjectTool(name) && !req.EnableProjectTools {
+						continue
+					}
+					if IsDelegationTool(name) && !req.EnableDelegationTools {
+						continue
+					}
+					req.Tools = append(req.Tools, name)
+				}
 			}
 		}
 		if nctx.Bot.Capabilities.ComputerAllowedForRun(true, isoReady) {
@@ -409,10 +421,11 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}
 	resp, err := d.LLM(ctx, req)
 	if err != nil {
-		return NodeExecResult{}, err
+		return NodeExecResult{Trace: resp.Trace}, err
 	}
 	return NodeExecResult{
 		Output:  resp.Output,
+		Trace:   resp.Trace,
 		Tainted: req.ScheduledPage != "",
 		Usage:   resp.Usage,
 	}, nil

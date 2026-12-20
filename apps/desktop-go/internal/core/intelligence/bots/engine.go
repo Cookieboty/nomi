@@ -517,6 +517,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				if bot.Budget.StepTimeoutMs > 0 {
 					timeout := time.Duration(bot.Budget.StepTimeoutMs) * time.Millisecond
 					if runSnap.TriggerKind == "manual" && !runSnap.TaintedFromExternal && (node.Type == NodeAgent || node.Type == NodeLLM) {
+						if bot.Budget.StepTimeoutMs == DefaultStepTimeoutMs && timeout < DefaultInteractiveStepTimeout {
+							timeout = DefaultInteractiveStepTimeout
+						}
 						stepCtx, cancel = interactiveStepContext(runCtx, timeout)
 					} else {
 						stepCtx, cancel = context.WithTimeout(runCtx, timeout)
@@ -565,13 +568,23 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					}
 					var pauseErr *PauseForHITL
 					if errors.As(err, &pauseErr) {
+						mu.Lock()
+						if execRes.Usage.TotalTokens > 0 || execRes.Usage.InputTokens > 0 || execRes.Usage.OutputTokens > 0 {
+							run.Usage.InputTokens += execRes.Usage.InputTokens
+							run.Usage.OutputTokens += execRes.Usage.OutputTokens
+							run.Usage.TotalTokens += execRes.Usage.TotalTokens
+							run.Usage.CostUsd += execRes.Usage.CostUsd
+						}
+						mu.Unlock()
 						checkpointErr := e.d.Store.UpsertCheckpoint(StepCheckpoint{
-							RunID:     runSnap.ID,
-							NodeID:    node.ID,
-							Attempt:   1,
-							Status:    StepWaitingApproval,
-							Input:     pauseErr.ImpactDiff,
-							StartedAt: started,
+							RunID:      runSnap.ID,
+							NodeID:     node.ID,
+							Attempt:    1,
+							Status:     StepWaitingApproval,
+							Input:      pauseErr.ImpactDiff,
+							Trace:      execRes.Trace,
+							StartedAt:  started,
+							TokensUsed: execRes.Usage.TotalTokens,
 						})
 						mu.Lock()
 						if checkpointErr != nil && firstErr == nil {
@@ -585,15 +598,25 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 						return
 					}
 
+					mu.Lock()
+					if execRes.Usage.TotalTokens > 0 || execRes.Usage.InputTokens > 0 || execRes.Usage.OutputTokens > 0 {
+						run.Usage.InputTokens += execRes.Usage.InputTokens
+						run.Usage.OutputTokens += execRes.Usage.OutputTokens
+						run.Usage.TotalTokens += execRes.Usage.TotalTokens
+						run.Usage.CostUsd += execRes.Usage.CostUsd
+					}
+					mu.Unlock()
 					_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
 						RunID:      runSnap.ID,
 						NodeID:     node.ID,
 						Attempt:    1,
 						Status:     StepFailed,
 						Input:      node.Config,
+						Trace:      execRes.Trace,
 						StartedAt:  started,
 						FinishedAt: &fin,
 						DurationMs: fin - started,
+						TokensUsed: execRes.Usage.TotalTokens,
 						Error:      err.Error(),
 					})
 					mu.Lock()
@@ -629,6 +652,7 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					Status:        StepCompleted,
 					Input:         node.Config,
 					Output:        normOut,
+					Trace:         execRes.Trace,
 					SelectedPorts: execRes.SelectedPorts,
 					StartedAt:     started,
 					FinishedAt:    &fin,

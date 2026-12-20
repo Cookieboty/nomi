@@ -44,8 +44,28 @@ export const BotsNav: React.FC<{
 function useBotsSummary(enabled: boolean) {
   const [bots, setBots] = useState<BotSpec[]>([]);
   const [inbox, setInbox] = useState<BotHITLInboxItem[]>([]);
+  const [activeRunsById, setActiveRunsById] = useState<Record<string, string>>({});
   const [previewTick, setPreviewTick] = useState(0);
   const seqRef = useRef(0);
+  const runSeqRef = useRef(0);
+
+  const refreshRuns = useCallback(() => {
+    if (!enabled || !hasTransport() || typeof api.bots.listRuns !== 'function') return;
+    const seq = ++runSeqRef.current;
+    void api.bots
+      .listRuns({ limit: 60 })
+      .then((items) => {
+        if (seq !== runSeqRef.current) return;
+        const next: Record<string, string> = {};
+        for (const r of items ?? []) {
+          if (r.id && r.botId && (r.status === 'running' || r.status === 'queued')) {
+            next[r.id] = r.botId;
+          }
+        }
+        setActiveRunsById(next);
+      })
+      .catch(() => undefined);
+  }, [enabled]);
 
   const refresh = useCallback(() => {
     if (!enabled || !hasTransport()) return;
@@ -75,23 +95,49 @@ function useBotsSummary(enabled: boolean) {
         refresh();
       }, 150);
     };
-    const timer = setTimeout(refresh, 0);
+    const onRunUpdated = (raw: unknown) => {
+      const ev = raw as { id?: string; botId?: string; status?: string } | null;
+      if (ev?.id && ev?.botId) {
+        const { id, botId, status } = ev;
+        const active = status === 'running' || status === 'queued';
+        setActiveRunsById((prev) => {
+          if (active) {
+            if (prev[id] === botId) return prev;
+            return { ...prev, [id]: botId };
+          }
+          if (!(id in prev)) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+      scheduleRefresh();
+    };
+    const onReconnect = () => {
+      refresh();
+      refreshRuns();
+    };
+    const timer = setTimeout(() => {
+      refresh();
+      refreshRuns();
+    }, 0);
     const onPreview = () => setPreviewTick((v) => v + 1);
     const unsubs = [
       api.on('bots.changed', scheduleRefresh),
       api.on('bots.inboxChanged', scheduleRefresh),
-      api.on('bots.runUpdated', scheduleRefresh),
-      onHostTransportReconnect(refresh),
+      api.on('bots.runUpdated', onRunUpdated),
+      onHostTransportReconnect(onReconnect),
     ];
     window.addEventListener(BOT_PREVIEW_EVENT, onPreview);
     return () => {
       seqRef.current += 1;
+      runSeqRef.current += 1;
       clearTimeout(timer);
       if (debounceTimer) clearTimeout(debounceTimer);
       for (const u of unsubs) u();
       window.removeEventListener(BOT_PREVIEW_EVENT, onPreview);
     };
-  }, [enabled, refresh]);
+  }, [enabled, refresh, refreshRuns]);
 
   const sidebarBots = useMemo<SidebarBotItem[]>(() => {
     void previewTick;
@@ -99,6 +145,7 @@ function useBotsSummary(enabled: boolean) {
     for (const item of inbox) {
       pendingByBot.set(item.botId, (pendingByBot.get(item.botId) ?? 0) + 1);
     }
+    const runningBotIds = new Set(Object.values(activeRunsById));
     return bots
       .filter((b): b is BotSpec & { id: string } => Boolean(b.id))
       .map((b) => ({
@@ -109,8 +156,9 @@ function useBotsSummary(enabled: boolean) {
         enabled: b.enabled,
         preview: readBotPreview(b.id) || undefined,
         pendingCount: pendingByBot.get(b.id) ?? 0,
+        running: runningBotIds.has(b.id),
       }));
-  }, [bots, inbox, previewTick]);
+  }, [activeRunsById, bots, inbox, previewTick]);
 
   return {
     inboxCount: inbox.length,

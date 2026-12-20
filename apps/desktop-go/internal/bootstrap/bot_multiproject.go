@@ -366,7 +366,7 @@ func (w *botWork) findProjectByIDOrPath(projectID, targetPath string) (bots.Proj
 			}
 		}
 	}
-	if len(w.allowedProjects) == 1 && projectID == "" {
+	if w.projectBound && len(w.allowedProjects) == 1 && projectID == "" {
 		return w.allowedProjects[0], true
 	}
 	return bots.ProjectSummary{}, false
@@ -425,6 +425,11 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 	w.mpMu.Lock()
 	defer w.mpMu.Unlock()
 
+	if w.scratchDir != "" {
+		if expandedTarget := expandHomeDir(strings.TrimSpace(targetPath)); expandedTarget != "" && pathWithinRoot(w.scratchDir, expandedTarget) {
+			return "", nil
+		}
+	}
 	if len(w.allowedProjects) == 0 {
 		return "", nil
 	}

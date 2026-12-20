@@ -5,9 +5,14 @@ package bots
 import (
 	"encoding/json"
 	"strings"
+	"time"
 )
 
-const SchemaVersion = 1
+const (
+	SchemaVersion                 = 1
+	DefaultStepTimeoutMs    int64 = 120_000
+	DefaultInteractiveStepTimeout = 30 * time.Minute
+)
 
 // Node types supported by PlaybookDAG (4 categories, 12 canonical primitives).
 const (
@@ -288,18 +293,19 @@ type PlaybookSnapshot struct {
 }
 
 type StepCheckpoint struct {
-	RunID         string   `json:"runId"`
-	NodeID        string   `json:"nodeId"`
-	Attempt       int      `json:"attempt"`
-	Status        string   `json:"status"`
-	Input         any      `json:"input,omitempty"`
-	Output        any      `json:"output,omitempty"`
-	SelectedPorts []string `json:"selectedPorts,omitempty"`
-	StartedAt     int64    `json:"startedAt"`
-	FinishedAt    *int64   `json:"finishedAt,omitempty"`
-	DurationMs    int64    `json:"durationMs"`
-	TokensUsed    int64    `json:"tokensUsed"`
-	Error         string   `json:"error,omitempty"`
+	RunID         string           `json:"runId"`
+	NodeID        string           `json:"nodeId"`
+	Attempt       int              `json:"attempt"`
+	Status        string           `json:"status"`
+	Input         any              `json:"input,omitempty"`
+	Output        any              `json:"output,omitempty"`
+	Trace         []map[string]any `json:"trace,omitempty"`
+	SelectedPorts []string         `json:"selectedPorts,omitempty"`
+	StartedAt     int64            `json:"startedAt"`
+	FinishedAt    *int64           `json:"finishedAt,omitempty"`
+	DurationMs    int64            `json:"durationMs"`
+	TokensUsed    int64            `json:"tokensUsed"`
+	Error         string           `json:"error,omitempty"`
 }
 
 // LedgerRecord stores durable per-entity state owned by a Bot.
@@ -484,6 +490,6 @@ func (b *BotSpec) NormalizeDefaults() {
 		b.Budget.MaxHops = 5
 	}
 	if b.Budget.StepTimeoutMs <= 0 {
-		b.Budget.StepTimeoutMs = 120_000
+		b.Budget.StepTimeoutMs = DefaultStepTimeoutMs
 	}
 }

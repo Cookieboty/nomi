@@ -89,7 +89,37 @@ type DeskDeps struct {
 	// ComputerVision：computer_locate 用的视觉模型：提问函数、接收方（外发检查）、显示名；没设置时 ok = false
 	ComputerVision func() (ask computer.AskVision, receiver *desktop.Provider, label string, ok bool)
 
+	// HomeDir：解析用户主目录（测试可注入）；nil 时回退 os.UserHomeDir。
+	HomeDir func() (string, error)
+
 	Platform string // process.platform
+}
+
+type turnUserTextKey struct{}
+
+// WithTurnUserText attaches the current manual turn's user message text onto ctx
+// so tools such as office_create can confirm whether the user explicitly asked for
+// a destination like Desktop, Downloads, or Documents.
+func WithTurnUserText(ctx context.Context, text string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, turnUserTextKey{}, strings.TrimSpace(text))
+}
+
+func turnUserText(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	s, _ := ctx.Value(turnUserTextKey{}).(string)
+	return s
+}
+
+func (k *deskKit) userHomeDir() (string, error) {
+	if k.d.HomeDir != nil {
+		return k.d.HomeDir()
+	}
+	return os.UserHomeDir()
 }
 
 // DeskDepsFor = DesktopService.tools() 的装配
