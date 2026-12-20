@@ -1057,10 +1057,12 @@ export const knowledgeEvents = {
     runId: z.string(),
     botId: z.string(),
     nodeId: z.string().optional(),
+    seq: z.number().int().optional(),
     kind: z.enum(['reset', 'delta', 'thinking', 'trace']),
     text: z.string().optional(),
     active: z.boolean().optional(),
     event: z.record(z.string(), z.unknown()).optional(),
+    trace: z.array(z.record(z.string(), z.unknown())).optional(),
   }),
   'bots.inboxChanged': z.looseObject({
     id: z.string(),

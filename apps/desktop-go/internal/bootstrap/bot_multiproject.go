@@ -231,7 +231,7 @@ func (w *botWork) worktreeFor(projectID string) string {
 	w.mpMu.Lock()
 	defer w.mpMu.Unlock()
 	for _, tx := range w.state.ProjectTxs {
-		if tx.ProjectID == projectID && tx.Isolated && tx.WorktreePath != "" && tx.Status != "aborted" {
+		if tx.ProjectID == projectID && tx.Isolated && tx.WorktreePath != "" && tx.Status != "applied" && tx.Status != "aborted" {
 			return tx.WorktreePath
 		}
 	}
@@ -463,7 +463,7 @@ func (w *botWork) ensureWriteScope(_ context.Context, _ string, projectID, targe
 
 	for idx := range w.state.ProjectTxs {
 		tx := &w.state.ProjectTxs[idx]
-		if tx.ProjectID == proj.ID && tx.Status != "aborted" {
+		if tx.ProjectID == proj.ID && tx.Status != "applied" && tx.Status != "aborted" {
 			if tx.Isolated {
 				if st, err := os.Stat(tx.WorktreePath); err == nil && st.IsDir() {
 					wtPath := tx.WorktreePath
@@ -569,6 +569,16 @@ func capChangedFiles(files []string) ([]string, int) {
 	return slices.Clone(files[:maxPersistedChangedFiles]), total
 }
 
+func resolveEffectiveWorktreeBase(gitRoot, worktreePath, baseHead string) (effectiveBase, curHead, wtHead string) {
+	curHead = delegate.GitHead(gitRoot)
+	wtHead = delegate.GitHead(worktreePath)
+	effectiveBase = baseHead
+	if curHead != "" && wtHead != "" && curHead != effectiveBase && delegate.GitIsAncestor(gitRoot, curHead, wtHead) {
+		effectiveBase = curHead
+	}
+	return effectiveBase, curHead, wtHead
+}
+
 func (w *botWork) refreshIsolatedChangesLocked() bool {
 	hasPendingChanges := false
 	for idx := range w.state.ProjectTxs {
@@ -576,9 +586,13 @@ func (w *botWork) refreshIsolatedChangesLocked() bool {
 		if !tx.Isolated || tx.Status != "isolated" || tx.WorktreePath == "" {
 			continue
 		}
-		changed := delegate.GitChangedSince(tx.WorktreePath, tx.BaseHead)
+		effectiveBase, _, _ := resolveEffectiveWorktreeBase(tx.GitRoot, tx.WorktreePath, tx.BaseHead)
+		changed := delegate.GitChangedSince(tx.WorktreePath, effectiveBase)
 		capped, total := capChangedFiles(changed)
 		w.stateMu.Lock()
+		if effectiveBase != tx.BaseHead {
+			tx.BaseHead = effectiveBase
+		}
 		tx.ChangedFiles = capped
 		tx.ChangedFileCount = total
 		w.stateMu.Unlock()
@@ -595,6 +609,7 @@ func (w *botWork) multiProjectImpactLocked() map[string]any {
 	agg := w.state.AggregateStatus
 	revSummary := w.state.ReviewSummary
 	completed := w.state.Completed
+	retryAttempts := w.state.RetryAttempts
 	plan := slices.Clone(w.state.Plan)
 	if agg == "" {
 		agg = "pending"
@@ -602,6 +617,7 @@ func (w *botWork) multiProjectImpactLocked() map[string]any {
 	return map[string]any{
 		"summary":           revSummary,
 		"aggregateStatus":   agg,
+		"retryAttempts":     retryAttempts,
 		"projects":          projectsCopy,
 		"delegatedSessions": delegatedCopy,
 		"completed":         completed,
@@ -653,15 +669,18 @@ func (w *botWork) applyMultiProjectApproval() {
 			BaseBranch:   tx.BaseBranch,
 			BaseCommit:   tx.BaseHead,
 		}
-		wtHead := delegate.GitHead(tx.WorktreePath)
-		curHead := delegate.GitHead(tx.GitRoot)
+		effectiveBase, curHead, wtHead := resolveEffectiveWorktreeBase(tx.GitRoot, tx.WorktreePath, tx.BaseHead)
+		if effectiveBase != tx.BaseHead {
+			tx.BaseHead = effectiveBase
+			h.BaseCommit = effectiveBase
+		}
 		if tx.Status == "conflict_preserved" && wtHead != "" && curHead != "" &&
-			((wtHead != tx.BaseHead && delegate.GitIsAncestor(tx.GitRoot, wtHead, curHead)) ||
-				(curHead != tx.BaseHead && len(delegate.GitChangedSince(tx.WorktreePath, curHead)) == 0)) {
+			((wtHead != effectiveBase && delegate.GitIsAncestor(tx.GitRoot, wtHead, curHead)) ||
+				(curHead != effectiveBase && len(delegate.GitChangedSince(tx.WorktreePath, curHead)) == 0)) {
 			plan = append(plan, pendingTx{idx: idx, h: h, alreadyDone: true, doneNote: "applied (merged/resolved preserved branch)"})
 			continue
 		}
-		changed := delegate.GitChangedSince(tx.WorktreePath, tx.BaseHead)
+		changed := delegate.GitChangedSince(tx.WorktreePath, effectiveBase)
 		capped, total := capChangedFiles(changed)
 		tx.ChangedFiles = capped
 		tx.ChangedFileCount = total
@@ -670,8 +689,12 @@ func (w *botWork) applyMultiProjectApproval() {
 			continue
 		}
 		conflictReason := ""
-		if tx.BaseHead != "" && curHead != tx.BaseHead {
-			conflictReason = fmt.Sprintf("main repo HEAD moved (%s -> %s)", shortBotRunID(tx.BaseHead), shortBotRunID(curHead))
+		if effectiveBase != "" && curHead != "" && curHead != effectiveBase {
+			if !delegate.GitIsAncestor(tx.GitRoot, effectiveBase, curHead) {
+				conflictReason = fmt.Sprintf("main repo HEAD diverged (%s -> %s)", shortBotRunID(effectiveBase), shortBotRunID(curHead))
+			} else if overlap := delegate.GitChangedOverlapBetween(tx.GitRoot, effectiveBase, curHead, changed); len(overlap) > 0 {
+				conflictReason = fmt.Sprintf("main repo HEAD moved (%s -> %s) and modified %s", shortBotRunID(effectiveBase), shortBotRunID(curHead), overlap[0])
+			}
 		}
 		if conflictReason == "" {
 			for _, rel := range changed {
@@ -760,6 +783,94 @@ func (w *botWork) applyMultiProjectApproval() {
 		w.state.AggregateStatus = "partially_applied"
 	}
 	w.state.Feedback = "multi_project_review " + w.state.AggregateStatus + ": " + strings.Join(lines, "; ")
+	w.stateMu.Unlock()
+}
+
+func (w *botWork) preserveRemainingIsolatedBranches() {
+	w.mpMu.Lock()
+	defer w.mpMu.Unlock()
+	anyApplied := false
+	var branches []string
+	for idx := range w.state.ProjectTxs {
+		tx := &w.state.ProjectTxs[idx]
+		if tx.Status == "applied" {
+			anyApplied = true
+			continue
+		}
+		if !tx.Isolated || (tx.Status != "isolated" && tx.Status != "conflict_preserved") {
+			continue
+		}
+		h := &delegate.IsolationHandle{
+			Kind:         delegate.IsoWorktree,
+			Cwd:          tx.WorktreePath,
+			SourceCwd:    tx.SourceCwd,
+			GitRoot:      tx.GitRoot,
+			WorktreePath: tx.WorktreePath,
+			BaseBranch:   tx.BaseBranch,
+			BaseCommit:   tx.BaseHead,
+		}
+		if len(delegate.GitChanged(tx.WorktreePath)) > 0 || tx.BranchName == "" {
+			branch, err := delegate.PreserveBotConflictBranch(h, shortBotRunID(w.run), firstNonEmpty(tx.ProjectName, tx.ProjectID), w.state.ReviewSummary)
+			if err == nil && branch != "" {
+				tx.BranchName = branch
+			}
+		}
+		tx.Status = "conflict_preserved"
+		_ = w.store.UpdateResourceLeaseMeta(w.run, bots.LeaseKindWorktree, tx.WorktreePath, map[string]any{
+			"projectId":  tx.ProjectID,
+			"gitRoot":    tx.GitRoot,
+			"sourceCwd":  tx.SourceCwd,
+			"branchName": tx.BranchName,
+			"preserved":  true,
+		})
+		if tx.BranchName != "" {
+			branches = append(branches, tx.BranchName)
+		}
+	}
+	w.stateMu.Lock()
+	if anyApplied {
+		w.state.AggregateStatus = "partially_applied"
+	} else {
+		w.state.AggregateStatus = "preserved"
+	}
+	w.state.RetryAttempts = 0
+	if len(branches) > 0 {
+		w.state.Feedback = "multi_project_review branch_preserved: " + strings.Join(branches, ", ")
+	} else {
+		w.state.Feedback = "multi_project_review branch_preserved"
+	}
+	w.stateMu.Unlock()
+}
+
+func (w *botWork) discardRemainingIsolatedChanges() {
+	w.mpMu.Lock()
+	defer w.mpMu.Unlock()
+	for idx := range w.state.ProjectTxs {
+		tx := &w.state.ProjectTxs[idx]
+		if !tx.Isolated || (tx.Status != "isolated" && tx.Status != "conflict_preserved") {
+			continue
+		}
+		h := &delegate.IsolationHandle{
+			Kind:         delegate.IsoWorktree,
+			Cwd:          tx.WorktreePath,
+			SourceCwd:    tx.SourceCwd,
+			GitRoot:      tx.GitRoot,
+			WorktreePath: tx.WorktreePath,
+			BaseBranch:   tx.BaseBranch,
+			BaseCommit:   tx.BaseHead,
+		}
+		delegate.ReleaseIsolation(h, nil)
+		if tx.BranchName != "" {
+			delegate.DeleteBotPreservedBranch(tx.GitRoot, tx.BranchName)
+		}
+		w.releaseLease(bots.LeaseKindWorktree, tx.WorktreePath)
+		tx.Status = "aborted"
+		tx.ConflictMsg = ""
+	}
+	w.stateMu.Lock()
+	w.state.AggregateStatus = "discarded"
+	w.state.RetryAttempts = 0
+	w.state.Feedback = "multi_project_review discarded_isolated_changes"
 	w.stateMu.Unlock()
 }
 

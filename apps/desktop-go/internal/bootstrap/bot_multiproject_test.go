@@ -823,3 +823,316 @@ func TestIsolatedReviewTitleSingleVsMultiProject(t *testing.T) {
 		t.Fatalf("multi-project review title should say multi-project, got %q", multiPause.Title)
 	}
 }
+
+func runGitTest(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+	}
+}
+
+func TestMultiProjectNonOverlappingHeadMoveAndKeepBranchOrDiscard(t *testing.T) {
+	// 1. Main repo HEAD advances on an unrelated file -> applies cleanly without false HEAD conflict.
+	store, engine, _, repoA, repoB, _, _ := setupMultiProjectEnv(t, false)
+	bot, err := store.UpsertBot(bots.BotSpec{
+		ID:      "bot-mp-head",
+		Name:    "Head Move Bot",
+		Enabled: true,
+		Playbook: bots.PlaybookDAG{
+			Nodes: []bots.DAGNode{
+				{ID: "tr", Type: bots.NodeTrigger},
+				{ID: "n_reply", Type: bots.NodeLLM, Config: map[string]any{"prompt": "{{ trigger.payload.message }}"}},
+			},
+			Edges: []bots.DAGEdge{{ID: "e1", Source: "tr", Target: "n_reply"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := store.CreateRun(bots.BotRun{
+		ID:             "run-head-clean",
+		BotID:          bot.ID,
+		TriggerKind:    "manual",
+		TriggerPayload: map[string]any{"message": "update repo-a and repo-b"},
+		Status:         bots.RunQueued,
+		LeaseOwner:     "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err = engine.Execute(context.Background(), bot, run)
+	if err != nil || run.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected waiting_approval, got status=%s err=%v", run.Status, err)
+	}
+
+	// Commit an unrelated file on main repoA and repoB (non-overlapping with a.txt / b.txt).
+	for _, dir := range []string{repoA, repoB} {
+		if err := os.WriteFile(filepath.Join(dir, "unrelated.txt"), []byte("unrelated\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runGitTest(t, dir, "add", "unrelated.txt")
+		runGitTest(t, dir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "unrelated commit")
+	}
+
+	items, _ := store.ListInbox(bot.ID, bots.HITLPending)
+	run, err = engine.ResolveHITL(context.Background(), items[0].ID, bots.HITLResolution{Action: bots.HITLActionApprove})
+	if err != nil || run.Status != bots.RunCompleted {
+		t.Fatalf("expected non-overlapping HEAD advance to apply cleanly, got status=%s err=%v", run.Status, err)
+	}
+	if bA, _ := os.ReadFile(filepath.Join(repoA, "a.txt")); string(bA) != "updated A\n" {
+		t.Fatalf("repoA/a.txt not applied: %q", string(bA))
+	}
+
+	// 2. Conflict retry increments RetryAttempts, and keep_branch completes while keeping branch + draft reply.
+	store2, engine2, _, repoA2, repoB2, _, prov2 := setupMultiProjectEnv(t, false)
+	bot2, _ := store2.UpsertBot(bot)
+	run2, _ := store2.CreateRun(bots.BotRun{
+		ID:             "run-keep-branch",
+		BotID:          bot2.ID,
+		TriggerKind:    "manual",
+		TriggerPayload: map[string]any{"message": "update repo-a and repo-b"},
+		Status:         bots.RunQueued,
+		LeaseOwner:     "test",
+	})
+	run2, err = engine2.Execute(context.Background(), bot2, run2)
+	if err != nil || run2.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected waiting_approval, got status=%s err=%v", run2.Status, err)
+	}
+	if err := os.WriteFile(filepath.Join(repoB2, "b.txt"), []byte("conflict local\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	items2, _ := store2.ListInbox(bot2.ID, bots.HITLPending)
+	run2, err = engine2.ResolveHITL(context.Background(), items2[0].ID, bots.HITLResolution{Action: bots.HITLActionApprove})
+	if err != nil || run2.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected retry pause on conflict, got %s err=%v", run2.Status, err)
+	}
+	// Second retry increments RetryAttempts -> 2.
+	items2, _ = store2.ListInbox(bot2.ID, bots.HITLPending)
+	run2, err = engine2.ResolveHITL(context.Background(), items2[0].ID, bots.HITLResolution{Action: bots.HITLActionApprove})
+	if err != nil || run2.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected second retry pause, got %s err=%v", run2.Status, err)
+	}
+	items2, _ = store2.ListInbox(bot2.ID, bots.HITLPending)
+	if ra, _ := items2[0].ImpactDiff["retryAttempts"].(float64); ra != 2 {
+		t.Fatalf("expected retryAttempts=2 in inbox impactDiff, got %v", items2[0].ImpactDiff["retryAttempts"])
+	}
+	// Finish with keep_branch -> completes run, preserves bot/* branch, and invokes LLM for final report when DraftReply is empty.
+	run2, err = engine2.ResolveHITL(context.Background(), items2[0].ID, bots.HITLResolution{
+		Action:  bots.HITLActionApprove,
+		Payload: map[string]any{"mode": "keep_branch"},
+	})
+	if err != nil || run2.Status != bots.RunCompleted {
+		t.Fatalf("expected completed on keep_branch, got %s err=%v", run2.Status, err)
+	}
+	if prov2.calls != 2 {
+		t.Fatalf("expected final summarization LLM call on keep_branch without draftReply, got %d", prov2.calls)
+	}
+	cp2, err := store2.GetCheckpoint(run2.ID, "n_reply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp2.Output != "Finalized multi-project update" {
+		t.Fatalf("expected finalized reply on keep_branch, got %#v", cp2.Output)
+	}
+	if bA2, _ := os.ReadFile(filepath.Join(repoA2, "a.txt")); string(bA2) != "updated A\n" {
+		t.Fatalf("repoA2 should stay applied, got %q", string(bA2))
+	}
+	wp2, _ := store2.LoadProgress(run2.ID, "n_reply")
+	var preservedBranch string
+	for _, tx := range wp2.ProjectTxs {
+		if tx.ProjectID == prov2.projBID {
+			preservedBranch = tx.BranchName
+		}
+	}
+	if !strings.HasPrefix(preservedBranch, "bot/") {
+		t.Fatalf("expected preserved bot/* branch, got %q", preservedBranch)
+	}
+
+	// 3. Discard without DraftReply cleans up isolated worktrees, invokes LLM for final report, and completes run.
+	store3, engine3, _, repoA3, _, _, prov3 := setupMultiProjectEnv(t, false)
+	bot3, _ := store3.UpsertBot(bot)
+	run3, _ := store3.CreateRun(bots.BotRun{
+		ID:             "run-discard",
+		BotID:          bot3.ID,
+		TriggerKind:    "manual",
+		TriggerPayload: map[string]any{"message": "update repo-a and repo-b"},
+		Status:         bots.RunQueued,
+		LeaseOwner:     "test",
+	})
+	run3, err = engine3.Execute(context.Background(), bot3, run3)
+	if err != nil || run3.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected waiting_approval, got %s err=%v", run3.Status, err)
+	}
+	items3, _ := store3.ListInbox(bot3.ID, bots.HITLPending)
+	run3, err = engine3.ResolveHITL(context.Background(), items3[0].ID, bots.HITLResolution{
+		Action:  bots.HITLActionApprove,
+		Payload: map[string]any{"mode": "discard"},
+	})
+	if err != nil || run3.Status != bots.RunCompleted {
+		t.Fatalf("expected completed on discard, got %s err=%v", run3.Status, err)
+	}
+	if prov3.calls != 2 {
+		t.Fatalf("expected final summarization LLM call on discard without draftReply, got %d", prov3.calls)
+	}
+	cp3, err := store3.GetCheckpoint(run3.ID, "n_reply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp3.Output != "Finalized multi-project update" {
+		t.Fatalf("expected finalized reply on discard, got %#v", cp3.Output)
+	}
+	if bA3, _ := os.ReadFile(filepath.Join(repoA3, "a.txt")); string(bA3) != "orig A\n" {
+		t.Fatalf("repoA3 should remain untouched after discard, got %q", string(bA3))
+	}
+	if rem3, _ := store3.ListActiveResourceLeases(run3.ID); len(rem3) != 0 {
+		t.Fatalf("expected 0 leases after discard, got %+v", rem3)
+	}
+
+	// 4. Post-turn DraftReply with discard skips redundant second LLM call and preserves DraftReply as output.
+	tmp4 := t.TempDir()
+	repoA4 := filepath.Join(tmp4, "repo-a")
+	initTestGitRepo(t, repoA4, map[string]string{"a.txt": "orig A\n"})
+	check4 := func(dir string) (string, string) {
+		abs, _ := filepath.Abs(dir)
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			return real, ""
+		}
+		return abs, ""
+	}
+	projs4 := projects.New(projects.Deps{File: filepath.Join(tmp4, "projects.json"), Check: check4})
+	pA4, err := projs4.Create("repo-a", repoA4, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broker4 := desktop.NewPermissionBroker(filepath.Join(tmp4, "perm.json"), desktop.GuardEnv{Platform: desktop.Platform()}, desktop.BrokerOpts{})
+	broker4.PermissionMode = func() desktop.PermMode { return "auto" }
+	broker4.AutoApprove = func() bool { return true }
+	broker4.ProjectRoots = func(id string) (string, []string) {
+		r := projs4.Roots(id)
+		return r.Primary, r.Extra
+	}
+	broker4.ProjectName = func(id string) string {
+		p, _ := projs4.Get(id)
+		return p.Name
+	}
+	reg4 := tools.NewInMemory()
+	trash4 := desktop.NewAppTrash(filepath.Join(tmp4, "trash"), nil)
+	for _, td := range igtools.DesktopTools(igtools.DeskDeps{
+		Broker:  broker4,
+		Audit:   desktop.NewAuditLog(filepath.Join(tmp4, "audit"), nil),
+		Journal: desktop.NewUndoJournal(filepath.Join(tmp4, "undo.json"), trash4, nil),
+		Trash:   trash4,
+	}) {
+		reg4.Register(td)
+	}
+	store4, err := bots.NewStore(filepath.Join(tmp4, "bots.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store4.Close() })
+	engine4 := bots.NewEngine(bots.EngineDeps{
+		Store:        store4,
+		ListProjects: func() []bots.ProjectSummary { return projectSummariesOf(projs4) },
+		ResolveProjectRoot: func(id string) string {
+			p, ok := projs4.Get(id)
+			if !ok {
+				return ""
+			}
+			return p.Primary
+		},
+	})
+	prov4 := &draftReplyAuditProvider{repoAPath: repoA4, projAID: pA4.ID}
+	app4 := &bootstrapApp{
+		toolRegistry: reg4,
+		desktopSvc:   &desktop.Service{Broker: broker4},
+		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store4, Engine: engine4}},
+	}
+	app4.wireBotRunners(facade.NewChat(facade.Deps{
+		LLM:   func() facade.Registry { return prov4 },
+		Tools: func() tools.Registry { return reg4 },
+	}), nil)
+	bot4, err := store4.UpsertBot(bot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run4, err := store4.CreateRun(bots.BotRun{
+		ID:             "run-draft-reply-discard-and-keep",
+		BotID:          bot4.ID,
+		TriggerKind:    "manual",
+		TriggerPayload: map[string]any{"message": "audit repo-a"},
+		Status:         bots.RunQueued,
+		LeaseOwner:     "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run4, err = engine4.Execute(context.Background(), bot4, run4)
+	if err != nil || run4.Status != bots.RunWaitingApproval {
+		t.Fatalf("expected waiting_approval for draft reply audit, got status=%s err=%v", run4.Status, err)
+	}
+	items4, _ := store4.ListInbox(bot4.ID, bots.HITLPending)
+	run4, err = engine4.ResolveHITL(context.Background(), items4[0].ID, bots.HITLResolution{
+		Action:  bots.HITLActionApprove,
+		Payload: map[string]any{"mode": "discard"},
+	})
+	if err != nil || run4.Status != bots.RunCompleted {
+		t.Fatalf("expected completed on draft reply discard, got status=%s err=%v", run4.Status, err)
+	}
+	if prov4.calls != 1 {
+		t.Fatalf("expected no redundant second LLM call when DraftReply is present, got %d", prov4.calls)
+	}
+	if bA4, _ := os.ReadFile(filepath.Join(repoA4, "a.txt")); string(bA4) != "orig A\n" {
+		t.Fatalf("repoA4 should remain untouched after discard, got %q", string(bA4))
+	}
+	if rem4, _ := store4.ListActiveResourceLeases(run4.ID); len(rem4) != 0 {
+		t.Fatalf("expected 0 leases after draft reply discard, got %+v", rem4)
+	}
+	cp4, err := store4.GetCheckpoint(run4.ID, "n_reply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp4.Output != "Release readiness audit: PASS" {
+		t.Fatalf("expected DraftReply preserved as output, got %#v", cp4.Output)
+	}
+}
+
+type draftReplyAuditProvider struct {
+	defs      []tools.Definition
+	repoAPath string
+	projAID   string
+	calls     int
+}
+
+func (p *draftReplyAuditProvider) Get(string) blm.LLMProvider                      { return p }
+func (p *draftReplyAuditProvider) List() []blm.LLMProvider                         { return []blm.LLMProvider{p} }
+func (p *draftReplyAuditProvider) Resolve(string) (blm.LLMProvider, *string, bool) { return p, nil, true }
+func (p *draftReplyAuditProvider) ProviderID() string                              { return "draft-reply-audit-test" }
+func (p *draftReplyAuditProvider) Abort(string)                                    {}
+func (p *draftReplyAuditProvider) Stream(context.Context, *blm.ChatRequest, func(blm.ChatChunk)) error {
+	return fmt.Errorf("unexpected stream")
+}
+func (p *draftReplyAuditProvider) WithTools(defs []tools.Definition) blm.ToolRunner {
+	p.defs = defs
+	return p
+}
+func (p *draftReplyAuditProvider) Chat(ctx context.Context, _ *blm.ChatRequest) (*blm.ChatResponse, error) {
+	p.calls++
+	for _, d := range p.defs {
+		if d.Name == "fs_edit" && d.Execute != nil {
+			res, err := d.Execute(ctx, u.NewObj(
+				"path", filepath.Join(p.repoAPath, "a.txt"),
+				"edits", []any{u.NewObj("oldText", "orig A\n", "newText", "audit temp\n")},
+			), tools.ExecContext{})
+			if err != nil {
+				return nil, err
+			}
+			if ro, ok := res.(*u.Obj); ok && ro.Get("ok") != true {
+				return nil, fmt.Errorf("fs_edit failed: %s", u.Stringify(ro))
+			}
+			break
+		}
+	}
+	return &blm.ChatResponse{Content: "Release readiness audit: PASS"}, nil
+}

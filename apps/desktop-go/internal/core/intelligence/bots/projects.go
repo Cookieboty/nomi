@@ -190,6 +190,9 @@ func BuildProjectsPromptContextWithScratch(projects []ProjectSummary, active *Pr
 		} else {
 			sb.WriteString(fmt.Sprintf("已根据对话自动定位到当前工作区项目：%s (%s)。\n", active.Name, active.Primary))
 		}
+		if scratchDir != "" {
+			sb.WriteString(fmt.Sprintf("只读审查、构建测试或文本比对产生的临时文件、草稿及重定向日志（如 `> xxx.log`）必须写入独立临时目录 `%s`（或系统临时目录），请勿留在项目 Git 工作区，也不要 `cd` 回主仓库目录写入临时文件，以免污染仓库并触发代码合并审批。\n", scratchDir))
+		}
 	} else if len(projects) > 0 {
 		sb.WriteString("当前对话尚未指向任何已登记的代码仓库：")
 		sb.WriteString("对于生成 Word/Excel/PDF 文档、处理数据或运行临时脚本等通用任务，请优先使用 `office_create`（支持 `destination: \"desktop\" | \"downloads\" | \"documents\" | \"scratch\"`）；")

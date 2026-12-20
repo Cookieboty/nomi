@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 )
 
 func TestBotStreamCollectorMultiStepSameIndexAndUTF16TextAt(t *testing.T) {
@@ -208,5 +210,151 @@ func TestStreamBotAgentPropagatesDeadlineAndEstimatesMissingUsage(t *testing.T) 
 	}
 	if len(trace2) == 0 || resp2 == nil || resp2.Usage == nil || resp2.Usage.TotalTokens <= 0 {
 		t.Fatalf("expected non-zero estimated usage and trace, got resp=%+v trace=%d", resp2, len(trace2))
+	}
+}
+
+func TestBotStreamCollectorIncrementalTraceFlushAndLiveSnapshot(t *testing.T) {
+	svc, err := bots.NewService(bots.ServiceDeps{DBFile: filepath.Join(t.TempDir(), "bots.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = svc.Store.Close() }()
+
+	bot, err := svc.CreateBot(bots.BotSpec{
+		ID:      "bot-inc",
+		Name:    "Inc Bot",
+		Enabled: true,
+		Playbook: bots.PlaybookDAG{
+			SchemaVersion: 1,
+			Nodes:         []bots.DAGNode{{ID: "tr", Type: bots.NodeTrigger}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Store.CreateRun(bots.BotRun{
+		ID:           "run-inc",
+		BotID:        bot.ID,
+		Status:       bots.RunRunning,
+		TriggerKind:  "manual",
+		LeaseOwner:   "lease-inc",
+		LeaseExpires: 1_999_999_999_999,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Store.UpsertCheckpoint(bots.StepCheckpoint{
+		RunID:     "run-inc",
+		NodeID:    "n_reply",
+		Attempt:   2,
+		Status:    bots.StepRunning,
+		StartedAt: 1000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	app := &bootstrapApp{b8: &knowledgehandlers.Bundle{Bots: svc}}
+	prior := []map[string]any{
+		{"type": "tool", "id": "tc-old", "name": "fs_read_text", "status": "start", "at": float64(500), "textAt": float64(0)},
+		{"type": "tool", "id": "tc-old", "name": "fs_read_text", "status": "done", "output": "old", "at": float64(550), "textAt": float64(0)},
+	}
+	col := newBotStreamCollectorWithPrior(app, bot.ID, "run-inc", "n_reply", 2, "lease-inc", prior)
+	col.emitReset()
+	id, name, args := "tc-new", "workspace_run", `{"command":"git status"}`
+	col.onChunk(blm.ChatChunk{Type: "tool_call.delta", Index: 0, ID: &id, Name: &name, ArgumentsJSON: &args})
+	col.onChunk(blm.ChatChunk{Type: "delta", Content: "checking"})
+
+	det, err := svc.GetRunDetail("run-inc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if det.Live == nil || det.Live.Seq != 3 || det.Live.Text != "checking" || len(det.Live.Trace) != 3 {
+		t.Fatalf("expected live snapshot with seq=3 text=checking trace=3, got %+v", det.Live)
+	}
+	cp, err := svc.Store.GetCheckpoint("run-inc", "n_reply")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cp.Trace) != 3 {
+		t.Fatalf("expected incremental DB trace flush with 3 events, got %+v", cp.Trace)
+	}
+	col.finish()
+	if svc.GetLiveRunState("run-inc") != nil {
+		t.Fatal("expected live state cleared after finish()")
+	}
+}
+
+func TestBotStreamCollectorCapacityPairsStartAndDone(t *testing.T) {
+	// 1. 200 sequential tool calls (> old 160 limit) must all be retained (400 events).
+	col := newBotStreamCollector(nil, "bot-cap", "run-cap-1", "n_reply")
+	for i := 0; i < 200; i++ {
+		id := fmt.Sprintf("seq-%d", i)
+		name := "fs_read_text"
+		args := fmt.Sprintf(`{"n":%d}`, i)
+		out := "ok"
+		col.onChunk(blm.ChatChunk{Type: "tool_call.delta", Index: 0, ID: &id, Name: &name, ArgumentsJSON: &args})
+		col.onChunk(blm.ChatChunk{Type: "tool_call.result", ID: &id, Name: &name, Output: &out})
+	}
+	if len(col.trace) != 400 {
+		t.Fatalf("expected 400 trace events for 200 tool calls, got %d", len(col.trace))
+	}
+
+	// 2. Sequential + parallel tool calls exceeding botTraceMaxEvents (640) must never leave orphan start events.
+	col2 := newBotStreamCollector(nil, "bot-cap", "run-cap-2", "n_reply")
+	for i := 0; i < 318; i++ {
+		id := fmt.Sprintf("pre-%d", i)
+		name := "workspace_run"
+		args := `{"command":"echo ok"}`
+		out := "ok"
+		col2.onChunk(blm.ChatChunk{Type: "tool_call.delta", Index: 0, ID: &id, Name: &name, ArgumentsJSON: &args})
+		col2.onChunk(blm.ChatChunk{Type: "tool_call.result", ID: &id, Name: &name, Output: &out})
+	}
+	// Start 3 parallel tool calls when only 4 slots remain -> at most 2 can reserve start+done pairs.
+	for j := 0; j < 3; j++ {
+		id := fmt.Sprintf("par-%d", j)
+		name := "fs_read_text"
+		args := `{"path":"a.txt"}`
+		col2.onChunk(blm.ChatChunk{Type: "tool_call.delta", Index: float64(j), ID: &id, Name: &name, ArgumentsJSON: &args})
+	}
+	// Inject a thinking block while capacity is completely reserved -> must not consume reserved done slots.
+	col2.onChunk(blm.ChatChunk{Type: "reasoning", Content: "over-capacity thought"})
+	col2.onChunk(blm.ChatChunk{Type: "reasoning", Phase: "end"})
+	// Complete all 3 parallel calls.
+	for j := 0; j < 3; j++ {
+		id := fmt.Sprintf("par-%d", j)
+		name := "fs_read_text"
+		out := "done"
+		col2.onChunk(blm.ChatChunk{Type: "tool_call.result", ID: &id, Name: &name, Output: &out})
+	}
+	// Also test result-only fallback at capacity.
+	extraID, extraName, extraOut := "res-only", "fs_stat", "ok"
+	col2.onChunk(blm.ChatChunk{Type: "tool_call.result", ID: &extraID, Name: &extraName, Output: &extraOut})
+
+	if len(col2.trace) > botTraceMaxEvents {
+		t.Fatalf("trace exceeded cap %d: got %d", botTraceMaxEvents, len(col2.trace))
+	}
+	starts := map[string]int{}
+	dones := map[string]int{}
+	for _, ev := range col2.trace {
+		if ev["type"] != "tool" {
+			continue
+		}
+		id, _ := ev["id"].(string)
+		switch ev["status"] {
+		case "start":
+			starts[id]++
+		case "done", "error":
+			dones[id]++
+		}
+	}
+	for id, sc := range starts {
+		if dones[id] != sc {
+			t.Fatalf("unpaired tool %q in trace: starts=%d dones=%d", id, sc, dones[id])
+		}
+	}
+	if _, hasOverflow := starts["par-2"]; hasOverflow {
+		t.Fatalf("expected par-2 start to be dropped when slots reserved, but found in trace")
+	}
+	if len(bots.SanitizePriorTrace(col2.trace, 1000)) != len(col2.trace) {
+		t.Fatalf("expected SanitizePriorTrace to keep all %d paired events", len(col2.trace))
 	}
 }

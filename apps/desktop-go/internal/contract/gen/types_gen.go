@@ -2964,6 +2964,8 @@ type BotsCancelRunOutput struct {
 	TaintedFromExternal bool                       `json:"taintedFromExternal"`
 	Usage               BotsCancelRunOutputUsage   `json:"usage"`
 	StartedAt           float64                    `json:"startedAt"`
+	ActiveStartedAt     *float64                   `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                     `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
 	Error               *string                    `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage `json:"-"`
@@ -2982,7 +2984,7 @@ func (x *BotsCancelRunOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -4339,6 +4341,8 @@ type BotsGetRunDetailOutputRun struct {
 	TaintedFromExternal bool                           `json:"taintedFromExternal"`
 	Usage               BotsGetRunDetailOutputRunUsage `json:"usage"`
 	StartedAt           float64                        `json:"startedAt"`
+	ActiveStartedAt     *float64                       `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                         `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                       `json:"finishedAt,omitempty"`
 	Error               *string                        `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage     `json:"-"`
@@ -4357,7 +4361,7 @@ func (x *BotsGetRunDetailOutputRun) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -4453,9 +4457,67 @@ func (x BotsGetRunDetailOutputCheckpointsItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type BotsGetRunDetailOutputLive struct {
+	NodeId    *string                    `json:"nodeId,omitempty"`
+	Seq       int64                      `json:"seq"`
+	Text      *string                    `json:"text,omitempty"`
+	Thinking  *bool                      `json:"thinking,omitempty"`
+	Trace     []map[string]any           `json:"trace,omitempty"`
+	StartedAt *float64                   `json:"startedAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutputLive) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutputLive
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "nodeId", "seq", "text", "thinking", "trace", "startedAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutputLive(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutputLive) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutputLive
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type BotsGetRunDetailOutput struct {
 	Run         BotsGetRunDetailOutputRun               `json:"run"`
 	Checkpoints []BotsGetRunDetailOutputCheckpointsItem `json:"checkpoints"`
+	Live        *BotsGetRunDetailOutputLive             `json:"live,omitempty"`
 	Extra       map[string]json.RawMessage              `json:"-"`
 }
 
@@ -4472,7 +4534,7 @@ func (x *BotsGetRunDetailOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "run", "checkpoints":
+			case "run", "checkpoints", "live":
 				delete(raw, k)
 			}
 		}
@@ -5477,6 +5539,8 @@ type BotsListRunsOutputItem struct {
 	TaintedFromExternal bool                        `json:"taintedFromExternal"`
 	Usage               BotsListRunsOutputItemUsage `json:"usage"`
 	StartedAt           float64                     `json:"startedAt"`
+	ActiveStartedAt     *float64                    `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                      `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
 	Error               *string                     `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage  `json:"-"`
@@ -5495,7 +5559,7 @@ func (x *BotsListRunsOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5911,6 +5975,8 @@ type BotsReplayDlqOutput struct {
 	TaintedFromExternal bool                       `json:"taintedFromExternal"`
 	Usage               BotsReplayDlqOutputUsage   `json:"usage"`
 	StartedAt           float64                    `json:"startedAt"`
+	ActiveStartedAt     *float64                   `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                     `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
 	Error               *string                    `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage `json:"-"`
@@ -5929,7 +5995,7 @@ func (x *BotsReplayDlqOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -6035,6 +6101,8 @@ type BotsReplayFromStepOutput struct {
 	TaintedFromExternal bool                          `json:"taintedFromExternal"`
 	Usage               BotsReplayFromStepOutputUsage `json:"usage"`
 	StartedAt           float64                       `json:"startedAt"`
+	ActiveStartedAt     *float64                      `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                        `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                      `json:"finishedAt,omitempty"`
 	Error               *string                       `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage    `json:"-"`
@@ -6053,7 +6121,7 @@ func (x *BotsReplayFromStepOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -6165,6 +6233,8 @@ type BotsResolveInboxOutput struct {
 	TaintedFromExternal bool                        `json:"taintedFromExternal"`
 	Usage               BotsResolveInboxOutputUsage `json:"usage"`
 	StartedAt           float64                     `json:"startedAt"`
+	ActiveStartedAt     *float64                    `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                      `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
 	Error               *string                     `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage  `json:"-"`
@@ -6183,7 +6253,7 @@ func (x *BotsResolveInboxOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -6295,6 +6365,8 @@ type BotsTriggerManualOutput struct {
 	TaintedFromExternal bool                         `json:"taintedFromExternal"`
 	Usage               BotsTriggerManualOutputUsage `json:"usage"`
 	StartedAt           float64                      `json:"startedAt"`
+	ActiveStartedAt     *float64                     `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                       `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                     `json:"finishedAt,omitempty"`
 	Error               *string                      `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage   `json:"-"`
@@ -6313,7 +6385,7 @@ func (x *BotsTriggerManualOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -72981,10 +73053,12 @@ type EventBotsRunStream struct {
 	RunId  string                     `json:"runId"`
 	BotId  string                     `json:"botId"`
 	NodeId *string                    `json:"nodeId,omitempty"`
+	Seq    *int64                     `json:"seq,omitempty"`
 	Kind   EventBotsRunStreamKind     `json:"kind"`
 	Text   *string                    `json:"text,omitempty"`
 	Active *bool                      `json:"active,omitempty"`
 	Event  map[string]any             `json:"event,omitempty"`
+	Trace  []map[string]any           `json:"trace,omitempty"`
 	Extra  map[string]json.RawMessage `json:"-"`
 }
 
@@ -73001,7 +73075,7 @@ func (x *EventBotsRunStream) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "runId", "botId", "nodeId", "kind", "text", "active", "event":
+			case "runId", "botId", "nodeId", "seq", "kind", "text", "active", "event", "trace":
 				delete(raw, k)
 			}
 		}

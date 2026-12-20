@@ -10,11 +10,13 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 )
 
 const (
-	botTraceMaxEvents = 160
-	botTraceFieldCap  = 4000
+	botTraceMaxEvents     = 640
+	botTraceFieldCap      = 4000
+	botTraceFlushInterval = 500 * time.Millisecond
 )
 
 func utf16Len(s string) int {
@@ -76,10 +78,13 @@ type botPendingTool struct {
 }
 
 type botStreamCollector struct {
-	app    *bootstrapApp
-	botID  string
-	runID  string
-	nodeID string
+	app        *bootstrapApp
+	botID      string
+	runID      string
+	nodeID     string
+	attempt    int
+	leaseOwner string
+	startedAt  int64
 
 	content      strings.Builder
 	textLen      int
@@ -89,10 +94,13 @@ type botStreamCollector struct {
 	streamErr    error
 
 	trace           []map[string]any
+	thinking        *bool
 	openThinkingIdx int
 	thinkingBuf     strings.Builder
 	thinkingTextAt  int
 	thinkingAt      int64
+	lastTraceFlush  time.Time
+	traceDirty      bool
 
 	pendingByIdx map[int]*botPendingTool
 	pendingByID  map[string]*botPendingTool
@@ -100,14 +108,69 @@ type botStreamCollector struct {
 }
 
 func newBotStreamCollector(app *bootstrapApp, botID, runID, nodeID string) *botStreamCollector {
+	return newBotStreamCollectorWithPrior(app, botID, runID, nodeID, 1, "", nil)
+}
+
+func newBotStreamCollectorWithPrior(app *bootstrapApp, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) *botStreamCollector {
+	if attempt <= 0 {
+		attempt = 1
+	}
+	nowMs := time.Now().UnixMilli()
+	var seeded []map[string]any
+	for _, ev := range bots.SanitizePriorTrace(priorTrace, nowMs) {
+		if len(seeded) >= botTraceMaxEvents {
+			break
+		}
+		if ev != nil {
+			seeded = append(seeded, cloneTraceEvent(ev))
+		}
+	}
 	return &botStreamCollector{
 		app:             app,
 		botID:           botID,
 		runID:           runID,
 		nodeID:          nodeID,
+		attempt:         attempt,
+		leaseOwner:      leaseOwner,
+		startedAt:       nowMs,
+		trace:           seeded,
 		openThinkingIdx: -1,
 		pendingByIdx:    map[int]*botPendingTool{},
 		pendingByID:     map[string]*botPendingTool{},
+	}
+}
+
+func (s *botStreamCollector) botsSvc() *bots.Service {
+	if s.app == nil || s.app.b8 == nil {
+		return nil
+	}
+	return s.app.b8.Bots
+}
+
+func (s *botStreamCollector) flushTrace(force bool) {
+	svc := s.botsSvc()
+	if svc == nil || svc.Store == nil || s.runID == "" || s.nodeID == "" {
+		return
+	}
+	if !force && time.Since(s.lastTraceFlush) < botTraceFlushInterval {
+		s.traceDirty = true
+		return
+	}
+	cloned := make([]map[string]any, 0, len(s.trace))
+	for _, ev := range s.trace {
+		cloned = append(cloned, cloneTraceEvent(ev))
+	}
+	s.lastTraceFlush = time.Now()
+	s.traceDirty = false
+	_ = svc.Store.UpdateRunningCheckpointTrace(s.runID, s.nodeID, s.leaseOwner, cloned)
+}
+
+func (s *botStreamCollector) finish() {
+	if s.traceDirty {
+		s.flushTrace(true)
+	}
+	if svc := s.botsSvc(); svc != nil {
+		svc.FinishNodeLiveStream(s.runID, s.nodeID)
 	}
 }
 
@@ -127,11 +190,29 @@ func (s *botStreamCollector) emitReset() {
 	if s.runID == "" || s.botID == "" {
 		return
 	}
-	s.app.emitBotRunStream(s.base("reset"))
+	if svc := s.botsSvc(); svc != nil {
+		s.app.emitBotRunStream(svc.RecordLiveStreamReset(s.runID, s.botID, s.nodeID, s.startedAt, s.trace))
+		return
+	}
+	p := s.base("reset")
+	if len(s.trace) > 0 {
+		cloned := make([]map[string]any, 0, len(s.trace))
+		for _, ev := range s.trace {
+			cloned = append(cloned, cloneTraceEvent(ev))
+		}
+		p["trace"] = cloned
+	}
+	s.app.emitBotRunStream(p)
 }
 
 func (s *botStreamCollector) emitDelta(delta string) {
 	if delta == "" {
+		return
+	}
+	f := false
+	s.thinking = &f
+	if svc := s.botsSvc(); svc != nil {
+		s.app.emitBotRunStream(svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, s.content.String()))
 		return
 	}
 	p := s.base("delta")
@@ -140,22 +221,43 @@ func (s *botStreamCollector) emitDelta(delta string) {
 }
 
 func (s *botStreamCollector) emitThinking(active bool) {
+	v := active
+	s.thinking = &v
+	if svc := s.botsSvc(); svc != nil {
+		s.app.emitBotRunStream(svc.RecordLiveStreamThinking(s.runID, s.botID, s.nodeID, active))
+		return
+	}
 	p := s.base("thinking")
 	p["active"] = active
 	s.app.emitBotRunStream(p)
 }
 
 func (s *botStreamCollector) emitTrace(evt map[string]any) {
+	if svc := s.botsSvc(); svc != nil {
+		s.app.emitBotRunStream(svc.RecordLiveStreamTrace(s.runID, s.botID, s.nodeID, s.thinking, evt, s.trace))
+		return
+	}
 	p := s.base("trace")
 	p["event"] = cloneTraceEvent(evt)
 	s.app.emitBotRunStream(p)
 }
 
+func (s *botStreamCollector) openReservedToolSlots() int {
+	count := 0
+	for _, pt := range s.pendingByID {
+		if pt != nil && pt.traceIdx >= 0 {
+			count++
+		}
+	}
+	return count
+}
+
 func (s *botStreamCollector) appendTrace(evt map[string]any) {
-	if len(s.trace) < botTraceMaxEvents {
+	if len(s.trace)+s.openReservedToolSlots() < botTraceMaxEvents {
 		s.trace = append(s.trace, cloneTraceEvent(evt))
 	}
 	s.emitTrace(evt)
+	s.flushTrace(true)
 }
 
 func (s *botStreamCollector) ensurePending(idx int, id, name string, nowMs int64) *botPendingTool {
@@ -206,7 +308,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			s.thinkingBuf.Reset()
 			s.thinkingTextAt = s.textLen
 			s.thinkingAt = nowMs
-			s.openThinkingIdx = len(s.trace)
+			s.openThinkingIdx = -1
 			s.emitThinking(true)
 			return
 		case "end":
@@ -217,11 +319,10 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		if ch.Content == "" {
 			return
 		}
-		if s.openThinkingIdx < 0 {
+		if s.openThinkingIdx == -1 {
 			s.thinkingBuf.Reset()
 			s.thinkingTextAt = s.textLen
 			s.thinkingAt = nowMs
-			s.openThinkingIdx = len(s.trace)
 			s.emitThinking(true)
 		}
 		if s.thinkingBuf.Len() < botTraceFieldCap*4 {
@@ -233,12 +334,20 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			"at":     s.thinkingAt,
 			"textAt": s.thinkingTextAt,
 		}
-		if s.openThinkingIdx < len(s.trace) {
+		if s.openThinkingIdx >= 0 && s.openThinkingIdx < len(s.trace) {
 			s.trace[s.openThinkingIdx] = cloneTraceEvent(evt)
-		} else if len(s.trace) < botTraceMaxEvents {
-			s.trace = append(s.trace, cloneTraceEvent(evt))
+		} else if s.openThinkingIdx == -1 {
+			if len(s.trace)+s.openReservedToolSlots()+1 <= botTraceMaxEvents {
+				s.openThinkingIdx = len(s.trace)
+				s.trace = append(s.trace, cloneTraceEvent(evt))
+			} else {
+				s.openThinkingIdx = -2
+			}
 		}
+		tVal := true
+		s.thinking = &tVal
 		s.emitTrace(evt)
+		s.flushTrace(false)
 
 	case "tool_call.delta":
 		s.openThinkingIdx = -1
@@ -258,7 +367,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		if !pt.sent && pt.name != "" {
 			if pt.id == "" {
 				s.seq++
-				pt.id = fmt.Sprintf("bot_tc_%s_%d", s.nodeID, s.seq)
+				pt.id = fmt.Sprintf("bot_tc_%s_%d_%d", s.nodeID, max(1, s.attempt), s.seq)
 				s.pendingByID[pt.id] = pt
 			}
 			pt.sent = true
@@ -273,11 +382,14 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			if raw := pt.args.String(); raw != "" {
 				startEvt["input"] = clipUTF16(raw, botTraceFieldCap)
 			}
-			prevLen := len(s.trace)
-			s.appendTrace(startEvt)
-			if len(s.trace) > prevLen {
-				pt.traceIdx = len(s.trace) - 1
+			if len(s.trace)+s.openReservedToolSlots()+2 <= botTraceMaxEvents {
+				pt.traceIdx = len(s.trace)
+				s.trace = append(s.trace, cloneTraceEvent(startEvt))
+			} else {
+				pt.traceIdx = -1
 			}
+			s.emitTrace(startEvt)
+			s.flushTrace(true)
 		} else if pt.sent && ch.ArgumentsJSON != nil {
 			if raw := strings.TrimSpace(pt.args.String()); raw != "" && json.Valid([]byte(raw)) {
 				startEvt := map[string]any{
@@ -293,6 +405,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 					s.trace[pt.traceIdx] = cloneTraceEvent(startEvt)
 				}
 				s.emitTrace(startEvt)
+				s.flushTrace(true)
 			}
 		}
 
@@ -313,16 +426,19 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		if pt == nil {
 			s.seq++
 			if id == "" {
-				id = fmt.Sprintf("bot_tc_%s_%d", s.nodeID, s.seq)
+				id = fmt.Sprintf("bot_tc_%s_%d_%d", s.nodeID, max(1, s.attempt), s.seq)
 			}
-			pt = &botPendingTool{id: id, name: name, textAt: s.textLen, at: nowMs}
+			pt = &botPendingTool{id: id, name: name, textAt: s.textLen, at: nowMs, traceIdx: -1}
 		} else if name != "" {
 			pt.name = name
 		}
 		input := clipUTF16(pt.args.String(), botTraceFieldCap)
-		if !pt.sent && pt.name != "" {
+		wasSent := pt.sent
+		wasTracked := pt.traceIdx >= 0
+		var startEvt map[string]any
+		if !wasSent && pt.name != "" {
 			pt.sent = true
-			startEvt := map[string]any{
+			startEvt = map[string]any{
 				"type":   "tool",
 				"id":     pt.id,
 				"name":   pt.name,
@@ -333,7 +449,6 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			if input != "" {
 				startEvt["input"] = input
 			}
-			s.appendTrace(startEvt)
 		}
 		status := "done"
 		errText := ""
@@ -362,13 +477,22 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 		if errText != "" {
 			resEvt["error"] = errText
 		}
-		s.appendTrace(resEvt)
+		if !wasSent && startEvt != nil {
+			if len(s.trace)+s.openReservedToolSlots()+2 <= botTraceMaxEvents {
+				s.trace = append(s.trace, cloneTraceEvent(startEvt), cloneTraceEvent(resEvt))
+			}
+			s.emitTrace(startEvt)
+		} else if wasTracked {
+			s.trace = append(s.trace, cloneTraceEvent(resEvt))
+		}
 		delete(s.pendingByID, pt.id)
 		for k, v := range s.pendingByIdx {
 			if v == pt {
 				delete(s.pendingByIdx, k)
 			}
 		}
+		s.emitTrace(resEvt)
+		s.flushTrace(true)
 
 	case "usage":
 		if ch.Usage != nil {
@@ -478,13 +602,18 @@ func contextAbortErr(ctx context.Context) error {
 // HarnessTraceEvent trace while emitting live bots.runStream events to the chat surface.
 // Test mocks that return "unexpected stream" transparently fall back to c.Agent.
 func (a *bootstrapApp) streamBotAgent(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string) (*blm.ChatResponse, []map[string]any, error) {
-	col := newBotStreamCollector(a, botID, runID, nodeID)
+	return a.streamBotAgentWithPrior(ctx, c, opts, botID, runID, nodeID, 1, bots.StepLease(ctx), nil)
+}
+
+func (a *bootstrapApp) streamBotAgentWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
+	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	defer col.finish()
 	col.emitReset()
 	err := c.AgentStream(ctx, opts, col.onChunk)
 	if isUnexpectedStreamErr(err) {
 		resp, fallbackErr := c.Agent(ctx, opts)
-		ensureBotChatUsage(resp, opts, nil)
-		return resp, nil, fallbackErr
+		ensureBotChatUsage(resp, opts, col.trace)
+		return resp, col.trace, fallbackErr
 	}
 	if err == nil && col.streamErr != nil {
 		err = col.streamErr
@@ -504,13 +633,18 @@ func (a *bootstrapApp) streamBotAgent(ctx context.Context, c *facade.Chat, opts 
 // streamBotChat executes a tool-less chat call via Stream, emitting live delta/thinking
 // events while keeping test mock compatibility via SendMessage fallback.
 func (a *bootstrapApp) streamBotChat(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string) (*blm.ChatResponse, []map[string]any, error) {
-	col := newBotStreamCollector(a, botID, runID, nodeID)
+	return a.streamBotChatWithPrior(ctx, c, opts, botID, runID, nodeID, 1, bots.StepLease(ctx), nil)
+}
+
+func (a *bootstrapApp) streamBotChatWithPrior(ctx context.Context, c *facade.Chat, opts *facade.ChatStreamOptions, botID, runID, nodeID string, attempt int, leaseOwner string, priorTrace []map[string]any) (*blm.ChatResponse, []map[string]any, error) {
+	col := newBotStreamCollectorWithPrior(a, botID, runID, nodeID, attempt, leaseOwner, priorTrace)
+	defer col.finish()
 	col.emitReset()
 	err := c.Stream(ctx, opts, col.onChunk)
 	if isUnexpectedStreamErr(err) {
 		resp, fallbackErr := c.SendMessage(ctx, opts)
-		ensureBotChatUsage(resp, opts, nil)
-		return resp, nil, fallbackErr
+		ensureBotChatUsage(resp, opts, col.trace)
+		return resp, col.trace, fallbackErr
 	}
 	if err == nil && col.streamErr != nil {
 		err = col.streamErr

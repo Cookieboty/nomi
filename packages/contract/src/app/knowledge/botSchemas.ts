@@ -167,6 +167,8 @@ export const BotRunView = z.looseObject({
     costUsd: z.number(),
   }),
   startedAt: z.number(),
+  activeStartedAt: z.number().optional(),
+  activeDurationMs: z.number().int().optional(),
   finishedAt: z.number().nullable().optional(),
   error: z.string().optional(),
 });
@@ -187,9 +189,20 @@ export const BotStepCheckpointView = z.looseObject({
   error: z.string().optional(),
 });
 
+export const BotRunLiveStateView = z.looseObject({
+  nodeId: z.string().optional(),
+  seq: z.number().int(),
+  text: z.string().optional(),
+  thinking: z.boolean().optional(),
+  trace: z.array(z.record(z.string(), z.unknown())).optional(),
+  startedAt: z.number().optional(),
+  updatedAt: z.number().optional(),
+});
+
 export const BotRunDetailView = z.looseObject({
   run: BotRunView,
   checkpoints: z.array(BotStepCheckpointView),
+  live: BotRunLiveStateView.nullable().optional(),
 });
 
 export const BotLedgerRecord = z.looseObject({

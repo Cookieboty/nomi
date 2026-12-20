@@ -6064,6 +6064,14 @@
      "startedAt": {
       "type": "number"
      },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
      "finishedAt": {
       "type": [
        "number",
@@ -9325,6 +9333,14 @@
        "startedAt": {
         "type": "number"
        },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
        "finishedAt": {
         "type": [
          "number",
@@ -9418,6 +9434,52 @@
        ],
        "additionalProperties": {}
       }
+     },
+     "live": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "nodeId": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         },
+         "text": {
+          "type": "string"
+         },
+         "thinking": {
+          "type": "boolean"
+         },
+         "trace": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "startedAt": {
+          "type": "number"
+         },
+         "updatedAt": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "seq"
+        ],
+        "additionalProperties": {}
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -11390,6 +11452,14 @@
       "startedAt": {
        "type": "number"
       },
+      "activeStartedAt": {
+       "type": "number"
+      },
+      "activeDurationMs": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
       "finishedAt": {
        "type": [
         "number",
@@ -12261,6 +12331,14 @@
        "startedAt": {
         "type": "number"
        },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
        "finishedAt": {
         "type": [
          "number",
@@ -12380,6 +12458,14 @@
      },
      "startedAt": {
       "type": "number"
+     },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "finishedAt": {
       "type": [
@@ -12513,6 +12599,14 @@
      },
      "startedAt": {
       "type": "number"
+     },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "finishedAt": {
       "type": [
@@ -12663,6 +12757,14 @@
        },
        "startedAt": {
         "type": "number"
+       },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
        },
        "finishedAt": {
         "type": [
@@ -84725,6 +84827,11 @@
     "nodeId": {
      "type": "string"
     },
+    "seq": {
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    },
     "kind": {
      "type": "string",
      "enum": [
@@ -84746,6 +84853,16 @@
       "type": "string"
      },
      "additionalProperties": {}
+    },
+    "trace": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {}
+     }
     }
    },
    "required": [

@@ -83,23 +83,23 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		state:           state,
 		cancel:          cancel,
 	}
+	wasMultiReview := state.Pending == "multi_project_review"
 	decision := bots.StepDecision(ctx)
 	w.mu.Lock()
 	prepErr := w.prepare(decision)
 	w.stateMu.Lock()
-	aggStatus := w.state.AggregateStatus
 	feedback := w.state.Feedback
 	w.stateMu.Unlock()
 	w.mu.Unlock()
 	if prepErr != nil {
 		return bots.AgentResponse{}, prepErr
 	}
-	if decision != nil && decision.Action == bots.HITLActionApprove && aggStatus == "all_applied" {
+	if wasMultiReview && decision != nil && decision.Action == bots.HITLActionApprove {
 		summary := feedback
 		if summary == "" {
 			summary = "Approved isolated changes applied."
 		}
-		return bots.AgentResponse{Summary: summary}, nil
+		return bots.AgentResponse{Summary: summary, Trace: req.PriorTrace}, nil
 	}
 
 	computerPolicy := &harness.ComputerMcpPolicy{Enabled: false}
@@ -162,9 +162,10 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 	if req.Model != "" {
 		in.Set("model", req.Model)
 	}
-	col := newBotStreamCollector(a, req.BotID, req.RunID, req.NodeID)
+	col := newBotStreamCollectorWithPrior(a, req.BotID, req.RunID, req.NodeID, req.Attempt, bots.StepLease(ctx), req.PriorTrace)
+	defer col.finish()
 	col.emitReset()
-	callID := "bot_drv_" + req.NodeID
+	callID := fmt.Sprintf("bot_drv_%s_%d", req.NodeID, max(1, req.Attempt))
 	startEvt := map[string]any{
 		"type":   "tool",
 		"id":     callID,

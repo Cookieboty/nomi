@@ -158,6 +158,8 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		BotName:               nctx.Bot.Name,
 		RunID:                 nctx.Run.ID,
 		NodeID:                nctx.Node.ID,
+		Attempt:               nctx.Attempt,
+		PriorTrace:            nctx.PriorTrace,
 		TriggerKind:           triggerKind,
 		AgentID:               agentID,
 		Driver:                driver,
@@ -181,7 +183,11 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		Tainted:               nctx.Run.TaintedFromExternal,
 	})
 	if err != nil {
-		return NodeExecResult{Trace: resp.Trace}, err
+		var partialOut any
+		if strings.TrimSpace(resp.Summary) != "" {
+			partialOut = map[string]any{"summary": resp.Summary}
+		}
+		return NodeExecResult{Output: partialOut, Trace: resp.Trace, Usage: resp.Usage}, err
 	}
 	return NodeExecResult{
 		Output: map[string]any{

@@ -2,13 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { api, hasTransport } from '../../services/api';
 import type { HarnessTraceEvent } from '../../services/harnessClient';
+import { onHostTransportReconnect } from '../../services/hostReconnect';
 import { reduceTraceCached, type TraceEntry } from '../../utils/toolTrace';
 
 import type { BotRun, BotRunDetail, BotSpec, StepCheckpoint } from './DagEditor/types';
 
 export interface BotRunLiveStream {
+  nodeId?: string;
+  seq: number;
+  hydrated: boolean;
   text: string;
-  thinking: boolean;
+  thinking: boolean | undefined;
   trace: HarnessTraceEvent[];
   startedAt: number;
 }
@@ -17,10 +21,17 @@ interface RawRunStreamEvent {
   runId: string;
   botId: string;
   nodeId?: string;
+  seq?: number;
   kind: 'reset' | 'delta' | 'thinking' | 'trace';
   text?: string;
   active?: boolean;
   event?: Record<string, unknown>;
+  trace?: Record<string, unknown>[];
+}
+
+interface CachedRunStream extends BotRunLiveStream {
+  botId: string;
+  pendingEvents: RawRunStreamEvent[];
 }
 
 function toTraceEvent(raw: Record<string, unknown> | undefined): HarnessTraceEvent | null {
@@ -60,6 +71,16 @@ function toTraceEvent(raw: Record<string, unknown> | undefined): HarnessTraceEve
     };
   }
   return null;
+}
+
+function parseRawTrace(rawList: unknown): HarnessTraceEvent[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  const out: HarnessTraceEvent[] = [];
+  for (const item of rawList) {
+    const ev = toTraceEvent(item as Record<string, unknown>);
+    if (ev) out.push(ev);
+  }
+  return out;
 }
 
 function mergeStreamTrace(prev: HarnessTraceEvent[], ev: HarnessTraceEvent): HarnessTraceEvent[] {
@@ -107,6 +128,44 @@ const INTERMEDIATE_NODE_TYPES = new Set([
   'agent',
 ]);
 
+function pushSynthesizedCheckpointTrace(
+  out: HarnessTraceEvent[],
+  node: BotSpec['playbook']['nodes'][number],
+  cp: StepCheckpoint,
+): void {
+  const name = node.label?.trim() || node.type;
+  const callId = `cp_${cp.nodeId}_${cp.attempt}`;
+  const startAt = cp.startedAt;
+  const endAt = cp.finishedAt ?? startAt + (cp.durationMs || 0);
+  const status = cp.status === 'failed' ? 'error' : cp.status === 'running' ? 'start' : 'done';
+  const input = safeJson(cp.input);
+  const output = cp.status === 'failed' ? cp.error : safeJson(cp.output);
+  out.push({
+    type: 'tool',
+    id: callId,
+    name,
+    title: name,
+    status: 'start',
+    ...(input ? { input } : {}),
+    at: startAt,
+    textAt: 0,
+  });
+  if (status !== 'start') {
+    out.push({
+      type: 'tool',
+      id: callId,
+      name,
+      title: name,
+      status,
+      ...(input ? { input } : {}),
+      ...(output ? { output } : {}),
+      at: endAt,
+      endedAt: endAt,
+      textAt: 0,
+    });
+  }
+}
+
 /**
  * Converts durable StepCheckpoints (preferring persisted checkpoint.trace, and
  * synthesizing step entries for intermediate DAG nodes) into a unified
@@ -136,36 +195,56 @@ export function buildSettledRunTrace(bot: BotSpec, detail?: BotRunDetail): Harne
       continue;
     }
     if (!INTERMEDIATE_NODE_TYPES.has(node.type)) continue;
-    const name = node.label?.trim() || node.type;
-    const callId = `cp_${cp.nodeId}_${cp.attempt}`;
-    const startAt = cp.startedAt;
-    const endAt = cp.finishedAt ?? startAt + (cp.durationMs || 0);
-    const status = cp.status === 'failed' ? 'error' : cp.status === 'running' ? 'start' : 'done';
-    const input = safeJson(cp.input);
-    const output = cp.status === 'failed' ? cp.error : safeJson(cp.output);
-    out.push({
-      type: 'tool',
-      id: callId,
-      name,
-      title: name,
-      status: 'start',
-      ...(input ? { input } : {}),
-      at: startAt,
-      textAt: 0,
-    });
-    if (status !== 'start') {
-      out.push({
-        type: 'tool',
-        id: callId,
-        name,
-        title: name,
-        status,
-        ...(input ? { input } : {}),
-        ...(output ? { output } : {}),
-        at: endAt,
-        endedAt: endAt,
-        textAt: 0,
-      });
+    pushSynthesizedCheckpointTrace(out, node, cp);
+  }
+  return out;
+}
+
+/**
+ * Combines upstream durable checkpoints with the active node's live stream trace
+ * (falling back to the running checkpoint's persisted trace when the live buffer
+ * has not received events yet).
+ */
+export function buildLiveRunTrace(
+  bot: BotSpec,
+  detail?: BotRunDetail,
+  liveState?: BotRunLiveStream,
+): HarnessTraceEvent[] {
+  const cps = detail?.checkpoints ?? [];
+  const liveHasTrace = Boolean(liveState?.trace?.length);
+  const liveNodeId = liveState?.nodeId;
+  if (!cps.length) {
+    return liveHasTrace ? [...liveState!.trace] : [];
+  }
+  const nodeMap = new Map(bot.playbook.nodes.map((n) => [n.id, n]));
+  const out: HarnessTraceEvent[] = [];
+
+  for (const cp of cps) {
+    if (liveHasTrace && liveNodeId && cp.nodeId === liveNodeId) {
+      continue;
+    }
+    const node = nodeMap.get(cp.nodeId);
+    const rawTrace = Array.isArray(cp.trace) ? cp.trace : [];
+    if (rawTrace.length > 0) {
+      const isCurrentNode =
+        Boolean(liveNodeId && cp.nodeId === liveNodeId) || cp.status === 'running';
+      for (const item of rawTrace) {
+        const ev = toTraceEvent(item);
+        if (!ev) continue;
+        out.push(isCurrentNode ? ev : { ...ev, textAt: 0 });
+      }
+      continue;
+    }
+    if (!node || node.type === 'trigger' || cp.status === 'skipped') {
+      continue;
+    }
+    if (!INTERMEDIATE_NODE_TYPES.has(node.type)) continue;
+    pushSynthesizedCheckpointTrace(out, node, cp);
+  }
+
+  if (liveHasTrace) {
+    for (const ev of liveState!.trace) {
+      out.push(ev);
     }
   }
   return out;
@@ -197,87 +276,235 @@ export function buildTraceEntries(trace: readonly HarnessTraceEvent[]): TraceEnt
   return trace.length ? reduceTraceCached(trace) : [];
 }
 
+function applyStreamEvent(cur: CachedRunStream, ev: RawRunStreamEvent): CachedRunStream {
+  const seq = typeof ev.seq === 'number' ? ev.seq : cur.seq;
+  if (ev.kind === 'reset') {
+    return {
+      botId: ev.botId,
+      nodeId: ev.nodeId ?? cur.nodeId,
+      seq,
+      hydrated: true,
+      text: '',
+      thinking: undefined,
+      trace: parseRawTrace(ev.trace),
+      startedAt: cur.startedAt,
+      pendingEvents: [],
+    };
+  }
+  if (ev.kind === 'delta') {
+    const delta = typeof ev.text === 'string' ? ev.text : '';
+    if (!delta) return cur;
+    return {
+      ...cur,
+      nodeId: ev.nodeId ?? cur.nodeId,
+      seq,
+      thinking: false,
+      text: cur.text + delta,
+    };
+  }
+  if (ev.kind === 'thinking') {
+    return {
+      ...cur,
+      nodeId: ev.nodeId ?? cur.nodeId,
+      seq,
+      thinking: Boolean(ev.active),
+    };
+  }
+  if (ev.kind === 'trace') {
+    const parsed = toTraceEvent(ev.event);
+    if (!parsed) return cur;
+    return {
+      ...cur,
+      nodeId: ev.nodeId ?? cur.nodeId,
+      seq,
+      thinking: parsed.type === 'thinking' ? true : cur.thinking,
+      trace: mergeStreamTrace(cur.trace, parsed),
+    };
+  }
+  return cur;
+}
+
+// Ref-counted module-level subscription & bounded cache so switching Bots or HMR
+// does not drop live stream progress while avoiding leaked listeners.
+const CACHE_MAX_ENTRIES = 64;
+const streamCache = new Map<string, CachedRunStream>();
+const streamListeners = new Set<() => void>();
+let subscriberCount = 0;
+let unsubscribeStream: (() => void) | null = null;
+let unsubscribeReconnect: (() => void) | null = null;
+
+function cacheKey(botId: string, runId: string): string {
+  return `${botId}:${runId}`;
+}
+
+function pruneCache(): void {
+  while (streamCache.size > CACHE_MAX_ENTRIES) {
+    const oldest = streamCache.keys().next().value;
+    if (oldest === undefined) break;
+    streamCache.delete(oldest);
+  }
+}
+
+function notifyStreamListeners(): void {
+  for (const fn of [...streamListeners]) fn();
+}
+
+function handleRawStreamEvent(raw: unknown): void {
+  const ev = raw as RawRunStreamEvent;
+  if (!ev || !ev.botId || !ev.runId) return;
+  const key = cacheKey(ev.botId, ev.runId);
+  const existing = streamCache.get(key);
+  const hasSeq = typeof ev.seq === 'number';
+  const cur: CachedRunStream = existing ?? {
+    botId: ev.botId,
+    nodeId: ev.nodeId,
+    seq: 0,
+    hydrated: false,
+    text: '',
+    thinking: undefined,
+    trace: [],
+    startedAt: Date.now(),
+    pendingEvents: [],
+  };
+
+  if (cur.hydrated && hasSeq && ev.seq! <= cur.seq) {
+    return;
+  }
+
+  let next: CachedRunStream;
+  if (!hasSeq || ev.kind === 'reset' || ev.seq === 1) {
+    next = {
+      ...applyStreamEvent(cur, ev),
+      hydrated: true,
+      pendingEvents: [],
+    };
+  } else if (!cur.hydrated) {
+    const applied = applyStreamEvent(cur, ev);
+    const pending = [...cur.pendingEvents, ev].slice(-200);
+    next = { ...applied, hydrated: false, pendingEvents: pending };
+  } else {
+    next = applyStreamEvent(cur, ev);
+  }
+
+  streamCache.delete(key);
+  streamCache.set(key, next);
+  pruneCache();
+  notifyStreamListeners();
+}
+
+function handleTransportReconnect(): void {
+  if (streamCache.size === 0) return;
+  for (const entry of streamCache.values()) {
+    entry.hydrated = false;
+  }
+  notifyStreamListeners();
+}
+
+function retainStreamSubscription(onChange: () => void): () => void {
+  streamListeners.add(onChange);
+  subscriberCount += 1;
+  if (subscriberCount === 1 && hasTransport()) {
+    unsubscribeStream = api.on('bots.runStream', handleRawStreamEvent);
+    unsubscribeReconnect = onHostTransportReconnect(handleTransportReconnect);
+  }
+  return () => {
+    streamListeners.delete(onChange);
+    subscriberCount = Math.max(0, subscriberCount - 1);
+    if (subscriberCount === 0) {
+      unsubscribeStream?.();
+      unsubscribeStream = null;
+      unsubscribeReconnect?.();
+      unsubscribeReconnect = null;
+    }
+  };
+}
+
+function computeHydratedStream(
+  botId: string,
+  detail: BotRunDetail,
+  cur: CachedRunStream | undefined,
+): CachedRunStream | null {
+  const live = detail.live;
+  if (!live || typeof live.seq !== 'number' || !detail.run.id) return null;
+  if (cur && cur.hydrated && live.seq <= cur.seq) {
+    return cur;
+  }
+  let next: CachedRunStream = {
+    botId,
+    nodeId: live.nodeId,
+    seq: live.seq,
+    hydrated: true,
+    text: typeof live.text === 'string' ? live.text : '',
+    thinking: typeof live.thinking === 'boolean' ? live.thinking : undefined,
+    trace: parseRawTrace(live.trace),
+    startedAt:
+      typeof live.startedAt === 'number' && live.startedAt > 0 ? live.startedAt : Date.now(),
+    pendingEvents: [],
+  };
+  if (cur && !cur.hydrated && cur.pendingEvents.length > 0) {
+    const replay = cur.pendingEvents
+      .filter((ev) => typeof ev.seq === 'number' && ev.seq > live.seq)
+      .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    for (const ev of replay) {
+      next = applyStreamEvent(next, ev);
+    }
+  }
+  return next;
+}
+
 /**
- * Subscribes to `bots.runStream` when a live host transport is connected and
- * tracks per-run live text, thinking flag, and tool trace for BotChatPanel.
+ * Subscribes to `bots.runStream` via a ref-counted module listener and hydrates
+ * mid-run snapshots from `detailsByRunId[runId].live` with seq-ordered replay.
  */
 export function useBotRunStream(
   botId: string,
   orderedRuns: readonly BotRun[],
   detailsByRunId: Readonly<Record<string, BotRunDetail>>,
 ): Record<string, BotRunLiveStream> {
-  const [streams, setStreams] = useState<Record<string, BotRunLiveStream>>({});
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!hasTransport() || !botId) return;
-    const off = api.on('bots.runStream', (raw) => {
-      const ev = raw as RawRunStreamEvent;
-      if (!ev || ev.botId !== botId || !ev.runId) return;
-      setStreams((prev) => {
-        const cur: BotRunLiveStream = prev[ev.runId] ?? {
-          text: '',
-          thinking: false,
-          trace: [],
-          startedAt: Date.now(),
-        };
-        if (ev.kind === 'reset') {
-          return {
-            ...prev,
-            [ev.runId]: {
-              text: '',
-              thinking: false,
-              trace: [],
-              startedAt: cur.startedAt,
-            },
-          };
-        }
-        if (ev.kind === 'delta') {
-          const delta = typeof ev.text === 'string' ? ev.text : '';
-          if (!delta) return prev;
-          return {
-            ...prev,
-            [ev.runId]: { ...cur, thinking: false, text: cur.text + delta },
-          };
-        }
-        if (ev.kind === 'thinking') {
-          return {
-            ...prev,
-            [ev.runId]: { ...cur, thinking: Boolean(ev.active) },
-          };
-        }
-        if (ev.kind === 'trace') {
-          const parsed = toTraceEvent(ev.event);
-          if (!parsed) return prev;
-          return {
-            ...prev,
-            [ev.runId]: {
-              ...cur,
-              thinking: parsed.type === 'thinking' ? true : cur.thinking,
-              trace: mergeStreamTrace(cur.trace, parsed),
-            },
-          };
-        }
-        return prev;
-      });
-    });
-    return () => {
-      off();
-    };
+    return retainStreamSubscription(() => setTick((v) => v + 1));
   }, [botId]);
 
-  return useMemo(() => {
-    const activeOrUnloaded: Record<string, BotRunLiveStream> = {};
-    const statusById = new Map(orderedRuns.map((r) => [r.id, r.status]));
-    for (const [runId, st] of Object.entries(streams)) {
-      const status = statusById.get(runId);
+  useEffect(() => {
+    if (!botId) return;
+    for (const run of orderedRuns) {
+      const detail = detailsByRunId[run.id];
+      if (!detail) continue;
+      const key = cacheKey(botId, run.id);
       const isTerminal =
-        status !== undefined &&
-        status !== 'queued' &&
-        status !== 'running' &&
-        status !== 'waiting_approval';
-      if (isTerminal && detailsByRunId[runId]) continue;
-      activeOrUnloaded[runId] = st;
+        run.status !== 'queued' && run.status !== 'running' && run.status !== 'waiting_approval';
+      if (isTerminal) {
+        streamCache.delete(key);
+        continue;
+      }
+      const cur = streamCache.get(key);
+      const next = computeHydratedStream(botId, detail, cur);
+      if (next && next !== cur) {
+        streamCache.delete(key);
+        streamCache.set(key, next);
+        pruneCache();
+      }
     }
-    return activeOrUnloaded;
-  }, [detailsByRunId, orderedRuns, streams]);
+  }, [botId, detailsByRunId, orderedRuns]);
+
+  return useMemo(() => {
+    void tick;
+    const out: Record<string, BotRunLiveStream> = {};
+    if (!botId) return out;
+    for (const run of orderedRuns) {
+      const key = cacheKey(botId, run.id);
+      const cached = streamCache.get(key);
+      const detail = detailsByRunId[run.id];
+      const isTerminal =
+        run.status !== 'queued' && run.status !== 'running' && run.status !== 'waiting_approval';
+      if (isTerminal && detail) continue;
+      const effective =
+        !isTerminal && detail ? (computeHydratedStream(botId, detail, cached) ?? cached) : cached;
+      if (effective) out[run.id] = effective;
+    }
+    return out;
+  }, [botId, detailsByRunId, orderedRuns, tick]);
 }

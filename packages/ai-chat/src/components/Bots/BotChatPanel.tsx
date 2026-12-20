@@ -33,10 +33,16 @@ import {
 } from './botDefaults';
 import { BotFailure, BotRecovery } from './BotRecovery';
 import type { BotHITLInboxItem, BotRun, BotRunDetail, BotSpec } from './DagEditor/types';
-import { computeRunDurationMs, formatDurationMs, resolveRunTokens } from './DagEditor/xrayFormat';
+import {
+  computeRunDurationMs,
+  formatDurationMs,
+  resolveActiveRunStartedAt,
+  resolveRunTokens,
+} from './DagEditor/xrayFormat';
 import { InboxPanel } from './InboxPanel';
 import { useBotDialogue } from './useBotDialogue';
 import {
+  buildLiveRunTrace,
   buildSettledRunTrace,
   buildTraceEntries,
   countToolEntries,
@@ -52,11 +58,12 @@ interface OptimisticTurn {
 
 const BotRunningBody: React.FC<{
   run: BotRun;
+  startedAt: number;
   text: string;
   trace: HarnessTraceEvent[];
-  thinking: boolean;
+  thinking?: boolean;
   onCancel: () => void;
-}> = ({ run, text, trace, thinking, onCancel }) => {
+}> = ({ run, startedAt, text, trace, thinking, onCancel }) => {
   const transcriptView = useTranscriptViewMode();
   const entries = useMemo(() => buildTraceEntries(trace), [trace]);
   const items = useMemo(() => buildTimeline(entries, false), [entries]);
@@ -65,10 +72,10 @@ const BotRunningBody: React.FC<{
     () =>
       deriveStatus({
         phase,
-        live: { text, thinking, trace, startedAt: run.startedAt },
+        live: { text, thinking, trace, startedAt },
         items,
       }),
-    [items, phase, run.startedAt, text, thinking, trace],
+    [items, phase, startedAt, text, thinking, trace],
   );
   const activeSteps = countActiveLiveSteps(entries, thinking);
   const toolCount = countToolEntries(entries);
@@ -95,9 +102,7 @@ const BotRunningBody: React.FC<{
         streaming
         thinking={thinking}
         liveStatus={
-          statusInfo
-            ? { status: statusInfo, startedAt: run.startedAt, trailing: stopButton }
-            : undefined
+          statusInfo ? { status: statusInfo, startedAt, trailing: stopButton } : undefined
         }
         minimalStateKey={run.id}
       />
@@ -106,7 +111,7 @@ const BotRunningBody: React.FC<{
           {statusInfo && (
             <StatusLine
               status={statusInfo}
-              startedAt={run.startedAt}
+              startedAt={startedAt}
               stepCount={toolCount > 0 ? toolCount : undefined}
             />
           )}
@@ -509,9 +514,10 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
                 const totalMs =
                   detail?.checkpoints.reduce((acc, cp) => acc + (cp.durationMs || 0), 0) ?? 0;
                 const settledTrace = buildSettledRunTrace(bot, detail);
-                const liveTrace = liveState?.trace?.length ? liveState.trace : settledTrace;
+                const liveTrace = buildLiveRunTrace(bot, detail, liveState);
                 const liveText = liveState?.text ?? '';
-                const liveThinking = liveState?.thinking ?? false;
+                const liveThinking = liveState?.thinking;
+                const effectiveStartedAt = resolveActiveRunStartedAt(run, detail);
 
                 return (
                   <div key={run.id} className={styles.turn} data-testid={`bot-chat-turn-${run.id}`}>
@@ -532,34 +538,43 @@ export const BotChatPanel: React.FC<BotChatPanelProps> = ({
                         {isRunning ? (
                           <BotRunningBody
                             run={run}
+                            startedAt={effectiveStartedAt}
                             text={liveText}
                             trace={liveTrace}
                             thinking={liveThinking}
                             onCancel={() => void onCancelRun(run.id)}
                           />
                         ) : isWaiting ? (
-                          <>
-                            {liveTrace.length > 0 && (
-                              <AssistantBody
-                                text=""
-                                trace={liveTrace}
-                                live={false}
-                                durationMs={totalMs || undefined}
-                                minimalStateKey={run.id}
-                              />
-                            )}
-                            {hitlItem ? (
-                              <InboxPanel
-                                items={[hitlItem]}
-                                inlineReply={replyText}
-                                onResolve={onResolveInbox}
-                              />
-                            ) : (
-                              <div className={styles.approvalBox} role="status">
-                                {t('ui.bots.chat-waiting-approval')}
-                              </div>
-                            )}
-                          </>
+                          (() => {
+                            const waitingReply =
+                              hitlItem?.targetAction === 'hitl_gate' ? '' : replyText;
+                            return (
+                              <>
+                                {(liveTrace.length > 0 || Boolean(waitingReply)) && (
+                                  <div className={waitingReply ? styles.botMarkdown : undefined}>
+                                    <AssistantBody
+                                      text={waitingReply}
+                                      trace={liveTrace}
+                                      live={false}
+                                      durationMs={totalMs || undefined}
+                                      minimalStateKey={run.id}
+                                    />
+                                  </div>
+                                )}
+                                {hitlItem ? (
+                                  <InboxPanel
+                                    items={[hitlItem]}
+                                    inlineReply={replyText}
+                                    onResolve={onResolveInbox}
+                                  />
+                                ) : (
+                                  <div className={styles.approvalBox} role="status">
+                                    {t('ui.bots.chat-waiting-approval')}
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()
                         ) : isFailed ? (
                           <>
                             {settledTrace.length > 0 && (

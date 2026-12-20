@@ -255,6 +255,8 @@ type BotRun struct {
 	LeaseOwner          string            `json:"leaseOwner,omitempty"`
 	LeaseExpires        int64             `json:"leaseExpires,omitempty"`
 	StartedAt           int64             `json:"startedAt"`
+	ActiveStartedAt     int64             `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    int64             `json:"activeDurationMs,omitempty"`
 	FinishedAt          *int64            `json:"finishedAt,omitempty"`
 	Error               string            `json:"error,omitempty"`
 }
@@ -434,9 +436,20 @@ type ValidationResult struct {
 	Issues []ValidationIssue `json:"issues"`
 }
 
+type RunLiveState struct {
+	NodeID    string           `json:"nodeId,omitempty"`
+	Seq       int64            `json:"seq"`
+	Text      string           `json:"text,omitempty"`
+	Thinking  *bool            `json:"thinking,omitempty"`
+	Trace     []map[string]any `json:"trace,omitempty"`
+	StartedAt int64            `json:"startedAt,omitempty"`
+	UpdatedAt int64            `json:"updatedAt,omitempty"`
+}
+
 type RunDetail struct {
 	Run         BotRun           `json:"run"`
 	Checkpoints []StepCheckpoint `json:"checkpoints"`
+	Live        *RunLiveState    `json:"live,omitempty"`
 }
 
 // NormalizeDefaults fills zero-valued policy fields with safe M1 defaults and guarantees non-nil slices.

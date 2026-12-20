@@ -1,6 +1,6 @@
 import { t } from '@nomi-ai/ui';
 
-import type { BotRun, StepCheckpoint } from './types';
+import type { BotRun, BotRunDetail, StepCheckpoint } from './types';
 
 export type RunStatusTone = 'success' | 'danger' | 'warning' | 'accent' | 'neutral';
 
@@ -76,6 +76,13 @@ export function computeRunDurationMs(
   run: BotRun,
   checkpoints?: readonly StepCheckpoint[],
 ): number | null {
+  if (checkpoints && checkpoints.length > 0) {
+    const sum = checkpoints.reduce((acc, cp) => acc + (cp.durationMs > 0 ? cp.durationMs : 0), 0);
+    if (sum > 0) return sum;
+  }
+  if (typeof run.activeDurationMs === 'number' && run.activeDurationMs > 0) {
+    return run.activeDurationMs;
+  }
   if (
     typeof run.finishedAt === 'number' &&
     typeof run.startedAt === 'number' &&
@@ -87,6 +94,36 @@ export function computeRunDurationMs(
     return checkpoints.reduce((acc, cp) => acc + (cp.durationMs || 0), 0);
   }
   return null;
+}
+
+export function resolveActiveRunStartedAt(run: BotRun, detail?: BotRunDetail): number {
+  if (run.status === 'queued') {
+    return run.startedAt;
+  }
+  const detailAnchor = detail?.run.activeStartedAt;
+  if (typeof detailAnchor === 'number' && detailAnchor > 0) {
+    return detailAnchor;
+  }
+  const cps = detail?.checkpoints ?? [];
+  if (cps.length > 0) {
+    let runningStart = 0;
+    let priorMs = 0;
+    for (const cp of cps) {
+      if (cp.durationMs > 0) priorMs += cp.durationMs;
+      if (cp.status === 'running' && cp.startedAt > 0) {
+        if (runningStart === 0 || cp.startedAt < runningStart) {
+          runningStart = cp.startedAt;
+        }
+      }
+    }
+    if (runningStart > 0) {
+      return runningStart - priorMs;
+    }
+  }
+  if (typeof run.activeStartedAt === 'number' && run.activeStartedAt > 0) {
+    return run.activeStartedAt;
+  }
+  return run.startedAt;
 }
 
 export function extractTriggerSummary(payload: unknown): string {

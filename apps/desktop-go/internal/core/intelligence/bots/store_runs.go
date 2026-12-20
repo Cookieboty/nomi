@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // CreateRun persists a new BotRun record (with optional immutable PlaybookSnapshot).
@@ -355,4 +356,69 @@ func (s *Store) ListCheckpoints(runID string) ([]StepCheckpoint, error) {
 		out = append(out, cp)
 	}
 	return out, rows.Err()
+}
+
+// UpdateRunningCheckpointTrace persists live trace updates on an active running checkpoint
+// without disturbing status, timing, or input/output columns.
+func (s *Store) UpdateRunningCheckpointTrace(runID, nodeID, leaseOwner string, trace []map[string]any) error {
+	if runID == "" || nodeID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.db == nil {
+		return nil
+	}
+	_, err := s.db.Exec(`
+		UPDATE bot_step_checkpoints
+		SET trace_json = ?
+		WHERE run_id = ? AND node_id = ? AND status = 'running'
+		  AND EXISTS (
+			SELECT 1 FROM bot_runs
+			WHERE id = ? AND status = 'running' AND (? = '' OR lease_owner = '' OR lease_owner = ?)
+		  )
+	`, marshalJSON(trace, "[]"), runID, nodeID, runID, leaseOwner, leaseOwner)
+	return err
+}
+
+// ListCheckpointTimings loads lightweight timing columns for multiple runs in batched SQL queries.
+func (s *Store) ListCheckpointTimings(runIDs []string) (map[string][]StepCheckpoint, error) {
+	out := make(map[string][]StepCheckpoint, len(runIDs))
+	if len(runIDs) == 0 {
+		return out, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	const chunkSize = 200
+	for start := 0; start < len(runIDs); start += chunkSize {
+		end := min(start+chunkSize, len(runIDs))
+		chunk := runIDs[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := s.db.Query(`
+			SELECT run_id, node_id, status, started_at, duration_ms
+			FROM bot_step_checkpoints
+			WHERE run_id IN (`+placeholders+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var cp StepCheckpoint
+			if err := rows.Scan(&cp.RunID, &cp.NodeID, &cp.Status, &cp.StartedAt, &cp.DurationMs); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			out[cp.RunID] = append(out[cp.RunID], cp)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }

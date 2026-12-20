@@ -49,10 +49,12 @@ interface MultiProjectDiffItem {
 function parseMultiProjectDiff(diff: Record<string, unknown>): {
   summary: string;
   aggregateStatus: string;
+  retryAttempts: number;
   projects: MultiProjectDiffItem[];
 } {
   const summary = typeof diff.summary === 'string' ? diff.summary : '';
   const aggregateStatus = typeof diff.aggregateStatus === 'string' ? diff.aggregateStatus : '';
+  const retryAttempts = typeof diff.retryAttempts === 'number' ? diff.retryAttempts : 0;
   const rawList = Array.isArray(diff.projects) ? diff.projects : [];
   const projects: MultiProjectDiffItem[] = rawList
     .filter((p): p is Record<string, unknown> => isPlainObject(p))
@@ -73,7 +75,7 @@ function parseMultiProjectDiff(diff: Record<string, unknown>): {
         conflictMsg: typeof p.conflictMsg === 'string' ? p.conflictMsg : undefined,
       };
     });
-  return { summary, aggregateStatus, projects };
+  return { summary, aggregateStatus, retryAttempts, projects };
 }
 
 export const InboxPanel: React.FC<{
@@ -211,6 +213,19 @@ export const InboxPanel: React.FC<{
                 {multiDiff.summary && multiDiff.summary !== summary && (
                   <div className={styles.approvalSummary}>{multiDiff.summary}</div>
                 )}
+                {multiDiff.aggregateStatus === 'partially_applied' &&
+                  multiDiff.retryAttempts >= 2 && (
+                    <Notice
+                      tone="warning"
+                      icon={IconAlertTriangle}
+                      data-testid="multi-project-retry-feedback"
+                    >
+                      {t(
+                        'ui.bots.multi-project-retry-still-conflicted',
+                        multiDiff.retryAttempts - 1,
+                      )}
+                    </Notice>
+                  )}
                 {(multiDiff.aggregateStatus === 'all_applied' ||
                   multiDiff.aggregateStatus === 'partially_applied') && (
                   <div>
@@ -361,22 +376,90 @@ export const InboxPanel: React.FC<{
                   }
                 />
               )}
-              {allowed.has('approve') && !dirty && !(work && fb.trim()) && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={isBusy}
-                  onClick={() => void runResolve(item.id, { action: 'approve' })}
-                >
-                  {t(
-                    work
-                      ? item.targetAction === 'bot.public_page'
-                        ? 'ui.bots.work-retry'
-                        : 'ui.bots.work-continue'
-                      : 'ui.bots.action-approve',
-                  )}
-                </Button>
-              )}
+              {allowed.has('approve') &&
+                !dirty &&
+                !(work && fb.trim()) &&
+                (isMultiProjectReview && multiDiff?.aggregateStatus === 'partially_applied' ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={isBusy}
+                      data-testid="multi-project-keep-branch"
+                      onClick={() =>
+                        void runResolve(item.id, {
+                          action: 'approve',
+                          payload: { mode: 'keep_branch' },
+                        })
+                      }
+                    >
+                      {t('ui.bots.multi-project-keep-branch-complete')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={isBusy}
+                      data-testid="multi-project-retry-apply"
+                      onClick={() => void runResolve(item.id, { action: 'approve' })}
+                    >
+                      {t('ui.bots.multi-project-retry-apply')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={isBusy}
+                      data-testid="multi-project-skip-apply"
+                      onClick={() =>
+                        void runResolve(item.id, {
+                          action: 'approve',
+                          payload: { mode: 'discard' },
+                        })
+                      }
+                    >
+                      {t('ui.bots.multi-project-skip-apply')}
+                    </Button>
+                  </>
+                ) : isMultiProjectReview ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={isBusy}
+                      onClick={() => void runResolve(item.id, { action: 'approve' })}
+                    >
+                      {t('ui.bots.action-approve')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={isBusy}
+                      data-testid="multi-project-skip-apply"
+                      onClick={() =>
+                        void runResolve(item.id, {
+                          action: 'approve',
+                          payload: { mode: 'discard' },
+                        })
+                      }
+                    >
+                      {t('ui.bots.multi-project-skip-apply')}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={isBusy}
+                    onClick={() => void runResolve(item.id, { action: 'approve' })}
+                  >
+                    {t(
+                      work
+                        ? item.targetAction === 'bot.public_page'
+                          ? 'ui.bots.work-retry'
+                          : 'ui.bots.work-continue'
+                        : 'ui.bots.action-approve',
+                    )}
+                  </Button>
+                ))}
               {allowed.has('edit_payload') && (dirty || !allowed.has('approve')) && (
                 <Button
                   size="sm"

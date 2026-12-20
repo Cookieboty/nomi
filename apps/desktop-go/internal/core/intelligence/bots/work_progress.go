@@ -36,6 +36,8 @@ type WorkProgress struct {
 	AggregateStatus   string                `json:"aggregateStatus,omitempty"`
 	DelegatedSessions []DelegatedSessionRef `json:"delegatedSessions,omitempty"`
 	ReviewSummary     string                `json:"reviewSummary,omitempty"`
+	DraftReply        string                `json:"draftReply,omitempty"`
+	RetryAttempts     int                   `json:"retryAttempts,omitempty"`
 }
 
 // SafePublicEntryURL keeps only a public HTTP(S) entry point suitable for

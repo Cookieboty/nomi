@@ -44,6 +44,8 @@ type Service struct {
 	mu              sync.RWMutex
 	pluginTemplates []BotTemplate
 	onBotsChange    func()
+	liveMu          sync.Mutex
+	liveRuns        map[string]*runLiveTracker
 }
 
 // SetOnBotsChange registers a listener notified whenever bot specs/enabled state change.
@@ -98,14 +100,17 @@ func NewService(d ServiceDeps) (*Service, error) {
 	}
 	bb.OnEvent(eb.HandleBlackboardEvent)
 
-	return &Service{
+	svc := &Service{
 		Store:       store,
 		Blackboards: bb,
 		EventBus:    eb,
 		Engine:      engine,
 		Scheduler:   sched,
 		d:           d,
-	}, nil
+		liveRuns:    map[string]*runLiveTracker{},
+	}
+	engine.d.OnRunTerminal = svc.ClearRunLiveStream
+	return svc, nil
 }
 
 func (s *Service) Start(ctx context.Context) error {
@@ -573,9 +578,16 @@ func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
 	if err != nil {
 		return nil, err
 	}
+	runIDs := make([]string, 0, len(runs))
+	for i := range runs {
+		runIDs = append(runIDs, runs[i].ID)
+	}
+	timingsByRun, _ := s.Store.ListCheckpointTimings(runIDs)
+	now := s.nowMs()
 	cache := make(map[string]BotSpec)
 	for i := range runs {
 		s.hydrateRunWorkflowName(cache, &runs[i])
+		runs[i].ActiveStartedAt, runs[i].ActiveDurationMs = ComputeRunTiming(runs[i], timingsByRun[runs[i].ID], now)
 	}
 	return runs, nil
 }
@@ -590,7 +602,20 @@ func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
 	if err != nil {
 		return RunDetail{}, err
 	}
-	return RunDetail{Run: run, Checkpoints: cps}, nil
+	now := s.nowMs()
+	run.ActiveStartedAt, run.ActiveDurationMs = ComputeRunTiming(run, cps, now)
+	var live *RunLiveState
+	if run.Status == RunRunning || run.Status == RunQueued {
+		live = s.GetLiveRunState(runID)
+		if live != nil && live.NodeID != "" && len(live.Trace) > 0 {
+			for i := range cps {
+				if cps[i].NodeID == live.NodeID && cps[i].Status == StepRunning && len(live.Trace) > len(cps[i].Trace) {
+					cps[i].Trace = cloneTraceSlice(live.Trace)
+				}
+			}
+		}
+	}
+	return RunDetail{Run: run, Checkpoints: cps, Live: live}, nil
 }
 
 func (s *Service) CancelRun(runID string) (BotRun, error) {
@@ -618,6 +643,7 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 		closeBrowser(runID)
 	}
 	s.Engine.reclaimRunLeases(runID, true)
+	s.ClearRunLiveStream(runID)
 	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, nil
 }

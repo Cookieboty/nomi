@@ -20,6 +20,8 @@ type LLMRequest struct {
 	BotName               string                `json:"botName,omitempty"`
 	RunID                 string                `json:"runId"`
 	NodeID                string                `json:"nodeId"`
+	Attempt               int                   `json:"-"`
+	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
 	Prompt                string                `json:"prompt"`
 	System                string                `json:"system,omitempty"`
@@ -49,6 +51,8 @@ type AgentRequest struct {
 	BotName               string                `json:"botName,omitempty"`
 	RunID                 string                `json:"runId"`
 	NodeID                string                `json:"nodeId"`
+	Attempt               int                   `json:"-"`
+	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
 	AgentID               string                `json:"agentId,omitempty"`
 	Source                string                `json:"source,omitempty"`
@@ -165,6 +169,8 @@ type NodeExecContext struct {
 	Node             DAGNode
 	Env              map[string]any
 	ResumeResolution *HITLResolution
+	Attempt          int
+	PriorTrace       []map[string]any
 }
 
 type NodeExecutorDeps struct {
@@ -347,15 +353,17 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	renderedSystem := EvalTemplate(systemTpl, nctx.Env)
 
 	req := LLMRequest{
-		BotID:   nctx.Bot.ID,
-		BotName: nctx.Bot.Name,
-		RunID:   nctx.Run.ID,
-		NodeID:  nctx.Node.ID,
-		Prompt:  renderedPrompt,
-		System:  renderedSystem,
-		Model:   model,
-		Schema:  schema,
-		Tainted: nctx.Run.TaintedFromExternal,
+		BotID:      nctx.Bot.ID,
+		BotName:    nctx.Bot.Name,
+		RunID:      nctx.Run.ID,
+		NodeID:     nctx.Node.ID,
+		Attempt:    nctx.Attempt,
+		PriorTrace: nctx.PriorTrace,
+		Prompt:     renderedPrompt,
+		System:     renderedSystem,
+		Model:      model,
+		Schema:     schema,
+		Tainted:    nctx.Run.TaintedFromExternal,
 	}
 	if nctx.Run != nil {
 		req.TriggerKind = nctx.Run.TriggerKind
@@ -421,7 +429,7 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	}
 	resp, err := d.LLM(ctx, req)
 	if err != nil {
-		return NodeExecResult{Trace: resp.Trace}, err
+		return NodeExecResult{Output: resp.Output, Trace: resp.Trace, Usage: resp.Usage}, err
 	}
 	return NodeExecResult{
 		Output:  resp.Output,
@@ -612,10 +620,11 @@ func execEvaluatorLoop(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCon
 		}
 
 		genRes, err := execLLM(ctx, d, NodeExecContext{
-			Bot:  nctx.Bot,
-			Run:  nctx.Run,
-			Node: nctx.Node,
-			Env:  loopEnv,
+			Bot:     nctx.Bot,
+			Run:     nctx.Run,
+			Node:    nctx.Node,
+			Env:     loopEnv,
+			Attempt: nctx.Attempt,
 		}, genCfg)
 		if err != nil {
 			return NodeExecResult{}, err

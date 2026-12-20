@@ -590,3 +590,15 @@ func TestDisabledProjectOpsSuppressesProjectPromptAndTools(t *testing.T) {
 		t.Fatalf("general assistant must not enable project/delegation tools, got proj=%v del=%v", got.EnableProjectTools, got.EnableDelegationTools)
 	}
 }
+
+func TestBuildProjectsPromptContextWithScratchIncludesScratchForActiveProject(t *testing.T) {
+	active := &ProjectSummary{ID: "p_nomi", Name: "nomi", Primary: `D:\self_git\nomi-ai`}
+	scratch := `C:\Users\demo\AppData\Roaming\Nomi\bot-scratch\bot-release`
+	got := BuildProjectsPromptContextWithScratch([]ProjectSummary{*active}, active, false, scratch)
+	if !strings.Contains(got, scratch) {
+		t.Fatalf("expected active project prompt to include scratchDir %q, got:\n%s", scratch, got)
+	}
+	if !strings.Contains(got, "Git 工作区") || !strings.Contains(got, "临时文件") {
+		t.Fatalf("expected active project prompt to warn against polluting Git worktree with temp files, got:\n%s", got)
+	}
+}

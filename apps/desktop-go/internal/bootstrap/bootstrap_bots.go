@@ -574,6 +574,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 					BotID:             req.BotID,
 					BotName:           req.BotName,
+					Attempt:           req.Attempt,
+					PriorTrace:        req.PriorTrace,
 					ProjectBound:      req.ProjectBound,
 					AllowedProjects:   req.Projects,
 					AllowedProjectIDs: allowedIDs,
@@ -588,7 +590,11 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					runUsage = usageCost(resp.Model, resp.Usage)
 				}
 				if err != nil {
-					return bots.LLMResponse{Trace: trace, Usage: runUsage}, err
+					var partialOut any
+					if resp != nil && strings.TrimSpace(resp.Content) != "" {
+						partialOut = resp.Content
+					}
+					return bots.LLMResponse{Output: partialOut, Trace: trace, Usage: runUsage}, err
 				}
 				outVal := any(resp.Content)
 				if len(req.Schema) > 0 {
@@ -615,13 +621,17 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				m := req.Model
 				opts.Model = &m
 			}
-			resp, trace, err := a.streamBotChat(ctx, chatFacade, opts, req.BotID, req.RunID, req.NodeID)
+			resp, trace, err := a.streamBotChatWithPrior(ctx, chatFacade, opts, req.BotID, req.RunID, req.NodeID, req.Attempt, bots.StepLease(ctx), req.PriorTrace)
 			var runUsage bots.RunUsage
 			if resp != nil {
 				runUsage = usageCost(resp.Model, resp.Usage)
 			}
 			if err != nil {
-				return bots.LLMResponse{Trace: trace, Usage: runUsage}, err
+				var partialOut any
+				if resp != nil && strings.TrimSpace(resp.Content) != "" {
+					partialOut = resp.Content
+				}
+				return bots.LLMResponse{Output: partialOut, Trace: trace, Usage: runUsage}, err
 			}
 			outVal := any(resp.Content)
 			if len(req.Schema) > 0 {
@@ -757,6 +767,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 				BotID:             req.BotID,
 				BotName:           req.BotName,
+				Attempt:           req.Attempt,
+				PriorTrace:        req.PriorTrace,
 				ProjectBound:      req.ProjectBound,
 				AllowedProjects:   req.Projects,
 				AllowedProjectIDs: allowedIDs,
@@ -771,7 +783,11 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				runUsage = usageCost(resp.Model, resp.Usage)
 			}
 			if err != nil {
-				return bots.AgentResponse{Trace: trace, Usage: runUsage}, err
+				summary := ""
+				if resp != nil {
+					summary = resp.Content
+				}
+				return bots.AgentResponse{Summary: summary, Trace: trace, Usage: runUsage}, err
 			}
 			return bots.AgentResponse{
 				Summary: resp.Content,

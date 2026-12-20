@@ -303,7 +303,7 @@ export function extractRunReplyText(run: BotRun, detail?: BotRunDetail | null): 
     let structured = '';
     for (const cp of [...detail.checkpoints].reverse()) {
       if (
-        cp.status !== 'completed' ||
+        (cp.status !== 'completed' && cp.status !== 'waiting_approval') ||
         cp.output == null ||
         cp.nodeId === 'n_trigger' ||
         isRawTriggerOutput(cp.output)

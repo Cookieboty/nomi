@@ -66,6 +66,45 @@ func GitIsAncestor(gitRoot, ancestor, descendant string) bool {
 	return err == nil
 }
 
+// GitChangedOverlapBetween returns candidatePaths modified between baseCommit and
+// targetCommit in gitRoot without passing path lists on the CLI.
+func GitChangedOverlapBetween(gitRoot, baseCommit, targetCommit string, candidatePaths []string) []string {
+	baseCommit = trim(baseCommit)
+	targetCommit = trim(targetCommit)
+	if gitRoot == "" || baseCommit == "" || targetCommit == "" || len(candidatePaths) == 0 {
+		return nil
+	}
+	diffOut, err := git(gitRoot, "diff", "--name-only", baseCommit, targetCommit)
+	if err != nil {
+		// Fail closed by reporting all candidates as potentially overlapping if diff fails.
+		return slices.Clone(candidatePaths)
+	}
+	changedSet := make(map[string]bool)
+	for _, line := range strings.Split(diffOut, "\n") {
+		rel := trim(strings.ReplaceAll(line, "\\", "/"))
+		if rel != "" {
+			changedSet[rel] = true
+		}
+	}
+	var overlap []string
+	for _, raw := range candidatePaths {
+		rel := trim(strings.ReplaceAll(raw, "\\", "/"))
+		if rel != "" && changedSet[rel] && !slices.Contains(overlap, rel) {
+			overlap = append(overlap, rel)
+		}
+	}
+	return overlap
+}
+
+// DeleteBotPreservedBranch removes a Bot-created preserved branch (bot/* only).
+func DeleteBotPreservedBranch(gitRoot, branchName string) {
+	branchName = trim(branchName)
+	if gitRoot == "" || !strings.HasPrefix(branchName, "bot/") {
+		return
+	}
+	_, _ = git(gitRoot, "branch", "-D", branchName)
+}
+
 // PrepareBotWorktree creates an isolated detached worktree for a Bot run under
 // <sourceCwd>/.nomi-delegate/bot-<runShortID>-<projectSlug>.
 func PrepareBotWorktree(sourceCwd, runShortID, projectSlug string) (*IsolationHandle, error) {

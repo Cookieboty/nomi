@@ -87,6 +87,7 @@ import { recoveryFor } from '../src/components/Bots/BotRecovery';
 import { BotRunsPanel } from '../src/components/Bots/BotRunsPanel';
 import { BotsPage } from '../src/components/Bots/BotsPage';
 import { ConnectorsPanel } from '../src/components/Bots/ConnectorsPanel';
+import { computeRunDurationMs } from '../src/components/Bots/DagEditor/xrayFormat';
 import { InboxPanel } from '../src/components/Bots/InboxPanel';
 import type { BotsDataController } from '../src/components/Bots/useBotsData';
 import { Sidebar } from '../src/components/Sidebar';
@@ -3041,5 +3042,299 @@ describe('BotsPage Console & Panels', () => {
     expect(turn.textContent).not.toContain('2 步');
     expect(turn.textContent).not.toMatch(/\b0 tokens\b/);
     expect(turn.textContent).toMatch(/~[1-9]\d*\s+tokens/);
+  });
+
+  it('anchors resumed running timer to activeStartedAt and hydrates live trace with seq replay', async () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const prevTransport = mockApi.hasTransport.getMockImplementation();
+    const prevOn = mockApi.on.getMockImplementation();
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
+      listeners.set(name, fn);
+      return () => listeners.delete(name);
+    });
+    try {
+      const now = Date.now();
+      const longAgo = now - 645 * 60_000;
+      const resumedAt = now - 15_000;
+
+      const settledDur = computeRunDurationMs(
+        {
+          id: 'run-settled-dur',
+          botId: 'bot-resume',
+          status: 'completed',
+          triggerKind: 'manual',
+          hopCount: 0,
+          taintedFromExternal: false,
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, costUsd: 0 },
+          startedAt: longAgo,
+          finishedAt: now,
+        },
+        [
+          {
+            runId: 'run-settled-dur',
+            nodeId: 'n_reply',
+            attempt: 2,
+            status: 'completed',
+            startedAt: now - 12_000,
+            durationMs: 12_000,
+            tokensUsed: 2,
+          },
+        ],
+      );
+      expect(settledDur).toBe(12_000);
+
+      let resolveDetail: (value: unknown) => void = () => {};
+      const detailPromise = new Promise((res) => {
+        resolveDetail = res;
+      });
+      const bot = {
+        id: 'bot-resume',
+        name: '发布助手',
+        enabled: true,
+        triggers: [],
+        schedulePolicy: { mode: 'serial' },
+        budget: { maxStepsPerRun: 10, maxLoopIterations: 3, maxHops: 3 },
+        capabilities: { allowedTools: [] },
+        playbook: {
+          schemaVersion: 1,
+          nodes: [
+            { id: 'n_trigger', type: 'trigger', label: '触发器', position: { x: 0, y: 0 } },
+            { id: 'n_reply', type: 'llm', label: '智能回复', position: { x: 200, y: 0 } },
+          ],
+          edges: [{ id: 'e1', source: 'n_trigger', target: 'n_reply' }],
+        },
+      } as unknown as React.ComponentProps<typeof BotChatPanel>['bot'];
+
+      const runningRun = {
+        id: 'run-resume-1',
+        botId: 'bot-resume',
+        status: 'running',
+        triggerKind: 'manual',
+        triggerPayload: { message: '继续审查' },
+        hopCount: 0,
+        taintedFromExternal: false,
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 },
+        startedAt: longAgo,
+        activeStartedAt: resumedAt,
+      } as unknown as React.ComponentProps<typeof BotChatPanel>['runs'][number];
+
+      const { container } = render(
+        <BotChatPanel
+          bot={bot}
+          runs={[runningRun]}
+          inbox={[]}
+          busy={false}
+          onSendMessage={vi.fn(async () => null)}
+          onGetRunDetail={vi.fn(
+            () => detailPromise as ReturnType<BotsDataController['getRunDetail']>,
+          )}
+          onCancelRun={vi.fn(async () => {})}
+          onResolveInbox={vi.fn(async () => {})}
+          onInspectXRay={vi.fn()}
+          onSwitchToDag={vi.fn()}
+        />,
+      );
+
+      // WebSocket event seq=11 arrives before initial getRunDetail snapshot (seq=10) resolves.
+      act(() => {
+        listeners.get('bots.runStream')?.({
+          runId: 'run-resume-1',
+          botId: 'bot-resume',
+          nodeId: 'n_reply',
+          seq: 11,
+          kind: 'delta',
+          text: '已完成版本号核查。',
+        });
+      });
+
+      act(() => {
+        resolveDetail({
+          run: runningRun,
+          checkpoints: [
+            {
+              runId: 'run-resume-1',
+              nodeId: 'n_trigger',
+              attempt: 1,
+              status: 'completed',
+              startedAt: longAgo,
+              durationMs: 1,
+              tokensUsed: 0,
+            },
+            {
+              runId: 'run-resume-1',
+              nodeId: 'n_reply',
+              attempt: 2,
+              status: 'running',
+              startedAt: resumedAt,
+              durationMs: 0,
+              tokensUsed: 0,
+            },
+          ],
+          live: {
+            nodeId: 'n_reply',
+            seq: 10,
+            text: '继续按计划推进，',
+            thinking: false,
+            startedAt: resumedAt,
+            trace: [
+              {
+                type: 'tool',
+                id: 'tc-hist-1',
+                name: 'workspace_run',
+                status: 'done',
+                input: '{"command":"git status"}',
+                output: 'clean',
+                at: resumedAt,
+                textAt: 0,
+              },
+            ],
+          },
+        });
+      });
+
+      await waitFor(() => {
+        const text = container.textContent ?? '';
+        expect(text).toContain('继续按计划推进，已完成版本号核查。');
+      });
+      const turn = screen.getByTestId('bot-chat-turn-run-resume-1');
+      expect(turn.textContent).not.toContain('645m');
+      expect(turn.textContent).toMatch(/\b1[4-9]s\b/);
+      expect(container.querySelector('[data-testid="minimal-steps"]')).toBeTruthy();
+    } finally {
+      if (prevTransport) mockApi.hasTransport.mockImplementation(prevTransport);
+      else mockApi.hasTransport.mockReturnValue(false);
+      if (prevOn) mockApi.on.mockImplementation(prevOn);
+      else mockApi.on.mockImplementation(() => () => {});
+    }
+  });
+
+  it('shows retry conflict feedback, keep_branch/discard actions, and waiting draft reply', async () => {
+    const onResolve = vi.fn(async () => {});
+    const conflictItem = {
+      id: 'inb-conflict-1',
+      botId: 'bot-pub',
+      runId: 'run-conflict-1',
+      nodeId: 'n_reply',
+      title: '隔离工作区修改确认（nomi）',
+      targetAction: 'bot.multi_project_review',
+      status: 'pending',
+      provenance: {
+        triggerKind: 'manual',
+        summary: '主目录存在未提交改动或未绑定单一项目',
+        tainted: false,
+      },
+      impactDiff: {
+        aggregateStatus: 'partially_applied',
+        retryAttempts: 3,
+        projects: [
+          {
+            projectId: 'p1',
+            projectName: 'nomi',
+            baseBranch: 'release/2.6.5',
+            branchName: 'bot/956ff450/nomi',
+            status: 'conflict_preserved',
+            changedFiles: ['.tmpcl.md'],
+            changedFileCount: 1,
+            conflictMsg: 'main repo HEAD moved (a6654c71 -> 3194d1f6)',
+          },
+        ],
+      },
+      allowedActions: ['approve', 'reject_with_feedback', 'abort'],
+      createdAt: 1000,
+    };
+
+    const bot = {
+      id: 'bot-pub',
+      name: '发布助手',
+      enabled: true,
+      triggers: [],
+      schedulePolicy: { mode: 'serial' },
+      budget: { maxStepsPerRun: 10, maxLoopIterations: 3, maxHops: 3 },
+      capabilities: { allowedTools: [] },
+      playbook: {
+        schemaVersion: 1,
+        nodes: [
+          { id: 'n_trigger', type: 'trigger', label: '触发器', position: { x: 0, y: 0 } },
+          { id: 'n_reply', type: 'llm', label: '智能回复', position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'e1', source: 'n_trigger', target: 'n_reply' }],
+      },
+    } as unknown as React.ComponentProps<typeof BotChatPanel>['bot'];
+
+    const waitingRun = {
+      id: 'run-conflict-1',
+      botId: 'bot-pub',
+      status: 'waiting_approval',
+      triggerKind: 'manual',
+      triggerPayload: { message: '继续审查' },
+      hopCount: 0,
+      taintedFromExternal: false,
+      usage: { inputTokens: 10, outputTokens: 20, totalTokens: 30, costUsd: 0 },
+      startedAt: 1000,
+    } as unknown as React.ComponentProps<typeof BotChatPanel>['runs'][number];
+
+    render(
+      <BotChatPanel
+        bot={bot}
+        runs={[waitingRun]}
+        inbox={[conflictItem]}
+        busy={false}
+        onSendMessage={vi.fn(async () => null)}
+        onGetRunDetail={vi.fn(async () => ({
+          run: waitingRun,
+          checkpoints: [
+            {
+              runId: 'run-conflict-1',
+              nodeId: 'n_reply',
+              attempt: 2,
+              status: 'waiting_approval',
+              startedAt: 1001,
+              durationMs: 4200,
+              tokensUsed: 30,
+              output: '已完成发布能力审查：暂不建议直接发版。',
+            },
+          ],
+        }))}
+        onCancelRun={vi.fn(async () => {})}
+        onResolveInbox={onResolve}
+        onInspectXRay={vi.fn()}
+        onSwitchToDag={vi.fn()}
+      />,
+    );
+
+    const feedback = await screen.findByTestId('multi-project-retry-feedback');
+    expect(feedback.textContent).toBeTruthy();
+    if (feedback.textContent !== 'ui.bots.multi-project-retry-still-conflicted') {
+      expect(feedback.textContent).toContain('2');
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId('bot-chat-turn-run-conflict-1').textContent).toContain(
+        '已完成发布能力审查：暂不建议直接发版。',
+      );
+    });
+
+    fireEvent.click(screen.getByTestId('multi-project-keep-branch'));
+    await waitFor(() => {
+      expect(onResolve).toHaveBeenCalledWith('inb-conflict-1', {
+        action: 'approve',
+        payload: { mode: 'keep_branch' },
+      });
+      expect(screen.getByTestId('multi-project-retry-apply').hasAttribute('disabled')).toBe(false);
+    });
+
+    fireEvent.click(screen.getByTestId('multi-project-retry-apply'));
+    await waitFor(() => {
+      expect(onResolve).toHaveBeenCalledWith('inb-conflict-1', { action: 'approve' });
+      expect(screen.getByTestId('multi-project-skip-apply').hasAttribute('disabled')).toBe(false);
+    });
+
+    fireEvent.click(screen.getByTestId('multi-project-skip-apply'));
+    await waitFor(() => {
+      expect(onResolve).toHaveBeenCalledWith('inb-conflict-1', {
+        action: 'approve',
+        payload: { mode: 'discard' },
+      });
+    });
   });
 });

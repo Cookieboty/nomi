@@ -28,6 +28,7 @@ type EngineDeps struct {
 	CheckWorkspaceDir        func(dir string) bool
 	OnBrowserHandoff         func(BrowserHandoff)
 	OnBrowserHandoffResolved func(inboxID string, proceeded bool)
+	OnRunTerminal            func(runID string)
 	Emit                     func(event string, payload any)
 	Now                      func() int64
 	Location                 *time.Location
@@ -183,6 +184,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		}
 		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
 			closer(result.ID)
+		}
+		if onTerminal := e.snapshotDeps().OnRunTerminal; onTerminal != nil && (terminal || errors.Is(resultErr, context.Canceled)) {
+			onTerminal(result.ID)
 		}
 		if shutdown {
 			e.reclaimEphemeralRunLeases(result.ID)
@@ -466,17 +470,30 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				defer wg.Done()
 
 				mu.Lock()
-				if cp, ok := cpMap[node.ID]; ok && (cp.Status == StepCompleted || cp.Status == StepSkipped) {
+				prevCP, hasPrevCP := cpMap[node.ID]
+				if hasPrevCP && (prevCP.Status == StepCompleted || prevCP.Status == StepSkipped) {
 					doneNodes[node.ID] = true
 					delete(inFlight, node.ID)
-					if cp.Status == StepCompleted {
-						stepOutputs[node.ID] = normalizeJSONValue(cp.Output)
-						markOutgoing(node.ID, node.Type, false, cp.SelectedPorts)
+					if prevCP.Status == StepCompleted {
+						stepOutputs[node.ID] = normalizeJSONValue(prevCP.Output)
+						markOutgoing(node.ID, node.Type, false, prevCP.SelectedPorts)
 					} else {
 						markOutgoing(node.ID, node.Type, true, nil)
 					}
 					mu.Unlock()
 					return
+				}
+				attempt := 1
+				var prevDurationMs int64
+				var prevTraceRaw []map[string]any
+				if hasPrevCP {
+					if prevCP.Attempt >= 1 {
+						attempt = prevCP.Attempt + 1
+					}
+					if prevCP.Status == StepWaitingApproval && prevCP.DurationMs > 0 {
+						prevDurationMs = prevCP.DurationMs
+					}
+					prevTraceRaw = prevCP.Trace
 				}
 				executedCount++
 				stepNum := executedCount
@@ -495,13 +512,16 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				}
 
 				started := e.d.Now()
+				priorTrace := SanitizePriorTrace(prevTraceRaw, started)
 				if err := e.d.Store.UpsertCheckpoint(StepCheckpoint{
-					RunID:     runSnap.ID,
-					NodeID:    node.ID,
-					Attempt:   1,
-					Status:    StepRunning,
-					Input:     node.Config,
-					StartedAt: started,
+					RunID:      runSnap.ID,
+					NodeID:     node.ID,
+					Attempt:    attempt,
+					Status:     StepRunning,
+					Input:      node.Config,
+					Trace:      priorTrace,
+					StartedAt:  started,
+					DurationMs: prevDurationMs,
 				}); err != nil {
 					mu.Lock()
 					if firstErr == nil {
@@ -553,14 +573,24 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					Node:             node,
 					Env:              env,
 					ResumeResolution: resPtr,
+					Attempt:          attempt,
+					PriorTrace:       priorTrace,
 				})
 				if cancel != nil {
 					cancel()
 				}
 
 				fin := e.d.Now()
+				totalStepDuration := prevDurationMs + max(0, fin-started)
+				effectiveTrace := execRes.Trace
+				if len(effectiveTrace) == 0 && len(priorTrace) > 0 {
+					effectiveTrace = priorTrace
+				}
 				if err != nil {
 					if isShutdown() {
+						if len(effectiveTrace) > 0 {
+							_ = e.d.Store.UpdateRunningCheckpointTrace(runSnap.ID, node.ID, runSnap.LeaseOwner, effectiveTrace)
+						}
 						mu.Lock()
 						delete(inFlight, node.ID)
 						mu.Unlock()
@@ -576,14 +606,20 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 							run.Usage.CostUsd += execRes.Usage.CostUsd
 						}
 						mu.Unlock()
+						effectiveOutput := normalizeJSONValue(execRes.Output)
+						if effectiveOutput == nil && hasPrevCP && prevCP.Status == StepWaitingApproval {
+							effectiveOutput = prevCP.Output
+						}
 						checkpointErr := e.d.Store.UpsertCheckpoint(StepCheckpoint{
 							RunID:      runSnap.ID,
 							NodeID:     node.ID,
-							Attempt:    1,
+							Attempt:    attempt,
 							Status:     StepWaitingApproval,
 							Input:      pauseErr.ImpactDiff,
-							Trace:      execRes.Trace,
+							Output:     effectiveOutput,
+							Trace:      effectiveTrace,
 							StartedAt:  started,
+							DurationMs: totalStepDuration,
 							TokensUsed: execRes.Usage.TotalTokens,
 						})
 						mu.Lock()
@@ -609,13 +645,13 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
 						RunID:      runSnap.ID,
 						NodeID:     node.ID,
-						Attempt:    1,
+						Attempt:    attempt,
 						Status:     StepFailed,
 						Input:      node.Config,
-						Trace:      execRes.Trace,
+						Trace:      effectiveTrace,
 						StartedAt:  started,
 						FinishedAt: &fin,
-						DurationMs: fin - started,
+						DurationMs: totalStepDuration,
 						TokensUsed: execRes.Usage.TotalTokens,
 						Error:      err.Error(),
 					})
@@ -648,15 +684,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
 					RunID:         updatedRunSnap.ID,
 					NodeID:        node.ID,
-					Attempt:       1,
+					Attempt:       attempt,
 					Status:        StepCompleted,
 					Input:         node.Config,
 					Output:        normOut,
-					Trace:         execRes.Trace,
+					Trace:         effectiveTrace,
 					SelectedPorts: execRes.SelectedPorts,
 					StartedAt:     started,
 					FinishedAt:    &fin,
-					DurationMs:    fin - started,
+					DurationMs:    totalStepDuration,
 					TokensUsed:    execRes.Usage.TotalTokens,
 				})
 				if cur, cerr := e.d.Store.GetRun(run.ID); runCtx.Err() == nil && (cerr != nil || cur.Status != RunCancelled) {
