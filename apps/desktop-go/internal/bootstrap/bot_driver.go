@@ -69,6 +69,10 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 	call, cancel := context.WithCancel(ctx)
 	defer cancel()
 	manualClean := req.TriggerKind == "manual" && !req.Tainted
+	scratchDir := ""
+	if manualClean {
+		scratchDir = a.ensureBotScratchDir(req.BotID)
+	}
 	w := &botWork{
 		store:           store,
 		run:             req.RunID,
@@ -78,6 +82,7 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		botName:         req.BotName,
 		projectBound:    req.ProjectBound,
 		allowedProjects: req.Projects,
+		scratchDir:      scratchDir,
 		broker:          broker,
 		computerEnabled: req.Computer != nil,
 		computerManual:  manualClean,
@@ -135,8 +140,14 @@ func (a *bootstrapApp) runBotDriverDelegation(ctx context.Context, req bots.Agen
 		ReleaseLease:      w.releaseLease,
 		RecordDelegation:  w.recordDelegation,
 	})
+	goal := req.Brief
+	if manualClean && req.ProjectID == "" && req.Cwd == "" && (len(req.Projects) > 0 || scratchDir != "") {
+		if projCtx := bots.BuildProjectsPromptContextWithScratch(req.Projects, req.ActiveProject, req.ProjectBound, scratchDir); projCtx != "" {
+			goal = projCtx + "\n\n" + goal
+		}
+	}
 	in := u.NewObj(
-		"goal", req.Brief,
+		"goal", goal,
 		"done_when", "Complete the requested task and report results.",
 		"background", false,
 	)

@@ -405,7 +405,7 @@ func (a *bootstrapApp) resolveBotTools(explicitGrants []string, enableProject, e
 }
 
 func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Service) {
-	if a.b8 == nil || chatFacade == nil {
+	if a.b8 == nil || (chatFacade == nil && a.botHeadlessCLI == nil && a.defaultAuthenticatedCliRunner() == nil) {
 		return
 	}
 	extractMCPToolName := func(action string) string {
@@ -529,6 +529,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if !req.EnableProjectTools && !req.EnableDelegationTools && len(resolvedTools) == 0 {
 					role = "chat"
 				}
+				if rt, useCLI := a.resolveBotHeadlessCLI(req.Runtime, req.Model, role); useCLI && (len(resolvedTools) == 0 || a.shouldFallbackToBotCLI(role)) {
+					return a.runBotHeadlessCLI(ctx, rt, msgs, req.BotID, req.RunID, req.NodeID, req.Attempt, req.PriorTrace, req.Schema)
+				}
 				convID := botConversationID(req.BotID, req.RunID, req.TriggerKind, req.Tainted)
 				extra := map[string]any{
 					"conversationId": convID,
@@ -593,6 +596,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					m := req.Model
 					opts.Model = &m
 				}
+				if chatFacade == nil {
+					return bots.LLMResponse{}, fmt.Errorf("AI runtime not wired yet")
+				}
 				resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 					BotID:             req.BotID,
 					BotName:           req.BotName,
@@ -633,6 +639,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			}
 
 			role := "chat"
+			if rt, useCLI := a.resolveBotHeadlessCLI(req.Runtime, req.Model, role); useCLI {
+				return a.runBotHeadlessCLI(ctx, rt, msgs, req.BotID, req.RunID, req.NodeID, req.Attempt, req.PriorTrace, req.Schema)
+			}
 			opts := &facade.ChatStreamOptions{
 				Role:     &role,
 				Messages: msgs,
@@ -642,6 +651,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if req.Model != "" {
 				m := req.Model
 				opts.Model = &m
+			}
+			if chatFacade == nil {
+				return bots.LLMResponse{}, fmt.Errorf("AI runtime not wired yet")
 			}
 			resp, trace, err := a.streamBotChatWithPrior(ctx, chatFacade, opts, req.BotID, req.RunID, req.NodeID, req.Attempt, bots.StepLease(ctx), req.PriorTrace)
 			var runUsage bots.RunUsage
@@ -734,7 +746,36 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				if req.Driver != "" && req.Driver != "builtin" {
 					return a.runBotDriverDelegation(bgCtx, req, broker)
 				}
+				if a.shouldFallbackToBotCLI(role) {
+					if fb := a.defaultAuthenticatedCliRunner(); fb != nil {
+						fbReq := req
+						fbReq.Driver = fb.Cli
+						if fbReq.Source == "" {
+							fbReq.Source = fb.Source
+						}
+						if fbReq.AccountID == "" {
+							fbReq.AccountID = fb.AccountID
+						}
+						if fbReq.Model == "" {
+							fbReq.Model = fb.Model
+						}
+						if fbReq.ReasoningEffort == "" {
+							fbReq.ReasoningEffort = fb.ReasoningEffort
+						}
+						return a.runBotDriverDelegation(bgCtx, fbReq, broker)
+					}
+				}
 			} else {
+				if (req.Runtime != nil && req.Runtime.Kind == "cli") || a.shouldFallbackToBotCLI(role) {
+					if rt, ok := a.resolveBotHeadlessCLI(req.Runtime, req.Model, role); ok {
+						res, err := a.runBotHeadlessCLI(ctx, rt, msgs, req.BotID, req.RunID, req.NodeID, req.Attempt, req.PriorTrace, nil)
+						summary := ""
+						if res.Output != nil {
+							summary = fmt.Sprint(res.Output)
+						}
+						return bots.AgentResponse{Summary: summary, Trace: res.Trace, Usage: res.Usage}, err
+					}
+				}
 				rootKind := desktop.ProvenanceBotExternal
 				if req.TriggerKind == "schedule" {
 					rootKind = desktop.ProvenanceBotSchedule
@@ -788,6 +829,9 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 			if req.Model != "" {
 				m := req.Model
 				opts.Model = &m
+			}
+			if chatFacade == nil {
+				return bots.AgentResponse{}, fmt.Errorf("AI runtime not wired yet")
 			}
 			resp, trace, err := a.runBotWork(bgCtx, chatFacade, opts, req.RunID, req.NodeID, interactive, botWorkMeta{
 				BotID:             req.BotID,

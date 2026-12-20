@@ -103,6 +103,8 @@ type bootstrapApp struct {
 
 	handlersReady atomic.Bool
 	secretsReady  atomic.Bool
+
+	botHeadlessCLI botHeadlessCLIFn
 }
 
 const (
@@ -278,6 +280,13 @@ func Run(opts Options) error {
 	}
 	// agent 拉起的蜂群共享消息板 MCP 桥接（--swarm-mcp）：只转发 stdio，不起界面
 	if runSwarmBridge() {
+		return nil
+	}
+	// 无头命令行操控 Bot（nomi bot <subcommand>）：连接运行中的桌面内核或回退到离线 bots.db
+	if handled, code := maybeRunBotCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
+		if code != 0 {
+			os.Exit(code)
+		}
 		return nil
 	}
 	configureDesktopMemoryBudget()

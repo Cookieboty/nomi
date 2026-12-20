@@ -5,7 +5,14 @@ import { t } from '@nomi-ai/ui';
 import type { RunnerSource } from '../../services/delegateClient';
 
 import type { BotRuntimeModelValue } from './BotRuntimeModelPicker';
-import type { BotRun, BotRunDetail, BotSpec, PlaybookDAG, TriggerSpec } from './DagEditor/types';
+import type {
+  BotRun,
+  BotRunDetail,
+  BotRuntimeSpec,
+  BotSpec,
+  PlaybookDAG,
+  TriggerSpec,
+} from './DagEditor/types';
 
 export const EXTERNAL_TRIGGER_KINDS = new Set(['webhook', 'github', 'email']);
 
@@ -171,6 +178,23 @@ export function createStarterDag(opts?: {
   };
 }
 
+export function toBotRuntimeSpec(rt: BotRuntimeModelValue): BotRuntimeSpec {
+  if (rt.kind === 'cli') {
+    return {
+      kind: 'cli',
+      cli: rt.cli,
+      source: rt.source,
+      ...(rt.accountId ? { accountId: rt.accountId } : {}),
+      ...(rt.model ? { model: rt.model } : {}),
+      ...(rt.reasoningEffort ? { reasoningEffort: rt.reasoningEffort } : {}),
+    };
+  }
+  return {
+    kind: 'nomi',
+    ...(rt.modelRef ? { modelRef: rt.modelRef } : { modelRef: null }),
+  };
+}
+
 export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
   const triggerKind = opts.triggerKind || 'manual';
   const roleText = opts.roleText?.trim() ?? '';
@@ -200,6 +224,7 @@ export function buildNewBotSpec(opts: NewBotDraftOptions): BotSpec {
     ...(description ? { description } : {}),
     ...(opts.icon ? { icon: opts.icon } : {}),
     enabled: triggerKind === 'manual',
+    ...(opts.runtime ? { runtime: toBotRuntimeSpec(opts.runtime) } : {}),
     triggers: [{ id: 'tr1', kind: triggerKind, enabled: true, ...(config ? { config } : {}) }],
     schedulePolicy: { mode: 'serial', maxConcurrency: 1 },
     playbook: createStarterDag({
@@ -431,6 +456,29 @@ function stripTriggerInputFromBrief(brief: string): string {
 }
 
 export function readBotRuntime(bot: BotSpec): BotRuntimeModelValue {
+  if (bot.runtime?.kind === 'cli' && bot.runtime.cli && isBuiltinCliId(bot.runtime.cli)) {
+    const rawSource = asTrimmed(bot.runtime.source);
+    const source: RunnerSource = VALID_RUNNER_SOURCES.has(rawSource)
+      ? (rawSource as RunnerSource)
+      : 'official';
+    const accountId = asTrimmed(bot.runtime.accountId);
+    const model = asTrimmed(bot.runtime.model);
+    const rawEffort = asTrimmed(bot.runtime.reasoningEffort);
+    return {
+      kind: 'cli',
+      cli: bot.runtime.cli,
+      source,
+      ...(accountId ? { accountId } : {}),
+      ...(model ? { model } : {}),
+      ...(VALID_EFFORTS.has(rawEffort) ? { reasoningEffort: rawEffort as ReasoningEffort } : {}),
+    };
+  }
+  if (bot.runtime?.kind === 'nomi') {
+    return {
+      kind: 'nomi',
+      modelRef: asTrimmed(bot.runtime.modelRef) || null,
+    };
+  }
   const idx = findPrimaryRuntimeNodeIndex(bot);
   const node = idx >= 0 ? bot.playbook.nodes[idx] : undefined;
   const cfg = (node?.config ?? {}) as Record<string, unknown>;
@@ -506,6 +554,7 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
     const allowedCustomAgents = Array.from(new Set([...customOnly, next.cli]));
     return {
       ...bot,
+      runtime: toBotRuntimeSpec(next),
       playbook: { ...bot.playbook, nodes: nextNodes },
       capabilities: {
         ...bot.capabilities,
@@ -555,6 +604,7 @@ export function applyBotRuntime(bot: BotSpec, next: BotRuntimeModelValue): BotSp
 
   return {
     ...bot,
+    runtime: toBotRuntimeSpec(next),
     playbook: { ...bot.playbook, nodes: nextNodes },
     capabilities: nextCaps,
   };

@@ -404,7 +404,11 @@ func (m *mobilecpSessionSource) BotsChat(ctx context.Context, botID, message str
 	if err != nil {
 		return mobilecp.BotDialogueTurnView{}, err
 	}
-	turn, err := knowledgehandlers.AnswerBot(ctx, svc, m.botsComplete, botID, message, chatOnly)
+	var botPtr *bots.BotSpec
+	if b, berr := svc.GetBot(botID); berr == nil {
+		botPtr = &b
+	}
+	turn, err := knowledgehandlers.AnswerBot(ctx, svc, m.botComplete(botPtr), botID, message, chatOnly)
 	if err != nil {
 		return mobilecp.BotDialogueTurnView{}, mapMobileBotErr(err)
 	}
@@ -623,7 +627,8 @@ func (m *mobilecpSessionSource) BotsDraftFromChat(ctx context.Context, messages 
 	if _, err := m.requireBots(); err != nil {
 		return mobilecp.BotDraftChatResult{}, err
 	}
-	if m.botsComplete == nil {
+	complete := m.botComplete(nil)
+	if complete == nil {
 		return mobilecp.BotDraftChatResult{}, mobilecp.NewError(mobilecp.CodeUnavailable, "桌面端对话模型未就绪")
 	}
 
@@ -656,7 +661,7 @@ Return JSON ONLY (no extra prose outside JSON):
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	raw, err := m.botsComplete(callCtx, msgs)
+	raw, err := complete(callCtx, msgs)
 	if err != nil {
 		return mobilecp.BotDraftChatResult{}, mapMobileBotErr(err)
 	}

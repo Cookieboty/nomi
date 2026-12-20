@@ -22,6 +22,7 @@ func (e *Engine) ReplayFromStepPrepare(runID, fromNodeID string) (BotSpec, BotRu
 	}
 	effectivePlaybook := bot.Playbook
 	snap := &PlaybookSnapshot{
+		Runtime:      bot.Runtime,
 		Playbook:     bot.Playbook,
 		Capabilities: bot.Capabilities,
 		Budget:       bot.Budget,

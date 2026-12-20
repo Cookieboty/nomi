@@ -158,7 +158,7 @@ func (m *mobilecpSessionSource) BotsExample(ctx context.Context, botID, workflow
 	if err != nil {
 		return mobilecp.BotExampleView{}, mapMobileBotErr(err)
 	}
-	inp, res, err := knowledgehandlers.GenerateBotExample(ctx, selected, language, m.botsComplete)
+	inp, res, err := knowledgehandlers.GenerateBotExample(ctx, selected, language, m.botComplete(&selected))
 	if err != nil {
 		return mobilecp.BotExampleView{}, mapMobileBotErr(err)
 	}

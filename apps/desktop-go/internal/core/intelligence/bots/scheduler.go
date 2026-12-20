@@ -273,6 +273,7 @@ func newQueuedRun(bot BotSpec, ev TriggerEvent) BotRun {
 	normPayload, _ := normalizeJSONValue(ev.Payload).(map[string]any)
 	snap := &PlaybookSnapshot{
 		WorkflowID: ev.WorkflowID, WorkflowName: bot.Name,
+		Runtime:      bot.Runtime,
 		Playbook:     bot.Playbook,
 		Capabilities: bot.Capabilities,
 		Budget:       bot.Budget,

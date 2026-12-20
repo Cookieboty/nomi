@@ -357,6 +357,9 @@ func (a *bootstrapApp) initHandlers() {
 	sessions.SetAskAndWorkspaceGuard(askBroker, a.desktopSvc.Broker.CheckProtectedDir, a.desktopSvc.Broker.CheckProjectFolder)
 	sessions.SetBoardServices(a.b8.Tasks)
 	sessions.SetBots(a.b8.Bots, a.b8.Complete)
+	sessions.SetBotsCompleteFor(func(bot *bots.BotSpec) deps.CompleteFunc {
+		return a.completeForBotSpec(bot, a.b8.Complete)
+	})
 	sessions.SetVoice(voiceSvc)
 	phoneCtl := mobilecp.New(mobilecp.Options{
 		UserData:     a.userData,

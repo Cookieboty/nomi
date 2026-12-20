@@ -6468,6 +6468,57 @@
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
      },
+     "runtime": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "nomi",
+         "cli"
+        ]
+       },
+       "modelRef": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
      "triggers": {
       "type": "array",
       "items": {
@@ -7155,6 +7206,58 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+     },
+     "runtime": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "nomi",
+         "cli"
+        ]
+       },
+       "modelRef": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
      },
      "triggers": {
       "type": "array",
@@ -8091,6 +8194,58 @@
         "minimum": -9007199254740991,
         "maximum": 9007199254740991
        },
+       "runtime": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "nomi",
+           "cli"
+          ]
+         },
+         "modelRef": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 300
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "cli": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+         },
+         "source": {
+          "type": "string",
+          "enum": [
+           "local",
+           "official",
+           "thirdParty"
+          ]
+         },
+         "accountId": {
+          "type": "string",
+          "maxLength": 256
+         },
+         "model": {
+          "type": "string",
+          "maxLength": 300
+         },
+         "reasoningEffort": {
+          "type": "string",
+          "maxLength": 32
+         }
+        },
+        "required": [
+         "kind"
+        ],
+        "additionalProperties": false
+       },
        "triggers": {
         "type": "array",
         "items": {
@@ -8859,6 +9014,58 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+     },
+     "runtime": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "nomi",
+         "cli"
+        ]
+       },
+       "modelRef": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
      },
      "triggers": {
       "type": "array",
@@ -9832,6 +10039,58 @@
        "minimum": -9007199254740991,
        "maximum": 9007199254740991
       },
+      "runtime": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "nomi",
+          "cli"
+         ]
+        },
+        "modelRef": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string",
+         "maxLength": 256
+        },
+        "model": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "reasoningEffort": {
+         "type": "string",
+         "maxLength": 32
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "additionalProperties": false
+      },
       "triggers": {
        "type": "array",
        "items": {
@@ -10545,6 +10804,58 @@
        "type": "integer",
        "minimum": -9007199254740991,
        "maximum": 9007199254740991
+      },
+      "runtime": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "nomi",
+          "cli"
+         ]
+        },
+        "modelRef": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 300
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "cli": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 64
+        },
+        "source": {
+         "type": "string",
+         "enum": [
+          "local",
+          "official",
+          "thirdParty"
+         ]
+        },
+        "accountId": {
+         "type": "string",
+         "maxLength": 256
+        },
+        "model": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "reasoningEffort": {
+         "type": "string",
+         "maxLength": 32
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "additionalProperties": false
       },
       "triggers": {
        "type": "array",
@@ -11916,6 +12227,58 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
          },
+         "runtime": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "nomi",
+             "cli"
+            ]
+           },
+           "modelRef": {
+            "anyOf": [
+             {
+              "type": "string",
+              "maxLength": 300
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "cli": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+           },
+           "source": {
+            "type": "string",
+            "enum": [
+             "local",
+             "official",
+             "thirdParty"
+            ]
+           },
+           "accountId": {
+            "type": "string",
+            "maxLength": 256
+           },
+           "model": {
+            "type": "string",
+            "maxLength": 300
+           },
+           "reasoningEffort": {
+            "type": "string",
+            "maxLength": 32
+           }
+          },
+          "required": [
+           "kind"
+          ],
+          "additionalProperties": false
+         },
          "triggers": {
           "type": "array",
           "items": {
@@ -13217,6 +13580,57 @@
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
      },
+     "runtime": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "nomi",
+         "cli"
+        ]
+       },
+       "modelRef": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
      "triggers": {
       "type": "array",
       "items": {
@@ -13904,6 +14318,58 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
+     },
+     "runtime": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "nomi",
+         "cli"
+        ]
+       },
+       "modelRef": {
+        "anyOf": [
+         {
+          "type": "string",
+          "maxLength": 300
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "cli": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       },
+       "source": {
+        "type": "string",
+        "enum": [
+         "local",
+         "official",
+         "thirdParty"
+        ]
+       },
+       "accountId": {
+        "type": "string",
+        "maxLength": 256
+       },
+       "model": {
+        "type": "string",
+        "maxLength": 300
+       },
+       "reasoningEffort": {
+        "type": "string",
+        "maxLength": 32
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
      },
      "triggers": {
       "type": "array",

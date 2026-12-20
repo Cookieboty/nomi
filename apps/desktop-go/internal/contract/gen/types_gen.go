@@ -3116,6 +3116,33 @@ type BotsCreateInputWorkflowsItem struct {
 	Capabilities BotsCreateInputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsCreateInputRuntimeKind 枚举：nomi | cli
+type BotsCreateInputRuntimeKind = string
+
+const (
+	BotsCreateInputRuntimeKindNomi BotsCreateInputRuntimeKind = "nomi"
+	BotsCreateInputRuntimeKindCli  BotsCreateInputRuntimeKind = "cli"
+)
+
+// BotsCreateInputRuntimeSource 枚举：local | official | thirdParty
+type BotsCreateInputRuntimeSource = string
+
+const (
+	BotsCreateInputRuntimeSourceLocal      BotsCreateInputRuntimeSource = "local"
+	BotsCreateInputRuntimeSourceOfficial   BotsCreateInputRuntimeSource = "official"
+	BotsCreateInputRuntimeSourceThirdParty BotsCreateInputRuntimeSource = "thirdParty"
+)
+
+type BotsCreateInputRuntime struct {
+	Kind            BotsCreateInputRuntimeKind    `json:"kind"`
+	ModelRef        *string                       `json:"modelRef,omitempty"`
+	Cli             *string                       `json:"cli,omitempty"`
+	Source          *BotsCreateInputRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                       `json:"accountId,omitempty"`
+	Model           *string                       `json:"model,omitempty"`
+	ReasoningEffort *string                       `json:"reasoningEffort,omitempty"`
+}
+
 type BotsCreateInputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -3227,6 +3254,7 @@ type BotsCreateInput struct {
 	Enabled        bool                           `json:"enabled"`
 	Source         *string                        `json:"source,omitempty"`
 	Version        *int64                         `json:"version,omitempty"`
+	Runtime        *BotsCreateInputRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsCreateInputTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsCreateInputSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsCreateInputPlaybook        `json:"playbook"`
@@ -3251,7 +3279,7 @@ func (x *BotsCreateInput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3368,6 +3396,33 @@ type BotsCreateOutputWorkflowsItem struct {
 	Capabilities BotsCreateOutputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsCreateOutputRuntimeKind 枚举：nomi | cli
+type BotsCreateOutputRuntimeKind = string
+
+const (
+	BotsCreateOutputRuntimeKindNomi BotsCreateOutputRuntimeKind = "nomi"
+	BotsCreateOutputRuntimeKindCli  BotsCreateOutputRuntimeKind = "cli"
+)
+
+// BotsCreateOutputRuntimeSource 枚举：local | official | thirdParty
+type BotsCreateOutputRuntimeSource = string
+
+const (
+	BotsCreateOutputRuntimeSourceLocal      BotsCreateOutputRuntimeSource = "local"
+	BotsCreateOutputRuntimeSourceOfficial   BotsCreateOutputRuntimeSource = "official"
+	BotsCreateOutputRuntimeSourceThirdParty BotsCreateOutputRuntimeSource = "thirdParty"
+)
+
+type BotsCreateOutputRuntime struct {
+	Kind            BotsCreateOutputRuntimeKind    `json:"kind"`
+	ModelRef        *string                        `json:"modelRef,omitempty"`
+	Cli             *string                        `json:"cli,omitempty"`
+	Source          *BotsCreateOutputRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                        `json:"accountId,omitempty"`
+	Model           *string                        `json:"model,omitempty"`
+	ReasoningEffort *string                        `json:"reasoningEffort,omitempty"`
+}
+
 type BotsCreateOutputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -3479,6 +3534,7 @@ type BotsCreateOutput struct {
 	Enabled        bool                            `json:"enabled"`
 	Source         *string                         `json:"source,omitempty"`
 	Version        *int64                          `json:"version,omitempty"`
+	Runtime        *BotsCreateOutputRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsCreateOutputTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsCreateOutputSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsCreateOutputPlaybook        `json:"playbook"`
@@ -3503,7 +3559,7 @@ func (x *BotsCreateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -3687,6 +3743,33 @@ type BotsGenerateFromPromptOutputBotWorkflowsItem struct {
 	Capabilities BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsGenerateFromPromptOutputBotRuntimeKind 枚举：nomi | cli
+type BotsGenerateFromPromptOutputBotRuntimeKind = string
+
+const (
+	BotsGenerateFromPromptOutputBotRuntimeKindNomi BotsGenerateFromPromptOutputBotRuntimeKind = "nomi"
+	BotsGenerateFromPromptOutputBotRuntimeKindCli  BotsGenerateFromPromptOutputBotRuntimeKind = "cli"
+)
+
+// BotsGenerateFromPromptOutputBotRuntimeSource 枚举：local | official | thirdParty
+type BotsGenerateFromPromptOutputBotRuntimeSource = string
+
+const (
+	BotsGenerateFromPromptOutputBotRuntimeSourceLocal      BotsGenerateFromPromptOutputBotRuntimeSource = "local"
+	BotsGenerateFromPromptOutputBotRuntimeSourceOfficial   BotsGenerateFromPromptOutputBotRuntimeSource = "official"
+	BotsGenerateFromPromptOutputBotRuntimeSourceThirdParty BotsGenerateFromPromptOutputBotRuntimeSource = "thirdParty"
+)
+
+type BotsGenerateFromPromptOutputBotRuntime struct {
+	Kind            BotsGenerateFromPromptOutputBotRuntimeKind    `json:"kind"`
+	ModelRef        *string                                       `json:"modelRef,omitempty"`
+	Cli             *string                                       `json:"cli,omitempty"`
+	Source          *BotsGenerateFromPromptOutputBotRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                                       `json:"accountId,omitempty"`
+	Model           *string                                       `json:"model,omitempty"`
+	ReasoningEffort *string                                       `json:"reasoningEffort,omitempty"`
+}
+
 type BotsGenerateFromPromptOutputBotTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -3798,6 +3881,7 @@ type BotsGenerateFromPromptOutputBot struct {
 	Enabled        bool                                           `json:"enabled"`
 	Source         *string                                        `json:"source,omitempty"`
 	Version        *int64                                         `json:"version,omitempty"`
+	Runtime        *BotsGenerateFromPromptOutputBotRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsGenerateFromPromptOutputBotTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsGenerateFromPromptOutputBotSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsGenerateFromPromptOutputBotPlaybook        `json:"playbook"`
@@ -3822,7 +3906,7 @@ func (x *BotsGenerateFromPromptOutputBot) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -4102,6 +4186,33 @@ type BotsGetOutputWorkflowsItem struct {
 	Capabilities BotsGetOutputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsGetOutputRuntimeKind 枚举：nomi | cli
+type BotsGetOutputRuntimeKind = string
+
+const (
+	BotsGetOutputRuntimeKindNomi BotsGetOutputRuntimeKind = "nomi"
+	BotsGetOutputRuntimeKindCli  BotsGetOutputRuntimeKind = "cli"
+)
+
+// BotsGetOutputRuntimeSource 枚举：local | official | thirdParty
+type BotsGetOutputRuntimeSource = string
+
+const (
+	BotsGetOutputRuntimeSourceLocal      BotsGetOutputRuntimeSource = "local"
+	BotsGetOutputRuntimeSourceOfficial   BotsGetOutputRuntimeSource = "official"
+	BotsGetOutputRuntimeSourceThirdParty BotsGetOutputRuntimeSource = "thirdParty"
+)
+
+type BotsGetOutputRuntime struct {
+	Kind            BotsGetOutputRuntimeKind    `json:"kind"`
+	ModelRef        *string                     `json:"modelRef,omitempty"`
+	Cli             *string                     `json:"cli,omitempty"`
+	Source          *BotsGetOutputRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                     `json:"accountId,omitempty"`
+	Model           *string                     `json:"model,omitempty"`
+	ReasoningEffort *string                     `json:"reasoningEffort,omitempty"`
+}
+
 type BotsGetOutputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -4213,6 +4324,7 @@ type BotsGetOutput struct {
 	Enabled        bool                         `json:"enabled"`
 	Source         *string                      `json:"source,omitempty"`
 	Version        *int64                       `json:"version,omitempty"`
+	Runtime        *BotsGetOutputRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsGetOutputTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsGetOutputSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsGetOutputPlaybook        `json:"playbook"`
@@ -4237,7 +4349,7 @@ func (x *BotsGetOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -4657,6 +4769,33 @@ type BotsInstantiateTemplateOutputItemWorkflowsItem struct {
 	Capabilities BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsInstantiateTemplateOutputItemRuntimeKind 枚举：nomi | cli
+type BotsInstantiateTemplateOutputItemRuntimeKind = string
+
+const (
+	BotsInstantiateTemplateOutputItemRuntimeKindNomi BotsInstantiateTemplateOutputItemRuntimeKind = "nomi"
+	BotsInstantiateTemplateOutputItemRuntimeKindCli  BotsInstantiateTemplateOutputItemRuntimeKind = "cli"
+)
+
+// BotsInstantiateTemplateOutputItemRuntimeSource 枚举：local | official | thirdParty
+type BotsInstantiateTemplateOutputItemRuntimeSource = string
+
+const (
+	BotsInstantiateTemplateOutputItemRuntimeSourceLocal      BotsInstantiateTemplateOutputItemRuntimeSource = "local"
+	BotsInstantiateTemplateOutputItemRuntimeSourceOfficial   BotsInstantiateTemplateOutputItemRuntimeSource = "official"
+	BotsInstantiateTemplateOutputItemRuntimeSourceThirdParty BotsInstantiateTemplateOutputItemRuntimeSource = "thirdParty"
+)
+
+type BotsInstantiateTemplateOutputItemRuntime struct {
+	Kind            BotsInstantiateTemplateOutputItemRuntimeKind    `json:"kind"`
+	ModelRef        *string                                         `json:"modelRef,omitempty"`
+	Cli             *string                                         `json:"cli,omitempty"`
+	Source          *BotsInstantiateTemplateOutputItemRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                                         `json:"accountId,omitempty"`
+	Model           *string                                         `json:"model,omitempty"`
+	ReasoningEffort *string                                         `json:"reasoningEffort,omitempty"`
+}
+
 type BotsInstantiateTemplateOutputItemTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -4768,6 +4907,7 @@ type BotsInstantiateTemplateOutputItem struct {
 	Enabled        bool                                             `json:"enabled"`
 	Source         *string                                          `json:"source,omitempty"`
 	Version        *int64                                           `json:"version,omitempty"`
+	Runtime        *BotsInstantiateTemplateOutputItemRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsInstantiateTemplateOutputItemTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsInstantiateTemplateOutputItemSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsInstantiateTemplateOutputItemPlaybook        `json:"playbook"`
@@ -4792,7 +4932,7 @@ func (x *BotsInstantiateTemplateOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -4909,6 +5049,33 @@ type BotsListOutputItemWorkflowsItem struct {
 	Capabilities BotsListOutputItemWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsListOutputItemRuntimeKind 枚举：nomi | cli
+type BotsListOutputItemRuntimeKind = string
+
+const (
+	BotsListOutputItemRuntimeKindNomi BotsListOutputItemRuntimeKind = "nomi"
+	BotsListOutputItemRuntimeKindCli  BotsListOutputItemRuntimeKind = "cli"
+)
+
+// BotsListOutputItemRuntimeSource 枚举：local | official | thirdParty
+type BotsListOutputItemRuntimeSource = string
+
+const (
+	BotsListOutputItemRuntimeSourceLocal      BotsListOutputItemRuntimeSource = "local"
+	BotsListOutputItemRuntimeSourceOfficial   BotsListOutputItemRuntimeSource = "official"
+	BotsListOutputItemRuntimeSourceThirdParty BotsListOutputItemRuntimeSource = "thirdParty"
+)
+
+type BotsListOutputItemRuntime struct {
+	Kind            BotsListOutputItemRuntimeKind    `json:"kind"`
+	ModelRef        *string                          `json:"modelRef,omitempty"`
+	Cli             *string                          `json:"cli,omitempty"`
+	Source          *BotsListOutputItemRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                          `json:"accountId,omitempty"`
+	Model           *string                          `json:"model,omitempty"`
+	ReasoningEffort *string                          `json:"reasoningEffort,omitempty"`
+}
+
 type BotsListOutputItemTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -5020,6 +5187,7 @@ type BotsListOutputItem struct {
 	Enabled        bool                              `json:"enabled"`
 	Source         *string                           `json:"source,omitempty"`
 	Version        *int64                            `json:"version,omitempty"`
+	Runtime        *BotsListOutputItemRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsListOutputItemTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsListOutputItemSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsListOutputItemPlaybook        `json:"playbook"`
@@ -5044,7 +5212,7 @@ func (x *BotsListOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -5700,6 +5868,33 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItem struct {
 	Capabilities BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsListTemplatesOutputItemBotsItemRuntimeKind 枚举：nomi | cli
+type BotsListTemplatesOutputItemBotsItemRuntimeKind = string
+
+const (
+	BotsListTemplatesOutputItemBotsItemRuntimeKindNomi BotsListTemplatesOutputItemBotsItemRuntimeKind = "nomi"
+	BotsListTemplatesOutputItemBotsItemRuntimeKindCli  BotsListTemplatesOutputItemBotsItemRuntimeKind = "cli"
+)
+
+// BotsListTemplatesOutputItemBotsItemRuntimeSource 枚举：local | official | thirdParty
+type BotsListTemplatesOutputItemBotsItemRuntimeSource = string
+
+const (
+	BotsListTemplatesOutputItemBotsItemRuntimeSourceLocal      BotsListTemplatesOutputItemBotsItemRuntimeSource = "local"
+	BotsListTemplatesOutputItemBotsItemRuntimeSourceOfficial   BotsListTemplatesOutputItemBotsItemRuntimeSource = "official"
+	BotsListTemplatesOutputItemBotsItemRuntimeSourceThirdParty BotsListTemplatesOutputItemBotsItemRuntimeSource = "thirdParty"
+)
+
+type BotsListTemplatesOutputItemBotsItemRuntime struct {
+	Kind            BotsListTemplatesOutputItemBotsItemRuntimeKind    `json:"kind"`
+	ModelRef        *string                                           `json:"modelRef,omitempty"`
+	Cli             *string                                           `json:"cli,omitempty"`
+	Source          *BotsListTemplatesOutputItemBotsItemRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                                           `json:"accountId,omitempty"`
+	Model           *string                                           `json:"model,omitempty"`
+	ReasoningEffort *string                                           `json:"reasoningEffort,omitempty"`
+}
+
 type BotsListTemplatesOutputItemBotsItemTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -5811,6 +6006,7 @@ type BotsListTemplatesOutputItemBotsItem struct {
 	Enabled        bool                                               `json:"enabled"`
 	Source         *string                                            `json:"source,omitempty"`
 	Version        *int64                                             `json:"version,omitempty"`
+	Runtime        *BotsListTemplatesOutputItemBotsItemRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsListTemplatesOutputItemBotsItemTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsListTemplatesOutputItemBotsItemSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsListTemplatesOutputItemBotsItemPlaybook        `json:"playbook"`
@@ -5835,7 +6031,7 @@ func (x *BotsListTemplatesOutputItemBotsItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -6532,6 +6728,33 @@ type BotsUpdateInputWorkflowsItem struct {
 	Capabilities BotsUpdateInputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsUpdateInputRuntimeKind 枚举：nomi | cli
+type BotsUpdateInputRuntimeKind = string
+
+const (
+	BotsUpdateInputRuntimeKindNomi BotsUpdateInputRuntimeKind = "nomi"
+	BotsUpdateInputRuntimeKindCli  BotsUpdateInputRuntimeKind = "cli"
+)
+
+// BotsUpdateInputRuntimeSource 枚举：local | official | thirdParty
+type BotsUpdateInputRuntimeSource = string
+
+const (
+	BotsUpdateInputRuntimeSourceLocal      BotsUpdateInputRuntimeSource = "local"
+	BotsUpdateInputRuntimeSourceOfficial   BotsUpdateInputRuntimeSource = "official"
+	BotsUpdateInputRuntimeSourceThirdParty BotsUpdateInputRuntimeSource = "thirdParty"
+)
+
+type BotsUpdateInputRuntime struct {
+	Kind            BotsUpdateInputRuntimeKind    `json:"kind"`
+	ModelRef        *string                       `json:"modelRef,omitempty"`
+	Cli             *string                       `json:"cli,omitempty"`
+	Source          *BotsUpdateInputRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                       `json:"accountId,omitempty"`
+	Model           *string                       `json:"model,omitempty"`
+	ReasoningEffort *string                       `json:"reasoningEffort,omitempty"`
+}
+
 type BotsUpdateInputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -6643,6 +6866,7 @@ type BotsUpdateInput struct {
 	Enabled        bool                           `json:"enabled"`
 	Source         *string                        `json:"source,omitempty"`
 	Version        *int64                         `json:"version,omitempty"`
+	Runtime        *BotsUpdateInputRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsUpdateInputTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsUpdateInputSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsUpdateInputPlaybook        `json:"playbook"`
@@ -6667,7 +6891,7 @@ func (x *BotsUpdateInput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}
@@ -6784,6 +7008,33 @@ type BotsUpdateOutputWorkflowsItem struct {
 	Capabilities BotsUpdateOutputWorkflowsItemCapabilities   `json:"capabilities"`
 }
 
+// BotsUpdateOutputRuntimeKind 枚举：nomi | cli
+type BotsUpdateOutputRuntimeKind = string
+
+const (
+	BotsUpdateOutputRuntimeKindNomi BotsUpdateOutputRuntimeKind = "nomi"
+	BotsUpdateOutputRuntimeKindCli  BotsUpdateOutputRuntimeKind = "cli"
+)
+
+// BotsUpdateOutputRuntimeSource 枚举：local | official | thirdParty
+type BotsUpdateOutputRuntimeSource = string
+
+const (
+	BotsUpdateOutputRuntimeSourceLocal      BotsUpdateOutputRuntimeSource = "local"
+	BotsUpdateOutputRuntimeSourceOfficial   BotsUpdateOutputRuntimeSource = "official"
+	BotsUpdateOutputRuntimeSourceThirdParty BotsUpdateOutputRuntimeSource = "thirdParty"
+)
+
+type BotsUpdateOutputRuntime struct {
+	Kind            BotsUpdateOutputRuntimeKind    `json:"kind"`
+	ModelRef        *string                        `json:"modelRef,omitempty"`
+	Cli             *string                        `json:"cli,omitempty"`
+	Source          *BotsUpdateOutputRuntimeSource `json:"source,omitempty"`
+	AccountId       *string                        `json:"accountId,omitempty"`
+	Model           *string                        `json:"model,omitempty"`
+	ReasoningEffort *string                        `json:"reasoningEffort,omitempty"`
+}
+
 type BotsUpdateOutputTriggersItem struct {
 	Id      string         `json:"id"`
 	Kind    string         `json:"kind"`
@@ -6895,6 +7146,7 @@ type BotsUpdateOutput struct {
 	Enabled        bool                            `json:"enabled"`
 	Source         *string                         `json:"source,omitempty"`
 	Version        *int64                          `json:"version,omitempty"`
+	Runtime        *BotsUpdateOutputRuntime        `json:"runtime,omitempty"`
 	Triggers       []BotsUpdateOutputTriggersItem  `json:"triggers"`
 	SchedulePolicy BotsUpdateOutputSchedulePolicy  `json:"schedulePolicy"`
 	Playbook       BotsUpdateOutputPlaybook        `json:"playbook"`
@@ -6919,7 +7171,7 @@ func (x *BotsUpdateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
+			case "workflows", "id", "name", "description", "icon", "enabled", "source", "version", "runtime", "triggers", "schedulePolicy", "playbook", "ledgerSchema", "capabilities", "budget", "createdAt", "updatedAt":
 				delete(raw, k)
 			}
 		}

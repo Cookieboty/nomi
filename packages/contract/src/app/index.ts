@@ -9,7 +9,7 @@
  *   implement(appContract, handlers);                     // 内核
  */
 
-import { defineContract } from '../contract';
+import { defineContract, type Contract } from '../contract';
 
 import { aiEventSurfaces, aiEvents, aiProcedures } from './ai';
 import { codingErrors, codingEvents, codingEventSurfaces, codingProcedures } from './coding';
@@ -78,7 +78,27 @@ assertDisjoint(
   Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.errors as readonly string[]])),
 );
 
-export const appContract = defineContract({
+type AppProcedures = typeof aiProcedures &
+  typeof mediaProcedures &
+  typeof shellProcedures &
+  typeof codingProcedures &
+  typeof knowledgeProcedures &
+  typeof mascotProcedures;
+type AppEvents = typeof aiEvents &
+  typeof mediaEvents &
+  typeof shellEvents &
+  typeof codingEvents &
+  typeof knowledgeEvents &
+  typeof mascotEvents;
+type AppError =
+  | (typeof APP_ERRORS)[number]
+  | (typeof mediaErrors)[number]
+  | (typeof shellErrors)[number]
+  | (typeof codingErrors)[number]
+  | (typeof knowledgeErrors)[number]
+  | (typeof mascotErrors)[number];
+
+export const appContract: Contract<AppProcedures, AppEvents, AppError> = defineContract({
   version: { major: 3, minor: 0 },
   procedures: {
     ...aiProcedures,

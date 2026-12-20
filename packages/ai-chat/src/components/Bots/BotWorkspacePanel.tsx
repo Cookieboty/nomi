@@ -3,12 +3,13 @@ import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
 import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
 import React, { Suspense, useMemo, useState } from 'react';
 
+import { providerOverrideActive } from '../../services/providerClient';
 import { confirmDialog } from '../ConfirmDialog';
 import { PanelFallback } from '../PanelFallback';
 import type { SubagentPaneActions } from '../SubagentPane';
 
 import { BotChatPanel } from './BotChatPanel';
-import { findUnboundExternalTriggers } from './botDefaults';
+import { findUnboundExternalTriggers, readBotRuntime } from './botDefaults';
 import { BotHeaderBar, type BotTab } from './BotHeaderBar';
 import { BotRunsPanel } from './BotRunsPanel';
 import styles from './Bots.module.css';
@@ -246,7 +247,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
         <BotWorkflowDialog
           onCreateConnector={data.createConnector}
           attachTo={draftBot.name}
-          initialRuntime={{ kind: 'nomi', modelRef: null }}
+          initialRuntime={readBotRuntime(draftBot)}
           initialPrompt=""
           initialName=""
           connectors={data.connectors}
@@ -376,22 +377,41 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
               validationIssues={issues}
               runDetail={scopedRunDetail}
               onExitXRay={() => onSetRunDetail(null)}
-              onGenerateFromPrompt={
-                selectedFlow
-                  ? undefined
-                  : (prompt) =>
-                      runSafe(async () => {
-                        const compiled = await data.generateFromPrompt(prompt);
-                        if (compiled) {
-                          onUpdateDraft((prev) => ({
-                            ...prev,
-                            playbook: compiled.bot.playbook,
-                            triggers: compiled.bot.triggers,
-                            schedulePolicy: compiled.bot.schedulePolicy,
-                          }));
-                          onSetIssues(compiled.validation.issues);
-                        }
-                      })
+              onGenerateFromPrompt={(prompt) =>
+                runSafe(async () => {
+                  const rt = readBotRuntime(draftBot);
+                  const compiled =
+                    rt.kind === 'cli'
+                      ? await data.generateFromPrompt(prompt, undefined, rt)
+                      : rt.modelRef && !providerOverrideActive()
+                        ? await data.generateFromPrompt(prompt, rt.modelRef)
+                        : await data.generateFromPrompt(prompt);
+                  if (compiled) {
+                    if (selectedFlow) {
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        workflows: prev.workflows?.map((w) =>
+                          w.id === selectedFlow.id
+                            ? {
+                                ...w,
+                                playbook: compiled.bot.playbook,
+                                triggers: compiled.bot.triggers,
+                              }
+                            : w,
+                        ),
+                      }));
+                    } else {
+                      onUpdateDraft((prev) => ({
+                        ...prev,
+                        ...(compiled.bot.runtime ? { runtime: compiled.bot.runtime } : {}),
+                        playbook: compiled.bot.playbook,
+                        triggers: compiled.bot.triggers,
+                        schedulePolicy: compiled.bot.schedulePolicy,
+                      }));
+                    }
+                    onSetIssues(compiled.validation.issues);
+                  }
+                })
               }
               onOpenHITL={onOpenHITL}
               onReplayFromStep={(nodeId) => {

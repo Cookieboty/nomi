@@ -59,6 +59,7 @@ type WireDeps struct {
 	Complete        deps.CompleteFunc
 	CompleteForRole RoleCompleteFunc
 	GenerateCLI     WorkflowCLIFunc
+	DefaultBotCLI   DefaultBotCLIFunc
 	OpenChat        func()
 	Gateway         func() local.GatewayLike
 	Secrets         security.SecretBox
@@ -294,6 +295,7 @@ func Wire(d WireDeps) *Bundle {
 		Complete:        d.Complete,
 		CompleteForRole: d.CompleteForRole,
 		GenerateCLI:     d.GenerateCLI,
+		DefaultBotCLI:   d.DefaultBotCLI,
 		ApplyWorktree: func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply {
 			if b.ApplyWorktree == nil {
 				return tasks.WorktreeApply{Applied: []string{}, Skipped: []string{}, Conflicted: []string{}, Denied: append([]string{}, files...)}

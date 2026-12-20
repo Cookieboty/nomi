@@ -89,6 +89,8 @@ func mapDomainError(prefix string, err error) error {
 
 type WorkflowCLIFunc func(context.Context, gen.BotsGenerateFromPromptInputRunner, string) (string, error)
 
+type DefaultBotCLIFunc func() *gen.BotsGenerateFromPromptInputRunner
+
 type RoleCompleteFunc func(ctx context.Context, role string, msgs []deps.Msg) (string, error)
 
 // Services：在调用时读取，缺了报 UNAVAILABLE（need()）
@@ -106,6 +108,7 @@ type Services struct {
 	Complete        deps.CompleteFunc
 	CompleteForRole RoleCompleteFunc
 	GenerateCLI     WorkflowCLIFunc
+	DefaultBotCLI   DefaultBotCLIFunc
 	// ApplyWorktree：tasks.applyWorktree 的实际拷贝（main 里接 delegate.ApplyWorktreeToMain + broker 写授权）
 	ApplyWorktree func(iso tasks.CliIsolation, files []string, title string) tasks.WorktreeApply
 	// AbortChatReq / ResolveWorkspace：tasks.handoffFromChat 中止当前流并解析会话项目工作区

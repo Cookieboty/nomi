@@ -161,6 +161,11 @@ func applyManagedSource(cliID, convID, defaultDir string, pref mainchat.RuntimeC
 		!cli.DetectLocalLogin(cliID, "") && deps.Accounts != nil && deps.Accounts.HasSignedInAccount(cliID) {
 		source = "official"
 		res.Source = "official"
+	} else if source == "official" && (pref.AccountID == "" || pref.AccountID == "default") &&
+		builtin.WithAccounts(cliID) && (deps.Accounts == nil || !deps.Accounts.HasSignedInAccount(cliID)) &&
+		cli.DetectLocalLogin(cliID, "") {
+		source = "local"
+		res.Source = "local"
 	}
 	switch source {
 	case "local":

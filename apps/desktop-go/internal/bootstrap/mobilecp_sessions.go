@@ -110,6 +110,7 @@ type mobilecpSessionSource struct {
 	tasksSvc           *tasks.Service
 	botsSvc            *bots.Service
 	botsComplete       deps.CompleteFunc
+	botsCompleteFor    func(*bots.BotSpec) deps.CompleteFunc
 	voiceSvc           *voice.Service
 	fleetOverride      func() *fleet.Service
 	swarmOverride      func() *swarm.Service
@@ -215,6 +216,20 @@ func (m *mobilecpSessionSource) SetBoardServices(tasksSvc *tasks.Service) {
 func (m *mobilecpSessionSource) SetBots(svc *bots.Service, complete deps.CompleteFunc) {
 	m.botsSvc = svc
 	m.botsComplete = complete
+}
+
+// SetBotsCompleteFor 注入按 Bot 解析运行基座（支持零 API Key CLI 回退）的补全工厂。
+func (m *mobilecpSessionSource) SetBotsCompleteFor(fn func(*bots.BotSpec) deps.CompleteFunc) {
+	m.botsCompleteFor = fn
+}
+
+func (m *mobilecpSessionSource) botComplete(bot *bots.BotSpec) deps.CompleteFunc {
+	if m.botsCompleteFor != nil {
+		if fn := m.botsCompleteFor(bot); fn != nil {
+			return fn
+		}
+	}
+	return m.botsComplete
 }
 
 // SetVoice：注入桌面端语音转写服务，供手机端无系统语音识别时回退转写使用。

@@ -195,6 +195,9 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 		e.reclaimRunLeases(result.ID, false)
 	}()
 	if run.PlaybookSnapshot != nil {
+		if run.PlaybookSnapshot.Runtime != nil {
+			bot.Runtime = run.PlaybookSnapshot.Runtime
+		}
 		bot.Playbook = run.PlaybookSnapshot.Playbook
 		bot.Capabilities = run.PlaybookSnapshot.Capabilities
 		bot.Budget = run.PlaybookSnapshot.Budget

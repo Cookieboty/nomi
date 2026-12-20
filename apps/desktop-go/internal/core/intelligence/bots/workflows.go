@@ -4,8 +4,83 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/google/uuid"
 )
+
+// EffectiveRuntime returns the Bot's configured runtime, falling back to inspecting
+// the primary reply/last llm-or-agent node for legacy Bots persisted without Runtime.
+func (b BotSpec) EffectiveRuntime() *BotRuntimeSpec {
+	if b.Runtime != nil {
+		kind := strings.ToLower(strings.TrimSpace(b.Runtime.Kind))
+		if kind == "cli" || kind == "nomi" {
+			cp := *b.Runtime
+			cp.Kind = kind
+			cp.Cli = strings.ToLower(strings.TrimSpace(cp.Cli))
+			cp.Source = strings.TrimSpace(cp.Source)
+			cp.AccountID = strings.TrimSpace(cp.AccountID)
+			cp.Model = strings.TrimSpace(cp.Model)
+			cp.ModelRef = strings.TrimSpace(cp.ModelRef)
+			cp.ReasoningEffort = strings.TrimSpace(cp.ReasoningEffort)
+			if kind == "cli" && cp.Cli == "" {
+				return nil
+			}
+			return &cp
+		}
+	}
+	targetIdx := -1
+	for i, n := range b.Playbook.Nodes {
+		if n.ID == "n_reply" && (n.Type == NodeLLM || n.Type == NodeAgent) {
+			targetIdx = i
+			break
+		}
+	}
+	if targetIdx < 0 {
+		for i := len(b.Playbook.Nodes) - 1; i >= 0; i-- {
+			if b.Playbook.Nodes[i].Type == NodeAgent || b.Playbook.Nodes[i].Type == NodeLLM {
+				targetIdx = i
+				break
+			}
+		}
+	}
+	if targetIdx < 0 {
+		return nil
+	}
+	node := b.Playbook.Nodes[targetIdx]
+	cfg := node.Config
+	if node.Type == NodeAgent {
+		cand, _ := configString(cfg, "driver")
+		if strings.TrimSpace(cand) == "" {
+			cand, _ = configString(cfg, "agentId")
+		}
+		cand = strings.ToLower(strings.TrimSpace(cand))
+		if builtin.IsBuiltinCliID(cand) && !builtin.InteractiveOnly(cand) {
+			src, _ := configString(cfg, "source")
+			src = strings.TrimSpace(src)
+			if src == "" {
+				src = "official"
+			}
+			accID, _ := configString(cfg, "accountId")
+			model, _ := configString(cfg, "model")
+			effort, _ := configString(cfg, "reasoningEffort")
+			return &BotRuntimeSpec{
+				Kind:            "cli",
+				Cli:             cand,
+				Source:          src,
+				AccountID:       strings.TrimSpace(accID),
+				Model:           strings.TrimSpace(model),
+				ReasoningEffort: strings.TrimSpace(effort),
+			}
+		}
+	}
+	if model, _ := configString(cfg, "model"); strings.TrimSpace(model) != "" {
+		return &BotRuntimeSpec{
+			Kind:     "nomi",
+			ModelRef: strings.TrimSpace(model),
+		}
+	}
+	return nil
+}
 
 // The original DAG remains the primary workflow. Additional DAGs share the bot's
 // budget, ledger and identity, but never inherit another workflow's grants.

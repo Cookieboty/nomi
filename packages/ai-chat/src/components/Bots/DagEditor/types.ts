@@ -17,6 +17,7 @@ export type DagNodeType =
 export type NodeCategory = 'trigger' | 'flow' | 'intelligence' | 'state';
 
 export type BotSpec = Awaited<ReturnType<typeof api.bots.list>>[number];
+export type BotRuntimeSpec = NonNullable<BotSpec['runtime']>;
 export type PlaybookDAG = BotSpec['playbook'];
 export type DAGNode = PlaybookDAG['nodes'][number];
 export type DAGEdge = PlaybookDAG['edges'][number];

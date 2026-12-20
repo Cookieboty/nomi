@@ -158,7 +158,11 @@ func installBots(r *contract.Router, sv Services) {
 		return s.Store.Dialogue(in.Id, 50)
 	}))
 	contract.CallTyped(r, gen.ProcBotsChat, callMappedSvc[bots.Service, gen.BotsChatInputT, gen.BotsChatOutputT](sv.Bots, "bots", "", func(ctx context.Context, s *bots.Service, in gen.BotsChatInputT) (bots.DialogueTurn, error) {
-		return answerBot(ctx, s, sv.Complete, in)
+		var botPtr *bots.BotSpec
+		if b, err := s.GetBot(in.BotId); err == nil {
+			botPtr = &b
+		}
+		return answerBot(ctx, s, completeForBot(sv, botPtr), in)
 	}))
 
 	contract.CallTyped(r, gen.ProcBotsExample, callSvc(sv.Bots, "bots", func(ctx context.Context, s *bots.Service, in gen.BotsExampleInput) (gen.BotsExampleOutput, error) {
@@ -170,12 +174,17 @@ func installBots(r *contract.Router, sv Services) {
 		if err != nil {
 			return gen.BotsExampleOutput{}, mapBotErr(err)
 		}
-		return botExample(ctx, bot, in.Language, sv.Complete)
+		return botExample(ctx, bot, in.Language, completeForBot(sv, &bot))
 	}))
 
 	contract.CallTyped(r, gen.ProcBotsGenerateFromPrompt, callMappedSvc[bots.Service, gen.BotsGenerateFromPromptInputT, gen.BotsGenerateFromPromptOutputT](sv.Bots, "bots", "", func(ctx context.Context, _ *bots.Service, in gen.BotsGenerateFromPromptInputT) (map[string]any, error) {
 		if in.Runner != nil && in.ModelRef != nil {
 			return nil, badInput(errors.New("invalid workflow runner"))
+		}
+		explicitRunner := in.Runner != nil
+		runner := in.Runner
+		if runner == nil && in.ModelRef == nil && sv.DefaultBotCLI != nil {
+			runner = sv.DefaultBotCLI()
 		}
 		complete := sv.Complete
 		if in.ModelRef != nil {
@@ -192,18 +201,36 @@ func installBots(r *contract.Router, sv Services) {
 		}
 		var comp bots.PromptCompleteFunc
 		var cliErr error
-		if in.Runner != nil {
+		usedCLI := false
+		if runner != nil {
 			if sv.GenerateCLI == nil {
-				return nil, &contract.Error{Code: "UNAVAILABLE", Message: "workflow CLI routing unavailable"}
+				if explicitRunner {
+					return nil, &contract.Error{Code: "UNAVAILABLE", Message: "workflow CLI routing unavailable"}
+				}
+			} else {
+				usedCLI = true
+				rCopy := *runner
+				comp = func(c context.Context, sys, usr string) (string, error) {
+					c, cancel := context.WithTimeout(c, 2*time.Minute)
+					defer cancel()
+					out, err := sv.GenerateCLI(c, rCopy, sys+"\nDo not call tools. Return JSON only.\nUser request:\n"+usr)
+					if err != nil {
+						cliErr = err
+						return "", err
+					}
+					if strings.TrimSpace(out) != "" {
+						if _, reason, ok := bots.PreviewCompiledSpec(usr, out); !ok {
+							repaired, rerr := sv.GenerateCLI(c, rCopy, sys+"\nYour previous output failed validation ("+reason+"). Do not call tools. Return fixed raw JSON only.\nUser request:\n"+usr)
+							if rerr == nil && strings.TrimSpace(repaired) != "" {
+								return repaired, nil
+							}
+						}
+					}
+					return out, nil
+				}
 			}
-			comp = func(c context.Context, sys, usr string) (string, error) {
-				c, cancel := context.WithTimeout(c, 2*time.Minute)
-				defer cancel()
-				out, err := sv.GenerateCLI(c, *in.Runner, sys+"\nDo not call tools. Return JSON only.\nUser request:\n"+usr)
-				cliErr = err
-				return out, err
-			}
-		} else if complete != nil {
+		}
+		if comp == nil && complete != nil {
 			comp = func(c context.Context, sys, usr string) (string, error) {
 				c, cancel := context.WithTimeout(c, 2*time.Minute)
 				defer cancel()
@@ -211,11 +238,26 @@ func installBots(r *contract.Router, sv Services) {
 			}
 		}
 		spec, val, err := bots.CompilePromptToDAG(ctx, in.Prompt, comp)
-		if cliErr != nil {
+		if cliErr != nil && explicitRunner {
 			return nil, &contract.Error{Code: "WORKFLOW_CLI_FAILED", Message: "workflow CLI failed"}
 		}
 		if err != nil {
 			return nil, err
+		}
+		if usedCLI && runner != nil && cliErr == nil {
+			spec.Runtime = &bots.BotRuntimeSpec{
+				Kind:            "cli",
+				Cli:             runner.Cli,
+				Source:          runner.Source,
+				AccountID:       derefStr(runner.AccountId),
+				Model:           derefStr(runner.Model),
+				ReasoningEffort: derefStr(runner.ReasoningEffort),
+			}
+		} else if in.ModelRef != nil {
+			spec.Runtime = &bots.BotRuntimeSpec{
+				Kind:     "nomi",
+				ModelRef: *in.ModelRef,
+			}
 		}
 		return map[string]any{"bot": spec, "validation": val}, nil
 	}))

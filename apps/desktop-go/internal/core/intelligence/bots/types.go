@@ -104,6 +104,17 @@ const (
 	SafeModeDeny            = "deny"
 )
 
+// BotRuntimeSpec pins a Bot's default execution runtime (Nomi gateway model or builtin CLI).
+type BotRuntimeSpec struct {
+	Kind            string `json:"kind"` // "nomi" | "cli"
+	ModelRef        string `json:"modelRef,omitempty"`
+	Cli             string `json:"cli,omitempty"`
+	Source          string `json:"source,omitempty"` // "local" | "official" | "thirdParty"
+	AccountID       string `json:"accountId,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+}
+
 // BotSpec declares a durable Bot actor, its triggers, schedule policy, PlaybookDAG,
 // capability grants, ledger schema, and budget guardrails.
 type BotSpec struct {
@@ -115,6 +126,7 @@ type BotSpec struct {
 	Enabled        bool            `json:"enabled"`
 	Source         string          `json:"source"` // user | plugin:<id> | template:<id>
 	Version        int             `json:"version"`
+	Runtime        *BotRuntimeSpec `json:"runtime,omitempty"`
 	Triggers       []TriggerSpec   `json:"triggers"`
 	SchedulePolicy SchedulePolicy  `json:"schedulePolicy"`
 	Playbook       PlaybookDAG     `json:"playbook"`
@@ -290,6 +302,7 @@ func (r BotRun) ToUpdatedEvent() RunUpdatedEvent {
 type PlaybookSnapshot struct {
 	WorkflowID   string          `json:"workflowId,omitempty"`
 	WorkflowName string          `json:"workflowName,omitempty"`
+	Runtime      *BotRuntimeSpec `json:"runtime,omitempty"`
 	Playbook     PlaybookDAG     `json:"playbook"`
 	Capabilities CapabilityGrant `json:"capabilities"`
 	Budget       BudgetPolicy    `json:"budget"`

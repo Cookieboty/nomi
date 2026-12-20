@@ -84,6 +84,37 @@ Required node configs:
 	return spec, val, nil
 }
 
+// PreviewCompiledSpec parses and validates a raw LLM/CLI BotSpec JSON response without falling back,
+// returning a human-readable reason if it fails JSON decoding, schedule checks, or DAG validation.
+func PreviewCompiledSpec(prompt, raw string) (ValidationResult, string, bool) {
+	spec, ok := parseCompiledSpec(raw)
+	if !ok {
+		return ValidationResult{}, "invalid JSON BotSpec", false
+	}
+	spec.ID = "bot-preview"
+	spec.Enabled = false
+	spec.Source = "user"
+	spec.Capabilities = CapabilityGrant{}
+	spec.Workflows = nil
+	cron := dailyClock(prompt)
+	if cron != "" && len(spec.Triggers) == 1 && spec.Triggers[0].Kind == "schedule" {
+		spec.Triggers[0].Config = map[string]any{"cron": cron}
+	}
+	spec.NormalizeDefaults()
+	val := ValidateDAG(spec.Playbook, spec.Budget, spec.Capabilities)
+	if cron != "" && (len(spec.Triggers) != 1 || spec.Triggers[0].Kind != "schedule" || !spec.Triggers[0].Enabled) {
+		return val, "model missed the requested schedule", false
+	}
+	if !val.Valid {
+		reason := "DAG validation failed"
+		if len(val.Issues) > 0 {
+			reason = val.Issues[0].Message
+		}
+		return val, reason, false
+	}
+	return val, "", true
+}
+
 func parseCompiledSpec(raw string) (BotSpec, bool) {
 	s := strings.TrimSpace(raw)
 	s = strings.TrimPrefix(s, "```json")

@@ -21,7 +21,8 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	enabled := s.settings.Get("enabled") != false
 	settings := s.settings
 	s.mu.Unlock()
-	if !enabled {
+	_, isBotRoot := isBotManualRoot(c.sig)
+	if !enabled && !isBotRoot {
 		return nil, derr("delegate_disabled", "用户在设置里关闭了「允许 Nomi 委派 agent」")
 	}
 	b := s.d.Desktop
@@ -135,6 +136,9 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 		if dispatchOv.effort != "" {
 			runner.ReasoningEffort = dispatchOv.effort
 		}
+	}
+	if runner.Source == "official" && runner.AccountID == "" && !s.hasOfficialFor(runner.Cli) && s.hasLocalLoginFor(runner.Cli) {
+		runner.Source = "local"
 	}
 	cli := runner.Cli
 

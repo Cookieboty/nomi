@@ -96,6 +96,7 @@ func (a *bootstrapApp) initDomains() {
 				Source: runner.Source, Model: val(runner.Model), AccountID: val(runner.AccountId), Effort: val(runner.ReasoningEffort),
 			}, mainchathost.Deps{Gateway: a.gatewaySvc, Accounts: harnessAccounts}, prompt)
 		},
+		DefaultBotCLI: a.defaultBotCLIRunner,
 		UserData:     a.userData,
 		Router:       a.router,
 		Secrets:      security.NewSecretBox("extensions"),
@@ -127,6 +128,7 @@ func (a *bootstrapApp) initDomains() {
 	})
 	closeContextMcp := wireContextMcp(a.userData, a.desktopSvc, a.b8.Mem, a.b8.KB, a.bundle.Conversations.Assets(), a.bundle.Studio)
 	a.addCleanup("context-mcp", closeContextMcp)
+	a.addCleanup("bot-cli-mcp", a.wireBotCliMcp())
 	// 内存 ProviderStore + ProviderService（providers.* 契约过程 + providers.changed）
 	providerBox := security.NewSecretBox("providers")
 	// GatewayStore：userData/gateway/store.json（格式 / 迁移 / 归档见 gwstore）

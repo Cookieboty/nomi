@@ -23,6 +23,7 @@ type LLMRequest struct {
 	Attempt               int                   `json:"-"`
 	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
+	Runtime               *BotRuntimeSpec       `json:"runtime,omitempty"`
 	Prompt                string                `json:"prompt"`
 	System                string                `json:"system,omitempty"`
 	Model                 string                `json:"model,omitempty"`
@@ -54,6 +55,7 @@ type AgentRequest struct {
 	Attempt               int                   `json:"-"`
 	PriorTrace            []map[string]any      `json:"-"`
 	TriggerKind           string                `json:"triggerKind,omitempty"`
+	Runtime               *BotRuntimeSpec       `json:"runtime,omitempty"`
 	AgentID               string                `json:"agentId,omitempty"`
 	Source                string                `json:"source,omitempty"`
 	AccountID             string                `json:"accountId,omitempty"`
@@ -311,6 +313,7 @@ func execRouter(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (
 			BotID:   nctx.Bot.ID,
 			RunID:   nctx.Run.ID,
 			NodeID:  nctx.Node.ID,
+			Runtime: nctx.Bot.EffectiveRuntime(),
 			Prompt:  sb.String(),
 			Tainted: nctx.Run.TaintedFromExternal,
 		})
@@ -359,6 +362,7 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 		NodeID:     nctx.Node.ID,
 		Attempt:    nctx.Attempt,
 		PriorTrace: nctx.PriorTrace,
+		Runtime:    nctx.Bot.EffectiveRuntime(),
 		Prompt:     renderedPrompt,
 		System:     renderedSystem,
 		Model:      model,
