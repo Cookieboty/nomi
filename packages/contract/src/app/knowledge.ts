@@ -776,6 +776,27 @@ export const knowledgeProcedures = {
     surfaces: ['chat'],
     dangerous: true,
   },
+  'bots.listManualScopes': {
+    kind: 'query',
+    input: z.object({ botId: z.string() }),
+    output: z.array(z.object({ workflowId: z.string(), path: z.string() })),
+    surfaces: ['chat'],
+  },
+  'bots.revokeManualScope': {
+    kind: 'mutation',
+    input: z.object({ botId: z.string(), workflowId: z.string(), path: z.string() }),
+    output: z.boolean(),
+    surfaces: ['chat'],
+    dangerous: true,
+  },
+  'bots.listActiveRuns': {
+    kind: 'query',
+    input: none,
+    output: z.array(
+      z.object({ id: z.string(), botId: z.string(), status: z.enum(['running', 'queued']) }),
+    ),
+    surfaces: ['chat'],
+  },
   'bots.listRuns': {
     kind: 'query',
     input: z.object({ botId: z.string().optional(), limit: z.number().int().optional() }),
@@ -785,7 +806,7 @@ export const knowledgeProcedures = {
   'bots.getRunDetail': { kind: 'query', input: id, output: BotRunDetailView, surfaces: ['chat'] },
   'bots.cancelRun': {
     kind: 'mutation',
-    input: id,
+    input: z.object({ id: z.string(), onlyActive: z.boolean().optional() }),
     output: BotRunView,
     surfaces: ['chat'],
     dangerous: true,

@@ -64,20 +64,7 @@ func (w *botWork) granted(name string) bool {
 	isDelegation := bots.IsDelegationTool(name)
 	isProject := bots.IsProjectTool(name)
 	if name == "desktop_request_scope" {
-		r, err := w.store.GetRun(w.run)
-		if err != nil || r.Status != bots.RunRunning || r.LeaseOwner != w.lease || r.TriggerKind != "manual" || r.TaintedFromExternal {
-			return false
-		}
-		b, err := w.store.GetBot(r.BotID)
-		if err != nil || !b.Enabled {
-			return false
-		}
-		live, err := b.SelectWorkflow(r.WorkflowID)
-		if err != nil {
-			return false
-		}
-		snapshot := r.PlaybookSnapshot
-		return live.Capabilities.ProjectOpsEnabled() && (snapshot == nil || snapshot.Capabilities.ProjectOpsEnabled())
+		return w.store.CanRequestManualScope(w.run, w.lease)
 	}
 	if !isComputer && !isPersonal && !isDelegation && !isProject {
 		r, err := w.store.GetRun(w.run)

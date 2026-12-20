@@ -5988,6 +5988,9 @@
     "properties": {
      "id": {
       "type": "string"
+     },
+     "onlyActive": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -10929,6 +10932,44 @@
     }
    }
   },
+  "bots.listActiveRuns": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "botId": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "running",
+        "queued"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "botId",
+      "status"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
   "bots.listDlq": {
    "kind": "query",
    "dangerous": false,
@@ -11357,6 +11398,45 @@
       "title"
      ],
      "additionalProperties": {}
+    }
+   }
+  },
+  "bots.listManualScopes": {
+   "kind": "query",
+   "dangerous": false,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "botId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "botId"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "workflowId": {
+       "type": "string"
+      },
+      "path": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "workflowId",
+      "path"
+     ],
+     "additionalProperties": false
     }
    }
   },
@@ -12629,6 +12709,37 @@
      "startedAt"
     ],
     "additionalProperties": {}
+   }
+  },
+  "bots.revokeManualScope": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "botId": {
+      "type": "string"
+     },
+     "workflowId": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "botId",
+     "workflowId",
+     "path"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
    }
   },
   "bots.setEnabled": {

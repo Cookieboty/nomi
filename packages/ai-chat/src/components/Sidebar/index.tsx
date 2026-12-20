@@ -144,7 +144,7 @@ interface SidebarProps {
     onOpenBots?: () => void;
     onOpenBotChat?: (botId: string) => void;
     onOpenBotWorkflow?: (botId: string) => void;
-    onStopBotRun?: (runId: string) => void;
+    onStopBotRun?: (botId: string, runId?: string) => void;
     onCreateBot?: () => void;
   };
   /** 底栏左侧自定义入口（个人中心） */

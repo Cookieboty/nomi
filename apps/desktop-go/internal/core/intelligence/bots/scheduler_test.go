@@ -614,6 +614,21 @@ func TestCancelRunAtomicClearsLeaseAndCheckpoints(t *testing.T) {
 		}
 	}
 
+	// A worker can pass its preflight check just before the cancellation commits.
+	for _, cp := range []StepCheckpoint{
+		{RunID: run.ID, NodeID: "step_run", Status: StepRunning},
+		{RunID: run.ID, NodeID: "step_wait", Status: StepWaitingApproval},
+		{RunID: run.ID, NodeID: "step_new", Status: StepRunning},
+		{RunID: run.ID, NodeID: "step_run", Status: StepCompleted},
+	} {
+		if err := svc.Store.UpsertCheckpoint(cp); !errors.Is(err, context.Canceled) {
+			t.Fatalf("late checkpoint %s: expected cancellation, got %v", cp.NodeID, err)
+		}
+	}
+	if cps, err := svc.Store.ListCheckpoints(run.ID); err != nil || len(cps) != 2 || cps[0].Status != StepFailed || cps[1].Status != StepFailed {
+		t.Fatalf("late writes changed cancelled checkpoints: %+v, %v", cps, err)
+	}
+
 	// Old lease holder cannot renew or revert status back to running.
 	if err := svc.Store.RenewRunLease(run.ID, "lease-owner-1", 30_000); !errors.Is(err, ErrLeaseLost) {
 		t.Fatalf("expected ErrLeaseLost on RenewRunLease, got %v", err)

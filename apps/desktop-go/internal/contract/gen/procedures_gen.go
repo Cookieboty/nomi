@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 705：mutation 502 / query 198 / stream 5
+// 合计 708：mutation 503 / query 200 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -84,14 +84,17 @@ var Procedures = []Procedure{
 	{Name: "bots.getRunDetail", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.instantiateTemplate", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.list", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "bots.listActiveRuns", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.listDlq", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.listInbox", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.listLedger", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "bots.listManualScopes", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.listRuns", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.listTemplates", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "bots.replayDlq", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.replayFromStep", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.resolveInbox", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
+	{Name: "bots.revokeManualScope", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.setEnabled", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.triggerManual", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "bots.update", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
@@ -921,14 +924,17 @@ var ProcBotsGet = CallSpec[BotsGetInputT, BotsGetOutputT]{Name: "bots.get"}
 var ProcBotsGetRunDetail = CallSpec[BotsGetRunDetailInputT, BotsGetRunDetailOutputT]{Name: "bots.getRunDetail"}
 var ProcBotsInstantiateTemplate = CallSpec[BotsInstantiateTemplateInputT, BotsInstantiateTemplateOutputT]{Name: "bots.instantiateTemplate"}
 var ProcBotsList = CallSpec[BotsListInputT, BotsListOutputT]{Name: "bots.list"}
+var ProcBotsListActiveRuns = CallSpec[BotsListActiveRunsInputT, BotsListActiveRunsOutputT]{Name: "bots.listActiveRuns"}
 var ProcBotsListDlq = CallSpec[BotsListDlqInputT, BotsListDlqOutputT]{Name: "bots.listDlq"}
 var ProcBotsListInbox = CallSpec[BotsListInboxInputT, BotsListInboxOutputT]{Name: "bots.listInbox"}
 var ProcBotsListLedger = CallSpec[BotsListLedgerInputT, BotsListLedgerOutputT]{Name: "bots.listLedger"}
+var ProcBotsListManualScopes = CallSpec[BotsListManualScopesInputT, BotsListManualScopesOutputT]{Name: "bots.listManualScopes"}
 var ProcBotsListRuns = CallSpec[BotsListRunsInputT, BotsListRunsOutputT]{Name: "bots.listRuns"}
 var ProcBotsListTemplates = CallSpec[BotsListTemplatesInputT, BotsListTemplatesOutputT]{Name: "bots.listTemplates"}
 var ProcBotsReplayDlq = CallSpec[BotsReplayDlqInputT, BotsReplayDlqOutputT]{Name: "bots.replayDlq"}
 var ProcBotsReplayFromStep = CallSpec[BotsReplayFromStepInputT, BotsReplayFromStepOutputT]{Name: "bots.replayFromStep"}
 var ProcBotsResolveInbox = CallSpec[BotsResolveInboxInputT, BotsResolveInboxOutputT]{Name: "bots.resolveInbox"}
+var ProcBotsRevokeManualScope = CallSpec[BotsRevokeManualScopeInputT, BotsRevokeManualScopeOutputT]{Name: "bots.revokeManualScope"}
 var ProcBotsSetEnabled = CallSpec[BotsSetEnabledInputT, BotsSetEnabledOutputT]{Name: "bots.setEnabled"}
 var ProcBotsTriggerManual = CallSpec[BotsTriggerManualInputT, BotsTriggerManualOutputT]{Name: "bots.triggerManual"}
 var ProcBotsUpdate = CallSpec[BotsUpdateInputT, BotsUpdateOutputT]{Name: "bots.update"}
@@ -1629,14 +1635,17 @@ var SpecNames = map[string]string{
 	"ProcBotsGetRunDetail":                     "bots.getRunDetail",
 	"ProcBotsInstantiateTemplate":              "bots.instantiateTemplate",
 	"ProcBotsList":                             "bots.list",
+	"ProcBotsListActiveRuns":                   "bots.listActiveRuns",
 	"ProcBotsListDlq":                          "bots.listDlq",
 	"ProcBotsListInbox":                        "bots.listInbox",
 	"ProcBotsListLedger":                       "bots.listLedger",
+	"ProcBotsListManualScopes":                 "bots.listManualScopes",
 	"ProcBotsListRuns":                         "bots.listRuns",
 	"ProcBotsListTemplates":                    "bots.listTemplates",
 	"ProcBotsReplayDlq":                        "bots.replayDlq",
 	"ProcBotsReplayFromStep":                   "bots.replayFromStep",
 	"ProcBotsResolveInbox":                     "bots.resolveInbox",
+	"ProcBotsRevokeManualScope":                "bots.revokeManualScope",
 	"ProcBotsSetEnabled":                       "bots.setEnabled",
 	"ProcBotsTriggerManual":                    "bots.triggerManual",
 	"ProcBotsUpdate":                           "bots.update",

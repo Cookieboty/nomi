@@ -602,9 +602,21 @@ func (k *deskKit) baseTools() []tools.Definition {
 					if ctx.Err() != nil {
 						return nil, "", toolErr("aborted", "授权请求已随对话停止而取消")
 					}
+					run := desktop.BackgroundFrom(ctx)
+					if run != nil && run.OnScopeGranted != nil {
+						// The workflow may have lost its lease or project access while the picker was open.
+						if run.Live == nil {
+							return nil, "", toolErr("aborted", "任务授权已失效")
+						}
+						if grant, ok := run.Live(); !ok || grant.Level < 3 {
+							return nil, "", toolErr("aborted", "任务授权已失效")
+						}
+					}
 					s := b.Grant(picked, str0(i, "mode"), "folder", false)
-					if run := desktop.BackgroundFrom(ctx); run != nil && run.OnScopeGranted != nil {
-						run.OnScopeGranted(s.Path)
+					if run != nil && run.OnScopeGranted != nil {
+						if err := run.OnScopeGranted(s); err != nil {
+							return nil, "", toolErr("outside_scope", "无法保存此工作流的目录授权，请检查运行状态与权限")
+						}
 					}
 					return u.NewObj("path", s.Path, "mode", s.Mode), "allowed", nil
 				}), nil

@@ -275,3 +275,38 @@ func waitForCondition(t *testing.T, timeout time.Duration, fn func() bool) {
 	}
 	t.Fatalf("timed out waiting for condition")
 }
+
+func TestBotRunAndScopeControls(t *testing.T) {
+	router := contract.NewRouter()
+	b := Wire(WireDeps{UserData: t.TempDir(), Router: router, Secrets: testSecretBox{}})
+	t.Cleanup(func() { b.Stop() })
+	store := b.Bots.Store
+	if _, err := store.UpsertBot(bots.BotSpec{ID: "b", Name: "b", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{bots.RunQueued, bots.RunRunning} {
+		if _, err := store.CreateRun(bots.BotRun{ID: status, BotID: "b", Status: status, TriggerKind: "manual", LeaseOwner: "owner"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.SaveManualScope("running", "owner", "internal", "/a"); err != nil {
+		t.Fatal(err)
+	}
+	const query = `{"botId":"b"}`
+	scopes := callOK[[]map[string]string](t, router, "bots.listManualScopes", query)
+	if len(scopes) != 1 || len(scopes[0]) != 2 || scopes[0]["path"] != "/a" || scopes[0]["workflowId"] != "primary" {
+		t.Fatalf("unexpected scopes: %+v", scopes)
+	}
+	if !callOK[bool](t, router, "bots.revokeManualScope", `{"botId":"b","workflowId":"primary","path":"/a"}`) {
+		t.Fatal("revoke failed")
+	}
+	if got := callOK[gen.BotsListManualScopesOutputT](t, router, "bots.listManualScopes", query); got == nil || len(got) != 0 {
+		t.Fatalf("after revoke: %+v", got)
+	}
+	if fr := callRouter(t, router, "bots.cancelRun", `{"id":"running","onlyActive":true}`); fr.Error == nil || fr.Error.Code != "BOTS_SELECT_RUN" {
+		t.Fatalf("expected ambiguous selection, got %+v", fr)
+	}
+	if got := callOK[gen.BotsListActiveRunsOutputT](t, router, "bots.listActiveRuns", `null`); len(got) != 2 {
+		t.Fatalf("active runs: %+v", got)
+	}
+}

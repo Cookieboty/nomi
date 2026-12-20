@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,12 +17,13 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("bot entity not found")
-	ErrLeaseLost   = errors.New("bot run lease lost")
-	ErrValidation  = errors.New("bot validation failed")
-	ErrDisabled    = errors.New("bot is disabled")
-	ErrCircuitOpen = errors.New("bot circuit breaker open")
-	ErrShutdown    = errors.New("scheduler shutdown")
+	ErrRunSelection = errors.New("select the active bot run to cancel")
+	ErrNotFound     = errors.New("bot entity not found")
+	ErrLeaseLost    = errors.New("bot run lease lost")
+	ErrValidation   = errors.New("bot validation failed")
+	ErrDisabled     = errors.New("bot is disabled")
+	ErrCircuitOpen  = errors.New("bot circuit breaker open")
+	ErrShutdown     = errors.New("scheduler shutdown")
 )
 
 var memStoreSeq atomic.Uint64
@@ -153,12 +153,21 @@ func initStoreSchema(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_started ON bot_runs(bot_id, started_at DESC)`,
 		`CREATE TABLE IF NOT EXISTS bot_work_progress (
  run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE, node_id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(run_id,node_id))`,
-		`CREATE TABLE IF NOT EXISTS bot_manual_scopes (
+		// Earlier development builds stored bot-wide paths without a workflow or broker
+		// scope ID. Never attribute those grants to a workflow without fresh approval.
+		`CREATE TABLE IF NOT EXISTS bot_workflow_scopes (
 			bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+			workflow_id TEXT NOT NULL,
 			path TEXT NOT NULL,
+			scope_id TEXT NOT NULL,
 			granted_at INTEGER NOT NULL,
-			PRIMARY KEY (bot_id, path)
+			PRIMARY KEY (bot_id, workflow_id, path)
 		)`,
+		`CREATE TRIGGER IF NOT EXISTS clear_removed_workflow_scopes AFTER UPDATE OF workflows_json ON bots
+		BEGIN
+			DELETE FROM bot_workflow_scopes WHERE bot_id = NEW.id AND workflow_id <> 'primary'
+				AND NOT EXISTS (SELECT 1 FROM json_each(NEW.workflows_json) WHERE json_extract(value, '$.id') = workflow_id);
+		END`,
 		`CREATE TABLE IF NOT EXISTS bot_step_checkpoints (
 			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
 			node_id TEXT NOT NULL,
@@ -415,6 +424,10 @@ func scanBotRow(scan func(dest ...any) error) (BotSpec, error) {
 func (s *Store) GetBot(id string) (BotSpec, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.getBotLocked(id)
+}
+
+func (s *Store) getBotLocked(id string) (BotSpec, error) {
 	row := s.db.QueryRow(`
 		SELECT id, name, description, icon, enabled, source, version,
 			triggers_json, schedule_policy_json, playbook_json, workflows_json,
@@ -672,57 +685,4 @@ func (s *Store) PruneHistory(maxAgeMs int64, maxPerBot int) (int64, error) {
 		}
 	}
 	return totalDeleted, nil
-}
-
-// AddManualGrantedPath persists a folder authorized interactively via desktop_request_scope
-// for a Bot's future clean manual runs without mutating Capabilities.AllowedPaths.
-func (s *Store) AddManualGrantedPath(botID, path string) error {
-	botID = strings.TrimSpace(botID)
-	path = strings.TrimSpace(path)
-	if botID == "" || path == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return errors.New("store closed")
-	}
-	_, err := s.db.Exec(`
-		INSERT OR REPLACE INTO bot_manual_scopes (bot_id, path, granted_at)
-		VALUES (?, ?, ?)
-	`, botID, path, s.now())
-	return err
-}
-
-// ListManualGrantedPaths returns all folders granted interactively for a Bot's manual runs.
-func (s *Store) ListManualGrantedPaths(botID string) ([]string, error) {
-	botID = strings.TrimSpace(botID)
-	if botID == "" {
-		return nil, nil
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.closed {
-		return nil, errors.New("store closed")
-	}
-	rows, err := s.db.Query(`
-		SELECT path FROM bot_manual_scopes
-		WHERE bot_id = ?
-		ORDER BY granted_at ASC, path ASC
-	`, botID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make([]string, 0)
-	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
-			return nil, err
-		}
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out, rows.Err()
 }

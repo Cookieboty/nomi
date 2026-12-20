@@ -574,7 +574,7 @@ func (s *Service) hydrateRunWorkflowName(cache map[string]BotSpec, r *BotRun) {
 }
 
 func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
-	runs, err := s.Store.ListRuns(botID, limit)
+	runs, err := s.Store.listRuns(botID, limit, true)
 	if err != nil {
 		return nil, err
 	}
@@ -619,8 +619,12 @@ func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
 }
 
 func (s *Service) CancelRun(runID string) (BotRun, error) {
+	return s.CancelSelectedRun(runID, false)
+}
+
+func (s *Service) CancelSelectedRun(runID string, onlyActive bool) (BotRun, error) {
 	now := s.Engine.d.Now()
-	run, err := s.Store.CancelRun(runID, "cancelled by user", now)
+	run, err := s.Store.cancelRun(runID, "cancelled by user", now, onlyActive)
 	if err != nil {
 		return run, err
 	}

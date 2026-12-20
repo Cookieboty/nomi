@@ -155,20 +155,27 @@
 }
 
 .textareaWrap {
+  --cd-composer-font-size: 14px;
   position: relative;
   width: 100%;
   flex: none;
   display: grid;
 }
 
-.ghostLayer {
+/* 补全层按已输入文字的宽度定位，字体和行高须与输入框一致。 */
+.ghostLayer,
+.messageTextarea {
   grid-area: 1 / 1;
+  font-family: inherit;
+  font-size: var(--cd-composer-font-size);
+  font-weight: var(--cd-font-weight-regular);
+  line-height: var(--cd-line-height);
+  padding: 0;
+}
+
+.ghostLayer {
   pointer-events: none;
   z-index: 0;
-  font-size: var(--cd-font-size-lg);
-  line-height: 1.6;
-  font-family: inherit;
-  padding: 0;
   max-height: 240px;
   overflow: hidden;
   white-space: pre-wrap;
@@ -204,22 +211,17 @@
 }
 
 .messageTextarea {
-  grid-area: 1 / 1;
   width: 100%;
   flex: none;
   border: none;
   outline: none;
   background: transparent;
   resize: none;
-  font-size: var(--cd-font-size-lg);
-  line-height: 1.6;
   /* 两行高起（一行字 + 留白，Codex 的比例），随内容长高（高度由 MessageInput 按内容写回） */
   min-height: 44px;
-  max-height: 240px;
+  max-height: 200px;
   overflow-y: auto;
-  font-family: inherit;
   color: var(--cd-color-text);
-  padding: 0;
   position: relative;
   z-index: 1;
 }
@@ -309,10 +311,6 @@
     padding: 14px 18px;
     border-radius: var(--cd-radius-xl);
     gap: 14px;
-  }
-
-  .messageTextarea {
-    font-size: var(--cd-font-size-lg); /* 防止iOS缩放 */
   }
 
   .modelStatus {
@@ -430,11 +428,6 @@
   padding: var(--cd-space-3) var(--cd-space-3) var(--cd-space-2) var(--cd-space-4);
   overflow: visible;
   border-radius: var(--cd-radius-xl);
-}
-.messageTextarea {
-  font-size: 14px;
-  /* 与 COMPOSER_MAX_HEIGHT_PX 一致：到顶后内部滚动 */
-  max-height: 200px;
 }
 .composerBar {
   display: flex;
@@ -766,9 +759,11 @@
 .floating.compact .composerRight .modelStatus {
   max-width: 10rem;
 }
+.floating .textareaWrap {
+  --cd-composer-font-size: var(--cd-font-size-md);
+}
 .floating .messageTextarea {
   min-height: var(--cd-control-h-xs);
-  font-size: var(--cd-font-size-md);
 }
 /* 「+」菜单里的说明文字（如委派未开启） */
 .menuNote {

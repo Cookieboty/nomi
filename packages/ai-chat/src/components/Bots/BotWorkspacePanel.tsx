@@ -1,7 +1,7 @@
 import { brand } from '@nomi-ai/types';
 import { Button, EmptyState, Icon, Input, Select, t } from '@nomi-ai/ui';
 import { IconPlus, IconRobot, IconTrash } from '@tabler/icons-react';
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 
 import { confirmDialog } from '../ConfirmDialog';
 import { PanelFallback } from '../PanelFallback';
@@ -96,6 +96,12 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     setPrevScope(curScope);
     if (enableError) setEnableError('');
   }
+
+  // A new Bot can be selected before its run history finishes loading.
+  const botRuns = useMemo(
+    () => data.runs.filter((run) => run.botId === effectiveBotId),
+    [data.runs, effectiveBotId],
+  );
 
   if (!draftBot) {
     return (
@@ -218,9 +224,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
     });
   };
 
-  const isBotRunning = data.runs.some(
-    (r) => r.botId === effectiveBotId && (r.status === 'running' || r.status === 'queued'),
-  );
+  const isBotRunning = botRuns.some((r) => r.status === 'running' || r.status === 'queued');
 
   return (
     <>
@@ -261,7 +265,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           paneActions={paneActions}
           bot={activeBot ?? draftBot}
           onAddWorkflow={dirty ? undefined : () => setAdding(true)}
-          runs={data.runs}
+          runs={botRuns}
           inbox={data.inbox}
           busy={busy}
           onSendMessage={async (text, workflow) => {
@@ -410,7 +414,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
           onOpenConnectors={onOpenConnectors}
           onOpenSettings={() => onSetSettingsOpen(true)}
           onSwitchToDag={() => onSelectTab('dag')}
-          runs={data.runs}
+          runs={botRuns}
           botName={activeBot?.name || draftBot.name}
           inbox={data.inbox}
           busy={busy}
@@ -457,7 +461,7 @@ export const BotWorkspacePanel: React.FC<BotWorkspacePanelProps> = ({
         dirty={dirty}
         botTab={botTab}
         busy={busy}
-        runsCount={data.runs.length}
+        runsCount={botRuns.length}
         ledgerCount={data.ledger.length}
         dlqCount={botDlq.length}
         enableError={enableError}

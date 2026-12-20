@@ -1,5 +1,10 @@
 import { Icon, t } from '@nomi-ai/ui';
-import { IconAdjustmentsHorizontal, IconPlayerStop, IconPlus } from '@tabler/icons-react';
+import {
+  IconAdjustmentsHorizontal,
+  IconHistory,
+  IconPlayerStop,
+  IconPlus,
+} from '@tabler/icons-react';
 import React, { useState } from 'react';
 
 import { BotAvatar } from '../Bots/BotAvatar';
@@ -13,6 +18,7 @@ function resolveBotSubtitle(bot: SidebarBotItem): {
   text: string;
   tone?: 'running' | 'pending';
 } {
+  if (bot.queuedOnly) return { text: String(t('ui.mascot-theme.queued')), tone: 'running' };
   if (bot.running) {
     return { text: String(t('ui.bots.chat-running')), tone: 'running' };
   }
@@ -42,7 +48,7 @@ export function SidebarBots({
   activeId?: string | null;
   onOpenChat?: (id: string) => void;
   onOpenWorkflow?: (id: string) => void;
-  onStopRun?: (runId: string) => void;
+  onStopRun?: (botId: string, runId?: string) => void;
   onCreate: () => void;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -113,7 +119,7 @@ export function SidebarBots({
           {enabledBots.map((bot) => {
             const isActive = activeId === bot.id;
             const activeRunId = bot.running && bot.activeRunId ? bot.activeRunId : undefined;
-            const canStop = Boolean(activeRunId && onStopRun);
+            const canStop = Boolean((activeRunId || bot.multipleRuns) && onStopRun);
             const hasActions = Boolean(onOpenWorkflow || canStop);
             const subtitle = resolveBotSubtitle(bot);
 
@@ -175,15 +181,21 @@ export function SidebarBots({
                 </button>
                 {hasActions && (
                   <div className={styles.rowActions} data-testid={`sidebar-bot-actions-${bot.id}`}>
-                    {canStop && activeRunId && (
+                    {canStop && (
                       <button
                         type="button"
-                        className={`${styles.rowActionBtn} ${styles.rowActionDanger}`}
-                        aria-label={t('ui.bots.cancel-run')}
-                        onClick={() => onStopRun?.(activeRunId)}
+                        className={
+                          bot.multipleRuns
+                            ? styles.rowActionBtn
+                            : `${styles.rowActionBtn} ${styles.rowActionDanger}`
+                        }
+                        aria-label={t(
+                          bot.multipleRuns ? 'ui.bots.choose-run' : 'ui.bots.cancel-run',
+                        )}
+                        onClick={() => onStopRun?.(bot.id, activeRunId)}
                         data-testid={`sidebar-bot-stop-${bot.id}`}
                       >
-                        <Icon icon={IconPlayerStop} size={14} />
+                        <Icon icon={bot.multipleRuns ? IconHistory : IconPlayerStop} size={14} />
                       </button>
                     )}
                     {onOpenWorkflow && (

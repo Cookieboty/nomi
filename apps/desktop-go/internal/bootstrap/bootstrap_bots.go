@@ -191,10 +191,15 @@ func currentBotLiveGrantWithScratch(store *bots.Store, runID, expectedLease stri
 	if paths == nil {
 		paths = []string{}
 	}
-	if run.TriggerKind == "manual" {
-		if extra, err := store.ListManualGrantedPaths(bot.ID); err == nil {
-			for _, p := range extra {
-				paths = appendUniquePath(paths, p)
+	if run.TriggerKind == "manual" && broker != nil {
+		if extra, err := store.ListManualScopes(bot.ID); err == nil && len(extra) > 0 {
+			// Match the exact broker grant. Revoking and re-granting a path elsewhere
+			// must not silently restore this workflow's previous access.
+			scopes := broker.Scopes()
+			for _, g := range extra {
+				if g.MatchesWorkflow(run.WorkflowID) && slices.ContainsFunc(scopes, func(s desktop.Scope) bool { return s.ID == g.ScopeID && s.Path == g.Path && s.Kind == "folder" }) {
+					paths = appendUniquePath(paths, g.Path)
+				}
 			}
 		}
 	}
@@ -545,10 +550,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 					bgRun = buildBotManualInteractiveRunWithScratch(ctx, req.AllowedPaths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 						return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 					})
-					bgRun.OnScopeGranted = func(p string) {
-						if store != nil && strings.TrimSpace(req.BotID) != "" && strings.TrimSpace(p) != "" {
-							_ = store.AddManualGrantedPath(req.BotID, p)
-						}
+					bgRun.OnScopeGranted = func(scope desktop.Scope) error {
+						return store.SaveManualScope(req.RunID, lease, scope.ID, scope.Path)
 					}
 				} else {
 					bgRun = buildBotAgentBackgroundRun(bots.AgentRequest{
@@ -717,10 +720,8 @@ func (a *bootstrapApp) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge
 				bgRun = buildBotManualInteractiveRunWithScratch(ctx, paths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 					return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
 				})
-				bgRun.OnScopeGranted = func(p string) {
-					if store != nil && strings.TrimSpace(req.BotID) != "" && strings.TrimSpace(p) != "" {
-						_ = store.AddManualGrantedPath(req.BotID, p)
-					}
+				bgRun.OnScopeGranted = func(scope desktop.Scope) error {
+					return store.SaveManualScope(req.RunID, lease, scope.ID, scope.Path)
 				}
 			} else {
 				bgRun = buildBotAgentBackgroundRun(req)

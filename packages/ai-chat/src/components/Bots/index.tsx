@@ -42,30 +42,35 @@ export const BotsNav: React.FC<{
   />
 );
 
+type ActiveRun = { id: string; botId: string; status: 'running' | 'queued' };
+
 function useBotsSummary(enabled: boolean) {
   const [bots, setBots] = useState<BotSpec[]>([]);
   const [inbox, setInbox] = useState<BotHITLInboxItem[]>([]);
-  const [activeRunsById, setActiveRunsById] = useState<Record<string, string>>({});
+  const [activeRunsById, setActiveRunsById] = useState(new Map<string, ActiveRun>());
   const [previewTick, setPreviewTick] = useState(0);
   const seqRef = useRef(0);
-  const runSeqRef = useRef(0);
-
+  // Overlay events received while the initial/reconnect snapshot is in flight.
+  const pendingEvents = useRef<Map<string, ActiveRun | null> | null>(null);
   const refreshRuns = useCallback(() => {
-    if (!enabled || !hasTransport() || typeof api.bots.listRuns !== 'function') return;
-    const seq = ++runSeqRef.current;
+    if (!enabled || !hasTransport() || typeof api.bots.listActiveRuns !== 'function') return;
+    const events = new Map<string, ActiveRun | null>();
+    pendingEvents.current = events;
     void api.bots
-      .listRuns({ limit: 60 })
+      .listActiveRuns()
       .then((items) => {
-        if (seq !== runSeqRef.current) return;
-        const next: Record<string, string> = {};
-        for (const r of items ?? []) {
-          if (r.id && r.botId && (r.status === 'running' || r.status === 'queued')) {
-            next[r.id] = r.botId;
-          }
+        if (pendingEvents.current !== events) return;
+        const next = new Map(items.map((item) => [item.id, item]));
+        for (const [id, run] of events) {
+          if (run) next.set(id, run);
+          else next.delete(id);
         }
         setActiveRunsById(next);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => log.warn('sidebar runs refresh failed', err))
+      .finally(() => {
+        if (pendingEvents.current === events) pendingEvents.current = null;
+      });
   }, [enabled]);
 
   const refresh = useCallback(() => {
@@ -100,15 +105,15 @@ function useBotsSummary(enabled: boolean) {
       const ev = raw as { id?: string; botId?: string; status?: string } | null;
       if (ev?.id && ev?.botId) {
         const { id, botId, status } = ev;
-        const active = status === 'running' || status === 'queued';
+        const run: ActiveRun | null =
+          status === 'running' || status === 'queued' ? { id, botId, status } : null;
+        pendingEvents.current?.set(id, run);
         setActiveRunsById((prev) => {
-          if (active) {
-            if (prev[id] === botId) return prev;
-            return { ...prev, [id]: botId };
-          }
-          if (!(id in prev)) return prev;
-          const next = { ...prev };
-          delete next[id];
+          const old = prev.get(id);
+          if (run ? old?.botId === botId && old.status === run.status : !old) return prev;
+          const next = new Map(prev);
+          if (run) next.set(id, run);
+          else next.delete(id);
           return next;
         });
       }
@@ -132,7 +137,7 @@ function useBotsSummary(enabled: boolean) {
     window.addEventListener(BOT_PREVIEW_EVENT, onPreview);
     return () => {
       seqRef.current += 1;
-      runSeqRef.current += 1;
+      pendingEvents.current = null;
       clearTimeout(timer);
       if (debounceTimer) clearTimeout(debounceTimer);
       for (const u of unsubs) u();
@@ -146,25 +151,30 @@ function useBotsSummary(enabled: boolean) {
     for (const item of inbox) {
       pendingByBot.set(item.botId, (pendingByBot.get(item.botId) ?? 0) + 1);
     }
-    const activeRunIdByBot = new Map<string, string>();
-    for (const [runId, botId] of Object.entries(activeRunsById)) {
-      if (!activeRunIdByBot.has(botId)) {
-        activeRunIdByBot.set(botId, runId);
-      }
+    const byBot = new Map<string, ActiveRun[]>();
+    for (const run of activeRunsById.values()) {
+      const group = byBot.get(run.botId);
+      if (group) group.push(run);
+      else byBot.set(run.botId, [run]);
     }
     return bots
       .filter((b): b is BotSpec & { id: string } => Boolean(b.id))
-      .map((b) => ({
-        id: b.id,
-        name: b.name,
-        description: b.description,
-        icon: b.icon,
-        enabled: b.enabled,
-        preview: readBotPreview(b.id) || undefined,
-        pendingCount: pendingByBot.get(b.id) ?? 0,
-        running: activeRunIdByBot.has(b.id),
-        activeRunId: activeRunIdByBot.get(b.id),
-      }));
+      .map((b) => {
+        const runs = byBot.get(b.id) ?? [];
+        return {
+          id: b.id,
+          name: b.name,
+          description: b.description,
+          icon: b.icon,
+          enabled: b.enabled,
+          preview: readBotPreview(b.id) || undefined,
+          pendingCount: pendingByBot.get(b.id) ?? 0,
+          running: runs.length > 0,
+          queuedOnly: runs.length > 0 && runs.every((r) => r.status === 'queued'),
+          activeRunId: runs.length === 1 ? runs[0]?.id : undefined,
+          multipleRuns: runs.length > 1,
+        };
+      });
   }, [activeRunsById, bots, inbox, previewTick]);
 
   return {
@@ -194,10 +204,7 @@ export function useBotsHost(
 
   const open = control ? control.open : localOpen;
   const navActive = control?.navActive ?? open;
-  const effectiveMounted = mounted || open;
-  useEffect(() => {
-    if (open) setMounted(true);
-  }, [open]);
+  if (open && !mounted) setMounted(true);
 
   const { inboxCount, sidebarBots } = useBotsSummary(available);
 
@@ -250,12 +257,22 @@ export function useBotsHost(
     [show],
   );
 
-  const cancelBotRun = useCallback((runId: string) => {
-    if (!runId || !hasTransport() || typeof api.bots.cancelRun !== 'function') return;
-    void api.bots
-      .cancelRun({ id: runId })
-      .catch((err: unknown) => log.warn('sidebar cancel bot run failed', err));
-  }, []);
+  const cancelBotRun = useCallback(
+    (botId: string, runId?: string) => {
+      const chooseRun = () => {
+        setRouteTarget({ mode: 'studio', botId, tab: 'runs', nonce: ++routeNonceRef.current });
+        setActiveStudioBotId(botId);
+        show();
+      };
+      if (!runId) return chooseRun();
+      if (!hasTransport()) return;
+      void api.bots.cancelRun({ id: runId, onlyActive: true }).catch((err: unknown) => {
+        log.warn('sidebar cancel bot run failed', err);
+        chooseRun();
+      });
+    },
+    [show],
+  );
 
   const openCreateBot = useCallback(() => {
     setRouteTarget({ mode: 'create', nonce: ++routeNonceRef.current, returnToChat: !open });
@@ -304,7 +321,7 @@ export function useBotsHost(
     };
   }
 
-  const page = effectiveMounted ? (
+  const page = mounted ? (
     <div className={styles.hostMain} hidden={!open} data-testid="bots-main">
       <BotsPage
         active={open}

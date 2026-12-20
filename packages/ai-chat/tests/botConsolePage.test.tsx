@@ -25,6 +25,10 @@ const mockApi = vi.hoisted(() => ({
     listInbox: vi.fn(async () => []),
     listDlq: vi.fn(async () => []),
     listRuns: vi.fn(async () => []),
+    listActiveRuns: vi.fn(async () => []),
+    cancelRun: vi.fn(async () => ({})),
+    listManualScopes: vi.fn(async () => []),
+    revokeManualScope: vi.fn(async () => true),
     listLedger: vi.fn(async () => []),
     setEnabled: vi.fn(async () => ({})),
     validateDag: vi.fn(async () => ({ valid: true, issues: [] })),
@@ -939,6 +943,29 @@ describe('BotsPage Console & Panels', () => {
     await waitFor(() => {
       expect(ctrl.instantiateTemplate).toHaveBeenCalledWith('intel-blackboard-team');
     });
+  });
+
+  it('only cancels the selected workflow and hides stale runs from the previous Bot', async () => {
+    const ctrl = createMockController();
+    const run = ctrl.runs[0]!;
+    ctrl.runs = [
+      { ...run, id: 'old', botId: 'other', workflowName: 'Previous Bot', status: 'running' },
+      { ...run, id: 'first', workflowName: 'Build', status: 'running' },
+      { ...run, id: 'second', workflowName: 'Report', status: 'queued' },
+    ];
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'runs', nonce: 1 }}
+      />,
+    );
+    expect(screen.queryByText('Previous Bot')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '中止运行' })).toHaveLength(2);
+    const row = screen.getByText('Report').closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '中止运行' }));
+    await waitFor(() => expect(ctrl.cancelRun).toHaveBeenCalledWith('second'));
+    expect(ctrl.cancelRun).toHaveBeenCalledTimes(1);
   });
 
   it('clears X-Ray run detail when switching bots so runs never leak across bots', async () => {
@@ -2851,7 +2878,7 @@ describe('BotsPage Console & Panels', () => {
     expect(runRow.contains(workflowBtn)).toBe(false);
 
     fireEvent.click(stopBtn);
-    expect(onStopRun).toHaveBeenCalledWith('run-42');
+    expect(onStopRun).toHaveBeenCalledWith('b-run', 'run-42');
     expect(onOpenChat).not.toHaveBeenCalled();
 
     fireEvent.click(workflowBtn);
@@ -2879,12 +2906,38 @@ describe('BotsPage Console & Panels', () => {
     );
   });
 
+  it('revokes an extra folder for the selected workflow only', async () => {
+    mockApi.hasTransport.mockReturnValue(true);
+    mockApi.bots.listManualScopes.mockResolvedValueOnce([
+      { workflowId: 'primary', path: '/shared' },
+      { workflowId: 'report', path: '/shared' },
+    ]);
+    const ctrl = createMockController();
+    render(
+      <BotsPage
+        active
+        controller={ctrl}
+        routeTarget={{ mode: 'studio', botId: 'bot-1', tab: 'chat', nonce: 1 }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('bot-details-toggle'));
+    const revoke = await screen.findByRole('button', { name: /撤销.*主流程.*shared/ });
+    fireEvent.click(revoke);
+    await waitFor(() => expect(screen.getAllByText('/shared')).toHaveLength(1));
+    expect(mockApi.bots.revokeManualScope).toHaveBeenCalledWith({
+      botId: 'bot-1',
+      workflowId: 'primary',
+      path: '/shared',
+    });
+    expect(ctrl.updateBot).not.toHaveBeenCalled();
+  });
+
   it('updates useBotsHost sidebarBots running flag live on bots.runUpdated', async () => {
     const listeners = new Map<string, (event: unknown) => void>();
     const prevTransport = mockApi.hasTransport.getMockImplementation();
     const prevOn = mockApi.on.getMockImplementation();
     const prevList = mockApi.bots.list.getMockImplementation();
-    const prevRuns = mockApi.bots.listRuns.getMockImplementation();
+    const prevRuns = mockApi.bots.listActiveRuns.getMockImplementation();
     mockApi.hasTransport.mockReturnValue(true);
     mockApi.on.mockImplementation((name: string, fn: (event: unknown) => void) => {
       listeners.set(name, fn);
@@ -2902,11 +2955,19 @@ describe('BotsPage Console & Panels', () => {
         budget: {},
       },
     ]);
-    mockApi.bots.listRuns.mockResolvedValue([]);
+    let snapshot!: (rows: unknown[]) => void;
+    mockApi.bots.listActiveRuns.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          snapshot = resolve;
+        }),
+    );
     try {
       const HostProbe: React.FC = () => {
         const host = useBotsHost(false);
-        return <SidebarBots items={host.sidebarBots} onCreate={vi.fn()} />;
+        return (
+          <SidebarBots items={host.sidebarBots} onStopRun={host.cancelBotRun} onCreate={vi.fn()} />
+        );
       };
       render(<HostProbe />);
       await screen.findByTestId('sidebar-bot-item-b-live');
@@ -2920,6 +2981,16 @@ describe('BotsPage Console & Panels', () => {
         });
       });
       expect(screen.getByTestId('sidebar-bot-running-b-live')).toBeTruthy();
+      await act(async () => snapshot([{ id: 'q', botId: 'b-live', status: 'queued' }]));
+      const choose = screen.getByTestId('sidebar-bot-stop-b-live');
+      expect(choose.getAttribute('aria-label')).toBe('选择要中止的运行');
+      fireEvent.click(choose);
+      expect(mockApi.bots.cancelRun).not.toHaveBeenCalled();
+      act(() =>
+        listeners.get('bots.runUpdated')?.({ id: 'q', botId: 'b-live', status: 'cancelled' }),
+      );
+      fireEvent.click(screen.getByTestId('sidebar-bot-stop-b-live'));
+      expect(mockApi.bots.cancelRun).toHaveBeenCalledWith({ id: 'r-live-1', onlyActive: true });
 
       act(() => {
         listeners.get('bots.runUpdated')?.({
@@ -2936,8 +3007,8 @@ describe('BotsPage Console & Panels', () => {
       else mockApi.on.mockImplementation(() => () => {});
       if (prevList) mockApi.bots.list.mockImplementation(prevList);
       else mockApi.bots.list.mockResolvedValue([]);
-      if (prevRuns) mockApi.bots.listRuns.mockImplementation(prevRuns);
-      else mockApi.bots.listRuns.mockResolvedValue([]);
+      if (prevRuns) mockApi.bots.listActiveRuns.mockImplementation(prevRuns);
+      else mockApi.bots.listActiveRuns.mockResolvedValue([]);
     }
   });
 

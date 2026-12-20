@@ -3,6 +3,8 @@ import { t } from '@nomi-ai/ui';
 import type { Task } from '../services/tasksClient';
 import type { ConvMessage } from '../types/conversation';
 
+import { workspaceKey } from './workspacePath';
+
 export interface CliTaskSuggestion {
   id: string;
   /** Short display label (optional; ghost-text mode uses prompt directly) */
@@ -15,12 +17,10 @@ export interface CliTaskSuggestion {
   keywords?: string;
 }
 
-const normPath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-
 const pathsOverlap = (a: string, b: string): boolean => {
-  const na = normPath(a);
-  const nb = normPath(b);
-  if (!na || !nb) return false;
+  const na = workspaceKey(a);
+  const nb = workspaceKey(b);
+  if (!a.trim() || !b.trim() || na === '/' || nb === '/') return false;
   return na === nb || na.startsWith(`${nb}/`) || nb.startsWith(`${na}/`);
 };
 
@@ -137,16 +137,10 @@ export function buildCliTaskSuggestions(input: {
       if (task.status === 'running' || task.status === 'queued') return false;
       if (mode === 'cli') {
         if (task.executor.kind !== 'cli') return false;
-        if (workspaceRoots.length > 0 && !taskMatchesWorkspace(task, workspaceRoots)) {
-          return false;
-        }
-        return true;
+        return taskMatchesWorkspace(task, workspaceRoots);
       }
       if (task.executor.kind !== 'nomi' && task.executor.kind !== 'cli') return false;
-      if (workspaceRoots.length > 0) {
-        return isSameConv(task) || taskMatchesWorkspace(task, workspaceRoots);
-      }
-      return true;
+      return isSameConv(task) || taskMatchesWorkspace(task, workspaceRoots);
     })
     .sort((a, b) => {
       if (mode === 'nomi' && conversationId) {

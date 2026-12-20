@@ -161,17 +161,20 @@ func TestManualGrantedPathsPersistenceAndCascade(t *testing.T) {
 	if _, err := s.UpsertBot(BotSpec{ID: "bot-scope", Name: "Scope Bot", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\alpha"); err != nil {
+	if _, err := s.CreateRun(BotRun{ID: "r", BotID: "bot-scope", TriggerKind: "manual", LeaseOwner: "owner", Status: RunRunning}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\beta"); err != nil {
+	if err := s.SaveManualScope("r", "owner", "scope", "D:\\projects\\alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveManualScope("r", "owner", "scope", "D:\\projects\\beta"); err != nil {
 		t.Fatal(err)
 	}
 	// Duplicate insert updates timestamp without creating a duplicate row.
-	if err := s.AddManualGrantedPath("bot-scope", "D:\\projects\\alpha"); err != nil {
+	if err := s.SaveManualScope("r", "owner", "scope", "D:\\projects\\alpha"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ListManualGrantedPaths("bot-scope")
+	got, err := s.ListManualScopes("bot-scope")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,11 +184,112 @@ func TestManualGrantedPathsPersistenceAndCascade(t *testing.T) {
 	if err := s.DeleteBot("bot-scope"); err != nil {
 		t.Fatal(err)
 	}
-	after, err := s.ListManualGrantedPaths("bot-scope")
+	after, err := s.ListManualScopes("bot-scope")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(after) != 0 {
 		t.Fatalf("expected manual scopes cascaded on DeleteBot, got %v", after)
+	}
+}
+
+func TestLegacyBotWideScopesAreNotInherited(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "legacy.db")
+	s, err := NewStore(file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.UpsertBot(sampleLinearBot("bot")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE TABLE bot_manual_scopes (bot_id TEXT, path TEXT, granted_at INTEGER);
+		INSERT INTO bot_manual_scopes VALUES ('bot', '/legacy', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewStore(file, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if grants, err := reopened.ListManualScopes("bot"); err != nil || len(grants) != 0 {
+		t.Fatalf("legacy grant should require fresh approval: %+v %v", grants, err)
+	}
+}
+
+func TestManualScopeWorkflowIsolationAndRevocation(t *testing.T) {
+	s, err := NewStore(filepath.Join(t.TempDir(), "scopes.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	bot := sampleLinearBot("bot")
+	bot.Workflows = []Workflow{{ID: "second", Name: "second", Playbook: bot.Playbook}}
+	if _, err := s.UpsertBot(bot); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"primary", "second"} {
+		if _, err := s.CreateRun(BotRun{ID: id, BotID: bot.ID, Status: RunRunning, LeaseOwner: "lease", TriggerKind: "manual", PlaybookSnapshot: &PlaybookSnapshot{WorkflowID: id}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveManualScope(id, "stale", "scope", "/a"); err == nil {
+			t.Fatal("stale grant accepted")
+		}
+		if err := s.SaveManualScope(id, "lease", "scope", "/a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if removed, err := s.RevokeManualScope(bot.ID, "primary", "/a"); err != nil || !removed {
+		t.Fatalf("revoke: %v %v", removed, err)
+	}
+	if got, err := s.ListManualScopes(bot.ID); err != nil || len(got) != 1 || got[0].MatchesWorkflow("") || !got[0].MatchesWorkflow("second") {
+		t.Fatalf("wrong scope after revoke: %+v %v", got, err)
+	}
+	if _, err := s.CancelRun("primary", "stop", 20); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveManualScope("primary", "lease", "scope", "/a"); err == nil {
+		t.Fatal("late approval after cancel")
+	}
+	bot.Workflows = nil
+	if _, err := s.UpsertBot(bot); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ListManualScopes(bot.ID); err != nil || len(got) != 0 {
+		t.Fatalf("removed workflow kept scopes: %+v %v", got, err)
+	}
+}
+
+func TestSidebarRunSelection(t *testing.T) {
+	s, err := NewStore(filepath.Join(t.TempDir(), "runs.db"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.UpsertBot(sampleLinearBot("b")); err != nil {
+		t.Fatal(err)
+	}
+	for i, status := range []string{RunRunning, RunQueued, RunCompleted} {
+		if _, err := s.CreateRun(BotRun{ID: status, BotID: "b", Status: status, StartedAt: int64(i + 1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runs, err := s.ActiveRuns(); err != nil || len(runs) != 2 {
+		t.Fatalf("active: %+v %v", runs, err)
+	}
+	if runs, err := s.listRuns("b", 1, true); err != nil || len(runs) != 3 {
+		t.Fatalf("older active runs omitted: %+v %v", runs, err)
+	}
+	if _, err := s.cancelRun(RunRunning, "stop", 4, true); err != ErrRunSelection {
+		t.Fatalf("ambiguous stop: %v", err)
+	}
+	if _, err := s.CancelRun(RunQueued, "stop", 5); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.cancelRun(RunRunning, "stop", 6, true); err != nil || r.Status != RunCancelled {
+		t.Fatalf("single stop: %+v %v", r, err)
 	}
 }

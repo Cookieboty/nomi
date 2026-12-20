@@ -144,11 +144,28 @@ describe('cliTaskCompletion 工具函数', () => {
       tasks,
       messages: [],
     });
-    expect(gotNoWs.map((x) => x.id)).toEqual([
-      'task:t_nomi_same_conv',
-      'task:t_nomi_other_ws',
-      'task:t_cli_same_ws',
-    ]);
+    expect(gotNoWs.map((x) => x.id)).toEqual(['task:t_nomi_same_conv']);
+  });
+
+  it('无工作区不会展示其他会话的任务，仍保留当前回复的下一步', () => {
+    const tasks = [makeTask({ id: 'foreign', title: '其他项目' })];
+    for (const mode of ['cli', 'nomi'] as const) {
+      const got = buildCliTaskSuggestions({
+        mode,
+        tasks,
+        roots: [],
+        cwd: null,
+        messages: [{ id: 'm', role: 'assistant', text: '下一步：继续验证', at: T0 }],
+      });
+      expect(got.map((s) => s.id)).toEqual(['turn:next']);
+    }
+  });
+
+  it('区分大小写不同的 POSIX 项目和仅前缀相同的目录', () => {
+    const tasks = [makeTask({ id: 'other', title: '其他项目', cwd: '/repo/Alpha' })];
+    for (const cwd of ['/repo/alpha', '/repo/Alpha2']) {
+      expect(buildCliTaskSuggestions({ tasks, cwd, messages: [] })).toEqual([]);
+    }
   });
 
   it('从上一轮助手回复的「下一步 / 没做完」提取续聊建议（CLI 与 Nomi 通用）', () => {

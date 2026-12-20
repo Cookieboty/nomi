@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,25 @@ func writeBridgeTokenFile(t *testing.T, url string) string {
 		t.Fatal(err)
 	}
 	return file
+}
+
+func TestBridgeRespectsRuntimeOverrides(t *testing.T) {
+	t.Setenv("GOGC", "67")
+	t.Setenv("GOMEMLIMIT", "128MiB")
+	oldGC := debug.SetGCPercent(67)
+	defer debug.SetGCPercent(oldGC)
+	oldLimit := debug.SetMemoryLimit(128 << 20)
+	defer debug.SetMemoryLimit(oldLimit)
+	// Use the process entry point but stop before Bridge tries to read stdin.
+	if code := Bridge(filepath.Join(t.TempDir(), "missing.json"), os.Stdin, io.Discard, io.Discard); code != 1 {
+		t.Fatalf("unexpected exit code %d", code)
+	}
+	if got := debug.SetGCPercent(67); got != 67 {
+		t.Errorf("GOGC overridden: %d", got)
+	}
+	if got := debug.SetMemoryLimit(-1); got != 128<<20 {
+		t.Errorf("GOMEMLIMIT overridden: %d", got)
+	}
 }
 
 func TestBridgeForwardsAndExitsOnEOF(t *testing.T) {

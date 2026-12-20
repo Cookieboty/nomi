@@ -89,7 +89,10 @@ func TestManualGrantedPathsMergePreservingProjectRoots(t *testing.T) {
 	extraRoot := t.TempDir()
 	scratchDir := t.TempDir()
 
-	if _, err := s.UpsertBot(bots.BotSpec{ID: "b_merge", Name: "Merge", Enabled: true}); err != nil {
+	if _, err := s.UpsertBot(bots.BotSpec{
+		ID: "b_merge", Name: "Merge", Enabled: true,
+		Workflows: []bots.Workflow{{ID: "secondary", Name: "Secondary"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CreateRun(bots.BotRun{
@@ -118,7 +121,8 @@ func TestManualGrantedPathsMergePreservingProjectRoots(t *testing.T) {
 		}
 		return "", nil
 	}
-	if err := s.AddManualGrantedPath("b_merge", extraRoot); err != nil {
+	scope := broker.Grant(extraRoot, "read", "folder", false)
+	if err := s.SaveManualScope("r_merge_1", "l1", scope.ID, extraRoot); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,12 +134,32 @@ func TestManualGrantedPathsMergePreservingProjectRoots(t *testing.T) {
 		t.Fatalf("expected project root, extra granted path, and scratch dir preserved, got %v", grant.Paths)
 	}
 
-	if _, ok := currentBotLiveGrantWithScratch(s, "r_sched_1", "l2", []string{"p1"}, scratchDir, broker); ok {
-		// Note: currentBotLiveGrantWithScratch only skips extra paths for non-manual trigger kind;
-		// ensure tainted or non-manual runs never pick up bot_manual_scopes.
-		schedGrant, _ := currentBotLiveGrantWithScratch(s, "r_sched_1", "l2", []string{"p1"}, scratchDir, broker)
-		if slices.Contains(schedGrant.Paths, extraRoot) {
-			t.Fatalf("expected scheduled run NOT to inherit manual granted path, got %v", schedGrant.Paths)
-		}
+	if sched, ok := currentBotLiveGrantWithScratch(s, "r_sched_1", "l2", []string{"p1"}, scratchDir, broker); ok && slices.Contains(sched.Paths, extraRoot) {
+		t.Fatal("scheduled run inherited a manual grant")
+	}
+	if _, err := s.CreateRun(bots.BotRun{
+		ID: "r_other", BotID: "b_merge", Status: bots.RunRunning, TriggerKind: "manual", LeaseOwner: "l3",
+		PlaybookSnapshot: &bots.PlaybookSnapshot{WorkflowID: "secondary"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if other, ok := currentBotLiveGrant(s, "r_other", "l3", []string{"p1"}, broker); !ok || slices.Contains(other.Paths, extraRoot) {
+		t.Fatalf("another workflow inherited the grant: %+v", other)
+	}
+	if removed, err := s.RevokeManualScope("b_merge", "primary", extraRoot); !removed || err != nil {
+		t.Fatalf("revoke workflow grant: %v %v", removed, err)
+	}
+	if live, ok := currentBotLiveGrant(s, "r_merge_1", "l1", []string{"p1"}, broker); !ok || slices.Contains(live.Paths, extraRoot) || !slices.Contains(live.Paths, projRoot) {
+		t.Fatalf("unexpected paths after workflow revocation: %+v", live)
+	}
+	if err := s.SaveManualScope("r_merge_1", "l1", scope.ID, extraRoot); err != nil {
+		t.Fatal(err)
+	}
+	if !broker.Revoke(scope.ID) {
+		t.Fatal("revoke failed")
+	}
+	broker.Grant(extraRoot, "read-write", "folder", false)
+	if grant, ok := currentBotLiveGrantWithScratch(s, "r_merge_1", "l1", []string{"p1"}, scratchDir, broker); !ok || slices.Contains(grant.Paths, extraRoot) || !slices.Contains(grant.Paths, projRoot) {
+		t.Fatalf("unexpected grant after broker reauthorization: %+v", grant)
 	}
 }

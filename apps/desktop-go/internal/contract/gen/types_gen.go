@@ -2893,7 +2893,8 @@ func (x BlackboardsUpdateOutput) MarshalJSON() ([]byte, error) {
 }
 
 type BotsCancelRunInput struct {
-	Id string `json:"id"`
+	Id         string `json:"id"`
+	OnlyActive *bool  `json:"onlyActive,omitempty"`
 }
 
 type BotsCancelRunOutputUsage struct {
@@ -5076,6 +5077,20 @@ func (x BotsListOutputItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// BotsListActiveRunsOutputItemStatus 枚举：running | queued
+type BotsListActiveRunsOutputItemStatus = string
+
+const (
+	BotsListActiveRunsOutputItemStatusRunning BotsListActiveRunsOutputItemStatus = "running"
+	BotsListActiveRunsOutputItemStatusQueued  BotsListActiveRunsOutputItemStatus = "queued"
+)
+
+type BotsListActiveRunsOutputItem struct {
+	Id     string                             `json:"id"`
+	BotId  string                             `json:"botId"`
+	Status BotsListActiveRunsOutputItemStatus `json:"status"`
+}
+
 type BotsListDlqInput struct {
 	BotId  *string `json:"botId,omitempty"`
 	Status *string `json:"status,omitempty"`
@@ -5464,6 +5479,15 @@ func (x BotsListLedgerOutputItem) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsListManualScopesInput struct {
+	BotId string `json:"botId"`
+}
+
+type BotsListManualScopesOutputItem struct {
+	WorkflowId string `json:"workflowId"`
+	Path       string `json:"path"`
 }
 
 type BotsListRunsInput struct {
@@ -6284,6 +6308,12 @@ func (x BotsResolveInboxOutput) MarshalJSON() ([]byte, error) {
 		}
 	}
 	return json.Marshal(m)
+}
+
+type BotsRevokeManualScopeInput struct {
+	BotId      string `json:"botId"`
+	WorkflowId string `json:"workflowId"`
+	Path       string `json:"path"`
 }
 
 type BotsSetEnabledInput struct {
@@ -80126,6 +80156,10 @@ type BotsInstantiateTemplateOutputT = []BotsInstantiateTemplateOutputItem
 type BotsListInputT = any
 type BotsListOutputT = []BotsListOutputItem
 
+// BotsListActiveRunsInputT 是 bots.listActiveRuns 的入参
+type BotsListActiveRunsInputT = any
+type BotsListActiveRunsOutputT = []BotsListActiveRunsOutputItem
+
 // BotsListDlqInputT 是 bots.listDlq 的入参
 type BotsListDlqInputT = BotsListDlqInput
 type BotsListDlqOutputT = []BotsListDlqOutputItem
@@ -80137,6 +80171,10 @@ type BotsListInboxOutputT = []BotsListInboxOutputItem
 // BotsListLedgerInputT 是 bots.listLedger 的入参
 type BotsListLedgerInputT = BotsListLedgerInput
 type BotsListLedgerOutputT = []BotsListLedgerOutputItem
+
+// BotsListManualScopesInputT 是 bots.listManualScopes 的入参
+type BotsListManualScopesInputT = BotsListManualScopesInput
+type BotsListManualScopesOutputT = []BotsListManualScopesOutputItem
 
 // BotsListRunsInputT 是 bots.listRuns 的入参
 type BotsListRunsInputT = BotsListRunsInput
@@ -80157,6 +80195,10 @@ type BotsReplayFromStepOutputT = BotsReplayFromStepOutput
 // BotsResolveInboxInputT 是 bots.resolveInbox 的入参
 type BotsResolveInboxInputT = BotsResolveInboxInput
 type BotsResolveInboxOutputT = BotsResolveInboxOutput
+
+// BotsRevokeManualScopeInputT 是 bots.revokeManualScope 的入参
+type BotsRevokeManualScopeInputT = BotsRevokeManualScopeInput
+type BotsRevokeManualScopeOutputT = bool
 
 // BotsSetEnabledInputT 是 bots.setEnabled 的入参
 type BotsSetEnabledInputT = BotsSetEnabledInput

@@ -151,6 +151,12 @@ export const BotRunsPanel: React.FC<BotRunsPanelProps> = ({
                 <tr key={r.id}>
                   <td>
                     <code>{r.id.slice(0, 8)}</code>
+                    <div className={styles.muted}>
+                      {r.workflowName ||
+                        (r.workflowId && r.workflowId !== 'primary'
+                          ? r.workflowId
+                          : t('ui.bots.route-primary'))}
+                    </div>
                   </td>
                   <td>
                     <Badge tone={runStatusTone(r.status)}>{formatRunStatus(r.status)}</Badge>
