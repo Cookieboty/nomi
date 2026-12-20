@@ -5,6 +5,12 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.6.6
+
+## 2.6.6 — 2026-12-20
+
 ### Fixes
 
 - **bots:** 同一 Bot 有多个运行或排队任务时可选择要中止的任务。中止后，迟到的步骤更新不会恢复运行。手动文件夹授权按工作流隔离，支持在设置中单独撤销。旧开发版中未区分工作流的额外授权需重新确认。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
