@@ -2964,6 +2964,8 @@ type BotsCancelRunOutput struct {
 	TaintedFromExternal bool                       `json:"taintedFromExternal"`
 	Usage               BotsCancelRunOutputUsage   `json:"usage"`
 	StartedAt           float64                    `json:"startedAt"`
+	ActiveStartedAt     *float64                   `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                     `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
 	Error               *string                    `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage `json:"-"`
@@ -2982,7 +2984,7 @@ func (x *BotsCancelRunOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -3071,6 +3073,14 @@ type BotsCreateInputWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsCreateInputWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsCreateInputWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3086,6 +3096,10 @@ type BotsCreateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsCreateInputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
+	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Computer            *BotsCreateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3160,6 +3174,14 @@ type BotsCreateInputPlaybook struct {
 	Viewport      *BotsCreateInputPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsCreateInputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsCreateInputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3175,6 +3197,10 @@ type BotsCreateInputCapabilitiesSafeOutputsItem struct {
 type BotsCreateInputCapabilities struct {
 	ProjectId           *string                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
+	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Computer            *BotsCreateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3299,6 +3325,14 @@ type BotsCreateOutputWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsCreateOutputWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsCreateOutputWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3314,6 +3348,10 @@ type BotsCreateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsCreateOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
+	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Computer            *BotsCreateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3388,6 +3426,14 @@ type BotsCreateOutputPlaybook struct {
 	Viewport      *BotsCreateOutputPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsCreateOutputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsCreateOutputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3403,6 +3449,10 @@ type BotsCreateOutputCapabilitiesSafeOutputsItem struct {
 type BotsCreateOutputCapabilities struct {
 	ProjectId           *string                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
+	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Computer            *BotsCreateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsCreateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3594,6 +3644,14 @@ type BotsGenerateFromPromptOutputBotWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3609,6 +3667,10 @@ type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesSafeOutputsItem str
 type BotsGenerateFromPromptOutputBotWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                   `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                                     `json:"projectOps,omitempty"`
+	Delegation          *bool                                                                     `json:"delegation,omitempty"`
+	Computer            *BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGenerateFromPromptOutputBotWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3683,6 +3745,14 @@ type BotsGenerateFromPromptOutputBotPlaybook struct {
 	Viewport      *BotsGenerateFromPromptOutputBotPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsGenerateFromPromptOutputBotCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsGenerateFromPromptOutputBotCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -3698,6 +3768,10 @@ type BotsGenerateFromPromptOutputBotCapabilitiesSafeOutputsItem struct {
 type BotsGenerateFromPromptOutputBotCapabilities struct {
 	ProjectId           *string                                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
+	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Computer            *BotsGenerateFromPromptOutputBotCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGenerateFromPromptOutputBotCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -3985,6 +4059,14 @@ type BotsGetOutputWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsGetOutputWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsGetOutputWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4000,6 +4082,10 @@ type BotsGetOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsGetOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                 `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                 `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                   `json:"projectOps,omitempty"`
+	Delegation          *bool                                                   `json:"delegation,omitempty"`
+	Computer            *BotsGetOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGetOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4074,6 +4160,14 @@ type BotsGetOutputPlaybook struct {
 	Viewport      *BotsGetOutputPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsGetOutputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsGetOutputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4089,6 +4183,10 @@ type BotsGetOutputCapabilitiesSafeOutputsItem struct {
 type BotsGetOutputCapabilities struct {
 	ProjectId           *string                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                    `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                      `json:"projectOps,omitempty"`
+	Delegation          *bool                                      `json:"delegation,omitempty"`
+	Computer            *BotsGetOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsGetOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4243,6 +4341,8 @@ type BotsGetRunDetailOutputRun struct {
 	TaintedFromExternal bool                           `json:"taintedFromExternal"`
 	Usage               BotsGetRunDetailOutputRunUsage `json:"usage"`
 	StartedAt           float64                        `json:"startedAt"`
+	ActiveStartedAt     *float64                       `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                         `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                       `json:"finishedAt,omitempty"`
 	Error               *string                        `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage     `json:"-"`
@@ -4261,7 +4361,7 @@ func (x *BotsGetRunDetailOutputRun) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -4301,6 +4401,7 @@ type BotsGetRunDetailOutputCheckpointsItem struct {
 	Status        string                     `json:"status"`
 	Input         any                        `json:"input,omitempty"`
 	Output        any                        `json:"output,omitempty"`
+	Trace         []map[string]any           `json:"trace,omitempty"`
 	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
 	StartedAt     float64                    `json:"startedAt"`
 	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
@@ -4323,7 +4424,7 @@ func (x *BotsGetRunDetailOutputCheckpointsItem) UnmarshalJSON(data []byte) error
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+			case "runId", "nodeId", "attempt", "status", "input", "output", "trace", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
 				delete(raw, k)
 			}
 		}
@@ -4356,9 +4457,67 @@ func (x BotsGetRunDetailOutputCheckpointsItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type BotsGetRunDetailOutputLive struct {
+	NodeId    *string                    `json:"nodeId,omitempty"`
+	Seq       int64                      `json:"seq"`
+	Text      *string                    `json:"text,omitempty"`
+	Thinking  *bool                      `json:"thinking,omitempty"`
+	Trace     []map[string]any           `json:"trace,omitempty"`
+	StartedAt *float64                   `json:"startedAt,omitempty"`
+	UpdatedAt *float64                   `json:"updatedAt,omitempty"`
+	Extra     map[string]json.RawMessage `json:"-"`
+}
+
+func (x *BotsGetRunDetailOutputLive) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain BotsGetRunDetailOutputLive
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "nodeId", "seq", "text", "thinking", "trace", "startedAt", "updatedAt":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = BotsGetRunDetailOutputLive(p)
+	return nil
+}
+
+func (x BotsGetRunDetailOutputLive) MarshalJSON() ([]byte, error) {
+	type plain BotsGetRunDetailOutputLive
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type BotsGetRunDetailOutput struct {
 	Run         BotsGetRunDetailOutputRun               `json:"run"`
 	Checkpoints []BotsGetRunDetailOutputCheckpointsItem `json:"checkpoints"`
+	Live        *BotsGetRunDetailOutputLive             `json:"live,omitempty"`
 	Extra       map[string]json.RawMessage              `json:"-"`
 }
 
@@ -4375,7 +4534,7 @@ func (x *BotsGetRunDetailOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "run", "checkpoints":
+			case "run", "checkpoints", "live":
 				delete(raw, k)
 			}
 		}
@@ -4455,6 +4614,14 @@ type BotsInstantiateTemplateOutputItemWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4470,6 +4637,10 @@ type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesSafeOutputsItem s
 type BotsInstantiateTemplateOutputItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                     `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                    `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                     `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                                       `json:"projectOps,omitempty"`
+	Delegation          *bool                                                                       `json:"delegation,omitempty"`
+	Computer            *BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                    `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                    `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsInstantiateTemplateOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4544,6 +4715,14 @@ type BotsInstantiateTemplateOutputItemPlaybook struct {
 	Viewport      *BotsInstantiateTemplateOutputItemPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsInstantiateTemplateOutputItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsInstantiateTemplateOutputItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4559,6 +4738,10 @@ type BotsInstantiateTemplateOutputItemCapabilitiesSafeOutputsItem struct {
 type BotsInstantiateTemplateOutputItemCapabilities struct {
 	ProjectId           *string                                                        `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                       `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                        `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                          `json:"projectOps,omitempty"`
+	Delegation          *bool                                                          `json:"delegation,omitempty"`
+	Computer            *BotsInstantiateTemplateOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                       `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                       `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsInstantiateTemplateOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4683,6 +4866,14 @@ type BotsListOutputItemWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsListOutputItemWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsListOutputItemWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4698,6 +4889,10 @@ type BotsListOutputItemWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsListOutputItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                      `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                        `json:"projectOps,omitempty"`
+	Delegation          *bool                                                        `json:"delegation,omitempty"`
+	Computer            *BotsListOutputItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListOutputItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4772,6 +4967,14 @@ type BotsListOutputItemPlaybook struct {
 	Viewport      *BotsListOutputItemPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsListOutputItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsListOutputItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -4787,6 +4990,10 @@ type BotsListOutputItemCapabilitiesSafeOutputsItem struct {
 type BotsListOutputItemCapabilities struct {
 	ProjectId           *string                                         `json:"projectId,omitempty"`
 	AllowedPaths        []string                                        `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                         `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                           `json:"projectOps,omitempty"`
+	Delegation          *bool                                           `json:"delegation,omitempty"`
+	Computer            *BotsListOutputItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                        `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                        `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListOutputItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -4881,6 +5088,7 @@ type BotsListDlqOutputItemCheckpointsItem struct {
 	Status        string                     `json:"status"`
 	Input         any                        `json:"input,omitempty"`
 	Output        any                        `json:"output,omitempty"`
+	Trace         []map[string]any           `json:"trace,omitempty"`
 	SelectedPorts []string                   `json:"selectedPorts,omitempty"`
 	StartedAt     float64                    `json:"startedAt"`
 	FinishedAt    *float64                   `json:"finishedAt,omitempty"`
@@ -4903,7 +5111,7 @@ func (x *BotsListDlqOutputItemCheckpointsItem) UnmarshalJSON(data []byte) error 
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "runId", "nodeId", "attempt", "status", "input", "output", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
+			case "runId", "nodeId", "attempt", "status", "input", "output", "trace", "selectedPorts", "startedAt", "finishedAt", "durationMs", "tokensUsed", "error":
 				delete(raw, k)
 			}
 		}
@@ -5331,6 +5539,8 @@ type BotsListRunsOutputItem struct {
 	TaintedFromExternal bool                        `json:"taintedFromExternal"`
 	Usage               BotsListRunsOutputItemUsage `json:"usage"`
 	StartedAt           float64                     `json:"startedAt"`
+	ActiveStartedAt     *float64                    `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                      `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
 	Error               *string                     `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage  `json:"-"`
@@ -5349,7 +5559,7 @@ func (x *BotsListRunsOutputItem) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5424,6 +5634,14 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -5439,6 +5657,10 @@ type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesSafeOutputsItem
 type BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                                       `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                                         `json:"projectOps,omitempty"`
+	Delegation          *bool                                                                         `json:"delegation,omitempty"`
+	Computer            *BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListTemplatesOutputItemBotsItemWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -5513,6 +5735,14 @@ type BotsListTemplatesOutputItemBotsItemPlaybook struct {
 	Viewport      *BotsListTemplatesOutputItemBotsItemPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsListTemplatesOutputItemBotsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsListTemplatesOutputItemBotsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -5528,6 +5758,10 @@ type BotsListTemplatesOutputItemBotsItemCapabilitiesSafeOutputsItem struct {
 type BotsListTemplatesOutputItemBotsItemCapabilities struct {
 	ProjectId           *string                                                          `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                         `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                          `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                            `json:"projectOps,omitempty"`
+	Delegation          *bool                                                            `json:"delegation,omitempty"`
+	Computer            *BotsListTemplatesOutputItemBotsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                         `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                         `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsListTemplatesOutputItemBotsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -5741,6 +5975,8 @@ type BotsReplayDlqOutput struct {
 	TaintedFromExternal bool                       `json:"taintedFromExternal"`
 	Usage               BotsReplayDlqOutputUsage   `json:"usage"`
 	StartedAt           float64                    `json:"startedAt"`
+	ActiveStartedAt     *float64                   `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                     `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                   `json:"finishedAt,omitempty"`
 	Error               *string                    `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage `json:"-"`
@@ -5759,7 +5995,7 @@ func (x *BotsReplayDlqOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5865,6 +6101,8 @@ type BotsReplayFromStepOutput struct {
 	TaintedFromExternal bool                          `json:"taintedFromExternal"`
 	Usage               BotsReplayFromStepOutputUsage `json:"usage"`
 	StartedAt           float64                       `json:"startedAt"`
+	ActiveStartedAt     *float64                      `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                        `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                      `json:"finishedAt,omitempty"`
 	Error               *string                       `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage    `json:"-"`
@@ -5883,7 +6121,7 @@ func (x *BotsReplayFromStepOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -5995,6 +6233,8 @@ type BotsResolveInboxOutput struct {
 	TaintedFromExternal bool                        `json:"taintedFromExternal"`
 	Usage               BotsResolveInboxOutputUsage `json:"usage"`
 	StartedAt           float64                     `json:"startedAt"`
+	ActiveStartedAt     *float64                    `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                      `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                    `json:"finishedAt,omitempty"`
 	Error               *string                     `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage  `json:"-"`
@@ -6013,7 +6253,7 @@ func (x *BotsResolveInboxOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -6125,6 +6365,8 @@ type BotsTriggerManualOutput struct {
 	TaintedFromExternal bool                         `json:"taintedFromExternal"`
 	Usage               BotsTriggerManualOutputUsage `json:"usage"`
 	StartedAt           float64                      `json:"startedAt"`
+	ActiveStartedAt     *float64                     `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    *int64                       `json:"activeDurationMs,omitempty"`
 	FinishedAt          *float64                     `json:"finishedAt,omitempty"`
 	Error               *string                      `json:"error,omitempty"`
 	Extra               map[string]json.RawMessage   `json:"-"`
@@ -6143,7 +6385,7 @@ func (x *BotsTriggerManualOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "finishedAt", "error":
+			case "workflowId", "workflowName", "id", "botId", "status", "triggerKind", "triggerPayload", "causationId", "correlationId", "hopCount", "taintedFromExternal", "usage", "startedAt", "activeStartedAt", "activeDurationMs", "finishedAt", "error":
 				delete(raw, k)
 			}
 		}
@@ -6218,6 +6460,14 @@ type BotsUpdateInputWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsUpdateInputWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsUpdateInputWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -6233,6 +6483,10 @@ type BotsUpdateInputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsUpdateInputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                   `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                  `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                   `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                     `json:"projectOps,omitempty"`
+	Delegation          *bool                                                     `json:"delegation,omitempty"`
+	Computer            *BotsUpdateInputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                  `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                  `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateInputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6307,6 +6561,14 @@ type BotsUpdateInputPlaybook struct {
 	Viewport      *BotsUpdateInputPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsUpdateInputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsUpdateInputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -6322,6 +6584,10 @@ type BotsUpdateInputCapabilitiesSafeOutputsItem struct {
 type BotsUpdateInputCapabilities struct {
 	ProjectId           *string                                      `json:"projectId,omitempty"`
 	AllowedPaths        []string                                     `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                      `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                        `json:"projectOps,omitempty"`
+	Delegation          *bool                                        `json:"delegation,omitempty"`
+	Computer            *BotsUpdateInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                     `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                     `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6446,6 +6712,14 @@ type BotsUpdateOutputWorkflowsItemTriggersItem struct {
 	Config  map[string]any `json:"config,omitempty"`
 }
 
+type BotsUpdateOutputWorkflowsItemCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsUpdateOutputWorkflowsItemCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -6461,6 +6735,10 @@ type BotsUpdateOutputWorkflowsItemCapabilitiesSafeOutputsItem struct {
 type BotsUpdateOutputWorkflowsItemCapabilities struct {
 	ProjectId           *string                                                    `json:"projectId,omitempty"`
 	AllowedPaths        []string                                                   `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                                    `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                                      `json:"projectOps,omitempty"`
+	Delegation          *bool                                                      `json:"delegation,omitempty"`
+	Computer            *BotsUpdateOutputWorkflowsItemCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                                   `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                                   `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateOutputWorkflowsItemCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6535,6 +6813,14 @@ type BotsUpdateOutputPlaybook struct {
 	Viewport      *BotsUpdateOutputPlaybookViewport   `json:"viewport,omitempty"`
 }
 
+type BotsUpdateOutputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsUpdateOutputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -6550,6 +6836,10 @@ type BotsUpdateOutputCapabilitiesSafeOutputsItem struct {
 type BotsUpdateOutputCapabilities struct {
 	ProjectId           *string                                       `json:"projectId,omitempty"`
 	AllowedPaths        []string                                      `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                       `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                         `json:"projectOps,omitempty"`
+	Delegation          *bool                                         `json:"delegation,omitempty"`
+	Computer            *BotsUpdateOutputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                      `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                      `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsUpdateOutputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6797,6 +7087,14 @@ type BotsValidateDagInputBudget struct {
 	StepTimeoutMs     *int64   `json:"stepTimeoutMs,omitempty"`
 }
 
+type BotsValidateDagInputCapabilitiesComputer struct {
+	AllowAx           *bool    `json:"allowAx,omitempty"`
+	AllowPointer      *bool    `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  *bool    `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep *int64   `json:"maxActionsPerStep,omitempty"`
+}
+
 type BotsValidateDagInputCapabilitiesConnectionsItem struct {
 	ConnectionId string   `json:"connectionId"`
 	Capabilities []string `json:"capabilities"`
@@ -6812,6 +7110,10 @@ type BotsValidateDagInputCapabilitiesSafeOutputsItem struct {
 type BotsValidateDagInputCapabilities struct {
 	ProjectId           *string                                           `json:"projectId,omitempty"`
 	AllowedPaths        []string                                          `json:"allowedPaths,omitempty"`
+	ScheduledPage       *string                                           `json:"scheduledPage,omitempty"`
+	ProjectOps          *bool                                             `json:"projectOps,omitempty"`
+	Delegation          *bool                                             `json:"delegation,omitempty"`
+	Computer            *BotsValidateDagInputCapabilitiesComputer         `json:"computer,omitempty"`
 	AllowedTools        []string                                          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string                                          `json:"allowedCustomAgents,omitempty"`
 	Connections         []BotsValidateDagInputCapabilitiesConnectionsItem `json:"connections,omitempty"`
@@ -6942,6 +7244,12 @@ type BrowserWindowNavigateInput struct {
 
 type BrowserWindowReloadInput struct {
 	Id string `json:"id"`
+}
+
+type BrowserWindowResumeInput struct {
+	Id      string `json:"id"`
+	Request string `json:"request"`
+	Proceed bool   `json:"proceed"`
 }
 
 type BrowserWindowSetRegionInputRegion struct {
@@ -9244,6 +9552,61 @@ func (x ComputerStateOutputSandboxesItem) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+type ComputerStateOutputIsolation struct {
+	Kind            string                     `json:"kind"`
+	Supported       bool                       `json:"supported"`
+	Headless        bool                       `json:"headless"`
+	SupportsPointer bool                       `json:"supportsPointer"`
+	Reason          *string                    `json:"reason,omitempty"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ComputerStateOutputIsolation) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ComputerStateOutputIsolation
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "kind", "supported", "headless", "supportsPointer", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ComputerStateOutputIsolation(p)
+	return nil
+}
+
+func (x ComputerStateOutputIsolation) MarshalJSON() ([]byte, error) {
+	type plain ComputerStateOutputIsolation
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type ComputerStateOutput struct {
 	Platform            string                                `json:"platform"`
 	Installed           bool                                  `json:"installed"`
@@ -9269,6 +9632,7 @@ type ComputerStateOutput struct {
 	Sandbox             string                                `json:"sandbox"`
 	Sandboxes           []ComputerStateOutputSandboxesItem    `json:"sandboxes"`
 	SandboxSupported    bool                                  `json:"sandboxSupported"`
+	Isolation           *ComputerStateOutputIsolation         `json:"isolation,omitempty"`
 	StopShortcut        string                                `json:"stopShortcut"`
 	StopShortcutActive  string                                `json:"stopShortcutActive"`
 	StopShortcutError   string                                `json:"stopShortcutError"`
@@ -9289,7 +9653,7 @@ func (x *ComputerStateOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
+			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "isolation", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
 				delete(raw, k)
 			}
 		}
@@ -9437,6 +9801,61 @@ func (x ComputerUpdateSettingsOutputSandboxesItem) MarshalJSON() ([]byte, error)
 	return json.Marshal(m)
 }
 
+type ComputerUpdateSettingsOutputIsolation struct {
+	Kind            string                     `json:"kind"`
+	Supported       bool                       `json:"supported"`
+	Headless        bool                       `json:"headless"`
+	SupportsPointer bool                       `json:"supportsPointer"`
+	Reason          *string                    `json:"reason,omitempty"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+func (x *ComputerUpdateSettingsOutputIsolation) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain ComputerUpdateSettingsOutputIsolation
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "kind", "supported", "headless", "supportsPointer", "reason":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = ComputerUpdateSettingsOutputIsolation(p)
+	return nil
+}
+
+func (x ComputerUpdateSettingsOutputIsolation) MarshalJSON() ([]byte, error) {
+	type plain ComputerUpdateSettingsOutputIsolation
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type ComputerUpdateSettingsOutput struct {
 	Platform            string                                         `json:"platform"`
 	Installed           bool                                           `json:"installed"`
@@ -9462,6 +9881,7 @@ type ComputerUpdateSettingsOutput struct {
 	Sandbox             string                                         `json:"sandbox"`
 	Sandboxes           []ComputerUpdateSettingsOutputSandboxesItem    `json:"sandboxes"`
 	SandboxSupported    bool                                           `json:"sandboxSupported"`
+	Isolation           *ComputerUpdateSettingsOutputIsolation         `json:"isolation,omitempty"`
 	StopShortcut        string                                         `json:"stopShortcut"`
 	StopShortcutActive  string                                         `json:"stopShortcutActive"`
 	StopShortcutError   string                                         `json:"stopShortcutError"`
@@ -9482,7 +9902,7 @@ func (x *ComputerUpdateSettingsOutput) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err == nil {
 		for k := range raw {
 			switch k {
-			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
+			case "platform", "installed", "path", "version", "latest", "updateAvailable", "newerMajor", "supportedMajor", "unsupported", "npmAvailable", "installing", "permissions", "permissionApp", "wayland", "cliEnabled", "autoApprove", "active", "visionModel", "visionModels", "blockedApps", "redact", "sandbox", "sandboxes", "sandboxSupported", "isolation", "stopShortcut", "stopShortcutActive", "stopShortcutError", "defaultStopShortcut":
 				delete(raw, k)
 			}
 		}
@@ -72619,6 +73039,75 @@ type EventBotsLoopPrevented struct {
 	Detail map[string]any `json:"detail,omitempty"`
 }
 
+// EventBotsRunStreamKind 枚举：reset | delta | thinking | trace
+type EventBotsRunStreamKind = string
+
+const (
+	EventBotsRunStreamKindReset    EventBotsRunStreamKind = "reset"
+	EventBotsRunStreamKindDelta    EventBotsRunStreamKind = "delta"
+	EventBotsRunStreamKindThinking EventBotsRunStreamKind = "thinking"
+	EventBotsRunStreamKindTrace    EventBotsRunStreamKind = "trace"
+)
+
+type EventBotsRunStream struct {
+	RunId  string                     `json:"runId"`
+	BotId  string                     `json:"botId"`
+	NodeId *string                    `json:"nodeId,omitempty"`
+	Seq    *int64                     `json:"seq,omitempty"`
+	Kind   EventBotsRunStreamKind     `json:"kind"`
+	Text   *string                    `json:"text,omitempty"`
+	Active *bool                      `json:"active,omitempty"`
+	Event  map[string]any             `json:"event,omitempty"`
+	Trace  []map[string]any           `json:"trace,omitempty"`
+	Extra  map[string]json.RawMessage `json:"-"`
+}
+
+func (x *EventBotsRunStream) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type plain EventBotsRunStream
+	var p plain
+	if err := json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err == nil {
+		for k := range raw {
+			switch k {
+			case "runId", "botId", "nodeId", "seq", "kind", "text", "active", "event", "trace":
+				delete(raw, k)
+			}
+		}
+		if len(raw) > 0 {
+			p.Extra = raw
+		}
+	}
+	*x = EventBotsRunStream(p)
+	return nil
+}
+
+func (x EventBotsRunStream) MarshalJSON() ([]byte, error) {
+	type plain EventBotsRunStream
+	b, err := json.Marshal(plain(x))
+	if err != nil || len(x.Extra) == 0 {
+		return b, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = make(map[string]json.RawMessage, len(x.Extra))
+	}
+	for k, v := range x.Extra {
+		if _, exists := m[k]; !exists {
+			m[k] = v
+		}
+	}
+	return json.Marshal(m)
+}
+
 type EventBotsRunUpdated struct {
 	Id          string   `json:"id"`
 	BotId       string   `json:"botId"`
@@ -72627,6 +73116,53 @@ type EventBotsRunUpdated struct {
 	StartedAt   *float64 `json:"startedAt,omitempty"`
 	FinishedAt  *float64 `json:"finishedAt,omitempty"`
 	Error       *string  `json:"error,omitempty"`
+}
+
+// EventBrowserWindowAssistAction 枚举：open | focus | close | handoff | clear | state
+type EventBrowserWindowAssistAction = string
+
+const (
+	EventBrowserWindowAssistActionOpen    EventBrowserWindowAssistAction = "open"
+	EventBrowserWindowAssistActionFocus   EventBrowserWindowAssistAction = "focus"
+	EventBrowserWindowAssistActionClose   EventBrowserWindowAssistAction = "close"
+	EventBrowserWindowAssistActionHandoff EventBrowserWindowAssistAction = "handoff"
+	EventBrowserWindowAssistActionClear   EventBrowserWindowAssistAction = "clear"
+	EventBrowserWindowAssistActionState   EventBrowserWindowAssistAction = "state"
+)
+
+// EventBrowserWindowAssistTransfer 枚举：upload | download
+type EventBrowserWindowAssistTransfer = string
+
+const (
+	EventBrowserWindowAssistTransferUpload   EventBrowserWindowAssistTransfer = "upload"
+	EventBrowserWindowAssistTransferDownload EventBrowserWindowAssistTransfer = "download"
+)
+
+// EventBrowserWindowAssistPhase 枚举：opening | reading | acting | verifying | handoff | done | failed
+type EventBrowserWindowAssistPhase = string
+
+const (
+	EventBrowserWindowAssistPhaseOpening   EventBrowserWindowAssistPhase = "opening"
+	EventBrowserWindowAssistPhaseReading   EventBrowserWindowAssistPhase = "reading"
+	EventBrowserWindowAssistPhaseActing    EventBrowserWindowAssistPhase = "acting"
+	EventBrowserWindowAssistPhaseVerifying EventBrowserWindowAssistPhase = "verifying"
+	EventBrowserWindowAssistPhaseHandoff   EventBrowserWindowAssistPhase = "handoff"
+	EventBrowserWindowAssistPhaseDone      EventBrowserWindowAssistPhase = "done"
+	EventBrowserWindowAssistPhaseFailed    EventBrowserWindowAssistPhase = "failed"
+)
+
+type EventBrowserWindowAssist struct {
+	Id         string                            `json:"id"`
+	Action     EventBrowserWindowAssistAction    `json:"action"`
+	Transfer   *EventBrowserWindowAssistTransfer `json:"transfer,omitempty"`
+	Phase      *EventBrowserWindowAssistPhase    `json:"phase,omitempty"`
+	Background *bool                             `json:"background,omitempty"`
+	Ref        *string                           `json:"ref,omitempty"`
+	Url        *string                           `json:"url,omitempty"`
+	Actor      *string                           `json:"actor,omitempty"`
+	Request    *string                           `json:"request,omitempty"`
+	RunId      *string                           `json:"runId,omitempty"`
+	Site       *string                           `json:"site,omitempty"`
 }
 
 type EventBrowserWindowClosed struct {
@@ -79658,6 +80194,10 @@ type BrowserWindowNavigateOutputT = bool
 type BrowserWindowReloadInputT = BrowserWindowReloadInput
 type BrowserWindowReloadOutputT = bool
 
+// BrowserWindowResumeInputT 是 browserWindow.resume 的入参
+type BrowserWindowResumeInputT = BrowserWindowResumeInput
+type BrowserWindowResumeOutputT = bool
+
 // BrowserWindowSetRegionInputT 是 browserWindow.setRegion 的入参
 type BrowserWindowSetRegionInputT = BrowserWindowSetRegionInput
 type BrowserWindowSetRegionOutputT = bool
@@ -82150,7 +82690,9 @@ type EventBotsChangedT = EventBotsChanged
 type EventBotsDlqChangedT = EventBotsDlqChanged
 type EventBotsInboxChangedT = EventBotsInboxChanged
 type EventBotsLoopPreventedT = EventBotsLoopPrevented
+type EventBotsRunStreamT = EventBotsRunStream
 type EventBotsRunUpdatedT = EventBotsRunUpdated
+type EventBrowserWindowAssistT = EventBrowserWindowAssist
 type EventBrowserWindowClosedT = EventBrowserWindowClosed
 type EventBrowserWindowLoadedT = EventBrowserWindowLoaded
 type EventCharacterAssetsChangedT = EventCharacterAssetsChanged

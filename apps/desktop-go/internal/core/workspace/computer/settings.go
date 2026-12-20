@@ -132,10 +132,13 @@ func (s *Service) UpdateSettings(p SettingsPatch) (Settings, error) {
 	err := s.saveLocked()
 	s.setMu.Unlock()
 	if sandboxChanged {
-		// 换了操作的桌面：旧的 ref 都不能用了
+		// 换了操作的桌面：旧的 ref、观测与缓存的应用列表都不能用了
 		s.mu.Lock()
 		s.refs, s.snaps, s.snapApp = map[string]RefInfo{}, nil, map[string]string{}
+		s.apps = appsCache{}
+		s.obs, s.obsOrder = map[string]PixelObservation{}, nil
 		s.mu.Unlock()
+		s.invalidateSandboxCache()
 	}
 	s.setMu.Lock()
 	ls := append([]func(Settings){}, s.setListeners...)

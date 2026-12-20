@@ -13,7 +13,7 @@ import (
 
 func titleTestOrch(t *testing.T) *Orchestrator {
 	t.Helper()
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	work := filepath.Join(tmp, "work")
 	_ = os.MkdirAll(work, 0o755)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)

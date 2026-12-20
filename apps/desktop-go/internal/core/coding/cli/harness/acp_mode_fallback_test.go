@@ -17,9 +17,18 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
+func evalTempDir(t *testing.T) string {
+	t.Helper()
+	raw := t.TempDir()
+	if real, err := filepath.EvalSymlinks(raw); err == nil && real != "" {
+		return real
+	}
+	return raw
+}
+
 func grokAcpTestOrch(t *testing.T) (*Orchestrator, string) {
 	t.Helper()
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	work := filepath.Join(tmp, "work")
 	_ = os.MkdirAll(work, 0o755)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)
@@ -394,6 +403,42 @@ func TestAcpPlanModeNeverDegradesAndNon32602Fails(t *testing.T) {
 			t.Fatal("expected invalid mode text to match")
 		}
 	})
+}
+
+func TestAcpAutoNeverFallsBackToDefault(t *testing.T) {
+	o := &Orchestrator{d: Deps{Logger: nopLogger{}}}
+	modes := util.NewObj(
+		"currentModeId", "plan",
+		"availableModes", []any{
+			util.NewObj("id", "plan"),
+			util.NewObj("id", "default"),
+		},
+	)
+	d, pipe := newTestAcpDriver(t, modes, func(id any, modeID string, p *fakeAcpPipe) {
+		if modeID == "yolo" {
+			p.send(util.NewObj(
+				"jsonrpc", "2.0", "id", id,
+				"error", util.NewObj("code", float64(-32602), "message", "unknown mode id: yolo"),
+			))
+			return
+		}
+		p.send(util.NewObj("jsonrpc", "2.0", "id", id, "result", util.NewObj()))
+	})
+	live := &acpLiveSession{
+		backend:            "kimi",
+		driver:             d,
+		unsupportedModeIDs: map[string]bool{},
+	}
+	_, gotErr := o.applyAcpSessionMode(live, "auto", "plan", nil).Wait()
+	pipe.mu.Lock()
+	sent := append([]string(nil), pipe.setModes...)
+	pipe.mu.Unlock()
+	if gotErr == nil {
+		t.Fatal("auto mode must return an error when its native mode is unavailable")
+	}
+	if !reflect.DeepEqual(sent, []string{"yolo"}) {
+		t.Fatalf("auto mode must not fall back to default, set_mode sent=%v", sent)
+	}
 }
 
 func TestAcpAvailableModesFallbackAndGeminiUntrusted(t *testing.T) {

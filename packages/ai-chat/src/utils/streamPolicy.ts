@@ -24,6 +24,25 @@ export function lengthFactor(bodyLen: number): number {
   return 2.5;
 }
 
+/**
+ * Windows WebView2 的流式消息更新频率。它只限制消息状态提交，
+ * 不改变网络流速，也不依赖是否开启背景层。
+ *
+ * 普通回复很短时保持较高响应性。长翻译或长列表持续增长时，降低整条消息树的
+ * 提交频率，避免每个动画帧都触发消息列表和布局更新。
+ */
+export function streamUiUpdateIntervalMs(
+  bodyLen: number,
+  platform: string = typeof document !== 'undefined'
+    ? (document.documentElement.dataset.platform ?? '')
+    : '',
+): number {
+  if (platform !== 'win32') return 0;
+  if (bodyLen < 2000) return 50;
+  if (bodyLen < 8000) return 80;
+  if (bodyLen < 20000) return 120;
+  return 160;
+}
 export const MAX_STREAM_INTERVAL_MS = 320;
 
 /** 流式期间两次 Markdown 渲染之间的最小间隔 */

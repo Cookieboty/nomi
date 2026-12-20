@@ -24,6 +24,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aifacade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/codesandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
@@ -33,41 +34,11 @@ import (
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
-// AgentBrowser = AgentBrowserApi
-type AgentBrowser interface {
-	Open(ctx context.Context, url string) (*u.Obj, error)
-	Read() (PageSnapshot, error)
-	Click(selector string) (*u.Obj, error)
-	Type(selector, text string, submit bool) (*u.Obj, error)
-	Close()
-	IsOpen() bool
-}
-
-// PageSnapshot = PageSnapshot
-type PageSnapshot struct {
-	URL, Title, Text string
-	Links            []any // {text, href}
-}
-
 // CodeRunner = CodeSandboxApi
 type CodeRunner interface {
 	Available() []string
 	Run(ctx context.Context, lang, code string, opts sandbox.RunOpts) (*sandbox.RunResult, error)
 }
-
-// UnavailableBrowser = unavailableBrowser()：宿主没有受控浏览器
-type UnavailableBrowser struct{}
-
-func errNoBrowser() error {
-	return &desktop.ToolError{Code: "unavailable", Message: "当前环境没有受控浏览器"}
-}
-
-func (UnavailableBrowser) Open(context.Context, string) (*u.Obj, error) { return nil, errNoBrowser() }
-func (UnavailableBrowser) Read() (PageSnapshot, error)                  { return PageSnapshot{}, errNoBrowser() }
-func (UnavailableBrowser) Click(string) (*u.Obj, error)                 { return nil, errNoBrowser() }
-func (UnavailableBrowser) Type(string, string, bool) (*u.Obj, error)    { return nil, errNoBrowser() }
-func (UnavailableBrowser) Close()                                       {}
-func (UnavailableBrowser) IsOpen() bool                                 { return false }
 
 // WorkspaceShell = WorkspaceShell（Shell 为 nil 用 defaultShell）
 type WorkspaceShell struct {
@@ -118,7 +89,37 @@ type DeskDeps struct {
 	// ComputerVision：computer_locate 用的视觉模型：提问函数、接收方（外发检查）、显示名；没设置时 ok = false
 	ComputerVision func() (ask computer.AskVision, receiver *desktop.Provider, label string, ok bool)
 
+	// HomeDir：解析用户主目录（测试可注入）；nil 时回退 os.UserHomeDir。
+	HomeDir func() (string, error)
+
 	Platform string // process.platform
+}
+
+type turnUserTextKey struct{}
+
+// WithTurnUserText attaches the current manual turn's user message text onto ctx
+// so tools such as office_create can confirm whether the user explicitly asked for
+// a destination like Desktop, Downloads, or Documents.
+func WithTurnUserText(ctx context.Context, text string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, turnUserTextKey{}, strings.TrimSpace(text))
+}
+
+func turnUserText(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	s, _ := ctx.Value(turnUserTextKey{}).(string)
+	return s
+}
+
+func (k *deskKit) userHomeDir() (string, error) {
+	if k.d.HomeDir != nil {
+		return k.d.HomeDir()
+	}
+	return os.UserHomeDir()
 }
 
 // DeskDepsFor = DesktopService.tools() 的装配
@@ -137,7 +138,6 @@ func DeskDepsFor(s *desktop.Service, shellEnv func() []string) DeskDeps {
 		ClipboardRead:  s.ClipboardRead,
 		ClipboardWrite: s.ClipboardWrite,
 		Say:            s.Say,
-		Browser:        UnavailableBrowser{},
 		Code:           sandbox.New(sandbox.Options{}),
 		Shell:          &WorkspaceShell{Env: shellEnv},
 		Platform:       desktop.Platform(),
@@ -157,9 +157,9 @@ func (k *deskKit) now() float64 {
 	return nowMs()
 }
 
-// sig：工具的取消信号（没有可取消的 ctx 时 = undefined）
+// 后台授权依赖上下文中的运行范围，即使没有取消信号也要保留。
 func sig(ctx context.Context) context.Context {
-	if ctx == nil || ctx.Done() == nil {
+	if ctx == nil || (ctx.Done() == nil && desktop.BackgroundFrom(ctx) == nil) {
 		return nil
 	}
 	return ctx
@@ -222,6 +222,11 @@ type guarded struct {
 }
 
 func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bool, ws desktop.Workspace) (guarded, error) {
+	prep, perr := k.prepareWritePath(ctx, p, need, &ws)
+	if perr != nil {
+		return guarded{}, perr
+	}
+	p = prep
 	var g desktop.GuardResult
 	in := false
 	if !ws.Empty() {
@@ -240,7 +245,7 @@ func (k *deskKit) guard(ctx context.Context, p any, need string, allowMissing bo
 
 // assertTaskPath：后台任务：全局授权之外，路径还必须在任务授权的文件夹里（#231）
 func (k *deskKit) assertTaskPath(ctx context.Context, real string) error {
-	if !k.d.Broker.WithinTaskPaths(ctx, real) {
+	if !k.d.Broker.WithinTaskPaths(ctx, real) && !withinActiveWorktrees(ctx, real) {
 		return toolErr("outside_scope", "「"+filepath.Base(real)+"」不在这个任务授权的文件夹里（后台任务只能访问任务授权的文件夹）")
 	}
 	return nil
@@ -285,6 +290,9 @@ func (k *deskKit) confirmFor(ctx context.Context, tool, summary string, args any
 		return "", toolErr("timeout_denied", "120 秒内没有得到确认，已自动拒绝")
 	case "blocked":
 		return "", toolErr("mode_blocked", "当前是「计划」（只读）权限模式，不能执行会修改内容的操作；先给出方案，等用户切换权限模式后再做")
+	}
+	if !liveBotGrant(ctx, tool) {
+		return "", toolErr("not_granted", i18n.T("ui.bots.fix-permission"))
 	}
 	return d, nil
 }
@@ -456,7 +464,7 @@ func (k *deskKit) project(ec tools.ExecContext) any {
 }
 
 func (k *deskKit) workspace(ctx context.Context, ec tools.ExecContext) desktop.Workspace {
-	return k.d.Broker.WorkspaceOfContext(ctx, k.project(ec))
+	return k.workspaceWithProvenance(ctx, k.project(ec))
 }
 
 func num0(o *u.Obj, key string) int    { f, _ := o.Get(key).(float64); return int(f) }
@@ -472,7 +480,7 @@ func DesktopTools(d DeskDeps) []tools.Definition {
 	if d.Broker != nil {
 		tools.SetDataSendCheck(k.dataSendCheck)
 	}
-	out := k.baseTools()
+	out := append(k.baseTools(), k.officeTool())
 	// 补充的文件工具排在 fs_trash 前
 	for j, t := range out {
 		if t.Name == "fs_trash" {
@@ -484,9 +492,6 @@ func DesktopTools(d DeskDeps) []tools.Definition {
 		out = append(out, k.p2Tools()...)
 	}
 	if d.Code != nil {
-		if k.d.Browser == nil {
-			k.d.Browser = UnavailableBrowser{}
-		}
 		out = append(out, k.p3Tools()...)
 	}
 	if d.Shell != nil {
@@ -705,8 +710,12 @@ func (k *deskKit) baseTools() []tools.Definition {
 					if e == nil {
 						return nil, "", toolErr("nothing_to_undo", "没有可撤销的操作")
 					}
-					// 后台任务：撤销会动到的路径也要在任务授权的文件夹里（#231）
+					// 后台任务：撤销会动到的路径也要在任务授权的文件夹里（#231），且不允许撤销全局自定义记录
+					isBg := desktop.BackgroundFrom(ctx) != nil
 					for _, op := range e.Inverse {
+						if isBg && op.Op == "custom" {
+							return nil, "", toolErr("not_granted", "后台运行不允许撤销个人/全局自定义操作")
+						}
 						var ps []string
 						switch op.Op {
 						case "move":
@@ -809,7 +818,7 @@ func (k *deskKit) search(ctx context.Context, i *u.Obj, ec tools.ExecContext) (a
 			if !g.OK {
 				continue
 			}
-			if !b.WithinTaskPaths(ctx, g.Real) {
+			if !b.WithinTaskPaths(ctx, g.Real) && !withinActiveWorktrees(ctx, g.Real) {
 				continue
 			}
 			if re != nil && !re.MatchString(d.Name()) {
@@ -884,9 +893,14 @@ func (k *deskKit) write(ctx context.Context, i *u.Obj, ec tools.ExecContext) (an
 		if _, err := k.makeDirs(ctx, t.plan, ws); err != nil {
 			return nil, "", err
 		}
-		if g, err = k.guard(ctx, i.Get("path"), "write", true, ws); err != nil {
-			return nil, "", err
-		}
+	}
+	if rechecked, err := k.guard(ctx, i.Get("path"), "write", true, ws); err != nil {
+		return nil, "", err
+	} else {
+		g = rechecked
+	}
+	if lst, err := os.Lstat(g.Real); err == nil && lst.Mode()&os.ModeSymlink != 0 {
+		return nil, "", toolErr("symlink_denied", "拒绝写入符号链接")
 	}
 	var inverse []desktop.InverseOp
 	switch mode {
@@ -934,64 +948,4 @@ func (k *deskKit) write(ctx context.Context, i *u.Obj, ec tools.ExecContext) (an
 	}
 	e := k.d.Journal.Record("fs_write_text", mode+" "+basename(g.Real), inverse)
 	return u.NewObj("path", g.Real, "mode", mode, "undoId", e.ID), dec, nil
-}
-
-// writeFile(p, text, { flag: 'wx' })
-func writeExcl(p, text string) error {
-	fh, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
-		return nodeFSErr(err, "open", p)
-	}
-	_, werr := fh.WriteString(text)
-	cerr := fh.Close()
-	if werr != nil {
-		return werr
-	}
-	return cerr
-}
-
-func (k *deskKit) trash(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
-	ws := k.workspace(ctx, ec)
-	g, err := k.guard(ctx, i.Get("path"), "write", false, ws)
-	if err != nil {
-		return nil, "", err
-	}
-	st, err := os.Stat(g.Real)
-	if err != nil {
-		return nil, "", nodeFSErr(err, "stat", g.Real)
-	}
-	if err := k.assertNotRoot(g.Real, ws, "删除"); err != nil {
-		return nil, "", err
-	}
-	count := 1
-	if st.IsDir() {
-		count = 0
-		_ = filepath.WalkDir(g.Real, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil
-			}
-			if p != g.Real {
-				count++
-			}
-			return nil
-		})
-	}
-	kind := fmt.Sprintf("文件（%d 字节）", st.Size())
-	if st.IsDir() {
-		kind = fmt.Sprintf("文件夹（%d 项）", count)
-	}
-	preview := "移到回收站：" + g.Real + "\n类型：" + kind + "\n可以在「桌面能力 → 操作记录」或气泡里撤销。"
-	if i.Get("dryRun") == true {
-		return u.NewObj("dryRun", true, "plan", preview), "", nil
-	}
-	dec, err := k.confirm(ctx, "fs_trash", "要把「"+basename(g.Real)+"」移到回收站吗？", u.NewObj("path", g.Real), strp(preview), nil, wsFor(ws, g))
-	if err != nil {
-		return nil, "", err
-	}
-	rec, err := k.d.Trash.Trash(g.Real)
-	if err != nil {
-		return nil, "", err
-	}
-	e := k.d.Journal.Record("fs_trash", "trash "+basename(g.Real), []desktop.InverseOp{{Op: "restore", Stored: rec.Stored, Original: rec.Original}})
-	return u.NewObj("path", g.Real, "trashed", true, "undoId", e.ID), dec, nil
 }

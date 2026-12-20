@@ -7,7 +7,7 @@
  *
  * 浏览器预览 / 测试里没有宿主：available() 为 false，标签退回调系统浏览器打开。
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import { api, hasTransport } from './api';
 
@@ -293,4 +293,91 @@ export function observeRegion(
     document.removeEventListener('scroll', schedule, true);
     document.removeEventListener('visibilitychange', onVisibility);
   };
+}
+
+export type AssistEvent = {
+  action: 'open' | 'focus' | 'close' | 'handoff' | 'clear' | 'state';
+  id: string;
+  request?: string;
+  site?: string;
+  transfer?: 'upload' | 'download';
+  actor?: string;
+  url?: string;
+  background?: boolean;
+  phase?: 'opening' | 'reading' | 'acting' | 'verifying' | 'handoff' | 'done' | 'failed';
+  ref?: string;
+  runId?: string;
+};
+
+const activeAssist = new Map<string, AssistEvent>();
+const assistSubscribers = new Set<() => void>();
+const assistWatchers = new Set<(event: AssistEvent) => void>();
+let assistSnapshot: readonly AssistEvent[] = [];
+let offHostAssist: (() => void) | null = null;
+
+function publishAssist(event: AssistEvent): void {
+  const cur = activeAssist.get(event.id);
+  if (event.action === 'clear') {
+    if (!event.request || !cur?.request || cur.request === event.request) {
+      activeAssist.delete(event.id);
+    }
+  } else if (event.action === 'close') {
+    activeAssist.delete(event.id);
+  } else if (event.action === 'focus') {
+    activeAssist.set(event.id, cur ? { ...cur, ...event } : event);
+  } else if (event.action === 'state' && (event.phase === 'done' || event.phase === 'failed')) {
+    activeAssist.delete(event.id);
+  } else if (event.action === 'state') {
+    activeAssist.set(event.id, {
+      ...cur,
+      ...event,
+      background: event.background ?? cur?.background,
+    });
+  } else if (event.action === 'handoff') {
+    activeAssist.set(event.id, { ...event, phase: event.phase ?? 'handoff' });
+  } else activeAssist.set(event.id, event);
+  assistSnapshot = [...activeAssist.values()];
+  for (const listener of assistSubscribers) listener();
+}
+
+function ensureHostAssist(): void {
+  if (offHostAssist || !hasTransport()) return;
+  offHostAssist = api.on('browserWindow.assist', (event) => {
+    publishAssist(event);
+    for (const fn of [...assistWatchers]) fn(event);
+  });
+}
+
+function releaseHostAssistIfIdle(): void {
+  if (assistWatchers.size > 0 || assistSubscribers.size > 0) return;
+  offHostAssist?.();
+  offHostAssist = null;
+}
+
+export function watchBrowserAssist(listener: (event: AssistEvent) => void) {
+  if (!hasTransport()) return;
+  assistWatchers.add(listener);
+  ensureHostAssist();
+  for (const event of activeAssist.values()) listener(event);
+  return () => {
+    assistWatchers.delete(listener);
+    releaseHostAssistIfIdle();
+  };
+}
+
+export function subscribeBrowserAssist(listener: () => void): () => void {
+  assistSubscribers.add(listener);
+  ensureHostAssist();
+  return () => {
+    assistSubscribers.delete(listener);
+    releaseHostAssistIfIdle();
+  };
+}
+
+export function getBrowserAssistSnapshot(): readonly AssistEvent[] {
+  return assistSnapshot;
+}
+
+export async function resumeBrowser(id: string, request: string, proceed: boolean) {
+  return api.browserWindow.resume({ id, request, proceed }).catch(() => false);
 }

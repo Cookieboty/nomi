@@ -5,9 +5,14 @@ package bots
 import (
 	"encoding/json"
 	"strings"
+	"time"
 )
 
-const SchemaVersion = 1
+const (
+	SchemaVersion                 = 1
+	DefaultStepTimeoutMs    int64 = 120_000
+	DefaultInteractiveStepTimeout = 30 * time.Minute
+)
 
 // Node types supported by PlaybookDAG (4 categories, 12 canonical primitives).
 const (
@@ -195,9 +200,21 @@ type SafeOutputRule struct {
 	AllowWhenTainted bool   `json:"allowWhenTainted,omitempty"`
 }
 
+type ComputerPolicy struct {
+	AllowAx           bool     `json:"allowAx,omitempty"`
+	AllowPointer      bool     `json:"allowPointer,omitempty"`
+	AllowedApps       []string `json:"allowedApps,omitempty"`
+	RequireIsolation  bool     `json:"requireIsolation,omitempty"`
+	MaxActionsPerStep int      `json:"maxActionsPerStep,omitempty"`
+}
+
 type CapabilityGrant struct {
+	ScheduledPage       string            `json:"scheduledPage,omitempty"`
 	ProjectID           string            `json:"projectId,omitempty"`
 	AllowedPaths        []string          `json:"allowedPaths,omitempty"`
+	ProjectOps          *bool             `json:"projectOps,omitempty"`
+	Delegation          *bool             `json:"delegation,omitempty"`
+	Computer            *ComputerPolicy   `json:"computer,omitempty"`
 	AllowedTools        []string          `json:"allowedTools,omitempty"`
 	AllowedCustomAgents []string          `json:"allowedCustomAgents,omitempty"`
 	Connections         []ConnectionGrant `json:"connections,omitempty"`
@@ -238,6 +255,8 @@ type BotRun struct {
 	LeaseOwner          string            `json:"leaseOwner,omitempty"`
 	LeaseExpires        int64             `json:"leaseExpires,omitempty"`
 	StartedAt           int64             `json:"startedAt"`
+	ActiveStartedAt     int64             `json:"activeStartedAt,omitempty"`
+	ActiveDurationMs    int64             `json:"activeDurationMs,omitempty"`
 	FinishedAt          *int64            `json:"finishedAt,omitempty"`
 	Error               string            `json:"error,omitempty"`
 }
@@ -276,18 +295,19 @@ type PlaybookSnapshot struct {
 }
 
 type StepCheckpoint struct {
-	RunID         string   `json:"runId"`
-	NodeID        string   `json:"nodeId"`
-	Attempt       int      `json:"attempt"`
-	Status        string   `json:"status"`
-	Input         any      `json:"input,omitempty"`
-	Output        any      `json:"output,omitempty"`
-	SelectedPorts []string `json:"selectedPorts,omitempty"`
-	StartedAt     int64    `json:"startedAt"`
-	FinishedAt    *int64   `json:"finishedAt,omitempty"`
-	DurationMs    int64    `json:"durationMs"`
-	TokensUsed    int64    `json:"tokensUsed"`
-	Error         string   `json:"error,omitempty"`
+	RunID         string           `json:"runId"`
+	NodeID        string           `json:"nodeId"`
+	Attempt       int              `json:"attempt"`
+	Status        string           `json:"status"`
+	Input         any              `json:"input,omitempty"`
+	Output        any              `json:"output,omitempty"`
+	Trace         []map[string]any `json:"trace,omitempty"`
+	SelectedPorts []string         `json:"selectedPorts,omitempty"`
+	StartedAt     int64            `json:"startedAt"`
+	FinishedAt    *int64           `json:"finishedAt,omitempty"`
+	DurationMs    int64            `json:"durationMs"`
+	TokensUsed    int64            `json:"tokensUsed"`
+	Error         string           `json:"error,omitempty"`
 }
 
 // LedgerRecord stores durable per-entity state owned by a Bot.
@@ -315,6 +335,21 @@ type HITLResolution struct {
 	Action   string         `json:"action"` // approve | reject_with_feedback | edit_payload | abort
 	Feedback string         `json:"feedback,omitempty"`
 	Payload  map[string]any `json:"payload,omitempty"`
+}
+
+// BrowserHandoff describes a durable user-only browser step. Entry is always a
+// sanitized public URL and Tab is an app-owned tab key, never a credential or
+// page snapshot.
+type BrowserHandoff struct {
+	InboxID string `json:"inboxId"`
+	BotID   string `json:"botId"`
+	RunID   string `json:"runId"`
+	NodeID  string `json:"nodeId"`
+	Actor   string `json:"actor"`
+	Site    string `json:"site"`
+	Entry   string `json:"entry"`
+	Tab     string `json:"tab"`
+	Reason  string `json:"reason"`
 }
 
 type HITLInboxItem struct {
@@ -401,9 +436,20 @@ type ValidationResult struct {
 	Issues []ValidationIssue `json:"issues"`
 }
 
+type RunLiveState struct {
+	NodeID    string           `json:"nodeId,omitempty"`
+	Seq       int64            `json:"seq"`
+	Text      string           `json:"text,omitempty"`
+	Thinking  *bool            `json:"thinking,omitempty"`
+	Trace     []map[string]any `json:"trace,omitempty"`
+	StartedAt int64            `json:"startedAt,omitempty"`
+	UpdatedAt int64            `json:"updatedAt,omitempty"`
+}
+
 type RunDetail struct {
 	Run         BotRun           `json:"run"`
 	Checkpoints []StepCheckpoint `json:"checkpoints"`
+	Live        *RunLiveState    `json:"live,omitempty"`
 }
 
 // NormalizeDefaults fills zero-valued policy fields with safe M1 defaults and guarantees non-nil slices.
@@ -457,6 +503,6 @@ func (b *BotSpec) NormalizeDefaults() {
 		b.Budget.MaxHops = 5
 	}
 	if b.Budget.StepTimeoutMs <= 0 {
-		b.Budget.StepTimeoutMs = 120_000
+		b.Budget.StepTimeoutMs = DefaultStepTimeoutMs
 	}
 }

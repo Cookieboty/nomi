@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 704：mutation 501 / query 198 / stream 5
+// 合计 705：mutation 502 / query 198 / stream 5
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -101,6 +101,7 @@ var Procedures = []Procedure{
 	{Name: "browserWindow.closeAll", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.navigate", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.reload", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
+	{Name: "browserWindow.resume", Kind: "mutation", Dangerous: true, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.setRegion", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.show", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "browserWindow.sync", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat"}},
@@ -744,7 +745,9 @@ var Events = []string{
 	"bots.dlqChanged",
 	"bots.inboxChanged",
 	"bots.loopPrevented",
+	"bots.runStream",
 	"bots.runUpdated",
+	"browserWindow.assist",
 	"browserWindow.closed",
 	"browserWindow.loaded",
 	"character.assetsChanged",
@@ -935,6 +938,7 @@ var ProcBrowserWindowClose = CallSpec[BrowserWindowCloseInputT, BrowserWindowClo
 var ProcBrowserWindowCloseAll = CallSpec[BrowserWindowCloseAllInputT, BrowserWindowCloseAllOutputT]{Name: "browserWindow.closeAll"}
 var ProcBrowserWindowNavigate = CallSpec[BrowserWindowNavigateInputT, BrowserWindowNavigateOutputT]{Name: "browserWindow.navigate"}
 var ProcBrowserWindowReload = CallSpec[BrowserWindowReloadInputT, BrowserWindowReloadOutputT]{Name: "browserWindow.reload"}
+var ProcBrowserWindowResume = CallSpec[BrowserWindowResumeInputT, BrowserWindowResumeOutputT]{Name: "browserWindow.resume"}
 var ProcBrowserWindowSetRegion = CallSpec[BrowserWindowSetRegionInputT, BrowserWindowSetRegionOutputT]{Name: "browserWindow.setRegion"}
 var ProcBrowserWindowShow = CallSpec[BrowserWindowShowInputT, BrowserWindowShowOutputT]{Name: "browserWindow.show"}
 var ProcBrowserWindowSync = CallSpec[BrowserWindowSyncInputT, BrowserWindowSyncOutputT]{Name: "browserWindow.sync"}
@@ -1642,6 +1646,7 @@ var SpecNames = map[string]string{
 	"ProcBrowserWindowCloseAll":                "browserWindow.closeAll",
 	"ProcBrowserWindowNavigate":                "browserWindow.navigate",
 	"ProcBrowserWindowReload":                  "browserWindow.reload",
+	"ProcBrowserWindowResume":                  "browserWindow.resume",
 	"ProcBrowserWindowSetRegion":               "browserWindow.setRegion",
 	"ProcBrowserWindowShow":                    "browserWindow.show",
 	"ProcBrowserWindowSync":                    "browserWindow.sync",

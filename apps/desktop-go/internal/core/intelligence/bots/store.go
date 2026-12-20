@@ -150,6 +150,8 @@ func initStoreSchema(db *sql.DB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_status ON bot_runs(bot_id, status)`,
 		`CREATE INDEX IF NOT EXISTS idx_bot_runs_bot_started ON bot_runs(bot_id, started_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS bot_work_progress (
+ run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE, node_id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(run_id,node_id))`,
 		`CREATE TABLE IF NOT EXISTS bot_step_checkpoints (
 			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
 			node_id TEXT NOT NULL,
@@ -244,6 +246,18 @@ func initStoreSchema(db *sql.DB) error {
 			buffer_json TEXT NOT NULL DEFAULT '',
 			updated_at INTEGER NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS bot_resource_leases (
+			lease_id TEXT PRIMARY KEY,
+			run_id TEXT NOT NULL REFERENCES bot_runs(id) ON DELETE CASCADE,
+			node_id TEXT NOT NULL DEFAULT '',
+			resource_kind TEXT NOT NULL,
+			resource_id TEXT NOT NULL,
+			meta_json TEXT NOT NULL DEFAULT '{}',
+			acquired_at INTEGER NOT NULL,
+			released_at INTEGER
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_bot_leases_run_active ON bot_resource_leases(run_id, released_at)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_bot_leases_kind_id_active ON bot_resource_leases(run_id, resource_kind, resource_id) WHERE released_at IS NULL`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -266,6 +280,7 @@ func initStoreSchema(db *sql.DB) error {
 		{"bot_runs", "lease_owner", "TEXT NOT NULL DEFAULT ''"},
 		{"bot_runs", "lease_expires", "INTEGER NOT NULL DEFAULT 0"},
 		{"bot_step_checkpoints", "resume_inbox_id", "TEXT NOT NULL DEFAULT ''"},
+		{"bot_step_checkpoints", "trace_json", "TEXT NOT NULL DEFAULT '[]'"},
 	}
 	for _, m := range colMigrations {
 		if err := ensureColumn(db, m.table, m.col, m.def); err != nil {

@@ -3,7 +3,6 @@ import {
   IconAlertCircle,
   IconCheck,
   IconCode,
-  IconEyeOff,
   IconLayoutDistributeHorizontal,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
@@ -12,13 +11,12 @@ import {
 import React from 'react';
 
 import styles from './DagEditor.module.css';
-import type { BotRunDetail, ValidationIssue } from './types';
+import type { ValidationIssue } from './types';
 
 interface DagToolbarProps {
   viewMode: 'canvas' | 'yaml';
   paletteOpen: boolean;
   errorIssues: ValidationIssue[];
-  runDetail?: BotRunDetail | null;
   showIssues: boolean;
   onTogglePalette: () => void;
   onToggleIssues: () => void;
@@ -26,7 +24,6 @@ interface DagToolbarProps {
   onSwitchMode: () => void;
   onSave?: () => void;
   onTestRun?: () => void;
-  onExitXRay?: () => void;
   onFocusNode?: (nodeId: string) => void;
 }
 
@@ -34,7 +31,6 @@ export const DagToolbar: React.FC<DagToolbarProps> = ({
   viewMode,
   paletteOpen,
   errorIssues,
-  runDetail,
   showIssues,
   onTogglePalette,
   onToggleIssues,
@@ -42,7 +38,6 @@ export const DagToolbar: React.FC<DagToolbarProps> = ({
   onSwitchMode,
   onSave,
   onTestRun,
-  onExitXRay,
   onFocusNode,
 }) => (
   <>
@@ -67,16 +62,6 @@ export const DagToolbar: React.FC<DagToolbarProps> = ({
           <Button size="sm" variant="danger" onClick={onToggleIssues}>
             <Icon icon={IconAlertCircle} size={14} />
             {t('ui.bots.dag-issues', errorIssues.length)}
-          </Button>
-        )}
-
-        {runDetail && (
-          <Badge tone="accent">{t('ui.bots.xray-running-bar', runDetail.run.status)}</Badge>
-        )}
-        {runDetail && onExitXRay && (
-          <Button size="sm" variant="secondary" onClick={onExitXRay}>
-            <Icon icon={IconEyeOff} size={14} />
-            {t('ui.bots.exit-xray')}
           </Button>
         )}
       </div>

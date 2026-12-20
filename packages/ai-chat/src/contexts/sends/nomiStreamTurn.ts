@@ -19,6 +19,7 @@ import type { ImageAttachment } from '../../services/screenClient';
 import type { ArtifactRef } from '../../services/studio';
 import type { ChatMessage } from '../../types/chat';
 import type { IPCClient } from '../../types/ipc';
+import { streamUiUpdateIntervalMs } from '../../utils/streamPolicy';
 import { appendTraceEvent, closeOpenCalls } from '../../utils/toolTrace';
 import {
   convoKey,
@@ -240,6 +241,8 @@ export async function runNomiStreamTurn({
   // 流式 UI 更新按帧合批：一帧内到达的文本 / 工具事件只 dispatch 一次（逐 chunk dispatch 会让整条消息列表重渲染）
   let raf = 0;
   let timer = 0;
+  let settled = false;
+  let lastUiFlushAt = 0;
   let traceVer = 0;
   let traceSnapVer = -1;
   let traceSnap: HarnessTraceEvent[] | undefined;
@@ -259,11 +262,15 @@ export async function runNomiStreamTurn({
       }
     }
   };
-  const flushUi = () => {
+  const clearUiTimers = () => {
     if (raf) cancelAnimationFrame(raf);
     if (timer) window.clearTimeout(timer);
     raf = 0;
     timer = 0;
+  };
+  const flushUi = () => {
+    clearUiTimers();
+    lastUiFlushAt = performance.now();
     const payload = pair({
       ...aiMessage,
       content: accumulated,
@@ -277,7 +284,13 @@ export async function runNomiStreamTurn({
     dispatch({ type: 'UPSERT_MESSAGES', payload });
   };
   const scheduleUi = () => {
-    if (raf || timer) return;
+    if (settled || raf || timer) return;
+    const interval = streamUiUpdateIntervalMs(accumulated.length);
+    if (interval > 0) {
+      const wait = Math.max(0, lastUiFlushAt + interval - performance.now());
+      timer = window.setTimeout(flushUi, wait);
+      return;
+    }
     raf = requestAnimationFrame(flushUi);
     timer = window.setTimeout(flushUi, 100);
   };
@@ -381,6 +394,7 @@ export async function runNomiStreamTurn({
       },
     );
   } catch (err) {
+    settled = true;
     flushUi();
     // 还在跑的工具调用不会再有结果：标成已停止，否则时间线一直转圈
     trace.push(...closeOpenCalls(trace, Date.now(), t('ui.chat-settings.stopped')));
@@ -408,6 +422,9 @@ export async function runNomiStreamTurn({
     await finishDeliveredSteers(turn);
     // 错误已经显示在这一轮的卡片里（含详情 / 重试 / 复制）：不再抛给外层，避免底部再弹一条同样的提示（#78）
     return outcome;
+  } finally {
+    settled = true;
+    clearUiTimers();
   }
 
   flushUi();

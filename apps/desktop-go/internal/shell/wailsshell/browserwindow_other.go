@@ -3,6 +3,8 @@
 package wailsshell
 
 import (
+	"context"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
@@ -36,7 +38,8 @@ func (w *Wails) newBrowserView(id, target string, region shell.BrowserRegion, ev
 	}
 	win := w.app.Window.NewWithOptions(opts)
 	b := &windowBrowser{win: win, w: w}
-	win.OnWindowEvent(events.Linux.WindowLoadFinished, func(*application.WindowEvent) { ev.Loaded(true, "") })
+	loaded := externalPageLoaded(win, ev)
+	win.OnWindowEvent(events.Linux.WindowLoadFinished, func(*application.WindowEvent) { loaded() })
 	win.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
 		if ev.Closed != nil {
 			ev.Closed()
@@ -97,4 +100,8 @@ func (w *Wails) browserBounds(region shell.BrowserRegion) (application.Rect, boo
 		offX, offY = bs.Left, bs.Top
 	}
 	return browserRect(chat.Bounds(), offX, offY, region)
+}
+
+func (b *windowBrowser) evaluate(ctx context.Context, script string) (string, error) {
+	return b.w.browserReplies.evaluate(ctx, b.win.Name(), script, b.win.ExecJS)
 }

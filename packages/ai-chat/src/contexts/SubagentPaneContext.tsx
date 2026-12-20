@@ -132,6 +132,8 @@ interface SubagentPaneValue {
   closeSubagent: () => void;
   /** 关掉某个子任务标签（不停子任务） */
   closeTab: (key: string) => void;
+  /** 在所有会话范围里关掉某个工作区标签（如宿主关闭浏览器窗口时） */
+  closeTabAllScopes: (key: string) => void;
   /** 切换标签：子任务键 / 'files' / 'main'（铺满时） */
   activate: (key: string) => void;
   /** 双击标签：铺满 ↔ 分栏（key = 双击的那个标签） */
@@ -179,7 +181,7 @@ interface SubagentPaneValue {
   /** 打开（或聚焦已打开的）会话绑定产物面板标签 */
   openArtifacts: (opts?: Parameters<typeof openArtifactsTab>[1]) => void;
   /** 打开浏览器标签（同一 URL 已开着则切过去） */
-  openBrowser: (url: string, opts?: { replace?: string; title?: string }) => void;
+  openBrowser: (url: string, opts?: { replace?: string; title?: string; id?: string }) => void;
   setBrowserUrl: (key: string, url: string, title?: string) => void;
   /** 新建内置终端标签（支持多开与替换来源的新标签页） */
   openTerminal: (opts?: { replace?: string; cwd?: string; title?: string }) => string;
@@ -409,6 +411,32 @@ export const SubagentPaneProvider: React.FC<{
       });
     },
     [update, panePref, filesOpen, setFilesOpen, setPanePref, scope],
+  );
+  const closeTabAllScopes = useCallback(
+    (key: string) => {
+      setByScope((all) => {
+        let changed = false;
+        const out: Record<string, SideTabsState> = {};
+        for (const [scopeKey, state] of Object.entries(all)) {
+          if (!state.pages.some((p) => pageKey(p) === key)) {
+            out[scopeKey] = state;
+            continue;
+          }
+          changed = true;
+          let next = closeSideTab(state, key);
+          const nextFilesOpen =
+            scopeKey === scope && key === OPEN_FILE_SIDE_TAB ? false : filesOpen;
+          if (!hasSideTabs(next, nextFilesOpen)) {
+            next = { ...next, maximized: false, mainActive: false, split: false };
+          }
+          out[scopeKey] = next;
+        }
+        if (!changed) return all;
+        if (!isolated) writeSideTabsStore(out);
+        return out;
+      });
+    },
+    [scope, filesOpen, isolated],
   );
   const closeSubagent = useCallback(() => {
     if (active) closeTab(active);
@@ -683,7 +711,7 @@ export const SubagentPaneProvider: React.FC<{
     [update, revealPane],
   );
   const addBrowser = useCallback(
-    (url: string, opts?: { replace?: string; title?: string }) => {
+    (url: string, opts?: { replace?: string; title?: string; id?: string }) => {
       revealPane();
       update((s) => openBrowserTab(s, url, opts));
     },
@@ -928,6 +956,7 @@ export const SubagentPaneProvider: React.FC<{
       openNomiTask,
       closeSubagent,
       closeTab,
+      closeTabAllScopes,
       activate,
       toggleMaximized: toggle,
       restore,
@@ -1006,6 +1035,7 @@ export const SubagentPaneProvider: React.FC<{
       openNomiTask,
       closeSubagent,
       closeTab,
+      closeTabAllScopes,
       activate,
       toggle,
       restore,

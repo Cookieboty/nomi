@@ -4,6 +4,9 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"net/url"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -84,6 +87,16 @@ func (w *Wails) browserFor(id string) *browserWin {
 
 // OpenBrowser：建载体并加载 url，摆在 region 上；同一个 id 已开着时换地址并重新摆位
 func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev shell.BrowserEvents) error {
+	return w.openBrowser(id, target, region, ev, true)
+}
+
+// OpenBrowserBackground keeps the native WebView hidden while its DOM remains
+// available to the agent runtime. It never activates the chat window.
+func (w *Wails) OpenBrowserBackground(id, target string, ev shell.BrowserEvents) error {
+	return w.openBrowser(id, target, shell.BrowserRegion{}, ev, false)
+}
+
+func (w *Wails) openBrowser(id, target string, region shell.BrowserRegion, ev shell.BrowserEvents, attached bool) error {
 	if w.app == nil {
 		return errors.New("no app")
 	}
@@ -91,8 +104,8 @@ func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev sh
 		w.mu.Lock()
 		b.events = ev
 		b.region = region
-		b.visible = true
-		navigate := target != b.url
+		b.visible = attached
+		navigate := !sameBrowserURL(target, b.url)
 		b.url = target
 		w.mu.Unlock()
 		if navigate {
@@ -101,7 +114,7 @@ func (w *Wails) OpenBrowser(id, target string, region shell.BrowserRegion, ev sh
 		w.showBrowser(b)
 		return nil
 	}
-	b := &browserWin{region: region, url: target, visible: true, events: ev}
+	b := &browserWin{region: region, url: target, visible: attached, events: ev}
 	view, err := w.newBrowserView(id, target, region, browserViewEvents{
 		Loaded: func(ok bool, message string) { w.browserLoaded(id, b, ok, message) },
 		Closed: func() { w.browserGone(id, b) },
@@ -375,6 +388,9 @@ func descendantOf(node, child uintptr, parent func(uintptr) uintptr) bool {
 // 容器型平台（Wails 窗口）每次加载完成后注入；mac 的子视图走 WKUIDelegate，不需要这段。
 const browserPopupJS = `(function(){
   try {
+    if (document.documentElement) {
+      document.documentElement.style.setProperty('--wails-draggable', 'no-drag', 'important');
+    }
     var go = function(u){ try { if (typeof u === "string" && /^https?:\/\//i.test(u)) { location.href = u; return true; } } catch (e) {} return false; };
     document.addEventListener("click", function(ev){
       var t = ev.target;
@@ -400,3 +416,46 @@ const browserPopupJS = `(function(){
     window.open = function(u){ if (go(u)) return null; return open ? open.apply(window, arguments) : null; };
   } catch (e) {}
 })();`
+
+func sameBrowserURL(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ua, ea := url.Parse(strings.TrimSpace(a))
+	ub, eb := url.Parse(strings.TrimSpace(b))
+	if ea != nil || eb != nil {
+		return false
+	}
+	normPath := func(p string) string {
+		if p == "" {
+			return "/"
+		}
+		return p
+	}
+	normHost := func(u *url.URL) string {
+		h := strings.ToLower(u.Hostname())
+		p := u.Port()
+		if (strings.EqualFold(u.Scheme, "http") && p == "80") || (strings.EqualFold(u.Scheme, "https") && p == "443") {
+			p = ""
+		}
+		if p != "" {
+			return h + ":" + p
+		}
+		return h
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) &&
+		normHost(ua) == normHost(ub) &&
+		normPath(ua.Path) == normPath(ub.Path) &&
+		ua.RawQuery == ub.RawQuery &&
+		ua.Fragment == ub.Fragment
+}
+
+// External pages never load the app's Wails JS bundle. Wake ExecJS at the
+// first native load event without trusting page messages or exposing app APIs.
+func externalPageLoaded(win *application.WebviewWindow, ev browserViewEvents) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() { win.HandleMessage("wails:runtime:ready") })
+		ev.Loaded(true, "")
+	}
+}

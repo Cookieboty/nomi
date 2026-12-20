@@ -21,6 +21,7 @@ interface BotHeaderBarProps {
   botTab: BotTab;
   detailsOpen: boolean;
   busy: boolean;
+  running?: boolean;
   onToggleDetails: () => void;
   onBackToChat: () => void;
   onSave: () => void;
@@ -41,6 +42,7 @@ export const BotHeaderBar: React.FC<BotHeaderBarProps> = ({
   botTab,
   detailsOpen,
   busy,
+  running,
   onToggleDetails,
   onBackToChat,
   onSave,
@@ -57,7 +59,7 @@ export const BotHeaderBar: React.FC<BotHeaderBarProps> = ({
               seed={draftBot.id || draftBot.name}
               icon={draftBot.icon}
               size="sm"
-              badge={displayedEnabled ? 'none' : 'disabled'}
+              badge={!displayedEnabled ? 'disabled' : running ? 'running' : 'none'}
             />
             <span className={styles.chatHeaderTitle} title={draftBot.name}>
               {draftBot.name}

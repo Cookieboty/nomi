@@ -681,8 +681,9 @@ export function useBotsData(
         if (!hasTransport()) return;
         await api.bots.resolveInbox({ id, resolution });
         setInbox((prev) => prev.filter((item) => item.id !== id));
+        scheduleRefresh('inbox', 'botScope');
       }),
-    [runMutation],
+    [runMutation, scheduleRefresh],
   );
 
   const replayDlq = useCallback<BotsDataController['replayDlq']>(

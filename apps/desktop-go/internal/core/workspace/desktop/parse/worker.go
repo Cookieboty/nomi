@@ -96,6 +96,11 @@ func WorkerMain() {
 		if st.Size() > req.MaxBytes {
 			panic(&Error{"too_large", "文件过大（" + strconv.FormatInt(st.Size(), 10) + " 字节）"})
 		}
+		// ReadFile allocates the entire file. Exit with the worker's existing
+		// heap-limit status before a known oversized allocation can stall GC.
+		if mem > 0 && st.Size() > int64(mem)<<20 {
+			os.Exit(134)
+		}
 		buf, err := os.ReadFile(req.Path)
 		if err != nil {
 			panic(nodeFSErr(err, "open", req.Path))

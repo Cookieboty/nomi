@@ -6064,6 +6064,14 @@
      "startedAt": {
       "type": "number"
      },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+     },
      "finishedAt": {
       "type": [
        "number",
@@ -6323,6 +6331,41 @@
            "type": "array",
            "items": {
             "type": "string"
+           }
+          },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "projectOps": {
+           "type": "boolean"
+          },
+          "delegation": {
+           "type": "boolean"
+          },
+          "computer": {
+           "type": "object",
+           "properties": {
+            "allowAx": {
+             "type": "boolean"
+            },
+            "allowPointer": {
+             "type": "boolean"
+            },
+            "allowedApps": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "requireIsolation": {
+             "type": "boolean"
+            },
+            "maxActionsPerStep": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            }
            }
           },
           "allowedTools": {
@@ -6637,6 +6680,41 @@
         "type": "array",
         "items": {
          "type": "string"
+        }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
         }
        },
        "allowedTools": {
@@ -6938,6 +7016,42 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "projectOps": {
+           "type": "boolean"
+          },
+          "delegation": {
+           "type": "boolean"
+          },
+          "computer": {
+           "type": "object",
+           "properties": {
+            "allowAx": {
+             "type": "boolean"
+            },
+            "allowPointer": {
+             "type": "boolean"
+            },
+            "allowedApps": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "requireIsolation": {
+             "type": "boolean"
+            },
+            "maxActionsPerStep": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            }
+           },
+           "additionalProperties": false
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -7263,6 +7377,42 @@
         "items": {
          "type": "string"
         }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "additionalProperties": false
        },
        "allowedTools": {
         "type": "array",
@@ -7801,6 +7951,42 @@
               "type": "string"
              }
             },
+            "scheduledPage": {
+             "type": "string",
+             "maxLength": 2000
+            },
+            "projectOps": {
+             "type": "boolean"
+            },
+            "delegation": {
+             "type": "boolean"
+            },
+            "computer": {
+             "type": "object",
+             "properties": {
+              "allowAx": {
+               "type": "boolean"
+              },
+              "allowPointer": {
+               "type": "boolean"
+              },
+              "allowedApps": {
+               "type": "array",
+               "items": {
+                "type": "string"
+               }
+              },
+              "requireIsolation": {
+               "type": "boolean"
+              },
+              "maxActionsPerStep": {
+               "type": "integer",
+               "minimum": 0,
+               "maximum": 9007199254740991
+              }
+             },
+             "additionalProperties": false
+            },
             "allowedTools": {
              "type": "array",
              "items": {
@@ -8126,6 +8312,42 @@
           "items": {
            "type": "string"
           }
+         },
+         "scheduledPage": {
+          "type": "string",
+          "maxLength": 2000
+         },
+         "projectOps": {
+          "type": "boolean"
+         },
+         "delegation": {
+          "type": "boolean"
+         },
+         "computer": {
+          "type": "object",
+          "properties": {
+           "allowAx": {
+            "type": "boolean"
+           },
+           "allowPointer": {
+            "type": "boolean"
+           },
+           "allowedApps": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           },
+           "requireIsolation": {
+            "type": "boolean"
+           },
+           "maxActionsPerStep": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+           }
+          },
+          "additionalProperties": false
          },
          "allowedTools": {
           "type": "array",
@@ -8498,6 +8720,42 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "projectOps": {
+           "type": "boolean"
+          },
+          "delegation": {
+           "type": "boolean"
+          },
+          "computer": {
+           "type": "object",
+           "properties": {
+            "allowAx": {
+             "type": "boolean"
+            },
+            "allowPointer": {
+             "type": "boolean"
+            },
+            "allowedApps": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "requireIsolation": {
+             "type": "boolean"
+            },
+            "maxActionsPerStep": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            }
+           },
+           "additionalProperties": false
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -8824,6 +9082,42 @@
          "type": "string"
         }
        },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "additionalProperties": false
+       },
        "allowedTools": {
         "type": "array",
         "items": {
@@ -9039,6 +9333,14 @@
        "startedAt": {
         "type": "number"
        },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
        "finishedAt": {
         "type": [
          "number",
@@ -9082,6 +9384,16 @@
         },
         "input": {},
         "output": {},
+        "trace": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {}
+         }
+        },
         "selectedPorts": {
          "type": "array",
          "items": {
@@ -9122,6 +9434,52 @@
        ],
        "additionalProperties": {}
       }
+     },
+     "live": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "nodeId": {
+          "type": "string"
+         },
+         "seq": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         },
+         "text": {
+          "type": "string"
+         },
+         "thinking": {
+          "type": "boolean"
+         },
+         "trace": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
+         "startedAt": {
+          "type": "number"
+         },
+         "updatedAt": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "seq"
+        ],
+        "additionalProperties": {}
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -9333,6 +9691,42 @@
             "items": {
              "type": "string"
             }
+           },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
+           },
+           "projectOps": {
+            "type": "boolean"
+           },
+           "delegation": {
+            "type": "boolean"
+           },
+           "computer": {
+            "type": "object",
+            "properties": {
+             "allowAx": {
+              "type": "boolean"
+             },
+             "allowPointer": {
+              "type": "boolean"
+             },
+             "allowedApps": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "requireIsolation": {
+              "type": "boolean"
+             },
+             "maxActionsPerStep": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             }
+            },
+            "additionalProperties": false
            },
            "allowedTools": {
             "type": "array",
@@ -9659,6 +10053,42 @@
          "items": {
           "type": "string"
          }
+        },
+        "scheduledPage": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "projectOps": {
+         "type": "boolean"
+        },
+        "delegation": {
+         "type": "boolean"
+        },
+        "computer": {
+         "type": "object",
+         "properties": {
+          "allowAx": {
+           "type": "boolean"
+          },
+          "allowPointer": {
+           "type": "boolean"
+          },
+          "allowedApps": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "requireIsolation": {
+           "type": "boolean"
+          },
+          "maxActionsPerStep": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9007199254740991
+          }
+         },
+         "additionalProperties": false
         },
         "allowedTools": {
          "type": "array",
@@ -9976,6 +10406,42 @@
              "type": "string"
             }
            },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
+           },
+           "projectOps": {
+            "type": "boolean"
+           },
+           "delegation": {
+            "type": "boolean"
+           },
+           "computer": {
+            "type": "object",
+            "properties": {
+             "allowAx": {
+              "type": "boolean"
+             },
+             "allowPointer": {
+              "type": "boolean"
+             },
+             "allowedApps": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "requireIsolation": {
+              "type": "boolean"
+             },
+             "maxActionsPerStep": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             }
+            },
+            "additionalProperties": false
+           },
            "allowedTools": {
             "type": "array",
             "items": {
@@ -10302,6 +10768,42 @@
           "type": "string"
          }
         },
+        "scheduledPage": {
+         "type": "string",
+         "maxLength": 2000
+        },
+        "projectOps": {
+         "type": "boolean"
+        },
+        "delegation": {
+         "type": "boolean"
+        },
+        "computer": {
+         "type": "object",
+         "properties": {
+          "allowAx": {
+           "type": "boolean"
+          },
+          "allowPointer": {
+           "type": "boolean"
+          },
+          "allowedApps": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "requireIsolation": {
+           "type": "boolean"
+          },
+          "maxActionsPerStep": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9007199254740991
+          }
+         },
+         "additionalProperties": false
+        },
         "allowedTools": {
          "type": "array",
          "items": {
@@ -10508,6 +11010,16 @@
          },
          "input": {},
          "output": {},
+         "trace": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "propertyNames": {
+            "type": "string"
+           },
+           "additionalProperties": {}
+          }
+         },
          "selectedPorts": {
           "type": "array",
           "items": {
@@ -10940,6 +11452,14 @@
       "startedAt": {
        "type": "number"
       },
+      "activeStartedAt": {
+       "type": "number"
+      },
+      "activeDurationMs": {
+       "type": "integer",
+       "minimum": -9007199254740991,
+       "maximum": 9007199254740991
+      },
       "finishedAt": {
        "type": [
         "number",
@@ -11178,6 +11698,42 @@
                "items": {
                 "type": "string"
                }
+              },
+              "scheduledPage": {
+               "type": "string",
+               "maxLength": 2000
+              },
+              "projectOps": {
+               "type": "boolean"
+              },
+              "delegation": {
+               "type": "boolean"
+              },
+              "computer": {
+               "type": "object",
+               "properties": {
+                "allowAx": {
+                 "type": "boolean"
+                },
+                "allowPointer": {
+                 "type": "boolean"
+                },
+                "allowedApps": {
+                 "type": "array",
+                 "items": {
+                  "type": "string"
+                 }
+                },
+                "requireIsolation": {
+                 "type": "boolean"
+                },
+                "maxActionsPerStep": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "maximum": 9007199254740991
+                }
+               },
+               "additionalProperties": false
               },
               "allowedTools": {
                "type": "array",
@@ -11505,6 +12061,42 @@
              "type": "string"
             }
            },
+           "scheduledPage": {
+            "type": "string",
+            "maxLength": 2000
+           },
+           "projectOps": {
+            "type": "boolean"
+           },
+           "delegation": {
+            "type": "boolean"
+           },
+           "computer": {
+            "type": "object",
+            "properties": {
+             "allowAx": {
+              "type": "boolean"
+             },
+             "allowPointer": {
+              "type": "boolean"
+             },
+             "allowedApps": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             },
+             "requireIsolation": {
+              "type": "boolean"
+             },
+             "maxActionsPerStep": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+             }
+            },
+            "additionalProperties": false
+           },
            "allowedTools": {
             "type": "array",
             "items": {
@@ -11739,6 +12331,14 @@
        "startedAt": {
         "type": "number"
        },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
        "finishedAt": {
         "type": [
          "number",
@@ -11858,6 +12458,14 @@
      },
      "startedAt": {
       "type": "number"
+     },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "finishedAt": {
       "type": [
@@ -11991,6 +12599,14 @@
      },
      "startedAt": {
       "type": "number"
+     },
+     "activeStartedAt": {
+      "type": "number"
+     },
+     "activeDurationMs": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
      },
      "finishedAt": {
       "type": [
@@ -12141,6 +12757,14 @@
        },
        "startedAt": {
         "type": "number"
+       },
+       "activeStartedAt": {
+        "type": "number"
+       },
+       "activeDurationMs": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
        },
        "finishedAt": {
         "type": [
@@ -12348,6 +12972,41 @@
            "type": "array",
            "items": {
             "type": "string"
+           }
+          },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "projectOps": {
+           "type": "boolean"
+          },
+          "delegation": {
+           "type": "boolean"
+          },
+          "computer": {
+           "type": "object",
+           "properties": {
+            "allowAx": {
+             "type": "boolean"
+            },
+            "allowPointer": {
+             "type": "boolean"
+            },
+            "allowedApps": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "requireIsolation": {
+             "type": "boolean"
+            },
+            "maxActionsPerStep": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            }
            }
           },
           "allowedTools": {
@@ -12662,6 +13321,41 @@
         "type": "array",
         "items": {
          "type": "string"
+        }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
         }
        },
        "allowedTools": {
@@ -12963,6 +13657,42 @@
             "type": "string"
            }
           },
+          "scheduledPage": {
+           "type": "string",
+           "maxLength": 2000
+          },
+          "projectOps": {
+           "type": "boolean"
+          },
+          "delegation": {
+           "type": "boolean"
+          },
+          "computer": {
+           "type": "object",
+           "properties": {
+            "allowAx": {
+             "type": "boolean"
+            },
+            "allowPointer": {
+             "type": "boolean"
+            },
+            "allowedApps": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            },
+            "requireIsolation": {
+             "type": "boolean"
+            },
+            "maxActionsPerStep": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 9007199254740991
+            }
+           },
+           "additionalProperties": false
+          },
           "allowedTools": {
            "type": "array",
            "items": {
@@ -13288,6 +14018,42 @@
         "items": {
          "type": "string"
         }
+       },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        },
+        "additionalProperties": false
        },
        "allowedTools": {
         "type": "array",
@@ -13697,6 +14463,41 @@
          "type": "string"
         }
        },
+       "scheduledPage": {
+        "type": "string",
+        "maxLength": 2000
+       },
+       "projectOps": {
+        "type": "boolean"
+       },
+       "delegation": {
+        "type": "boolean"
+       },
+       "computer": {
+        "type": "object",
+        "properties": {
+         "allowAx": {
+          "type": "boolean"
+         },
+         "allowPointer": {
+          "type": "boolean"
+         },
+         "allowedApps": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "requireIsolation": {
+          "type": "boolean"
+         },
+         "maxActionsPerStep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+         }
+        }
+       },
        "allowedTools": {
         "type": "array",
         "items": {
@@ -13899,6 +14700,41 @@
     },
     "required": [
      "id"
+    ]
+   },
+   "output": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "boolean"
+   }
+  },
+  "browserWindow.resume": {
+   "kind": "mutation",
+   "dangerous": true,
+   "surfaces": [
+    "chat"
+   ],
+   "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+     },
+     "request": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+     },
+     "proceed": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "request",
+     "proceed"
     ]
    },
    "output": {
@@ -17009,6 +17845,33 @@
      "sandboxSupported": {
       "type": "boolean"
      },
+     "isolation": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "supported": {
+        "type": "boolean"
+       },
+       "headless": {
+        "type": "boolean"
+       },
+       "supportsPointer": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "supported",
+       "headless",
+       "supportsPointer"
+      ],
+      "additionalProperties": {}
+     },
      "stopShortcut": {
       "type": "string"
      },
@@ -17235,6 +18098,33 @@
      },
      "sandboxSupported": {
       "type": "boolean"
+     },
+     "isolation": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string"
+       },
+       "supported": {
+        "type": "boolean"
+       },
+       "headless": {
+        "type": "boolean"
+       },
+       "supportsPointer": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "supported",
+       "headless",
+       "supportsPointer"
+      ],
+      "additionalProperties": {}
      },
      "stopShortcut": {
       "type": "string"
@@ -83924,6 +84814,64 @@
    ],
    "additionalProperties": false
   },
+  "bots.runStream": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "runId": {
+     "type": "string"
+    },
+    "botId": {
+     "type": "string"
+    },
+    "nodeId": {
+     "type": "string"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": -9007199254740991,
+     "maximum": 9007199254740991
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "reset",
+      "delta",
+      "thinking",
+      "trace"
+     ]
+    },
+    "text": {
+     "type": "string"
+    },
+    "active": {
+     "type": "boolean"
+    },
+    "event": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {}
+    },
+    "trace": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {}
+     }
+    }
+   },
+   "required": [
+    "runId",
+    "botId",
+    "kind"
+   ],
+   "additionalProperties": {}
+  },
   "bots.runUpdated": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",
    "type": "object",
@@ -83957,6 +84905,76 @@
     "id",
     "botId",
     "status"
+   ],
+   "additionalProperties": false
+  },
+  "browserWindow.assist": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "format": "uuid",
+     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "action": {
+     "type": "string",
+     "enum": [
+      "open",
+      "focus",
+      "close",
+      "handoff",
+      "clear",
+      "state"
+     ]
+    },
+    "transfer": {
+     "type": "string",
+     "enum": [
+      "upload",
+      "download"
+     ]
+    },
+    "phase": {
+     "type": "string",
+     "enum": [
+      "opening",
+      "reading",
+      "acting",
+      "verifying",
+      "handoff",
+      "done",
+      "failed"
+     ]
+    },
+    "background": {
+     "type": "boolean"
+    },
+    "ref": {
+     "type": "string",
+     "maxLength": 128
+    },
+    "url": {
+     "type": "string"
+    },
+    "actor": {
+     "type": "string"
+    },
+    "request": {
+     "type": "string",
+     "format": "uuid",
+     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "runId": {
+     "type": "string"
+    },
+    "site": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "action"
    ],
    "additionalProperties": false
   },

@@ -16,11 +16,42 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/repotest"
 )
 
+func pythonCommand() (string, []string, bool) {
+	// Validate the interpreter because Windows may expose a Microsoft Store
+	// alias or a Python launcher with no installed runtime.
+	type candidate struct {
+		path string
+		args []string
+	}
+	var candidates []candidate
+	if py, err := exec.LookPath("py"); err == nil {
+		candidates = append(candidates, candidate{path: py, args: []string{"-3"}})
+	}
+	for _, name := range []string{"python3", "python"} {
+		if py, err := exec.LookPath(name); err == nil {
+			candidates = append(candidates, candidate{path: py})
+		}
+	}
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		paths, _ := filepath.Glob(filepath.Join(local, "Programs", "Python", "Python*", "python.exe"))
+		for _, path := range paths {
+			candidates = append(candidates, candidate{path: path})
+		}
+	}
+	for _, c := range candidates {
+		args := append(append([]string{}, c.args...), "-c", "import sys; raise SystemExit(0 if sys.version_info[0]>=3 else 1)")
+		if err := exec.Command(c.path, args...).Run(); err == nil {
+			return c.path, c.args, true
+		}
+	}
+	return "", nil, false
+}
+
 // packaging/update-manifest.py 产出的 latest-go.json 必须能被 GitHubUpdater 解析。
 func TestUpdateManifestScriptParses(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not found")
+	py, pyArgs, ok := pythonCommand()
+	if !ok {
+		t.Skip("Python 3 not found")
 	}
 	const v = "2.0.5"
 	dir := t.TempDir()
@@ -36,7 +67,7 @@ func TestUpdateManifestScriptParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := repotest.RepoPath("apps/desktop-go/packaging/update-manifest.py")
-	if out, err := exec.Command(py, script, v, dir, "--notes", notes).CombinedOutput(); err != nil {
+	if out, err := exec.Command(py, append(pyArgs, script, v, dir, "--notes", notes)...).CombinedOutput(); err != nil {
 		t.Fatalf("update-manifest.py: %v\n%s", err, out)
 	}
 	m := checkManifest(t, filepath.Join(dir, "latest-go.json"), dir)
@@ -44,7 +75,7 @@ func TestUpdateManifestScriptParses(t *testing.T) {
 		t.Fatalf("releaseNotes = %q", m.ReleaseNotes)
 	}
 	// 给了 --notes 但文件不存在：失败，不能发出没有说明的清单
-	if err := exec.Command(py, script, v, dir, "--notes", filepath.Join(dir, "missing.md")).Run(); err == nil {
+	if err := exec.Command(py, append(pyArgs, script, v, dir, "--notes", filepath.Join(dir, "missing.md"))...).Run(); err == nil {
 		t.Fatal("missing notes file should fail")
 	}
 }

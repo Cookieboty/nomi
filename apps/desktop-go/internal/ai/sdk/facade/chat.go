@@ -34,6 +34,8 @@ type ChatStreamOptions struct {
 	Signal    <-chan struct{} `json:"-"`
 	// Tools：agent 的工具白名单（按工具名）；nil = 全部已注册工具（后台任务按授权裁剪，docs/features/scheduling-calendar.md）
 	Tools []string `json:"tools,omitempty"`
+	// Decorate an already filtered tool list for one invocation only.
+	BindTools func([]tools.Definition) []tools.Definition `json:"-"`
 	// Quiet：不发 session/assistant-message（后台任务的执行不冒到桌面角色气泡）
 	Quiet bool `json:"quiet,omitempty"`
 }
@@ -257,7 +259,8 @@ type runner interface {
 	Stream(ctx context.Context, r *blm.ChatRequest, emit func(blm.ChatChunk)) error
 }
 
-func (c *Chat) runAgent(p *picked, allow []string) runner {
+func (c *Chat) runAgent(p *picked, o *ChatStreamOptions) runner {
+	allow := o.Tools
 	defs := c.listTools()
 	if allow != nil {
 		keep := defs[:0:0]
@@ -267,6 +270,9 @@ func (c *Chat) runAgent(p *picked, allow []string) runner {
 			}
 		}
 		defs = keep
+	}
+	if o.BindTools != nil {
+		defs = o.BindTools(slices.Clone(defs))
 	}
 	if w, ok := p.provider.(blm.WithToolsCapable); ok && len(defs) > 0 {
 		return w.WithTools(defs)
@@ -346,7 +352,7 @@ func (c *Chat) Agent(ctx context.Context, o *ChatStreamOptions) (*blm.ChatRespon
 	}
 	req := c.buildRequest(o, p)
 	defer c.own(req.ReqID, p.provider)()
-	resp, err := c.runAgent(p, o.Tools).Chat(ctx, req)
+	resp, err := c.runAgent(p, o).Chat(ctx, req)
 	if c.d.AfterLLMResponse != nil {
 		c.d.AfterLLMResponse(ctx, o, err)
 	}
@@ -371,7 +377,7 @@ func (c *Chat) streamWith(ctx context.Context, o *ChatStreamOptions, role string
 	req.Stream = &t
 	var r runner = p.provider
 	if agent {
-		r = c.runAgent(p, o.Tools)
+		r = c.runAgent(p, o)
 	}
 	err = c.tap(ctx, func(e func(blm.ChatChunk)) error { return r.Stream(ctx, req, e) }, req, p.provider, emit, o.Quiet)
 	if c.d.AfterLLMResponse != nil {

@@ -215,7 +215,7 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 				CacheWrite: cacheWrite,
 			})
 		},
-		Root:       filepath.Join(userData, "harness"), Logger: stdLogger{}, Home: home,
+		Root: filepath.Join(userData, "harness"), Logger: stdLogger{}, Home: home,
 		DefaultCwd: filepath.Join(docs, "nomi"), LegacyDefaultCwd: docs,
 		Ports:          harnessPorts{hp},
 		PrewarmClaude:  os.Getenv("NOMI_HARNESS_PREWARM") != "0",
@@ -234,8 +234,9 @@ func wireHarness(router *contract.Router, userData, home string, hp hostPorts, g
 			r := projs.Roots(id)
 			return r.Primary, r.Extra
 		},
-		InProject:   projs.Contains,
-		ComputerMcp: computerMcpLaunch,
+		InProject:             projs.Contains,
+		ComputerMcp:           computerMcpLaunch,
+		ComputerMcpWithPolicy: computerMcpLaunchWithPolicy,
 		ContextMcp: func(tabID, label string, readOnly bool) *harness.McpLaunch {
 			return contextMcpLaunchWith(tabID, label, readOnly, true)
 		},

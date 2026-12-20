@@ -68,6 +68,7 @@ export interface MinimalLiveStatus {
   status: StatusInfo;
   startedAt?: number;
   handoff?: HandoffAction;
+  trailing?: React.ReactNode;
 }
 
 export const MinimalSteps: React.FC<{
@@ -194,6 +195,9 @@ export const MinimalSteps: React.FC<{
             blocked={liveStatus.handoff.blocked}
             onHandoff={liveStatus.handoff.onHandoff}
           />
+        )}
+        {liveStatus?.trailing && (
+          <div className={styles.minimalTrailing}>{liveStatus.trailing}</div>
         )}
       </div>
       {open && (

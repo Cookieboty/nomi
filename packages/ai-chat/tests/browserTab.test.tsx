@@ -4,8 +4,19 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserTab, browserWindowIdFor } from '../src/components/SideWorkspace/BrowserTab';
+import { useBrowserAssist } from '../src/hooks/useBrowserAssist';
 import { APP_CSP, appCspString } from '../src/security/csp';
 import { resourcePreviewClient } from '../src/services/resourcePreviewClient';
+
+const paneMocks = vi.hoisted(() => ({
+  openBrowser: vi.fn(),
+  closeTab: vi.fn(),
+  activate: vi.fn(),
+}));
+
+vi.mock('../src/contexts/SubagentPaneContext', () => ({
+  useSubagentPane: () => paneMocks,
+}));
 
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, (event: unknown) => void>();
@@ -15,6 +26,7 @@ const mocks = vi.hoisted(() => {
     show: vi.fn(async () => ({ ok: true })),
     setRegion: vi.fn(async () => true),
     navigate: vi.fn(async () => true),
+    resume: vi.fn(async () => true),
     reload: vi.fn(async () => true),
     close: vi.fn(async () => true),
     closeAll: vi.fn(async () => true),
@@ -30,6 +42,7 @@ vi.mock('../src/services/api', () => ({
       setRegion: mocks.setRegion,
       navigate: mocks.navigate,
       reload: mocks.reload,
+      resume: mocks.resume,
       close: mocks.close,
       closeAll: mocks.closeAll,
       sync: mocks.sync,
@@ -85,6 +98,137 @@ describe('BrowserTab（原生浏览器窗口）& production CSP', () => {
     // 原生窗口里没有子框架，也就不会有「已阻止此内容」
     expect(screen.queryByTestId('browser-frame')).toBeNull();
     expect(screen.getByTestId('browser-surface')).toBeTruthy();
+  });
+
+  it('binds continue and stop to the current tab and request', async () => {
+    render(<BrowserTab tabKey="browser:t1" url="https://example.com/" onNavigate={() => {}} />);
+    const emit = (id: string, request: string, action = 'handoff') =>
+      act(() => {
+        mocks.handlers.get('browserWindow.assist')?.({
+          id,
+          request,
+          action,
+          actor: 'Reader',
+          site: 'example.com',
+        });
+      });
+    emit('t2', 'other');
+    expect(screen.queryByRole('status')).toBeNull();
+    emit('t1', 'first');
+    fireEvent.click(screen.getByRole('status').querySelectorAll('button')[0]!);
+    expect(mocks.resume).toHaveBeenCalledWith({
+      id: 'browser:browser:t1',
+      request: 'first',
+      proceed: true,
+    });
+    emit('t1', 'second');
+    emit('t1', 'first', 'clear');
+    fireEvent.click(screen.getByRole('status').querySelectorAll('button')[1]!);
+    expect(mocks.resume).toHaveBeenCalledWith({
+      id: 'browser:browser:t1',
+      request: 'second',
+      proceed: false,
+    });
+    emit('t1', 'second', 'clear');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('shows transfer handoff copy and expired message when resume is rejected', async () => {
+    mocks.resume.mockResolvedValueOnce(false);
+    render(<BrowserTab tabKey="browser:t1" url="https://example.com/" onNavigate={() => {}} />);
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 't1',
+        request: 'req-up',
+        action: 'handoff',
+        transfer: 'upload',
+        actor: 'Uploader',
+        site: 'example.com',
+      });
+    });
+    expect(screen.getByRole('status').textContent).toMatch(/upload|上传/);
+
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 't1',
+        request: 'req-dl',
+        action: 'handoff',
+        transfer: 'download',
+        actor: 'Downloader',
+        site: 'example.com',
+      });
+    });
+    expect(screen.getByRole('status').textContent).toMatch(/download|下载/);
+
+    fireEvent.click(screen.getByRole('status').querySelectorAll('button')[0]!);
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toMatch(/expired|ended|请求已结束/);
+    });
+  });
+
+  it('hides rather than closes a background-assisted tab on unmount', async () => {
+    const { unmount } = render(
+      <BrowserTab tabKey="browser:bg1" url="https://example.com/" onNavigate={() => {}} />,
+    );
+    await waitFor(() => expect(mocks.show).toHaveBeenCalled());
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 'bg1',
+        request: 'req-bg',
+        action: 'handoff',
+        background: true,
+        actor: 'Bot',
+        site: 'example.com',
+      });
+    });
+    mocks.setRegion.mockClear();
+    mocks.close.mockClear();
+    unmount();
+    expect(mocks.close).not.toHaveBeenCalledWith({ id: 'browser:browser:bg1' });
+    expect(mocks.setRegion).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'browser:browser:bg1', visible: false }),
+    );
+  });
+
+  it('opens sidebar tabs only on handoff for background runs via useBrowserAssist', () => {
+    const Harness: React.FC = () => {
+      useBrowserAssist();
+      return null;
+    };
+    render(<Harness />);
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 'bg2',
+        action: 'open',
+        url: 'https://example.com/work',
+        actor: 'Bot',
+        background: true,
+      });
+    });
+    expect(paneMocks.openBrowser).not.toHaveBeenCalled();
+
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 'bg2',
+        action: 'handoff',
+        url: 'https://example.com/login',
+        actor: 'Bot',
+        request: 'req-2',
+        background: true,
+      });
+    });
+    expect(paneMocks.openBrowser).toHaveBeenCalledWith('https://example.com/login', {
+      id: 'bg2',
+      title: 'Bot',
+    });
+
+    act(() => {
+      mocks.handlers.get('browserWindow.assist')?.({
+        id: 'bg2',
+        action: 'close',
+      });
+    });
+    expect(paneMocks.closeTab).toHaveBeenCalledWith('browser:bg2');
   });
 
   it('clears the progress bar when the host reports the page loaded', async () => {

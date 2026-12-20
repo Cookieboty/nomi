@@ -236,3 +236,22 @@ func TestWireMobilecpBotsBridge(t *testing.T) {
 	}
 	defer unsub()
 }
+
+func TestSanitizeMobileImpactDiffKeepsTypedProjectTransactions(t *testing.T) {
+	diff := map[string]any{
+		"summary":         "review",
+		"aggregateStatus": "partially_applied",
+		"projects": []bots.ProjectWorktreeTx{{
+			ProjectID: "p2", ProjectName: "Repo B", BaseBranch: "main", BranchName: "bot/r1",
+			Status: "conflict_preserved", ChangedFiles: []string{"a.go", "b.go"}, ConflictMsg: "head moved",
+		}},
+	}
+	out := sanitizeMobileImpactDiff("bot.multi_project_review", diff)
+	projects, ok := out["projects"].([]map[string]any)
+	if !ok || len(projects) != 1 {
+		t.Fatalf("typed project transactions were lost: %#v", out["projects"])
+	}
+	if projects[0]["projectId"] != "p2" || projects[0]["changedFileCount"] != 2 || projects[0]["status"] != "conflict_preserved" {
+		t.Fatalf("unexpected mobile project projection: %#v", projects[0])
+	}
+}

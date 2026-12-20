@@ -13,19 +13,23 @@ import (
 )
 
 type ServiceDeps struct {
-	DBFile             string
-	LLM                LLMRunner
-	Agent              AgentRunner
-	Connector          ConnectorRunner
-	Blackboard         BlackboardRunner
-	EventBus           EventEmitter
-	Hook               HookRunner
-	IsMCPToolReadOnly  func(action string) bool
-	ResolveProjectRoot func(projectID string) string
-	ListProjects       func() []ProjectSummary
-	Emit               func(event string, payload any)
-	Now                func() int64
-	Location           *time.Location
+	DBFile                 string
+	LLM                    LLMRunner
+	Agent                  AgentRunner
+	Connector              ConnectorRunner
+	Blackboard             BlackboardRunner
+	EventBus               EventEmitter
+	Hook                   HookRunner
+	IsMCPToolReadOnly      func(action string) bool
+	ResolveProjectRoot     func(projectID string) string
+	ListProjects           func() []ProjectSummary
+	ComputerIsolationReady func() bool
+	CloseBrowserRun        func(runID string)
+	RestoreBrowserHandoff  func(BrowserHandoff)
+	ResolveBrowserHandoff  func(inboxID string, proceeded bool)
+	Emit                   func(event string, payload any)
+	Now                    func() int64
+	Location               *time.Location
 }
 
 // Service is the facade exposing durable Bot management, DAG validation,
@@ -40,6 +44,8 @@ type Service struct {
 	mu              sync.RWMutex
 	pluginTemplates []BotTemplate
 	onBotsChange    func()
+	liveMu          sync.Mutex
+	liveRuns        map[string]*runLiveTracker
 }
 
 // SetOnBotsChange registers a listener notified whenever bot specs/enabled state change.
@@ -63,19 +69,23 @@ func NewService(d ServiceDeps) (*Service, error) {
 		bbRunner = bb.ExecuteNodeOp
 	}
 	engine := NewEngine(EngineDeps{
-		Store:              store,
-		LLM:                d.LLM,
-		Agent:              d.Agent,
-		Connector:          d.Connector,
-		Blackboard:         bbRunner,
-		EventBus:           d.EventBus,
-		Hook:               d.Hook,
-		IsMCPToolReadOnly:  d.IsMCPToolReadOnly,
-		ResolveProjectRoot: d.ResolveProjectRoot,
-		ListProjects:       d.ListProjects,
-		Emit:               d.Emit,
-		Now:                d.Now,
-		Location:           d.Location,
+		Store:                    store,
+		LLM:                      d.LLM,
+		Agent:                    d.Agent,
+		Connector:                d.Connector,
+		Blackboard:               bbRunner,
+		EventBus:                 d.EventBus,
+		Hook:                     d.Hook,
+		IsMCPToolReadOnly:        d.IsMCPToolReadOnly,
+		ResolveProjectRoot:       d.ResolveProjectRoot,
+		ListProjects:             d.ListProjects,
+		ComputerIsolationReady:   d.ComputerIsolationReady,
+		CloseBrowserRun:          d.CloseBrowserRun,
+		OnBrowserHandoff:         d.RestoreBrowserHandoff,
+		OnBrowserHandoffResolved: d.ResolveBrowserHandoff,
+		Emit:                     d.Emit,
+		Now:                      d.Now,
+		Location:                 d.Location,
 	})
 	sched := NewScheduler(SchedulerDeps{
 		Store:    store,
@@ -90,19 +100,54 @@ func NewService(d ServiceDeps) (*Service, error) {
 	}
 	bb.OnEvent(eb.HandleBlackboardEvent)
 
-	return &Service{
+	svc := &Service{
 		Store:       store,
 		Blackboards: bb,
 		EventBus:    eb,
 		Engine:      engine,
 		Scheduler:   sched,
 		d:           d,
-	}, nil
+		liveRuns:    map[string]*runLiveTracker{},
+	}
+	engine.d.OnRunTerminal = svc.ClearRunLiveStream
+	return svc, nil
 }
 
 func (s *Service) Start(ctx context.Context) error {
+	s.Engine.reclaimOrphanedLeases()
 	s.Scheduler.Start(ctx)
+	s.mu.RLock()
+	restore := s.d.RestoreBrowserHandoff
+	s.mu.RUnlock()
+	if restore != nil {
+		s.restorePendingBrowserHandoffs(restore)
+	}
 	return nil
+}
+
+func (s *Service) restorePendingBrowserHandoffs(restore func(BrowserHandoff)) {
+	items, err := s.Store.ListInbox("", HITLPending)
+	if err != nil {
+		return
+	}
+	for _, item := range items {
+		recovery, ok := item.ImpactDiff["browserRecovery"].(map[string]any)
+		if !ok || recovery["required"] != true {
+			continue
+		}
+		entry, _ := recovery["entry"].(string)
+		tab, _ := recovery["tab"].(string)
+		if entry == "" || tab == "" {
+			continue
+		}
+		bot, err := s.Store.GetBot(item.BotID)
+		if err != nil {
+			continue
+		}
+		site, _ := recovery["site"].(string)
+		reason, _ := recovery["reason"].(string)
+		restore(BrowserHandoff{InboxID: item.ID, BotID: item.BotID, RunID: item.RunID, NodeID: item.NodeID, Actor: bot.Name, Site: site, Entry: entry, Tab: tab, Reason: reason})
+	}
 }
 
 func (s *Service) SetRunners(llm LLMRunner, agent AgentRunner, hook HookRunner) {
@@ -122,6 +167,54 @@ func (s *Service) SetProjectLister(fn func() []ProjectSummary) {
 	s.d.ListProjects = fn
 	s.mu.Unlock()
 	s.Engine.SetProjectLister(fn)
+}
+
+// SetComputerIsolationReady binds a host probe reporting whether an isolated
+// desktop sandbox is ready for Bot Computer Use runs.
+func (s *Service) SetComputerIsolationReady(fn func() bool) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.ComputerIsolationReady = fn
+	s.mu.Unlock()
+	s.Engine.SetComputerIsolationReady(fn)
+}
+
+// SetBrowserRunCloser binds terminal Bot lifecycle events to browser cleanup.
+func (s *Service) SetBrowserRunCloser(fn func(runID string)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.CloseBrowserRun = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserRunCloser(fn)
+}
+
+// SetBrowserHandoffRestorer binds durable browser pauses to the native host.
+// Existing pending items are replayed so a reconnecting chat surface receives
+// a fresh request even when the pause predates the current process.
+func (s *Service) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.RestoreBrowserHandoff = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserHandoffRestorer(fn)
+}
+
+// SetBrowserHandoffResolver notifies the browser manager when a pending inbox
+// item is resolved from outside the browser tab (console or mobile companion).
+func (s *Service) SetBrowserHandoffResolver(fn func(inboxID string, proceeded bool)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.d.ResolveBrowserHandoff = fn
+	s.mu.Unlock()
+	s.Engine.SetBrowserHandoffResolver(fn)
 }
 
 // ListProjects returns host projects currently available to Bots.
@@ -296,9 +389,25 @@ func (s *Service) UpdateBot(bot BotSpec) (BotSpec, error) {
 func (s *Service) GetBot(id string) (BotSpec, error) { return s.Store.GetBot(id) }
 func (s *Service) ListBots() ([]BotSpec, error)      { return s.Store.ListBots() }
 func (s *Service) DeleteBot(id string) error {
+	var openRunIDs []string
+	if runs, err := s.Store.ListRuns(id, 100); err == nil {
+		for _, r := range runs {
+			if r.Status == RunRunning || r.Status == RunWaitingApproval || r.Status == RunQueued {
+				openRunIDs = append(openRunIDs, r.ID)
+			}
+		}
+	}
 	s.Scheduler.CleanupBot(id)
+	if closer := s.Engine.snapshotDeps().CloseBrowserRun; closer != nil {
+		for _, runID := range openRunIDs {
+			closer(runID)
+		}
+	}
 	if err := s.Store.DeleteBot(id); err != nil {
 		return err
+	}
+	for _, runID := range openRunIDs {
+		s.Engine.reclaimRunLeases(runID, true)
 	}
 	s.emit("bots.changed", map[string]any{"deletedId": id})
 	return nil
@@ -426,8 +535,61 @@ func (s *Service) DeliverInboundTrigger(ev TriggerEvent) error {
 	return nil
 }
 
+func (s *Service) hydrateRunWorkflowName(cache map[string]BotSpec, r *BotRun) {
+	if r == nil || r.BotID == "" {
+		return
+	}
+	var bot BotSpec
+	if cache != nil {
+		if b, ok := cache[r.BotID]; ok {
+			bot = b
+		}
+	}
+	if bot.ID == "" {
+		b, err := s.Store.GetBot(r.BotID)
+		if err != nil {
+			return
+		}
+		bot = b
+		if cache != nil {
+			cache[r.BotID] = bot
+		}
+	}
+	if r.WorkflowID == "" || r.WorkflowID == "primary" {
+		r.WorkflowName = bot.Name
+		if r.PlaybookSnapshot != nil {
+			r.PlaybookSnapshot.WorkflowName = bot.Name
+		}
+		return
+	}
+	for _, w := range bot.Workflows {
+		if w.ID == r.WorkflowID {
+			r.WorkflowName = w.Name
+			if r.PlaybookSnapshot != nil {
+				r.PlaybookSnapshot.WorkflowName = w.Name
+			}
+			return
+		}
+	}
+}
+
 func (s *Service) ListRuns(botID string, limit int) ([]BotRun, error) {
-	return s.Store.ListRuns(botID, limit)
+	runs, err := s.Store.ListRuns(botID, limit)
+	if err != nil {
+		return nil, err
+	}
+	runIDs := make([]string, 0, len(runs))
+	for i := range runs {
+		runIDs = append(runIDs, runs[i].ID)
+	}
+	timingsByRun, _ := s.Store.ListCheckpointTimings(runIDs)
+	now := s.nowMs()
+	cache := make(map[string]BotSpec)
+	for i := range runs {
+		s.hydrateRunWorkflowName(cache, &runs[i])
+		runs[i].ActiveStartedAt, runs[i].ActiveDurationMs = ComputeRunTiming(runs[i], timingsByRun[runs[i].ID], now)
+	}
+	return runs, nil
 }
 
 func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
@@ -435,11 +597,25 @@ func (s *Service) GetRunDetail(runID string) (RunDetail, error) {
 	if err != nil {
 		return RunDetail{}, err
 	}
+	s.hydrateRunWorkflowName(nil, &run)
 	cps, err := s.Store.ListCheckpoints(runID)
 	if err != nil {
 		return RunDetail{}, err
 	}
-	return RunDetail{Run: run, Checkpoints: cps}, nil
+	now := s.nowMs()
+	run.ActiveStartedAt, run.ActiveDurationMs = ComputeRunTiming(run, cps, now)
+	var live *RunLiveState
+	if run.Status == RunRunning || run.Status == RunQueued {
+		live = s.GetLiveRunState(runID)
+		if live != nil && live.NodeID != "" && len(live.Trace) > 0 {
+			for i := range cps {
+				if cps[i].NodeID == live.NodeID && cps[i].Status == StepRunning && len(live.Trace) > len(cps[i].Trace) {
+					cps[i].Trace = cloneTraceSlice(live.Trace)
+				}
+			}
+		}
+	}
+	return RunDetail{Run: run, Checkpoints: cps, Live: live}, nil
 }
 
 func (s *Service) CancelRun(runID string) (BotRun, error) {
@@ -460,6 +636,14 @@ func (s *Service) CancelRun(runID string) (BotRun, error) {
 		return BotRun{}, err
 	}
 	_ = s.Store.ExpireInboxByRun(runID)
+	s.mu.RLock()
+	closeBrowser := s.d.CloseBrowserRun
+	s.mu.RUnlock()
+	if closeBrowser != nil {
+		closeBrowser(runID)
+	}
+	s.Engine.reclaimRunLeases(runID, true)
+	s.ClearRunLiveStream(runID)
 	s.emit("bots.runUpdated", run.ToUpdatedEvent())
 	return run, nil
 }
@@ -499,8 +683,18 @@ func (s *Service) ResolveInbox(ctx context.Context, inboxID string, res HITLReso
 
 func (s *Service) ResolveInboxAsync(inboxID string, res HITLResolution) (BotRun, error) {
 	bot, run, aborted, overrides, err := s.Engine.ResolveHITLPrepare(inboxID, res)
-	if err != nil || aborted {
+	if err != nil {
 		return run, err
+	}
+	if aborted {
+		s.mu.RLock()
+		closeBrowser := s.d.CloseBrowserRun
+		s.mu.RUnlock()
+		if closeBrowser != nil {
+			closeBrowser(run.ID)
+		}
+		s.Engine.reclaimRunLeases(run.ID, true)
+		return run, nil
 	}
 	s.Scheduler.ScheduleExistingRun(bot, run, overrides)
 	return run, nil

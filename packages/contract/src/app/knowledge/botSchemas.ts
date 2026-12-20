@@ -74,9 +74,21 @@ export const BotConnectionGrant = z.object({
   resources: z.array(z.string()),
 });
 
+export const BotComputerPolicy = z.object({
+  allowAx: z.boolean().optional(),
+  allowPointer: z.boolean().optional(),
+  allowedApps: z.array(z.string()).optional(),
+  requireIsolation: z.boolean().optional(),
+  maxActionsPerStep: z.number().int().nonnegative().optional(),
+});
+
 export const BotCapabilityGrant = z.object({
   projectId: z.string().optional(),
   allowedPaths: z.array(z.string()).optional(),
+  scheduledPage: z.string().max(2000).optional(),
+  projectOps: z.boolean().optional(),
+  delegation: z.boolean().optional(),
+  computer: BotComputerPolicy.optional(),
   allowedTools: z.array(z.string()).optional(),
   allowedCustomAgents: z.array(z.string()).optional(),
   connections: z.array(BotConnectionGrant).optional(),
@@ -155,6 +167,8 @@ export const BotRunView = z.looseObject({
     costUsd: z.number(),
   }),
   startedAt: z.number(),
+  activeStartedAt: z.number().optional(),
+  activeDurationMs: z.number().int().optional(),
   finishedAt: z.number().nullable().optional(),
   error: z.string().optional(),
 });
@@ -166,6 +180,7 @@ export const BotStepCheckpointView = z.looseObject({
   status: z.string(),
   input: z.unknown().optional(),
   output: z.unknown().optional(),
+  trace: z.array(z.record(z.string(), z.unknown())).optional(),
   selectedPorts: z.array(z.string()).optional(),
   startedAt: z.number(),
   finishedAt: z.number().nullable().optional(),
@@ -174,9 +189,20 @@ export const BotStepCheckpointView = z.looseObject({
   error: z.string().optional(),
 });
 
+export const BotRunLiveStateView = z.looseObject({
+  nodeId: z.string().optional(),
+  seq: z.number().int(),
+  text: z.string().optional(),
+  thinking: z.boolean().optional(),
+  trace: z.array(z.record(z.string(), z.unknown())).optional(),
+  startedAt: z.number().optional(),
+  updatedAt: z.number().optional(),
+});
+
 export const BotRunDetailView = z.looseObject({
   run: BotRunView,
   checkpoints: z.array(BotStepCheckpointView),
+  live: BotRunLiveStateView.nullable().optional(),
 });
 
 export const BotLedgerRecord = z.looseObject({

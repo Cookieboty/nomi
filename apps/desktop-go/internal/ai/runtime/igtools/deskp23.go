@@ -12,11 +12,11 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/aifacade"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/schedule"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/codesandbox"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop/reminders"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/codesandbox"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/schedule"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -286,8 +286,8 @@ func WrapCodeOutput(text string) string {
 
 var (
 	selectorS = func() z { return str(1, 500) }
-	openIn    = aifacade.ObjOf('S', "url", str(1, 2000))
-	bReadIn   = aifacade.ObjOf('S', "maxChars", aifacade.Default(num(f(500), f(40_000), true), func() any { return float64(12_000) }))
+	openIn    = aifacade.ObjOf('S', "url", aifacade.Opt(str(1, 2000)))
+	bReadIn   = aifacade.ObjOf('S', "tab", aifacade.Opt(str(36, 36)), "offset", aifacade.Opt(num(f(0), f(1000000), true)), "handoff", aifacade.Opt(aifacade.Bool), "maxChars", aifacade.Default(num(f(500), f(40_000), true), func() any { return float64(12_000) }))
 	clickIn   = aifacade.ObjOf('S', "selector", selectorS())
 	typeIn    = aifacade.ObjOf('S', "selector", selectorS(), "text", str(0, 2000), "submit", aifacade.Default(aifacade.Bool, func() any { return false }))
 	codeIn    = aifacade.ObjOf('S', "language", aifacade.Default(aifacade.Enum("javascript", "python"), func() any { return "javascript" }),
@@ -299,97 +299,12 @@ var langLabel = map[string]string{"javascript": "JavaScript", "python": "Python"
 
 func (k *deskKit) p3Tools() []tools.Definition {
 	t := p23tool{k, "invalid_args"}
-	br := k.d.Browser
-	needOpen := func() error {
-		if !br.IsOpen() {
-			return toolErr("no_page", "还没有打开网页，先调用 browser_open")
-		}
-		return nil
-	}
 	return []tools.Definition{
-		t.def("browser_open", openIn, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
-			cu, err := CheckURL(str0(i, "url"))
-			if err != nil {
-				return nil, "", err
-			}
-			dec, err := k.confirm(ctx, "browser_open", "打开网页 "+cu.Host+"？", u.NewObj("url", cu.Href), strp(cu.Href), nil, desktop.Workspace{})
-			if err != nil {
-				return nil, "", err
-			}
-			r, err := br.Open(ctx, cu.Href)
-			if err != nil {
-				return nil, "", err
-			}
-			return r, dec, nil
-		}),
-		t.def("browser_read", bReadIn, func(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
-			if err := needOpen(); err != nil {
-				return nil, "", err
-			}
-			if err := k.beforeSend(ctx, ec.Provider); err != nil {
-				return nil, "", err
-			}
-			snap, err := br.Read()
-			if err != nil {
-				return nil, "", err
-			}
-			label := snap.Title
-			if label == "" {
-				label = snap.URL
-			}
-			dec, err := k.confirm(ctx, "browser_read", "读取页面「"+label+"」的内容？", u.NewObj("url", snap.URL), nil, nil, desktop.Workspace{})
-			if err != nil {
-				return nil, "", err
-			}
-			k.markRead(ctx)
-			mc := num0(i, "maxChars")
-			links := snap.Links
-			if links == nil {
-				links = []any{}
-			}
-			if len(links) > 50 {
-				links = links[:50]
-			}
-			return u.NewObj("url", snap.URL, "title", snap.Title, "content", WrapWeb(snap.URL, u.UTF16Slice0(snap.Text, mc)),
-				"links", links, "truncated", u.UTF16Len(snap.Text) > mc), dec, nil
-		}),
-		t.def("browser_click", clickIn, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
-			if err := needOpen(); err != nil {
-				return nil, "", err
-			}
-			dec, err := k.confirm(ctx, "browser_click", "在网页上点击 "+str0(i, "selector")+"？", i, nil, nil, desktop.Workspace{})
-			if err != nil {
-				return nil, "", err
-			}
-			r, err := br.Click(str0(i, "selector"))
-			if err != nil {
-				return nil, "", err
-			}
-			return r, dec, nil
-		}),
-		t.def("browser_type", typeIn, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
-			if err := needOpen(); err != nil {
-				return nil, "", err
-			}
-			text := str0(i, "text")
-			sub := ""
-			if i.Get("submit") == true {
-				sub = "并提交"
-			}
-			dec, err := k.confirm(ctx, "browser_type", fmt.Sprintf("在 %s 中输入 %d 个字%s？", str0(i, "selector"), u.UTF16Len(text), sub), i, strp(text), nil, desktop.Workspace{})
-			if err != nil {
-				return nil, "", err
-			}
-			r, err := br.Type(str0(i, "selector"), text, i.Get("submit") == true)
-			if err != nil {
-				return nil, "", err
-			}
-			return r, dec, nil
-		}),
-		t.def("browser_close", emptyIn, func(context.Context, *u.Obj, tools.ExecContext) (any, string, error) {
-			br.Close()
-			return u.NewObj("closed", true), "", nil
-		}),
+		k.browserTool("browser_open", openIn),
+		k.browserTool("browser_read", bReadIn),
+		k.browserTool("browser_click", clickIn),
+		k.browserTool("browser_type", typeIn),
+		k.browserTool("browser_close", emptyIn),
 		t.def("code_run", codeIn, func(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
 			lang, code := str0(i, "language"), str0(i, "code")
 			has := false
@@ -466,7 +381,9 @@ func (k *deskKit) p3Tools() []tools.Definition {
 // ---------------- workspace_run ----------------
 
 var runIn = aifacade.ObjOf('S', "command", str(1, 8000),
-	"timeoutSec", aifacade.Default(num(f(1), f(600), true), func() any { return float64(120) }))
+	"timeoutSec", aifacade.Default(num(f(1), f(600), true), func() any { return float64(120) }),
+	"projectId", aifacade.Opt(str(1, 200)),
+	"cwd", aifacade.Opt(pathS()))
 
 // WrapCommandOutput = workspaceTools wrapOutput
 func WrapCommandOutput(text string) string {
@@ -486,13 +403,14 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			return nil, err
 		}
 		cmd, ts := str0(i, "command"), num0(i, "timeoutSec")
+		reqProj, reqCwd := str0(i, "projectId"), str0(i, "cwd")
 		return k.run("workspace_run", u.NewObj("command", cmd, "timeoutSec", float64(ts)), func() (any, string, error) {
-			ws := k.d.Broker.WorkspaceOf(k.project(ec))
-			if ws.Empty() {
-				return nil, "", toolErr("no_workspace", "这次对话没有可用的项目（没选，或者项目的主文件夹不在了 / 不再被允许），不能执行命令")
+			ws, runCwd, err := k.resolveWorkspaceRunTarget(ctx, reqProj, reqCwd, ec)
+			if err != nil {
+				return nil, "", err
 			}
-			dec, err := k.confirmFor(ctx, "workspace_run", "在 "+ws.Primary+" 里执行命令？", u.NewObj("cwd", ws.Primary, "command", cmd),
-				strp("$ "+cmd+"\n（工作目录："+ws.Primary+"）"), runConfirm(), ws, ec.UserText)
+			dec, err := k.confirmFor(ctx, "workspace_run", "在 "+runCwd+" 里执行命令？", u.NewObj("cwd", runCwd, "command", cmd),
+				strp("$ "+cmd+"\n（工作目录："+runCwd+"）"), runConfirm(), ws, ec.UserText)
 			if err != nil {
 				return nil, "", err
 			}
@@ -500,7 +418,7 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			if k.d.Shell.Env != nil {
 				env = k.d.Shell.Env()
 			}
-			r := RunShellCommand(cmd, RunShellOpts{Cwd: ws.Primary, Env: env, TimeoutMs: ts * 1000, Signal: sig(ctx), Shell: k.d.Shell.Shell})
+			r := RunShellCommand(cmd, RunShellOpts{Cwd: runCwd, Env: env, TimeoutMs: ts * 1000, Signal: sig(ctx), Shell: k.d.Shell.Shell})
 			if r.Aborted {
 				return nil, "", toolErr("aborted", "命令已随对话停止而结束")
 			}
@@ -512,7 +430,7 @@ func (k *deskKit) workspaceTools() []tools.Definition {
 			if r.ExitCode != nil {
 				exit = float64(*r.ExitCode)
 			}
-			o := u.NewObj("cwd", ws, "exitCode", exit)
+			o := u.NewObj("cwd", ws, "resolvedCwd", runCwd, "exitCode", exit)
 			if r.Signal != "" {
 				o.Set("signal", r.Signal)
 			}

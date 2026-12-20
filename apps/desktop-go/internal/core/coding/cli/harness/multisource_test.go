@@ -41,7 +41,7 @@ func (g *multiSourceGateway) Launch(_, model, _ string, _ *ports.GatewayLaunchOp
 
 func newMultiSourceOrch(t *testing.T) (*Orchestrator, *spyMultiAccounts) {
 	t.Helper()
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	_ = os.MkdirAll(root, 0o755)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)
@@ -199,7 +199,7 @@ func (g *unconfiguredOfficialGateway) Models() []ports.GatewayModel        { ret
 func (g *unconfiguredOfficialGateway) ReleaseAgent(string, string)         {}
 
 func TestCreateTabFallsBackToThirdPartyOrLocalWhenNoOfficialLogin(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	home := filepath.Join(tmp, "home")
 	_ = os.MkdirAll(root, 0o755)
@@ -279,7 +279,7 @@ func TestOfficialAccountTabsIgnoresIdleUnpinnedTabs(t *testing.T) {
 }
 
 func TestSingleThirdPartyProviderDefaultsWithoutExplicitAssignment(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	_ = os.MkdirAll(root, 0o755)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)

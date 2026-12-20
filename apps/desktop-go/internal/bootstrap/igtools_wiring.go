@@ -90,7 +90,7 @@ var errAvatarNotReady = errors.New("avatar not ready")
 var delegateToolNames = []string{"delegate_to_cli", "delegate_to_nomi", "delegate_status", "delegate_followup", "delegate_stop"}
 
 // registerIgTools = createIgPluginHost 的插件顺序：ToolsBuiltin → UserPreferenceMemory → CompanionTools → DesktopTools
-func registerIgTools(r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
+func registerIgTools(browser igtools.AgentBrowser, r tools.Registry, profile *aifacade.ProfileStore, fac **aifacade.Facade,
 	kb *knowledge.Service, mem *memory.Service, ext *extensions.Service, d *desktop.Service,
 	image igtools.ImageDeps, ts *tasks.Service, conns *connections.Service, assets *convassets.Store, userData string) {
 	defs := igtools.BuiltinTools(igtools.Env{})
@@ -107,6 +107,7 @@ func registerIgTools(r tools.Registry, profile *aifacade.ProfileStore, fac **aif
 	if d != nil {
 		broker := d.Broker
 		deps := igtools.DeskDepsFor(d, func() []string { return desktopShellEnv(broker) })
+		deps.Browser = browser
 		deps.ConversationFiles = conversationFiles(userData, assets)
 		if computerSvc != nil {
 			deps.Computer = computerSvc

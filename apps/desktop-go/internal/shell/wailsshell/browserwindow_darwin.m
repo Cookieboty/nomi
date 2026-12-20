@@ -6,6 +6,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
+#include <string.h>
 
 #include "_cgo_export.h"
 
@@ -184,10 +185,39 @@ void nomiBrowserClose(void *handle) {
 	[view release];
 }
 
+// 当前顶层文档 URL（必须在主线程调用）；返回 strdup 拷贝，调用方负责 free。
+char *nomiBrowserCopyURL(void *handle) {
+	WKWebView *view = (WKWebView *)handle;
+	if (view == nil) return NULL;
+	NSURL *u = [view URL];
+	if (u == nil) return NULL;
+	NSString *s = [u absoluteString];
+	if (s == nil || s.length == 0) return NULL;
+	const char *utf8 = [s UTF8String];
+	return utf8 != NULL ? strdup(utf8) : NULL;
+}
+
 // 内容区高度：区域坐标（左上原点）转 NSView 坐标（左下原点）要用
 double nomiBrowserContentHeight(void *nsWindow) {
 	NSWindow *window = (__bridge NSWindow *)nsWindow;
 	NSView *content = [window contentView];
 	if (content == nil) return 0;
 	return NSHeight([content frame]);
+}
+
+void nomiBrowserEvaluate(void *handle, const char *script, uintptr_t key) {
+    if (handle == NULL || script == NULL) {
+        nomiBrowserResult(key, "");
+        return;
+    }
+    WKWebView *view = (WKWebView *)handle;
+    NSString *code = [NSString stringWithUTF8String:script];
+    if (code == nil) {
+        nomiBrowserResult(key, "");
+        return;
+    }
+    [view evaluateJavaScript:code completionHandler:^(id value, NSError *error) {
+        NSString *result = !error && [value isKindOfClass:[NSString class]] ? value : @"";
+        nomiBrowserResult(key, (char *)[result UTF8String]);
+    }];
 }

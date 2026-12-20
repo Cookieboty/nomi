@@ -35,7 +35,7 @@ func bwrapOrch(t *testing.T, root, home, cwd string) *Orchestrator {
 // 本会话允许后下一轮按新配置重开，同一条读取成功，不再弹请求
 func TestBwrapDenialFromToolOutputBecomesGrant(t *testing.T) {
 	requireBwrap(t)
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	home := filepath.Join(tmp, "home")
 	work := filepath.Join(home, "work")
 	_ = os.MkdirAll(work, 0o755)
@@ -102,7 +102,7 @@ func TestBwrapDenialFromToolOutputBecomesGrant(t *testing.T) {
 // 工作目录是数据目录的上级（主目录）时照常运行
 func TestBwrapCwdInsideDataDirFailsClearly(t *testing.T) {
 	requireBwrap(t)
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	home := filepath.Join(tmp, "home")
 	userdata := filepath.Join(home, ".config", "Nomi")
 	proj := filepath.Join(userdata, "projects", "p1")
@@ -132,7 +132,7 @@ func TestBwrapCwdInsideDataDirFailsClearly(t *testing.T) {
 // 标签上出现对应的授权请求；允许后下一轮读到内容，另一个没授权的 .env 仍然挡着
 func TestBwrapSecretFileDenialBecomesGrant(t *testing.T) {
 	requireBwrap(t)
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	home := filepath.Join(tmp, "home")
 	work := filepath.Join(home, "work")
 	_ = os.MkdirAll(work, 0o755)

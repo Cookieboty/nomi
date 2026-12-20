@@ -541,3 +541,64 @@ func TestManualBotCustomReplySinkNodeEnablesDiscoveryAndHistory(t *testing.T) {
 		t.Fatalf("custom sink node must enable project tools and history, got %+v", sinkReqs[3])
 	}
 }
+
+func TestDisabledProjectOpsSuppressesProjectPromptAndTools(t *testing.T) {
+	tmp := t.TempDir()
+	nomiDir := filepath.Join(tmp, "nomi-ai")
+	if err := os.MkdirAll(nomiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	falseVal := false
+	var got LLMRequest
+	deps := NodeExecutorDeps{
+		ListProjects: func() []ProjectSummary {
+			return []ProjectSummary{{ID: "p_nomi", Name: "nomi-ai", Primary: nomiDir}}
+		},
+		LLM: func(_ context.Context, req LLMRequest) (LLMResponse, error) {
+			got = req
+			return LLMResponse{Output: "ok"}, nil
+		},
+	}
+	bot := BotSpec{
+		ID:      "bot-general",
+		Name:    "通用助理",
+		Enabled: true,
+		Capabilities: CapabilityGrant{
+			ProjectOps:   &falseVal,
+			Delegation:   &falseVal,
+			AllowedTools: []string{"office_create"},
+		},
+		Playbook: PlaybookDAG{
+			Nodes: []DAGNode{
+				{ID: "n_trigger", Type: NodeTrigger},
+				{ID: "n_reply", Type: NodeLLM, Config: map[string]any{"prompt": "{{ trigger.payload.message }}"}},
+			},
+			Edges: []DAGEdge{{ID: "e1", Source: "n_trigger", Target: "n_reply"}},
+		},
+	}
+	if _, err := execLLM(context.Background(), deps, NodeExecContext{
+		Bot:  bot,
+		Run:  &BotRun{ID: "r-gen", TriggerKind: "manual", TriggerPayload: map[string]any{"message": "帮我在桌面生成一个示例word"}},
+		Node: bot.Playbook.Nodes[1],
+	}, bot.Playbook.Nodes[1].Config); err != nil {
+		t.Fatalf("execLLM failed: %v", err)
+	}
+	if len(got.Projects) != 0 || got.ActiveProject != nil || got.ProjectID != "" || len(got.AllowedPaths) != 0 {
+		t.Fatalf("general assistant must not discover projects, got %+v", got)
+	}
+	if got.EnableProjectTools || got.EnableDelegationTools {
+		t.Fatalf("general assistant must not enable project/delegation tools, got proj=%v del=%v", got.EnableProjectTools, got.EnableDelegationTools)
+	}
+}
+
+func TestBuildProjectsPromptContextWithScratchIncludesScratchForActiveProject(t *testing.T) {
+	active := &ProjectSummary{ID: "p_nomi", Name: "nomi", Primary: `D:\self_git\nomi-ai`}
+	scratch := `C:\Users\demo\AppData\Roaming\Nomi\bot-scratch\bot-release`
+	got := BuildProjectsPromptContextWithScratch([]ProjectSummary{*active}, active, false, scratch)
+	if !strings.Contains(got, scratch) {
+		t.Fatalf("expected active project prompt to include scratchDir %q, got:\n%s", scratch, got)
+	}
+	if !strings.Contains(got, "Git 工作区") || !strings.Contains(got, "临时文件") {
+		t.Fatalf("expected active project prompt to warn against polluting Git worktree with temp files, got:\n%s", got)
+	}
+}

@@ -182,7 +182,7 @@ func TestSandboxedTurns(t *testing.T) {
 	}
 	// 与真实应用一致：数据目录（Root 的上级）与主目录、工作目录分开。数据目录包住工作目录时，
 	// Linux bwrap 会用 tmpfs 盖掉工作目录而 chdir 失败（macOS 由 Go 先切目录，不受影响）
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	home := filepath.Join(tmp, "home")
 	docs := filepath.Join(home, "Documents")
 	_ = os.MkdirAll(filepath.Join(docs, "nomi"), 0o755)
@@ -220,7 +220,7 @@ func TestSandboxDenialReachesTab(t *testing.T) {
 		t.Skip("sandbox denial reporting needs macOS log stream")
 	}
 	// 数据目录与主目录分开（真实应用里数据目录在 ~/Library/Application Support 下，不是主目录的上级）
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	home := filepath.Join(tmp, "home")
 	work := filepath.Join(home, "work")
 	_ = os.MkdirAll(work, 0o755)
@@ -257,7 +257,7 @@ func TestSandboxDenialReachesTab(t *testing.T) {
 
 // 「始终允许」读凭据按项目记（另一个项目不生效），写入位置是全局的；任务预授权的类别直接生效；被挡下时发「等权限」通知
 func TestSandboxProjectScopeAndPregrants(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	repo := filepath.Join(tmp, "repo")
 	sub := filepath.Join(repo, "pkg")
 	other := filepath.Join(tmp, "other")
@@ -337,7 +337,7 @@ func TestSandboxProjectScopeAndPregrants(t *testing.T) {
 // 撤销「始终允许」：删掉持久记录后，原标签、同项目的别的标签、空闲回收后的下一轮都不再带上它（不等策略通知）；
 // 本会话授权不受影响；记录被拒时退回本会话授权；受保护文件夹照样拒
 func TestSandboxAlwaysRevoked(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	repo := filepath.Join(tmp, "repo")
 	sub := filepath.Join(repo, "pkg")
 	other := filepath.Join(tmp, "other")

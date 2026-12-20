@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 )
 
 func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
@@ -21,12 +23,37 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	}
 	briefTpl, _ := configString(cfg, "brief")
 	cwdTpl, _ := configString(cfg, "cwd")
+	source, _ := configString(cfg, "source")
+	accountID, _ := configString(cfg, "accountId")
 	model, _ := configString(cfg, "model")
+	reasoningEffort, _ := configString(cfg, "reasoningEffort")
 	resolvedCwd := strings.TrimSpace(EvalTemplate(cwdTpl, nctx.Env))
 	renderedBrief := EvalTemplate(briefTpl, nctx.Env)
 
-	var history []DialogueTurnSummary
 	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
+	isoReady := d.ComputerIsolationReady != nil && d.ComputerIsolationReady()
+	_, explicitNodeTools := cfg["tools"]
+	tools, err := agentToolsForCapsWithIsolation(cfg, nctx.Bot.Capabilities, isManualClean, isoReady)
+	if err != nil {
+		return NodeExecResult{}, err
+	}
+	driver, _ := configString(cfg, "driver")
+	driver = strings.ToLower(strings.TrimSpace(driver))
+	if driver == "" && isManualClean && nctx.Bot.Capabilities.DelegationEnabled() {
+		if cand := strings.ToLower(strings.TrimSpace(agentID)); builtin.IsBuiltinCliID(cand) && !builtin.InteractiveOnly(cand) {
+			driver = cand
+		}
+	}
+	if driver != "" && driver != "builtin" && driver != "nomi" && !builtin.IsBuiltinCliID(driver) {
+		return NodeExecResult{}, fmt.Errorf("%w: unsupported agent driver %q", ErrValidation, driver)
+	}
+	if driver != "" && driver != "builtin" && (nctx.Run == nil || nctx.Run.TaintedFromExternal || nctx.Run.TriggerKind != "manual") {
+		return NodeExecResult{}, fmt.Errorf("%w: delegated driver %q denied on non-manual or tainted run", ErrActionDenied, driver)
+	}
+	if (driver == "nomi" || (driver != "" && driver != "builtin")) && !nctx.Bot.Capabilities.DelegationEnabled() {
+		return NodeExecResult{}, fmt.Errorf("%w: delegation capability disabled for driver %q", ErrActionDenied, driver)
+	}
+	var history []DialogueTurnSummary
 	if isManualClean && isManualReplyNode(nctx.Bot, nctx.Node) {
 		history = LoadRecentManualHistory(d.Store, nctx.Bot.ID, nctx.Run.ID, 6)
 	}
@@ -35,8 +62,12 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	// or auto-discover Nomi workspace projects only for clean manual interactive Bot turns.
 	projectID, _ := configString(cfg, "projectId")
 	projectID = strings.TrimSpace(projectID)
-	if projectID == "" {
-		projectID = strings.TrimSpace(nctx.Bot.Capabilities.ProjectID)
+	capProjectID := strings.TrimSpace(nctx.Bot.Capabilities.ProjectID)
+	if capProjectID != "" {
+		if projectID != "" && projectID != capProjectID {
+			return NodeExecResult{}, fmt.Errorf("%w: node projectId %q exceeds capability grant %q", ErrActionDenied, projectID, capProjectID)
+		}
+		projectID = capProjectID
 	}
 
 	var allowedPaths []string
@@ -44,7 +75,13 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 	var activeProj *ProjectSummary
 	projectBound := false
 
-	if projectID != "" {
+	var computerPolicy *ComputerPolicy
+	if nctx.Run != nil && !nctx.Run.TaintedFromExternal && nctx.Bot.Capabilities.ComputerAllowedForRun(isManualClean, isoReady) {
+		computerPolicy = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
+	}
+	if (driver == "" || driver == "builtin") && projectID == "" && len(nctx.Bot.Capabilities.AllowedPaths) == 0 && resolvedCwd == "" && (isManualClean || computerPolicy != nil) && personalOrComputerToolsOnly(tools) {
+		allowedPaths = []string{}
+	} else if projectID != "" {
 		projectBound = true
 		if d.ResolveProjectRoot == nil {
 			return NodeExecResult{}, fmt.Errorf("%w: project root resolver unavailable for project %q", ErrActionDenied, projectID)
@@ -74,6 +111,9 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		} else if !isPathWithinAllowed(resolvedCwd, allowedPaths) {
 			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside project root", ErrActionDenied, resolvedCwd)
 		}
+		if len(nctx.Bot.Capabilities.AllowedPaths) > 0 && !isPathWithinAllowed(resolvedCwd, nctx.Bot.Capabilities.AllowedPaths) {
+			return NodeExecResult{}, fmt.Errorf("%w: cwd %q outside capability allowedPaths", ErrActionDenied, resolvedCwd)
+		}
 	} else if len(nctx.Bot.Capabilities.AllowedPaths) > 0 {
 		if resolvedCwd == "" {
 			resolvedCwd = strings.TrimSpace(nctx.Bot.Capabilities.AllowedPaths[0])
@@ -87,7 +127,8 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		if currentText == "" && strings.TrimSpace(renderedBrief) != "" {
 			currentText = renderedBrief
 		}
-		scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, history, resolvedCwd, d)
+		allowSingleFallback := driver != "" && driver != "builtin"
+		scope := resolveManualProjectScopeWithOpts(nctx.Bot, cfg, currentText, history, resolvedCwd, d, allowSingleFallback)
 		if len(scope.AllowedPaths) == 0 {
 			return NodeExecResult{}, fmt.Errorf("%w: agent requires non-empty projectId or allowedPaths", ErrActionDenied)
 		}
@@ -107,45 +148,46 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 		return NodeExecResult{}, fmt.Errorf("%w: unsafe cwd root %q", ErrActionDenied, resolvedCwd)
 	}
 
-	var tools []string
-	if rawTools, ok := cfg["tools"].([]any); ok {
-		tools = make([]string, 0, len(rawTools))
-		for _, t := range rawTools {
-			ts := fmt.Sprint(t)
-			if len(nctx.Bot.Capabilities.AllowedTools) > 0 && !slices.Contains(nctx.Bot.Capabilities.AllowedTools, ts) {
-				return NodeExecResult{}, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, ts)
-			}
-			tools = append(tools, ts)
-		}
-	} else if len(nctx.Bot.Capabilities.AllowedTools) > 0 {
-		tools = slices.Clone(nctx.Bot.Capabilities.AllowedTools)
-	}
-
 	triggerKind := ""
 	if nctx.Run != nil {
 		triggerKind = nctx.Run.TriggerKind
 	}
+	hasScope := len(allowedPaths) > 0 || len(projectsList) > 0
 	resp, err := d.Agent(ctx, AgentRequest{
-		BotID:         nctx.Bot.ID,
-		BotName:       nctx.Bot.Name,
-		RunID:         nctx.Run.ID,
-		NodeID:        nctx.Node.ID,
-		TriggerKind:   triggerKind,
-		AgentID:       agentID,
-		Model:         model,
-		Brief:         renderedBrief,
-		ProjectID:     projectID,
-		Cwd:           resolvedCwd,
-		Tools:         tools,
-		AllowedPaths:  allowedPaths,
-		Projects:      projectsList,
-		ActiveProject: activeProj,
-		ProjectBound:  projectBound,
-		History:       history,
-		Tainted:       nctx.Run.TaintedFromExternal,
+		BotID:                 nctx.Bot.ID,
+		BotName:               nctx.Bot.Name,
+		RunID:                 nctx.Run.ID,
+		NodeID:                nctx.Node.ID,
+		Attempt:               nctx.Attempt,
+		PriorTrace:            nctx.PriorTrace,
+		TriggerKind:           triggerKind,
+		AgentID:               agentID,
+		Driver:                driver,
+		Source:                strings.TrimSpace(source),
+		AccountID:             strings.TrimSpace(accountID),
+		Model:                 model,
+		ReasoningEffort:       strings.TrimSpace(reasoningEffort),
+		Brief:                 renderedBrief,
+		ProjectID:             projectID,
+		Cwd:                   resolvedCwd,
+		Tools:                 tools,
+		ExplicitNodeTools:     explicitNodeTools,
+		AllowedPaths:          allowedPaths,
+		Projects:              projectsList,
+		ActiveProject:         activeProj,
+		ProjectBound:          projectBound,
+		History:               history,
+		EnableProjectTools:    hasScope && nctx.Bot.Capabilities.ProjectOpsEnabled(),
+		EnableDelegationTools: isManualClean && hasScope && nctx.Bot.Capabilities.DelegationEnabled(),
+		Computer:              computerPolicy,
+		Tainted:               nctx.Run.TaintedFromExternal,
 	})
 	if err != nil {
-		return NodeExecResult{}, err
+		var partialOut any
+		if strings.TrimSpace(resp.Summary) != "" {
+			partialOut = map[string]any{"summary": resp.Summary}
+		}
+		return NodeExecResult{Output: partialOut, Trace: resp.Trace, Usage: resp.Usage}, err
 	}
 	return NodeExecResult{
 		Output: map[string]any{
@@ -153,6 +195,7 @@ func execAgent(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (N
 			"artifacts": resp.Artifacts,
 			"data":      resp.Data,
 		},
+		Trace: resp.Trace,
 		Usage: resp.Usage,
 	}, nil
 }
@@ -196,13 +239,31 @@ func isBroadOrSensitiveRoot(p string) bool {
 		return true
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		if realHome, ok := resolveRealPath(home); ok && clean == filepath.Clean(realHome) {
-			return true
+		if realHome, ok := resolveRealPath(home); ok {
+			rh := filepath.Clean(realHome)
+			if strings.EqualFold(clean, rh) {
+				return true
+			}
+			for _, sub := range []string{"Desktop", "Documents", "Downloads", "Library", "OneDrive", "Pictures"} {
+				if strings.EqualFold(clean, filepath.Join(rh, sub)) {
+					return true
+				}
+			}
+			sep := string(filepath.Separator)
+			for _, sens := range []string{".ssh", ".gnupg", ".aws", ".kube"} {
+				sb := filepath.Join(rh, sens)
+				if strings.EqualFold(clean, sb) || strings.HasPrefix(strings.ToLower(clean), strings.ToLower(sb+sep)) {
+					return true
+				}
+			}
 		}
 	}
-	exactBlocked := []string{"/var", "/private/var", "/tmp", "/private/tmp"}
+	exactBlocked := []string{"/var", "/private/var", "/tmp", "/private/tmp", "/Users", "/home", "/Applications", "/Volumes", "/opt", "/root"}
+	if runtime.GOOS == "windows" {
+		exactBlocked = append(exactBlocked, `C:\Users`, `C:\ProgramData`)
+	}
 	for _, b := range exactBlocked {
-		if clean == b {
+		if strings.EqualFold(clean, filepath.Clean(b)) {
 			return true
 		}
 	}
@@ -237,6 +298,94 @@ func isPathWithinAllowed(candidate string, allowed []string) bool {
 		if rel == "." || (!strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)) {
 			return true
 		}
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+			if strings.EqualFold(realCand, realBase) || strings.HasPrefix(strings.ToLower(realCand), strings.ToLower(realBase+string(filepath.Separator))) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// IsPersonalTool identifies tools requiring explicit grants on clean manual runs.
+func IsPersonalTool(name string) bool {
+	switch name {
+	case "office_create", "kb_search", "memory_search", "reminder_list", "reminder_create", "reminder_cancel", "reminder_snooze", "browser_open", "browser_read", "browser_click", "browser_type", "browser_close":
+		return true
+	}
+	return false
+}
+func personalOrComputerToolsOnly(names []string) bool {
+	for _, name := range names {
+		if !IsPersonalTool(name) && !IsComputerTool(name) {
+			return false
+		}
+	}
+	return len(names) > 0
+}
+func agentTools(cfg map[string]any, grants []string) ([]string, error) {
+	return agentToolsForCapsWithIsolation(cfg, CapabilityGrant{AllowedTools: grants}, true, false)
+}
+
+func agentToolsForCaps(cfg map[string]any, caps CapabilityGrant, isManualClean bool) ([]string, error) {
+	return agentToolsForCapsWithIsolation(cfg, caps, isManualClean, false)
+}
+
+func agentToolsForCapsWithIsolation(cfg map[string]any, caps CapabilityGrant, isManualClean, isoReady bool) ([]string, error) {
+	personalGrants, nonPersonalGrants := SplitCapabilityTools(caps.AllowedTools)
+	computerGrants := caps.AllowedComputerTools(isManualClean, isoReady)
+	raw, ok := cfg["tools"]
+	if !ok {
+		out := append([]string(nil), nonPersonalGrants...)
+		if isManualClean {
+			for _, p := range personalGrants {
+				out = append(out, p)
+			}
+		}
+		for _, name := range computerGrants {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+		return out, nil
+	}
+	names := []string{}
+	switch values := raw.(type) {
+	case []string:
+		names = append(names, values...)
+	case []any:
+		for _, v := range values {
+			name, ok := v.(string)
+			if !ok {
+				return nil, ErrActionDenied
+			}
+			names = append(names, name)
+		}
+	default:
+		return nil, ErrActionDenied
+	}
+	for _, name := range names {
+		if IsComputerTool(name) {
+			if !slices.Contains(computerGrants, name) {
+				return nil, fmt.Errorf("%w: computer tool %q not enabled", ErrActionDenied, name)
+			}
+			continue
+		}
+		if IsPersonalTool(name) {
+			if !isManualClean || !slices.Contains(personalGrants, name) {
+				return nil, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, name)
+			}
+			continue
+		}
+		if IsDelegationTool(name) && (!isManualClean || !caps.DelegationEnabled()) {
+			return nil, fmt.Errorf("%w: delegation tool %q disabled", ErrActionDenied, name)
+		}
+		if IsProjectTool(name) && !caps.ProjectOpsEnabled() {
+			return nil, fmt.Errorf("%w: project tool %q disabled", ErrActionDenied, name)
+		}
+		if len(nonPersonalGrants) > 0 && !slices.Contains(nonPersonalGrants, name) {
+			return nil, fmt.Errorf("%w: tool %q not in allowedTools", ErrActionDenied, name)
+		}
+	}
+	return names, nil
 }

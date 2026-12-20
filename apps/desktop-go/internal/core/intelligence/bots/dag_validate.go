@@ -2,10 +2,12 @@ package bots
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
+	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 )
 
 // ValidateDAG statically validates structure, acyclicity, node configuration,
@@ -35,6 +37,12 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 		return ValidationResult{Valid: false, Issues: issues}
 	}
 
+	if raw := caps.ScheduledPage; raw != "" {
+		p, err := url.Parse(raw)
+		if err != nil || p.Scheme != "https" || p.Hostname() == "" || p.User != nil || strings.ContainsAny(raw, "?#") || len(raw) > 2000 || gwnet.IsPrivateHost(strings.ToLower(p.Hostname())) {
+			addErr("", "", "invalid_scheduled_page", "scheduled page must be a public HTTPS URL without credentials, query or fragment")
+		}
+	}
 	for _, c := range caps.Connections {
 		if strings.TrimSpace(c.ConnectionID) == "*" || hasWildcardStr(c.Capabilities) || hasWildcardStr(c.Resources) {
 			addErr("", "", "wildcard_connection_grant", "wildcard '*' is forbidden in capabilities.connections")
@@ -42,6 +50,9 @@ func ValidateDAG(dag PlaybookDAG, budget BudgetPolicy, caps CapabilityGrant) Val
 	}
 	if hasWildcardStr(caps.AllowedTools) || hasWildcardStr(caps.AllowedPaths) || hasWildcardStr(caps.AllowedCustomAgents) {
 		addErr("", "", "wildcard_capability_grant", "wildcard '*' is forbidden in capabilities allowlists")
+	}
+	if caps.Computer != nil && caps.Computer.MaxActionsPerStep < 0 {
+		addErr("", "", "invalid_computer_policy", "computer.maxActionsPerStep must be >= 0")
 	}
 
 	if budget.MaxStepsPerRun <= 0 {

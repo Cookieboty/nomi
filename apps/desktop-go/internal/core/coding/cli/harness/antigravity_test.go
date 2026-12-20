@@ -30,7 +30,7 @@ func TestAntigravityModelCatalogForAndSyncAcpOverrides(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)
@@ -245,7 +245,7 @@ func TestAntigravityRunAcpTopLevelUsage(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)
@@ -343,7 +343,7 @@ func TestAntigravityTabTitleSyncAndModelPersistence(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)
@@ -480,7 +480,7 @@ func TestAntigravityCompliancePolicies(t *testing.T) {
 	cli.ClearLocalAuthCache("")
 	t.Cleanup(func() { cli.ClearLocalAuthCache("") })
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)
@@ -684,7 +684,7 @@ func TestAntigravityPlanUpdateMergedInTrace(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)
@@ -801,7 +801,7 @@ func TestAntigravityCommandsPlanRemovedAndListSessions(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	agyCliDir := filepath.Join(tmp, ".gemini", "antigravity-cli")
 	_ = os.MkdirAll(binDir, 0o755)

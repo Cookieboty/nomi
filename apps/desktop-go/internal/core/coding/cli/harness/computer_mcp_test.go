@@ -129,3 +129,21 @@ func TestSwarmMcpInjectionAndSandboxAllow(t *testing.T) {
 		t.Fatalf("claude swarm args = %v", args)
 	}
 }
+
+func TestComputerMcpPolicyPassedToLaunch(t *testing.T) {
+	policy := &ComputerMcpPolicy{Enabled: true}
+	var got *ComputerMcpPolicy
+	o := &Orchestrator{
+		d: Deps{
+			ComputerMcpWithPolicy: func(tabID, label string, readOnly bool, p *ComputerMcpPolicy) *McpLaunch {
+				got = p
+				return &McpLaunch{Name: "nomi-computer", Command: "/bin/nomi", Args: []string{"--computer-mcp", "/tmp/token"}, File: "/tmp/token"}
+			},
+		},
+		computerMcpPolicies: map[string]*ComputerMcpPolicy{"bot-tab": policy},
+	}
+	tab := util.NewObj("id", "bot-tab", "backend", "codex", "permissionMode", "ask")
+	if len(o.computerMcpFiles(tab)) != 1 || got != policy {
+		t.Fatalf("policy was not passed to the MCP launcher: got=%p want=%p", got, policy)
+	}
+}

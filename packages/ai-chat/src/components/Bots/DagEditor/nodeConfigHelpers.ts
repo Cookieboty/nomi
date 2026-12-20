@@ -104,6 +104,12 @@ export function appendUpstreamVar(
   }
 }
 
+export interface NodeProjectOption {
+  id: string;
+  name: string;
+  primary?: string;
+}
+
 export interface NodeFormSectionProps {
   node: DAGNode;
   cfg: Record<string, unknown>;
@@ -116,4 +122,5 @@ export interface NodeFormSectionProps {
   connectors?: ConnectorConfig[];
   boards?: Blackboard[];
   bots?: BotSpec[];
+  projects?: NodeProjectOption[];
 }

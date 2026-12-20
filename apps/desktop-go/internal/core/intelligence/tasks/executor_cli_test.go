@@ -842,9 +842,9 @@ func TestDelegatedCliTaskAlwaysAutoRegardlessOfNomiModeAndSandbox(t *testing.T) 
 		NomiAuto: func() bool { return false },
 		DelegateMode: func(cli string) string {
 			if cli == "minimax" {
-				return "manual"
+				return "plan"
 			}
-			return "bypass"
+			return "auto"
 		},
 		PrepareIsolation: func(cwd, key, _ string) (CliIsolation, error) {
 			return CliIsolation{Kind: "in-place", Cwd: cwd, SourceCwd: cwd, GitRoot: cwd}, nil
@@ -875,8 +875,8 @@ func TestDelegatedCliTaskAlwaysAutoRegardlessOfNomiModeAndSandbox(t *testing.T) 
 	for _, tc := range []struct {
 		cli, want string
 	}{
-		{"grok", "bypass"},
-		{"minimax", "manual"},
+		{"grok", "auto"},
+		{"minimax", "plan"},
 	} {
 		tid := rt.Create(CreateInput{
 			Title: "委派 " + tc.cli, Goal: "g", Trigger: Trigger{Kind: "manual"},

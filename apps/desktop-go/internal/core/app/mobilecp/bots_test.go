@@ -256,6 +256,17 @@ func TestBroadcastBotEventAndNotifyBotApproval(t *testing.T) {
 	if gotBody == "" || containsAny(gotBody, "b1", "secret-item-1") {
 		t.Fatalf("ntfy body leaked sensitive info or empty: %q", gotBody)
 	}
+	p := s.pushes()
+	p.mu.Lock()
+	p.lastSent = time.Time{}
+	p.mu.Unlock()
+	s.NotifyBotFailure("b1", "private-failure-id")
+	s.NotifyBotFailure("b1", "private-failure-id")
+	p.wg.Wait()
+	_, expected, _, _ := pushText(PushBotFailure)
+	if ntfyCount != 2 || gotBody != expected || gotClick != "nomi-phone://open" || containsAny(gotBody, "b1", "private-failure-id") {
+		t.Fatal(ntfyCount, gotBody, gotClick)
+	}
 }
 
 func containsAny(s string, subs ...string) bool {

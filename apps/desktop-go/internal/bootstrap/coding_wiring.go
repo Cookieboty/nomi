@@ -93,6 +93,9 @@ type delegateDesktop struct{ s *desktop.Service }
 func (d delegateDesktop) WorkspaceOf(projectID any) desktop.Workspace {
 	return d.s.Broker.WorkspaceOf(projectID)
 }
+func (d delegateDesktop) WorkspaceOfContext(ctx context.Context, projectID any) desktop.Workspace {
+	return d.s.Broker.WorkspaceOfContext(ctx, projectID)
+}
 func (d delegateDesktop) Guard(p any, need string, allowMissing bool) desktop.GuardResult {
 	return d.s.Broker.Guard(p, need, allowMissing)
 }
@@ -229,6 +232,7 @@ func wireCoding(router *contract.Router, userData string, plugins *cli.CliPlugin
 		},
 		// 内存守护正扣着新的 agent 时：同步委派等缓解（后台 Nomi 里）或改成后台委派（前台对话里）
 		MemoryCritical:           fleetHolding,
+		ConvBridge:               newBotConvBridge(userData, router),
 		HasOfficialAccount:       hasOfficialAcc,
 		DefaultOfficialAccountID: defaultOfficialAcc,
 		HasLocalLogin:            func(k string) bool { return cli.DetectLocalLogin(k, "") },

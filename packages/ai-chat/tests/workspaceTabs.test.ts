@@ -80,6 +80,9 @@ describe('workspace tabs: new tab and browser', () => {
     const again = openBrowserTab(s, 'https://example.com');
     expect(again.pages).toHaveLength(1);
     expect(again.active).toBe(s.active);
+    const assisted = openBrowserTab(again, 'https://example.com', { id: 'tool-tab' });
+    expect(assisted.pages).toHaveLength(2);
+    expect(assisted.active).toBe('browser:tool-tab');
   });
 
   it('does not persist empty new tabs', () => {

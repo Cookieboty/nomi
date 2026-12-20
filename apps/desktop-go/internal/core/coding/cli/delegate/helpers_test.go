@@ -317,6 +317,10 @@ func (d *fakeDesktop) WorkspaceOf(projectID any) desktop.Workspace {
 	return desktop.Workspace{}
 }
 
+func (d *fakeDesktop) WorkspaceOfContext(_ context.Context, projectID any) desktop.Workspace {
+	return d.WorkspaceOf(projectID)
+}
+
 func (d *fakeDesktop) Guard(p any, need string, allowMissing bool) desktop.GuardResult {
 	r := pth.Resolve(jsString(p))
 	ok := false

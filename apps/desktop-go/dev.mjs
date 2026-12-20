@@ -13,7 +13,15 @@
 // 复用正式版 Nomi 数据目录与钥匙串配置（不可与正式版同时运行）。端口见 dev-ports.json（可用 CD_*_PORT 覆盖）。
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, realpathSync, renameSync, watch, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  watch,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -70,6 +78,168 @@ function isEntrypoint() {
   }
 }
 
+function toPosixPath(p) {
+  return p.replaceAll('\\', '/');
+}
+
+function collectRuntimeExportPaths(value, out) {
+  if (typeof value === 'string') {
+    if (value.startsWith('./') && !value.includes('*') && !/\.d\.[cm]?ts$/.test(value)) {
+      out.add(value);
+    }
+    return;
+  }
+  if (!value || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectRuntimeExportPaths(item, out);
+    return;
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (key === 'types') continue;
+    collectRuntimeExportPaths(entry, out);
+  }
+}
+
+export function collectPackageRuntimeEntries(pkgDir, readFileFn = readFileSync) {
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileFn(path.join(pkgDir, 'package.json'), 'utf8'));
+  } catch {
+    return [];
+  }
+  const relPaths = new Set();
+  collectRuntimeExportPaths(pkg?.main, relPaths);
+  collectRuntimeExportPaths(pkg?.module, relPaths);
+  collectRuntimeExportPaths(pkg?.exports, relPaths);
+  return [...relPaths].map((rel) => path.resolve(pkgDir, rel));
+}
+
+function invalidateDirModules(mg, normPkgDir) {
+  const map = mg?.fileToModulesMap;
+  if (!(map instanceof Map)) return;
+  const prefix = `${normPkgDir}/`;
+  for (const [modFile, mods] of map.entries()) {
+    const normFile = toPosixPath(modFile);
+    if (normFile !== normPkgDir && !normFile.startsWith(prefix)) continue;
+    for (const mod of mods) {
+      mg.invalidateModule(mod);
+    }
+  }
+}
+
+function invalidateServerDirModules(server, pkgDir) {
+  const normPkgDir = toPosixPath(path.resolve(pkgDir));
+  invalidateDirModules(server?.environments?.client?.moduleGraph, normPkgDir);
+  invalidateDirModules(server?.moduleGraph, normPkgDir);
+}
+
+const SKIP_DIST_FILE_RE = /\.(d\.[cm]?ts|map|tsbuildinfo)$/;
+const IGNORED_VIEW_PKGS = new Set(['ai-chat', 'renderer']);
+
+/**
+ * 拦截非视图工作区包 dist / dist-cjs 的构建中间态 HMR 风暴：
+ * 等目标包的运行时入口全部就绪后，统一清理 moduleGraph 缓存并发送一次 full-reload。
+ */
+export function createWorkspaceDistReloadPlugin({
+  root: repoDir = root,
+  debounceMs = 250,
+  retryMs = 150,
+  maxWaitMs = 15_000,
+  existsFn = existsSync,
+  readFileFn = readFileSync,
+  nowFn = Date.now,
+  setTimerFn = setTimeout,
+  clearTimerFn = clearTimeout,
+} = {}) {
+  const normPackagesDir = toPosixPath(path.resolve(repoDir, 'packages'));
+  const packagesPrefix = `${normPackagesDir}/`;
+  const pendingPkgDirs = new Set();
+  let firstEventAt = 0;
+  let timer = null;
+  let activeServer = null;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimerFn(timer);
+      timer = null;
+    }
+  };
+
+  const matchWorkspaceDist = (file) => {
+    if (!file) return null;
+    const normFile = toPosixPath(path.resolve(file));
+    if (!normFile.startsWith(packagesPrefix)) return null;
+    const rest = normFile.slice(packagesPrefix.length);
+    const match = rest.match(/^([^/]+)\/(dist|dist-cjs)\/(.+)$/);
+    if (!match) return null;
+    const [, pkgName, , relFile] = match;
+    if (IGNORED_VIEW_PKGS.has(pkgName)) return null;
+    return {
+      pkgDir: path.join(repoDir, 'packages', pkgName),
+      relFile,
+    };
+  };
+
+  const flush = () => {
+    timer = null;
+    if (pendingPkgDirs.size === 0 || !activeServer) {
+      firstEventAt = 0;
+      return;
+    }
+    const allReady = [...pendingPkgDirs].every((pkgDir) =>
+      collectPackageRuntimeEntries(pkgDir, readFileFn).every((entry) => existsFn(entry)),
+    );
+    if (!allReady && nowFn() - firstEventAt < maxWaitMs) {
+      timer = setTimerFn(flush, retryMs);
+      return;
+    }
+    const snapshot = [...pendingPkgDirs];
+    pendingPkgDirs.clear();
+    firstEventAt = 0;
+    for (const pkgDir of snapshot) {
+      invalidateServerDirModules(activeServer, pkgDir);
+    }
+    activeServer.ws?.send({ type: 'full-reload' });
+  };
+
+  const schedule = (delay) => {
+    clearTimer();
+    timer = setTimerFn(flush, delay);
+  };
+
+  const cancelPkg = (pkgDir) => {
+    const resolved = path.resolve(pkgDir);
+    pendingPkgDirs.delete(resolved);
+    if (pendingPkgDirs.size === 0) {
+      firstEventAt = 0;
+      clearTimer();
+    }
+  };
+
+  return {
+    name: 'nomi-workspace-dist-reload',
+    cancelPkg,
+    configureServer(server) {
+      activeServer = server;
+      server.httpServer?.once('close', () => {
+        clearTimer();
+        pendingPkgDirs.clear();
+        firstEventAt = 0;
+      });
+    },
+    hotUpdate({ file, server }) {
+      const matched = matchWorkspaceDist(file);
+      if (!matched) return undefined;
+      if (SKIP_DIST_FILE_RE.test(matched.relFile)) return [];
+      activeServer = server;
+      pendingPkgDirs.add(path.resolve(matched.pkgDir));
+      if (!firstEventAt) firstEventAt = nowFn();
+      schedule(debounceMs);
+      return [];
+    },
+  };
+}
+
 // 两次构建都不需要交互。Windows 上即使指定 stream，pnpm 下的 Turbo 启动器
 // 仍会在 stdin 是 TTY 时接管控制台并转发 Ctrl+C，所以同时断开子进程的输入。
 export function devBuildCommand(filters, platform = process.platform) {
@@ -124,21 +294,28 @@ async function main() {
     { pkg: 'ai-chat', name: 'chat', port: PORTS.chat },
   ];
   const servers = [];
+  const distReloadPlugins = [];
   for (const v of views) {
     const pkgDir = path.join(root, 'packages', v.pkg);
     const configFile = ['vite.config.mts', 'vite.config.ts']
       .map((f) => path.join(pkgDir, f))
       .find(existsSync);
     console.info(`== 正在启动 ${v.pkg} Vite 服务（${DEV_HOST}:${v.port}）`);
+    const distReloadPlugin = createWorkspaceDistReloadPlugin({ root });
+    distReloadPlugins.push(distReloadPlugin);
     const server = await createServer({
       configFile,
       root: pkgDir,
       base: `/${v.name}/`,
+      plugins: [distReloadPlugin],
       server: {
         host: DEV_HOST,
         port: v.port,
         strictPort: true,
         ws: { protocol: 'ws', host: DEV_HOST, clientPort: v.port },
+        watch: {
+          ignored: ['**/.nomi-dev-delegate/**', '**/.nomi-delegate/**', '**/.tmp/**'],
+        },
       },
     });
     await server.listen();
@@ -251,7 +428,8 @@ async function main() {
   }
 
   // 编译输入：Go 源码（不含测试）、go.mod / go.sum，以及 //go:embed 进程序的文件（locales、json、cjs、png）
-  const IGNORED_DIRS = /^(build|frontend|packaging|ci|node_modules)([\\/]|$)|[\\/]testdata[\\/]/;
+  const IGNORED_DIRS =
+    /^(build|frontend|packaging|ci|node_modules|\.tmp)([\\/]|$)|[\\/]testdata[\\/]/;
   const isInput = (file) =>
     !IGNORED_DIRS.test(file) &&
     (file === 'go.mod' ||
@@ -292,8 +470,13 @@ async function main() {
           if (uiChild === p) uiChild = null;
           if (code === 0) {
             console.info('== @nomi-ai/ui 构建完成，让页面自动刷新');
-            // dist 变了不是 HMR 能感知的（不在 Vite 模块图里），直接让视图整页重载
-            for (const s of servers) s.ws?.send({ type: 'full-reload' });
+            const uiPkgDir = path.join(root, 'packages', 'ui');
+            for (const plugin of distReloadPlugins) plugin.cancelPkg(uiPkgDir);
+            // dist 变了不是 HMR 能感知的（不在 Vite 模块图里），清理缓存后让视图整页重载
+            for (const s of servers) {
+              invalidateServerDirModules(s, uiPkgDir);
+              s.ws?.send({ type: 'full-reload' });
+            }
           } else {
             console.info('== @nomi-ai/ui 构建失败，沿用上一次产物');
           }

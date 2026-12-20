@@ -2,8 +2,44 @@ package desktop
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 )
+
+func TestWorkspaceOfContextDoesNotMergeExplicitProject(t *testing.T) {
+	tmp := t.TempDir()
+	if real, err := filepath.EvalSymlinks(tmp); err == nil {
+		tmp = real
+	}
+	rootA := filepath.Join(tmp, "a")
+	rootB := filepath.Join(tmp, "b")
+	if err := os.MkdirAll(rootA, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(rootB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := NewPermissionBroker(filepath.Join(tmp, "permissions.json"), GuardEnv{Platform: Platform()}, BrokerOpts{})
+	b.ProjectRoots = func(id string) (string, []string) {
+		if id == "a" {
+			return rootA, nil
+		}
+		if id == "b" {
+			return rootB, nil
+		}
+		return "", nil
+	}
+	ctx := WithBackground(context.Background(), &BackgroundRun{ProjectIDs: []string{"a", "b"}})
+	merged := b.WorkspaceOfContext(ctx, nil)
+	if len(merged.Roots()) != 2 {
+		t.Fatalf("merged workspace roots=%v", merged.Roots())
+	}
+	onlyB := b.WorkspaceOfContext(ctx, "b")
+	if onlyB.ProjectID != "b" || len(onlyB.Roots()) != 1 || onlyB.Roots()[0] != rootB {
+		t.Fatalf("explicit project was widened: %+v", onlyB)
+	}
+}
 
 func TestBackgroundAutoAllReviewFailureAsks(t *testing.T) {
 	for _, tc := range []struct {

@@ -42,17 +42,45 @@ func clean(list []SandboxInfo) []SandboxInfo {
 	return out
 }
 
+const sandboxCacheTTL = 3 * time.Second
+
+func (s *Service) invalidateSandboxCache() {
+	s.sbMu.Lock()
+	s.sbAt = time.Time{}
+	s.sbList = nil
+	s.sbMu.Unlock()
+}
+
 // Sandboxes：本机的沙箱；supported = 装的 agent-desktop 有 sandbox 命令（较早的版本没有，如 1.2.0）
 func (s *Service) Sandboxes(ctx context.Context) (list []SandboxInfo, supported bool) {
 	if s.Bin() == "" {
 		return []SandboxInfo{}, false
 	}
+	s.sbMu.Lock()
+	if !s.sbAt.IsZero() && time.Since(s.sbAt) < sandboxCacheTTL {
+		cached := append([]SandboxInfo(nil), s.sbList...)
+		sup := s.sbSupported
+		s.sbMu.Unlock()
+		return cached, sup
+	}
+	s.sbMu.Unlock()
 	data, err := s.callHost(ctx, 15*time.Second, "sandbox", "list")
 	if err != nil {
 		// 没有这个子命令：INVALID_ARGS（unrecognized subcommand）；其它错误（平台不支持等）也按不能用
+		s.sbMu.Lock()
+		s.sbAt = time.Now()
+		s.sbList = []SandboxInfo{}
+		s.sbSupported = false
+		s.sbMu.Unlock()
 		return []SandboxInfo{}, false
 	}
-	return parseSandboxes(data), true
+	list = parseSandboxes(data)
+	s.sbMu.Lock()
+	s.sbAt = time.Now()
+	s.sbList = append([]SandboxInfo(nil), list...)
+	s.sbSupported = true
+	s.sbMu.Unlock()
+	return list, true
 }
 
 // SandboxAction：start / stop 一个沙箱
@@ -63,9 +91,11 @@ func (s *Service) SandboxAction(ctx context.Context, name, action string) error 
 	switch action {
 	case "start":
 		_, err := s.callHost(ctx, 5*time.Minute, "sandbox", "start", name)
+		s.invalidateSandboxCache()
 		return err
 	case "stop":
 		_, err := s.callHost(ctx, 2*time.Minute, "sandbox", "stop", name)
+		s.invalidateSandboxCache()
 		return err
 	}
 	return errf("INVALID_ARGS", "未知操作 %s", action)

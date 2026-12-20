@@ -6,9 +6,11 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 )
@@ -17,10 +19,17 @@ import (
 type BackgroundRun struct {
 	Level int
 	Ask   func(tool, summary, detail string) bool
+	// AskConfirm：完整交互确认回调（保留 Args / Review / Delegate / SessionCommand / RememberRule）；nil 时回退到 Ask
+	AskConfirm func(in AuthorizeInput, review *CommandReview) Decision
 	// Connections：任务授权里的连接（docs/features/scheduling-calendar.md）；经连接的工具据此收窄
 	Connections []ConnGrant
 	// Tainted：这次执行读过外部内容（事件触发）：写入与命令都问人，不按审核放行（docs/features/scheduling-calendar.md）
 	Tainted bool
+	// IgnoreLocalTaint：忽略自身本地工具调用触发的 MarkRead，只认外部事件污染（r.Tainted）；
+	// 保持 Trusted=false 以继续严格执行 taskPaths() 目录边界。
+	IgnoreLocalTaint bool
+	// Autonomous：已授权的 Bot 自主运行：干净上下文中在授权目录与能力范围内自动放行普通命令、文件操作、委派与非敏感桌面操作。
+	Autonomous bool
 	// External：对外动作的副作用日志（docs/features/scheduling-calendar.md）：对外工具执行前写 intent、成功后写 done；可为 nil
 	External connections.ExternalJournal
 	// Trusted：高级权限（派给 Nomi 的后台执行，docs/features/scheduling-calendar.md）：读过外部内容后的写入仍按写入策略放行、
@@ -37,6 +46,8 @@ type BackgroundRun struct {
 	Paths []string
 	// ProjectIDs：仅手动 Bot 交互轮次携带的已登记项目 id，供文件工具实时解析工作区（tasks 保持 nil）。
 	ProjectIDs []string
+	// ScratchDir：Bot 独立的临时工作区目录，非工程任务与临时脚本可在此运行而不触碰代码仓库。
+	ScratchDir string
 	// Live：任务「当前」的授权（运行中收窄立即生效，#232）；nil 时用上面的快照。
 	// ok=false：任务已换代 / 撤销 / 不在跑，一律不放行
 	Live func() (g LiveGrant, ok bool)
@@ -47,6 +58,10 @@ type LiveGrant struct {
 	Level       int
 	Connections []ConnGrant
 	Paths       []string
+	// ProjectIDs is the live project scope for manual Bot runs.
+	ProjectIDs []string
+	// ScratchDir is the isolated Bot scratch directory for non-repo work.
+	ScratchDir string
 	// AutoJudge：任务当前授权里的「按风险自动判断」开关
 	AutoJudge bool
 }
@@ -86,12 +101,15 @@ func (r *BackgroundRun) autoJudge() bool {
 func (r *BackgroundRun) autoAll() bool { return r.AutoAll != nil && r.AutoAll() }
 
 // effectiveTainted：外部事件触发（r.Tainted）始终视为受污染；
-// Trusted（用户主动转后台 / 派出 Nomi）只受外部事件污染，不被自身运行本地工具触发的 MarkRead 废掉自动放行与白名单。
+// Trusted / IgnoreLocalTaint 只受外部事件污染，不被自身运行本地工具触发的 MarkRead 废掉自动放行与白名单。
 func (r *BackgroundRun) effectiveTainted(b *PermissionBroker, sig context.Context) bool {
 	if r.Tainted {
 		return true
 	}
-	return !r.Trusted && b.IsTainted(sig)
+	if r.Trusted || r.IgnoreLocalTaint {
+		return false
+	}
+	return b.IsTainted(sig)
 }
 
 // reviewTainted：审查时用的污染判定；在有后台任务时按后台任务的规则算，否则直接看 IsTainted。
@@ -140,11 +158,30 @@ func (r *BackgroundRun) TaskProjectIDs() []string {
 		return nil
 	}
 	if r.Live != nil {
-		if _, ok := r.Live(); !ok {
+		g, ok := r.Live()
+		if !ok {
 			return nil
+		}
+		if g.ProjectIDs != nil {
+			return slices.Clone(g.ProjectIDs)
 		}
 	}
 	return slices.Clone(r.ProjectIDs)
+}
+
+// TaskScratchDir：返回该后台运行被授予的独立临时目录；Live 失效时返回空串。
+func (r *BackgroundRun) TaskScratchDir() string {
+	if r == nil {
+		return ""
+	}
+	if r.Live != nil {
+		g, ok := r.Live()
+		if !ok {
+			return ""
+		}
+		return strings.TrimSpace(g.ScratchDir)
+	}
+	return strings.TrimSpace(r.ScratchDir)
 }
 
 // taskPaths：nil = 不收窄
@@ -279,6 +316,12 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	if run.level() < need {
 		return "denied"
 	}
+	mode := b.PermissionMode()
+	manual := mode == "manual"
+	conv := tools.ConversationFrom(i.Signal)
+	group := ToolGroup(i.Tool)
+	asksAlways := b.asksAlways(i)
+	browserConsent := mandatoryBrowserConsent(i)
 	detail := i.Summary
 	if i.Preview != nil {
 		detail = *i.Preview
@@ -295,16 +338,32 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	if cls == "credential" || cls == "never" || (cls == "external" && (run.level() < externalLevel || !run.hasGithubExternal())) {
 		detail = "[" + cls + "] " + detail
 		hard = true
-	} else if command && (run.autoJudge() || run.autoAll()) && b.commandRuleFor(i) != "" && !tainted {
+	}
+	// 会话级与全局授权（干净上下文、非「逐项确认」、非「每次询问」）
+	if !tainted && !manual && !asksAlways && !browserConsent {
+		if command && conv != "" && !hard && b.convCommandAllowed(conv, i) {
+			return "auto"
+		}
+		if group == "computer" && (b.ComputerAlways() || (conv != "" && b.convGranted(conv, group))) {
+			return "auto"
+		}
+		if conv != "" && i.Danger == "write" && i.Force == nil && b.convGranted(conv, group) {
+			return "auto"
+		}
+	}
+	var review *CommandReview
+	if !hard && command && !tainted && !manual && !asksAlways && (run.autoJudge() || run.autoAll() || run.Autonomous) && b.commandRuleFor(i) != "" {
 		// 命令白名单：与前台一致，读过外部内容时不认
 		return "auto"
-	} else if command {
-		if cmd, cwd, ok := b.reviewableBackground(i, (run.autoJudge() || run.autoAll()) && run.level() >= commandLevel); ok {
-			review := b.review(i, cmd, cwd)
+	} else if !hard && command && !tainted && !manual && !asksAlways && run.Autonomous && run.autoAll() {
+		return "auto"
+	} else if !hard && command {
+		if cmd, cwd, ok := b.reviewableBackground(i, (run.autoJudge() || run.autoAll() || run.Autonomous) && run.level() >= commandLevel); ok {
+			review = b.review(i, cmd, cwd)
 			if review != nil {
 				reviewedSafe = review.Risk == "low" || review.Risk == "medium"
 				// 任务关掉自动判断时，全局审核只能补充风险说明，不能替用户批准。
-				if reviewedSafe && review.Outcome == "allow" && (run.autoJudge() || run.autoAll()) && !tainted {
+				if reviewedSafe && (review.Outcome == "allow" || run.Autonomous) && (run.autoJudge() || run.autoAll()) && !tainted && !manual && !asksAlways {
 					return "auto"
 				}
 				d := string(review.Risk)
@@ -314,10 +373,24 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 				detail = d + "\n" + detail
 			}
 		}
-	} else if sandboxCode && !tainted && (run.Trusted || run.autoAll() || run.autoJudge()) {
+		// 自主 Bot 运行在未配置辅助审核模型或审核超时（review == nil，即未被判为 high/critical）时，直接放行非危险命令
+		if review == nil && run.Autonomous && run.autoJudge() && !tainted && !manual && !asksAlways {
+			return "auto"
+		}
+	} else if !command && sandboxCode && !tainted && !manual && !asksAlways && (run.Trusted || run.Autonomous || run.autoAll() || run.autoJudge()) {
 		// 受沙箱隔离的 code_run（JS / 带 OS 沙箱的 Python）：在已授权的后台执行中免重复弹窗
 		return "auto"
-	} else if i.Danger == "write" && i.Force == nil && !tainted {
+	} else if !command && run.Autonomous && !tainted && !manual && !asksAlways && !browserConsent {
+		if i.Danger == "write" && i.Force == nil {
+			return "auto"
+		}
+		if i.Tool == "fs_trash" && i.Force == nil {
+			return "auto"
+		}
+		if group == "computer" && i.Force == nil {
+			return "auto"
+		}
+	} else if !command && i.Danger == "write" && i.Force == nil && !tainted {
 		if b.Policy(i.Tool, i.Danger) != "ask" {
 			return "auto"
 		}
@@ -330,9 +403,25 @@ func (b *PermissionBroker) authorizeBackground(run *BackgroundRun, i AuthorizeIn
 	}
 	// 前台「全部自动」对后台任务生效：只放行写入与（审核没判高风险的）命令；
 	// 凭据 / 永不放行类、破坏性动作、事件触发读过外部内容后的操作仍问人
-	if run.autoAll() && !hard && !tainted &&
+	if run.autoAll() && !browserConsent && !hard && !tainted &&
 		((command && reviewedSafe) || (!command && i.Danger == "write")) {
 		return "auto"
+	}
+	if run.AskConfirm != nil {
+		promptIn := i
+		if hard && review == nil {
+			p := "[" + cls + "] " + i.Summary
+			if i.Preview != nil && *i.Preview != "" {
+				p = "[" + cls + "] " + *i.Preview
+			}
+			p = u16slice(p, 0, ConfirmPreviewCap)
+			promptIn.Preview = &p
+		}
+		dec := run.AskConfirm(promptIn, review)
+		if i.Signal.Err() != nil || run.level() < need {
+			return "denied"
+		}
+		return dec
 	}
 	if run.Ask == nil {
 		return "denied"
@@ -363,6 +452,9 @@ func (b *PermissionBroker) WithinTaskPaths(ctx context.Context, real string) boo
 		return true
 	}
 	for _, r := range roots {
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
 		root := r
 		rp := b.envBase.Realpath
 		if rp == nil {
@@ -370,6 +462,8 @@ func (b *PermissionBroker) WithinTaskPaths(ctx context.Context, real string) boo
 		}
 		if v, err := rp(r); err == nil {
 			root = v
+		} else if !filepath.IsAbs(r) {
+			continue
 		}
 		if IsInside(real, root, b.envBase.Platform) {
 			return true

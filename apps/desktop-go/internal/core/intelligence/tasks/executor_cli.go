@@ -39,7 +39,7 @@ type CliCreateTab struct {
 	// Project：任务的项目（标签带上项目的其余文件夹）
 	Project        string
 	Title          string
-	PermissionMode string // plan | acceptEdits
+	PermissionMode string // Nomi 的权限档位，由目标 CLI 的能力清单负责映射
 	Goal           string
 	TaskID         string
 	ModelOverride  string
@@ -119,7 +119,7 @@ type CliDeps struct {
 	// NomiAuto：Nomi 主对话当前是「自动」档。该档位明确授权 Nomi 委派的子 agent
 	// 在没有系统沙箱的平台也使用 auto；其它后台任务仍遵守系统沙箱限制。
 	NomiAuto func() bool
-	// DelegateMode：Nomi 委派任务默认给子 agent 的权限档；nil 时回退 "bypass"。
+	// DelegateMode：Nomi 委派任务默认给子 agent 的有效自动档位；nil 时回退 "auto"。
 	DelegateMode func(cli string) string
 	// PrepareIsolation：baseBranch 是别的分支时开 worktree，否则直接在 sourceCwd 里改（in-place / shared-cwd）
 	PrepareIsolation func(sourceCwd, key, baseBranch string) (CliIsolation, error)
@@ -569,14 +569,14 @@ func (e *cliExecutor) start(ctx AttemptContext, p *cliPrep) {
 		if e.d.GitChanged != nil {
 			before = e.d.GitChanged(got.Cwd)
 		}
-		// 权限档：Nomi 委派任务默认一律开启自动模式（由 DelegateMode 映射到 CLI 支持的 bypass/最高自动档），
+		// 权限档：Nomi 委派任务默认一律开启 Nomi auto（由 DelegateMode 映射到目标 CLI 的有效自动档），
 		// 不受 Nomi 自身当前模式或系统沙箱限制影响；普通后台任务仍按授权等级与系统沙箱换算。
 		mode := cliTaskMode(t, e.relaxed(t))
 		if isDelegatedCliTask(t) {
 			if e.d.DelegateMode != nil {
 				mode = e.d.DelegateMode(cliName)
 			} else {
-				mode = "bypass"
+				mode = "auto"
 			}
 		}
 		// 同一种任务接着用上一次的会话（worktree 里做的不复用）

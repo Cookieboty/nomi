@@ -118,7 +118,7 @@ func BenchmarkGatewayCatalog100(b *testing.B) {
 
 func effortTestOrch(t *testing.T) (*Orchestrator, *effortGateway) {
 	t.Helper()
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	_ = os.MkdirAll(filepath.Join(tmp, "docs", "nomi"), 0o755)
 	idle := 0.0
 	gw := &effortGateway{

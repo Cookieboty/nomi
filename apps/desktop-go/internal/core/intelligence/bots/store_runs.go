@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // CreateRun persists a new BotRun record (with optional immutable PlaybookSnapshot).
@@ -264,15 +265,16 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO bot_step_checkpoints (
-			run_id, node_id, attempt, status, input_json, output_json,
+			run_id, node_id, attempt, status, input_json, output_json, trace_json,
 			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(run_id, node_id) DO UPDATE SET
 			resume_inbox_id = '',
 			attempt = excluded.attempt,
 			status = excluded.status,
 			input_json = excluded.input_json,
 			output_json = excluded.output_json,
+			trace_json = excluded.trace_json,
 			selected_ports_json = excluded.selected_ports_json,
 			started_at = excluded.started_at,
 			finished_at = excluded.finished_at,
@@ -283,6 +285,7 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 		cp.RunID, cp.NodeID, cp.Attempt, cp.Status,
 		marshalJSON(cp.Input, "null"),
 		marshalJSON(cp.Output, "null"),
+		marshalJSON(cp.Trace, "[]"),
 		marshalJSON(cp.SelectedPorts, "[]"),
 		cp.StartedAt, cp.FinishedAt, cp.DurationMs, cp.TokensUsed, cp.Error,
 	)
@@ -291,11 +294,11 @@ func (s *Store) UpsertCheckpoint(cp StepCheckpoint) error {
 
 func scanCheckpointRow(scan func(dest ...any) error) (StepCheckpoint, error) {
 	var cp StepCheckpoint
-	var inJSON, outJSON, portsJSON string
+	var inJSON, outJSON, traceJSON, portsJSON string
 	var finished sql.NullInt64
 	if err := scan(
 		&cp.RunID, &cp.NodeID, &cp.Attempt, &cp.Status,
-		&inJSON, &outJSON, &portsJSON,
+		&inJSON, &outJSON, &traceJSON, &portsJSON,
 		&cp.StartedAt, &finished, &cp.DurationMs, &cp.TokensUsed, &cp.Error,
 	); err != nil {
 		return StepCheckpoint{}, err
@@ -305,6 +308,9 @@ func scanCheckpointRow(scan func(dest ...any) error) (StepCheckpoint, error) {
 	}
 	if outJSON != "" && outJSON != "null" {
 		_ = json.Unmarshal([]byte(outJSON), &cp.Output)
+	}
+	if traceJSON != "" && traceJSON != "null" && traceJSON != "[]" {
+		_ = json.Unmarshal([]byte(traceJSON), &cp.Trace)
 	}
 	_ = json.Unmarshal([]byte(portsJSON), &cp.SelectedPorts)
 	if finished.Valid {
@@ -318,7 +324,7 @@ func (s *Store) GetCheckpoint(runID, nodeID string) (StepCheckpoint, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(`
-		SELECT run_id, node_id, attempt, status, input_json, output_json,
+		SELECT run_id, node_id, attempt, status, input_json, output_json, trace_json,
 			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
 		FROM bot_step_checkpoints WHERE run_id = ? AND node_id = ?
 	`, runID, nodeID)
@@ -333,7 +339,7 @@ func (s *Store) ListCheckpoints(runID string) ([]StepCheckpoint, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
-		SELECT run_id, node_id, attempt, status, input_json, output_json,
+		SELECT run_id, node_id, attempt, status, input_json, output_json, trace_json,
 			selected_ports_json, started_at, finished_at, duration_ms, tokens_used, error
 		FROM bot_step_checkpoints WHERE run_id = ? ORDER BY started_at ASC, node_id ASC
 	`, runID)
@@ -350,4 +356,69 @@ func (s *Store) ListCheckpoints(runID string) ([]StepCheckpoint, error) {
 		out = append(out, cp)
 	}
 	return out, rows.Err()
+}
+
+// UpdateRunningCheckpointTrace persists live trace updates on an active running checkpoint
+// without disturbing status, timing, or input/output columns.
+func (s *Store) UpdateRunningCheckpointTrace(runID, nodeID, leaseOwner string, trace []map[string]any) error {
+	if runID == "" || nodeID == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.db == nil {
+		return nil
+	}
+	_, err := s.db.Exec(`
+		UPDATE bot_step_checkpoints
+		SET trace_json = ?
+		WHERE run_id = ? AND node_id = ? AND status = 'running'
+		  AND EXISTS (
+			SELECT 1 FROM bot_runs
+			WHERE id = ? AND status = 'running' AND (? = '' OR lease_owner = '' OR lease_owner = ?)
+		  )
+	`, marshalJSON(trace, "[]"), runID, nodeID, runID, leaseOwner, leaseOwner)
+	return err
+}
+
+// ListCheckpointTimings loads lightweight timing columns for multiple runs in batched SQL queries.
+func (s *Store) ListCheckpointTimings(runIDs []string) (map[string][]StepCheckpoint, error) {
+	out := make(map[string][]StepCheckpoint, len(runIDs))
+	if len(runIDs) == 0 {
+		return out, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	const chunkSize = 200
+	for start := 0; start < len(runIDs); start += chunkSize {
+		end := min(start+chunkSize, len(runIDs))
+		chunk := runIDs[start:end]
+		placeholders := strings.Repeat("?,", len(chunk)-1) + "?"
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := s.db.Query(`
+			SELECT run_id, node_id, status, started_at, duration_ms
+			FROM bot_step_checkpoints
+			WHERE run_id IN (`+placeholders+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var cp StepCheckpoint
+			if err := rows.Scan(&cp.RunID, &cp.NodeID, &cp.Status, &cp.StartedAt, &cp.DurationMs); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			out[cp.RunID] = append(out[cp.RunID], cp)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }

@@ -42,6 +42,8 @@ type ComputerUse interface {
 	// Enter：工具调用开始（确认之前）登记这一轮，紧急停止时一并封禁；返回结束函数
 	Enter(ctx context.Context) func()
 	Locate(ctx context.Context, app, target string, ask computer.AskVision) (computer.LocateResult, error)
+	RecordObservation(ctx context.Context, app string) computer.PixelObservation
+	VerifyObservation(ctx context.Context, obsID string, x, y int) error
 }
 
 var _ ComputerUse = (*computer.Service)(nil)
@@ -83,7 +85,8 @@ var (
 		"text", aifacade.Opt(str(1, 200)), "window", aifacade.Opt(str(1, 200)), "app", aifacade.Opt(appS()),
 		"timeoutMs", aifacade.Default(num(f(100), f(60_000), true), func() any { return float64(10_000) }))
 	cShot = aifacade.ObjOf('S', "app", aifacade.Opt(appS()))
-	cXY   = aifacade.ObjOf('S', "x", num(f(0), f(100_000), true), "y", num(f(0), f(100_000), true), "reason", str(1, 200))
+	cXY   = aifacade.ObjOf('S', "x", num(f(0), f(100_000), true), "y", num(f(0), f(100_000), true), "reason", str(1, 200),
+		"observationId", aifacade.Opt(str(1, 100)))
 )
 
 type requesterKey struct{}
@@ -117,6 +120,9 @@ func confirmHookOf(ctx context.Context) func(bool) {
 
 // sourceOf：审计里的发起方
 func sourceOf(ctx context.Context) string {
+	if scope, ok := botComputerFrom(ctx); ok {
+		return "bot:" + scope.BotID + "/" + scope.RunID + "/" + scope.NodeID
+	}
 	if r := requesterOf(ctx); r != "" {
 		return "cli:" + r
 	}
@@ -196,13 +202,24 @@ func (k *deskKit) computerTools() []tools.Definition {
 	cu := k.d.Computer
 	t := p23tool{k, "invalid_args"}
 	fg := func(ctx context.Context) error {
-		if desktop.BackgroundFrom(ctx) != nil {
+		if _, isBot := botComputerFrom(ctx); !isBot && desktop.BackgroundFrom(ctx) != nil {
 			return toolErr("unavailable", "后台任务里不能操作桌面应用")
 		}
 		if cu.StoppedFor(ctx) {
 			return toolErr("stopped", "用户按了紧急停止：这一轮不要再操作桌面，停下来等用户的新指示")
 		}
 		return nil
+	}
+	maybePermHandoff := func(ctx context.Context, app, toolName string, err error) error {
+		if err == nil || computer.CodeOf(err) != "PERM_DENIED" {
+			return cuErr(err)
+		}
+		if scope, ok := botComputerFrom(ctx); ok && scope.Handoff != nil {
+			if herr := scope.Handoff(app, "缺少系统辅助功能或屏幕录制权限，请完成系统授权后继续", toolName); herr != nil {
+				return herr
+			}
+		}
+		return cuErr(err)
 	}
 	// screenSend：界面内容交给模型前的外发检查。agent 调用时接收方是 agent 的模型：按云端模型检查
 	screenSend := func(ctx context.Context, ec tools.ExecContext) error {
@@ -256,18 +273,34 @@ func (k *deskKit) computerTools() []tools.Definition {
 		if err != nil {
 			return nil, "", err
 		}
+		ctx, release, lerr := k.acquireComputerLease(ctx, cu, tool, info.App, info.BundleID)
+		if lerr != nil {
+			return nil, "", lerr
+		}
+		defer release()
+		if scope, ok := botComputerFrom(ctx); ok && (a.Kind == "type" || a.Kind == "set_value") && isSecretFieldRole(info.Role) {
+			if scope.Handoff != nil {
+				if herr := scope.Handoff(info.App, "检测到密码或安全输入框，请亲自在桌面输入完成后继续", tool); herr != nil {
+					return nil, "", herr
+				}
+			}
+			return nil, "", toolErr("handoff_required", "检测到密码或安全输入框，请交由用户亲自输入")
+		}
 		reason := computer.SensitiveAction(a.Kind, &info, "", "")
 		sum := summary(info)
 		if reason != "" {
 			sum += "\n⚠️ " + reason
 		}
-		dec, err := k.confirm(ctx, tool, sum, i, preview, sensitive(reason), desktop.Workspace{})
+		dec, err := k.confirmComputer(ctx, tool, sum, i, preview, sensitive(reason))
 		if err != nil {
+			return nil, "", err
+		}
+		if err := consumeBotActionBudget(ctx); err != nil {
 			return nil, "", err
 		}
 		r, err := cu.Act(ctx, a)
 		if err != nil {
-			return nil, "", cuErr(err)
+			return nil, "", maybePermHandoff(ctx, info.App, tool, err)
 		}
 		out := u.NewObj("done", true, "ref", r.Ref)
 		if r.Retried {
@@ -281,7 +314,19 @@ func (k *deskKit) computerTools() []tools.Definition {
 	}
 	defs := []tools.Definition{
 		t.def("computer_status", cStatus, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
-			st, err := cu.Status(ctx, i.Get("guide") == true)
+			guide := i.Get("guide") == true
+			if _, isBot := botComputerFrom(ctx); isBot {
+				if err := fg(ctx); err != nil {
+					return nil, "", err
+				}
+				var perr error
+				ctx, perr = k.prepareComputerContext(ctx, cu, "computer_status")
+				if perr != nil {
+					return nil, "", perr
+				}
+				guide = false
+			}
+			st, err := cu.Status(ctx, guide)
 			if err != nil {
 				return nil, "", cuErr(err)
 			}
@@ -291,6 +336,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 		t.def("computer_list_apps", emptyIn, func(ctx context.Context, _ *u.Obj, _ tools.ExecContext) (any, string, error) {
 			if err := fg(ctx); err != nil {
 				return nil, "", err
+			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_list_apps")
+			if perr != nil {
+				return nil, "", perr
 			}
 			apps, err := cu.ListApps(ctx)
 			if err != nil {
@@ -313,30 +363,41 @@ func (k *deskKit) computerTools() []tools.Definition {
 			if err := fg(ctx); err != nil {
 				return nil, "", err
 			}
-			app, root := str0(i, "app"), str0(i, "root")
+			app, root, bundleID := str0(i, "app"), str0(i, "root"), ""
 			if root != "" {
 				info, err := refInfo(ctx, root)
 				if err != nil {
 					return nil, "", err
 				}
 				app = info.App
+				bundleID = info.BundleID
 			}
 			if app == "" {
 				return nil, "", toolErr("invalid_args", "需要 app（应用名，来自 computer_list_apps）或 root")
 			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_snapshot")
+			if perr != nil {
+				return nil, "", perr
+			}
 			if err := cu.CheckApp(ctx, app); err != nil {
 				return nil, "", cuErr(err)
 			}
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_snapshot", app, bundleID)
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
 			if err := screenSend(ctx, ec); err != nil {
 				return nil, "", err
 			}
-			dec, err := k.confirm(ctx, "computer_snapshot", "读取「"+app+"」的界面内容？", u.NewObj("app", app), nil, nil, desktop.Workspace{})
+			dec, err := k.confirmComputer(ctx, "computer_snapshot", "读取「"+app+"」的界面内容？", u.NewObj("app", app), nil, nil)
 			if err != nil {
 				return nil, "", err
 			}
 			snap, err := cu.Snapshot(ctx, computer.SnapshotOpts{App: app, WindowID: str0(i, "windowId"), Root: root, Skeleton: i.Get("skeleton") == true})
 			if err != nil {
-				return nil, "", cuErr(err)
+				return nil, "", maybePermHandoff(ctx, app, "computer_snapshot", err)
 			}
 			k.markRead(ctx)
 			mc := num0(i, "maxChars")
@@ -380,21 +441,34 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			app, keys := str0(i, "app"), str0(i, "keys")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_press")
+			if perr != nil {
+				return nil, "", perr
+			}
 			if err := cu.CheckApp(ctx, app); err != nil {
 				return nil, "", cuErr(err)
 			}
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_press", app, "")
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
 			reason := computer.SensitiveAction("press", nil, app, keys)
 			sum := "在「" + app + "」里按 " + keys + "？"
 			if reason != "" {
 				sum += "\n⚠️ " + reason
 			}
-			dec, err := k.confirm(ctx, "computer_press", sum, i, nil, sensitive(reason), desktop.Workspace{})
+			dec, err := k.confirmComputer(ctx, "computer_press", sum, i, nil, sensitive(reason))
 			if err != nil {
+				return nil, "", err
+			}
+			if err := consumeBotActionBudget(ctx); err != nil {
 				return nil, "", err
 			}
 			r, err := cu.Press(ctx, app, keys)
 			if err != nil {
-				return nil, "", cuErr(err)
+				return nil, "", maybePermHandoff(ctx, app, "computer_press", err)
 			}
 			out := u.NewObj("done", true)
 			if d := rawObj(r); d != nil {
@@ -403,19 +477,45 @@ func (k *deskKit) computerTools() []tools.Definition {
 			observe(ctx, ec, i, app, "", out)
 			return out, dec, nil
 		}),
-		t.def("computer_wait", cWait, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
+		t.def("computer_wait", cWait, func(ctx context.Context, i *u.Obj, ec tools.ExecContext) (any, string, error) {
 			if err := fg(ctx); err != nil {
 				return nil, "", err
 			}
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_wait")
+			if perr != nil {
+				return nil, "", perr
+			}
+			waitApp, waitBundle := str0(i, "app"), ""
+			if waitRef := str0(i, "ref"); waitRef != "" {
+				info, err := refInfo(ctx, waitRef)
+				if err != nil {
+					return nil, "", err
+				}
+				if waitApp != "" && !strings.EqualFold(waitApp, info.App) {
+					return nil, "", toolErr("invalid_args", "ref 属于应用「"+info.App+"」，与 app「"+waitApp+"」不一致")
+				}
+				waitApp = info.App
+				waitBundle = info.BundleID
+			}
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_wait", waitApp, waitBundle)
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
 			r, err := cu.Wait(ctx, computer.WaitOpts{Ref: str0(i, "ref"), Predicate: str0(i, "predicate"), Text: str0(i, "text"),
-				Window: str0(i, "window"), App: str0(i, "app"), TimeoutMs: num0(i, "timeoutMs")})
+				Window: str0(i, "window"), App: waitApp, TimeoutMs: num0(i, "timeoutMs")})
 			if err != nil {
 				return nil, "", cuErr(err)
 			}
 			out := u.NewObj("ok", true)
-			// 等到的文字 / 元素来自应用界面：标成不可信数据
+			// 等到的文字 / 元素来自应用界面：标成不可信数据，并按发送守卫/污点跟踪处理
 			if d := rawObj(r); d != nil {
-				out.Set("result", WrapScreen(str0(i, "app"), u.Stringify(d)))
+				if err := screenSend(ctx, ec); err != nil {
+					return nil, "", err
+				}
+				k.markRead(ctx)
+				out.Set("result", WrapScreen(waitApp, u.Stringify(d)))
 			}
 			return out, "", nil
 		}),
@@ -424,6 +524,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			app := str0(i, "app")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_screenshot")
+			if perr != nil {
+				return nil, "", perr
+			}
 			what := "整个屏幕"
 			if app != "" {
 				if err := cu.CheckApp(ctx, app); err != nil {
@@ -434,15 +539,22 @@ func (k *deskKit) computerTools() []tools.Definition {
 				// 整个屏幕：屏幕上有禁用应用的可见窗口就不截
 				return nil, "", cuErr(err)
 			}
-			dec, err := k.confirm(ctx, "computer_screenshot", "截取"+what+"（只保存在本机）？", i, nil, nil, desktop.Workspace{})
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_screenshot", app, "")
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
+			dec, err := k.confirmComputer(ctx, "computer_screenshot", "截取"+what+"（只保存在本机）？", i, nil, nil)
 			if err != nil {
 				return nil, "", err
 			}
 			sh, err := cu.Screenshot(ctx, app)
 			if err != nil {
-				return nil, "", cuErr(err)
+				return nil, "", maybePermHandoff(ctx, app, "computer_screenshot", err)
 			}
+			obs := cu.RecordObservation(ctx, app)
 			return u.NewObj("path", sh.Path, "width", sh.Width, "height", sh.Height,
+				"observationId", obs.ID, "expiresAt", float64(obs.ExpiresAt),
 				"note", "截图只保存在本机；需要看界面结构时用 computer_snapshot"), dec, nil
 		}),
 		t.def("computer_locate", cLocate, func(ctx context.Context, i *u.Obj, _ tools.ExecContext) (any, string, error) {
@@ -454,6 +566,11 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", toolErr("unavailable", "没有设置视觉模型：请用户在「设置 → Computer Use」里选一个能看图的模型")
 			}
 			app, target := str0(i, "app"), str0(i, "target")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_locate")
+			if perr != nil {
+				return nil, "", perr
+			}
 			what := "整个屏幕"
 			if app != "" {
 				if err := cu.CheckApp(ctx, app); err != nil {
@@ -468,22 +585,29 @@ func (k *deskKit) computerTools() []tools.Definition {
 			if err := k.checkSend(ctx, []*desktop.Provider{recv}); err != nil {
 				return nil, "", err
 			}
-			dec, err := k.confirm(ctx, "computer_locate", "截取"+what+"发给视觉模型「"+model+"」，找「"+target+"」？", i, nil, nil, desktop.Workspace{})
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_locate", app, "")
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
+			dec, err := k.confirmComputer(ctx, "computer_locate", "截取"+what+"发给视觉模型「"+model+"」，找「"+target+"」？", i, nil, nil)
 			if err != nil {
 				return nil, "", err
 			}
+			// 先记观测快照再发给云端视觉模型，避免多秒网络等待期间窗口移动导致 TOCTOU。
+			obs := cu.RecordObservation(ctx, app)
 			r, err := cu.Locate(ctx, app, target, ask)
 			if err != nil {
-				return nil, "", cuErr(err)
+				return nil, "", maybePermHandoff(ctx, app, "computer_locate", err)
 			}
 			// 视觉模型的说明可能带着截图里的文字：本轮算读过外部内容
 			k.markRead(ctx)
-			out := u.NewObj("found", r.Found, "model", model)
+			out := u.NewObj("found", r.Found, "model", model, "observationId", obs.ID, "expiresAt", float64(obs.ExpiresAt))
 			if r.Found {
 				out.Set("x", float64(r.X))
 				out.Set("y", float64(r.Y))
 				out.Set("confidence", r.Confidence)
-				out.Set("next", "确认位置合理后，用 computer_click_xy 按这个坐标点击")
+				out.Set("next", "确认位置合理后，用 computer_click_xy 带上 observationId 按这个坐标点击")
 			}
 			if r.Note != "" {
 				out.Set("note", WrapScreen(app, r.Note))
@@ -495,16 +619,56 @@ func (k *deskKit) computerTools() []tools.Definition {
 				return nil, "", err
 			}
 			x, y := num0(i, "x"), num0(i, "y")
+			var perr error
+			ctx, perr = k.prepareComputerContext(ctx, cu, "computer_click_xy")
+			if perr != nil {
+				return nil, "", perr
+			}
 			// 先看这一点落在谁的窗口上：密码 / 支付类应用、Nomi 自己（如确认卡片）的窗口不点
 			apps, err := cu.AppsAt(ctx, x, y)
 			if err != nil {
 				return nil, "", toolErr("unavailable", "无法确认坐标落在哪个应用上，不点击："+err.Error())
 			}
+			scope, isBot := botComputerFrom(ctx)
 			for _, a := range apps {
 				if err := cu.CheckApp(ctx, a); err != nil {
 					if computer.CodeOf(err) == "blocked_app" {
 						return nil, "", toolErr("blocked_app", "坐标落在「"+a+"」的窗口上："+err.Error())
 					}
+					return nil, "", cuErr(err)
+				}
+				if isBot && len(scope.AllowedApps) > 0 {
+					bundle := ""
+					if id, ok := cu.(interface {
+						IdentifyApp(context.Context, string) (string, error)
+					}); ok {
+						if b, ierr := id.IdentifyApp(ctx, a); ierr == nil {
+							bundle = b
+						}
+					}
+					if !scope.appAllowed(a, bundle) {
+						return nil, "", toolErr("app_not_allowed", "坐标落在未授权应用「"+a+"」的窗口上")
+					}
+				}
+			}
+			if isBot && len(scope.AllowedApps) > 0 && len(apps) == 0 {
+				return nil, "", toolErr("app_not_allowed", "当前 Bot 配置了桌面应用白名单，不能点击空桌面或未知窗口")
+			}
+			targetApp := ""
+			if len(apps) > 0 {
+				targetApp = apps[0]
+			}
+			ctx, release, lerr := k.acquireComputerLease(ctx, cu, "computer_click_xy", targetApp, "")
+			if lerr != nil {
+				return nil, "", lerr
+			}
+			defer release()
+			obsID := strings.TrimSpace(str0(i, "observationId"))
+			if _, isBot := botComputerFrom(ctx); isBot && obsID == "" {
+				return nil, "", toolErr("STALE_OBSERVATION", "Bot 调用 computer_click_xy 必须携带 computer_screenshot 或 computer_locate 返回的 observationId")
+			}
+			if obsID != "" {
+				if err := cu.VerifyObservation(ctx, obsID, x, y); err != nil {
 					return nil, "", cuErr(err)
 				}
 			}
@@ -513,13 +677,16 @@ func (k *deskKit) computerTools() []tools.Definition {
 				where = "（在「" + strings.Join(apps, "」「") + "」的窗口上）"
 			}
 			sum := fmt.Sprintf("移动真实鼠标，点击屏幕坐标 (%d, %d)%s？\n原因：%s", x, y, where, str0(i, "reason"))
-			dec, err := k.confirm(ctx, "computer_click_xy", sum, i, nil, &struct{ Dialog bool }{true}, desktop.Workspace{})
+			dec, err := k.confirmComputer(ctx, "computer_click_xy", sum, i, nil, &struct{ Dialog bool }{true})
 			if err != nil {
+				return nil, "", err
+			}
+			if err := consumeBotActionBudget(ctx); err != nil {
 				return nil, "", err
 			}
 			r, err := cu.ClickXY(ctx, x, y)
 			if err != nil {
-				return nil, "", cuErr(err)
+				return nil, "", maybePermHandoff(ctx, targetApp, "computer_click_xy", err)
 			}
 			out := u.NewObj("done", true)
 			if d := rawObj(r); d != nil {

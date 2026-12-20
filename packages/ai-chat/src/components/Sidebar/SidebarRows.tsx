@@ -344,6 +344,11 @@ const ThreadItemImpl: React.FC<{
         {showLeadIcon ? <LeadBackendIcon backend={leadBackend} /> : null}
         <span className={rowStyles.threadMain}>
           {projectBadge}
+          {c.botOrigin?.botName ? (
+            <span className={rowStyles.threadBotBadge} data-testid="thread-bot-origin-badge">
+              {t('ui.bots.bot-origin-badge', c.botOrigin.botName)}
+            </span>
+          ) : null}
           <span className={styles.threadName}>
             {c.name ? t(c.name) : t('ui.chat-settings.new-chat')}
           </span>

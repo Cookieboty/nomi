@@ -112,6 +112,9 @@ type AdaptiveIsolationOptions struct {
 // same git repository to an isolated worktree seeded via CoW clones of gitignored dependency dirs.
 func PrepareAdaptiveIsolation(opts AdaptiveIsolationOptions) (*IsolationHandle, func(), error) {
 	root := ResolveGitRoot(opts.SourceCwd)
+	if IsDelegateWorktree(opts.SourceCwd) || (root != "" && IsDelegateWorktree(root)) {
+		return inPlace(opts.SourceCwd, root, trim(opts.BaseBranch)), func() {}, nil
+	}
 	if root == "" {
 		return sharedCwd(opts.SourceCwd), func() {}, nil
 	}

@@ -24,6 +24,8 @@ interface BotRuntimeModelPickerProps {
   onChange: (next: BotRuntimeModelValue) => void;
   disabled?: boolean;
   workflow?: boolean;
+  field?: boolean;
+  testId?: string;
 }
 
 const initialCli: RunnerSpecValue = { cli: 'claude', source: 'official' };
@@ -33,6 +35,8 @@ export function BotRuntimeModelPicker({
   onChange,
   disabled = false,
   workflow = false,
+  field = false,
+  testId,
 }: BotRuntimeModelPickerProps) {
   useLocale();
   const gateway = useGatewayState();
@@ -78,13 +82,13 @@ export function BotRuntimeModelPicker({
       <button
         type="button"
         className={styles.chip}
-        data-field={workflow || undefined}
+        data-field={field || workflow || undefined}
         aria-label={label + ' · ' + summary}
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen(true)}
-        data-testid={workflow ? 'workflow-model-picker' : 'bot-runtime-picker-trigger'}
+        data-testid={testId ?? (workflow ? 'workflow-model-picker' : 'bot-runtime-picker-trigger')}
       >
         <EndpointIcon backend={value.kind === 'cli' ? value.cli : 'nomi'} size={16} decorative />
         <span className={styles.chipLabel} title={summary}>

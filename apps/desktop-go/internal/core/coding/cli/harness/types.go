@@ -1,6 +1,38 @@
 package harness
 
-import "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+import (
+	"context"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+)
+
+// ComputerMcpPolicy is the runtime-only authorization attached to a delegated
+// CLI tab. It is intentionally kept out of persisted tab metadata.
+type ComputerMcpPolicy struct {
+	Enabled bool
+	Wrap    func(context.Context) context.Context
+}
+
+type computerMcpPolicyKey struct{}
+
+// WithComputerMcpPolicy carries the delegated Computer Use policy to the
+// harness service that creates the child CLI tab.
+func WithComputerMcpPolicy(ctx context.Context, policy *ComputerMcpPolicy) context.Context {
+	if policy == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, computerMcpPolicyKey{}, policy)
+}
+
+// ComputerMcpPolicyFrom extracts the runtime-only delegated Computer Use
+// policy, if one was attached by the Bot runner.
+func ComputerMcpPolicyFrom(ctx context.Context) (*ComputerMcpPolicy, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	policy, ok := ctx.Value(computerMcpPolicyKey{}).(*ComputerMcpPolicy)
+	return policy, ok && policy != nil
+}
 
 // lastTabSettings 记录每个后端最近一次标签页的可继承设置（permissionMode / 模型 / 推理深度 / scope）。
 type lastTabSettings struct {
@@ -130,6 +162,7 @@ type RebindDelegationOpts struct {
 	ExpectTaskID   *string
 	GithubAccess   bool
 	SandboxGrants  []string
+	ComputerMcp    *ComputerMcpPolicy
 }
 
 // TabDelegationOpts 为创建委派标签页时的委派上下文参数。
@@ -141,6 +174,7 @@ type TabDelegationOpts struct {
 	GithubAccess  bool
 	SandboxGrants []string
 	ReuseKey      string
+	ComputerMcp   *ComputerMcpPolicy
 }
 
 // SubagentRef 描述父标签页中子代理会话的关联引用（对应标签的 subagentOf）。
@@ -171,4 +205,5 @@ type CreateTabOpts struct {
 	Subagent             *SubagentRef
 	SwarmID              string
 	SwarmWorker          string
+	ComputerMcp          *ComputerMcpPolicy
 }

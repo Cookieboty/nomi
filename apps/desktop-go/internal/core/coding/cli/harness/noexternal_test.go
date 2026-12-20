@@ -11,7 +11,7 @@ import (
 // 不再支持用户添加的「外部 CLI」：旧标签启动时关掉，也不能再新建或切换过去。
 
 func TestLegacyExternalCliTabsAreDropped(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	root := filepath.Join(tmp, "harness")
 	tabsDir := filepath.Join(root, "tabs")
 	_ = os.MkdirAll(tabsDir, 0o755)
@@ -63,7 +63,7 @@ func TestLegacyExternalCliTabsAreDropped(t *testing.T) {
 }
 
 func TestExternalCliBackendIsRejected(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	o := noLocalOrch(t, filepath.Join(tmp, "harness"), map[string]bool{"claude": true})
 	defer o.Dispose()
 	throws := func(name string, f func()) {

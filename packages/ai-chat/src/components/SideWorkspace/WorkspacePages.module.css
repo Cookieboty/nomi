@@ -343,6 +343,30 @@
   overflow: hidden;
 }
 
+.browserAgentActive {
+  animation: browserAgentPulse 0.9s var(--cd-ease-out);
+}
+
+@keyframes browserAgentPulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 0 var(--cd-color-accent-strong);
+  }
+  40% {
+    box-shadow: inset 0 0 0 2px var(--cd-color-accent-strong);
+  }
+}
+
+.browserHandoff {
+  flex-wrap: wrap;
+  padding: var(--cd-space-2);
+  gap: var(--cd-space-2);
+}
+.browserHandoff > span {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+
 .browserProgress {
   position: absolute;
   inset-inline-start: 0;
@@ -480,7 +504,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .browserProgress,
-  .browserSpin {
+  .browserSpin,
+  .browserAgentActive {
     animation: none;
   }
 }

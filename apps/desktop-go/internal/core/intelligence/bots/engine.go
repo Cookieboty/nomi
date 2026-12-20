@@ -12,19 +12,26 @@ import (
 )
 
 type EngineDeps struct {
-	Store              *Store
-	LLM                LLMRunner
-	Agent              AgentRunner
-	Connector          ConnectorRunner
-	Blackboard         BlackboardRunner
-	EventBus           EventEmitter
-	Hook               HookRunner
-	IsMCPToolReadOnly  func(action string) bool
-	ResolveProjectRoot func(projectID string) string
-	ListProjects       func() []ProjectSummary
-	Emit               func(event string, payload any)
-	Now                func() int64
-	Location           *time.Location
+	Store                    *Store
+	LLM                      LLMRunner
+	Agent                    AgentRunner
+	Connector                ConnectorRunner
+	Blackboard               BlackboardRunner
+	EventBus                 EventEmitter
+	Hook                     HookRunner
+	IsMCPToolReadOnly        func(action string) bool
+	ResolveProjectRoot       func(projectID string) string
+	ListProjects             func() []ProjectSummary
+	ComputerIsolationReady   func() bool
+	CloseBrowserRun          func(runID string)
+	ReclaimResourceLease     func(ResourceLease) error
+	CheckWorkspaceDir        func(dir string) bool
+	OnBrowserHandoff         func(BrowserHandoff)
+	OnBrowserHandoffResolved func(inboxID string, proceeded bool)
+	OnRunTerminal            func(runID string)
+	Emit                     func(event string, payload any)
+	Now                      func() int64
+	Location                 *time.Location
 }
 
 // Engine executes BotRun DAGs with per-step SQLite checkpoints, parallel branches,
@@ -85,6 +92,38 @@ func (e *Engine) SetProjectLister(fn func() []ProjectSummary) {
 	e.dMu.Unlock()
 }
 
+// SetComputerIsolationReady binds a host probe reporting whether an isolated
+// virtual desktop sandbox is currently running and ready for Bot Computer Use.
+func (e *Engine) SetComputerIsolationReady(fn func() bool) {
+	e.dMu.Lock()
+	e.d.ComputerIsolationReady = fn
+	e.dMu.Unlock()
+}
+
+// SetBrowserRunCloser binds the browser lifecycle to durable Bot runs after
+// the browser host has been created by the desktop bootstrap.
+func (e *Engine) SetBrowserRunCloser(fn func(runID string)) {
+	e.dMu.Lock()
+	e.d.CloseBrowserRun = fn
+	e.dMu.Unlock()
+}
+
+// SetBrowserHandoffRestorer binds durable user-only browser pauses to the
+// native browser host after bootstrap has finished assembling the UI.
+func (e *Engine) SetBrowserHandoffRestorer(fn func(BrowserHandoff)) {
+	e.dMu.Lock()
+	e.d.OnBrowserHandoff = fn
+	e.dMu.Unlock()
+}
+
+// SetBrowserHandoffResolver clears any recovered browser handoff banner when
+// the inbox item is resolved from the console or mobile companion.
+func (e *Engine) SetBrowserHandoffResolver(fn func(inboxID string, proceeded bool)) {
+	e.dMu.Lock()
+	e.d.OnBrowserHandoffResolved = fn
+	e.dMu.Unlock()
+}
+
 // ListProjects returns the current snapshot of safe host projects.
 func (e *Engine) ListProjects() []ProjectSummary {
 	deps := e.snapshotDeps()
@@ -136,7 +175,25 @@ func (e *Engine) Execute(ctx context.Context, bot BotSpec, run BotRun) (BotRun, 
 	return e.executeRun(ctx, bot, run, nil)
 }
 
-func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (BotRun, error) {
+func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resumeRes map[string]*HITLResolution) (result BotRun, resultErr error) {
+	defer func() {
+		terminal := result.Status == RunCompleted || result.Status == RunFailed || result.Status == RunCancelled || result.Status == RunDeadLettered
+		shutdown := errors.Is(resultErr, ErrShutdown)
+		if !terminal && !errors.Is(resultErr, context.Canceled) && !shutdown && !errors.Is(resultErr, ErrLeaseLost) {
+			return
+		}
+		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
+			closer(result.ID)
+		}
+		if onTerminal := e.snapshotDeps().OnRunTerminal; onTerminal != nil && (terminal || errors.Is(resultErr, context.Canceled)) {
+			onTerminal(result.ID)
+		}
+		if shutdown {
+			e.reclaimEphemeralRunLeases(result.ID)
+			return
+		}
+		e.reclaimRunLeases(result.ID, false)
+	}()
 	if run.PlaybookSnapshot != nil {
 		bot.Playbook = run.PlaybookSnapshot.Playbook
 		bot.Capabilities = run.PlaybookSnapshot.Capabilities
@@ -413,17 +470,30 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				defer wg.Done()
 
 				mu.Lock()
-				if cp, ok := cpMap[node.ID]; ok && (cp.Status == StepCompleted || cp.Status == StepSkipped) {
+				prevCP, hasPrevCP := cpMap[node.ID]
+				if hasPrevCP && (prevCP.Status == StepCompleted || prevCP.Status == StepSkipped) {
 					doneNodes[node.ID] = true
 					delete(inFlight, node.ID)
-					if cp.Status == StepCompleted {
-						stepOutputs[node.ID] = normalizeJSONValue(cp.Output)
-						markOutgoing(node.ID, node.Type, false, cp.SelectedPorts)
+					if prevCP.Status == StepCompleted {
+						stepOutputs[node.ID] = normalizeJSONValue(prevCP.Output)
+						markOutgoing(node.ID, node.Type, false, prevCP.SelectedPorts)
 					} else {
 						markOutgoing(node.ID, node.Type, true, nil)
 					}
 					mu.Unlock()
 					return
+				}
+				attempt := 1
+				var prevDurationMs int64
+				var prevTraceRaw []map[string]any
+				if hasPrevCP {
+					if prevCP.Attempt >= 1 {
+						attempt = prevCP.Attempt + 1
+					}
+					if prevCP.Status == StepWaitingApproval && prevCP.DurationMs > 0 {
+						prevDurationMs = prevCP.DurationMs
+					}
+					prevTraceRaw = prevCP.Trace
 				}
 				executedCount++
 				stepNum := executedCount
@@ -442,13 +512,16 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				}
 
 				started := e.d.Now()
+				priorTrace := SanitizePriorTrace(prevTraceRaw, started)
 				if err := e.d.Store.UpsertCheckpoint(StepCheckpoint{
-					RunID:     runSnap.ID,
-					NodeID:    node.ID,
-					Attempt:   1,
-					Status:    StepRunning,
-					Input:     node.Config,
-					StartedAt: started,
+					RunID:      runSnap.ID,
+					NodeID:     node.ID,
+					Attempt:    attempt,
+					Status:     StepRunning,
+					Input:      node.Config,
+					Trace:      priorTrace,
+					StartedAt:  started,
+					DurationMs: prevDurationMs,
 				}); err != nil {
 					mu.Lock()
 					if firstErr == nil {
@@ -462,39 +535,62 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				stepCtx := runCtx
 				var cancel context.CancelFunc
 				if bot.Budget.StepTimeoutMs > 0 {
-					stepCtx, cancel = context.WithTimeout(runCtx, time.Duration(bot.Budget.StepTimeoutMs)*time.Millisecond)
+					timeout := time.Duration(bot.Budget.StepTimeoutMs) * time.Millisecond
+					if runSnap.TriggerKind == "manual" && !runSnap.TaintedFromExternal && (node.Type == NodeAgent || node.Type == NodeLLM) {
+						if bot.Budget.StepTimeoutMs == DefaultStepTimeoutMs && timeout < DefaultInteractiveStepTimeout {
+							timeout = DefaultInteractiveStepTimeout
+						}
+						stepCtx, cancel = interactiveStepContext(runCtx, timeout)
+					} else {
+						stepCtx, cancel = context.WithTimeout(runCtx, timeout)
+					}
 				}
 
+				stepCtx = context.WithValue(stepCtx, leaseKey{}, runSnap.LeaseOwner)
 				var resPtr *HITLResolution
 				if resumeRes != nil {
 					resPtr = resumeRes[node.ID]
 				}
+				if resPtr != nil {
+					stepCtx = context.WithValue(stepCtx, decisionKey{}, resPtr)
+				}
 				depsSnap := e.snapshotDeps()
 				execRes, err := executeNode(stepCtx, NodeExecutorDeps{
-					Store:              depsSnap.Store,
-					LLM:                depsSnap.LLM,
-					Agent:              depsSnap.Agent,
-					Connector:          depsSnap.Connector,
-					Blackboard:         depsSnap.Blackboard,
-					EventBus:           depsSnap.EventBus,
-					Hook:               depsSnap.Hook,
-					IsMCPToolReadOnly:  depsSnap.IsMCPToolReadOnly,
-					ResolveProjectRoot: depsSnap.ResolveProjectRoot,
-					ListProjects:       depsSnap.ListProjects,
+					Store:                  depsSnap.Store,
+					LLM:                    depsSnap.LLM,
+					Agent:                  depsSnap.Agent,
+					Connector:              depsSnap.Connector,
+					Blackboard:             depsSnap.Blackboard,
+					EventBus:               depsSnap.EventBus,
+					Hook:                   depsSnap.Hook,
+					IsMCPToolReadOnly:      depsSnap.IsMCPToolReadOnly,
+					ResolveProjectRoot:     depsSnap.ResolveProjectRoot,
+					ListProjects:           depsSnap.ListProjects,
+					ComputerIsolationReady: depsSnap.ComputerIsolationReady,
 				}, NodeExecContext{
 					Bot:              bot,
 					Run:              &runSnap,
 					Node:             node,
 					Env:              env,
 					ResumeResolution: resPtr,
+					Attempt:          attempt,
+					PriorTrace:       priorTrace,
 				})
 				if cancel != nil {
 					cancel()
 				}
 
 				fin := e.d.Now()
+				totalStepDuration := prevDurationMs + max(0, fin-started)
+				effectiveTrace := execRes.Trace
+				if len(effectiveTrace) == 0 && len(priorTrace) > 0 {
+					effectiveTrace = priorTrace
+				}
 				if err != nil {
 					if isShutdown() {
+						if len(effectiveTrace) > 0 {
+							_ = e.d.Store.UpdateRunningCheckpointTrace(runSnap.ID, node.ID, runSnap.LeaseOwner, effectiveTrace)
+						}
 						mu.Lock()
 						delete(inFlight, node.ID)
 						mu.Unlock()
@@ -502,13 +598,29 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 					}
 					var pauseErr *PauseForHITL
 					if errors.As(err, &pauseErr) {
+						mu.Lock()
+						if execRes.Usage.TotalTokens > 0 || execRes.Usage.InputTokens > 0 || execRes.Usage.OutputTokens > 0 {
+							run.Usage.InputTokens += execRes.Usage.InputTokens
+							run.Usage.OutputTokens += execRes.Usage.OutputTokens
+							run.Usage.TotalTokens += execRes.Usage.TotalTokens
+							run.Usage.CostUsd += execRes.Usage.CostUsd
+						}
+						mu.Unlock()
+						effectiveOutput := normalizeJSONValue(execRes.Output)
+						if effectiveOutput == nil && hasPrevCP && prevCP.Status == StepWaitingApproval {
+							effectiveOutput = prevCP.Output
+						}
 						checkpointErr := e.d.Store.UpsertCheckpoint(StepCheckpoint{
-							RunID:     runSnap.ID,
-							NodeID:    node.ID,
-							Attempt:   1,
-							Status:    StepWaitingApproval,
-							Input:     pauseErr.ImpactDiff,
-							StartedAt: started,
+							RunID:      runSnap.ID,
+							NodeID:     node.ID,
+							Attempt:    attempt,
+							Status:     StepWaitingApproval,
+							Input:      pauseErr.ImpactDiff,
+							Output:     effectiveOutput,
+							Trace:      effectiveTrace,
+							StartedAt:  started,
+							DurationMs: totalStepDuration,
+							TokensUsed: execRes.Usage.TotalTokens,
 						})
 						mu.Lock()
 						if checkpointErr != nil && firstErr == nil {
@@ -522,15 +634,25 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 						return
 					}
 
+					mu.Lock()
+					if execRes.Usage.TotalTokens > 0 || execRes.Usage.InputTokens > 0 || execRes.Usage.OutputTokens > 0 {
+						run.Usage.InputTokens += execRes.Usage.InputTokens
+						run.Usage.OutputTokens += execRes.Usage.OutputTokens
+						run.Usage.TotalTokens += execRes.Usage.TotalTokens
+						run.Usage.CostUsd += execRes.Usage.CostUsd
+					}
+					mu.Unlock()
 					_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
 						RunID:      runSnap.ID,
 						NodeID:     node.ID,
-						Attempt:    1,
+						Attempt:    attempt,
 						Status:     StepFailed,
 						Input:      node.Config,
+						Trace:      effectiveTrace,
 						StartedAt:  started,
 						FinishedAt: &fin,
-						DurationMs: fin - started,
+						DurationMs: totalStepDuration,
+						TokensUsed: execRes.Usage.TotalTokens,
 						Error:      err.Error(),
 					})
 					mu.Lock()
@@ -562,14 +684,15 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 				_ = e.d.Store.UpsertCheckpoint(StepCheckpoint{
 					RunID:         updatedRunSnap.ID,
 					NodeID:        node.ID,
-					Attempt:       1,
+					Attempt:       attempt,
 					Status:        StepCompleted,
 					Input:         node.Config,
 					Output:        normOut,
+					Trace:         effectiveTrace,
 					SelectedPorts: execRes.SelectedPorts,
 					StartedAt:     started,
 					FinishedAt:    &fin,
-					DurationMs:    fin - started,
+					DurationMs:    totalStepDuration,
 					TokensUsed:    execRes.Usage.TotalTokens,
 				})
 				if cur, cerr := e.d.Store.GetRun(run.ID); runCtx.Err() == nil && (cerr != nil || cur.Status != RunCancelled) {
@@ -650,6 +773,19 @@ func (e *Engine) executeRun(ctx context.Context, bot BotSpec, run BotRun, resume
 			"targetAction": created.TargetAction,
 		})
 		e.emit("bots.runUpdated", run.ToUpdatedEvent())
+		if pausedHITL.Browser != nil {
+			handoff := *pausedHITL.Browser
+			handoff.InboxID = created.ID
+			handoff.BotID = bot.ID
+			handoff.RunID = run.ID
+			handoff.NodeID = pausedNodeID
+			if handoff.Actor == "" {
+				handoff.Actor = bot.Name
+			}
+			if restore := e.snapshotDeps().OnBrowserHandoff; restore != nil {
+				restore(handoff)
+			}
+		}
 		return run, nil
 	}
 
@@ -722,12 +858,19 @@ func (e *Engine) ResolveHITLPrepare(inboxID string, res HITLResolution) (bot Bot
 	if err := e.d.Store.commitDecision(item, newStatus, res, run); err != nil {
 		return BotSpec{}, BotRun{}, false, nil, err
 	}
+	if resolver := e.snapshotDeps().OnBrowserHandoffResolved; resolver != nil {
+		resolver(inboxID, run.Status != RunCancelled)
+	}
 	e.emit("bots.inboxChanged", map[string]any{
 		"id": item.ID, "botId": item.BotID, "runId": item.RunID,
 		"nodeId": item.NodeID, "status": newStatus, "targetAction": item.TargetAction,
 	})
 	e.emit("bots.runUpdated", run.ToUpdatedEvent())
 	if run.Status == RunCancelled {
+		if closer := e.snapshotDeps().CloseBrowserRun; closer != nil {
+			closer(run.ID)
+		}
+		e.reclaimRunLeases(run.ID, true)
 		return bot, run, true, nil, nil
 	}
 	return bot, run, false, map[string]*HITLResolution{item.NodeID: &res}, nil

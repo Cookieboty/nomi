@@ -35,7 +35,8 @@ const SECTIONS = [
 
 /** Parse one changeset file → { packages, summary } */
 export function parseChangeset(text) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n?---\r?\n([\s\S]*)$/.exec(text);
+  const clean = text.replace(/^\uFEFF/, '');
+  const m = /^---\r?\n([\s\S]*?)\r?\n?---\r?\n([\s\S]*)$/.exec(clean);
   if (!m) return null;
   const packages = {};
   for (const line of m[1].split(/\r?\n/)) {

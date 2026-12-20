@@ -619,8 +619,8 @@ func updateAcpPermissionModeCli(tab *util.Obj, backend, tabMode, appliedModeID s
 	tab.Delete("permissionModeCli")
 }
 
-// applyAcpSessionMode：下发 ACP session/set_mode；非只读（非 plan）且非 default 模式遇到不支持的 modeId
-// 时回退到 default（非 bypass 工具权限由宿主审批回调接管）。plan 档绝不降级。
+// applyAcpSessionMode：下发 ACP session/set_mode。只有可安全桥接的档位才回退到 default，
+// plan 与 auto 都不能静默改变语义。Grok 的 auto / bypass 由 session 元数据桥接到 default。
 func (o *Orchestrator) applyAcpSessionMode(live *acpLiveSession, mode string, modeNow any, signal *util.AbortSignal) *util.Future[string] {
 	return util.AsyncFuture(func() (string, error) {
 		want := acpWantModeID(live.backend, mode)
@@ -630,7 +630,9 @@ func (o *Orchestrator) applyAcpSessionMode(live *acpLiveSession, mode string, mo
 		if modeNow == want {
 			return want, nil
 		}
-		canFallback := mode != "plan" && want != "default"
+		// auto 必须保持自动。若 ACP 没有对应原生模式，返回错误而不是静默切到 default。
+		// Grok 的 auto 由 AcpSetModeID 显式映射到 default，并由 session 元数据承载自动语义，因此不受此限制。
+		canFallback := mode != "plan" && mode != "auto" && want != "default"
 		o.mu.Lock()
 		unsupported := live.unsupportedModeIDs[want]
 		o.mu.Unlock()

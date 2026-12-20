@@ -1,5 +1,14 @@
 # @nomi-ai/ui
 
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies [22a442d]
+- Updated dependencies
+- Updated dependencies [a6654c7]
+  - @nomi-ai/i18n@0.5.9
+
 ## 0.3.8
 
 ### Patch Changes

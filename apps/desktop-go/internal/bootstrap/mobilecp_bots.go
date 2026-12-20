@@ -266,30 +266,6 @@ func toBotRunSummaryView(svc *bots.Service, run bots.BotRun, withDetail bool) mo
 	}
 }
 
-func toBotInboxItemView(item bots.HITLInboxItem, botName string) mobilecp.BotInboxItemView {
-	allowed := append([]string{}, item.AllowedActions...)
-	if len(allowed) == 0 {
-		allowed = []string{bots.HITLActionApprove, bots.HITLActionEditPayload, bots.HITLActionRejectWithFeedback, bots.HITLActionAbort}
-	}
-	return mobilecp.BotInboxItemView{
-		ID:             item.ID,
-		BotID:          item.BotID,
-		BotName:        botName,
-		RunID:          item.RunID,
-		NodeID:         item.NodeID,
-		Title:          item.Title,
-		TargetAction:   item.TargetAction,
-		Status:         item.Status,
-		TriggerKind:    item.Provenance.TriggerKind,
-		CausationID:    item.Provenance.CausationID,
-		Summary:        truncateRunes(item.Provenance.Summary, 1000),
-		Tainted:        item.Provenance.Tainted,
-		ImpactDiff:     item.ImpactDiff,
-		AllowedActions: allowed,
-		CreatedAt:      item.CreatedAt,
-	}
-}
-
 // ───────────────────────── P0 方法实现 ─────────────────────────
 
 func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsListView, error) {
@@ -306,7 +282,6 @@ func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsList
 	}
 	inbox, _ := svc.ListInbox("", bots.HITLPending)
 	dlq, _ := svc.ListDLQ("", bots.DLQOpen)
-	recentRuns, _ := svc.ListRuns("", 100)
 
 	inboxByBot := map[string]int{}
 	for _, it := range inbox {
@@ -316,36 +291,39 @@ func (m *mobilecpSessionSource) BotsList(ctx context.Context) (mobilecp.BotsList
 	for _, d := range dlq {
 		dlqByBot[d.BotID]++
 	}
-	runningByBot := map[string]int{}
-	latestRunByBot := map[string]bots.BotRun{}
-	for _, r := range recentRuns {
-		if r.Status == bots.RunQueued || r.Status == bots.RunRunning {
-			runningByBot[r.BotID]++
-		}
-		if prev, exists := latestRunByBot[r.BotID]; !exists || r.StartedAt > prev.StartedAt {
-			latestRunByBot[r.BotID] = r
-		}
-	}
 
 	out := make([]mobilecp.BotSummaryView, 0, len(allBots))
 	for _, b := range allBots {
 		var preview string
 		var lastAt int64
-		if lr, ok := latestRunByBot[b.ID]; ok {
-			lastAt = lr.StartedAt
-			if lr.FinishedAt != nil && *lr.FinishedAt > lastAt {
-				lastAt = *lr.FinishedAt
+		runningCount := 0
+		var latestRun *bots.BotRun
+		if runs, rerr := svc.ListRuns(b.ID, 5); rerr == nil {
+			for i := range runs {
+				r := &runs[i]
+				if r.Status == bots.RunQueued || r.Status == bots.RunRunning {
+					runningCount++
+				}
+				if latestRun == nil || r.StartedAt > latestRun.StartedAt {
+					latestRun = r
+				}
 			}
-			preview, _, _ = extractRunReplyAndStats(svc, lr, true)
+		}
+		if latestRun != nil {
+			lastAt = latestRun.StartedAt
+			if latestRun.FinishedAt != nil && *latestRun.FinishedAt > lastAt {
+				lastAt = *latestRun.FinishedAt
+			}
+			preview, _, _ = extractRunReplyAndStats(svc, *latestRun, true)
 			if preview == "" {
-				preview = extractTriggerPrompt(lr.TriggerPayload)
+				preview = extractTriggerPrompt(latestRun.TriggerPayload)
 			}
 		}
 		if turns, err := svc.Store.Dialogue(b.ID, 1); err == nil && len(turns) > 0 && turns[0].CreatedAt >= lastAt {
 			lastAt = turns[0].CreatedAt
 			preview = turns[0].Reply
 		}
-		out = append(out, toBotSummaryView(b, inboxByBot[b.ID], dlqByBot[b.ID], runningByBot[b.ID], preview, lastAt))
+		out = append(out, toBotSummaryView(b, inboxByBot[b.ID], dlqByBot[b.ID], runningCount, preview, lastAt))
 	}
 	return mobilecp.BotsListView{
 		Bots:              out,
@@ -598,7 +576,7 @@ func (m *mobilecpSessionSource) BotsResolveInbox(ctx context.Context, in mobilec
 	updated, err := svc.Store.GetInboxItem(in.ID)
 	if err != nil {
 		updated = item
-		updated.Status = bots.HITLApproved
+		updated.Status = fallbackInboxStatusForAction(in.Action)
 	}
 	botName := ""
 	if b, berr := svc.GetBot(updated.BotID); berr == nil {
@@ -799,6 +777,11 @@ func wireMobilecpBots(b *knowledgehandlers.Bundle, phoneCtl *mobilecp.Service) f
 			mobilecp.EventBotsDLQChanged,
 			mobilecp.EventBlackboardsChanged:
 			phoneCtl.BroadcastBotEvent(event, data)
+		}
+		if event == mobilecp.EventBotsDLQChanged && data["status"] == bots.DLQOpen {
+			botID, _ := data["botId"].(string)
+			itemID, _ := data["id"].(string)
+			phoneCtl.NotifyBotFailure(botID, itemID)
 		}
 		if event == mobilecp.EventBotsInboxChanged {
 			status, _ := data["status"].(string)

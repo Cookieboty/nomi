@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	corecli "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/prompts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -991,23 +992,12 @@ func ChildPermissionMode(nomi, tabDefault string) string {
 	return m
 }
 
-// DelegatePermissionMode：Nomi 委派默认一律开启自动模式（优先用 bypass），不受 Nomi 自身当前模式与标签默认模式影响。
-// 委派是后台无人值守的：任何「问一下」都没人回答，只会让任务半路死掉
-// （Claude 的 auto 更是会把每个动作都拒掉，跑十几分钟后 error_during_execution）。
+// DelegatePermissionMode：Nomi 委派统一从 Nomi 的 auto 档开始，交给目标 CLI 的
+// EffectiveMode 映射到该 CLI 自己的有效自动档位。委派是后台无人值守的，不能因为
+// 没有用户在前台回答权限卡，就改成另一个手动档位或 bypass。
 func DelegatePermissionMode(cli string) string {
-	if p := builtin.Impl(cli); p != nil && p.Permissions != nil {
-		if contains(p.Permissions.Supported, "bypass") {
-			return "bypass"
-		}
-		// 没有「完全放开」档的 CLI（minimax）：退而求其次，取它能给的最高档，
-		// 别默默降到只读把任务做成 dry-run。
-		for i := len(modeOrder) - 2; i >= 0; i-- {
-			if contains(p.Permissions.Supported, modeOrder[i]) {
-				return modeOrder[i]
-			}
-		}
-	}
-	return "auto"
+	eff, _ := corecli.EffectiveMode(cli, "auto")
+	return eff
 }
 
 // ChildPermissionModeFor：Nomi 委派子 agent 默认一律开启自动模式，不受 Nomi 自身模式与 tabDefault 影响。

@@ -108,6 +108,7 @@ func (o *Orchestrator) collectTabRemovalLocked(id string, tab *util.Obj, sbxStat
 	delete(o.msgSaveGen, id)
 	delete(o.migratedImgTabs, id)
 	delete(o.delegatedUnsent, id)
+	delete(o.computerMcpPolicies, id)
 	delete(o.stopBeforeStart, id)
 	delete(o.tabFileBytes, id)
 	delete(o.progress, id)
@@ -420,6 +421,7 @@ func (o *Orchestrator) CreateTabWithOpts(opts CreateTabOpts) *util.Obj {
 	}
 	id = str(tab, "id")
 	o.tabs.Set(id, tab)
+	o.computerMcpPolicies[id] = opts.ComputerMcp
 	if opts.Delegation != nil {
 		o.delegatedUnsent[id] = true
 	}

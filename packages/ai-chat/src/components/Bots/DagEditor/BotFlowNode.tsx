@@ -1,16 +1,20 @@
 import { Icon, t, useLocale } from '@nomi-ai/ui';
+import { IconCheck, IconClock, IconLoader2, IconRotateClockwise, IconX } from '@tabler/icons-react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import React from 'react';
 
 import styles from './BotFlowNode.module.css';
 import { nodeIconOf, nodeTypeTitle, summarizeNodeConfig } from './nodeVisuals';
 import { nodeCategoryOf, type StepCheckpoint } from './types';
+import { formatDurationMs, formatRunStatus, summarizeCheckpointPreview } from './xrayFormat';
 
 export interface BotFlowNodeData extends Record<string, unknown> {
   label: string;
   nodeType: string;
   config?: Record<string, unknown>;
   checkpoint?: StepCheckpoint;
+  stepOrder?: number;
+  xrayActive?: boolean;
   hasIssue?: boolean;
   onReplayFromStep?: (nodeId: string) => void;
   onOpenHITL?: () => void;
@@ -54,6 +58,7 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
   const summary = summarizeNodeConfig(nd.nodeType, nd.config);
   const ports = sourcePortsForNode(nd.nodeType, nd.config);
   const cp = nd.checkpoint;
+  const preview = cp ? summarizeCheckpointPreview(cp) : '';
   const statusClass =
     cp?.status === 'completed'
       ? styles.statusCompleted
@@ -64,12 +69,23 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
           : cp?.status === 'failed'
             ? styles.statusFailed
             : styles.statusSkipped;
+  const StatusIcon =
+    cp?.status === 'completed'
+      ? IconCheck
+      : cp?.status === 'running'
+        ? IconLoader2
+        : cp?.status === 'waiting_approval'
+          ? IconClock
+          : cp?.status === 'failed'
+            ? IconX
+            : null;
 
   return (
     <div
       className={`${styles.node} ${selected ? styles.nodeSelected : ''} ${
         nd.hasIssue ? styles.nodeIssue : ''
       }`}
+      data-xray-status={cp ? cp.status : nd.xrayActive ? 'unvisited' : undefined}
     >
       <div className={`${styles.topStripe} ${accentClass}`} />
       {nd.nodeType !== 'trigger' && (
@@ -81,6 +97,7 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
           <Icon icon={NodeIcon} size={13} />
         </span>
         <span className={styles.typeTitle}>{typeTitle}</span>
+        {nd.stepOrder !== undefined && <span className={styles.stepBadge}>#{nd.stepOrder}</span>}
         {nd.hasIssue && (
           <span className={styles.issueDot} aria-hidden="true">
             !
@@ -90,7 +107,14 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
       <div className={styles.body}>
         <div className={styles.label}>{nd.label || typeTitle || id}</div>
-        {summary && <div className={styles.summary}>{summary}</div>}
+        {summary && (
+          <div className={`${styles.summary} ${cp ? styles.summaryCompact : ''}`}>{summary}</div>
+        )}
+        {preview && (
+          <div className={styles.xrayPreview} data-error={Boolean(cp?.error) || undefined}>
+            {preview}
+          </div>
+        )}
         {ports.length > 1 && (
           <div className={styles.ports}>
             {ports.map((p) => (
@@ -104,35 +128,49 @@ export const BotFlowNode: React.FC<NodeProps> = ({ id, data, selected }) => {
 
       {cp && (
         <div className={styles.xrayBar}>
-          <span className={statusClass}>{cp.status}</span>
-          <span>{cp.durationMs}ms</span>
-          {cp.status === 'waiting_approval' && nd.onOpenHITL && (
-            <button
-              type="button"
-              className={styles.replayBtn}
-              onClick={(e) => {
-                e.stopPropagation();
-                nd.onOpenHITL?.();
-              }}
-            >
-              {t('ui.bots.hitl-review')}
-            </button>
-          )}
-          {(cp.status === 'completed' ||
-            cp.status === 'failed' ||
-            cp.status === 'waiting_approval') &&
-            nd.onReplayFromStep && (
+          <div className={styles.xrayMeta}>
+            <span className={`${styles.statusPill} ${statusClass}`}>
+              {StatusIcon && (
+                <Icon
+                  icon={StatusIcon}
+                  size={11}
+                  className={cp.status === 'running' ? styles.spinIcon : undefined}
+                />
+              )}
+              {formatRunStatus(cp.status)}
+            </span>
+            <span className={styles.durationText}>{formatDurationMs(cp.durationMs)}</span>
+          </div>
+          <div className={styles.xrayActions}>
+            {cp.status === 'waiting_approval' && nd.onOpenHITL && (
               <button
                 type="button"
                 className={styles.replayBtn}
                 onClick={(e) => {
                   e.stopPropagation();
-                  nd.onReplayFromStep?.(id);
+                  nd.onOpenHITL?.();
                 }}
               >
-                {t('ui.bots.replay-step')}
+                {t('ui.bots.hitl-review')}
               </button>
             )}
+            {(cp.status === 'completed' ||
+              cp.status === 'failed' ||
+              cp.status === 'waiting_approval') &&
+              nd.onReplayFromStep && (
+                <button
+                  type="button"
+                  className={styles.replayBtn}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    nd.onReplayFromStep?.(id);
+                  }}
+                >
+                  <Icon icon={IconRotateClockwise} size={11} />
+                  <span>{t('ui.bots.replay-step')}</span>
+                </button>
+              )}
+          </div>
         </div>
       )}
 

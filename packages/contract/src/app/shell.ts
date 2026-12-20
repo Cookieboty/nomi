@@ -568,6 +568,18 @@ export const shellProcedures = {
     output: z.boolean(),
     surfaces: CHAT,
   },
+  /** 只回应当前标签的一次人工接管请求，不能批准其它操作 */
+  'browserWindow.resume': {
+    kind: 'mutation',
+    input: z.object({
+      id: BW.BrowserWindowIdInput.shape.id,
+      request: z.string().uuid(),
+      proceed: z.boolean(),
+    }),
+    output: z.boolean(),
+    surfaces: CHAT,
+    dangerous: true,
+  },
   /** 重新加载当前页：用户可能在窗口里点进别的页面了，地址栏的 url 未必是当前页 */
   'browserWindow.reload': {
     kind: 'mutation',
@@ -1058,6 +1070,22 @@ export const shellEvents = {
   'chatWindow.dockRequest': S.DockRequestEvent,
   /** 弹出窗口里点了「放回主窗口」：主窗口切到这个标签 */
   'chatWindow.tabDocked': z.object({ id: z.string() }),
+  /** 内核请求侧栏打开、关闭标签或显示人工接管提示 */
+  'browserWindow.assist': z.object({
+    id: z.string().uuid(),
+    action: z.enum(['open', 'focus', 'close', 'handoff', 'clear', 'state']),
+    transfer: z.enum(['upload', 'download']).optional(),
+    phase: z
+      .enum(['opening', 'reading', 'acting', 'verifying', 'handoff', 'done', 'failed'])
+      .optional(),
+    background: z.boolean().optional(),
+    ref: z.string().max(128).optional(),
+    url: z.string().optional(),
+    actor: z.string().optional(),
+    request: z.string().uuid().optional(),
+    runId: z.string().optional(),
+    site: z.string().optional(),
+  }),
   /** 内置浏览器窗口里的页面加载完成（视图收掉地址栏进度条） */
   'browserWindow.loaded': BW.BrowserWindowLoaded,
   /** 内置浏览器窗口没了（建窗后崩溃 / 被系统关掉）：视图回到回退页 */
@@ -1083,6 +1111,7 @@ export const shellEventSurfaces = {
   'chatWindow.detachedChanged': ['chat'],
   'chatWindow.dockRequest': ['chat'],
   'chatWindow.tabDocked': ['chat'],
+  'browserWindow.assist': ['chat'],
   'browserWindow.loaded': ['chat'],
   'browserWindow.closed': ['chat'],
   'sideTerminal.data': ['chat'],

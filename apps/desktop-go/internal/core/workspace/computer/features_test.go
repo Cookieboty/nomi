@@ -48,6 +48,7 @@ func TestSettingsSanitizeAndPersist(t *testing.T) {
 func TestSandboxRoutesDesktopCommandsOnly(t *testing.T) {
 	f := &fake{}
 	s := newTest(f)
+	s.isolation = macosVzIsolationProvider{svc: s}
 	sb := "vm1"
 	if _, err := s.UpdateSettings(SettingsPatch{Sandbox: &sb}); err != nil {
 		t.Fatal(err)

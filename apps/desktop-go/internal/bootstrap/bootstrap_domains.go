@@ -25,6 +25,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
@@ -34,6 +35,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/connections"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/extensions"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/local"
@@ -268,7 +270,32 @@ func (a *bootstrapApp) initDomains() {
 		return r.File, err
 	})
 	wireAskUser(a.router)
-	registerIgTools(a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
+	a.browsers = browserwindow.New(func() shell.BrowserHost {
+		if p := a.shRef.Load(); p != nil {
+			h, _ := (*p).(shell.BrowserHost)
+			return h
+		}
+		return nil
+	}, func(event string, data any) { a.router.EmitTo(event, data, "chat") })
+	a.addCleanup("browser", a.browsers.CloseAll)
+	if a.b8 != nil && a.b8.Bots != nil {
+		a.b8.Bots.SetBrowserRunCloser(a.browsers.CloseRun)
+	}
+	if a.b8 != nil && a.b8.Bots != nil {
+		a.browsers.SetRecoveredHandoffResume(func(inboxID string, proceed bool) bool {
+			action := bots.HITLActionAbort
+			if proceed {
+				action = bots.HITLActionApprove
+			}
+			_, err := a.b8.Bots.ResolveInboxAsync(inboxID, bots.HITLResolution{Action: action})
+			return err == nil
+		})
+		a.b8.Bots.SetBrowserHandoffRestorer(func(h bots.BrowserHandoff) {
+			a.browsers.RestoreHandoff(h.RunID, h.Tab, h.Actor, h.Site, h.Entry, h.Reason, h.InboxID)
+		})
+		a.b8.Bots.SetBrowserHandoffResolver(a.browsers.ClearRecoveredInbox)
+	}
+	registerIgTools(a.browsers, a.toolRegistry, userProfile, &a.aiFacade, a.b8.KB, a.b8.Mem, a.b8.Ext, a.desktopSvc,
 		imgDeps, a.b8.Tasks, a.b8.Conns, a.bundle.Conversations.Assets(), a.userData)
 	for _, def := range markExternalReads(a.bundle.Conversations.Assets().Definitions(attachmentToolOptions(a.userData, a.desktopSvc)), a.desktopSvc.Broker.MarkRead) {
 		a.toolRegistry.Register(def)
@@ -537,7 +564,7 @@ func (a *bootstrapApp) initDomains() {
 			for _, g := range conns {
 				run.Connections = append(run.Connections, desktop.ConnGrant{ConnectionID: g.ConnectionID, Capabilities: g.Capabilities, Resources: g.Resources})
 			}
-			return desktop.WithBackground(ctx, run)
+			return desktop.DeriveChildProvenance(desktop.WithBackground(ctx, run), nil, tainted)
 		},
 		LiveTask: func(id string) *tasks.Task {
 			if rec := a.b8.Tasks.Runtime.Get(id); rec != nil {

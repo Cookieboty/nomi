@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -166,5 +167,79 @@ console.log(posted[0]);
 	}
 	if !strings.Contains(got, "fromErrorPayload@wails://localhost/chat/index.js:66:26") {
 		t.Fatalf("missing stack frame: %s", got)
+	}
+}
+
+func TestConsoleScriptCapturesResourceErrorsAndRetriesBoot(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available")
+	}
+	harness := `
+const runScenario = ({ childCount, initialRetry }) => {
+  const posted = [];
+  const store = new Map();
+  if (initialRetry !== undefined) store.set('__nomi_dev_boot_retry', String(initialRetry));
+  let captureError;
+  let reloaded = 0;
+  const timers = [];
+  const fakeWindow = {
+    webkit: { messageHandlers: { external: { postMessage: (m) => posted.push(m) } } },
+    addEventListener: (type, fn, capture) => {
+      if (type === 'error' && capture) captureError = fn;
+    },
+    document: {
+      getElementById: (id) => (id === 'root' ? { childNodes: new Array(childCount) } : null),
+    },
+    sessionStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, v),
+      removeItem: (k) => store.delete(k),
+    },
+    location: { reload: () => { reloaded += 1; } },
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+  };
+  const fn = new Function(
+    'window', 'document', 'sessionStorage', 'location', 'webkit', 'addEventListener', 'setTimeout', 'globalThis',
+    ` + strconv.Quote(consoleScript) + `,
+  );
+  fn(
+    fakeWindow,
+    fakeWindow.document,
+    fakeWindow.sessionStorage,
+    fakeWindow.location,
+    fakeWindow.webkit,
+    fakeWindow.addEventListener,
+    fakeWindow.setTimeout,
+    fakeWindow,
+  );
+  captureError({ target: { tagName: 'SCRIPT', src: '/chat/src/main.tsx' } });
+  for (const timer of timers) {
+    if (timer.ms <= 3000 && timer.ms !== 2500) timer.fn();
+  }
+  return { posted, reloaded, nextRetry: store.get('__nomi_dev_boot_retry') ?? null };
+};
+console.log(JSON.stringify({
+  emptyBoot: runScenario({ childCount: 0, initialRetry: undefined }),
+  mounted: runScenario({ childCount: 1, initialRetry: undefined }),
+  exhausted: runScenario({ childCount: 0, initialRetry: 5 }),
+}));
+`
+	out, err := exec.Command(node, "-e", harness).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	got := string(out)
+	if !strings.Contains(got, `"`+LogPrefix+`error [resource] failed to load <script> /chat/src/main.tsx"`) {
+		t.Fatalf("missing capture-phase script error log: %s", got)
+	}
+	if !strings.Contains(got, `"emptyBoot":{"posted":["`+LogPrefix+`error [resource] failed to load <script> /chat/src/main.tsx","`+LogPrefix+`info [boot-retry] #root empty after boot error, reloading (1/5)"],"reloaded":1,"nextRetry":"1"}`) {
+		t.Fatalf("unexpected emptyBoot outcome: %s", got)
+	}
+	if !strings.Contains(got, `"mounted":{"posted":["`+LogPrefix+`error [resource] failed to load <script> /chat/src/main.tsx"],"reloaded":0,"nextRetry":null}`) {
+		t.Fatalf("should not reload when #root is mounted: %s", got)
+	}
+	if !strings.Contains(got, `"exhausted":{"posted":["`+LogPrefix+`error [resource] failed to load <script> /chat/src/main.tsx"],"reloaded":0,"nextRetry":"5"}`) {
+		t.Fatalf("should stop retrying after max attempts: %s", got)
 	}
 }

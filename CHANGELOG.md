@@ -7,6 +7,22 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ### Maintenance
 
+- **release:** empty changeset after archiving 2.6.5
+
+## 2.6.5 — 2026-12-20
+
+### Features
+
+- **bots:** Bot 可保存任务计划，在需要登录、验证或个人决定时暂停并接续原任务。手动运行可按授权搜索知识库与记忆、管理提醒、操作内置浏览器并在项目中新建 Word、Excel 和 PDF。支持定时读取公开网页、配对手机审批与失败提醒。Bot 网页任务可在隐藏原生 WebView 中后台运行，仅在登录、验证码、文件传输或敏感授权时请求用户接管。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+- **bots:** 完善多项目 worktree 编排与统一审核落盘，加固 Computer Use 会话租约、隔离沙箱与来源授权校验，保持委派 CLI 的自动模式策略，并优化 Windows 流式更新节流与代码块语法高亮兼容性。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+- **bots:** 统一 Bot 对话卡片与 X-Ray 流程回放视图，新增详情抽屉、实时流式状态与有效耗时持久化、多项目冲突保留分支与重试操作，并隔离一般型 Bot 沙箱与 Office 导出。 (`@nomi-ai/contract` patch, `@nomi-ai/i18n` patch)
+
+### Fixes
+
+- **cli:** 修复 Windows 上「Agents 与账号」探测不到本机 CLI 的问题：识别 Codex 桌面端自带的 CLI（%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\codex.exe）与 ReClaude 托管的 Claude Code（~/.rec），不再显示为未安装。
+
+### Maintenance
+
 - **release:** empty changeset after archiving 2.6.4
 
 ## 2.6.4 — 2026-12-16

@@ -155,6 +155,14 @@
   border: 2px solid var(--cd-color-surface);
 }
 
+.sizeXs .badge {
+  right: -1px;
+  bottom: -1px;
+  width: 8px;
+  height: 8px;
+  border-width: 1.5px;
+}
+
 .badgePending {
   background: var(--cd-color-warning);
 }
@@ -162,6 +170,7 @@
 .badgeRunning {
   background: var(--cd-color-success);
   box-shadow: 0 0 0 2px var(--cd-color-success-soft);
+  animation: badgeRunningPulse 1.8s ease-in-out infinite;
 }
 
 .badgeDisabled {
@@ -200,10 +209,21 @@
   }
 }
 
+@keyframes badgeRunningPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1.5px var(--cd-color-success-soft);
+  }
+  50% {
+    box-shadow: 0 0 0 3.5px var(--cd-color-success-soft);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .avatar,
   .floatAnim,
   .runningAnim,
+  .badgeRunning,
   .starTwinkle {
     animation: none;
     transition: none;

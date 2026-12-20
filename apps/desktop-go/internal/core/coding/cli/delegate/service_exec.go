@@ -138,13 +138,11 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 	cli := runner.Cli
 
-	var ctxProject any
-	if c.ec.ProjectID != "" {
-		ctxProject = c.ec.ProjectID
+	ws, _, reqCwd, werr := s.resolveDelegateWorkspace(c, in, "delegate_to_cli")
+	if werr != nil {
+		return nil, werr
 	}
-	ws := b.WorkspaceOf(ctxProject)
 	var sourceCwd string
-	reqCwd := trim(optStr(in, "cwd"))
 	if !ws.Empty() {
 		target := reqCwd
 		if target == "" {
@@ -158,6 +156,9 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	} else {
 		cwdRaw := reqCwd
 		if cwdRaw == "" {
+			if prov, ok := desktop.ProvenanceFrom(c.sig); ok && prov.AllowedProjectIDs != nil {
+				return nil, derr("cwd_outside_workspace", "多项目委派必须指定允许的项目或工作目录")
+			}
 			if r := h.RecentCwds(); len(r) > 0 {
 				cwdRaw = r[0]
 			}
@@ -173,7 +174,11 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 
 	// 后台委派 = 持续任务：排队、重试、重启续跑、验收都由任务运行时负责
+	prov, isBotRoot := isBotManualRoot(c.sig)
 	background := in.Get("background") != false
+	if isBotRoot {
+		background = false
+	}
 	if background && s.d.Tasks != nil {
 		return s.delegateAsTask(in, c, t0, runner, sourceCwd, ws, turnID, settings)
 	}
@@ -257,10 +262,12 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 	}
 
 	activate := false
+	computerMcp, _ := harness.ComputerMcpPolicyFrom(c.sig)
 	del := &harness.TabDelegationOpts{
 		CallID:       c.ec.ToolCallID,
 		Goal:         goal,
 		ParentTaskID: tasks.RunTaskFrom(c.sig),
+		ComputerMcp:  computerMcp,
 	}
 	opts := harness.CreateTabOpts{
 		Backend:        cli,
@@ -269,6 +276,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 		PermissionMode: effMode,
 		Activate:       &activate,
 		Delegation:     del,
+		ComputerMcp:    computerMcp,
 	}
 	if runner.Source != "" {
 		opts.Source = runner.Source
@@ -305,6 +313,7 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 			Title:          opts.Title,
 			PermissionMode: opts.PermissionMode,
 			ExpectTaskID:   &owner,
+			ComputerMcp:    computerMcp,
 		}
 		if h.RebindDelegation(id, rb) == nil {
 			tabID = id
@@ -397,7 +406,19 @@ func (s *Service) delegate(in *util.Obj, c *execCtx, t0 float64, dispatchOv *dis
 			stop(context.Cause(parent))
 		}
 	}()
-	return s.runChild(task, prompt, true, runCtx), nil
+	if isBotRoot && prov.AcquireLease != nil {
+		prov.AcquireLease("cli_tab", tabID, map[string]any{"cli": cli, "projectId": ws.ProjectID})
+	}
+	res := s.runChild(task, prompt, true, runCtx)
+	if isBotRoot {
+		if prov.ReleaseLease != nil {
+			prov.ReleaseLease("cli_tab", tabID)
+		}
+		if prov.RecordDelegation != nil {
+			prov.RecordDelegation(tabID, "", tabID, ws.ProjectID, cli, util.Str(res.Get("status")))
+		}
+	}
+	return res, nil
 }
 
 // taskRetired：任务这些状态下它的标签空出来了，可以给同一种新委派接着用

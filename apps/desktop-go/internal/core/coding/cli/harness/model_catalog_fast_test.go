@@ -46,7 +46,7 @@ func TestGrokAndCodexFastCatalogDiscoveryAndAccountIsolation(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	_ = os.MkdirAll(binDir, 0o755)
 
@@ -255,7 +255,7 @@ func TestClaudeFastDiscoveryEnvAndLiveControlCatalogCache(t *testing.T) {
 		node = r
 	}
 
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	tmp := evalTempDir(t)
 	binDir := filepath.Join(tmp, ".local", "bin")
 	accClaudeDir := filepath.Join(tmp, "acc-claude")
 	_ = os.MkdirAll(binDir, 0o755)

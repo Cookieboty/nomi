@@ -26,6 +26,7 @@ import type {
   ValidationIssue,
 } from './types';
 import { useDagFlowHandlers } from './useDagFlowHandlers';
+import { XRayReplayBar } from './XRayReplayBar';
 import { autoLayoutDag, playbookToYaml, yamlToPlaybook } from './yamlCodec';
 
 const nodeTypes: NodeTypes = { botNode: BotFlowNode };
@@ -89,11 +90,43 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
     handleDrop,
   } = useDagFlowHandlers(dag, onChange, runDetail, validationIssues, onReplayFromStep, onOpenHITL);
 
+  const isInteractiveXRay = Boolean(runDetail && onExitXRay);
+  const prevXRayRef = useRef(false);
+
+  useEffect(() => {
+    if (isInteractiveXRay && !prevXRayRef.current) {
+      setPaletteOpen(false);
+    } else if (!isInteractiveXRay && prevXRayRef.current) {
+      setPaletteOpen(true);
+    }
+    prevXRayRef.current = isInteractiveXRay;
+  }, [isInteractiveXRay]);
+
+  const runId = runDetail?.run.id ?? null;
+  const runDetailRef = useRef(runDetail);
+  runDetailRef.current = runDetail;
+
   useEffect(() => {
     setSelectedNodeId(null);
     setDragPos({});
     setShowIssues(false);
   }, [botId, setSelectedNodeId, setDragPos]);
+
+  useEffect(() => {
+    if (!runId) return;
+    const detail = runDetailRef.current;
+    if (!detail || detail.checkpoints.length === 0) return;
+    const validIds = new Set(dagRef.current.nodes.map((n) => n.id));
+    const ordered = [...detail.checkpoints]
+      .filter((c) => validIds.has(c.nodeId))
+      .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
+    if (ordered.length === 0) return;
+    const preferred =
+      ordered.find((c) => c.status === 'failed') ??
+      ordered.find((c) => c.status === 'waiting_approval' || c.status === 'running') ??
+      ordered[ordered.length - 1];
+    setSelectedNodeId(preferred.nodeId);
+  }, [runId, setSelectedNodeId]);
 
   useEffect(() => {
     setYamlDraft(playbookToYaml(dagRef.current));
@@ -156,7 +189,6 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         viewMode={viewMode}
         paletteOpen={paletteOpen}
         errorIssues={errorIssues}
-        runDetail={runDetail}
         showIssues={showIssues}
         onTogglePalette={() => setPaletteOpen((v) => !v)}
         onToggleIssues={() => setShowIssues((v) => !v)}
@@ -164,9 +196,18 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
         onSwitchMode={switchMode}
         onSave={onSave}
         onTestRun={onTestRun}
-        onExitXRay={onExitXRay}
         onFocusNode={(nodeId) => setSelectedNodeId(nodeId)}
       />
+
+      {runDetail && (
+        <XRayReplayBar
+          runDetail={runDetail}
+          dag={dag}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+          onExitXRay={onExitXRay}
+        />
+      )}
 
       {viewMode === 'yaml' ? (
         <div className={styles.yamlWrap}>
@@ -211,7 +252,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
               <MiniMap position="bottom-right" pannable zoomable />
             </ReactFlow>
 
-            {onGenerateFromPrompt && (
+            {onGenerateFromPrompt && !isInteractiveXRay && (
               <div className={styles.nlFloatingDock}>
                 <Icon icon={IconSparkles} size={15} />
                 <Input
@@ -246,6 +287,9 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
               node={selectedNode}
               allNodes={dag.nodes}
               checkpoint={selectedCheckpoint}
+              xrayMode={isInteractiveXRay}
+              onReplayFromStep={onReplayFromStep}
+              onOpenHITL={onOpenHITL}
               connectors={connectors}
               boards={boards}
               bots={bots}

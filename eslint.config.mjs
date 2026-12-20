@@ -26,6 +26,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       '**/.turbo/**',
+      '**/.tmp/**',
       '**/*.min.js',
       'packages/renderer/public/**',
       // 与 .prettierignore 一致：内嵌进 Go 程序的终端 runner 保持原样（CJS 字节级生成物）
@@ -287,6 +288,21 @@ export default tseslint.config(
           message:
             '不用系统弹窗：确认 / 输入用 confirmDialog / promptDialog（ai-chat/components/ConfirmDialog）',
         })),
+      ],
+    },
+  },
+  // 内嵌进 Go 浏览器工具的页面侧脚本（经 //go:embed browser_page.js 注入 WebView 顶层文档执行）
+  {
+    files: ['apps/desktop-go/internal/ai/runtime/igtools/browser_page.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { ...globals.browser, ...globals.es2022 },
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^(_|browserPage$)' },
       ],
     },
   },

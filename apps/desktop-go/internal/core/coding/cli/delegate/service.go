@@ -71,6 +71,7 @@ const DefaultCliMaxRetries = 5
 // Desktop：DesktopService 的 broker / audit / receiversFor 子集（PermissionBroker 是同步的）
 type Desktop interface {
 	WorkspaceOf(projectID any) desktop.Workspace
+	WorkspaceOfContext(ctx context.Context, projectID any) desktop.Workspace
 	Guard(p any, need string, allowMissing bool) desktop.GuardResult
 	GuardIn(ws desktop.Workspace, p any, need string, allowMissing bool) desktop.GuardResult
 	Authorize(i desktop.AuthorizeInput) desktop.Decision
@@ -121,6 +122,8 @@ type Deps struct {
 	ExternalBusy func(realGitRoot, callerConvID, parentTaskID string) bool
 	// InPlaceTracker：同仓原地写入租约表；nil 时使用 SharedInPlaceTracker
 	InPlaceTracker *InPlaceTracker
+	// ConvBridge：M1 Bot 委派可见 Nomi 会话桥接（可空）
+	ConvBridge ConvBridge
 }
 
 func (s *Service) sandboxStatus() string {
@@ -229,6 +232,7 @@ type Service struct {
 	order     []string
 	tasks     map[string]*bgTask
 	followUps map[string]*util.Obj
+	botConvs  map[string]string
 	reserved  int
 	// running：正在跑的同步委派 + 已占的名额（running + reserved），给持续任务那边合计上限用（不用拿 mu）
 	running atomic.Int32
@@ -264,7 +268,7 @@ func New(d Deps) *Service {
 	if d.Random == nil {
 		d.Random = rand.Float64
 	}
-	s := &Service{d: d, pins: map[string]pin{}, tasks: map[string]*bgTask{}, followUps: map[string]*util.Obj{}}
+	s := &Service{d: d, pins: map[string]pin{}, tasks: map[string]*bgTask{}, followUps: map[string]*util.Obj{}, botConvs: map[string]string{}}
 	s.settings = s.load()
 	s.loadTasks()
 	// 后台委派任务结束：把结果回报给来源对话（只报一次，记在任务日志里）。

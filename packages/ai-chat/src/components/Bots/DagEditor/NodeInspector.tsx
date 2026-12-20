@@ -3,20 +3,25 @@ import { IconTrash, IconX } from '@tabler/icons-react';
 import React, { useEffect, useState } from 'react';
 
 import { NodeActionForms } from './NodeActionForms';
-import { appendUpstreamVar, prettyJson } from './nodeConfigHelpers';
+import { appendUpstreamVar, type NodeProjectOption } from './nodeConfigHelpers';
 import { NodeFlowForms } from './NodeFlowForms';
 import styles from './NodeInspector.module.css';
 import { NodeStateForms } from './NodeStateForms';
 import { nodeIconOf, nodeTypeTitle } from './nodeVisuals';
 import type { Blackboard, BotSpec, ConnectorConfig, DAGNode, StepCheckpoint } from './types';
+import { XRayCheckpointCard } from './XRayCheckpointCard';
 
 export const NodeInspector: React.FC<{
   node: DAGNode | null;
   allNodes: DAGNode[];
   checkpoint?: StepCheckpoint;
+  xrayMode?: boolean;
+  onReplayFromStep?: (nodeId: string) => void;
+  onOpenHITL?: () => void;
   connectors?: ConnectorConfig[];
   boards?: Blackboard[];
   bots?: BotSpec[];
+  projects?: NodeProjectOption[];
   onChangeNode: (updated: DAGNode) => void;
   onDeleteNode: (nodeId: string) => void;
   onClose?: () => void;
@@ -24,9 +29,13 @@ export const NodeInspector: React.FC<{
   node,
   allNodes,
   checkpoint,
+  xrayMode = false,
+  onReplayFromStep,
+  onOpenHITL,
   connectors,
   boards,
   bots,
+  projects,
   onChangeNode,
   onDeleteNode,
   onClose,
@@ -35,12 +44,23 @@ export const NodeInspector: React.FC<{
   const [jsonDrafts, setJsonDrafts] = useState<Record<string, string>>({});
   const [jsonErr, setJsonErr] = useState<string>('');
   const [numDrafts, setNumDrafts] = useState<Record<string, string>>({});
+  const [activeTab, setActiveTab] = useState<'replay' | 'config'>(
+    xrayMode && checkpoint ? 'replay' : 'config',
+  );
 
   useEffect(() => {
     setJsonDrafts({});
     setJsonErr('');
     setNumDrafts({});
   }, [node?.id]);
+
+  useEffect(() => {
+    if (xrayMode && checkpoint) {
+      setActiveTab('replay');
+    } else if (!checkpoint) {
+      setActiveTab('config');
+    }
+  }, [xrayMode, node?.id, Boolean(checkpoint)]);
 
   if (!node) {
     return (
@@ -82,13 +102,17 @@ export const NodeInspector: React.FC<{
     connectors,
     boards,
     bots,
+    projects,
   };
 
   const NodeIcon = nodeIconOf(node.type);
+  const showReplayTabs = xrayMode && Boolean(checkpoint);
+  const showingReplayOnly = showReplayTabs && activeTab === 'replay';
 
   return (
     <aside
       className={`${styles.inspector} cd-motion-slide-right`}
+      data-xray={xrayMode || undefined}
       aria-label={t('ui.bots.node-inspector')}
     >
       <div className={styles.heading}>
@@ -96,7 +120,10 @@ export const NodeInspector: React.FC<{
           <span className={styles.headingIcon} aria-hidden="true">
             <Icon icon={NodeIcon} size={15} />
           </span>
-          <span>{nodeTypeTitle(node.type)}</span>
+          <div className={styles.headingMeta}>
+            <span className={styles.headingName}>{node.label || nodeTypeTitle(node.type)}</span>
+            <span className={styles.headingType}>{nodeTypeTitle(node.type)}</span>
+          </div>
         </div>
         {onClose && (
           <IconButton
@@ -109,80 +136,93 @@ export const NodeInspector: React.FC<{
         )}
       </div>
 
+      {showReplayTabs && (
+        <div className={styles.tabBar} role="tablist">
+          <button
+            type="button"
+            role="tab"
+            className={styles.tabBtn}
+            aria-selected={activeTab === 'replay'}
+            data-testid="inspector-tab-replay"
+            onClick={() => setActiveTab('replay')}
+          >
+            {t('ui.bots.xray-tab-replay')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={styles.tabBtn}
+            aria-selected={activeTab === 'config'}
+            data-testid="inspector-tab-config"
+            onClick={() => setActiveTab('config')}
+          >
+            {t('ui.bots.xray-tab-config')}
+          </button>
+        </div>
+      )}
+
       <div className={styles.bodyScroll}>
-        {jsonErr && <div className={styles.xrayBox}>{jsonErr}</div>}
+        {jsonErr && !showingReplayOnly && <div className={styles.xrayErrorBox}>{jsonErr}</div>}
 
-        {checkpoint && (
-          <div className={styles.xrayBox} data-testid="xray-checkpoint-detail">
-            <strong>{t('ui.bots.xray-inspector')}</strong>
-            <div>
-              {t('ui.cli-monitor.status')}: {checkpoint.status} · {t('ui.bots.xray-duration')}:{' '}
-              {checkpoint.durationMs}ms · {t('ui.bots.xray-tokens')}: {checkpoint.tokensUsed}
-            </div>
-            {checkpoint.selectedPorts && checkpoint.selectedPorts.length > 0 && (
-              <div>
-                {t('ui.bots.xray-ports')}: {checkpoint.selectedPorts.join(', ')}
-              </div>
-            )}
-            {checkpoint.error && (
-              <div>
-                {t('ui.bots.xray-error')}: {checkpoint.error}
-              </div>
-            )}
-            {checkpoint.input !== undefined && (
-              <>
-                <div className={styles.label}>{t('ui.bots.xray-input')}</div>
-                <pre className={styles.xrayPre}>{prettyJson(checkpoint.input, '')}</pre>
-              </>
-            )}
-            {checkpoint.output !== undefined && (
-              <>
-                <div className={styles.label}>{t('ui.bots.xray-output')}</div>
-                <pre className={styles.xrayPre}>{prettyJson(checkpoint.output, '')}</pre>
-              </>
-            )}
-          </div>
-        )}
-
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={`node-label-${node.id}`}>
-            {t('ui.bots.node-label')}
-          </label>
-          <Input
-            size="sm"
-            id={`node-label-${node.id}`}
-            value={node.label}
-            onChange={(e) => onChangeNode({ ...node, label: e.target.value })}
+        {showingReplayOnly && checkpoint ? (
+          <XRayCheckpointCard
+            checkpoint={checkpoint}
+            onReplayFromStep={onReplayFromStep}
+            onOpenHITL={onOpenHITL}
           />
-        </div>
+        ) : (
+          <>
+            {checkpoint && !showReplayTabs && (
+              <XRayCheckpointCard
+                checkpoint={checkpoint}
+                onReplayFromStep={onReplayFromStep}
+                onOpenHITL={onOpenHITL}
+              />
+            )}
 
-        <NodeFlowForms {...formProps} />
-        <NodeActionForms {...formProps} />
-        <NodeStateForms {...formProps} />
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor={`node-label-${node.id}`}>
+                {t('ui.bots.node-label')}
+              </label>
+              <Input
+                size="sm"
+                id={`node-label-${node.id}`}
+                value={node.label}
+                onChange={(e) => onChangeNode({ ...node, label: e.target.value })}
+              />
+            </div>
 
-        <div className={styles.field}>
-          <div className={styles.label}>{t('ui.bots.upstream-vars')}</div>
-          <div className={styles.varChips}>
-            {upstreamTokens.map((tok) => (
-              <button
-                key={tok}
-                type="button"
-                className={styles.varChip}
-                onClick={() => appendUpstreamVar(node, tok, setCfg, clearJsonDraft)}
-              >
-                {tok}
-              </button>
-            ))}
-          </div>
-        </div>
+            <NodeFlowForms {...formProps} />
+            <NodeActionForms {...formProps} />
+            <NodeStateForms {...formProps} />
+
+            <div className={styles.field}>
+              <div className={styles.label}>{t('ui.bots.upstream-vars')}</div>
+              <div className={styles.varChips}>
+                {upstreamTokens.map((tok) => (
+                  <button
+                    key={tok}
+                    type="button"
+                    className={styles.varChip}
+                    onClick={() => appendUpstreamVar(node, tok, setCfg, clearJsonDraft)}
+                  >
+                    {tok}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
-      <div className={styles.footer}>
-        <Button size="sm" variant="danger" block onClick={() => onDeleteNode(node.id)}>
-          <Icon icon={IconTrash} size={14} />
-          {t('ui.bots.delete-node')}
-        </Button>
-      </div>
+      {!showingReplayOnly && (
+        <div className={styles.footer}>
+          <Button size="sm" variant="danger" block onClick={() => onDeleteNode(node.id)}>
+            <Icon icon={IconTrash} size={14} />
+            {t('ui.bots.delete-node')}
+          </Button>
+        </div>
+      )}
     </aside>
   );
 };

@@ -5,8 +5,8 @@ package cli
 // Claude 的 auto 判定随每次 /v1/messages 带 safeguards + beta dangerous-tool-use-*，
 // 结果回到响应的 safeguard_results —— 只要网关原样转运就能用，所以「端点不支持」本来
 // 就不是常态（Nomi 自己的网关一直这么转）。真正会让它停摆的是 CLI 侧的 auto 前置状态
-// 缺失，那由 accounts.EnsureAccountHome 补齐；这里只兜真正跑不通的情况：按端点 + 模型
-// 记下实测结果，下次启动同一组合直接走降级档，不必再让用户白白等一轮。
+// 缺失，那由 accounts.EnsureAccountHome 补齐；这里只记录真正跑不通的情况，
+// 用于提示与诊断。它不会覆盖用户选择的权限档位。
 
 import (
 	"os"
@@ -80,7 +80,7 @@ func (t *AutoModeTable) load() {
 	}
 }
 
-// Unsupported：这个端点+模型上学到过 auto 用不了（"" = 没学到，照常下发）。
+// Unsupported：这个端点+模型上记录过 auto 检查失败（"" = 没学到）。记录只用于提示与诊断。
 func (t *AutoModeTable) Unsupported(key string) string {
 	if t == nil || key == "" {
 		return ""
@@ -91,7 +91,7 @@ func (t *AutoModeTable) Unsupported(key string) string {
 	return t.m[key]
 }
 
-// NoteUnsupported：记下这个端点+模型上 auto 跑不通（同键只写一次）。
+// NoteUnsupported：记下这个端点+模型上 auto 检查失败（同键只写一次）。
 func (t *AutoModeTable) NoteUnsupported(key, reason string) {
 	if t == nil || key == "" {
 		return

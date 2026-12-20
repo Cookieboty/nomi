@@ -942,6 +942,14 @@
 .minimalHeader > .handoffBtn {
   margin-right: var(--cd-space-1);
 }
+.minimalTrailing {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--cd-space-1);
+  position: relative;
+  z-index: 1;
+}
 .minimalToggle {
   flex: 1;
   display: flex;

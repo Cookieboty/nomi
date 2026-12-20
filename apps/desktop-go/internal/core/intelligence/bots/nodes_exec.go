@@ -13,56 +13,75 @@ import (
 )
 
 type LLMRequest struct {
-	BotID              string                `json:"botId"`
-	BotName            string                `json:"botName,omitempty"`
-	RunID              string                `json:"runId"`
-	NodeID             string                `json:"nodeId"`
-	TriggerKind        string                `json:"triggerKind,omitempty"`
-	Prompt             string                `json:"prompt"`
-	System             string                `json:"system,omitempty"`
-	Model              string                `json:"model,omitempty"`
-	Schema             map[string]any        `json:"schema,omitempty"`
-	ProjectID          string                `json:"projectId,omitempty"`
-	Cwd                string                `json:"cwd,omitempty"`
-	AllowedPaths       []string              `json:"allowedPaths,omitempty"`
-	Projects           []ProjectSummary      `json:"projects,omitempty"`
-	ActiveProject      *ProjectSummary       `json:"activeProject,omitempty"`
-	ProjectBound       bool                  `json:"projectBound,omitempty"`
-	History            []DialogueTurnSummary `json:"history,omitempty"`
-	EnableProjectTools bool                  `json:"enableProjectTools,omitempty"`
-	Tainted            bool                  `json:"tainted"`
+	InteractiveReply      bool                  `json:"-"`
+	ScheduledPage         string                `json:"scheduledPage,omitempty"`
+	Tools                 []string              `json:"tools,omitempty"`
+	BotID                 string                `json:"botId"`
+	BotName               string                `json:"botName,omitempty"`
+	RunID                 string                `json:"runId"`
+	NodeID                string                `json:"nodeId"`
+	Attempt               int                   `json:"-"`
+	PriorTrace            []map[string]any      `json:"-"`
+	TriggerKind           string                `json:"triggerKind,omitempty"`
+	Prompt                string                `json:"prompt"`
+	System                string                `json:"system,omitempty"`
+	Model                 string                `json:"model,omitempty"`
+	Schema                map[string]any        `json:"schema,omitempty"`
+	ProjectID             string                `json:"projectId,omitempty"`
+	Cwd                   string                `json:"cwd,omitempty"`
+	AllowedPaths          []string              `json:"allowedPaths,omitempty"`
+	Projects              []ProjectSummary      `json:"projects,omitempty"`
+	ActiveProject         *ProjectSummary       `json:"activeProject,omitempty"`
+	ProjectBound          bool                  `json:"projectBound,omitempty"`
+	History               []DialogueTurnSummary `json:"history,omitempty"`
+	EnableProjectTools    bool                  `json:"enableProjectTools,omitempty"`
+	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
+	Computer              *ComputerPolicy       `json:"computer,omitempty"`
+	Tainted               bool                  `json:"tainted"`
 }
 
 type LLMResponse struct {
-	Output any      `json:"output"`
-	Usage  RunUsage `json:"usage"`
+	Output any              `json:"output"`
+	Trace  []map[string]any `json:"trace,omitempty"`
+	Usage  RunUsage         `json:"usage"`
 }
 
 type AgentRequest struct {
-	BotID         string                `json:"botId"`
-	BotName       string                `json:"botName,omitempty"`
-	RunID         string                `json:"runId"`
-	NodeID        string                `json:"nodeId"`
-	TriggerKind   string                `json:"triggerKind,omitempty"`
-	AgentID       string                `json:"agentId,omitempty"`
-	Model         string                `json:"model,omitempty"`
-	Brief         string                `json:"brief"`
-	ProjectID     string                `json:"projectId,omitempty"`
-	Cwd           string                `json:"cwd,omitempty"`
-	Tools         []string              `json:"tools,omitempty"`
-	AllowedPaths  []string              `json:"allowedPaths,omitempty"`
-	Projects      []ProjectSummary      `json:"projects,omitempty"`
-	ActiveProject *ProjectSummary       `json:"activeProject,omitempty"`
-	ProjectBound  bool                  `json:"projectBound,omitempty"`
-	History       []DialogueTurnSummary `json:"history,omitempty"`
-	Tainted       bool                  `json:"tainted"`
+	BotID                 string                `json:"botId"`
+	BotName               string                `json:"botName,omitempty"`
+	RunID                 string                `json:"runId"`
+	NodeID                string                `json:"nodeId"`
+	Attempt               int                   `json:"-"`
+	PriorTrace            []map[string]any      `json:"-"`
+	TriggerKind           string                `json:"triggerKind,omitempty"`
+	AgentID               string                `json:"agentId,omitempty"`
+	Source                string                `json:"source,omitempty"`
+	AccountID             string                `json:"accountId,omitempty"`
+	Model                 string                `json:"model,omitempty"`
+	ReasoningEffort       string                `json:"reasoningEffort,omitempty"`
+	Brief                 string                `json:"brief"`
+	ProjectID             string                `json:"projectId,omitempty"`
+	Cwd                   string                `json:"cwd,omitempty"`
+	Tools                 []string              `json:"tools,omitempty"`
+	ExplicitNodeTools     bool                  `json:"explicitNodeTools,omitempty"`
+	Driver                string                `json:"driver,omitempty"`
+	AllowedPaths          []string              `json:"allowedPaths,omitempty"`
+	Projects              []ProjectSummary      `json:"projects,omitempty"`
+	ActiveProject         *ProjectSummary       `json:"activeProject,omitempty"`
+	ProjectBound          bool                  `json:"projectBound,omitempty"`
+	History               []DialogueTurnSummary `json:"history,omitempty"`
+	EnableProjectTools    bool                  `json:"enableProjectTools,omitempty"`
+	EnableDelegationTools bool                  `json:"enableDelegationTools,omitempty"`
+	Computer              *ComputerPolicy       `json:"computer,omitempty"`
+	Tainted               bool                  `json:"tainted"`
 }
 
 type AgentResponse struct {
-	Summary   string   `json:"summary"`
-	Artifacts []string `json:"artifacts,omitempty"`
-	Data      any      `json:"data,omitempty"`
-	Usage     RunUsage `json:"usage"`
+	Summary   string           `json:"summary"`
+	Artifacts []string         `json:"artifacts,omitempty"`
+	Data      any              `json:"data,omitempty"`
+	Trace     []map[string]any `json:"trace,omitempty"`
+	Usage     RunUsage         `json:"usage"`
 }
 
 type ConnectorRequest struct {
@@ -129,6 +148,7 @@ type PauseForHITL struct {
 	TargetAction   string
 	ImpactDiff     map[string]any
 	AllowedActions []string
+	Browser        *BrowserHandoff
 }
 
 func (p *PauseForHITL) Error() string {
@@ -137,6 +157,7 @@ func (p *PauseForHITL) Error() string {
 
 type NodeExecResult struct {
 	Output        any
+	Trace         []map[string]any
 	SelectedPorts []string
 	Usage         RunUsage
 	Tainted       bool
@@ -148,19 +169,22 @@ type NodeExecContext struct {
 	Node             DAGNode
 	Env              map[string]any
 	ResumeResolution *HITLResolution
+	Attempt          int
+	PriorTrace       []map[string]any
 }
 
 type NodeExecutorDeps struct {
-	Store              *Store
-	LLM                LLMRunner
-	Agent              AgentRunner
-	Connector          ConnectorRunner
-	Blackboard         BlackboardRunner
-	EventBus           EventEmitter
-	Hook               HookRunner
-	IsMCPToolReadOnly  func(action string) bool
-	ResolveProjectRoot func(projectID string) string
-	ListProjects       func() []ProjectSummary
+	Store                  *Store
+	LLM                    LLMRunner
+	Agent                  AgentRunner
+	Connector              ConnectorRunner
+	Blackboard             BlackboardRunner
+	EventBus               EventEmitter
+	Hook                   HookRunner
+	IsMCPToolReadOnly      func(action string) bool
+	ResolveProjectRoot     func(projectID string) string
+	ListProjects           func() []ProjectSummary
+	ComputerIsolationReady func() bool
 }
 
 func executeNode(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext) (NodeExecResult, error) {
@@ -329,45 +353,89 @@ func execLLM(ctx context.Context, d NodeExecutorDeps, nctx NodeExecContext, cfg 
 	renderedSystem := EvalTemplate(systemTpl, nctx.Env)
 
 	req := LLMRequest{
-		BotID:   nctx.Bot.ID,
-		BotName: nctx.Bot.Name,
-		RunID:   nctx.Run.ID,
-		NodeID:  nctx.Node.ID,
-		Prompt:  renderedPrompt,
-		System:  renderedSystem,
-		Model:   model,
-		Schema:  schema,
-		Tainted: nctx.Run.TaintedFromExternal,
+		BotID:      nctx.Bot.ID,
+		BotName:    nctx.Bot.Name,
+		RunID:      nctx.Run.ID,
+		NodeID:     nctx.Node.ID,
+		Attempt:    nctx.Attempt,
+		PriorTrace: nctx.PriorTrace,
+		Prompt:     renderedPrompt,
+		System:     renderedSystem,
+		Model:      model,
+		Schema:     schema,
+		Tainted:    nctx.Run.TaintedFromExternal,
 	}
 	if nctx.Run != nil {
 		req.TriggerKind = nctx.Run.TriggerKind
 	}
 
-	if nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal && len(schema) == 0 && isManualReplyNode(nctx.Bot, nctx.Node) {
+	isoReady := d.ComputerIsolationReady != nil && d.ComputerIsolationReady()
+	isManualClean := nctx.Run != nil && nctx.Run.TriggerKind == "manual" && !nctx.Run.TaintedFromExternal
+	if isManualClean && len(schema) == 0 && isManualReplyNode(nctx.Bot, nctx.Node) {
+		req.InteractiveReply = true
+		personalTools, nonPersonalTools := SplitCapabilityTools(nctx.Bot.Capabilities.AllowedTools)
+		for _, name := range personalTools {
+			req.Tools = append(req.Tools, name)
+		}
 		req.History = LoadRecentManualHistory(d.Store, nctx.Bot.ID, nctx.Run.ID, 6)
 		currentText := extractTriggerUserText(nctx.Run.TriggerPayload)
 		if currentText == "" && strings.TrimSpace(renderedPrompt) != "" {
 			currentText = renderedPrompt
 		}
-		scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, req.History, "", d)
-		req.ProjectID = scope.ProjectID
-		req.Cwd = scope.Cwd
-		req.AllowedPaths = scope.AllowedPaths
-		req.Projects = scope.Projects
-		req.ActiveProject = scope.Active
-		req.ProjectBound = scope.Bound
-		if len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0 {
-			req.EnableProjectTools = true
+		allowProjectDiscovery := nctx.Bot.Capabilities.ProjectOpsEnabled() ||
+			nctx.Bot.Capabilities.DelegationEnabled() ||
+			strings.TrimSpace(nctx.Bot.Capabilities.ProjectID) != "" ||
+			len(nctx.Bot.Capabilities.AllowedPaths) > 0
+		if allowProjectDiscovery {
+			scope := resolveManualProjectScope(nctx.Bot, cfg, currentText, req.History, "", d)
+			req.ProjectID = scope.ProjectID
+			req.Cwd = scope.Cwd
+			req.AllowedPaths = scope.AllowedPaths
+			req.Projects = scope.Projects
+			req.ActiveProject = scope.Active
+			req.ProjectBound = scope.Bound
+			hasScope := len(scope.AllowedPaths) > 0 || len(scope.Projects) > 0
+			if hasScope {
+				if nctx.Bot.Capabilities.ProjectOpsEnabled() {
+					req.EnableProjectTools = true
+				}
+				if nctx.Bot.Capabilities.DelegationEnabled() {
+					req.EnableDelegationTools = true
+				}
+				for _, name := range nonPersonalTools {
+					if IsProjectTool(name) && !req.EnableProjectTools {
+						continue
+					}
+					if IsDelegationTool(name) && !req.EnableDelegationTools {
+						continue
+					}
+					req.Tools = append(req.Tools, name)
+				}
+			}
 		}
+		if nctx.Bot.Capabilities.ComputerAllowedForRun(true, isoReady) {
+			req.Computer = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
+		}
+	} else if nctx.Run != nil && !nctx.Run.TaintedFromExternal && nctx.Bot.Capabilities.ComputerAllowedForRun(false, isoReady) {
+		req.Computer = cloneComputerPolicy(nctx.Bot.Capabilities.Computer)
 	}
 
+	if req.TriggerKind == "schedule" && !req.Tainted && isManualReplyNode(nctx.Bot, nctx.Node) && nctx.Bot.Capabilities.ScheduledPage != "" {
+		req.ScheduledPage = nctx.Bot.Capabilities.ScheduledPage
+		// Treat a scheduled LLM turn ingesting untrusted web content as tainted immediately
+		// so it never receives Computer Use or mutating tools in the same turn.
+		req.Tainted = true
+		req.Computer = nil
+	}
 	resp, err := d.LLM(ctx, req)
 	if err != nil {
-		return NodeExecResult{}, err
+		return NodeExecResult{Output: resp.Output, Trace: resp.Trace, Usage: resp.Usage}, err
 	}
 	return NodeExecResult{
-		Output: resp.Output,
-		Usage:  resp.Usage,
+		Output:  resp.Output,
+		Trace:   resp.Trace,
+		Tainted: req.ScheduledPage != "",
+		Usage:   resp.Usage,
 	}, nil
 }
 
@@ -415,6 +483,9 @@ func execConnectorAction(ctx context.Context, d NodeExecutorDeps, nctx NodeExecC
 			}, nil
 		case HITLActionEditPayload:
 			maps.Copy(params, nctx.ResumeResolution.Payload)
+			if _, err = CheckActionPolicyWithDeps(action, connID, params, nctx.Bot.Capabilities, nctx.Run.TaintedFromExternal, d.IsMCPToolReadOnly); err != nil {
+				return NodeExecResult{}, err
+			}
 		}
 	}
 
@@ -549,10 +620,11 @@ func execEvaluatorLoop(ctx context.Context, d NodeExecutorDeps, nctx NodeExecCon
 		}
 
 		genRes, err := execLLM(ctx, d, NodeExecContext{
-			Bot:  nctx.Bot,
-			Run:  nctx.Run,
-			Node: nctx.Node,
-			Env:  loopEnv,
+			Bot:     nctx.Bot,
+			Run:     nctx.Run,
+			Node:    nctx.Node,
+			Env:     loopEnv,
+			Attempt: nctx.Attempt,
 		}, genCfg)
 		if err != nil {
 			return NodeExecResult{}, err

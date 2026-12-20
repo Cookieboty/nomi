@@ -159,8 +159,17 @@ func MatchProjectForTurns(currentText string, history []DialogueTurnSummary, pro
 
 // BuildProjectsPromptContext formats Nomi workspace projects and tool guidance for Bot LLM/Agent prompts.
 func BuildProjectsPromptContext(projects []ProjectSummary, active *ProjectSummary, bound bool) string {
+	return BuildProjectsPromptContextWithScratch(projects, active, bound, "")
+}
+
+// BuildProjectsPromptContextWithScratch formats Nomi workspace projects and optional Bot scratchpad guidance.
+func BuildProjectsPromptContextWithScratch(projects []ProjectSummary, active *ProjectSummary, bound bool, scratchDir string) string {
+	scratchDir = strings.TrimSpace(scratchDir)
 	if len(projects) == 0 && active == nil {
-		return ""
+		if scratchDir == "" {
+			return ""
+		}
+		return fmt.Sprintf("## 独立临时工作区\n非代码仓库任务（如生成文档、处理数据、编写临时脚本）可使用独立目录 `%s`；如配有 `office_create` 工具且用户要求保存到桌面/下载/文档目录，请优先直接调用 `office_create` 并指定 `destination`。", scratchDir)
 	}
 	var sb strings.Builder
 	sb.WriteString("## Nomi 已登记项目与工程环境\n")
@@ -181,8 +190,18 @@ func BuildProjectsPromptContext(projects []ProjectSummary, active *ProjectSummar
 		} else {
 			sb.WriteString(fmt.Sprintf("已根据对话自动定位到当前工作区项目：%s (%s)。\n", active.Name, active.Primary))
 		}
-	} else if len(projects) > 1 {
-		sb.WriteString("当前尚未锁定单一默认工作目录（`cwd`）：可按上方项目完整路径调用 `fs_*` 工具检查任一已登记项目；如需运行终端命令（`workspace_run`），需在对话中明确指定或先确认目标项目。\n")
+		if scratchDir != "" {
+			sb.WriteString(fmt.Sprintf("只读审查、构建测试或文本比对产生的临时文件、草稿及重定向日志（如 `> xxx.log`）必须写入独立临时目录 `%s`（或系统临时目录），请勿留在项目 Git 工作区，也不要 `cd` 回主仓库目录写入临时文件，以免污染仓库并触发代码合并审批。\n", scratchDir))
+		}
+	} else if len(projects) > 0 {
+		sb.WriteString("当前对话尚未指向任何已登记的代码仓库：")
+		sb.WriteString("对于生成 Word/Excel/PDF 文档、处理数据或运行临时脚本等通用任务，请优先使用 `office_create`（支持 `destination: \"desktop\" | \"downloads\" | \"documents\" | \"scratch\"`）；")
+		if scratchDir != "" {
+			sb.WriteString(fmt.Sprintf("如需写入临时文件或运行辅助脚本，请使用独立临时目录 `%s`，不要借用任何 Git 代码仓库。", scratchDir))
+		} else {
+			sb.WriteString("不要借用未提及的 Git 代码仓库作为临时目录。")
+		}
+		sb.WriteString("仅在用户明确提及要查看或修改某个项目时，才传对应的 `projectId` 或项目路径。\n")
 	}
 	sb.WriteString("可直接基于以上已知项目路径使用工程工具完成任务：\n")
 	sb.WriteString("- 需要时可调用 `nomi_list_projects` 重新查询项目列表；\n")
@@ -302,6 +321,10 @@ type resolvedProjectScope struct {
 }
 
 func resolveManualProjectScope(bot BotSpec, cfg map[string]any, currentText string, history []DialogueTurnSummary, explicitCwd string, d NodeExecutorDeps) resolvedProjectScope {
+	return resolveManualProjectScopeWithOpts(bot, cfg, currentText, history, explicitCwd, d, false)
+}
+
+func resolveManualProjectScopeWithOpts(bot BotSpec, cfg map[string]any, currentText string, history []DialogueTurnSummary, explicitCwd string, d NodeExecutorDeps, allowSingleFallback bool) resolvedProjectScope {
 	var allProjects []ProjectSummary
 	if d.ListProjects != nil {
 		for _, p := range d.ListProjects() {
@@ -382,7 +405,7 @@ func resolveManualProjectScope(bot BotSpec, cfg map[string]any, currentText stri
 		scope.Active = &cp
 		scope.ProjectID = cp.ID
 		scope.Cwd = cp.Primary
-	} else if len(allProjects) == 1 {
+	} else if allowSingleFallback && len(allProjects) == 1 {
 		cp := allProjects[0]
 		scope.Active = &cp
 		scope.ProjectID = cp.ID

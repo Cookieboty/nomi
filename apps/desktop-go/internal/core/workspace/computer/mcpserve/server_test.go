@@ -328,3 +328,63 @@ func TestCustomContextServerOptions(t *testing.T) {
 		t.Fatalf("expected memory_search to succeed when available: %v", okResp)
 	}
 }
+
+func TestLaunchWithWrapRefreshesReusedSession(t *testing.T) {
+	s, _ := testServer(t)
+	marker := struct{}{}
+	file, err := s.LaunchWithWrap("tab1", "Codex", false, func(ctx context.Context) context.Context {
+		return context.WithValue(ctx, marker, "bot-scope")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	if got := s.tabs["tab1"].ctx.Value(marker); got != "bot-scope" {
+		s.mu.Unlock()
+		t.Fatalf("initial wrapper missing: %v", got)
+	}
+	s.mu.Unlock()
+	file2, err := s.LaunchWithWrap("tab1", "Codex", false, func(ctx context.Context) context.Context {
+		return context.WithValue(ctx, marker, "new-bot-scope")
+	})
+	if err != nil || file2 != file {
+		t.Fatalf("reused session: file=%q err=%v", file2, err)
+	}
+	s.mu.Lock()
+	got := s.tabs["tab1"].ctx.Value(marker)
+	s.mu.Unlock()
+	if got != "new-bot-scope" {
+		t.Fatalf("reused session did not refresh wrapper: %v", got)
+	}
+}
+
+func TestLaunchWithWrapAuthorizesActualMCPCallsAndRefreshesReuse(t *testing.T) {
+	s, seen := testServer(t)
+	file, err := s.LaunchWithWrap("tab1", "Codex", false, func(ctx context.Context) context.Context {
+		return context.WithValue(ctx, labelKey{}, "bot-scope-1")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, token := readCfg(t, file)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"computer_snapshot","arguments":{"app":"Notes"}}}`
+	if _, resp := post(t, url, token, body, nil); resp["error"] != nil {
+		t.Fatalf("first MCP call failed: %v", resp)
+	}
+	if len(*seen) != 1 || !strings.HasPrefix((*seen)[0], "bot-scope-1|cli-tab:tab1|") {
+		t.Fatalf("first call did not use delegated authorization context: %v", *seen)
+	}
+
+	file2, err := s.LaunchWithWrap("tab1", "Codex", false, func(ctx context.Context) context.Context {
+		return context.WithValue(ctx, labelKey{}, "bot-scope-2")
+	})
+	if err != nil || file2 != file {
+		t.Fatalf("expected reused token file, file=%q want=%q err=%v", file2, file, err)
+	}
+	if _, resp := post(t, url, token, body, nil); resp["error"] != nil {
+		t.Fatalf("second MCP call failed: %v", resp)
+	}
+	if len(*seen) != 2 || !strings.HasPrefix((*seen)[1], "bot-scope-2|cli-tab:tab1|") {
+		t.Fatalf("reused session did not refresh delegated authorization context: %v", *seen)
+	}
+}

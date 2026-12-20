@@ -65,6 +65,7 @@ Nomi·诺米的官网是 https://withnomi.app。让每一种 AI 能力，都为�
 - [应用契约](development/contract.md)：视图与内核之间的过程、事件与传输，怎么加一个过程
 - [统一网关](development/gateway.md)：四种协议互转、路由、供应商与模型
 - [agent 接入](development/coding-agents.md)：插件、会话驱动、编排器、权限档位
+- [浏览器 Agent Runtime](development/browser-agent-runtime.md)：后台原生 WebView 执行、人工接管、隔离与重启恢复
 - [Agent 看板](development/agent-board.md)：纳管与外部的边界、分列、内存与 CPU 采样
 - [安全边界](development/security.md)：路径授权、命令审核、代码沙箱、委派隔离、网络与密钥
 - [构建与运行](development/building.md) · [测试](development/testing.md) · [CI](development/ci.md)
@@ -132,7 +133,7 @@ Desktop app (Go on Wails, `apps/desktop-go`). Nomi is an agent too, and the desk
 ### Development
 
 - [Architecture](development/architecture.md) · [App contract](development/contract.md) · [Unified gateway](development/gateway.md)
-- [Agent integration](development/coding-agents.md) · [Agent board](development/agent-board.md) · [Security boundaries](development/security.md)
+- [Agent integration](development/coding-agents.md) · [Agent board](development/agent-board.md) · [Browser agent runtime](development/browser-agent-runtime.md) · [Security boundaries](development/security.md)
 - [Building](development/building.md) · [Testing](development/testing.md) · [CI](development/ci.md)
 - [i18n](development/i18n.md) · [Frontend standards](development/frontend-standards.md) · [Git LFS](development/git-lfs.md)
 - [Release](RELEASE.md) · [Brand](BRAND.md) · [Release notes](releases/)

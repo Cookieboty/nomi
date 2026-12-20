@@ -115,11 +115,16 @@ func stopComputer() {
 	}
 	if computerSvc != nil {
 		rep := computerSvc.StopAll()
+		var brokerRuns []string
+		if broker := computerSvc.SessionBroker(); broker != nil {
+			brokerRuns = broker.StopAllBots()
+		}
 		if computerChats != nil {
 			for _, conv := range rep.Conversations {
 				computerChats.AbortConversation(conv)
 			}
 		}
+		cancelComputerBotRuns(brokerRuns, rep.Conversations)
 	}
 	if computerMcpSrv != nil {
 		if tabs := computerMcpSrv.StopAll(); len(tabs) > 0 && harnessOrch != nil {
@@ -247,6 +252,13 @@ func wireComputer(router *contract.Router, userData string, d *desktop.Service) 
 
 // computerMcpLaunch：harness.Deps.ComputerMcp。没装 agent-desktop、没打开「允许 agent 使用」时不注入
 func computerMcpLaunch(tabID, label string, readOnly bool) *harness.McpLaunch {
+	return computerMcpLaunchWithPolicy(tabID, label, readOnly, nil)
+}
+
+func computerMcpLaunchWithPolicy(tabID, label string, readOnly bool, policy *harness.ComputerMcpPolicy) *harness.McpLaunch {
+	if policy != nil && !policy.Enabled {
+		return nil
+	}
 	if computerSvc == nil || computerMcpSrv == nil || !computerSvc.Settings().CliEnabled || !computerSvc.Available() {
 		return nil
 	}
@@ -257,7 +269,11 @@ func computerMcpLaunch(tabID, label string, readOnly bool) *harness.McpLaunch {
 	if r, e := filepath.EvalSymlinks(exe); e == nil {
 		exe = r
 	}
-	file, err := computerMcpSrv.Launch(tabID, label, readOnly)
+	var wrap func(context.Context) context.Context
+	if policy != nil {
+		wrap = policy.Wrap
+	}
+	file, err := computerMcpSrv.LaunchWithWrap(tabID, label, readOnly, wrap)
 	if err != nil {
 		log.Printf("[computer] mcp launch: %v", err)
 		return nil

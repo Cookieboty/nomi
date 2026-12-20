@@ -39,7 +39,7 @@ func (o *Orchestrator) applyCliPermissionModeLocked(tabID, raw string, sbxStatus
 			return nil
 		}
 	}
-	// 实际下发的档位跟用户选的不是一个（Claude 的「自动」在第三方端点上降级成 acceptEdits）：
+	// 实际下发的档位跟用户选的不是一个时，permissionModeCli 记录真实档位，避免 CLI 回报覆盖用户选择：
 	// CLI 回报的是我们发下去的那个，不是用户改了档位。
 	if cliMode := str(tab, "permissionModeCli"); cliMode != "" && cliMode == mapped {
 		return nil
