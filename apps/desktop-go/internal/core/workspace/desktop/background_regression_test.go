@@ -9,6 +9,9 @@ import (
 
 func TestWorkspaceOfContextDoesNotMergeExplicitProject(t *testing.T) {
 	tmp := t.TempDir()
+	if real, err := filepath.EvalSymlinks(tmp); err == nil {
+		tmp = real
+	}
 	rootA := filepath.Join(tmp, "a")
 	rootB := filepath.Join(tmp, "b")
 	if err := os.MkdirAll(rootA, 0o755); err != nil {

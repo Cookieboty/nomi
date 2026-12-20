@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { t } from '@nomi-ai/ui';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -217,9 +217,21 @@ describe('M1 & M2 Orchestrator UI flows', () => {
     expect(card.textContent).toContain('go test ok');
     expect(card.textContent).toContain('main tree has uncommitted changes');
 
-    fireEvent.click(screen.getByRole('button', { name: String(t('ui.bots.action-approve')) }));
+    fireEvent.click(
+      screen.getByRole('button', { name: String(t('ui.bots.multi-project-retry-apply')) }),
+    );
     await waitFor(() => {
       expect(onResolve).toHaveBeenCalledWith('hitl-mp-1', { action: 'approve' });
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: String(t('ui.bots.multi-project-keep-branch-complete')) }),
+    );
+    await waitFor(() => {
+      expect(onResolve).toHaveBeenCalledWith('hitl-mp-1', {
+        action: 'approve',
+        payload: { mode: 'keep_branch' },
+      });
     });
 
     const fbInput = screen.getByPlaceholderText(String(t('ui.bots.reject-feedback-placeholder')));

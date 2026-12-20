@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -422,12 +423,15 @@ func TestMultiProjectWorktreesAllAppliedAndPartialConflict(t *testing.T) {
 }
 
 type stubTaskPort struct {
+	mu        sync.Mutex
 	recs      map[string]*tasks.Record
 	listeners []func(string)
 	next      int
 }
 
 func (s *stubTaskPort) CreateDelegated(i tasks.DelegatedInput) (tasks.Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.next++
 	id := fmt.Sprintf("task_bot_%d", s.next)
 	via := "delegate"
@@ -443,8 +447,18 @@ func (s *stubTaskPort) CreateDelegated(i tasks.DelegatedInput) (tasks.Task, erro
 	s.recs[id] = &tasks.Record{Task: tk}
 	return tk, nil
 }
-func (s *stubTaskPort) Get(id string) *tasks.Record { return s.recs[id] }
+func (s *stubTaskPort) Get(id string) *tasks.Record {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.recs[id]
+	if r == nil {
+		return nil
+	}
+	return &tasks.Record{Task: r.Task, Attempts: slices.Clone(r.Attempts)}
+}
 func (s *stubTaskPort) Command(id string, c tasks.Command) tasks.CmdResult {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	r := s.recs[id]
 	if r == nil {
 		return tasks.CmdResult{}
@@ -462,10 +476,13 @@ func (s *stubTaskPort) Command(id string, c tasks.Command) tasks.CmdResult {
 func (s *stubTaskPort) Announced(string, string) bool { return false }
 func (s *stubTaskPort) MarkAnnounced(string, string)  {}
 func (s *stubTaskPort) OnChange(fn func(string)) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.listeners = append(s.listeners, fn)
 	return func() {}
 }
 func (s *stubTaskPort) complete(id, summary string) {
+	s.mu.Lock()
 	if r := s.recs[id]; r != nil {
 		now := time.Now().UnixMilli()
 		r.Task.Status = tasks.StatusDone
@@ -476,7 +493,9 @@ func (s *stubTaskPort) complete(id, summary string) {
 			Result:  &tasks.AttemptResult{Summary: summary},
 		})
 	}
-	for _, fn := range s.listeners {
+	listeners := slices.Clone(s.listeners)
+	s.mu.Unlock()
+	for _, fn := range listeners {
 		fn(id)
 	}
 }

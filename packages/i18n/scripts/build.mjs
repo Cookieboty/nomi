@@ -16,7 +16,7 @@ async function sleep(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
-async function renameWithRetry(from, to, renameFn, retries = 5) {
+async function renameWithRetry(from, to, renameFn, retries = 10) {
   let attempt = 0;
   while (true) {
     try {
@@ -28,7 +28,7 @@ async function renameWithRetry(from, to, renameFn, retries = 5) {
         throw err;
       }
       attempt += 1;
-      await sleep(50 * attempt);
+      await sleep(Math.min(50 * attempt, 250));
     }
   }
 }
