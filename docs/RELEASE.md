@@ -70,7 +70,7 @@ Nomi 的安装包（`apps/desktop-go`，Go 内核 + Wails v3）由
 | macOS   | `Nomi-X.Y.Z[-arm64]-mac.zip` | Squirrel.Mac 替换 `Nomi.app`，要求新包满足 2.0.4 的签名要求（`com.cookieboty.nomi` + 同一 Team ID）                                           |
 | Linux   | `Nomi-X.Y.Z.AppImage`        | 替换原 AppImage 文件后启动                                                                                                                    |
 
-不出 blockmap：electron-updater 取不到 blockmap 时整包下载。用户数据由新版首次启动时迁移（`internal/migrate`）。
+不出 blockmap：electron-updater 取不到 blockmap 时整包下载。
 
 2.1.1 起 CI 不再验证这条升级路径（2.0.4 → 新版的应用内升级、electron-updater 解析 `latest*.yml`、Squirrel.Mac 签名标识、
 与 2.0.4 的 Info.plist 对比都已去掉）：`latest*.yml` 照常生成，但不保证 2.0.4 能升级成功。`verify` 只验证新安装包本身

@@ -30,7 +30,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	gwnet "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/gateway/net"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/devviews"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell/fileclip"
@@ -48,7 +47,7 @@ func (a *bootstrapApp) initFoundation() {
 	// LoggerService：最先创建（日志目录 = paths.logs() = userData/logs），各服务共用（deps.Root）
 	a.rootLog = services.NewLogger(services.LoggerOptions{LogDir: logDir, Packaged: hostports.IsPackaged})
 	deps.Root = a.rootLog
-	// log.Printf（[migrate] / [gateway] / [shell] …）也进日志文件（= 统一用 LoggerService），控制台由 rootLog 输出
+	// log.Printf（[gateway] / [shell] …）也进日志文件（= 统一用 LoggerService），控制台由 rootLog 输出
 	log.SetFlags(0)
 	log.SetOutput(a.rootLog.StdWriter("go"))
 	setupCrashOutput(logDir)
@@ -67,14 +66,6 @@ func (a *bootstrapApp) initFoundation() {
 	gwnet.FallbackProxyEnv = cli.EffectiveCliProxyEnv
 	cli.ConfigureLaunchers(a.userData)
 	go a.mergeLoginShellPath()
-	// 这里只复制 2.0.4 文件（不碰钥匙串）；密钥迁移在桌面角色窗口出来后后台跑（secretGate）
-	if res, err := migrate.RunFiles(a.userData); err != nil {
-		log.Printf("[migrate] warn: %v", err)
-	} else if res.Migrated && !res.Skipped { // Skipped：标记已在，res 是上次迁移读回来的结果，不是这次复制的
-		log.Printf("[migrate] copied %d files from %s (chatKeys=%d, secrets pending)", res.FilesCopied, res.From, res.ChatKeysExtracted)
-	}
-
-	hostports.Stage("migrate-done")
 	a.router = contract.NewRouter()
 
 	a.bundle = shellhandlers.Install(shellhandlers.Deps{

@@ -107,7 +107,7 @@ func (o *Orchestrator) ModelCatalogFor(backend string, refresh bool, source stri
 				}
 				return o.officialLaunchFor(b, nil)
 			}
-			launchEnv := o.childEnv(false, launchFn(backend), nil)
+			launchEnv := o.childEnv(launchFn(backend), nil)
 			deps := cli.ModelDiscoveryDeps{
 				Spawn: func(b string, args []string) clisdk.ChildLike {
 					bin, prefix := resolveSessionBin(b, true)
@@ -135,7 +135,7 @@ func (o *Orchestrator) ModelCatalogFor(backend string, refresh bool, source stri
 					if b == "claude" && !l.env.Has("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC") {
 						extraEnv = util.NewObj("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
 					}
-					return SpawnHarness(cmd, full, os.TempDir(), o.childEnv(useNode, l, extraEnv), "models:"+b)
+					return SpawnHarness(cmd, full, os.TempDir(), o.childEnv(l, extraEnv), "models:"+b)
 				},
 			}
 			if backend == "claude" {

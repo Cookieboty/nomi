@@ -215,13 +215,13 @@ func markExternalReads(defs []tools.Definition, mark func(context.Context)) []to
 	return defs
 }
 
-// desktopShellEnv = cliChildEnv(false)：工作区命令与 agent 标签同一套环境（凭据类变量同样不继承）
+// desktopShellEnv = cliChildEnv：工作区命令与 agent 标签同一套环境（凭据类变量同样不继承）
 func desktopShellEnv(b *desktop.PermissionBroker) []string {
 	var allow []string
 	if b != nil {
 		allow = b.CliEnvAllow()
 	}
-	o := harness.CliChildEnv(false, nil, allow)
+	o := harness.CliChildEnv(nil, allow)
 	var env []string
 	for _, k := range o.Keys() {
 		if v, ok := o.Get(k).(string); ok {

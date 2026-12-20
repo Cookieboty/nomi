@@ -62,7 +62,6 @@ apps\desktop-go\run-dev.cmd   # Windows（不加 -H windowsgui，保留控制台
 | `internal/core`                                                             | 业务模块（不依赖 Wails）；契约处理函数在 `<域>handlers`                                          |
 | `internal/ai`、`internal/gateway`、`internal/clisdk`、`internal/cliplugins` | AI 运行时、统一网关、agent 驱动与插件                                                            |
 | `internal/shell`                                                            | 外壳接口；`wailsshell/` 是唯一依赖 Wails 的包；`viewpage/`、`devviews/` 是视图页面改写与开发代理 |
-| `internal/migrate`                                                          | 首次启动从旧的 Electron 版迁移用户数据（文件、聊天记录、密钥）                                   |
 | `frontend/`                                                                 | 视图构建脚本与嵌入目录（`dist/` 不入库）                                                         |
 | `packaging/`                                                                | 三平台打包（`package.sh`、NSIS 安装器、AppImage / deb、更新清单）                                |
 | `assets/`、`character-pack-resources/`                                      | 只读资源：应用 / 托盘图标、背景等（打包进 resources）                                            |

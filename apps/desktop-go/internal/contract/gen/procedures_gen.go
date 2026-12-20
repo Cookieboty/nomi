@@ -13,7 +13,7 @@ type Procedure struct {
 	Surfaces  []string
 }
 
-// 合计 690：mutation 493 / query 193 / stream 4
+// 合计 689：mutation 493 / query 192 / stream 4
 var Procedures = []Procedure{
 	{Name: "agents.scan", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "agents.setSettings", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -463,7 +463,6 @@ var Procedures = []Procedure{
 	{Name: "mem.state", Kind: "query", Dangerous: false, Surfaces: nil},
 	{Name: "mem.updateEpisode", Kind: "mutation", Dangerous: false, Surfaces: nil},
 	{Name: "mem.upsertFact", Kind: "mutation", Dangerous: false, Surfaces: nil},
-	{Name: "migration.chatHistory", Kind: "query", Dangerous: false, Surfaces: []string{"chat"}},
 	{Name: "mobileCp.cancelPairing", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "mobileCp.cancelShortCode", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
 	{Name: "mobileCp.confirmPair", Kind: "mutation", Dangerous: false, Surfaces: []string{"chat", "settings"}},
@@ -1283,7 +1282,6 @@ var ProcMemSetSettings = CallSpec[MemSetSettingsInputT, MemSetSettingsOutputT]{N
 var ProcMemState = CallSpec[MemStateInputT, MemStateOutputT]{Name: "mem.state"}
 var ProcMemUpdateEpisode = CallSpec[MemUpdateEpisodeInputT, MemUpdateEpisodeOutputT]{Name: "mem.updateEpisode"}
 var ProcMemUpsertFact = CallSpec[MemUpsertFactInputT, MemUpsertFactOutputT]{Name: "mem.upsertFact"}
-var ProcMigrationChatHistory = CallSpec[MigrationChatHistoryInputT, MigrationChatHistoryOutputT]{Name: "migration.chatHistory"}
 var ProcMobileCpCancelPairing = CallSpec[MobileCpCancelPairingInputT, MobileCpCancelPairingOutputT]{Name: "mobileCp.cancelPairing"}
 var ProcMobileCpCancelShortCode = CallSpec[MobileCpCancelShortCodeInputT, MobileCpCancelShortCodeOutputT]{Name: "mobileCp.cancelShortCode"}
 var ProcMobileCpConfirmPair = CallSpec[MobileCpConfirmPairInputT, MobileCpConfirmPairOutputT]{Name: "mobileCp.confirmPair"}
@@ -1976,7 +1974,6 @@ var SpecNames = map[string]string{
 	"ProcMemState":                             "mem.state",
 	"ProcMemUpdateEpisode":                     "mem.updateEpisode",
 	"ProcMemUpsertFact":                        "mem.upsertFact",
-	"ProcMigrationChatHistory":                 "migration.chatHistory",
 	"ProcMobileCpCancelPairing":                "mobileCp.cancelPairing",
 	"ProcMobileCpCancelShortCode":              "mobileCp.cancelShortCode",
 	"ProcMobileCpConfirmPair":                  "mobileCp.confirmPair",

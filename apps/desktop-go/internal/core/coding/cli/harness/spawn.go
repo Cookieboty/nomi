@@ -3,7 +3,6 @@ package harness
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
@@ -55,32 +54,10 @@ func SpawnHarness(command string, args []string, cwd string, env *util.Obj, tabI
 	return spawnHarness(command, args, cwd, env, tabID, nil)
 }
 
-// isElectronNodeBin reports whether nodeBin is an Electron executable that needs ELECTRON_RUN_AS_NODE=1.
-func isElectronNodeBin(nodeBin string) bool {
-	if nodeBin == "" {
-		return false
-	}
-	base := strings.ToLower(filepath.Base(nodeBin))
-	if strings.Contains(base, "electron") {
-		return true
-	}
-	if exe, err := os.Executable(); err == nil && filepath.Clean(exe) == filepath.Clean(nodeBin) {
-		return true
-	}
-	return false
-}
-
 // CliChildEnv = cliChildEnv：继承的环境去掉凭据变量（allow 里的放行，见 cli.ScrubSecretEnv），再叠上 extra。
-func CliChildEnv(useNode bool, extra *util.Obj, allow []string) *util.Obj {
+func CliChildEnv(extra *util.Obj, allow []string) *util.Obj {
 	if extra == nil {
 		extra = util.NewObj()
-	}
-	if useNode && isElectronNodeBin(cli.ResolveNodeBin()) {
-		e := util.NewObj("ELECTRON_RUN_AS_NODE", "1")
-		for _, k := range extra.Keys() {
-			e.Set(k, extra.Get(k))
-		}
-		extra = e
 	}
 	base, _ := cli.ScrubSecretEnv(cli.WithCliPath(usage.ProcessEnv()), allow)
 	return cli.BuildCliEnv(base, extra)

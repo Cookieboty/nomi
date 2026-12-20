@@ -397,18 +397,6 @@ export const shellProcedures = {
     surfaces: CHAT,
   },
 
-  // ---- migration（旧版本数据迁移；只在对话窗口）----
-  /**
-   * Go 版首启抽出的旧 Electron 对话（localStorage 的 `ai-chat:*`，#181）。只读、可重复调用：
-   * 视图在会话存储第一次构造前取一次、幂等合并并自己记完成标记；Node 版没有可迁移的，恒为 `none`。
-   */
-  'migration.chatHistory': {
-    kind: 'query',
-    input: v,
-    output: S.ChatHistoryMigration,
-    surfaces: CHAT,
-  },
-
   // ---- conversations（Nomi 对话的会话存储，内核 userData/conversations/；只在对话窗口）----
   /** 索引：元信息、预览、条数、当前会话（启动时在第一次渲染前取） */
   'conversations.state': { kind: 'query', input: v, output: S.ConversationsState, surfaces: CHAT },

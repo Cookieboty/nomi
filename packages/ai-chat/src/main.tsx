@@ -79,7 +79,7 @@ const DetachedApp = React.lazy(() =>
 
 /**
  * 会话存储在 Go 内核里：渲染 App 前取好索引（会话列表、预览、当前会话），首次运行时把本窗口
- * localStorage 里旧的会话（以及 Electron 旧版抽出来的，#181）导入内核（conversationBoot）。
+ * localStorage 里旧的会话导入内核（conversationBoot）。
  * 会话存储在 App 渲染时随 IPC 客户端构造，所以先准备再渲染 App；这期间先画启动画面（不白屏，导入时
  * 显示进度）。读不到对话记录时停在启动画面显示错误与「重试」，不渲染空列表。
  */
@@ -128,7 +128,6 @@ async function bootConversations(): Promise<void> {
       beforeRetry: async () => {
         await recoverHostTransport(3000);
       },
-      fetchLegacy: () => api.migration.chatHistory(),
       onProgress: (p) => renderBoot({ kind: 'migrating', done: p.done, total: p.total }),
     }).catch((error: unknown) => ({ ok: false as const, error })),
     withTimeout(onboardingClient.prepareInitial(), ONBOARDING_BOOT_TIMEOUT_MS).catch(

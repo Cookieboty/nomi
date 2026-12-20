@@ -182,7 +182,7 @@ func (o *Orchestrator) ensureCodexLive(tab *util.Obj, signal *util.AbortSignal) 
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
 		sandboxed := o.SandboxActive()
-		childEnv := o.childEnv(useNode, spawnLaunch, nil)
+		childEnv := o.childEnv(spawnLaunch, nil)
 		if mcpEnv != nil {
 			childEnv = childEnv.Clone()
 			for _, k := range mcpEnv.Keys() {
@@ -778,6 +778,6 @@ func (o *Orchestrator) runCodex(tab *util.Obj, prompt string, staged []cli.Norma
 				launch.env.Assign(mcpEnv)
 			}
 		}
-		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: codex.ParseLine, kind: "codex", launch: launch, asNode: useNode}).Wait()
+		return o.spawnCollect(tab, collectOpts{cmd: cmd, argv: args, parseLine: codex.ParseLine, kind: "codex", launch: launch}).Wait()
 	})
 }

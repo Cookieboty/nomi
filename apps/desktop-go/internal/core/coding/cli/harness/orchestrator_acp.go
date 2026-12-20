@@ -229,7 +229,7 @@ func (o *Orchestrator) ensureAcpLive(tab *util.Obj, signal *util.AbortSignal) *u
 		if backend == "dsh" {
 			acpExtraEnv = cli.PermissionLaunchFor("dsh", str(tabSnap, "permissionMode"), nil).Env
 		}
-		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(useNode, spawnLaunch, acpExtraEnv))))
+		child := gate(o.spawnCLI(tabSnap, cmd, args, tabCwd, o.taskEnv(tabSnap, o.childEnv(spawnLaunch, acpExtraEnv))))
 		o.watchTabRelease(tabSnap, child)
 		var stderrMu sync.Mutex
 		stderrTail := ""
@@ -1278,7 +1278,7 @@ func (o *Orchestrator) ListAcpSessions(backend, cwd, cursor string) *util.Future
 			cmd, args = nodeExecPath(), append([]string{bin}, args...)
 		}
 		// 临时进程不属于任何标签：spawnCLI 要求已注册的标签（否则报「标签已关闭」），这里与模型目录探测一样直接起
-		child := gate(SpawnHarness(cmd, args, cwd, o.childEnv(useNode, &tabLaunch{sig: "list-sessions", official: true}, nil), "list-sessions:"+backend))
+		child := gate(SpawnHarness(cmd, args, cwd, o.childEnv(&tabLaunch{sig: "list-sessions", official: true}, nil), "list-sessions:"+backend))
 		driverOpts := drivers.AcpDriverOptions{
 			Child:              child,
 			Kill:               killTree,

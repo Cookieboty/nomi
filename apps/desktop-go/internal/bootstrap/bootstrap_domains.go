@@ -48,7 +48,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/studio"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/hostports"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/migrate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/shell"
 )
 
@@ -171,24 +170,32 @@ func (a *bootstrapApp) initDomains() {
 	})
 	// UsageService（构造 + start；网关 init 后 autoSync）
 	a.addCleanup("usage", wireUsage(a.router, a.userData, a.desktopSvc, a.gatewaySvc))
-	// 2.0.4 密钥迁移屏障。窗口先出（page-loaded mascot），再迁密钥（唯一一次钥匙串授权框），
-	// 之后才 gateway Init（含 EnsurePrivacyKey）+ Start；读密钥的契约过程先等它。被拒 = secretsFailed，当空。
-	secretGate := migrate.StartSecrets(a.userData, security.NewSecretBox("migrate"), security.NewElectronSafeStorage(),
-		firstWindowShown(), 10*time.Second, func(r migrate.Result) {
-			if err := a.gatewaySvc.InitAfterMigration(r.SecretsMigrated > 0 || len(r.SecretsFailed) > 0); err != nil {
-				log.Printf("[gateway] store init failed: %v", err)
+	// 网关 Init 读 OS 钥匙串（macOS 上约 1s），放到后台协程以免推迟建窗；
+	// 读密钥的契约过程与后台任务等网关就绪后再放行。
+	gatewayReady := make(chan struct{})
+	go func() {
+		defer close(gatewayReady)
+		if err := a.gatewaySvc.InitLocked(); err != nil {
+			log.Printf("[gateway] store init failed: %v", err)
+		}
+		if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
+			if a.b8.Ext.Plugins().MigrateLegacyProviders(a.gatewaySvc.Store.View().Providers()) && a.providerSvc != nil {
+				a.providerSvc.NotifyChanged()
 			}
-			if a.b8.Ext != nil && a.b8.Ext.Plugins() != nil {
-				if a.b8.Ext.Plugins().MigrateLegacyProviders(a.gatewaySvc.Store.View().Providers()) && a.providerSvc != nil {
-					a.providerSvc.NotifyChanged()
-				}
-			}
-			a.gatewaySvc.Start()
-			hostports.Stage("secrets-ready")
-			a.secretsReady.Store(true)
-			a.maybeWakeTasks()
-		})
-	a.router.GateBefore(secretGatedPrefixes, secretGate.Wait)
+		}
+		a.gatewaySvc.Start()
+		hostports.Stage("secrets-ready")
+		a.secretsReady.Store(true)
+		a.maybeWakeTasks()
+	}()
+	a.router.GateBefore(secretGatedPrefixes, func(ctx context.Context) error {
+		select {
+		case <-gatewayReady:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
 	a.addCleanup("gateway", a.gatewaySvc.Dispose)
 	providerSvc, llmRegistry := shellhandlers.NewProviderRuntimeWithReason(providerBox, processEnv(), nomiUsageRecorder(), func(role string) (*aiproviders.GatewayResolution, string) {
 		r, reason := a.gatewaySvc.NomiRouteWithReason(role)
@@ -705,19 +712,5 @@ func (a *bootstrapApp) initDomains() {
 	a.addCleanup("knowledge-b8", a.b8.Stop)
 }
 
-// 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：2.0.4 密钥迁移完成前先等
+// 读 / 写密钥（网关 store、供应商 token、语音 key、AI 聊天）的契约过程：网关初始化完成前先等
 var secretGatedPrefixes = []string{"gateway.", "providers.", "ai.", "voice.", "tts.", "usage.", "harness.", "cli.", "cliAccount.", "delegate.", "local.", "bots.", "blackboards.", "connectors."}
-
-// firstWindowShown：任一窗口页面加载完（桌面角色被设置隐藏时是主窗口）就关闭
-func firstWindowShown() <-chan struct{} {
-	out := make(chan struct{})
-	go func() {
-		select {
-		case <-hostports.Reached("page-loaded mascot"):
-		case <-hostports.Reached("page-loaded chat"):
-		case <-hostports.Reached("page-loaded main"):
-		}
-		close(out)
-	}()
-	return out
-}

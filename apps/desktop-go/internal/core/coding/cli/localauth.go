@@ -159,7 +159,6 @@ func (s *LocalAuthService) spawn(bin string, args []string, cwd string, setup fu
 	extra := util.NewObj()
 	file, argv := bin, append([]string(nil), args...)
 	if script {
-		extra.Set("ELECTRON_RUN_AS_NODE", "1")
 		node := ResolveNodeBin()
 		if node == "" {
 			node = "node"

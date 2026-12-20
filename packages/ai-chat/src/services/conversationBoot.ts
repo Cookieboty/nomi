@@ -5,8 +5,7 @@
  *    不然看起来像记录全丢了，之后的写入还可能盖掉指针）；
  * 2. 内核还没导入过（首次用新存储）：把本窗口 localStorage 里旧布局的会话一次性导入（conversationMigration，
  *    几个会话并行、进度报给启动画面），核对条数后记完成；旧键保留一个版本（降级还能看到），不删；
- * 3. Electron 旧对话（#181，`migration.chatHistory`）合并进同一份迁移来源一起导入，会话进了内核才记完成；
- * 4. 把索引交给之后构造的 ConversationStore（createConversationStore）。
+ * 3. 把索引交给之后构造的 ConversationStore（createConversationStore）。
  * 迁移没导完只记日志、照常渲染：下次启动再试（幂等，已有的 id 不覆盖）。
  */
 
@@ -28,12 +27,6 @@ import {
   type ConversationStoreOptions,
   type KeyValueStorage,
 } from './conversationStore';
-import {
-  LEGACY_IMPORT_MARKER,
-  markLegacyImportDone,
-  runLegacyChatImport,
-  type LegacyChatHistory,
-} from './legacyChatImport';
 
 const log = createLogger('conversationBoot');
 
@@ -58,8 +51,6 @@ export function resetPreparedConversationStore(): void {
 
 /** 每次取索引最多等这么久（冷启动极端磁盘负载下给足余量，传输卡住时不一直等） */
 const STATE_TIMEOUT_MS = 15000;
-/** 旧对话导入拉取的超时上限 */
-const LEGACY_IMPORT_TIMEOUT_MS = 8000;
 
 export function withTimeout<T>(p: Promise<T>, ms: number, onTimeout?: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -114,7 +105,7 @@ async function stateWithRetry(
   throw last;
 }
 
-/** 旧布局的会话键复制一份到内存（合并 Electron 旧对话时不受 localStorage 配额限制，也不改原键） */
+/** 旧布局的会话键复制一份到内存（迁移期间不改原键） */
 function copyConversationKeys(storage: BootStorage): BootStorage {
   const out = createMemoryStorage();
   try {
@@ -148,10 +139,8 @@ export interface BootProgress {
 export async function prepareConversationStore(opts: {
   kernel?: ConversationKernel;
   api?: Parameters<typeof createContractConversationKernel>[0];
-  /** 对话窗口的 localStorage（旧布局的来源；偏好与 Electron 导入标记也在这里） */
+  /** 对话窗口的 localStorage（旧布局的来源；偏好也在这里） */
   storage?: BootStorage;
-  /** Electron 旧对话（`migration.chatHistory`）；不给 = 不导 */
-  fetchLegacy?: () => Promise<LegacyChatHistory>;
   /** 导入旧会话的进度（启动画面显示） */
   onProgress?: (p: BootProgress) => void;
   /** 取索引的最大尝试次数（默认 3） */
@@ -161,8 +150,6 @@ export async function prepareConversationStore(opts: {
   /** 测试用：取索引的限时与退避 */
   stateTimeoutMs?: number;
   stateBackoffMs?: number;
-  /** 测试用：拉取 Electron 旧对话的超时 */
-  legacyTimeoutMs?: number;
 }): Promise<BootResult> {
   const kernel = opts.kernel ?? createContractConversationKernel(opts.api!);
   const retry = {
@@ -181,55 +168,24 @@ export async function prepareConversationStore(opts: {
   }
   const storage = opts.storage;
   let migration: 'complete' | 'incomplete' | undefined;
-  if (storage) {
-    const source: BootStorage = snapshot.migrated
-      ? createMemoryStorage()
-      : copyConversationKeys(storage);
-    let legacyAdded = 0;
-    let legacyPending = false;
-    let hasMarker = false;
-    try {
-      hasMarker = storage.getItem(LEGACY_IMPORT_MARKER) !== null;
-    } catch {
-      /* */
-    }
-    if (opts.fetchLegacy && !hasMarker) {
-      const legacyTimeoutMs = opts.legacyTimeoutMs ?? LEGACY_IMPORT_TIMEOUT_MS;
-      const r = await runLegacyChatImport({
-        fetch: () => withTimeout(opts.fetchLegacy!(), legacyTimeoutMs),
-        storage: source,
-        prefs: storage,
-        marker: storage,
-        deferMark: true,
-        timeoutMs: legacyTimeoutMs,
-      }).catch((e: unknown) => {
-        log.warn('legacy chat import failed', e);
-        return undefined;
-      });
-      if (r?.status === 'imported') {
-        legacyPending = true;
-        legacyAdded = r.conversations;
-      }
-    }
-    if (!snapshot.migrated || legacyPending) {
-      const m = await migrateConversationsToKernel({
-        kernel,
-        source,
-        snapshot,
-        mark: !snapshot.migrated,
-        onProgress: (p: MigrationProgress) => opts.onProgress?.({ phase: 'migrating', ...p }),
-      });
-      snapshot = m.snapshot;
-      migration = m.status;
-      if (m.status === 'complete' && legacyPending) markLegacyImportDone(storage, legacyAdded);
-      if (m.status === 'incomplete') {
-        // 核对时没取到索引：再取一次，不拿导入前的旧索引渲染（导进去的会话会像丢了一样）
-        try {
-          snapshot = await stateWithRetry(kernel, retry);
-        } catch (error) {
-          log.error('conversation store unavailable after migration', error);
-          return { ok: false, error };
-        }
+  if (storage && !snapshot.migrated) {
+    const source: BootStorage = copyConversationKeys(storage);
+    const m = await migrateConversationsToKernel({
+      kernel,
+      source,
+      snapshot,
+      mark: true,
+      onProgress: (p: MigrationProgress) => opts.onProgress?.({ phase: 'migrating', ...p }),
+    });
+    snapshot = m.snapshot;
+    migration = m.status;
+    if (m.status === 'incomplete') {
+      // 核对时没取到索引：再取一次，不拿导入前的旧索引渲染（导进去的会话会像丢了一样）
+      try {
+        snapshot = await stateWithRetry(kernel, retry);
+      } catch (error) {
+        log.error('conversation store unavailable after migration', error);
+        return { ok: false, error };
       }
     }
   }

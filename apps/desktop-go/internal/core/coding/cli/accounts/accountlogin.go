@@ -188,11 +188,7 @@ func (l *AccountLogin) Start(kind string, accountID *string) (ev *util.Obj, err 
 	}
 	args := LoginArgs(kind)
 	script := harness.IsScript(bin)
-	extra := util.NewObj()
-	if script {
-		extra.Set("ELECTRON_RUN_AS_NODE", "1")
-	}
-	env := cli.BuildCliEnv(target.Env, extra)
+	env := cli.BuildCliEnv(target.Env, util.NewObj())
 	file, argv := bin, args
 	if script {
 		file, argv = loginNodeExec(), append([]string{bin}, args...)

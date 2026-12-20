@@ -19284,32 +19284,6 @@ func (x MemUpsertFactOutput) MarshalJSON() ([]byte, error) {
 	return marshalLooseJSON(plain(x), x.Extra)
 }
 
-// MigrationChatHistoryOutputStatus 枚举：none | ready | failed
-type MigrationChatHistoryOutputStatus = string
-
-const (
-	MigrationChatHistoryOutputStatusNone   MigrationChatHistoryOutputStatus = "none"
-	MigrationChatHistoryOutputStatusReady  MigrationChatHistoryOutputStatus = "ready"
-	MigrationChatHistoryOutputStatusFailed MigrationChatHistoryOutputStatus = "failed"
-)
-
-type MigrationChatHistoryOutput struct {
-	Status  MigrationChatHistoryOutputStatus `json:"status"`
-	Entries map[string]string                `json:"entries"`
-	Error   *string                          `json:"error,omitempty"`
-	Extra   map[string]json.RawMessage       `json:"-"`
-}
-
-func (x *MigrationChatHistoryOutput) UnmarshalJSON(data []byte) error {
-	type plain MigrationChatHistoryOutput
-	return unmarshalLooseJSON(data, (*plain)(x), &x.Extra, "status", "entries", "error")
-}
-
-func (x MigrationChatHistoryOutput) MarshalJSON() ([]byte, error) {
-	type plain MigrationChatHistoryOutput
-	return marshalLooseJSON(plain(x), x.Extra)
-}
-
 // MobileCpCancelPairingOutputPairingReachability 枚举：lan | tunnel | loopback
 type MobileCpCancelPairingOutputPairingReachability = string
 
@@ -35724,10 +35698,6 @@ type MemUpdateEpisodeOutputT = MemUpdateEpisodeOutput
 // MemUpsertFactInputT 是 mem.upsertFact 的入参
 type MemUpsertFactInputT = MemUpsertFactInput
 type MemUpsertFactOutputT = MemUpsertFactOutput
-
-// MigrationChatHistoryInputT 是 migration.chatHistory 的入参
-type MigrationChatHistoryInputT = any
-type MigrationChatHistoryOutputT = MigrationChatHistoryOutput
 
 // MobileCpCancelPairingInputT 是 mobileCp.cancelPairing 的入参
 type MobileCpCancelPairingInputT = any

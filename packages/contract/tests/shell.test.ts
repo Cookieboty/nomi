@@ -124,7 +124,6 @@ describe('shell · 过程表', () => {
       'diagnostics.gatewayTrace': 'query surfaces=chat',
       'appIcon.get': 'query surfaces=chat',
       'appIcon.set': 'mutation surfaces=chat',
-      'migration.chatHistory': 'query surfaces=chat',
       'conversations.state': 'query surfaces=chat',
       'conversations.runtimeCapabilities': 'query surfaces=chat',
       'conversations.runtimeAdopt': 'mutation surfaces=chat dangerous',
@@ -681,10 +680,6 @@ describe('shell · 端到端（strict 序列化）', () => {
       }),
       'appIcon.set': () => 'ink' as const,
       'updates.get': () => ({ status: 'idle' as const, currentVersion: '1', autoCheck: true }),
-      'migration.chatHistory': () => ({
-        status: 'ready' as const,
-        entries: { 'ai-chat:conversations': '[]' },
-      }),
       'mobileCp.state': () => ({
         enabled: false,
         listening: true,
@@ -723,17 +718,9 @@ describe('shell · 端到端（strict 序列化）', () => {
       expect(await mascot.api.updates.get()).toMatchObject({ status: 'idle' });
       expect(await chat.api.diagnostics.get()).toMatchObject({ dir: '/tmp' });
       expect(await chat.api.appIcon.set({ variant: 'ink' })).toBe('ink');
-      // 旧对话只交给对话窗口
-      await expect(mascot.api.migration.chatHistory()).rejects.toMatchObject({
-        code: 'FORBIDDEN',
-      });
       // 手机控制面只在对话窗口 / 设置页，桌面角色窗口不行
       await expect(mascot.api.mobileCp.state()).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect(await chat.api.mobileCp.state()).toMatchObject({ enabled: false });
-      expect(await chat.api.migration.chatHistory()).toEqual({
-        status: 'ready',
-        entries: { 'ai-chat:conversations': '[]' },
-      });
     } finally {
       mascot.close();
       chat.close();
