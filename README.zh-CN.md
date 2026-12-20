@@ -207,7 +207,7 @@ pnpm test         # 视图与共享包的单元测试
     <td align="center"><img src="docs/contact/qr-group.png" alt="微信群 · Nomi·诺米用户体验群" width="200"><br><sub>用户体验群</sub></td>
   </tr></table>
 
-请在 2026 年 12 月 20 日前扫码入群。过期后可[查看官网最新群码](https://withnomi.app/zh/#contact)或添加作者。
+请在 2026 年 12 月 27 日前扫码入群。过期后可[查看官网最新群码](https://withnomi.app/zh/#contact)或添加作者。
 
 ## 致谢
 

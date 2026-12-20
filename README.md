@@ -207,7 +207,7 @@ Questions and ideas go to [GitHub Issues](https://github.com/Cookieboty/nomi/iss
     <td align="center"><img src="docs/contact/qr-group.png" alt="WeChat group · Nomi·诺米 user experience group" width="200"><br><sub>用户体验群</sub></td>
   </tr></table>
 
-The group code expires before 20 Dec 2026. [Check the website for a fresh code](https://withnomi.app/#contact) or contact an author.
+The group code expires before 27 Dec 2026. [Check the website for a fresh code](https://withnomi.app/#contact) or contact an author.
 
 ## Acknowledgements
 
