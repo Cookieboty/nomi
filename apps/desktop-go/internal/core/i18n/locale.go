@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
-
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
 type State struct {
@@ -68,7 +67,7 @@ func (s *Service) Set(pref any) (State, error) {
 	}
 	s.pref = p
 	b, _ := json.MarshalIndent(map[string]string{"locale": p}, "", "  ")
-	if err := utils.WritePrivateFileAtomic(s.file, append(b, '\n')); err != nil {
+	if err := writePrivateFileAtomic(s.file, append(b, '\n')); err != nil {
 		return State{}, err
 	}
 	st := s.Get()
@@ -80,3 +79,37 @@ func (s *Service) Set(pref any) (State, error) {
 
 // Dict：返回空表
 func (s *Service) Dict() map[string]string { return map[string]string{} }
+
+func writePrivateFileAtomic(filePath string, data []byte) error {
+	dir := filepath.Dir(filePath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, filepath.Base(filePath)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmp)
+		}
+	}()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filePath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}

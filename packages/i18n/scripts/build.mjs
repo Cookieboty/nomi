@@ -98,15 +98,17 @@ function defaultTscRunner({ root, configFile, outDir }) {
  * 先在同磁盘 .tmp 临时目录完成 ESM 与 CJS 编译、扩展名修正和 package.json 写入，
  * 全部成功后原子替换 dist 与 dist-cjs；若第二步失败则回滚 dist。
  */
-export async function buildI18n({
-  root = pkgRoot,
-  tscRunner = defaultTscRunner,
-  fixEsmExtensionsFn = fixEsmExtensions,
-  writeCjsPackageFn = writeCjsPackage,
-  renameFn = renameSync,
-  rmFn = rmSync,
-  existsFn = existsSync,
-} = {}) {
+export async function buildI18n(opts = {}) {
+  const isDefaultRoot = opts.root === undefined;
+  const {
+    root = pkgRoot,
+    tscRunner = defaultTscRunner,
+    fixEsmExtensionsFn = fixEsmExtensions,
+    writeCjsPackageFn = writeCjsPackage,
+    renameFn = renameSync,
+    rmFn = rmSync,
+    existsFn = existsSync,
+  } = opts;
   const tmpBase = join(root, '.tmp');
   mkdirSync(tmpBase, { recursive: true });
   const suffix = `${process.pid}-${Date.now()}-${randomUUID().slice(0, 8)}`;
@@ -189,6 +191,18 @@ export async function buildI18n({
 
     if (esmSwap.hadExisting) {
       safeRm(esmSwap.backupDir);
+    }
+    if (isDefaultRoot) {
+      const repoRoot = dirname(dirname(pkgRoot));
+      const syncScript = resolve(repoRoot, 'scripts', 'i18n', 'sync-go.mjs');
+      if (existsFn(syncScript)) {
+        const res = spawnSync(process.execPath, [syncScript], {
+          cwd: repoRoot,
+          stdio: 'inherit',
+          windowsHide: true,
+        });
+        if (res.status !== 0) return false;
+      }
     }
     return true;
   } finally {

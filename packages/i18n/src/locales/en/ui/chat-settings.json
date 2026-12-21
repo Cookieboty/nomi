@@ -571,6 +571,8 @@
   "ui.chat-settings.show-centered-at-the-top-of-the-screen": "Show centered at the top of the screen instead of from the notch.",
   "ui.chat-settings.sign-in-failed": "Sign-in failed",
   "ui.chat-settings.sign-in-to-an-official-account": "Sign in to an official {0} account",
+  "ui.chat-settings.ai-tab-suggestions": "Generate Tab suggestions with AI",
+  "ui.chat-settings.ai-tab-suggestions-desc": "Send excerpts from the latest turn to the current model after each reply. This can use subscription quota or incur API fees. Codex and Claude Code use a separate session with your signed-in account and may include global CLI instructions. Turn off for local suggestions only.",
   "ui.chat-settings.smart-chat-titles": "Generate chat titles with the model",
   "ui.chat-settings.smart-chat-titles-desc": "After a new chat's first message, Nomi asks the current chat model once more for a title: that message is sent to the model again and uses a few tokens. Turn this off to use the first sentence as the title.",
   "ui.chat-settings.snooze-reminder": "Snooze reminder",

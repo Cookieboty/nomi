@@ -571,6 +571,8 @@
   "ui.chat-settings.show-centered-at-the-top-of-the-screen": "不贴刘海，在屏幕顶部居中显示。",
   "ui.chat-settings.sign-in-failed": "登录失败",
   "ui.chat-settings.sign-in-to-an-official-account": "登录 {0} 官方账号",
+  "ui.chat-settings.ai-tab-suggestions": "用 AI 生成 Tab 续聊提示",
+  "ui.chat-settings.ai-tab-suggestions-desc": "回复结束后，将本轮文字摘录发给当前模型，可能消耗订阅额度或产生 API 费用。Codex 和 Claude Code 使用当前登录账号独立生成，CLI 可能附带全局指令。关闭后仅显示本地提示。",
   "ui.chat-settings.smart-chat-titles": "用模型生成对话标题",
   "ui.chat-settings.smart-chat-titles-desc": "新对话发出第一条消息后，再请求一次当前聊天模型来起标题：这条消息会再发给模型一次，消耗少量 token。关掉后用第一句话作标题。",
   "ui.chat-settings.snooze-reminder": "稍后提醒",

@@ -40,9 +40,17 @@ let locale: Locale = resolveLocale('system', sysLangs());
 const subs = new Set<() => void>();
 export const format = formatMessage;
 
-const translate = createTranslator(() => locale);
-const translateZh = createTranslator(() => 'zh-CN');
-const translateEn = createTranslator(() => 'en');
+type TranslateFactory = (getLocale: () => Locale) => (key: unknown, ...args: unknown[]) => unknown;
+let translate = createTranslator(() => locale);
+let translateZh = createTranslator(() => 'zh-CN');
+let translateEn = createTranslator(() => 'en');
+
+/** 可选扩展钩子：允许宿主在启动期注入定制翻译器（例如角色窗轻量词典） */
+export function configureUiTranslator(factory: TranslateFactory): void {
+  translate = factory(() => locale);
+  translateZh = factory(() => 'zh-CN');
+  translateEn = factory(() => 'en');
+}
 
 /** 翻译稳定 key；非字符串（ReactNode / undefined）原样返回，便于在渲染处直接包裹。 */
 export function t(key: string, ...args: unknown[]): string;
