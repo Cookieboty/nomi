@@ -1,4 +1,5 @@
 import { repoPath } from '@nomi-ai/repo-paths';
+import type * as UiModule from '@nomi-ai/ui';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -8,7 +9,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@nomi-ai/ui', async (orig) => ({
-  ...(await orig<typeof import('@nomi-ai/ui')>()),
+  ...(await orig<UiModule>()),
   getLocale: () => h.locale,
   t: (k: string) => (k === 'ui.cli-monitor.okay' ? '好的～' : k),
 }));

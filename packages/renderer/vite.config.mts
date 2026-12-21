@@ -89,9 +89,10 @@ export default defineConfig({
 
   // 解析配置
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(__dirname, 'src') },
+      { find: /^@nomi-ai\/i18n$/, replacement: '@nomi-ai/i18n/mascot' },
+    ],
     extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json'],
   },
 });
