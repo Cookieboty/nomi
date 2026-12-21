@@ -109,7 +109,6 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
       if (settled) return;
       settled = true;
       clearTimeout(loadTimer);
-      console.error('[rive] unavailable, falling back to the layered 2D renderer:', reason);
       setError(reason);
       onFailureRef.current?.(reason);
     };
@@ -140,6 +139,23 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
       geomCacheRef.current.dirty = true;
     };
     place();
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let paused = false;
+    const IDLE_PAUSE_MS = 15_000;
+    const pauseRive = () => {
+      if (!rive || paused) return;
+      paused = true;
+      rive.pause();
+    };
+    const wakeRive = () => {
+      if (!rive || document.hidden) return;
+      clearTimeout(idleTimer);
+      if (paused) {
+        paused = false;
+        rive.play();
+      }
+      idleTimer = setTimeout(pauseRive, IDLE_PAUSE_MS);
+    };
     try {
       rive = new Rive({
         src: resolvedSrc,
@@ -156,7 +172,7 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
           // The first load must initialize the drawing surface even though the
           // CSS viewport was measured before Rive existed.
           place(true);
-          const backend = createRiveBackend(() => rive?.viewModelInstance);
+          const backend = createRiveBackend(() => rive?.viewModelInstance, { onWake: wakeRive });
           detach = runtime.registry.attach(backend);
           if (debugHandles) {
             (globalThis as { __nomiMascot?: unknown }).__nomiMascot = backend;
@@ -180,23 +196,6 @@ export const RiveCanvas: React.FC<RiveCanvasProps> = ({
     } catch (e) {
       fail(`Rive init failed: ${e instanceof Error ? e.message : String(e)}`);
     }
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-    let paused = false;
-    const IDLE_PAUSE_MS = 15_000;
-    const pauseRive = () => {
-      if (!rive || paused) return;
-      paused = true;
-      rive.pause();
-    };
-    const wakeRive = () => {
-      if (!rive || document.hidden) return;
-      clearTimeout(idleTimer);
-      if (paused) {
-        paused = false;
-        rive.play();
-      }
-      idleTimer = setTimeout(pauseRive, IDLE_PAUSE_MS);
-    };
     const onVisibilityChange = () => {
       if (document.hidden) {
         clearTimeout(idleTimer);

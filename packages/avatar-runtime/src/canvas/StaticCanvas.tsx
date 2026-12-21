@@ -82,6 +82,8 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
   const paintSeqRef = useRef(0);
   const geometry = useRef<SpriteGeometry>({ head: null, body: null, box: null, paintSeq: 0 });
   const [blink, setBlink] = useState(false);
+  const blinkRef = useRef(false);
+  const scheduleDrawRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const backend = createStaticBackend();
@@ -100,12 +102,13 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
   useEffect(() => {
     if (!blinkSrc) return undefined;
     let alive = true;
+    let innerTimer = 0;
     const loop = () => {
       const delay = 4000 + Math.random() * 4000;
       return window.setTimeout(() => {
         if (!alive) return;
         setBlink(true);
-        window.setTimeout(() => alive && setBlink(false), 120);
+        innerTimer = window.setTimeout(() => alive && setBlink(false), 120);
         timer = loop();
       }, delay);
     };
@@ -113,31 +116,46 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(innerTimer);
     };
   }, [blinkSrc]);
 
   useEffect(() => {
+    blinkRef.current = blink;
+    scheduleDrawRef.current?.();
+  }, [blink]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
-    const url = blink && blinkSrc ? blinkSrc : resolvedSrc;
     let cancelled = false;
-    let ready = false;
+    let normalReady = false;
+    let blinkReady = false;
     let retries = 0;
     let retryTimer = 0;
     let frame: number | null = null;
-    const img = new Image();
-    img.decoding = 'async';
+    const normalImg = new Image();
+    normalImg.decoding = 'async';
+    const blinkImg = blinkSrc ? new Image() : null;
+    if (blinkImg) blinkImg.decoding = 'async';
     const draw = () => {
       frame = null;
       window.clearTimeout(retryTimer);
-      if (cancelled || !ready || !img.naturalWidth || !img.naturalHeight) return;
+      if (cancelled) return;
+      const img = blinkRef.current && blinkReady && blinkImg ? blinkImg : normalImg;
+      const ready = img === blinkImg ? blinkReady : normalReady;
+      if (!ready || !img.naturalWidth || !img.naturalHeight) return;
       // 还没布局（窗口刚建、还没显示）时尺寸是 0：等 ResizeObserver 在布局后再画，不按图片原尺寸画
       const cssW = canvas.clientWidth;
       const cssH = canvas.clientHeight;
       if (cssW <= 0 || cssH <= 0) return;
       const dpr = Math.max(1, window.devicePixelRatio || 1);
-      canvas.width = Math.max(1, Math.round(cssW * dpr));
-      canvas.height = Math.max(1, Math.round(cssH * dpr));
+      const targetW = Math.max(1, Math.round(cssW * dpr));
+      const targetH = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -161,23 +179,34 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
     };
     /** 同一帧里的多次重画请求（尺寸变化、窗口恢复、解码完成）合成一次（思路来自 #304） */
     const scheduleDraw = () => {
-      if (cancelled || !ready || frame !== null) return;
+      if (cancelled || (!normalReady && !blinkReady) || frame !== null) return;
       frame = window.requestAnimationFrame(draw);
     };
-    img.onload = () => {
-      if (cancelled) return;
-      // 先解码再画：decoding=async 时 onload 早于解码完成
-      const decoded = typeof img.decode === 'function' ? img.decode() : Promise.resolve();
-      void decoded
-        .catch(() => undefined)
-        .then(() => {
-          if (cancelled) return;
-          ready = true;
-          retries = 0;
-          scheduleDraw();
-        });
+    scheduleDrawRef.current = scheduleDraw;
+    const wireDecode = (img: HTMLImageElement, onReady: () => void) => {
+      img.onload = () => {
+        if (cancelled) return;
+        const decoded = typeof img.decode === 'function' ? img.decode() : Promise.resolve();
+        void decoded
+          .catch(() => undefined)
+          .then(() => {
+            if (cancelled) return;
+            onReady();
+            retries = 0;
+            scheduleDraw();
+          });
+      };
     };
-    img.src = url;
+    wireDecode(normalImg, () => {
+      normalReady = true;
+    });
+    normalImg.src = resolvedSrc;
+    if (blinkImg && blinkSrc) {
+      wireDecode(blinkImg, () => {
+        blinkReady = true;
+      });
+      blinkImg.src = blinkSrc;
+    }
     // 画布自己的尺寸变化（布局完成、显示开关重建、窗口缩放）都重画；没有 ResizeObserver 时退回窗口 resize
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleDraw) : null;
     ro?.observe(canvas);
@@ -193,7 +222,9 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
     window.addEventListener('pageshow', onShown);
     return () => {
       cancelled = true;
-      img.onload = null;
+      scheduleDrawRef.current = null;
+      normalImg.onload = null;
+      if (blinkImg) blinkImg.onload = null;
       window.clearTimeout(retryTimer);
       if (frame !== null) window.cancelAnimationFrame(frame);
       ro?.disconnect();
@@ -201,7 +232,7 @@ export const StaticCanvas: React.FC<StaticCanvasProps> = ({
       document.removeEventListener('visibilitychange', onShown);
       window.removeEventListener('pageshow', onShown);
     };
-  }, [resolvedSrc, blinkSrc, blink]);
+  }, [resolvedSrc, blinkSrc]);
 
   return (
     <div

@@ -116,13 +116,17 @@ export interface RiveTriggerHost {
  * authored smile overlay; look-at remains on the layered renderer until a vector
  * eye rig is authored.
  */
-export function createRiveBackend(host: () => RiveTriggerHost | null | undefined): MascotBackend {
+export function createRiveBackend(
+  host: () => RiveTriggerHost | null | undefined,
+  opts?: { onWake?: () => void },
+): MascotBackend {
   let expression = 'neutral';
   let talking = false;
   let mouthOpen = false;
   const fire = (name: string): boolean => {
     const t = host()?.trigger(name);
     if (!t) return false;
+    opts?.onWake?.();
     t.trigger();
     return true;
   };
@@ -141,6 +145,7 @@ export function createRiveBackend(host: () => RiveTriggerHost | null | undefined
     setMouthOpen(value) {
       const v = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
       const hostInst = host();
+      opts?.onWake?.();
       const num = hostInst?.number?.('mouthOpen');
       if (num) num.value = v;
       const vis = hostInst?.number?.('viseme');
@@ -169,6 +174,7 @@ export function createRiveBackend(host: () => RiveTriggerHost | null | undefined
     setTalking(value) {
       if (value === talking) return;
       talking = value;
+      opts?.onWake?.();
       const num = host()?.number?.('mouthOpen');
       if (num && value) num.value = Math.max(num.value, 0.35);
       if (num && !value) num.value = 0;

@@ -67,6 +67,25 @@ describe('rive backend', () => {
     expect(b.playMotion('wave')).toBe(false);
   });
 
+  it('invokes onWake when triggers, talking state, or mouth envelope arrive', () => {
+    const onWake = vi.fn();
+    const fire = vi.fn();
+    const num = { value: 0 };
+    const b = createRiveBackend(
+      () => ({
+        trigger: (name) => ({ trigger: () => fire(name) }),
+        number: () => num,
+      }),
+      { onWake },
+    );
+    b.playMotion('wave');
+    b.setExpression('happy');
+    b.setTalking(true);
+    b.setMouthOpen(0.5);
+    expect(onWake).toHaveBeenCalled();
+    expect(onWake.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('routes every shared AI gesture to an authored native clip', () => {
     const fire = vi.fn();
     const b = createRiveBackend(() => ({
