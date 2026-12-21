@@ -14,7 +14,7 @@ import {
   useAiChatSelector,
 } from '../../contexts/aiChatStore';
 import { useLibraryPlugin } from '../../contexts/ArtifactLibrary';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
 import { useSessionPanes } from '../../contexts/SessionPanesContext';
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { useChatMode } from '../../hooks/useChatMode';
@@ -74,7 +74,7 @@ interface CurrentSession {
 function useCurrentSession(): CurrentSession | null {
   useLocale();
   const { isDev } = useChatMode();
-  const tabs = useHarnessTabs();
+  const tabs = useHarnessTabsCore();
   const ipc = useAiChatSelector(selectIpcClient) as IPCClient | undefined;
   const count = useAiChatSelector(selectMessageCount);
   const [, bump] = useState(0);
@@ -120,7 +120,7 @@ export const SessionTitle: React.FC<{
   onExport?: (id: string) => void;
 }> = ({ onFork, onExport }) => {
   const s = useCurrentSession();
-  const tabs = useHarnessTabs();
+  const tabs = useHarnessTabsCore();
   const ipc = useAiChatSelector(selectIpcClient) as IPCClient | undefined;
   // 主区的会话面板：「向右打开」把当前会话放到右边，左边不动
   const panes = useSessionPanes();

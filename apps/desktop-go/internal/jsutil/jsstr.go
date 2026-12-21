@@ -3,6 +3,7 @@ package util
 import (
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -232,3 +233,14 @@ func CodePoints(s string) []rune {
 
 // IsJSWS reports whether r matches the JS `\s` class.
 func IsJSWS(r rune) bool { return isJSWS(r) }
+
+// LessUTF16 compares two strings in JS UTF-16 code unit order (default Array.prototype.sort).
+func LessUTF16(a, b string) bool {
+	ua, ub := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
+	for i := 0; i < len(ua) && i < len(ub); i++ {
+		if ua[i] != ub[i] {
+			return ua[i] < ub[i]
+		}
+	}
+	return len(ua) < len(ub)
+}

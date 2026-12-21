@@ -13,7 +13,7 @@ import { t } from '@nomi-ai/ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { selectFirstMessageId, useAiChatSelector } from '../../contexts/aiChatStore';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../../contexts/HarnessTabsContext';
 import {
   groupOf,
   needsUserAttention,
@@ -127,7 +127,7 @@ export function useTasksHost(
     };
   }, [openTask, show]);
   const first = useAiChatSelector(selectFirstMessageId);
-  const tabId = useHarnessTabs().state?.activeTabId;
+  const tabId = useHarnessTabsCore().activeTabId;
   const last = useRef({ first, tabId });
   useEffect(() => {
     if (!control && (last.current.first !== first || last.current.tabId !== tabId)) {

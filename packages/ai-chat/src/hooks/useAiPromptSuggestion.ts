@@ -17,10 +17,11 @@ export function useAiPromptSuggestion(opts: {
   scope: string;
   busy: boolean;
   editing: boolean;
+  isComposing?: () => boolean;
   dismissed: string | null;
 }): CliTaskSuggestion | null {
   const enabled = useSyncExternalStore(subscribeAiSuggestions, getAiSuggestions, getAiSuggestions);
-  const { tab, view, messages, scope, busy, editing, dismissed } = opts;
+  const { tab, view, messages, scope, busy, editing, isComposing, dismissed } = opts;
   const target = enabled && tab !== undefined ? suggestionTarget(tab, view) : null;
   const backend = normalizeSwitchBackend(
     tab?.backend ?? (view?.managed ? view.backend : undefined),
@@ -48,6 +49,7 @@ export function useAiPromptSuggestion(opts: {
   const generate = useEffectEvent(async (signal: AbortSignal) =>
     target && request && reply ? generatePromptSuggestion(target, request, reply, signal) : null,
   );
+  const checkComposing = useEffectEvent(() => isComposing?.() ?? false);
 
   useEffect(() => {
     if (!key) {
@@ -71,22 +73,33 @@ export function useAiPromptSuggestion(opts: {
       return;
     }
     const controller = new AbortController();
+    let expiry: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       armed.current = null;
+      if (checkComposing()) return;
       void generate(controller.signal)
         .then((prompt) => {
-          if (!controller.signal.aborted && prompt)
+          if (!controller.signal.aborted && !checkComposing() && prompt)
             setResult({ key, item: { id: 'turn:ai', turnId: replyId, tone: 'turn', prompt } });
         })
         .catch(() => {
           /* 生成失败保留本地候选 */
+        })
+        .finally(() => {
+          if (expiry !== undefined) {
+            clearTimeout(expiry);
+            expiry = undefined;
+          }
         });
     }, 350);
-    const expiry = setTimeout(() => controller.abort(), 16000);
+    expiry = setTimeout(() => controller.abort(), 16000);
     return () => {
       controller.abort();
       clearTimeout(timer);
-      clearTimeout(expiry);
+      if (expiry !== undefined) {
+        clearTimeout(expiry);
+        expiry = undefined;
+      }
     };
   }, [key, busy, editing, userId, replyId, replyRole, eligible, dismissed]);
 

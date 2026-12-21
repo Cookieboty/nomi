@@ -64,7 +64,7 @@ func (b *cliFinishedBus) attach(o *harness.Orchestrator) {
 		}
 		go func() {
 			taskTab := false
-			if t := (taskCliHarness{}).tab(e.TabID); t != nil {
+			if t := newTaskCliHarness().Tab(e.TabID); t != nil {
 				if d, _ := t.Get("delegation").(*util.Obj); d != nil && util.Str(d.Get("taskId")) != "" {
 					taskTab = true
 				}

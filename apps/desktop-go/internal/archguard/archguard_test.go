@@ -444,7 +444,7 @@ func TestGoFileSizeLimits(t *testing.T) {
 	}
 }
 
-const maxBootstrapLines = 9000
+const maxBootstrapLines = 7800
 
 // TestBootstrapBudget 守住组合根 internal/bootstrap 的总规模上限（只减不增）：
 // 业务运行时、适配器与后台服务须归入 internal/core/* 限界上下文，禁止继续往 bootstrap 堆代码。
@@ -501,9 +501,9 @@ func TestDomainNeverImportsHandlers(t *testing.T) {
 	}
 }
 
-const maxCoreBidirectionalPairs = 5
+const maxCoreBidirectionalPairs = 0
 
-// TestCoreBoundedContextCycleRatchet 守住 internal/core 顶层分组间双向依赖对数量（只减不增，已从 14 降至 5）。
+// TestCoreBoundedContextCycleRatchet 守住 internal/core 顶层分组间双向依赖对数量（已从 14 彻底清零至 0）。
 func TestCoreBoundedContextCycleRatchet(t *testing.T) {
 	modRoot := modRoot(t)
 	modulePath := readModulePath(t, filepath.Join(modRoot, "go.mod"))

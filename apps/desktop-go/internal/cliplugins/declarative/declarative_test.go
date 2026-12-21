@@ -114,4 +114,53 @@ func TestCompileRejectsInvalidSpecs(t *testing.T) {
 	}); err == nil {
 		t.Fatalf("expected error when thirdParty enabled without config")
 	}
+	for _, bad := range []string{"/etc/passwd", "../evil.json", "a/../../b.json", `C:\win\a.json`} {
+		if _, _, err := Compile(Spec{
+			ID:           "bad-path",
+			DisplayName:  "Bad Path",
+			Binary:       BinarySpec{Names: []string{"bp"}},
+			Capabilities: CapabilitiesSpec{ThirdParty: true},
+			ThirdParty:   &ThirdPartySpec{ConfigFiles: []ConfigFileTemplate{{Path: bad, Content: "{}"}}},
+		}); err == nil {
+			t.Fatalf("expected error for unsafe configFile path %q", bad)
+		}
+		if _, _, err := Compile(Spec{
+			ID:           "bad-slash",
+			DisplayName:  "Bad Slash",
+			Binary:       BinarySpec{Names: []string{"bs"}},
+			SlashSources: []SlashSourceSpec{{Kind: "prompt", Scope: "project", RelPath: bad}},
+		}); err == nil {
+			t.Fatalf("expected error for unsafe slashSource relPath %q", bad)
+		}
+	}
+}
+
+func TestRenderTemplateEscapesJSONValues(t *testing.T) {
+	_, createMain, err := Compile(Spec{
+		ID:           "json-esc",
+		DisplayName:  "JSON Esc",
+		Binary:       BinarySpec{Names: []string{"je"}},
+		Capabilities: CapabilitiesSpec{ThirdParty: true},
+		ThirdParty: &ThirdPartySpec{
+			ConfigFiles: []ConfigFileTemplate{
+				{Path: "config.json", Content: `{"url":"{{gatewayUrl}}","token":"{{token}}","model":"{{model}}"}`},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Compile failed: %v", err)
+	}
+	model := "gpt-5\"injected\nline"
+	tp := createMain().Launch.ThirdParty(clisdk.ThirdPartyLaunchContext{
+		GatewayURL: "http://127.0.0.1:8080",
+		Token:      "tok\"\\",
+		Model:      &model,
+	})
+	var parsed map[string]string
+	if err := json.Unmarshal([]byte(tp.Files[0].Content), &parsed); err != nil {
+		t.Fatalf("rendered JSON invalid: %v (%s)", err, tp.Files[0].Content)
+	}
+	if parsed["model"] != model || parsed["token"] != "tok\"\\" {
+		t.Fatalf("unexpected decoded values: %+v", parsed)
+	}
 }

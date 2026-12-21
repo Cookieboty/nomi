@@ -16,7 +16,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
@@ -103,13 +103,7 @@ var strippedEnv = []string{"OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY",
 // officialEnv is the child environment: host env minus stripped keys, plus
 // the OfficialLaunch env (CODEX_HOME = the bound config dir).
 func officialEnv(cfg Config) []string {
-	drop := map[string]bool{}
-	for _, k := range cfg.StripEnv {
-		drop[k] = true
-	}
-	for k := range cfg.ExtraEnv {
-		drop[k] = true
-	}
+	var launchStrip []string
 	var launchEnv *util.Obj
 	if cfg.Source != "thirdParty" {
 		model := cfg.Model
@@ -129,61 +123,23 @@ func officialEnv(cfg Config) []string {
 			if cfg.Source == "local" && k == "CODEX_HOME" {
 				continue
 			}
-			drop[k] = true
+			launchStrip = append(launchStrip, k)
 		}
-		for _, k := range launch.Strip {
-			drop[k] = true
-		}
-		if launch.Env != nil {
-			for _, k := range launch.Env.Keys() {
-				drop[k] = true
-			}
-			launchEnv = launch.Env
-		}
+		launchStrip = append(launchStrip, launch.Strip...)
+		launchEnv = launch.Env
 	}
-	base := cli.WithCliPath(usage.ProcessEnv())
-	for k := range drop {
-		base.Delete(k)
-	}
-	env := usage.EnvSlice(base)
-	if launchEnv != nil {
-		for _, k := range launchEnv.Keys() {
-			if _, over := cfg.ExtraEnv[k]; !over {
-				env = append(env, k+"="+util.Str(launchEnv.Get(k)))
-			}
-		}
-	}
-	for k, v := range cfg.ExtraEnv {
-		env = append(env, k+"="+v)
-	}
+	env := clisession.BuildChildEnv(clisession.ChildEnvOptions{
+		StripKeys:   cfg.StripEnv,
+		LaunchStrip: launchStrip,
+		LaunchEnv:   launchEnv,
+		ExtraEnv:    cfg.ExtraEnv,
+	})
 	for _, m := range cfg.McpServers {
 		if m.Name != "" && m.URL != "" && m.BearerToken != "" {
 			env = append(env, codexMcpTokenEnvVar(m.Name)+"="+m.BearerToken)
 		}
 	}
 	return env
-}
-
-func appendCappedStderr(cur, chunk string, limit int) string {
-	const prefix = "[truncated]\n"
-	if limit <= 0 {
-		return ""
-	}
-	if len(cur)+len(chunk) <= limit {
-		return cur + chunk
-	}
-	combined := cur + chunk
-	if strings.HasPrefix(combined, prefix) {
-		combined = combined[len(prefix):]
-	}
-	if len(combined) <= limit {
-		return combined
-	}
-	start := len(combined) - limit
-	for start < len(combined) && !utf8.RuneStart(combined[start]) {
-		start++
-	}
-	return prefix + combined[start:]
 }
 
 func (r *Runtime) spawn() *worker {
@@ -206,7 +162,7 @@ func (r *Runtime) spawn() *worker {
 			w.mu.Unlock()
 			c.OnStderr(func(chunk string) {
 				w.mu.Lock()
-				w.stderr = appendCappedStderr(w.stderr, chunk, 8192)
+				w.stderr = clisession.AppendCappedStderr(w.stderr, chunk, 8192)
 				w.mu.Unlock()
 			})
 			c.OnClose(func(*int, string) { w.closeOnce.Do(func() { close(w.closed) }) })

@@ -7,7 +7,6 @@
  *   Esc 合成发送会清掉旧提示、解开挂起；
  * - 挂回：应用在这一轮中途重启后把存下的列表挂回（带图但图没落盘的标「附件缺失」，不自动发出）。
  */
-import { t as tr } from '@nomi-ai/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ensureHarnessImages } from '../services/chatImages';
@@ -18,6 +17,14 @@ import {
   type HarnessTabMeta,
   type HarnessTabsState,
 } from '../services/harnessClient';
+import {
+  buildFlushPendingBatches,
+  canAutoDispatchHead,
+  resolveEnqueueMode,
+  resolvePendingDispatchText,
+  safePersistPending,
+  unlockTextOnlyPendingItem,
+} from '../services/pendingQueueEngine';
 import {
   matchesTabIdentity,
   mergeRestoredPending,
@@ -32,7 +39,6 @@ import { canSteer } from '../utils/cliCaps';
 import {
   hasRunningTool,
   mergePending,
-  mergePendingBatches,
   newPendingId,
   requeue,
   takeSteer,
@@ -154,10 +160,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   }, []);
   const persistTabQueue = useCallback(
     (tabId: string, list: readonly PendingSend[], why: PersistWhy = 'update') => {
-      const store = pendingStores.current.get(tabId);
-      if (!store) return;
-      store.save(pendingKey('tab', tabId), list);
-      void store.persist(why, list).catch(() => undefined);
+      safePersistPending(pendingStores.current.get(tabId), pendingKey('tab', tabId), list, why);
     },
     [],
   );
@@ -366,10 +369,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       setLive((cur) => ({ ...cur, [tabId]: { text: '', startedAt: Date.now() } }));
       try {
         const harnessImages = images?.length ? await ensureHarnessImages(images) : undefined;
-        const actualText =
-          !text.trim() && images?.length
-            ? tr('ui.knowledge-local.please-take-a-look-at-this-image')
-            : text;
+        const actualText = resolvePendingDispatchText(text, images);
         // 结果经 tab-message 事件进入缓存；发送前预检等错误在此捕获并立刻清理占位 live 状态
         await harnessClient.sendTab(tabId, actualText, harnessImages);
         return null;
@@ -449,8 +449,12 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         const waiting =
           !!sendFails[tabId] || !!inFlight[tabId] || (queuesRef.current[tabId]?.length ?? 0) > 0;
         // 后端不能中途插入（Gemini / dsh）或带有图片附件（避免纯文本 steer 丢图）：一律排队
-        const m: PendingMode =
-          !hasImages && mode === 'steer' && !waiting && canSteer(tab.backend) ? 'steer' : 'queue';
+        const m = resolveEnqueueMode({
+          hasImages,
+          requestedMode: mode,
+          canSteerNow: canSteer(tab.backend),
+          hasWaiting: waiting,
+        });
         const item: PendingSend = {
           id: newPendingId(),
           text,
@@ -587,22 +591,10 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   );
   const sendPendingTextOnly = useCallback(
     (tabId: string, id: string) => {
-      const q = queuesRef.current[tabId];
-      const target = q?.find((i) => i.id === id);
-      if (!target || !target.attachmentsMissing || target.imageOnly || !target.text.trim()) return;
+      const { next, changed } = unlockTextOnlyPendingItem(queuesRef.current[tabId] ?? [], id);
+      if (!changed) return;
       if (failRef.current[tabId]?.item.id === id) clearSendError(tabId);
-      updateQueues((cur) => {
-        const list = cur[tabId];
-        if (!list) return cur;
-        return {
-          ...cur,
-          [tabId]: list.map((i) => {
-            if (i.id !== id) return i;
-            const { attachmentsMissing: _m, images: _imgs, imageOnly: _io, ...clean } = i;
-            return clean;
-          }),
-        };
-      });
+      updateQueues((cur) => ({ ...cur, [tabId]: next }));
       resumeQueues();
     },
     [clearSendError, updateQueues, resumeQueues],
@@ -668,9 +660,9 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
   const flushPendingFor = useCallback(
     async (tabId: string) => {
       const all = queuesRef.current[tabId] ?? [];
-      if (tabId === MAIN_TAB_ID || !all.length) return false;
-      if (all.some((i) => i.attachmentsMissing)) return false;
-      if (!stateRef.current?.tabs.some((t) => t.id === tabId)) return false;
+      const batches =
+        tabId === MAIN_TAB_ID ? null : buildFlushPendingBatches(all, FLUSH_MAX_IMAGES);
+      if (!batches || !stateRef.current?.tabs.some((t) => t.id === tabId)) return false;
       // 合成按后端图片上限分批排在最前：停下来后队列自动发送马上发出。
       // 用户明确「停止并马上发送」：原来队首的失败提示与在途派发不再算数，先失效再合并。
       invalidateDispatch(tabId);
@@ -678,7 +670,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       parkedTabs.current.delete(tabId);
       updateQueues((cur) => ({
         ...cur,
-        [tabId]: mergePendingBatches(all, FLUSH_MAX_IMAGES),
+        [tabId]: batches,
       }));
       await harnessClient.cancelTab(tabId);
       return true;
@@ -798,17 +790,20 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       // 回到空闲：下一轮在这个标签上发的消息再跑起来，要重新认是不是队列派发的那条
       runningAcked.current.delete(tab.id);
       const q = queues[tab.id];
-      // 派发还在途中（等到回执或失败 / 手动重发失败队首）就不动队首：期间标签先回到空闲也不能重发同一条
-      if (!q?.length || dispatching.current.has(tab.id) || inFlight[tab.id]) continue;
-      // 重启后图片附件丢失的队首：整条队列暂停自动发送，等待用户重新附图 / 仅发文字 / 删除
-      if (q[0]?.attachmentsMissing) continue;
-      // 挂起的：等它开始跑这次请求（上面的运行态分支收下后才清掉标记接着发）
-      if (parkedTabs.current.has(tab.id)) continue;
-      if (delivering.current.has(tab.id)) continue;
-      // 自动发送失败：留在队首等用户处理（重试 / 删除 / 手动发送），不自动再发。
-      // 读 ref：重试刚清掉提示、渲染还没跟上时，这次开了新一轮就要派发（提示还在 register 里没提交的话会卡住）
-      if (failRef.current[tab.id]) continue;
-      void autoSend(tab.id, q[0]!);
+      if (
+        !canAutoDispatchHead({
+          queue: q,
+          blocked:
+            dispatching.current.has(tab.id) ||
+            Boolean(inFlight[tab.id]) ||
+            parkedTabs.current.has(tab.id) ||
+            delivering.current.has(tab.id),
+          hasFailure: Boolean(failRef.current[tab.id]),
+        })
+      ) {
+        continue;
+      }
+      void autoSend(tab.id, q![0]!);
     }
   }, [state, queues, inFlight, sendFails, tick, autoSend, enterRunning]);
   const dropTab = useCallback(

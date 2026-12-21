@@ -243,22 +243,6 @@ func (s *Store) List(conversation string) ([]Attachment, error) {
 	}
 	return append([]Attachment{}, s.state.References[conversation]...), nil
 }
-func (s *Store) lookup(conversation, id string) (Attachment, error) {
-	unlock, e := s.lock()
-	if e != nil {
-		return Attachment{}, e
-	}
-	defer unlock()
-	if e := s.check(conversation); e != nil {
-		return Attachment{}, e
-	}
-	for _, a := range s.state.References[conversation] {
-		if a.ID == id {
-			return a, nil
-		}
-	}
-	return Attachment{}, ErrNotFound
-}
 
 func (s *Store) Read(conversation, id string) (Attachment, []byte, error) {
 	unlock, e := s.lock()
@@ -393,6 +377,16 @@ func (s *Store) Share(from, to string) error {
 			ids[a.ID] = true
 		}
 	}
+	prev := s.state.References[to]
+	hadPrev := prev != nil
 	s.state.References[to] = refs
-	return s.save()
+	if err := s.save(); err != nil {
+		if hadPrev {
+			s.state.References[to] = prev
+		} else {
+			delete(s.state.References, to)
+		}
+		return err
+	}
+	return nil
 }

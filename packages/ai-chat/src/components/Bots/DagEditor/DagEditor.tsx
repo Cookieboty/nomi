@@ -101,16 +101,23 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   }, [isInteractiveXRay]);
 
   const runId = runDetail?.run.id ?? null;
+  const autoFocusedRunIdRef = useRef<string | null>(null);
+  const lastYamlSyncKeyRef = useRef<string>('');
   useEffect(() => {
     // Reset local inspector state in the same commit as the selected bot change.
     setSelectedNodeId(null);
     setDragPos({});
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setShowIssues(false);
+    autoFocusedRunIdRef.current = null;
   }, [botId, setSelectedNodeId, setDragPos]);
 
   useEffect(() => {
-    if (!runId) return;
+    if (!runId) {
+      autoFocusedRunIdRef.current = null;
+      return;
+    }
+    if (autoFocusedRunIdRef.current === runId) return;
     const detail = runDetail;
     if (!detail || detail.checkpoints.length === 0) return;
     const validIds = new Set(dag.nodes.map((n) => n.id));
@@ -122,13 +129,16 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
       ordered.find((c) => c.status === 'failed') ??
       ordered.find((c) => c.status === 'waiting_approval' || c.status === 'running') ??
       ordered[ordered.length - 1];
-    // X-Ray selection is derived from the current checkpoint and must be available immediately.
+    autoFocusedRunIdRef.current = runId;
+    // X-Ray selection is derived from the current checkpoint once per runId so polling never steals focus.
     setSelectedNodeId(preferred.nodeId);
   }, [runId, runDetail, dag.nodes, setSelectedNodeId]);
 
   useEffect(() => {
+    const syncKey = `${botId ?? ''}:${dagSig}`;
+    if (lastYamlSyncKeyRef.current === syncKey) return;
+    lastYamlSyncKeyRef.current = syncKey;
     // Keep the YAML editor synchronized before the next assertion/paint after a bot switch.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setYamlDraft(playbookToYaml(dag));
     setYamlError('');
   }, [botId, dag, dagSig]);

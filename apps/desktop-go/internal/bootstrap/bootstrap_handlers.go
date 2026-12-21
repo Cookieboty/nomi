@@ -11,7 +11,6 @@ import (
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	mobilecphost "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp/hostadapter"
@@ -156,6 +155,24 @@ func (a *bootstrapApp) initHandlers() {
 	a.addCleanup("preview-resources", a.previewResources.Shutdown)
 	cliPlugins, disposeHarness := wireHarness(a.router, a.userData, a.home, a.ports, a.gatewaySvc, a.shellP.Quality,
 		a.desktopSvc.Broker.CheckCliWorkspace, a.desktopSvc.Broker.CliEnvAllow, sandboxDeps(a.desktopSvc.Broker), projs, a.bundle.Conversations)
+	if harnessAccounts != nil {
+		harnessAccounts.SetSuggestGateway(func(ctx context.Context, provider, model *string, system, userJSON string) (string, error) {
+			cf := a.chatFacadeRef.Load()
+			if cf == nil {
+				return "", errors.New("ai service not ready")
+			}
+			role, maxTok := "chat", float64(128)
+			resp, err := cf.SendMessage(ctx, &facade.ChatStreamOptions{
+				Role: &role, Provider: provider, Model: model, NoContext: true, MaxTokens: &maxTok,
+				Messages: []blm.ChatMessage{{Role: "system", Content: system}, {Role: "user", Content: userJSON}},
+				Signal:   ctx.Done(),
+			})
+			if err != nil || resp == nil || resp.FinishReason != "stop" || len(resp.ToolCalls) > 0 {
+				return "", err
+			}
+			return resp.Content, nil
+		})
+	}
 	refreshManagedCLI := mainchathost.WireManagedCLIs(a.bundle.ConversationRuntime, a.bundle.Conversations, projs, mainchathost.Deps{
 		Gateway:             a.gatewaySvc,
 		Accounts:            harnessAccounts,
@@ -170,9 +187,7 @@ func (a *bootstrapApp) initHandlers() {
 	})
 	if a.bundle.Plugins != nil {
 		a.bundle.Plugins.RegisterConsumer(cli.NewAcpCliPluginConsumer(a.bundle.Plugins, cliPlugins, func() {
-			for _, id := range builtin.AllOrdered() {
-				refreshManagedCLI(id)
-			}
+			refreshManagedCLI("")
 		}))
 		a.bundle.Plugins.SyncConsumers()
 	}
@@ -211,9 +226,7 @@ func (a *bootstrapApp) initHandlers() {
 	}
 
 	a.registerShellPathHook(func() {
-		for _, id := range builtin.AllOrdered() {
-			refreshManagedCLI(id)
-		}
+		refreshManagedCLI("")
 		a.router.EmitTo("cli.launcherChanged", cli.LaunchersView(), "chat")
 	})
 	worktreeMainchatRef.Store(a.bundle.ConversationRuntime)

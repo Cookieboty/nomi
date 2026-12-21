@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )

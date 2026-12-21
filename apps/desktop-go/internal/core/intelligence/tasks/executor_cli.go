@@ -13,6 +13,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
@@ -101,13 +102,7 @@ type CliReport struct {
 }
 
 // CliPresetSpec：由 presetId 在任务触发时实时解析出的执行配置
-type CliPresetSpec struct {
-	Cli             string
-	Source          string
-	AccountID       string
-	Model           string
-	ReasoningEffort string
-}
+type CliPresetSpec = taskmodel.CliPresetSpec
 
 // CliDeps：agent 执行者的依赖（编排器、worktree、git、委派提示词与汇报格式，见 main 里的装配）
 type CliDeps struct {

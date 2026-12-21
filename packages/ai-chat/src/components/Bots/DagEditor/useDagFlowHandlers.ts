@@ -181,7 +181,10 @@ export function useDagFlowHandlers(
       for (const c of list) {
         if (c.type === 'dimensions' && c.dimensions) {
           setMeasuredMap((prev) => {
-            if (prev[c.id] === c.dimensions) return prev;
+            const cur = prev[c.id];
+            if (cur && cur.width === c.dimensions!.width && cur.height === c.dimensions!.height) {
+              return prev;
+            }
             return { ...prev, [c.id]: c.dimensions };
           });
         } else if (c.type === 'select') {

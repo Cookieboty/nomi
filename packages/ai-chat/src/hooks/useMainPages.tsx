@@ -13,7 +13,7 @@ import type { SubagentPaneActions } from '../components/SubagentPane';
 import { useTasksHost } from '../components/Tasks';
 import { selectFirstMessageId, useAiChatSelector } from '../contexts/aiChatStore';
 import { useLibraryPlugin } from '../contexts/ArtifactLibrary';
-import { useHarnessTabs } from '../contexts/HarnessTabsContext';
+import { useHarnessTabsCore } from '../contexts/HarnessTabsContext';
 import { useSubagentPane } from '../contexts/SubagentPaneContext';
 import { findPluginForStudioType, type StudioDocIndexEntry } from '../services/studio';
 
@@ -50,7 +50,7 @@ export function useMainPages(
 
   // 切到别的会话 / 标签时回到对话（统一收敛于单一状态机）
   const first = useAiChatSelector(selectFirstMessageId);
-  const tabId = useHarnessTabs().state?.activeTabId;
+  const tabId = useHarnessTabsCore().activeTabId;
   const lastRef = useRef({ first, tabId });
   useEffect(() => {
     if (lastRef.current.first !== first || lastRef.current.tabId !== tabId) {

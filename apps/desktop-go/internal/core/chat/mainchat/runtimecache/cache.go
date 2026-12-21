@@ -94,6 +94,10 @@ func (c *Cache[T]) Get(id, key string, release func(), create func() *T) (*T, bo
 }
 
 func (c *Cache[T]) Release(id string) {
+	if id == "" {
+		c.ReleaseAll()
+		return
+	}
 	c.mu.Lock()
 	old, p := c.current[id], c.pending[id]
 	delete(c.current, id)

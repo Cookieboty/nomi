@@ -558,10 +558,40 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
   const onAttach = useCallback(() => {
     document.getElementById(fileInputId)?.click();
   }, [fileInputId]);
-  const allCommands = buildAllCommands(
-    {
+  const openArtifactsPicker = useCallback(() => setPicker(pickerKey), [pickerKey]);
+  const openCvSettings = useCallback(() => cv.setShowSettings(true), [cv]);
+  const commands = useMemo(
+    () =>
+      buildAllCommands(
+        {
+          onAttach,
+          onArtifacts: artifactChat && library?.enabled ? openArtifactsPicker : undefined,
+          onProvidersClick,
+          onDesktopClick,
+          onHubClick,
+          onExtClick,
+          onLocalClick,
+          onSettingsClick,
+          onPluginsClick,
+          toggleKb,
+          insertAt,
+        },
+        {
+          bindings,
+          kbMode,
+          kbAvailable,
+          cwd,
+          delegate,
+          cvReady: cv.ready,
+          cvAvailable: cv.v.available,
+          onCvSettings: openCvSettings,
+        },
+      ).filter((c) => c.show),
+    [
       onAttach,
-      onArtifacts: artifactChat && library?.enabled ? () => setPicker(pickerKey) : undefined,
+      artifactChat,
+      library?.enabled,
+      openArtifactsPicker,
       onProvidersClick,
       onDesktopClick,
       onHubClick,
@@ -571,20 +601,17 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       onPluginsClick,
       toggleKb,
       insertAt,
-    },
-    {
       bindings,
       kbMode,
       kbAvailable,
       cwd,
       delegate,
-      cvReady: cv.ready,
-      cvAvailable: cv.v.available,
-      onCvSettings: () => cv.setShowSettings(true),
-    },
+      cv.ready,
+      cv.v.available,
+      openCvSettings,
+    ],
   );
-  const commands = allCommands.filter((c) => c.show);
-  const uiSlash = commandsToSlashCommands(commands);
+  const uiSlash = useMemo(() => commandsToSlashCommands(commands), [commands]);
   const managed = useManagedRuntime();
   const managedCommands = !onSend && managed?.isManagedActive ? managed.view?.commands : undefined;
   const managedSlash = useMemo(
@@ -814,6 +841,7 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
     scope: activeDraftKey,
     busy,
     editing: !!rawDraft || images.length > 0 || files.length > 0,
+    isComposing,
     dismissed: dismissedGhost,
   });
   const suggestions = aiSuggestion ? [aiSuggestion, ...(taskCompletions ?? [])] : taskCompletions;
@@ -890,6 +918,28 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
       : undefined,
     dismissGhostCompletion: ghostCompletion ? () => setDismissedGhost(ghostKey) : undefined,
   });
+
+  const onComposerDelegate = (
+    target: Parameters<typeof setNextDelegate>[0],
+    meta: Parameters<typeof setNextDelegate>[1],
+  ) => {
+    setNextDelegate(target, meta);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const onComposerClearDelegate = () => setNextDelegate(null);
+  const onComposerSelectSwarm = (enabled: boolean) => {
+    setNextSwarm(enabled ? { preferredCLIs: [] } : null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const onComposerSend = () => {
+    void handleSend(queue ? 'queue' : undefined);
+  };
+  const onComposerInsert = () => {
+    void handleSend('steer');
+  };
+  const onComposerQueue = () => {
+    void handleSend('queue');
+  };
 
   return (
     <div ref={containerRef} className={styles.messageInputContainer} data-nomi-part="composer">
@@ -1071,21 +1121,15 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           fileInputRef={fileInputRef}
           fileInputId={fileInputId}
           onFiles={takeFiles}
-          onDelegate={(target, meta) => {
-            setNextDelegate(target, meta);
-            requestAnimationFrame(() => textareaRef.current?.focus());
-          }}
+          onDelegate={onComposerDelegate}
           kbMode={kbMode}
           kbAvailable={kbAvailable}
           toggleKb={toggleKb}
           nextDelegate={nextDelegate}
-          onClearDelegate={() => setNextDelegate(null)}
+          onClearDelegate={onComposerClearDelegate}
           showTopologyToggle={Boolean(delegate && delegateClient.available())}
           swarmActive={Boolean(delegate && nextSwarm)}
-          onSelectSwarm={(enabled) => {
-            setNextSwarm(enabled ? { preferredCLIs: [] } : null);
-            requestAnimationFrame(() => textareaRef.current?.focus());
-          }}
+          onSelectSwarm={onComposerSelectSwarm}
           joinable={Boolean(curJoinableEntry)}
           joinableRolePrompt={curJoinableEntry?.rolePrompt}
           onToggleJoinable={
@@ -1120,14 +1164,14 @@ const MessageInputImpl: React.FC<MessageInputProps> = ({
           stopFn={stopFn}
           // 运行中（「排队」/「插入」）的发送键语义与图标一致：Agent 标签走 queue（Ctrl+Enter 同义），
           // Nomi 主对话的支持插入时插入，否则也排队；从不按「插入」默认
-          onSend={() => void handleSend(queue ? 'queue' : undefined)}
+          onSend={onComposerSend}
           sendDisabled={
             isDisabled || (!linkedDraft.serialized.trim() && !images.length && !files.length)
           }
           queueActive={!!queue && busy}
           canSteer={queue?.steerable === true}
-          onInsert={() => void handleSend('steer')}
-          onQueue={() => void handleSend('queue')}
+          onInsert={onComposerInsert}
+          onQueue={onComposerQueue}
           // 只有运行中且带着待发列表（能真的排队）时，发送键才按「排队」走；CLI 标签没有列表时直接派发
           queueUpCanQueue={!!queue && !busyOverride}
           busy={busy}

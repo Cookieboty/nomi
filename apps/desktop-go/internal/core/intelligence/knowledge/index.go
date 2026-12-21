@@ -79,10 +79,11 @@ type KnowledgeIndex struct {
 	file     string
 	db       *sql.DB
 	closed   bool
-	vecMu    sync.Mutex
-	vecValid bool
-	vecCache []cachedVecEntry
-	vecTimer *time.Timer
+	vecMu       sync.Mutex
+	vecValid    bool
+	vecCache    []cachedVecEntry
+	vecTimer    *time.Timer
+	vecTouchGen uint64
 }
 
 func (x *KnowledgeIndex) invalidateVecCache() {

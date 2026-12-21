@@ -71,7 +71,7 @@ interface ComposerBarProps {
 }
 
 /** 输入框底部工具行：左边 ＋ / 知识库 / 委派 chip / 权限模式，右边模型、语音、上下文环、发送 / 停止 */
-export const ComposerBar: React.FC<ComposerBarProps> = ({
+const ComposerBarImpl: React.FC<ComposerBarProps> = ({
   commands,
   menuOpen,
   onMenuOpenChange,
@@ -232,3 +232,5 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
     </div>
   </div>
 );
+
+export const ComposerBar = React.memo(ComposerBarImpl);

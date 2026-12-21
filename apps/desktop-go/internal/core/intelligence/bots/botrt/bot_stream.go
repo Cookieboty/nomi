@@ -267,9 +267,10 @@ type botStreamCollector struct {
 	seq          int
 	touch        func()
 
-	deltaMu      sync.Mutex
-	deltaPending map[string]any
-	deltaTimer   *time.Timer
+	emitMu     sync.Mutex
+	deltaMu    sync.Mutex
+	deltaBuf   strings.Builder
+	deltaTimer *time.Timer
 }
 
 func newBotStreamCollector(app *Runtime, botID, runID, nodeID string) *botStreamCollector {
@@ -353,7 +354,9 @@ func (s *botStreamCollector) base(kind string) map[string]any {
 }
 
 func (s *botStreamCollector) emitReset() {
-	s.flushDelta()
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	s.flushDeltaLocked()
 	if s.runID == "" || s.botID == "" {
 		return
 	}
@@ -373,14 +376,35 @@ func (s *botStreamCollector) emitReset() {
 }
 
 func (s *botStreamCollector) flushDelta() {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	s.flushDeltaLocked()
+}
+
+// flushDeltaLocked requires s.emitMu to be held so stream events remain strictly ordered.
+func (s *botStreamCollector) flushDeltaLocked() {
 	s.deltaMu.Lock()
 	if s.deltaTimer != nil {
 		s.deltaTimer.Stop()
 		s.deltaTimer = nil
 	}
-	payload := s.deltaPending
-	s.deltaPending = nil
+	if s.deltaBuf.Len() == 0 {
+		s.deltaMu.Unlock()
+		return
+	}
+	delta := s.deltaBuf.String()
+	s.deltaBuf.Reset()
+	fullText := s.content.String()
 	s.deltaMu.Unlock()
+
+	var payload map[string]any
+	if svc := s.botsSvc(); svc != nil {
+		payload = svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, fullText)
+	} else {
+		payload = s.base("delta")
+		payload["text"] = delta
+		payload["fullText"] = fullText
+	}
 	if payload != nil {
 		s.app.emitBotRunStream(payload)
 	}
@@ -392,26 +416,11 @@ func (s *botStreamCollector) emitDelta(delta string) {
 	}
 	f := false
 	s.thinking = &f
-	var payload map[string]any
 	if svc := s.botsSvc(); svc != nil {
-		payload = svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, s.content.String())
-	} else {
-		payload = s.base("delta")
-		payload["text"] = delta
-		payload["fullText"] = s.content.String()
-	}
-	if payload == nil {
-		return
+		svc.RecordLiveStreamDeltaSnapshot(s.runID, s.nodeID, delta)
 	}
 	s.deltaMu.Lock()
-	if s.deltaPending != nil {
-		if prev, ok := s.deltaPending["text"].(string); ok {
-			if cur, ok2 := payload["text"].(string); ok2 && svcDeltaIsIncremental(payload) {
-				payload["text"] = prev + cur
-			}
-		}
-	}
-	s.deltaPending = payload
+	s.deltaBuf.WriteString(delta)
 	if s.deltaTimer == nil {
 		s.deltaTimer = time.AfterFunc(botDeltaCoalesceWait, s.flushDelta)
 	}
@@ -422,21 +431,17 @@ func (s *botStreamCollector) appendDelta(delta string) {
 	if delta == "" {
 		return
 	}
+	s.deltaMu.Lock()
 	s.content.WriteString(delta)
+	s.deltaMu.Unlock()
 	s.textLen += utf16Len(delta)
 	s.emitDelta(delta)
 }
 
-func svcDeltaIsIncremental(p map[string]any) bool {
-	if k, _ := p["kind"].(string); k != "delta" {
-		return false
-	}
-	_, hasFull := p["fullText"]
-	return !hasFull
-}
-
 func (s *botStreamCollector) emitThinking(active bool) {
-	s.flushDelta()
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	s.flushDeltaLocked()
 	v := active
 	s.thinking = &v
 	if svc := s.botsSvc(); svc != nil {
@@ -449,7 +454,9 @@ func (s *botStreamCollector) emitThinking(active bool) {
 }
 
 func (s *botStreamCollector) emitTrace(evt map[string]any) {
-	s.flushDelta()
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	s.flushDeltaLocked()
 	if svc := s.botsSvc(); svc != nil {
 		s.app.emitBotRunStream(svc.RecordLiveStreamTrace(s.runID, s.botID, s.nodeID, s.thinking, evt, s.trace))
 		return

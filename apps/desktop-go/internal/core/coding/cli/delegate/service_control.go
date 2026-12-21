@@ -11,7 +11,7 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
+	tasks "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -272,7 +272,7 @@ func (s *Service) baseStatusOf(taskID string) *util.Obj {
 		return res
 	}
 	return util.NewObj("taskId", t.id(), "cli", t.cli(), "status", "running",
-		"summary", cliName[t.cli()]+" 仍在后台执行："+slice(util.Str(t.o.Get("goal")), 80),
+		"summary", cliNameOf(t.cli())+" 仍在后台执行："+slice(util.Str(t.o.Get("goal")), 80),
 		"filesVerified", false, "approvals", s.approvalsOf(t.id()),
 		"durationMs", s.d.Now()-t.started(), "isolationNote", t.iso.Note)
 }
@@ -298,7 +298,7 @@ func (s *Service) StatusOf(taskID string) *util.Obj {
 		if st := util.Str(tab.Get("status")); (st == "running" || st == "queued") && util.Str(base.Get("status")) != "running" {
 			running := base.Clone()
 			cli := util.Str(running.Get("cli"))
-			name := cliName[cli]
+			name := cliNameOf(cli)
 			if name == "" {
 				name = cli
 			}
@@ -490,7 +490,7 @@ func (s *Service) followup(taskID, message string, c *execCtx, t0 float64) (*uti
 	preview := message
 	decision := s.d.Desktop.Authorize(desktop.AuthorizeInput{
 		Tool: "delegate_followup", Danger: "write",
-		Summary: "向 " + cliName[task.cli()] + " 追问：" + slice(message, 80),
+		Summary: "向 " + cliNameOf(task.cli()) + " 追问：" + slice(message, 80),
 		Args:    util.NewObj("taskId", taskID, "message", message),
 		// 追问的是用户同意过的那个委派（同一个 agent 标签、同一个目录）：不再逐次确认
 		Preview: &preview, Signal: c.sig, Approved: true,
@@ -664,7 +664,7 @@ func (s *Service) followupTask(rec *tasks.Record, message string, c *execCtx, t0
 	preview := message
 	decision := s.d.Desktop.Authorize(desktop.AuthorizeInput{
 		Tool: "delegate_followup", Danger: "write",
-		Summary: "向 " + cliName[cli] + " 追问：" + slice(message, 80),
+		Summary: "向 " + cliNameOf(cli) + " 追问：" + slice(message, 80),
 		Args:    util.NewObj("taskId", task.ID, "message", message),
 		// 追问的是用户同意过的那个委派（同一个 agent 标签、同一个目录）：不再逐次确认
 		Preview: &preview, Signal: c.sig, Approved: true,
@@ -693,7 +693,7 @@ func (s *Service) followupTask(rec *tasks.Record, message string, c *execCtx, t0
 		next = rec
 	}
 	res := s.resultFromTask(next)
-	res.Set("summary", "已把追问交给 "+cliName[cli]+"，在同一个标签和 worktree 里接着改；完成后会在对话里通知。")
+	res.Set("summary", "已把追问交给 "+cliNameOf(cli)+"，在同一个标签和 worktree 里接着改；完成后会在对话里通知。")
 	res.Set("durationMs", s.d.Now()-t0)
 	return s.resultForModel(res, c), nil
 }

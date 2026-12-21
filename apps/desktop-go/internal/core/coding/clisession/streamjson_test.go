@@ -43,3 +43,23 @@ func TestRunOneShotStreamJSONDeduplicatesDeltaOverAssistantAndResult(t *testing.
 		t.Fatalf("chunks = %v, want [A]", chunks)
 	}
 }
+
+func TestRunOneShotStreamJSONReturnsErrorAfterPartialDelta(t *testing.T) {
+	var chunks []string
+	err := RunOneShotStreamJSON(
+		context.Background(),
+		"/bin/sh",
+		[]string{"-c", `cat >/dev/null; printf '%s\n' '{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"partial"}}}'; echo 'boom' >&2; exit 2`},
+		nil,
+		t.TempDir(),
+		"ping",
+		5*time.Second,
+		func(s string) { chunks = append(chunks, s) },
+	)
+	if err == nil {
+		t.Fatalf("expected error when subprocess exits non-zero after partial output")
+	}
+	if len(chunks) != 1 || chunks[0] != "partial" {
+		t.Fatalf("chunks = %v, want [partial]", chunks)
+	}
+}

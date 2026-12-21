@@ -28,6 +28,7 @@ vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).f
 
 vi.mock('../src/contexts/HarnessTabsContext', () => ({
   useHarnessTabs: () => ({ state: { activeTabId: null } }),
+  useHarnessTabsCore: () => ({ activeTabId: null }),
 }));
 vi.mock('../src/contexts/aiChatStore', () => ({
   selectFirstMessageId: (s: { firstMessageId?: string }) => s.firstMessageId ?? null,

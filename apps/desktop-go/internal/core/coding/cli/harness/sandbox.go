@@ -71,8 +71,8 @@ type SandboxDeps struct {
 	Persist func(g SandboxGrant)
 }
 
-// CLI 自己的主目录变量：值是这个 CLI 要写的地方（官方账号目录等）
-var cliHomeEnvs = func() []string {
+// cliHomeEnvsDynamic collects CLI private home env vars dynamically so runtime plugins are allowed.
+func cliHomeEnvsDynamic() []string {
 	out := []string{}
 	for _, id := range builtin.AllOrdered() {
 		if e := builtin.HomeEnv(id); e != "" {
@@ -80,7 +80,7 @@ var cliHomeEnvs = func() []string {
 		}
 	}
 	return out
-}()
+}
 
 // maxSandboxPending：一个标签同时挂着的授权请求上限
 const maxSandboxPending = 5
@@ -238,7 +238,7 @@ func (o *Orchestrator) buildSandboxSpec(tab *util.Obj, cwd string, env *util.Obj
 	if b := str(tabSnap, "backend"); isBuiltin(b) {
 		spec.Writable = append(spec.Writable, cli.GatewayAgentDir(filepath.Join(spec.NomiData, "gateway"), b, id))
 	}
-	for _, k := range cliHomeEnvs {
+	for _, k := range cliHomeEnvsDynamic() {
 		if v, ok := env.Get(k).(string); ok && filepath.IsAbs(v) {
 			spec.Writable = append(spec.Writable, v)
 		}

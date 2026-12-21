@@ -55,6 +55,7 @@ type CliPluginHostDeps struct {
 
 type hostLoaded struct {
 	manifest  any // plugin.manifest（可能不是对象）
+	specFP    string
 	builtin   bool
 	status    PluginStatus
 	errors    []string
@@ -526,7 +527,7 @@ func (h *CliPluginHost) ReloadDynamic() {
 			continue
 		}
 		mAny := any(np.Plugin.Manifest)
-		if old, ok := existing[id]; ok && manifestFingerprint(old.manifest) == manifestFingerprint(mAny) {
+		if old, ok := existing[id]; ok && manifestFingerprint(old.manifest) == manifestFingerprint(mAny) && old.specFP == builtin.SpecFingerprint(id) {
 			continue
 		}
 		errs := clisdk.ValidateManifest(mAny)
@@ -541,7 +542,7 @@ func (h *CliPluginHost) ReloadDynamic() {
 			})
 			continue
 		}
-		entry := &hostLoaded{manifest: mAny, builtin: false, status: "loading", errors: []string{}, handshake: util.NewObj()}
+		entry := &hostLoaded{manifest: mAny, specFP: builtin.SpecFingerprint(id), builtin: false, status: "loading", errors: []string{}, handshake: util.NewObj()}
 		var impl *clisdk.CliMainImpl
 		var err error
 		if np.Plugin.Main != nil {

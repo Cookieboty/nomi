@@ -42,6 +42,7 @@ import type { LiveStatus, TabLive } from '../utils/liveState';
 import { findReusableTab, isEmptyTab } from '../utils/reusableTab';
 import { shareTabsState } from '../utils/shareTabsState';
 
+import { createExternalStore, type ExternalStore } from './externalStore';
 import {
   DetachedCtx,
   LiveCtx,
@@ -122,8 +123,13 @@ export interface HarnessTabsValue extends HarnessTabsCore {
   state: HarnessTabsState | null;
 }
 
+type TabsStateStore = ExternalStore<HarnessTabsState | null>;
+
+const EMPTY_STATE_STORE = createExternalStore<HarnessTabsState | null>(null);
+
 const Ctx = createContext<HarnessTabsValue | null>(null);
 const CoreCtx = createContext<HarnessTabsCore | null>(null);
+const StateStoreCtx = createContext<TabsStateStore>(EMPTY_STATE_STORE);
 const CacheCtx = createContext<CacheStore>(EMPTY_CACHE_STORE);
 const CommandsCtx = createContext<CommandsStore>(EMPTY_COMMANDS_STORE);
 const PinCtx = createContext<TabCacheApi>(EMPTY_PIN);
@@ -143,11 +149,15 @@ async function confirmStopBackground(tab: HarnessTabMeta | undefined): Promise<b
 export function HarnessTabsProvider({ children }: { children: React.ReactNode }) {
   const available = harnessClient.available();
   const [state, setState] = useState<HarnessTabsState | null>(null);
+  const [stateStore] = useState<TabsStateStore>(() =>
+    createExternalStore<HarnessTabsState | null>(null),
+  );
   // 最新已提交的状态：给异步回调与队列状态机读（渲染闭包里的 activeId / status 可能已过期；layout effect 先于下面的订阅同步）
   const stateRef = useRef<HarnessTabsState | null>(null);
   useLayoutEffect(() => {
     stateRef.current = state;
-  });
+    stateStore.set(state);
+  }, [state, stateStore]);
 
   const activeId = state?.activeTabId ?? MAIN_TAB_ID;
   const activeTab = state?.tabs.find((tab) => tab.id === activeId) ?? null;
@@ -541,15 +551,17 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
   return (
     <Ctx.Provider value={value}>
       <CoreCtx.Provider value={core}>
-        <LiveCtx.Provider value={liveStore}>
-          <DetachedCtx.Provider value={detachedStore}>
-            <CacheCtx.Provider value={cacheStore}>
-              <CommandsCtx.Provider value={commandsStore}>
-                <PinCtx.Provider value={tabCacheApi}>{children}</PinCtx.Provider>
-              </CommandsCtx.Provider>
-            </CacheCtx.Provider>
-          </DetachedCtx.Provider>
-        </LiveCtx.Provider>
+        <StateStoreCtx.Provider value={stateStore}>
+          <LiveCtx.Provider value={liveStore}>
+            <DetachedCtx.Provider value={detachedStore}>
+              <CacheCtx.Provider value={cacheStore}>
+                <CommandsCtx.Provider value={commandsStore}>
+                  <PinCtx.Provider value={tabCacheApi}>{children}</PinCtx.Provider>
+                </CommandsCtx.Provider>
+              </CacheCtx.Provider>
+            </DetachedCtx.Provider>
+          </LiveCtx.Provider>
+        </StateStoreCtx.Provider>
       </CoreCtx.Provider>
     </Ctx.Provider>
   );
@@ -600,6 +612,23 @@ export function useHarnessTabs(): HarnessTabsValue {
 /** 不含标签列表：只在当前标签 / 队列 / 当前消息 / 操作变化时重渲染 */
 export function useHarnessTabsCore(): HarnessTabsCore {
   return useContext(CoreCtx) ?? EMPTY;
+}
+
+/**
+ * 细粒度订阅完整标签状态：只有 selector 返回值变化时才触发当前组件重渲染，
+ * 避免后台标签流式或状态变更牵连 DelegateCard / EndpointControls / TitleBar。
+ */
+export function useHarnessTabsSelector<T>(selector: (state: HarnessTabsState | null) => T): T {
+  const store = useContext(StateStoreCtx);
+  const get = () => selector(store.get());
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+/** 按标签 ID 精确订阅单个标签元数据（其余标签变更零重渲染） */
+export function useHarnessTabById(tabId: string | null | undefined): HarnessTabMeta | null {
+  return useHarnessTabsSelector((s) =>
+    tabId && s ? (s.tabs.find((x) => x.id === tabId) ?? null) : null,
+  );
 }
 
 /**

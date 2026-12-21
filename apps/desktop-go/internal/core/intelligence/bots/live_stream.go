@@ -2,17 +2,19 @@ package bots
 
 import (
 	"maps"
+	"strings"
 	"time"
 )
 
 type runLiveTracker struct {
-	nodeID    string
-	seq       int64
-	text      string
-	thinking  *bool
-	trace     []map[string]any
-	startedAt int64
-	updatedAt int64
+	nodeID            string
+	seq               int64
+	textBuf           strings.Builder
+	hasUnflushedDelta bool
+	thinking          *bool
+	trace             []map[string]any
+	startedAt         int64
+	updatedAt         int64
 }
 
 func cloneTraceMap(src map[string]any) map[string]any {
@@ -164,7 +166,8 @@ func (s *Service) RecordLiveStreamReset(runID, botID, nodeID string, startedAt i
 	tr.seq++
 	seq := tr.seq
 	tr.nodeID = nodeID
-	tr.text = ""
+	tr.textBuf.Reset()
+	tr.hasUnflushedDelta = false
 	tr.thinking = nil
 	tr.trace = cloned
 	if startedAt > 0 {
@@ -190,6 +193,27 @@ func (s *Service) RecordLiveStreamReset(runID, botID, nodeID string, startedAt i
 	return payload
 }
 
+// RecordLiveStreamDeltaSnapshot appends delta to the in-memory snapshot in O(len(delta))
+// without allocating fullText, advancing seq once per coalesced flush window.
+func (s *Service) RecordLiveStreamDeltaSnapshot(runID, nodeID, delta string) {
+	if s == nil || runID == "" || delta == "" {
+		return
+	}
+	now := s.nowMs()
+	f := false
+	s.liveMu.Lock()
+	tr := s.ensureLiveTrackerLocked(runID)
+	if !tr.hasUnflushedDelta {
+		tr.seq++
+		tr.hasUnflushedDelta = true
+	}
+	tr.nodeID = nodeID
+	tr.textBuf.WriteString(delta)
+	tr.thinking = &f
+	tr.updatedAt = now
+	s.liveMu.Unlock()
+}
+
 func (s *Service) RecordLiveStreamDelta(runID, botID, nodeID, delta, fullText string) map[string]any {
 	if s == nil || runID == "" {
 		return nil
@@ -198,10 +222,17 @@ func (s *Service) RecordLiveStreamDelta(runID, botID, nodeID, delta, fullText st
 	f := false
 	s.liveMu.Lock()
 	tr := s.ensureLiveTrackerLocked(runID)
-	tr.seq++
+	if tr.hasUnflushedDelta {
+		tr.hasUnflushedDelta = false
+	} else {
+		tr.seq++
+	}
 	seq := tr.seq
 	tr.nodeID = nodeID
-	tr.text = fullText
+	if fullText != "" || tr.textBuf.Len() == 0 {
+		tr.textBuf.Reset()
+		tr.textBuf.WriteString(fullText)
+	}
 	tr.thinking = &f
 	tr.updatedAt = now
 	s.liveMu.Unlock()
@@ -299,7 +330,7 @@ func (s *Service) GetLiveRunState(runID string) *RunLiveState {
 	return &RunLiveState{
 		NodeID:    tr.nodeID,
 		Seq:       tr.seq,
-		Text:      tr.text,
+		Text:      tr.textBuf.String(),
 		Thinking:  think,
 		Trace:     cloneTraceSlice(tr.trace),
 		StartedAt: tr.startedAt,
@@ -318,7 +349,8 @@ func (s *Service) FinishNodeLiveStream(runID, nodeID string) {
 		return
 	}
 	tr.nodeID = ""
-	tr.text = ""
+	tr.textBuf.Reset()
+	tr.hasUnflushedDelta = false
 	tr.thinking = nil
 	tr.trace = nil
 	tr.startedAt = 0

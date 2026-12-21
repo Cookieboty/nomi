@@ -7,41 +7,17 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/drivers"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/rpc"
 	cr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/conversationruntime"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/nodeproc"
 	"github.com/google/uuid"
 )
-
-func appendCappedStderr(cur, chunk string, limit int) string {
-	const prefix = "[truncated]\n"
-	if limit <= 0 {
-		return ""
-	}
-	if len(cur)+len(chunk) <= limit {
-		return cur + chunk
-	}
-	combined := cur + chunk
-	if strings.HasPrefix(combined, prefix) {
-		combined = combined[len(prefix):]
-	}
-	if len(combined) <= limit {
-		return combined
-	}
-	start := len(combined) - limit
-	for start < len(combined) && !utf8.RuneStart(combined[start]) {
-		start++
-	}
-	return prefix + combined[start:]
-}
 
 // CliTrap hooks spawned ACP subprocesses (nil disables tracing).
 var CliTrap func(child clisdk.ChildLike, command string, args []string, tabID string)
@@ -95,68 +71,25 @@ func officialLaunchFor(cfg Config) clisdk.AgentLaunch {
 }
 
 func officialArgs(cfg Config) []string {
-	var args []string
-	if strings.HasPrefix(cfg.BackendID, "ext.") {
-		// External ACP drivers supply their own argv (often ["acp"] or ["--acp"]).
-		args = append([]string{}, cfg.ExtraArgs...)
-		if len(args) == 0 {
-			args = []string{"acp"}
-		}
-	} else {
-		args = append([]string{}, builtin.AcpArgs(cfg.BackendID)...)
-		args = append(args, cli.AcpExtraArgs(cfg.BackendID, cfg.ExtraDirs)...)
-		if len(cfg.ExtraArgs) > 0 {
-			args = append(args, cfg.ExtraArgs...)
-		}
-	}
-	return args
+	return clisession.BuildAcpArgs(cfg.BackendID, cfg.ExtraDirs, cfg.ExtraArgs)
 }
 
 func officialEnv(cfg Config) []string {
-	drop := map[string]bool{}
-	for _, k := range cfg.StripEnv {
-		drop[k] = true
-	}
-	for k := range cfg.ExtraEnv {
-		drop[k] = true
-	}
+	var launchStrip []string
 	var launchEnv *util.Obj
 	if cfg.Source != "thirdParty" {
 		launch := officialLaunchFor(cfg)
-		for _, k := range launch.Strip {
-			drop[k] = true
-		}
-		if launch.Env != nil {
-			for _, k := range launch.Env.Keys() {
-				drop[k] = true
-			}
-			launchEnv = launch.Env
-		}
+		launchStrip = launch.Strip
+		launchEnv = launch.Env
 	} else if cfg.BackendID == "dsh" {
-		perm := cli.PermissionLaunchFor("dsh", toCliPermissionMode(cfg.PermissionMode), nil)
-		if perm.Env != nil {
-			for _, k := range perm.Env.Keys() {
-				drop[k] = true
-			}
-			launchEnv = perm.Env
-		}
+		launchEnv = cli.PermissionLaunchFor("dsh", toCliPermissionMode(cfg.PermissionMode), nil).Env
 	}
-	base := cli.WithCliPath(usage.ProcessEnv())
-	for k := range drop {
-		base.Delete(k)
-	}
-	env := usage.EnvSlice(base)
-	if launchEnv != nil {
-		for _, k := range launchEnv.Keys() {
-			if _, over := cfg.ExtraEnv[k]; !over {
-				env = append(env, k+"="+util.Str(launchEnv.Get(k)))
-			}
-		}
-	}
-	for k, v := range cfg.ExtraEnv {
-		env = append(env, k+"="+v)
-	}
-	return env
+	return clisession.BuildChildEnv(clisession.ChildEnvOptions{
+		StripKeys:   cfg.StripEnv,
+		LaunchStrip: launchStrip,
+		LaunchEnv:   launchEnv,
+		ExtraEnv:    cfg.ExtraEnv,
+	})
 }
 
 func (r *Runtime) spawn() *worker {
@@ -164,10 +97,8 @@ func (r *Runtime) spawn() *worker {
 	cfg := r.config
 	convID := r.token.ConversationID
 	r.mu.Unlock()
-	if cfg.BackendID == "dsh" {
-		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			_ = cli.RepairDshPatchFile(cli.DshPatchPath(home))
-		}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		clisession.RepairDshPatchIfNeeded(cfg.BackendID, home)
 	}
 	args := officialArgs(cfg)
 	env := officialEnv(cfg)
@@ -191,7 +122,7 @@ func (r *Runtime) spawn() *worker {
 			w.mu.Unlock()
 			c.OnStderr(func(chunk string) {
 				w.mu.Lock()
-				w.stderr = appendCappedStderr(w.stderr, chunk, 8192)
+				w.stderr = clisession.AppendCappedStderr(w.stderr, chunk, 8192)
 				w.mu.Unlock()
 			})
 			c.OnClose(func(*int, string) { w.closeOnce.Do(func() { close(w.closed) }) })
@@ -203,20 +134,15 @@ func (r *Runtime) spawn() *worker {
 				}
 				CliTrap(child, cfg.Executable, args, tab)
 			}
-			driverOpts := drivers.AcpDriverOptions{
+			driverOpts := clisession.NewAcpDriverOptions(clisession.AcpDriverConfig{
+				BackendID:          cfg.BackendID,
 				Child:              child,
 				Kill:               func(clisdk.ChildLike) { killGroup(c.Pid) },
 				NewID:              func() string { return uuid.NewString() },
-				RPC:                rpc.ConnectionOptions{TimeoutMessage: cli.AcpTimeoutMessageFor(cfg.BackendID)},
 				DisableElicitation: cfg.OnQuestion == nil,
-			}
-			cli.ApplyAcpCapability(&driverOpts, cfg.BackendID)
-			if acpCap := builtin.Acp(cfg.BackendID); acpCap != nil && acpCap.SessionMeta != nil {
-				driverOpts.SessionMeta = acpCap.SessionMeta(toCliPermissionMode(cfg.PermissionMode))
-			}
-			if cfg.OnQuestion == nil {
-				driverOpts.DisableElicitation = true
-			}
+				ApplySessionMeta:   true,
+				PermissionMode:     toCliPermissionMode(cfg.PermissionMode),
+			})
 			drv := drivers.NewAcpDriver(driverOpts)
 			drv.On(func(ev clisdk.SessionEvent) {
 				if ev == nil {

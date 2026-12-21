@@ -105,4 +105,41 @@ describe('useSendQueue 越过旧行为（#502）', () => {
       release();
     });
   });
+
+  it('切会话后原会话异步发送失败不得污染新会话队列或落盘存储', async () => {
+    let rejectSend!: (err: Error) => void;
+    const saved: Array<{ key: string; texts: string[] }> = [];
+    const store = {
+      read: () => [],
+      save: (key: string, items: Array<{ text: string }>) => {
+        saved.push({ key, texts: items.map((i) => i.text) });
+      },
+      persist: async () => undefined,
+    };
+    const send = vi.fn(
+      () =>
+        new Promise<void>((_, rej) => {
+          rejectSend = rej;
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ busy, k }) => useSendQueue(busy, send, k, undefined, store),
+      { initialProps: { busy: true, k: 'conv-a' } },
+    );
+    act(() => result.current.enqueue('会话A消息'));
+    rerender({ busy: false, k: 'conv-a' });
+    await act(async () => vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1)));
+
+    // 切换至会话 B 后，旧会话 A 的发送 promise 才失败
+    saved.length = 0;
+    rerender({ busy: false, k: 'conv-b' });
+    await act(async () => {
+      rejectSend(new Error('network fail'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(result.current.items).toEqual([]);
+    expect(result.current.failure).toBeUndefined();
+    expect(saved.some((s) => s.key === 'conv-b' && s.texts.includes('会话A消息'))).toBe(false);
+  });
 });

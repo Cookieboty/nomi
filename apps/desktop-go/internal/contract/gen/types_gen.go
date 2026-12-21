@@ -4273,18 +4273,20 @@ type CliAccountSetDefaultInput struct {
 
 type CliAccountSetDefaultOutput = CliAccountListOutputItem
 
-// CliAccountSuggestPromptInputKind 枚举：claude | codex
+// CliAccountSuggestPromptInputKind 枚举：api | claude | codex
 type CliAccountSuggestPromptInputKind = string
 
 const (
+	CliAccountSuggestPromptInputKindApi    CliAccountSuggestPromptInputKind = "api"
 	CliAccountSuggestPromptInputKindClaude CliAccountSuggestPromptInputKind = "claude"
 	CliAccountSuggestPromptInputKindCodex  CliAccountSuggestPromptInputKind = "codex"
 )
 
-// CliAccountSuggestPromptInputSource 枚举：official | local
+// CliAccountSuggestPromptInputSource 枚举：gateway | official | local
 type CliAccountSuggestPromptInputSource = string
 
 const (
+	CliAccountSuggestPromptInputSourceGateway  CliAccountSuggestPromptInputSource = "gateway"
 	CliAccountSuggestPromptInputSourceOfficial CliAccountSuggestPromptInputSource = "official"
 	CliAccountSuggestPromptInputSourceLocal    CliAccountSuggestPromptInputSource = "local"
 )
@@ -4293,6 +4295,8 @@ type CliAccountSuggestPromptInput struct {
 	Kind      CliAccountSuggestPromptInputKind   `json:"kind"`
 	Source    CliAccountSuggestPromptInputSource `json:"source"`
 	AccountId *string                            `json:"accountId,omitempty"`
+	Provider  *string                            `json:"provider,omitempty"`
+	Model     *string                            `json:"model,omitempty"`
 	User      string                             `json:"user"`
 	Assistant string                             `json:"assistant"`
 }

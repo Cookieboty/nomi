@@ -11,6 +11,7 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk/rpc"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/clisession"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -575,7 +576,7 @@ func (o *Orchestrator) runAcpModeChange(req modeChangeReq) {
 		}
 		td.run(o)
 		why := rpc.InnermostMessage(errMsg(err))
-		if ue := acpUntrustedModeErr(gl.backend, cwd, err); ue != nil {
+		if ue := clisession.CheckAcpUntrustedModeError(gl.backend, cwd, err); ue != nil {
 			change.done.Reject(ue)
 			return
 		}

@@ -467,16 +467,29 @@ export function syncDynamicCliRegistrySnapshot(snap: unknown): void {
 }
 
 let dynamicRegistrySynced = false;
+let dynamicRegistryInflight = false;
+let dynamicRegistrySubscribed = false;
 function ensureDynamicCliRegistrySync(): void {
-  if (dynamicRegistrySynced) return;
   if (typeof hasTransport !== 'function' || !hasTransport()) return;
-  const regFn = (api as { cli?: { registry?: () => Promise<unknown> } } | undefined)?.cli?.registry;
-  if (typeof regFn !== 'function') return;
-  dynamicRegistrySynced = true;
-  void regFn().then(syncDynamicCliRegistrySnapshot, () => undefined);
-  if (typeof api?.on === 'function') {
+  if (!dynamicRegistrySubscribed && typeof api?.on === 'function') {
+    dynamicRegistrySubscribed = true;
     api.on('cli.registryChanged', syncDynamicCliRegistrySnapshot);
   }
+  if (dynamicRegistrySynced || dynamicRegistryInflight) return;
+  const regFn = (api as { cli?: { registry?: () => Promise<unknown> } } | undefined)?.cli?.registry;
+  if (typeof regFn !== 'function') return;
+  dynamicRegistryInflight = true;
+  void regFn()
+    .then(
+      (snap) => {
+        dynamicRegistrySynced = true;
+        syncDynamicCliRegistrySnapshot(snap);
+      },
+      () => undefined,
+    )
+    .finally(() => {
+      dynamicRegistryInflight = false;
+    });
 }
 
 function on(subscribe: () => () => void): () => void {

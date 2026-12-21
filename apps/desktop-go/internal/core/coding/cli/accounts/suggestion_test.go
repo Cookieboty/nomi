@@ -54,22 +54,53 @@ esac
 			}
 			cli.PreferCliBin(kind, file)
 			t.Cleanup(func() { cli.PreferCliBin(kind, "") })
-			if got := s.SuggestPrompt(context.Background(), kind, "official", ptr("selected"), "transcript-test", "Done"); got != "Check the fix" {
+			if got := s.SuggestPrompt(context.Background(), SuggestPromptInput{Kind: kind, Source: "official", AccountID: ptr("selected"), User: "transcript-test", Assistant: "Done"}); got != "Check the fix" {
 				t.Fatalf("got %q", got)
 			}
 			if env := s.suggestionEnv(kind, "official", ptr("missing")); env != nil {
 				t.Fatal("missing account fell back to default")
 			}
-			if got := s.SuggestPrompt(context.Background(), kind, "thirdParty", nil, "transcript-test", "Done"); got != "" {
+			if got := s.SuggestPrompt(context.Background(), SuggestPromptInput{Kind: kind, Source: "thirdParty", User: "transcript-test", Assistant: "Done"}); got != "" {
 				t.Fatal("accepted gateway source")
 			}
 		})
 	}
 }
 
+func TestSuggestionGatewayMasksAndCleans(t *testing.T) {
+	var gotSys, gotUser string
+	s, err := NewAccountService(ServiceDeps{
+		Root:     t.TempDir(),
+		Home:     t.TempDir(),
+		Platform: "linux",
+		CompleteGateway: func(_ context.Context, _, _ *string, system, userJSON string) (string, error) {
+			gotSys, gotUser = system, userJSON
+			return "“Run the tests”", nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.SuggestPrompt(context.Background(), SuggestPromptInput{
+		Kind:      "api",
+		Source:    "gateway",
+		User:      "Check sk-abcdefghijklmnopqrstuvwxyz123456",
+		Assistant: "Done",
+	})
+	if got != "Run the tests" {
+		t.Fatalf("got %q, want Run the tests", got)
+	}
+	if gotSys == "" || strings.Contains(gotUser, "sk-abcdefghijklmnopqrstuvwxyz123456") {
+		t.Fatalf("expected masked transcript, got %q", gotUser)
+	}
+}
+
 func TestSuggestionRequiresFinalSuccess(t *testing.T) {
 	if suggestionArgs("other") != nil || suggestionResult("claude", `{"result":"oops","is_error":true}`) != "" ||
-		suggestionResult("codex", `{"type":"item.completed","item":{"type":"agent_message","text":"partial"}}`) != "" {
+		suggestionResult("codex", `{"type":"item.completed","item":{"type":"agent_message","text":"partial"}}`) != "" ||
+		CleanSuggestion("NONE", "hi", "done") != "" ||
+		CleanSuggestion("git push", "hi", "done") != "" ||
+		CleanSuggestion("我同意发布", "hi", "done") != "" {
 		t.Fatal("accepted invalid result")
 	}
 	if strings.Contains(strings.Join(suggestionArgs("codex"), " "), "resume") {

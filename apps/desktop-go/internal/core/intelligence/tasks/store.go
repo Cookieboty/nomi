@@ -17,16 +17,14 @@ import (
 	"sync"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
 // KeepAttempts：快照里保留的执行条数
 const KeepAttempts = 50
 
-type Record struct {
-	Task     Task      `json:"task"`
-	Attempts []Attempt `json:"attempts"`
-}
+type Record = taskmodel.Record
 
 // JournalEntry：事件日志条目的判别联合（按 T 区分）
 type JournalEntry struct {

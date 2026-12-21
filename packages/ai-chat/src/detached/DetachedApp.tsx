@@ -6,12 +6,11 @@
  * 侧边聊天的内容只在界面内存里：打开时从宿主取走主窗口交过来的快照，之后每次变化都交回一份
  * （放回 / 关窗口后主窗口取走，见 services/sideChat 的 exportSideChat / importSideChat）。
  */
-import type { ClientAIClient } from '@nomi-ai/ai-sdk-client';
-import * as AISdkReact from '@nomi-ai/ai-sdk-client/react';
 import { Button, Icon, t } from '@nomi-ai/ui';
 import { IconArrowBackUp as Undo2 } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useOptionalAIClient } from '../app/useOptionalAIClient';
 import { ChatBackgroundLayer } from '../components/ChatBackground/ChatBackgroundLayer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { ComposerDraftLock } from '../components/MessageInput/types';
@@ -359,16 +358,6 @@ const FileWindow: React.FC<{ spec: Extract<DetachSpec, { kind: 'file' }> }> = ({
     </ResourceScopeProvider>
   );
 };
-
-function useOptionalAIClient(): ClientAIClient | undefined {
-  const hook = (AISdkReact as { useAIClient?: () => ClientAIClient }).useAIClient;
-  if (!hook) return undefined;
-  try {
-    return hook();
-  } catch {
-    return undefined;
-  }
-}
 
 export function DetachedApp({ spec }: { spec: DetachSpec }) {
   const client = useOptionalAIClient();

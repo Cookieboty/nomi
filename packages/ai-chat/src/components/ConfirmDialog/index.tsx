@@ -47,18 +47,27 @@ const cancelOf = (p: Pending) => (p.kind === 'confirm' ? p.resolve(false) : p.re
 const ConfirmHost: React.FC = () => {
   const [cur, setCur] = useState<Pending | null>(null);
   const [value, setValue] = useState('');
+  const activatePending = (p: Pending | null) => {
+    setCur(p);
+    setValue(p?.kind === 'prompt' ? (p.defaultValue ?? '') : '');
+  };
   useEffect(() => {
-    show = (p) => setCur((c) => (c ? (queue.push(p), c) : p));
+    show = (p) =>
+      setCur((c) => {
+        if (c) {
+          queue.push(p);
+          return c;
+        }
+        setValue(p.kind === 'prompt' ? (p.defaultValue ?? '') : '');
+        return p;
+      });
     for (const p of queue.splice(0)) show(p);
     return () => {
       show = null;
     };
   }, []);
-  useEffect(() => {
-    if (cur?.kind === 'prompt') queueMicrotask(() => setValue(cur.defaultValue ?? ''));
-  }, [cur]);
   if (!cur) return null;
-  const next = () => setCur(queue.shift() ?? null); // 同时排队的下一条接着显示
+  const next = () => activatePending(queue.shift() ?? null); // 同时排队的下一条接着显示
   const cancel = () => {
     cancelOf(cur);
     next();

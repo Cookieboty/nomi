@@ -355,7 +355,7 @@ func WireManagedCLIs(r *mainchat.Registry, s *convstore.Store, p *projects.Store
 		if builtin.IsBuiltinSeedID(cliID) {
 			return ""
 		}
-		return util.Stringify(builtin.Manifest(cliID))
+		return util.Stringify(builtin.Manifest(cliID)) + "\x00" + builtin.SpecFingerprint(cliID)
 	}
 	ensureBuiltinCLI := func(cliID string) bool {
 		if !builtin.IsRegisteredCliID(cliID) {

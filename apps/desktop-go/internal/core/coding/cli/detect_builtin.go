@@ -16,11 +16,7 @@ func RememberedDirs() []string { return remembered() }
 
 // EnvBin 返回通过 NOMI_<ID>_BIN 环境变量显式指定的合法可执行文件路径（若未设置或不可用则返回空）。
 func EnvBin(kind string) string {
-	envName := envBin[kind]
-	if envName == "" {
-		envName = builtin.BinEnv(kind)
-	}
-	return pickedBin(os.Getenv(envName))
+	return pickedBin(os.Getenv(envBinName(kind)))
 }
 
 // FindBinInDirs 在给定目录列表中按目标平台可执行文件规则查找指定 CLI（只读元数据探测）。

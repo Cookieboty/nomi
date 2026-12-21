@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil/zodv4"
 )
 
 type undefT struct{}
@@ -76,85 +77,28 @@ func IssuesMessage(iss []*issue) string {
 }
 
 func parsedType(v any) string {
-	switch v.(type) {
-	case undefT:
-		return "undefined"
-	case nil:
-		return "null"
-	case float64:
-		return "number"
-	case string:
-		return "string"
-	case bool:
-		return "boolean"
-	case []any:
-		return "array"
-	}
-	return "object"
-}
-
-func stringifyPrimitive(v any) string {
-	if s, ok := v.(string); ok {
-		return `"` + s + `"`
-	}
-	if f, ok := v.(float64); ok {
-		return u.FormatNumber(f)
-	}
-	if b, ok := v.(bool); ok {
-		if b {
-			return "true"
-		}
-		return "false"
-	}
-	return "null"
+	return zodv4.ParsedTypeName(v, isUndef)
 }
 
 func invalidType(expected string, input any) *issue {
 	return &issue{kv: []any{"expected", expected, "code", "invalid_type"},
-		msg: "Invalid input: expected " + expected + ", received " + parsedType(input)}
+		msg: zodv4.InvalidTypeMessage(expected, parsedType(input))}
 }
 
 func invalidValue(values []any) *issue {
-	var msg string
-	if len(values) == 1 {
-		msg = "Invalid input: expected " + stringifyPrimitive(values[0])
-	} else {
-		parts := make([]string, len(values))
-		for j, v := range values {
-			parts[j] = stringifyPrimitive(v)
-		}
-		msg = "Invalid option: expected one of " + strings.Join(parts, "|")
-	}
-	return &issue{kv: []any{"code", "invalid_value", "values", values}, msg: msg}
-}
-
-func sizing(origin string) string {
-	switch origin {
-	case "string":
-		return "characters"
-	case "array":
-		return "items"
-	}
-	return ""
+	return &issue{kv: []any{"code", "invalid_value", "values", values}, msg: zodv4.InvalidValueMessage(values)}
 }
 
 func sizeIssue(origin string, big bool, n float64, exact bool, cont int8) *issue {
-	adj := "<="
-	code, key, word := "too_big", "maximum", "Too big"
+	code, key := "too_big", "maximum"
 	if !big {
-		adj, code, key, word = ">=", "too_small", "minimum", "Too small"
+		code, key = "too_small", "minimum"
 	}
 	kv := []any{"origin", origin, "code", code, key, n, "inclusive", true}
 	if exact {
-		adj = "exactly "
 		kv = append(kv, "exact", true)
 	}
-	ns := u.FormatNumber(n)
-	msg := word + ": expected " + origin + " to be " + adj + ns
-	if unit := sizing(origin); unit != "" {
-		msg = word + ": expected " + origin + " to have " + adj + ns + " " + unit
-	}
-	return &issue{kv: kv, msg: msg, cont: cont}
+	return &issue{kv: kv, msg: zodv4.SizeMessage(origin, big, n, exact), cont: cont}
 }
 
 // Schema：run 返回输出值与 issue（Undef 输出 = 不写键）
@@ -505,7 +449,7 @@ func (s *ObjS) run(v any) (any, []*issue) {
 	if len(extra) > 0 {
 		parts := make([]string, len(extra))
 		for j, k := range extra {
-			parts[j] = stringifyPrimitive(k)
+			parts[j] = zodv4.StringifyPrimitive(k)
 		}
 		plural := ""
 		if len(extra) > 1 {

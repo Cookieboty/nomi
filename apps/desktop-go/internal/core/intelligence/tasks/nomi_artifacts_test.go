@@ -14,10 +14,10 @@ func TestNomiArtifacts(t *testing.T) {
 		want      []Artifact
 	}{
 		{"image_generate", `{"ok":true,"data":{"images":[{"url":"chat-asset://images/gen-1.png"},{"url":"chat-asset://images/gen-2.png"}]}}`,
-			[]Artifact{{ArtifactImage, "chat-asset://images/gen-1.png"}, {ArtifactImage, "chat-asset://images/gen-2.png"}}},
-		{"fs_write_text", `{"ok":true,"data":{"path":"/w/a.md","mode":"create","undoId":"u1"}}`, []Artifact{{ArtifactFile, "/w/a.md"}}},
-		{"fs_edit", `{"ok":true,"data":{"path":"/w/b.md","replacements":1,"undoId":"u2"}}`, []Artifact{{ArtifactFile, "/w/b.md"}}},
-		{"fs_move", `{"ok":true,"data":{"from":"/w/x","to":"/w/y","undoId":"u3"}}`, []Artifact{{ArtifactFile, "/w/y"}}},
+			[]Artifact{{Kind: ArtifactImage, Ref: "chat-asset://images/gen-1.png"}, {Kind: ArtifactImage, Ref: "chat-asset://images/gen-2.png"}}},
+		{"fs_write_text", `{"ok":true,"data":{"path":"/w/a.md","mode":"create","undoId":"u1"}}`, []Artifact{{Kind: ArtifactFile, Ref: "/w/a.md"}}},
+		{"fs_edit", `{"ok":true,"data":{"path":"/w/b.md","replacements":1,"undoId":"u2"}}`, []Artifact{{Kind: ArtifactFile, Ref: "/w/b.md"}}},
+		{"fs_move", `{"ok":true,"data":{"from":"/w/x","to":"/w/y","undoId":"u3"}}`, []Artifact{{Kind: ArtifactFile, Ref: "/w/y"}}},
 		// dryRun 预览（没有 undoId）、失败、只读工具里出现的图片地址都不算
 		{"fs_write_text", `{"ok":true,"data":{"path":"/w/a.md","mode":"create","dryRun":true}}`, nil},
 		{"fs_write_text", `{"ok":false,"error":{"code":"denied"}}`, nil},
@@ -63,7 +63,7 @@ func TestNomiExecutorRecordsGeneratedImages(t *testing.T) {
 		exec.Start(AttemptContext{Task: task, Attempt: Attempt{ID: "att_1", TaskID: "task_1", Gen: 1,
 			Cause: AttemptCause{Kind: "manual"}}, Report: rep})
 		r := <-rep.completed
-		want := []Artifact{{ArtifactImage, "chat-asset://images/gen-1.png"}, {ArtifactImage, "chat-asset://images/gen-2.png"}}
+		want := []Artifact{{Kind: ArtifactImage, Ref: "chat-asset://images/gen-1.png"}, {Kind: ArtifactImage, Ref: "chat-asset://images/gen-2.png"}}
 		if r.Summary != reply || !reflect.DeepEqual(r.Artifacts, want) {
 			t.Fatalf("reply %q: got %q %v", reply, r.Summary, r.Artifacts)
 		}

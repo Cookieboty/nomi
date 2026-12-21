@@ -64,9 +64,19 @@ export const BUILTIN_CLI_ORDER: readonly BuiltinCliId[] = [
 const dynamicManifests = new Map<string, CliManifest>();
 const dynamicRenderers = new Map<string, CliRendererInfo>();
 let dynamicOrder: string[] = [];
+const dynamicManifestListeners = new Set<() => void>();
+
+/** 订阅非内置动态 ACP 插件清单变更 */
+export function subscribeDynamicCliManifests(listener: () => void): () => void {
+  dynamicManifestListeners.add(listener);
+  return () => {
+    dynamicManifestListeners.delete(listener);
+  };
+}
 
 /** 同步内核下发的非内置动态 ACP 插件清单（不会覆盖内置种子） */
 export function registerDynamicCliManifests(manifests: readonly CliManifest[]): void {
+  const prevSig = JSON.stringify(dynamicOrder.map((id) => [id, dynamicManifests.get(id)]));
   dynamicManifests.clear();
   dynamicRenderers.clear();
   const nextOrder: string[] = [];
@@ -78,6 +88,10 @@ export function registerDynamicCliManifests(manifests: readonly CliManifest[]): 
     nextOrder.push(m.id);
   }
   dynamicOrder = nextOrder;
+  const nextSig = JSON.stringify(dynamicOrder.map((id) => [id, dynamicManifests.get(id)]));
+  if (nextSig !== prevSig) {
+    for (const listener of dynamicManifestListeners) listener();
+  }
 }
 
 export function isRegisteredCliId(v: unknown): v is string {

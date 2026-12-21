@@ -40,6 +40,12 @@ vi.mock('../src/contexts/HarnessTabsContext', () => ({
     activate: vi.fn(async () => undefined),
     create: vi.fn(async () => undefined),
   }),
+  useHarnessTabsCore: () => ({
+    available: false,
+    activeTabId: 'main',
+    activate: vi.fn(async () => undefined),
+    create: vi.fn(async () => undefined),
+  }),
 }));
 
 vi.mock('../src/components/SessionWorkspace/ChangesUiContext', () => ({

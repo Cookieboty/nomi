@@ -579,6 +579,11 @@ export function setAiSuggestions(on: boolean): void {
 }
 export function subscribeAiSuggestions(fn: Listener): () => void {
   suggestionSubs.add(fn);
+  if (typeof window === 'undefined') {
+    return () => {
+      suggestionSubs.delete(fn);
+    };
+  }
   const onStorage = (event: StorageEvent) => {
     if (event.key === AI_SUGGESTIONS_KEY || event.key === null) fn();
   };

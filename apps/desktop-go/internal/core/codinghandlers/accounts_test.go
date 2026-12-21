@@ -15,7 +15,7 @@ type fakeAccounts struct {
 	removed  []accounts.RemoveOpts
 }
 
-func (f *fakeAccounts) SuggestPrompt(context.Context, string, string, *string, string, string) string {
+func (f *fakeAccounts) SuggestPrompt(context.Context, accounts.SuggestPromptInput) string {
 	return "ok"
 }
 func (f *fakeAccounts) List(kind string) ([]any, error) {

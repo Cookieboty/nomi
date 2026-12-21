@@ -9,10 +9,10 @@ import (
 )
 
 func cosineVecBlob(a []float32, blob []byte) float64 {
-	n := min(len(a), len(blob)/4)
-	if n == 0 {
+	if len(a) == 0 || len(blob)%4 != 0 || len(blob)/4 != len(a) {
 		return 0
 	}
+	n := len(a)
 	var dot, na, nb float64
 	for i := 0; i < n; i++ {
 		x := float64(a[i])

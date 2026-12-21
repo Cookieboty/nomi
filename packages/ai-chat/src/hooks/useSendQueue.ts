@@ -10,9 +10,17 @@
  * 列表同时存进会话（services/pendingSendsStore）：应用在这一轮中途重启（如更新）后恢复，不悄悄丢；
  * 交出去 / 删除 / 撤回 / 合成之后同步改存下的那份。
  */
-import { t as tr } from '@nomi-ai/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import {
+  buildFlushPendingBatches,
+  canAutoDispatchHead,
+  resolveEnqueueMode,
+  resolvePendingDispatchText,
+  restoreFailedQueueHead,
+  safePersistPending,
+  unlockTextOnlyPendingItem,
+} from '../services/pendingQueueEngine';
 import {
   mergeRestoredPending,
   type PendingSendStore,
@@ -20,7 +28,6 @@ import {
 } from '../services/pendingSendsStore';
 import {
   mergePending,
-  mergePendingBatches,
   newPendingId,
   requeue,
   takeSteer,
@@ -118,11 +125,7 @@ export function useSendQueue(
    * 同步结果（测试 / 浏览器预览）就地吞掉；写失败也不挡发送（下一次改再写）
    */
   const persistNow = useCallback(async (why: PersistWhy = 'update'): Promise<void> => {
-    try {
-      await storeRef.current?.persist(why, itemsRef.current);
-    } catch {
-      /* 写失败不挡发送：下一次改再写 */
-    }
+    safePersistPending(storeRef.current, keyRef.current, itemsRef.current, why, false);
   }, []);
   useEffect(() => {
     sendRef.current = send;
@@ -150,15 +153,15 @@ export function useSendQueue(
   }, [persistNow, store]);
   /** 队列代次：resetKey 每变一次（切换会话）加一。交付期间切走过（含 A→B→A），交不出去的消息不再回到队列（#254） */
   const queueGen = useRef(0);
+  const inflight = useRef(false);
   useEffect(() => {
     queueGen.current += 1;
+    inflight.current = false;
     if (steerTimer.current !== undefined) {
       clearTimeout(steerTimer.current);
       steerTimer.current = undefined;
     }
   }, [resetKey]);
-  /** 已派发但还没观察到进入忙碌态：防止状态更新前重复派发 */
-  const inflight = useRef(false);
   /** 正在交付的插入消息（交付期间不重复交） */
   const delivering = useRef(false);
   const [tick, setTick] = useState(0);
@@ -236,11 +239,15 @@ export function useSendQueue(
       inflight.current = false;
       return;
     }
-    if (!items.length || inflight.current || delivering.current) return;
-    // 重启后图片附件丢失的条目暂停自动发送：等用户重新附上、删除或明确选择「仅发文字」
-    if (items[0]?.attachmentsMissing) return;
-    // 自动发送失败的那条停在队首：等用户「重试」或手动再发，不自动重试、不循环
-    if (failure && failure.id === items[0]?.id) return;
+    if (
+      !canAutoDispatchHead({
+        queue: items,
+        blocked: inflight.current || delivering.current,
+        hasFailure: Boolean(failure && failure.id === items[0]?.id),
+      })
+    ) {
+      return;
+    }
     inflight.current = true;
     const [next, ...rest] = items;
     const owner = queueGen.current;
@@ -258,19 +265,21 @@ export function useSendQueue(
         : next!.kb
           ? { kb: true }
           : undefined;
-      const sendText =
-        !next!.text.trim() && next!.images?.length
-          ? tr('ui.knowledge-local.please-take-a-look-at-this-image')
-          : next!.text;
+      const sendText = resolvePendingDispatchText(next!.text, next!.images);
       window.setTimeout(() => {
+        if (queueGen.current !== owner) {
+          return;
+        }
         void Promise.resolve()
           .then(() => sendRef.current(sendText, sendOpts))
           .then(
             () => undefined,
             (err: unknown) => {
+              // 切会话后旧请求的失败回调不得污染新会话队列或落盘存储
+              if (queueGen.current !== owner) return;
               // 保持队首：失败的那条放回最前，给出原因（可见提示 + 重试）
-              const back = itemsRef.current.some((i) => i.id === next!.id);
-              if (!back) commit([next!, ...itemsRef.current], false);
+              const nextItems = restoreFailedQueueHead(itemsRef.current, next!);
+              if (nextItems !== itemsRef.current) commit(nextItems, false);
               setFailureState({
                 key: resetKey,
                 failure: {
@@ -284,6 +293,7 @@ export function useSendQueue(
             },
           )
           .finally(() => {
+            if (queueGen.current !== owner) return;
             inflight.current = false;
             setTick((n) => n + 1);
           });
@@ -296,10 +306,12 @@ export function useSendQueue(
       const hasImages = !!opts?.images?.length;
       // 队列里已有待发项 / 自动发送失败还没处理：新消息不越队当插入（按先后排）
       const waiting = itemsRef.current.length > 0 || inflight.current;
-      const mode: PendingMode =
-        hasImages || opts?.mode === 'queue' || !steerRef.current || !canSteerRef.current || waiting
-          ? 'queue'
-          : 'steer';
+      const mode = resolveEnqueueMode({
+        hasImages,
+        requestedMode: opts?.mode,
+        canSteerNow: Boolean(steerRef.current && canSteerRef.current),
+        hasWaiting: waiting,
+      });
       const item: PendingSend = {
         id: newPendingId(),
         text,
@@ -353,14 +365,8 @@ export function useSendQueue(
   /** 重启后丢失图片的有文条目：用户确认「仅发文字」后清掉缺失标记，恢复队列自动发送 */
   const sendTextOnly = useCallback(
     (id: string) => {
-      const cur = itemsRef.current;
-      const target = cur.find((i) => i.id === id);
-      if (!target || !target.attachmentsMissing || target.imageOnly || !target.text.trim()) return;
-      const next = cur.map((i) => {
-        if (i.id !== id) return i;
-        const { attachmentsMissing: _m, images: _imgs, imageOnly: _io, ...clean } = i;
-        return clean;
-      });
+      const { next, changed } = unlockTextOnlyPendingItem(itemsRef.current, id);
+      if (!changed) return;
       commit(next);
       void persistNow('update');
       setTick((n) => n + 1);
@@ -374,14 +380,14 @@ export function useSendQueue(
   }, []);
   /** PendingDock「停止并立即发送」：停止这一轮，整个列表合成并按图片上限分批，停下后马上发出 */
   const flush = useCallback(() => {
-    const all = itemsRef.current;
-    if (!all.length || all.some((i) => i.attachmentsMissing)) return false;
+    const batches = buildFlushPendingBatches(itemsRef.current, NOMI_FLUSH_MAX_IMAGES);
+    if (!batches) return false;
     if (steerTimer.current !== undefined) {
       clearTimeout(steerTimer.current);
       steerTimer.current = undefined;
     }
     setFailureState({});
-    commit(mergePendingBatches(all, NOMI_FLUSH_MAX_IMAGES));
+    commit(batches);
     void persistNow('update');
     steerRef.current?.stop();
     return true;

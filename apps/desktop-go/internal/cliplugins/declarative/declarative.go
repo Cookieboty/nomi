@@ -7,6 +7,7 @@
 package declarative
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -287,6 +288,32 @@ func buildManifestObj(spec Spec) *util.Obj {
 	return m
 }
 
+func cleanSafeRelPath(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", fmt.Errorf("empty relative path")
+	}
+	if strings.ContainsRune(trimmed, '\x00') {
+		return "", fmt.Errorf("path %q contains NUL byte", raw)
+	}
+	if strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, `\`) || filepath.IsAbs(trimmed) || strings.Contains(trimmed, ":") {
+		return "", fmt.Errorf("path %q must be relative", raw)
+	}
+	norm := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(trimmed, `\`, "/")))
+	if norm == "." || norm == ".." || strings.HasPrefix(norm, ".."+string(filepath.Separator)) || filepath.IsAbs(norm) {
+		return "", fmt.Errorf("path %q escapes target directory", raw)
+	}
+	return norm, nil
+}
+
+func jsonEscapeInner(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil || len(b) < 2 {
+		return s
+	}
+	return string(b[1 : len(b)-1])
+}
+
 func renderTemplate(tmpl, gatewayURL, token, model string) string {
 	r := strings.NewReplacer(
 		"{{gatewayUrl}}", gatewayURL,
@@ -294,6 +321,14 @@ func renderTemplate(tmpl, gatewayURL, token, model string) string {
 		"{{model}}", model,
 	)
 	return r.Replace(tmpl)
+}
+
+func renderTemplateForFile(relPath, tmpl, gatewayURL, token, model string) string {
+	ext := strings.ToLower(filepath.Ext(relPath))
+	if ext == ".json" || ext == ".toml" {
+		return renderTemplate(tmpl, jsonEscapeInner(gatewayURL), jsonEscapeInner(token), jsonEscapeInner(model))
+	}
+	return renderTemplate(tmpl, gatewayURL, token, model)
 }
 
 // Compile validates spec against clisdk.ValidateManifest and produces its manifest
@@ -307,11 +342,39 @@ func Compile(spec Spec) (*util.Obj, func() *clisdk.CliMainImpl, error) {
 		return nil, nil, fmt.Errorf("declarative acp plugin %q enables thirdParty without thirdParty config", spec.ID)
 	}
 
+	var safeConfigFiles []ConfigFileTemplate
+	if spec.ThirdParty != nil && len(spec.ThirdParty.ConfigFiles) > 0 {
+		safeConfigFiles = make([]ConfigFileTemplate, 0, len(spec.ThirdParty.ConfigFiles))
+		for _, cf := range spec.ThirdParty.ConfigFiles {
+			if strings.TrimSpace(cf.Path) == "" {
+				continue
+			}
+			norm, err := cleanSafeRelPath(cf.Path)
+			if err != nil {
+				return nil, nil, fmt.Errorf("declarative acp plugin %q invalid thirdParty configFile: %w", spec.ID, err)
+			}
+			safeConfigFiles = append(safeConfigFiles, ConfigFileTemplate{Path: norm, Content: cf.Content})
+		}
+	}
+	var safeSlashSources []SlashSourceSpec
+	if len(spec.SlashSources) > 0 {
+		safeSlashSources = make([]SlashSourceSpec, 0, len(spec.SlashSources))
+		for _, ss := range spec.SlashSources {
+			norm, err := cleanSafeRelPath(ss.RelPath)
+			if err != nil {
+				return nil, nil, fmt.Errorf("declarative acp plugin %q invalid slashSource: %w", spec.ID, err)
+			}
+			sc := ss
+			sc.RelPath = norm
+			safeSlashSources = append(safeSlashSources, sc)
+		}
+	}
+
 	copied := spec
 	copied.Binary.Names = append([]string(nil), spec.Binary.Names...)
 	copied.ExtraArgs = append([]string(nil), spec.ExtraArgs...)
 	copied.StripEnv = append([]string(nil), spec.StripEnv...)
-	copied.SlashSources = append([]SlashSourceSpec(nil), spec.SlashSources...)
+	copied.SlashSources = safeSlashSources
 	if spec.ThirdParty != nil {
 		tp := *spec.ThirdParty
 		if len(spec.ThirdParty.ExtraEnv) > 0 {
@@ -321,7 +384,7 @@ func Compile(spec Spec) (*util.Obj, func() *clisdk.CliMainImpl, error) {
 			}
 		}
 		tp.KeepPrivate = append([]string(nil), spec.ThirdParty.KeepPrivate...)
-		tp.ConfigFiles = append([]ConfigFileTemplate(nil), spec.ThirdParty.ConfigFiles...)
+		tp.ConfigFiles = safeConfigFiles
 		copied.ThirdParty = &tp
 	}
 	if spec.Acp != nil {
@@ -392,7 +455,7 @@ func Compile(spec Spec) (*util.Obj, func() *clisdk.CliMainImpl, error) {
 						}
 						files = append(files, clisdk.LaunchFile{
 							Path:    cf.Path,
-							Content: renderTemplate(cf.Content, ctx.GatewayURL, ctx.Token, model),
+							Content: renderTemplateForFile(cf.Path, cf.Content, ctx.GatewayURL, ctx.Token, model),
 						})
 					}
 					res.Files = files

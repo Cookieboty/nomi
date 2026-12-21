@@ -131,7 +131,6 @@ func (a *bootstrapApp) ensureBotRT() *botrt.Runtime {
 		GatewaySvc:          a.gatewaySvc,
 		ProviderSvc:         a.providerSvc,
 		DesktopSvc:          a.desktopSvc,
-		Browsers:            a.browsers,
 		DelegateSvc:         func() *delegate.Service { return delegateSvc.Load() },
 		HarnessOrch:         func() *harness.Orchestrator { return harnessOrch },
 		HarnessAccounts:     func() *accounts.AccountService { return harnessAccounts },
@@ -139,6 +138,9 @@ func (a *bootstrapApp) ensureBotRT() *botrt.Runtime {
 		UsageSvc:            func() *usage.UsageService { return usageRef.Load() },
 		ExternalGitRepoBusy: externalGitRepoBusy,
 		AppendContext:       appendContextMcpTools,
+	}
+	if a.browsers != nil {
+		opts.Browsers = a.browsers
 	}
 	if a.b8 != nil {
 		opts.Bots, opts.BotConnectors, opts.Tasks, opts.Complete, opts.SetBotRunners = a.b8.Bots, a.b8.BotConnectors, a.b8.Tasks, a.b8.Complete, a.b8.SetBotRunners

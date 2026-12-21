@@ -1,5 +1,3 @@
-import type { ClientAIClient } from '@nomi-ai/ai-sdk-client';
-import * as AISdkReact from '@nomi-ai/ai-sdk-client/react';
 import { Icon, t, usePresence } from '@nomi-ai/ui';
 import { IconSmartHome as House } from '@tabler/icons-react';
 import React, {
@@ -13,24 +11,22 @@ import React, {
 
 import { ActiveChatColumn } from './app/ActiveChatColumn';
 import { AppOverlays, useToast } from './app/AppOverlays';
+import { ScopedWorkspacePanes } from './app/ScopedWorkspacePanes';
 import {
-  FocusedSessionProvider,
   SessionPanesHost,
-  SharedWorkspaceScopeProvider,
-  useActiveSessionInfo,
   useFocusedSession,
   useSharedWorkspaceScope,
-  type FocusedSessionInfo,
 } from './app/SessionPanesHost';
 import { useAppCommands } from './app/useAppCommands';
 import { useAppPanels } from './app/useAppPanels';
 import { useAppSlash } from './app/useAppSlash';
 import { useCliContext } from './app/useCliContext';
 import { useComposerModeProps } from './app/useComposerModeProps';
+import { useOptionalAIClient } from './app/useOptionalAIClient';
 import { usePaneDraftKey } from './app/usePaneComposerDrafts';
 import { useRail } from './app/useRail';
 import { useSelectionActions } from './app/useSelectionActions';
-import { paneTabInfo, tabOfSessionKey, useSessionPaneLayout } from './app/useSessionPanes';
+import { useSessionPaneLayout } from './app/useSessionPanes';
 import { useSplitWidths } from './app/useSplitWidths';
 import { useVisibleSessionsRead } from './app/useVisibleSessionsRead';
 import { ChatBackgroundLayer } from './components/ChatBackground/ChatBackgroundLayer';
@@ -76,11 +72,7 @@ import {
   useSideWorkspace,
   useSideWorkspaceKeys,
 } from './components/SideWorkspace';
-import {
-  useSubagentPane,
-  WorkspacePanesProvider,
-  type SubagentPaneActions,
-} from './components/SubagentPane';
+import { useSubagentPane, type SubagentPaneActions } from './components/SubagentPane';
 import { sidebarToggleLabels } from './components/TitleBar';
 import { AppTitleBar, hasAppTitleBar } from './components/TitleBar';
 import { TitlebarPanelsProvider } from './components/TitleBar/panels';
@@ -103,7 +95,6 @@ import { ArtifactLibraryProvider } from './contexts/ArtifactLibrary';
 import {
   HarnessTabsProvider,
   useHarnessTabMessages,
-  useHarnessTabs,
   useHarnessTabsCore,
 } from './contexts/HarnessTabsContext';
 import { ResourceScopeProvider } from './contexts/ResourceContext';
@@ -132,7 +123,6 @@ import {
   type ConversationStore,
 } from './services/conversationStore';
 import { watchNomiModel } from './services/nomiModel';
-import { cliTranscriptKey } from './services/transcriptView';
 import { activeWorkbenchPreset, getWorkbenchState, subscribeWorkbench } from './services/workbench';
 import { CHAT_COL_RATIO_COVERED, CHAT_COL_RATIO_MAX } from './utils/chatColumnWidth';
 import { fromHarnessMessage, nomiConvMessages, settledNomiMessages } from './utils/convAdapters';
@@ -1083,96 +1073,6 @@ const AiChatContent: React.FC = () => {
     >
       {workspace}
     </ArtifactLibraryProvider>
-  );
-};
-
-// 在 <AIProvider> 缺失时也不抛错：直接读 AISdkReact 未导出的内部 Context 是不推荐的，
-// 因此改用 try/catch 包装 useAIClient，返回 undefined 让 AiChatContextProvider 走本地 Mock 分支。
-function useOptionalAIClient(): ClientAIClient | undefined {
-  const hook = (AISdkReact as { useAIClient?: () => ClientAIClient }).useAIClient;
-  if (!hook) return undefined;
-  try {
-    return hook();
-  } catch {
-    return undefined;
-  }
-}
-
-const ScopedWorkspacePanes: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const panes = useSessionPanes();
-  const allTabs = useHarnessTabs();
-  const focusedPaneKey = panes?.focusedKey ?? null;
-  const tabList = allTabs.state?.tabs;
-  const prevTabScopesRef = useRef<Map<string, string> | null>(null);
-  useEffect(() => {
-    if (!tabList) return;
-    const next = new Map<string, string>();
-    const activeKeys = new Set<string>();
-    for (const tab of tabList) {
-      const scopeKey = cliTranscriptKey({
-        id: tab.id,
-        backend: tab.backend,
-        cliSessionId: tab.cliSessionId ?? null,
-      });
-      next.set(tab.id, scopeKey);
-      activeKeys.add(scopeKey);
-    }
-    const prev = prevTabScopesRef.current;
-    prevTabScopesRef.current = next;
-    if (!prev) return;
-    for (const [id, scopeKey] of prev) {
-      if (!next.has(id)) {
-        window.dispatchEvent(new CustomEvent(DROP_PREVIEW_BUCKET_EVENT, { detail: `tab:${id}` }));
-        if (scopeKey !== `tab:${id}` && !activeKeys.has(scopeKey)) {
-          window.dispatchEvent(new CustomEvent(DROP_PREVIEW_BUCKET_EVENT, { detail: scopeKey }));
-        }
-      }
-    }
-  }, [tabList]);
-  const focusedTab = useMemo(
-    () => tabOfSessionKey(tabList, focusedPaneKey) ?? null,
-    [tabList, focusedPaneKey],
-  );
-  const { sessionKey, nomiSessionId, activeCliTab } = useActiveSessionInfo({
-    focusedPaneKey,
-    ...(panes ? { focusedTab } : {}),
-  });
-  const paneTabOf = useCallback(
-    (key: string | null) => {
-      if (!key || !tabList) return undefined;
-      return paneTabInfo(tabOfSessionKey(tabList, key));
-    },
-    [tabList],
-  );
-  const focusedSession = useMemo<FocusedSessionInfo>(
-    () => ({
-      focusedPaneKey,
-      focusedTab,
-      sessionKey,
-      nomiSessionId,
-      activeCliTab,
-      paneTabOf,
-    }),
-    [focusedPaneKey, focusedTab, sessionKey, nomiSessionId, activeCliTab, paneTabOf],
-  );
-  return (
-    <FocusedSessionProvider value={focusedSession}>
-      <SharedWorkspaceScopeProvider sessionKey={sessionKey}>
-        <ScopedWorkspaceInner sessionKey={sessionKey}>{children}</ScopedWorkspaceInner>
-      </SharedWorkspaceScopeProvider>
-    </FocusedSessionProvider>
-  );
-};
-
-const ScopedWorkspaceInner: React.FC<{
-  sessionKey: string | null;
-  children: React.ReactNode;
-}> = ({ sessionKey, children }) => {
-  const shared = useSharedWorkspaceScope();
-  return (
-    <WorkspacePanesProvider scope={shared?.workspaceScope ?? sessionKey}>
-      {children}
-    </WorkspacePanesProvider>
   );
 };
 

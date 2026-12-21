@@ -1,6 +1,7 @@
 import { getLocale, tIn, type Locale } from '@nomi-ai/ui';
 
 import type { Task } from '../services/tasksClient';
+import { LIVE_CONTEXT_ID } from '../slash/tokens';
 import type { ConvMessage } from '../types/conversation';
 
 import { turnCompletion } from './turnCompletion';
@@ -73,7 +74,11 @@ export function buildCliTaskSuggestions(input: {
     ...(input.cwd ? [input.cwd] : []),
     ...(input.roots ?? []).filter(Boolean),
   ];
-  const last = input.messages[input.messages.length - 1];
+  const end = input.messages.length;
+  const last =
+    input.messages[end - 1]?.id === LIVE_CONTEXT_ID
+      ? input.messages[end - 2]
+      : input.messages[end - 1];
   const out: CliTaskSuggestion[] = [];
   const seenPrompts = new Set<string>();
   const push = (s: CliTaskSuggestion) => {

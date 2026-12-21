@@ -13,9 +13,11 @@ const (
 )
 
 func resetVecCacheLocked(x *KnowledgeIndex) {
-	clear(x.vecCache)
+	// Drop the slice header without clearing the backing array so concurrent
+	// readers holding an earlier snapshot can finish safely.
 	x.vecCache = nil
 	x.vecValid = false
+	x.vecTouchGen++
 	if x.vecTimer != nil {
 		x.vecTimer.Stop()
 		x.vecTimer = nil
@@ -31,14 +33,16 @@ func cachedVecBytes(entries []cachedVecEntry) int {
 }
 
 func (x *KnowledgeIndex) touchVecIdleLocked() {
+	x.vecTouchGen++
+	gen := x.vecTouchGen
 	if x.vecTimer != nil {
-		x.vecTimer.Reset(vecCacheIdleTTL)
-		return
+		x.vecTimer.Stop()
 	}
 	x.vecTimer = time.AfterFunc(vecCacheIdleTTL, func() {
 		x.vecMu.Lock()
-		resetVecCacheLocked(x)
-		x.vecTimer = nil
+		if x.vecTouchGen == gen {
+			resetVecCacheLocked(x)
+		}
 		x.vecMu.Unlock()
 	})
 }
@@ -52,13 +56,7 @@ func (x *KnowledgeIndex) syncVecDocPut(d *DocRec) {
 	if !x.vecValid {
 		return
 	}
-	old := x.vecCache
-	out := old[:0]
-	for _, e := range x.vecCache {
-		if e.docID != d.ID {
-			out = append(out, e)
-		}
-	}
+	inserted := make([]cachedVecEntry, 0, len(d.Chunks))
 	for _, c := range d.Chunks {
 		if c == nil {
 			continue
@@ -81,7 +79,7 @@ func (x *KnowledgeIndex) syncVecDocPut(d *DocRec) {
 		}
 		cp := make([]float32, len(vec))
 		copy(cp, vec)
-		out = append(out, cachedVecEntry{
+		inserted = append(inserted, cachedVecEntry{
 			id:         c.ID,
 			docID:      d.ID,
 			sourceID:   d.SourceID,
@@ -90,8 +88,22 @@ func (x *KnowledgeIndex) syncVecDocPut(d *DocRec) {
 			norm:       norm,
 		})
 	}
-	if len(out) < len(old) {
-		clear(old[len(out):])
+	// Copy-on-write so concurrent Search readers keep an immutable snapshot,
+	// and keep the updated doc at its original position to preserve ORDER BY d.seq ASC, c.ord ASC.
+	out := make([]cachedVecEntry, 0, len(x.vecCache)+len(inserted))
+	placed := false
+	for _, e := range x.vecCache {
+		if e.docID == d.ID {
+			if !placed {
+				out = append(out, inserted...)
+				placed = true
+			}
+			continue
+		}
+		out = append(out, e)
+	}
+	if !placed {
+		out = append(out, inserted...)
 	}
 	if cachedVecBytes(out) > vecCacheMaxBytes {
 		resetVecCacheLocked(x)
@@ -107,14 +119,12 @@ func (x *KnowledgeIndex) syncVecDocRemove(docID string) {
 	if !x.vecValid {
 		return
 	}
-	old := x.vecCache
-	out := old[:0]
+	out := make([]cachedVecEntry, 0, len(x.vecCache))
 	for _, e := range x.vecCache {
 		if e.docID != docID {
 			out = append(out, e)
 		}
 	}
-	clear(old[len(out):])
 	x.vecCache = out
 	x.touchVecIdleLocked()
 }
@@ -133,12 +143,24 @@ func (x *KnowledgeIndex) RemoveBatch(ids []string) {
 	if err != nil {
 		return
 	}
+	delFTS, err := tx.Prepare(`DELETE FROM chunks_fts WHERE rowid IN (SELECT rowid FROM chunks WHERE doc_id = ?)`)
+	if err != nil {
+		_ = tx.Rollback()
+		return
+	}
+	defer delFTS.Close()
+	delDoc, err := tx.Prepare(`DELETE FROM docs WHERE id = ?`)
+	if err != nil {
+		_ = tx.Rollback()
+		return
+	}
+	defer delDoc.Close()
 	for _, id := range ids {
-		if _, err := tx.Exec(`DELETE FROM chunks_fts WHERE rowid IN (SELECT rowid FROM chunks WHERE doc_id = ?)`, id); err != nil {
+		if _, err := delFTS.Exec(id); err != nil {
 			_ = tx.Rollback()
 			return
 		}
-		if _, err := tx.Exec(`DELETE FROM docs WHERE id = ?`, id); err != nil {
+		if _, err := delDoc.Exec(id); err != nil {
 			_ = tx.Rollback()
 			return
 		}
@@ -152,14 +174,12 @@ func (x *KnowledgeIndex) RemoveBatch(ids []string) {
 	}
 	x.vecMu.Lock()
 	if x.vecValid {
-		old := x.vecCache
-		out := old[:0]
+		out := make([]cachedVecEntry, 0, len(x.vecCache))
 		for _, e := range x.vecCache {
 			if _, drop := rm[e.docID]; !drop {
 				out = append(out, e)
 			}
 		}
-		clear(old[len(out):])
 		x.vecCache = out
 		x.touchVecIdleLocked()
 	}

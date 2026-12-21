@@ -13,7 +13,7 @@ import (
 
 // Accounts = AccountService 的公开面（cliAccount.* 用到的部分）
 type Accounts interface {
-	SuggestPrompt(context.Context, string, string, *string, string, string) string
+	SuggestPrompt(context.Context, accounts.SuggestPromptInput) string
 	List(kind string) ([]any, error)
 	RefreshAll(kind string) ([]any, error)
 	SetDefault(kind, id string) (*util.Obj, error)
@@ -113,7 +113,15 @@ func RegisterAccounts(r *contract.Router, s AccountServices) {
 	login := func() AccountLogin { return need(s.Login, "accountLogin") }
 
 	contract.CallTyped(r, gen.ProcCliAccountSuggestPrompt, plainCtxFn(func(ctx context.Context, in gen.CliAccountSuggestPromptInputT) (string, error) {
-		return acc().SuggestPrompt(ctx, in.Kind, in.Source, in.AccountId, in.User, in.Assistant), nil
+		return acc().SuggestPrompt(ctx, accounts.SuggestPromptInput{
+			Kind:      in.Kind,
+			Source:    in.Source,
+			AccountID: in.AccountId,
+			Provider:  in.Provider,
+			Model:     in.Model,
+			User:      in.User,
+			Assistant: in.Assistant,
+		}), nil
 	}))
 	contract.CallTyped(r, gen.ProcCliAccountList, plainFn(func(in gen.CliAccountListInputT) (gen.CliAccountListOutputT, error) {
 		kind := ""

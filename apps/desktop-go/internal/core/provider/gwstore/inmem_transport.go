@@ -42,6 +42,7 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 	}
 
 	go func() {
+		defer cancelHandler()
 		defer func() {
 			if reqCopy.Body != nil {
 				_ = reqCopy.Body.Close()
@@ -49,7 +50,6 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 			if r := recover(); r != nil {
 				rw.sendHead(http.StatusInternalServerError)
 				_ = pw.CloseWithError(http.ErrAbortHandler)
-				cancelHandler()
 				return
 			}
 			rw.sendHead(http.StatusOK)
@@ -58,18 +58,15 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 				return
 			}
 			_ = pw.Close()
-			cancelHandler()
 		}()
 		handler.ServeHTTP(rw, reqCopy)
 	}()
 
-	// Close the read side if the request context is cancelled so pending Reads unblock.
+	// Close the read/write pipe ends if the request context is cancelled so pending Reads unblock.
+	// reqCopy.Body is owned and closed solely by the handler goroutine to avoid concurrent Read/Close races.
 	ctx := req.Context()
 	stopCancel := context.AfterFunc(ctx, func() {
 		cancelHandler()
-		if reqCopy.Body != nil {
-			_ = reqCopy.Body.Close()
-		}
 		_ = pr.CloseWithError(ctx.Err())
 		_ = pw.CloseWithError(ctx.Err())
 	})
@@ -80,19 +77,11 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 			ReadCloser: pr,
 			stop:       stopCancel,
 			cancel:     cancelHandler,
-			closeReq: func() {
-				if reqCopy.Body != nil {
-					_ = reqCopy.Body.Close()
-				}
-			},
 		}
 		return resp, nil
 	case <-ctx.Done():
 		stopCancel()
 		cancelHandler()
-		if reqCopy.Body != nil {
-			_ = reqCopy.Body.Close()
-		}
 		_ = pr.CloseWithError(ctx.Err())
 		_ = pw.CloseWithError(ctx.Err())
 		return nil, ctx.Err()

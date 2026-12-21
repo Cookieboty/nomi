@@ -30,6 +30,25 @@ func (c osTreeChild) Kill(_ string) bool {
 	return c.proc.Kill() == nil
 }
 
+const maxStreamJSONStderrBytes = 64 * 1024
+
+type limitedStderr struct {
+	b strings.Builder
+}
+
+func (l *limitedStderr) Write(p []byte) (int, error) {
+	if rem := maxStreamJSONStderrBytes - l.b.Len(); rem > 0 {
+		if len(p) > rem {
+			l.b.Write(p[:rem])
+		} else {
+			l.b.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (l *limitedStderr) String() string { return l.b.String() }
+
 // RunOneShotStreamJSON runs a CLI speaking Claude-style stream-json over stdin/stdout
 // (one user JSON frame in, newline-delimited events out) and streams extracted text.
 func RunOneShotStreamJSON(
@@ -61,7 +80,7 @@ func RunOneShotStreamJSON(
 	if err != nil {
 		return err
 	}
-	var stderr strings.Builder
+	var stderr limitedStderr
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("stream-json agent failed to start: %w", err)
@@ -135,8 +154,8 @@ func RunOneShotStreamJSON(
 		if msg == "" {
 			msg = waitErr.Error()
 		}
-		if emitted {
-			return nil
+		if err := runCtx.Err(); err != nil {
+			return fmt.Errorf("stream-json agent failed (%w): %s", err, msg)
 		}
 		return fmt.Errorf("stream-json agent failed: %s", msg)
 	}

@@ -12,8 +12,6 @@
 import { BUILTIN_CLI_ORDER, cliCapability } from '@nomi-ai/cli-catalog';
 import {
   BrandIcon,
-  IconButton,
-  Icon,
   modelBrandOf,
   t,
   type ModelProviderTab,
@@ -21,7 +19,6 @@ import {
   type PickerProvider,
   type SelectOption,
 } from '@nomi-ai/ui';
-import { IconRefresh as RefreshCw } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCliAccounts } from '../../hooks/useCliAccounts';
@@ -31,10 +28,11 @@ import {
   OWN_TAB,
   catalogEfforts,
   cliFallbackBrand,
+  supportsReasoningEffort,
   useCliModelCatalog,
   validCatalog,
 } from '../../services/agentModelSelector';
-import { accountDisplayLabel, type AccountKind } from '../../services/cliAccountClient';
+import { type AccountKind } from '../../services/cliAccountClient';
 import { useHasLocalLogin } from '../../services/cliLauncherClient';
 import {
   codingModelChoices,
@@ -70,6 +68,13 @@ import { ContextWindowSlider } from './ContextWindowSlider';
 import { effortLabel, isAutoOrchestratorModel, thinkingLevelLabel } from './effortLabel';
 import menuStyles from './index.module.css';
 import type { EffortPageSource, ModelEffortSource, ModelPageSource } from './ModelEffortChip';
+import {
+  ModelCatalogErrorNotice,
+  ModelCatalogRefreshButton,
+  buildCatalogGroupedProviders,
+  resolveOfficialAccountView,
+  stripProviderPrefixLabel,
+} from './sharedModelPicker';
 
 export { validCatalog };
 const SWITCH = 'switch:';
@@ -80,12 +85,6 @@ const shortName = (s: string) => s.slice(s.lastIndexOf('/') + 1);
 const ACCOUNT_KINDS = BUILTIN_CLI_ORDER.filter((id): id is AccountKind =>
   cliCapability(id, 'officialAccount'),
 );
-
-/**
- * 没有文档化思考深度控制的后端（Gemini ACP / dsh）：
- * 不暴露可操作的档位 UI，避免假装可调。
- */
-const NO_REASONING_BACKENDS = new Set(['gemini', 'dsh']);
 
 /**
  * 某个后端的模型目录。catalog：undefined = 还在读；null = 该后端不支持切换（按钮整体不渲染）。
@@ -185,7 +184,7 @@ export function useCliModelEffortSource({
   );
   // Gemini / dsh：没有文档化的思考深度控制，整后端禁用；其余看 CLI 是否声明该模型支持
   // （第三方来源不经 CLI 的参数，由网关写进请求，后端本身有没有档位参数无关）
-  const backendBlocksEffort = !thirdParty && NO_REASONING_BACKENDS.has(tab.backend);
+  const backendBlocksEffort = !thirdParty && !supportsReasoningEffort(tab.backend);
   const noReasoning = thirdParty
     ? !thirdPartyProfile
     : backendBlocksEffort || (!!info && !info.reasoning);
@@ -237,13 +236,12 @@ export function useCliModelEffortSource({
   // 第三方供应商单独成行；按钮和「模型」行只显示模型名；待选模型态显示「选择模型」。
   const selectedModel = current ? currentModel : catalog.defaultModel;
   const selectedLabel = selectedModel?.label;
-  const providerPrefix = selectedLabel?.indexOf(' / ') ?? -1;
   const modelLabel = needsModelPick
     ? t('ui.models.choose-a-model')
     : thirdParty && selectedModel
-      ? providerPrefix >= 0
-        ? selectedLabel!.slice(providerPrefix + 3)
-        : (selectedLabel ?? splitRef(selectedModel.id)?.model ?? selectedModel.id)
+      ? (stripProviderPrefixLabel(selectedLabel) ??
+        splitRef(selectedModel.id)?.model ??
+        selectedModel.id)
       : (selectedLabel ?? current ?? defaultLabel ?? t('ui.providers-schedule.default-model'));
   // 没有显式覆盖时也显示 CLI 的实际默认档位，让底部按钮直接反映当前设置。
   const chipEffort = needsModelPick ? null : (effort ?? defaultEffort);
@@ -279,14 +277,11 @@ export function useCliModelEffortSource({
     () => loggedInAccounts.find((a) => a.active) ?? accounts.find((a) => a.active),
     [loggedInAccounts, accounts],
   );
-  const pinnedAccount = tab.accountId ? accounts.find((a) => a.id === tab.accountId) : undefined;
-  const accountLabel = tab.accountId
-    ? pinnedAccount
-      ? accountDisplayLabel(pinnedAccount)
-      : t('ui.models.removed-account')
-    : defaultAccount
-      ? accountDisplayLabel(defaultAccount)
-      : t('ui.chat-settings.official-accounts');
+  const {
+    label: accountLabel,
+    value: accountValue,
+    options: accountOptions,
+  } = resolveOfficialAccountView(accounts, loggedInAccounts, tab.accountId, defaultAccount);
 
   useEffect(() => {
     if (!note) return;
@@ -316,35 +311,13 @@ export function useCliModelEffortSource({
     const toCatalog = new Map<string, string>();
     const meta = (ref: string) => modelMeta?.get(ref);
     if (thirdParty) {
-      // 网关给出了两个以上供应商才分标签；否则整份目录是一个供应商（模型 id 照原样，可能带厂商前缀）
-      const split = (thirdPartyTabs?.length ?? 0) > 1;
-      const one = provider?.id ?? 'gateway';
-      const byPid = new Map<string, PickerModel[]>();
-      for (const m of catalog.models) {
-        const pid = (split && providerOfRef(m.id)) || one;
-        const id = split && providerOfRef(m.id) ? m.id.slice(pid.length + 1) : m.id;
-        const g = meta(m.id);
-        toCatalog.set(`${pid}/${id}`, m.id);
-        if (!byPid.has(pid)) byPid.set(pid, []);
-        byPid.get(pid)!.push({
-          ...g,
-          id,
-          label: m.label ?? g?.label,
-          reasoning: g?.reasoning ?? m.reasoning,
-        });
-      }
-      const named = new Map((thirdPartyTabs ?? []).map((p) => [p.id, p]));
-      const pickerList: PickerProvider[] = [...byPid].map(([pid, models]) => ({
-        id: pid,
-        name: named.get(pid)?.name ?? provider?.name ?? pid,
-        brand: providerBrand(gateway, pid),
-        ...(named.get(pid)?.hint ? { hint: named.get(pid)!.hint } : {}),
-        models,
-      }));
-      // 标签顺序跟随网关里供应商的顺序
-      const order = new Map((thirdPartyTabs ?? []).map((p, i) => [p.id, i]));
-      pickerList.sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
-      return { pickerList, toCatalog };
+      return buildCatalogGroupedProviders({
+        gateway,
+        catalog,
+        provider,
+        thirdPartyTabs,
+        modelMeta,
+      });
     }
     const own: PickerProvider = {
       id: OWN_TAB,
@@ -570,26 +543,15 @@ export function useCliModelEffortSource({
   };
 
   const refreshButton = (
-    <IconButton
-      size="sm"
-      data-testid="model-refresh"
-      disabled={refreshing}
-      label={t('ui.chat-settings.reload-the-model-list-from', sourceName)}
-      onClick={onRefresh}
-      icon={
-        <span className={refreshing ? menuStyles.spin : undefined}>
-          <Icon icon={RefreshCw} size={13} />
-        </span>
-      }
+    <ModelCatalogRefreshButton
+      sourceName={sourceName}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
     />
   );
   // 模型页的提示（读不到目录的原因）：放在选择器顶部
   const catalogNotice = catalog.error ?? catalog.refreshError;
-  const pickerNotice = catalogNotice ? (
-    <div className="cd-model-picker__notice" role="status" data-testid="model-error">
-      {t('ui.chat-settings.couldn-t-read-the-model-list-from', sourceName, catalogNotice)}
-    </div>
-  ) : null;
+  const pickerNotice = <ModelCatalogErrorNotice sourceName={sourceName} error={catalogNotice} />;
 
   const hasProvider = !!provider;
 
@@ -848,22 +810,8 @@ export function useCliModelEffortSource({
             rowLabel: t('ui.models.account'),
             rowValue: accountLabel,
             rowAriaLabel: t('ui.models.switch-official-account', accountLabel),
-            value:
-              (tab.accountId && loggedInAccounts.some((a) => a.id === tab.accountId)
-                ? tab.accountId
-                : defaultAccount?.id) ?? '',
-            options: loggedInAccounts.map((a) => {
-              const display = accountDisplayLabel(a);
-              return {
-                value: a.id,
-                label: display,
-                description: a.identity?.plan ?? '',
-                hint: [a.identity?.name, a.identity?.email].find(
-                  (x) => x && x.trim().toLowerCase() !== display.toLowerCase(),
-                ),
-                testId: `account-${a.id}`,
-              };
-            }),
+            value: accountValue,
+            options: accountOptions,
             onChange: pickAccount,
           }
         : null,

@@ -58,6 +58,9 @@ function* lines(text: string) {
   }
 }
 
+const UNSAFE_TURN_ACTION =
+  /^(?:sudo|git|npm|pnpm|yarn|bun|curl|wget|rm|mv|cp|chmod|chown|kill|pkill|docker|kubectl)\b|\b(?:approve|allow|grant|authorize)\b|同意|批准|授权/i;
+
 function action(text: string): string | null {
   // 取完整的第一句，保留文件名里的点。没有合适的短句时不插入半截指令。
   const step = text
@@ -69,6 +72,7 @@ function action(text: string): string | null {
     step.length < 2 ||
     step.length > 72 ||
     NON_ACTION.test(step) ||
+    UNSAFE_TURN_ACTION.test(step) ||
     !/^\p{L}/u.test(step) ||
     /[?？…`*]|\.\.\.|https?:\/\/|[:：，,]$/i.test(step)
   )

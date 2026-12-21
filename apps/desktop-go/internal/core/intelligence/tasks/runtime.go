@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/sidechat"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/taskmodel"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/schedule"
 )
 
@@ -141,28 +142,10 @@ type CreateInput struct {
 	Category   *string      `json:"category,omitempty"`
 }
 
-// Command：用户命令 UserCommand（type: runNow | decide | accept | reject | cancel | pause | resume | reconcile | revoke | grant）
-type Command struct {
-	Type      string  `json:"type"`
-	Gen       *int    `json:"gen,omitempty"`
-	RequestID *string `json:"requestId,omitempty"`
-	Approve   bool    `json:"approve,omitempty"`
-	Input     *string `json:"input,omitempty"`
-	Feedback  string  `json:"feedback,omitempty"`
-	// Images：follow_up 带的图片文件
-	Images  []string `json:"images,omitempty"`
-	Outcome string   `json:"outcome,omitempty"`
-	Grant   *Grant   `json:"grant,omitempty"`
-}
+// Command：用户命令 UserCommand
+type Command = taskmodel.Command
 
-type CmdResult struct {
-	OK     bool   `json:"ok"`
-	Reason string `json:"reason,omitempty"`
-	// Settled：已经落定的合法等待（如接管时任务本来就在排队），不算失败
-	Settled bool `json:"-"`
-	// Gen：取得名额时这次尝试的执行编号（执行者按它停）；没取得名额不进 Started 的是 0
-	Gen int `json:"-"`
-}
+type CmdResult = taskmodel.CmdResult
 
 type queued struct {
 	id        string

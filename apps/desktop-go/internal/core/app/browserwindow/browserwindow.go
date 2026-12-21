@@ -167,6 +167,7 @@ func (m *Manager) ShowOwned(id, rawURL string, region Region, owner int) ShowRes
 		cur.visible = true
 		cur.background = background
 		cur.owner = owner
+		stopHideTimerLocked(cur)
 		if !sameURL {
 			cur.loaded = false
 			cur.failed = false
@@ -291,6 +292,13 @@ func (m *Manager) Reload(id string) bool {
 	return true
 }
 
+func stopHideTimerLocked(st *state) {
+	if st != nil && st.hideTimer != nil {
+		st.hideTimer.Stop()
+		st.hideTimer = nil
+	}
+}
+
 // Close：关掉窗口（标签关掉 / 换成别的标签）
 //
 // 幂等且不信任自己的记录：即使 map 里已经没这个 id（视图重载过、上一轮已删掉但原始窗口还活着），
@@ -302,10 +310,7 @@ func (m *Manager) Close(id string) bool {
 	host := m.host()
 	m.mu.Lock()
 	st := m.open[id]
-	if st != nil && st.hideTimer != nil {
-		st.hideTimer.Stop()
-		st.hideTimer = nil
-	}
+	stopHideTimerLocked(st)
 	delete(m.open, id)
 	var cleared []struct{ id, req string }
 	for _, s := range m.sessions {
@@ -379,6 +384,7 @@ func (m *Manager) Sync(owner int, ids []string) []string {
 			continue
 		}
 		gone = append(gone, id)
+		stopHideTimerLocked(st)
 		delete(m.open, id)
 	}
 	m.mu.Unlock()
@@ -460,7 +466,8 @@ func (m *Manager) loaded(id, u string, ok bool, message string) {
 // closed：原生窗口没了 → 忘掉它，并让视图回到回退页
 func (m *Manager) closed(id string) {
 	m.mu.Lock()
-	_, had := m.open[id]
+	st, had := m.open[id]
+	stopHideTimerLocked(st)
 	delete(m.open, id)
 	m.mu.Unlock()
 	m.deleteRecovered(id)

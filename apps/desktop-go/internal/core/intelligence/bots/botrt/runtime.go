@@ -10,7 +10,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/contract/gen"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/browserwindow"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
@@ -28,6 +27,11 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 )
 
+// BrowserRunCloser closes browser windows owned by a bot run without importing app/browserwindow.
+type BrowserRunCloser interface {
+	CloseRun(runID string)
+}
+
 // Options configures a Bot runtime instance without relying on package globals.
 type Options struct {
 	UserData        string
@@ -44,7 +48,7 @@ type Options struct {
 	SetBotRunners   func(bots.LLMRunner, bots.AgentRunner, bots.HookRunner, func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error))
 	CustomAgents    *customagents.Service
 	Hooks           *hooks.Service
-	Browsers        *browserwindow.Manager
+	Browsers        BrowserRunCloser
 	HeadlessCLI     HeadlessCLIFn
 	DelegateSvc     func() *delegate.Service
 	HarnessOrch     func() *harness.Orchestrator
@@ -71,7 +75,7 @@ type Runtime struct {
 	setBotRunners  func(bots.LLMRunner, bots.AgentRunner, bots.HookRunner, func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error))
 	customAgents   *customagents.Service
 	hooksSvc       *hooks.Service
-	browsers       *browserwindow.Manager
+	browsers       BrowserRunCloser
 	botHeadlessCLI HeadlessCLIFn
 
 	delegateSvcFn     func() *delegate.Service

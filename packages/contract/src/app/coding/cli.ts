@@ -79,15 +79,17 @@ export const cliProcedures = {
 } as const satisfies ProcedureMap;
 
 export const cliAccountProcedures = {
-  /** 通过已登录的原生 CLI 预测下一句。仅允许固定的无会话调用，不能传启动参数或目录。 */
+  /** 通过网关或已登录的原生 CLI 预测下一句。内核统一脱敏、限流并清洗输出。 */
   'cliAccount.suggestPrompt': {
     kind: 'mutation',
     surfaces: ['chat'],
     dangerous: true,
     input: z.object({
-      kind: z.enum(['claude', 'codex']),
-      source: z.enum(['official', 'local']),
+      kind: z.enum(['api', 'claude', 'codex']),
+      source: z.enum(['gateway', 'official', 'local']),
       accountId: z.string().min(1).max(128).optional(),
+      provider: z.string().min(1).max(128).optional(),
+      model: z.string().min(1).max(256).optional(),
       user: z.string().min(1).max(1000),
       assistant: z.string().min(1).max(2400),
     }),

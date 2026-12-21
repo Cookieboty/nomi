@@ -65,20 +65,24 @@ describe('AI 续聊提示', () => {
         source: 'thirdParty',
         model: 'p/m',
       }),
-    ).toEqual({ kind: 'api', provider: 'p', model: 'm' });
+    ).toEqual({ kind: 'api', source: 'gateway', provider: 'p', model: 'm' });
     expect(suggestionTarget({ ...tab, source: 'thirdParty', modelOverride: 'p/m' })).toEqual({
       kind: 'api',
+      source: 'gateway',
       provider: 'p',
       model: 'm',
     });
-    expect(suggestionTarget(null, { managed: false, backend: '' })).toEqual({ kind: 'api' });
+    expect(suggestionTarget(null, { managed: false, backend: '' })).toEqual({
+      kind: 'api',
+      source: 'gateway',
+    });
     expect(
       suggestionTarget(null, { managed: true, backend: 'grok', source: 'official' }),
     ).toBeNull();
     expect(suggestionTarget(null)).toBeNull();
   });
-  it('API 请求只带一轮文本摘录，去掉进度播报、工具轨迹和附件，排除重复回答', async () => {
-    sendMessage.mockResolvedValue({ content: '重复回答', finishReason: 'stop' });
+  it('API 与第三方请求也统一经内核 suggestPrompt 发送，去掉进度播报、工具轨迹和附件，排除重复回答', async () => {
+    suggestPrompt.mockResolvedValue('重复回答');
     const message = {
       ...reply,
       text: '进度播报重复回答',
@@ -87,7 +91,7 @@ describe('AI 续聊提示', () => {
     };
     expect(
       await generatePromptSuggestion(
-        { kind: 'api', provider: 'p', model: 'm' },
+        { kind: 'api', source: 'gateway', provider: 'p', model: 'm' },
         {
           ...user,
           text: user.text + '\n<attached-file name="details">hidden</attached-file>',
@@ -95,22 +99,25 @@ describe('AI 续聊提示', () => {
         message,
       ),
     ).toBeNull();
-    expect(sendMessage.mock.calls[0]![0]).toMatchObject({
+    expect(suggestPrompt.mock.calls[0]![0]).toEqual({
+      kind: 'api',
+      source: 'gateway',
       provider: 'p',
       model: 'm',
-      context: false,
-      messages: [
-        { role: 'system' },
-        { role: 'user', content: JSON.stringify({ user: user.text, assistant: '重复回答' }) },
-      ],
+      user: user.text,
+      assistant: '重复回答',
     });
-    expect(suggestPrompt).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
-  it('只采用正常结束的独立 API 回复', async () => {
-    sendMessage.mockResolvedValueOnce({ content: suggestion, finishReason: 'length' });
-    expect(await generatePromptSuggestion({ kind: 'api' }, user, reply)).toBeNull();
-    sendMessage.mockResolvedValueOnce({ content: '“' + suggestion + '”', finishReason: 'stop' });
-    expect(await generatePromptSuggestion({ kind: 'api' }, user, reply)).toBe(suggestion);
+  it('统一清洗内核返回的建议文本', async () => {
+    suggestPrompt.mockResolvedValueOnce('NONE');
+    expect(
+      await generatePromptSuggestion({ kind: 'api', source: 'gateway' }, user, reply),
+    ).toBeNull();
+    suggestPrompt.mockResolvedValueOnce('“' + suggestion + '”');
+    expect(await generatePromptSuggestion({ kind: 'api', source: 'gateway' }, user, reply)).toBe(
+      suggestion,
+    );
   });
   it.each([
     'NONE',

@@ -1,21 +1,18 @@
 import { isBuiltinCliId, BUILTIN_MANIFESTS } from '@nomi-ai/cli-catalog';
 import {
   BrandIcon,
-  Icon,
-  IconButton,
   modelBrandOf,
   t,
   type PickerModel,
   type PickerProvider,
   type SelectOption,
 } from '@nomi-ai/ui';
-import { IconRefresh as RefreshCw } from '@tabler/icons-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ManagedRuntimeContextValue } from '../../contexts/ManagedRuntimeContext';
 import { useCliAccounts } from '../../hooks/useCliAccounts';
 import { useCliModelCatalog } from '../../services/agentModelSelector';
-import { accountDisplayLabel, type AccountKind } from '../../services/cliAccountClient';
+import { type AccountKind } from '../../services/cliAccountClient';
 import {
   codingModelChoices,
   codingProviders,
@@ -57,6 +54,13 @@ import type {
   RuntimePageSource,
   SimpleModelChoiceSource,
 } from '../ModelControls/ModelEffortChip';
+import {
+  ModelCatalogErrorNotice,
+  ModelCatalogRefreshButton,
+  buildFilteredThirdPartyProviders,
+  resolveOfficialAccountView,
+  stripProviderPrefixLabel,
+} from '../ModelControls/sharedModelPicker';
 import { ProjectPicker } from '../ProjectPicker';
 
 import {
@@ -247,56 +251,14 @@ export function useCliManagedSource({
   }, [gateway]);
 
   const { tpProviders, tpCatalogMap } = useMemo(() => {
-    const baseProviders = codingProviders(gateway);
-    const catalogMap = new Map((catalog?.models ?? []).map((m) => [m.id, m]));
-    const hasCatalogModels = Boolean(activeSource === 'thirdParty' && catalog?.models.length);
-
-    const mappedProviders: PickerProvider[] = [];
-    for (const p of baseProviders) {
-      const models: PickerModel[] = [];
-      for (const m of p.models) {
-        const cm = hasCatalogModels ? catalogMap.get(m.ref) : undefined;
-        if (hasCatalogModels && !cm) continue;
-        const gm = gwMetaMap.get(m.ref);
-        models.push({
-          ...gm,
-          id: m.model,
-          label: cm?.label ?? gm?.label ?? m.model,
-          reasoning: gm?.reasoning ?? cm?.reasoning,
-        });
-      }
-      if (models.length > 0) {
-        mappedProviders.push({
-          id: p.id,
-          name: p.name,
-          brand: providerBrand(gateway, p.id),
-          models,
-        });
-      }
-    }
-
-    // 若第三方目录全部不在当前 codingProviders 内，保留 codingProviders 避免空态
-    const tpProviders: PickerProvider[] =
-      mappedProviders.length > 0
-        ? mappedProviders
-        : baseProviders.map((p) => ({
-            id: p.id,
-            name: p.name,
-            brand: providerBrand(gateway, p.id),
-            models: p.models.map((m) => ({
-              ...gwMetaMap.get(m.ref),
-              id: m.model,
-              label: gwMetaMap.get(m.ref)?.label ?? m.model,
-            })),
-          }));
-
-    const tpCatalogMap = new Map<string, string>();
-    for (const p of tpProviders) {
-      for (const m of p.models) {
-        tpCatalogMap.set(`${p.id}/${m.id}`, `${p.id}/${m.id}`);
-      }
-    }
-    return { tpProviders, tpCatalogMap };
+    const built = buildFilteredThirdPartyProviders({
+      gateway,
+      baseProviders: codingProviders(gateway),
+      catalog,
+      filterByCatalog: activeSource === 'thirdParty',
+      gwMetaMap,
+    });
+    return { tpProviders: built.providers, tpCatalogMap: built.catalogMap };
   }, [gateway, gwMetaMap, catalog, activeSource]);
 
   const [pendingTpPick, setPendingTpPick] = useState(false);
@@ -426,17 +388,10 @@ export function useCliManagedSource({
 
   const sourceNameForRefresh = thirdParty ? t('ui.models.third-party-models') : cliTitle;
   const refreshButton = (
-    <IconButton
-      size="sm"
-      data-testid="model-refresh"
-      disabled={refreshing}
-      label={t('ui.chat-settings.reload-the-model-list-from', sourceNameForRefresh)}
-      onClick={refresh}
-      icon={
-        <span className={refreshing ? menuStyles.spin : undefined}>
-          <Icon icon={RefreshCw} size={13} />
-        </span>
-      }
+    <ModelCatalogRefreshButton
+      sourceName={sourceNameForRefresh}
+      refreshing={refreshing}
+      onRefresh={refresh}
     />
   );
 
@@ -460,12 +415,7 @@ export function useCliManagedSource({
       ? catalog?.models.find((m) => m.id === effectiveRef)
       : undefined;
 
-    const catalogLabel = (() => {
-      const raw = catalogEntry?.label;
-      if (!raw) return undefined;
-      const sepIdx = raw.indexOf(' / ');
-      return sepIdx >= 0 ? raw.slice(sepIdx + 3).trim() || raw : raw;
-    })();
+    const catalogLabel = stripProviderPrefixLabel(catalogEntry?.label);
     const modelDisplay = effectiveRef
       ? (gwModel?.label ?? catalogLabel ?? (parts ? parts.model : effectiveRef))
       : t('ui.models.choose-a-model');
@@ -536,15 +486,7 @@ export function useCliManagedSource({
       providers: tpProviders,
       value: pickerValue,
       extraOptions,
-      notice: tpCatalogNotice ? (
-        <div className="cd-model-picker__notice" role="status" data-testid="model-error">
-          {t(
-            'ui.chat-settings.couldn-t-read-the-model-list-from',
-            sourceNameForRefresh,
-            tpCatalogNotice,
-          )}
-        </div>
-      ) : null,
+      notice: <ModelCatalogErrorNotice sourceName={sourceNameForRefresh} error={tpCatalogNotice} />,
       headerEnd: refreshButton,
       showBack: true,
       wide: true,
@@ -828,11 +770,7 @@ export function useCliManagedSource({
       providers: [ownProvider],
       value: pickerValue,
       extraOptions,
-      notice: localCatalogNotice ? (
-        <div className="cd-model-picker__notice" role="status" data-testid="model-error">
-          {t('ui.chat-settings.couldn-t-read-the-model-list-from', cliTitle, localCatalogNotice)}
-        </div>
-      ) : null,
+      notice: <ModelCatalogErrorNotice sourceName={cliTitle} error={localCatalogNotice} />,
       backEnd: refreshButton,
       showBack: true,
       wide: false,
@@ -902,20 +840,16 @@ export function useCliManagedSource({
   }
 
   // 官方账号行：仅当 source === 'official' 且存在多账号时展示；local 模式不展示
-  const pinnedAccount = view.accountId
-    ? selectableAccounts.find((a) => a.id === view.accountId)
-    : undefined;
-  const accountLabel = view.accountId
-    ? pinnedAccount
-      ? accountDisplayLabel(pinnedAccount)
-      : t('ui.models.removed-account')
-    : defaultAccount
-      ? accountDisplayLabel(defaultAccount)
-      : t('ui.chat-settings.official-accounts');
-  const accountValue =
-    (view.accountId && selectableAccounts.some((a) => a.id === view.accountId)
-      ? view.accountId
-      : defaultAccount?.id) ?? '';
+  const {
+    label: accountLabel,
+    value: accountValue,
+    options: accountOptions,
+  } = resolveOfficialAccountView(
+    selectableAccounts,
+    selectableAccounts,
+    view.accountId,
+    defaultAccount,
+  );
 
   const accountSource: ModelEffortSource['account'] =
     activeSource === 'official' && supportsOfficial && selectableAccounts.length > 1
@@ -926,18 +860,7 @@ export function useCliManagedSource({
           rowAriaLabel: t('ui.models.switch-official-account', accountLabel),
           searchable: false,
           value: accountValue,
-          options: selectableAccounts.map((a) => {
-            const display = accountDisplayLabel(a);
-            return {
-              value: a.id,
-              label: display,
-              description: a.identity?.plan ?? '',
-              hint: [a.identity?.name, a.identity?.email].find(
-                (x) => x && x.trim().toLowerCase() !== display.toLowerCase(),
-              ),
-              testId: `account-${a.id}`,
-            };
-          }),
+          options: accountOptions,
           onChange: (id) => {
             const nextId = id || 'default';
             if (nextId !== (view.accountId ?? '')) {

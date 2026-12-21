@@ -12,7 +12,11 @@ import { IconHistory as History, IconX as X } from '@tabler/icons-react';
 import React from 'react';
 
 import { selectIpcClient, selectMessageCount, useAiChatSelector } from '../../contexts/aiChatStore';
-import { useHarnessTabs } from '../../contexts/HarnessTabsContext';
+import {
+  useHarnessTabById,
+  useHarnessTabsCore,
+  useHarnessTabsSelector,
+} from '../../contexts/HarnessTabsContext';
 import { useManagedRuntime } from '../../contexts/ManagedRuntimeContext';
 import { useChatMode } from '../../hooks/useChatMode';
 import { useHarnessState } from '../../hooks/useHarnessState';
@@ -38,7 +42,7 @@ import styles from './index.module.css';
 /** 当前显示的是哪个端点，以及对应的 CLI 标签（Nomi 为 null） */
 function useEndpoint() {
   const { isDev } = useChatMode();
-  const tabs = useHarnessTabs();
+  const tabs = useHarnessTabsCore();
   const harness = useHarnessState();
   const backend = tabs.isCliTab && tabs.activeTab ? tabs.activeTab.backend : harness?.backend;
   const cli = isDev && backend && backend !== 'nomi' ? backend : null;
@@ -56,7 +60,7 @@ export const EndpointControls: React.FC<{
   tab?: HarnessTabMeta | null;
 }> = ({ part, tab: forced }) => {
   const endpoint = useEndpoint();
-  const { tabs, harness } = endpoint;
+  const { harness } = endpoint;
   const managed = useManagedRuntime();
   const tab = forced === undefined ? endpoint.tab : forced;
   const cli =
@@ -66,11 +70,14 @@ export const EndpointControls: React.FC<{
         ? forced.backend
         : null;
   // 主对话标签切到 CLI 后端时也有权限模式（主进程里它同样是一个标签）
-  const modeTab = tab ?? tabs.state?.tabs.find((x) => x.id === MAIN_TAB_ID) ?? null;
+  const mainTab = useHarnessTabById(tab ? null : MAIN_TAB_ID);
+  const hasTabsState = useHarnessTabsSelector((s) => Boolean(s));
+  const defaultPermissionMode = useHarnessTabsSelector((s) => s?.defaultPermissionMode);
+  const modeTab = tab ?? mainTab;
   // Nomi 对话（主标签）：权限模式作用在 Nomi 自己的工具上；主标签不在标签列表里，用 harness 状态
   // 等标签列表到了再判断：否则当前是 CLI 标签时会先闪一下 Nomi 的按钮
   const nomiTab: PermissionTab | null =
-    tabs.state && !cli && harness?.backend === 'nomi'
+    hasTabsState && !cli && harness?.backend === 'nomi'
       ? {
           id: MAIN_TAB_ID,
           backend: 'nomi',
@@ -127,7 +134,7 @@ export const EndpointControls: React.FC<{
       )}
       {model && cli && modeTab && <ModelControls key={`model-${modeTab.backend}`} tab={modeTab} />}
       {mode && cli && modeTab && (
-        <PermissionModeChip tab={modeTab} defaultMode={tabs.state?.defaultPermissionMode} />
+        <PermissionModeChip tab={modeTab} defaultMode={defaultPermissionMode} />
       )}
     </>
   );
@@ -136,7 +143,6 @@ export const EndpointControls: React.FC<{
 /** 输入框上方：「完全放开」提示条（只在 CLI 标签处于完全放开时出现） */
 export const PermissionTip: React.FC<{ tab?: HarnessTabMeta | null }> = ({ tab: forced }) => {
   const endpoint = useEndpoint();
-  const { tabs } = endpoint;
   const tab = forced === undefined ? endpoint.tab : forced;
   const cli =
     forced === undefined
@@ -144,11 +150,14 @@ export const PermissionTip: React.FC<{ tab?: HarnessTabMeta | null }> = ({ tab: 
       : forced && forced.backend !== 'nomi'
         ? forced.backend
         : null;
-  const modeTab = tab ?? tabs.state?.tabs.find((x) => x.id === MAIN_TAB_ID) ?? null;
+  const mainTab = useHarnessTabById(tab ? null : MAIN_TAB_ID);
+  const autoApprove = useHarnessTabsSelector((s) => Boolean(s?.autoApprove));
+  const defaultPermissionMode = useHarnessTabsSelector((s) => s?.defaultPermissionMode);
+  const modeTab = tab ?? mainTab;
   if (!cli || !modeTab) return null;
   // 「全部自动」开着时完全放开就是默认档：不再每个标签都弹提示（权限按钮仍标红）
-  if (tabs.state?.autoApprove) return null;
-  const def = tabs.state?.defaultPermissionMode;
+  if (autoApprove) return null;
+  const def = defaultPermissionMode;
   return <BypassTip tab={modeTab} exitMode={def && def !== 'bypass' ? def : 'acceptEdits'} />;
 };
 
@@ -157,9 +166,10 @@ export const PermissionTip: React.FC<{ tab?: HarnessTabMeta | null }> = ({ tab: 
  * 工作目录是 CLI 会话身份的一部分，换项目直接开新会话，不再弹确认框。
  */
 function useProjectSwitch() {
-  const { cli, tab, tabs } = useEndpoint();
+  const { cli, tab } = useEndpoint();
   // 主标签切到 CLI 后端时它不在标签列表的 activeTab 里
-  const target = tab ?? tabs.state?.tabs.find((x) => x.id === MAIN_TAB_ID) ?? null;
+  const mainTab = useHarnessTabById(tab ? null : MAIN_TAB_ID);
+  const target = tab ?? mainTab;
   const changeProject = async (next: string) => {
     if (!target || next === target.projectId) return;
     await harnessClient.setTabProject(target.id, next, { carry: false }).catch(() => undefined);

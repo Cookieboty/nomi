@@ -11,7 +11,7 @@ import {
   IconSquare as Square,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { currentVision, visionOf } from '../../services/modelCapability';
@@ -94,26 +94,16 @@ function useDockDraftLock(
   draftKey: string,
   dock: SideChatDockState | undefined,
 ): ComposerDraftLock | undefined {
-  const [lock, setLockState] = useState<ComposerDraftLock | null>(null);
-  // 换锁 / 解锁都只 setState 一次（句柄本身别变，变了输入栏会按它重新读一遍草稿）
-  const setLock = (next: ComposerDraftLock | null) =>
-    setLockState((cur) => (cur === next ? cur : next));
-  const [abort, setAbort] = useState(0);
+  // 同步派生 lock：解锁 / 中止时立即退出已释放的死锁句柄，避免微任务窗口期丢字
+  const activeLock = dock?.status === 'pending' ? dock.lock : undefined;
+  const abortedAttempt = dock?.status === 'aborted' ? dock.attempt : 0;
   useEffect(() => {
-    if (dock?.status === 'aborted') {
-      queueMicrotask(() => setAbort(dock.attempt));
-      return;
-    }
-    queueMicrotask(() => setLock(dock?.status === 'pending' ? dock.lock : null));
-  }, [draftKey, dock]);
-  // 被主窗口重新打开了（放回实际没有成功，或这边迟到了）：草稿换成最新的那份
-  useEffect(() => {
-    if (!abort) return;
-    queueMicrotask(() => setLock(null));
+    if (!abortedAttempt) return;
+    // 被主窗口重新打开了（放回实际没有成功，或这边迟到了）：草稿换成最新的那份
     const latest = sideChatDrafts.read(draftKey);
     sideChatDrafts.write(draftKey, latest);
-  }, [abort, draftKey]);
-  return lock ?? undefined;
+  }, [abortedAttempt, draftKey]);
+  return activeLock;
 }
 
 export const SideChatPane: React.FC<{

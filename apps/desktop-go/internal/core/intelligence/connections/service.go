@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/extjournal"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/security"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
@@ -60,11 +61,7 @@ type stored struct {
 }
 
 // Grant：授权里引用连接的方式（同任务授权的 ConnectionGrant）
-type Grant struct {
-	ConnectionID string   `json:"connectionId"`
-	Capabilities []string `json:"capabilities"`
-	Resources    []string `json:"resources"`
-}
+type Grant = extjournal.Grant
 
 // Error：code = not_found | not_allowed | needs_login | bad_params | unavailable | failed | duplicate
 // （duplicate：同一个账号已经连过；令牌方式可选替换或保留两个，gh 方式每个主机一条）

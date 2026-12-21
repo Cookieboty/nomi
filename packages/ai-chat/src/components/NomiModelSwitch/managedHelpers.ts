@@ -7,19 +7,17 @@ import {
   EFFORT_ORDER,
   OWN_TAB,
   catalogEfforts,
-  catalogSourceArg,
   cliFallbackBrand,
-  fetchCliModelCatalogCached,
 } from '../../services/agentModelSelector';
 import { isCliKind } from '../../services/cliSource';
 import type { GatewayState } from '../../services/gatewayClient';
-import type { BackendModelCatalog, ReasoningEffort } from '../../services/harnessClient';
+import type { ReasoningEffort } from '../../services/harnessClient';
 import { pickerProviders, splitRef } from '../../services/nomiModel';
 import { clampThinkingLevel, thinkingProfileOf } from '../../services/thinkingDepth';
 import { thirdPartyOnly } from '../../utils/cliCaps';
 import type { EndpointKey } from '../../utils/endpointBadge';
 import { backendName } from '../ManagedRuntimeDock/panel';
-import type { ManagedRuntimeSource, RuntimeChoiceView } from '../ManagedRuntimeDock/types';
+import type { RuntimeChoiceView } from '../ManagedRuntimeDock/types';
 
 export { CUSTOM, EFFORT_ORDER, OWN_TAB, catalogEfforts, cliFallbackBrand };
 export const EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
@@ -118,20 +116,6 @@ export function sortRuntimeChoices(choices: readonly RuntimeChoiceView[]): Runti
   const rank = (c: RuntimeChoiceView) => (c.available ? 0 : c.status === 'no-project' ? 1 : 2);
   clis.sort((a, b) => rank(a) - rank(b));
   return [...api, ...clis];
-}
-
-export function managedCatalogSource(
-  source: ManagedRuntimeSource,
-): 'local' | 'thirdParty' | undefined {
-  return catalogSourceArg(source);
-}
-
-export function fetchManagedCatalog(
-  backend: string,
-  refresh: boolean,
-  source: ManagedRuntimeSource,
-): Promise<BackendModelCatalog | null> {
-  return fetchCliModelCatalogCached(backend, refresh, source);
 }
 
 export function formatApiRuntimeLabel(id: string): string {

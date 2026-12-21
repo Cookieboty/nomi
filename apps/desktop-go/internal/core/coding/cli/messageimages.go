@@ -18,7 +18,7 @@ import (
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/clisdk"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/chatassets"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/imgassets"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -67,13 +67,13 @@ func (s MessageImageStore) importImage(src, origin string) (string, int, int, er
 		if !filepath.IsAbs(src) && !strings.HasPrefix(src, "~/") && !strings.HasPrefix(src, "file://") && s.Cwd != "" {
 			src = filepath.Join(s.Cwd, src)
 		}
-		local, err := chatassets.LocalImage(src, s.DirOK)
+		local, err := imgassets.LocalImage(src, s.DirOK)
 		if err != nil {
 			return "", 0, 0, err
 		}
 		return s.importImage(local, origin)
 	}
-	if len(data) == 0 || len(data) > chatassets.ImportMaxBytes {
+	if len(data) == 0 || len(data) > imgassets.ImportMaxBytes {
 		return "", 0, 0, errors.New("image too large")
 	}
 	mime := http.DetectContentType(data)
@@ -88,7 +88,7 @@ func (s MessageImageStore) importImage(src, origin string) (string, int, int, er
 	prefix := "user"
 	if origin != "user" {
 		prefix = origin
-		if chatassets.SourceOf(prefix+"-test.png") == "" {
+		if imgassets.SourceOf(prefix+"-test.png") == "" {
 			prefix = "gen"
 		}
 	}

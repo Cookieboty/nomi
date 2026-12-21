@@ -6,6 +6,7 @@ package builtin
 
 import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/catalog"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -56,6 +57,7 @@ var Ordered = catalog.Order
 
 type dynPlugin struct {
 	manifest *util.Obj
+	specFP   string
 	entry    Entry
 	impl     *clisdk.CliMainImpl
 	plugin   clisdk.CliPlugin
@@ -97,8 +99,10 @@ func SyncDynamicPlugins(specs []declarative.Spec) []error {
 			errs = append(errs, err)
 			continue
 		}
+		specBytes, _ := json.Marshal(spec)
 		dp := dynPlugin{
 			manifest: manifest,
+			specFP:   string(specBytes),
 			entry:    Entry{CreateMain: createMain},
 		}
 		dp.plugin = clisdk.CliPlugin{
@@ -483,8 +487,30 @@ func InstallScript(id string) string { return installField(id, "script") }
 // WindowsInstallScript：Windows PowerShell 官方安装脚本（清单 binary.install.windowsScript）
 func WindowsInstallScript(id string) string { return installField(id, "windowsScript") }
 
-// BinEnv：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）
-func BinEnv(id string) string { return "NOMI_" + strings.ToUpper(id) + "_BIN" }
+// SpecFingerprint returns the serialized declarative spec fingerprint for a dynamic plugin.
+func SpecFingerprint(id string) string {
+	dynMu.RLock()
+	dp, ok := dynEntries[id]
+	dynMu.RUnlock()
+	if !ok {
+		return ""
+	}
+	return dp.specFP
+}
+
+// BinEnv：指定可执行文件路径的环境变量（NOMI_<ID>_BIN；非字母数字替换为 _）
+func BinEnv(id string) string {
+	var b strings.Builder
+	b.Grow(len(id))
+	for _, r := range strings.ToUpper(id) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	return "NOMI_" + b.String() + "_BIN"
+}
 
 // Where：满足条件的内置及已激活动态 id（按 AllOrdered）
 func Where(pred func(id string) bool) []string {
