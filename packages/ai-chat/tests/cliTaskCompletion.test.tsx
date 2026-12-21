@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MessageInput } from '../src/components/MessageInput';
 import type { Task } from '../src/services/tasksClient';
+import type { ConvMessage } from '../src/types/conversation';
 import {
   buildCliTaskSuggestions,
   resolveCliGhostCompletion,
@@ -22,6 +23,16 @@ vi.mock('../src/contexts/AiChatContext', () => ({
 afterEach(cleanup);
 
 const T0 = 1_800_000_000_000;
+const reply = (text: string): ConvMessage => ({ id: 'm', role: 'assistant', text, at: T0 });
+const suggestions = (text: string) =>
+  buildCliTaskSuggestions({ tasks: [], messages: [reply(text)] });
+const review = [
+  '**结论：架构重构方向合理，但目前不建议直接合并发布。** 发现了并发竞态、数据一致性问题、资源释放缺陷。',
+  '完整审查报告和复现材料已保存在仓库外的临时目录。',
+  '[完整审查报告](/tmp/report.md) · [复现测试日志](/tmp/test.log)',
+  '**本次仅做审查，没有修改仓库代码。**',
+].join('\n\n');
+
 const makeTask = (overrides: Partial<Task> & { id: string; title: string; cwd?: string }): Task => {
   const { id, title, cwd = 'D:\\repo\\nomi-ai', ...rest } = overrides;
   return {
@@ -183,7 +194,71 @@ describe('cliTaskCompletion 工具函数', () => {
     });
     expect(got).toHaveLength(1);
     expect(got[0]?.id).toBe('turn:next');
-    expect(got[0]?.prompt).toContain('补充边界单元测试并验证构建');
+    expect(got[0]?.prompt).toBe('补充边界单元测试并验证构建');
+  });
+
+  it.each([
+    ['**下一步：** 先修复 `foo_bar` 的竞态。这样能避免重复写入。', '先修复 foo_bar 的竞态'],
+    ['## 下一步建议\n1. **补充**[登录模块](/src/login.ts)的回归测试', '补充登录模块的回归测试'],
+    ['没做完的：\n- [x] 更新文档\n- [ ] 验证构建', '验证构建'],
+    ['**Next steps:**\n- Run `pnpm test`. Then check the output.', 'Run pnpm test'],
+    ['我建议先补一组并发测试。', '先补一组并发测试'],
+    ['- **下一步：** 核对配置并运行测试', '核对配置并运行测试'],
+    ['建议先跑一遍单测。', '先跑一遍单测'],
+    ['建议：更新文档\n\n下一步：修复死锁', '修复死锁'],
+    [review + '\n\n下一步：补充并发回归测试', '补充并发回归测试'],
+    ['建议：暂无。\n\n## 日志\n- 见附件\n\n下一步：修复死锁', '修复死锁'],
+  ])('从明确的下一步生成可直接发送的短句 %s', (text, expected) => {
+    expect(suggestions(text).map((s) => s.prompt)).toEqual([expected]);
+  });
+
+  it.each([
+    '结论：**不建议发布。** 存在风险。',
+    '这个建议涉及三个模块：登录、支付和搜索。',
+    '未完成的任务数：0',
+    '下一步：不建议直接合并',
+    '下一步：目前不建议直接合并发布。',
+    '下一步：先不要改代码。',
+    '建议：这次重构存在并发风险。',
+    '我建议的修复方案是分阶段上线。',
+    '下一步：补充用例...',
+    '下一步：\n- [x] 更新文档\n- ~~重新部署~~',
+    '`下一步：更新配置`',
+    '下一步：无。\n- [测试日志](/tmp/test.log)',
+    '需要你决定的：是否立即发布？',
+    'Next steps: None.\n\n## Results\n- All tests passed',
+    '> 下一步：重装系统\n\n```md\nTODO: rebuild everything\n```',
+    '下一步：/clear',
+    '下一步：修复' + '很长的任务描述'.repeat(20),
+  ])('没有明确行动时不把结论、示例或截断的句子塞进输入框 %s', (text) => {
+    expect(suggestions(text)).toEqual([]);
+  });
+
+  it('不会从较早的回复、已执行的进度播报或未成功结束的轮次找建议', () => {
+    const old = reply('下一步：修复死锁');
+    const progress = old.text + '\n\n';
+    const tails: ConvMessage[] = [
+      { ...old, role: 'user' },
+      { ...old, error: 'failed' },
+      { ...old, stopped: true },
+      { ...old, interrupted: true },
+      { ...old, origin: 'compaction' },
+      { ...old, origin: 'background' },
+      { ...reply(progress + '死锁已修复。'), textBreaks: [progress.length] },
+    ];
+    for (const tail of tails) {
+      expect(buildCliTaskSuggestions({ tasks: [], messages: [old, tail] })).toEqual([]);
+    }
+  });
+
+  it('跳过尚未开始和标题过长的任务，给出与状态相符的短句', () => {
+    const tasks = [
+      makeTask({ id: 'idle', title: '下周任务', status: 'idle' }),
+      makeTask({ id: 'long', title: '长标题'.repeat(40) }),
+      makeTask({ id: 'done', title: '登录重构' }),
+    ];
+    const got = buildCliTaskSuggestions({ tasks, messages: [], cwd: 'D:/repo/nomi-ai' });
+    expect(got.map((s) => s.prompt)).toEqual(['验证「登录重构」的结果']);
   });
 
   it('resolveCliGhostCompletion 支持空输入、前缀匹配，并忽略斜杠与 @ 输入', () => {
@@ -193,6 +268,9 @@ describe('cliTaskCompletion 工具函数', () => {
     expect(resolveCliGhostCompletion('完全不同', list)).toBeNull();
     expect(resolveCliGhostCompletion('/help', list)).toBeNull();
     expect(resolveCliGhostCompletion('@src/', list)).toBeNull();
+    expect(resolveCliGhostCompletion('run', [{ ...list[0]!, prompt: 'Run tests' }])?.fullText).toBe(
+      'run tests',
+    );
   });
 });
 
@@ -205,6 +283,46 @@ describe('MessageInput 浅色文案 + Tab 补全交互', () => {
     },
     { id: 'task:t2', prompt: '接着之前中断的任务「单测修复」，排查原因并继续完成', tone: 'failed' },
   ];
+
+  it('审查阻止合并时提示先要修复方案，Tab 填入的就是预览内容', () => {
+    const onSend = vi.fn();
+    render(<MessageInput onSend={onSend} taskCompletions={suggestions(review)} />);
+    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
+    const prompt = '按优先级列出合并前的修复方案和验证步骤';
+    expect(screen.getByTestId('cli-ghost-completion').textContent).toBe(prompt + 'Tab');
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input.value).toBe(prompt);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('空草稿按 Esc 只收起当前会话的这条提示', () => {
+    const { rerender } = render(<MessageInput draftKey="a" taskCompletions={items} />);
+    const input = screen.getByTestId('chat-input');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByTestId('cli-ghost-completion')).toBeNull();
+    rerender(<MessageInput draftKey="b" taskCompletions={items} />);
+    expect(screen.getByTestId('cli-ghost-completion').textContent).toContain(items[0]!.prompt);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    rerender(<MessageInput draftKey="b" taskCompletions={items.slice(1)} />);
+    expect(screen.getByTestId('cli-ghost-completion').textContent).toContain(items[1]!.prompt);
+  });
+
+  it('输入法组字、选中文本或光标移到中间时，Tab 不覆盖正在编辑的内容', () => {
+    render(<MessageInput taskCompletions={items} />);
+    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input.value).toBe('');
+    input.value = '基于';
+    fireEvent.compositionEnd(input);
+    expect(screen.getByTestId('cli-ghost-completion')).toBeTruthy();
+    input.setSelectionRange(0, 2);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input.value).toBe('基于');
+    input.setSelectionRange(1, 1);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(input.value).toBe('基于');
+  });
 
   it('CLI 模式空输入时仅渲染浅色灰字与 Tab 键帽（不渲染顶部胶囊），Tab 填入且不自动发送', () => {
     const onSend = vi.fn();

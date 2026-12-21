@@ -1,12 +1,15 @@
-import { t } from '@nomi-ai/ui';
+import { getLocale, tIn, type Locale } from '@nomi-ai/ui';
 
 import type { Task } from '../services/tasksClient';
 import type { ConvMessage } from '../types/conversation';
 
+import { turnCompletion } from './turnCompletion';
 import { workspaceKey } from './workspacePath';
 
 export interface CliTaskSuggestion {
   id: string;
+  /** Esc 关闭只对来源轮次生效。 */
+  turnId?: string;
   /** Short display label (optional; ghost-text mode uses prompt directly) */
   label?: string;
   /** Full completion prompt inserted into composer */
@@ -40,46 +43,6 @@ const statusPriority = (status: Task['status']): number => {
   return 1;
 };
 
-const NEXT_STEP_HEADING_RE =
-  /(下一步|建议|没做完|未完成|需要你决定|next steps?|todo|follow[- ]?up)/i;
-const EMPTY_STEP_RE = /^(?:无|none\.?)$/i;
-const BULLET_LINE_RE = /^\s*(?:[-*•]|\d+[.)])\s+(.+)$/;
-
-function extractLastTurnNextStep(messages: readonly ConvMessage[]): string | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (!m || m.role !== 'assistant' || m.error || !m.text?.trim()) continue;
-    const lines = m.text.split(/\r?\n/);
-    let inSection = false;
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line) continue;
-      if (NEXT_STEP_HEADING_RE.test(line)) {
-        inSection = true;
-        const afterColon = line.split(/[：:]/).slice(1).join(':').trim();
-        if (afterColon && !EMPTY_STEP_RE.test(afterColon)) {
-          return clipText(afterColon.replace(/^[*_`]+|[*_`]+$/g, ''), 48);
-        }
-        continue;
-      }
-      if (inSection) {
-        const bullet = BULLET_LINE_RE.exec(raw);
-        if (bullet?.[1]) {
-          const item = bullet[1].replace(/\*\*/g, '').replace(/`/g, '').trim();
-          if (item && !EMPTY_STEP_RE.test(item)) {
-            return clipText(item, 48);
-          }
-        }
-        if (/^#{1,6}\s/.test(line)) {
-          inSection = false;
-        }
-      }
-    }
-    return null;
-  }
-  return null;
-}
-
 function taskMatchesWorkspace(task: Task, roots: readonly string[]): boolean {
   const candidates: string[] = [];
   if (task.executor.kind === 'cli' && task.executor.cwd) candidates.push(task.executor.cwd);
@@ -99,30 +62,32 @@ export function buildCliTaskSuggestions(input: {
   roots?: readonly string[] | null;
   mode?: 'cli' | 'nomi';
   conversationId?: string | null;
+  locale?: Locale;
   limit?: number;
 }): CliTaskSuggestion[] {
   const limit = input.limit ?? 3;
+  const locale = input.locale ?? getLocale();
   const mode = input.mode ?? 'cli';
   const conversationId = input.conversationId ?? null;
   const workspaceRoots = [
     ...(input.cwd ? [input.cwd] : []),
     ...(input.roots ?? []).filter(Boolean),
   ];
+  const last = input.messages[input.messages.length - 1];
   const out: CliTaskSuggestion[] = [];
   const seenPrompts = new Set<string>();
   const push = (s: CliTaskSuggestion) => {
     const key = s.prompt.trim().toLowerCase();
     if (!key || seenPrompts.has(key)) return;
     seenPrompts.add(key);
-    out.push(s);
+    out.push({ ...s, turnId: last?.id });
   };
 
-  // Optional suggestion derived from last assistant message's next-step item.
-  const turnStep = extractLastTurnNextStep(input.messages);
+  const turnStep = turnCompletion(last, locale);
   if (turnStep) {
     push({
       id: 'turn:next',
-      prompt: t('ui.session-workspace.cli-task-completion-prompt-turn', turnStep),
+      prompt: turnStep,
       tone: 'turn',
       keywords: turnStep,
     });
@@ -134,7 +99,8 @@ export function buildCliTaskSuggestions(input: {
   const eligible = input.tasks
     .filter((task) => {
       if (task.archivedAt != null) return false;
-      if (task.status === 'running' || task.status === 'queued') return false;
+      if (task.status === 'idle' || task.status === 'running' || task.status === 'queued')
+        return false;
       if (mode === 'cli') {
         if (task.executor.kind !== 'cli') return false;
         return taskMatchesWorkspace(task, workspaceRoots);
@@ -155,20 +121,23 @@ export function buildCliTaskSuggestions(input: {
   for (const task of eligible) {
     if (out.length >= limit) break;
     const rawTitle = task.title?.trim() || task.goal?.trim() || '';
-    if (!rawTitle) continue;
-    const title = clipText(rawTitle, 48);
+    const title = rawTitle.replace(/\s+/g, ' ');
+    if (!title || title.length > 48 || /(?:…|\.\.\.)$/.test(title)) continue;
     const label = clipText(rawTitle, 24);
     const prio = statusPriority(task.status);
     let prompt: string;
     let tone: CliTaskSuggestion['tone'];
     if (prio === 3) {
-      prompt = t('ui.session-workspace.cli-task-completion-prompt-accept', title);
+      prompt =
+        task.status === 'awaiting_accept'
+          ? tIn(locale, 'ui.session-workspace.cli-task-completion-prompt-accept', title)
+          : tIn(locale, 'ui.session-workspace.cli-task-completion-prompt-wait', title);
       tone = 'attention';
     } else if (prio === 2) {
-      prompt = t('ui.session-workspace.cli-task-completion-prompt-resume', title);
+      prompt = tIn(locale, 'ui.session-workspace.cli-task-completion-prompt-resume', title);
       tone = 'failed';
     } else {
-      prompt = t('ui.session-workspace.cli-task-completion-prompt-followup', title);
+      prompt = tIn(locale, 'ui.session-workspace.cli-task-completion-prompt-followup', title);
       tone = 'done';
     }
     push({
@@ -200,9 +169,10 @@ export function resolveCliGhostCompletion(
     (s) => s.prompt.length > draft.length && s.prompt.toLowerCase().startsWith(lower),
   );
   if (!match) return null;
+  const suffix = match.prompt.slice(draft.length);
   return {
-    fullText: match.prompt,
-    suffix: match.prompt.slice(draft.length),
+    fullText: draft + suffix,
+    suffix,
     suggestion: match,
   };
 }

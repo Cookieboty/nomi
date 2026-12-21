@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MessageInput } from '../src/components/MessageInput';
+import type * as HarnessClientModule from '../src/services/harnessClient';
+
 import { installFakeApi, resetFakeApi } from './helpers/fakeApi';
 
 const workspaceList = vi.fn(async () => ({
@@ -20,7 +23,7 @@ const workspaceList = vi.fn(async () => ({
 vi.mock('../src/services/api', async () => (await import('./helpers/fakeApi')).fakeApiModule());
 
 vi.mock('../src/services/harnessClient', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/services/harnessClient')>();
+  const actual = await importOriginal<typeof HarnessClientModule>();
   return {
     ...actual,
     harnessClient: {
@@ -37,8 +40,6 @@ vi.mock('../src/contexts/AiChatContext', () => ({
     actions: { stopGeneration: vi.fn(), sendStreamMessage: vi.fn(), askKnowledge: vi.fn() },
   }),
 }));
-
-import { MessageInput } from '../src/components/MessageInput';
 
 beforeEach(() => {
   installFakeApi();

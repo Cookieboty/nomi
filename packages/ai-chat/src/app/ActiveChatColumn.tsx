@@ -160,13 +160,15 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
   useEffect(() => {
     const store = ipc?.conversationStore?.();
     if (!store) {
-      setPeerMetas([]);
+      queueMicrotask(() => setPeerMetas([]));
       return;
     }
     const load = () => {
       const list = (store as { list?: () => ConversationMeta[] }).list?.() ?? [];
-      setPeerMetas(
-        list.filter((c) => c.backend === 'nomi' && !c.archivedAt && c.id !== nomiSessionId),
+      queueMicrotask(() =>
+        setPeerMetas(
+          list.filter((c) => c.backend === 'nomi' && !c.archivedAt && c.id !== nomiSessionId),
+        ),
       );
     };
     load();
@@ -336,6 +338,9 @@ export const ActiveChatColumn: React.FC<ActiveChatColumnProps> = ({
             cwd={rail.cwd ?? undefined}
             roots={rail.roots}
             taskCompletions={sessionTaskCompletions}
+            suggestionTab={
+              hidden || mainHidden ? undefined : tabs.isCliTab ? (activeCliTab ?? undefined) : null
+            }
             endpointTab={splitPanes ? activeCliTab : undefined}
             delegate={slashBackend === 'nomi'}
             contextMessages={tabs.isCliTab ? cliContextMessages : nomiMessages}

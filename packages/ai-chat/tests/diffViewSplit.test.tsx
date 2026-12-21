@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** 中栏 Diff 够宽时左右并排；Markdown 文件预览有编辑 / 预览两种模式 */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

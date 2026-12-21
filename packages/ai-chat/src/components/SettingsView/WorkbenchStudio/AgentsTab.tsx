@@ -146,7 +146,7 @@ const AgentsTabInner: React.FC<{ drafts: StudioDraftsController }> = ({ drafts }
       enabled: true,
       protocol: 'exec',
       command: 'echo',
-      args: ['{{prompt}}'],
+      args: ['--', '{{prompt}}'],
       allowLoopback: false,
       timeoutMs: 30000,
       updatedAt: 0,

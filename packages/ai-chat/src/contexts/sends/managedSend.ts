@@ -327,7 +327,7 @@ export function attachManagedSteer({
   client,
   convoId,
   reqId,
-  controller,
+  controller: _controller,
   activeStream,
   steerManaged,
   trace: hostTrace,

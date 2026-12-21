@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import { useHarnessTabsCore } from '../contexts/HarnessTabsContext';
 import { desktopClient } from '../services/desktopClient';
-import { MAIN_TAB_ID, harnessClient } from '../services/harnessClient';
+import { MAIN_TAB_ID } from '../services/harnessClient';
 
 /**
  * 灵动岛上点「打开」/ 点某一条（`nav.openItemRequested`）：任务 → 任务详情；agent 的请求 → 切到工坊里那个标签；

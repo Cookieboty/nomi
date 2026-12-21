@@ -25,6 +25,8 @@ export const WebhookListenerCard: React.FC<WebhookListenerCardProps> = ({
   const [tunnelUrl, setTunnelUrl] = useState(webhookStatus?.tunnelBaseUrl ?? '');
 
   useEffect(() => {
+    // The card mirrors the latest server status in its editable field immediately.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTunnelUrl(webhookStatus?.tunnelBaseUrl ?? '');
   }, [webhookStatus?.tunnelBaseUrl]);
 

@@ -231,7 +231,7 @@ export const UserQuestionDock: React.FC<{
   useEffect(() => {
     if (!items.length) return;
     // 先对齐一次：卡片刚进来时不能拿挂载时的旧时间算剩余
-    setNow(Date.now());
+    queueMicrotask(() => setNow(Date.now()));
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [items.length]);

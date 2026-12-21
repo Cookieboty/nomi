@@ -227,7 +227,7 @@ export function useSessionArtifacts(opts: {
   }, [active, scopeMode, normSession, projectId, opts.sessionId]);
 
   useEffect(() => {
-    void loadDocs();
+    queueMicrotask(() => void loadDocs());
   }, [loadDocs]);
 
   useEffect(() => {

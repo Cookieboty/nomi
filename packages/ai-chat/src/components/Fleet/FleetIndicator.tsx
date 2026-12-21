@@ -82,11 +82,6 @@ export const FleetIndicator: React.FC<{
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('mousedown', onDown);
-    const showTasksNav = Boolean(onOpenTasks && !tasksOpen);
-    const showBoardNav = !boardOpen;
-    const showSwarmsNav = Boolean((swarmClusterCount > 0 || !boardOpen) && onOpenSwarms);
-    const hasNav = showTasksNav || showBoardNav || showSwarmsNav;
-
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onDown);

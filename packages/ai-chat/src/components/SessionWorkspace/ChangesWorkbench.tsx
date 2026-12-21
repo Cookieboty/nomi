@@ -63,10 +63,12 @@ export const ChangesWorkbenchHost: React.FC<{
 
   useEffect(() => {
     if (!workbench) return;
-    setScopeAll(!workbench.messageId);
-    setActiveFile(workbench.file ?? entries[0]?.file ?? null);
-    setFilter('');
-    closeRef.current?.focus({ preventScroll: true });
+    queueMicrotask(() => {
+      setScopeAll(!workbench.messageId);
+      setActiveFile(workbench.file ?? entries[0]?.file ?? null);
+      setFilter('');
+      closeRef.current?.focus({ preventScroll: true });
+    });
   }, [workbench]); // eslint-disable-line react-hooks/exhaustive-deps -- reset on open only
 
   useEffect(() => {

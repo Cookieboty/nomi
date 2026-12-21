@@ -128,20 +128,22 @@ export const ArtifactsTab: React.FC<{
     prevSessionRef.current = sessionId;
     if (!initialDocId) {
       docSeqRef.current += 1;
-      setSelectedDocId(null);
-      setDocView(null);
-      setRevisions([]);
-      setShowRevisions(false);
+      queueMicrotask(() => {
+        setSelectedDocId(null);
+        setDocView(null);
+        setRevisions([]);
+        setShowRevisions(false);
+      });
     }
   }, [sessionId, initialDocId]);
 
   useEffect(() => {
-    if (initialDocId) setSelectedDocId(initialDocId);
+    if (initialDocId) queueMicrotask(() => setSelectedDocId(initialDocId));
   }, [initialDocId]);
 
   useEffect(() => {
     if (initialKindFilter && ARTIFACT_KINDS.includes(initialKindFilter as ArtifactKind)) {
-      setKindFilter(initialKindFilter as ArtifactKind);
+      queueMicrotask(() => setKindFilter(initialKindFilter as ArtifactKind));
     }
   }, [initialKindFilter]);
 
@@ -176,7 +178,7 @@ export const ArtifactsTab: React.FC<{
 
   useEffect(() => {
     if (!selectedDocId || hidden) return;
-    void loadSelectedDoc(selectedDocId);
+    queueMicrotask(() => void loadSelectedDoc(selectedDocId));
     return subscribeStudioDocChanged((ev) => {
       if (ev.docId === selectedDocId) {
         void loadSelectedDoc(selectedDocId);

@@ -73,7 +73,7 @@ export const ProjectRulesTab: React.FC<ProjectRulesTabProps> = ({ projectId, onD
   );
 
   useEffect(() => {
-    void loadList();
+    queueMicrotask(() => void loadList());
   }, [loadList]);
 
   const selectFile = async (relPath: string) => {

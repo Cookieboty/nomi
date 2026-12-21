@@ -11,7 +11,7 @@ import {
   IconSquare as Square,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSubagentPane } from '../../contexts/SubagentPaneContext';
 import { currentVision, visionOf } from '../../services/modelCapability';
@@ -34,12 +34,12 @@ import {
   stopSideChat,
   useSideChat,
 } from '../../services/sideChat';
-import type { ComposerDraftLock } from '../MessageInput/types';
 import type { ConvMessage } from '../../types/conversation';
 import { ConversationView } from '../Conversation/index';
 import type { ConvSlots } from '../Conversation/Messages';
 import { UserImages } from '../Conversation/UserImages';
 import { MessageInput } from '../MessageInput';
+import type { ComposerDraftLock } from '../MessageInput/types';
 import { NomiModelSwitch } from '../NomiModelSwitch';
 import { PaneBrief, type PaneNotes, useInTabStrip } from '../SubagentPane/chrome';
 import paneStyles from '../SubagentPane/SubagentPane.module.css';
@@ -101,16 +101,15 @@ function useDockDraftLock(
   const [abort, setAbort] = useState(0);
   useEffect(() => {
     if (dock?.status === 'aborted') {
-      setAbort(dock.attempt);
+      queueMicrotask(() => setAbort(dock.attempt));
       return;
     }
-    setLock(dock?.status === 'pending' ? dock.lock : null);
-    return () => setLockState(null);
+    queueMicrotask(() => setLock(dock?.status === 'pending' ? dock.lock : null));
   }, [draftKey, dock]);
   // 被主窗口重新打开了（放回实际没有成功，或这边迟到了）：草稿换成最新的那份
   useEffect(() => {
     if (!abort) return;
-    setLock(null);
+    queueMicrotask(() => setLock(null));
     const latest = sideChatDrafts.read(draftKey);
     sideChatDrafts.write(draftKey, latest);
   }, [abort, draftKey]);
@@ -141,13 +140,17 @@ export const SideChatPane: React.FC<{
   const dockFailed = dockState?.status === 'failed';
   const vision = useVision(chat?.model ?? null);
   const paneRef = useRef<HTMLElement>(null);
+  const hasChat = Boolean(chat);
+  const chatModel = chat?.model;
+  const chatEffort = chat?.effort;
+  const chatLongContext = chat?.longContext;
   const binding = useMemo(
     () =>
-      chat
+      hasChat
         ? {
-            model: chat.model,
-            effort: chat.effort,
-            longContext: chat.longContext,
+            model: chatModel ?? null,
+            effort: chatEffort,
+            longContext: chatLongContext,
             onModel: (ref: string) => setSideChatModel(chatId, ref),
             onEffort: (level: string | undefined) => setSideChatEffort(chatId, level),
             onLongContext: (next: { model: string; on: boolean } | undefined) =>
@@ -156,7 +159,13 @@ export const SideChatPane: React.FC<{
             testPrefix: 'side-chat',
           }
         : null,
-    [chat, chatId],
+    [hasChat, chatId, chatModel, chatEffort, chatLongContext],
+  );
+  const handleRemoveQueued = useCallback((i: number) => removeSideChatQueued(chatId, i), [chatId]);
+  const handleRetry = useCallback((id: string) => void regenerateSideChat(chatId, id), [chatId]);
+  const handleEdit = useCallback(
+    (id: string, text: string) => void editSideChat(chatId, id, text),
+    [chatId],
   );
   if (!chat || !binding) return null;
   const empty = !chat.messages.length && !chat.running;
@@ -221,9 +230,9 @@ export const SideChatPane: React.FC<{
             live={chat.running?.live ?? null}
             phase={running ? 'running' : 'idle'}
             queued={chat.queued}
-            onRemoveQueued={(i) => removeSideChatQueued(chatId, i)}
-            onRetry={(id) => void regenerateSideChat(chatId, id)}
-            onEdit={(id, text) => void editSideChat(chatId, id, text)}
+            onRemoveQueued={handleRemoveQueued}
+            onRetry={handleRetry}
+            onEdit={handleEdit}
             slots={slots}
           />
         )}

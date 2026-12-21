@@ -4,7 +4,7 @@
  * 回调都保持引用稳定：侧栏、输入框是 memo 组件，换引用会连带整列重渲染。
  */
 import type { ModalHost } from '@nomi-ai/ui';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { OPEN_MODELS_EVENT } from '../components/Onboarding/client';
 import {
@@ -84,7 +84,6 @@ export function useAppPanels() {
   }, []);
   const openProviders = useCallback(() => openSettings('ai', 'providers'), [openSettings]);
   const openLocal = useCallback(() => openSettings('ai', 'local'), [openSettings]);
-  const openGeneralSettings = useCallback(() => openSettings(), [openSettings]);
   const onInputSettings = useCallback(
     (sec?: SettingsSectionInput, endpoint?: unknown, tab?: SettingsTab) => {
       if (isConversationBackend(endpoint)) setProviderEndpoint(endpoint);

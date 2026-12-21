@@ -29,9 +29,10 @@ export const PlusMenu: React.FC<{
   items: readonly PlusMenuItem[];
   /** 「添加图片或文件」用的隐藏 file input（由输入框持有，`/attach` 也会点它） */
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  fileInputId: string;
   onFiles: (files: File[]) => void;
   onDelegate: (target: NextDelegatePin, meta?: NextDelegateMeta) => void;
-}> = ({ open, onOpenChange, items, fileInputRef, onFiles, onDelegate }) => {
+}> = ({ open, onOpenChange, items, fileInputRef, fileInputId, onFiles, onDelegate }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<'root' | 'delegate'>('root');
 
@@ -107,6 +108,7 @@ export const PlusMenu: React.FC<{
       )}
       <input
         ref={fileInputRef}
+        id={fileInputId}
         type="file"
         multiple
         hidden

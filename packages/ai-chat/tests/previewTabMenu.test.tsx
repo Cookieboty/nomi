@@ -12,10 +12,6 @@ import {
   previewTabCloseKeys,
   removePreviewTabs,
 } from '../src/components/ResourcePreview/previewTabs';
-import {
-  ResourcePreview,
-  type PreviewEntry,
-} from '../src/components/ResourcePreview/ResourcePreview';
 import { useResourcePreview } from '../src/hooks/useResourcePreview';
 import { resourcePreviewClient } from '../src/services/resourcePreviewClient';
 

@@ -15,7 +15,6 @@ import {
   CHAT_COL_W_LEGACY_DEFAULT,
   CHAT_COL_W_USER_KEY,
   clampChatColumnRatio,
-  clampChatColumnWidth,
   persistChatColumnRatio,
   persistChatColumnWidth,
   readChatColumnRatio,

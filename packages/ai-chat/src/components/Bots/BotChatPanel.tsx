@@ -238,7 +238,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
     return optimistic.filter((o) => !o.runId || !knownRunIds.has(o.runId));
   }, [optimistic, orderedRuns]);
 
-  // 自动拉取每个运行的检查点详情，运行中每 1.5s 轮询更新（后台暂停 + 防并发重入）
+  // 自动拉取每个运行的检查点详情，运行中每 4s 兜底轮询更新（实时流已走 WS bot.runStream，后台暂停 + 防并发重入）
   useEffect(() => {
     let alive = true;
     let inflight = false;
@@ -340,7 +340,7 @@ const BotChatPanelInner: React.FC<BotChatPanelProps> = ({
     }
     const timer = setInterval(() => {
       void fetchMissingOrActive();
-    }, 1500);
+    }, 4000);
     return () => {
       alive = false;
       if (typeof document !== 'undefined') {

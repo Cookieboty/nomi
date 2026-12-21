@@ -73,8 +73,6 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   const [showIssues, setShowIssues] = useState(false);
   const [nlPrompt, setNlPrompt] = useState('');
 
-  const dagRef = useRef(dag);
-  dagRef.current = dag;
   const dagSig = useMemo(() => JSON.stringify(dag), [dag]);
 
   const {
@@ -103,20 +101,19 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
   }, [isInteractiveXRay]);
 
   const runId = runDetail?.run.id ?? null;
-  const runDetailRef = useRef(runDetail);
-  runDetailRef.current = runDetail;
-
   useEffect(() => {
+    // Reset local inspector state in the same commit as the selected bot change.
     setSelectedNodeId(null);
     setDragPos({});
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setShowIssues(false);
   }, [botId, setSelectedNodeId, setDragPos]);
 
   useEffect(() => {
     if (!runId) return;
-    const detail = runDetailRef.current;
+    const detail = runDetail;
     if (!detail || detail.checkpoints.length === 0) return;
-    const validIds = new Set(dagRef.current.nodes.map((n) => n.id));
+    const validIds = new Set(dag.nodes.map((n) => n.id));
     const ordered = [...detail.checkpoints]
       .filter((c) => validIds.has(c.nodeId))
       .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
@@ -125,13 +122,16 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
       ordered.find((c) => c.status === 'failed') ??
       ordered.find((c) => c.status === 'waiting_approval' || c.status === 'running') ??
       ordered[ordered.length - 1];
+    // X-Ray selection is derived from the current checkpoint and must be available immediately.
     setSelectedNodeId(preferred.nodeId);
-  }, [runId, setSelectedNodeId]);
+  }, [runId, runDetail, dag.nodes, setSelectedNodeId]);
 
   useEffect(() => {
-    setYamlDraft(playbookToYaml(dagRef.current));
+    // Keep the YAML editor synchronized before the next assertion/paint after a bot switch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setYamlDraft(playbookToYaml(dag));
     setYamlError('');
-  }, [botId, dagSig]);
+  }, [botId, dag, dagSig]);
 
   useEffect(() => {
     if (!selectedNodeId) return;
@@ -284,6 +284,7 @@ const DagCanvasInner: React.FC<DagEditorProps> = ({
 
           {selectedNode && (
             <NodeInspector
+              key={`${selectedNode.id}:${isInteractiveXRay ? 'xray' : 'config'}:${Boolean(selectedCheckpoint)}`}
               node={selectedNode}
               allNodes={dag.nodes}
               checkpoint={selectedCheckpoint}

@@ -176,7 +176,9 @@ export const CliLocalAuthCard: React.FC<{ kind: CliKind }> = ({ kind }) => {
           if (alive && !probeSettled && res && typeof res.loggedIn === 'boolean') setStatus(res);
         })
         .catch(() => undefined);
-      setProbing(true);
+      queueMicrotask(() => {
+        if (alive) setProbing(true);
+      });
       void cliLocalAuthClient
         .status(kind, true)
         .then((res) => {

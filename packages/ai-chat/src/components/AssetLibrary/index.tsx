@@ -71,7 +71,7 @@ export function useAssetLibraryHost(
   const navActive = control?.navActive ?? open;
   const effectiveMounted = mounted || open;
   useEffect(() => {
-    if (open) setMounted(true);
+    if (open) queueMicrotask(() => setMounted(true));
   }, [open]);
   // 入口上的数量：常驻订阅（生成 / 删除后跟着变）
   const { items } = useAssets(enabled && hasTransport());

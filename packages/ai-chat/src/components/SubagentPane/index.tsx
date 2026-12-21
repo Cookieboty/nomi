@@ -133,7 +133,9 @@ function panelButtons(a: SubagentPaneActions, withPlugins: boolean) {
 const usePaneEscape = (open: boolean, close: () => void) => {
   // close 随父组件渲染常换新函数；用 ref 避免反复拆装监听，否则 Esc 可能打在卸载与重绑之间的空窗。
   const closeRef = React.useRef(close);
-  closeRef.current = close;
+  React.useLayoutEffect(() => {
+    closeRef.current = close;
+  }, [close]);
   React.useLayoutEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

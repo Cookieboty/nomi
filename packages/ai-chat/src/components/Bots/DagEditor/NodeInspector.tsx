@@ -1,6 +1,6 @@
 import { Button, Icon, IconButton, Input, t, useLocale } from '@nomi-ai/ui';
 import { IconTrash, IconX } from '@tabler/icons-react';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 import { NodeActionForms } from './NodeActionForms';
 import { appendUpstreamVar, type NodeProjectOption } from './nodeConfigHelpers';
@@ -47,20 +47,6 @@ export const NodeInspector: React.FC<{
   const [activeTab, setActiveTab] = useState<'replay' | 'config'>(
     xrayMode && checkpoint ? 'replay' : 'config',
   );
-
-  useEffect(() => {
-    setJsonDrafts({});
-    setJsonErr('');
-    setNumDrafts({});
-  }, [node?.id]);
-
-  useEffect(() => {
-    if (xrayMode && checkpoint) {
-      setActiveTab('replay');
-    } else if (!checkpoint) {
-      setActiveTab('config');
-    }
-  }, [xrayMode, node?.id, Boolean(checkpoint)]);
 
   if (!node) {
     return (

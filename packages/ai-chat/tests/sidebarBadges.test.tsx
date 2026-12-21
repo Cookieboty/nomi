@@ -1,14 +1,11 @@
 // @vitest-environment happy-dom
-import { EXIT_MS } from '@nomi-ai/ui';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Sidebar } from '../src/components/Sidebar';
-import sidebarStyles from '../src/components/Sidebar/index.module.css';
 import { setChatMode, setAgentFilter } from '../src/services/chatPrefs';
 
 // 会话面板的收回动画比通用退出动画长（Sidebar 里 usePresence(…, 220)，和 .panel[data-closing] 的 0.2s 对齐）
-const PANEL_EXIT_MS = Math.max(EXIT_MS, 220);
 
 const list = [
   { id: 'a', name: '修复登录', backend: 'codex', createdAt: 1, updatedAt: Date.now(), tabId: 't1' },

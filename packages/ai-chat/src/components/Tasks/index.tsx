@@ -82,7 +82,7 @@ export function useTasksHost(
   const navActive = control?.navActive ?? open;
   const effectiveMounted = mounted || open;
   useEffect(() => {
-    if (open) setMounted(true);
+    if (open) queueMicrotask(() => setMounted(true));
   }, [open]);
   const { data } = useTasks(tasksAvailable());
   const activeTasks = (data?.tasks ?? []).filter((x) => x.archivedAt == null);

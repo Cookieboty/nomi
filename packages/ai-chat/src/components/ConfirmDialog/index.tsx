@@ -55,7 +55,7 @@ const ConfirmHost: React.FC = () => {
     };
   }, []);
   useEffect(() => {
-    if (cur?.kind === 'prompt') setValue(cur.defaultValue ?? '');
+    if (cur?.kind === 'prompt') queueMicrotask(() => setValue(cur.defaultValue ?? ''));
   }, [cur]);
   if (!cur) return null;
   const next = () => setCur(queue.shift() ?? null); // 同时排队的下一条接着显示

@@ -30,7 +30,6 @@ interface LauncherFormProps {
 
 const CliLauncherForm: React.FC<LauncherFormProps> = ({ kind, collapsibleAdvanced }) => {
   const saved = useCliLauncher(kind);
-  const hasLocal = useHasLocalLogin(kind);
   const [lastSaved, setLastSaved] = useState(saved);
   const [draft, setDraft] = useState(saved);
   const [busy, setBusy] = useState<'save' | 'test' | null>(null);

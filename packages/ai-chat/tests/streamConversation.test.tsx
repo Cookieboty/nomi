@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatContextProvider, useAiChat } from '../src/contexts/AiChatContext';
 import { selectBusyHere, selectStreamingHere } from '../src/contexts/aiChatStore';
 import { INTERRUPTED_REPLY_PREFIX } from '../src/contexts/chatTurn';
+import type * as ChatImagesModule from '../src/services/chatImages';
 import {
   prepareConversationStore,
   resetPreparedConversationStore,
@@ -22,7 +23,7 @@ import type { ApiMockState } from './helpers/knowledgeApi';
 const apiMock = vi.hoisted(() => ({ transport: false }) as ApiMockState);
 // 附图存到本地图片目录：测试里直接给地址（真实导入要桌面端）
 vi.mock('../src/services/chatImages', async (orig) => ({
-  ...(await orig<typeof import('../src/services/chatImages')>()),
+  ...(await orig<typeof ChatImagesModule>()),
   importChatImages: async (images: readonly unknown[]) => images.map(() => 'nomi-asset://shot.png'),
 }));
 vi.mock('../src/services/api', async () =>

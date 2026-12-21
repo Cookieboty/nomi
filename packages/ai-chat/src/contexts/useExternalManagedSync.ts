@@ -16,6 +16,11 @@ import {
   type ManagedDraftTraceCache,
   type ManagedRuntimeState,
 } from '../services/managedMainChat';
+import {
+  createManagedBaseMessagesState,
+  loadManagedBaseMessagesOnce,
+  type ManagedBaseMessagesState,
+} from '../services/managedStreamProjector';
 import type { ChatMessage } from '../types/chat';
 import type { IPCClient } from '../types/ipc';
 
@@ -28,8 +33,7 @@ interface ExternalRun {
   generation: number;
   startedAt: number;
   rev: number;
-  baseMessages: ChatMessage[] | null;
-  basePromise: Promise<ChatMessage[]> | null;
+  baseState: ManagedBaseMessagesState;
   latestState?: ManagedRuntimeState;
   traceCache: ManagedDraftTraceCache;
   flushTimer?: ReturnType<typeof setTimeout>;
@@ -56,8 +60,13 @@ export function useExternalManagedSync({
 }: ExternalManagedSyncOptions): (state: ManagedRuntimeState) => void {
   const externalRuns = useRef(new Map<string, ExternalRun>());
   const loadHistoryRef = useRef(loadChatHistory);
-  loadHistoryRef.current = loadChatHistory;
+  useEffect(() => {
+    loadHistoryRef.current = loadChatHistory;
+  }, [loadChatHistory]);
 
+  // The runtime uses mutable maps for event ordering. React Compiler cannot prove these
+  // callbacks are pure, while their stable identity is required by the subscription effect.
+  /* eslint-disable react-hooks/preserve-manual-memoization */
   const cleanupRun = useCallback(
     (id: string, run: ExternalRun) => {
       if (run.flushTimer !== undefined) {
@@ -107,8 +116,7 @@ export function useExternalManagedSync({
             generation,
             startedAt: Date.now(),
             rev: 0,
-            baseMessages: null,
-            basePromise: null,
+            baseState: createManagedBaseMessagesState(),
             latestState: state,
             traceCache: createManagedDraftTraceCache(),
             controller,
@@ -124,7 +132,7 @@ export function useExternalManagedSync({
             controller,
             external: true,
             getHandoffSnapshot: () => {
-              const msgs = run?.baseMessages ?? [];
+              const msgs = run?.baseState.messages ?? [];
               let userIdx = -1;
               for (let i = msgs.length - 1; i >= 0; i--) {
                 if (msgs[i]!.role === 'user') {
@@ -167,36 +175,14 @@ export function useExternalManagedSync({
         }
 
         const rev = ++run.rev;
-        let baseMessages = run.baseMessages;
-        if (baseMessages === null) {
-          if (!run.basePromise) {
-            run.basePromise = api.conversations
-              .messages({
-                id,
-                view: 'display',
-                limit: DISPLAY_PAGE_LIMIT,
-                maxBytes: DISPLAY_MAX_BYTES,
-              })
-              .then(
-                (res) => {
-                  const fetched = (res.messages ?? []) as unknown as ChatMessage[];
-                  const hasEarlier = Boolean(res.more || res.truncated);
-                  ipcClient.conversationStore?.()?.setEarlierHint?.(id, hasEarlier);
-                  if (run && externalRuns.current.get(id) === run) {
-                    run.baseMessages = fetched;
-                    run.basePromise = null;
-                  }
-                  return fetched;
-                },
-                () => {
-                  if (run) run.basePromise = null;
-                  return [] as ChatMessage[];
-                },
-              );
-          }
-          baseMessages = await run.basePromise;
-          if (!alive() || externalRuns.current.get(id) !== run || run.rev !== rev) return;
-        }
+        const baseMessages = await loadManagedBaseMessagesOnce(
+          api,
+          id,
+          run.baseState,
+          (hasEarlier) => ipcClient.conversationStore?.()?.setEarlierHint?.(id, hasEarlier),
+          true,
+        );
+        if (!alive() || externalRuns.current.get(id) !== run || run.rev !== rev) return;
 
         const draft = projectManagedDraftMessage(state, run.startedAt, run.traceCache);
         run.hasEmitted = true;
@@ -260,6 +246,7 @@ export function useExternalManagedSync({
     },
     [activeStream, cleanupRun, dispatch, inflight, ipcClient],
   );
+  /* eslint-enable react-hooks/preserve-manual-memoization */
 
   useEffect(() => {
     if (!hasTransport() || typeof api.on !== 'function') return;

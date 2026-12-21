@@ -78,7 +78,7 @@ describe('助手消息上的模型', () => {
   });
 
   it('上游返回了另一个模型时，页脚在请求的模型后面标出实际名称', () => {
-    const { getByTestId, getByRole } = render(
+    const { getByTestId } = render(
       <ConversationView
         scopeId="s"
         messages={[

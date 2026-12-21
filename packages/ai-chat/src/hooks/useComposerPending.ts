@@ -42,7 +42,7 @@ function useNomiPendingStore(source: (() => PendingSource) | undefined, key: str
   };
   const [store, setStore] = useState<PendingSendStore | undefined>(make);
   useEffect(() => {
-    setStore(make());
+    queueMicrotask(() => setStore(make()));
     // source 只是取最新的 IPC（currentConversationId 不是响应式的）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

@@ -130,6 +130,8 @@ export const CliBody: React.FC<{
   const slots = useMemo<ConvSlots>(() => {
     void tabBackend;
     void tabSource;
+    // buildCliSlots stores this callback for event-time execution. It does not invoke it here.
+    // eslint-disable-next-line react-hooks/refs
     return buildCliSlots({
       cwd,
       roots,

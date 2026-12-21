@@ -16,7 +16,7 @@ import {
   IconStar as Star,
   IconX as X,
 } from '@tabler/icons-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
 import {
   qualityClient,
@@ -531,7 +531,7 @@ export const CompareTable: React.FC<{
   const empty = !!s.data && (total?.total ?? 0) === 0 && (total?.requests ?? 0) === 0;
   const cliHasData = useCliHasData(base, empty && !filtered);
 
-  const top = s.data?.groups ?? [];
+  const top = useMemo(() => s.data?.groups ?? [], [s.data?.groups]);
   const pageGroups = top.slice(page * pageSize, (page + 1) * pageSize);
   const rows = useMemo(() => visibleRows(pageGroups, expanded), [pageGroups, expanded]);
   const rowById = useMemo(() => {
@@ -539,12 +539,10 @@ export const CompareTable: React.FC<{
     for (const r of flattenRows(top)) m.set(r.id, r);
     return m;
   }, [top]);
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      const next = new Set([...prev].filter((id) => rowById.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [rowById]);
+  const visibleSelectedIds = useMemo(
+    () => new Set([...selectedIds].filter((id) => rowById.has(id))),
+    [rowById, selectedIds],
+  );
   const cols = COLUMNS.filter((c) => c.group === 'count' || groups.has(c.group));
   const heads = GROUP_HEADS.filter((g) => groups.has(g.group));
 
@@ -557,7 +555,7 @@ export const CompareTable: React.FC<{
     });
   const check = (r: Row) =>
     setSelectedIds((prev) => {
-      const next = new Set(prev);
+      const next = new Set([...prev].filter((id) => rowById.has(id)));
       if (next.has(r.id)) next.delete(r.id);
       else if (next.size < MAX_COMPARE) next.add(r.id);
       return next;
@@ -609,7 +607,7 @@ export const CompareTable: React.FC<{
     );
   }
 
-  const selectedRows = [...selectedIds].map((id) => rowById.get(id)!).filter(Boolean);
+  const selectedRows = [...visibleSelectedIds].map((id) => rowById.get(id)!).filter(Boolean);
 
   return (
     <div className={styles.stack} data-testid="quality-compare-view">
@@ -779,15 +777,15 @@ export const CompareTable: React.FC<{
                   key={r.id}
                   className={styles.treeRow}
                   data-depth={r.depth}
-                  aria-selected={selectedIds.has(r.id)}
+                  aria-selected={visibleSelectedIds.has(r.id)}
                   data-testid="quality-row"
                 >
                   <NameCell
                     row={r}
                     open={expanded.has(r.id)}
                     onToggle={() => toggle(r.id)}
-                    checked={selectedIds.has(r.id)}
-                    canCheck={selectedIds.size < MAX_COMPARE}
+                    checked={visibleSelectedIds.has(r.id)}
+                    canCheck={visibleSelectedIds.size < MAX_COMPARE}
                     onCheck={() => check(r)}
                   />
                   {cols.map((c) => {

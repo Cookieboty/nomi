@@ -2,24 +2,14 @@ import { cliName } from '@nomi-ai/cli-catalog';
 import { t } from '@nomi-ai/ui';
 import React from 'react';
 
+import { EFFORT_ORDER, supportsReasoningEffort } from '../../services/agentModelSelector';
 import type { DelegateCli, RunnerEffort, RunnerSource } from '../../services/delegateClient';
 import type { GatewayState } from '../../services/gatewayClient';
-import type { BackendModelCatalog, ReasoningEffort } from '../../services/harnessClient';
+import type { BackendModelCatalog } from '../../services/harnessClient';
 import { isNativeThirdPartyModel, thinkingProfileOf } from '../../services/thinkingDepth';
 import { thinkingLevelLabel } from '../ModelControls/effortLabel';
 
 import styles from './index.module.css';
-
-const NO_REASONING_BACKENDS = new Set(['gemini', 'dsh']);
-const EFFORT_ORDER: readonly ReasoningEffort[] = [
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-];
 
 export interface ModelEffortSpec {
   supported: boolean;
@@ -59,7 +49,7 @@ export function resolveModelEffortSpec(params: {
       hint: null,
     };
   }
-  if (NO_REASONING_BACKENDS.has(draft.cli)) {
+  if (!supportsReasoningEffort(draft.cli)) {
     return {
       supported: false,
       levels: [],

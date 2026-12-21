@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MessageInput } from '../src/components/MessageInput';
 import { getNextDelegate, setNextDelegate } from '../src/services/delegateClient';
+import type * as DelegateClientModule from '../src/services/delegateClient';
 import { getNextSwarm, setNextSwarm } from '../src/services/swarmClient';
 
 vi.mock('../src/contexts/AiChatContext', () => ({
@@ -17,7 +18,7 @@ vi.mock('../src/contexts/AiChatContext', () => ({
 
 const settings = vi.fn();
 vi.mock('../src/services/delegateClient', async (orig) => {
-  const real = await orig<typeof import('../src/services/delegateClient')>();
+  const real = await orig<typeof DelegateClientModule>();
   return {
     ...real,
     delegateClient: { ...real.delegateClient, available: () => true, settings: () => settings() },

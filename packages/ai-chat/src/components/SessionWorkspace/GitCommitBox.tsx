@@ -374,10 +374,15 @@ const CommitActionTip: React.FC<{
   children: React.ReactElement;
 }> = ({ content, children }) => {
   const anchorRef = useRef<HTMLSpanElement>(null);
+  const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
+  const setAnchorRef = useCallback((node: HTMLSpanElement | null) => {
+    anchorRef.current = node;
+    setAnchor(node);
+  }, []);
   const [open, setOpen] = useState(false);
   return (
     <span
-      ref={anchorRef}
+      ref={setAnchorRef}
       className={pane.commitTip}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
@@ -387,7 +392,7 @@ const CommitActionTip: React.FC<{
       }}
     >
       {children}
-      <FloatingTip anchor={open ? anchorRef.current : null} placement="bottom">
+      <FloatingTip anchor={open ? anchor : null} placement="bottom">
         {content}
       </FloatingTip>
     </span>

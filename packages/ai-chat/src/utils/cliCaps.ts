@@ -2,12 +2,12 @@
  * Agents 的能力位（来自内置插件清单，P9.4）：界面按能力决定显示什么，不按 CLI 名字判断。
  * 只读纯数据（@nomi-ai/cli-catalog），不经 IPC。
  */
-import { BUILTIN_RENDERER, isBuiltinCliId, type CliRendererInfo } from '@nomi-ai/cli-catalog';
+import { getCliRenderer, isRegisteredCliId, type CliRendererInfo } from '@nomi-ai/cli-catalog';
 
 import type { AccountKind } from '../services/cliAccountClient';
 
 export function cliInfo(backend: string | null | undefined): CliRendererInfo | null {
-  return backend && isBuiltinCliId(backend) ? BUILTIN_RENDERER[backend] : null;
+  return backend && isRegisteredCliId(backend) ? (getCliRenderer(backend) ?? null) : null;
 }
 
 /** 有官方账号（登录 / 订阅额度 / 「官方账号」来源）；没有的内置 CLI 只用第三方 */
@@ -25,7 +25,10 @@ export function hasThirdParty(backend: string | null | undefined): boolean {
 /** 仅使用本机 CLI 登录与配置（既没有官方多账号能力，也不支持网关第三方模型） */
 export function localOnly(backend: string | null | undefined): boolean {
   return (
-    !!backend && isBuiltinCliId(backend) && !hasOfficialAccount(backend) && !hasThirdParty(backend)
+    !!backend &&
+    isRegisteredCliId(backend) &&
+    !hasOfficialAccount(backend) &&
+    !hasThirdParty(backend)
   );
 }
 
@@ -35,7 +38,10 @@ export function localOnly(backend: string | null | undefined): boolean {
  */
 export function thirdPartyOnly(backend: string | null | undefined): boolean {
   return (
-    !!backend && isBuiltinCliId(backend) && !hasOfficialAccount(backend) && hasThirdParty(backend)
+    !!backend &&
+    isRegisteredCliId(backend) &&
+    !hasOfficialAccount(backend) &&
+    hasThirdParty(backend)
   );
 }
 

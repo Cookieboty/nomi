@@ -254,30 +254,35 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       failRef.current = fn(failRef.current);
       setSendFails(failRef.current);
     },
-    [],
+    // React state setters are stable. The dependency is kept for the compiler's
+    // manual-memoization analysis and does not change the callback identity.
+    [setSendFails],
   );
 
   /** 让指定标签（或指定待发项）当前在途派发失效，防止删掉/撤回后晚到的失败回调复活它 */
-  const invalidateDispatch = useCallback((tabId: string, onlyItemId?: string) => {
-    const act = activeDispatch.current.get(tabId);
-    if (act && (!onlyItemId || act.itemId === onlyItemId)) {
-      activeDispatch.current.delete(tabId);
-    }
-    if (!onlyItemId || act?.itemId === onlyItemId) {
-      dispatching.current.delete(tabId);
-      setInFlight((cur) => {
-        if (!(tabId in cur)) return cur;
-        if (onlyItemId && cur[tabId] !== onlyItemId) return cur;
-        const copy = { ...cur };
-        delete copy[tabId];
-        return copy;
-      });
-    }
-    const ack = ackedSends.current.get(tabId);
-    if (ack && (!onlyItemId || ack.id === onlyItemId)) {
-      ackedSends.current.delete(tabId);
-    }
-  }, []);
+  const invalidateDispatch = useCallback(
+    (tabId: string, onlyItemId?: string) => {
+      const act = activeDispatch.current.get(tabId);
+      if (act && (!onlyItemId || act.itemId === onlyItemId)) {
+        activeDispatch.current.delete(tabId);
+      }
+      if (!onlyItemId || act?.itemId === onlyItemId) {
+        dispatching.current.delete(tabId);
+        setInFlight((cur) => {
+          if (!(tabId in cur)) return cur;
+          if (onlyItemId && cur[tabId] !== onlyItemId) return cur;
+          const copy = { ...cur };
+          delete copy[tabId];
+          return copy;
+        });
+      }
+      const ack = ackedSends.current.get(tabId);
+      if (ack && (!onlyItemId || ack.id === onlyItemId)) {
+        ackedSends.current.delete(tabId);
+      }
+    },
+    [setInFlight],
+  );
 
   /** 标签的自动发送失败提示（可见失败：正文还没发出去，排在待发列表最前面） */
   const clearSendError = useCallback(
@@ -299,7 +304,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
     [setFails],
   );
   /** 叫醒队列自动发送（状态 / 列表 / 失败提示都没变时 effect 不会自己重跑） */
-  const resumeQueues = useCallback(() => setTick((n) => n + 1), []);
+  const resumeQueues = useCallback(() => setTick((n) => n + 1), [setTick]);
 
   /**
    * 标签不见了（关了 / 重启后主进程没恢复它）或同一标签id 对应的会话身份变了（换后端/目录/新建或重置CLI会话）：
@@ -526,6 +531,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       failQueuedSend,
       parkQueues,
       inFlight,
+      setTick,
     ],
   );
   /** 明确重试自动发送失败的那条（用户点「重试」）：按原顺序重新走一次 dispatching */
@@ -548,7 +554,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         manualRetry.current.add(tabId);
       setTick((n) => n + 1);
     },
-    [sendFails, clearSendError, stateRef],
+    [sendFails, clearSendError, stateRef, setTick],
   );
   const send = useCallback(
     async (
@@ -713,7 +719,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
       if (tab.status === 'running' || tab.status === 'queued') continue;
       dispatching.current.delete(tab.id);
     }
-  }, [state, sendFails, queues, tick]);
+  }, [state, sendFails, queues, tick, stateRef]);
   /** 队列自动发送一条（标签空闲）：成功才从列表移除；失败留在队首并给出可见原因（不自动重试） */
   const autoSend = useCallback(
     (tabId: string, next: PendingSend) => {
@@ -765,7 +771,7 @@ export function useHarnessPendingQueue(options: Options): UseHarnessPendingQueue
         })
         .finally(done);
     },
-    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch],
+    [dispatchSend, updateQueues, persistTabQueue, resumeQueues, ackDispatch, setInFlight],
   );
   // 队列自动发送：标签空闲且队列非空时发出队首；已派发的标签要等它进入运行态后再继续。
   // 队首发出后先留在列表里（标成「正在发送」），内核收下（标签进入运行态）才算交付——以前先删再派发，

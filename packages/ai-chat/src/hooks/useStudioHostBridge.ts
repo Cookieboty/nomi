@@ -89,8 +89,11 @@ export function useStudioHostBridge(opts: {
 }): void {
   const actionsRef = useRef(opts.selectionActions);
   const openStudioRef = useRef(opts.openPluginStudio);
-  actionsRef.current = opts.selectionActions;
-  openStudioRef.current = opts.openPluginStudio;
+
+  useEffect(() => {
+    actionsRef.current = opts.selectionActions;
+    openStudioRef.current = opts.openPluginStudio;
+  }, [opts.selectionActions, opts.openPluginStudio]);
 
   const sendHistoryRef = useRef<Map<string, number[]>>(new Map());
 

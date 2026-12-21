@@ -24,6 +24,7 @@ interface RawRunStreamEvent {
   seq?: number;
   kind: 'reset' | 'delta' | 'thinking' | 'trace';
   text?: string;
+  fullText?: string;
   active?: boolean;
   event?: Record<string, unknown>;
   trace?: Record<string, unknown>[];
@@ -294,12 +295,13 @@ function applyStreamEvent(cur: CachedRunStream, ev: RawRunStreamEvent): CachedRu
   if (ev.kind === 'delta') {
     const delta = typeof ev.text === 'string' ? ev.text : '';
     if (!delta) return cur;
+    const fullText = typeof ev.fullText === 'string' ? ev.fullText : undefined;
     return {
       ...cur,
       nodeId: ev.nodeId ?? cur.nodeId,
       seq,
       thinking: false,
-      text: cur.text + delta,
+      text: fullText ?? cur.text + delta,
     };
   }
   if (ev.kind === 'thinking') {
@@ -332,6 +334,7 @@ const streamListeners = new Set<() => void>();
 let subscriberCount = 0;
 let unsubscribeStream: (() => void) | null = null;
 let unsubscribeReconnect: (() => void) | null = null;
+let pendingNotifyRaf: number | null = null;
 
 function cacheKey(botId: string, runId: string): string {
   return `${botId}:${runId}`;
@@ -346,7 +349,27 @@ function pruneCache(): void {
 }
 
 function notifyStreamListeners(): void {
+  if (pendingNotifyRaf !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(pendingNotifyRaf);
+    pendingNotifyRaf = null;
+  }
   for (const fn of [...streamListeners]) fn();
+}
+
+const IN_VITEST = Boolean(
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITEST,
+);
+
+function scheduleNotifyStreamListeners(): void {
+  if (IN_VITEST || typeof requestAnimationFrame !== 'function') {
+    notifyStreamListeners();
+    return;
+  }
+  if (pendingNotifyRaf !== null) return;
+  pendingNotifyRaf = requestAnimationFrame(() => {
+    pendingNotifyRaf = null;
+    for (const fn of [...streamListeners]) fn();
+  });
 }
 
 function handleRawStreamEvent(raw: unknown): void {
@@ -389,7 +412,11 @@ function handleRawStreamEvent(raw: unknown): void {
   streamCache.delete(key);
   streamCache.set(key, next);
   pruneCache();
-  notifyStreamListeners();
+  if (ev.kind === 'reset') {
+    notifyStreamListeners();
+  } else {
+    scheduleNotifyStreamListeners();
+  }
 }
 
 function handleTransportReconnect(): void {
@@ -411,6 +438,10 @@ function retainStreamSubscription(onChange: () => void): () => void {
     streamListeners.delete(onChange);
     subscriberCount = Math.max(0, subscriberCount - 1);
     if (subscriberCount === 0) {
+      if (pendingNotifyRaf !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(pendingNotifyRaf);
+        pendingNotifyRaf = null;
+      }
       unsubscribeStream?.();
       unsubscribeStream = null;
       unsubscribeReconnect?.();

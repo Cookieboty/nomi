@@ -1,40 +1,33 @@
-import { BUILTIN_MANIFESTS, BUILTIN_RENDERER, isBuiltinCliId } from '@nomi-ai/cli-catalog';
+import { getCliManifest, getCliRenderer, isRegisteredCliId } from '@nomi-ai/cli-catalog';
 import { brand } from '@nomi-ai/types';
 import { modelBrandIsNative, t } from '@nomi-ai/ui';
 
+import {
+  CUSTOM,
+  EFFORT_ORDER,
+  OWN_TAB,
+  catalogEfforts,
+  catalogSourceArg,
+  cliFallbackBrand,
+  fetchCliModelCatalogCached,
+} from '../../services/agentModelSelector';
 import { isCliKind } from '../../services/cliSource';
 import type { GatewayState } from '../../services/gatewayClient';
-import {
-  harnessClient,
-  type BackendModelCatalog,
-  type HarnessTabMeta,
-  type ReasoningEffort,
-} from '../../services/harnessClient';
+import type { BackendModelCatalog, ReasoningEffort } from '../../services/harnessClient';
 import { pickerProviders, splitRef } from '../../services/nomiModel';
 import { clampThinkingLevel, thinkingProfileOf } from '../../services/thinkingDepth';
 import { thirdPartyOnly } from '../../utils/cliCaps';
 import type { EndpointKey } from '../../utils/endpointBadge';
 import { backendName } from '../ManagedRuntimeDock/panel';
 import type { ManagedRuntimeSource, RuntimeChoiceView } from '../ManagedRuntimeDock/types';
-import { validCatalog } from '../ModelControls/cliSource';
 
-export const OWN_TAB = '__cli';
-export const CUSTOM = '__custom';
+export { CUSTOM, EFFORT_ORDER, OWN_TAB, catalogEfforts, cliFallbackBrand };
 export const EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
-export const EFFORT_ORDER: readonly ReasoningEffort[] = [
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-];
 
 /** 底座自家模型的品牌（cli-catalog 清单里的 `branding.modelBrand` 或 `icon`）：不是内置 agent 时为 undefined */
 export function nativeModelBrand(endpoint: EndpointKey): string | undefined {
-  if (!isBuiltinCliId(endpoint)) return undefined;
-  return BUILTIN_RENDERER[endpoint].brand?.modelBrand ?? BUILTIN_MANIFESTS[endpoint].icon;
+  if (!isRegisteredCliId(endpoint)) return undefined;
+  return getCliRenderer(endpoint)?.brand?.modelBrand ?? getCliManifest(endpoint)?.icon;
 }
 
 /** 胶囊里要不要再画模型图标（同品牌不重复展示双图标） */
@@ -45,12 +38,6 @@ export function chipBrandOf(
   return modelBrand && !modelBrandIsNative(modelBrand, nativeModelBrand(endpoint))
     ? modelBrand
     : undefined;
-}
-
-export function cliFallbackBrand(backend: string): string | undefined {
-  if (!isBuiltinCliId(backend)) return undefined;
-  const m = BUILTIN_MANIFESTS[backend];
-  return m.branding?.modelBrand ?? m.icon;
 }
 
 /** 解析网关模型引用为纯模型展示名（已过滤非对话模型）；匹配不到返回空串 */
@@ -136,7 +123,7 @@ export function sortRuntimeChoices(choices: readonly RuntimeChoiceView[]): Runti
 export function managedCatalogSource(
   source: ManagedRuntimeSource,
 ): 'local' | 'thirdParty' | undefined {
-  return source === 'local' || source === 'thirdParty' ? source : undefined;
+  return catalogSourceArg(source);
 }
 
 export function fetchManagedCatalog(
@@ -144,20 +131,7 @@ export function fetchManagedCatalog(
   refresh: boolean,
   source: ManagedRuntimeSource,
 ): Promise<BackendModelCatalog | null> {
-  const src = managedCatalogSource(source);
-  const opts = {
-    ...(refresh ? { refresh: true } : {}),
-    ...(src ? { source: src } : {}),
-  };
-  return harnessClient
-    .modelCatalog(backend as HarnessTabMeta['backend'], opts)
-    .then(validCatalog)
-    .catch(() => null);
-}
-
-export function catalogEfforts(catalog: BackendModelCatalog): ReasoningEffort[] {
-  const set = new Set(catalog.models.flatMap((m) => m.efforts));
-  return EFFORT_ORDER.filter((e) => set.has(e));
+  return fetchCliModelCatalogCached(backend, refresh, source);
 }
 
 export function formatApiRuntimeLabel(id: string): string {

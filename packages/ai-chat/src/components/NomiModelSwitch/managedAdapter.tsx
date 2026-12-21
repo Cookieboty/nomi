@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { ManagedRuntimeContextValue } from '../../contexts/ManagedRuntimeContext';
 import { useCliAccounts } from '../../hooks/useCliAccounts';
+import { useCliModelCatalog } from '../../services/agentModelSelector';
 import { accountDisplayLabel, type AccountKind } from '../../services/cliAccountClient';
 import {
   codingModelChoices,
@@ -22,17 +23,8 @@ import {
   providerOfRef,
   singleCodingProvider,
 } from '../../services/cliSource';
-import {
-  gatewayClient,
-  gatewayClientAvailable,
-  type GatewayState,
-} from '../../services/gatewayClient';
-import {
-  harnessClient,
-  type BackendModelCatalog,
-  type HarnessTabMeta,
-  type ReasoningEffort,
-} from '../../services/harnessClient';
+import type { GatewayState } from '../../services/gatewayClient';
+import type { ReasoningEffort } from '../../services/harnessClient';
 import { longContextForRef } from '../../services/longContext';
 import { pickerProviders, providerBrand, splitRef } from '../../services/nomiModel';
 import { providerDisplayName } from '../../services/providerClient';
@@ -52,7 +44,6 @@ import { runtimeEndpointKey } from '../../utils/endpointBadge';
 import { EndpointIcon } from '../EndpointIcon';
 import { backendName } from '../ManagedRuntimeDock/panel';
 import type { ManagedRuntimeSource } from '../ManagedRuntimeDock/types';
-import { validCatalog } from '../ModelControls/cliSource';
 import {
   effortLabel,
   isAutoOrchestratorModel,
@@ -77,9 +68,7 @@ import {
   chipBrandOf,
   cliFallbackBrand,
   computeThirdPartyEffortPatch,
-  fetchManagedCatalog,
   formatApiRuntimeLabel,
-  managedCatalogSource,
   resolveRuntimeChoiceSub,
   sortRuntimeChoices,
 } from './managedHelpers';
@@ -182,59 +171,7 @@ export function buildRuntimePageSource(args: {
 }
 
 function useManagedCatalog(backend: string | null, source: ManagedRuntimeSource) {
-  const key = backend ? `${backend}|${source}` : '';
-  const src = managedCatalogSource(source);
-  const memCached = backend
-    ? harnessClient.cachedModelCatalog(
-        backend as HarnessTabMeta['backend'],
-        src ? { source: src } : {},
-      )
-    : undefined;
-  const cached = memCached === undefined ? undefined : validCatalog(memCached);
-  const activeKeyRef = useRef(key);
-  activeKeyRef.current = key;
-  const refreshSeqRef = useRef(0);
-  const [st, setSt] = useState<{ key: string; catalog: BackendModelCatalog | null } | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const catalog = key ? (st?.key === key ? st.catalog : cached) : undefined;
-
-  useEffect(() => {
-    setRefreshing(false);
-    if (!backend) {
-      return () => {
-        refreshSeqRef.current++;
-      };
-    }
-    let alive = true;
-    const load = () =>
-      void fetchManagedCatalog(backend, false, source).then((c) => {
-        if (alive) setSt({ key: `${backend}|${source}`, catalog: c });
-      });
-    load();
-    const off =
-      source === 'thirdParty' && gatewayClientAvailable()
-        ? gatewayClient.onChanged(load)
-        : () => undefined;
-    return () => {
-      alive = false;
-      refreshSeqRef.current++;
-      off();
-    };
-  }, [backend, source]);
-
-  const refresh = useCallback(() => {
-    if (!backend) return;
-    const reqKey = key;
-    const seq = ++refreshSeqRef.current;
-    setRefreshing(true);
-    void fetchManagedCatalog(backend, true, source).then((c) => {
-      if (activeKeyRef.current !== reqKey || refreshSeqRef.current !== seq) return;
-      if (c) setSt({ key: reqKey, catalog: c });
-      setRefreshing(false);
-    });
-  }, [backend, source, key]);
-
-  return { catalog, refreshing, refresh };
+  return useCliModelCatalog(backend, source);
 }
 
 export interface ManagedCliInput {

@@ -32,6 +32,7 @@ interface ComposerBarProps {
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  fileInputId: string;
   onFiles: (files: File[]) => boolean;
   onDelegate: (target: NextDelegatePin | null, meta?: NextDelegateMeta) => void;
   kbMode: boolean;
@@ -75,6 +76,7 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
   menuOpen,
   onMenuOpenChange,
   fileInputRef,
+  fileInputId,
   onFiles,
   onDelegate,
   kbMode,
@@ -114,6 +116,7 @@ export const ComposerBar: React.FC<ComposerBarProps> = ({
         onOpenChange={onMenuOpenChange}
         items={commands.filter((c) => c.menu)}
         fileInputRef={fileInputRef}
+        fileInputId={fileInputId}
         onFiles={onFiles}
         onDelegate={onDelegate}
       />

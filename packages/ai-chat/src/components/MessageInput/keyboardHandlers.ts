@@ -7,7 +7,9 @@ import { isImeComposing, moveTextareaToLineBoundary } from '../../utils/keyboard
 import { CYCLE_PERMISSION_EVENT, type CyclePermissionDetail } from '../../utils/permissionModes';
 
 interface KeyboardHandlerContext {
-  composingRef: React.RefObject<boolean>;
+  /** Legacy test/caller compatibility. New callers use event-time DOM state. */
+  composingRef?: React.RefObject<boolean>;
+  isComposing?: () => boolean;
   agentOpen: boolean;
   agentOptions: AgentOption[];
   agentIdx: number;
@@ -28,6 +30,8 @@ interface KeyboardHandlerContext {
   setSlashIdx: (idx: number | ((prev: number) => number)) => void;
   pickCommand: (c: SlashCommand, mode: 'run' | 'complete') => void;
   setMessage: (msg: string) => void;
+  newlineCaret?: React.MutableRefObject<number | null>;
+  setNewlineCaret?: (value: number) => void;
   atOpen: boolean;
   atOptions: AtPathOption[];
   atIdx: number;
@@ -37,12 +41,9 @@ interface KeyboardHandlerContext {
   message: string;
   hasReferences?: boolean;
   busy: boolean;
-  /** 运行中的待发列表：Esc 不再用它打断（见下方 Escape 处理） */
-  queue?: { onFlush?: () => void; pending?: number };
   handleSend: (mode?: 'steer' | 'queue') => void | Promise<void>;
   /** 按键时再读最新的消息（渲染期的快照可能还没有刚发出的那条） */
   getChatMessages: () => ReadonlyArray<{ role: string; content: string }>;
-  newlineCaret: React.MutableRefObject<number | null>;
   ghostCompletion?: { fullText: string } | null;
   acceptGhostCompletion?: () => void;
   dismissGhostCompletion?: () => void;
@@ -50,7 +51,14 @@ interface KeyboardHandlerContext {
 
 export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ctx.composingRef.current || isImeComposing(e.nativeEvent)) return;
+    const currentTarget = e.currentTarget;
+    if (
+      ctx.isComposing?.() ||
+      ctx.composingRef?.current ||
+      currentTarget?.dataset.composing === '1' ||
+      isImeComposing(e.nativeEvent)
+    )
+      return;
 
     // Alt+Enter: 换行
     if (e.key === 'Enter' && e.altKey) {
@@ -58,7 +66,9 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
       const el = e.currentTarget;
       const start = el.selectionStart;
       const end = el.selectionEnd;
-      ctx.newlineCaret.current = start + 1;
+      if (ctx.setNewlineCaret) ctx.setNewlineCaret(start + 1);
+      else if (ctx.newlineCaret) ctx.newlineCaret.current = start + 1;
+      else el.dataset.newlineCaret = String(start + 1);
       ctx.setMessage(`${el.value.slice(0, start)}\n${el.value.slice(end)}`);
       return;
     }
@@ -179,6 +189,8 @@ export function createKeyDownHandler(ctx: KeyboardHandlerContext) {
       !e.altKey &&
       !e.ctrlKey &&
       !e.metaKey &&
+      e.currentTarget.value === ctx.message &&
+      e.currentTarget.selectionStart === ctx.message.length &&
       ctx.ghostCompletion &&
       ctx.acceptGhostCompletion
     ) {

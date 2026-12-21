@@ -32,7 +32,6 @@ import {
   discardSideChat,
   discardSideChatsInScope,
   importSideChat,
-  importSideChatDraft,
   migrateSideChatsScope,
   sideChatState,
 } from '../services/sideChat';
@@ -221,7 +220,9 @@ export const SubagentPaneProvider: React.FC<{
   const [scopeState, setScopeState] = useState('');
   const scope = propScope !== undefined ? (propScope ?? '') : scopeState;
   const scopeRef = useRef(scope);
-  scopeRef.current = scope;
+  useEffect(() => {
+    scopeRef.current = scope;
+  }, [scope]);
   const settledDocksRef = useRef(new Set<string>());
   /** 已经按快照收下过的侧边聊天放回（id → 传输 id）：别的窗口迟到的确认带的是同一份，不能把更新的草稿盖回去 */
   const adoptedDocksRef = useRef(new Map<string, string>());

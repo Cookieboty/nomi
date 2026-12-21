@@ -179,12 +179,22 @@
   max-height: 240px;
   overflow: hidden;
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 组字期间不触发 React 回写或改变输入框高度。 */
+.textareaWrap:has(.messageTextarea[data-composing]) .ghostLayer {
+  visibility: hidden;
 }
 
 .ghostTyped {
   visibility: hidden;
   white-space: pre-wrap;
+}
+
+/* 空草稿换行时尽量避免单留一个字和键帽。输入后按文本框的原生换行对齐。 */
+.ghostLayer:has(.ghostTyped:empty) {
+  text-wrap: balance;
 }
 
 .ghostSuffix {

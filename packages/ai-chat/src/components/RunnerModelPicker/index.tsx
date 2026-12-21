@@ -140,6 +140,8 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    // Opening the picker must start from the parent value before the first paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft(value);
     setNomiSelected(Boolean(nomi?.selected));
     setNomiRef(nomi?.modelRef ?? null);
@@ -197,6 +199,8 @@ export const RunnerModelPicker: React.FC<RunnerModelPickerProps> = ({
 
   useEffect(() => {
     if (!cliOpen || (!isLocalOnly && !accountsReady)) return;
+    // Normalize source/account selection before rendering the dependent model list.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraft((prev) => {
       if (localOnly(prev.cli)) {
         if (prev.source === 'local' && prev.accountId == null) return prev;

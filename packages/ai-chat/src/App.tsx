@@ -294,8 +294,11 @@ const AiChatContent: React.FC = () => {
     closeEntries: resourcePreview.closeEntries,
     railSplit: split.filesRail,
   });
+  const setSideExpanded = side.setExpanded;
   // 分割线拖到最左 → 文件区全屏（全屏里有「缩小」按钮回到侧边）
-  maximizeSideRef.current = () => side.setExpanded(true);
+  useEffect(() => {
+    maximizeSideRef.current = () => setSideExpanded(true);
+  }, [setSideExpanded]);
   useSideWorkspaceKeys(side);
   const selectionActions = useSelectionActions(side);
   useStudioHostBridge({

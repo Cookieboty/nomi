@@ -9,6 +9,11 @@ import { DISPLAY_MAX_BYTES, DISPLAY_PAGE_LIMIT } from './conversationStore/types
 import { toWireModelOverride, type CustomAgentModelOverride } from './customAgents';
 import { stripInlineTextForPathAttachments } from './fileAttachments';
 import type { HarnessTraceEvent } from './harnessClient';
+import {
+  createManagedBaseMessagesState,
+  loadManagedBaseMessagesOnce,
+  resetManagedBaseMessages,
+} from './managedStreamProjector';
 import type { ArtifactRef } from './studio';
 
 type Port = Pick<AppClient, 'conversations' | 'on'>;
@@ -360,8 +365,7 @@ export async function sendManagedConversation(
   let token: Awaited<ReturnType<Port['conversations']['runtimeSend']>> | undefined;
   let events: ManagedRuntimeState[] = [];
   let revision = 0;
-  let baseMessages: ChatMessage[] | null = null;
-  let baseMessagesPromise: Promise<ChatMessage[]> | null = null;
+  const baseState = createManagedBaseMessagesState();
   let draftStartedAt = 0;
   let settled = false;
   let terminalSeen = false;
@@ -440,33 +444,13 @@ export async function sendManagedConversation(
     const own = ++revision;
     const isStreamingPhase = state.phase === 'running' || state.phase === 'canceling';
     let messages: ChatMessage[];
-    if (isStreamingPhase && baseMessages !== null) {
-      messages = baseMessages;
-    } else if (isStreamingPhase) {
-      if (!baseMessagesPromise) {
-        baseMessagesPromise = api.conversations
-          .messages({ id, view: 'display', limit: DISPLAY_PAGE_LIMIT, maxBytes: DISPLAY_MAX_BYTES })
-          .then(
-            (res) => {
-              options?.onWindowMeta?.({ hasEarlier: Boolean(res.more || res.truncated) });
-              const fetched = res.messages as unknown as ChatMessage[];
-              if (baseMessagesPromise !== null) {
-                baseMessages = fetched;
-                baseMessagesPromise = null;
-              }
-              return fetched;
-            },
-            (err) => {
-              baseMessagesPromise = null;
-              throw err;
-            },
-          );
-      }
-      messages = await baseMessagesPromise;
+    if (isStreamingPhase) {
+      messages = await loadManagedBaseMessagesOnce(api, id, baseState, (hasEarlier) =>
+        options?.onWindowMeta?.({ hasEarlier }),
+      );
       if (own !== revision || settled) return;
     } else {
-      baseMessages = null;
-      baseMessagesPromise = null;
+      resetManagedBaseMessages(baseState);
       const result = await api.conversations.messages({
         id,
         view: 'display',

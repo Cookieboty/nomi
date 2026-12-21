@@ -193,6 +193,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
     liveStore,
     setLive,
   });
+  const { deliverSteer, dropTab, hasQueued, sendToTab } = queue;
 
   useEffect(() => {
     if (!available) return;
@@ -201,7 +202,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
     const stream = createLiveEventStream({
       setLive,
       setDetached,
-      onToolStart: (tabId: string) => void queue.deliverSteer(tabId),
+      onToolStart: (tabId: string) => void deliverSteer(tabId),
     });
     void harnessClient
       .tabs()
@@ -266,18 +267,13 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
         stream.handle(item);
       }
     });
-    const off4 = harnessClient.onEvent((raw) => {
-      applyRawCommands(raw);
-      stream.handle(raw);
-    });
     return () => {
       off1();
       off2();
       off3();
-      off4();
       stream.dispose();
     };
-  }, [available, queue.deliverSteer, applyRawCommands, setCache]);
+  }, [available, deliverSteer, applyRawCommands, setCache]);
 
   const close = useCallback(
     async (id: string) => {
@@ -285,10 +281,10 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       // 关闭会拆掉 CLI 进程：还在跑的后台子代理会一起停掉，先确认（docs/development/coding-agents.md）
       if (!(await confirmStopBackground(stateRef.current?.tabs.find((x) => x.id === id)))) return;
       await harnessClient.closeTab(id);
-      queue.dropTab(id);
+      dropTab(id);
       dropTabCache(id);
     },
-    [queue.dropTab, dropTabCache],
+    [dropTab, dropTabCache],
   );
   const rename = useCallback(async (id: string, title: string) => {
     await harnessClient.renameTab(id, title);
@@ -345,7 +341,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
         !prevActive.lastError &&
         !prevActive.subagentOf &&
         !(cacheStore.get()[prevActive.id]?.length ?? 0) &&
-        !queue.hasQueued(prevActive.id);
+        !hasQueued(prevActive.id);
       if (shouldClosePrevEmpty) {
         void harnessClient.closeTab(prevActive.id).catch(() => undefined);
       }
@@ -370,7 +366,7 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       // 复用的是已经存在的空标签：它多半不是当前标签，切过去
       if (reusable) await activate(tab.id);
     },
-    [activate, cacheStore, queue.hasQueued, setCache],
+    [activate, cacheStore, hasQueued, setCache],
   );
   // 只在标签增删 / 重排时换引用：cycle / selectIndex 不随后台标签的状态广播变化
   const idsKey = state?.tabs.map((tab) => tab.id).join('\u0000') ?? '';
@@ -404,9 +400,9 @@ export function HarnessTabsProvider({ children }: { children: React.ReactNode })
       const images = target?.images?.length ? await restoreHarnessImages(target.images) : undefined;
       const kept = await harnessClient.rewindTab(tabId, messageId);
       setCache((cur) => ({ ...cur, [tabId]: kept }));
-      await queue.sendToTab(tabId, text, undefined, images);
+      await sendToTab(tabId, text, undefined, images);
     },
-    [cacheStore, queue.sendToTab, setCache],
+    [cacheStore, sendToTab, setCache],
   );
   const resendFrom = useCallback(
     async (messageId: string, text: string) => {
