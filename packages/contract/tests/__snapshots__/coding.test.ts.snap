@@ -97,6 +97,7 @@ exports[`appContract · D3 coding > 过程表快照：名字、kind、surfaces�
   "cli.localAuthLoginStart mutation [chat,settings] dangerous",
   "cli.localAuthLoginCancel mutation [chat,settings]",
   "cli.localAuthLogout mutation [chat,settings] dangerous",
+  "cliAccount.suggestPrompt mutation [chat] dangerous",
   "cliAccount.list query [chat,settings]",
   "cliAccount.refresh mutation [chat,settings]",
   "cliAccount.setDefault mutation [chat,settings]",

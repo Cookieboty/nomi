@@ -5,84 +5,13 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
-// PluginScope tracks side-effect cleanup callbacks registered during a contribution sync
-// pass and executes them in reverse (LIFO) order before the next sync or on shutdown.
-type PluginScope struct {
-	mu        sync.Mutex
-	disposers []func()
-	disposed  bool
-	logFn     func(string, ...any)
-}
-
-// OnDispose registers a cleanup callback to run when this scope is torn down.
-func (s *PluginScope) OnDispose(fn func()) {
-	if s == nil || fn == nil {
-		return
-	}
-	s.mu.Lock()
-	if s.disposed {
-		logFn := s.logFn
-		s.mu.Unlock()
-		runProtectedDispose(fn, logFn)
-		return
-	}
-	s.disposers = append(s.disposers, fn)
-	s.mu.Unlock()
-}
-
-// Dispose runs registered cleanup callbacks once in reverse registration order.
-func (s *PluginScope) Dispose() {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	if s.disposed {
-		s.mu.Unlock()
-		return
-	}
-	s.disposed = true
-	list := s.disposers
-	s.disposers = nil
-	logFn := s.logFn
-	s.mu.Unlock()
-
-	for i := len(list) - 1; i >= 0; i-- {
-		runProtectedDispose(list[i], logFn)
-	}
-}
-
-func runProtectedDispose(fn func(), logFn func(string, ...any)) {
-	defer func() {
-		if r := recover(); r != nil && logFn != nil {
-			logFn("scope disposer panic", "panic", fmt.Sprintf("%v", r))
-		}
-	}()
-	fn()
-}
-
-// ContributionConsumer reconciles enabled plugin assets for a specific subsystem
-// (MCP, Bots, Workbench, Studios, etc.) without hard-coding consumer wiring in bootstrap.
-type ContributionConsumer interface {
-	Kind() string
-	Sync(ctx context.Context, active []InstalledPlugin, scope *PluginScope) error
-}
-
-// ContributionConsumerFunc adapts a plain function into a ContributionConsumer.
-type ContributionConsumerFunc struct {
-	KindName string
-	Fn       func(ctx context.Context, active []InstalledPlugin, scope *PluginScope) error
-}
-
-func (f ContributionConsumerFunc) Kind() string { return f.KindName }
-
-func (f ContributionConsumerFunc) Sync(ctx context.Context, active []InstalledPlugin, scope *PluginScope) error {
-	if f.Fn == nil {
-		return nil
-	}
-	return f.Fn(ctx, active, scope)
-}
+type PluginScope = pluginport.PluginScope
+type ContributionConsumer = pluginport.ContributionConsumer
+type ContributionConsumerFunc = pluginport.ContributionConsumerFunc
 
 type registeredConsumer struct {
 	kind     string
@@ -197,7 +126,7 @@ func (r *ContributionRegistry) SyncAllWithSnapshot(ctx context.Context, snapshot
 		}
 		prevScope := rc.scope
 		consumer := rc.consumer
-		nextScope := &PluginScope{logFn: logFn}
+		nextScope := pluginport.NewPluginScope(logFn)
 		rc.scope = nextScope
 		r.mu.Unlock()
 

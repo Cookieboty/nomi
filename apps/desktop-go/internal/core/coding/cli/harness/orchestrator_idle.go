@@ -184,6 +184,8 @@ func (o *Orchestrator) reclaimIdle(now, idleMs float64) []string {
 	}
 	for _, id := range picked {
 		o.collectTeardownClaudeLiveLocked(id, &td, sbxStatus)
+		o.collectTeardownCodexLiveLocked(id, &td)
+		o.collectTeardownAcpLiveLocked(id, &td)
 		if truthy(o.tabLocked(id).Get("cliSessionId")) {
 			o.dormant[id] = true
 		}

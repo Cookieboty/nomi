@@ -115,7 +115,7 @@ var genericRules = func() []struct {
 		kind AgentKind
 		test func(n, c string) bool
 	}{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if known[AgentKind(id)] {
 			continue
 		}

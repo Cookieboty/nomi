@@ -74,7 +74,7 @@ type SandboxDeps struct {
 // CLI 自己的主目录变量：值是这个 CLI 要写的地方（官方账号目录等）
 var cliHomeEnvs = func() []string {
 	out := []string{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if e := builtin.HomeEnv(id); e != "" {
 			out = append(out, e)
 		}

@@ -119,9 +119,7 @@ const (
 	gatewayScope           = "gateway"
 )
 
-var accountBackends = builtin.Where(builtin.WithAccounts)
-
-func isAccountBackend(b string) bool { return containsS(accountBackends, b) }
+func isAccountBackend(b string) bool { return builtin.WithAccounts(b) }
 
 func containsS(xs []string, s string) bool {
 	for _, x := range xs {
@@ -132,12 +130,9 @@ func containsS(xs []string, s string) bool {
 	return false
 }
 
-// backends = BACKENDS。
-var backends = append([]string{"nomi"}, builtin.IDs...)
-
 func isBackend(v any) bool {
 	s, ok := v.(string)
-	return ok && containsS(backends, s)
+	return ok && (s == "nomi" || builtin.IsBuiltinCliID(s))
 }
 
 // backendTitle = BACKEND_TITLE。
@@ -1487,7 +1482,7 @@ func (o *Orchestrator) State() *util.Obj {
 	o.mu.Unlock()
 	// bins 现查（命中走缓存；没找到的 10 秒后重查）：装完 CLI 后侧栏再取一次就能看到，不用重启
 	bins := util.NewObj()
-	for _, b := range builtin.Ordered {
+	for _, b := range builtin.AllOrdered() {
 		if p := ResolveEffectiveHarnessBin(b); p != "" {
 			bins.Set(b, p)
 		} else {
@@ -1503,7 +1498,7 @@ func (o *Orchestrator) refreshBins() {
 		return
 	}
 	var stale []string
-	for _, b := range builtin.IDs {
+	for _, b := range builtin.AllIDs() {
 		if _, ok := cli.PeekCliBin(b); !ok {
 			stale = append(stale, b)
 		}

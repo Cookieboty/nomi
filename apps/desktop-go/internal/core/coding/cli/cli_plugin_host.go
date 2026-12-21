@@ -160,16 +160,24 @@ func (h *CliPluginHost) plugins() []NamedPlugin {
 	if h.d.Plugins != nil {
 		return h.d.Plugins
 	}
-	keys := make([]string, 0, len(builtin.Plugins))
-	for k := range builtin.Plugins {
+	all := builtin.AllPluginMap()
+	keys := make([]string, 0, len(all))
+	for k := range all {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys) // 内置插件键序：claude, codex, dsh, gemini, grok
-	out := []NamedPlugin{}
+	sort.Strings(keys)
+	out := make([]NamedPlugin, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, NamedPlugin{k, builtin.Plugins[k]})
+		out = append(out, NamedPlugin{k, all[k]})
 	}
 	return out
+}
+
+func (h *CliPluginHost) isBuiltinKey(id string) bool {
+	if h.d.Plugins != nil {
+		return false
+	}
+	return builtin.IsBuiltinSeedID(id)
 }
 
 func (h *CliPluginHost) home() string {
@@ -193,6 +201,13 @@ func (h *CliPluginHost) env() clisdk.Env {
 }
 
 func manifestObj(m any) *util.Obj { o, _ := m.(*util.Obj); return o }
+
+func manifestFingerprint(m any) string {
+	if m == nil {
+		return ""
+	}
+	return util.Stringify(m)
+}
 
 // Start 加载全部插件并同步探测初始版本。
 func (h *CliPluginHost) Start() error {
@@ -240,12 +255,12 @@ func (h *CliPluginHost) Start() error {
 			seen[k] = true
 			staged = append(staged, stagedEntry{
 				key:   k,
-				entry: &hostLoaded{manifest: mAny, builtin: isBuiltin, status: "invalid", errors: why, handshake: util.NewObj()},
+				entry: &hostLoaded{manifest: mAny, builtin: isBuiltin && builtin.IsBuiltinSeedID(id), status: "invalid", errors: why, handshake: util.NewObj()},
 			})
 			continue
 		}
 		seen[id] = true
-		entry := &hostLoaded{manifest: mAny, builtin: isBuiltin, status: "loading", errors: []string{}, handshake: util.NewObj()}
+		entry := &hostLoaded{manifest: mAny, builtin: isBuiltin && builtin.IsBuiltinSeedID(id), status: "loading", errors: []string{}, handshake: util.NewObj()}
 		var impl *clisdk.CliMainImpl
 		var err error
 		if plugin.Main != nil {
@@ -477,6 +492,109 @@ func (h *CliPluginHost) Capabilities(id string) *util.Obj {
 	return h.capabilitiesLocked(id)
 }
 
+// ReloadDynamic reconciles non-built-in dynamic ACP CLI plugins against the current
+// registry snapshot, adding newly enabled plugins, removing disabled ones, and
+// publishing a cli.registryChanged event when anything changed.
+func (h *CliPluginHost) ReloadDynamic() {
+	h.mu.Lock()
+	if !h.started || h.d.Plugins != nil {
+		h.mu.Unlock()
+		return
+	}
+	gen := h.gen
+	existing := make(map[string]*hostLoaded, len(h.loaded))
+	for k, v := range h.loaded {
+		existing[k] = v
+	}
+	h.mu.Unlock()
+
+	all := h.plugins()
+	wanted := make(map[string]NamedPlugin, len(all))
+	for _, np := range all {
+		wanted[np.Key] = np
+	}
+	platform := h.d.Platform
+	if platform == "" {
+		platform = usage.Platform()
+	}
+
+	var addedKeys []string
+	var addedEntries []*hostLoaded
+	for _, np := range all {
+		id := np.Key
+		if builtin.IsBuiltinSeedID(id) {
+			continue
+		}
+		mAny := any(np.Plugin.Manifest)
+		if old, ok := existing[id]; ok && manifestFingerprint(old.manifest) == manifestFingerprint(mAny) {
+			continue
+		}
+		errs := clisdk.ValidateManifest(mAny)
+		if len(errs) > 0 {
+			addedKeys = append(addedKeys, id)
+			addedEntries = append(addedEntries, &hostLoaded{
+				manifest:  mAny,
+				builtin:   false,
+				status:    "invalid",
+				errors:    errs,
+				handshake: util.NewObj(),
+			})
+			continue
+		}
+		entry := &hostLoaded{manifest: mAny, builtin: false, status: "loading", errors: []string{}, handshake: util.NewObj()}
+		var impl *clisdk.CliMainImpl
+		var err error
+		if np.Plugin.Main != nil {
+			impl, err = callMain(np.Plugin.Main, clisdk.CliMainHost{
+				Logger:   h.d.Logger,
+				DataDir:  filepath.Join(h.d.Root, id),
+				Home:     h.home(),
+				Env:      h.env(),
+				Platform: platform,
+			})
+		}
+		if err == nil {
+			if impl != nil && h.d.Extend != nil {
+				impl = h.d.Extend(id, impl)
+			}
+			entry.impl = impl
+			entry.status = "ready"
+		} else {
+			entry.status = "failed"
+			entry.errors = []string{err.Error()}
+			h.d.Logger.Warn("dynamic cli plugin failed to start", util.NewObj("id", id, "error", entry.errors[0]))
+		}
+		addedKeys = append(addedKeys, id)
+		addedEntries = append(addedEntries, entry)
+	}
+
+	changed := false
+	h.mu.Lock()
+	if !h.started || h.gen != gen {
+		h.mu.Unlock()
+		return
+	}
+	for id, l := range existing {
+		if l.builtin || builtin.IsBuiltinSeedID(id) {
+			continue
+		}
+		if _, stillWanted := wanted[id]; !stillWanted {
+			h.delLocked(id)
+			changed = true
+		}
+	}
+	for i, id := range addedKeys {
+		h.setLocked(id, addedEntries[i])
+		changed = true
+	}
+	h.mu.Unlock()
+
+	if changed {
+		h.changed()
+		_ = h.RefreshVersions()
+	}
+}
+
 func (h *CliPluginHost) snapshotLocked() *util.Obj {
 	plugins := []any{}
 	for _, id := range h.keys {
@@ -509,6 +627,9 @@ func (h *CliPluginHost) snapshotLocked() *util.Obj {
 			}
 		}
 		e.Set("capabilities", caps)
+		if !l.builtin && m != nil {
+			e.Set("manifest", m.Clone())
+		}
 		plugins = append(plugins, e)
 	}
 	return util.NewObj("plugins", plugins)

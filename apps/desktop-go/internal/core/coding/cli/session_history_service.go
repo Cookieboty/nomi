@@ -248,18 +248,36 @@ func (s *SessionHistoryService) candidates(backend string, force bool) []history
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[j].Mtime-entries[i].Mtime < 0 })
 
+	// 按本轮实际扫描到的文件 key 集合清理 s.byKey 中该 backend 的陈旧条目，避免非 codex 条目只增不删。
+	livePrefix := backend + ":"
 	s.mu.Lock()
-	if backend == "codex" {
-		for k := range s.byKey {
-			if strings.HasPrefix(k, "codex:") {
-				delete(s.byKey, k)
-			}
-		}
-	}
 	s.listAt[backend] = shNowMs()
 	s.listEnt[backend] = entries
 	out := append([]historyFile(nil), entries...)
 	s.mu.Unlock()
+	if backend == "codex" {
+		s.mu.Lock()
+		for k := range s.byKey {
+			if strings.HasPrefix(k, livePrefix) {
+				delete(s.byKey, k)
+			}
+		}
+		s.mu.Unlock()
+	} else {
+		livePaths := make(map[string]struct{}, len(entries))
+		for _, f := range entries {
+			livePaths[shPathKey(f.Path)] = struct{}{}
+		}
+		s.mu.Lock()
+		for k, v := range s.byKey {
+			if strings.HasPrefix(k, livePrefix) {
+				if _, ok := livePaths[shPathKey(v.Path)]; !ok {
+					delete(s.byKey, k)
+				}
+			}
+		}
+		s.mu.Unlock()
+	}
 	return out
 }
 
@@ -514,11 +532,7 @@ func (s *SessionHistoryService) inspect(backend string, f historyFile) *util.Obj
 		if !strings.HasSuffix(f.Path, ".zst") {
 			head = shReadHead(f.Path, 512*1024)
 		} else if row == nil && f.Size <= CodexMetaMaxZstBytes {
-			if b, err := os.ReadFile(f.Path); err == nil {
-				if x, err := ZstdDecode(b, ZstdMaxOutputBytes); err == nil {
-					head = util.UTF16Slice0(x, 512*1024)
-				}
-			}
+			head = shReadZstdHead(f.Path, 512*1024)
 		}
 		info := agents.ParseCodexSession(head, "")
 		sm := CodexSessionMeta(head)
@@ -672,15 +686,7 @@ func (s *SessionHistoryService) inspect(backend string, f historyFile) *util.Obj
 			if f.Size > DshMetaMaxZstdBytes {
 				return
 			}
-			b, err := os.ReadFile(f.Path)
-			if err != nil {
-				return
-			}
-			x, err := ZstdDecode(b, ZstdMaxOutputBytes)
-			if err != nil {
-				return
-			}
-			raw = util.UTF16Slice0(x, 512*1024)
+			raw = shReadZstdHead(f.Path, 512*1024)
 		} else {
 			raw = shReadHead(f.Path, 512*1024)
 		}
@@ -732,7 +738,15 @@ func (s *SessionHistoryService) parsedOf(backend string, f historyFile) *util.Ob
 
 	s.mu.Lock()
 	if len(s.parsed) > historyMaxParsedCache {
-		s.parsed = map[string]historyParsed{}
+		// 渐进淘汰约 1/4 缓存条目，避免整表清空引发扫描雪崩。
+		drop := len(s.parsed) / 4
+		for k := range s.parsed {
+			delete(s.parsed, k)
+			drop--
+			if drop <= 0 {
+				break
+			}
+		}
 	}
 	s.parsed[f.Path] = historyParsed{f.Mtime, f.Size, meta}
 	if meta != nil {

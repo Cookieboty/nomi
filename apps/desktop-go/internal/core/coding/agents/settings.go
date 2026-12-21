@@ -8,7 +8,7 @@ import (
 // Kinds = AgentKind 的固定顺序（settings.tools 键序；内置 agent）。
 var Kinds = func() []AgentKind {
 	out := []AgentKind{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		out = append(out, AgentKind(id))
 	}
 	return out

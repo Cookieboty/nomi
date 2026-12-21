@@ -3,22 +3,11 @@ package plugins
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
-// BridgeMount records an active plugin iframe mount opened by the host UI,
-// binding mountId to a specific plugin and optional Studio document/project context.
-type BridgeMount struct {
-	RuntimeRevision string `json:"runtimeRevision"`
-	MountID         string `json:"mountId"`
-	PluginID        string `json:"pluginId"`
-	Slot            string `json:"slot"`
-	SlotID          string `json:"slotId"`
-	DocID           string `json:"docId,omitempty"`
-	ProjectID       string `json:"projectId,omitempty"`
-	SessionID       string `json:"sessionId,omitempty"`
-	StudioType      string `json:"studioType,omitempty"`
-	OpenedAt        int64  `json:"openedAt"`
-}
+type BridgeMount = pluginport.BridgeMount
 
 // SetRequireRegisteredMount controls whether Dispatch requires a prior OpenMount registration.
 func (r *BridgeRouter) SetRequireRegisteredMount(require bool) {

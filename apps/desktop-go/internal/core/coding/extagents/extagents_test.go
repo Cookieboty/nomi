@@ -88,20 +88,26 @@ func TestDriverCRUDLoopbackGuardAndEnvScrub(t *testing.T) {
 		t.Fatal("driver env override missing from LaunchSpec.Env")
 	}
 
-	// {{prompt}} before `--` must be rejected; driver without {{prompt}} uses stdin.
-	badPromptDrv, err := svc.Save(ExternalAgentDriver{
+	// {{prompt}} before `--` must now be rejected at Save/Sanitize time; driver without {{prompt}} uses stdin.
+	if _, err := svc.Save(ExternalAgentDriver{
 		ID:       "bad-prompt-pos",
 		Name:     "Bad Prompt",
 		Enabled:  true,
 		Protocol: ProtocolExec,
 		Command:  "go",
 		Args:     []string{"--prompt", "{{prompt}}"},
-	})
-	if err != nil {
-		t.Fatal(err)
+	}); !errors.Is(err, ErrInvalidDriver) {
+		t.Fatalf("expected ErrInvalidDriver when {{prompt}} appears without '--', got %v", err)
 	}
-	if _, err := svc.BuildLaunchSpec(badPromptDrv.ID, "hi", "/tmp"); err == nil {
-		t.Fatal("expected error when {{prompt}} appears without '--'")
+	scrubbed := ScrubEnvMap(map[string]string{
+		"API_KEY":      "drop",
+		"MY_TOKEN":     "drop",
+		"BAD=KEY":      "drop",
+		" ":            "drop",
+		"CUSTOM_ROUTE": "keep",
+	})
+	if len(scrubbed) != 1 || scrubbed["CUSTOM_ROUTE"] != "keep" {
+		t.Fatalf("unexpected ScrubEnvMap output: %+v", scrubbed)
 	}
 	stdinDrv, err := svc.Save(ExternalAgentDriver{
 		ID:       "stdin-cli",

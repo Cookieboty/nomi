@@ -452,7 +452,7 @@ func modelCatalogCacheKey(backend, source string) string {
 
 // PrewarmModelCatalogs 在后台静默预热已安装且已登录 CLI 的模型目录缓存。
 func (o *Orchestrator) PrewarmModelCatalogs() {
-	for _, backend := range builtin.Ordered {
+	for _, backend := range builtin.AllOrdered() {
 		if !cli.SupportsModelOverride(backend) {
 			continue
 		}

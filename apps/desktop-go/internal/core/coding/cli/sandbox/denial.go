@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sandboxrules"
 )
 
 // Denial：违规日志里的一条拒绝（只认带 Nomi 标记的）
@@ -94,79 +96,16 @@ func categoryOf(p, home string) string {
 	return ""
 }
 
-// broadHome：主目录下不能整个授权的大文件夹
-var broadHome = []string{
-	"Documents", "Desktop", "Downloads", "Library", "Library/Application Support", "Library/Preferences",
-	"Library/Containers", "Library/Group Containers", "Library/Mobile Documents", "Pictures", "Movies", "Music",
-	"OneDrive", ".config", ".local", ".local/share", ".local/state",
-}
-
-var broadAbs = []string{
-	"/System", "/Library", "/Applications", "/Users", "/home", "/usr", "/usr/local", "/bin", "/sbin", "/etc", "/var", "/opt",
-	"/private", "/private/var", "/private/etc", "/Volumes", "/root",
-}
+var (
+	neverGrantHome  = sandboxrules.NeverGrantHome
+	neverGrantFiles = sandboxrules.NeverGrantFiles
+)
 
 // IsBroad：太宽、不能整个授权写入的文件夹（根、主目录及其上级、系统目录、主目录下的大文件夹）
-func IsBroad(p, home string) bool {
-	p = filepath.Clean(p)
-	if filepath.Dir(p) == p {
-		return true
-	}
-	for _, h := range variants(home) {
-		if isInside(h, p) {
-			return true
-		}
-		for _, d := range broadHome {
-			if p == filepath.Join(h, d) {
-				return true
-			}
-		}
-	}
-	for _, d := range broadAbs {
-		if p == d {
-			return true
-		}
-	}
-	return false
-}
-
-// neverGrantHome：相对主目录、永不授权写入的位置（开机自启、PATH 里的可执行目录、shell 配置）
-var neverGrantHome = []string{
-	"Library/LaunchAgents", ".local/bin", "bin", "go/bin", ".cargo/bin", ".bun/bin", ".deno/bin",
-	".oh-my-zsh", ".zsh", ".config/fish", ".config/zsh",
-	".config/systemd", ".config/autostart", ".bashrc.d",
-}
-
-// neverGrantFiles：相对主目录、永不授权写入的文件（shell 启动脚本、git 全局配置可以挂钩子 / 别名执行命令）
-var neverGrantFiles = []string{
-	".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login",
-	".bash_logout", ".profile", ".gitconfig",
-}
-
-var neverGrantAbs = []string{"/Library/LaunchAgents", "/Library/LaunchDaemons", "/usr/local/bin", "/opt/homebrew/bin"}
+func IsBroad(p, home string) bool { return sandboxrules.IsBroad(p, home) }
 
 // NeverGrantable：写这个路径（或它所在的文件夹）永远不给授权
-func NeverGrantable(p, home string) bool {
-	p = filepath.Clean(p)
-	for _, d := range neverGrantAbs {
-		if isInside(p, d) {
-			return true
-		}
-	}
-	for _, h := range variants(home) {
-		for _, d := range neverGrantHome {
-			if isInside(p, filepath.Join(h, d)) {
-				return true
-			}
-		}
-		for _, f := range neverGrantFiles {
-			if p == filepath.Join(h, f) {
-				return true
-			}
-		}
-	}
-	return false
-}
+func NeverGrantable(p, home string) bool { return sandboxrules.NeverGrantable(p, home) }
 
 // grantFolder：被拒的写要授权哪个文件夹：从这个文件所在的文件夹起往上找最近的 git 仓库根；不在仓库里就是这个文件夹本身。
 // 只取最小的范围：不会因为一次点击把 ~/Projects 这类大文件夹整个放开。太宽的（主目录、大文件夹）返回 ""，

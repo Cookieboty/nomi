@@ -61,19 +61,54 @@ export const BUILTIN_CLI_ORDER: readonly BuiltinCliId[] = [
   'cursor',
 ];
 
-/** 显示名（「Gemini」）；不是内置的原样返回 */
+const dynamicManifests = new Map<string, CliManifest>();
+const dynamicRenderers = new Map<string, CliRendererInfo>();
+let dynamicOrder: string[] = [];
+
+/** 同步内核下发的非内置动态 ACP 插件清单（不会覆盖内置种子） */
+export function registerDynamicCliManifests(manifests: readonly CliManifest[]): void {
+  dynamicManifests.clear();
+  dynamicRenderers.clear();
+  const nextOrder: string[] = [];
+  for (const m of manifests) {
+    if (!m || typeof m.id !== 'string' || !m.id || isBuiltinCliId(m.id)) continue;
+    if (dynamicManifests.has(m.id)) continue;
+    dynamicManifests.set(m.id, m);
+    dynamicRenderers.set(m.id, rendererInfo(m));
+    nextOrder.push(m.id);
+  }
+  dynamicOrder = nextOrder;
+}
+
+export function isRegisteredCliId(v: unknown): v is string {
+  return isBuiltinCliId(v) || (typeof v === 'string' && dynamicManifests.has(v));
+}
+
+export function getCliManifest(id: string): CliManifest | undefined {
+  return isBuiltinCliId(id) ? BUILTIN_MANIFESTS[id] : dynamicManifests.get(id);
+}
+
+export function getCliOrder(): readonly string[] {
+  return dynamicOrder.length === 0 ? BUILTIN_CLI_ORDER : [...BUILTIN_CLI_ORDER, ...dynamicOrder];
+}
+
+export function getCliRenderer(id: string): CliRendererInfo | undefined {
+  return isBuiltinCliId(id) ? BUILTIN_RENDERER[id] : dynamicRenderers.get(id);
+}
+
+/** 显示名（「Gemini」）；不是内置或动态插件的原样返回 */
 export function cliName(id: string): string {
-  return isBuiltinCliId(id) ? BUILTIN_MANIFESTS[id].displayName : id;
+  return getCliManifest(id)?.displayName ?? id;
 }
 
 /** 完整名称（看板、用量、灵动岛：「Gemini CLI」；清单 fullName，缺省 = 显示名） */
 export function cliFullName(id: string): string {
-  return (isBuiltinCliId(id) && BUILTIN_MANIFESTS[id].fullName) || cliName(id);
+  return getCliManifest(id)?.fullName || cliName(id);
 }
 
 /** 各 CLI 自己的配置文件路径（只用于展示）；没有的返回 undefined */
 export function cliConfigPath(id: string): string | undefined {
-  return isBuiltinCliId(id) ? BUILTIN_MANIFESTS[id].configPath : undefined;
+  return getCliManifest(id)?.configPath;
 }
 
 /**
@@ -94,7 +129,7 @@ export function byCli<T>(f: (id: BuiltinCliId) => T): Record<BuiltinCliId, T> {
 
 /** 清单 capabilities 里的布尔能力（officialAccount、thirdParty、usageQuota、terminalCommand……） */
 export function cliCapability(id: string, name: keyof CliManifest['capabilities']): boolean {
-  return isBuiltinCliId(id) && BUILTIN_MANIFESTS[id].capabilities[name] === true;
+  return getCliManifest(id)?.capabilities[name] === true;
 }
 
 export const BUILTIN_RENDERER: Readonly<Record<BuiltinCliId, CliRendererInfo>> = {

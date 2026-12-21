@@ -14,10 +14,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/catalog"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sandboxrules"
 )
 
 // Exec：sandbox-exec 的位置
@@ -32,53 +32,14 @@ func Supported() bool {
 }
 
 // Category：一类拒读的敏感位置；用户可以按类别授权（本会话 / 始终）
-type Category struct {
-	ID string
-	// Dirs：相对主目录的文件夹（整棵拒读）
-	Dirs []string
-	// Files：相对主目录的正则（文件名规则，只在主目录下生效，不碰系统证书等）
-	Files []string
-	// Except：Files 命中但仍然放行的正则（如 .env.example）
-	Except []string
-}
+type Category = sandboxrules.Category
 
 // Categories：拒读的类别（顺序即界面顺序）。钥匙串不在里面：拒读钥匙串文件会让 CLI 的官方登录失效，
 // 钥匙串条目由系统自己的访问控制保护。
-var Categories = []Category{
-	{ID: "ssh", Dirs: []string{".ssh", ".config/gh"}, Files: []string{`/\.git-credentials$`, `/\.netrc$`}},
-	// 包管理器的发布令牌（主目录下的 .pypirc，项目里的不拦）也算云账号凭据。~/.npmrc 放开读：里面常配镜像源，
-	// 拒读会让沙箱里的 npm 走默认源、nvm 每开一个 shell 都报错；写仍然拒（homeExecConfig）
-	{ID: "cloud", Dirs: []string{".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".oci", ".terraform.d",
-		".pypirc", ".gem/credentials"}},
-	{ID: "keys", Dirs: []string{".gnupg", ".password-store", ".config/op"}, Files: []string{`\.kdbx?$`}},
-	{ID: "browser", Dirs: []string{
-		"Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
-		"Library/Application Support/Microsoft Edge", "Library/Application Support/BraveSoftware",
-		"Library/Application Support/Arc", "Library/Application Support/Chromium", "Library/Application Support/Vivaldi",
-		"Library/Application Support/com.operasoftware.Opera", "Library/Safari", "Library/Cookies",
-		".mozilla", ".config/google-chrome", ".config/chromium", ".config/vivaldi", ".config/opera",
-	}},
-	{ID: "personal", Dirs: []string{
-		"Library/Mail", "Library/Messages", "Library/Calendars", "Library/Application Support/AddressBook",
-		"Library/Group Containers/group.com.apple.notes", "Pictures/Photos Library.photoslibrary",
-		// 命令行与 REPL 的历史里常有贴进去的令牌、密码
-		".zsh_history", ".bash_history", ".zsh_sessions", ".local/share/fish/fish_history", ".python_history",
-		".node_repl_history", ".psql_history", ".mysql_history",
-	}},
-	{ID: "secret-files", Files: []string{
-		`/\.env(\.[^/]*)?$`, `\.(key|p12|pfx|keystore|jks)$`, `[-_.](key|private)[^/]*\.pem$`,
-	}, Except: []string{`/\.env\.(example|sample|template|dist|defaults)$`}},
-}
+var Categories = sandboxrules.Categories
 
 // CategoryByID：按 id 找类别
-func CategoryByID(id string) *Category {
-	for i := range Categories {
-		if Categories[i].ID == id {
-			return &Categories[i]
-		}
-	}
-	return nil
-}
+func CategoryByID(id string) *Category { return sandboxrules.CategoryByID(id) }
 
 // writableHome：相对主目录、默认可写的位置：内置 CLI 自己的目录（清单 host.homeDirs）、包管理器与构建缓存
 var writableHome = append(catalog.HostListAll("homeDirs"),
@@ -363,18 +324,7 @@ func literals(p string) []string {
 	return out
 }
 
-func variants(p string) []string {
-	if p == "" {
-		return nil
-	}
-	clean := filepath.Clean(p)
-	out := []string{clean}
-	if r := realDir(clean); r != clean {
-		out = append(out, r)
-	}
-	sort.Strings(out)
-	return out
-}
+func variants(p string) []string { return sandboxrules.Variants(p) }
 
 func subpathFilter(p string) string { return "(subpath \"" + esc(p) + "\")" }
 
@@ -385,21 +335,6 @@ func esc(s string) string {
 }
 
 // realDir：realpath；路径还不存在时解析最近的已存在上级再拼回去
-func realDir(p string) string {
-	if p == "" {
-		return p
-	}
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	parent := filepath.Dir(p)
-	if parent == p {
-		return p
-	}
-	return filepath.Join(realDir(parent), filepath.Base(p))
-}
+func realDir(p string) string { return sandboxrules.RealDir(p) }
 
-func isInside(child, parent string) bool {
-	rel, err := filepath.Rel(filepath.Clean(parent), filepath.Clean(child))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
+func isInside(child, parent string) bool { return sandboxrules.IsInside(child, parent) }

@@ -33,7 +33,7 @@ import (
 // cliName：委派结果里的执行者名：agents，或派给 Nomi 的后台 Nomi
 var cliName = func() map[string]string {
 	m := map[string]string{"nomi": "后台的 Nomi"}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		m[id] = builtin.DisplayName(id)
 	}
 	return m

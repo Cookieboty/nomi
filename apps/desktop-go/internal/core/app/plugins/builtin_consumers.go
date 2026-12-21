@@ -8,16 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/utils"
 )
 
 // BuildPluginMap indexes installed plugins by ID for consumer lookups.
 func BuildPluginMap(list []InstalledPlugin) map[string]InstalledPlugin {
-	m := make(map[string]InstalledPlugin, len(list))
-	for _, p := range list {
-		m[p.ID] = p
-	}
-	return m
+	return pluginport.BuildPluginMap(list)
 }
 
 // HasDeclaredPermission reports whether perm appears in the plugin's declared manifest permissions.

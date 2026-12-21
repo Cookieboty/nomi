@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 const (
@@ -30,20 +32,9 @@ type BridgeResponse struct {
 	ErrorMessage string `json:"errorMessage,omitempty"`
 }
 
-type BridgeCallContext struct {
-	Plugin  InstalledPlugin
-	MountID string
-	Mount   *BridgeMount
-}
-
-type BridgeHandler func(ctx context.Context, call BridgeCallContext, params map[string]any) (any, error)
-
-type BridgeMethodSpec struct {
-	Method             string
-	RequiredPermission string
-	AllowWhenSafeMode  bool
-	Handler            BridgeHandler
-}
+type BridgeCallContext = pluginport.BridgeCallContext
+type BridgeHandler = pluginport.BridgeHandler
+type BridgeMethodSpec = pluginport.BridgeMethodSpec
 
 // BridgeRouter validates Safe Mode, active plugin state, mount ID, declared permissions,
 // and per-plugin rate limits before dispatching UI plugin RPCs to kernel handlers.

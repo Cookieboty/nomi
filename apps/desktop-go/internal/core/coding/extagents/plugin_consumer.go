@@ -6,20 +6,20 @@ import (
 	"log"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 // NewPluginConsumer returns a ContributionConsumer that reconciles enabled plugins'
 // ACP/HTTP external agent driver contributions with strict permission and protocol locks (A1).
-func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
-	return plugins.ContributionConsumerFunc{
+func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginport.ContributionConsumer {
+	return pluginport.ContributionConsumerFunc{
 		KindName: "extagents",
-		Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+		Fn: func(_ context.Context, _ []pluginport.InstalledPlugin, _ *pluginport.PluginScope) error {
 			if s == nil || pluginSvc == nil {
 				return nil
 			}
 			agentAssets := pluginSvc.ActiveAgentAssets()
-			installedMap := plugins.BuildPluginMap(pluginSvc.List())
+			installedMap := pluginport.BuildPluginMap(pluginSvc.List())
 			extList := make([]ExternalAgentDriver, 0)
 			for _, asset := range agentAssets {
 				if asset.Type != "acp" && asset.Type != "http" {
@@ -47,7 +47,7 @@ func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.Contribu
 					rawDriver.Env = nil
 					rawDriver.AllowLoopback = false
 				} else {
-					if p.Tier != plugins.TierNative || !plugins.HasGrantedPermission(p, "cli:spawn") {
+					if p.Tier != pluginport.TierNative || !pluginport.HasGrantedPermission(p, "cli:spawn") {
 						log.Printf("[plugin-sync] reject acp agent %s/%s without native cli:spawn grant", asset.PluginID, asset.Entry)
 						continue
 					}

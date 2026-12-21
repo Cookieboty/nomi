@@ -20,7 +20,7 @@ import (
 // envBin：指定可执行文件路径的环境变量（NOMI_<ID>_BIN）；全部从内置清单派生
 var envBin = func() map[string]string {
 	m := map[string]string{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		m[id] = builtin.BinEnv(id)
 	}
 	return m
@@ -29,7 +29,7 @@ var envBin = func() map[string]string {
 // candidates：可执行文件名（内置 CLI 取清单 binary.names）
 var candidates = func() map[string][]string {
 	m := map[string][]string{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		m[id] = builtin.Binaries(id)
 	}
 	return m
@@ -866,7 +866,7 @@ func (run probeRunner) fetchNpmLatest(pkg string, timeoutMs int) string {
 // NpmPkg = NPM_PKG。
 var NpmPkg = func() map[string]string {
 	m := map[string]string{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		m[id] = builtin.NpmPackage(id)
 	}
 	return m
@@ -875,7 +875,7 @@ var NpmPkg = func() map[string]string {
 // CliMinNodeMajor = CLI_MIN_NODE_MAJOR。
 var CliMinNodeMajor = func() map[string]int {
 	m := map[string]int{}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		m[id] = builtin.MinNode(id)
 	}
 	return m
