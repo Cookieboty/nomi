@@ -14,7 +14,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/runtime/igtools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -127,7 +126,7 @@ func TestBotDesktopHandoffRequiresReverifyAndStopComputerCancelsRun(t *testing.T
 	app := &Runtime{
 		toolRegistry:  reg,
 		desktopSvc:    dSvc,
-		b8:            &knowledgehandlers.Bundle{Bots: botSvc},
+		botsSvc:       botSvc,
 		computerSvcFn: func() *computer.Service { return cu },
 	}
 	app.wireBotRunners(facade.NewChat(facade.Deps{

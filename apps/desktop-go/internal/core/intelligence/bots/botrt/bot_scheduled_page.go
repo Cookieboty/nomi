@@ -16,10 +16,10 @@ import (
 
 // Read only the saved public endpoint. No user profile, redirects, cookies or JS.
 func (a *Runtime) scheduledBotPage(ctx context.Context, r bots.LLMRequest) (string, error) {
-	live, err := a.b8.Bots.Store.GetBot(r.BotID)
+	live, err := a.botsSvc.Store.GetBot(r.BotID)
 	if err == nil {
 		var run bots.BotRun
-		run, err = a.b8.Bots.Store.GetRun(r.RunID)
+		run, err = a.botsSvc.Store.GetRun(r.RunID)
 		if err == nil {
 			live, err = live.SelectWorkflow(run.WorkflowID)
 		}

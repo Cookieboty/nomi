@@ -3,7 +3,6 @@ package desktop
 import (
 	"context"
 	"encoding/json"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
 	"log"
 	"math"
 	"path/filepath"
@@ -588,7 +587,7 @@ func (s *Service) State() State {
 	if p == nil {
 		p = []ConfirmRequest{}
 	}
-	return State{s.Broker.View(), tools, p, sandbox.Supported()}
+	return State{s.Broker.View(), tools, p, sandboxSupportedFn()}
 }
 
 type OKCode struct {

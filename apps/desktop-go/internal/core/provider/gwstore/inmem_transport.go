@@ -32,7 +32,8 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 		headCh: headCh,
 	}
 
-	reqCopy := req.Clone(req.Context())
+	handlerCtx, cancelHandler := context.WithCancel(req.Context())
+	reqCopy := req.Clone(handlerCtx)
 	if reqCopy.Body == nil {
 		reqCopy.Body = http.NoBody
 	}
@@ -42,9 +43,13 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 
 	go func() {
 		defer func() {
+			if reqCopy.Body != nil {
+				_ = reqCopy.Body.Close()
+			}
 			if r := recover(); r != nil {
 				rw.sendHead(http.StatusInternalServerError)
 				_ = pw.CloseWithError(http.ErrAbortHandler)
+				cancelHandler()
 				return
 			}
 			rw.sendHead(http.StatusOK)
@@ -53,6 +58,7 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 				return
 			}
 			_ = pw.Close()
+			cancelHandler()
 		}()
 		handler.ServeHTTP(rw, reqCopy)
 	}()
@@ -60,16 +66,33 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 	// Close the read side if the request context is cancelled so pending Reads unblock.
 	ctx := req.Context()
 	stopCancel := context.AfterFunc(ctx, func() {
+		cancelHandler()
+		if reqCopy.Body != nil {
+			_ = reqCopy.Body.Close()
+		}
 		_ = pr.CloseWithError(ctx.Err())
 		_ = pw.CloseWithError(ctx.Err())
 	})
 
 	select {
 	case resp := <-headCh:
-		resp.Body = &cancelClosingBody{ReadCloser: pr, stop: stopCancel}
+		resp.Body = &cancelClosingBody{
+			ReadCloser: pr,
+			stop:       stopCancel,
+			cancel:     cancelHandler,
+			closeReq: func() {
+				if reqCopy.Body != nil {
+					_ = reqCopy.Body.Close()
+				}
+			},
+		}
 		return resp, nil
 	case <-ctx.Done():
 		stopCancel()
+		cancelHandler()
+		if reqCopy.Body != nil {
+			_ = reqCopy.Body.Close()
+		}
 		_ = pr.CloseWithError(ctx.Err())
 		_ = pw.CloseWithError(ctx.Err())
 		return nil, ctx.Err()
@@ -78,12 +101,24 @@ func roundTripInMemory(handler http.Handler, req *http.Request) (*http.Response,
 
 type cancelClosingBody struct {
 	io.ReadCloser
-	once sync.Once
-	stop func() bool
+	once     sync.Once
+	stop     func() bool
+	cancel   context.CancelFunc
+	closeReq func()
 }
 
 func (b *cancelClosingBody) Close() error {
-	b.once.Do(func() { b.stop() })
+	b.once.Do(func() {
+		if b.stop != nil {
+			b.stop()
+		}
+		if b.cancel != nil {
+			b.cancel()
+		}
+		if b.closeReq != nil {
+			b.closeReq()
+		}
+	})
 	return b.ReadCloser.Close()
 }
 
@@ -114,11 +149,11 @@ func (w *pipeResponseWriter) sendHead(status int) {
 		status = http.StatusOK
 	}
 	resp := &http.Response{
-		Status:     http.StatusText(status),
-		StatusCode: status,
-		Proto:      "HTTP/1.1",
-		ProtoMajor: 1,
-		ProtoMinor: 1,
+		Status:        http.StatusText(status),
+		StatusCode:    status,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
 		Header:        hdr,
 		ContentLength: -1,
 		Request:       w.req,

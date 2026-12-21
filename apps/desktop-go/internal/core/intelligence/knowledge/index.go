@@ -1,7 +1,6 @@
 package knowledge
 
 import (
-	"container/heap"
 	"database/sql"
 	"encoding/binary"
 	"encoding/json"
@@ -11,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,6 +66,7 @@ type IndexStats struct {
 
 type cachedVecEntry struct {
 	id         string
+	docID      string
 	sourceID   string
 	embedModel string
 	vec        []float32
@@ -83,12 +82,12 @@ type KnowledgeIndex struct {
 	vecMu    sync.Mutex
 	vecValid bool
 	vecCache []cachedVecEntry
+	vecTimer *time.Timer
 }
 
 func (x *KnowledgeIndex) invalidateVecCache() {
 	x.vecMu.Lock()
-	x.vecValid = false
-	x.vecCache = nil
+	resetVecCacheLocked(x)
 	x.vecMu.Unlock()
 }
 
@@ -580,8 +579,10 @@ func (x *KnowledgeIndex) Put(d *DocRec) {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
-	x.invalidateVecCache()
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	x.syncVecDocPut(d)
 }
 
 func (x *KnowledgeIndex) Remove(id string) {
@@ -602,8 +603,10 @@ func (x *KnowledgeIndex) Remove(id string) {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
-	x.invalidateVecCache()
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	x.syncVecDocRemove(id)
 }
 
 func (x *KnowledgeIndex) RemoveSource(sourceID string) int {
@@ -651,7 +654,9 @@ func (x *KnowledgeIndex) Clear() {
 		_ = tx.Rollback()
 		return
 	}
-	_ = tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return
+	}
 	x.invalidateVecCache()
 }
 
@@ -730,160 +735,6 @@ func (x *KnowledgeIndex) searchBM25Locked(query string, sourceIDs []string) []Sc
 		if err := rows.Scan(&s.ID, &s.Score); err == nil {
 			out = append(out, s)
 		}
-	}
-	return out
-}
-
-func cosineVecBlob(a []float32, blob []byte) float64 {
-	n := min(len(a), len(blob)/4)
-	if n == 0 {
-		return 0
-	}
-	var dot, na, nb float64
-	for i := 0; i < n; i++ {
-		x := float64(a[i])
-		y := float64(math.Float32frombits(binary.LittleEndian.Uint32(blob[4*i:])))
-		dot += x * y
-		na += x * x
-		nb += y * y
-	}
-	if na != 0 && nb != 0 {
-		return dot / math.Sqrt(na*nb)
-	}
-	return 0
-}
-
-type vecCand struct {
-	id    string
-	score float64
-	ord   int
-}
-
-type vecCandHeap []vecCand
-
-func (h vecCandHeap) Len() int { return len(h) }
-func (h vecCandHeap) Less(i, j int) bool {
-	if h[i].score != h[j].score {
-		return h[i].score < h[j].score
-	}
-	return h[i].ord > h[j].ord
-}
-func (h vecCandHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
-func (h *vecCandHeap) Push(x any)   { *h = append(*h, x.(vecCand)) }
-func (h *vecCandHeap) Pop() any {
-	old := *h
-	n := len(old)
-	x := old[n-1]
-	*h = old[:n-1]
-	return x
-}
-
-func decodeVecBlob(blob []byte) ([]float32, float64) {
-	n := len(blob) / 4
-	if n == 0 {
-		return nil, 0
-	}
-	vec := make([]float32, n)
-	var sum float64
-	for i := 0; i < n; i++ {
-		v := math.Float32frombits(binary.LittleEndian.Uint32(blob[i*4:]))
-		vec[i] = v
-		f := float64(v)
-		sum += f * f
-	}
-	return vec, math.Sqrt(sum)
-}
-
-func (x *KnowledgeIndex) ensureVecCacheLocked() []cachedVecEntry {
-	x.vecMu.Lock()
-	defer x.vecMu.Unlock()
-	if x.vecValid {
-		return x.vecCache
-	}
-	rows, err := x.db.Query(
-		`SELECT c.id, d.source_id, d.embed_model, c.vec
-		 FROM chunks c
-		 JOIN docs d ON d.id = c.doc_id
-		 WHERE c.vec IS NOT NULL
-		 ORDER BY d.seq ASC, c.ord ASC`,
-	)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var entries []cachedVecEntry
-	for rows.Next() {
-		var id, src, em string
-		var blob []byte
-		if err := rows.Scan(&id, &src, &em, &blob); err == nil && len(blob) >= 4 {
-			vec, norm := decodeVecBlob(blob)
-			if len(vec) > 0 && norm > 0 {
-				entries = append(entries, cachedVecEntry{id: id, sourceID: src, embedModel: em, vec: vec, norm: norm})
-			}
-		}
-	}
-	x.vecCache = entries
-	x.vecValid = true
-	return entries
-}
-
-func (x *KnowledgeIndex) searchVecLocked(qv []float32, embedModel string, sourceIDs []string) []Scored {
-	entries := x.ensureVecCacheLocked()
-	if len(entries) == 0 || len(qv) == 0 {
-		return []Scored{}
-	}
-	var srcSet map[string]bool
-	if len(sourceIDs) > 0 {
-		srcSet = make(map[string]bool, len(sourceIDs))
-		for _, sid := range sourceIDs {
-			srcSet[sid] = true
-		}
-	}
-	var qSum float64
-	for _, v := range qv {
-		f := float64(v)
-		qSum += f * f
-	}
-	qNorm := math.Sqrt(qSum)
-	if qNorm == 0 {
-		return []Scored{}
-	}
-
-	var top vecCandHeap
-	ord := 0
-	for i := range entries {
-		e := &entries[i]
-		if srcSet != nil && !srcSet[e.sourceID] {
-			continue
-		}
-		if embedModel != "" && e.embedModel != embedModel {
-			continue
-		}
-		if len(e.vec) == len(qv) {
-			var dot float64
-			for j, v := range qv {
-				dot += float64(v) * float64(e.vec[j])
-			}
-			if sc := dot / (qNorm * e.norm); sc > 0.2 {
-				if len(top) < 60 {
-					heap.Push(&top, vecCand{id: e.id, score: sc, ord: ord})
-				} else if sc > top[0].score {
-					top[0] = vecCand{id: e.id, score: sc, ord: ord}
-					heap.Fix(&top, 0)
-				}
-			}
-		}
-		ord++
-	}
-	sort.Slice(top, func(i, j int) bool {
-		if top[i].score != top[j].score {
-			return top[i].score > top[j].score
-		}
-		return top[i].ord < top[j].ord
-	})
-	out := make([]Scored, len(top))
-	for i, c := range top {
-		out[i] = Scored{ID: c.id, Score: c.score}
 	}
 	return out
 }

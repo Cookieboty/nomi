@@ -61,7 +61,7 @@ func (a *Runtime) runBotDriverDelegation(ctx context.Context, req bots.AgentRequ
 		return bots.AgentResponse{}, fmt.Errorf("delegation tool %q not found", toolName)
 	}
 	allowedIDs := botAllowedProjectIDs(req.ProjectID, req.ProjectBound, req.Projects)
-	store := a.b8.Bots.Store
+	store := a.botsSvc.Store
 	state, err := store.LoadProgress(req.RunID, req.NodeID)
 	if err != nil {
 		return bots.AgentResponse{}, err

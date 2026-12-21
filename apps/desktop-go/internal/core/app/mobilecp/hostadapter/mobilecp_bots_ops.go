@@ -8,7 +8,6 @@ import (
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 )
 
 func (m *mobilecpSessionSource) BotsReplayStep(ctx context.Context, runID, nodeID string) (mobilecp.BotRunSummaryView, error) {
@@ -158,7 +157,7 @@ func (m *mobilecpSessionSource) BotsExample(ctx context.Context, botID, workflow
 	if err != nil {
 		return mobilecp.BotExampleView{}, mapMobileBotErr(err)
 	}
-	inp, res, err := knowledgehandlers.GenerateBotExample(ctx, selected, language, m.botComplete(&selected))
+	inp, res, err := bots.GenerateBotExample(ctx, selected, language, m.botComplete(&selected))
 	if err != nil {
 		return mobilecp.BotExampleView{}, mapMobileBotErr(err)
 	}

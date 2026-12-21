@@ -22,7 +22,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/delegate"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
@@ -253,7 +252,7 @@ func setupMultiProjectEnv(t *testing.T, injectRejectFeedback bool) (*bots.Store,
 	app := &Runtime{
 		toolRegistry: reg,
 		desktopSvc:   &desktop.Service{Broker: broker, Audit: audit, Journal: journal},
-		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store, Engine: engine}},
+		botsSvc:      &bots.Service{Store: store, Engine: engine},
 	}
 	app.wireBotRunners(facade.NewChat(facade.Deps{
 		LLM:   func() facade.Registry { return prov },
@@ -758,7 +757,7 @@ func TestUnboundGeneralBotDesktopAndScratchNeverPolluteGitRepos(t *testing.T) {
 		userData:     tmp,
 		toolRegistry: reg,
 		desktopSvc:   &desktop.Service{Broker: broker, Audit: audit, Journal: journal},
-		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store, Engine: engine}},
+		botsSvc:      &bots.Service{Store: store, Engine: engine},
 	}
 	app.wireBotRunners(facade.NewChat(facade.Deps{
 		LLM:   func() facade.Registry { return prov },
@@ -1068,7 +1067,7 @@ func TestMultiProjectNonOverlappingHeadMoveAndKeepBranchOrDiscard(t *testing.T) 
 	app4 := &Runtime{
 		toolRegistry: reg4,
 		desktopSvc:   &desktop.Service{Broker: broker4},
-		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store4, Engine: engine4}},
+		botsSvc:      &bots.Service{Store: store4, Engine: engine4},
 	}
 	app4.wireBotRunners(facade.NewChat(facade.Deps{
 		LLM:   func() facade.Registry { return prov4 },
@@ -1271,7 +1270,7 @@ func TestRunBotWorkPreservesIsolatedWorktreeOnTimeout(t *testing.T) {
 	})
 	app := &Runtime{
 		toolRegistry: reg,
-		b8:           &knowledgehandlers.Bundle{Bots: &bots.Service{Store: store}},
+		botsSvc:      &bots.Service{Store: store},
 	}
 	eng2 := bots.NewEngine(bots.EngineDeps{
 		Store: store,
@@ -1292,8 +1291,8 @@ func TestRunBotWorkPreservesIsolatedWorktreeOnTimeout(t *testing.T) {
 			return bots.LLMResponse{}, rerr
 		},
 	})
-	app.b8.Bots.Engine = eng2
-	app.b8.Bots.SetResourceLeaseReclaimer(app.botResourceLeaseReclaimer())
+	app.botsSvc.Engine = eng2
+	app.botsSvc.SetResourceLeaseReclaimer(app.botResourceLeaseReclaimer())
 	_, execErr := eng2.Execute(context.Background(), bot, run)
 	if !errors.Is(execErr, context.DeadlineExceeded) {
 		t.Fatalf("expected DeadlineExceeded, got %v", execErr)

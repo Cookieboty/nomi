@@ -5,20 +5,20 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 // NewPluginConsumer returns a ContributionConsumer that reconciles enabled plugins'
 // custom agent contributions directly into this Service (A1).
-func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
-	return plugins.ContributionConsumerFunc{
+func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginport.ContributionConsumer {
+	return pluginport.ContributionConsumerFunc{
 		KindName: "customagents",
-		Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+		Fn: func(_ context.Context, _ []pluginport.InstalledPlugin, _ *pluginport.PluginScope) error {
 			if s == nil || pluginSvc == nil {
 				return nil
 			}
 			agentAssets := pluginSvc.ActiveAgentAssets()
-			installedMap := plugins.BuildPluginMap(pluginSvc.List())
+			installedMap := pluginport.BuildPluginMap(pluginSvc.List())
 			customList := make([]CustomAgent, 0)
 			for _, asset := range agentAssets {
 				if asset.Type != "custom" {

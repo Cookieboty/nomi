@@ -122,7 +122,11 @@ func TestZeroAPIKeyCLIBotFullChain(t *testing.T) {
 		DeferBotsStart: true,
 	})
 	t.Cleanup(func() { b.Stop() })
-	app.b8 = b
+	app.botsSvc = b.Bots
+	app.botConnectors = b.BotConnectors
+	app.tasksSvc = b.Tasks
+	app.completeFn = b.Complete
+	app.setBotRunners = b.SetBotRunners
 
 	reg := tools.NewInMemory()
 	reg.Register(tools.Definition{
@@ -268,7 +272,7 @@ func TestZeroProjectManualCLIAgentRunsWithScratchDir(t *testing.T) {
 	app := &Runtime{
 		userData:     tmp,
 		toolRegistry: reg,
-		b8:           &knowledgehandlers.Bundle{Bots: svc},
+		botsSvc:      svc,
 	}
 
 	bot, err := svc.CreateBot(bots.BotSpec{

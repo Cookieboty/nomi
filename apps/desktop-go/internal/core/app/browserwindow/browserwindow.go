@@ -335,8 +335,12 @@ func (m *Manager) Close(id string) bool {
 func (m *Manager) CloseAll() {
 	m.mu.Lock()
 	ids := make([]string, 0, len(m.open))
-	for id := range m.open {
+	for id, st := range m.open {
 		ids = append(ids, id)
+		if st != nil && st.hideTimer != nil {
+			st.hideTimer.Stop()
+			st.hideTimer = nil
+		}
 	}
 	m.open = map[string]*state{}
 	m.sessions = map[string]*session{}

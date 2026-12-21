@@ -662,21 +662,29 @@ func (s *Service) reindex(parent context.Context, ids []string, force bool, read
 					ws = append(ws, work{src, f})
 				}
 			}
+			var staleIDs []string
 			for _, d := range s.Index.BySource(src.ID) {
 				if !seen[d.ID] {
-					s.Index.Remove(d.ID)
-					upd(func() { p.Removed++ })
+					staleIDs = append(staleIDs, d.ID)
 				}
+			}
+			if len(staleIDs) > 0 {
+				s.Index.RemoveBatch(staleIDs)
+				upd(func() { p.Removed += len(staleIDs) })
 			}
 		}
 		live := map[string]bool{}
 		for _, x := range s.GetSettings().Sources {
 			live[x.ID] = true
 		}
+		var orphanIDs []string
 		for _, d := range s.Index.List() {
 			if !live[d.SourceID] {
-				s.Index.Remove(d.ID)
+				orphanIDs = append(orphanIDs, d.ID)
 			}
+		}
+		if len(orphanIDs) > 0 {
+			s.Index.RemoveBatch(orphanIDs)
 		}
 		upd(func() { p.Phase, p.Total = "index", len(ws) })
 		s.emitProgress()

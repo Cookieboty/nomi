@@ -74,7 +74,7 @@ func (a *Runtime) defaultAuthenticatedCliRunner() *bots.BotRuntimeSpec {
 			}
 		}
 	}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if builtin.InteractiveOnly(id) {
 			continue
 		}
@@ -268,7 +268,10 @@ func (a *Runtime) runBotHeadlessCLI(
 	defer col.finish()
 	col.emitReset()
 	text, err := a.invokeHeadlessCLI(ctx, rt, prompt, func(delta string) {
-		col.emitDelta(delta)
+		if col.touch != nil {
+			col.touch()
+		}
+		col.appendDelta(delta)
 	})
 	inTok := int64(math.Round(facade.EstimateTokens(prompt)))
 	outTok := int64(math.Round(facade.EstimateTokens(text)))

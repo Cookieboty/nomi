@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
@@ -18,6 +19,7 @@ const (
 	botTraceMaxEvents     = 640
 	botTraceFieldCap      = 4000
 	botTraceFlushInterval = 500 * time.Millisecond
+	botDeltaCoalesceWait  = 50 * time.Millisecond
 )
 
 func utf16Len(s string) int {
@@ -264,6 +266,10 @@ type botStreamCollector struct {
 	pendingByID  map[string]*botPendingTool
 	seq          int
 	touch        func()
+
+	deltaMu      sync.Mutex
+	deltaPending map[string]any
+	deltaTimer   *time.Timer
 }
 
 func newBotStreamCollector(app *Runtime, botID, runID, nodeID string) *botStreamCollector {
@@ -300,10 +306,10 @@ func newBotStreamCollectorWithPrior(app *Runtime, botID, runID, nodeID string, a
 }
 
 func (s *botStreamCollector) botsSvc() *bots.Service {
-	if s.app == nil || s.app.b8 == nil {
+	if s.app == nil {
 		return nil
 	}
-	return s.app.b8.Bots
+	return s.app.botsSvc
 }
 
 func (s *botStreamCollector) flushTrace(force bool) {
@@ -325,6 +331,7 @@ func (s *botStreamCollector) flushTrace(force bool) {
 }
 
 func (s *botStreamCollector) finish() {
+	s.flushDelta()
 	if s.traceDirty {
 		s.flushTrace(true)
 	}
@@ -346,6 +353,7 @@ func (s *botStreamCollector) base(kind string) map[string]any {
 }
 
 func (s *botStreamCollector) emitReset() {
+	s.flushDelta()
 	if s.runID == "" || s.botID == "" {
 		return
 	}
@@ -364,22 +372,71 @@ func (s *botStreamCollector) emitReset() {
 	s.app.emitBotRunStream(p)
 }
 
+func (s *botStreamCollector) flushDelta() {
+	s.deltaMu.Lock()
+	if s.deltaTimer != nil {
+		s.deltaTimer.Stop()
+		s.deltaTimer = nil
+	}
+	payload := s.deltaPending
+	s.deltaPending = nil
+	s.deltaMu.Unlock()
+	if payload != nil {
+		s.app.emitBotRunStream(payload)
+	}
+}
+
 func (s *botStreamCollector) emitDelta(delta string) {
 	if delta == "" {
 		return
 	}
 	f := false
 	s.thinking = &f
+	var payload map[string]any
 	if svc := s.botsSvc(); svc != nil {
-		s.app.emitBotRunStream(svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, s.content.String()))
+		payload = svc.RecordLiveStreamDelta(s.runID, s.botID, s.nodeID, delta, s.content.String())
+	} else {
+		payload = s.base("delta")
+		payload["text"] = delta
+		payload["fullText"] = s.content.String()
+	}
+	if payload == nil {
 		return
 	}
-	p := s.base("delta")
-	p["text"] = delta
-	s.app.emitBotRunStream(p)
+	s.deltaMu.Lock()
+	if s.deltaPending != nil {
+		if prev, ok := s.deltaPending["text"].(string); ok {
+			if cur, ok2 := payload["text"].(string); ok2 && svcDeltaIsIncremental(payload) {
+				payload["text"] = prev + cur
+			}
+		}
+	}
+	s.deltaPending = payload
+	if s.deltaTimer == nil {
+		s.deltaTimer = time.AfterFunc(botDeltaCoalesceWait, s.flushDelta)
+	}
+	s.deltaMu.Unlock()
+}
+
+func (s *botStreamCollector) appendDelta(delta string) {
+	if delta == "" {
+		return
+	}
+	s.content.WriteString(delta)
+	s.textLen += utf16Len(delta)
+	s.emitDelta(delta)
+}
+
+func svcDeltaIsIncremental(p map[string]any) bool {
+	if k, _ := p["kind"].(string); k != "delta" {
+		return false
+	}
+	_, hasFull := p["fullText"]
+	return !hasFull
 }
 
 func (s *botStreamCollector) emitThinking(active bool) {
+	s.flushDelta()
 	v := active
 	s.thinking = &v
 	if svc := s.botsSvc(); svc != nil {
@@ -392,6 +449,7 @@ func (s *botStreamCollector) emitThinking(active bool) {
 }
 
 func (s *botStreamCollector) emitTrace(evt map[string]any) {
+	s.flushDelta()
 	if svc := s.botsSvc(); svc != nil {
 		s.app.emitBotRunStream(svc.RecordLiveStreamTrace(s.runID, s.botID, s.nodeID, s.thinking, evt, s.trace))
 		return
@@ -460,9 +518,7 @@ func (s *botStreamCollector) onChunk(ch blm.ChatChunk) {
 			return
 		}
 		s.openThinkingIdx = -1
-		s.content.WriteString(ch.Content)
-		s.textLen += utf16Len(ch.Content)
-		s.emitDelta(ch.Content)
+		s.appendDelta(ch.Content)
 
 	case "reasoning":
 		switch ch.Phase {

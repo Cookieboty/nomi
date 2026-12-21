@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/sandbox"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/sandboxrules"
 	tr "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 )
 
@@ -241,15 +241,15 @@ func validSandboxAllow(a SandboxAllow, home string) bool {
 	}
 	switch a.Kind {
 	case "category":
-		return sandbox.CategoryByID(a.Value) != nil
+		return sandboxrules.CategoryByID(a.Value) != nil
 	case "read", "file", "folder":
 		if !filepath.IsAbs(a.Value) || hasControlChar(a.Value) {
 			return false
 		}
-		if a.Kind == "folder" && sandbox.IsBroad(a.Value, home) {
+		if a.Kind == "folder" && sandboxrules.IsBroad(a.Value, home) {
 			return false
 		}
-		return a.Kind == "read" || !sandbox.NeverGrantable(a.Value, home)
+		return a.Kind == "read" || !sandboxrules.NeverGrantable(a.Value, home)
 	}
 	return false
 }

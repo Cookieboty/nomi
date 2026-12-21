@@ -11,7 +11,6 @@ import (
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 )
 
 func TestBotStreamCollectorMultiStepSameIndexAndUTF16TextAt(t *testing.T) {
@@ -252,7 +251,7 @@ func TestBotStreamCollectorIncrementalTraceFlushAndLiveSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	app := &Runtime{b8: &knowledgehandlers.Bundle{Bots: svc}}
+	app := &Runtime{botsSvc: svc}
 	prior := []map[string]any{
 		{"type": "tool", "id": "tc-old", "name": "fs_read_text", "status": "start", "at": float64(500), "textAt": float64(0)},
 		{"type": "tool", "id": "tc-old", "name": "fs_read_text", "status": "done", "output": "old", "at": float64(550), "textAt": float64(0)},

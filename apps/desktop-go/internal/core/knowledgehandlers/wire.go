@@ -235,7 +235,10 @@ func Wire(d WireDeps) *Bundle {
 			}
 			return out
 		}})
-	b.Conns = connections.New(connections.Deps{File: ud("connections.json"), Secrets: d.Secrets, Emit: d.Router.Emit, HTTP: connections.HTTPDo(gatewaynet.CreateUpstreamFetch(gatewaynet.FetchOptions{}))})
+	upstreamHTTP := gatewaynet.CreateUpstreamFetch(gatewaynet.FetchOptions{GetGuard: func() gatewaynet.GuardOpts {
+		return gatewaynet.GuardOpts{SelfPort: 18731}
+	}})
+	b.Conns = connections.New(connections.Deps{File: ud("connections.json"), Secrets: d.Secrets, Emit: d.Router.Emit, HTTP: connections.HTTPDo(upstreamHTTP)})
 	var botSvc *bots.Service
 	connMgr, connErr := connectors.NewManager(connectors.ManagerDeps{
 		DBFile:      ud("bots_connectors.db"),
@@ -243,6 +246,7 @@ func Wire(d WireDeps) *Bundle {
 		Secrets:     d.Secrets,
 		WebhookPort: 18731,
 		Emit:        d.Router.Emit,
+		HTTPDo:      connectors.HTTPDo(upstreamHTTP),
 		DeliverTrigger: func(ev bots.TriggerEvent) error {
 			if botSvc == nil {
 				return errors.New("bots service not initialized")

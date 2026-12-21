@@ -30,7 +30,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/convstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/mainchat"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/projects"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/accounts"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
@@ -39,7 +38,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/media/voice"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
@@ -223,7 +221,7 @@ func NewSessionSource(store *convstore.Store, runtimes mainchatRegistryView, orc
 }
 
 // WireSessions connects the session adapter to mobilecp.
-func WireSessions(src *SessionSource, phoneCtl *mobilecp.Service, runtimeListeners *shellhandlers.RuntimeListeners, harnessOrch *harness.Orchestrator, setAskListener func(func())) {
+func WireSessions(src *SessionSource, phoneCtl *mobilecp.Service, runtimeListeners *convstore.RuntimeListeners, harnessOrch *harness.Orchestrator, setAskListener func(func())) {
 	wireMobilecpSessions(src, phoneCtl, runtimeListeners, harnessOrch, setAskListener)
 }
 
@@ -250,7 +248,7 @@ func catchErr[T any](fn func() T) (v T, err error) {
 }
 
 // WireBots connects bot platform events to mobilecp.
-func WireBots(b *knowledgehandlers.Bundle, phoneCtl *mobilecp.Service) func() {
+func WireBots(b BotEventSource, phoneCtl *mobilecp.Service) func() {
 	return wireMobilecpBots(b, phoneCtl)
 }
 
@@ -345,7 +343,7 @@ func (m *mobilecpSessionSource) notifyConvChanged(ids ...string) {
 //   - harnessOrch：编排器的标签事件（同岛 / 委派等已经在用的同一份 Events，不新增轮询）。
 //
 // runtimeListeners 可以为 nil（没有 Bundle 的测试 / 宿主），那时只有编排器的标签事件。
-func wireMobilecpSessions(src *mobilecpSessionSource, phoneCtl *mobilecp.Service, runtimeListeners *shellhandlers.RuntimeListeners, harnessOrch *harness.Orchestrator, setAskListener ...func(func())) {
+func wireMobilecpSessions(src *mobilecpSessionSource, phoneCtl *mobilecp.Service, runtimeListeners *convstore.RuntimeListeners, harnessOrch *harness.Orchestrator, setAskListener ...func(func())) {
 	if src == nil || phoneCtl == nil {
 		return
 	}
@@ -363,7 +361,7 @@ func wireMobilecpSessions(src *mobilecpSessionSource, phoneCtl *mobilecp.Service
 }
 
 // AddRuntimeListeners：订阅主会话运行时的变化与流式增量（shellhandlers.InstallConversationRuntime 里留的后挂口）。
-func (m *mobilecpSessionSource) AddRuntimeListeners(l *shellhandlers.RuntimeListeners) {
+func (m *mobilecpSessionSource) AddRuntimeListeners(l *convstore.RuntimeListeners) {
 	if l == nil {
 		return
 	}
@@ -377,7 +375,7 @@ func (m *mobilecpSessionSource) SetUnmanagedChatAborter(fn func(string)) {
 }
 
 // AddConversationListeners：订阅 convstore 写入事件，让非托管 Nomi 对话的用户消息与定稿回复实时推到手机。
-func (m *mobilecpSessionSource) AddConversationListeners(l *shellhandlers.ConversationListeners) func() {
+func (m *mobilecpSessionSource) AddConversationListeners(l *convstore.ConversationListeners) func() {
 	if l == nil {
 		return func() {}
 	}

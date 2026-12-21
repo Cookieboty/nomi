@@ -405,7 +405,7 @@ func (a *Runtime) resolveBotTools(explicitGrants []string, enableProject, enable
 }
 
 func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Service) {
-	if a.b8 == nil || (chatFacade == nil && a.botHeadlessCLI == nil && a.defaultAuthenticatedCliRunner() == nil) {
+	if a.botsSvc == nil || (chatFacade == nil && a.botHeadlessCLI == nil && a.defaultAuthenticatedCliRunner() == nil) {
 		return
 	}
 	extractMCPToolName := func(action string) string {
@@ -427,16 +427,16 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 		def, ok := a.toolRegistry.Get(extractMCPToolName(action))
 		return ok && def.ReadOnly
 	}
-	if a.b8.Bots != nil {
-		a.computerBots = a.b8.Bots
-		a.b8.Bots.SetActionHelpers(isMCPReadOnly, nil)
-		a.b8.Bots.SetResourceLeaseReclaimer(a.botResourceLeaseReclaimer())
-		a.b8.Bots.SetComputerIsolationReady(a.computerIsolationReadyFn)
+	if a.botsSvc != nil {
+		a.computerBots = a.botsSvc
+		a.botsSvc.SetActionHelpers(isMCPReadOnly, nil)
+		a.botsSvc.SetResourceLeaseReclaimer(a.botResourceLeaseReclaimer())
+		a.botsSvc.SetComputerIsolationReady(a.computerIsolationReadyFn)
 	}
-	if a.b8.BotConnectors != nil {
-		a.b8.BotConnectors.SetMCPToolReadOnly(isMCPReadOnly)
+	if a.botConnectors != nil {
+		a.botConnectors.SetMCPToolReadOnly(isMCPReadOnly)
 	}
-	if a.b8.Bots == nil {
+	if a.botsSvc == nil {
 		return
 	}
 	usageCost := func(model string, u *blm.ChatUsage) bots.RunUsage {
@@ -468,7 +468,24 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 		broker = a.desktopSvc.Broker
 	}
 
-	a.b8.SetBotRunners(
+	setRunners := a.setBotRunners
+	if setRunners == nil && (a.botsSvc != nil || a.botConnectors != nil) {
+		setRunners = func(
+			llm bots.LLMRunner,
+			agent bots.AgentRunner,
+			hook bots.HookRunner,
+			mcpExec func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error),
+		) {
+			if a.botsSvc != nil {
+				a.botsSvc.SetRunners(llm, agent, hook)
+			}
+			if a.botConnectors != nil && mcpExec != nil {
+				a.botConnectors.SetMCPExecute(mcpExec)
+			}
+		}
+	}
+	if setRunners != nil {
+		setRunners(
 		func(ctx context.Context, req bots.LLMRequest) (bots.LLMResponse, error) {
 			var msgs []blm.ChatMessage
 			var sysParts []string
@@ -548,7 +565,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 				}
 				var bgRun *desktop.BackgroundRun
 				if interactive {
-					store := a.b8.Bots.Store
+					store := a.botsSvc.Store
 					lease := bots.StepLease(ctx)
 					bgRun = buildBotManualInteractiveRunWithScratch(ctx, req.AllowedPaths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 						return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
@@ -566,7 +583,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 				bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 				if interactive {
 					bgCtx = igtools.WithTurnUserText(bgCtx, req.Prompt)
-					bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+					bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.botsSvc.Engine.CancelRun(req.RunID) })
 				}
 				if !interactive {
 					rootKind := desktop.ProvenanceBotExternal
@@ -610,7 +627,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 					ScratchDir:        scratchDir,
 					Broker:            broker,
 					ComputerPolicy:    req.Computer,
-					CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
+					CancelRun:         func() { a.botsSvc.Engine.CancelRun(req.RunID) },
 					ManualClean:       interactive,
 				})
 				var runUsage bots.RunUsage
@@ -690,8 +707,8 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			if req.Computer != nil && (req.Computer.AllowAx || req.Computer.AllowPointer) {
 				sysParts = append(sysParts, computerHybridGuidance)
 			}
-			if caID := req.AgentID; caID != "" && a.bundle != nil && a.bundle.CustomAgents != nil {
-				if ca, ok := a.bundle.CustomAgents.Get(caID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
+			if caID := req.AgentID; caID != "" && a.customAgents != nil {
+				if ca, ok := a.customAgents.Get(caID); ok && strings.TrimSpace(ca.SystemPrompt) != "" {
 					sysParts = append(sysParts, ca.SystemPrompt)
 				}
 			}
@@ -727,7 +744,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 				if len(paths) == 0 && strings.TrimSpace(req.Cwd) != "" {
 					paths = []string{req.Cwd}
 				}
-				store := a.b8.Bots.Store
+				store := a.botsSvc.Store
 				lease := bots.StepLease(ctx)
 				bgRun = buildBotManualInteractiveRunWithScratch(ctx, paths, allowedIDs, scratchDir, broker, func() (desktop.LiveGrant, bool) {
 					return currentBotLiveGrantWithScratch(store, req.RunID, lease, allowedIDs, scratchDir, broker)
@@ -744,7 +761,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			bgCtx := tools.WithConversation(desktop.WithBackground(ctx, bgRun), convID)
 			if interactive {
 				bgCtx = igtools.WithTurnUserText(bgCtx, req.Brief)
-				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.b8.Bots.Engine.CancelRun(req.RunID) })
+				bgCtx = igtools.WithBotBrowser(bgCtx, req.BotID, req.BotName, req.RunID, req.NodeID, req.Tools, func() func() { return bots.PauseStepForUser(ctx) }, func() { a.botsSvc.Engine.CancelRun(req.RunID) })
 				if req.Driver != "" && req.Driver != "builtin" {
 					return a.runBotDriverDelegation(bgCtx, req, broker)
 				}
@@ -846,7 +863,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 				ScratchDir:        scratchDir,
 				Broker:            broker,
 				ComputerPolicy:    req.Computer,
-				CancelRun:         func() { a.b8.Bots.Engine.CancelRun(req.RunID) },
+				CancelRun:         func() { a.botsSvc.Engine.CancelRun(req.RunID) },
 				ManualClean:       interactive,
 			})
 			var runUsage bots.RunUsage
@@ -873,7 +890,7 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 					payload[k] = fmt.Sprint(v)
 				}
 			}
-			trace := hooks.Fire(ctx, a.bundle.Hooks, hookID, payload)
+			trace := hooks.Fire(ctx, a.hooksSvc, hookID, payload)
 			return map[string]any{
 				"event":       trace.Event,
 				"blocked":     trace.Blocked,
@@ -913,4 +930,5 @@ func (a *Runtime) wireBotRunners(chatFacade *facade.Chat, mcpSvc *mcpbridge.Serv
 			return bots.ConnectorResponse{Output: out, Tainted: true}, nil
 		},
 	)
+	}
 }

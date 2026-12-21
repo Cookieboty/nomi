@@ -10,7 +10,6 @@ import (
 	blm "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/llm"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
 
@@ -77,7 +76,7 @@ func TestRunBotDriverDelegationLinksCallIDAndEncodesValidJSON(t *testing.T) {
 
 	app := &Runtime{
 		toolRegistry: reg,
-		b8:           &knowledgehandlers.Bundle{Bots: svc},
+		botsSvc:      svc,
 	}
 	resp, err := app.runBotDriverDelegation(context.Background(), bots.AgentRequest{
 		BotID:       bot.ID,

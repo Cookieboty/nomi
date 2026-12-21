@@ -316,6 +316,8 @@ func runHTTP(ctx context.Context, rule HookRule, payload map[string]string, time
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
+	transport.DisableKeepAlives = true
+	defer transport.CloseIdleConnections()
 	transport.DialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
 		key := strings.ToLower(addr)
 		_, port, splitErr := net.SplitHostPort(addr)

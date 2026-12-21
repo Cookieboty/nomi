@@ -11,7 +11,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/sdk/facade"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
 	u "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -65,7 +64,7 @@ func TestManualDecisionThroughChatFacadeWithoutGrants(t *testing.T) {
 	for _, name := range []string{"fs_write_text", "browser_open", "bot_decide"} {
 		registry.Register(tools.Definition{Name: name})
 	}
-	app := &Runtime{toolRegistry: registry, b8: &knowledgehandlers.Bundle{Bots: &bots.Service{Store: s, Engine: engine}}}
+	app := &Runtime{toolRegistry: registry, botsSvc: &bots.Service{Store: s, Engine: engine}}
 	provider := &decisionProvider{}
 	app.wireBotRunners(facade.NewChat(facade.Deps{LLM: func() facade.Registry { return provider }, Tools: func() tools.Registry { return registry }}), nil)
 	b, err := s.UpsertBot(bots.BotSpec{ID: "b", Name: "Daily", Enabled: true, Playbook: bots.PlaybookDAG{Nodes: []bots.DAGNode{{ID: "start", Type: bots.NodeTrigger}, {ID: "n_reply", Type: bots.NodeLLM, Config: map[string]any{"prompt": "summarize"}}}, Edges: []bots.DAGEdge{{ID: "e", Source: "start", Target: "n_reply"}}}})

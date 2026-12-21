@@ -7,15 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/plugins"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/pluginport"
 )
 
 // NewPluginConsumer returns a ContributionConsumer that decodes, validates, and
 // syncs enabled plugin Bot blueprints directly into this Service (A1).
-func (s *Service) NewPluginConsumer(pluginSvc *plugins.Service) plugins.ContributionConsumer {
-	return plugins.ContributionConsumerFunc{
+func (s *Service) NewPluginConsumer(pluginSvc pluginport.RegistryPort) pluginport.ContributionConsumer {
+	return pluginport.ContributionConsumerFunc{
 		KindName: "bots",
-		Fn: func(_ context.Context, _ []plugins.InstalledPlugin, _ *plugins.PluginScope) error {
+		Fn: func(_ context.Context, _ []pluginport.InstalledPlugin, _ *pluginport.PluginScope) error {
 			if s == nil || pluginSvc == nil {
 				return nil
 			}

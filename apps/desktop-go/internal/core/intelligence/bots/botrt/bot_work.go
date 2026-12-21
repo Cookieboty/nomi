@@ -810,7 +810,7 @@ func (a *Runtime) runBotWork(ctx context.Context, c *facade.Chat, opts *facade.C
 	if !manual && meta.ComputerPolicy == nil {
 		return a.streamBotAgentWithPrior(ctx, c, opts, meta.BotID, run, node, meta.Attempt, bots.StepLease(ctx), meta.PriorTrace)
 	}
-	store := a.b8.Bots.Store
+	store := a.botsSvc.Store
 	state, err := store.LoadProgress(run, node)
 	if err != nil {
 		return nil, nil, err

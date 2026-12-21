@@ -15,7 +15,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/cliplugins/builtin"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer/mcpserve"
 	util "github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 	"github.com/google/uuid"
 )
@@ -26,8 +25,6 @@ const (
 	botCliSessionID  = "local-cli"
 	botCliServerName = "nomi-bots"
 )
-
-var botCliMcpSrv *mcpserve.Server
 
 // IsBotReadTool classifies read-only / draft-only Bot MCP tools safe in plan mode.
 func IsBotReadTool(name string) bool { return isBotReadTool(name) }

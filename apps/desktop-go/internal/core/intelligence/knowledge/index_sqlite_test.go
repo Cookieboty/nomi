@@ -114,6 +114,38 @@ func TestSQLiteIndexCRUDAndHybridSearch(t *testing.T) {
 	}
 }
 
+func TestVectorCacheClearsRemovedEntriesAndSupportsReplacement(t *testing.T) {
+	idx := NewIndex("")
+	t.Cleanup(func() { _ = idx.Close() })
+	put := func(id string, chunks int) {
+		d := &DocRec{ID: id, SourceID: id, EmbedModel: "m", Status: "ok"}
+		for i := 0; i < chunks; i++ {
+			d.Chunks = append(d.Chunks, &ChunkRec{
+				ID:      id + ":" + string(rune('0'+i)),
+				Text:    "vector cache",
+				decoded: []float32{1, 0},
+			})
+		}
+		idx.Put(d)
+	}
+	put("d1", 1)
+	put("d2", 1)
+	_ = idx.Search("", SearchOpts{QueryVec: []float32{1, 0}, EmbedModel: "m"})
+	if !idx.vecValid || len(idx.vecCache) != 2 {
+		t.Fatalf("expected two cached vectors, valid=%v len=%d", idx.vecValid, len(idx.vecCache))
+	}
+	put("d1", 2)
+	if len(idx.vecCache) != 3 {
+		t.Fatalf("replacement should refresh cache, got %d entries", len(idx.vecCache))
+	}
+	idx.Remove("d1")
+	for _, entry := range idx.vecCache[:cap(idx.vecCache)] {
+		if entry.docID == "d1" || entry.vec != nil && entry.docID == "d1" {
+			t.Fatalf("removed document remains referenced in vector cache: %+v", entry)
+		}
+	}
+}
+
 func TestLegacyJSONMigrationAndServiceDispose(t *testing.T) {
 	root := t.TempDir()
 	legacyPath := filepath.Join(root, "index.json")

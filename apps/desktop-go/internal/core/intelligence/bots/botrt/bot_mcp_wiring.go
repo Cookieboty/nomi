@@ -596,17 +596,14 @@ func buildBotMcpTools(d botMcpDeps) []tools.Definition {
 func (a *Runtime) botMcpDeps() botMcpDeps {
 	return botMcpDeps{
 		Bots: func() *bots.Service {
-			if a.b8 == nil {
-				return nil
-			}
-			return a.b8.Bots
+			return a.botsSvc
 		},
 		GenerateCLI: func(ctx context.Context, rt bots.BotRuntimeSpec, prompt string) (string, error) {
 			return a.invokeHeadlessCLI(ctx, &rt, prompt, nil)
 		},
 		Complete: func(ctx context.Context, msgs []deps.Msg) (string, error) {
-			if a.b8 != nil && a.b8.Complete != nil {
-				return a.b8.Complete(ctx, msgs)
+			if a.completeFn != nil {
+				return a.completeFn(ctx, msgs)
 			}
 			return "", errors.New("chat model unavailable")
 		},

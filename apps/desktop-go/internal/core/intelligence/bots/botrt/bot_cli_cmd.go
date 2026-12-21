@@ -88,8 +88,10 @@ func callBotDaemon(ctx context.Context, creds botCLICreds, toolName string, args
 		return "", true, err
 	}
 	dialer := &net.Dialer{Timeout: 1500 * time.Millisecond}
+	tr := &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true}
+	defer tr.CloseIdleConnections()
 	client := &http.Client{
-		Transport: &http.Transport{DialContext: dialer.DialContext},
+		Transport: tr,
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, creds.URL, bytes.NewReader(payload))
 	if err != nil {
@@ -133,7 +135,7 @@ func offlineAuthenticatedCLI(acc *accounts.AccountService) *bots.BotRuntimeSpec 
 	if os.Getenv("NOMI_BOT_OFFLINE_NO_CLI_PROBE") == "1" {
 		return nil
 	}
-	for _, id := range builtin.Ordered {
+	for _, id := range builtin.AllOrdered() {
 		if builtin.InteractiveOnly(id) {
 			continue
 		}
@@ -160,10 +162,6 @@ func openOfflineBotDeps(userData string, startEngine bool, headlessFn HeadlessCL
 		Logger: deps.StdLogger{Prefix: "[cli-accounts]"},
 	})
 	var svc *bots.Service
-	app := &Runtime{
-		userData:       userData,
-		botHeadlessCLI: headlessFn,
-	}
 	invoke := func(ctx context.Context, rt bots.BotRuntimeSpec, prompt string) (string, error) {
 		if headlessFn != nil {
 			return headlessFn(ctx, rt.Cli, mainchat.RuntimeConfig{
@@ -224,7 +222,6 @@ func openOfflineBotDeps(userData string, startEngine bool, headlessFn HeadlessCL
 	if err != nil {
 		return botMcpDeps{}, nil, err
 	}
-	_ = app
 	if startEngine {
 		if err := svc.Start(context.Background()); err != nil {
 			_ = svc.Store.Close()

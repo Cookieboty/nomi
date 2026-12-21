@@ -6,9 +6,21 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+type trackingRequestBody struct {
+	*strings.Reader
+	once   sync.Once
+	closed chan struct{}
+}
+
+func (b *trackingRequestBody) Close() error {
+	b.once.Do(func() { close(b.closed) })
+	return nil
+}
 
 func TestRoundTripInMemory_UnaryJSON(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -109,5 +121,39 @@ func TestRoundTripInMemory_SSEStreamingAndCancel(t *testing.T) {
 	_, err = io.ReadAll(bresp.Body)
 	if err == nil {
 		t.Fatal("expected error after context cancel")
+	}
+}
+
+func TestRoundTripInMemory_CloseCancelsHandler(t *testing.T) {
+	body := &trackingRequestBody{Reader: strings.NewReader("{}"), closed: make(chan struct{})}
+	handlerDone := make(chan struct{})
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		<-r.Context().Done()
+		close(handlerDone)
+	})
+	req, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:9999/v1/close", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := roundTripInMemory(h, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-handlerDone:
+	case <-time.After(time.Second):
+		t.Fatal("closing response did not cancel handler")
+	}
+	select {
+	case <-body.closed:
+	case <-time.After(time.Second):
+		t.Fatal("closing response did not close request body")
 	}
 }

@@ -207,11 +207,12 @@ func (s *Service) RecordLiveStreamDelta(runID, botID, nodeID, delta, fullText st
 	s.liveMu.Unlock()
 
 	payload := map[string]any{
-		"runId": runID,
-		"botId": botID,
-		"kind":  "delta",
-		"text":  delta,
-		"seq":   seq,
+		"runId":    runID,
+		"botId":    botID,
+		"kind":     "delta",
+		"text":     delta,
+		"fullText": fullText,
+		"seq":      seq,
 	}
 	if nodeID != "" {
 		payload["nodeId"] = nodeID

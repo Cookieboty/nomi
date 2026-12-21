@@ -911,8 +911,8 @@ func (a *Runtime) botResourceLeaseReclaimer() func(bots.ResourceLease) error {
 				}, nil)
 			}
 		case bots.LeaseKindDelegatedTask:
-			if a.b8 != nil && a.b8.Tasks != nil && lease.ResourceID != "" {
-				_, _ = a.b8.Tasks.Command(lease.ResourceID, tasks.Command{Type: "cancel"})
+			if a.tasksSvc != nil && lease.ResourceID != "" {
+				_, _ = a.tasksSvc.Command(lease.ResourceID, tasks.Command{Type: "cancel"})
 			}
 		case bots.LeaseKindCliTab:
 			if o := a.getHarnessOrch(); o != nil && lease.ResourceID != "" {

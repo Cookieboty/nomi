@@ -20,7 +20,6 @@ import (
 		"time"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/chat/askuser"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/companion/island"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/i18n"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
@@ -39,13 +38,35 @@ func islandBackendName(b string) string {
 	return b
 }
 
+// PendingPerm mirrors harness.PendingPerm so island/pending stays decoupled from coding/cli/harness.
+type PendingPerm struct {
+	TabID   string
+	ID      string
+	Kind    string
+	Summary string
+	Agent   string
+	At      float64
+}
+
+// HarnessSource is the narrow port island/pending needs from the CLI tab orchestrator.
+type HarnessSource interface {
+	OnTabsChanged(fn func())
+	OnHarnessEvent(fn func(any))
+	ListTabs() *util.Obj
+	PendingPermissionList() []PendingPerm
+	ReplyPermission(tabID, reqID string, allow bool, mode, reason string) bool
+	ReplyApprovePlan(tabID, reqID, choice string) bool
+	SandboxReply(tabID, reqID, choice string) bool
+	IsExecutePlanID(reqID string) bool
+}
+
 // Sources：汇总用到的来源（缺的跳过）
 type Sources struct {
-	Orch      *harness.Orchestrator
+	Orch      HarnessSource
 	Tasks     *tasks.Service
 	Desktop   *desktop.Service
 	AskBroker *askuser.Broker
-	OnWire    func(o *harness.Orchestrator)
+	OnWire    func()
 	// Open：「打开」= 打开对话窗口并跳到这一条（target：task / tab / nomi，见 NavOf）
 	Open func(target, id string)
 	// Screen：工作台此刻的状态（你正看着的会话里的条目不上岛）
@@ -70,7 +91,7 @@ func Wire(isl *island.Service, src Sources) (*Hub, func()) {
 	isl.SetResolver(h.act)
 	isl.SetOpener(h.openItem)
 	if src.OnWire != nil {
-		src.OnWire(src.Orch)
+		src.OnWire()
 	}
 	if src.Screen != nil {
 		isl.SetScreen(src.Screen)
@@ -78,8 +99,8 @@ func Wire(isl *island.Service, src Sources) (*Hub, func()) {
 	var offs []func()
 	if src.Orch != nil {
 		o := src.Orch
-		o.Events().On("tabs", func(any) { h.Schedule() })
-		o.Events().On("event", func(v any) {
+		o.OnTabsChanged(func() { h.Schedule() })
+		o.OnHarnessEvent(func(v any) {
 			ev, _ := v.(*util.Obj)
 			if ev == nil {
 				return
@@ -297,7 +318,7 @@ func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) {
 		return
 	}
 	type tabInfo struct{ title, backend, taskID string }
-	var perms []harness.PendingPerm
+	var perms []PendingPerm
 	tabs := map[string]tabInfo{}
 	type sbx struct {
 		tab                string
@@ -357,7 +378,7 @@ func (h *Hub) collectTabs(add func(island.Pending, map[string]func() error)) {
 				}
 			}
 			label := i18n.T("ui.chat-settings.approve-and-auto-edit")
-			if harness.IsExecutePlanID(reqID) {
+			if o.IsExecutePlanID(reqID) {
 				label = i18n.T("ui.chat-settings.execute-this-plan")
 			}
 			item.Actions = []island.Action{

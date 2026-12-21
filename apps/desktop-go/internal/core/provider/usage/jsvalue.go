@@ -2,6 +2,7 @@ package usage
 
 import (
 	"math"
+	"sync/atomic"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/jsutil"
 )
@@ -150,7 +151,7 @@ func (r *UsageRecord) srcV() any {
 	return r.Source
 }
 
-var objKeySeq int
+var objKeySeq atomic.Int64
 
 // sameValueZeroKey：Map / Set 的键身份（对象 / 数组按引用：每次都是新键）
 func sameValueZeroKey(v any) string {
@@ -172,8 +173,8 @@ func sameValueZeroKey(v any) string {
 		}
 		return "f" + util.Stringify(x) + "|" + jsToString(x)
 	}
-	objKeySeq++
-	return "o" + util.JSString(float64(objKeySeq))
+	seq := objKeySeq.Add(1)
+	return "o" + util.JSString(float64(seq))
 }
 
 func jsStrictEqStr(v any, s string) bool {

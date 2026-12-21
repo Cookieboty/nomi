@@ -17,7 +17,6 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/app/mobilecp"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
 )
 
 const (
@@ -408,7 +407,7 @@ func (m *mobilecpSessionSource) BotsChat(ctx context.Context, botID, message str
 	if b, berr := svc.GetBot(botID); berr == nil {
 		botPtr = &b
 	}
-	turn, err := knowledgehandlers.AnswerBot(ctx, svc, m.botComplete(botPtr), botID, message, chatOnly)
+	turn, err := bots.AnswerBot(ctx, svc, m.botComplete(botPtr), botID, message, chatOnly)
 	if err != nil {
 		return mobilecp.BotDialogueTurnView{}, mapMobileBotErr(err)
 	}
@@ -769,7 +768,12 @@ func (m *mobilecpSessionSource) BotsCreateSimple(ctx context.Context, in mobilec
 
 // ───────────────────────── 事件与推送桥接 ─────────────────────────
 
-func wireMobilecpBots(b *knowledgehandlers.Bundle, phoneCtl *mobilecp.Service) func() {
+// BotEventSource exposes Bot platform event subscription without depending on knowledgehandlers.
+type BotEventSource interface {
+	OnBotEvent(func(event string, payload any)) func()
+}
+
+func wireMobilecpBots(b BotEventSource, phoneCtl *mobilecp.Service) func() {
 	if b == nil || phoneCtl == nil {
 		return nil
 	}

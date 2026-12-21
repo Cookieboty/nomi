@@ -1,6 +1,7 @@
 package botrt
 
 import (
+	"context"
 	"io"
 
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/ai/bundleigbase/tools"
@@ -16,10 +17,12 @@ import (
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/coding/cli/harness"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/foundation/deps"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/knowledgehandlers"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/bots/connectors"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/customagents"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/hooks"
+	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/intelligence/tasks"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/gwstore"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/provider/usage"
-	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/shellhandlers"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/computer/mcpserve"
 	"github.com/Cookieboty/nomi-ai/apps/desktop-go/internal/core/workspace/desktop"
@@ -34,8 +37,13 @@ type Options struct {
 	GatewaySvc      *gwstore.Service
 	ProviderSvc     *aiproviders.Service
 	DesktopSvc      *desktop.Service
-	B8              *knowledgehandlers.Bundle
-	Bundle          *shellhandlers.Bundle
+	Bots            *bots.Service
+	BotConnectors   *connectors.Manager
+	Tasks           *tasks.Service
+	Complete        deps.CompleteFunc
+	SetBotRunners   func(bots.LLMRunner, bots.AgentRunner, bots.HookRunner, func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error))
+	CustomAgents    *customagents.Service
+	Hooks           *hooks.Service
 	Browsers        *browserwindow.Manager
 	HeadlessCLI     HeadlessCLIFn
 	DelegateSvc     func() *delegate.Service
@@ -56,8 +64,13 @@ type Runtime struct {
 	gatewaySvc     *gwstore.Service
 	providerSvc    *aiproviders.Service
 	desktopSvc     *desktop.Service
-	b8             *knowledgehandlers.Bundle
-	bundle         *shellhandlers.Bundle
+	botsSvc        *bots.Service
+	botConnectors  *connectors.Manager
+	tasksSvc       *tasks.Service
+	completeFn     deps.CompleteFunc
+	setBotRunners  func(bots.LLMRunner, bots.AgentRunner, bots.HookRunner, func(context.Context, bots.ConnectorRequest) (bots.ConnectorResponse, error))
+	customAgents   *customagents.Service
+	hooksSvc       *hooks.Service
 	browsers       *browserwindow.Manager
 	botHeadlessCLI HeadlessCLIFn
 
@@ -83,8 +96,13 @@ func New(o Options) *Runtime {
 		gatewaySvc:        o.GatewaySvc,
 		providerSvc:       o.ProviderSvc,
 		desktopSvc:        o.DesktopSvc,
-		b8:                o.B8,
-		bundle:            o.Bundle,
+		botsSvc:             o.Bots,
+		botConnectors:       o.BotConnectors,
+		tasksSvc:            o.Tasks,
+		completeFn:          o.Complete,
+		setBotRunners:       o.SetBotRunners,
+		customAgents:        o.CustomAgents,
+		hooksSvc:            o.Hooks,
 		browsers:          o.Browsers,
 		botHeadlessCLI:    o.HeadlessCLI,
 		delegateSvcFn:     o.DelegateSvc,
@@ -117,11 +135,26 @@ func (a *Runtime) UpdateDeps(o Options) {
 	if o.DesktopSvc != nil {
 		a.desktopSvc = o.DesktopSvc
 	}
-	if o.B8 != nil {
-		a.b8 = o.B8
+	if o.Bots != nil {
+		a.botsSvc = o.Bots
 	}
-	if o.Bundle != nil {
-		a.bundle = o.Bundle
+	if o.BotConnectors != nil {
+		a.botConnectors = o.BotConnectors
+	}
+	if o.Tasks != nil {
+		a.tasksSvc = o.Tasks
+	}
+	if o.Complete != nil {
+		a.completeFn = o.Complete
+	}
+	if o.SetBotRunners != nil {
+		a.setBotRunners = o.SetBotRunners
+	}
+	if o.CustomAgents != nil {
+		a.customAgents = o.CustomAgents
+	}
+	if o.Hooks != nil {
+		a.hooksSvc = o.Hooks
 	}
 	if o.Browsers != nil {
 		a.browsers = o.Browsers
