@@ -1,5 +1,12 @@
 # @nomi-ai/ai-sdk-client
 
+## 0.0.26
+
+### Patch Changes
+
+- Updated dependencies [ca3da5b]
+  - @nomi-ai/contract@0.9.0
+
 ## 0.0.25
 
 ### Patch Changes

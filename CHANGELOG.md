@@ -5,17 +5,20 @@ All notable changes to Nomi. Generated from [changesets](.changeset/) by
 
 ## Unreleased
 
+### Maintenance
+
+- **release:** empty changeset after archiving 2.6.7
+
+## 2.6.7 — 2026-12-21
+
 ### Features
 
+- **bots:** 新增无头 `nomi bot` CLI 与 Bot MCP 管理工具，完善外部声明式 Agent 驱动、工作台插件运行时与并行审批节点闭环；加固外部污点与 MCP 空资源授权边界，自动回收空闲 CLI 进程并消除内核循环依赖与高频流式重渲染。
 - **chat:** 默认开启 AI 生成的 Tab 续聊提示，可在隐私设置中关闭。Codex 和 Claude Code 可通过当前登录账号独立生成下一句，按 Tab 填入草稿。生成失败时保留本地提示。 (`@nomi-ai/contract` minor, `@nomi-ai/i18n` patch)
 
 ### Fixes
 
 - **chat:** 输入框的 Tab 补全优先提示本轮明确的下一步，过滤否定结论、代码示例和截断的长句。Esc 只收起当前会话的提示。 (`@nomi-ai/i18n` patch)
-
-### Maintenance
-
-- **release:** empty changeset after archiving 2.6.6
 
 ## 2.6.6 — 2026-12-20
 
